@@ -1,6 +1,7 @@
 local _, Offhand = ...
 if GetLocale() ~= "zhTW" then return end
 local L = Offhand.L
+L["COA_SPAN_SETUP"] = "選擇 Companion 的螢幕配置，使用視窗模式（全螢幕）將遊戲視窗延伸至兩台顯示器。輸入 /reload，再輸入 /offhand coaspan。"
 L["WHATS_NEW_TITLE"] = "Offhand v%s 更新內容"
 L["WHATS_NEW_BETA43"] = "可以在 Offhand 設定中搜尋功能並直接跳到對應的設定區。 角色視窗的縮放下限已降至 35%。在 Forever 中，OpenMap 的視角跟隨是選用功能，預設關閉。此更新也改善了獨立聊天視窗的顯示和 Baganator 背包的操作。"
 L["WHATS_NEW_BETA42"] = "在 Forever 中，在單一視窗與跨螢幕顯示之間切換時，聊天、地圖與背包的位置更加穩定。改善了與 DaylightUI 和 OneForAll 的相容性。視窗行為設定會顯示哪些插件管理各面板，以及如何移動它們。"
@@ -1133,6 +1134,7 @@ L["MAP_SCALE_UNAVAILABLE"] = "請在非戰鬥狀態下使用滑鼠鍵盤介面�
 
 -- Guided placement checkpoint and recommended next action.
 L["ONBOARD_SPAN_COMPANION"] = "1. 在 Companion 中選擇顯示器和 Mainhand。\n\n2. 在 Companion 中點擊 |cffffd100Span WoW Now|r。\n\n3. WoW 覆蓋所需螢幕後，返回這裡點擊 %s。"
+L["ONBOARD_COA_FIRST_SPAN"] = "在 Companion 中選擇顯示器與 Mainhand，然後點擊 |cffffd100Span WoW Now|r。返回 WoW 並輸入 |cffffd100/reload|r。精靈將在 Mainhand 上開啟，讓你確認配置。"
 L["ONBOARD_SPAN_FANCYZONES"] = "建立一個覆蓋預期螢幕的 FancyZones Canvas 區域。按住 Shift 將 WoW 拖入該區域，然後返回這裡點擊%s。"
 L["ONBOARD_SPAN_MANUAL"] = "移動並調整 WoW 視窗，使其覆蓋預期螢幕或超寬螢幕區域，然後點擊%s。這是由你確認，而非自動偵測顯示器。"
 L["ONBOARD_SPAN_ACK"] = "視窗已定位"
@@ -1172,6 +1174,7 @@ L["WIZARD_COMPANION_ACTION"] = "使用 Companion 配置"
 
 L["WIZARD_COMPANION_SEAM"] = "檢查遊戲區域邊緣的紅線。如果螢幕位置有偏差，請開啟 Windows 設定 > 系統 > 顯示器，選擇「識別」，依實際位置拖曳螢幕並套用。用 Companion 重新跨螢幕配置後，在 WoW 輸入 /reload。"
 
+L["DRAGONUI_LAYOUT_HELP"] = "關閉 DragonUI 編輯模式並建立 Mainhand 配置。之後可在 DragonUI 編輯模式中選取或編輯新的位置預設。還原後會恢復先前的位置。"
 L["WIZARD_HUD_SHORT_BODY"] = "為 Mainhand 建立一份暴雪介面配置副本。原配置會保留。\n\n請脫離戰鬥並關閉編輯模式，再點擊下方按鈕。依提示重新載入介面。\n\n若退出編輯模式後聊天視窗移位，請關閉對齊元素，重新放置聊天視窗，然後儲存配置。"
 
 L["HEADER_CRAFTED_BY"] = "作者：N4UX。"

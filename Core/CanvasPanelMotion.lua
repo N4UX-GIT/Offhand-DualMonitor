@@ -175,8 +175,12 @@ function Motion.InstallGenericDragging(Canvas, services)
 
         if frame == MinimapCluster then
             local function HookMinimapDragHandle(handleFrame)
-                if handleFrame and not handleFrame._OffhandHooked then
-                    handleFrame._OffhandHooked = true
+                -- Wrath's MinimapBorderTop is artwork. Only frames that can
+                -- receive drag events can serve as handles.
+                if handleFrame and not handleFrame._OffhandHooked
+                    and type(handleFrame.EnableMouse) == "function"
+                    and type(handleFrame.RegisterForDrag) == "function"
+                    and type(handleFrame.HookScript) == "function" then
                     handleFrame:EnableMouse(true)
                     handleFrame:RegisterForDrag("LeftButton")
                     handleFrame:HookScript("OnDragStart", function(self)
@@ -188,6 +192,7 @@ function Motion.InstallGenericDragging(Canvas, services)
                     handleFrame:HookScript("OnDragStop", function(self)
                         OnPanelDragStop(frame)
                     end)
+                    handleFrame._OffhandHooked = true
                 end
             end
 

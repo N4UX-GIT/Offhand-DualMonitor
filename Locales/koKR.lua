@@ -1,6 +1,7 @@
 local _, Offhand = ...
 if GetLocale() ~= "koKR" then return end
 local L = Offhand.L
+L["COA_SPAN_SETUP"] = "Companion의 화면 배치를 선택하고 창 모드(전체 화면)에서 게임 창을 두 모니터에 걸쳐 확장하세요. 그런 다음 /reload를 입력하고 /offhand coaspan을 입력하세요."
 L["WHATS_NEW_TITLE"] = "Offhand v%s의 새로운 기능"
 L["WHATS_NEW_BETA43"] = "Offhand 설정에서 기능을 검색하고 해당 섹션으로 바로 이동할 수 있습니다. 캐릭터 창 크기를 이제 35%까지 줄일 수 있습니다. Forever에서 OpenMap 카메라 추적은 선택 사항이며 기본적으로 꺼져 있습니다. 분리된 채팅 창의 표시와 Baganator 소지품 창 동작도 개선되었습니다."
 L["WHATS_NEW_BETA42"] = "Forever에서 단일 창과 여러 모니터 사이를 전환할 때 채팅, 지도, 가방 배치가 개선되었습니다. DaylightUI 및 OneForAll과의 호환성도 향상되었습니다. 창 동작 설정에서 각 패널을 관리하는 애드온과 이동 방법을 확인할 수 있습니다."
@@ -1133,6 +1134,7 @@ L["MAP_SCALE_UNAVAILABLE"] = "전투가 아닐 때 마우스/키보드 UI에서 
 
 -- Guided placement checkpoint and recommended next action.
 L["ONBOARD_SPAN_COMPANION"] = "1. Companion에서 모니터와 Mainhand를 선택하세요.\n\n2. Companion에서 |cffffd100Span WoW Now|r 버튼을 누르세요.\n\n3. WoW가 원하는 화면을 덮으면 여기로 돌아와 %s 버튼을 누르세요."
+L["ONBOARD_COA_FIRST_SPAN"] = "Companion에서 모니터와 Mainhand를 선택하고 |cffffd100Span WoW Now|r 버튼을 누르세요. WoW로 돌아와 |cffffd100/reload|r를 입력하세요. Mainhand에서 안내 창이 열리면 배치를 확인하세요."
 L["ONBOARD_SPAN_FANCYZONES"] = "원하는 화면에 걸쳐 FancyZones Canvas 영역을 만드세요. Shift를 누른 채 WoW를 해당 영역으로 드래그한 후 돌아와 %s를 누르세요."
 L["ONBOARD_SPAN_MANUAL"] = "WoW 창을 원하는 화면이나 울트라와이드 영역에 맞게 이동하고 크기를 조절한 후 %s를 누르세요. 이는 사용자의 확인이며 자동 모니터 감지가 아닙니다."
 L["ONBOARD_SPAN_ACK"] = "창 배치 완료"
@@ -1172,6 +1174,7 @@ L["WIZARD_COMPANION_ACTION"] = "Companion 배치 사용"
 
 L["WIZARD_COMPANION_SEAM"] = "게임 영역 가장자리의 빨간 선을 확인하세요. 화면 배치가 어긋나면 Windows 설정 > 시스템 > 디스플레이에서 식별을 선택합니다. 화면을 실제 위치에 맞게 끌어 놓고 적용하세요. Companion에서 WoW 창을 다시 확장한 후 게임에서 /reload를 입력하세요."
 
+L["DRAGONUI_LAYOUT_HELP"] = "DragonUI 편집 모드를 닫고 Mainhand 레이아웃을 만드세요. DragonUI 편집 모드에서 새 위치 프리셋을 선택하거나 편집할 수 있습니다. 복원하면 이전 위치로 돌아갑니다."
 L["WIZARD_HUD_SHORT_BODY"] = "Mainhand용 Blizzard HUD 복사본을 만듭니다. 원래 배치는 유지됩니다.\n\n전투를 종료하고 편집 모드를 닫은 뒤 아래 버튼을 누르세요. 안내가 나오면 UI를 다시 불러오세요.\n\n편집 모드를 종료한 뒤 대화창이 이동하면 요소에 맞추기를 끄고 대화창 위치를 다시 조정한 다음 배치를 저장하세요."
 
 L["HEADER_CRAFTED_BY"] = "제작: N4UX."

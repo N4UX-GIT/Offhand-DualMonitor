@@ -11,14 +11,232 @@ unmodified 3.3.5a client reporting build `12340` and interface `30300`.
    **Load out of date AddOns**.
 4. Enable Lua errors with `/console scriptErrors 1`, then restart or `/reload`.
 
-Use manual Windowed-mode spanning for this first test cycle. Companion topology
-and automatic window control are outside the initial 3.3.5a compatibility claim.
+Use manual Windowed-mode spanning for the unmodified client. Record the
+customized Conquest of AzerothCore client separately using the steps below.
+
+## Conquest of AzerothCore, Windows QA14
+
+For subsequent DragonUI 3.0 development and the CoA settings audit, see the
+[DragonUI preset workflow and test results](COA-DRAGONUI-QA.md).
+
+When upgrading from an active span, use the previous build's Restore Window button and reload
+first. Exit CoA and any running Companion or older span helper. Extract the
+contributor ZIP. If upgrading, move any old `Offhand` and
+`Offhand_CoAWindow` folders to a backup outside the game's AddOns directory.
+Copy only `AddOns\Offhand` into the CoA installation's `Interface\AddOns`
+folder. Run the paired `Companion\Offhand.exe` from the extracted package.
+
+Select the CoA client, displays and Mainhand in Companion. Use Companion
+geometry in Offhand. Click **Span WoW Now** and type `/reload` in game.
+Click **Restore Window** and type `/reload` to return to the starting window.
+The main addon checks the window during the normal UI load. For a standard
+two-display span, Companion preserves CoA's aspect by adding any extra drawable
+area outside the visible regions. Keep your usual game resolution. Count the
+loading screens, check that the minimap and portrait stay round, and try the
+pointer on both displays. Restore should return the original window and HUD.
+For a cold-launch test, enable auto-span and leave Companion running before
+starting CoA. QA11 uses zero delay for CoA when the user has never saved a
+delay. If you previously saved a delay, **0** reproduces the timing tested
+here. Enter the world normally and check the HUD on Mainhand at first login.
+QA12 pairs its updated single-folder addon with the QA11 Companion. See the
+[QA11 first-login and Restore results](COMPANION-CLIENT-MATRIX.md#coa-qa11-cold-launch-with-no-saved-delay).
+The earlier
+[QA8 live results](COMPANION-CLIENT-MATRIX.md#coa-single-folder-qa8-26-november-2026)
+cover both window modes, first login after auto-span and stale measurements.
+
+### First-run guide, calibration and World Map
+
+The QA12 archive blocked **Next** on the display-mode page when both
+**Windowed Mode** and **Maximized** were checked. QA13 accepts that
+combination on CoA's Companion route. On 26 November 2026 the corrected
+guide passed in Windowed (Fullscreen) on build 12340 through Detection,
+Placement, Seam, Scale and Workspace Ready.
+
+With a matching two-monitor plan already loaded, the entire placement guide
+was visible immediately after the first Span, before the addon placed the
+world. Its center measured within one pixel of (1280, 720) on the 2560 × 1440
+Mainhand. The plan only positions the guide. The normal reload supplies the
+current measurements for placement confirmation. With the packaged empty
+plan, the player can use **Span WoW Now** and type `/reload` directly.
+That path also reached a fully visible confirmation with the world still
+spanning the canvas. An initial empty plan or changed monitor selection
+cannot predict the Mainhand rectangle before this reload.
+
+The Dwarven Outfitters quest area covered its numbered map pin on Mainhand
+and after dragging to Offhand, reopening and reloading. Restore reproduced
+the same window handle, outer and client rectangles (2560 × 1440 at 0, 0),
+and Win32 style (0x94000000). Both video options remained checked. After
+the Restore reload QA13 still displayed its saved-layout mismatch notice.
+
+### QA14 Restore notice
+
+On 26 November 2026, a fresh CoA 3.3.5.12340 process started with the saved
+span plan, no current Companion observations, and a single 2560 × 1440
+borderless window. The addon displayed the expected mismatch warning.
+After Span and one UI reload, the addon accepted the span and placed the
+world on Mainhand. After Restore and one UI reload, two advancing native
+measurements identified the intentional Restore. The world filled the
+original window and the warning stayed closed. A further UI reload also
+passed with fresh Restore measurements. The handle, style, client area and
+outer rectangle matched the starting window.
+
+On 26 November 2026 the QA12 Companion route passed in CoA 3.3.5.12340 in
+ordinary Windowed mode. The live run used an existing installation with
+first-run setup progress reset and a tracked, incomplete Dwarven Outfitters.
+The Mainhand was 2560 × 1440 on the right of a 1440 × 2560 portrait display.
+
+1. From the welcome page, select Companion, choose the already-installed
+   option and confirm Windowed mode. Click **Span WoW Now** in Companion,
+   acknowledge Span in the guide and use its **Reload UI** button once.
+2. Confirm the displayed placement and start calibration. With this build
+   the guide reached confirmation on the first reload. Its confirmation and
+   calibration launch pages centered on Mainhand once the addon read the
+   paired window measurements.
+3. Complete Detection, Placement, Seam and Scale. The world moved to
+   Mainhand, the seam guide toggled on and off, and the dialog stayed
+   centered during live HUD scale previews. Finish displayed Workspace
+   Ready and the completed state survived a UI reload.
+4. Open the World Map with quest objectives shown. The blue quest area
+   covered the numbered pin on Mainhand, followed the map to Offhand at
+   its larger scale and remained aligned after closing, reopening and
+   reloading. This run covered one tracked quest while out of combat.
+
+### Earlier QA7 addon and QA5 Companion
+
+Extract both folders from the QA7 addon archive into `Interface\AddOns` and
+use the QA5 Companion. Enable Offhand and select Companion geometry. The
+`Offhand_CoAWindow` folder contains a helper that loads automatically.
+
+Test in ordinary **Windowed** mode. Use **Span WoW Now**, then `/reload`.
+Allow six seconds after the UI loads for the second window measurement.
+Check that the world and HUD occupy Mainhand. Use **Restore Window** and
+`/reload` and compare the result with the starting window. With auto-span
+enabled, also check the first login after the Companion spans the game at
+the login screen.
+
+The QA6 manual Span and Restore tests also passed in **Windowed (Fullscreen)** on CoA
+3.3.5.12340 with a landscape Mainhand and a portrait workspace on the left.
+Players already in that mode can keep it and use the same Companion buttons
+and normal UI reload. Restore returns the original borderless window.
+The [client matrix](COMPANION-CLIENT-MATRIX.md) records the world, HUD and
+pointer measurements, plus the separate ordinary Windowed first-login test.
+
+### CoA Video > Display settings
+
+| Windowed Mode | Maximized | CoA test coverage |
+| --- | --- | --- |
+| Checked | Unchecked | Ordinary Windowed. Use this for first-time setup. |
+| Checked | Checked | Windowed (Fullscreen). Manual Companion Span and Restore passed with an existing profile. |
+| Unchecked | N/A | Exclusive fullscreen is outside the supported workflow. |
+
+The contributor screenshot shows ordinary Windowed at 2560 × 1440 (Wide),
+Disable Resize off, Use UI Scale on at 0.84, Hardware Cursor and Vertical Sync
+on, Triple Buffering and Reduce Input Lag off, and foreground/background caps
+of 200/30 FPS. These are reference values from the screenshot. QA did not
+sweep these controls or establish 0.84 as a required scale.
+
+Leave Disable Resize unchecked for the contributor baseline. Its effect when
+checked has not been isolated. Keep the current resolution and graphics
+preferences. CoA's display API reported 1024 × 768 during a measured
+4000 × 2560 span, so validate the actual window, world and pointer on both
+displays. If alignment differs, record the starting UI scale, Hardware Cursor
+state and Windows scaling per display before changing anything.
+
+The shared first-run guide checks for `gxWindow=1` and `gxMaximize=0`.
+It can prompt a borderless user to switch to ordinary Windowed, even though
+the configured CoA Companion workflow passed with Maximized checked.
+
+## Conquest of AzerothCore, Windows QA 3 and 4
+
+Use the `conquest-qa3` addon with the `conquest-qa4` Companion for the
+QA4 dashboard guidance. The addon includes the
+cold-login minimap fix. The Companion also skips Forever recovery when CoA
+exits. Earlier QA2 installations can retain recovery files from previous runs.
+
+On Windows build 12340, put the addon's `Offhand` folder in `Interface\AddOns`. In the
+Companion, select the running Conquest client, both displays, and the intended
+Mainhand. Use the Companion geometry option if you previously chose Manual.
+
+1. Start Conquest in **Windowed (Fullscreen)** and click **Span WoW Now**.
+2. In the game, type `/reload` to load the new layout. If the window visibly
+   covers both displays and the world still stretches across them, use
+   `/offhand coaspan` to confirm the span and place the world and HUD. A UI
+   reload clears that confirmation.
+3. Click **Restore Window** to return to the original borderless monitor.
+   Type `/reload` in the game to release the HUD placement. On this build the
+   UI reports the same 4:3 canvas both before and after the window resize.
+
+Ordinary Windowed is the Retail control. On the tested CoA build and layout,
+the native span and Restore worked, but the world still covered both displays
+after a normal reload. The tested fallback uses Windowed (Fullscreen).
+
+For automatic spanning, enable **Auto-span WoW on launch** in the Companion
+before starting CoA. The 15-second delay was tested. When the game has visibly
+spanned before character login, enter the world and type `/offhand coaspan`.
+If Offhand asks you to reload, use `/reload` and repeat the command. After
+**Restore Window**, use `/reload` to return the world and HUD to the primary.
+
+The offset portrait/landscape test passed for world bounds, the native player
+frame, minimap, action bar, pointer input and two borderless restores.
+Bartender4 bar 1 kept its own anchor and local scale in the out-of-combat
+QA3 test. Its on-screen position changed with the shared UI scale and
+returned after Restore and reload. Combat and other HUD replacements remain
+separate tests.
+
+## Conquest of AzerothCore, Windows QA 1
+
+The downloaded `Ascension.exe` carries original filename `WoW.exe` and file
+version `3.3.5.12340`. Confirm the running build with
+`/run print(GetBuildInfo())`. The paired QA builds are based on addon
+`2.1.5-beta.42` and Companion `2.1.9-beta.4`. Their archive names include
+`conquest-qa1`. Record the archive hashes to distinguish them from the releases.
+
+1. Exit the contributor's span helper, including its tray or background instance,
+   and close any other Companion. Keep the contributor's addon folder as a
+   backup outside AddOns. Extract the QA addon to the flat game install beside
+   `Ascension.exe`, under `Interface\AddOns\Offhand`. Extract the paired
+   Companion ZIP to a separate folder.
+2. Start the game in Windowed mode and open the test Companion. Keep automatic
+   spanning off. Confirm it lists the game window and reports the installed
+   addon. If it does not, record the Companion Activity Log and stop here.
+3. Log in and capture `/offhand diag full` before spanning. Use **Span WoW Now**,
+   then `/reload` to read the topology. Capture the same diagnostic. Compare the
+   expected dimensions, live dimensions and UI canvas with the actual two
+   displays. Check that the minimap stays round and clicks land under the pointer.
+4. Use **Restore Window**, capture the diagnostic again, and check that the
+   workspace no longer occupies the second monitor. Repeat Span and reload
+   before continuing with the panel, combat and persistence checks below.
+
+The contributor prototype identifies itself as Beta 36 and documents Ascension
+setup, a separate Windows span helper and render-size controls. Its guide
+describes a stretched image when the render size stays on one monitor. The
+November 26 Conquest runs measured native screenshot size, input, HUD placement
+and Restore on offset landscape and portrait displays. Use a Companion build
+that recognizes `GxWindowClassD3d` when repeating the live QA.
+[Conquest live results](COMPANION-CLIENT-MATRIX.md#26-november-2026--conquest-with-the-official-addon-and-companion)
 
 ## Required checks
 
+### PvE Mode buff regression check
+
+On CoA 3.3.5.12340 the QA6 addon and QA5 Companion reproduce the flicker in
+ordinary Windowed mode before Span, while spanned, and after Restore.
+CoA and Offhand repeatedly assign different anchors to the same buff frame.
+While spanned, the native anchor can land outside the visible monitors.
+The [live comparison](COMPANION-CLIENT-MATRIX.md#coa-pve-mode-buff-flicker-26-november-2026)
+records the cause and control run. With QA7, repeat all three phases and
+check that the icon remains visible on Mainhand. While a temporary weapon
+enchant is active, also check its icon, spacing and timer as it expires.
+The [QA7 measurements](COMPANION-CLIENT-MATRIX.md#coa-qa7-buff-placement-26-november-2026)
+cover PvE Mode before Span, while spanned and after Restore in both ordinary
+Windowed and Windowed (Fullscreen). Both runs checked native enchant anchors.
+The visible icon, spacing and expiry of an active weapon enchant still need a live test.
+
+### Compatibility checks
+
 1. Log in with no Lua error and run `/offhand diag`.
-2. Confirm the diagnostic includes:
-   `Legacy Wrath diagnostics: Interface=30300 | Timer=compat`.
+2. Confirm the legacy diagnostic reports interface `30300`. Record whether
+   the timer is `compat` or `native` and which physical-size source is in use.
 3. Open `/offhand`, complete the wizard, and reapply the layout.
 4. Verify that the 3D world is confined to Mainhand and the workspace canvas is
    confined to Offhand.

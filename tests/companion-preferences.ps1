@@ -4,7 +4,7 @@ if (-not (Test-Path -LiteralPath $compiler)) { throw 'C# compiler unavailable' }
 $testExe = Join-Path ([IO.Path]::GetTempPath()) ('Offhand-preferences-' + [guid]::NewGuid().ToString() + '.exe')
 $layoutTestExe = Join-Path ([IO.Path]::GetTempPath()) ('Offhand-layout-' + [guid]::NewGuid().ToString() + '.exe')
 try {
-    & $compiler /nologo /target:exe /main:Offhand.Companion.PreferencesTest "/out:$testExe" /r:System.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll (Join-Path $PSScriptRoot '..\Companion\Source\Program.cs') (Join-Path $PSScriptRoot '..\Companion\Source\LayoutDocument.cs') (Join-Path $PSScriptRoot '..\Companion\Source\WorkspaceLayoutService.cs') (Join-Path $PSScriptRoot 'CompanionPreferences.cs') (Join-Path $PSScriptRoot '..\Companion\Source\FlexibleWorkspaceEditor.cs')
+    & $compiler /nologo /target:exe /main:Offhand.Companion.PreferencesTest "/out:$testExe" /r:System.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll (Join-Path $PSScriptRoot '..\Companion\Source\Program.cs') (Join-Path $PSScriptRoot '..\Companion\Source\LayoutDocument.cs') (Join-Path $PSScriptRoot '..\Companion\Source\WorkspaceLayoutService.cs') (Join-Path $PSScriptRoot 'CompanionPreferences.cs') (Join-Path $PSScriptRoot 'CompanionClientExecutableFixture.cs') (Join-Path $PSScriptRoot '..\Companion\Source\FlexibleWorkspaceEditor.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Companion test compilation failed' }
     & $testExe
     if ($LASTEXITCODE -ne 0) { throw 'Companion preference test failed' }
@@ -43,7 +43,7 @@ try {
         throw 'Candidate packaging must accept the current reviewed file version.'
     }
     if ($source -match 'Process\.GetProcesses\(\)' -or
-        $source -notmatch 'foreach \(string processName in wowProcessNames\)(?s:.*?)Process\.GetProcessesByName\(processName\)') {
+        $source -notmatch 'foreach \(string processName in WoWClientWindow\.ProcessNames\)(?s:.*?)Process\.GetProcessesByName\(processName\)') {
         throw 'Companion polling must query only the allowlisted WoW process names, not enumerate the full process table.'
     }
     if ($source -notmatch 'monitorTimer\.Interval = proc == null \? 5000 : 2000' -or
@@ -66,7 +66,10 @@ try {
         $source -notmatch 'InvokeRestoreWindow\(false, true\)') {
         throw 'Manual restore must use remembered pre-span bounds while missing-display recovery fills the surviving Mainhand.'
     }
-    if ($source -match 'Microsoft\.Win32|Registry\.(CurrentUser|LocalMachine)|OpenProcessToken|GetTokenInformation|TokenIntegrityLevel|advapi32\.dll|--minimized') {
+    # SafeFileHandle owns the lifetime of the addon's file-read notification.
+    # Keep all other Microsoft.Win32 references subject to the original check.
+    $withoutFileHandle = $source -creplace '\bMicrosoft\.Win32\.SafeHandles\.SafeFileHandle\b', ''
+    if ($withoutFileHandle -match 'Microsoft\.Win32|Registry\.(CurrentUser|LocalMachine)|OpenProcessToken|GetTokenInformation|TokenIntegrityLevel|advapi32\.dll|--minimized') {
         throw 'Companion must not configure startup persistence or inspect process security tokens.'
     }
     if ($source -notmatch 'TryRunAsOnlyInstance\(@"Local\\OffhandCompanion", @"Local\\OffhandCompanionDashboardPreview"' -or

@@ -5,7 +5,8 @@ local Routing={}
 Offhand.WorkspaceRouting=Routing
 local groups={
     {id="map",label="WORKSPACE_ROUTE_MAP",frames={"WorldMapFrame"}},
-    {id="character",label="WORKSPACE_ROUTE_CHARACTER",frames={"CharacterFrame"}},
+    {id="character",label="WORKSPACE_ROUTE_CHARACTER",
+        frames=Offhand.isLegacyWrath and {"CharacterFrame","AscensionCharacterFrame"} or {"CharacterFrame"}},
     {id="spells",label="WORKSPACE_ROUTE_SPELLS",frames={"PlayerSpellsFrame","SpellBookFrame"}},
     {id="collections",label="WORKSPACE_ROUTE_COLLECTIONS",frames={"CollectionsJournal","CollectionsJournalFrame"}},
     {id="achievements",label="WORKSPACE_ROUTE_ACHIEVEMENTS",frames={"AchievementFrame"}},

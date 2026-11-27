@@ -21,6 +21,10 @@
 # Core Subsystems
 Core\LegacyWrathCompat.lua
 Core\CompanionTopology.lua
+Core\CoAWindow.lua
+Core\CoAWindowRequest.lua
+Core\CoAWindowConfirm.lua
+Core\CoADisplay.lua
 Core\Init.lua
 Core\ClientRuntime.lua
 Core\ForeverState.lua
@@ -41,6 +45,7 @@ Core\MainhandCompatibility.lua
 Core\MainhandGamepad.lua
 Core\MainhandEditMode.lua
 Core\Mainhand.lua
+Core\DragonUILayout.lua
 Core\ForeverEllesmereLayout.lua
 Core\CharacterSetup.lua
 Core\RetailFullscreen.lua

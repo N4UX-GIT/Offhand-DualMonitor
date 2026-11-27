@@ -34,6 +34,11 @@ local function SetTextureColor(texture, r, g, b, a)
     else texture:SetTexture(r, g, b, a) end
 end
 
+local function IsCoACompanionSetup()
+    return Offhand.isLegacyWrath and Offhand.clientBuild == "12340" and type(C_Realm) == "table"
+        and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
+end
+
 local function WindowedState()
     local getter = C_CVar and C_CVar.GetCVar or GetCVar
     if type(getter) ~= "function" then return "UNKNOWN" end
@@ -42,7 +47,13 @@ local function WindowedState()
         local ok, value = pcall(getter, entry[1])
         if ok and (value == "0" or value == "1") then
             known = true
-            if value ~= entry[2] then return "OTHER" end
+            if value ~= entry[2] then
+                if entry[1] == "gxMaximize" and IsCoACompanionSetup() then
+                    local read, windowed = pcall(getter, "gxWindow")
+                    if read and windowed == "1" then return "WINDOWED" end
+                end
+                return "OTHER"
+            end
         elseif not ok or (value ~= nil and value ~= "") then
             uncertain = true
         end
@@ -54,7 +65,7 @@ local function ModeBody(mode, method, expanded)
     local key = mode == "WINDOWED" and "ONBOARD_MODE_READY_BODY"
         or (mode == "UNKNOWN" and "ONBOARD_MODE_UNKNOWN_BODY" or "ONBOARD_MODE_TASK_BODY")
     local text = L[key]
-    if expanded and method then
+    if expanded and method and not (mode == "WINDOWED" and IsCoACompanionSetup()) then
         local helpKey = method == "MANUAL" and Offhand.IsMacClient and Offhand:IsMacClient()
             and "ONBOARD_MAC_WINDOWED_HELP"
             or ("ONBOARD_PATH_" .. method .. "_3")
@@ -85,6 +96,10 @@ function Onboarding:SetWindowedMode()
     if InCombatLockdown and InCombatLockdown() then
         Status("ONBOARD_DISPLAY_COMBAT")
         return false
+    end
+    if IsCoACompanionSetup() and WindowedState() == "WINDOWED" then
+        Status("ONBOARD_WINDOWED_ALREADY")
+        return true
     end
     -- Do not apply or discard somebody else's pending Graphics changes.
     for _, panel in ipairs({SettingsPanel or false, VideoOptionsFrame or false}) do
@@ -298,9 +313,30 @@ local function Metrics()
         and Offhand.Viewport:GetMetrics() or nil
 end
 
+-- Before the first reload Wrath still reports its single-screen canvas.
+-- A previously loaded Companion plan can fit the guide while waiting for
+-- Span. It never authorizes the world, HUD, or placement confirmation.
+local function PlacementGuideMetrics(page)
+    local m = Metrics()
+    if page ~= 4 or not m or m.isSpanned or not IsCoACompanionSetup() then return m end
+    local plan = _G.OffhandCompanionTopology
+    if type(plan) ~= "table" or plan.schema ~= 1 or plan.mode ~= "DUAL_DISPLAY"
+        or type(plan.game) ~= "table" then return m end
+    local game = plan.game
+    local w, h = plan.physicalWidth, plan.physicalHeight
+    if type(w) ~= "number" or type(h) ~= "number" or type(game.x) ~= "number"
+        or type(game.y) ~= "number" or game.width ~= m.physicalWidth or game.height ~= m.physicalHeight
+        or not (w > 0 and h > 0 and game.x >= 0 and game.y >= 0
+            and game.x + game.width <= w and game.y + game.height <= h) then return m end
+    local ux, uy = m.screenWidth / w, m.screenHeight / h
+    return {isSpanned = true, gameLeft = game.x * ux, gameBottom = game.y * uy,
+        gameRight = (game.x + game.width) * ux, gameTop = (game.y + game.height) * uy,
+        gameWidth = game.width * ux, gameHeight = game.height * uy}
+end
+
 local function SupportsGeneratedMainhandLayout()
-    return type(Offhand.HasBlizzardEditMode) == "function"
-        and Offhand:HasBlizzardEditMode()
+    return (Offhand.DragonUILayout and Offhand.DragonUILayout:GetProvider())
+        or (type(Offhand.HasBlizzardEditMode) == "function" and Offhand:HasBlizzardEditMode())
 end
 
 local function SetupStatus()
@@ -592,6 +628,7 @@ function Onboarding:CreateFrame()
 
     function f:RefreshPlacementState()
         if self.page ~= 4 then return end
+        if IsCoACompanionSetup() then Offhand.SetupPlacement:AwaitCoAWindow() end
         local stage = Offhand.SetupPlacement:GetStage()
         local method = Offhand:GetOnboardingSetupMethod()
         local combat = InCombatLockdown and InCombatLockdown()
@@ -608,6 +645,10 @@ function Onboarding:CreateFrame()
         local buttonKey = needsSpan and "ONBOARD_SPAN_ACK"
             or stage == "RELOAD" and "ONBOARD_RELOAD_UI" or "ONBOARD_CONFIRM_PLACEMENT"
         local text = string.format(L[key], "|cffffd100" .. L[buttonKey] .. "|r")
+        if needsSpan and IsCoACompanionSetup() then
+            local preview = PlacementGuideMetrics(self.page)
+            if not preview or not preview.isSpanned then text = L["ONBOARD_COA_FIRST_SPAN"] end
+        end
         if needsSpan then
             local mac = Offhand.IsMacClient and Offhand:IsMacClient()
             if mac and method == "MANUAL" then
@@ -710,7 +751,7 @@ function Onboarding:CreateFrame()
         for _, button in ipairs({ self.actionButton, self.secondaryActionButton, self.tertiaryActionButton }) do
             button:SetHeight(math.max(26, layout.actionHeight))
         end
-        Controls.FitDialog(self, Metrics())
+        Controls.FitDialog(self, PlacementGuideMetrics(self.page))
     end
 
     function f:RefreshModeState(updateStatus)
@@ -769,6 +810,7 @@ function Onboarding:CreateFrame()
 
     function f:SetPage(page)
         self.placementRevision = (self.placementRevision or 0) + 1
+        local previousPage = self.page
         local nextPage = math.max(1, math.min(PAGE_COUNT, page or 1))
         if nextPage == 5 then nextPage = 6 end
         if nextPage ~= self.page then self.helpExpanded = false end
@@ -890,6 +932,9 @@ function Onboarding:CreateFrame()
         if self.page == 3 then self:RefreshModeState(true)
         elseif self.page == 4 then self:RefreshPlacementState()
         else self:LayoutPage() end
+        if (self.page == 4 or previousPage == 4) and self:IsShown() and IsCoACompanionSetup() then
+            self:CenterInMainhand()
+        end
     end
 
     -- Read-only, event-driven refresh. Hidden guides do no work, and applying
@@ -897,7 +942,7 @@ function Onboarding:CreateFrame()
     function f:CenterInMainhand()
         if not self:IsShown() then return end
         self:LayoutPage()
-        local m = Metrics()
+        local m = PlacementGuideMetrics(self.page)
         local scale = Controls.FitDialog(self, m)
         self:ClearAllPoints()
         if m and m.isSpanned and m.gameWidth and m.gameWidth > 0 then

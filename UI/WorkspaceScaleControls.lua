@@ -50,7 +50,7 @@ function UI:Build(parent,width,hideHeading)
         L.REGION_SCALE_TITLE,L.REGION_SCALE_SCOPE)
     -- The standard checkbox commits layout immediately. This control only
     -- edits an addon-owned draft until Apply, including clicks on its label.
-    chat:SetScript("OnClick",function(self)includeChat=self:GetChecked()==true;box:Refresh(true)end)
+    chat:SetScript("OnClick",function(self)includeChat=not not self:GetChecked();box:Refresh(true)end)
     chat.labelButton:SetScript("OnClick",function()
         if chat.IsEnabled and not chat:IsEnabled() then return end
         includeChat=not includeChat;box:Refresh(true)

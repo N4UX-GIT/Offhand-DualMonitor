@@ -1,7 +1,7 @@
 -- Real configuration/restore paths with synthetic frame geometry. This does
 -- not emulate native map providers, protected clicks or client lifecycle.
 local cases=0
-local function boot(ratio,area,inherited,owner)
+local function boot(ratio,area,inherited,owner,onDrop)
  local env=setmetatable({},{__index=_G});env._G=env
  local a={isRetail=true,tocVersion=120105,db={enabled=true,persistentWorkspacePanels=true,
   workspaceMapScale=1.1,mainMapScale=1,savedWorkspacePositions={WorldMapFrame={x=18.287,y=1919.048,canvasLeft=0,canvasBottom=0,canvasWidth=1097.143,canvasHeight=1950.476}},savedMainPositions={}},Canvas={}}
@@ -30,7 +30,7 @@ local function boot(ratio,area,inherited,owner)
  function f:SetPoint(_,_,_,x,y)self.x=x;self.y=y;self.writes=self.writes+1 end
  function f:SetClampedToScreen()end
  env.WorldMapFrame=f
- local services=setmetatable({WithWorkspace=function(metrics)return metrics end,
+ local services=setmetatable({WithWorkspace=function(metrics)return metrics end, OnPanelDragStop=onDrop,
   IsWorldMapMaximized=function()return env.maximized end,
   ShouldYieldWorldMapToMoveAny=a.CanvasCompatibility.ShouldYieldWorldMap,
   ShouldYieldFrameToClassicUIForever=a.CanvasCompatibility.ShouldYieldFrameToClassicUIForever,
@@ -44,6 +44,33 @@ local function boot(ratio,area,inherited,owner)
  a.CanvasMapPresentation.InstallConfiguration(a.Canvas,services)
  a.CanvasMapPresentation.InstallBootstrap(a.Canvas,services)
  return a,f,env,m
+end
+do
+    local drops = 0
+    local a, map, env, metrics = boot(1, {0, 0, 1440, 2560}, 1, nil, function(_, stopped)
+        assert(stopped, "DragonUI already stopped the map drag")
+        drops = drops + 1
+    end)
+    a.isRetail, a.isLegacyWrath = false, true
+    local hooks = {}
+    env.DragonUIWorldMapTitleBar = {HookScript = function(_, event, callback)
+        assert(not hooks[event], "reconfiguring the map installed duplicate drag hooks")
+        hooks[event] = callback
+    end}
+    a.Canvas:ConfigureWorldMap()
+    a.Canvas:ConfigureWorldMap()
+    hooks.OnDragStart()
+    hooks.OnDragStop()
+    assert(drops == 0)
+    hooks.OnDragStart()
+    map.y = map.y + 100
+    hooks.OnDragStop()
+    assert(drops == 1)
+    hooks.OnDragStart()
+    map.y = map.y + 100
+    metrics.isSpanned = false
+    hooks.OnDragStop()
+    assert(drops == 1, "a Restore during a drag must preserve the workspace position")
 end
 for _,ratio in ipairs({.5,1,1.0238095})do
  for _,area in ipairs({{0,0,512,1440},{0,720,640,720},{2048,0,512,640}})do

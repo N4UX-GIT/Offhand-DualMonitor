@@ -2088,6 +2088,8 @@ function Canvas:TryMakeFrameDraggable(frame)
     end
     if nonMovableSystemPanels[name] or IsFullScreenUIPanel(frame, name) then return end
     if IsForeverEditModeFrame(frame, name) or IsUnsafeForPanelMutation(frame, name) then return end
+    if Offhand.HUDCompatibility and Offhand.HUDCompatibility.IsDragonUIFrame
+        and Offhand.HUDCompatibility.IsDragonUIFrame(frame, name) then return end
     if name == "MinimapCluster" and Offhand.HasCustomMinimapAddon and Offhand.HasCustomMinimapAddon() then
         return
     end
@@ -2550,7 +2552,10 @@ function Canvas:EnableFreeDragging()
     -- In Classic Era (no Edit Mode), we allow dragging unit frames.
     -- In modern WoW, Edit Mode natively handles moving these frames to the offhand monitor.
     if not HasBlizzardEditMode() and not EditModeManagerFrame then
-        table.insert(frameNames, "PartyMemberFrame1")
+        if not (Offhand.HUDCompatibility and Offhand.HUDCompatibility.IsDragonUIFrame
+            and Offhand.HUDCompatibility.IsDragonUIFrame(_G.PartyMemberFrame1, "PartyMemberFrame1")) then
+            table.insert(frameNames, "PartyMemberFrame1")
+        end
         table.insert(frameNames, "CompactPartyFrame")
         table.insert(frameNames, "CompactRaidFrameContainer")
     end
@@ -2606,7 +2611,9 @@ function Canvas:EnableFreeDragging()
     if not HasBlizzardEditMode() and not hasCustomMinimap and Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["MinimapCluster"] and MinimapCluster then
         RestoreWorkspacePosition(MinimapCluster)
     end
-    if not HasBlizzardEditMode() and Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["PartyMemberFrame1"] and _G.PartyMemberFrame1 then
+    if not HasBlizzardEditMode() and Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["PartyMemberFrame1"] and _G.PartyMemberFrame1
+        and not (Offhand.HUDCompatibility and Offhand.HUDCompatibility.IsDragonUIFrame
+            and Offhand.HUDCompatibility.IsDragonUIFrame(_G.PartyMemberFrame1, "PartyMemberFrame1")) then
         RestoreWorkspacePosition(_G.PartyMemberFrame1)
     end
     

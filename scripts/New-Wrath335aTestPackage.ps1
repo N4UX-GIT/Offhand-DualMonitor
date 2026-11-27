@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "2.1.2-beta.19-wotlk335a-test1"
+    [string]$Version
 )
 
 $ErrorActionPreference = "Stop"
@@ -8,6 +8,14 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $root = Split-Path -Parent $PSScriptRoot
+$manifest = Join-Path $root 'Offhand_Wrath335a.toc'
+if (-not $Version) {
+    $metadata = Get-Content -LiteralPath $manifest -Raw
+    $addonVersion = [regex]::Match($metadata, '(?m)^## Version: (\S+)').Groups[1].Value
+    $release = [regex]::Match($metadata, '(?m)^## X-Offhand-Addon-Release: (\S+)').Groups[1].Value
+    if (-not $addonVersion -or -not $release) { throw 'Missing Wrath package version metadata.' }
+    $Version = "$addonVersion-$release-wotlk335a-test1"
+}
 $dist = Join-Path $root "dist"
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("Offhand-wrath335a-" + [guid]::NewGuid().ToString())
 $staging = Join-Path $tempRoot "Offhand"
@@ -17,7 +25,7 @@ $checksumPath = Join-Path $dist ("checksums-v" + $Version + "-sha256.txt")
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
-Copy-Item -LiteralPath (Join-Path $root "Offhand_Wrath335a.toc") `
+Copy-Item -LiteralPath $manifest `
     -Destination (Join-Path $staging "Offhand.toc")
 foreach ($directory in @("Core", "Locales", "UI")) {
     Copy-Item -LiteralPath (Join-Path $root $directory) -Destination $staging -Recurse
@@ -38,7 +46,7 @@ $media = Join-Path $staging "Media"
 New-Item -ItemType Directory -Path $media -Force | Out-Null
 Copy-Item -Path (Join-Path $root "Media\*.blp") -Destination $media
 
-foreach ($file in @("LICENSE", "README.md", "CHANGELOG.md")) {
+foreach ($file in @("Bindings.xml", "LICENSE", "README.md", "CHANGELOG.md")) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination $staging
 }
 $docs = Join-Path $staging "docs"

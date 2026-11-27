@@ -242,7 +242,8 @@ local fitForeverPanel={CollectionsJournal=true,SocialUIFrame=true,ProfessionsFra
 function Scale:Apply(f,onWorkspace,m)
     if Combat() then return false end
     local name=Name(f)
-    if Offhand.isForever and name=="CharacterFrame" and Offhand.WorkspaceBehavior then
+    if ((Offhand.isForever and name=="CharacterFrame") or (Offhand.isLegacyWrath and name=="AscensionCharacterFrame"))
+        and Offhand.WorkspaceBehavior then
         Offhand.WorkspaceBehavior:RefreshCharacterScale(m,onWorkspace)
         return true
     end

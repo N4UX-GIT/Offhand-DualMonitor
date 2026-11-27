@@ -104,8 +104,8 @@ local function SetShown(frame, shown)
 end
 
 local function SupportsGeneratedMainhandLayout()
-    local supportsEditMode = type(Offhand.HasBlizzardEditMode) == "function"
-        and Offhand:HasBlizzardEditMode()
+    local supportsEditMode = (Offhand.DragonUILayout and Offhand.DragonUILayout:GetProvider())
+        or (type(Offhand.HasBlizzardEditMode) == "function" and Offhand:HasBlizzardEditMode())
     return supportsEditMode
         and Offhand.Options
         and type(Offhand.Options.CreateMainhandHUDLayout) == "function"
@@ -127,7 +127,7 @@ local function SaveReloadStep(step)
 end
 
 local function PromptNativeHUD(activation, name, resumeWizard)
-    if not Offhand.Mainhand then return end
+    if not Offhand.Mainhand or activation == "dragonui" then return end
     if activation == "select" and Offhand.Mainhand.PromptManualLayoutSelection then
         Offhand.Mainhand:PromptManualLayoutSelection(name, resumeWizard)
     elseif Offhand.Mainhand.PromptReload then
@@ -446,7 +446,7 @@ function Wizard:CreateFrame()
     seamSlider:SetPoint("TOPLEFT", 14, -80)
     seamSlider:SetMinMaxValues(0.10, 0.90)
     seamSlider:SetValueStep(0.001)
-    seamSlider:SetObeyStepOnDrag(true)
+    if seamSlider.SetObeyStepOnDrag then seamSlider:SetObeyStepOnDrag(true) end
     seamSlider:EnableMouse(true)
     seamSlider:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -688,7 +688,7 @@ function Wizard:CreateFrame()
     scaleSlider:SetPoint("TOPLEFT", 14, -68)
     scaleSlider:SetMinMaxValues(0.25, 1.25)
     scaleSlider:SetValueStep(0.01)
-    scaleSlider:SetObeyStepOnDrag(true)
+    if scaleSlider.SetObeyStepOnDrag then scaleSlider:SetObeyStepOnDrag(true) end
     scaleSlider:EnableMouse(true)
     scaleSlider:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -1536,6 +1536,7 @@ function Wizard:CreateFrame()
             local nextStep = transfer and ("\n\n" .. L["ELLESMERE_HUD_SETUP_DESC"]) or ""
             local instructions = controllerLayout and (canCreateController
                 and L["WIZARD_GAMEPAD_LAYOUT_BODY"] or L["MAINHAND_LAYOUT_GAMEPAD_FAILED"])
+                or (Offhand.DragonUILayout and Offhand.DragonUILayout:GetProvider() and L["DRAGONUI_LAYOUT_HELP"])
                 or L["WIZARD_HUD_SHORT_BODY"]
             if transfer and pendingHUDReload then
                 instructions = L[pendingSelection and "ELLESMERE_HUD_WIZARD_SELECT" or "ELLESMERE_HUD_WIZARD_RELOAD"]

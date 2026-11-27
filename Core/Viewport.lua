@@ -28,6 +28,35 @@ local function CanvasAspect(width, height)
     return width / height
 end
 
+function Viewport:CheckWrathWindow()
+    if not Offhand.isLegacyWrath or Offhand.clientBuild ~= "12340" or GetCVar("gxWindow") ~= "1" then return end
+    local layout = _G.OffhandCompanionTopology
+    local first, second = _G.OffhandCoAWindow, _G.OffhandCoAWindowConfirm
+    if type(layout) ~= "table" then return end
+    local standard = layout.schema == 1 and layout.mode == "DUAL_DISPLAY"
+    local regions = (layout.schema == 2 or layout.schema == 3) and layout.mode == "CUSTOM_REGIONS"
+    if not (standard or regions)
+        or type(first) ~= "table" or type(second) ~= "table"
+        or type(first.token) ~= "string" or first.token == "" or second.token ~= first.token
+        or type(first.layout) ~= "string" or first.layout ~= layout.generatedAt or second.layout ~= first.layout
+        or second.width ~= first.width or second.height ~= first.height
+        or type(first.serial) ~= "number" or type(second.serial) ~= "number" or second.serial <= first.serial then return end
+    if second.displayMode ~= first.displayMode then return end
+    if first.displayMode == "restored" then
+        self.observedWrathRestore = layout
+        if Offhand.ApplyCoADisplay then Offhand:ApplyCoADisplay("restored") end
+        return
+    end
+    if first.width ~= layout.physicalWidth or first.height ~= layout.physicalHeight then return end
+    self.observedWrathTopology = layout
+    if first.displayMode == "spanned" and Offhand.ApplyCoADisplay then
+        Offhand:ApplyCoADisplay("spanned", first.width, first.height)
+    end
+    if Offhand.db and Offhand.db.enabled then
+        Offhand:RunOrQueueCombat(function() Offhand:ApplyFullLayout() end)
+    end
+end
+
 function Viewport:GetCompanionTopology(pw, ph, sw, sh)
     local topology = _G.OffhandCompanionTopology
     if type(topology) ~= "table" then return nil, "ABSENT" end
@@ -40,16 +69,42 @@ function Viewport:GetCompanionTopology(pw, ph, sw, sh)
     elseif tonumber(topology.schema) ~= 1 then return nil, "ABSENT" end
     local topologyWidth = tonumber(topology.physicalWidth)
     local topologyHeight = tonumber(topology.physicalHeight)
-    if not topologyWidth or not topologyHeight or topologyWidth <= 0 or topologyHeight <= 0
+    if not CanvasAspect(topologyWidth, topologyHeight)
         or not ValidRect(topology.game, topologyWidth, topologyHeight)
         or not ValidRect(topology.workspace, topologyWidth, topologyHeight) then
         return nil, "MISMATCH"
     end
+    -- The bridge retains the span plan after Restore. Only two fresh native
+    -- observations of this exact plan distinguish Restore from a stale span.
+    local rawTopology = _G.OffhandCompanionTopology
+    if self.observedWrathRestore == rawTopology then return nil, "RESTORED" end
 
     -- Either native API can lag an external resize. Even an exact physical
     -- report must agree with the current UI canvas before applying the span.
     local canvasAspect = CanvasAspect(sw, sh)
     local topologyAspect = topologyWidth / topologyHeight
+    -- Region validation returns a copy. Match the observed bridge by identity
+    -- and check the backing canvas aspect, including any Companion padding.
+    if (topology.schema == 2 or topology.schema == 3) and self.observedWrathTopology == rawTopology
+        and GetCVar("gxWindow") == "1"
+        and canvasAspect and math.abs(canvasAspect - topologyAspect) <= 0.01 then
+        return topology, "READY"
+    end
+    -- Build 12340 can stretch its unchanged 4:3 UI over the whole window.
+    -- The native window observation distinguishes identical in-game readings.
+    if canvasAspect
+        and Offhand.isLegacyWrath and Offhand.clientBuild == "12340"
+        and topology.schema == 1 and topology.mode == "DUAL_DISPLAY"
+        and GetCVar("gxWindow") == "1" and (self.observedWrathTopology == topology
+            or (self.confirmedWrathTopology == topology and GetCVar("gxMaximize") == "1")) then
+        return topology, "READY"
+    end
+    -- A resolution set for the span can still match the old layout on disk
+    -- after the native window has been restored or its observer has stopped.
+    if Offhand.isLegacyWrath and Offhand.clientBuild == "12340"
+        and OffhandDB and OffhandDB.coaDisplayResolution and topology.mode == "DUAL_DISPLAY" then
+        return nil, "MISMATCH"
+    end
     if not canvasAspect or math.abs(canvasAspect - topologyAspect) > 0.01 then
         return nil, "MISMATCH"
     end
@@ -225,7 +280,7 @@ end
 
 function Viewport:IsSingleScreenRecovery(metrics)
     return metrics and not metrics.isSpanned
-        and (self:IsRecoveryTopologyStatus(metrics.topologyStatus)
+        and (self:IsRecoveryTopologyStatus(metrics.topologyStatus) or metrics.topologyStatus == "RESTORED"
             or metrics.manualCanvasState == "MISMATCH"
             or metrics.manualCanvasState == "AMBIGUOUS"
             or metrics.manualCanvasState == "UNVERIFIED"
@@ -467,11 +522,15 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
     local topology, topologyStatus = self:GetCompanionTopology(pw, ph, sw, sh)
     local manual = Offhand.ManualCanvas
     local geometryPreference = manual and manual:GetGeometryPreference() or "AUTO"
+    if topologyStatus == "RESTORED" and geometryPreference ~= "MANUAL" and not allowUnconfirmedManual then
+        return SafeSingleScreenMetrics(sw, sh, pw, ph, preset, topologyStatus)
+    end
     if geometryPreference == "MANUAL" then topology = nil end
     if topology then
         local companionVersionStatus, companionVersion, expectedCompanionVersion = CompanionVersionStatus(topology)
         pw, ph = tonumber(topology.physicalWidth), tonumber(topology.physicalHeight)
         local ux, uy = sw / pw, sh / ph
+        local gameUx = (self.confirmedWrathTopology == topology or self.observedWrathTopology == topology) and ux or uy
         local game, workspace = topology.game, topology.workspace
         local width = math.floor(tonumber(game.width) + 0.5)
         local height = math.floor(tonumber(game.height) + 0.5)
@@ -490,9 +549,9 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
             workspaceTop = (workspaceBottom + workspaceHeight) * uy,
             workspacePixelLeft = workspaceLeft, workspacePixelBottom = workspaceBottom,
             workspacePixelWidth = workspaceWidth, workspacePixelHeight = workspaceHeight,
-            gameWidth = width * uy, gameHeight = height * uy,
-            gameLeft = left * uy, gameBottom = bottom * uy,
-            gameRight = (left + width) * uy, gameTop = (bottom + height) * uy,
+            gameWidth = width * gameUx, gameHeight = height * uy,
+            gameLeft = left * gameUx, gameBottom = bottom * uy,
+            gameRight = (left + width) * gameUx, gameTop = (bottom + height) * uy,
             gamePixelLeft = left, gamePixelBottom = bottom,
             gamePixelWidth = width, gamePixelHeight = height,
             hudScale = 1, bezel = 0, preset = preset,
@@ -948,8 +1007,14 @@ function Viewport:CaptureDiagnostics(remember)
                 or not (value > -math.huge and value < math.huge) then return end
         end
         if scale <= 0 then return end
-        local factor = scale * m.physicalHeight / 768
-        return {x=x*factor, y=y*factor, width=w*factor, height=h*factor, scale=scale}
+        local factorY = scale * m.physicalHeight / 768
+        local factorX = factorY
+        if (self.confirmedWrathTopology or self.observedWrathTopology) and m.companionTopology then
+            local factor = scale / UIParent:GetEffectiveScale()
+            factorX = factor * m.physicalWidth / m.screenWidth
+            factorY = factor * m.physicalHeight / m.screenHeight
+        end
+        return {x=x*factorX, y=y*factorY, width=w*factorX, height=h*factorY, scale=scale}
     end)
     if not ok then world = nil end
     snapshot.frames.WorldFrame = world
@@ -973,6 +1038,7 @@ function Viewport:Apply()
     WorldFrame:ClearAllPoints()
     self:SetPoint(WorldFrame, "BOTTOMLEFT", "BOTTOMLEFT", m.gameLeft, m.gameBottom)
     self:SetPoint(WorldFrame, "TOPRIGHT", "BOTTOMLEFT", m.gameRight, m.gameTop)
+    if Offhand.HUD and Offhand.HUD.PositionCoABuffAnchor then Offhand.HUD:PositionCoABuffAnchor(true) end
     if Offhand.CenterGuide then Offhand.CenterGuide:Refresh(m) end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply(m) end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar(m) end
@@ -991,6 +1057,7 @@ function Viewport:Reset()
     end
     WorldFrame:ClearAllPoints()
     WorldFrame:SetAllPoints(UIParent)
+    if Offhand.HUD and Offhand.HUD.PositionCoABuffAnchor then Offhand.HUD:PositionCoABuffAnchor(false) end
     if Offhand.CenterGuide then Offhand.CenterGuide:Refresh() end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply() end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar() end

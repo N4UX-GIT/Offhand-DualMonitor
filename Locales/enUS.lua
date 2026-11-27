@@ -13,6 +13,7 @@ local L = Offhand.L or setmetatable({}, {
 })
 
 Offhand.L = L
+L["COA_SPAN_SETUP"] = "Select Companion geometry, span both displays in Windowed (Fullscreen), then type /reload followed by /offhand coaspan."
 L["WHATS_NEW_TITLE"] = "What's new in Offhand v%s"
 L["WHATS_NEW_BETA43"] = "Search Offhand settings to find a feature and jump to its section. Character window scale now goes down to 35%. On Forever, OpenMap camera follow is optional and starts off. This update also improves detached chat visibility and Baganator backpack handling."
 L["WHATS_NEW_BETA42"] = "Improved Forever chat, map, and bag placement when switching between a single window and a span. DaylightUI and OneForAll coexistence is more reliable. Window behavior explains which addons control panels and where to move them."
@@ -1169,6 +1170,7 @@ L["MAP_SCALE_UNAVAILABLE"] = "Open a windowed map outside combat in mouse/keyboa
 
 -- Guided placement checkpoint and recommended next action.
 L["ONBOARD_SPAN_COMPANION"] = "1. In Companion, select your monitors and Mainhand.\n\n2. Click |cffffd100Span WoW Now|r in Companion.\n\n3. Return here once WoW covers your screens, then click %s."
+L["ONBOARD_COA_FIRST_SPAN"] = "In Companion, select your displays and Mainhand, then click |cffffd100Span WoW Now|r. Return to WoW and type |cffffd100/reload|r. The guide will open on Mainhand for placement confirmation."
 L["ONBOARD_SPAN_FANCYZONES"] = "Create a FancyZones Canvas zone across the intended screens. Hold Shift and drag WoW into that zone. Return here and click %s."
 L["ONBOARD_SPAN_MANUAL"] = "Drag and resize WoW across the intended screens or ultrawide region. When it covers the area you want, click %s. This is your acknowledgement, not automatic monitor detection."
 L["ONBOARD_SPAN_ACK"] = "Window is positioned"
@@ -1208,6 +1210,7 @@ L["WIZARD_COMPANION_ACTION"] = "Use Companion layout"
 
 L["WIZARD_COMPANION_SEAM"] = "Check the red line at the edge of the game area. If the displays are offset, open Windows Settings > System > Display. Select Identify, drag the displays to match your desk, and select Apply. Span WoW again in Companion, then type /reload in WoW."
 
+L["DRAGONUI_LAYOUT_HELP"] = "Close DragonUI Edit Mode and create the Mainhand layout. You can then select or edit the new position preset in DragonUI Edit Mode. Restore returns to your previous positions."
 L["WIZARD_HUD_SHORT_BODY"] = "Create a copy of your Blizzard HUD for Mainhand. Your original layout is kept.\n\nLeave combat and close Edit Mode, then click the button below. Reload when asked.\n\nIf chat jumps after Edit Mode, turn off Snap to Elements, reposition chat, then save the layout."
 
 L["HEADER_CRAFTED_BY"] = "Crafted by: N4UX."

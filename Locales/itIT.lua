@@ -4,6 +4,7 @@ local L = Offhand.L
 L["WHATS_NEW_BETA43"] = "Cerca nelle impostazioni di Offhand e passa direttamente alla sezione corrispondente. La finestra del personaggio può ora essere ridotta al 35%. Su Forever, il movimento della visuale di OpenMap è facoltativo e disattivato di default. Sono migliorate anche la visibilità della chat separata e la gestione dello zaino di Baganator."
 L["OPENMAP_FOLLOW_PLAYER"] = "Segui il personaggio con OpenMap su Offhand"
 L["OPENMAP_FOLLOW_PLAYER_TIP"] = "Quando centri OpenMap sul personaggio, la mappa lo segue mentre si muove. Sposta la mappa per sospendere il tracciamento. Lascia l’opzione disattivata per mantenere la visuale fissa."
+L["COA_SPAN_SETUP"] = "Seleziona la geometria di Companion ed estendi il gioco sui due schermi in modalità finestra (schermo intero). Digita /reload e poi /offhand coaspan."
 L["WHATS_NEW_TITLE"] = "Novità di Offhand v%s"
 L["WHATS_NEW_BETA42"] = "Migliorata la posizione di chat, mappa e borse in Forever quando si passa da una finestra a più schermi. Migliorata la compatibilità con DaylightUI e OneForAll. Le opzioni delle finestre indicano quali addon gestiscono i pannelli e dove spostarli."
 L["WHATS_NEW_BETA41"] = "|cffffd100Correzioni di bug|r\n• Risolto un problema per cui le barre delle azioni di DaylightUI saltavano verso l’alto e rimbalzavano quando trascinate o regolate con coordinate X/Y su schermi impilati o asimmetrici. Se le barre si sono spostate in Beta 40, trascinale di nuovo una volta o ripristinale in Offhand Monitor > Ripristino e anteprima.\n• Migliorati l’allineamento del layout di DaylightUI e le scene di pesca, creazione e falò su monitor impilati verticalmente.\n• Risolto un problema che riapriva le finestre di configurazione o avviso di Offhand dopo percorsi di volo, paura o altri effetti di perdita di controllo.\n• Risolto un problema per cui il pannello di personalizzazione del barbiere e i pulsanti Accetta/Annulla scomparivano o uscivano dallo schermo su configurazioni multi-monitor."
@@ -1133,6 +1134,7 @@ L["MAP_SCALE_UNAVAILABLE"] = "Apri la mappa in finestra fuori dal combattimento 
 
 -- Guided placement checkpoint and recommended next action.
 L["ONBOARD_SPAN_COMPANION"] = "1. In Companion, seleziona i monitor e Mainhand.\n\n2. Premi |cffffd100Span WoW Now|r in Companion.\n\n3. Torna qui quando WoW copre gli schermi e premi %s."
+L["ONBOARD_COA_FIRST_SPAN"] = "In Companion, seleziona gli schermi e Mainhand, poi premi |cffffd100Span WoW Now|r. Torna in WoW e digita |cffffd100/reload|r. La guida si aprirà su Mainhand per confermare la posizione."
 L["ONBOARD_SPAN_FANCYZONES"] = "Crea una zona Canvas di FancyZones sugli schermi desiderati. Tieni premuto Maiusc e trascina WoW nella zona. Torna qui e premi %s."
 L["ONBOARD_SPAN_MANUAL"] = "Sposta e ridimensiona WoW sugli schermi o sulla regione ultrawide desiderati. Poi premi %s. Questa è la tua conferma, non un rilevamento automatico dei monitor."
 L["ONBOARD_SPAN_ACK"] = "Finestra posizionata"
@@ -1172,6 +1174,7 @@ L["WIZARD_COMPANION_ACTION"] = "Usa la disposizione di Companion"
 
 L["WIZARD_COMPANION_SEAM"] = "Controlla la linea rossa sul bordo dell’area di gioco. Se gli schermi sono disallineati, apri Impostazioni di Windows > Sistema > Schermo. Seleziona Identifica, trascina gli schermi secondo la loro posizione e fai clic su Applica. Estendi di nuovo WoW con Companion e digita /reload in WoW."
 
+L["DRAGONUI_LAYOUT_HELP"] = "Chiudi la modalità di modifica di DragonUI e crea il layout Mainhand. Puoi selezionare e modificare la nuova configurazione delle posizioni in DragonUI. Ripristina recupera le posizioni precedenti."
 L["WIZARD_HUD_SHORT_BODY"] = "Crea una copia dell’HUD Blizzard per Mainhand. La disposizione originale viene conservata.\n\nEsci dal combattimento e chiudi la modalità Modifica, poi fai clic qui sotto. Ricarica l’interfaccia quando richiesto.\n\nSe la chat si sposta dopo la modalità Modifica, disattiva l’aggancio agli elementi, riposiziona la chat e salva la disposizione."
 
 L["HEADER_CRAFTED_BY"] = "Creato da: N4UX."

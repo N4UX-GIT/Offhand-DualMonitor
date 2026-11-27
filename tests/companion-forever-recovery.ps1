@@ -14,7 +14,7 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $lua = (Get-Command lua -ErrorAction Stop).Source
 $testExe = Join-Path ([IO.Path]::GetTempPath()) ('Offhand-recovery-' + [guid]::NewGuid().ToString('N') + '.exe')
 try {
-    $sources = @((Join-Path $PSScriptRoot 'CompanionForeverRecovery.cs'))
+    $sources = @((Join-Path $PSScriptRoot 'CompanionForeverRecovery.cs'), (Join-Path $PSScriptRoot 'CompanionClientExecutableFixture.cs'))
     $fixtureArgs = @($lua, $ConfigPath)
     if ($PSCmdlet.ParameterSetName -eq 'Binary') {
         $binary = (Resolve-Path -LiteralPath $CompanionPath).Path

@@ -32,6 +32,22 @@ namespace Offhand.Companion
                 Application.Run(form);
         }
 
+        private static WoWClientWindow StartWindow(System.Collections.Generic.List<Process> children, string processName, string executable = null)
+        {
+            var child = Process.Start(new ProcessStartInfo(executable ?? Assembly.GetExecutingAssembly().Location, "--test-client-window")
+                { UseShellExecute = false, CreateNoWindow = true });
+            children.Add(child);
+            var timer = Stopwatch.StartNew();
+            while (child.MainWindowHandle == IntPtr.Zero && !child.HasExited && timer.ElapsedMilliseconds < 10000)
+            {
+                Thread.Sleep(50);
+                child.Refresh();
+            }
+            Check(!child.HasExited && child.MainWindowHandle != IntPtr.Zero, "Test client opened a real window");
+            return new WoWClientWindow(child.Id, child.StartTime.ToUniversalTime().Ticks, child.MainWindowHandle,
+                child.MainWindowTitle, processName ?? child.ProcessName);
+        }
+
         // This read-only test reopens only processes launched by the fixture. It never starts the Companion dashboard.
         internal static void NativeResolution()
         {
@@ -40,20 +56,7 @@ namespace Offhand.Companion
             {
                 var clients = new WoWClientWindow[2];
                 for (int i = 0; i < clients.Length; i++)
-                {
-                    var child = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--test-client-window")
-                        { UseShellExecute = false, CreateNoWindow = true });
-                    children.Add(child);
-                    var timer = Stopwatch.StartNew();
-                    while (child.MainWindowHandle == IntPtr.Zero && !child.HasExited && timer.ElapsedMilliseconds < 10000)
-                    {
-                        Thread.Sleep(50);
-                        child.Refresh();
-                    }
-                    Check(!child.HasExited && child.MainWindowHandle != IntPtr.Zero, "Test client opened a real window");
-                    clients[i] = new WoWClientWindow(child.Id, child.StartTime.ToUniversalTime().Ticks, child.MainWindowHandle,
-                        child.MainWindowTitle, child.ProcessName);
-                }
+                    clients[i] = StartWindow(children, null);
                 var selection = new WoWClientSelection();
                 selection.Select(clients[1]);
                 var chosen = selection.Resolve(clients, true);
@@ -66,11 +69,39 @@ namespace Offhand.Companion
                 using (var wrong = CompanionForm.OpenLiveClient(new WoWClientWindow(chosen.Pid, chosen.StartedUtcTicks + 1,
                     chosen.Handle, chosen.Title, chosen.ProcessName)))
                     Check(wrong == null, "Companion refuses a PID with another creation time");
+                var restored = new WoWClientWindow(chosen.Pid, chosen.StartedUtcTicks, chosen.Handle, chosen.Title, "Ascension");
+                selection.Select(restored);
+                selection.WatchCoARelaunch();
+                var ambiguous = new WoWClientSelection();
+                ambiguous.Select(restored);
+                ambiguous.WatchCoARelaunch();
+                var deselected = new WoWClientSelection();
+                deselected.Select(restored);
+                deselected.WatchCoARelaunch();
+                deselected.Select(null);
                 children[1].CloseMainWindow();
                 Check(children[1].WaitForExit(5000), "Selected test client exited");
                 using (var stale = CompanionForm.OpenLiveClient(chosen))
                     Check(stale == null && !children[0].HasExited, "Companion never returns the sibling after the selected client exits");
-                Console.WriteLine("PASS: native selected PID and HWND resolved, stale and mismatched identities refused");
+                selection.Resolve(new WoWClientWindow[0], false);
+                var sibling = new WoWClientWindow(clients[0].Pid, clients[0].StartedUtcTicks, clients[0].Handle, "", "Ascension");
+                Check(selection.FollowCoARelaunch(new[] { sibling }, 1) == null, "An overlapping instance is not a relaunch");
+                string executable = Assembly.GetExecutingAssembly().Location;
+                var otherInstall = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(executable), "other"));
+                string otherExe = System.IO.Path.Combine(otherInstall.FullName, System.IO.Path.GetFileName(executable));
+                System.IO.File.Copy(executable, otherExe);
+                var different = StartWindow(children, "Ascension", otherExe);
+                Check(selection.FollowCoARelaunch(new[] { different }, 1) == null, "The same executable name in another install is not followed");
+                children[2].CloseMainWindow();
+                Check(children[2].WaitForExit(5000), "Other install exited");
+                var launch = StartWindow(children, "Ascension");
+                ambiguous.Resolve(new[] { launch }, true);
+                Check(ambiguous.FollowCoARelaunch(new[] { launch }, 2) == null
+                    && ambiguous.FollowCoARelaunch(new[] { launch }, 1) == null, "Ambiguous launches require a choice even after a sibling closes");
+                Check(deselected.FollowCoARelaunch(new[] { launch }, 1) == null, "Explicit deselection cancels following");
+                Check(selection.Resolve(new[] { launch }, true) == null && launch.SameWindow(selection.FollowCoARelaunch(new[] { launch }, 1)),
+                    "A fresh launch of the restored executable becomes the selected window");
+                Console.WriteLine("PASS: native client identity and same-install CoA relaunch checks");
             }
             finally
             {

@@ -165,6 +165,19 @@ behavior:RefreshCharacterScale()
 assert(math.abs(CharacterFrame.scale - 0.9) < 0.001,
     "moving CharacterFrame off the workspace must restore its native scale")
 
+addon.isLegacyWrath = true
+AscensionCharacterFrame = frame("AscensionCharacterFrame", true, 0.8)
+addon.db.savedWorkspacePositions.AscensionCharacterFrame = { x = 120, y = 880 }
+assert(behavior:IsFrameLocked(AscensionCharacterFrame))
+assert(behavior:SetCharacterScale(0.35))
+assert(math.abs(AscensionCharacterFrame.scale - 0.28) < 0.001 and CharacterFrame.scale == 0.9,
+    "the shared minimum must apply to the active CoA character frame only")
+addon.db.savedWorkspacePositions.AscensionCharacterFrame = nil
+behavior:RefreshCharacterScale()
+assert(math.abs(AscensionCharacterFrame.scale - 0.8) < 0.001)
+AscensionCharacterFrame = nil
+addon.isLegacyWrath = false
+
 addon.isForever = true
 addon.db.lockWorkspaceWindows = false
 assert(not behavior:SetLockEnabled(true) and addon.db.lockWorkspaceWindows == false,

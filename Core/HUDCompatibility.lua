@@ -38,7 +38,30 @@ function Compatibility.IsAddonPresent(name)
     return false
 end
 
+local function DragonModule(name)
+    local ui = Offhand.isLegacyWrath and _G.DragonUI
+    return ui and ui.db and ui.IsModuleEnabled and ui:IsModuleEnabled(name)
+end
+
+local dragonUnits = {PlayerFrame = "player", TargetFrame = "target", PartyMemberFrame1 = "party"}
+local dragonModules = {MinimapCluster = "minimap", BuffFrame = "buffs", WatchFrame = "questtracker"}
+function Compatibility.IsDragonUIFrame(frame, name)
+    local ui = Offhand.isLegacyWrath and _G.DragonUI
+    if not ui or not ui.db then return false end
+    name = name or (frame and frame.GetName and frame:GetName())
+    if type(name) ~= "string" then return false end
+    if name:match("^DragonUI") and frame then
+        for _, entry in pairs(ui.EditableFrames or {}) do
+            if entry.frame == frame then return true end
+        end
+    end
+    local unit = dragonUnits[name]
+    if unit and ui.UF and ui.UF.IsEnabled then return ui.UF.IsEnabled(unit) end
+    return dragonModules[name] and DragonModule(dragonModules[name]) or false
+end
+
 function Compatibility.HasCustomActionBarAddon()
+    if DragonModule("mainbars") then return true end
     if _G.Bartender4 or _G.Dominos or _G.ElvUI or _G.Tukui or _G.ConsolePort then return true end
     if Compatibility.IsAddonPresent("EllesmereUIActionBars") then return true end
     local main = _G.MainMenuBar or _G.MainActionBar
@@ -46,6 +69,7 @@ function Compatibility.HasCustomActionBarAddon()
 end
 
 function Compatibility.HasCustomStatusBarAddon()
+    if DragonModule("mainbars") then return true end
     if _G.Bartender4 or _G.Dominos or _G.ElvUI or _G.Tukui or _G.ConsolePort then return true end
     if not Compatibility.IsAddonPresent("EllesmereUIActionBars") then return false end
     -- DataBars is a separate information-panel module, not the native XP/Rep
@@ -85,6 +109,7 @@ function Compatibility.HasMoveMyBags()
 end
 
 function Compatibility.HasCustomBagAddon()
+    if DragonModule("bagster") then return true end
     if Compatibility.IsAddonPresent("EllesmereUIBags")
         and not (Offhand.isForever and Compatibility.UsesNativeGamepadInterface()) then return true end
     if Compatibility.HasMoveMyBags() then return true end
@@ -100,6 +125,7 @@ function Compatibility.HasCustomBagAddon()
 end
 
 function Compatibility.HasCustomMinimapAddon()
+    if DragonModule("minimap") then return true end
     if _G.SexyMap or _G.Carbonite or _G.ElvUI then return true end
     if Compatibility.IsAddonPresent("EllesmereUIMinimap") then return true end
     local minimap = _G.MinimapCluster
@@ -165,6 +191,7 @@ function Offhand.IsDaylightParkedPanel(frame)
 end
 
 function Compatibility.IsExternallyOwnedHUDFrame(frame, name)
+    if Compatibility.IsDragonUIFrame(frame, name) then return true end
     if Offhand.IsDaylightParkedPanel(frame) then return true end
     if Offhand.ForeverPlusWarnings and Offhand.ForeverPlusWarnings:IsOwnedFrame(frame) then return true end
     name = name or (frame and frame.GetName and frame:GetName())

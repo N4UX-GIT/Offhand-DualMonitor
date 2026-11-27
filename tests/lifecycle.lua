@@ -455,6 +455,8 @@ GetAddOnInfo = function(name)
 end
 assert(addon:HasBlizzardEditMode(),
     "legacy addon discovery must detect Blizzard Edit Mode before its API is loaded")
+GetAddOnInfo = function(name) return name, nil, nil, nil, nil, "MISSING", "INSECURE" end
+assert(not addon:HasBlizzardEditMode(), "Wrath echoes the names of missing addons")
 GetAddOnInfo = nil
 assert(loadfile("Core/Config.lua"))("Offhand", addon)
 local messages = {}

@@ -70,4 +70,39 @@ assert(placement:GetStage() ~= "CONFIRM", "topology arriving in the same UI sess
 placement = Reload()
 stage, signature = placement:GetStage()
 assert(stage == "CONFIRM" and placement:Confirm(signature))
+-- CoA reports the configured single-display resolution while an external
+-- resize awaits its first pair of in-game window observations.
+addon.isLegacyWrath = true
+GetPhysicalScreenSize = function() return 2560, 1440 end
+metrics.companionTopology = false
+metrics.physicalWidth, metrics.physicalHeight = 2560, 1440
+placement:Reset()
+assert(placement:AcknowledgeSpan() and placement:RequestReload())
+metrics.companionTopology = true
+metrics.physicalWidth, metrics.physicalHeight = 4551, 2560
+addon.Viewport.observedWrathTopology = {}
+assert(placement:GetStage() ~= "CONFIRM")
+placement = Reload()
+addon.Viewport.observedWrathTopology = nil
+assert(placement:GetStage() == "SPAN")
+addon.Viewport.observedWrathTopology = {}
+stage, signature = placement:GetStage()
+assert(stage == "CONFIRM" and placement:Confirm(signature))
+assert(placement:GetStage() == "READY")
+-- A first install can reload straight from Companion without clicking a
+-- guide that still uses single-display measurements.
+placement:Reset()
+metrics.companionTopology = false
+placement:AwaitCoAWindow()
+assert(placement:GetStage() == "SPAN")
+metrics.companionTopology = true
+OffhandCompanionTopology = {}
+addon.Viewport.observedWrathTopology = OffhandCompanionTopology
+assert(placement:GetStage() == "SPAN")
+placement = Reload()
+addon.Viewport.observedWrathTopology = {}
+assert(placement:GetStage() == "SPAN")
+addon.Viewport.observedWrathTopology = OffhandCompanionTopology
+stage, signature = placement:GetStage()
+assert(stage == "CONFIRM" and placement:Confirm(signature))
 print("PASS: exact placement identity, unchanged reuse, workspace changes and legacy checkpoint upgrades")

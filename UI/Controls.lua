@@ -158,6 +158,12 @@ function Controls.CreateFrame(kind, name, parent, template, ...)
     local input = kind == "EditBox" and template == "InputBoxTemplate"
     if button or input then template = not Offhand.isLegacyWrath and "BackdropTemplate" or nil end
     local frame = _G.CreateFrame(kind, name, parent, template, ...)
+    if Offhand.isLegacyWrath and (kind == "Button" or kind == "CheckButton")
+        and not frame.SetEnabled and frame.Enable and frame.Disable then
+        function frame:SetEnabled(enabled)
+            if enabled then self:Enable() else self:Disable() end
+        end
+    end
     if button then
         if frame.SetFontString then
             local text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -235,6 +241,22 @@ function Controls.FitDialog(frame, metrics)
         if cx and cy then
             frame:ClearAllPoints()
             frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * previous / scale, cy * previous / scale)
+        end
+    end
+    -- Wrath changes UIParent scale when calibration activates the viewport or
+    -- previews a HUD scale. A taller guide page can also change the dialog fit.
+    if frame.CenterInMainhand and Offhand.isLegacyWrath then
+        local topology = metrics and metrics.companionTopology and Offhand.Viewport.observedWrathTopology
+        local parentScale = topology and UIParent:GetEffectiveScale()
+        local changed = topology and (frame.setupWindowTopology ~= topology or frame.setupParentScale ~= parentScale
+            or math.abs(previous - scale) > 0.0001)
+        frame.setupWindowTopology, frame.setupParentScale = topology, parentScale
+        if changed then
+            frame:ClearAllPoints()
+            frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT",
+                (metrics.gameLeft + metrics.gameRight) / (2 * scale),
+                (metrics.gameBottom + metrics.gameTop) / (2 * scale))
+            return scale
         end
     end
     -- Screen clamping sees the entire spanned canvas, including physical voids.
@@ -393,7 +415,7 @@ function Controls.CreateNativeSlider(parent, text, minVal, maxVal, step, getVal,
     slider:SetSize(220, 16)
     slider:SetMinMaxValues(minVal, maxVal)
     slider:SetValueStep(step)
-    slider:SetObeyStepOnDrag(true)
+    if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
     slider:SetValue(getVal())
     slider:EnableMouse(true)
 
@@ -781,14 +803,15 @@ function Controls.CreateNativeCheckbox(parent, text, getVal, setVal, tooltipTitl
     labelButton:SetScript("OnClick", function()
         if check.IsEnabled and not check:IsEnabled() then return end
         check:SetChecked(not check:GetChecked())
-        setVal(check:GetChecked())
+        setVal(not not check:GetChecked())
         Offhand:ApplyFullLayout()
     end)
     check.labelButton = labelButton
 
     check:SetChecked(getVal())
     check:SetScript("OnClick", function(self)
-        setVal(self:GetChecked())
+        -- Original Wrath returns 1/nil. Settings and their saved values use booleans.
+        setVal(not not self:GetChecked())
         Offhand:ApplyFullLayout()
     end)
     if (tooltipTitle or tooltipText) and Offhand.SetTooltip then

@@ -1551,6 +1551,10 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     -- Forever's native Gamepad interface can use a custom Edit Mode layout on
     -- current beta builds, but the built-in preset itself remains read-only.
     if _G.ConsolePort then return false, "gamepad" end
+    if Offhand.DragonUILayout and Offhand.DragonUILayout:GetProvider() then
+        if repairSystems or repairFrameName then return false, "repair-system" end
+        return Offhand.DragonUILayout:Generate(rect)
+    end
     local nativeGamepadLayout = Offhand.isForever and NativeGamepadInterface()
     EnsureEditModeLoaded()
     if not C_EditMode or type(C_EditMode.GetLayouts) ~= "function" then
@@ -2027,6 +2031,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
 end
 
 function Mainhand:GetLayoutStatus(geometrySignature, layoutRecord)
+    if Offhand.DragonUILayout and Offhand.DragonUILayout:GetProvider() then return Offhand.DragonUILayout:GetStatus() end
     local record = layoutRecord or (type(OffhandCharDB) == "table" and OffhandCharDB.mainhandLayout)
     local deferred = type(OffhandCharDB) == "table"
         and OffhandCharDB.mainhandLayoutDeferred == true or false

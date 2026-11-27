@@ -1,6 +1,7 @@
 local _, Offhand = ...
 if GetLocale() ~= "esES" then return end
 local L = Offhand.L
+L["COA_SPAN_SETUP"] = "Selecciona la geometría de Companion y extiende el juego a las dos pantallas en modo Ventana (pantalla completa). Escribe /reload y después /offhand coaspan."
 L["WHATS_NEW_TITLE"] = "Novedades de Offhand v%s"
 L["WHATS_NEW_BETA43"] = "Busca en los ajustes de Offhand y salta directamente a la sección correspondiente. La escala de la ventana del personaje ahora puede bajar al 35 %. En Forever, el seguimiento de la cámara de OpenMap es opcional y viene desactivado. Esta actualización también mejora la visibilidad del chat separado y el manejo de la mochila de Baganator."
 L["WHATS_NEW_BETA42"] = "Mejorada la posición del chat, el mapa y las bolsas en Forever al cambiar entre una ventana y varias pantallas. Mejor compatibilidad con DaylightUI y OneForAll. El comportamiento de ventanas indica qué addons controlan los paneles y dónde moverlos."
@@ -1131,6 +1132,7 @@ L["MAP_SCALE_UNAVAILABLE"] = "Abre el mapa en ventana fuera de combate con rató
 
 -- Guided placement checkpoint and recommended next action.
 L["ONBOARD_SPAN_COMPANION"] = "1. En Companion, elige tus monitores y Mainhand.\n\n2. Pulsa |cffffd100Span WoW Now|r en Companion.\n\n3. Vuelve aquí cuando WoW cubra tus pantallas y pulsa %s."
+L["ONBOARD_COA_FIRST_SPAN"] = "En Companion, elige tus pantallas y Mainhand y pulsa |cffffd100Span WoW Now|r. Vuelve a WoW y escribe |cffffd100/reload|r. La guía se abrirá en Mainhand para confirmar la posición."
 L["ONBOARD_SPAN_FANCYZONES"] = "Crea una zona Canvas de FancyZones que abarque las pantallas deseadas. Mantén Mayús y arrastra WoW a esa zona. Vuelve aquí y pulsa %s."
 L["ONBOARD_SPAN_MANUAL"] = "Mueve y redimensiona WoW sobre las pantallas o la región ultrapanorámica deseadas. Después pulsa %s. Es tu confirmación, no una detección automática de monitores."
 L["ONBOARD_SPAN_ACK"] = "Ventana colocada"
@@ -1170,6 +1172,7 @@ L["WIZARD_COMPANION_ACTION"] = "Usar distribución de Companion"
 
 L["WIZARD_COMPANION_SEAM"] = "Comprueba la línea roja del borde de la zona de juego. Si las pantallas están desalineadas, abre Configuración de Windows > Sistema > Pantalla. Elige Identificar, arrastra las pantallas según su posición física y pulsa Aplicar. Vuelve a extender WoW con Companion y escribe /reload en WoW."
 
+L["DRAGONUI_LAYOUT_HELP"] = "Cierra el modo de edición de DragonUI y crea el diseño de Mainhand. Puedes seleccionar y editar el nuevo ajuste de posiciones en DragonUI. Restaurar recupera las posiciones anteriores."
 L["WIZARD_HUD_SHORT_BODY"] = "Crea una copia de tu interfaz de Blizzard para Mainhand. Se conserva la distribución original.\n\nSal del combate y cierra el modo Edición. Pulsa el botón de abajo y recarga cuando se te indique.\n\nSi el chat se desplaza al salir del modo Edición, desactiva el ajuste a elementos, recoloca el chat y guarda la distribución."
 
 L["HEADER_CRAFTED_BY"] = "Creado por: N4UX."

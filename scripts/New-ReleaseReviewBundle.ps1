@@ -94,7 +94,7 @@ foreach ($relative in @('package.ps1','docs/ISSUES.md','tests/QA-notes.md')) {
 $nativeSnapshot = Join-Path $output 'source/companion'
 foreach ($relative in @('Companion/Source/Program.cs','Companion/Source/app.manifest',
     'tests/ClassicGraphicsRecovery.cs','tests/companion-graphics-recovery.ps1',
-    'tests/CompanionPreferences.cs','tests/CompanionLayout.cs','tests/companion-preferences.ps1',
+    'tests/CompanionPreferences.cs','tests/CompanionClientExecutableFixture.cs','tests/CompanionLayout.cs','tests/companion-preferences.ps1',
     'scripts/New-ClassicGraphicsCandidate.ps1','docs/CLASSIC-GRAPHICS-TEST.md',
     'docs/RETAIL-GRAPHICS-TEST.md','docs/RETAIL-DISPLAY-BASELINE.md','docs/ISSUES.md')) {
     Copy-ReviewFile $nativeRoot $relative $nativeSnapshot

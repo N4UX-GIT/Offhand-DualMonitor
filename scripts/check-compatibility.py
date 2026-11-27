@@ -11,7 +11,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-GENERATED = {"Core/ForeverState.lua", "Core/CompanionTopology.lua"}
+GENERATED = {"Core/ForeverState.lua", "Core/CompanionTopology.lua", "Core/CoAWindow.lua", "Core/CoAWindowConfirm.lua"}
 
 
 def source_hash(data: bytes) -> str:
