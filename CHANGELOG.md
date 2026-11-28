@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Forever, several Blizzard windows that open at the centre of the whole spanned screen now appear on the game display: Report Player, quick keybind mode, community settings dialogs, tutorial prompts and quest or PvP banners. This list comes from a scan of the Forever interface code and has not been tested in game.
+
 - The 2 second maintenance pass no longer stops when an addon leaves the main UI with more frames than one scan can read; that scan is skipped and the passes after it still run.
 
 - On Forever, more Blizzard popups that open at the top of the screen now appear on the game display instead of across the seam: group invites that ask for a role, battleground prompts, Add Friend, Report Cheating and similar dialogs. This list comes from a scan of the Forever interface code and has not been tested in game.
