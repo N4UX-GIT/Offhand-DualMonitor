@@ -14,6 +14,34 @@ review and placement modes, custom and manual positions, bridge precedence,
 source changes, a protected descendant, profile changes, bounded enumeration
 and the inventory controls. These are simulations.
 
+On November 28, 2026, Moonweaver entered Forever 1.60.1.71139 with the
+packaged `scanner-dev4` build from `347d8e8`. In English at 70% UI scale,
+the shortcut beside Search opened a centered, divided dialog. Both labels and
+descriptions fit. **Find Addon Windows** opened Panel layout and listed 81
+installed addons while the scanner was off.
+
+A temporary addon supplied one named, movable window in a separate Offhand
+profile. With a 2560×1440 Mainhand and a 1440×2560 workspace, the live
+inventory showed **Detected (eligible for Mainhand)** at the original center.
+**Auto-centers on Mainhand** coincided with an anchor at (2072.38, 553.14)
+in UIParent units, matching the measured Mainhand center. Returning to review
+restored the original anchor and displayed **Saved Mainhand rule**. The native
+**Remember a Window** chooser action exposed the **+ Add** tag. Activating the
+tag displayed **Position remembered**. Popup recovery was disabled in this
+profile for these four status checks.
+
+With popup recovery enabled, it moved the stock-centered window during review.
+Switching on scanner placement afterward left that open window at the recovered
+position with a review status. A window already centered by popup recovery can
+therefore appear in the scanner without an active scanner rule.
+
+With automatic placement and popup recovery both enabled before opening the
+windows, the scanner identified the fixture and BugSack v12.1.9's
+`BugSackFrame`. Both inventory rows read **Auto-centers on Mainhand**, and
+both window centers matched (2072.38, 553.14). After each pass, the test
+restored the original profile. Companion restored the original window before
+the client closed.
+
 For native acceptance on Forever 1.60.1.71139, use a separate QA profile.
 Browse with the scanner off, then open an ordinary addon window in review
 mode. Enable Mainhand placement, span and restore, drag to a custom position,
