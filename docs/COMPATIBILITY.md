@@ -6,6 +6,43 @@ gaps attached to each result. Unit tests protect modeled behavior; actual game
 interactions and a final package test protect the parts those models cannot
 exercise.
 
+## Forever bridge development candidate, November 28, 2026
+
+The combined candidate uses Beta 44 revision 2 as its runtime baseline. The
+reconciliation commit preserves that source tree and brings the historical
+`addon/develop` branch into its ancestry. Review the runtime changes against
+`ef2c8cf`. Kintrok's three source heads are ancestors of this candidate.
+
+| Contribution | Included behavior | Check on Forever 1.60.1.71139 |
+| --- | --- | --- |
+| [145](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/145), `baa3ee9` | Seven Forever addon bridges, vendor integrations moved behind the bridge API, isolated frame matching and late map-fade providers | Record installed addon versions. Exercise Questie dialogs and tracker, RareScanner reset, MobInfo2 hover/save, and the other four providers with their windows open. Swap Mainhand, reload, unspan, and confirm manually placed frames retain their positions. |
+| [156](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/156), `2561a51` | Additional stock roots in the shared popup stack follow Mainhand | Open an Add Friend dialog and a real group invite. Check stacking with a second popup and native Escape dismissal. |
+| [157](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/157), `b6149dd` | Stock centered windows outside the popup stack follow Mainhand and recover their previous anchor after a rejected write | Exercise Report Player or Quick Keybind, change monitor and scale while open, then unspan. |
+
+The combined Lua suite exercises loss and regain of bag control, bounded bag
+reopen attempts, stable open-state persistence, combat drag release, cleanup
+after errors, deferred Edit Mode loading, scaled Social panel placement, and a
+large UIParent child count. The mock performance fixture observes 600 metric
+reads and zero bag anchor or proxy layout writes over 600 steady frames.
+These are operation counts. Client CPU time and allocation rates still need
+measurement.
+
+Before promoting the candidate, rerun native Escape with real gossip, Inspect,
+a selected target, equipped bags, a flight path and combat. Release a map drag
+across combat entry, then confirm its saved monitor after a full client
+restart. Capture native-bag and workspace-restart receipts from this build.
+Include the relevant bridge sources in the new evidence scope. Record
+reporter acceptance separately.
+
+For the remaining performance leads, collect idle, bag-open, panel-open and
+addon-load traces with the actual bridge mix. Compare metric calls and
+allocation, Edit Mode preset copies, duplicate panel repairs, drag setup per
+addon load, chat bubble discovery and child-scan cost. Trial local metric
+reuse and a bag throttle first if the traces justify them. Check native
+panel, container, map and Edit Mode callbacks on this build before replacing
+polling. Measure third-party bags separately because their transitions can
+bypass Blizzard callbacks.
+
 ## Checks used for every addon change
 
 From the repository root:

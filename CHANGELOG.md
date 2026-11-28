@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Bag capture resumes when control returns after travel or crowd control. Native bag reopen retries now stop at their cap while Settings or Edit Mode stays open.
+- A Forever map drag released in combat finishes when the frame permits movement. Offhand records the drop after lockdown.
+- Open Questie dialogs and consent prompts follow monitor changes. Recognized RareScanner resets and MobInfo2 tooltip anchors follow the current monitor after login.
+
 - Added built-in Forever bridges for Beastfinder, EasyFishing, ForeverLedger, Gathercraft, MobInfo2, Questie (with QuestieTrace) and RareScanner. Windows, buttons and alerts those addons open at the middle, top or bottom of the whole screen, or against its right edge, now open at the same spot of Mainhand. A frame you have dragged is left where you put it. Each bridge does nothing unless its addon is loaded. Live Forever testing is pending.
 - Questie's automatic tracker width and its quest item tooltips use Mainhand, not the whole span. Questie and Gathercraft map icons no longer pile up as hidden frames on the main UI.
 - RareScanner's **Reset position** saves the Mainhand spot, so the button does not return to the seam at the next login.
