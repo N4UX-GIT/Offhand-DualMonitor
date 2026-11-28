@@ -48,13 +48,64 @@ with an independently assigned identical offset, a subsequent custom move,
 or a recovery record from another profile stays in review. Turning scanning
 off also discards the recovery record. These results come from the fixture.
 
-For native acceptance on Forever 1.60.1.71139, use a separate QA profile.
-Browse with the scanner off, then open an ordinary addon window in review
-mode. Enable Mainhand placement, span and restore, drag to a custom position,
-reload, and try both exclusion controls. Verify a bridged window and a secure
-control keep their existing behavior. Check settled frame time with the
-scanner enabled on a populated UI. Repeat workspace restart and native bag
-Escape on the combined candidate before release.
+On November 29, Moonweaver ran the packaged `scanner-dev5` (`7695c66`)
+on Forever 1.60.1.71139 with Store Companion 2.1.9-beta.4. In a temporary
+profile with popup recovery enabled, the native test window stayed eligible
+in review at the recovered CENTER offset (548.57, −422.10). Enabling
+automatic placement while it was open changed the row to **Auto-centers on
+Mainhand** at (2072.38, 553.14) relative to UIParent BOTTOMLEFT. Excluding
+the window produced **Excluded from automatic placement**. Allowing discovery and reopening it at the
+vendor default restored active placement. After switching back to review,
+the test helper changed the recovered offset by (+10, −10). The window kept
+the new offset and remained in review. This last move was programmatic.
+The helper restored the original profile. BugGrabber session 1172 had zero
+errors.
+
+In a stationary session with 83 installed addons, a temporary observer timed
+the existing half-second scanner ticker for 12 seconds per mode. Each mode
+had a median frame time of 33 ms and a 95th percentile of 34 ms. The tick
+times below include discovery passes and idle ticks. The sample describes
+this client at about 30 FPS.
+
+| Scanner mode | Ticks | Median tick | 95th percentile tick |
+| --- | ---: | ---: | ---: |
+| Off | 24 | 0.006 ms | 0.008 ms |
+| Review | 25 | 0.328 ms | 0.493 ms |
+| Mainhand | 24 | 0.362 ms | 0.543 ms |
+
+After a full exit and Battle.net relaunch, the saved rule appeared inactive
+in one window with its original CENTER anchor at (0, 0). Spanning again
+activated placement at (2072.38, 553.14). A separate fixture window with a
+protected button child never appeared in the scanner inventory. The test
+restored the original profile.
+
+In a separate pointer-input run, the native drag-start and drag-stop handlers
+fired. The fixture changed from the default center to the user-placed offset
+(−500, 224) in one window. The last single-window sample retained that offset.
+That drag was performed after the final unspan, so retention across a later
+span remains unverified. With automatic scanning enabled and the OpenMap
+bridge registered, the map retained its recorded Offhand bounds and the
+scanner created no rule for the map. Escape with no target opened the Game
+Menu and the native backpack stayed at (637.6, 142.4). The full trainer and
+player-inspection Escape receipt still requires a live retest. Protected
+gameplay actions were outside the scanner test.
+
+**Workspace restart passed on the same ZIP.** With OpenMap 0.8.13 and the
+native separate backpack, Moonweaver exited with OpenMap, Character and the
+backpack open on Offhand and Collections closed. A fresh single-window
+login showed all four closed. Spanning after login reopened the three at
+the baseline bounds in the table below. A second full relaunch with the
+span applied at character selection produced the same result. The observer
+read panel state every two seconds. Both relaunches ran without panel input
+or UI reloads and recorded zero bridge registry errors. Baganator and
+MoveMyBags were disabled for these measurements.
+
+| Panel | Settled x, y, width, height (UIParent units) |
+| --- | --- |
+| OpenMap | 19.0, 1313.0, 1064.0, 603.0 |
+| Separate backpack | 637.6, 142.4, 178.0, 305.0 |
+| Character | 33.5, 885.5, 631.0, 484.0 |
+| Collections | Closed with saved position (99.81, 1614.29) |
 
 ## Forever bridge development candidate, November 28, 2026
 
