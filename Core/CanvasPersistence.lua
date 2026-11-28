@@ -211,8 +211,8 @@ function Persistence.InstallDrag(Canvas, services)
         -- End a gesture we started before any policy early return. A native
         -- panel can change protection/ownership during the gesture; skipping
         -- StopMoving in that case leaves it following the cursor indefinitely.
-        if frame._OffhandDragging and not InCombatLockdown() and frame.StopMovingOrSizing then
-            pcall(frame.StopMovingOrSizing, frame)
+        if not alreadyStopped and frame._OffhandDragging and not InCombatLockdown() and frame.StopMovingOrSizing then
+            alreadyStopped = pcall(frame.StopMovingOrSizing, frame)
         end
         if IsWorldMapMaximized(frame) then
             SetPanelDragging(frame, false)
@@ -714,13 +714,8 @@ function Persistence.InstallRestore(Canvas, services)
                 return
             end
             Persistence.RememberFitFallback(frame,nil)
-            local fallbackHeight = (UIParent.GetHeight and UIParent:GetHeight()) or 1080
-            local clampedX, clampedY = Persistence.ResolveWorkspacePosition(
-                m, wPos, frameWidth, frameHeight,
-                string.match(name, "^ChatFrame") ~= nil, fallbackHeight
-            )
-            local peer
-            clampedX, clampedY, peer = Persistence.AvoidWorkspacePeer(frame, m, clampedX, clampedY, frameWidth, frameHeight)
+            local clampedX, clampedY, peer = Persistence.ResolvePanelWorkspaceTarget(
+                frame, name, m, wPos, frameWidth, frameHeight)
 
             local factor = parentScale / frameScale
             local frameState = Offhand.CanvasFrameState
@@ -879,6 +874,13 @@ function Persistence.CreateWorkspacePosition(metrics, x, y, frameWidth, frameHei
         canvasBottom = metrics.workspaceBottom,
     }
     return Offhand.WorkspaceRegions and Offhand.WorkspaceRegions:SavePosition(position,metrics) or position
+end
+
+function Persistence.ResolvePanelWorkspaceTarget(frame, name, metrics, position, width, height)
+    local fallbackHeight = (UIParent.GetHeight and UIParent:GetHeight()) or 1080
+    local x, y = Persistence.ResolveWorkspacePosition(metrics, position, width, height,
+        string.match(name, "^ChatFrame") ~= nil, fallbackHeight)
+    return Persistence.AvoidWorkspacePeer(frame, metrics, x, y, width, height)
 end
 
 function Persistence.ResolveWorkspacePosition(metrics, position, frameWidth, frameHeight, isChat,

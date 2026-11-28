@@ -810,7 +810,13 @@ function HUD:HookFrames()
         -- GetChildren() call can return (it fails with "stack overflow").
         -- Skip this scan for that pass so the transient, Edit Mode and party
         -- passes that follow it in the same ticker still run.
-        local okChildren, children = pcall(function() return {UIParent:GetChildren()} end)
+        local okChildren, children = pcall(function()
+            if UIParent.GetNumChildren then
+                local count = UIParent:GetNumChildren()
+                if type(count) ~= "number" or count > 4096 then return {} end
+            end
+            return {UIParent:GetChildren()}
+        end)
         if not okChildren then children = {} end
         for _, child in ipairs(children) do
             if type(child) == "table" and child ~= WorldFrame and child ~= Offhand.canvas
@@ -917,7 +923,7 @@ function HUD:HookFrames()
     end
 
     local function AutoLoadEditModeLayout()
-        if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled then return end
+        if Offhand._loggingOut or not Offhand.db or not Offhand.db.enabled then return end
         if UsesControllerInterface() then return end
         if not C_EditMode or not C_EditMode.GetLayouts then return end
         
@@ -1049,8 +1055,16 @@ function HUD:HookFrames()
     if not Offhand.db or not Offhand.db.enabled then
         self.editModeLoadScheduled = nil
     elseif not self.editModeLoadScheduled then
-        self.editModeLoadScheduled = true
-        C_Timer.After(3, AutoLoadEditModeLayout)
+        local function applyScheduledLayout()
+            if self.editModeLoadScheduled ~= applyScheduledLayout then return end
+            if InCombatLockdown() then
+                Offhand:RunOrQueueCombat(applyScheduledLayout)
+            else
+                AutoLoadEditModeLayout()
+            end
+        end
+        self.editModeLoadScheduled = applyScheduledLayout
+        C_Timer.After(3, applyScheduledLayout)
     end
 
     if not UsesForeverEditMode() and not self.menuHooksInstalled then

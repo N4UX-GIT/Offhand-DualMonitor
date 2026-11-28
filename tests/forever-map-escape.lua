@@ -356,10 +356,25 @@ do
     InCombatLockdown = function() return true end
     addon.RunOrQueueCombat = function(_, action) finish = action end
     createdHandles[1].scripts.OnDragStop()
-    assert(finish and addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    assert(finish and WorldMapFrame.startedMoving and addon.CanvasFrameState.IsDragging(WorldMapFrame))
     InCombatLockdown, addon.RunOrQueueCombat = priorCombat, priorQueue
     finish()
     assert(not WorldMapFrame.startedMoving and not addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    local previousChange, previousRestricted = WorldMapFrame.CanChangeProtectedState, WorldMapFrame.IsAnchoringRestricted
+    local previousProtected = WorldMapFrame.IsProtected
+    WorldMapFrame.IsProtected = function() return false end
+    WorldMapFrame.CanChangeProtectedState = function() return true end
+    WorldMapFrame.IsAnchoringRestricted = function() return false end
+    createdHandles[1].scripts.OnDragStart()
+    InCombatLockdown = function() return true end
+    addon.RunOrQueueCombat = function(_, action) finish = action end
+    createdHandles[1].scripts.OnDragStop()
+    assert(not WorldMapFrame.startedMoving, "a movable map must release the cursor on mouse-up in combat")
+    InCombatLockdown, addon.RunOrQueueCombat = priorCombat, priorQueue
+    finish()
+    assert(not addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    WorldMapFrame.IsProtected = previousProtected
+    WorldMapFrame.CanChangeProtectedState, WorldMapFrame.IsAnchoringRestricted = previousChange, previousRestricted
 end
 
 -- The first Mainhand-to-workspace drop after reload can receive a later

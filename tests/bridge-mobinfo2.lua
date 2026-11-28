@@ -51,6 +51,8 @@ Inert({}, "MobInfo2 not loaded")
 -- 3. Inert on a non-Forever client
 Inert({ loaded = { MobInfo2 = true }, toc = 120107 }, "retail client")
 
+OffhandCharDB = {}
+
 -- 4. Active: the anchor moves to the game rectangle's top right corner (left half: TOPRIGHT delta -2560,0)
 Client.Reset({ loaded = { MobInfo2 = true } })
 Client.LoadOffhand()
@@ -63,9 +65,10 @@ Client.Tick()
 Expect(anchor, "TOPRIGHT>TOPRIGHT -2564.0,-200.0", "a later tick must keep the anchor where it is")
 
 -- MI2_TooltipAnchorOnLeave saves the current point; MobInfo2.lua restores it at the next login with
--- SetPoint(point, nil, point, x, y). That saved bridged spot is not the default and stays as it is.
+-- SetPoint(point, nil, point, x, y). Its OnLeave hook records which saved spot Offhand owns.
 local a, _, _, x, y = anchor:GetPoint()
 local saved = { a, x, y }
+for _, hook in ipairs(anchor.hooks.OnLeave) do hook(anchor) end
 assert(saved[1] == "TOPRIGHT" and saved[2] == -2564 and saved[3] == -200,
     "MobInfo2 must read the bridged spot as the anchor's current point")
 Client.Reset({ loaded = { MobInfo2 = true } })
@@ -77,7 +80,7 @@ Client.Tick()
 Expect(anchor, "TOPRIGHT>TOPRIGHT -2564.0,-200.0", "the restored saved spot must be left as it is")
 Client.spanned = false
 Client.Tick()
-Expect(anchor, "TOPRIGHT>TOPRIGHT -2564.0,-200.0", "a saved spot is MobInfo2's own, even unspanned")
+Expect(anchor, "TOPRIGHT>TOPRIGHT -4.0,-200.0", "unspanning releases a saved bridge-owned spot after relog")
 Client.spanned = true
 
 -- /mi2 resetpos puts the anchor back at the default; the next tick moves it again.

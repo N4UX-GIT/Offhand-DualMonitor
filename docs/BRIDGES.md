@@ -60,7 +60,7 @@ local ok, problem = API.RegisterBridge("MyAddon", bridge)
 ```
 
 `Offhand.API.RegisterBridge(id, bridge)` returns `true`, or `false` and one of:
-`"id"`, `"bridge"`, `"contract"`, or `"duplicate"`.
+`"id"`, `"bridge"`, `"contract"`, `"duplicate"`, or `"pattern"`.
 
 If `bridge.catalog` is a table, registering the bridge attaches it under
 `Offhand.AddonWindowCatalog[id]` automatically. If `bridge.data` is a table it
@@ -75,10 +75,12 @@ by its `order` (unordered last) then registration.
 `Offhand.API.RegisterAddonData(addon, data)` merges plain facts once into
 lookup tables in `Core/Bridges.lua`. It creates no bridge (nothing in
 `Bridges:List()`), so it may run unconditionally on every client. It returns
-`true`, or `false` and `"id"` or `"data"`. The same data table merges only
-once. Only a detector's `active` and a matcher's `verify` run in `pcall`, and
-only after the declarative part passed; a throw counts as false and is
-recorded in `Offhand.Bridges.errors[addon]`. Both must return a literal `true`.
+`true`, or `false` with `"id"`, `"data"`, or `"pattern"`. The registry checks
+window and frame-rule patterns before publishing any part of the registration.
+Runtime pattern errors are recorded under `Offhand.Bridges.errors[addon]`.
+A data table merges once. Detector `active` and matcher `verify` callbacks run
+under `pcall` after their declarative checks pass. Each must return literal
+`true` to match.
 
 A *detector* is a table whose given fields must all pass: `loaded="Folder"`
 (IsAddOnLoaded, called directly), `global="Name"` (`_G[Name] ~= nil`), `present="Name"` (either),

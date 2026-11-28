@@ -194,6 +194,8 @@ Expect(dialog3, "TOP>TOP 0.0,-135.0", "unspanned must put the later dialog back 
 Expect(explorer, "CENTER>CENTER 200.0,50.0", "unspanned must leave the dragged explorer alone")
 Saves(2, "putting the button back must save nothing")
 
+OffhandDB = {}
+
 -- 7. The game on the right half: BOTTOM delta 1280,0 (button: 1600), TOP delta 1280,0
 Client.spanned = true
 Client.rect = { 2560, 0, 5120, 1440 }
@@ -208,6 +210,19 @@ rs:ResetPosition()
 Profile(profile, 4700, 128, "a reset on the right half must save the right-half spot (3200 + 1600 - 100)")
 Saves(3, "the right-half reset must be saved")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- A known reset survives a relog to the other monitor and then a single display.
+local savedX, savedY = profile.scannerXPos, profile.scannerYPos
+rs, profile = World({ loaded = { RareScanner = true } })
+button = Button()
+profile.scannerXPos, profile.scannerYPos = savedX, savedY
+Login(button, profile)
+Client.Load(PATH)
+Expect(button, "BOTTOMLEFT>BOTTOMLEFT 1500.0,128.0", "a saved reset follows the new monitor")
+Client.spanned = false
+Client.Geometry()
+Expect(button, "BOTTOMLEFT>BOTTOMLEFT 3100.0,128.0", "the saved reset returns to the unspanned center")
+OffhandDB = {}
 
 -- 8c. Legacy seam: a spot saved at the seam comes back at login as BOTTOMLEFT 3100,128
 -- (3100 + 200 / 2 = 6400 / 2); it is repaired once, to BOTTOMLEFT 3100 - 1600 = 1500,128.

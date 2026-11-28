@@ -3,6 +3,21 @@ local _, Offhand = ...
 local Placement = {}
 Offhand.CanvasPanelPlacement = Placement
 
+local mainhandInset = 12
+local function MainhandBounds(metrics, width, height, keepTitleVisible)
+    local inset = mainhandInset
+    local minX = metrics.gameLeft + inset
+    local maxX = math.max(minX, metrics.gameRight - width - inset)
+    local minY = metrics.gameBottom + height + inset
+    local maxY = math.max(minY, metrics.gameTop - inset)
+    if (keepTitleVisible or metrics.workspaceRegions) and height > metrics.gameTop-metrics.gameBottom-2*inset then
+        -- An oversized fallback cannot be fully contained. Keep its title
+        -- reachable instead of placing it above the physical game monitor.
+        minY,maxY=metrics.gameTop-inset,metrics.gameTop-inset
+    end
+    return minX, maxX, minY, maxY
+end
+
 local diagnosticPanelNames = {
     "CharacterFrame", "SkillFrame", "PlayerSpellsFrame", "SpellBookFrame",
     "ClassTrainerFrame",
@@ -228,7 +243,6 @@ function Placement.InstallMainhand(Canvas, services)
         CollectionsJournalFrame = true,
         PlayerSpellsFrame = true,
     }
-    local mainhandInset = 12
     local settledCharacterAnchors = setmetatable({}, { __mode = "k" })
     local function HasUserPlacedPanelAnchor(frame, name)
         if not frame.IsUserPlaced or not frame:IsUserPlaced() then return false end
@@ -351,15 +365,7 @@ function Placement.InstallMainhand(Canvas, services)
         if height <= 0 then height = 192 * scaleFactor end
 
         local inset = mainhandInset
-        local minX = metrics.gameLeft + inset
-        local maxX = math.max(minX, metrics.gameRight - width - inset)
-        local minY = metrics.gameBottom + height + inset
-        local maxY = math.max(minY, metrics.gameTop - inset)
-        if (anchorOnly or metrics.workspaceRegions or foreverMap) and height > metrics.gameTop-metrics.gameBottom-2*inset then
-            -- An oversized fallback cannot be fully contained. Keep its title
-            -- reachable instead of placing it above the physical game monitor.
-            minY,maxY=metrics.gameTop-inset,metrics.gameTop-inset
-        end
+        local minX, maxX, minY, maxY = MainhandBounds(metrics, width, height, anchorOnly or foreverMap)
 
         if preserveContained and not position then
             local left = frame.GetLeft and frame:GetLeft()
@@ -771,6 +777,7 @@ function Placement.Install(Canvas, services)
                 width = width,
                 height = height,
                 factor = factor,
+                metrics = metrics,
                 regionId = metrics.workspaceRegionID,
                 onWorkspace = centerX >= metrics.workspaceLeft
                     and centerX <= metrics.workspaceRight
@@ -1062,31 +1069,7 @@ function Placement.Install(Canvas, services)
         end
     end
 
-    local function RepairShownSocialPanel(frame, suppliedName)
-        if not frame or not frame.IsShown or not frame:IsShown()
-            or IsPanelDragging(frame) or not Offhand.db or not Offhand.db.enabled then return false end
-        if InCombatLockdown() then
-            if frame ~= _G.SocialUIFrame then return false end
-            local db = Offhand.db
-            local workspace = db.savedWorkspacePositions and db.savedWorkspacePositions.SocialUIFrame
-            return RestoreCombatSavedAnchor(frame, workspace,
-                workspace or db.savedMainPositions and db.savedMainPositions.SocialUIFrame)
-        end
-        if Canvas:ShouldDeferCombatSocialAnchor(frame) then return true end
-        if Offhand.CanvasPanelRegistry.GetPositionRoot(frame) ~= frame then return false end
-        local name = (frame.GetName and frame:GetName()) or suppliedName
-        if not name then return false end
-        local positionOnlyRoot = IsForeverSocialPositionRoot(frame, name)
-            or IsForeverSocialPositionRoot(frame, suppliedName)
-        if not positionOnlyRoot and IsUnsafeForPanelMutation(frame, name) then return false end
-
-        local state = socialAnchorRepairState[frame]
-        if not state then
-            state = {}
-            socialAnchorRepairState[frame] = state
-        end
-        if state.repairing then return false end
-
+    local function ApplySocialPanelPosition(frame, suppliedName, name)
         local workspacePosition = Offhand.db.savedWorkspacePositions
             and (Offhand.db.savedWorkspacePositions[name]
                 or (suppliedName and Offhand.db.savedWorkspacePositions[suppliedName]))
@@ -1094,10 +1077,25 @@ function Placement.Install(Canvas, services)
             and (Offhand.db.savedMainPositions[name]
                 or (suppliedName and Offhand.db.savedMainPositions[suppliedName]))
         local placement = GetPanelPhysicalPlacement(frame)
-        state.repairing = true
         if workspacePosition or mainPosition then
             local savedPosition = workspacePosition or mainPosition
-            if not PlacementMatchesPosition(placement, savedPosition) then
+            local target = savedPosition
+            if placement and placement.metrics then
+                local metrics, persistence = placement.metrics, Offhand.CanvasPersistence
+                if workspacePosition and persistence.IsPosition(savedPosition) then
+                    if Offhand.WorkspaceRegions then metrics = Offhand.WorkspaceRegions:ForFrame(metrics, frame, savedPosition) end
+                    local width = placement.width + persistence.SideTabWidth(frame) * placement.factor
+                    if persistence.FitsWorkspace(metrics, width, placement.height) then
+                        local x, y = persistence.ResolvePanelWorkspaceTarget(frame, name, metrics, savedPosition, width, placement.height)
+                        target = {x = x, y = y}
+                    end
+                elseif mainPosition and tonumber(mainPosition.x) and tonumber(mainPosition.y) then
+                    local minX, maxX, minY, maxY = MainhandBounds(metrics, placement.width, placement.height)
+                    target = {x = math.max(minX, math.min(mainPosition.x, maxX)),
+                        y = math.max(minY, math.min(mainPosition.y, maxY))}
+                end
+            end
+            if not PlacementMatchesPosition(placement, target) then
                 NotePanelControllerActivity(name, "forever-social-community", "saved-repair")
                 RestoreWorkspacePosition(frame)
             end
@@ -1132,7 +1130,37 @@ function Placement.Install(Canvas, services)
                 end
             end
         end
+    end
+
+    local function RepairShownSocialPanel(frame, suppliedName)
+        if not frame or not frame.IsShown or not frame:IsShown()
+            or IsPanelDragging(frame) or not Offhand.db or not Offhand.db.enabled then return false end
+        if InCombatLockdown() then
+            if frame ~= _G.SocialUIFrame then return false end
+            local db = Offhand.db
+            local workspace = db.savedWorkspacePositions and db.savedWorkspacePositions.SocialUIFrame
+            return RestoreCombatSavedAnchor(frame, workspace,
+                workspace or db.savedMainPositions and db.savedMainPositions.SocialUIFrame)
+        end
+        if Canvas:ShouldDeferCombatSocialAnchor(frame) then return true end
+        if Offhand.CanvasPanelRegistry.GetPositionRoot(frame) ~= frame then return false end
+        local name = (frame.GetName and frame:GetName()) or suppliedName
+        if not name then return false end
+        local positionOnlyRoot = IsForeverSocialPositionRoot(frame, name)
+            or IsForeverSocialPositionRoot(frame, suppliedName)
+        if not positionOnlyRoot and IsUnsafeForPanelMutation(frame, name) then return false end
+
+        local state = socialAnchorRepairState[frame]
+        if not state then
+            state = {}
+            socialAnchorRepairState[frame] = state
+        end
+        if state.repairing then return false end
+
+        state.repairing = true
+        local ok, err = pcall(ApplySocialPanelPosition, frame, suppliedName, name)
         state.repairing = nil
+        if not ok then error(err, 0) end
         return true
     end
 

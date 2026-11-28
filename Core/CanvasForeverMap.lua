@@ -21,16 +21,19 @@ end
 -- the addon's settings table and, while the addon holds mapFade itself, a
 -- holder; key is the preference and opaque its no-fade value; refresh(holder)
 -- re-enables the addon's fader after a release.
-local addonFades, fadeSource
+local addonFades, fadeSource, fadeRevision
 
--- Built once per registry: the core keeps each fade's override state here.
+-- Keep active overrides when a late provider joins the registry.
 local function AddonFades()
     local bridges = Offhand.Bridges
-    if addonFades and fadeSource == bridges then return addonFades end
-    addonFades, fadeSource = {}, bridges
+    local revision = bridges and bridges.fadeRevision
+    if addonFades and fadeSource == bridges and fadeRevision == revision then return addonFades end
+    local previous = {}
+    for _, fade in ipairs(addonFades or {}) do previous[fade.entry] = fade end
+    addonFades, fadeSource, fadeRevision = {}, bridges, revision
     for _, entry in ipairs(bridges and bridges:GetRoleEntries("map.fade") or {}) do
         if type(entry.read) == "function" then
-            addonFades[#addonFades + 1] = {name = entry.name, read = entry.read, key = entry.key,
+            addonFades[#addonFades + 1] = previous[entry] or {entry = entry, name = entry.name, read = entry.read, key = entry.key,
                 opaque = entry.opaque, refresh = entry.refresh}
         end
     end
@@ -862,9 +865,15 @@ function Adapter.Install(Canvas, services)
                 end)
                 SetPanelDragging(map, started)
             end)
+            local stoppedInCombat
             local function FinishDrag()
                 if not FrameState.IsDragging(map) then return end
-                if not pcall(map.StopMovingOrSizing, map) then return end
+                local stopped = stoppedInCombat or pcall(map.StopMovingOrSizing, map)
+                stoppedInCombat = nil
+                if not stopped then
+                    SetPanelDragging(map, false)
+                    return
+                end
                 if NativeGamepadOwnsMap() or Offhand._loggingOut then
                     SetPanelDragging(map, false)
                     return
@@ -878,6 +887,16 @@ function Adapter.Install(Canvas, services)
             handle:SetScript("OnDragStop", function()
                 if FrameState.IsDragging(map) then
                     if InCombatLockdown() then
+                        -- A native gesture can finish immediately when the frame explicitly
+                        -- permits movement. Commit its placement after lockdown in either case.
+                        if map.CanChangeProtectedState and map.IsAnchoringRestricted then
+                            local ok, allowed = pcall(function()
+                                return map.IsProtected and map:IsProtected() == false and map:CanChangeProtectedState() == true
+                                    and map:IsAnchoringRestricted() == false
+                                    and not (map.IsForbidden and map:IsForbidden())
+                            end)
+                            if ok and allowed then stoppedInCombat = pcall(map.StopMovingOrSizing, map) end
+                        end
                         Offhand:RunOrQueueCombat(FinishDrag)
                     else
                         FinishDrag()

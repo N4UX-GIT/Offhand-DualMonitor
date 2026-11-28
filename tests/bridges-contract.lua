@@ -34,6 +34,35 @@ assert(#ids == 2 and ids[1] == "Alpha" and ids[2] == "Beta", "List must keep reg
 ids[1] = "changed"
 assert(Bridges:List()[1] == "Alpha", "List must return a copy")
 
+do
+    local core, registry = Load()
+    local data = {ownership = {{role = "example", name = "absent"}},
+        frameRules = {example = {{patterns = {"^Prefix["}}}}}
+    local ok, why = core.API.RegisterBridge("Faulty", {contract = 1, data = data})
+    assert(not ok and why == "pattern" and registry.errors.Faulty)
+    assert(not registry:Get("Faulty") and #registry:GetRoleEntries("example") == 0)
+    data.frameRules.example[1].patterns = {"^([%a]+)%1$", "%f[%w]%b()"}
+    data.windows = {patterns = {"suffix%"}}
+    assert(not core.API.RegisterAddonData("Faulty", data))
+    data.windows.patterns = {"^Valid%d+$"}
+    assert(core.API.RegisterAddonData("Faulty", data) and #registry:GetRoleEntries("example") == 1)
+
+    assert(loadfile("Core/CanvasForeverMap.lua"))("Offhand", core)
+    local adapter = core.CanvasForeverMap
+    local db = {fade = true}
+    local entry = {role = "map.fade", name = "Late", read = function() return db end, key = "fade", opaque = false}
+    assert(not adapter.SupportsAddonMovementFade("Late", {}))
+    assert(core.API.RegisterAddonData("Late", {ownership = {entry}}))
+    assert(adapter.SupportsAddonMovementFade("Late", {}))
+    core.isForever, core.Canvas = true, {IsFrameOnWorkspace = function() return true end}
+    local map = {IsShown = function() return true end}
+    adapter.UpdateMovementFade(map, true)
+    assert(db.fade == false)
+    assert(core.API.RegisterAddonData("Later", {ownership = {{role = "map.fade", name = "Later"}}}))
+    adapter.ReleaseMovementFade(false, map)
+    assert(db.fade == true, "rebuilding the provider list must preserve the active override")
+end
+
 -- Built-in bridge namespace and account-wide OffhandDB.bridges storage
 local nsA = addon.API.GetBridgeNamespace("Alpha")
 assert(nsA == addon.API.GetBridgeNamespace("Alpha") and nsA ~= addon.API.GetBridgeNamespace("Beta"),

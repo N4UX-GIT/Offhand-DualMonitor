@@ -21,7 +21,8 @@ timer or global) unless RareScanner is loaded on the Forever client.
   spot right after placing it at the default, which would be the seam spot.
   The bridge moves the button and saves the moved spot instead (after combat
   when the reset happened in combat). Once per session it also repairs a spot
-  saved earlier that is exactly the old seam default.
+  saved earlier that is exactly the old seam default. After a monitor change
+  the bridge refits a saved reset it recognizes for the current vendor profile.
 - When Offhand is not spanned, moved frames go back to RareScanner's defaults.
 
 ## What it leaves alone

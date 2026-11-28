@@ -251,6 +251,16 @@ _G[name]=bag; flush(); assert(bag.shown and bag.x==110 and bag.y==310
     and addon.db.baganatorWorkspacePanels[name].coordinateVersion==2,
     "Beta 18 bottom-edge snapshots must migrate to top-edge coordinates")
 
+do
+    local original = addon.Canvas.RestoreWorkspacePosition
+    local pending = {}
+    tracker.escapePending = pending
+    addon.Canvas.RestoreWorkspacePosition = function() error("injected bag restore failure") end
+    local ok, err = pcall(tracker.RestoreAfterEscape, tracker, pending)
+    assert(not ok and tostring(err):find("injected bag restore failure") and not tracker.restoring)
+    addon.Canvas.RestoreWorkspacePosition = original
+end
+
 -- Forever calls CloseAllBags immediately before ToggleGameMenu for Escape.
 -- Keep that paired hide distinct from B and close-button intent.
 bag.x=100; bag.y=300; tick()

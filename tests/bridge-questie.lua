@@ -187,6 +187,16 @@ Client.Tick()
 AssertPoint(Consent, "TOP>BOTTOMLEFT 1280.0,1305.0", "the consent prompt must move to the game's top centre")
 assert(Consent.popupAnchorX == 2560 and Consent.popupAnchorY == 1305, "the consent prompt's cache must be left untouched")
 Client.Tick()
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Geometry()
+AssertPoint(Consent, "TOP>BOTTOMLEFT 3840.0,1305.0", "consent follows a monitor swap")
+AssertPoint(Dialog1, "TOP>BOTTOMLEFT 3840.0,1305.0", "the active dialog follows a monitor swap")
+AssertPoint(Dialog2, "TOP>BOTTOMLEFT 1800.0,1100.0", "the secondary dialog retains its library anchor")
+Client.spanned = false
+Client.Geometry()
+AssertPoint(Dialog1, "TOP>BOTTOMLEFT 2560.0,1305.0", "unspanning restores the centered popup")
+Client.rect, Client.spanned = { 0, 0, 2560, 1440 }, true
+Client.Geometry()
 assert(#Consent.hooks.OnShow == 1 and #Consent.hooks.OnUpdate == 1, "the consent prompt must be hooked once")
 Consent:ClearAllPoints()
 Consent:SetPoint("TOP", UIParent, "BOTTOMLEFT", 1800, 1100)

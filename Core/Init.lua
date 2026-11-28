@@ -240,6 +240,12 @@ function Offhand:RunOrQueueCombat(action, ...)
     end
 end
 
+local function RunCombatCleanup(method, ...)
+    if not method then return end
+    local ok, err = pcall(method, ...)
+    if not ok then Offhand:Print("|cffff3333Combat cleanup error:|r %s", tostring(err)) end
+end
+
 local function ProcessCombatQueue()
     if #combatQueue == 0 then return end
     Offhand:Debug("Processing %d combat-queued actions...", #combatQueue)
@@ -1763,11 +1769,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "PLAYER_REGEN_ENABLED" then
         if Offhand._loggingOut then return end
-        if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
-            Offhand.Canvas:ResetForeverMapZone(true)
-        end
-        if Offhand.Canvas and Offhand.Canvas.ReleaseCombatPanelClamps then
-            Offhand.Canvas:ReleaseCombatPanelClamps()
+        if Offhand.Canvas then
+            if Offhand.isForever then RunCombatCleanup(Offhand.Canvas.ResetForeverMapZone, Offhand.Canvas, true) end
+            RunCombatCleanup(Offhand.Canvas.ReleaseCombatPanelClamps, Offhand.Canvas)
         end
         ProcessCombatQueue()
         if Offhand.Wizard and Offhand.Wizard.ShowPendingWorkspaceReady

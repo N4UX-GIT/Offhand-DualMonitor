@@ -1106,6 +1106,14 @@ GameMenuFrame_Show = function()
     GameMenuFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 end
 addon.HUD:HookFrames()
+do
+    local before = #combatQueue
+    combatLocked = true
+    addon.HUD.editModeLoadScheduled()
+    assert(#combatQueue == before + 1, "login during combat must defer Edit Mode preparation")
+    combatLocked = false
+    table.remove(combatQueue)()
+end
 addon.HUD:AlignHUDFrames(metrics)
 GameMenuFrame_Show()
 do
@@ -4302,6 +4310,12 @@ do
         positioned = positioned + 1
         return nativePosition(...)
     end
+    local nativeCount = UIParent.GetNumChildren
+    UIParent.GetNumChildren = function() return 8000 end
+    addon.HUD.popupTicker.callback()
+    assert(asked == 0 and positioned > 0, "high child count must bypass bulk enumeration")
+    positioned = 0
+    UIParent.GetNumChildren = nativeCount
     local okTick, tickError = pcall(addon.HUD.popupTicker.callback)
     UIParent.GetChildren = nativeGetChildren
     addon.HUD.PositionMainhandTransientFrames = nativePosition

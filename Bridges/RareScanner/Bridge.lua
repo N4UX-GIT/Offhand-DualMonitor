@@ -54,15 +54,21 @@ end
 local function profile()
     local rs = addon()
     local db = rs and rs.db
-    if type(db) == "table" and type(db.profile) == "table" then return db.profile end
+    if type(db) == "table" and type(db.profile) == "table" then
+        local name = db.GetCurrentProfile and db:GetCurrentProfile()
+        return db.profile, name or "default"
+    end
     return nil
 end
 
 -- Writes the button's current spot, in the button's own units, as RareScanner does.
-local function writeSpot(button, data)
+local function writeSpot(button, data, profileName)
     local x, y = button:GetLeft(), button:GetBottom()
     if type(x) ~= "number" or type(y) ~= "number" then return false end
     data.scannerXPos, data.scannerYPos = x, y
+    local storage = API.GetBridgeStorage("RareScanner")
+    storage.resetSpots = storage.resetSpots or {}
+    storage.resetSpots[profileName] = {x, y}
     saves = saves + 1
     return true
 end
@@ -71,9 +77,9 @@ local function saveSpot()
     if InCombatLockdown() then return end
     local button = _G[BUTTON]
     if type(button) ~= "table" or not fitter:Holds(BUTTON) then return end
-    local data = profile()
+    local data, profileName = profile()
     if not data then return end
-    if writeSpot(button, data) then pendingSave = false end
+    if writeSpot(button, data, profileName) then pendingSave = false end
 end
 
 local function hookReset()
@@ -90,10 +96,10 @@ end
 -- A spot saved before this bridge existed: RareScanner restores it at login as one BOTTOMLEFT
 -- anchor exactly where its BOTTOM 0,128 default sits. The default BOTTOM anchor itself does not end
 -- the search, because the saved spot is restored only at login, after this file has loaded.
-local function repairLegacy()
+local function refitSavedButton()
     local button = _G[BUTTON]
     if type(button) ~= "table" or type(button.GetPoint) ~= "function" then return end
-    if not Shared.IsSpanned() or InCombatLockdown() then return end
+    if InCombatLockdown() then return end
     if button:GetNumPoints() ~= 1 then legacyDone = true return end
     local point, rel, relPoint, x, y = button:GetPoint(1)
     if point == "BOTTOM" and relPoint == "BOTTOM" then return end
@@ -105,15 +111,22 @@ local function repairLegacy()
     if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0
         or type(width) ~= "number" or type(x) ~= "number" then return end
     local k = base / scale                           -- the button ignores its parent's scale
-    local _, _, _, _, sw = Shared.GameRect()
-    if not Shared.Near(y, 128) or not Shared.Near(x + width / 2, (sw / 2) * k) then return end
-    local dx, dy = Shared.PointDelta("BOTTOM")
-    if dx == 0 and dy == 0 then return end
+    local data, profileName = profile()
+    if not data then return end
+    local spots = API.GetBridgeStorage("RareScanner").resetSpots
+    local last = spots and spots[profileName]
+    local owned = last and Shared.Near(x, last[1]) and Shared.Near(y, last[2])
+        and Shared.Near(data.scannerXPos, x) and Shared.Near(data.scannerYPos, y)
+    if legacyDone and not owned then return end
+    local l, b, r, _, sw = Shared.GameRect()
+    if not owned and (not Shared.IsSpanned() or not Shared.Near(y, 128)
+        or not Shared.Near(x + width / 2, sw * k / 2)) then return end
+    local nx, ny = (l + r) * k / 2 - width / 2, b * k + 128
+    if Shared.Near(x, nx) and Shared.Near(y, ny) then return end
     button:ClearAllPoints()
-    button:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x + dx * k, y + dy * k)
+    button:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", nx, ny)
     legacyDone = true
-    local data = profile()
-    if data then writeSpot(button, data) end
+    writeSpot(button, data, profileName)
 end
 
 -- ---------------------------------------------------------------------
@@ -124,7 +137,7 @@ function bridge:Refresh(reason)
     fitter:Refresh()
     if not hooked then pcall(hookReset) end
     if pendingSave then pcall(saveSpot) end
-    if not legacyDone then pcall(repairLegacy) end
+    pcall(refitSavedButton)
 end
 
 function bridge:GetDiagnostics()

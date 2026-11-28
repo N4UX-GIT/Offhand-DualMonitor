@@ -52,7 +52,7 @@ local function AddBagProvider(id, provider)
     end
 end
 
--- Returns true, or false and one of "id", "bridge", "contract", "duplicate".
+-- Returns true, or false and one of "id", "bridge", "contract", "duplicate", "pattern".
 -- bridge.data is merged like Offhand.API.RegisterAddonData(id, bridge.data),
 -- bridge.mapProvider claims its owner for Bridges:CallMap (first wins), and
 -- bridge.bagProvider joins the bag providers.
@@ -61,6 +61,10 @@ function Bridges:Register(id, bridge)
     if type(bridge) ~= "table" then return false, "bridge" end
     if bridge.contract ~= self.CONTRACT then return false, "contract" end
     if registry[id] and registry[id] ~= bridge then return false, "duplicate" end
+    if type(bridge.data) == "table" then
+        local ok, reason = self:MergeData(id, bridge.data)
+        if not ok then return false, reason end
+    end
     if not registry[id] then
         registry[id] = bridge
         order[#order + 1] = id
@@ -69,7 +73,6 @@ function Bridges:Register(id, bridge)
     if type(bridge.catalog) == "table" and type(Offhand.AddonWindowCatalog) == "table" then
         Offhand.AddonWindowCatalog[id] = bridge.catalog
     end
-    if type(bridge.data) == "table" then self:MergeData(id, bridge.data) end
     local provider = bridge.mapProvider
     if type(provider) == "table" and type(provider.owner) == "string" and provider.owner ~= ""
         and not mapProviders[provider.owner] then
@@ -590,12 +593,19 @@ end
 -- identity={"Global", ...}, widget={global, key}, index={global, key},
 -- field="key", fieldTrue="key". Qualifiers (all must pass): when=Detector,
 -- parent="GlobalFrame", then verify=function(frame, name).
-local function Selects(matcher, names, frame, name)
+local function MatchesPattern(name, pattern, addon)
+    local ok, start = pcall(string.find, name, pattern)
+    if ok then return start ~= nil end
+    Bridges.errors[addon] = tostring(start)
+    return false
+end
+
+local function Selects(matcher, names, frame, name, addon)
     if type(name) == "string" then
         if names[name] then return true end
         if type(matcher.patterns) == "table" then
             for _, pattern in ipairs(matcher.patterns) do
-                if name:match(pattern) then return true end
+                if MatchesPattern(name, pattern, addon) then return true end
             end
         end
     end
@@ -625,7 +635,7 @@ end
 
 local function Matches(compiled, frame, name)
     local matcher = compiled.matcher
-    if not Selects(matcher, compiled.names, frame, name) then return false end
+    if not Selects(matcher, compiled.names, frame, name, compiled.addon) then return false end
     if matcher.when ~= nil and not Detect(matcher.when, compiled.addon) then return false end
     if matcher.parent ~= nil and (type(frame) ~= "table" or type(frame.GetParent) ~= "function"
         or frame:GetParent() ~= _G[matcher.parent]) then return false end
@@ -743,14 +753,78 @@ local function MergeWindows(addon, windows)
     end
 end
 
+-- Lua checks a pattern lazily. Probe its bracket classes, escapes and captures
+-- even when a literal prefix would prevent the matcher from reaching them.
+local function ValidPattern(pattern)
+    if type(pattern) ~= "string" then return false end
+    local i, count, open, closed = 1, 0, {}, {}
+    while i <= #pattern do
+        local c = pattern:sub(i, i)
+        if c == "%" then
+            i = i + 1
+            c = pattern:sub(i, i)
+            if c == "" then return false end
+            if c == "b" then
+                i = i + 2
+                if i > #pattern then return false end
+            elseif c == "f" then
+                if pattern:sub(i + 1, i + 1) ~= "[" then return false end
+            elseif c:match("^%d$") and not closed[tonumber(c)] then
+                return false
+            end
+        elseif c == "[" then
+            i = i + 1
+            if pattern:sub(i, i) == "^" then i = i + 1 end
+            repeat
+                if pattern:sub(i, i) == "%" then i = i + 1 end
+                i = i + 1
+                if i > #pattern then return false end
+            until pattern:sub(i, i) == "]"
+        elseif c == "(" then
+            count = count + 1
+            if count > 32 then return false end
+            open[#open + 1] = count
+        elseif c == ")" then
+            if #open == 0 then return false end
+            closed[table.remove(open)] = true
+        end
+        i = i + 1
+    end
+    return #open == 0
+end
+
+local function ValidPatterns(selector)
+    if type(selector) ~= "table" or type(selector.patterns) ~= "table" then return true end
+    for _, pattern in ipairs(selector.patterns) do
+        if not ValidPattern(pattern) then return false end
+    end
+    return true
+end
+
+local function ValidDataPatterns(data)
+    if not ValidPatterns(data.windows) then return false end
+    for _, matchers in pairs(type(data.frameRules) == "table" and data.frameRules or {}) do
+        if type(matchers) == "table" then
+            for _, matcher in ipairs(matchers) do
+                if not ValidPatterns(matcher) then return false end
+            end
+        end
+    end
+    return true
+end
+
 -- data: ownership, frameRules, moverFields, catalogs, windows, settings,
 -- guidance, diagnostics and parkedReason (see docs/BRIDGES.md). Unknown keys are ignored. A
 -- data table merges only once.
--- Returns true, or false and one of "id", "data".
+-- Returns true, or false and one of "id", "data", "pattern".
 function Bridges:MergeData(addon, data)
     if not NonEmpty(addon) then return false, "id" end
     if type(data) ~= "table" then return false, "data" end
     if merged[data] then return true end
+    if not ValidDataPatterns(data) then
+        self.errors[addon] = "Invalid Lua pattern in bridge data"
+        return false, "pattern"
+    end
     merged[data] = true
     if type(data.ownership) == "table" then
         for _, entry in ipairs(data.ownership) do
@@ -758,6 +832,7 @@ function Bridges:MergeData(addon, data)
                 local list = roles[entry.role] or {}
                 roles[entry.role] = list
                 Ordered(list, entry, addon)
+                if entry.role == "map.fade" then self.fadeRevision = (self.fadeRevision or 0) + 1 end
             end
         end
     end
@@ -984,7 +1059,7 @@ function Bridges:IdentifyWindow(frame, name, readSource)
         return CallWindow(id, frame, name, source)
     end
     for _, entry in ipairs(windowPatterns) do
-        if name:match(entry.pattern) then
+        if MatchesPattern(name, entry.pattern, entry.id) then
             if source == nil then
                 source = readSource(frame)
                 if not source then return nil end

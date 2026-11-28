@@ -796,25 +796,28 @@ function Bags:RestoreAfterEscape(pending)
     end
     if not CanRestoreBagThroughEscape(savedName) then return false end
     self.restoring = true
-    self:Discover()
-    local exact = HasSharedToggleConflict() and savedName or nil
-    local visible = self:GetVisibleFrame(exact)
-    if not visible then
-        self:OpenSavedRoot(savedName)
-        visible = self:GetVisibleFrame(exact)
-    end
+    local ok, visible = pcall(function()
+        self:Discover()
+        local exact = HasSharedToggleConflict() and savedName or nil
+        local visible = self:GetVisibleFrame(exact)
+        if not visible then
+            self:OpenSavedRoot(savedName)
+            visible = self:GetVisibleFrame(exact)
+        end
 
-    if visible then
-        local name = visible:GetName()
-        position = self:NormalizePosition(position, visible)
-        Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
-        Offhand.db.savedWorkspacePositions[name] = position
-        SetRecord(Offhand.db, { [name] = position })
-        Offhand.Canvas:RestoreWorkspacePosition(visible)
-        RestoreGameMenuAfterEscape(pending.menuWasShown)
-    end
-
+        if visible then
+            local name = visible:GetName()
+            position = self:NormalizePosition(position, visible)
+            Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
+            Offhand.db.savedWorkspacePositions[name] = position
+            SetRecord(Offhand.db, { [name] = position })
+            Offhand.Canvas:RestoreWorkspacePosition(visible)
+            RestoreGameMenuAfterEscape(pending.menuWasShown)
+        end
+        return visible
+    end)
     self.restoring = false
+    if not ok then error(visible, 0) end
     self:Capture()
     return visible ~= nil
 end

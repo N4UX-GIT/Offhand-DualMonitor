@@ -43,29 +43,36 @@ end
 
 local dialogsHooked = false
 
-local function fitDialogs()
+local fitted = setmetatable({}, {__mode = "k"})
+
+local function fitPopup(frame, nativeX, nativeY, geometryChanged)
+    if type(nativeX) ~= "number" or type(nativeY) ~= "number" or frame:GetNumPoints() ~= 1 then return end
+    local point, rel, relPoint, x, y = frame:GetPoint(1)
+    if point ~= "TOP" or rel ~= UIParent or relPoint ~= "BOTTOMLEFT" then return end
+    local last = fitted[frame]
+    local owned = last and Shared.Near(x, last.x) and Shared.Near(y, last.y)
+        and nativeX == last.nativeX and nativeY == last.nativeY
+    if owned and not geometryChanged then return end
+    if not owned and not (Shared.Near(x, nativeX) and Shared.Near(y, nativeY)) then return end
+    local scale, base = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return end
+    local l, _, r, t, sw, sh = Shared.GameRect()
+    local k = base / scale
+    if not owned and (not horizontallySpanned(l, r, sw) or math.abs(nativeX - sw * k / 2) >= 1) then return end
+    local topOffset = owned and last.topOffset or nativeY / k - sh
+    local nx, ny = (l + r) * k / 2, (t + topOffset) * k
+    if Shared.Near(x, nx) and Shared.Near(y, ny) then return end
+    frame:ClearAllPoints()
+    frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", nx, ny)
+    fitted[frame] = { x = nx, y = ny, nativeX = nativeX, nativeY = nativeY, topOffset = topOffset }
+end
+
+local function fitDialogs(geometryChanged)
     local lib = LibStub and LibStub("LibPopupStack-1.0", true)
     if type(lib) ~= "table" or type(lib.frames) ~= "table" or type(lib.anchors) ~= "table" then return end
-    local l, _, r, t, sw, sh = Shared.GameRect()
-    if not horizontallySpanned(l, r, sw) then return end
-    local base = UIParent:GetEffectiveScale()
-    if type(base) ~= "number" or base <= 0 then return end
     for _, frame in ipairs(lib.frames) do
-        local a = lib.anchors[frame]
-        if type(a) == "table" and frame:GetNumPoints() == 1 then
-            local point, rel, relPoint, x, y = frame:GetPoint(1)
-            local scale = frame:GetEffectiveScale()
-            -- only when the frame is still exactly where the library put it, and that is the seam
-            if point == "TOP" and rel == UIParent and relPoint == "BOTTOMLEFT"
-                and Shared.Near(x, a.x) and Shared.Near(y, a.y) and type(scale) == "number" and scale > 0 then
-                local ratio = scale / base
-                local nx = ((l + r) / 2) / ratio
-                if math.abs(a.x * ratio - sw / 2) < 1 and not Shared.Near(nx, a.x) then
-                    frame:ClearAllPoints()
-                    frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", nx, a.y + (t - sh) / ratio)
-                end
-            end
-        end
+        local anchor = lib.anchors[frame]
+        if type(anchor) == "table" then fitPopup(frame, anchor.x, anchor.y, geometryChanged) end
     end
 end
 
@@ -85,23 +92,11 @@ end
 
 local consentHooked = false
 
-local function fitConsent()
-    local f = _G.QuestieTraceConsentFrame
-    if type(f) ~= "table" or type(f.GetPoint) ~= "function" then return end
-    if type(f.popupAnchorX) ~= "number" or type(f.popupAnchorY) ~= "number" then return end
-    if f:GetNumPoints() ~= 1 then return end
-    local point, rel, relPoint, x, y = f:GetPoint(1)
-    if point ~= "TOP" or rel ~= UIParent or relPoint ~= "BOTTOMLEFT" then return end
-    if not (Shared.Near(x, f.popupAnchorX) and Shared.Near(y, f.popupAnchorY)) then return end
-    local l, _, r, t, sw, sh = Shared.GameRect()
-    if not horizontallySpanned(l, r, sw) then return end
-    local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" then return end
-    local pr = base / scale
-    local nx = ((l + r) / 2) * pr
-    if math.abs(x - sw * pr / 2) >= 1 or Shared.Near(nx, x) then return end
-    f:ClearAllPoints()
-    f:SetPoint("TOP", UIParent, "BOTTOMLEFT", nx, f.popupAnchorY + (t - sh) * pr)
+local function fitConsent(geometryChanged)
+    local frame = _G.QuestieTraceConsentFrame
+    if type(frame) == "table" and type(frame.GetPoint) == "function" then
+        fitPopup(frame, frame.popupAnchorX, frame.popupAnchorY, geometryChanged)
+    end
 end
 
 local function hookConsent()
@@ -242,6 +237,10 @@ function bridge:Refresh(reason)
     fitter:Refresh()
     if not dialogsHooked then pcall(hookDialogs) end
     if not consentHooked then pcall(hookConsent) end
+    if reason ~= "tick" then
+        if dialogsHooked then pcall(fitDialogs, true) end
+        if consentHooked then pcall(fitConsent, true) end
+    end
     pcall(adoptNew)
     if wrapped < 2 then pcall(wrapTracker) end
     pcall(watchButtons)

@@ -22,9 +22,35 @@ if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared
 local fitter = Shared.NewAnchorFitter({
     MI2_TooltipAnchor = { "TOPRIGHT", "TOPRIGHT", -4, -200 },
 })
-local bridge = {}
+local setting = "mobInfoTooltipSavedAnchor"
+local bridge = { data = { settings = { [setting] = { store = "character" } } } }
+local watched
+
+local function rememberSavedAnchor(anchor)
+    local spot
+    if fitter:Holds("MI2_TooltipAnchor") then
+        local _, _, _, x, y = anchor:GetPoint(1)
+        spot = {x, y}
+    end
+    API.SetBridgeCharacterSetting("MobInfo2", setting, spot)
+end
 
 function bridge:Refresh(reason)
+    local anchor = _G.MI2_TooltipAnchor
+    if anchor and not (anchor.IsForbidden and anchor:IsForbidden()) then
+        if anchor ~= watched and anchor.HookScript then
+            anchor:HookScript("OnLeave", rememberSavedAnchor)
+            watched = anchor
+        end
+        local saved = API.GetBridgeCharacterSetting("MobInfo2", setting)
+        if type(saved) == "table" and anchor:GetNumPoints() == 1 then
+            local point, rel, relativePoint, x, y = anchor:GetPoint(1)
+            if point == "TOPRIGHT" and relativePoint == point and (not rel or rel == UIParent)
+                and Shared.Near(x, saved[1]) and Shared.Near(y, saved[2]) then
+                fitter.moved[anchor] = saved
+            end
+        end
+    end
     fitter:Refresh()
 end
 
