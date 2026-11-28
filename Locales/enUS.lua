@@ -13,6 +13,8 @@ local L = Offhand.L or setmetatable({}, {
 })
 
 Offhand.L = L
+L.ADDON_TOOLS_PICK_HELP = "Pick an open addon window and save where it belongs on your workspace."
+L.ADDON_TOOLS_SCAN_HELP = "Browse installed addons, review detected windows, and manage automatic placement on Mainhand."
 L.SCAN_FULL = "Profile rule limit reached"
 L.SCAN_TITLE = "Addon scanner"
 L.SCAN_HELP = "Review discovers visible addon windows. Mainhand also centers eligible windows whose single anchor is at the screen center. The scanner uses this Offhand profile. Use Select addon windows for a custom workspace placement."

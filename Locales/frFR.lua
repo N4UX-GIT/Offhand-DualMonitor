@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "frFR" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_PICK_HELP = "Choisissez une fenêtre d’addon ouverte et enregistrez sa position dans votre espace de travail."
+L.ADDON_TOOLS_SCAN_HELP = "Parcourez les addons installés, examinez les fenêtres détectées et gérez leur placement automatique sur Mainhand."
 L.SCAN_FULL = "Limite de règles du profil atteinte"
 L.SCAN_TITLE = "Détection des addons"
 L.SCAN_HELP = "Le mode examen repère les fenêtres visibles des addons. Le mode Mainhand centre aussi les fenêtres admissibles dont le seul point d’ancrage est au centre de l’écran. Ce réglage appartient au profil Offhand actif. Utilisez la sélection de fenêtres pour choisir une position dans l’espace de travail."

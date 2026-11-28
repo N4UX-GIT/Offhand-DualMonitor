@@ -53,8 +53,10 @@ provider, mode, and build. [Settings and journal](ADDON-WINDOW-TIMING-20261107.m
 
 ### Automatic discovery on Forever
 
-In the scanner development build, open **Offhand > Panel layout > Addon
-scanner**. **Browse installed addons** works with scanning off. Search by
+In Forever Settings, click **Addon windows** beside the search box.
+Choose **Select addon windows** to start the workspace picker, or **Addon
+scanner** to open the installed-addon inventory. You can also open **Panel
+layout > Addon scanner > Browse installed addons**. Browsing works with scanning off. Search by
 addon folder and use the upper arrow buttons to browse addons. The lower
 buttons browse windows for the selected addon. The inventory includes
 disabled and load-on-demand addons. A built-in bridge can list its declared

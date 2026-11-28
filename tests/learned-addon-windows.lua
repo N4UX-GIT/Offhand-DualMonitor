@@ -578,7 +578,7 @@ CreateFrame = function(kind)
 end
 local setMode
 assert(loadfile("UI/AddonScannerOptions.lua"))("Offhand", addon)
-scanner:BuildOptions(Widget(), Widget, function()
+local scannerCard = scanner:BuildOptions(Widget(), Widget, function()
     local label = Widget()
     labels[#labels+1] = label
     return label
@@ -597,6 +597,44 @@ assert(labels[4].value == addon.L.SCAN_RULE)
 editBox.value = "no addon matches"
 editBox.scripts.OnTextChanged()
 assert(labels[2].value == addon.L.SCAN_NO_ADDONS)
+
+-- Both shortcut choices use the existing tools. Reopening the scanner while
+-- already browsing must leave the inventory expanded and retain its filter.
+local chooserButtons = {}
+addon.UIControls.CreateFrame = function(kind)
+    local widget = Widget()
+    if kind == "Button" then chooserButtons[#chooserButtons + 1] = widget end
+    return widget
+end
+addon.UIControls.FitCompactParagraph = function() return 42 end
+local chooser = scanner:CreateToolChooser(Widget(), function() scannerCard:OpenInventory() end)
+local close, pick, scan = unpack(chooserButtons)
+assert(not chooser:IsShown() and pick.value == addon.L.BINDING_NAME_OFFHAND_LEARN_WINDOW
+    and scan.value == addon.L.SCAN_TITLE)
+chooser:Show()
+close.scripts.OnClick()
+assert(not chooser:IsShown())
+chooser:Show()
+chooser.scripts.OnKeyDown(chooser, "ESCAPE")
+assert(not chooser:IsShown())
+scanner:SetMode("off")
+buttons[addon.L.SCAN_BROWSE].click()
+for i = 1, 2 do
+    chooser:Show()
+    scan.scripts.OnClick()
+    assert(not chooser:IsShown() and buttons[addon.L.SCAN_BROWSE].value == addon.L.SCAN_CLOSE)
+    assert(scanner:Mode() == "off" and editBox.value == "no addon matches")
+end
+-- Reuse the native picker fixture for its toolbar and Settings return path.
+addon.UIControls.CreateFrame = nil
 CreateFrame = oldCreate
+addon.Options = { Close = function() optionsClosed = optionsClosed + 1 end,
+    Open = function() optionsOpened = optionsOpened + 1 end }
+local beforePick = optionsOpened
+chooser:Show()
+pick.scripts.OnClick()
+assert(not chooser:IsShown() and FindToolbar())
+FindToolbar().done.scripts.OnClick()
+assert(optionsOpened == beforePick + 1)
 
 print("PASS: learned windows confirm identity, restore only placement, yield, and release safely")

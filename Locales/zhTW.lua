@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "zhTW" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_PICK_HELP = "選取已開啟的插件視窗，儲存它在工作區中的位置。"
+L.ADDON_TOOLS_SCAN_HELP = "瀏覽已安裝的插件，查看偵測到的視窗，並管理 Mainhand 上的自動定位。"
 L.SCAN_FULL = "已達設定檔規則數量上限"
 L.SCAN_TITLE = "插件視窗掃描"
 L.SCAN_HELP = "檢視模式會找出可見的插件視窗。Mainhand 模式也會將符合條件且只有一個螢幕中央錨點的視窗置於 Mainhand 中央。設定儲存在目前的 Offhand 設定檔。若要指定工作區中的位置，請使用選取插件視窗功能。"

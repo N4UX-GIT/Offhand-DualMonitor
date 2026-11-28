@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "ptBR" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_PICK_HELP = "Escolha uma janela de addon aberta e salve a posição dela na área de trabalho."
+L.ADDON_TOOLS_SCAN_HELP = "Veja os addons instalados, confira as janelas detectadas e gerencie o posicionamento automático na Mainhand."
 L.SCAN_FULL = "Limite de regras do perfil atingido"
 L.SCAN_TITLE = "Detecção de addons"
 L.SCAN_HELP = "O modo de revisão identifica janelas visíveis de addons. O modo Mainhand também centraliza as janelas compatíveis com uma única âncora no centro da tela. A configuração vale para este perfil do Offhand. Use a seleção de janelas para salvar uma posição na área de trabalho."

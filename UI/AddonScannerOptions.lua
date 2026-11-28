@@ -73,8 +73,8 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button, Choice)
         if elapsed >= 2 then elapsed = 0; Draw() end
     end)
     local browse
-    browse = Button(panel, L.SCAN_BROWSE, 354, -36, 288, function()
-        local opening = not browser:IsShown()
+    local function SetInventoryOpen(opening)
+        if opening == browser:IsShown() then return end
         if opening then
             inventory = self:Inventory()
             Filter()
@@ -86,7 +86,69 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button, Choice)
         browse:SetText(opening and L.SCAN_CLOSE or L.SCAN_BROWSE)
         panel:SetHeight(opening and 238 or 80)
         if panel.onSizingChanged then panel.onSizingChanged(opening) end
+    end
+    browse = Button(panel, L.SCAN_BROWSE, 354, -36, 288, function()
+        SetInventoryOpen(not browser:IsShown())
     end)
+    function panel:OpenInventory()
+        SetInventoryOpen(true)
+    end
     panel:SetHeight(80)
     return panel
+end
+
+function Offhand.AddonScanner:CreateToolChooser(settings, openScanner)
+    local L, controls = Offhand.L, Offhand.UIControls
+    local create = controls.CreateFrame
+    local overlay = create("Frame", nil, settings)
+    overlay:Hide()
+    overlay:SetAllPoints(settings)
+    overlay:SetFrameStrata("FULLSCREEN_DIALOG")
+    overlay:EnableMouse(true)
+    overlay:EnableMouseWheel(true)
+    overlay:EnableKeyboard(true)
+    overlay:SetScript("OnKeyDown", function(self, key)
+        if key == "ESCAPE" then self:Hide() end
+    end)
+    local shade = overlay:CreateTexture(nil, "BACKGROUND")
+    shade:SetAllPoints()
+    shade:SetColorTexture(0, 0, 0, 0.62)
+
+    local dialog = create("Frame", nil, overlay, "BackdropTemplate")
+    dialog:SetPoint("CENTER")
+    dialog:SetWidth(580)
+    controls.StyleSurface(dialog, "window")
+    local title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOP", 0, -18)
+    title:SetText(L.LEARN_WINDOW_MODE_TITLE)
+    local close = create("Button", nil, dialog, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -6, -6)
+    close:SetScript("OnClick", function() overlay:Hide() end)
+
+    local divider = dialog:CreateTexture(nil, "ARTWORK")
+    divider:SetWidth(1)
+    divider:SetPoint("TOP", dialog, "TOP", 0, -54)
+    divider:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 18)
+    divider:SetColorTexture(1, 1, 1, 0.25)
+    local function Option(offset, label, explanation, action)
+        local button = create("Button", nil, dialog, "UIPanelButtonTemplate")
+        button:SetSize(246, 32)
+        button:SetPoint("TOP", dialog, "TOP", offset, -58)
+        button:SetText(label)
+        button:SetScript("OnClick", function()
+            overlay:Hide()
+            action()
+        end)
+        local info = dialog:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        info:SetPoint("TOP", button, "BOTTOM", 0, -10)
+        info:SetJustifyH("CENTER")
+        info:SetWordWrap(true)
+        info:SetText(explanation)
+        return controls.FitCompactParagraph(info, explanation, 244)
+    end
+    local left = Option(-143, L.BINDING_NAME_OFFHAND_LEARN_WINDOW, L.ADDON_TOOLS_PICK_HELP,
+        function() Offhand.AddonWindowSelection:Toggle(true) end)
+    local right = Option(143, L.SCAN_TITLE, L.ADDON_TOOLS_SCAN_HELP, openScanner)
+    dialog:SetHeight(122 + math.max(left, right))
+    return overlay
 end

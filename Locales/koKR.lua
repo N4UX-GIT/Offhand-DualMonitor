@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "koKR" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_PICK_HELP = "열려 있는 애드온 창을 선택하고 작업 영역에서 사용할 위치를 저장합니다."
+L.ADDON_TOOLS_SCAN_HELP = "설치된 애드온과 감지된 창을 확인하고 Mainhand 자동 배치를 관리합니다."
 L.SCAN_FULL = "프로필 규칙 수 한도에 도달했습니다"
 L.SCAN_TITLE = "애드온 창 검색"
 L.SCAN_HELP = "검토 모드는 화면에 표시된 애드온 창을 찾습니다. Mainhand 모드는 화면 중앙에 단일 고정점이 있는 적합한 창을 Mainhand 중앙으로 옮깁니다. 이 설정은 현재 Offhand 프로필에 저장됩니다. 작업 영역 위치를 직접 지정하려면 애드온 창 선택을 사용하세요."
