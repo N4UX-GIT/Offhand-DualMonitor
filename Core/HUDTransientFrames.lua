@@ -192,6 +192,14 @@ function Transient.Install(HUD, services)
         frame:SetPoint(p[1], p[2], p[3], p[4], p[5])
     end
 
+    local function ReplaceCenteredRootPoint(frame, previous, desired)
+        if SamePopupPoint(previous, desired) then return true end
+        local ok = pcall(WriteCenteredRootPoint, frame, desired)
+        if ok and SamePopupPoint(ReadPopupPoint(frame), desired) then return true end
+        WriteCenteredRootPoint(frame, previous)
+        return false
+    end
+
     function HUD:PositionForeverCenteredRoots(m)
         if Offhand._loggingOut or not Offhand.isForever or InCombatLockdown() then return end
         m = m or (Offhand.Viewport and Offhand.Viewport:GetMetrics())
@@ -207,15 +215,15 @@ function Transient.Install(HUD, services)
                     local userPlaced = frame.IsUserPlaced and frame:IsUserPlaced()
                     local owned = state and not userPlaced and SamePopupPoint(current, state.applied)
                     if not active then
-                        if owned then WriteCenteredRootPoint(frame, state.original) end
+                        if owned and not ReplaceCenteredRootPoint(frame, current, state.original) then return end
                         centeredRootPoints[frame] = nil
                         return
                     end
-                    if owned then return end
-                    centeredRootPoints[frame] = nil
-                    if not current or userPlaced or (current[2] ~= UIParent and current[2] ~= nil)
-                        or current[1] ~= current[3] or current[4] ~= 0
-                        or (current[1] ~= "TOP" and current[1] ~= "BOTTOM" and current[1] ~= "CENTER") then
+                    local original = owned and state.original or current
+                    if not owned then centeredRootPoints[frame] = nil end
+                    if not original or userPlaced or (original[2] ~= UIParent and original[2] ~= nil)
+                        or original[1] ~= original[3] or original[4] ~= 0
+                        or (original[1] ~= "TOP" and original[1] ~= "BOTTOM" and original[1] ~= "CENTER") then
                         return
                     end
                     local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
@@ -225,15 +233,12 @@ function Transient.Install(HUD, services)
                     if not OrdinaryNumber(left) or not OrdinaryNumber(right)
                         or not OrdinaryNumber(bottom) or not OrdinaryNumber(top) then return end
                     local factor = parentScale / scale
-                    local edge = (current[1] == "TOP" and top) or (current[1] == "BOTTOM" and bottom)
+                    local edge = (original[1] == "TOP" and top) or (original[1] == "BOTTOM" and bottom)
                         or (bottom + top) / 2
-                    local desired = { current[1], UIParent, "BOTTOMLEFT",
-                        (left + right) / 2 * factor, edge * factor + current[5] }
-                    WriteCenteredRootPoint(frame, desired)
-                    if SamePopupPoint(ReadPopupPoint(frame), desired) then
-                        centeredRootPoints[frame] = { original = current, applied = desired }
-                    else
-                        WriteCenteredRootPoint(frame, current)
+                    local desired = { original[1], UIParent, "BOTTOMLEFT",
+                        (left + right) / 2 * factor, edge * factor + original[5] }
+                    if ReplaceCenteredRootPoint(frame, current, desired) then
+                        centeredRootPoints[frame] = { original = original, applied = desired }
                     end
                 end)
             end

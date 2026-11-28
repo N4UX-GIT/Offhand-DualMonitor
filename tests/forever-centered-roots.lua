@@ -126,6 +126,15 @@ local before = totalWrites(translated)
 hud:PositionForeverCenteredRoots()
 assert(totalWrites(translated) == before, "stable placement must be a no-op")
 
+metrics.gameLeft, metrics.gameRight = 0, 1950
+hud:PositionForeverCenteredRoots()
+isAt(ReportFrame, "TOP", UIParent, "BOTTOMLEFT", 975, 1027, "Mainhand switched")
+ReportFrame.scale = 1.4
+hud:PositionForeverCenteredRoots()
+isAt(ReportFrame, "TOP", UIParent, "BOTTOMLEFT", 487.5, 478.5, "scale changed")
+metrics.gameLeft, metrics.gameRight, ReportFrame.scale = 1950, 3900, 0.7
+hud:PositionForeverCenteredRoots()
+
 -- 6: Blizzard re-anchors a translated frame; the next pass uses the new offset.
 TutorialMainFrame_Frame = frame({"TOP", UIParent, "TOP", 0, -70})
 hud:PositionForeverCenteredRoots()
@@ -232,6 +241,16 @@ addon.db.seamRedirect = false
 hud:PositionForeverCenteredRoots()
 assert(rejecting.writes == rejectedWrites, "a rejected placement must keep no ownership state")
 addon.db.seamRedirect = true
+
+local throwing = frame({"TOP", UIParent, "TOP", 0, -70})
+local nativeSetPoint = throwing.SetPoint
+function throwing:SetPoint(point, relative, relativePoint, x, y)
+    if relativePoint == "BOTTOMLEFT" then error("rejected placement") end
+    nativeSetPoint(self, point, relative, relativePoint, x, y)
+end
+UIWidgetCenterDisplayFrame = throwing
+hud:PositionForeverCenteredRoots()
+isAt(throwing, "TOP", UIParent, "TOP", 0, -70, "throw restores prior anchor")
 
 -- 13: the maintenance ticker entry point runs the centred root pass.
 local ticked = frame({"BOTTOM", UIParent, "BOTTOM", 0, 120})
