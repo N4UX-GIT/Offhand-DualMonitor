@@ -86,9 +86,22 @@ That drag was performed after the final unspan, so retention across a later
 span remains unverified. With automatic scanning enabled and the OpenMap
 bridge registered, the map retained its recorded Offhand bounds and the
 scanner created no rule for the map. Escape with no target opened the Game
-Menu and the native backpack stayed at (637.6, 142.4). The full trainer and
-player-inspection Escape receipt still requires a live retest. Protected
-gameplay actions were outside the scanner test.
+Menu and the native backpack stayed at (637.6, 142.4). Protected gameplay
+actions were outside the scanner test.
+
+**Native backpack Escape passed on the same ZIP.** On November 29, a level-1
+Shaman tested the 4000 × 2560 span in Ironforge on Forever 1.60.1.71139.
+The first Escape closed Eldrun Stormbreaker's greeting and kept him selected.
+The second cleared the target. The third opened the Game Menu. Ordinary
+Inspect on a nearby player returned 19 equipped items in the native left
+panel slot. For a second player, the QA observer opened Inspect before the
+equipment arrived. The matching response returned 15 equipped items while
+Inspect was outside all five panel slots and the special-window list.
+In both inspections the first Escape closed the frame and the second cleared
+the player target. Through all three interactions the separate backpack
+stayed open at (637.62, 142.38), size 178 × 305, inside Offhand. Baganator
+and MoveMyBags were unloaded. The observer recorded zero blocked or
+forbidden addon actions.
 
 **Workspace restart passed on the same ZIP.** With OpenMap 0.8.13 and the
 native separate backpack, Moonweaver exited with OpenMap, Character and the
