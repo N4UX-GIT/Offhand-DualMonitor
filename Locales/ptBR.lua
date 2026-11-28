@@ -1,6 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "ptBR" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_TITLE = "Ferramentas de addons"
+L.ADDON_TOOLS_PICK = "Selecionar janelas"
+L.ADDON_TOOLS_SCAN = "Verificar addons"
 L.ADDON_TOOLS_PICK_HELP = "Escolha uma janela de addon aberta e salve a posição dela na área de trabalho."
 L.ADDON_TOOLS_SCAN_HELP = "Veja os addons instalados, confira as janelas detectadas e gerencie o posicionamento automático na Mainhand."
 L.SCAN_FULL = "Limite de regras do perfil atingido"

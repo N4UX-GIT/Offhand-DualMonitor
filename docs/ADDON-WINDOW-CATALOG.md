@@ -53,9 +53,9 @@ provider, mode, and build. [Settings and journal](ADDON-WINDOW-TIMING-20261107.m
 
 ### Automatic discovery on Forever
 
-In Forever Settings, click **Addon windows** beside the search box.
-Choose **Select addon windows** to start the workspace picker, or **Addon
-scanner** to open the installed-addon inventory. You can also open **Panel
+In Forever Settings, click **Addon Tools** beside the search box.
+Choose **Select Windows** to start the workspace picker, or **Scan Addons**
+to open the installed-addon inventory. You can also open **Panel
 layout > Addon scanner > Browse installed addons**. Browsing works with scanning off. Search by
 addon folder and use the upper arrow buttons to browse addons. The lower
 buttons browse windows for the selected addon. The inventory includes

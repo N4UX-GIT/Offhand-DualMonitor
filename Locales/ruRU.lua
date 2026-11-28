@@ -1,6 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "ruRU" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_TITLE = "Инструменты аддонов"
+L.ADDON_TOOLS_PICK = "Выбрать окна"
+L.ADDON_TOOLS_SCAN = "Сканировать аддоны"
 L.ADDON_TOOLS_PICK_HELP = "Выберите открытое окно аддона и сохраните его положение в рабочей области."
 L.ADDON_TOOLS_SCAN_HELP = "Просмотрите установленные аддоны и найденные окна и настройте автоматическое размещение на Mainhand."
 L.SCAN_FULL = "Достигнут предел правил профиля"

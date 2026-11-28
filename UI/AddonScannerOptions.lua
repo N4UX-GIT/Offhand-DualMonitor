@@ -120,7 +120,7 @@ function Offhand.AddonScanner:CreateToolChooser(settings, openScanner)
     controls.StyleSurface(dialog, "window")
     local title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOP", 0, -18)
-    title:SetText(L.LEARN_WINDOW_MODE_TITLE)
+    title:SetText(L.ADDON_TOOLS_TITLE)
     local close = create("Button", nil, dialog, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -6, -6)
     close:SetScript("OnClick", function() overlay:Hide() end)
@@ -146,9 +146,9 @@ function Offhand.AddonScanner:CreateToolChooser(settings, openScanner)
         info:SetText(explanation)
         return controls.FitCompactParagraph(info, explanation, 244)
     end
-    local left = Option(-143, L.BINDING_NAME_OFFHAND_LEARN_WINDOW, L.ADDON_TOOLS_PICK_HELP,
+    local left = Option(-143, L.ADDON_TOOLS_PICK, L.ADDON_TOOLS_PICK_HELP,
         function() Offhand.AddonWindowSelection:Toggle(true) end)
-    local right = Option(143, L.SCAN_TITLE, L.ADDON_TOOLS_SCAN_HELP, openScanner)
+    local right = Option(143, L.ADDON_TOOLS_SCAN, L.ADDON_TOOLS_SCAN_HELP, openScanner)
     dialog:SetHeight(122 + math.max(left, right))
     return overlay
 end

@@ -609,8 +609,8 @@ end
 addon.UIControls.FitCompactParagraph = function() return 42 end
 local chooser = scanner:CreateToolChooser(Widget(), function() scannerCard:OpenInventory() end)
 local close, pick, scan = unpack(chooserButtons)
-assert(not chooser:IsShown() and pick.value == addon.L.BINDING_NAME_OFFHAND_LEARN_WINDOW
-    and scan.value == addon.L.SCAN_TITLE)
+assert(not chooser:IsShown() and pick.value == addon.L.ADDON_TOOLS_PICK
+    and scan.value == addon.L.ADDON_TOOLS_SCAN)
 chooser:Show()
 close.scripts.OnClick()
 assert(not chooser:IsShown())

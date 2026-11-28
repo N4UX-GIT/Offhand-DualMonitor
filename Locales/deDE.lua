@@ -1,6 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "deDE" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_TITLE = "Addon-Werkzeuge"
+L.ADDON_TOOLS_PICK = "Fenster auswählen"
+L.ADDON_TOOLS_SCAN = "Addons durchsuchen"
 L.ADDON_TOOLS_PICK_HELP = "Wähle ein geöffnetes Addon-Fenster und speichere seine Position im Arbeitsbereich."
 L.ADDON_TOOLS_SCAN_HELP = "Durchsuche installierte Addons, prüfe erkannte Fenster und verwalte die automatische Platzierung auf Mainhand."
 L.SCAN_FULL = "Regellimit des Profils erreicht"

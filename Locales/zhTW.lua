@@ -1,6 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "zhTW" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_TITLE = "插件工具"
+L.ADDON_TOOLS_PICK = "選取視窗"
+L.ADDON_TOOLS_SCAN = "掃描插件"
 L.ADDON_TOOLS_PICK_HELP = "選取已開啟的插件視窗，儲存它在工作區中的位置。"
 L.ADDON_TOOLS_SCAN_HELP = "瀏覽已安裝的插件，查看偵測到的視窗，並管理 Mainhand 上的自動定位。"
 L.SCAN_FULL = "已達設定檔規則數量上限"

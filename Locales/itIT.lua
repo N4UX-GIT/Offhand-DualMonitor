@@ -1,6 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "itIT" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_TITLE = "Strumenti per addon"
+L.ADDON_TOOLS_PICK = "Seleziona finestre"
+L.ADDON_TOOLS_SCAN = "Analizza addon"
 L.ADDON_TOOLS_PICK_HELP = "Scegli una finestra aperta di un addon e salva la sua posizione nell’area di lavoro."
 L.ADDON_TOOLS_SCAN_HELP = "Sfoglia gli addon installati, verifica le finestre rilevate e gestisci il posizionamento automatico su Mainhand."
 L.SCAN_FULL = "Raggiunto il limite di regole del profilo"

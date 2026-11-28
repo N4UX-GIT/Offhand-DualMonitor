@@ -368,7 +368,7 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
         shortcut = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         shortcut:SetSize(128, 22)
         shortcut:SetPoint("RIGHT", panel.companionAppBtn, "LEFT", -8, 0)
-        shortcut:SetText(L.LEARN_WINDOW_MODE_TITLE)
+        shortcut:SetText(L.ADDON_TOOLS_TITLE)
         shortcut:SetScript("OnClick", function()
             input:ClearFocus()
             if not panel.addonToolsDialog then

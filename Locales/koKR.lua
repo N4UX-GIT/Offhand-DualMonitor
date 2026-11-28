@@ -1,6 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "koKR" then return end
 local L = Offhand.L
+L.ADDON_TOOLS_TITLE = "애드온 도구"
+L.ADDON_TOOLS_PICK = "창 선택"
+L.ADDON_TOOLS_SCAN = "애드온 검색"
 L.ADDON_TOOLS_PICK_HELP = "열려 있는 애드온 창을 선택하고 작업 영역에서 사용할 위치를 저장합니다."
 L.ADDON_TOOLS_SCAN_HELP = "설치된 애드온과 감지된 창을 확인하고 Mainhand 자동 배치를 관리합니다."
 L.SCAN_FULL = "프로필 규칙 수 한도에 도달했습니다"
