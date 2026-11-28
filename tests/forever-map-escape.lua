@@ -349,6 +349,19 @@ assert(WorldMapFrame._OffhandMovable == nil and WorldMapFrame._OffhandHandle == 
         and WorldMapFrame._OffhandEvictingPanelSlot == nil,
     "Forever World Map drag and panel-slot state must remain addon-owned")
 
+do
+    local priorCombat, priorQueue = InCombatLockdown, addon.RunOrQueueCombat
+    local finish
+    createdHandles[1].scripts.OnDragStart()
+    InCombatLockdown = function() return true end
+    addon.RunOrQueueCombat = function(_, action) finish = action end
+    createdHandles[1].scripts.OnDragStop()
+    assert(finish and addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    InCombatLockdown, addon.RunOrQueueCombat = priorCombat, priorQueue
+    finish()
+    assert(not WorldMapFrame.startedMoving and not addon.CanvasFrameState.IsDragging(WorldMapFrame))
+end
+
 -- The first Mainhand-to-workspace drop after reload can receive a later
 -- native TOPLEFT anchor even though the saved workspace coordinates are valid.
 do

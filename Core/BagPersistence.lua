@@ -1145,6 +1145,19 @@ for _, event in ipairs({"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD",
 end
 events:SetScript("OnEvent", function(_, event, addonName)
     if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" or event == "PLAYER_CONTROL_LOST" then
+        if event == "PLAYER_CONTROL_LOST" then
+            if not Bags.worldSuspended then
+                if Bags.resumeCaptureOnControl or (not Bags.paused and not Bags.waitingForInput) then
+                    Bags.resumeCaptureOnControl = true
+                else
+                    Bags.waitingForInput = true
+                end
+            end
+        else
+            Bags.worldSuspended = true
+            Bags.resumeCaptureOnControl = nil
+            Bags.waitingForInput, Bags.waitingForCombat = nil, nil
+        end
         Bags.paused = true
         Bags.generation = Bags.generation + 1
         Bags.escapePending = nil
@@ -1152,10 +1165,16 @@ events:SetScript("OnEvent", function(_, event, addonName)
         if Offhand.Bridges then Offhand.Bridges:NotifyBagProviders("CancelEscape") end
         Bags.optionsPanel = nil
         Bags.waitingForWorkspace = nil
+    elseif event == "PLAYER_CONTROL_GAINED" and Bags.resumeCaptureOnControl then
+        -- Tracking was already active. Resume sampling current visibility without
+        -- replaying a saved open request after travel or an ordinary control loss.
+        Bags.resumeCaptureOnControl = nil
+        Bags.paused = false
     elseif event == "PLAYER_ENTERING_WORLD"
         or (event == "PLAYER_REGEN_ENABLED" and Bags.waitingForCombat)
         or (event == "PLAYER_CONTROL_GAINED" and Bags.waitingForInput)
         or (event == "CINEMATIC_STOP" and Bags.waitingForInput) then
+        Bags.worldSuspended, Bags.resumeCaptureOnControl = nil, nil
         Bags:Resume()
     elseif event == "ADDON_LOADED" then
         -- Constant-time provider lookups are safe for every addon load. Only

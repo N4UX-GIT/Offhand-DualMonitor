@@ -176,6 +176,11 @@ assert(addon.db.savedWorkspacePositions[childName] == nil
         and addon.db.baganatorWorkspacePanels[childName] == nil,
     "legacy Baganator child-region persistence records must be removed")
 
+onEvent(nil, "PLAYER_CONTROL_LOST")
+onEvent(nil, "PLAYER_CONTROL_GAINED")
+flush()
+assert(not tracker.paused and not bag.shown, "ordinary control gain resumes capture without opening bags")
+
 -- A newly created character can inherit the account profile's saved-open bag.
 -- Do not restore it while Blizzard owns input for the intro; resume only after
 -- PLAYER_CONTROL_GAINED so Escape remains the cinematic skip/menu key.

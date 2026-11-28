@@ -849,6 +849,7 @@ function Adapter.Install(Canvas, services)
         if handle.SetScript then
             handle:SetScript("OnUpdate", UpdateHandle)
             handle:SetScript("OnDragStart", function()
+                if FrameState.IsDragging(map) then return end
                 pendingWorkspaceDrop = nil
                 if NativeGamepadOwnsMap() or ShouldYieldWorldMap(map) or InCombatLockdown()
                     or (map.IsMaximized and map:IsMaximized())
@@ -861,16 +862,26 @@ function Adapter.Install(Canvas, services)
                 end)
                 SetPanelDragging(map, started)
             end)
-            handle:SetScript("OnDragStop", function()
-                if NativeGamepadOwnsMap() then
+            local function FinishDrag()
+                if not FrameState.IsDragging(map) then return end
+                if not pcall(map.StopMovingOrSizing, map) then return end
+                if NativeGamepadOwnsMap() or Offhand._loggingOut then
                     SetPanelDragging(map, false)
                     return
                 end
-                local wasDragging = FrameState.IsDragging(map)
-                OnPanelDragStop(map)
+                OnPanelDragStop(map, true)
                 UpdateHandle(nil, 1)
-                if wasDragging and Offhand.db and Offhand.db.savedWorkspacePositions then
+                if Offhand.db and Offhand.db.savedWorkspacePositions then
                     pendingWorkspaceDrop = Offhand.db.savedWorkspacePositions.WorldMapFrame
+                end
+            end
+            handle:SetScript("OnDragStop", function()
+                if FrameState.IsDragging(map) then
+                    if InCombatLockdown() then
+                        Offhand:RunOrQueueCombat(FinishDrag)
+                    else
+                        FinishDrag()
+                    end
                 end
             end)
         end

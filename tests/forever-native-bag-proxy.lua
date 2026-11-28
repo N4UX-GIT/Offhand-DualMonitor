@@ -461,6 +461,12 @@ assert(mainSaved and mainSaved.x >= metrics.gameLeft,
 controller.scripts.OnUpdate(controller, 0.11)
 assert(bag:GetLeft() >= metrics.gameLeft,
     "proxy observer must not pull a Mainhand bag back to the workspace")
+do
+    local setOpen = addon.Canvas.SetWorkspacePanelOpen
+    addon.Canvas.SetWorkspacePanelOpen = function() error("steady Mainhand bag re-saved open intent") end
+    for i = 1, 60 do controller.scripts.OnUpdate(controller, 1/60) end
+    addon.Canvas.SetWorkspacePanelOpen = setOpen
+end
 
 -- Move the bag back to Offhand, then verify the independent workspace contract:
 -- Escape and system-panel cleanup preserve the open bag, while B and the native
@@ -639,6 +645,11 @@ bag:Hide()
 controller.scripts.OnUpdate(controller, 0.001)
 assert(not bag:IsShown() and addon.db.nativeBackpackWorkspaceOpen == true,
     "a modal API rejection must retain the workspace-open intent without showing a shell")
+for i = 1, 12 do controller.scripts.OnUpdate(controller, 1/60) end
+local exhaustedCalls = nativeOpenCalls
+for i = 1, 60 do controller.scripts.OnUpdate(controller, 1/60) end
+assert(nativeOpenCalls == exhaustedCalls and addon.db.nativeBackpackWorkspaceOpen,
+    "a blocked modal must exhaust its retry budget and retain the open intent")
 nativePanelBlocksBagAPIs = false
 AddonList:Hide()
 
