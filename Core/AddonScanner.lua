@@ -223,7 +223,15 @@ function Scanner:WindowsFor(owner)
     end
     local manual = Offhand.db and Offhand.db.learnedAddonWindows
     for name, record in pairs(type(manual) == "table" and manual or {}) do Add(name, record, "MANUAL") end
-    for _, row in pairs(byName) do rows[#rows + 1] = row end
+    for name, row in pairs(byName) do
+        local state = active[name]
+        if row.status == "RULE" and state and state.store == s and s.mode == "mainhand"
+            and Offhand.db.enabled and state.frame == _G[name]
+            and type(s.rules) == "table" and state.rule == s.rules[name] then
+            row.status = "ACTIVE"
+        end
+        rows[#rows + 1] = row
+    end
     table.sort(rows, function(a,b) return a.name < b.name end)
     return rows
 end

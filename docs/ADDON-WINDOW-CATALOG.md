@@ -54,9 +54,9 @@ provider, mode, and build. [Settings and journal](ADDON-WINDOW-TIMING-20261107.m
 ### Automatic discovery on Forever
 
 In Forever Settings, click **Addon Tools** beside the search box.
-Choose **Select Windows** to start the workspace picker, or **Scan Addons**
+Choose **Remember a Window** to start the workspace picker, or **Find Addon Windows**
 to open the installed-addon inventory. You can also open **Panel
-layout > Addon scanner > Browse installed addons**. Browsing works with scanning off. Search by
+layout > Find Addon Windows > Browse installed addons**. Browsing works with scanning off. Search by
 addon folder and use the upper arrow buttons to browse addons. The lower
 buttons browse windows for the selected addon. The inventory includes
 disabled and load-on-demand addons. A built-in bridge can list its declared
@@ -72,6 +72,11 @@ The scanner setting belongs to the active Offhand profile.
   UIParent and a clear user-placed flag. When spanned, the window follows
   the center of Mainhand if it fits. Returning to one window or disabling
   automatic placement restores the original anchor if the scanner still owns it.
+
+The window status shows what Offhand has done. **Detected** means the scanner
+has seen the window. **Position remembered** marks a position saved through
+the picker. **Auto-centers on Mainhand** marks active automatic placement.
+An inactive automatic rule is labeled **Saved Mainhand rule**.
 
 **Forget and ignore** removes automatic placement for the selected window and
 remembers its exclusion. **Allow discovery again** clears the exclusion.
@@ -95,10 +100,10 @@ network reporting are outside this implementation.
 
 ### Manual selection
 
-On Forever with a spanned workspace, open **Offhand → Panel layout → Addon
-windows → Select addon windows**. Eligible addon windows get an outline.
-Click each window you want to add, then click **Done**. You can open more
-addon windows during the session. The **Select addon windows** keybinding
+On Forever with a spanned workspace, open **Panel layout** and choose
+**Remember a Window**. Eligible addon windows get an outline.
+Drag a window into place on Offhand and click its **+ Add** tag. Click **Done**
+when finished. You can open more addon windows during the session. The **Remember a Window** keybinding
 and `/offhand window` command also toggle the mode.
 
 **Next** cycles through eligible windows and **Add** saves the focused

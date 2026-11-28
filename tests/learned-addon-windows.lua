@@ -466,6 +466,10 @@ scanner:SetMode("mainhand")
 local rule = addon.db.addonScanner.rules.ScannerSettings
 assert(rule.owner == "ExampleAddon" and rule.file == "settings.lua")
 assert(scanFrame.points[1][3] == "BOTTOMLEFT" and scanFrame.points[1][4] == 1500)
+assert(row("ScannerSettings").status == "ACTIVE")
+scanner:SetMode("review")
+assert(row("ScannerSettings").status == "RULE" and scanFrame.points[1][3] == "CENTER")
+scanner:SetMode("mainhand")
 local writes = scanFrame.writes
 tick()
 assert(scanFrame.writes == writes, "a settled rule must not keep writing")
@@ -479,6 +483,7 @@ assert(scanFrame.points[1][4] == 1700, "a geometry change updates a scanner-owne
 metrics.isSpanned = false
 tick()
 assert(scanFrame.points[1][3] == "CENTER" and scanFrame.points[1][4] == 0)
+assert(row("ScannerSettings").status == "RULE", "a saved rule can be inactive in single-window mode")
 metrics.isSpanned = true
 tick()
 scanner:ToggleIgnore(row("ScannerSettings"))
@@ -486,7 +491,7 @@ assert(scanFrame.points[1][3] == "CENTER" and row("ScannerSettings").status == "
 tick()
 assert(addon.db.addonScanner.rules.ScannerSettings.policy == "ignore")
 scanner:ToggleIgnore(row("ScannerSettings"))
-assert(row("ScannerSettings").status == "RULE")
+assert(row("ScannerSettings").status == "ACTIVE")
 scanFrame.points = {{"CENTER", parent, "CENTER", -23, 8}}
 tick()
 assert(row("ScannerSettings").status == "REVIEW" and scanFrame.points[1][4] == -23)
@@ -593,7 +598,7 @@ editBox.scripts.OnTextChanged()
 buttons[addon.L.SCAN_FORGET].click()
 assert(labels[4].value == addon.L.SCAN_IGNORED and large.points[1][3] == "CENTER")
 buttons[addon.L.SCAN_FORGET].click()
-assert(labels[4].value == addon.L.SCAN_RULE)
+assert(labels[4].value == addon.L.SCAN_ACTIVE)
 editBox.value = "no addon matches"
 editBox.scripts.OnTextChanged()
 assert(labels[2].value == addon.L.SCAN_NO_ADDONS)
