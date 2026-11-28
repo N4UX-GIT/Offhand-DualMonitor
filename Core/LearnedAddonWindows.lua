@@ -265,6 +265,46 @@ function Windows:DescribeSelection(frame)
     if ok then return selection end
 end
 
+-- The scanner uses the picker's identity, subtree and rollback checks. A
+-- scanner rule may only acquire a stock center or update its own last write.
+function Windows:CanScan()
+    return CanInspect()
+end
+
+function Windows:ScanPosition(selection, metrics, state, apply)
+    local frame = selection.frame
+    local point = Anchor(frame)
+    local placed = frame.IsUserPlaced and frame:IsUserPlaced()
+    if not point or not Plain(placed) or placed ~= false then return end
+    local centered = point[1] == "CENTER" and point[3] == "CENTER"
+        and point[4] == 0 and point[5] == 0
+    if not centered and not (state and SameAnchor(point, state.applied)) then return end
+    if not apply or not metrics or not metrics.isSpanned then return true end
+    local l, b, r, t = metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop
+    if not Finite(l) or not Finite(b) or not Finite(r) or not Finite(t)
+        or selection.width > r-l or selection.height > t-b then return end
+    local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not Finite(scale) or scale <= 0 or not Finite(parentScale) or parentScale <= 0 then return end
+    local factor = parentScale / scale
+    if not Finite(factor) or factor <= 0 then return end
+    local target = {"CENTER", UIParent, "BOTTOMLEFT", (l+r)*factor/2, (b+t)*factor/2}
+    if state and SameAnchor(point, target) then return true, state end
+    if not SetAnchor(frame, target, point) then return end
+    if not SameAnchor(Anchor(frame), target) then
+        SetAnchor(frame, point, point)
+        return
+    end
+    return true, {frame = frame, original = centered and point or state.original, applied = target}
+end
+
+function Windows:ReleaseScanPosition(state)
+    if Unsafe(state.frame) then return false end
+    local placed = state.frame.IsUserPlaced and state.frame:IsUserPlaced()
+    if not Plain(placed) then return false end
+    if placed or state.frame:GetParent() ~= UIParent or not SameAnchor(Anchor(state.frame), state.applied) then return true end
+    return OrdinaryTree(state.frame) and SetAnchor(state.frame, state.original, state.applied)
+end
+
 function Windows:FindSelections(saved)
     local ok, children = pcall(function()
         local count = UIParent:GetNumChildren()

@@ -2996,11 +2996,13 @@ function Options:CreateFloatingPanel()
                 panels = workspaceTab, appearance = tab3, profiles = tab4,
             }, CreateCard, Options)
             local panelCards = {workspace.routing, workspace.sizing}
+            if workspace.scanner then table.insert(panelCards, 1, workspace.scanner) end
             if workspace.learning then table.insert(panelCards, 1, workspace.learning) end
             local function RestackPanels()
                 RestackTab(workspaceTab, panelCards)
             end
             if workspace.learning then workspace.learning.onSizingChanged = RestackPanels end
+            if workspace.scanner then workspace.scanner.onSizingChanged = RestackPanels end
             workspace.routing.onSizingChanged = RestackPanels
             if workspace.sizing then
                 workspace.sizing.onSizingChanged = function(expanded)

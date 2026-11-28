@@ -6,6 +6,22 @@ gaps attached to each result. Unit tests protect modeled behavior; actual game
 interactions and a final package test protect the parts those models cannot
 exercise.
 
+## Forever addon scanner development candidate
+
+The scanner builds on the bridge candidate below. The learned-window Lua
+fixture exercises inventory with a disabled addon, a load-on-demand window,
+review and placement modes, custom and manual positions, bridge precedence,
+source changes, a protected descendant, profile changes, bounded enumeration
+and the inventory controls. These are simulations.
+
+For native acceptance on Forever 1.60.1.71139, use a separate QA profile.
+Browse with the scanner off, then open an ordinary addon window in review
+mode. Enable Mainhand placement, span and restore, drag to a custom position,
+reload, and try both exclusion controls. Verify a bridged window and a secure
+control keep their existing behavior. Check settled frame time with the
+scanner enabled on a populated UI. Repeat workspace restart and native bag
+Escape on the combined candidate before release.
+
 ## Forever bridge development candidate, November 28, 2026
 
 The combined candidate uses Beta 44 revision 2 as its runtime baseline. The

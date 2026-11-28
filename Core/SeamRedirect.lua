@@ -759,6 +759,7 @@ function HUD:HookFrames()
                         local pt, rel, relPt, x, y = self:GetPoint(1)
                         if (rel == UIParent or rel == nil) and pt == "CENTER"
                             and relPt == "CENTER" and (x or 0) == 0 and (y or 0) == 0 then
+                            if Offhand.AddonScanner and Offhand.AddonScanner:BeforeRescue(self, current) then return end
                             local scale = self:GetEffectiveScale()
                             local parentScale = UIParent:GetEffectiveScale()
                             if not scale or scale <= 0 or not parentScale or parentScale <= 0 then return end
@@ -862,6 +863,7 @@ function HUD:HookFrames()
                     if m.workspaceRegions and Offhand.WorkspaceRegions then onWorkspace=Offhand.WorkspaceRegions:ContainsPoint(m,left+width/2,top-height/2) end
                     if onGameSide and not onWorkspace and top > (m.gameTop + 2) then
                         if child.GetPoint and child.ClearAllPoints and child.SetPoint then
+                            if Offhand.AddonScanner and Offhand.AddonScanner:BeforeRescue(child, m) then return end
                             child:ClearAllPoints()
                             local invFactor = parentScale / fScale
                             local offsetX = cx - (UIParent:GetWidth() / 2)
@@ -876,6 +878,7 @@ function HUD:HookFrames()
                         if (rel == UIParent or rel == nil) and pt == "CENTER" and relPt == "CENTER" then
                             if (x or 0) == 0 and (y or 0) == 0 then
                                 if child.ClearAllPoints and child.SetPoint then
+                                    if Offhand.AddonScanner and Offhand.AddonScanner:BeforeRescue(child, m) then return end
                                     child:ClearAllPoints()
                                     local factor = UIParent:GetEffectiveScale() / child:GetEffectiveScale()
                                     local offsetX = cx - (UIParent:GetWidth() / 2)

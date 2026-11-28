@@ -70,6 +70,7 @@ Core\CanvasPanelLifecycle.lua
 Core\CanvasPanelPlacement.lua
 Core\Canvas.lua
 Core\LearnedAddonWindows.lua
+Core\AddonScanner.lua
 Core\WorkspaceBehavior.lua
 Core\WorkspaceToggleKeys.lua
 Core\WorkspaceChrome.lua
@@ -93,6 +94,7 @@ Locales\zhCN.lua
 Locales\zhTW.lua
 
 # UI & Themes
+UI\AddonScannerOptions.lua
 UI\Themes.lua
 UI\Controls.lua
 UI\WorkspaceScaleControls.lua

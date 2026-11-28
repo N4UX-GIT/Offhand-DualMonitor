@@ -23,7 +23,7 @@ local Offhand = type(shared) == "table" and (shared.Offhand or (shared.API and s
 local API = type(Offhand) == "table" and Offhand.API
 if type(API) ~= "table" or type(API.GetBridgeNamespace) ~= "function" then return end
 local Shared = API.GetBridgeNamespace("Shared")
-if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared.Available("Questie") then return end
+if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared.Available("Questie", "QuestieTrace") then return end
 
 local fitter = Shared.NewAnchorFitter({
     QuestieTutorialChooseObjectiveType = { "CENTER", "CENTER", 0, 50 },
@@ -253,4 +253,4 @@ function bridge:GetDiagnostics()
         .. " QuestieTooltips=" .. tostring(tooltipFixes)
 end
 
-if Shared.Register("Questie", bridge) then bridge:Refresh("load") end
+if Shared.Register("Questie", bridge, fitter) then bridge:Refresh("load") end

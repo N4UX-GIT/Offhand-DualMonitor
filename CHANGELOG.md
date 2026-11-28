@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Forever adds an opt-in addon scanner under Panel layout. Browse installed addons, review their windows, or automatically center eligible default windows on Mainhand. Placement rules and exclusions belong to the active Offhand profile.
 - Bag capture resumes when control returns after travel or crowd control. Native bag reopen retries now stop at their cap while Settings or Edit Mode stays open.
 - A Forever map drag released in combat finishes when the frame permits movement. Offhand records the drop after lockdown.
 - Open Questie dialogs and consent prompts follow monitor changes. Recognized RareScanner resets and MobInfo2 tooltip anchors follow the current monitor after login.

@@ -51,6 +51,48 @@ provider, mode, and build. [Settings and journal](ADDON-WINDOW-TIMING-20261107.m
 
 ## Remember a window
 
+### Automatic discovery on Forever
+
+In the scanner development build, open **Offhand > Panel layout > Addon
+scanner**. **Browse installed addons** works with scanning off. Search by
+addon folder and use the upper arrow buttons to browse addons. The lower
+buttons browse windows for the selected addon. The inventory includes
+disabled and load-on-demand addons. A built-in bridge can list its declared
+window names before the addon opens those windows.
+
+The scanner setting belongs to the active Offhand profile.
+
+- **Scanner off** is the default. Saved rules remain available to inspect.
+- **Review windows** records eligible windows seen during this session. Open
+  the windows you use normally. This mode makes no placement requests.
+- **Center default windows on Mainhand** also creates a local rule for an
+  eligible named window with one explicit, zero-offset CENTER anchor on
+  UIParent and a clear user-placed flag. When spanned, the window follows
+  the center of Mainhand if it fits. Returning to one window or disabling
+  automatic placement restores the original anchor if the scanner still owns it.
+
+**Forget and ignore** removes automatic placement for the selected window and
+remembers its exclusion. **Allow discovery again** clears the exclusion.
+Use the manual picker below to set a workspace position. Manual placements
+and existing integrations take priority. Windows attributed to a supported
+addon are reserved for its integration. The inventory identifies specific
+windows where a bridge declares its default anchors.
+
+The scanner checks frame name, owner and source file against the saved rule.
+A changed identity needs review. Discovery pauses in combat, Edit Mode,
+controller-owned UI and display transitions. It processes up to 64 frames
+per discovery tick. Each profile holds up to 128 automatic rules and
+exclusions combined. Reviewing a profile also keeps up to 128 observed
+window identities in memory. Anonymous alerts and protected frame trees
+still need addon-specific investigation.
+
+Inventory comes from WoW's addon API. Discovery inspects frames in the UI
+as addons create them. The persisted rules are data in Offhand's profile.
+Companion source-file scanning, generated Lua files, gameplay input and
+network reporting are outside this implementation.
+
+### Manual selection
+
 On Forever with a spanned workspace, open **Offhand → Panel layout → Addon
 windows → Select addon windows**. Eligible addon windows get an outline.
 Click each window you want to add, then click **Done**. You can open more

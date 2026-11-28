@@ -2914,6 +2914,7 @@ function Offhand:InitializeCanvas()
             if Offhand._displayGeometryTransitionActive then return end
             if Offhand.CanvasAddonEscape then Offhand.CanvasAddonEscape:Refresh() end
             if Offhand.LearnedAddonWindows then Offhand.LearnedAddonWindows:Refresh() end
+            if Offhand.AddonScanner then Offhand.AddonScanner:Tick() end
             Canvas:RetryMissingExperimentalForeverProfessionsMovement()
             Canvas:MonitorDetachedChatSettingsPresentation()
             local editModeShown = EditModeManagerFrame and EditModeManagerFrame.IsShown
