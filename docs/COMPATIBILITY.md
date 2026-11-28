@@ -17,7 +17,42 @@ reconciliation commit preserves that source tree and brings the historical
 | --- | --- | --- |
 | [145](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/145), `baa3ee9` | Seven Forever addon bridges, vendor integrations moved behind the bridge API, isolated frame matching and late map-fade providers | Record installed addon versions. Exercise Questie dialogs and tracker, RareScanner reset, MobInfo2 hover/save, and the other four providers with their windows open. Swap Mainhand, reload, unspan, and confirm manually placed frames retain their positions. |
 | [156](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/156), `2561a51` | Additional stock roots in the shared popup stack follow Mainhand | Open an Add Friend dialog and a real group invite. Check stacking with a second popup and native Escape dismissal. |
-| [157](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/157), `b6149dd` | Stock centered windows outside the popup stack follow Mainhand and recover their previous anchor after a rejected write | Exercise Report Player or Quick Keybind, change monitor and scale while open, then unspan. |
+| [157](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/157), `b6149dd` | Stock centered windows outside the popup stack follow Mainhand and recover their previous anchor after a rejected write | Exercise an eligible unprotected root, change monitor and scale while open, then unspan. Quick Keybind is protected on this build. |
+
+**Live dialog checks on build 71139.** With the packaged `bridges-dev1` candidate
+at `ebfc5ee`, Store Companion 2.1.9-beta.4 spanned a left portrait workspace
+and right landscape Mainhand. A temporary local observer sampled UIParent-unit
+bounds. A test helper opened the actual Blizzard Add Friend root, Quick Keybind,
+and the QuestieTrace consent prompt. These checks did not send a friend request,
+change a binding, or choose a consent response.
+
+| Observed frame | Measured behavior |
+| --- | --- |
+| Questie 12.14.0 and QuestieTrace 1.14.0 | The Questie bridge registered. The open consent prompt measured 420 units wide. Its horizontal center moved from 2072.4 on Mainhand to 937.5 in the single window and back to 2072.4 on re-span. The bridge registry recorded zero errors during the sequence. |
+| Add Friend | The native stack root measured one unit wide and centered at 2072.4 on Mainhand. This measures the root anchor only. Native dismissal, child layout and stacked invites need separate checks. |
+| Quick Keybind | In two live sessions the 450-unit window centered at 1523.8 on the full canvas while Mainhand centered at 2072.4. The frame reported one stock CENTER anchor, offset (0, 150), protected, and not user-placed. The protected-frame guard correctly yielded. Quick Keybind redirection remains unsupported on this build. |
+
+**Full client restart on the same package.** The test used OpenMap 0.8.13 and
+Blizzard's separate backpack with Baganator and MoveMyBags disabled. A local
+helper could open the backpack during baseline preparation. Only the read-only
+observer was loaded for the two relaunches. Neither used a reload or panel
+input. Process 4936 entered the world in a single window with all four panels
+closed, then applied the span. Process 17876 applied the span at character
+selection. Both restored the following in-world bounds, matching baseline
+process 8808 to the observer's 0.1 UIParent-unit precision.
+
+| Panel | Settled x, y, width, height |
+| --- | --- |
+| OpenMap | 19.0, 1313.0, 1064.0, 603.0 |
+| Separate backpack | 637.6, 142.4, 178.0, 305.0 |
+| Character | 33.5, 885.5, 631.0, 484.0 |
+| Collections | Closed, with saved x, y of 99.81, 1614.29 throughout |
+
+In all three processes the backpack reported x, y of 2835.6, 70.0 during
+`PLAYER_LOGOUT`. Both fresh logins recovered the in-world workspace position.
+The observer recorded zero bridge registry errors. This run refreshes the
+workspace-restart receipt. The native Escape receipt still requires a new
+trainer, Inspect and no-target walkthrough on this package.
 
 The combined Lua suite exercises loss and regain of bag control, bounded bag
 reopen attempts, stable open-state persistence, combat drag release, cleanup
@@ -30,9 +65,8 @@ measurement.
 Before promoting the candidate, rerun native Escape with real gossip, Inspect,
 a selected target, equipped bags, a flight path and combat. Release a map drag
 across combat entry, then confirm its saved monitor after a full client
-restart. Capture native-bag and workspace-restart receipts from this build.
-Include the relevant bridge sources in the new evidence scope. Record
-reporter acceptance separately.
+restart. Capture the native-bag Escape receipt from this build and include
+the relevant bridge sources in its scope. Record reporter acceptance separately.
 
 For the remaining performance leads, collect idle, bag-open, panel-open and
 addon-load traces with the actual bridge mix. Compare metric calls and

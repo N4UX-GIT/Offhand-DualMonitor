@@ -104,6 +104,7 @@ end
 ReportFrame = frame({"TOP", UIParent, "TOP", 0, -70})
 TutorialSingleKey_Frame = frame({"BOTTOM", UIParent, "BOTTOM", 0, 232})
 QuickKeybindFrame = frame({"CENTER", UIParent, "CENTER", 0, 150})
+QuickKeybindFrame.protected = true -- Observed on Forever 1.60.1.71139.
 BasicMessageDialog = frame({"CENTER", nil, "CENTER", 0, 0})
 -- 4: a frame with its own scale converts UIParent units into its own.
 TutorialFrame = frame({"TOP", UIParent, "TOP", 0, -70})
@@ -111,7 +112,8 @@ TutorialFrame.scale = 1.4
 hud:PositionForeverCenteredRoots()
 isAt(ReportFrame, "TOP", UIParent, "BOTTOMLEFT", 2925, 1027, "report frame")
 isAt(TutorialSingleKey_Frame, "BOTTOM", UIParent, "BOTTOMLEFT", 2925, 232, "single key tutorial")
-isAt(QuickKeybindFrame, "CENTER", UIParent, "BOTTOMLEFT", 2925, 698.5, "quick keybind")
+isAt(QuickKeybindFrame, "CENTER", UIParent, "CENTER", 0, 150, "protected Quick Keybind retains its native point")
+assert(QuickKeybindFrame.writes == 0, "protected Quick Keybind must receive no anchor writes")
 isAt(BasicMessageDialog, "CENTER", UIParent, "BOTTOMLEFT", 2925, 548.5, "nil-relative dialog")
 isAt(TutorialFrame, "TOP", UIParent, "BOTTOMLEFT", 1462.5, 478.5, "scaled tutorial")
 

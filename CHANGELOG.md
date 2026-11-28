@@ -6,7 +6,7 @@
 - A Forever map drag released in combat finishes when the frame permits movement. Offhand records the drop after lockdown.
 - Open Questie dialogs and consent prompts follow monitor changes. Recognized RareScanner resets and MobInfo2 tooltip anchors follow the current monitor after login.
 
-- Added built-in Forever bridges for Beastfinder, EasyFishing, ForeverLedger, Gathercraft, MobInfo2, Questie (with QuestieTrace) and RareScanner. Windows, buttons and alerts those addons open at the middle, top or bottom of the whole screen, or against its right edge, now open at the same spot of Mainhand. A frame you have dragged is left where you put it. Each bridge does nothing unless its addon is loaded. Live Forever testing is pending.
+- Added built-in Forever bridges for Beastfinder, EasyFishing, ForeverLedger, Gathercraft, MobInfo2, Questie (with QuestieTrace) and RareScanner. Windows, buttons and alerts those addons open at the middle, top or bottom of the whole screen, or against its right edge, now open at the same spot of Mainhand. A frame you have dragged is left where you put it. Each bridge activates when its addon loads. The QuestieTrace consent prompt passed live monitor-change checks on Forever 71139. The other six addons still need live checks.
 - Questie's automatic tracker width and its quest item tooltips use Mainhand, not the whole span. Questie and Gathercraft map icons no longer pile up as hidden frames on the main UI.
 - RareScanner's **Reset position** saves the Mainhand spot, so the button does not return to the seam at the next login.
 - Internal: the ForeverPlus warning bar handling moved from the core into a built-in bridge. Its behaviour is unchanged.
@@ -30,7 +30,7 @@
 - Internal: the DaylightUI parked Spellbook and Trainer check and its window names in the panel placement diagnostics moved from the core into its built-in bridge, and the core no longer names any third-party addon. Behaviour is unchanged.
 - Internal: the Beta 43 bag backpack tracking and map follow option moved from the core into built-in bridges. Behaviour is unchanged.
 
-- On Forever, several Blizzard windows that open at the centre of the whole spanned screen now appear on the game display: Report Player, quick keybind mode, community settings dialogs, tutorial prompts and quest or PvP banners. This list comes from a scan of the Forever interface code and has not been tested in game.
+- On Forever, eligible stock Report Player, community, tutorial and banner windows can follow Mainhand. Quick Keybind retains its native full-canvas anchor on build 71139 because Blizzard marks its frame protected.
 
 - The 2 second maintenance pass no longer stops when an addon leaves the main UI with more frames than one scan can read; that scan is skipped and the passes after it still run.
 
