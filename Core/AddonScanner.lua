@@ -16,6 +16,14 @@ local function Store()
     return db and type(db.addonScanner) == "table" and db.addonScanner or nil
 end
 
+local function SyncProfile()
+    if observedProfile ~= Offhand.db then
+        seen = {}
+        RestartSweep()
+        observedProfile = Offhand.db
+    end
+end
+
 function Scanner:Mode()
     local s = Store()
     if s and (s.mode == "review" or s.mode == "mainhand") then return s.mode end
@@ -27,6 +35,9 @@ function Scanner:SetMode(mode)
     local s = Store() or {}
     Offhand.db.addonScanner = s
     s.mode = mode
+    if mode == "off" then
+        for _, record in pairs(seen) do record.recovery = nil end
+    end
     RestartSweep()
     self:Tick()
 end
@@ -85,6 +96,10 @@ local function Observe(frame, metrics, s)
     local name, owner = selection.name, selection.owner
     local rule = type(s.rules) == "table" and s.rules[name]
     local status
+    local last = seen[name]
+    local recovery = last and last.recovery
+    if recovery and (recovery.frame ~= frame or recovery.store ~= s
+        or last.owner ~= owner or last.file ~= selection.file) then recovery = nil end
     if Manual(name) then status = "MANUAL"
     elseif HasBridge(owner) or Offhand.HUDCompatibility.IsExternallyOwnedHUDFrame(frame, name) then status = "BRIDGE"
     elseif rule and (type(rule) ~= "table" or rule.owner ~= owner or rule.file ~= selection.file) then status = "CHANGED"
@@ -95,14 +110,14 @@ local function Observe(frame, metrics, s)
             if not Release(name) then return end
             state = nil
         end
-        local eligible = Windows:ScanPosition(selection, metrics, state, false)
+        local eligible = Windows:ScanPosition(selection, metrics, state or recovery, false)
         status = eligible and (rule and rule.policy == "mainhand" and "RULE" or "CENTER") or "REVIEW"
         if eligible and s.mode == "mainhand" then
             rule = rule or Save(s, name, selection, "mainhand")
             if not rule then
                 status = "FULL"
             elseif rule.policy == "mainhand" then
-                local ok, newState = Windows:ScanPosition(selection, metrics, state, true)
+                local ok, newState = Windows:ScanPosition(selection, metrics, state or recovery, true)
                 if newState then
                     newState.store, newState.rule = s, rule
                     newState.left, newState.right = metrics.gameLeft, metrics.gameRight
@@ -114,9 +129,16 @@ local function Observe(frame, metrics, s)
         end
         if state and not eligible then active[name] = nil end
     end
-    local last = seen[name]
     if not (last and last.owner == owner and last.file == selection.file and last.status == status) and Room(seen, name) then
         seen[name] = {owner = owner, file = selection.file, status = status}
+    end
+    local row = seen[name]
+    if row then
+        if s.mode == "review" and (status == "CENTER" or status == "RULE") then
+            row.recovery = recovery
+            return false, row
+        end
+        row.recovery = nil
     end
     return s.mode == "mainhand" and status == "RULE" and active[name] ~= nil
 end
@@ -126,20 +148,33 @@ end
 function Scanner:BeforeRescue(frame, metrics)
     local s = Store()
     if not s or self:Mode() == "off" or not Windows:CanScan() then return false end
-    local ok, moved = pcall(Observe, frame, metrics, s)
-    return ok and moved
+    SyncProfile()
+    local ok, moved, reviewed = pcall(Observe, frame, metrics, s)
+    if ok then return moved, reviewed, s end
+end
+
+-- Record only the anchor written by Offhand's popup recovery. A custom position
+-- at discovery time has no such record and stays under the addon's control.
+function Scanner:CenterRescuedPopup(frame, metrics, x, y)
+    local moved, reviewed, store = self:BeforeRescue(frame, metrics)
+    if moved then return end
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
+    if reviewed then
+        reviewed.recovery = {
+            frame = frame, store = store,
+            original = {"CENTER", UIParent, "CENTER", 0, 0},
+            applied = {"CENTER", UIParent, "CENTER", x, y},
+        }
+    end
 end
 
 function Scanner:Tick()
+    SyncProfile()
     local s = Store()
     local enabled = Offhand.db and Offhand.db.enabled and self:Mode() ~= "off"
     if not enabled and not next(active) then return end
     if not Windows:CanScan() then return end
-    if observedProfile ~= Offhand.db then
-        seen = {}
-        RestartSweep()
-        observedProfile = Offhand.db
-    end
     local metrics = enabled and Offhand.Viewport:GetMetrics()
     for name, state in pairs(active) do
         if not metrics or not metrics.isSpanned or s.mode ~= "mainhand" or state.store ~= s

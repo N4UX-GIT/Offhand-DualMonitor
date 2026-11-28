@@ -73,6 +73,11 @@ The scanner setting belongs to the active Offhand profile.
   the center of Mainhand if it fits. Returning to one window or disabling
   automatic placement restores the original anchor if the scanner still owns it.
 
+If Offhand's popup recovery moves a default-centered window during review,
+you can enable Mainhand placement while that window is still open. The
+scanner recognizes the position popup recovery wrote in the current profile.
+Moving the window elsewhere leaves it at your chosen position.
+
 The window status shows what Offhand has done. **Detected** means the scanner
 has seen the window. **Position remembered** marks a position saved through
 the picker. **Auto-centers on Mainhand** marks active automatic placement.

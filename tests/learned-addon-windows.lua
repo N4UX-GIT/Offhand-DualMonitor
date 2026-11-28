@@ -462,13 +462,57 @@ tick()
 assert(scanner:Mode() == "off" and scanFrame.writes == 0 and not addon.db.addonScanner)
 scanner:SetMode("review")
 assert(row("ScannerSettings").status == "CENTER" and scanFrame.writes == 0 and not addon.db.addonScanner.rules)
+-- An identical offset alone is not evidence that Offhand moved this window.
+scanFrame.points = {{"CENTER", parent, "CENTER", 120, -80}}
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+local function recoverInReview()
+    scanFrame.points = {{"CENTER", parent, "CENTER", 0, 0}}
+    scanner:SetMode("review")
+    scanner:CenterRescuedPopup(scanFrame, metrics, 120, -80)
+    tick()
+    assert(row("ScannerSettings").status == "CENTER" and not addon.db.addonScanner.rules)
+    assert(scanFrame.points[1][4] == 120 and scanFrame.points[1][5] == -80)
+end
+recoverInReview()
+scanFrame.points[1][4] = 121
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and scanFrame.points[1][4] == 121)
+recoverInReview()
+local notUserPlaced = scanFrame.IsUserPlaced
+function scanFrame:IsUserPlaced() return true end
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+scanFrame.IsUserPlaced = notUserPlaced
+recoverInReview()
+local originalSource = scanFrame.source
+scanFrame.source = "Interface/AddOns/ExampleAddon/Replacement.lua:1"
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+scanFrame.source = originalSource
+recoverInReview()
+scanner:SetMode("off")
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+recoverInReview()
+local recoveryProfile = addon.db
+addon.db = {enabled=true, addonScanner={mode="mainhand"}}
+tick()
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+addon.db = recoveryProfile
+-- Recovery can run before the first scanner ticker in the new profile.
+scanFrame.points = {{"CENTER", parent, "CENTER", 0, 0}}
+scanner:CenterRescuedPopup(scanFrame, metrics, 120, -80)
+tick()
+assert(row("ScannerSettings").status == "CENTER")
 scanner:SetMode("mainhand")
 local rule = addon.db.addonScanner.rules.ScannerSettings
 assert(rule.owner == "ExampleAddon" and rule.file == "settings.lua")
 assert(scanFrame.points[1][3] == "BOTTOMLEFT" and scanFrame.points[1][4] == 1500)
 assert(row("ScannerSettings").status == "ACTIVE")
 scanner:SetMode("review")
-assert(row("ScannerSettings").status == "RULE" and scanFrame.points[1][3] == "CENTER")
+assert(row("ScannerSettings").status == "RULE" and scanFrame.points[1][3] == "CENTER"
+    and scanFrame.points[1][4] == 0 and scanFrame.points[1][5] == 0)
 scanner:SetMode("mainhand")
 local writes = scanFrame.writes
 tick()

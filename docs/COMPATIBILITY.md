@@ -30,10 +30,9 @@ restored the original anchor and displayed **Saved Mainhand rule**. The native
 tag displayed **Position remembered**. Popup recovery was disabled in this
 profile for these four status checks.
 
-With popup recovery enabled, it moved the stock-centered window during review.
+On `scanner-dev4`, popup recovery moved the stock-centered window during review.
 Switching on scanner placement afterward left that open window at the recovered
-position with a review status. A window already centered by popup recovery can
-therefore appear in the scanner without an active scanner rule.
+position with a review status.
 
 With automatic placement and popup recovery both enabled before opening the
 windows, the scanner identified the fixture and BugSack v12.1.9's
@@ -41,6 +40,13 @@ windows, the scanner identified the fixture and BugSack v12.1.9's
 both window centers matched (2072.38, 553.14). After each pass, the test
 restored the original profile. Companion restored the original window before
 the client closed.
+
+The `scanner-dev5` Lua regression exercises that same transition with popup
+recovery enabled. A window at the recorded recovery anchor becomes active on
+Mainhand and returns to its original zero-offset center on release. A window
+with an independently assigned identical offset, a subsequent custom move,
+or a recovery record from another profile stays in review. Turning scanning
+off also discards the recovery record. These results come from the fixture.
 
 For native acceptance on Forever 1.60.1.71139, use a separate QA profile.
 Browse with the scanner off, then open an ordinary addon window in review
