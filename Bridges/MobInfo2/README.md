@@ -35,4 +35,4 @@ bridged frames are currently moved, out of how many the bridge knows.
 - Contributed by Kintrok (@DCtheGeek).
 - Read against MobInfo2 12.1.8 (`Frames/MI2_Tooltip.xml`, `MI2_Slash.lua`,
   `MI2_Tooltip.lua`).
-- Automated tests pass (tests/bridge-mobinfo2.lua). Live Forever QA is pending.
+- Automated tests pass (tests/bridge-mobinfo2.lua). [Forever 71139 live checks and remaining cases](../../docs/COMPATIBILITY.md#six-additional-addon-bridges-on-forever-71139).

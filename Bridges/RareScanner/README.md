@@ -44,4 +44,4 @@ many times the bridge saved the button's spot.
 - Read against RareScanner 1.60.1.13 (`RareScanner.lua`,
   `Core/Data/RSGeneralDB.lua`, `Core/Service/RSEventHandler.lua`,
   `RSExplorerTemplate.xml`, `LibDialog-1.0.lua`).
-- Automated tests pass (tests/bridge-rarescanner.lua). Live Forever QA is pending.
+- Automated tests pass (tests/bridge-rarescanner.lua). [Forever 71139 live checks and remaining cases](../../docs/COMPATIBILITY.md#six-additional-addon-bridges-on-forever-71139).

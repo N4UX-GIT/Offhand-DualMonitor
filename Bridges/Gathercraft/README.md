@@ -40,4 +40,4 @@ client. It replaces the standalone `GathercraftOffhand` addon.
 
 - Contributed by Kintrok (@DCtheGeek).
 - Read against Gathercraft 0.2.2.
-- Automated tests pass (tests/bridge-gathercraft.lua). Live Forever QA is pending.
+- Automated tests pass (tests/bridge-gathercraft.lua). [Forever 71139 live checks and remaining cases](../../docs/COMPATIBILITY.md#six-additional-addon-bridges-on-forever-71139).

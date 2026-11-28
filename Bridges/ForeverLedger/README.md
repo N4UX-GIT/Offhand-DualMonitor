@@ -37,4 +37,4 @@ timer) unless ForeverLedger is loaded on the Forever client.
 
 - Contributed by Kintrok (@DCtheGeek).
 - Read against ForeverLedger 0.30.0.
-- Automated tests pass (tests/bridge-foreverledger.lua). Live Forever QA is pending.
+- Automated tests pass (tests/bridge-foreverledger.lua). [Forever 71139 live checks and remaining cases](../../docs/COMPATIBILITY.md#six-additional-addon-bridges-on-forever-71139).

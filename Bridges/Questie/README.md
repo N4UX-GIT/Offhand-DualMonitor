@@ -56,4 +56,4 @@ is active.
 ## Origin and evidence
 
 Contributed by Kintrok (@DCtheGeek). Read against Questie 12.15.0 and QuestieTrace 1.14.0.
-Automated tests pass (tests/bridge-questie.lua). Live Forever QA is pending.
+Automated tests pass (tests/bridge-questie.lua). [Forever 71139 live checks and remaining cases](../../docs/COMPATIBILITY.md#forever-bridge-development-candidate-november-28-2026).

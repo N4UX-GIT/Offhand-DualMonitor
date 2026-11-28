@@ -15,7 +15,7 @@ reconciliation commit preserves that source tree and brings the historical
 
 | Contribution | Included behavior | Check on Forever 1.60.1.71139 |
 | --- | --- | --- |
-| [145](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/145), `baa3ee9` | Seven Forever addon bridges, vendor integrations moved behind the bridge API, isolated frame matching and late map-fade providers | Record installed addon versions. Exercise Questie dialogs and tracker, RareScanner reset, MobInfo2 hover/save, and the other four providers with their windows open. Swap Mainhand, reload, unspan, and confirm manually placed frames retain their positions. |
+| [145](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/145), `baa3ee9` | Seven Forever addon bridges, vendor integrations moved behind the bridge API, isolated frame matching and late map-fade providers | See the measured versions and cases below. Remaining checks include the Questie tracker, organic gameplay alerts, in-combat positioning, user drag and profile workflows, and swapping the designated Mainhand display. |
 | [156](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/156), `2561a51` | Additional stock roots in the shared popup stack follow Mainhand | Open an Add Friend dialog and a real group invite. Check stacking with a second popup and native Escape dismissal. |
 | [157](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/157), `b6149dd` | Stock centered windows outside the popup stack follow Mainhand and recover their previous anchor after a rejected write | Exercise an eligible unprotected root, change monitor and scale while open, then unspan. Quick Keybind is protected on this build. |
 
@@ -107,6 +107,36 @@ reuse and a bag throttle first if the traces justify them. Check native
 panel, container, map and Edit Mode callbacks on this build before replacing
 polling. Measure third-party bags separately because their transitions can
 bypass Blizzard callbacks.
+
+### Six additional addon bridges on Forever 71139
+
+The packaged `bridges-dev1` runtime at `ebfc5ee` ran with these six public
+addon builds loaded together. Companion 2.1.9-beta.4 alternated a single window
+and a 4000 × 2560 span with Mainhand on the right. A temporary observer recorded
+visible bounds in UIParent units and sampled each bridge's error state. All six
+registered and reported zero registry errors across 15 settled layout samples
+in four in-world sessions. BugGrabber recorded no errors for those sessions.
+
+| Tested addon | Live observation | Remaining gameplay or input check |
+| --- | --- | --- |
+| [Beastfinder 2.3.0](https://www.curseforge.com/wow/addons/beastfinder/files/9775459) | The vendor's sample beast card appeared 170 units below the top of Mainhand, centered at x = 2072.4. Reopening the sample in a single window restored its native top-center anchor. | An actual discovery and a player-dragged card. |
+| [EasyFishing 2.9.6](https://www.curseforge.com/wow/addons/easy-fishing/files/9804083) | Settings followed Mainhand. Passing a localized skill-up message to the vendor and bridge listeners displayed the vendor's unnamed 300 × 40 popup. Its center moved from (937.5, 1010.0) to (2072.4, 911.7), then back on unspan. | A server-issued skill increase and the secure cast button in combat. |
+| [Forever Ledger 0.30.0](https://www.curseforge.com/wow/addons/forever-ledger/files/9813335) | The open 620 × 330 Customers window kept its top-right offset of (−260, −160) relative to Mainhand. Unspanning restored the same offset against the single window. | Dragging and reopening Customers with an existing player profile. |
+| [Gathercraft 0.2.4](https://www.curseforge.com/wow/addons/gathercraft/files/9868925) | The 780 × 640 main window followed Mainhand. In one settled spanned sample, 1,511 of 1,515 registered Gathercraft world-map pins were parented to the bridge holder and zero directly to UIParent. | Displayed pin interaction and a farm-run summary. |
+| [MobInfo2 12.1.10](https://www.curseforge.com/wow/addons/mobinfo2/files/9854767) | Invoking the actual MI anchor's mouse-leave handler saved the spanned offsets in MobInfo2 and Offhand. A fresh login recovered (−4, −200) in the single window and (−4, −1048.8) against the spanned UIParent. | Physical hover and a player-moved anchor with a populated mob tooltip. |
+| [RareScanner Forever 1.60.1.13](https://www.curseforge.com/wow/addons/rarescanner/files/9825582) | The vendor test alert centered on Mainhand. Reset saved (920.0, 130.3) in button units. A fresh process recovered (650.0, 128.0) in its single window and the saved spanned position on re-span without another reset. | A real rare detection, combat deferral and an independently dragged profile position. |
+
+**Custom window positions.** A controlled placement at (−77, 53) relative to
+the windows' original anchor points put their tops above Mainhand in the
+unusable part of this mixed-height layout. A live `SetPoint` trace identified
+the generic void rescue at `Core/SeamRedirect.lua:869` as the code that
+recentered EasyFishing Settings, Gathercraft Main and Forever Ledger Customers.
+Customers then had a CENTER anchor instead of its vendor TOPRIGHT anchor.
+In a separate run the observer assigned visible BOTTOMLEFT anchors to
+Gathercraft Main (144, 224), EasyFishing Settings (168, 248) and Customers
+(192, 272). Each retained its measured bounds across single window, span and
+return. A Gathercraft title-bar drag reached the vendor's drag-stop handler
+but ended at its default position. Physical drag persistence remains open.
 
 ## Checks used for every addon change
 
