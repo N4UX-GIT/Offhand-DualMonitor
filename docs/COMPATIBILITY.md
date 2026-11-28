@@ -31,6 +31,7 @@ change a binding, or choose a consent response.
 | Questie 12.14.0 and QuestieTrace 1.14.0 | The Questie bridge registered. The open consent prompt measured 420 units wide. Its horizontal center moved from 2072.4 on Mainhand to 937.5 in the single window and back to 2072.4 on re-span. The bridge registry recorded zero errors during the sequence. |
 | Add Friend | The native stack root measured one unit wide and centered at 2072.4 on Mainhand. This measures the root anchor only. Native dismissal, child layout and stacked invites need separate checks. |
 | Quick Keybind | In two live sessions the 450-unit window centered at 1523.8 on the full canvas while Mainhand centered at 2072.4. The frame reported one stock CENTER anchor, offset (0, 150), protected, and not user-placed. The protected-frame guard correctly yielded. Quick Keybind redirection remains unsupported on this build. |
+| Basic Message Dialog | Blizzard's unprotected `BasicMessageDialog` was opened by a local test helper. While visible, its CENTER point changed from UIParent BOTTOMLEFT at (816.0, 217.8) in frame units to its original CENTER point with no explicit relative frame and zero offsets in the single window. Re-spanning reapplied the same Mainhand anchor while the dialog remained visible. |
 
 **Full client restart on the same package.** The test used OpenMap 0.8.13 and
 Blizzard's separate backpack with Baganator and MoveMyBags disabled. A local
@@ -51,8 +52,40 @@ process 8808 to the observer's 0.1 UIParent-unit precision.
 In all three processes the backpack reported x, y of 2835.6, 70.0 during
 `PLAYER_LOGOUT`. Both fresh logins recovered the in-world workspace position.
 The observer recorded zero bridge registry errors. This run refreshes the
-workspace-restart receipt. The native Escape receipt still requires a new
-trainer, Inspect and no-target walkthrough on this package.
+workspace-restart receipt.
+
+**Native separate-backpack Escape on the same package.** Two live sessions
+used Baganator and MoveMyBags disabled. In Ironforge, the first Escape
+closed the trainer greeting and kept the trainer selected. The second
+cleared the target, and the third opened the Game Menu. Ordinary Inspect
+then received 12 equipped items for a nearby player in Blizzard's left panel
+slot. A second request showed Inspect early, before the equipment response,
+with all five native panel slots empty and Inspect absent from the special
+window list. That request also received 12 items and held Offhand's window
+Escape binding. In both Inspect cases, the first Escape dismissed the frame
+and the second cleared the player target. The visible backpack stayed at
+(637.6, 142.4) in every recorded spanned sample of the three sequences.
+The observer sampled every 0.25 seconds and on target or equipment events
+during the Inspect run. It recorded no blocked or forbidden addon actions in
+that session. Combat, flight paths and equipped bags 1 through 4 remain open.
+
+**Viewport measurements.** On the same 4000 × 2560 span, a post-hook counted
+calls to `Viewport:GetMetrics()` and an independent OnUpdate counted rendered
+frames. The map stayed closed. The main panel, bag and map visibility were
+sampled four times per second. Only complete stationary windows with the
+recorded visibility were included. An earlier attempt to close the panels
+programmatically was superseded by workspace restoration and excluded from
+the closed-panel result.
+
+| Observed state | Seconds | Frames | Calls | Calls per frame |
+| --- | ---: | ---: | ---: | ---: |
+| Map, Character and backpack closed | 36.347 | 2,717 | 6,328 | 2.33 |
+| Backpack open, map and Character closed | 24.188 | 1,767 | 9,431 | 5.34 |
+| Character and backpack open, map closed | 24.264 | 1,875 | 9,978 | 5.32 |
+
+One separate batch of 32 consecutive metrics reads took 1.338 ms. The call
+counts include every caller. Individual caller cost, steady-state allocation,
+and the effect of caching or throttling still need controlled comparisons.
 
 The combined Lua suite exercises loss and regain of bag control, bounded bag
 reopen attempts, stable open-state persistence, combat drag release, cleanup
@@ -62,11 +95,9 @@ reads and zero bag anchor or proxy layout writes over 600 steady frames.
 These are operation counts. Client CPU time and allocation rates still need
 measurement.
 
-Before promoting the candidate, rerun native Escape with real gossip, Inspect,
-a selected target, equipped bags, a flight path and combat. Release a map drag
-across combat entry, then confirm its saved monitor after a full client
-restart. Capture the native-bag Escape receipt from this build and include
-the relevant bridge sources in its scope. Record reporter acceptance separately.
+Before promoting the candidate, exercise equipped bags, a flight path and
+in-combat Escape. Release a map drag across combat entry, then confirm its
+saved monitor after a full client restart. Record reporter acceptance separately.
 
 For the remaining performance leads, collect idle, bag-open, panel-open and
 addon-load traces with the actual bridge mix. Compare metric calls and
