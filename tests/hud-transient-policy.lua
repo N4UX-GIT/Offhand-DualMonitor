@@ -8,6 +8,21 @@ local byName = {}
 for _, spec in ipairs(specs) do byName[spec.name] = spec end
 assert(byName.LFGListApplicationDialog.specialPopup and byName.LFGListInviteDialog.specialPopup,
     "premade-group dialogs must use the external native-stack placement policy")
+local foreverPopups = policy.GetForeverSpecialPopupNames()
+for index, name in ipairs({ "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4",
+    "GuildInviteFrame", "ChatConfigFrame" }) do
+    assert(foreverPopups[index] == name, "the Forever popup stack must keep its original members first")
+end
+local foreverPopupSet = {}
+for _, name in ipairs(foreverPopups) do
+    assert(not foreverPopupSet[name], "the Forever popup stack must not repeat " .. name)
+    foreverPopupSet[name] = true
+end
+assert(foreverPopupSet.LFGInvitePopup and foreverPopupSet.AddFriendFrame,
+    "the Forever popup stack must include its scanned special popups")
+assert(not foreverPopupSet.LFDRoleCheckPopup and not foreverPopupSet.LFGDungeonReadyPopup
+        and not foreverPopupSet.RolePollPopup,
+    "the Forever popup stack must omit absent frames and RolePollPopup")
 assert(byName.GroupLootContainer and byName.GroupLootContainer.secure
         and byName.GroupLootContainer.groupLootRows
         and byName.PetBattleFrame and byName.PetBattleFrame.petBattleBounds,
@@ -57,5 +72,18 @@ assert(not policy.NormalizeScale(scaled),
 scaled.IsIgnoringParentScale = function() error("restricted") end
 assert(not policy.NormalizeScale(scaled),
     "restricted scale inspection must fail closed")
+
+local centeredNames = policy.GetForeverCenteredRootNames()
+local centeredSeen = {}
+for _, name in ipairs(centeredNames) do
+    assert(not centeredSeen[name], "duplicate Forever centred root " .. name)
+    centeredSeen[name] = true
+    assert(byName[name] == nil, "Forever centred root must not also be a transient spec: " .. name)
+end
+assert(centeredSeen.ReportFrame and centeredSeen.TutorialMainFrame_Frame,
+    "Forever centred roots must include the report and tutorial windows")
+for _, name in ipairs(policy.GetRetailSpecialPopupNames()) do
+    assert(not centeredSeen[name], "Forever centred root must not belong to the popup stack: " .. name)
+end
 
 print("PASS: transient HUD registry, resolution, protection and scale policy")

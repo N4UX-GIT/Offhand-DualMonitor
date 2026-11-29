@@ -256,6 +256,7 @@ assert(loadfile("Core/CanvasChat.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasProfessions.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelMotion.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasMapPresentation.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/Chattynator/Bridge.lua", "Bridges/EllesmereUI/Bridge.lua" })
 assert(loadfile("Core/CanvasPanelLifecycle.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelPlacement.lua"))("Offhand", addon)
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
@@ -506,6 +507,52 @@ ChatFrame3.floatingFadedIn = false
 addon.Canvas:MonitorDetachedChatSettingsPresentation()
 assert(ChatFrame3.floatingAlpha == 0.72 and ChatFrame3.floatingFadedIn == true,
     "Closing Chat Settings must perform a final detached presentation repair")
+
+-- Escape can hide a detached Mainhand message frame while its tab stays shown.
+UISpecialFrames = {}
+assert(addon.Canvas:PlacePanelOnMainhand(ChatFrame3, metrics, addon.db.savedMainPositions.ChatFrame3),
+    "a detached Forever chat must still accept Mainhand placement")
+for _, name in ipairs(UISpecialFrames) do
+    assert(name ~= "ChatFrame3", "Mainhand placement must not let Escape close a native chat frame")
+end
+GameMenuFrame = makeMockFrame("GameMenuFrame", 300, 500)
+GameMenuFrame:Show()
+ChatFrame3:Hide()
+ChatFrame3.floatingAlpha = 0
+local writesBeforeMenu = CountChatStateWrites(3)
+addon.Canvas:MonitorDetachedChatSettingsPresentation()
+assert(ChatFrame3:IsShown() and ChatFrame3.floatingAlpha == 0.72
+    and CountChatStateWrites(3) == writesBeforeMenu,
+    "opening the menu must repair a live detached message frame without writing native chat settings")
+GameMenuFrame:Hide()
+addon.Canvas:MonitorDetachedChatSettingsPresentation()
+addon.Canvas:MonitorDetachedChatSettingsPresentation()
+appearanceTimers = {}
+C_Timer.After = function(delay, fn)
+    appearanceTimers[#appearanceTimers + 1] = {delay=delay, callback=fn}
+end
+FCF_SetWindowAlpha(ChatFrame3, 0, true)
+GameMenuFrame:Show()
+chatWindowPresentation[3].shown = false
+ChatFrame3:Hide()
+addon.Canvas:MonitorDetachedChatSettingsPresentation()
+assert(#appearanceTimers == 2, "menu recovery must reuse the already queued appearance callbacks")
+appearanceTimers[1].callback()
+appearanceTimers[2].callback()
+C_Timer.After = immediateAfter
+assert(ChatFrame3:IsShown() and shownChatWindows[3] and CountChatStateWrites(3) == writesBeforeMenu + 1,
+    "a visible tab that was open before the menu can recover its native shown bit")
+GameMenuFrame:Hide()
+chatWindowPresentation[3].shown = false
+ChatFrame3Tab:Hide()
+ChatFrame3:Hide()
+addon.Canvas:MonitorDetachedChatSettingsPresentation()
+addon.Canvas:EnableFreeDragging()
+assert(not ChatFrame3:IsShown() and CountChatStateWrites(3) == writesBeforeMenu + 1,
+    "a stale position must never resurrect a closed chat on a menu or layout transition")
+chatWindowPresentation[3].shown = true
+ChatFrame3Tab:Show()
+GameMenuFrame = nil
 
 -- A deliberate native "Close Window" action must remove Offhand's position
 -- record. Otherwise visibility recovery treats it as startup damage and brings
@@ -973,3 +1020,189 @@ addon.Canvas:RestorePersistentFrames()
 assert(ChatFrame1:IsShown(), "native selection of General must still allow primary-chat visibility recovery")
 print("PASS: late native chat reset, queued redocking and Ellesmere ownership")
 
+do
+    local previous = C_AddOns
+    local oldVisible, oldAlpha = ChatFrame1.IsVisible, ChatFrame1.GetEffectiveAlpha
+    C_AddOns = {IsAddOnLoaded = function(name) return name == "EllesmereUIChat" end}
+    ChatFrame1.IsVisible = function() return true end
+    ChatFrame1.GetEffectiveAlpha = function() return 0 end
+    local point, relative, anchor, x, y = ChatFrame1:GetPoint(1)
+    local report = table.concat(addon.CanvasChat:GetPlacementDiagnostics(false), "\n")
+    assert(report:find("ChatProviders=EllesmereUIChat", 1, true)
+        and report:find("DockSelected=ChatFrame1", 1, true),
+        "chat support must distinguish the loaded chat addon from the selected native tab")
+    assert(report:find("ChatFrame1 shown=yes | visible=yes | effectiveAlpha=0.000", 1, true),
+        "shown chat and transparent chat must be distinguishable in a report")
+    local afterPoint, afterRelative, afterAnchor, afterX, afterY = ChatFrame1:GetPoint(1)
+    assert(point == afterPoint and relative == afterRelative and anchor == afterAnchor
+        and x == afterX and y == afterY and ChatFrame1:IsShown(),
+        "collecting chat diagnostics must leave the native anchor and visibility intact")
+    C_AddOns = previous
+    ChatFrame1.IsVisible, ChatFrame1.GetEffectiveAlpha = oldVisible, oldAlpha
+    print("PASS: read-only chat provider, dock selection and transparency diagnostics")
+end
+
+
+-- Moonweaver's short Offhand ends above the native bottom-left chat input.
+do
+    assert(loadfile("Core/WorkspaceRegions.lua"))("Offhand", addon)
+    addon.isForever, addon.db.enabled, addon.db.dockChat = true, true, true
+    addon.db.chatPosition, addon.db.savedWorkspacePositions.ChatFrame1 = "GAME", nil
+    local span = {isSpanned=true, workspaceLeft=0, workspaceBottom=640,
+        workspaceRight=1097, workspaceTop=1097, gameLeft=1097, gameBottom=0,
+        gameRight=3048, gameTop=1097}
+    addon.Viewport.GetMetrics = function() return span end
+    ChatFrame1 = makeMockFrame("ChatFrame1", 609, 800)
+    local chat = ChatFrame1
+    chat.IsForbidden = function() return false end
+    chat.IsProtected = function() return false end
+    chat.OnEditModeEnter = function() end
+    chat.OnEditModeExit = function() end
+    ChatFrame1Tab = nil
+    ChatFrame1EditBox = makeMockFrame("ChatFrame1EditBox", 630, 32)
+    local box = ChatFrame1EditBox
+    box:SetPoint("BOTTOMLEFT", chat, "BOTTOMLEFT", -5, -34)
+    box.GetLeft = function() return chat:GetLeft() - 5 end
+    box.GetBottom = function() return chat:GetBottom() - 34 end
+    local function place(x,y)
+        chat:ClearAllPoints()
+        chat:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+    end
+    local function within()
+        return chat:GetLeft() >= span.gameLeft and chat:GetTop() <= span.gameTop
+            and box:GetLeft() >= span.gameLeft and box:GetBottom() >= span.gameBottom
+            and box:GetRight() <= span.gameRight
+    end
+    place(53,57)
+    addon.CanvasChat.UpdateMainhandBounds(span)
+    assert(within() and chat:GetLeft() == 1150 and box:GetBottom() == 23)
+    addon.CanvasChat.UpdateMainhandBounds(span)
+    assert(chat:GetLeft() == 1150 and chat:GetWidth() == 609 and chat:GetHeight() == 800)
+    assert(select(2,box:GetPoint()) == chat and not addon.db.savedWorkspacePositions.ChatFrame1)
+    addon.CanvasChat.UpdateMainhandBounds(nil)
+    assert(chat:GetLeft() == 53 and chat:GetBottom() == 57, "window restore must release the native offset")
+    addon.CanvasChat.UpdateMainhandBounds(span)
+    place(1600,100)
+    addon.CanvasChat.UpdateMainhandBounds(nil)
+    assert(chat:GetLeft() == 1600, "a newer native anchor supersedes the temporary span correction")
+    chat.isInEditMode = true
+    place(40,20)
+    assert(chat:GetLeft() == 40)
+    chat.isInEditMode = false
+    addon.db.chatPosition = "DECK"
+    addon.CanvasChat.UpdateMainhandBounds(span)
+    assert(chat:GetLeft() == 40)
+    addon.db.chatPosition = "GAME"
+    addon.db.savedWorkspacePositions.ChatFrame1 = {x=40,y=20}
+    addon.CanvasChat.UpdateMainhandBounds(span)
+    assert(chat:GetLeft() == 40)
+    addon.db.savedWorkspacePositions.ChatFrame1 = nil
+    chat:SetSize(400,100)
+    place(40,730)
+    assert(chat:GetLeft() == 40, "a deliberate reachable workspace placement must survive")
+    C_AddOns = {IsAddOnLoaded = function(name) return name == "Chattynator" end}
+    place(40,20)
+    addon.CanvasChat.UpdateMainhandBounds(span)
+    assert(chat:GetLeft() == 40)
+    C_AddOns = nil
+    addon.CanvasChat.UpdateMainhandBounds(span)
+    assert(within(), "the attached input below the message area must also fit")
+    print("PASS: reversible Forever Mainhand chat and edit box placement")
+
+    -- Reporter geometry: 1080x1920 portrait Offhand on the left (0..548.571 x 0..975.238),
+    -- 3840x2160 Mainhand on the right raised 240px (548.571..2499.048 x 121.905..1219.048).
+    local prevManager = EditModeManagerFrame
+    local editShown = false
+    EditModeManagerFrame = {
+        IsShown = function() return editShown end,
+        HookScript = function() error("Forever must not hook EditModeManagerFrame scripts") end,
+    }
+    local portraitSpan = {
+        isSpanned = true,
+        workspaceLeft = 0, workspaceBottom = 0, workspaceRight = 548.571, workspaceTop = 975.238,
+        gameLeft = 548.571, gameBottom = 121.905, gameRight = 2499.048, gameTop = 1219.048,
+    }
+    addon.Viewport.GetMetrics = function() return portraitSpan end
+    chat:SetSize(410, 131)
+    box:SetSize(426, 32)
+    box.GetLeft = function() return chat:GetLeft() - 5 end
+    box.GetBottom = function() return chat:GetBottom() - 34 end
+    ChatFrame1Tab = makeMockFrame("ChatFrame1Tab", 80, 30)
+    ChatFrame1Tab.GetLeft = function() return chat:GetLeft() end
+    ChatFrame1Tab.GetBottom = function() return chat:GetBottom() + chat:GetHeight() end
+    chat.buttonFrame = makeMockFrame("ChatFrame1ButtonFrame", 29, 131)
+    chat.buttonFrame.GetLeft = function() return chat:GetLeft() - 34 end
+    chat.buttonFrame.GetBottom = function() return chat:GetBottom() end
+
+    -- Moving ChatFrame1 from Mainhand to Offhand in Edit Mode and exiting must
+    -- keep it on Offhand even when buttonFrame/EditBox/Tab overhang an edge.
+    local offhandDrops = {
+        {x = 0, y = 0, label = "extreme bottom-left"},
+        {x = 15, y = 25, label = "near bottom-left"},
+        {x = 34, y = 129.301, label = "left edge with buttonFrame overhang"},
+        {x = 138, y = 400, label = "near right seam with EditBox overhang"},
+        {x = 50, y = 844, label = "near top edge with Tab overhang"},
+    }
+    for _, drop in ipairs(offhandDrops) do
+        place(582.571, 251.206)
+        addon.CanvasChat.UpdateMainhandBounds(portraitSpan)
+        editShown = true
+        chat.isInEditMode = true
+        place(drop.x, drop.y)
+        addon.CanvasChat.UpdateMainhandBounds(portraitSpan)
+        editShown = false
+        chat.isInEditMode = false
+        addon.CanvasChat.UpdateMainhandBounds(portraitSpan)
+        assert(math.abs(chat:GetLeft() - drop.x) < 0.01 and math.abs(chat:GetBottom() - drop.y) < 0.01,
+            "Offhand Edit Mode drop (" .. drop.label .. ") must not bounce back to Mainhand")
+    end
+
+    -- A full-width chat window filling the portrait Offhand must also survive.
+    chat:SetSize(540, 200)
+    box:SetSize(556, 32)
+    place(4, 40)
+    addon.CanvasChat.UpdateMainhandBounds(portraitSpan)
+    assert(math.abs(chat:GetLeft() - 4) < 0.01 and math.abs(chat:GetBottom() - 40) < 0.01,
+        "wide portrait Offhand chat must remain on Offhand")
+
+    -- Moving ChatFrame1 near Mainhand's bottom-left edge must only nudge by
+    -- child clearance, never double-shifting by gameLeft or gameBottom.
+    chat:SetSize(410, 131)
+    box:SetSize(426, 32)
+    place(560, 140)
+    addon.CanvasChat.UpdateMainhandBounds(portraitSpan)
+    assert(math.abs(chat:GetLeft() - 582.571) < 0.05 and math.abs(chat:GetBottom() - 155.905) < 0.05,
+        "Mainhand edge overhang must nudge minimally without double-shifting by gameLeft/gameBottom")
+
+    -- A frame stranded in the physical dead void above portrait Offhand is still rescued.
+    place(50, 1050)
+    addon.CanvasChat.UpdateMainhandBounds(portraitSpan)
+    assert(chat:GetLeft() >= portraitSpan.gameLeft,
+        "dead-void anchor above portrait Offhand must still recover onto Mainhand")
+
+    -- Right-side Offhand drop near the seam/bottom-left must stay on Offhand.
+    local rightOffhandSpan = {
+        isSpanned = true,
+        gameLeft = 0, gameBottom = 0, gameRight = 1920, gameTop = 1080,
+        workspaceLeft = 1920, workspaceBottom = 0, workspaceRight = 3840, workspaceTop = 1080,
+    }
+    addon.Viewport.GetMetrics = function() return rightOffhandSpan end
+    place(1930, 20)
+    addon.CanvasChat.UpdateMainhandBounds(rightOffhandSpan)
+    assert(math.abs(chat:GetLeft() - 1930) < 0.01 and math.abs(chat:GetBottom() - 20) < 0.01,
+        "right-side Offhand chat drop must not bounce back to Mainhand")
+
+    -- Short Offhand bottom-edge drop stays on Offhand while deep dead void still rescues.
+    addon.Viewport.GetMetrics = function() return span end
+    chat:SetSize(400, 100)
+    box:SetSize(416, 32)
+    place(10, 650)
+    addon.CanvasChat.UpdateMainhandBounds(span)
+    assert(math.abs(chat:GetLeft() - 10) < 0.01 and math.abs(chat:GetBottom() - 650) < 0.01,
+        "short Offhand bottom-edge drop must survive even with overhanging children")
+
+    ChatFrame1Tab = nil
+    chat.buttonFrame = nil
+    EditModeManagerFrame = prevManager
+    print("PASS: Forever Edit Mode Offhand chat placements and minimal Mainhand nudging verified")
+end

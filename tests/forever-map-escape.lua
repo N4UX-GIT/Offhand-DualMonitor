@@ -183,6 +183,8 @@ addon.CanvasForeverMap.Install = function(...)
     return mapTransactions
 end
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/ClassicUIForever/Bridge.lua", "Bridges/Leatrix/Maps.lua",
+    "Bridges/MapWise/Data.lua", "Bridges/MapWise/Bridge.lua", "Bridges/MoveAny/Bridge.lua", "Bridges/OpenMap/Data.lua" })
 addon.Canvas:ConfigureWorldMap()
 addon.Canvas.MakePanelDraggable(WorldMapFrame)
 
@@ -215,6 +217,87 @@ local function AssertStableMapControls(state)
         state .. " map repeated unchanged drag-handle or button writes")
 end
 AssertStableMapControls("stationary windowed")
+do
+    local function attachment(visible)
+        local f = {insets={0,0,0,0}, clamped=false, writes=0, visible=visible}
+        function f:IsForbidden() return false end
+        function f:IsProtected() return false end
+        function f:IsVisible() return self.visible end
+        local edge = {GetHeight=function() return 4000 end, GetEffectiveScale=function() return .8 end}
+        function f:GetPoint(i)
+            if i == 1 then return "TOPLEFT", edge, "TOPRIGHT", 2, 0 end
+            return "BOTTOMLEFT", edge, "BOTTOMRIGHT", 2, self.bottomY or 0
+        end
+        function f:SetPoint(_, _, _, _, y) self.bottomY = y end
+        function f:GetFrameStrata() return self.strata or "MEDIUM" end
+        function f:SetFrameStrata(strata) self.strata = strata end
+        function f:GetLeft() return 300 end
+        function f:GetParent() return WorldMapFrame end
+        function f:GetEffectiveScale() return .8 end
+        function f:GetClampRectInsets() return unpack(self.insets) end
+        function f:SetClampRectInsets(...) self.insets={...}; self.writes=self.writes+1 end
+        function f:IsClampedToScreen() return self.clamped end
+        function f:SetClampedToScreen(value) self.clamped=value end
+        return f
+    end
+    local panel, tab = attachment(true), attachment(false)
+    local stage = attachment(true)
+    stage.strata, stage.level = "HIGH", 1
+    function stage:GetFrameLevel() return self.level end
+    function stage:SetFrameLevel(level) self.level = level end
+    function panel:GetFrameLevel() return 11 end
+    panel.stage = stage
+    SpokenPlacesPanel, SpokenPlacesPanelToggle = panel, tab
+    function WorldMapFrame:IsForbidden() return false end
+    function WorldMapFrame:GetRight() return self.left + self.width end
+    local function tick() createdHandles[1].scripts.OnUpdate(nil, .1) end
+    tick()
+    assert(panel.clamped and panel.insets[2] == 3200 and not tab.clamped)
+    assert(stage.strata == "DIALOG" and stage.level == 12, "keep the independent model visible")
+    tick()
+    assert(panel.writes == 1 and panel.bottomY == 800 and panel.strata == "DIALOG",
+        "keep a stable clamp and readable Places panel on a short workspace")
+    panel.visible, tab.visible = false, true
+    tick()
+    assert(not panel.clamped and panel.insets[2] == 0 and tab.clamped
+        and panel.bottomY == 0 and panel.strata == "MEDIUM")
+    assert(stage.strata == "HIGH" and stage.level == 1, "restore the provider's model layer")
+    local left = WorldMapFrame.left
+    WorldMapFrame.left = 2200
+    tick()
+    assert(not tab.clamped and tab.insets[2] == 0, "Mainhand should release the reopen tab")
+    WorldMapFrame.left = left
+    tick()
+    tab.insets[2] = 18
+    tick()
+    tab.visible = false
+    tick()
+    assert(tab.insets[2] == 18, "leave a subsequent provider clamp intact")
+    SpokenPlacesPanel, SpokenPlacesPanelToggle = nil, nil
+end
+do
+    local originalBottom = metrics.workspaceBottom
+    metrics.workspaceBottom = WorldMapFrame.bottom * WorldMapFrame:GetEffectiveScale() + 80
+    local list = {offset=3, visible=true, writes=0}
+    function list:IsForbidden() return false end
+    function list:IsProtected() return false end
+    function list:IsVisible() return self.visible end
+    function list:GetNumPoints() return 2 end
+    function list:GetTop() return WorldMapFrame:GetTop()-25 end
+    function list:GetEffectiveScale() return 1 end
+    function list:GetPoint(i)
+        if i==1 then return "TOPRIGHT", WorldMapFrame, "TOPRIGHT", -3, -25 end
+        return "BOTTOMRIGHT", WorldMapFrame, "BOTTOMRIGHT", -3, self.offset
+    end
+    function list:SetPoint(_,_,_,_,y) self.offset=y; self.writes=self.writes+1 end
+    QuestMapFrame, WorldMapFrame.QuestLog = list, list
+    local function tick() createdHandles[1].scripts.OnUpdate(nil,.1) end
+    tick(); tick()
+    assert(math.abs(list.offset-83)<.001 and list.writes==1, "fit the quest list without rewriting its settled anchor")
+    list.visible=false; tick()
+    assert(list.offset==3, "folding restores the provider's original bottom offset")
+    QuestMapFrame, WorldMapFrame.QuestLog, metrics.workspaceBottom = nil, nil, originalBottom
+end
 do
     local left = WorldMapFrame.left
     local handle = createdHandles[1]
@@ -265,6 +348,55 @@ assert(WorldMapFrame._OffhandMovable == nil and WorldMapFrame._OffhandHandle == 
         and WorldMapFrame._OffhandDragging == nil
         and WorldMapFrame._OffhandEvictingPanelSlot == nil,
     "Forever World Map drag and panel-slot state must remain addon-owned")
+
+do
+    local priorCombat, priorQueue = InCombatLockdown, addon.RunOrQueueCombat
+    local finish
+    createdHandles[1].scripts.OnDragStart()
+    InCombatLockdown = function() return true end
+    addon.RunOrQueueCombat = function(_, action) finish = action end
+    createdHandles[1].scripts.OnDragStop()
+    assert(finish and WorldMapFrame.startedMoving and addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    InCombatLockdown, addon.RunOrQueueCombat = priorCombat, priorQueue
+    finish()
+    assert(not WorldMapFrame.startedMoving and not addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    local previousChange, previousRestricted = WorldMapFrame.CanChangeProtectedState, WorldMapFrame.IsAnchoringRestricted
+    local previousProtected = WorldMapFrame.IsProtected
+    WorldMapFrame.IsProtected = function() return false end
+    WorldMapFrame.CanChangeProtectedState = function() return true end
+    WorldMapFrame.IsAnchoringRestricted = function() return false end
+    createdHandles[1].scripts.OnDragStart()
+    InCombatLockdown = function() return true end
+    addon.RunOrQueueCombat = function(_, action) finish = action end
+    createdHandles[1].scripts.OnDragStop()
+    assert(not WorldMapFrame.startedMoving, "a movable map must release the cursor on mouse-up in combat")
+    InCombatLockdown, addon.RunOrQueueCombat = priorCombat, priorQueue
+    finish()
+    assert(not addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    WorldMapFrame.IsProtected = previousProtected
+    WorldMapFrame.CanChangeProtectedState, WorldMapFrame.IsAnchoringRestricted = previousChange, previousRestricted
+end
+
+-- The first Mainhand-to-workspace drop after reload can receive a later
+-- native TOPLEFT anchor even though the saved workspace coordinates are valid.
+do
+    local handle = createdHandles[1]
+    local drop = assert(addon.db.savedWorkspacePositions.WorldMapFrame)
+    local function putTitleAboveWorkspace()
+        WorldMapFrame.bottom = metrics.workspaceTop / WorldMapFrame.scale + 100 - WorldMapFrame.height
+    end
+    handle.scripts.OnUpdate(nil, .016) -- the drop is initially correct
+    putTitleAboveWorkspace()
+    handle.scripts.OnUpdate(nil, .016)
+    assert(math.abs(WorldMapFrame:GetTop() * WorldMapFrame.scale - drop.y) < .01,
+        "a post-release native anchor must not strand the title until the next reopen")
+    handle.scripts.OnUpdate(nil, .11) -- finish the release check
+    putTitleAboveWorkspace()
+    handle.scripts.OnUpdate(nil, .11)
+    assert(WorldMapFrame:GetTop() * WorldMapFrame.scale > metrics.workspaceTop,
+        "a completed drag must not permanently lock the map to its saved position")
+    addon.Canvas.RestoreWorkspacePosition(WorldMapFrame)
+end
 
 local function isSpecial(name)
     for _, value in ipairs(UISpecialFrames) do
@@ -454,19 +586,65 @@ WorldMapFrame:Hide()
 ToggleWorldMap = previousToggleWorldMap
 gamepadUI = false
 
--- Reload restoration must reopen the saved workspace map without replacing
--- Blizzard's protected scripts.
+-- Ordinary restore and late registration cannot toggle the native map.
 WorldMapFrame:Hide()
 createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(not createdHandles[1].mouseEnabled and createdHandles[1].point[4] == -100,
     "closing the map must park its handle outside the window")
 AssertStableMapControls("closed")
 addon.db.openWorkspacePanels.WorldMapFrame = true
+local savedMapPosition = addon.db.savedWorkspacePositions.WorldMapFrame
+local savedMapScale = WorldMapFrame:GetScale()
 addon.Canvas:RestorePersistentFrames()
-assert(WorldMapFrame:IsShown(),
-    "Forever reload restoration must reopen the saved World Map")
+assert(not WorldMapFrame:IsShown() and not addon.Canvas:QueuePersistentPanelRestore(WorldMapFrame, "WorldMapFrame"),
+    "neither ordinary restore nor a late panel registration may open the saved Forever map")
+assert(savedMapPosition and savedMapPosition == addon.db.savedWorkspacePositions.WorldMapFrame
+    and WorldMapFrame:GetScale() == savedMapScale, "restore must preserve the closed map's geometry")
 assert(WorldMapFrame.setScriptWrites == 0,
     "Reload restoration must not replace protected World Map scripts")
+
+do
+    local originalMapAPI = C_Map
+    local requests = 0
+    C_Map = { OpenWorldMap = function() requests = requests + 1 end }
+    addon.db.openWorkspacePanels.WorldMapFrame = nil
+    addon.Canvas:RestorePersistentFrames("reload")
+    assert(requests == 0, "a closed map stays closed after reload")
+    addon.db.openWorkspacePanels.WorldMapFrame = true
+    gamepadUI = true
+    addon.Canvas:RestorePersistentFrames("reload")
+    gamepadUI = false
+    assert(requests == 0, "Gamepad UI owns its native panels")
+    addon.Canvas:RestorePersistentFrames("reload")
+    addon.Canvas:RestorePersistentFrames()
+    assert(requests == 1 and not WorldMapFrame:IsShown(),
+        "request one native open on reload without directly showing or toggling the frame")
+    addon.Canvas.workspaceRestorePending = true
+    addon.Canvas:RestorePersistentFrames()
+    addon.Canvas:RestorePersistentFrames()
+    assert(requests == 2 and not addon.Canvas.workspaceRestorePending,
+        "a fresh login into a ready workspace requests its saved map exactly once")
+    local originalMetrics = metrics
+    addon.Canvas:PrepareSingleScreenRecovery(metrics)
+    metrics = { isSpanned = false, topologyStatus = "MISMATCH" }
+    addon.Canvas:SetWorkspacePanelOpen(WorldMapFrame, false)
+    addon.Canvas:PrepareSingleScreenRecovery(metrics)
+    addon.Canvas:RestorePersistentFrames()
+    assert(addon.db.openWorkspacePanels.WorldMapFrame and requests == 2,
+        "a missing workspace must retain the map without opening it on Mainhand")
+    metrics = originalMetrics
+    addon.Canvas:PrepareSingleScreenRecovery(metrics)
+    addon.Canvas:RestorePersistentFrames()
+    addon.Canvas:RestorePersistentFrames()
+    assert(requests == 3, "returning the workspace must reopen the map exactly once")
+    addon.Canvas:SetWorkspacePanelOpen(WorldMapFrame, false)
+    metrics = { isSpanned = false, topologyStatus = "MISMATCH" }
+    addon.Canvas:PrepareSingleScreenRecovery(metrics)
+    metrics = originalMetrics
+    addon.Canvas:RestorePersistentFrames()
+    assert(requests == 3, "a map deliberately closed on Offhand stays closed on re-span")
+    C_Map = originalMapAPI
+end
 
 -- Native reopening can put the map back into a UIPanel slot. Forever must not
 -- repair that from a handler attached to the protected map itself. The external
@@ -539,6 +717,27 @@ assert(GetUIPanel("left") ~= CharacterFrame and CharacterFrame:IsShown(),
 assert(CharacterFrame:GetLeft() < metrics.workspaceRight,
     "A restored CharacterFrame must remain on the workspace")
 
+do
+    local previousTaxi, previousTimer, pending = TaxiFrame, C_Timer, {}
+    TaxiFrame = makePanel("TaxiFrame", false, 0, 0, 400, 400)
+    C_Timer = {After=function(_, callback) pending[#pending + 1] = callback end}
+    activePanels.left = CharacterFrame
+    CharacterFrame.left = 1800
+    mapTransactions.RepairAfterPanelHide(TaxiFrame)
+    assert(activePanels.left == CharacterFrame and #pending == 2, "taxi close must defer peer repair")
+    addon._openPanelsCapturedForTransition = true
+    for _, callback in ipairs(pending) do callback() end
+    assert(activePanels.left == CharacterFrame and CharacterFrame:IsShown(),
+        "a taxi close during exit must not evict or re-show the paper doll")
+    addon._openPanelsCapturedForTransition = false
+    pending = {}
+    mapTransactions.RepairAfterPanelHide(TaxiFrame)
+    for _, callback in ipairs(pending) do callback() end
+    assert(activePanels.left ~= CharacterFrame and CharacterFrame:IsShown(),
+        "an ordinary taxi close must still settle peers in the active world")
+    TaxiFrame, C_Timer = previousTaxi, previousTimer
+end
+
 activePanels.left = CharacterFrame
 CharacterFrame.left = 1800
 WorldMapFrame:Hide()
@@ -596,6 +795,8 @@ addon.Canvas:RestorePersistentFrames()
 assert(nativeBagOpens == 0 and addon.db.openWorkspacePanels.ContainerFrameCombinedBags == true,
     "Gamepad UI reload restoration must not open bags from addon code")
 gamepadUI = false
+ContainerFrameSettingsManager = { IsUsingCombinedBags = function() return true end }
+addon.Canvas:ResetSeparateBagVisibilityAtLogin()
 addon.Canvas:RestorePersistentFrames()
 assert(nativeBagOpens > 0 and ContainerFrameCombinedBags:IsShown()
         and addon.db.savedWorkspacePositions.ContainerFrameCombinedBags ~= nil
@@ -603,6 +804,70 @@ assert(nativeBagOpens > 0 and ContainerFrameCombinedBags:IsShown()
     "Forever must restore an explicitly tracked native workspace backpack")
 
 ContainerFrameCombinedBags:Hide()
+do
+    ContainerFrameSettingsManager.IsUsingCombinedBags = function() return false end
+    local positions = addon.db.savedWorkspacePositions
+    local backpack, satchel = { x = 145, y = 840 }, { x = 380, y = 840 }
+    positions.ContainerFrame1, positions.ContainerFrame2 = backpack, satchel
+    addon.db.nativeBackpackWorkspacePosition = backpack
+    local open = addon.db.openWorkspacePanels
+    open.ContainerFrame1, open.ContainerFrame2, open.SomeOtherPanel = true, true, true
+    addon.HasCustomBagAddon = function() return true end
+    addon.Canvas:ResetSeparateBagVisibilityAtLogin()
+    assert(open.ContainerFrame1 and open.ContainerFrame2, "custom bag owners retain their visibility")
+    addon.HasCustomBagAddon = function() return false end
+    addon.Canvas:ResetSeparateBagVisibilityAtLogin()
+    local previousOpens = nativeBagOpens
+    addon.Canvas:RestorePersistentFrames("reload")
+    addon.Canvas:RestorePersistentFrames()
+    assert(nativeBagOpens == previousOpens and not addon.db.nativeBackpackWorkspaceOpen
+        and not open.ContainerFrameCombinedBags and not open.ContainerFrame1 and not open.ContainerFrame2
+        and open.SomeOtherPanel, "startup and delayed restores must leave separate bags closed")
+    assert(positions.ContainerFrame1 == backpack and positions.ContainerFrame2 == satchel
+        and addon.db.nativeBackpackWorkspacePosition == backpack, "separate bags retain saved positions")
+    local oldChar, oldBackpack, oldSatchel = OffhandCharDB, ContainerFrame1, ContainerFrame2
+    local oldToggle, oldIsOpen = ToggleBag, IsBagOpen
+    OffhandCharDB = {}
+    ContainerFrame1 = makePanel("ContainerFrame1", true, 145, 840, 180, 305)
+    ContainerFrame2 = makePanel("ContainerFrame2", true, 380, 840, 180, 305)
+    ContainerFrame1.GetID = function() return 0 end
+    ContainerFrame2.GetID = function() return 3 end
+    addon.CanvasBackpackState.CaptureSeparateBagsForReload(addon.Canvas)
+    assert(table.concat(OffhandCharDB.separateWorkspaceBagIDs, ",") == "0,3",
+        "reload must capture equipped IDs independently of their frame numbers")
+    ContainerFrame1:Hide()
+    ContainerFrame2:Hide()
+    local toggled = {}
+    IsBagOpen = function(id) return id == 3 end
+    ToggleBag = function(id) toggled[#toggled + 1] = id end
+    addon.Canvas.workspaceRestorePending = true
+    addon.Canvas:RestorePersistentFrames()
+    addon.Canvas:RestorePersistentFrames()
+    assert(table.concat(toggled, ",") == "0" and nativeBagOpens == previousOpens,
+        "session startup must open only missing saved bags and consume the request once")
+    addon.CanvasBackpackState.CaptureSeparateBagsForReload(addon.Canvas)
+    assert(#OffhandCharDB.separateWorkspaceBagIDs == 0, "closed bags must replace the old snapshot")
+    ContainerFrame1:Show()
+    ContainerFrame2:Show()
+    local originalMetrics = metrics
+    addon.Canvas:PrepareSingleScreenRecovery(metrics)
+    metrics = { isSpanned = false, topologyStatus = "MISMATCH" }
+    addon.Canvas:PrepareSingleScreenRecovery(metrics)
+    addon.Canvas:PrepareSingleScreenRecovery(metrics)
+    assert(table.concat(OffhandCharDB.separateWorkspaceBagIDs, ",") == "0,3",
+        "repeated single-window layout passes must preserve the IDs captured before hiding bags")
+    metrics = originalMetrics
+    toggled = {}
+    IsBagOpen = function() return false end
+    addon.Canvas:RestorePersistentFrames()
+    addon.Canvas:RestorePersistentFrames()
+    assert(table.concat(toggled, ",") == "0,3", "re-span must reopen both separate bags once")
+    OffhandCharDB, ContainerFrame1, ContainerFrame2 = oldChar, oldBackpack, oldSatchel
+    ToggleBag, IsBagOpen = oldToggle, oldIsOpen
+    positions.ContainerFrame1, positions.ContainerFrame2, open.SomeOtherPanel = nil, nil, nil
+    addon.db.nativeBackpackWorkspacePosition = positions.ContainerFrameCombinedBags
+    ContainerFrameSettingsManager = nil
+end
 addon.db.nativeBackpackWorkspaceOpen = nil
 addon.db.openWorkspacePanels.ContainerFrameCombinedBags = nil
 addon.db.openWorkspacePanels.EUI_MainBagFrame = true
@@ -820,6 +1085,47 @@ assert(mapOnWorkspace or mapOnMainhand,
     "the external Forever map toggle must rescue an unsaved map from mixed-height dead space")
 assert(WorldMapFrame.setScriptWrites == 0 and WorldMapFrame.hookScriptWrites == 0,
     "unsaved map rescue must preserve the native Forever MapCanvas script boundary")
+
+-- On equal-height landscape displays, Blizzard's default anchor can already
+-- land entirely on Offhand. Escape protection should work before any drag.
+metrics.screenWidth, metrics.screenHeight = 5120, 1440
+metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop = 2560, 0, 5120, 1440
+metrics.gameWidth, metrics.gameHeight = 2560, 1440
+metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop = 0, 0, 2560, 1440
+metrics.workspaceWidth, metrics.workspaceHeight = 2560, 1440
+WorldMapFrame:Hide()
+createdHandles[1].scripts.OnUpdate(nil, 1)
+WorldMapFrame.left, WorldMapFrame.bottom = 40, 400
+WorldMapFrame:Show()
+activePanels.left = WorldMapFrame
+table.insert(UISpecialFrames, "WorldMapFrame")
+createdHandles[1].scripts.OnUpdate(nil, 1)
+flushTimers()
+assert(WorldMapFrame:IsShown() and activePanels.left == nil
+        and not table.concat(UISpecialFrames, ","):find("WorldMapFrame", 1, true),
+    "a windowed map already on Offhand must survive Escape before its first drag")
+assert(addon.db.savedWorkspacePositions.WorldMapFrame == nil,
+    "protecting the visible map must not create a saved placement")
+
+addon.db.persistentWorkspacePanels = false
+createdHandles[1].scripts.OnUpdate(nil, 1)
+flushTimers()
+assert(isSpecial("WorldMapFrame"),
+    "turning off Escape protection must restore the close path for the detached map")
+addon.db.persistentWorkspacePanels = true
+createdHandles[1].scripts.OnUpdate(nil, 1)
+flushTimers()
+pressEscapeCloseSpecialFrames()
+assert(WorldMapFrame:IsShown() and not isSpecial("WorldMapFrame"),
+    "turning Escape protection back on must protect the same open map")
+addon.db.persistentWorkspacePanels = false
+createdHandles[1].scripts.OnUpdate(nil, 1)
+flushTimers()
+pressEscapeCloseSpecialFrames()
+assert(not WorldMapFrame:IsShown(),
+    "the windowed map must close on Escape after protection is turned off")
+addon.db.persistentWorkspacePanels = true
+
 for key in pairs(metrics) do metrics[key] = nil end
 for key, value in pairs(originalMetrics) do metrics[key] = value end
 addon.db.savedWorkspacePositions.WorldMapFrame = savedWorkspaceMap
@@ -850,8 +1156,8 @@ assert(not ContainerFrame1:IsShown(),
 
 -- MoveAny cannot observe Offhand's deliberately script-free Forever map drag
 -- adapter, so the two addons would otherwise both restore WorldMapFrame after
--- M/L. Loading MoveAny must dynamically make every already-installed Offhand
--- map path inert without deleting the user's saved Offhand position.
+-- M/L. MoveAny owns placement while Offhand handles Escape for the visible
+-- workspace map. The saved Offhand position remains dormant.
 local moveAnyWorkspacePosition = addon.db.savedWorkspacePositions.WorldMapFrame
 local moveAnyOpenState = addon.db.openWorkspacePanels.WorldMapFrame
 addon.db.openWorkspacePanels.WorldMapFrame = true
@@ -878,13 +1184,14 @@ flushTimers()
 assert(not WorldMapFrame:IsShown(),
     "Offhand reload restoration must not open a World Map owned by MoveAny")
 
-createdHandles[1]:Show()
-createdHandles[1]:EnableMouse(true)
 createdHandles[1].scripts.OnUpdate(nil, 1)
-assert(createdHandles[1].shown == false and createdHandles[1].mouseEnabled == false,
-    "a previously-created Offhand map drag handle must retire after MoveAny loads")
+assert(createdHandles[1].shown and not createdHandles[1].mouseEnabled
+        and createdHandles[1].point[4] == -100,
+    "MoveAny's map must keep its noninteractive observer for the next opening")
 
+table.insert(UISpecialFrames, "WorldMapFrame")
 ToggleWorldMap()
+activePanels.left = WorldMapFrame
 createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(WorldMapFrame:IsShown() and WorldMapFrame.left == 200
         and WorldMapFrame.bottom == 1300,
@@ -893,6 +1200,15 @@ flushTimers()
 assert(WorldMapFrame:IsShown() and WorldMapFrame.left == 200
         and WorldMapFrame.bottom == 1300,
     "Offhand's installed M post-hook must stay inert while MoveAny owns the map")
+assert(GetUIPanel("left") ~= WorldMapFrame,
+    "a MoveAny workspace map must free the panel slot used by NPC windows")
+pressEscapeCloseSpecialFrames()
+assert(WorldMapFrame:IsShown(), "a MoveAny workspace map must survive Escape")
+addon.db.persistentWorkspacePanels = false
+createdHandles[1].scripts.OnUpdate(nil, 1)
+assert(isSpecial("WorldMapFrame"), "turning Escape protection off must return the map to native Escape")
+addon.db.persistentWorkspacePanels = true
+createdHandles[1].scripts.OnUpdate(nil, 1)
 WorldMapFrame:Hide()
 createdHandles[1].scripts.OnUpdate(nil, 1)
 ToggleQuestLog()
@@ -903,6 +1219,30 @@ assert(WorldMapFrame:IsShown() and WorldMapFrame.left == 760
     "Offhand's installed L post-hook must stay inert while MoveAny owns the map")
 assert(addon.db.savedWorkspacePositions.WorldMapFrame == moveAnyWorkspacePosition,
     "yielding to MoveAny must preserve the user's dormant Offhand map position")
+
+do
+    local previousMap = WorldMapFrame
+    local observerIndex = #createdHandles + 1
+    WorldMapFrame = makeMap()
+    WorldMapFrame:Hide()
+    addon.db.savedWorkspacePositions.WorldMapFrame = nil
+    addon.Canvas:EnableFreeDragging()
+    local observer = assert(createdHandles[observerIndex], "MoveAny already loaded must receive a map observer")
+    assert(observer.shown and not observer.mouseEnabled, "the observer must park while MoveAny positions the map")
+    table.insert(UISpecialFrames, "WorldMapFrame")
+    ToggleWorldMap()
+    activePanels.left = WorldMapFrame
+    observer.scripts.OnUpdate(nil, 1)
+    assert(not isSpecial("WorldMapFrame") and activePanels.left ~= WorldMapFrame,
+        "a vendor-positioned workspace map needs Escape protection without a saved Offhand anchor")
+    ToggleWorldMap()
+    assert(not WorldMapFrame:IsShown(), "the map binding must still close a MoveAny workspace map")
+    assert(not addon.db.savedWorkspacePositions.WorldMapFrame
+        and WorldMapFrame.hookScriptWrites == 0 and WorldMapFrame.setScriptWrites == 0,
+        "the compatibility path must leave placement and native map scripts with their owners")
+    WorldMapFrame = previousMap
+    addon.db.savedWorkspacePositions.WorldMapFrame = moveAnyWorkspacePosition
+end
 
 MoveAny = nil
 local originalAddOns = C_AddOns
@@ -928,6 +1268,35 @@ assert(addon.db.openWorkspacePanels.WorldMapFrame,
     "Forever's external observer must retain external-map workspace open intent")
 pressEscapeCloseSpecialFrames()
 assert(WorldMapFrame:IsShown(), externalOwner .. " workspace map must survive Escape")
+if externalOwner == "OpenMap" then
+    -- Native panel layout can register the visible map again after the first
+    -- protection pass. OpenMap retains the same geometry across the reflow.
+    activePanels.left = WorldMapFrame
+    table.insert(UISpecialFrames, "WorldMapFrame")
+    createdHandles[1].scripts.OnUpdate(nil, 1)
+    assert(activePanels.left ~= WorldMapFrame and not isSpecial("WorldMapFrame"),
+        "OpenMap must recover Escape protection after native registration changes at the same position")
+    pressEscapeCloseSpecialFrames()
+    assert(WorldMapFrame:IsShown() and WorldMapFrame.left == 200
+        and WorldMapFrame.bottom == 1300 and WorldMapFrame.scale == 0.83,
+        "restoring Escape protection must preserve OpenMap's visible placement")
+    local originalHide, attempts = HideUIPanel, 0
+    HideUIPanel = function(frame)
+        assert(frame == WorldMapFrame)
+        attempts = attempts + 1
+    end
+    activePanels.left = WorldMapFrame
+    createdHandles[1].scripts.OnUpdate(nil, 1)
+    createdHandles[1].scripts.OnUpdate(nil, 1)
+    assert(attempts == 1 and activePanels.left == WorldMapFrame,
+        "a refused native detach must not trigger another write on every observation")
+    HideUIPanel = originalHide
+    activePanels.left = nil
+    createdHandles[1].scripts.OnUpdate(nil, 1)
+    activePanels.left = WorldMapFrame
+    createdHandles[1].scripts.OnUpdate(nil, 1)
+    assert(activePanels.left ~= WorldMapFrame, "a new close path must permit another detach attempt")
+end
 WorldMapFrame.left = 2000
 createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(isSpecial("WorldMapFrame"), externalOwner .. " dragging to Mainhand must restore native Escape closure")
@@ -955,11 +1324,20 @@ assert(isSpecial("WorldMapFrame"), "external drag persistence must settle after 
 WorldMapFrame.left = 200
 createdHandles[1].scripts.OnUpdate(nil, 1)
 WorldMapFrame:Hide()
+local originalMapAPI = C_Map
+local openRequests = 0
+C_Map = { OpenWorldMap = function()
+    openRequests = openRequests + 1
+    WorldMapFrame:Show()
+end }
 addon.Canvas:RestorePersistentFrames()
+assert(openRequests == 0, "ordinary layout repairs must not open an external map")
+addon.Canvas:RestorePersistentFrames("reload")
 flushTimers()
-assert(WorldMapFrame:IsShown() and WorldMapFrame.left == 200
+assert(openRequests == 1 and WorldMapFrame:IsShown() and WorldMapFrame.left == 200
     and WorldMapFrame.bottom == 1300 and WorldMapFrame.scale == 0.83,
-    "Forever reload must reopen external maps without applying dormant Offhand geometry")
+    "Forever reload must request visibility once and preserve the external owner's geometry")
+C_Map = originalMapAPI
 assert(WorldMapFrame.hookScriptWrites == 0 and WorldMapFrame.setScriptWrites == 0,
     "external map observation must not add or replace protected map scripts")
 end
@@ -979,6 +1357,45 @@ assert(PlayerMovementFrameFader.removed == 0 and PlayerMovementFrameFader.added 
 pressEscapeCloseSpecialFrames()
 assert(not WorldMapFrame:IsShown(),
     "Escape must retain native close behavior for a Mainhand map")
+
+do
+    local inCombat, pending, timers = true, {}, {}
+    local previousCombat, previousAfter = InCombatLockdown, C_Timer.After
+    InCombatLockdown = function() return inCombat end
+    addon.RunOrQueueCombat = function(_, fn) pending[#pending + 1] = fn end
+    C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+    WorldMapFrame:Show()
+    local previousRepair = addon.Canvas.RepairCombatWorldMapAnchor
+    addon.db.keepMapToggleOpen = true
+    local repairs = 0
+    addon.Canvas.RepairCombatWorldMapAnchor = function(_, map)
+        repairs = repairs + 1
+        map.left = 12
+    end
+    local observe = createdHandles[1].scripts.OnUpdate
+    observe(nil, 0.016)
+    WorldMapFrame.left = 260 -- Blizzard's second layout after the native open
+    observe(nil, 0.016)
+    assert(WorldMapFrame.left == 12 and repairs == 2, "repair the opening and reflow on consecutive rendered frames")
+    observe(nil, 1)
+    assert(repairs == 2, "stop repairing once the initial combat layout has settled")
+    addon.Canvas.RepairCombatWorldMapAnchor = previousRepair
+    addon.db.keepMapToggleOpen = nil
+    for _ = 1, 12 do
+        mapTransactions.RepairUIPanelTransaction(nil, true)
+        while #timers > 0 do table.remove(timers, 1)() end
+    end
+    assert(#pending == 1, "repeated panel transactions must retain only one combat map retry")
+    inCombat = false
+    pending[1]()
+    assert(#timers == 1, "regeneration must settle after the native frame handlers")
+    table.remove(timers, 1)()
+    assert(#timers > 0, "the native post-combat reflow needs the same bounded retries as a panel transaction")
+    while #timers > 0 do table.remove(timers, 1)() end
+    assert(WorldMapFrame:IsShown(), "combat settlement must preserve the latest map visibility")
+    WorldMapFrame:Hide()
+    InCombatLockdown, C_Timer.After, addon.RunOrQueueCombat = previousCombat, previousAfter, nil
+end
 
 do
     -- A keyboard map can grow once when dropped onto a larger workspace. AUTO
@@ -1015,4 +1432,370 @@ do
     addon.Canvas:ConfigureWorldMap()
     assert(WorldMapFrame:GetScale() == fitted, "Mainhand AUTO failed to settle")
 end
-print("PASS: Forever map persists through reload/Escape without script replacement; AUTO settles and explicit scale is retained")
+do
+    -- MapWise can replay its canvas-relative anchor during any compact layout.
+    -- The workspace is a 1080 x 1920 portrait monitor below Mainhand.
+    metrics.screenWidth, metrics.screenHeight = 2560, 3360
+    metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop = 0, 1920, 2560, 3360
+    metrics.gameWidth, metrics.gameHeight = 2560, 1440
+    metrics.workspaceLeft, metrics.workspaceBottom = 700, 0
+    metrics.workspaceRight, metrics.workspaceTop = 1780, 1920
+    metrics.workspaceWidth, metrics.workspaceHeight = 1080, 1920
+    local oldUIWidth, oldUIHeight = UIParent.GetWidth, UIParent.GetHeight
+    UIParent.GetWidth = function() return metrics.screenWidth end
+    UIParent.GetHeight = function() return metrics.screenHeight end
+
+    local map = WorldMapFrame
+    local observer = createdHandles[1].scripts.OnUpdate
+    local elapsed, pending = 0, {}
+    local oldAfter, oldAddOns = C_Timer.After, C_AddOns
+    C_Timer.After = function(delay, callback)
+        pending[#pending + 1] = { due = elapsed + delay, callback = callback }
+    end
+    local function advanceMap(ticks)
+        for _ = 1, ticks do
+            elapsed = elapsed + .11
+            observer(nil, .11)
+            while true do
+                local nextIndex
+                for index, entry in ipairs(pending) do
+                    if entry.due <= elapsed and (not nextIndex or entry.due < pending[nextIndex].due) then
+                        nextIndex = index
+                    end
+                end
+                if not nextIndex then break end
+                table.remove(pending, nextIndex).callback()
+            end
+        end
+    end
+    local function moveMap(left, top)
+        map.left = left / map.scale
+        map.bottom = top / map.scale - map.height
+    end
+    local function mapBounds()
+        local scale = map:GetEffectiveScale()
+        local left, top = map:GetLeft() * scale, map:GetTop() * scale
+        return left, top, left + map:GetWidth() * scale, top - map:GetHeight() * scale
+    end
+    local function assertMapFits(message)
+        local left, top, right, bottom = mapBounds()
+        assert(map:IsShown() and left >= metrics.workspaceLeft - .001
+            and right <= metrics.workspaceRight + .001 and top <= metrics.workspaceTop + .001
+            and bottom >= metrics.workspaceBottom - .001, message)
+    end
+
+    local compactPosition = { x = .32, y = .18 }
+    local passiveVendorWrites = 0
+    local vendor = { windowOrigin = {} }
+    function vendor:Compact() return not map:IsMaximized() end
+    function vendor:UpdateWindowResetIcon() end
+    function vendor:PlaceWindow(left, fromTop)
+        moveMap(left, UIParent:GetHeight() - fromTop)
+    end
+    function vendor:ApplyWindowPosition()
+        local position = MapWiseAtlasDB.compactPosition
+        if not position then return end
+        passiveVendorWrites = passiveVendorWrites + 1
+        self:PlaceWindow(position.x * UIParent:GetWidth(), position.y * UIParent:GetHeight())
+    end
+    local function assertPassiveReplayBlocked(message)
+        local left, top = mapBounds()
+        local writes = passiveVendorWrites
+        vendor:ApplyWindowPosition()
+        local afterLeft, afterTop = mapBounds()
+        assert(left == afterLeft and top == afterTop and passiveVendorWrites == writes, message)
+    end
+    local function assertVendorReplay(message)
+        local writes = passiveVendorWrites
+        vendor:ApplyWindowPosition()
+        local left, top = mapBounds()
+        assert(passiveVendorWrites == writes + 1
+            and math.abs(left - compactPosition.x * metrics.screenWidth) < .001
+            and math.abs(top - (1 - compactPosition.y) * metrics.screenHeight) < .001, message)
+    end
+    MapWiseAtlasDB = { rightClosed = true, compactPosition = compactPosition }
+    MapWiseAPI = { version = "2.3.98", db = MapWiseAtlasDB, Integration = { native = map }, MapWiseUI = vendor }
+    C_AddOns = { IsAddOnLoaded = function(name) return name == "MapWise" end }
+    local savedPosition = { x = 1080, y = 1200 }
+    addon.db.savedMainPositions.WorldMapFrame = nil
+    addon.db.savedWorkspacePositions.WorldMapFrame = savedPosition
+    addon.db.workspaceMapScale = 1
+    map:Hide()
+    advanceMap(4)
+    map.width, map.height, map.scale = 664, 470, 1
+    moveMap(savedPosition.x, savedPosition.y)
+    map:Show()
+    assertPassiveReplayBlocked("first-open MapWise layout must not replay its anchor over saved Offhand placement")
+    advanceMap(4)
+    assertMapFits("the compact MapWise map must begin on the saved portrait workspace")
+
+    MapWiseAtlasDB.rightClosed = false
+    map.width = 1087
+    assertPassiveReplayBlocked("expanding the sidebar must not synchronously move the map to MapWise's stale anchor")
+    advanceMap(1)
+    assertMapFits("MapWise sidebar expansion must fit even if the saved anchor did not move")
+    assert(map.width == 1087 and map:GetScale() < addon.db.workspaceMapScale,
+        "Offhand must fit the expanded map without changing MapWise's native dimensions")
+    moveMap(savedPosition.x, metrics.workspaceTop + 90)
+    assertPassiveReplayBlocked("a follow-up MapWise layout must defer even after a native anchor write")
+    advanceMap(8)
+    assertMapFits("a deferred native anchor write must not pull the expanded map off the workspace")
+
+    for _, tab in ipairs({"environment", "search", "quests", "route"}) do
+        MapWiseAtlasDB.modernTab = tab
+        assertPassiveReplayBlocked("switching to MapWise tab " .. tab .. " must preserve the saved Offhand position immediately")
+        advanceMap(1)
+    end
+    pressEscapeCloseSpecialFrames()
+    assertPassiveReplayBlocked("a MapWise layout after Escape must not flash at the stale anchor")
+    advanceMap(8)
+    assertMapFits("the persistent map must stay on its saved workspace after Escape")
+
+    MapWiseAtlasDB.rightClosed = true
+    map.width = 664
+    assertPassiveReplayBlocked("closing the sidebar must not move the map through its stale anchor")
+    advanceMap(8)
+    local restoredLeft, restoredTop = mapBounds()
+    assert(math.abs(restoredLeft - savedPosition.x) < .001 and math.abs(restoredTop - savedPosition.y) < .001
+        and map:GetScale() == 1, "closing the sidebar must recover the saved anchor and preferred scale")
+    assert(addon.db.savedWorkspacePositions.WorldMapFrame == savedPosition
+        and savedPosition.x == 1080 and savedPosition.y == 1200 and addon.db.workspaceMapScale == 1,
+        "sidebar fits must not rewrite the saved Offhand position or scale preference")
+
+    map:Hide()
+    advanceMap(4)
+    addon.db.savedWorkspacePositions.WorldMapFrame = nil
+    map.width, map.scale = 664, 1
+    moveMap(1080, 1200)
+    map:Show()
+    MapWiseAtlasDB.compactPosition = nil
+    vendor:ApplyWindowPosition()
+    MapWiseAtlasDB.compactPosition = compactPosition
+    advanceMap(4)
+    assertMapFits("MapWise's own drag can place a compact map on Offhand without an Offhand record")
+    assertPassiveReplayBlocked("same-size tab layout must preserve an already-visible unsaved workspace placement")
+
+    MapWiseAtlasDB.rightClosed = false
+    map.width = 1087
+    assertPassiveReplayBlocked("sidebar expansion must preserve an unsaved workspace placement before the next frame")
+    advanceMap(8)
+    assertMapFits("MapWise sidebar expansion must preserve an unsaved workspace placement")
+    local _, unsavedTop = mapBounds()
+    assert(math.abs(unsavedTop - 1200) < .001,
+        "MapWise's spanned anchor must not replace the previous workspace height")
+    assert(addon.db.savedWorkspacePositions.WorldMapFrame == nil
+        and addon.db.savedMainPositions.WorldMapFrame == nil
+        and addon.db.openWorkspacePanels.WorldMapFrame == nil
+        and MapWiseAtlasDB.compactPosition == compactPosition
+        and compactPosition.x == .32 and compactPosition.y == .18,
+        "sidebar recovery must not invent a saved placement or change MapWise's position")
+
+    local idleAnchorWrites, idleScaleWrites = 0, 0
+    local setPoint, setScale = map.SetPoint, map.SetScale
+    map.SetPoint = function(self, ...)
+        idleAnchorWrites = idleAnchorWrites + 1
+        setPoint(self, ...)
+    end
+    map.SetScale = function(self, ...)
+        idleScaleWrites = idleScaleWrites + 1
+        setScale(self, ...)
+    end
+    advanceMap(12)
+    assert(idleAnchorWrites == 0 and idleScaleWrites == 0 and #pending == 0,
+        "MapWise sidebar recovery must settle without ongoing map writes or timers")
+    assert(map.setScriptWrites == 0 and map.hookScriptWrites == 0,
+        "MapWise sidebar recovery must retain the native map's script boundary")
+    map.SetPoint, map.SetScale = setPoint, setScale
+
+    vendor.dragging = true
+    vendor:PlaceWindow(1300, 400)
+    advanceMap(8)
+    local draggedLeft, draggedTop = mapBounds()
+    assert(math.abs(draggedLeft - 1300) < .001 and math.abs(draggedTop - 2960) < .001,
+        "the adapter must allow an explicit MapWise drag while preserving passive-layout ownership")
+    vendor.dragging = nil
+
+    map:Hide()
+    advanceMap(4)
+    local mainPosition = { x = 1500, y = 3000 }
+    addon.db.savedMainPositions.WorldMapFrame = mainPosition
+    addon.db.mainMapScale = 1
+    map.width, map.scale = 664, 1
+    moveMap(mainPosition.x, mainPosition.y)
+    map:Show()
+    assertPassiveReplayBlocked("reopening the map must not flash at the stale MapWise anchor on Mainhand")
+    advanceMap(4)
+    assertPassiveReplayBlocked("same-size tab layout must preserve an Offhand-saved Mainhand anchor")
+    MapWiseAtlasDB.rightClosed = true
+    assertPassiveReplayBlocked("Mainhand sidebar layout must retain the saved Mainhand anchor")
+    advanceMap(8)
+    local mainLeft, mainTop = mapBounds()
+    assert(mainLeft == mainPosition.x and mainTop == mainPosition.y and map:GetScale() == 1
+        and addon.db.savedMainPositions.WorldMapFrame == mainPosition,
+        "MapWise layout must preserve the Mainhand position and its saved record")
+
+    addon.db.enabled = false
+    assertVendorReplay("disabled Offhand must let MapWise replay its own position")
+    addon.db.enabled = true
+    map:Hide()
+    advanceMap(4)
+    addon.db.savedMainPositions.WorldMapFrame = nil
+    map:Show()
+    assertVendorReplay("a fresh unsaved Mainhand map must retain MapWise's native placement")
+    advanceMap(4)
+    MapWiseAtlasDB.rightClosed = false
+    map.width = 1087
+    assertPassiveReplayBlocked("an already-visible unsaved Mainhand map must retain its current anchor")
+    advanceMap(8)
+
+    C_Timer.After, C_AddOns = oldAfter, oldAddOns
+    UIParent.GetWidth, UIParent.GetHeight = oldUIWidth, oldUIHeight
+    MapWiseAtlasDB, MapWiseAPI = nil, nil
+end
+do
+    local selected, reserved, combat = true, false, false
+    local panel, binding, owner
+    local baseBinding = "TOGGLEGAMEMENU"
+    local previousShowUIPanel = ShowUIPanel
+    ShowUIPanel = function(frame)
+        if frame == GameMenuFrame then ContainerFrameCombinedBags:Hide() end
+        frame:Show()
+    end
+    RegisterGameMenuEscHandler = function() error("must retain Blizzard's secure Escape handler list") end
+    GetUIPanel = function() return panel end
+    UnitExists = function() return selected end
+    InCombatLockdown = function() return combat end
+    GetBindingAction = function() return binding or baseBinding end
+    SetOverrideBindingClick = function(frame, priority, key, name, button)
+        assert(priority and key == "ESCAPE" and name == frame:GetName() and button == "LeftButton")
+        owner, binding = frame, "CLICK " .. name .. ":" .. button
+    end
+    ClearOverrideBindings = function(frame) assert(frame == owner); binding = nil end
+    RegisterStateDriver = function(frame, state, condition)
+        assert(state == "combat" and condition == "[combat] combat; nocombat")
+        assert(frame.attributes["_onstate-combat"]:find("self:ClearBindings()",1,true))
+    end
+    CreateFrame = function(kind, name, parent, template)
+        assert(kind == "Button" and parent == UIParent
+            and (template == "SecureActionButtonTemplate,SecureHandlerStateTemplate"
+                or template == "SecureHandlerStateTemplate"))
+        return {
+            attributes={}, scripts={},
+            GetName=function() return name end,
+            SetAttribute=function(self,key,value) self.attributes[key]=value end,
+            SetScript=function(self,key,value) self.scripts[key]=value end,
+            RegisterForClicks=function(_,clicks) assert(clicks == "AnyUp") end,
+        }
+    end
+    addon.IsBlizzardInputReserved = function() return reserved end
+    addon.HasCustomBagAddon = function() return false end
+    addon.Mainhand, addon.IsGamepadUIEnabled = nil, nil
+    addon.Viewport.GetMetrics = function() return metrics end
+    addon.db.enabled, addon.db.persistentWorkspacePanels = true, true
+    UISpecialFrames = {}
+    GameMenuFrame.shown = false
+    ContainerFrame1:Hide()
+    ContainerFrameCombinedBags.left, ContainerFrameCombinedBags.bottom = metrics.workspaceLeft + 20, 400
+    function ContainerFrameCombinedBags:IsForbidden() return false end
+    function ContainerFrameCombinedBags:IsVisible() return self.shown end
+    ContainerFrameCombinedBags:Show()
+    assert(addon.Canvas:RefreshForeverNativeBagTargetEscape() and binding,
+        "an Offhand native bag with a target must offer the secure target-clear action")
+    assert(owner.attributes.type == "target" and owner.attributes.unit == "none"
+        and owner.attributes.useOnKeyDown == false, "Blizzard's secure action must clear the target on key release")
+    selected = false
+    assert(addon.Canvas:RefreshForeverNativeBagTargetEscape()
+        and binding == "CLICK OffhandForeverBagWindowEscape:LeftButton",
+        "with just the bag open, Escape must be able to open the menu without closing bags")
+    selected, panel = true, CharacterFrame
+    panel:Show()
+    local priorProfession = ProfessionsFrame
+    local priorPosition = addon.db.savedWorkspacePositions.ProfessionsFrame
+    ProfessionsFrame = makePanel("ProfessionsFrame", true, metrics.workspaceLeft + 20, 400, 180, 240)
+    addon.db.savedWorkspacePositions.ProfessionsFrame = {x=20, y=400}
+    assert(not addon.Canvas:RefreshForeverNativeBagTargetEscape() and not binding,
+        "a visible crafting session must retain its native Escape handler with the backpack open")
+    ProfessionsFrame = priorProfession
+    addon.db.savedWorkspacePositions.ProfessionsFrame = priorPosition
+    local closes = 0
+    CloseWindows = function()
+        closes = closes + 1
+        if panel then panel:Hide() end
+        for _, name in pairs(UISpecialFrames) do _G[name]:Hide() end
+    end
+    assert(addon.Canvas:RefreshForeverNativeBagTargetEscape()
+        and binding == "CLICK OffhandForeverBagWindowEscape:LeftButton",
+        "Escape must dismiss a native panel before clearing the target")
+    owner.scripts.OnClick()
+    assert(closes == 1 and not panel:IsShown() and selected and ContainerFrameCombinedBags:IsShown(),
+        "native panel dismissal must keep the bag visible and retain the target")
+    assert(addon.Canvas:RefreshForeverNativeBagTargetEscape()
+        and binding == "CLICK OffhandForeverBagTargetEscape:LeftButton",
+        "the next Escape must reach the secure target action")
+    panel = nil
+    UISpecialFrames = {"CharacterFrame"}
+    CharacterFrame:Show()
+    selected = false
+    assert(addon.Canvas:RefreshForeverNativeBagTargetEscape()
+        and binding == "CLICK OffhandForeverBagWindowEscape:LeftButton",
+        "special windows must close without closing Offhand bags even without a target")
+    local windowOwner = owner
+    windowOwner.scripts.OnClick()
+    assert(closes == 2 and not CharacterFrame:IsShown() and ContainerFrameCombinedBags:IsShown(),
+        "special-window dismissal must not flash the native bag")
+    windowOwner.scripts.OnClick()
+    assert(closes == 2, "a stale window binding must not run another native close transaction")
+    assert(addon.Canvas:RefreshForeverNativeBagTargetEscape(), "the next Escape should open the menu")
+    windowOwner.scripts.OnClick()
+    assert(GameMenuFrame:IsShown() and ContainerFrameCombinedBags:IsVisible() and closes == 2,
+        "opening the menu must not run a close-and-reopen transaction on bags")
+    assert(not addon.Canvas:RefreshForeverNativeBagTargetEscape() and not binding,
+        "an open Game Menu must retain its native dismissal")
+    GameMenuFrame:Hide()
+    -- Inspect may already be visible when INSPECT_READY calls ShowUIPanel.
+    -- Blizzard then skips slot registration and CloseWindows cannot find it.
+    local priorInspect = InspectFrame
+    InspectFrame = makePanel("InspectFrame", true, metrics.gameLeft + 20, 400, 240, 320)
+    function InspectFrame:IsForbidden() return false end
+    function InspectFrame:IsVisible() return self.shown end
+    selected = true
+    assert(addon.Canvas:RefreshForeverNativeBagTargetEscape() and owner == windowOwner,
+        "visible slotless Inspect must have priority over target clearing")
+    windowOwner.scripts.OnClick()
+    assert(not InspectFrame:IsShown() and selected and ContainerFrameCombinedBags:IsVisible()
+        and closes == 2, "close just the detached inspection through its native dismissal")
+    assert(addon.Canvas:RefreshForeverNativeBagTargetEscape()
+        and binding == "CLICK OffhandForeverBagTargetEscape:LeftButton",
+        "the target must remain reachable on the next Escape")
+    InspectFrame = priorInspect
+    selected = true
+    UISpecialFrames = {}
+    GetCurrentKeyBoardFocus = function() return true end
+    assert(not addon.Canvas:RefreshForeverNativeBagTargetEscape(), "text input must retain Escape priority")
+    GetCurrentKeyBoardFocus = nil
+    CharacterFrame:Show()
+    panel = CharacterFrame
+    StaticPopup1 = makePanel("StaticPopup1", true, 1800, 400, 260, 520)
+    assert(not addon.Canvas:RefreshForeverNativeBagTargetEscape(), "a popup must retain priority over panel dismissal")
+    StaticPopup1 = nil
+    combat = true
+    windowOwner.scripts.OnClick()
+    assert(closes == 2 and panel:IsShown(), "an outstanding window click must yield in combat")
+    combat, panel = false, nil
+    CharacterFrame:Hide()
+    reserved = true
+    assert(not addon.Canvas:RefreshForeverNativeBagTargetEscape(), "reserved input must retain native handling")
+    reserved = false
+    baseBinding = "SCREENSHOT"
+    assert(not addon.Canvas:RefreshForeverNativeBagTargetEscape(), "a custom Escape binding must be respected")
+    baseBinding = "TOGGLEGAMEMENU"
+    ContainerFrame2 = makePanel("ContainerFrame2", true, 1800, 400, 260, 520)
+    function ContainerFrame2:IsForbidden() return false end
+    function ContainerFrame2:IsVisible() return self.shown end
+    assert(not addon.Canvas:RefreshForeverNativeBagTargetEscape(), "a Mainhand bag must retain native dismissal")
+    ContainerFrame2:Hide()
+    ContainerFrameCombinedBags.left = 1800
+    assert(not addon.Canvas:RefreshForeverNativeBagTargetEscape(), "Mainhand must retain native Escape handling")
+    ShowUIPanel = previousShowUIPanel
+end
+print("PASS: Forever map placement, Escape persistence, and native bag secure target binding")

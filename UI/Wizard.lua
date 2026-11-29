@@ -19,16 +19,31 @@ Offhand.Wizard = Wizard
 local wizardFrame = nil
 local editModeReturnWatcher
 local pendingHUDReload
-local HUD_STEP, ELLESMERE_STEP = 5, 6
+local waitingForWorkspaceReload
+local HUD_STEP, TRANSFER_STEP = 5, 6
 
-local function EllesmereTransfer()
-    local transfer = Offhand.EllesmereLayout
+-- The HUD transfer provider (Offhand.HUDTransfer) while it can preview: it
+-- adds the transfer step after the HUD step.
+local function HUDTransfer()
+    local transfer = Offhand.HUDTransfer
     if transfer and transfer.ShowPreview and transfer:IsAvailable() then return transfer end
+end
+
+-- The locale key the HUD transfer provider names for one of its texts, and
+-- that text ("" without one).
+local function TransferKey(name)
+    local transfer = Offhand.HUDTransfer
+    return transfer and type(transfer.text) == "table" and transfer.text[name] or nil
+end
+
+local function TransferText(name)
+    local key = TransferKey(name)
+    return key and L[key] or ""
 end
 
 function Wizard:GetSavedStep()
     local step = type(OffhandCharDB) == "table" and tonumber(OffhandCharDB.wizardProgressStep)
-    local lastStep = EllesmereTransfer() and ELLESMERE_STEP or HUD_STEP
+    local lastStep = HUDTransfer() and TRANSFER_STEP or HUD_STEP
     if not step or step ~= step or step < 1 or step > lastStep then
         if type(OffhandCharDB) == "table" then OffhandCharDB.wizardProgressStep = nil end
         return nil
@@ -44,6 +59,39 @@ local function PlacementFailure()
     if method == "COMPANION" and not m.companionTopology then return "span" end
     -- A deliberately confirmed manual canvas can supersede an old bridge.
     if m.topologyStatus == "MISMATCH" and not m.manualCanvas then return "span" end
+end
+
+function Wizard:ShowPendingWorkspaceReady()
+    if waitingForWorkspaceReload or type(OffhandCharDB) ~= "table"
+        or not OffhandCharDB.wizardWorkspaceReadyPending or not (Offhand.db and Offhand.db.enabled)
+        or (InCombatLockdown and InCombatLockdown())
+        or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
+        or (Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey)
+        or self:IsOpen() or PlacementFailure() then return false end
+
+    local body = L.WORKSPACE_READY_BODY
+    if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
+        body = body .. "\n\n" .. L.WORKSPACE_READY_EDIT_MODE
+    end
+    body = body .. "\n\n" .. L.WORKSPACE_READY_ADDON
+    if OffhandCharDB.hudSetupReminder then
+        body = body .. "\n\n" .. L.WIZARD_SKIP_HUD_COMPLETE
+    end
+    StaticPopupDialogs.OFFHAND_WORKSPACE_READY = {
+        text = "|cffffd100%s|r\n\n%s",
+        button1 = L.POPUP_BTN_GOT_IT,
+        button3 = Offhand.Options and L.MAP_SETTINGS or nil,
+        OnAlt = function()
+            if Offhand.Options and Offhand.Options.ShowMapSettings then Offhand.Options:ShowMapSettings() end
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+    if not Offhand:ShowPopup("OFFHAND_WORKSPACE_READY", L.WORKSPACE_READY_TITLE, body) then return false end
+    OffhandCharDB.wizardWorkspaceReadyPending = nil
+    if Offhand.SetupVisuals then
+        Offhand.SetupVisuals:ShowWorkspaceReady(Offhand.Viewport:GetMetrics())
+    end
+    return true
 end
 
 StaticPopupDialogs["OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT"] = {
@@ -77,9 +125,9 @@ local function SupportsGeneratedMainhandLayout()
         and type(Offhand.Options.CreateMainhandHUDLayout) == "function"
 end
 
-local function EllesmereNativeLayout()
+local function TransferNativeLayout()
     local mainhand = Offhand.Mainhand
-    local context = mainhand and mainhand.GetEllesmereLayoutSource and mainhand:GetEllesmereLayoutSource()
+    local context = mainhand and mainhand.GetHUDTransferSource and mainhand:GetHUDTransferSource()
     if context and context.generated and context.characterOwned ~= false then return context end
 end
 
@@ -269,12 +317,17 @@ function Wizard:CreateFrame()
 
     autoBtn:SetScript("OnClick", function()
         if Offhand.Options and Offhand.Options.AutoConfigure then
-            Offhand.Options:AutoConfigure(true, true)
+            local info = Offhand.Options:AutoConfigure(true, true)
+            if info.exactRequired then
+                f:ShowRecovery("span")
+                return
+            end
             f:UpdateState()
             
             autoBtn:SetText(L["WIZARD_RECOMMENDATION_APPLIED"])
             statusText:SetText(L["WIZARD_CHECK_RECOMMENDATION"])
             f:SetStep(2)
+            f:RecenterForDisplayChange()
         end
     end)
 
@@ -287,33 +340,23 @@ function Wizard:CreateFrame()
     orientLabel:SetPoint("TOPLEFT", 14, -28)
     orientLabel:SetText(L["WIZARD_LABEL_LAYOUT"])
 
-    local btnPl = CreateFrame("Button", nil, card2, "UIPanelButtonTemplate")
-    btnPl:SetSize(299, 24)
-    btnPl:SetPoint("TOPLEFT", 14, -46)
-    btnPl:SetText(L["PRESET_PL_LR"])
-    if Offhand.SetTooltip then Offhand:SetTooltip(btnPl, L["PRESET_PL_LR_TIP_TITLE"], L["PRESET_PL_LR_TIP_DESC"]) end
-
-    local btnPr = CreateFrame("Button", nil, card2, "UIPanelButtonTemplate")
-    btnPr:SetSize(299, 24)
-    btnPr:SetPoint("LEFT", btnPl, "RIGHT", 10, 0)
-    btnPr:SetText(L["PRESET_GL_PR"])
-    if Offhand.SetTooltip then Offhand:SetTooltip(btnPr, L["PRESET_GL_PR_TIP_TITLE"], L["PRESET_GL_PR_TIP_DESC"]) end
-
-    local btnDual = CreateFrame("Button", nil, card2, "UIPanelButtonTemplate")
-    btnDual:SetSize(608, 24)
-    btnDual:SetPoint("TOPLEFT", 14, -90)
-    btnDual:SetText(L["PRESET_DUAL_LANDSCAPE"])  
-    if Offhand.SetTooltip then Offhand:SetTooltip(btnDual, L["PRESET_DUAL_LANDSCAPE_TIP_TITLE"], L["PRESET_DUAL_LANDSCAPE_TIP_DESC"]) end
-
-    local btnVt = CreateFrame("Button", nil, card2, "UIPanelButtonTemplate")
-    btnVt:SetSize(299, 24)
-    btnVt:SetPoint("TOPLEFT", 14, -68)
-    btnVt:SetText(L["PRESET_STACK_TOP"])
-
-    local btnVb = CreateFrame("Button", nil, card2, "UIPanelButtonTemplate")
-    btnVb:SetSize(299, 24)
-    btnVb:SetPoint("LEFT", btnVt, "RIGHT", 10, 0)
-    btnVb:SetText(L["PRESET_STACK_BOTTOM"])
+    local layoutButtons = {}
+    for i, choice in ipairs(Offhand.TopologyDetection.manualLayouts) do
+        local button = CreateFrame("Button", nil, card2, "UIPanelButtonTemplate")
+        layoutButtons[i] = button
+        button:SetSize(299, 22)
+        button:SetPoint("TOPLEFT", 14 + ((i - 1) % 2) * 309, -46 - math.floor((i - 1) / 2) * 23)
+        local label = L[choice.label]
+        button:SetText(choice.preset == "LANDSCAPE_DUAL" and ("50/50 · " .. label) or label)
+        if choice.tip and Offhand.SetTooltip then
+            Offhand:SetTooltip(button, L[choice.tip .. "_TIP_TITLE"], L[choice.tip .. "_TIP_DESC"])
+        end
+        button:SetScript("OnClick", function()
+            Offhand.ManualCanvas:SelectLayout(choice.preset, choice.mainhand)
+            f:UpdateState()
+            Offhand:ApplyFullLayout()
+        end)
+    end
 
     local arLabel = card2:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     arLabel:SetPoint("TOPLEFT", card2, "TOPLEFT", 14, -116)
@@ -346,42 +389,6 @@ function Wizard:CreateFrame()
     if exactTopologyHelp.SetWordWrap then exactTopologyHelp:SetWordWrap(true) end
     f.exactTopologyHelp = exactTopologyHelp
 
-    btnPl:SetScript("OnClick", function()
-        Offhand.db.layoutPreset = "PORTRAIT_LEFT_LANDSCAPE_RIGHT"
-        Offhand.db.primaryPosition = "RIGHT"
-        f:UpdateState()
-        Offhand:ApplyFullLayout()
-    end)
-
-    btnPr:SetScript("OnClick", function()
-        Offhand.db.layoutPreset = "PORTRAIT_LEFT_LANDSCAPE_RIGHT"
-        Offhand.db.primaryPosition = "LEFT"
-        f:UpdateState()
-        Offhand:ApplyFullLayout()
-    end)
-
-    btnDual:SetScript("OnClick", function()
-        Offhand.db.layoutPreset = "LANDSCAPE_DUAL"
-        Offhand.db.primaryPosition = "LEFT"
-        Offhand.db.deckWidthRatio = 0.50
-        f:UpdateState()
-        Offhand:ApplyFullLayout()
-    end)
-
-    btnVt:SetScript("OnClick", function()
-        Offhand.db.layoutPreset = "STACKED_VERTICAL"
-        Offhand.db.primaryPosition = "TOP"
-        f:UpdateState()
-        Offhand:ApplyFullLayout()
-    end)
-
-    btnVb:SetScript("OnClick", function()
-        Offhand.db.layoutPreset = "STACKED_VERTICAL"
-        Offhand.db.primaryPosition = "BOTTOM"
-        f:UpdateState()
-        Offhand:ApplyFullLayout()
-    end)
-
     btn169:SetScript("OnClick", function()
         Offhand.db.aspectRatioMode = "16_9"
         f:UpdateState()
@@ -395,7 +402,7 @@ function Wizard:CreateFrame()
     end)
 
     btnFill:SetScript("OnClick", function()
-        Offhand.db.aspectRatioMode = "FILL"
+        Offhand.ManualCanvas:UseFullHeight()
         f:UpdateState()
         Offhand:ApplyFullLayout()
     end)
@@ -818,7 +825,7 @@ function Wizard:CreateFrame()
     end)
 
     scaleSlider:SetScript("OnValueChanged", function(self, val, userInput)
-        if self._isCustomDrag then return end
+        if f._updatingState or self._isCustomDrag then return end
         val = math.floor((val / 0.01) + 0.5) * 0.01
         Offhand.db.hudScale = val
         scaleValText:SetText(string.format(L["WIZARD_SCALE_VAL_FMT"], val * 100))
@@ -910,33 +917,36 @@ function Wizard:CreateFrame()
     layoutStatus:SetJustifyH("CENTER")
     f.mainhandLayoutStatus = layoutStatus
 
-    local card6 = CreateWizardCard(f, L["ELLESMERE_HUD_VISUAL"], -690, 160)
+    local card6 = CreateWizardCard(f, TransferText("title"), -690, 160)
     local transferHelp = card6:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     transferHelp:SetJustifyH("LEFT")
     if transferHelp.SetJustifyV then transferHelp:SetJustifyV("TOP") end
     if transferHelp.SetWordWrap then transferHelp:SetWordWrap(true) end
-    transferHelp:SetText(L["ELLESMERE_HUD_WIZARD_BODY"])
+    transferHelp:SetText(TransferText("wizardBody"))
     local previewBtn = CreateFrame("Button", nil, card6, "UIPanelButtonTemplate")
-    previewBtn:SetText(L["ELLESMERE_HUD_VISUAL"])
+    previewBtn:SetText(TransferText("title"))
     previewBtn:SetSize(260, 28)
-    previewBtn:SetScript("OnClick", function()
-        local transfer, layout = EllesmereTransfer(), EllesmereNativeLayout()
+    local function OpenTransferPreview()
+        local transfer, layout = HUDTransfer(), TransferNativeLayout()
         if not transfer or not layout or NeedsLayoutSelection(layout) then
             f:SetStep(HUD_STEP)
             return
         end
         local function ReturnToWizard(result)
             if Wizard.previewReturn ~= ReturnToWizard then return end
-            if result then Wizard.ellesmereImportInactive = result == "inactive" end
-            Wizard:Open(ELLESMERE_STEP)
+            if result then Wizard.transferImportInactive = result == "inactive" end
+            Wizard:Open(TRANSFER_STEP)
         end
         Wizard.previewReturn = ReturnToWizard
         f:Hide()
-        local direction = (layout.controller or layout.ellesmereReview) and "ellesmere" or "fit"
+        -- Preview directions: "fit" places the suite's HUD in Mainhand; the
+        -- provider's copyDirection copies the native layout into its profile.
+        local direction = (layout.controller or layout.transferReview) and transfer.copyDirection or "fit"
         if not transfer:ShowPreview(direction, ReturnToWizard) then
             ReturnToWizard()
         end
-    end)
+    end
+    previewBtn:SetScript("OnClick", OpenTransferPreview)
 
     -- ========================================================================
     -- FOOTER ACTIONS
@@ -962,6 +972,12 @@ function Wizard:CreateFrame()
     finishBtn:SetSize(170, 28)
     finishBtn:SetPoint("BOTTOMRIGHT", -18, 14)
     finishBtn:SetText("|cffffd100" .. L["WIZARD_BTN_FINISH"] .. "|r")
+
+    local keepTransferBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    keepTransferBtn:SetSize(250, 28)
+    keepTransferBtn:SetPoint("BOTTOMLEFT", 18, 14)
+    keepTransferBtn:SetText(TransferText("finishCurrent"))
+    keepTransferBtn:Hide()
 
     local skipLayoutBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     f.skipLayoutBtn = skipLayoutBtn
@@ -1013,19 +1029,24 @@ function Wizard:CreateFrame()
             if Offhand.SetEnabled then Offhand:SetEnabled(true)
             else Offhand.db.enabled = true end
             Offhand:ApplyFullLayout()
+            -- The first activation changes UIParent's coordinate system after
+            -- the wizard opens. Center the visible step in the applied layout.
+            f:RecenterForDisplayChange()
         end
     end
 
-    local function CompleteSetup(deferMainhandLayout)
+    local function CompleteSetup(deferMainhandLayout, needsReload)
         if not ValidateTopology() then return end
         ActivateCalibration()
         if type(OffhandCharDB) == "table" then
             OffhandCharDB.wizardRecoveryStep = nil
             OffhandCharDB.wizardProgressStep = nil
+            OffhandCharDB.wizardWorkspaceReadyPending = true
             OffhandCharDB.hudSetupReminder = deferMainhandLayout == true or nil
             OffhandCharDB.hudSetupReminderDeclined = nil
         end
         pendingHUDReload = nil
+        waitingForWorkspaceReload = needsReload and true or nil
         if f.totalSteps > 4 and Offhand.Mainhand
             and type(Offhand.Mainhand.SetEditModeLayoutDeferred) == "function" then
             Offhand.Mainhand:SetEditModeLayoutDeferred(deferMainhandLayout == true)
@@ -1047,9 +1068,18 @@ function Wizard:CreateFrame()
                 if f.totalSteps > 4 then Offhand:Print(L["SETUP_REVIEW_HUD"]) end
                 Offhand:Print(L["READINESS_COLD_START"])
             end
-            Offhand:Print(L["SETUP_FIRST_PANEL"])
         end
+        Wizard:ShowPendingWorkspaceReady()
         return true
+    end
+
+    function f:ApplyConfirmedCompanionLayout(adjust)
+        if self.recoveryReason or not ValidateTopology() then return end
+        if not adjust and not self.pages[HUD_STEP] then
+            CompleteSetup()
+        else
+            ActivateCalibration()
+        end
     end
 
     skipLayoutBtn:SetScript("OnClick", function()
@@ -1069,17 +1099,20 @@ function Wizard:CreateFrame()
         end
         if not ValidateTopology() then return end
         ActivateCalibration()
-        if f.step == ELLESMERE_STEP then
-            local transfer = EllesmereTransfer()
-            local layout = transfer and EllesmereNativeLayout()
+        if f.step == TRANSFER_STEP then
+            local transfer = HUDTransfer()
+            local layout = transfer and TransferNativeLayout()
             if not layout or NeedsLayoutSelection(layout) then
                 f:SetStep(HUD_STEP)
             elseif Offhand.Mainhand.UseExistingEditModeLayout
                 and not Offhand.Mainhand:UseExistingEditModeLayout(layout.generated.layoutName) then
-                validationStatus:SetText(L["ELLESMERE_HUD_BUSY"])
+                validationStatus:SetText(TransferText("busy"))
                 f:LayoutStep()
-            elseif CompleteSetup(false) and transfer.PromptImportReload then
-                transfer:PromptImportReload()
+            else
+                local needsReload = transfer.HasPendingReload and transfer:HasPendingReload()
+                if CompleteSetup(false, needsReload) and needsReload and transfer.PromptImportReload then
+                    transfer:PromptImportReload()
+                end
             end
             return
         end
@@ -1093,10 +1126,10 @@ function Wizard:CreateFrame()
             return
         end
 
-        local transfer = EllesmereTransfer()
-        local layout = transfer and EllesmereNativeLayout()
+        local transfer = HUDTransfer()
+        local layout = transfer and TransferNativeLayout()
         if transfer and pendingHUDReload then
-            SaveReloadStep(ELLESMERE_STEP)
+            SaveReloadStep(TRANSFER_STEP)
             Wizard:Close()
             PromptNativeHUD(layout and layout.generatedActive and "active" or pendingHUDReload.activation,
                 pendingHUDReload.name, true)
@@ -1109,11 +1142,11 @@ function Wizard:CreateFrame()
                     and Offhand.Mainhand:UseExistingEditModeLayout(name)
                 local activation = activated and "active" or "select"
                 pendingHUDReload = {activation = activation, name = name}
-                SaveReloadStep(ELLESMERE_STEP)
+                SaveReloadStep(TRANSFER_STEP)
                 Wizard:Close()
                 PromptNativeHUD(activation, name, true)
             else
-                f:SetStep(ELLESMERE_STEP)
+                f:SetStep(TRANSFER_STEP)
             end
             return
         end
@@ -1148,14 +1181,18 @@ function Wizard:CreateFrame()
         end
         if transfer then
             pendingHUDReload = {activation = activation, name = value}
-            SaveReloadStep(ELLESMERE_STEP)
+            SaveReloadStep(TRANSFER_STEP)
             Wizard:Close()
         else
-            CompleteSetup(false)
+            CompleteSetup(false, true)
         end
         PromptNativeHUD(activation, value, transfer ~= nil)
     end
-    finishBtn:SetScript("OnClick", function() Advance(false) end)
+    finishBtn:SetScript("OnClick", function()
+        if keepTransferBtn:IsShown() then OpenTransferPreview()
+        else Advance(false) end
+    end)
+    keepTransferBtn:SetScript("OnClick", function() Advance(false) end)
     refreshLayoutBtn:SetScript("OnClick", function() Advance(true) end)
 
 
@@ -1233,8 +1270,17 @@ function Wizard:CreateFrame()
         if Offhand.Options.HideSeamGuide then Offhand.Options:HideSeamGuide() end
         for _, card in ipairs(self.pages) do card:Hide() end
         advBtn:Hide(); skipLayoutBtn:Hide(); refreshLayoutBtn:Hide(); backBtn:Hide()
+        keepTransferBtn:Hide()
         restartBtn:Hide()
         local method = Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod()
+        local macManual = false
+        if reason == "span" and method ~= "MANUAL" and Offhand.IsMacClient and Offhand:IsMacClient() then
+            local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+            if not (metrics and metrics.companionTopology) then
+                macManual = true
+                method = nil
+            end
+        end
         self.recoveryMethod = method
         self.recoveryAction = method == "COMPANION" and "reload" or "placement"
         local primaryKey = reason == "maximum" and "WIZARD_RECOVERY_OPEN_EDITMODE"
@@ -1252,7 +1298,8 @@ function Wizard:CreateFrame()
             or method == "COMPANION" and (Offhand:GetReloadUIFunction()
                 and "WIZARD_RECOVERY_COMPANION_BODY" or "WIZARD_RECOVERY_COMPANION_MANUAL_BODY")
             or method == "FANCYZONES" and "WIZARD_RECOVERY_FANCYZONES_BODY"
-            or method == "MANUAL" and "WIZARD_RECOVERY_MANUAL_BODY" or "WIZARD_RECOVERY_CHOOSE_BODY"])
+            or method == "MANUAL" and "WIZARD_RECOVERY_MANUAL_BODY"
+            or macManual and "ONBOARD_MAC_CHOOSE_BRIEF" or "WIZARD_RECOVERY_CHOOSE_BODY"])
         validationStatus:SetText("")
         recoveryCard:Show()
         self:LayoutStep()
@@ -1272,11 +1319,11 @@ function Wizard:CreateFrame()
         progress:SetText(caption)
         local card = self.recoveryReason and recoveryCard or self.pages[self.step or 1]
         if not card then return end
-        local compactReview = self.step == ELLESMERE_STEP and not self.recoveryReason
+        local compactReview = self.step == TRANSFER_STEP and not self.recoveryReason
         if card.setupBaseHeight then card:SetHeight(card.setupBaseHeight) end
         local labels={L.SETUP_STAGE_DETECT,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_SEAM,L.SETUP_STAGE_SCALE}
         if self.totalSteps>=5 then labels[5]=L.SETUP_STAGE_HUD end
-        if self.totalSteps>=6 then labels[6]=L.SETUP_STAGE_ELLESMERE end
+        if self.totalSteps>=6 then labels[6]=TransferText("stage") end
         self.progressRail:Update(self.step,labels)
         if self.recoveryReason then
             local top = Controls.GetCardContentTop(card, 36)
@@ -1320,7 +1367,8 @@ function Wizard:CreateFrame()
             card1:SetHeight(top+statusHeight+14)
         elseif self.step == 2 then
             local manual = not self.companionLayout
-            for _, control in ipairs({orientLabel,btnPl,btnPr,btnDual,btnVt,btnVb,
+            for _, control in ipairs(layoutButtons) do SetShown(control, manual) end
+            for _, control in ipairs({orientLabel,
                 arLabel,btn169,btn219,btnFill}) do SetShown(control, manual) end
             card2.sectionLabel = L[manual and "WIZARD_CARD2_TITLE" or "WIZARD_COMPANION_LAYOUT_TITLE"]
             card2.title:SetText(card2.sectionLabel)
@@ -1366,13 +1414,17 @@ function Wizard:CreateFrame()
             local top = Controls.GetCardContentTop(card6, 32)
             transferHelp:ClearAllPoints()
             transferHelp:SetPoint("TOPLEFT", card6, "TOPLEFT", 14, -top)
-            top = top + Controls.FitCompactParagraph(transferHelp, transferHelp:GetText(), 600) + 12
-            previewBtn:ClearAllPoints()
-            previewBtn:SetPoint("TOPLEFT", card6, "TOPLEFT", 14, -top)
-            local height = math.max(28,
-                Controls.MeasureWrappedText(previewBtn:GetFontString(), previewBtn:GetText(), 250, 14) + 8)
-            previewBtn:SetHeight(height)
-            card6:SetHeight(top + height + 14)
+            top = top + Controls.FitCompactParagraph(transferHelp, transferHelp:GetText(), 600)
+            if previewBtn:IsShown() then
+                top = top + 12
+                previewBtn:ClearAllPoints()
+                previewBtn:SetPoint("TOPLEFT", card6, "TOPLEFT", 14, -top)
+                local height = math.max(28,
+                    Controls.MeasureWrappedText(previewBtn:GetFontString(), previewBtn:GetText(), 250, 14) + 8)
+                previewBtn:SetHeight(height)
+                top = top + height
+            end
+            card6:SetHeight(top + 14)
         elseif self.step == HUD_STEP then
             local top = Controls.GetCardContentTop(card5, 32)
             local helpHeight = Controls.FitParagraphText(layoutHelp, layoutHelp:GetText(), 600)
@@ -1402,7 +1454,8 @@ function Wizard:CreateFrame()
             card:SetHeight(card.setupBaseHeight+self.stepIllustration:GetHeight()+14)
         else self.stepIllustration:Hide() end
         local footerHeight = 28
-        for _, button in ipairs({ advBtn, skipLayoutBtn, refreshLayoutBtn, backBtn, finishBtn, recoveryBack }) do
+        local footerButtons = { advBtn, skipLayoutBtn, refreshLayoutBtn, backBtn, finishBtn, recoveryBack, keepTransferBtn }
+        for _, button in ipairs(footerButtons) do
             if button:IsShown() then
                 footerHeight = math.max(footerHeight,
                     Controls.MeasureWrappedText(button:GetFontString(), button:GetText(), button:GetWidth() - 10, 14) + 8)
@@ -1434,17 +1487,17 @@ function Wizard:CreateFrame()
         validationStatus:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 18, layout.validationBottom)
         validationStatus:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -18, layout.validationBottom)
         validationStatus:SetHeight(layout.validationHeight)
-        for _, button in ipairs({ advBtn, skipLayoutBtn, refreshLayoutBtn, backBtn, finishBtn, recoveryBack }) do
+        for _, button in ipairs(footerButtons) do
             button:SetHeight(layout.footerHeight)
         end
         Controls.FitDialog(self, Offhand.Viewport and Offhand.Viewport:GetMetrics())
     end
     function f:SetStep(step)
-        local transfer = self.pages[HUD_STEP] and EllesmereTransfer()
-        self.totalSteps = transfer and ELLESMERE_STEP or self.pages[HUD_STEP] and HUD_STEP or 4
-        self.pages[ELLESMERE_STEP] = transfer and card6 or nil
-        local layout = transfer and step >= HUD_STEP and EllesmereNativeLayout()
-        if step == ELLESMERE_STEP and (pendingHUDReload or not layout or NeedsLayoutSelection(layout)) then
+        local transfer = self.pages[HUD_STEP] and HUDTransfer()
+        self.totalSteps = transfer and TRANSFER_STEP or self.pages[HUD_STEP] and HUD_STEP or 4
+        self.pages[TRANSFER_STEP] = transfer and card6 or nil
+        local layout = transfer and step >= HUD_STEP and TransferNativeLayout()
+        if step == TRANSFER_STEP and (pendingHUDReload or not layout or NeedsLayoutSelection(layout)) then
             step = HUD_STEP
         end
         self.step = math.max(1, math.min(self.totalSteps, step))
@@ -1461,7 +1514,7 @@ function Wizard:CreateFrame()
         validationStatus:SetText("")
         if PlacementFailure() then self:ShowRecovery("span"); return end
         for i, card in ipairs(self.pages) do SetShown(card, i == self.step) end
-        local helpKey = self.step == ELLESMERE_STEP and "ELLESMERE_HUD_WIZARD_INTRO"
+        local helpKey = self.step == TRANSFER_STEP and TransferKey("wizardIntro")
             or self.step == HUD_STEP and "STEP_5_HELP"
             or (self.step == 4 and self.totalSteps == 4 and "STEP_4_HELP_NO_EDITMODE")
             or (self.step == 4 and "STEP_4_HELP_EDITMODE")
@@ -1476,8 +1529,11 @@ function Wizard:CreateFrame()
         local canCreateController = controllerLayout and CanCreateControllerLayout()
         local pendingSelection = transfer and pendingHUDReload and pendingHUDReload.activation == "select"
             and not (layout and layout.generatedActive)
-        local importReload = self.step == ELLESMERE_STEP and transfer.HasPendingReload
+        local importReload = self.step == TRANSFER_STEP and transfer.HasPendingReload
             and transfer:HasPendingReload()
+        local reviewProfile = self.step == TRANSFER_STEP and not importReload and not Wizard.transferImportInactive
+        SetShown(keepTransferBtn, reviewProfile)
+        SetShown(previewBtn, self.step == TRANSFER_STEP and not reviewProfile)
         local state = self.step == HUD_STEP and Offhand.Mainhand and Offhand.Mainhand.GetLayoutStatus
             and Offhand.Mainhand:GetLayoutStatus()
         local needsRefresh = state and state.configured and not state.deferred
@@ -1491,9 +1547,10 @@ function Wizard:CreateFrame()
                 or controllerLayout and canCreateController and L["WIZARD_GAMEPAD_FINISH"]
                 or controllerLayout and L["BTN_FINISH"]
                 or needsRefresh and L["MAINHAND_LAYOUT_REFRESH"] or L["MAINHAND_LAYOUT_CREATE"])
-            or (importReload and L["ELLESMERE_HUD_FINISH_RELOAD"]
+            or (reviewProfile and TransferText("title")
+                or importReload and TransferText("finishReload")
                 or self.step == self.totalSteps and L["BTN_FINISH"] or L["BTN_NEXT"]))
-        finishBtn:SetSize(self.step == 5 and 230 or 170, 28)
+        finishBtn:SetSize((self.step == HUD_STEP or reviewProfile) and 230 or 170, 28)
         if self.step == HUD_STEP then
             local name = state and state.deferred and L["MAINHAND_LAYOUT_DEFERRED"]
                 or (state and state.configured and state.generatedName
@@ -1505,26 +1562,25 @@ function Wizard:CreateFrame()
             layoutStatus:SetText(controllerLayout and not layout and (canCreateController
                     and L["MAINHAND_LAYOUT_GAMEPAD_STATUS"] or L["MAINHAND_LAYOUT_GAMEPAD_FAILED"])
                 or string.format(L["MAINHAND_LAYOUT_STATUS"], tostring(name)))
-            local nextStep = transfer and ("\n\n" .. L["ELLESMERE_HUD_SETUP_DESC"]) or ""
+            local nextStep = transfer and ("\n\n" .. TransferText("setupDesc")) or ""
             local instructions = controllerLayout and (canCreateController
                 and L["WIZARD_GAMEPAD_LAYOUT_BODY"] or L["MAINHAND_LAYOUT_GAMEPAD_FAILED"])
                 or L["WIZARD_HUD_SHORT_BODY"]
             if transfer and pendingHUDReload then
-                instructions = L[pendingSelection and "ELLESMERE_HUD_WIZARD_SELECT" or "ELLESMERE_HUD_WIZARD_RELOAD"]
+                instructions = TransferText(pendingSelection and "wizardSelect" or "wizardReload")
             elseif layout then
-                instructions = L[NeedsLayoutSelection(layout)
-                    and "ELLESMERE_HUD_WIZARD_SELECT" or "ELLESMERE_HUD_WIZARD_EXISTING"]
+                instructions = TransferText(NeedsLayoutSelection(layout)
+                    and "wizardSelect" or "wizardExisting")
             elseif needsRefresh then
                 instructions = L["MAINHAND_LAYOUT_REFRESH_BODY"]
             end
             layoutHelp:SetText(instructions .. nextStep)
-        elseif self.step == ELLESMERE_STEP then
-            local body = L["ELLESMERE_HUD_WIZARD_BODY"]
+        elseif self.step == TRANSFER_STEP then
+            local body = TransferText("wizardBody")
             if importReload then
-                body = L["ELLESMERE_HUD_IMPORT_READY"]
-            end
-            if Wizard.ellesmereImportInactive then
-                body = body .. "\n\n" .. L["ELLESMERE_HUD_SAVED_INACTIVE"]
+                body = TransferText("importReady")
+            elseif Wizard.transferImportInactive then
+                body = TransferText("savedInactive")
             end
             transferHelp:SetText(body)
         end
@@ -1545,19 +1601,17 @@ function Wizard:CreateFrame()
     function f:UpdateState()
         if self._updatingState or not Offhand.db then return end
         self._updatingState = true
-        local p = Offhand.db.layoutPreset
-        local pos = Offhand.db.primaryPosition
-        local ar = Offhand.db.aspectRatioMode
         local hud = Offhand.db.hudScale or 0.70
         local seam = Offhand.db.deckWidthRatio or 0.36
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+        local ar = Offhand.db.aspectRatioMode or (metrics and metrics.arMode)
         local manualGeometryEnabled = not (metrics and metrics.companionTopology)
         self.companionLayout = not manualGeometryEnabled
         exactTopologyHelp:SetText(manualGeometryEnabled and ""
             or L["WIZARD_COMPANION_CHANGE"])
         seamHelp:SetText(manualGeometryEnabled and L["WIZARD_SEAM_INSTRUCTION"]
             or L["WIZARD_COMPANION_SEAM"])
-        for _, control in ipairs({btnPl, btnPr, btnDual, btnVt, btnVb, btn169, btn219,
+        for _, control in ipairs({btn169, btn219,
             btnFill, seamSlider, seamEditBox, btnMinus, btnPlus, btnSeam36, btnSeam50, btnSeam55}) do
             if control == seamSlider then Controls.SetSliderEnabled(control, manualGeometryEnabled)
             elseif control and control.SetEnabled then control:SetEnabled(manualGeometryEnabled) end
@@ -1576,19 +1630,19 @@ function Wizard:CreateFrame()
             scaleEditBox:SetText(string.format("%.0f%%", hud * 100))
         end
 
-        Offhand.Options:SetChoiceSelected(btnPl, p == "PORTRAIT_LEFT_LANDSCAPE_RIGHT" and pos == "RIGHT")
-        Offhand.Options:SetChoiceSelected(btnPr, p == "PORTRAIT_LEFT_LANDSCAPE_RIGHT" and pos == "LEFT")
-        Offhand.Options:SetChoiceSelected(btnDual, p == "LANDSCAPE_DUAL")
-        Offhand.Options:SetChoiceSelected(btnVt, p == "STACKED_VERTICAL" and pos == "TOP")
-        Offhand.Options:SetChoiceSelected(btnVb, p == "STACKED_VERTICAL" and pos == "BOTTOM")
+        for i, choice in ipairs(Offhand.TopologyDetection.manualLayouts) do
+            local button = layoutButtons[i]
+            Offhand.Options:SetChoiceSelected(button, Offhand.TopologyDetection.IsLayoutSelected(choice, Offhand.db))
+            button:SetEnabled(manualGeometryEnabled)
+            if button.SetAlpha then button:SetAlpha(manualGeometryEnabled and 1 or 0.55) end
+        end
 
         Offhand.Options:SetChoiceSelected(btn169, ar == "16_9")
         Offhand.Options:SetChoiceSelected(btn219, ar == "21_9")
         Offhand.Options:SetChoiceSelected(btnFill, ar == "FILL")
         -- Selection styling intentionally enables a choice button, so enforce
         -- the exact-topology lock after applying that styling.
-        for _, control in ipairs({btnPl, btnPr, btnDual, btnVt, btnVb,
-            btn169, btn219, btnFill}) do
+        for _, control in ipairs({btn169, btn219, btnFill}) do
             if control and control.SetEnabled then control:SetEnabled(manualGeometryEnabled) end
         end
 
@@ -1601,6 +1655,7 @@ function Wizard:CreateFrame()
         local pals = Offhand.Themes and Offhand.Themes.GetColorPalettes and Offhand.Themes:GetColorPalettes()
         local c = pals and pals[trimKey]
         if c then
+            c = c.foreground or c
             if seamSlider.thumb and seamSlider.thumb.SetVertexColor then
                 seamSlider.thumb:SetVertexColor(c.r, c.g, c.b, 1.0)
             end
@@ -1715,8 +1770,8 @@ function Wizard:ResumeAfterReload()
         and Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
         step = self:GetSavedStep()
     end
-    if pendingHUDReload and step == ELLESMERE_STEP then return false end
-    if not step or step ~= step or step < 1 or step > ELLESMERE_STEP then
+    if pendingHUDReload and step == TRANSFER_STEP then return false end
+    if not step or step ~= step or step < 1 or step > TRANSFER_STEP then
         if type(OffhandCharDB) == "table" then OffhandCharDB.wizardRecoveryStep = nil end
         return false
     end
@@ -1809,16 +1864,21 @@ function Wizard:Open(resumeStep)
 
     local info = self:DetectTopology()
 
-    f.topoText:SetText(string.format("|cffffd100%s|r %s  |cff888888%dx%d|r",
-        L["WIZARD_DETECTED_PREFIX"], info.description, info.physWidth, info.physHeight))
+    if info.manualCanvas then
+        f.topoText:SetText(string.format("|cffffd100%s|r · %d × %d",
+            info.description, info.physWidth, info.physHeight))
+    else
+        f.topoText:SetText(string.format("|cffffd100%s|r %s  |cff888888%dx%d|r",
+            L["WIZARD_DETECTED_PREFIX"], info.description, info.physWidth, info.physHeight))
+    end
 
     f.recomText:SetText(string.format("|cffffd100%s|r %s | %.1f%% | %s",
         L["WIZARD_RECOM_PREFIX"],
-        (info.recommendedPreset == "PORTRAIT_LEFT_LANDSCAPE_RIGHT" and (info.recommendedPosition == "RIGHT" and L["PRESET_PL_LR"] or L["PRESET_GL_PR"]) or L["PRESET_DUAL_LANDSCAPE"]),
+        L[Offhand.TopologyDetection.LayoutLabelKey(info.recommendedPreset, info.recommendedPosition)],
         info.recommendedDeckRatio * 100,
-        info.recommendedAR or "16:9"))
+        info.recommendedAR == "FILL" and L["AR_FILL"] or info.recommendedAR or "16:9"))
 
-    if info.topologyStatus == "MISMATCH" then
+    if info.exactRequired or info.topologyStatus == "MISMATCH" then
         f.statusText:SetText("|cffff5555" ..
             Offhand.Options:GetMainhandLayoutFailureText("span") .. "|r")
     elseif info.exactTopology and info.companionVersionStatus == "MISMATCH" then
@@ -1877,9 +1937,14 @@ function Wizard:IsOpen()
     return (wizardFrame and wizardFrame:IsShown()) or self.previewReturn ~= nil
 end
 
-function Wizard:OpenHUDSetup(reviewEllesmere)
-    if reviewEllesmere then
-        self:Open(ELLESMERE_STEP)
+function Wizard:UseConfirmedCompanionLayout(adjust)
+    self:Open(adjust and 3 or HUD_STEP)
+    if wizardFrame then wizardFrame:ApplyConfirmedCompanionLayout(adjust) end
+end
+
+function Wizard:OpenHUDSetup(reviewTransfer)
+    if reviewTransfer then
+        self:Open(TRANSFER_STEP)
         return
     end
     self:Open()
@@ -1893,7 +1958,7 @@ end
 
 function Wizard:Close()
     self.previewReturn = nil
-    self.ellesmereImportInactive = nil
+    self.transferImportInactive = nil
     self:CancelEditModeReturn()
     if Offhand.Options and Offhand.Options.HideSeamGuide then
         Offhand.Options:HideSeamGuide()

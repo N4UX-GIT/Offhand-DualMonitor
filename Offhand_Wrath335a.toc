@@ -3,12 +3,14 @@
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another. Experimental original Wrath 3.3.5a compatibility test build.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.32
-## X-Offhand-Addon-Release: beta.32
-## X-Offhand-Companion-Version: 2.1.7
-## X-Offhand-Companion-Release:
+## X-Offhand-Release: beta.44
+## X-Offhand-Addon-Release: beta.44
+## X-Offhand-Revision: 2
+## X-Offhand-Companion-Version: 2.1.9
+## X-Offhand-Companion-Release: beta.4
 ## X-Offhand-Companion-Protocol: 1
 ## X-Offhand-Topology-Schemas: 1,2,3
+## X-Offhand-Max-Workspaces: 3
 ## X-Offhand-Companion-Min-Version: 2.1.2-beta.19
 ## X-Offhand-Manifest: Wrath335a
 ## X-Website: https://offhandwow.com/
@@ -32,30 +34,26 @@ Core\WorkspaceProfiles.lua
 Core\WorkspaceRouting.lua
 Core\Viewport.lua
 Core\TopologyDetection.lua
-Core\EllesmereScaleCompatibility.lua
+Core\CenterGuide.lua
 Core\PopupBounds.lua
 Core\MainhandGeometry.lua
 Core\MainhandCompatibility.lua
 Core\MainhandGamepad.lua
 Core\MainhandEditMode.lua
 Core\Mainhand.lua
-Core\ForeverEllesmereLayout.lua
 Core\CharacterSetup.lua
 Core\RetailFullscreen.lua
 Core\CinematicPresentation.lua
-Core\DialogueUICompat.lua
 Core\ChatBubbles.lua
 Core\MenuPlacement.lua
-Core\ProcDocCompatibility.lua
-Core\ForeverPlusWarnings.lua
 Core\HUDCompatibility.lua
 Core\HUDTransientPolicy.lua
 Core\HUDRecovery.lua
 Core\HUDTransientFrames.lua
 Core\SeamRedirect.lua
 Core\PanelMotion.lua
+Core\AddonWindowCatalog.lua
 Core\CanvasAddonEscape.lua
-Core\CanvasKerzoQuestLog.lua
 Core\CanvasCompatibility.lua
 Core\CanvasFrameState.lua
 Core\CanvasPanelRegistry.lua
@@ -67,15 +65,18 @@ Core\CanvasChat.lua
 Core\CanvasProfessions.lua
 Core\CanvasPanelMotion.lua
 Core\CanvasMapPresentation.lua
-Core\DaylightMapCompatibility.lua
+Core\Bridges.lua
 Core\CanvasPanelLifecycle.lua
 Core\CanvasPanelPlacement.lua
 Core\Canvas.lua
+Core\LearnedAddonWindows.lua
+Core\AddonScanner.lua
 Core\WorkspaceBehavior.lua
+Core\WorkspaceToggleKeys.lua
 Core\WorkspaceChrome.lua
 Core\BagPersistence.lua
 Core\Recovery.lua
-Core\OpenMapRecovery.lua
+Core\ExpandedMap.lua
 Core\MapScale.lua
 Core\SetupPlacement.lua
 
@@ -93,15 +94,105 @@ Locales\zhCN.lua
 Locales\zhTW.lua
 
 # UI & Themes
+UI\AddonScannerOptions.lua
 UI\Themes.lua
 UI\Controls.lua
 UI\WorkspaceScaleControls.lua
 UI\OptionsActions.lua
 UI\WorkspaceOptions.lua
+UI\AddonWindowSelection.lua
 UI\Options.lua
 UI\SetupVisuals.lua
 UI\DisplayIdentify.lua
 UI\Minimap.lua
 UI\Onboarding.lua
+UI\WhatsNew.lua
 UI\Wizard.lua
-UI\EllesmereLayoutPreview.lua
+# Built-in Bridges
+Bridges\Shared\DefaultAnchors.lua
+Bridges\AdiBags\Bridge.lua
+Bridges\ArkInventory\Bridge.lua
+Bridges\ArkInventory\Bags.lua
+Bridges\Baganator\Data.lua
+Bridges\Baganator\Bags.lua
+Bridges\Bagnaros\Bridge.lua
+Bridges\Bagnaros\Bags.lua
+Bridges\Bagnon\Bridge.lua
+Bridges\Bagnon\Bags.lua
+Bridges\BagSmith\Bridge.lua
+Bridges\BagSmith\Bags.lua
+Bridges\Bartender4\Bridge.lua
+Bridges\Beastfinder\Bridge.lua
+Bridges\BetterBags\Data.lua
+Bridges\BetterBags\Bags.lua
+Bridges\BlizzMove\Bridge.lua
+Bridges\BugSack\Bridge.lua
+Bridges\Carbonite\Bridge.lua
+Bridges\Cell\Bridge.lua
+Bridges\Chattynator\Bridge.lua
+Bridges\ClassicUIForever\Bridge.lua
+Bridges\ConsolePort\Bridge.lua
+Bridges\Details\Bridge.lua
+Bridges\DialogueUI\Bridge.lua
+Bridges\Dominos\Bridge.lua
+Bridges\DonCore\Bridge.lua
+Bridges\EasyFishing\Bridge.lua
+Bridges\EllesmereUI\Bridge.lua
+Bridges\EllesmereUI\Bags.lua
+Bridges\EllesmereUI\Layout.lua
+Bridges\EllesmereUI\Preview.lua
+Bridges\EllesmereUI\Scale.lua
+Bridges\EllesmereUI\Windows.lua
+Bridges\ElvUI\Bridge.lua
+Bridges\ElvUI\Bags.lua
+Bridges\FlareUI\Bridge.lua
+Bridges\ForeverDungeonJournal\Bridge.lua
+Bridges\ForeverLedger\Bridge.lua
+Bridges\ForeverPlus\Bridge.lua
+Bridges\ForeverXPBar\Bridge.lua
+Bridges\Gathercraft\Bridge.lua
+Bridges\Inventorian\Bridge.lua
+Bridges\ItemRack\Bridge.lua
+Bridges\KerzoQuestLog\Bridge.lua
+Bridges\Leatrix\Maps.lua
+Bridges\Leatrix\Settings.lua
+Bridges\MapUtils\Bridge.lua
+Bridges\MapWise\Data.lua
+Bridges\MapWise\Bridge.lua
+Bridges\MobInfo2\Bridge.lua
+Bridges\MoveAny\Bridge.lua
+Bridges\MoveMyBags\Bridge.lua
+Bridges\OneForAll\Data.lua
+Bridges\OneForAll\Bridge.lua
+Bridges\OpenMap\Data.lua
+Bridges\OpenMap\Contract.lua
+Bridges\OpenMap\Recovery.lua
+Bridges\OpenMap\Map.lua
+Bridges\OpenMap\Init.lua
+Bridges\PitBull4\Bridge.lua
+Bridges\Platynator\Bridge.lua
+Bridges\ProcDoc\Data.lua
+Bridges\ProcDoc\Bridge.lua
+Bridges\Questie\Bridge.lua
+Bridges\Questie\Rules.lua
+Bridges\Questie\Options.lua
+Bridges\RareScanner\Bridge.lua
+Bridges\RedIsFriend\Bridge.lua
+Bridges\RestedXP\Bridge.lua
+Bridges\SexyMap\Bridge.lua
+Bridges\ShadowedUnitFrames\Bridge.lua
+Bridges\TinyTooltip\Bridge.lua
+Bridges\TinyTooltipReforged\Bridge.lua
+Bridges\TipTac\Bridge.lua
+Bridges\Titan\Bridge.lua
+Bridges\Tukui\Bridge.lua
+Bridges\XPerl\Bridge.lua
+Bridges\ZPerl\Bridge.lua
+Bridges\Zygor\Bridge.lua
+Bridges\DaylightUI\Core.lua
+Bridges\DaylightUI\Placement.lua
+Bridges\DaylightUI\Scenes.lua
+Bridges\DaylightUI\Map.lua
+Bridges\DaylightUI\Bags.lua
+Bridges\DaylightUI\Windows.lua
+Bridges\DaylightUI\Init.lua

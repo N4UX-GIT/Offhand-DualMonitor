@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-workspace-restart",
+  "client": "Forever 1.60.1.71139",
+  "scope": "Full client exit and Battle.net relaunch on Forever, with Companion spanning after world entry or at character selection",
+  "recorded_at": "2026-11-29",
+  "cases": [
+    "Exit the spanned client with OpenMap, the separate native backpack and Character open at their recorded in-world workspace bounds, and a positioned Collections Journal closed.",
+    "After relaunch and single-window login, all four panels were closed. Applying the span restored the first three at identical bounds and left Collections closed, without a reload or panel input.",
+    "After another full exit and relaunch, span at character selection and enter the world. The same three panels reopened at the same bounds, with Collections still closed."
+  ],
+  "providers": {
+    "Offhand": "2.1.5-beta.44-r2-scanner-dev5 (7695c66)",
+    "Companion": "Microsoft Store 2.1.9-beta.4",
+    "Map": "OpenMap 0.8.13",
+    "Bags": "Blizzard separate backpack"
+  },
+  "deferred": [],
+  "evidence": "docs/COMPATIBILITY.md",
+  "source_fingerprints": {
+    "Bridges/DaylightUI/Bags.lua": "f272ab42437501ca408c24c33e9932f884bfd80b24760fe85f5ce0d58002fc6d",
+    "Bridges/DaylightUI/Windows.lua": "158e313a9920436b92ea06291b7e7000feb70986563dd1c2e2991bc19b06ec9e",
+    "Bridges/OpenMap/Contract.lua": "bdfab0a386c10967e73e37f1fb5c4db863cd5a6207e787d50cf582b70f8bf91f",
+    "Bridges/OpenMap/Data.lua": "acb9f2ca11ea812418628c97c40ed75aa569a78119695a77088046569c96ffc4",
+    "Bridges/OpenMap/Init.lua": "845a06dbe1a7639e53bc75f9a8a397590520bfa15951996cfe430434ed9fece0",
+    "Bridges/OpenMap/Map.lua": "95cf418b86a531774ee6ea965d4e6ca94f79d626f783f37eceaa7696e0008513",
+    "Bridges/OpenMap/Recovery.lua": "75e276ac41bf2ce0be161d7ab64d209b009e62260dda9de7f2fdebb9a31d7987",
+    "Bridges/Shared/DefaultAnchors.lua": "81de5a76dbde9ac788458dcac017f0818d15e878ba945de533a18a067abb859e",
+    "Core/BagPersistence.lua": "d29ef8bed88808243936490c4098a36fd316ed41ca478bd434c282bdc1643a1c",
+    "Core/Bridges.lua": "cca8fd2ea41887ab813f79687dc5219b352c0dab1464754688a485f4ad2939c2",
+    "Core/Canvas.lua": "07bacfcd30319cdca531ddd8745cf256de479f76fe907d839245ed3afb495c9b",
+    "Core/CanvasBackpackState.lua": "f4bc286faa0d84eab5632a5c770f0a850551ab1936c170bd35a6024952844153",
+    "Core/CanvasCompatibility.lua": "f55b04a51f63942e1961bd91acec20ca6ff5c69bb37c03768eb0af77bd7b7144",
+    "Core/CanvasForeverBags.lua": "36453a28fbcea1d985952a53da44df2b024e3cb0c0f9c1b5adfcebe58d7425d2",
+    "Core/CanvasForeverMap.lua": "b8a9ff00d19969b75a4a4de36eba76c019cf608bb58d184684716a678141e8d3",
+    "Core/CanvasFrameState.lua": "bce04a90ae29634145e9603f0b58618ac9dab97273cbcf32600e9406335921e7",
+    "Core/CanvasMapPresentation.lua": "15d81a3072d475ba4449b86be11dd0bb0020cac9ac5c6e3ff56387954cc71928",
+    "Core/CanvasPanelLifecycle.lua": "f48fbf172f745f7928baee40dc15e6816d8beac3fd86edd67f687164131acfcb",
+    "Core/CanvasPanelMotion.lua": "3b86451b1b1182cd753687ebe436cf9f5a95d27662010642fcd2cebb533bd431",
+    "Core/CanvasPanelPlacement.lua": "b43621d67d2e50d49f1b79c544a331c4ca3a752c2a0f5bd760d8d3628d5506ae",
+    "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
+    "Core/CanvasPersistence.lua": "72529748c4489c5ef827fa4a4b73558f77251baee419db82e2e26f7f967a6496",
+    "Core/ClientRuntime.lua": "6c164c2b92b9eeaa3d1672507f3cb18b4fd4b3b99fef0066f2e973db91470638",
+    "Core/Config.lua": "238e9bf5993cd271d4c0cfbcabb0ffc906ff9d61ec7a10e0442519021f58a054",
+    "Core/Init.lua": "8c252f78a823f48b93fe4c904ab387238b176203b331263ecd38b795f3575008",
+    "Core/ManualCanvas.lua": "2b2c60e1af07ad93b0240e527b21164c1413c74beffe62993cd2a16edb141a22",
+    "Core/TopologyDetection.lua": "7e80011995a11fb55490a6871db7a0022e84b6280c64845d781924efa4169582",
+    "Core/Viewport.lua": "6948b75758b5091e295b18dbdf30972d3152e4b6384dc83def2c02cdfb3d2a4b",
+    "Core/WorkspaceRouting.lua": "98445db6d02da61b36adacb30a4afca35081fb42d51b7cf535f88d822d5bf3ac"
+  },
+  "integration_note": "Moonweaver on a 4000 x 2560 span. Native baseline process 50684 used OpenMap 0.8.13 and the separate Blizzard backpack with MoveMyBags and Baganator disabled. Passive relaunch 48732 entered the world on one display, then spanned. Passive relaunch 5064 spanned at character selection. Both restored the same settled map, backpack and Character bounds to 0.1 UIParent units. Collections stayed closed with saved position (99.81, 1614.29). All measured layouts had zero bridge registry errors."
+}

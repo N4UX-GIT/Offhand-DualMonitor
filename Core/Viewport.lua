@@ -28,8 +28,8 @@ local function CanvasAspect(width, height)
     return width / height
 end
 
-function Viewport:GetCompanionTopology(pw, ph, sw, sh)
-    local topology = _G.OffhandCompanionTopology
+function Viewport:GetCompanionTopology(pw, ph, sw, sh, topology)
+    topology = topology or _G.OffhandCompanionTopology
     if type(topology) ~= "table" then return nil, "ABSENT" end
     if tonumber(topology.schema) == 3 then
         topology = Offhand.WorkspaceRegions and Offhand.WorkspaceRegions:ValidateFlexibleTopology(topology)
@@ -188,15 +188,15 @@ local function ParseReleaseVersion(value)
     }
 end
 
-local function ReleaseAtLeast(actual, minimum)
-    local left, right = ParseReleaseVersion(actual), ParseReleaseVersion(minimum)
+function Viewport:CompareReleaseVersions(actual, expected)
+    local left, right = ParseReleaseVersion(actual), ParseReleaseVersion(expected)
     if not left or not right then return nil end
     for _, field in ipairs({"major", "minor", "patch"}) do
-        if left[field] ~= right[field] then return left[field] > right[field] end
+        if left[field] ~= right[field] then return left[field] > right[field] and 1 or -1 end
     end
-    if left.stable ~= right.stable then return left.stable end
-    if left.stable then return true end
-    return left.beta >= right.beta
+    if left.stable ~= right.stable then return left.stable and 1 or -1 end
+    if left.stable or left.beta == right.beta then return 0 end
+    return left.beta > right.beta and 1 or -1
 end
 
 local function CompanionVersionStatus(topology)
@@ -208,12 +208,12 @@ local function CompanionVersionStatus(topology)
             and Offhand.companionFullVersion or nil)
     if not actual or actual == "" then return "UNKNOWN", nil, expected end
     if not expected or expected == "" then return "UNKNOWN", actual, nil end
-    local compatible = ReleaseAtLeast(actual, expected)
-    if compatible == nil then
+    local comparison = Viewport:CompareReleaseVersions(actual, expected)
+    if comparison == nil then
         return string.lower(actual) == string.lower(expected) and "MATCH" or "UNKNOWN",
             actual, expected
     end
-    return compatible and "MATCH" or "MISMATCH", actual, expected
+    return comparison >= 0 and "MATCH" or "MISMATCH", actual, expected
 end
 
 -- A stale exact topology is unsafe on every client. An absent topology is
@@ -389,6 +389,7 @@ function Viewport:ApplyNamePlateFrame(namePlate, targetEffectiveScale)
 end
 
 function Viewport:ApplyNamePlateVisualScale(metrics)
+    if Offhand._loggingOut then return end
     if not Offhand.db or not Offhand.db.enabled or not metrics or not metrics.isSpanned then
         self:RestoreNamePlateVisualScale()
         return
@@ -424,10 +425,11 @@ function Viewport:ApplyNamePlateVisualScale(metrics)
 end
 
 function Viewport:ScheduleNamePlateVisualScale()
-    if self.namePlateVisualScheduled then return end
+    if Offhand._loggingOut or self.namePlateVisualScheduled then return end
     self.namePlateVisualScheduled = true
     local function apply()
         Viewport.namePlateVisualScheduled = nil
+        if Offhand._loggingOut then return end
         local metrics = Offhand.db and Offhand.db.enabled and Viewport:GetMetrics() or nil
         Viewport:ApplyNamePlateVisualScale(metrics)
     end
@@ -505,15 +507,26 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
         return metrics
     end
 
-    -- A rejected multi-region bridge must never activate a coincidentally
-    -- matching legacy manual canvas. Explicit MANUAL retains its own contract.
-    if geometryPreference ~= "MANUAL" and type(_G.OffhandCompanionTopology)=="table"
-        and (tonumber(_G.OffhandCompanionTopology.schema) or 0)>=2 then
-        return SafeSingleScreenMetrics(sw,sh,pw,ph,preset,topologyStatus,"EXACT_REQUIRED")
+    -- Explicit Companion setup still owns the layout when an addon update
+    -- replaces the generated bridge. A saved manual canvas with the same
+    -- window size can describe a different Mainhand rectangle.
+    local needsExact = geometryPreference == "EXACT" or (geometryPreference == "AUTO"
+        and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION")
+    local raw = _G.OffhandCompanionTopology
+    local rejectedRegions = geometryPreference ~= "MANUAL" and type(raw) == "table"
+        and (tonumber(raw.schema) or 0) >= 2
+    if rejectedRegions or (needsExact and not allowUnconfirmedManual) then
+        -- Preserve the existing mismatch recovery when Restore Window leaves
+        -- a schema 1 bridge loaded for a window that no longer matches it.
+        local state
+        if rejectedRegions or geometryPreference == "EXACT" or topologyStatus ~= "MISMATCH" then
+            state = "EXACT_REQUIRED"
+        end
+        return SafeSingleScreenMetrics(sw, sh, pw, ph, preset, topologyStatus, state)
     end
 
     local manualMatch, acceptedManual
-    if manual and geometryPreference ~= "EXACT" then
+    if manual and not needsExact then
         manualMatch = manual:Match(pw, ph, sw / math.max(sh, 1), db)
         manual.lastMatch = manualMatch
         if manualMatch.state == "MATCH" or manualMatch.state == "CLOSE" then
@@ -521,8 +534,7 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
         end
     end
     if not acceptedManual and not allowUnconfirmedManual then
-        local state = manualMatch and manualMatch.state
-            or (geometryPreference == "EXACT" and "EXACT_REQUIRED" or "UNREMEMBERED")
+        local state = manualMatch and manualMatch.state or "UNREMEMBERED"
         return SafeSingleScreenMetrics(sw, sh, pw, ph, preset, topologyStatus, state)
     end
 
@@ -536,15 +548,20 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
     
     local width = isVertical and pw or (pw - deck - bezel)
     local height = isVertical and (ph - deck - bezel) or ph
+    -- The manual dual-landscape preset describes two equal halves. Before
+    -- the player chooses an aspect, use the height WoW actually rendered.
+    local equalLandscape = not isVertical and preset == "LANDSCAPE_DUAL" and ratio == 0.5
+    local mode = db.aspectRatioMode or (equalLandscape and "FILL" or "16_9")
     
     local bottom = 0
     if isVertical then
         bottom = db.primaryPosition == "TOP" and (deck + bezel) or 0
     else
         bottom = math.floor(Number(db.gameBottomPixels, 0, 0, ph - 1) + 0.5)
-        local mode = db.aspectRatioMode or "16_9"
         if mode == "FILL" then
-            height = ph * Number(db.gameHeightRatio, 0.5625, 0.05, 1)
+            if db.aspectRatioMode then
+                height = ph * Number(db.gameHeightRatio, 0.5625, 0.05, 1)
+            end
         else
             local ar = mode == "16_9" and 16 / 9 or mode == "21_9" and 21 / 9 or mode == "32_9" and 32 / 9
                 or Number(db.customAspectRatio, 16 / 9, 0.25, 8)
@@ -558,6 +575,7 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
         left = db.primaryPosition == "LEFT" and 0 or deck + bezel
     else
         left = math.floor(Number(db.gameLeftPixels, 0, 0, pw - 1) + 0.5)
+        width = pw - left
     end
     
     local gameHeight = height * uy
@@ -585,11 +603,14 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
         gamePixelLeft = left, gamePixelBottom = bottom,
         gamePixelWidth = width, gamePixelHeight = height,
         hudScale = hudScale, bezel = isVertical and (bezel * uy) or (bezel * ux), preset = preset,
-        actualAR = width / height, arMode = db.aspectRatioMode or "16_9", isSpanned = true,
+        actualAR = width / height, arMode = mode, isSpanned = true,
         companionTopology = false, topologyStatus = topologyStatus,
         manualCanvas = acceptedManual ~= nil,
         manualCanvasState = acceptedManual and acceptedManual.state or "UNCONFIRMED",
         manualCanvasID = acceptedManual and acceptedManual.id or nil,
+        manualCanvasArrangement = acceptedManual and acceptedManual.record.arrangement or nil,
+        manualCanvasSize = acceptedManual and string.format("%dx%d",
+            acceptedManual.record.referenceWidth, acceptedManual.record.referenceHeight) or nil,
         manualCanvasName = acceptedManual and acceptedManual.record.name or nil,
         manualCanvasSource = acceptedManual and acceptedManual.record.source or nil,
     }
@@ -602,7 +623,7 @@ end
 
 -- This is the sole scale owner. Never call it from HUD/frame-position hooks.
 function Viewport:ApplyGlobalScale()
-    if InCombatLockdown() or self.scaling or self.loggingOut then return end
+    if Offhand._loggingOut or InCombatLockdown() or self.scaling then return end
     local db=Offhand.db
     if not db then return end
     local metrics = db.enabled and self:GetMetrics() or nil
@@ -736,25 +757,6 @@ function Viewport:ApplyGlobalScale()
     self:ApplyNamePlateVisualScale(m)
 end
 
-function Viewport:PrepareForLogout()
-    -- CVar restoration and native teardown can emit layout notifications.
-    -- Do not let those callbacks reapply the spanned scale during shutdown.
-    self.loggingOut = true
-    if InCombatLockdown() or not self.originalScale or not self.appliedScale then return end
-    -- Restore only the runtime root scale we still own. Modern layout never
-    -- changes uiScale/useUiScale, so restoring those legacy CVars alone cannot
-    -- release this temporary scale. A changed root belongs to another owner.
-    local ok, current = pcall(UIParent.GetScale, UIParent)
-    if not ok or math.abs(current - self.appliedScale) >= 0.00001 then return end
-    self.scaling = true
-    local restored = pcall(UIParent.SetScale, UIParent, self.originalScale)
-    self.scaling = false
-    if restored then
-        self.originalScale = nil
-        self.appliedScale = nil
-    end
-end
-
 function Viewport:IsDualActive()
     return Offhand.db and Offhand.db.enabled
 end
@@ -790,7 +792,9 @@ local function DiagnosticCVar(name)
     local function read(getter)
         if type(getter) ~= "function" then return nil end
         local ok, value = pcall(getter, name)
-        return ok and value ~= nil and tostring(value) or nil
+        if not ok or (issecretvalue and issecretvalue(value)) then return nil end
+        if type(value) == "string" and value ~= "" then return value end
+        if type(value) == "number" then return tostring(value) end
     end
     return read(GetCVar) or read(C_CVar and C_CVar.GetCVar) or "unavailable"
 end
@@ -803,8 +807,34 @@ local function DiagnosticCVarFallback(primary, fallback)
     return value
 end
 
--- The support command only needs world-text compensation. Do not collect the
--- renderer CVars and enumerate nameplates from GetPerformanceDiagnostics for it.
+-- Sample graphics settings without enumerating frames or measuring a render buffer.
+function Viewport:GetGraphicsDiagnostics()
+    local fps
+    if type(GetFramerate) == "function" then
+        local ok, value = pcall(GetFramerate)
+        if ok and not (issecretvalue and issecretvalue(value)) then
+            local sample = tonumber(value)
+            if sample and sample >= 0 and sample < math.huge then fps = sample end
+        end
+    end
+    return {
+        fps = fps,
+        gxApi = DiagnosticCVar("gxApi"),
+        gxVSync = DiagnosticCVarFallback("vsync", "gxVSync"),
+        maxFPS = DiagnosticCVar("maxFPS"),
+        maxFPSBk = DiagnosticCVar("maxFPSBk"),
+        renderScale = DiagnosticCVar("RenderScale"),
+        dynamicRenderScale = DiagnosticCVar("DynamicRenderScale"),
+        resampleQuality = DiagnosticCVar("ResampleQuality"),
+        resampleAlwaysSharpen = DiagnosticCVar("ResampleAlwaysSharpen"),
+        resampleSharpness = DiagnosticCVar("ResampleSharpness"),
+        antiAliasingMode = DiagnosticCVar("ffxAntiAliasingMode"),
+        cmaa2Quality = DiagnosticCVar("CMAA2Quality"),
+        msaaQuality = DiagnosticCVar("MSAAQuality"),
+        msaaAlphaTest = DiagnosticCVar("MSAAAlphaTest"),
+    }
+end
+
 function Viewport:GetWorldTextDiagnostics(metrics)
     local m = metrics or self:GetMetrics()
     local scale, cvar = ReadWorldTextScale()
@@ -859,34 +889,14 @@ function Viewport:GetPerformanceDiagnostics(metrics)
         * math.max(0, tonumber(m.physicalHeight) or 0)
     local mainhandPixels = math.max(0, tonumber(m.gamePixelWidth) or 0)
         * math.max(0, tonumber(m.gamePixelHeight) or 0)
-    local fps
-    if GetFramerate then
-        local ok, value = pcall(GetFramerate)
-        if ok then fps = tonumber(value) end
-    end
-    return {
-        fps = fps,
+    local diagnostics = self:GetGraphicsDiagnostics()
+    local details = {
         spanPixels = spanPixels,
         mainhandPixels = mainhandPixels,
         boundsToMainhandRatio = mainhandPixels > 0 and spanPixels / mainhandPixels or 0,
         gxWindowedResolution = DiagnosticCVar("gxWindowedResolution"),
-        renderScale = DiagnosticCVar("RenderScale"),
-        resampleQuality = DiagnosticCVar("ResampleQuality"),
-        gxApi = DiagnosticCVar("gxApi"),
-        -- Retail exposes this as "vsync"; older branches have also used the
-        -- gx-prefixed spelling. Keep one diagnostic field across both.
-        gxVSync = DiagnosticCVarFallback("vsync", "gxVSync"),
-        maxFPS = DiagnosticCVar("maxFPS"),
-        maxFPSBk = DiagnosticCVar("maxFPSBk"),
         lowLatencyMode = DiagnosticCVar("LowLatencyMode"),
-        msaaQuality = DiagnosticCVar("MSAAQuality"),
-        msaaAlphaTest = DiagnosticCVar("MSAAAlphaTest"),
-        antiAliasingMode = DiagnosticCVar("ffxAntiAliasingMode"),
-        cmaa2Quality = DiagnosticCVar("CMAA2Quality"),
         textureFilteringMode = DiagnosticCVar("textureFilteringMode"),
-        dynamicRenderScale = DiagnosticCVar("DynamicRenderScale"),
-        resampleAlwaysSharpen = DiagnosticCVar("ResampleAlwaysSharpen"),
-        resampleSharpness = DiagnosticCVar("ResampleSharpness"),
         worldTextScale = worldTextScale and tostring(worldTextScale) or "unavailable",
         worldTextScaleCVar = worldTextScaleCVar or "unavailable",
         originalWorldTextScale = Offhand.db and Offhand.db.originalWorldTextScale or nil,
@@ -919,6 +929,8 @@ function Viewport:GetPerformanceDiagnostics(metrics)
         unitNameFriendlyPlayerName = DiagnosticCVar("UnitNameFriendlyPlayerName"),
         unitNameEnemyPlayerName = DiagnosticCVar("UnitNameEnemyPlayerName"),
     }
+    for key, value in pairs(details) do diagnostics[key] = value end
+    return diagnostics
 end
 
 function Viewport:CaptureDiagnostics(remember)
@@ -950,6 +962,7 @@ function Viewport:CaptureDiagnostics(remember)
 end
 
 function Viewport:Apply()
+    if Offhand._loggingOut then return end
     if InCombatLockdown() then
         Offhand:RunOrQueueCombat(function() Viewport:Apply() end)
         return
@@ -960,6 +973,7 @@ function Viewport:Apply()
     WorldFrame:ClearAllPoints()
     self:SetPoint(WorldFrame, "BOTTOMLEFT", "BOTTOMLEFT", m.gameLeft, m.gameBottom)
     self:SetPoint(WorldFrame, "TOPRIGHT", "BOTTOMLEFT", m.gameRight, m.gameTop)
+    if Offhand.CenterGuide then Offhand.CenterGuide:Refresh(m) end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply(m) end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar(m) end
     if Offhand.HUD and Offhand.HUD.PositionRetailNotifications then
@@ -977,12 +991,46 @@ function Viewport:Reset()
     end
     WorldFrame:ClearAllPoints()
     WorldFrame:SetAllPoints(UIParent)
+    if Offhand.CenterGuide then Offhand.CenterGuide:Refresh() end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply() end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar() end
     if Offhand.HUD and Offhand.HUD.PositionRetailNotifications then
         Offhand.HUD:PositionRetailNotifications()
         Offhand.HUD:PositionPremadeGroupDialogs()
     end
+end
+
+function Viewport:ScheduleSettledCompanionRefresh()
+    if not Offhand.isForever or not Offhand.db or not Offhand.db.enabled
+        or not C_Timer or not C_Timer.After then return end
+    local generation = (self.companionRefreshGeneration or 0) + 1
+    self.companionRefreshGeneration = generation
+    local displayGeneration = Offhand._displayGeometryGeneration
+    self.settledCompanionRefresh = nil
+
+    local function Refresh()
+        if self.companionRefreshGeneration ~= generation
+            or Offhand._displayGeometryGeneration ~= displayGeneration
+            or Offhand._displayGeometryTransitionActive or self.loggingOut
+            or not Offhand.db or not Offhand.db.enabled
+            or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved()) then return end
+        local metrics = self:GetMetrics()
+        if not metrics.isSpanned or not metrics.companionTopology
+            or metrics.companionVersionStatus == "MISMATCH"
+            or metrics.gamePixelHeight >= metrics.physicalHeight then return end
+        if InCombatLockdown() then
+            Offhand:RunOrQueueCombat(Refresh)
+            return
+        end
+
+        -- Repeat the viewport part of calibration after the display and
+        -- world-entry updates settle. The native renderer may still be
+        -- catching up even when the first WorldFrame rectangle already fits.
+        self:Apply()
+        self.settledCompanionRefresh = true
+    end
+
+    C_Timer.After(1.5, Refresh)
 end
 
 function Offhand:InitializeViewport()

@@ -3,17 +3,129 @@ local _, Offhand = ...
 local Chat = {}
 Offhand.CanvasChat = Chat
 
+local function ReadNativeChatWindow(id)
+    if not id or not FCF_GetChatWindowInfo then return end
+    local ok, _, _, r, g, b, alpha, shown, _, docked = pcall(FCF_GetChatWindowInfo, id)
+    if ok then return shown, docked, r, g, b, alpha end
+end
+
+-- Keep the native dock and its edit box together. Forever saves this anchor
+-- against the whole window, which can include space below a shorter monitor.
+local adjustment, watchedFrame, pending, writing
+function Chat.IsForeverPrimary(frame)
+    return Offhand.isForever and frame and frame == ChatFrame1
+        and Offhand.HUDCompatibility.IsForeverEditModeFrame(frame, "ChatFrame1")
+end
+
+local function SetAnchor(frame, anchor)
+    writing = true
+    frame:ClearAllPoints()
+    frame:SetPoint(unpack(anchor))
+    writing = false
+end
+
+local function RefreshAfterNativeLayout()
+    if writing or pending or Offhand._loggingOut then return end
+    pending = true
+    C_Timer.After(0, function()
+        pending = false
+        if not Offhand._loggingOut and Offhand.Viewport then
+            Chat.UpdateMainhandBounds(Offhand.Viewport:GetMetrics())
+        end
+    end)
+end
+
+local function AxisShift(low, high, first, last, frameLow, frameHigh)
+    if low >= first - 0.1 and high <= last + 0.1 then return 0 end
+    if low < first - 0.1 then
+        -- Preserve the native lower-left margin only when the entire chat frame
+        -- is still on the unshifted side of the display. When the frame already
+        -- sits on Mainhand and only a child overhangs an edge, nudge minimally.
+        if frameLow and frameHigh and frameLow >= -0.1 and frameHigh <= first + 0.1 then
+            return math.max(first - low, math.min(first, last - high))
+        end
+        return first - low
+    end
+    return math.max(first - low, last - high)
+end
+
+local function IsOnVisibleWorkspace(metrics, frame, frameLeft, frameRight, frameBottom, frameTop)
+    local regions = Offhand.WorkspaceRegions
+    local ws = regions and regions:ForFrame(metrics, frame)
+    if not ws or not ws.workspaceLeft or not ws.workspaceRight
+        or not ws.workspaceBottom or not ws.workspaceTop then return false end
+    local cx, cy = (frameLeft + frameRight) / 2, (frameBottom + frameTop) / 2
+    if cx < ws.workspaceLeft - 0.1 or cx > ws.workspaceRight + 0.1
+        or cy < ws.workspaceBottom - 0.1 or cy > ws.workspaceTop + 0.1 then
+        return false
+    end
+    -- A short Offhand monitor can sit above a physical dead void. Still rescue
+    -- an unshifted frame buried deep in that void, while respecting deliberate
+    -- Edit Mode drops right down to Offhand's bottom edge.
+    if ws.workspaceBottom > 1 and frameBottom < ws.workspaceBottom - 36 then
+        return false
+    end
+    return true
+end
+
+function Chat.UpdateMainhandBounds(metrics)
+    local frame, db = ChatFrame1, Offhand.db
+    if not db or not Chat.IsForeverPrimary(frame) or InCombatLockdown()
+        or frame:IsForbidden() or MOVING_CHATFRAME == frame then return end
+    if frame:IsProtected() and not frame:CanChangeProtectedState() then return end
+    local manager = EditModeManagerFrame
+    if watchedFrame ~= frame then
+        watchedFrame = frame
+        hooksecurefunc(frame, "SetPoint", RefreshAfterNativeLayout)
+    end
+    if frame:GetNumPoints() ~= 1 then adjustment = nil; return end
+    local point, relative, relPoint, x, y = frame:GetPoint(1)
+    if adjustment then
+        local a = adjustment.applied
+        if point ~= a[1] or relative ~= a[2] or relPoint ~= a[3]
+            or math.abs(x - a[4]) > 0.1 or math.abs(y - a[5]) > 0.1 then
+            adjustment = nil
+        end
+    end
+    if relative ~= UIParent then return end
+    if Offhand.HUDCompatibility.HasCustomChatAddon() then adjustment = nil; return end
+    if not (metrics and metrics.isSpanned and db.enabled and db.dockChat ~= false
+        and db.chatPosition == "GAME" and not (db.savedWorkspacePositions or {}).ChatFrame1) then
+        if adjustment then SetAnchor(frame, adjustment.original); adjustment = nil end
+        return
+    end
+    if (manager and manager:IsShown()) or frame.isInEditMode then return end
+    local regions = Offhand.WorkspaceRegions
+    local left, top, width, height = regions:FrameRect(frame)
+    if not left or width <= 0 or height <= 0 then return end
+    local right, bottom = left + width, top - height
+    local frameLeft, frameRight, frameBottom, frameTop = left, right, bottom, top
+    for _, child in pairs({ChatFrame1EditBox, ChatFrame1Tab, frame.buttonFrame}) do
+        local cx, cy, cw, ch = regions:FrameRect(child)
+        if cx then
+            left, right = math.min(left, cx), math.max(right, cx + cw)
+            bottom, top = math.min(bottom, cy - ch), math.max(top, cy)
+        end
+    end
+    if not adjustment and IsOnVisibleWorkspace(metrics, frame, frameLeft, frameRight, frameBottom, frameTop) then
+        return
+    end
+    local dx = AxisShift(left, right, metrics.gameLeft, metrics.gameRight, frameLeft, frameRight)
+    local dy = AxisShift(bottom, top, metrics.gameBottom, metrics.gameTop, frameBottom, frameTop)
+    if math.abs(dx) < 0.1 and math.abs(dy) < 0.1 then return end
+    local factor = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    local nextAnchor = {point, relative, relPoint, x + dx * factor, y + dy * factor}
+    adjustment = {original = adjustment and adjustment.original or {point, relative, relPoint, x, y},
+        applied = nextAnchor}
+    SetAnchor(frame, nextAnchor)
+end
+
 function Chat.Install(Canvas)
     local function HasCustomChatAddon()
         if Offhand.HUDCompatibility and Offhand.HUDCompatibility.HasCustomChatAddon then
             return Offhand.HUDCompatibility.HasCustomChatAddon()
         end
-        if C_AddOns and C_AddOns.IsAddOnLoaded then
-            return C_AddOns.IsAddOnLoaded("Chattynator") or C_AddOns.IsAddOnLoaded("EllesmereUIChat")
-        elseif IsAddOnLoaded then
-            return IsAddOnLoaded("Chattynator") or IsAddOnLoaded("EllesmereUIChat")
-        end
-        return false
+        return Offhand.Bridges and Offhand.Bridges:HasRole("hud.chat") or false
     end
 
     local function IsSecondaryBlizzardChatFrame(frame, suppliedName)
@@ -135,58 +247,74 @@ function Chat.Install(Canvas)
         return true
     end
 
-    local function RefreshDetachedChatPresentation(frame, suppliedName)
+    local openBeforeMenu = setmetatable({}, {__mode = "k"})
+    local pendingAppearance = setmetatable({}, {__mode = "k"})
+
+    local function RefreshDetachedChatPresentation(frame, suppliedName, restoringPosition, menuTransition)
         local name = suppliedName or (frame and frame.GetName and frame:GetName())
         if not IsSecondaryBlizzardChatFrame(frame, name) or HasCustomChatAddon()
+            or (frame.IsForbidden and frame:IsForbidden())
             or IsForeverCombatLog(frame, name)
             or GetBlizzardChatDockMembership(frame) ~= false
+            or frame.isTemporary or frame.minimized or frame._OffhandDragging or MOVING_CHATFRAME == frame
+            or (InCombatLockdown and InCombatLockdown())
             or frame._OffhandRefreshingChatPresentation then return false end
 
-        -- Forever can remove a tab from DOCKED_CHAT_FRAMES without completing the
-        -- visual part of its floating-window transition. Do not call
-        -- FCF_UnDockFrame here: built-in windows such as Combat Log can be saved as
-        -- hidden while docked, and running that transition before repairing the
-        -- shown bit makes Blizzard hide them. Commit shown first, then the detached
-        -- saved state, and normalize only the stale runtime isDocked flag.
-        -- Do this even when the legacy flags are already nil: the reverted
-        -- undock-based beta cleared them before a later native update hid custom
-        -- windows, and those windows need the same non-destructive recovery.
-        frame._OffhandRefreshingChatPresentation = true
         local id = frame.GetID and frame:GetID() or tonumber(name:match("(%d+)$"))
-        if id and SetChatWindowShown then pcall(SetChatWindowShown, id, true) end
-        if id and SetChatWindowDocked then pcall(SetChatWindowDocked, id, false) end
-        frame.isDocked = nil
-        local wasLocked = frame.isLocked
-        if wasLocked ~= nil and FCF_SetLocked then
-            pcall(FCF_SetLocked, frame, wasLocked)
+        local tab = _G[name .. "Tab"]
+        local shown, docked, r, g, b, alpha = ReadNativeChatWindow(id)
+        local hiddenByMenu = menuTransition == "open" and openBeforeMenu[frame]
+            and shown == false and tab and tab.IsShown and tab:IsShown()
+        -- A stale Offhand position cannot establish that a native chat window
+        -- is open. In particular, settings and menu callbacks can arrive after
+        -- a tab has closed or been docked.
+        if Offhand.isForever then
+            if not id or id > (NUM_CHAT_WINDOWS or 10) or docked or (shown ~= true and not hiddenByMenu) then
+                return false
+            end
+            if not restoringPosition and not (tab and tab.IsShown and tab:IsShown()) then return false end
+        end
+
+        -- Forever can leave the runtime dock flag behind after restoring a
+        -- detached tab. A position restore can normalize that flag without
+        -- changing Blizzard's saved visibility or docking state.
+        frame._OffhandRefreshingChatPresentation = true
+        if restoringPosition then
+            if not Offhand.isForever then
+                if id and SetChatWindowShown then pcall(SetChatWindowShown, id, true) end
+                if id and SetChatWindowDocked then pcall(SetChatWindowDocked, id, false) end
+                local wasLocked = frame.isLocked
+                if wasLocked ~= nil and FCF_SetLocked then
+                    pcall(FCF_SetLocked, frame, wasLocked)
+                end
+            end
+            frame.isDocked = nil
         end
 
         -- A docked frame may have every CHAT_FRAME_TEXTURES entry faded to
         -- zero. Reapply the player's own saved background color and opacity through
         -- Blizzard's setters so its floating border/background becomes visible
         -- without Offhand inventing or persisting presentation values.
-        if id and FCF_GetChatWindowInfo then
-            local ok, _, _, r, g, b, alpha = pcall(FCF_GetChatWindowInfo, id)
-            if ok and type(r) == "number" and type(g) == "number" and type(b) == "number"
-                and FCF_SetWindowColor then
-                pcall(FCF_SetWindowColor, frame, r, g, b, true)
-            end
-            if ok and type(alpha) == "number" and FCF_SetWindowAlpha then
-                pcall(FCF_SetWindowAlpha, frame, alpha, true)
-            end
+        if type(r) == "number" and type(g) == "number" and type(b) == "number" and FCF_SetWindowColor then
+            pcall(FCF_SetWindowColor, frame, r, g, b, true)
         end
-        -- A tracked detached window is expected to remain visible. Repair the
-        -- shown bit damaged by the previous undock-based implementation and use
-        -- Blizzard's normal visibility helper for both message frame and tab.
-        local tab = _G[name .. "Tab"]
+        if type(alpha) == "number" and FCF_SetWindowAlpha then
+            pcall(FCF_SetWindowAlpha, frame, alpha, true)
+        end
+        -- Reapply the presentation of a window Blizzard still considers open.
         if FCF_CheckShowChatFrame then
             pcall(FCF_CheckShowChatFrame, frame)
         else
             if frame.Show then pcall(frame.Show, frame) end
         end
+        if hiddenByMenu and frame:IsShown() and SetChatWindowShown then
+            -- Forever's native OnHide writes false even when the open tab
+            -- survived the menu transition. Preserve the observed open intent.
+            pcall(SetChatWindowShown, id, true)
+        end
         -- FCF_CheckShowChatFrame expects the scrolling message frame, not its tab.
         -- Forever can leave the tab hidden even after the saved shown bit is fixed.
-        if tab and tab.Show then pcall(tab.Show, tab) end
+        if restoringPosition and tab and tab.Show then pcall(tab.Show, tab) end
         if FCF_FadeInChatFrame then pcall(FCF_FadeInChatFrame, frame) end
         frame._OffhandRefreshingChatPresentation = nil
         return true
@@ -251,26 +379,37 @@ function Chat.Install(Canvas)
         return QueueForeverChatDockSettlement(frame, "combat-log-ownership", reconcile)
     end
 
-    local function QueueDetachedChatPresentationRefresh(frame)
-        if not frame or frame._OffhandChatAppearanceRefreshPending
-            or frame._OffhandRefreshingChatPresentation or HasCustomChatAddon()
+    local function QueueDetachedChatPresentationRefresh(frame, menuTransition)
+        if not frame or frame._OffhandRefreshingChatPresentation or HasCustomChatAddon()
             or not Offhand.db or not Offhand.db.enabled then return end
         local name = frame.GetName and frame:GetName()
         if not IsSecondaryBlizzardChatFrame(frame, name)
             or IsForeverCombatLog(frame, name)
             or GetBlizzardChatDockMembership(frame) ~= false then return end
-        local tracked = (Offhand.db.savedWorkspacePositions
-                and Offhand.db.savedWorkspacePositions[name])
-            or (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name])
-        if not tracked then return end
+        if menuTransition and Offhand.db.savedWorkspacePositions
+            and Offhand.db.savedWorkspacePositions[name] then return end
+        local pending = pendingAppearance[frame]
+        if pending then
+            if menuTransition then pending.menuTransition = menuTransition end
+            return
+        end
+        pending = {menuTransition = menuTransition}
+        local function OwnsPresentation()
+            local db = Offhand.db
+            if not db or not db.enabled then return false end
+            local workspace = db.savedWorkspacePositions and db.savedWorkspacePositions[name]
+            if pending.menuTransition then return not workspace end
+            return workspace or (db.savedMainPositions and db.savedMainPositions[name])
+        end
+        if not OwnsPresentation() then return end
 
         local function refresh(finalPass)
-            if not frame._OffhandRefreshingChatPresentation then
-                RefreshDetachedChatPresentation(frame, name)
+            if OwnsPresentation() and not frame._OffhandRefreshingChatPresentation then
+                RefreshDetachedChatPresentation(frame, name, false, pending.menuTransition)
             end
-            if finalPass then frame._OffhandChatAppearanceRefreshPending = nil end
+            if finalPass then pendingAppearance[frame] = nil end
         end
-        frame._OffhandChatAppearanceRefreshPending = true
+        pendingAppearance[frame] = pending
         if C_Timer and C_Timer.After then
             -- Forever's chat Settings flow performs another dock-oriented fade
             -- after the color/opacity setters return. The next-frame replay keeps
@@ -283,26 +422,35 @@ function Chat.Install(Canvas)
         end
     end
 
-    -- Forever's Chat Settings panel can fade floating chat chrome without routing
-    -- that work through FCF_SetWindowColor/FCF_SetWindowAlpha. Observe the panel
-    -- from Offhand's own ticker instead of hooking the Blizzard panel into our call
-    -- chain, then replay only the saved presentation of tracked detached windows.
+    -- Settings and the Game Menu may change floating chat presentation without
+    -- using the color and opacity setters. Observe their own visibility and
+    -- restore only native open windows without hooking the protected menu.
     function Canvas:MonitorDetachedChatSettingsPresentation()
-        if HasCustomChatAddon() or not Offhand.db or not Offhand.db.enabled then return end
+        if HasCustomChatAddon() or not Offhand.db or not Offhand.db.enabled
+            or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
+            or (InCombatLockdown and InCombatLockdown()) then return end
         local settingsShown = ChatConfigFrame and ChatConfigFrame.IsShown
             and ChatConfigFrame:IsShown() or false
         local transitioned = settingsShown ~= self._detachedChatSettingsWasShown
         self._detachedChatSettingsWasShown = settingsShown
-        if not transitioned and not settingsShown then return end
+        local menuShown = GameMenuFrame and GameMenuFrame.IsShown and GameMenuFrame:IsShown() or false
+        local menuTransition = (self._detachedChatMenuWasShown or false) ~= menuShown
+            and (menuShown and "open" or "close")
+        self._detachedChatMenuWasShown = menuShown
 
-        for i = 2, (NUM_CHAT_WINDOWS or 10) do
+        for i = 3, (NUM_CHAT_WINDOWS or 10) do
             local frame = _G["ChatFrame" .. i]
-            local name = frame and frame.GetName and frame:GetName()
-            local tracked = name and ((Offhand.db.savedWorkspacePositions
-                    and Offhand.db.savedWorkspacePositions[name])
-                or (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]))
-            if tracked and GetBlizzardChatDockMembership(frame) == false then
-                QueueDetachedChatPresentationRefresh(frame)
+            if menuTransition then QueueDetachedChatPresentationRefresh(frame, menuTransition) end
+            if transitioned or settingsShown then QueueDetachedChatPresentationRefresh(frame) end
+            if frame and not menuShown and not menuTransition then
+                local tab = _G["ChatFrame" .. i .. "Tab"]
+                local shown, docked
+                if not (frame.IsForbidden and frame:IsForbidden()) and frame:IsShown()
+                    and not frame.isTemporary and not frame.minimized
+                    and tab and tab:IsShown() and GetBlizzardChatDockMembership(frame) == false then
+                    shown, docked = ReadNativeChatWindow(i)
+                end
+                openBeforeMenu[frame] = shown == true and not docked or nil
             end
         end
     end
@@ -328,9 +476,9 @@ function Chat.Install(Canvas)
         if not name or not IsBlizzardChatFrameDocked(frame, name) then return false end
         ClearTrackedChatState(name)
 
-        -- Chattynator reparents the native Combat Log (ChatFrame2), anchors it on
-        -- two sides inside its custom holder, and hides Blizzard's chrome. Never
-        -- resize or reanchor that borrowed native frame.
+        -- A custom chat addon can reparent the native Combat Log (ChatFrame2),
+        -- anchor it on two sides inside its own holder, and hide Blizzard's
+        -- chrome. Never resize or reanchor that borrowed native frame.
         if HasCustomChatAddon() then return true end
 
         local dock = GENERAL_CHAT_DOCK or GeneralDockManager
@@ -356,8 +504,8 @@ function Chat.Install(Canvas)
         return true
     end
 
-    -- Chattynator deliberately reuses Blizzard's primary edit box while anchoring
-    -- it to an unnamed Chattynator window.  Reattaching that edit box to the hidden
+    -- A custom chat addon can reuse Blizzard's primary edit box while anchoring
+    -- it to an unnamed window of its own.  Reattaching that edit box to the hidden
     -- ChatFrame1 makes Enter focus a valid but invisible input field.
     local function ShouldManageBlizzardChatEditBox(frame)
         return frame == ChatFrame1 and not HasCustomChatAddon()
@@ -413,9 +561,26 @@ function Chat:GetPlacementDiagnostics(compact)
         return Atom(Read(frame, "GetName"))
     end
     if InCombatLockdown and InCombatLockdown() then return {"state=combat-deferred"} end
+    local compatibility = Offhand.HUDCompatibility
+    local owner = "Blizzard"
+    if compatibility and compatibility.IsAddonPresent then
+        -- Chat providers name their segments in order; a present one is listed.
+        local providers = {}
+        for _, segment in ipairs(Offhand.Bridges and Offhand.Bridges:GetDiagnosticSegments("chat") or {}) do
+            if compatibility.IsAddonPresent(segment.present) then providers[#providers + 1] = segment.label end
+        end
+        if #providers > 0 then owner = table.concat(providers, ",") end
+    end
     local manager = _G.EditModeManagerFrame
-    local lines = {"EditMode=" .. Atom(Read(manager, "IsShown"))
-        .. " | SnapToElements=" .. Atom(Read(manager, "IsSnapEnabled"))}
+    local dock = _G.GENERAL_CHAT_DOCK or _G.GeneralDockManager
+    local selected
+    if dock and FCFDock_GetSelectedWindow then
+        local ok, frame = pcall(FCFDock_GetSelectedWindow, dock)
+        if ok then selected = frame end
+    end
+    local lines = {"ChatProviders=" .. owner .. " | EditMode=" .. Atom(Read(manager, "IsShown"))
+        .. " | GameMenu=" .. Atom(Read(_G.GameMenuFrame, "IsShown"))
+        .. " | SnapToElements=" .. Atom(Read(manager, "IsSnapEnabled")) .. " | DockSelected=" .. Name(selected)}
     local db = Offhand.db or {}
     local omitted = 0
     for index = 1, 10 do
@@ -445,7 +610,15 @@ function Chat:GetPlacementDiagnostics(compact)
                 end
                 local saved = db.savedWorkspacePositions and db.savedWorkspacePositions[name] and "workspace"
                     or db.savedMainPositions and db.savedMainPositions[name] and "mainhand" or "none"
+                local nativeShown, nativeDocked
+                if FCF_GetChatWindowInfo and index <= (NUM_CHAT_WINDOWS or 10) then
+                    nativeShown, nativeDocked = ReadNativeChatWindow(index)
+                end
                 lines[#lines + 1] = name .. " shown=" .. Atom(Read(frame, "IsShown"))
+                    .. " | visible=" .. Atom(Read(frame, "IsVisible"))
+                    .. " | effectiveAlpha=" .. Atom(Read(frame, "GetEffectiveAlpha"))
+                    .. " | tabShown=" .. Atom(Read(_G[name .. "Tab"], "IsShown"))
+                    .. " | nativeShown=" .. Atom(nativeShown) .. " | nativeDocked=" .. Atom(nativeDocked)
                     .. " | docked=" .. Atom(Field(frame, "isDocked"))
                     .. " | EditMode=" .. Atom(Field(frame, "isInEditMode"))
                     .. " | snapTarget=" .. Name(Field(frame, "snappedToFrame"))

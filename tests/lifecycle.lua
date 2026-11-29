@@ -241,6 +241,7 @@ assert(confirmed == 1 and not prompt.shown, 'owned setup confirmation must prese
 local setupKeys = {
     "OFFHAND_WEBSITE_LINK", "OFFHAND_DISCORD_LINK",
     "OFFHAND_CONFIRM_WINDOWED_MODE", "OFFHAND_CONFIRM_PLACEMENT",
+    "OFFHAND_CONFIRM_PROFILE",
     "OFFHAND_CONFIRM_MANUAL_LAYOUT", "OFFHAND_CONFIRM_MANUAL_LAYOUT_FOREVER",
     "OFFHAND_MAINHAND_LAYOUT_RELOAD", "OFFHAND_MAINHAND_LAYOUT_SELECT",
 }
@@ -484,6 +485,21 @@ assert(calls == 0, "layout ran during combat")
 combat = false
 events.OnEvent(nil, "PLAYER_REGEN_ENABLED")
 assert(calls == 1, "combat requests were not coalesced")
+do
+    local original, forever = addon.Canvas, addon.isForever
+    local released, drained = false, false
+    addon.isForever = true
+    addon.Canvas = {
+        ResetForeverMapZone = function() error("map reset failed") end,
+        ReleaseCombatPanelClamps = function() released = true; error("clamp release failed") end,
+    }
+    combat = true
+    addon:RunOrQueueCombat(function() drained = true end)
+    combat = false
+    events.OnEvent(nil, "PLAYER_REGEN_ENABLED")
+    assert(released and drained, "independent cleanup errors must not strand queued actions")
+    addon.Canvas, addon.isForever = original, forever
+end
 addon.UpdateCanvas = function() error("injected layout failure") end
 addon:ApplyFullLayout()
 assert(messages[#messages] == "MSG_LAYOUT_ERROR", "failure was hidden")
@@ -728,6 +744,42 @@ assert(cinematicPopupShows == popupsBeforeMovie and addon._automaticUIPendingAft
 MovieFrame = nil
 addon._automaticUIPendingAfterCinematic = nil
 
+-- Flight paths, fears, and charms fire PLAYER_CONTROL_LOST / PLAYER_CONTROL_GAINED
+-- during normal gameplay. When no Offhand UI is open, regaining control must NOT
+-- re-trigger EvaluateEntryNotices or reopen a previously dismissed setup guide.
+addon._automaticUIPendingAfterCinematic = nil
+cinematicTimers = {}
+local flightGuideOpens = 0
+local savedOnboarding = addon.Onboarding
+addon.Onboarding = {
+    IsOpen = function() return false end,
+    Open = function() flightGuideOpens = flightGuideOpens + 1 end,
+    Close = function() end,
+}
+initOnEvent(nil, "PLAYER_CONTROL_LOST")
+assert(addon:IsBlizzardInputReserved() and not addon._automaticUIPendingAfterCinematic,
+    "PLAYER_CONTROL_LOST with no open Offhand UI must not schedule automatic UI replay")
+initOnEvent(nil, "PLAYER_CONTROL_GAINED")
+for _, timer in ipairs(cinematicTimers) do timer.fn() end
+assert(not addon:IsBlizzardInputReserved() and flightGuideOpens == 0,
+    "ending a flight path or fear must not reopen dismissed onboarding or notices")
+
+-- If Onboarding actually WAS open when PLAYER_CONTROL_LOST fired, defer and resume it.
+local onboardingOpen = true
+addon.Onboarding = {
+    IsOpen = function() return onboardingOpen end,
+    Open = function() flightGuideOpens = flightGuideOpens + 1; onboardingOpen = true end,
+    Close = function() onboardingOpen = false end,
+}
+cinematicTimers = {}
+initOnEvent(nil, "PLAYER_CONTROL_LOST")
+assert(not onboardingOpen and addon._automaticUIPendingAfterCinematic,
+    "PLAYER_CONTROL_LOST must close and defer an actually open onboarding window")
+initOnEvent(nil, "PLAYER_CONTROL_GAINED")
+assert(#cinematicTimers > 0, "PLAYER_CONTROL_GAINED must schedule resume when open UI was deferred")
+addon._automaticUIPendingAfterCinematic = nil
+addon.Onboarding = savedOnboarding
+
 -- Some first-character intros reserve player input without a cinematic frame.
 -- Automatic UI and inherited workspace restoration must remain deferred until
 -- Blizzard returns control.
@@ -735,8 +787,9 @@ local inputRestoreCalls = 0
 addon.Canvas.RestorePersistentFrames = function() inputRestoreCalls = inputRestoreCalls + 1 end
 initOnEvent(nil, "PLAYER_CONTROL_LOST")
 addon:ShowCompanionNotice("HANDOFF", { topologyStatus = "ABSENT" })
-assert(addon:IsBlizzardInputReserved() and cinematicPopupShows == popupsBeforeMovie,
-    "PLAYER_CONTROL_LOST must suppress automatic UI even without a cinematic frame")
+assert(addon:IsBlizzardInputReserved() and cinematicPopupShows == popupsBeforeMovie
+    and addon._automaticUIPendingAfterCinematic,
+    "PLAYER_CONTROL_LOST must suppress and defer automatic UI attempted during control loss")
 cinematicTimers = {}
 addon.Canvas.persistentRestorePendingForInput = true
 initOnEvent(nil, "PLAYER_CONTROL_GAINED")
@@ -790,6 +843,9 @@ addon.db.enabled = true
 addon.db.restoreWorkspaceOnReload = true
 addon.db.savedWorkspacePositions = { TestWorkspaceFrame = { x = 10, y = 20 } }
 TestWorkspaceFrame = { IsVisible = function() return true end }
+addon.db.savedWorkspacePositions.ItemTextFrame = {x=20, y=30}
+addon.db.openWorkspacePanels = {ItemTextFrame=true}
+ItemTextFrame = {IsVisible=function() return true end}
 addon.ForeverPersistence = {
     SaveOpenPanels = function(_, panels)
         capturedOpenPanels = {}
@@ -807,6 +863,10 @@ assert(capturedOpenPanels and capturedOpenPanels.TestWorkspaceFrame == true,
     "PLAYER_LOGOUT must capture open workspace panels for /reload")
 assert(capturedProfileOpenPanels and capturedProfileOpenPanels.TestWorkspaceFrame == true,
     "the complete Forever snapshot must be written after open-panel capture")
+assert(not capturedOpenPanels.ItemTextFrame and not capturedProfileOpenPanels.ItemTextFrame
+    and addon.db.savedWorkspacePositions.ItemTextFrame,
+    "logout must keep an open book's position without persisting its reading session")
+ItemTextFrame = nil
 TestWorkspaceFrame.IsVisible = function() return false end
 initOnEvent(nil, "PLAYER_LEAVING_WORLD")
 assert(capturedOpenPanels.TestWorkspaceFrame == true,
@@ -821,6 +881,27 @@ TestWorkspaceFrame.IsVisible = function() return false end
 initOnEvent(nil, "PLAYER_LOGOUT")
 assert(capturedOpenPanels and capturedOpenPanels.TestWorkspaceFrame == true,
     "PLAYER_LOGOUT must preserve the last explicit open state after Blizzard teardown hiding")
+
+do
+    local priorMap, priorSpells = WorldMapFrame, PlayerSpellsFrame
+    local priorForever = addon.isForever
+    addon.isForever = true
+    addon.db.savedWorkspacePositions.WorldMapFrame = {x=100,y=300}
+    addon.db.savedWorkspacePositions.PlayerSpellsFrame = {x=200,y=400}
+    for _, mapOpen in ipairs({true, false}) do
+        WorldMapFrame = {IsShown=function() return mapOpen end}
+        PlayerSpellsFrame = {IsShown=function() return not mapOpen end}
+        addon.db.openWorkspacePanels = {WorldMapFrame=not mapOpen, PlayerSpellsFrame=mapOpen}
+        addon._openPanelsCapturedForTransition = false
+        initOnEvent(nil, "PLAYER_LOGOUT")
+        assert(capturedProfileOpenPanels.WorldMapFrame == (mapOpen or nil))
+        assert(capturedProfileOpenPanels.PlayerSpellsFrame == (not mapOpen or nil))
+    end
+    addon.db.savedWorkspacePositions.WorldMapFrame = nil
+    addon.db.savedWorkspacePositions.PlayerSpellsFrame = nil
+    WorldMapFrame, PlayerSpellsFrame = priorMap, priorSpells
+    addon.isForever = priorForever
+end
 
 -- Restore Window can leave Forever without any loaded exact topology. Do not
 -- replace the last spanned-session visibility snapshot with the temporary
@@ -860,10 +941,13 @@ do
     addon.IsSetupComplete = function() return complete end
     addon.db.firstRunComplete = false
     addon.db.enabled = true
+    -- The preceding cases tear down the simulated UI. This block represents
+    -- a fresh session using the same fixture.
+    addon._loggingOut = nil
     addon._displayGeometryTransitionActive = false
-    local function Enter(first)
+    local function Enter(first, initialLogin, reload)
         if first then addon._hasEnteredWorld = nil end
-        initOnEvent(nil, "PLAYER_ENTERING_WORLD")
+        initOnEvent(nil, "PLAYER_ENTERING_WORLD", initialLogin, reload)
         local count = 0
         while #queue > 0 do
             count = count + 1
@@ -883,6 +967,27 @@ do
     addon.GetOnboardingResumeStep = function() return 6 end
     Enter(true)
     assert(opened == 1, "a deliberately disabled profile must not receive incomplete-setup prompts")
+    addon.db.enabled = true
+    addon.Viewport.GetMetrics = function() return {isSpanned = true} end
+    local restores = {}
+    addon.isForever = true
+    addon.Canvas.RestorePersistentFrames = function(canvas)
+        restores[#restores + 1] = canvas.workspaceRestorePending and "reopen" or "layout"
+        canvas.workspaceRestorePending = nil
+    end
+    Enter(true, true, false)
+    Enter(true, false, true)
+    Enter(false, false, false)
+    assert(table.concat(restores, ",") == "reopen,reopen,layout",
+        "login and reload must request saved visibility once, while zoning only reapplies layout")
+    addon.Viewport.GetMetrics = function() return {isSpanned = false} end
+    Enter(true, true, false)
+    assert(addon.Canvas.workspaceRestorePending and #restores == 3,
+        "login before spanning must leave saved visibility pending")
+    addon.Canvas.workspaceRestorePending = nil
+    addon.db.restoreWorkspaceOnReload = false
+    Enter(true, true, false)
+    assert(not addon.Canvas.workspaceRestorePending, "disabled restoration must not arm a login request")
 end
 print("PASS: lifecycle, entry notice resumption, disabled isolation and completed-setup preservation")
 

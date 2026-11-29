@@ -1,6 +1,301 @@
 # Changelog
 
-## [2.1.5-beta.32] - Unreleased
+## Unreleased
+
+- Forever adds an opt-in addon scanner under Panel layout. Browse installed addons, review their windows, or automatically center eligible default windows on Mainhand. Placement rules and exclusions belong to the active Offhand profile.
+- Bag capture resumes when control returns after travel or crowd control. Native bag reopen retries now stop at their cap while Settings or Edit Mode stays open.
+- A Forever map drag released in combat finishes when the frame permits movement. Offhand records the drop after lockdown.
+- Open Questie dialogs and consent prompts follow monitor changes. Recognized RareScanner resets and MobInfo2 tooltip anchors follow the current monitor after login.
+
+- Added built-in Forever bridges for Beastfinder, EasyFishing, ForeverLedger, Gathercraft, MobInfo2, Questie (with QuestieTrace) and RareScanner. Windows, buttons and alerts those addons open at the middle, top or bottom of the whole screen, or against its right edge, now open at the same spot of Mainhand. The bridges yield to custom anchors. Offhand can still bring windows back into view if they extend above Mainhand into an unusable part of the layout. Each bridge activates when its addon loads. The QuestieTrace consent prompt and representative windows or alerts from all six other addons passed live span and single-window placement checks on Forever 71139. See the compatibility notes for tested versions and remaining gameplay cases.
+- Questie's automatic tracker width and its quest item tooltips use Mainhand, not the whole span. Questie and Gathercraft map icons no longer pile up as hidden frames on the main UI.
+- RareScanner's **Reset position** saves the Mainhand spot, so the button does not return to the seam at the next login.
+- Internal: the ForeverPlus warning bar handling moved from the core into a built-in bridge. Its behaviour is unchanged.
+- Internal: the DialogueUI handling moved from the core into a built-in bridge. Its behaviour is unchanged.
+- Internal: the bridge contract gained declarative addon data (ownership roles, frame rules, mover fields, catalogs, settings), map providers, settings contributions, slash commands and more core services, ready for addon handling to move from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the ConsolePort controller ownership checks moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the HUD and compatibility report ownership checks (action, status and unit frames, minimap, chat, movers, Edit Mode systems, layout ownership signature, guidance and minimap and chat diagnostics) moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the addon popup roots, addon menu names, tooltip owners, native container yield and external window mover marks moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the ProcDoc alert centering, its setting and its diagnostics moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the Kerzo Classic Quest Log Escape and reload handling, its catalog entry, close button frame and saved open state moved from the core into a built-in bridge. Behaviour is unchanged.
+- Internal: the EllesmereUI pixel grid scale adapter moved from the core into a built-in bridge. Behaviour is unchanged.
+- Internal: the addon window catalog, the addon settings window Escape handling for the Don addons, Platynator, ForeverDungeonJournal and Leatrix, and the vendor gameplay frames moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the World Map owner and fade addon detection (MoveAny, ClassicUI Forever, OpenMap, Leatrix Maps, MapUtils, MapWise), their yield, panel management and diagnostics facts and the map integration list moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the OpenMap world map handling (contract checks, recovery and /offhand recovermap, camera follow, movement fade, map scale, expanded and fullscreen map, conflict notice, diagnostics and its World Map settings controls) moved from the core into a built-in bridge. Behaviour is unchanged.
+- Internal: the MapWise position guard and fade reader, the MapUtils fade reader and the Leatrix Maps coordinate label refresh and settings description moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the replacement bag addon detection, bag owner report order, bag name lists, bag toggle keys, the EllesmereUI bag close button and the Forever bag Escape adapters for ArkInventory, Bagnaros, BetterBags, BagSmith, ElvUI and EllesmereUI moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the persistent workspace bag roots of Baganator, Bagnon and EllesmereUI (root discovery, script and Escape handling, reopen after Escape, panels, Talents and reload, parked native bags and diagnostics) moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the EllesmereUI settings window, popup and Unlock Mode toolbar fitting and its chat bubble ownership check moved from the core into a built-in bridge. Behaviour is unchanged.
+- Internal: the EllesmereUI HUD layout transfer (visual preview, profile import, Blizzard fallback layout, /offhand ellesmere, its setup wizard step, settings, onboarding and character review texts) moved from the core into a built-in bridge. Behaviour is unchanged.
+- Internal: the ItemRack Options window and flyout fitting, the Questie standalone settings window fitting, the OneForAll window mover conflicts and diagnostics and the Zygor guide frame probe moved from the core into built-in bridges. Behaviour is unchanged.
+- Internal: the DaylightUI parked Spellbook and Trainer check and its window names in the panel placement diagnostics moved from the core into its built-in bridge, and the core no longer names any third-party addon. Behaviour is unchanged.
+- Internal: the Beta 43 bag backpack tracking and map follow option moved from the core into built-in bridges. Behaviour is unchanged.
+
+- On Forever, eligible stock Report Player, community, tutorial and banner windows can follow Mainhand. Quick Keybind retains its native full-canvas anchor on build 71139 because Blizzard marks its frame protected.
+
+- The 2 second maintenance pass no longer stops when an addon leaves the main UI with more frames than one scan can read; that scan is skipped and the passes after it still run.
+
+- On Forever, more Blizzard popups that open at the top of the screen now appear on the game display instead of across the seam: group invites that ask for a role, battleground prompts, Add Friend, Report Cheating and similar dialogs. This list comes from a scan of the Forever interface code and has not been tested in game.
+
+## [2.1.5-beta.44-r2] - 2026-11-27
+
+- Restored a single `Offhand` addon folder. If you installed the original Beta 44 manually, remove the old `Offhand_Placement` folder while WoW is closed.
+- After spanning with Companion, click **Reload UI** in the guide. Offhand checks the Companion layout after reload before offering confirmation.
+- The Settings header identifies the corrected build as **Beta 44 r2**.
+
+## [2.1.5-beta.44] - 2026-11-27
+
+Addon-only update for **Windows Companion 2.1.9-beta.4**.
+
+- The Companion setup guide enables **Window fits · Reload UI** when WoW matches the configured span. After reload, confirm the layout with your saved UI scale or choose **Adjust alignment and scale**.
+- The guide stays on Mainhand during placement review and HUD setup. Manual and FancyZones setup shows the remembered window size and labels its suggested split.
+- The settings header shows the full addon build. Hover over it to see the paired Companion version.
+- The archive includes the load-on-demand `Offhand_Placement` helper for the setup preview.
+
+## [2.1.5-beta.43]
+
+Addon-only update for **Windows Companion 2.1.9-beta.4**.
+
+- Added search across the in-game Offhand settings. Select a result to open its section.
+- Lowered the Character window scale minimum from 75% to 35%.
+- On Forever, fixed an issue where Escape could hide a detached Mainhand chat window and leave only its tab visible. Closed and docked windows keep their native visibility.
+- OpenMap camera follow on Offhand is now optional and off by default. Turn it on under **Offhand Monitor > World Map Scaling & Navigation**.
+- Baganator's backpack keeps its Offhand bag-key and Escape protection while its layout recalculates. A stale open snapshot no longer reopens the backpack on an unrelated Escape press.
+
+## [2.1.5-beta.42] - 2026-11-25
+
+Paired with **Windows Companion 2.1.9-beta.4**.
+
+- Improved Forever chat, compact map, and bag placement during reloads and changes between a single window and a span. Offhand is more tolerant of repeated panel anchors, and separate bags stay on the workspace when closing the backpack.
+- Improved coexistence with DaylightUI, OneForAll, and MoveMyBags. **Offhand Monitor > Window behavior** shows which addons control your panels and how to adjust them.
+- Cursor-anchored tooltips use the screen under the pointer, including minimap icons on Offhand.
+- Companion sorts displays by Windows display device number and shows available monitor names in the Mainhand picker and display tooltips.
+
+
+## [2.1.5-beta.41] - 2026-11-25
+
+Addon-only hotfix (Windows Companion remains **2.1.9-beta.3**).
+
+### DaylightUI action bar & stacked-display fixes
+
+- Fixed a Beta 40 regression with DaylightUI 2.2.6+ where action bars registered at file load time (`DaylightUIBar1..8` and small/totem bar holders) were missed by the bridge's `Movers.Register` wrap and redirected by `Sweep()` onto `OffhandDaylightUIArea`. On stacked and asymmetrical monitor layouts, this shifted saved bars upward, bounced drags back, and caused manual X/Y or nudge edits to stair-step bars toward the top of the screen. The bridge now claims all pre-registered and runtime DaylightUI movers (including proxy movers) so DaylightUI keeps full ownership of custom placement while Mainhand defaults still align automatically.
+  - *Note for affected users*: If you dragged or entered X/Y coordinates while on Beta 40, DaylightUI saved those shifted positions into its own profile; drag them back into place once or use **Reset DaylightUI positions** (`/dui reset`) to return them to Mainhand defaults.
+- Hardened DaylightUI vertical stacked-monitor alignment: `layoutStale()` now checks vertical Mainhand offsets (both top-Mainhand and bottom-Mainhand stacks) instead of horizontal `offsetX` alone, and DaylightUI's fishing, crafting, and campfire scenes now detect vertical spans (`b > 0 or t < sh`) and refit height cleanly.
+- Fixed Offhand setup/notice windows reopening after every flight path, fear, or charm (`PLAYER_CONTROL_LOST` / `PLAYER_CONTROL_GAINED`) when no Offhand dialog was open; automatic UI deferral now triggers only if an Offhand dialog is actually shown or attempted during control loss.
+- Fixed the Barbershop UI missing its customization options and Accept/Reset/Cancel buttons while Offhand is enabled on Retail and Forever: `Canvas` now excludes full-screen `UIPanelWindows` takeover modes (`area == "full"`) so `BarberShopFrame` is never collapsed to a single anchor, and `Core/RetailFullscreen.lua` confines `BarberShopFrame` and its attached `CharCustomizeFrame` cleanly inside Mainhand with native restore when disabled or unspanned.
+
+## [2.1.5-beta.40] - 2026-11-24
+
+Paired with **Windows Companion 2.1.9-beta.3**.
+
+### Built-in DaylightUI support, HUD alignment & persistence
+
+- Added the `Core/Bridges.lua` bridge contract (`Offhand.API` v1) and a built-in, single-folder **DaylightUI Bridge** (`Bridges/DaylightUI/`, zero extra addon folder or dependency) that keeps DaylightUI's movers, Edit Mode layout (with confirmation prompt and `/ohdaylight apply`, supporting DaylightUI 2.2.3+ `EditMode.Replace` and 2.2.1 fallback), banners, AFK/welcome screens, fishing/crafting/campfire scenes, DataBar, loot rolls, vendor/trainer windows, world map, and bags aligned with Offhand's Mainhand monitor (contributed by **Kintrok / `@DCtheGeek`** in PR #136, adapted into the base Offhand addon).
+- Added lightweight **DaylightUI HUD Alignment** actions directly in **Offhand Monitor > Recovery & Preview** (visible only when DaylightUI is loaded): **Align DaylightUI HUD** (`/ohdaylight apply`) and **Reset DaylightUI positions** (`/ohdaylight reset`) with alignment status.
+- Fixed DaylightUI 2.2.6 unlock mode and Cooldown Manager alignment on L-shaped and mixed-height spans: the draggable unlock bar pill and folded **Show** tab anchor cleanly to Mainhand without detaching the **Lock** button, user-dragged spots on visible monitors are preserved while dead-void spots are rescued, and the Cooldown Manager layout editor (`DaylightUICdmEditor`) covers Mainhand with aligned cursor, tether, snap, and chooser coordinates.
+- Confined DaylightUI's `Win.Room` side-by-side window slides to each window's own monitor so opening Spellbook, Professions, Talents, or Social over an open Offhand panel no longer shunts that panel across the monitor seam into Mainhand.
+- Added reload/restart and single-screen recovery persistence for **DaylightUI** on Offhand: `DaylightUIBag` reopens taint-free with Escape protection preserved, DaylightUI replacement windows (`Character`, `Social`, `Spellbook/Talents`, `Professions`, `Group Finder`, `Legacy`) persist and reopen together without slot eviction, and standard Blizzard panels moved via `DaylightUI_Skins` `WindowMove` (`Collections`, `Macros`, `Achievements`, `Encounter Journal`, `Communities`, etc.) sync cleanly with Offhand workspace persistence.
+
+### Windows Companion 2.1.9-beta.3
+
+- Added a to-scale display preview to **Display Diagnostics** showing Mainhand, workspace regions, and display numbers across side-by-side, stacked, and mixed-DPI layouts (contributed by **Abysmal Kabal**).
+- Allowed custom workspace layouts to auto-span on WoW launch after one verified manual span on the same monitors (contributed by **Abysmal Kabal**).
+- Extended post-DPI-change span retry to all span paths and display-scale decreases (contributed by **Abysmal Kabal**).
+
+### Forever maps, bags, external addon compatibility & conflict notices
+
+- On Forever, fixed a regression where dragging the separate Blizzard backpack (`ContainerFrame1`) left it marked user-placed in `layout-local.txt` (`FrameLevel: 1`), causing its background (`Bg`) to draw a grey translucent overlay over backpack slots after reload/restart. Offhand now clears the stale layout-cache flag out of combat and heals any inverted `Bg` frame level automatically.
+- On Forever, leave the Blizzard map open on Offhand as you travel outdoors. Outside combat, it switches to your new zone when you cross the boundary. If you opened a different zone to look something up, it stays there.
+- With OpenMap on Forever, the outdoor map can follow you smoothly on Offhand at your chosen zoom outside combat. Pan away to browse, then middle-click to follow your character again.
+- Fortified external map and bag contracts against future addon updates: OpenMap (`v0.8.13+` / `api.major == 1`), MapUtils (`v1.x`), and MapWise (`v2.x`) now validate API major versions and runtime schemas instead of pinning exact patch numbers, preventing map snap-back on Escape or `M` after minor updates. Added `Bridges:HasCustomBag()` and Bagnaros detection to bag compatibility.
+- Added lean, zero-bloat ownership and conflict visibility: **Offhand Monitor > Window behavior** lists active external owners (`Map`, `Bags`, `Minimap`, `Chat`), while genuine unmitigated conflicts (such as OneForAll moving the World Map ahead of Leatrix Maps, an unsupported OpenMap contract, or multiple active bag addons) print once per session out of combat and appear in `/offhand diag`.
+
+### Learned Addon Windows, Questdon & tooltips on Forever
+
+- On Forever, remember placement for eligible third-party addon windows on Offhand using **Panel layout > Addon windows > Select addon windows**, the new bindings under **Key Bindings > Offhand**, or `/offhand window` (`list`, `forget <name>`). Backed by the Forever addon window catalog with click-through window outlines, top-edge `+ Add`/`Update` pill, toolbar `Forget`, and automatic return to Settings on `Done`.
+- On Forever, **Questdon**'s quest book (`QuestdonQuestBook`) now stays open on Offhand when pressing Escape while DonCore dialogs, menus, and album view keep native Escape (contributed by **Abysmal Kabal**, integrated via the addon window catalog).
+- On Forever, world tooltips owned by `UIParent` no longer inherit leftover Offhand workspace clamp insets after hovering bag items with comparison tooltips (contributed by **Abysmal Kabal**).
+- Confirmed multi-page book turning and close-before-reload persistence live on Forever 1.60.1.71037.
+
+### Community thanks
+
+- **Kintrok (`@DCtheGeek`)** — `Core/Bridges.lua` bridge contract and built-in DaylightUI layout bridge ([#136](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/136)).
+- **Abysmal Kabal** — Windows Companion 2.1.9-beta.3 display preview, custom layout auto-span, and DPI-change span retry; Forever world tooltip clamp fix; Questdon Escape compatibility.
+
+### Known issues
+
+- On Forever, reopening a separate Blizzard backpack with `B` during combat after it was restored can still show a yellow interface warning. The backpack opens at its saved spot. `B` reopens the backpack only.
+- When spanning monitors of different sizes, the loading artwork can appear cropped. Your in-game view returns to its assigned display once loading finishes.
+
+## [2.1.5-beta.39] - 2026-11-23
+
+### Returning to your workspace
+
+- On Forever, leave your map, backpack and Character panel open on Offhand when you quit. With window restoration enabled, they return when you log in and span WoW again. Panels you closed stay closed.
+- **Restore Window** can temporarily hide your Offhand panels. **Span WoW Now** brings the open ones back, even if you reloaded the UI while playing on one screen.
+- OpenMap returns to the position and size you chose when you reload with the compact map open on Offhand. Closing it first keeps it closed.
+
+### Bags and the Game Menu on Forever
+
+- Outside combat, if you choose to keep Offhand panels open on Escape, pressing Escape with no target opens the Game Menu. Your Blizzard backpack stays visible and any satchel you closed stays closed. This works with both separate and combined bags. Turn the setting off to let Escape close your backpack.
+- If you close the backpack with its X while a separate satchel is open on Offhand, the satchel stays on Offhand. Reload with just the satchel open and it returns to that spot on its own.
+- If you use Baganator, its Single and Category views also stay open while you open and close the Game Menu with Escape.
+
+### Manual window setup
+
+- The first-time guide now explains how to move a window controlled by another add-on. If a window won’t move or keeps jumping back, **Help & Setup** has examples for MoveAny and BlizzMove.
+- The setup wizard and **Display & HUD** now let you pick an even split with Offhand on the left or right. The stacked choices also tell you where Offhand will appear, above or below the game.
+- When calibrating two matching landscape displays, Offhand uses the available window height. If your existing setup leaves a black strip above the game, select **Fit Window Height (Fill)**. You can still choose a fixed aspect ratio or a shorter game view.
+- Recalibrating the same manual window remembers which side you picked, where you put the divider and how you sized the game.
+- On a single ultrawide display, you can keep a narrow workspace beside the game or explicitly choose a 50/50 split. The new side choices and window-height setting are translated in all supported game languages.
+
+### Appearance and other panels
+
+- Pair **Pitch Black** border trim with the **Pitch Black** canvas for a borderless look. Labels and selected controls stay visible. On the **Classic Warcraft** theme, the settings header now matches the softer trim around the window.
+- On Forever, DaylightUI’s Trainer, Spellbook and Talents panels stay within reach when switching between a single window and a span.
+- When you finish reading a book and reload, an empty book window no longer opens on its own. Offhand remembers where you placed the reader for the next time you open a book. Turning pages in a multi-page book on Forever still awaits a live check.
+
+### Known issues
+
+- On Forever, reopening a separate Blizzard backpack with B during combat after it was restored can still show a yellow interface warning. The backpack opens at its saved spot. B reopens the backpack only.
+- When spanning monitors of different sizes, the loading artwork can appear cropped. Your in-game view returns to its assigned display once loading finishes.
+- DaylightUI 2.2.3 can report a Lua error when the window is resized with a trainer list open. The training list stayed visible in our test, and the same error occurred with the Offhand add-on disabled.
+
+## [2.1.5-beta.38] - 2026-11-21
+
+- **Pick up where you left off on Forever.** With window restoration on, reload with your backpack, satchel or compact Blizzard map open on Offhand and they return to their saved spots. Close a window before reloading and it stays closed. Separate bags start closed on a fresh login.
+- **Open your map mid-fight.** Your compact map opens at the size and spot you chose on Offhand and stays there when combat ends. M and B use their normal game toggles during combat. Outside combat, you can set either key to keep its window open on a second press.
+- **Find the Game Menu on the first Escape.** On Forever with OneForAll, it opens in the center of Mainhand when WoW spans your monitors, or in the center of the game window when you play on one screen.
+- **Get your desktop space back.** Expand the sections you want in Advanced, then switch to Setup. Companion shrinks to fit the tab and gives those sections room again when you switch back.
+
+- A player reported their bags stayed open while talking to a flight master and taking off.
+
+**Known issue on Forever.** If your separate Blizzard bags reopened after a reload, closing and reopening them with B during a fight can show a yellow interface warning. The backpack still opens at its saved spot. B reopens the backpack only.
+
+## [2.1.5-beta.37] - 2026-11-21
+
+### Maps and questing
+
+- Give the big map its own shortcut under **Key Bindings > Offhand**. Open it to plan your route, then close it to bring the compact map back to Offhand.
+- Fit the map to your screen with **Auto-Fit**, then fine-tune it with the slider or arrow keys. The Blizzard map remembers the size you chose on Mainhand, and its title stays within reach when you drag it to the top of Offhand. OpenMap 0.8.10 also supports resizing and placement.
+- On Forever, if you reload with the Blizzard map open on Offhand and window restoration enabled, it comes back where you left it. Close it before reloading and it stays closed. A Spellbook you closed stays closed, too.
+- Your RestedXP guide stays where you put it, even if an older Offhand profile remembers a different spot. Escape leaves the guide open. If you use Spoken, its Places list and the tab that reopens it stay on the same screen as the map.
+
+### Bags, crafting and conversations
+
+- On Forever, choose whether your map and bags stay open on Offhand. Outside combat, press the usual key to open the window and use its close button when you’re done. With the setting on, you can also open your compact Blizzard map or separate backpack on Offhand during a fight. In combat, pressing the key again uses the normal game toggle.
+- On Forever, Escape closes an NPC conversation or a player’s Inspect window first. Press Escape again to clear your target. Your separate Offhand backpack stays open through both presses.
+- Keep your Cooking recipes and ingredients side by side on Offhand when you open the Game Menu with Bagnon or Blizzard’s combined backpack. With independent windows enabled, you can also expand your Spellbook while your BetterBags Next, Bagnaros or Baganator inventory stays open.
+
+### Your characters and screens
+
+- Give an alt the HUD you already set up. In **Profiles**, choose the character’s own HUD or a compatible shared layout by name. When you switch characters, Offhand remembers which profile belongs to each one.
+- Starting over? Copy your current settings or start from defaults, and see which characters a reset would affect before you confirm.
+- On Forever, Character and Social fit side by side even on a short second screen. The titles and close buttons for Collections, Professions and the compact Spellbook stay within reach, and the quest list fits on screen. Move your Spellbook back to Mainhand and it stays there when you expand or collapse it.
+- On Forever, keep chat and its typing box together on Mainhand. Party invites, party controls and red game messages are easier to see on the screen where you play. If you switch between keyboard and controller, you can keep a HUD layout for each. On Retail, HUD repair can bring the default XP and reputation bars back to Mainhand.
+
+### Make Offhand yours
+
+- Create a background for your second screen in **Offhand Background Studio**, linked from the website and the addon’s background settings. The opacity slider now fades Studio images too. Older images can use the slider after you export them again. Gold and Silver also show the matching trim around your settings.
+- The Windows Companion tour now takes four steps. Open Windows Display Settings right from Setup to line up your monitors as they sit on your desk. In WoW, turn on the centre line from **Display** to check where the middle of Mainhand falls.
+- Have more than one WoW window open? Choose exactly which one Companion stretches across your screens. Returning to the same display setup is quicker, too. You can reuse a layout WoW has already loaded without another round of calibration. The portable Windows Companion **2.1.9-beta.1** is available with the GitHub release.
+
+### Community thanks
+
+- **@Iceskull7** added the WoW window picker in Companion. [#131](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/131)
+- **@bitwize01 (Frosted)** helped Forever use the right HUD when playing with a controller. **@paramboy (Michele)** helped bring Retail’s XP and reputation bars back onto the game screen. [#18](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/18), [#45](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/45)
+- **@N4UX-GIT** contributed setup guidance, Wine improvements, map and bag controls, and better window placement during combat. Thanks to **@victormolla14** for reporting the Wine issue and **@bitwize01** for helping check the fix. [#19](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/19), [#100](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/100), [#107](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/107), [#128](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/128), [#129](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/129), [#130](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/130)
+- Thanks also to **@dependabot** for maintaining the project’s checks and release tools. [#43](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/43), [#103](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/103), [#104](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/104), [#105](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/105)
+
+
+## [2.1.5-beta.36] - 2026-11-16
+
+This addon update focuses on WoW Forever stability, keeping windows on the display you chose, and preserving your setup through reloads and restarts.
+
+### Stability and setup recovery
+
+- Fixed an Offhand shutdown issue that could stall WoW before the loading screen appeared after `/reload`. In a matched Forever 1.60.1.70938 test with OpenMap and Leatrix Maps, the loading screen appeared in about four seconds, compared with about seven seconds on Beta 35.
+- Preserve newer Forever settings when the Companion has an older recovery snapshot. An older snapshot can no longer overwrite newer settings just because it is available at startup.
+- When a Companion display layout cannot be confirmed, keep WoW in a usable single-display layout and show the recovery prompt before What's New. Auto Configure also offers recovery rather than guessing a layout based on window dimensions.
+- On macOS, setup, display identification, and recovery now point to manual window placement when the addon cannot read an exact display layout.
+
+### World map
+
+- Extend Forever support for placement and movement fade to windowed **OpenMap 0.8.8 and 0.8.9**. A supported map on Offhand stays visible while you move, without a console command. Moving it back to Mainhand restores its regular fade behavior.
+- Keep **MapWise** on the chosen display when opening or reopening the map, showing or hiding its sidebar, and switching between Nearby, Search, Quests, and Route. The reporter confirmed the fix.
+
+### Bags, guides, and addon windows
+
+- **Baganator:** Keep the backpack where you placed it on either display when opening or closing a merchant. An Offhand backpack already open before you talk to a merchant stays open afterward. If the merchant opened it for you, it can still close with the merchant.
+- **Baganator:** Restore normal Escape behavior as soon as the backpack is dragged from Offhand to Mainhand. No reload is required.
+- **Leveldon and DonMap:** Keep the guide and navigation arrow in place through Escape and vendor interactions. The separate Leveldon Options window follows Offhand's workspace Escape setting.
+- **RestedXP V2:** **Recover Missing UI** can bring a visible guide back to Mainhand when it is outside the visible displays. The navigation arrow stays where it is, and a guide hidden in RestedXP remains hidden.
+- **Questie:** Fit the Options window within Mainhand. This does not change map pin rendering or address the reported Questie and OpenMap performance interaction.
+- **ItemRack Universal:** Fit the Options window within Mainhand and keep gear flyouts opened from Options reachable. A flyout can open to the other side or shrink to fit when space is tight.
+
+### Blizzard panels, tooltips, and chat
+
+- **Forever:** Previously unplaced Professions, Spellbook, Character, and Collections panels open on Mainhand. Opening or closing another panel no longer sends an open panel to Offhand. Where space permits, panels can sit side by side. Saved manual placement is preserved.
+- **Forever:** Recover the stock Trade window if it would otherwise open off-screen or across a display boundary. Offhand can also retry supported native party invite and quest confirmation placement after combat if the dialog is still open. No frames are moved during combat for this recovery. The placement checks passed in simulation; live Trade and combat verification are still pending.
+- Keep inventory tooltips within the display that contains their item or window. Tooltip diagnostics give more detail about which frame owns the tooltip and how it was placed.
+- **Gather** respects chat frames managed by EllesmereUIChat or Chattynator. `/offhand diag chat` identifies the chat provider and reports the active dock tab, visibility, and opacity.
+- Center the stock Game Menu on Mainhand when using ConsolePort, preserve the native gamepad reticle's vertical position, and repair the old generated XP bar anchor when rebuilding the Forever HUD. Manually placed bars keep their anchors.
+
+### Install and report issues
+
+- This is an **addon-only** beta for use with **Companion 2.1.8**. The separate [Microsoft Store Companion](https://apps.microsoft.com/detail/9PL4PW84Q90W) update, build **2.1.8.2**, improves Custom Span and Restore Window when Windows resizes WoW during a display scaling change.
+- Install through your addon manager or extract the ZIP and put its `Offhand` folder in your WoW client's `Interface/AddOns` directory. Keep your existing settings when upgrading.
+- Native loading and character selection still use the full spanned window. If a screen is clipped with uneven displays, use Companion's **Restore Window**, then span again once you are in the world.
+- Report any remaining issues on [GitHub](https://github.com/N4UX-GIT/Offhand-DualMonitor/issues). Include your WoW client and build, affected addons and versions, reproduction steps, and `/offhand diag full` output.
+
+## [2.1.5-beta.35] - 2026-11-14
+
+- On WoW Forever, the windowed World Map stays fully visible while you move
+  with it on Offhand. This applies to Blizzard's map and the reviewed versions
+  of OpenMap, MapUtils and MapWise. The map resumes its previous fade behavior
+  when it leaves Offhand.
+- Use **Move OpenMap to Offhand** in Offhand's World Map settings to save the
+  windowed map's position without changing its size or scale. Placement and
+  scaling support OpenMap v0.7.5-beta, v0.8.6 and v0.8.7 on Forever.
+
+## [2.1.5-beta.34] - Unreleased
+
+- Use `/offhand centerline` to toggle click-through center and quarter marks
+  on the Mainhand game view. The guide follows changes to the view.
+- Preview Workspace C on a fourth physical display with portable Companion
+  2.1.9-beta.1. Custom layouts can hold up to three workspaces. Existing
+  one- and two-workspace layouts still load, and the Companion checks addon
+  compatibility before applying a three-workspace span.
+- On Forever, center newly generated native XP and reputation bars on Mainhand
+  while keeping their vertical spacing above the action bar. The same centering
+  applies when rebuilding repairs a matching overlapping Beta 32 anchor.
+  Saved manual anchors retain their placement.
+- Recover unreachable Cooldown Manager New Layout and Import Layout dialogs
+  onto Mainhand outside combat, including when Edit Mode is closed.
+- Export an EllesmereUI profile backup before spanning. The import flow asks
+  for a new profile name and keeps the existing profile available. The preview
+  can also finish setup with the current profile.
+- What's New shows Companion 2.1.8 as the current Microsoft Store version and
+  identifies the paired portable beta separately.
+
+## [2.1.5-beta.33] - 2026-11-12
+
+- Rebuilding a Retail Mainhand HUD updates eligible action bars in a saved Beta
+  32 layout, so the default rows clear Action Bar 1 and its status bars.
+- On Forever, native XP, reputation, and secondary action bars can follow the
+  main action bar. Rebuilding repairs an overlapping Beta 32 XP anchor when it
+  matches the old generated placement and preserves custom status-bar positions.
+- Clarify setup completion and the reload after importing an EllesmereUI layout.
+- See release highlights on the first login after an update. The notice also
+  shows Companion release information and a copyable Microsoft Store link.
+  Reopen it with `/offhand whatsnew`.
+- Preserve Forever map placement with MoveAny and restore Escape handling after
+  OpenMap registers the map again. Explain Blizzard's movement fade setting.
+- Improve narrow backpack fitting, preserve Titan Panel's bar anchors and the
+  native queue status button, and keep eligible EllesmereUI bags open with Talents.
+- Load each workspace scaling module once per client manifest.
+
+## [2.1.5-beta.32] - 2026-11-11
 
 - Set separate sizes for supported panels in each Offhand workspace from
   Workspace settings or calibration. Existing layouts keep their current sizes

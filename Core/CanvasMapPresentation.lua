@@ -3,11 +3,11 @@ local _, Offhand = ...
 local Map = {}
 Offhand.CanvasMapPresentation = Map
 local Compatibility = Offhand.CanvasCompatibility
-local HasLeatrixMaps = Compatibility.HasLeatrixMaps
-local ShouldYieldFrameToClassicUIForever = Compatibility.ShouldYieldFrameToClassicUIForever
+local HasWorldMapConfigurationOwner = Compatibility.HasWorldMapConfigurationOwner
+local ShouldYieldFrameToExternalOwner = Compatibility.ShouldYieldFrameToExternalOwner
 local GetWorldMapExternalOwner = Compatibility.GetWorldMapExternalOwner
 local IsExternallyPositionedWorldMap = Compatibility.IsExternallyPositionedWorldMap
-local ShouldYieldWorldMapToMoveAny = Compatibility.ShouldYieldWorldMap
+local ShouldYieldWorldMap = Compatibility.ShouldYieldWorldMap
 local IsPanelEvicting = Offhand.CanvasFrameState.IsEvicting
 
 function Map.IsNativeGamepadOwned(Canvas)
@@ -39,7 +39,7 @@ function Map.InstallTBCCursorAdapter(map)
     if Offhand.isForever or toc < 20500 or toc >= 20600
         or not map or not map.ScrollContainer
         or not Offhand.db or not Offhand.db.enabled
-        or HasLeatrixMaps() or ShouldYieldWorldMapToMoveAny(map)
+        or HasWorldMapConfigurationOwner() or ShouldYieldWorldMap(map)
         or (InCombatLockdown and InCombatLockdown()) then return false end
     local scroll = map.ScrollContainer
     local native = MapCanvasScrollControllerMixin and MapCanvasScrollControllerMixin.GetCursorPosition
@@ -47,8 +47,8 @@ function Map.InstallTBCCursorAdapter(map)
         or type(scroll.GetEffectiveScale) ~= "function" or tbcCursorAdapters[scroll] then return false end
     local function GetScaledCursor(self)
         local x, y = native(self)
-        if not Offhand.db or not Offhand.db.enabled or HasLeatrixMaps()
-            or ShouldYieldWorldMapToMoveAny(map) then return x, y end
+        if not Offhand.db or not Offhand.db.enabled or HasWorldMapConfigurationOwner()
+            or ShouldYieldWorldMap(map) then return x, y end
         local scale = self:GetEffectiveScale()
         if type(scale) ~= "number" or scale ~= scale or scale <= 0 or scale >= math.huge then return x, y end
         return x / scale, y / scale
@@ -58,91 +58,21 @@ function Map.InstallTBCCursorAdapter(map)
     return true
 end
 
+-- A World Map configuration owner (role map.configurationOwner) can keep
+-- the map's coordinate labels at their pre-span raster size after a live span
+-- changes UIParent's effective scale. Its provider re-applies their fonts
+-- (RefreshCoordinateFonts(map), the number refreshed); the last count is kept
+-- for the compatibility diagnostics.
 function Map.InstallFonts(Canvas, services)
-
-    local function IsCoordinateLabelText(text)
-        if type(text) ~= "string" or not text:find(":", 1, true) then return false end
-        local values = 0
-        for _ in text:gmatch("%d+[%.,]?%d*") do
-            values = values + 1
-            if values >= 2 then return true end
-        end
-        return false
-    end
-
-    function Canvas:RefreshLeatrixMapCoordinateFonts()
-        if InCombatLockdown() or not HasLeatrixMaps() then return 0 end
+    function Canvas:RefreshExternalMapCoordinateFonts()
+        local bridges = Offhand.Bridges
+        local owner = bridges and bridges:FirstRoleOwner("map.configurationOwner")
+        if InCombatLockdown() or not owner then return 0 end
         local map = _G.WorldMapFrame
         if not map then return 0 end
-
-        local refreshed = 0
-        local seen = {}
-        local function RefreshLabel(region, requireCoordinateText)
-            if not region or seen[region] then return false end
-            seen[region] = true
-            local okType, objectType = pcall(region.GetObjectType, region)
-            local okText, label = pcall(region.GetText, region)
-            if not okType or objectType ~= "FontString"
-                or (requireCoordinateText and (not okText or not IsCoordinateLabelText(label)))
-                or not region.GetFont or not region.SetFont then return false end
-            local okFont, file, height, flags = pcall(region.GetFont, region)
-            local okObject, fontObject = false, nil
-            if region.GetFontObject then
-                okObject, fontObject = pcall(region.GetFontObject, region)
-            end
-            fontObject = okObject and fontObject or nil
-            if not okFont or not file or not height then return false end
-            local ok = pcall(region.SetFont, region, file, height, flags or "")
-            if ok and fontObject and region.SetFontObject then
-                pcall(region.SetFontObject, region, fontObject)
-            end
-            if ok then refreshed = refreshed + 1 end
-            return ok
-        end
-
-        -- Forever Leatrix Maps 1.60.20 enables Blizzard's coordinate overlay and
-        -- reparents these three frames into the map canvas. Refer only to Blizzard's
-        -- feature-detected overlay fields; no Leatrix namespace or method is used.
-        if type(map.overlayFrames) == "table" then
-            for _, overlay in ipairs(map.overlayFrames) do
-                for _, key in ipairs({"PlayerCoords", "CursorCoords", "CrosshairCoords"}) do
-                    local coordinateFrame = type(overlay) == "table" and overlay[key]
-                    if coordinateFrame then RefreshLabel(coordinateFrame.Label, false) end
-                end
-            end
-        end
-
-        -- Older Leatrix branches used direct, anonymous WorldMapFrame children.
-        if refreshed == 0 and map.GetChildren then
-            local children = { pcall(map.GetChildren, map) }
-            if table.remove(children, 1) then
-                for _, child in ipairs(children) do
-                    local bottomAnchored = false
-                    local okPoints, points = false, 0
-                    if child and child.GetNumPoints then
-                        okPoints, points = pcall(child.GetNumPoints, child)
-                    end
-                    points = okPoints and tonumber(points) or 0
-                    for index = 1, points do
-                        local ok, point = pcall(child.GetPoint, child, index)
-                        if ok and type(point) == "string" and point:find("BOTTOM", 1, true) then
-                            bottomAnchored = true
-                            break
-                        end
-                    end
-
-                    if bottomAnchored and child.GetRegions then
-                        local regions = { pcall(child.GetRegions, child) }
-                        if table.remove(regions, 1) then
-                            for _, region in ipairs(regions) do
-                                RefreshLabel(region, true)
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        self._lastLeatrixCoordinateFontRefreshCount = refreshed
+        local refreshed = bridges:CallMap(owner, "RefreshCoordinateFonts", map)
+        if type(refreshed) ~= "number" then return 0 end
+        self._lastExternalCoordinateFontRefreshCount = refreshed
         return refreshed
     end
 end
@@ -153,9 +83,13 @@ function Map.InstallBehavior(Canvas, services)
     local UnregisterSpecialFrame = services.UnregisterSpecialFrame
     local EvictWorkspacePanelSlot = services.EvictWorkspacePanelSlot
     function Canvas:PreserveExternalWorldMapOpenState(map)
-        if not IsExternallyPositionedWorldMap(map) or not map.IsShown or not map:IsShown() then return false end
-        if Offhand.isForever and map.IsMaximized and map:IsMaximized() then return false end
-        if not IsFrameOnWorkspace(map) then
+        if not Compatibility.SupportsExternalWorldMapEscapeProtection(map)
+            or not map.IsShown or not map:IsShown() then return false end
+        if Offhand.isForever and (Map.IsNativeGamepadOwned(self) or InCombatLockdown()
+            or (map.IsMaximized and map:IsMaximized())) then return false end
+        local ok, workspace = pcall(IsFrameOnWorkspace, map)
+        if not ok then return false end
+        if not workspace then
             self:SetWorkspacePanelOpen(map, false)
             RegisterSpecialFrame("WorldMapFrame")
             return false
@@ -173,12 +107,10 @@ function Map.InstallBehavior(Canvas, services)
         return true
     end
 
-    Canvas.PreserveLeatrixWorldMapOpenState = Canvas.PreserveExternalWorldMapOpenState
-
     function Canvas:UpdateMapMovementBehavior()
         local map = WorldMapFrame
         if not map then return end
-        if ShouldYieldWorldMapToMoveAny(map) then return end
+        if ShouldYieldWorldMap(map) then return end
         -- Forever routes map-pin mouse actions through restricted Blizzard code.
         -- Do not change the native map event registration on that client; even an
         -- unrelated movement-event mutation can taint the shared map frame before
@@ -208,7 +140,7 @@ function Map.InstallBehavior(Canvas, services)
         -- including keyboard mode; deferring addon calls does not untaint them.
         if Offhand.isForever then return false end
         local map = _G.WorldMapFrame
-        -- MoveAny owns geometry, not content. Other clients retain refocusing
+        -- A yielding map owner owns geometry, not content. Other clients retain refocusing
         -- while the persistent frame stays open, without applying geometry here.
         if InCombatLockdown() or not map or not map.IsShown or not map:IsShown()
             or IsExternallyPositionedWorldMap(map) or not Offhand.db or not Offhand.db.enabled
@@ -242,8 +174,55 @@ function Map.InstallBehavior(Canvas, services)
         return false
     end
 
-    function Canvas:RequestPersistentWorldMapRefocus()
-        if Offhand.isForever then return end
+    local previousZone, zoneGeneration = nil, 0
+    local function ReadMapID(id)
+        if issecretvalue and issecretvalue(id) then return end
+        if type(id) == "number" and id > 0 then return id end
+    end
+
+    function Canvas:ResetForeverMapZone(inWorld)
+        zoneGeneration = zoneGeneration + 1
+        previousZone = nil
+        if inWorld and not InCombatLockdown() and C_Map and C_Map.GetBestMapForUnit then
+            previousZone = ReadMapID(C_Map.GetBestMapForUnit("player"))
+        end
+    end
+
+    local function RequestForeverZone()
+        if not (C_Timer and C_Timer.After and C_Map and C_Map.GetBestMapForUnit and C_Map.OpenWorldMap)
+            or InCombatLockdown() then return end
+        zoneGeneration = zoneGeneration + 1
+        local ticket = zoneGeneration
+        local function Sample(retried)
+            if ticket ~= zoneGeneration or InCombatLockdown() then return end
+            local current = ReadMapID(C_Map.GetBestMapForUnit("player"))
+            if not current or current == previousZone then
+                if not retried then C_Timer.After(1, function() Sample(true) end) end
+                return
+            end
+            local old = previousZone
+            previousZone = current
+            if not old or not Offhand.db or not Offhand.db.enabled or Offhand.db.persistentWorkspacePanels == false
+                or GetWorldMapExternalOwner()
+                or (Offhand.Bridges and Offhand.Bridges:HasRole("map.cameraOwner"))
+                or (Compatibility.GetWorldMapFadeAddon and Compatibility.GetWorldMapFadeAddon())
+                or IsInInstance() or Map.IsNativeGamepadOwned(Canvas) then return end
+            local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
+            local map = WorldMapFrame
+            if metrics and metrics.isSpanned and map and not map:IsForbidden() and map:IsVisible()
+                and not map:IsMaximized() and IsFrameOnWorkspace(map) and ReadMapID(map:GetMapID()) == old then
+                -- Blizzard handles WORLD_MAP_OPEN and owns the quest pin refresh.
+                C_Map.OpenWorldMap(current)
+            end
+        end
+        C_Timer.After(0.5, Sample)
+    end
+
+    function Canvas:RequestPersistentWorldMapRefocus(zoneChanged)
+        if Offhand.isForever then
+            if zoneChanged then RequestForeverZone() end
+            return
+        end
         if not C_Timer or not C_Timer.After then return end
         self._mapZoneRefocusGeneration = (self._mapZoneRefocusGeneration or 0) + 1
         local generation = self._mapZoneRefocusGeneration
@@ -262,6 +241,57 @@ function Map.InstallBehavior(Canvas, services)
     end
 end
 
+function Map.FitWindow(map, m, isWorkspaceMap)
+    local preference = Offhand.db[isWorkspaceMap and "workspaceMapScale" or "mainMapScale"]
+    local availableWidth = (isWorkspaceMap and m.workspaceWidth or m.gameWidth) - 24
+    local availableHeight = (isWorkspaceMap and m.workspaceHeight or m.gameHeight) - 24
+    local width, height = map:GetWidth(), map:GetHeight()
+    -- On Forever the hidden XML frame can still have its startup dimensions.
+    -- Fit the size Blizzard will use on first open while scale is writable.
+    if Offhand.isForever and isWorkspaceMap and Offhand.db.keepMapToggleOpen
+        and map == _G.WorldMapFrame and map.IsShown and not map:IsShown()
+        and map.ShouldBeMinimized and map:ShouldBeMinimized()
+        and map.ShouldShowQuestLogPanel and type(map.minimizedWidth) == "number"
+        and type(map.minimizedHeight) == "number" and type(map.questLogWidth) == "number" then
+        width = map.minimizedWidth + (map:ShouldShowQuestLogPanel() and map.questLogWidth or 0)
+        height = map.minimizedHeight
+    end
+    local currentScale = map:GetScale()
+    local effectiveScale, parentScale = map:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if issecretvalue and (issecretvalue(width) or issecretvalue(height)
+        or issecretvalue(currentScale) or issecretvalue(effectiveScale) or issecretvalue(parentScale)) then return end
+
+    local nativeWorkspaceScale
+    local desiredScale = tonumber(preference)
+    if not desiredScale or not (desiredScale > 0 and desiredScale < math.huge) then
+        if isWorkspaceMap or preference == "AUTO" then
+            local baseWidth = width and width > 0 and width or 610
+            desiredScale = math.max(.50, math.min(3.00, availableWidth / baseWidth))
+            if isWorkspaceMap and Offhand.WorkspaceScale then
+                nativeWorkspaceScale = desiredScale
+                desiredScale = desiredScale * Offhand.WorkspaceScale:GetMultiplier(m)
+            end
+        else
+            desiredScale = 1
+        end
+    end
+    if width and height and width > 0 and height > 0 and availableWidth > 0 and availableHeight > 0
+        and currentScale > 0 and effectiveScale > 0 and parentScale > 0 then
+        local inherited = effectiveScale / currentScale / parentScale
+        local fit = math.min(availableWidth / width / inherited, availableHeight / height / inherited)
+        if fit > 0 then
+            desiredScale = math.min(desiredScale, fit)
+            if nativeWorkspaceScale then nativeWorkspaceScale = math.min(nativeWorkspaceScale, fit) end
+        end
+    end
+    -- Apply the final scale before the native panel transaction can observe
+    -- the map. A wide, short workspace can need a much smaller height fit.
+    if math.abs(desiredScale - currentScale) > .00001 then map:SetScale(desiredScale) end
+    if Offhand.WorkspaceScale then
+        Offhand.WorkspaceScale:RememberMap(map, nativeWorkspaceScale or desiredScale, desiredScale)
+    end
+end
+
 function Map.InstallConfiguration(Canvas, services)
     local IsWorldMapMaximized = services.IsWorldMapMaximized
     local IsFrameOnWorkspace = services.IsFrameOnWorkspace
@@ -272,7 +302,7 @@ function Map.InstallConfiguration(Canvas, services)
     local UnregisterSpecialFrame = services.UnregisterSpecialFrame
     local EvictWorkspacePanelSlot = services.EvictWorkspacePanelSlot
     local function AdjustWorldMapScale(map, delta)
-        if ShouldYieldWorldMapToMoveAny(map) then return false end
+        if ShouldYieldWorldMap(map) then return false end
         if IsWorldMapMaximized(map) then return false end
         if InCombatLockdown() or not IsControlKeyDown() then return false end
         if not Offhand.db or not Offhand.db.enabled or not map then return false end
@@ -301,8 +331,8 @@ function Map.InstallConfiguration(Canvas, services)
         return true
     end
 
-    function Canvas:ConfigureWorldMap()
-        if Offhand.DaylightMapCompatibility then Offhand.DaylightMapCompatibility:Refresh() end
+    function Canvas:ConfigureWorldMap(destination)
+        if Offhand.Bridges then Offhand.Bridges:Refresh("map") end
         -- Canvas scale/fader/settlement belongs to keyboard workspace mode.
         -- The Gamepad adapter is the sole root-position writer in native UI.
         if Map.IsNativeGamepadOwned(self) then return end
@@ -310,11 +340,11 @@ function Map.InstallConfiguration(Canvas, services)
         if Offhand.CanvasPanelLifecycle and Offhand.CanvasPanelLifecycle.UpdateTBCWorkspacePanelSlots then
             Offhand.CanvasPanelLifecycle.UpdateTBCWorkspacePanelSlots()
         end
-        if InCombatLockdown() or not map or HasLeatrixMaps() or not Offhand.db or not Offhand.db.enabled then return end
+        if InCombatLockdown() or not map or HasWorldMapConfigurationOwner() or not Offhand.db or not Offhand.db.enabled then return end
         -- The fullscreen layout has its own fit on Forever. Keep windowed
         -- scale, UIPanel registration and saved geometry out of it.
         if IsWorldMapMaximized(map) then return end
-        if ShouldYieldWorldMapToMoveAny(map) then
+        if ShouldYieldWorldMap(map) then
             self:RepairYieldedWorldMapAnchor(map)
             return
         end
@@ -352,7 +382,7 @@ function Map.InstallConfiguration(Canvas, services)
                 C_Timer.After(0, function()
                     map._OffhandWindowedPending = nil
                     local function ApplyWindowed()
-                        if not Offhand.db or not Offhand.db.enabled or HasLeatrixMaps() then return end
+                        if not Offhand.db or not Offhand.db.enabled or HasWorldMapConfigurationOwner() then return end
                         if map.IsShown and map:IsShown() then
                             Canvas:ConfigureWorldMap()
                             RestoreWorkspacePosition(map)
@@ -374,7 +404,7 @@ function Map.InstallConfiguration(Canvas, services)
             WorldMapTitleButton:RegisterForDrag("LeftButton")
             WorldMapTitleButton:HookScript("OnDragStart", function(self)
                 if InCombatLockdown() or not Offhand.db.enabled
-                    or ShouldYieldFrameToClassicUIForever(map) then return end
+                    or ShouldYieldFrameToExternalOwner(map) then return end
                 map._OffhandDragging = true
             end)
             WorldMapTitleButton:HookScript("OnDragStop", function(self)
@@ -408,45 +438,9 @@ function Map.InstallConfiguration(Canvas, services)
 
         -- If map is on the workspace, apply preferred or auto-fit scale
         local pos = Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["WorldMapFrame"]
-        local isWorkspaceMap = pos or (not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame) and IsFrameOnWorkspace(map))
-        local preference = Offhand.db[isWorkspaceMap and "workspaceMapScale" or "mainMapScale"]
-        local availableWidth = (isWorkspaceMap and m.workspaceWidth or m.gameWidth) - 24
-        local availableHeight = (isWorkspaceMap and m.workspaceHeight or m.gameHeight) - 24
-        local width, height = map:GetWidth(), map:GetHeight()
-        local currentScale = map:GetScale()
-        local effectiveScale, parentScale = map:GetEffectiveScale(), UIParent:GetEffectiveScale()
-        if issecretvalue and (issecretvalue(width) or issecretvalue(height)
-            or issecretvalue(currentScale) or issecretvalue(effectiveScale) or issecretvalue(parentScale)) then return end
-
-        local nativeWorkspaceScale
-        local desiredScale = tonumber(preference)
-        if not desiredScale or not (desiredScale > 0 and desiredScale < math.huge) then
-            if isWorkspaceMap or preference == "AUTO" then
-                local baseWidth = width and width > 0 and width or 610
-                desiredScale = math.max(.50, math.min(3.00, availableWidth / baseWidth))
-                if isWorkspaceMap and Offhand.WorkspaceScale then
-                    nativeWorkspaceScale = desiredScale
-                    desiredScale = desiredScale * Offhand.WorkspaceScale:GetMultiplier(m)
-                end
-            else
-                desiredScale = 1
-            end
-        end
-        if width and height and width > 0 and height > 0 and availableWidth > 0 and availableHeight > 0
-            and currentScale > 0 and effectiveScale > 0 and parentScale > 0 then
-            local inherited = effectiveScale / currentScale / parentScale
-            local fit = math.min(availableWidth / width / inherited, availableHeight / height / inherited)
-            if fit > 0 then
-                desiredScale = math.min(desiredScale, fit)
-                if nativeWorkspaceScale then nativeWorkspaceScale = math.min(nativeWorkspaceScale, fit) end
-            end
-        end
-        -- Apply the final scale before the native panel transaction can observe
-        -- the map. A wide, short workspace can need a much smaller height fit.
-        if math.abs(desiredScale - currentScale) > .00001 then map:SetScale(desiredScale) end
-        if Offhand.WorkspaceScale then
-            Offhand.WorkspaceScale:RememberMap(map, nativeWorkspaceScale or desiredScale, desiredScale)
-        end
+        local isWorkspaceMap = destination ~= "MAINHAND" and (pos or
+            (not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame) and IsFrameOnWorkspace(map)))
+        Map.FitWindow(map, m, isWorkspaceMap)
 
         if isWorkspaceMap then
             RemoveMovementFade(map)
@@ -492,8 +486,13 @@ end
 function Map.InstallBootstrap(Canvas, services)
     local IsWorldMapMaximized = services.IsWorldMapMaximized
     local WithWorkspace = services.WithWorkspace
+    -- Only for an owner whose map.owner entry sets bootstrapsAnchor.
+    local function OwnerBootstrapsAnchor()
+        local facts = Compatibility.GetWorldMapOwnerFacts(GetWorldMapExternalOwner())
+        return facts ~= nil and facts.bootstrapsAnchor == true
+    end
     function Canvas:RepairYieldedWorldMapAnchor(frame, metrics)
-        if not frame or GetWorldMapExternalOwner() ~= "MoveAny"
+        if not frame or not OwnerBootstrapsAnchor()
             or IsWorldMapMaximized(frame)
             or (InCombatLockdown and InCombatLockdown())
             or not Offhand.db or not Offhand.db.enabled

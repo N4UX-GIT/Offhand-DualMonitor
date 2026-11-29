@@ -9,14 +9,10 @@
   
   [![Download on CurseForge](https://img.shields.io/badge/CurseForge-Download-f56e0f?style=for-the-badge&logo=curseforge)](https://www.curseforge.com/wow/addons/offhand)
   [![Get Offhand Companion from Microsoft Store](https://img.shields.io/badge/Get_it_from-Microsoft_Store-0078D4?style=for-the-badge&logo=microsoft)](https://apps.microsoft.com/detail/9PL4PW84Q90W)
-  [![Portable, Linux, and manual options](https://img.shields.io/badge/Companion-Portable_%26_manual_options-181717?style=for-the-badge&logo=github)](https://offhand-wow.onrender.com/companion.html)
+  [![Portable, Linux, and manual options](https://img.shields.io/badge/Companion-Portable_%26_manual_options-181717?style=for-the-badge&logo=github)](https://offhandwow.com/companion.html)
 </div>
 
-This source is **Offhand add-on 2.1.5 Pre-Release Beta 32**. Install the
-add-on separately from the [Windows Companion](https://apps.microsoft.com/detail/9PL4PW84Q90W).
-Companion 2.1.7 adds Windows scaling estimates for per-workspace panel sizing.
-Manual sizing works with older compatible Companion versions. See the
-[changelog](CHANGELOG.md) for the add-on changes.
+Offhand Beta 44 revision 2 is an addon update for Windows Companion 2.1.9-beta.4. See the [changelog](CHANGELOG.md) for changes and contributor credits.
 
 ---
 
@@ -38,8 +34,8 @@ Before spanning, save a copy of your Blizzard Edit Mode layout and back up your
 UI addon profiles. The larger UI canvas can shift custom interfaces, including
 Ellesmere and Naowh setups, so some panels may need repositioning.
 
-1.  **Install the Addon:** Download the addon from [CurseForge](https://www.curseforge.com/wow/addons/offhand) or install it via your preferred addon manager. For a manual ZIP install, the TOC files must be directly inside `Interface/AddOns/Offhand`; `Interface/AddOns/Offhand/Offhand/Offhand_Forever.toc` is one folder too deep.
-2.  **Choose a spanning method:** On Windows, we recommend the [Microsoft Store Companion](https://apps.microsoft.com/detail/9PL4PW84Q90W) for exact monitor geometry and borderless placement, especially with mixed resolutions or stacked displays. The [manual/FancyZones guide](https://offhand-wow.onrender.com/manual-spanning.html) remains available without an Offhand executable. A [v2.1.5 portable ZIP](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/v2.1.5/Offhand-Companion-v2.1.5.zip) is also available. After **Span WoW Now** succeeds, you may select **Exit Companion**; the current WoW window remains spanned. Leave it running only when you want automatic spanning, display-disconnect recovery, topology-file repair, or the Forever compatibility bridge. Review [SECURITY.md](SECURITY.md) before choosing an executable path.
+1.  **Install the Addon:** Download the addon from [CurseForge](https://www.curseforge.com/wow/addons/offhand) or install it via your preferred addon manager. For a manual ZIP install, extract the `Offhand` folder into `Interface/AddOns`. The main addon’s TOC files must be directly inside `Interface/AddOns/Offhand`; `Interface/AddOns/Offhand/Offhand/Offhand_Forever.toc` is one folder too deep.
+2.  **Choose a spanning method:** On Windows, we recommend the [Microsoft Store Companion](https://apps.microsoft.com/detail/9PL4PW84Q90W) for exact monitor geometry and borderless placement, especially with mixed resolutions or stacked displays. The [manual/FancyZones guide](https://offhandwow.com/manual-spanning.html) remains available without an Offhand executable. A [v2.1.5 portable ZIP](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/v2.1.5/Offhand-Companion-v2.1.5.zip) is also available. After **Span WoW Now** succeeds, you may select **Exit Companion**; the current WoW window remains spanned. Leave it running only when you want automatic spanning, display-disconnect recovery, topology-file repair, or the Forever compatibility bridge. Review [SECURITY.md](SECURITY.md) before choosing an executable path.
 
 Linux users should read [Companion/Linux.md](Companion/Linux.md). The current
 binary remains a Windows application; running it under Wine is an experimental
@@ -64,8 +60,8 @@ error and `/offhand diag` output with any report. See the
 
 3.  **Set WoW to standard Windowed Mode:** In WoW's Graphics settings, set Display Mode to **Windowed**, not Windowed (Fullscreen). In Windows Display Settings, arrange the monitor rectangles to match their physical left/right and top/bottom edge alignment; an accidental vertical offset creates unreachable canvas space.
 4.  **Choose displays and span:** In Companion, select exactly two displays and choose the **Mainhand (game)** display. The other becomes the workspace. Use **Identify Displays** if the Windows display numbers are unclear. For one 32:9/32:10 screen, select only it and explicitly enable **Single-display 32:9 split**. Automatic spanning is disabled by default; launch WoW and click **Span WoW Now** after it starts.
-5.  **Finish the setup wizard:** The first-launch guide now records either **Use Companion** or **Configure Manually** and resumes that path across `/reload`. If WoW was already loaded when Companion changed the span, use the guide's **Reload UI** button; manual resizing offers the same button as an optional stabilization step. The guide waits for display geometry to settle before validation. Then complete calibration. On Forever and Retail, the final step is **Create Mainhand HUD Layout**; press it outside combat with Edit Mode closed. If Blizzard's layout limit or an unavailable Edit Mode API prevents creation, **Finish Without HUD Layout** completes onboarding only after an explicit warning and reports the result as a degraded setup. The 3D viewport and ordinary workspace windows still work, and **Recovery & Preview** remains available to repair the protected HUD later.
-6.  **Reload the protected HUD when available:** On any client that exposes the required Blizzard Edit Mode layout APIs—including Retail, Forever, and current Classic branches that ship a compatible Edit Mode—reload when prompted. Offhand clones the active Blizzard layout, moves default HUD anchors into the Mainhand rectangle, aligns XP with the Action Button 1/backpack boundaries, and arranges stance, pet, possess, vehicle-exit, encounter, and extra-ability controls above it. Custom-positioned source entries are preserved. **Recovery & Preview** can rebuild the layout later. Clients without those APIs finish after the four-step calibration wizard instead.
+5.  **Confirm placement in WoW:** With Companion, click **Reload UI** after spanning. Type `/reload` in chat if prompted. On return, check the screens and click **Confirm and use this layout** to keep your UI scale, or choose **Adjust alignment and scale**. FancyZones and manual placement use **Window is positioned**, **Reload UI**, **Confirm placement** and **Remember Window**, followed by calibration. On Forever and Retail, the final step is **Create Mainhand HUD Layout**; press it outside combat with Edit Mode closed. If Blizzard's layout limit or an unavailable Edit Mode API prevents creation, **Finish Without HUD Layout** completes onboarding only after an explicit warning and reports the result as a degraded setup. The 3D viewport and ordinary workspace windows still work, and **Recovery & Preview** remains available to repair the protected HUD later.
+6.  **Reload the protected HUD when available:** On any client that exposes the required Blizzard Edit Mode layout APIs—including Retail, Forever, and current Classic branches that ship a compatible Edit Mode—reload when prompted. Offhand clones the active Blizzard layout, moves default HUD anchors into the Mainhand rectangle, aligns XP with the Action Button 1/backpack boundaries, and arranges stance, pet, possess, vehicle-exit, encounter, and extra-ability controls above it. Custom-positioned source entries are preserved. **Recovery & Preview** can rebuild the layout later. On clients without those APIs, the Companion quick path finishes at confirmation. Manual calibration finishes after the scale step.
 7.  **Fine-tune protected HUD frames:** On Forever or Retail, open Blizzard Edit Mode after the reload and adjust the generated `Offhand` layout. Setup reuses a compatible account layout on other characters without rewriting its edits. Different monitor geometry uses a separate numbered layout; native Gamepad layouts use `Offhand - Gamepad`. Existing character-named layouts remain intact. On Forever, return to Recovery & Preview and click **Use Current Edit Mode Layout** so that character can recover it after display changes.
 8.  **Verify a cold launch:** First test with the Companion fully exited. Workspace panels, their open state, Blizzard HUD placement, and the Edit Mode options frame should return correctly. On Forever, run `/offhand diag` after the cold launch and check the persistence source. If the current client does not load the newest normal SavedVariables, use the Companion recovery bridge as a compatibility fallback and report the client build.
 
@@ -118,20 +114,34 @@ Display choices are persisted by Windows device identity. If a saved display dis
 
 If a generated Companion topology no longer matches the current window, Offhand
 fails safe to the full current window and preserves the saved workspace layout.
-An absent topology is the normal packaged state for manual spanning, so Offhand
-uses the selected orientation, seam percentage, and aspect-ratio controls. After
-**Span WoW Now**, use `/reload` once if WoW was already open so the Companion's
-exact rectangles become active.
+Manual and FancyZones setups use their confirmed canvas and the selected
+orientation, seam percentage, and aspect ratio. After **Span WoW Now**, reload
+the UI once when the layout is new, changed or not yet loaded in WoW. Companion
+writes the layout to a file that WoW reads on startup or UI reload. A restore
+and re-span using the same already-loaded layout can reuse its exact rectangles
+without another reload or calibration.
 
-Addon managers and manual source copies can replace the generated topology file
-with the packaged placeholder. While WoW remains exactly spanned, Companion
-Beta 19 and later automatically repairs that handoff without moving the window
-and records that one `/reload` is required in its activity log.
+If WoW shrinks after spanning, follow the **Span failed** warning. Restore the
+window if needed, reload while restored, then click **Span WoW Now** again.
+Reload afterward only if the selected layout is new, changed or not loaded.
+Complete the calibration wizard during initial setup. Repeating it is not a
+normal span or reload step. Continued blur or incorrect centering needs
+diagnostics before making further calibration changes.
+
+An addon update can replace the generated Companion display snapshot. If
+Companion setup is selected, Offhand uses the full window while it waits for
+a matching snapshot and retains your calibration. Open Companion, check the
+selected displays and Mainhand, and click **Span WoW Now**. If WoW was already
+open, type `/reload` once afterward to load the snapshot.
+
+If Companion still recognizes the layout it applied to the running WoW window,
+it can repair the snapshot without moving WoW. When its activity log says it
+repaired the layout, type `/reload` once.
 
 ### Manual Setup (No Companion App)
 Manual spanning is supported on Retail, Classic, and Forever clients:
 
-See the complete [manual spanning guide](https://offhand-wow.onrender.com/manual-spanning.html).
+See the complete [manual spanning guide](https://offhandwow.com/manual-spanning.html).
 
 1. Set WoW to **Windowed** mode.
 2. Grab the edges of the game window and manually drag them across both monitors. For one ultrawide, size WoW to that display instead.
@@ -141,7 +151,7 @@ See the complete [manual spanning guide](https://offhand-wow.onrender.com/manual
 
 ### Custom Backgrounds
 
-Use the [Background Studio](https://offhand-wow.onrender.com/background-studio.html) to create a custom Offhand canvas background. Processing and ZIP generation happen locally in the browser; the source image is not uploaded.
+Use the [Background Studio](https://offhandwow.com/background-studio.html) to create a custom Offhand canvas background. Processing and ZIP generation happen locally in the browser; the source image is not uploaded.
 
 1. Close World of Warcraft completely.
 2. Extract the generated `Offhand_UserMedia` folder beside `Offhand` in the same `Interface/AddOns` directory. Do not place either addon inside the other.
@@ -164,8 +174,8 @@ Type /offhand (or /oh) to open the main configuration dashboard.
 *   Use **Offhand Monitor** for map size, window behavior, recovery, and pop-up placement. Forever also has a **Controller controls** section.
 *   Use **Appearance** to set your overall theme, border accents, and background. With a custom display plan active, you can also set a theme and background for each workspace. Background Studio packages support their recommended fit or a Fill, Fit, or Stretch override.
 *   Use **Profiles** for general addon settings across characters. The **Panel presets** card shows which set of in-game positions, opening rules, scale, and workspace appearance is active. Open **Show advanced options** to manage presets manually. A single display layout works with your current panel settings.
-*   To switch saved display plans, open **Advanced → Workspace profiles** in Companion. Select the plan, click **Load selected**, then **Save changes**. Click **Span WoW Now** and type `/reload` in WoW. The first use of a plan copies your current panel settings. Later switches restore each plan's own settings and keep changes to the preset you left. A preset you load manually stays active until you switch to another saved display plan. To go back, load the previous display plan, span, and reload.
-*   In **Panel layout → Where panels open**, choose a **Panel type** and its destination under **Opens on**. Manually moving a window takes priority. **Use routing again** clears the selected panel type's manual positions after confirmation.
+*   To switch saved display plans, open **Advanced > Workspace profiles** in Companion. Select the plan, click **Load selected**, then **Save changes**. Click **Span WoW Now** and type `/reload` in WoW. The first use of a plan copies your current panel settings. Later switches restore each plan's own settings and keep changes to the preset you left. A preset you load manually stays active until you switch to another saved display plan. To go back, load the previous display plan, span, and reload.
+*   In **Panel layout > Where panels open**, choose a **Panel type** and its destination under **Opens on**. Manually moving a window takes priority. **Use routing again** clears the selected panel type's manual positions after confirmation.
 *   In **In-game window scale**, choose **Show advanced options** to preview a manual scale or a Windows-based estimate. Choose **Apply size** to save the preview. **Discard preview** or closing Advanced returns to the saved value. To restore normal size, choose **Preview 100%** and then **Apply size**. The same controls are available under Advanced during calibration.
 *   Click **?** in a settings heading for help with that section. Help for in-game window scale is available before you open Advanced options.
 *   Use **Help & Setup** to open the setup guide, launch the wizard, or jump to recovery.
@@ -176,7 +186,7 @@ Forever Beta uses Blizzard Edit Mode as the owner of action bars and combat fram
 
 During first-time setup, the Wizard's final **Create Mainhand HUD Layout** action clones the active Blizzard layout, preserves custom-positioned entries, moves default HUD anchors into Mainhand, selects the generated layout, and requests a reload. If creation cannot succeed, **Finish Without HUD Layout** records a per-character deferral and completes onboarding without claiming that protected frames were repaired. The normal repair prompt stays suppressed, while **Recovery & Preview** remains available for an explicit later retry. Use Blizzard Edit Mode afterward only for personal fine-tuning. On Forever, click **Use Current Edit Mode Layout** in Recovery & Preview after saving those personal changes. The designation is stored per character rather than in a shared Offhand settings profile. Recovery resolves the saved name before using its numeric slot, so reordered custom layouts cannot select an unrelated profile. If a saved display disappears while Offhand is active, click **Use Modern** in the recovery prompt for a readable single-screen HUD. When the exact topology returns, click **Restore Saved Layout**.
 
-Offhand leaves the Edit Mode manager and protected HUD frames entirely under Blizzard ownership. If its controls are inaccessible after spanning, close Edit Mode, click **Restore Window**, then use **Recovery & Preview → Create Mainhand HUD Layout** outside combat and reload when prompted. Click **Span WoW Now** again if the window was restored. Use **Gather Off-Screen UI** only for ordinary movable panels.
+Offhand leaves the Edit Mode manager and protected HUD frames entirely under Blizzard ownership. If its controls are inaccessible after spanning, close Edit Mode, click **Restore Window**, then use **Recovery & Preview > Create Mainhand HUD Layout** outside combat and reload when prompted. Click **Span WoW Now** again if the window was restored. Use **Gather Off-Screen UI** only for ordinary movable panels.
 
 
 ### Slash Commands
@@ -184,6 +194,8 @@ Offhand leaves the Edit Mode manager and protected HUD frames entirely under Bli
 | :--- | :--- |
 | /offhand or /oh | Opens the configuration dashboard. |
 | /offhand wizard | Launches the interactive setup wizard. |
+| /offhand whatsnew | Reopens the release highlights and Companion update links shown after an addon update. |
+| /offhand window | Toggles Forever addon window selection mode (`list`, `forget <name>`, `next`, `add`, `done`). |
 | /offhand gather | Rescues any off-screen windows and pulls them back to your Mainhand Monitor. |
 | /offhand diag | Prints a support snapshot for versions, display geometry, persistence, Edit Mode, and map ownership. |
 | /offhand diag full | Prints the support report: topology, setup progress, persistence revisions, HUD fitting, and relevant chat anchors/snapping. Does not start a capture. |

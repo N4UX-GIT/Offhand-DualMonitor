@@ -30,22 +30,18 @@ local function IsSpanned()
     return metrics and metrics.isSpanned == true
 end
 
-local function IsAddonLoadedCompat(name)
-    local checker = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    if checker then
-        local ok, loaded = pcall(checker, name)
-        if ok then return loaded == true end
-    end
-    return _G[name] ~= nil
+-- A replacement bag root whose open state lives in the custom bag workspace
+-- record (rule customBagRoot).
+local function IsCustomBagRoot(name)
+    return Offhand.Bridges ~= nil and Offhand.Bridges:MatchName("customBagRoot", name)
 end
 
 local function WindowType(name)
     if name == "WorldMapFrame" then return "map" end
     if name == "CharacterFrame" then return "character" end
-    if name == "EUI_MainBagFrame"
-        or (type(name) == "string" and name:match("^ContainerFrame%d+$"))
+    if (type(name) == "string" and name:match("^ContainerFrame%d+$"))
         or name == "ContainerFrameCombinedBags"
-        or (type(name) == "string" and name:match("^Baganator_.*BackpackViewFrame")) then
+        or IsCustomBagRoot(name) then
         return "bags"
     end
 end
@@ -110,19 +106,26 @@ function Behavior:SetWindowTypeLocked(kind, enabled)
     return types[kind]
 end
 
+Behavior.MIN_CHARACTER_SCALE = 0.35
+Behavior.MAX_CHARACTER_SCALE = 1.50
+
+local function ClampCharacterScale(value)
+    return math.max(Behavior.MIN_CHARACTER_SCALE, math.min(Behavior.MAX_CHARACTER_SCALE, tonumber(value) or 1))
+end
+
 function Behavior:GetCharacterScale()
     local value = Offhand.db and tonumber(Offhand.db.characterWorkspaceScale) or 1
-    return math.max(0.75, math.min(1.50, value or 1))
+    return ClampCharacterScale(value)
 end
 
 function Behavior:SetCharacterScale(value)
     if not Offhand.db then return false end
-    Offhand.db.characterWorkspaceScale = math.max(0.75, math.min(1.50, tonumber(value) or 1))
+    Offhand.db.characterWorkspaceScale = ClampCharacterScale(value)
     self:RefreshCharacterScale()
     return true
 end
 
-function Behavior:RefreshCharacterScale()
+function Behavior:RefreshCharacterScale(metrics, onWorkspace)
     local frame = _G.CharacterFrame
     if not frame or not frame.GetScale or not frame.SetScale or InCombat() then return false end
     local state = self.characterState[frame]
@@ -132,10 +135,13 @@ function Behavior:RefreshCharacterScale()
     end
 
     local db = Offhand.db
-    local owned = db and db.enabled and IsSpanned()
-        and type(db.savedWorkspacePositions) == "table"
-        and db.savedWorkspacePositions.CharacterFrame ~= nil
-        and not IsAddonLoadedCompat("ClassicUIForever")
+    if onWorkspace == nil then
+        onWorkspace = db and db.savedWorkspacePositions and db.savedWorkspacePositions.CharacterFrame ~= nil
+    end
+    metrics = metrics or (Offhand.Viewport and Offhand.Viewport:GetMetrics())
+    local owned = db and db.enabled and metrics and metrics.isSpanned and onWorkspace
+        and not (Offhand.CanvasCompatibility
+            and Offhand.CanvasCompatibility.ShouldYieldFrameToExternalOwner("CharacterFrame"))
     local multiplier = self:GetCharacterScale()
 
     if owned then
@@ -145,6 +151,9 @@ function Behavior:RefreshCharacterScale()
             state.nativeScale = current
         end
         local desired = state.nativeScale * multiplier
+        if Offhand.isForever and Offhand.WorkspaceScale then
+            desired = Offhand.WorkspaceScale:LimitToWorkspace(frame,metrics,desired)
+        end
         if math.abs(current - desired) > 0.001 then frame:SetScale(desired) end
         state.appliedScale = desired
         return true
@@ -181,8 +190,9 @@ function Behavior:RestoreLockedWindows()
             if kind == "bags" then
                 if name == "ContainerFrameCombinedBags" or name:match("^ContainerFrame%d+$") then
                     Offhand.db.nativeBackpackWorkspaceOpen = true
-                elseif name == "EUI_MainBagFrame" or name:match("^Baganator_.*BackpackViewFrame") then
-                    Offhand.db.baganatorWorkspacePanels = { [name] = position }
+                elseif IsCustomBagRoot(name) then
+                    local recordKey = Offhand.Bridges:GetSettingKey("customBagWorkspacePanels")
+                    if recordKey then Offhand.db[recordKey] = { [name] = position } end
                 end
             end
             if not IsVisible(frame) then needsRestore = true end
@@ -243,7 +253,8 @@ function Behavior:RefreshGamepadWorkspaceBack()
     local mainhand = Offhand.Mainhand
     local active = Offhand.db and Offhand.db.enabled
         and Offhand.db.persistentWorkspacePanels ~= false
-        and not _G.ConsolePort and mainhand and mainhand:IsNativeGamepadInterface()
+        and not (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
+        and mainhand and mainhand:IsNativeGamepadInterface()
         and mainhand:GetRect().isSpanned
         and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
     local panels = active and mainhand:GetShownForeverGamepadWorkspacePanels() or {}

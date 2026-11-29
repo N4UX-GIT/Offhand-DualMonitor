@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-native-bag-real-escape-20261125",
+  "client": "Forever 1.60.1.71139",
+  "scope": "Native separate backpack on Offhand with Escape during trainer gossip, ordinary player inspection and early-shown Inspect",
+  "recorded_at": "2026-11-29",
+  "cases": [
+    "Real Ironforge Shaman trainer gossip closed before the target cleared. The native separate backpack stayed at its Offhand bounds.",
+    "Native Inspect returned equipment in the left panel slot. The first Escape dismissed Inspect and the second cleared the player target while the backpack stayed visible.",
+    "Early-shown Inspect returned equipment outside the native slots. With Inspect absent from the special-window list, the first Escape closed Inspect and the second cleared the target while the backpack stayed visible.",
+    "With no target or interaction window, Escape opened the Game Menu."
+  ],
+  "providers": {
+    "Offhand": "2.1.5-beta.44-r2-scanner-dev5 (7695c66)",
+    "Companion": "Microsoft Store 2.1.9-beta.4",
+    "Bags": "Blizzard separate backpack"
+  },
+  "deferred": [
+    "flight paths",
+    "in-combat Escape",
+    "equipped bags 1-4"
+  ],
+  "evidence": "docs/COMPATIBILITY.md",
+  "source_fingerprints": {
+    "Core/BagPersistence.lua": "d29ef8bed88808243936490c4098a36fd316ed41ca478bd434c282bdc1643a1c",
+    "Core/CanvasAddonEscape.lua": "5c01fd8b65df5858013c019f2f938abe1f8c8f847318f190107d329375dfd92f",
+    "Core/CanvasForeverBags.lua": "36453a28fbcea1d985952a53da44df2b024e3cb0c0f9c1b5adfcebe58d7425d2",
+    "Core/HUDCompatibility.lua": "30eac7ff21092417fccc6ae3e29e3142716fd1da525498d73229282415f859c5",
+    "Core/Canvas.lua": "07bacfcd30319cdca531ddd8745cf256de479f76fe907d839245ed3afb495c9b",
+    "Core/CanvasBackpackState.lua": "f4bc286faa0d84eab5632a5c770f0a850551ab1936c170bd35a6024952844153",
+    "Core/CanvasCompatibility.lua": "f55b04a51f63942e1961bd91acec20ca6ff5c69bb37c03768eb0af77bd7b7144",
+    "Core/CanvasPanelLifecycle.lua": "f48fbf172f745f7928baee40dc15e6816d8beac3fd86edd67f687164131acfcb",
+    "Core/CanvasPanelPlacement.lua": "b43621d67d2e50d49f1b79c544a331c4ca3a752c2a0f5bd760d8d3628d5506ae",
+    "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
+    "Core/CanvasPersistence.lua": "72529748c4489c5ef827fa4a4b73558f77251baee419db82e2e26f7f967a6496",
+    "Core/WorkspaceBehavior.lua": "46de355e6a3dd771e5650f10f63c3838d68859ace5ed545b80ea2848cb4840b6",
+    "Core/MenuPlacement.lua": "873c2e0b94bf6b6c4384a10839d1670244b3a35008280d960a77c2a647b675a4",
+    "Core/ClientRuntime.lua": "6c164c2b92b9eeaa3d1672507f3cb18b4fd4b3b99fef0066f2e973db91470638",
+    "Core/Init.lua": "8c252f78a823f48b93fe4c904ab387238b176203b331263ecd38b795f3575008",
+    "Bridges/DaylightUI/Bags.lua": "f272ab42437501ca408c24c33e9932f884bfd80b24760fe85f5ce0d58002fc6d",
+    "Bridges/DaylightUI/Windows.lua": "158e313a9920436b92ea06291b7e7000feb70986563dd1c2e2991bc19b06ec9e",
+    "Bridges/DialogueUI/Bridge.lua": "1eb829438745c55acd2deb22974f52d172ba4e2075abb49bae4e1597eb60757e",
+    "Core/Bridges.lua": "cca8fd2ea41887ab813f79687dc5219b352c0dab1464754688a485f4ad2939c2",
+    "Core/CanvasFrameState.lua": "bce04a90ae29634145e9603f0b58618ac9dab97273cbcf32600e9406335921e7",
+    "Core/CanvasPanelMotion.lua": "3b86451b1b1182cd753687ebe436cf9f5a95d27662010642fcd2cebb533bd431",
+    "Core/Viewport.lua": "6948b75758b5091e295b18dbdf30972d3152e4b6384dc83def2c02cdfb3d2a4b"
+  },
+  "integration_note": "On a 4000 x 2560 span, Escape closed Eldrun Stormbreaker's greeting, then cleared the target, then opened the Game Menu. Ordinary Inspect returned 19 equipped items in the left panel slot. Early-open Inspect returned 15 equipped items for a second player while outside all five panel slots and the special-window list. Both INSPECT_READY responses matched the selected player. The first Escape closed each Inspect frame and the second cleared the target. Across the interaction samples the open backpack stayed at (637.62, 142.38), size 178 x 305, inside Offhand. Baganator and MoveMyBags were unloaded. The observer recorded zero blocked or forbidden addon actions."
+}

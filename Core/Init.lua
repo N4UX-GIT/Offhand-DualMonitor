@@ -32,6 +32,8 @@ Offhand.release = (getMetadata and getMetadata(addonName, "X-Offhand-Release"))
 local betaNumber = Offhand.release:match("^beta%.(%d+)$")
 Offhand.releaseDisplay = betaNumber and ("Beta " .. betaNumber) or Offhand.release
 Offhand.fullVersion = Offhand.version .. (Offhand.release ~= "" and ("-" .. Offhand.release) or "")
+Offhand.candidate = getMetadata and (getMetadata(addonName, "X-Offhand-Candidate")
+    or getMetadata(addonName, "X-Offhand-Test-Build"))
 local companionBetaNumber = Offhand.companionRelease:match("^beta%.(%d+)$")
 Offhand.companionReleaseDisplay = companionBetaNumber
     and ("Beta " .. companionBetaNumber) or Offhand.companionRelease
@@ -238,6 +240,12 @@ function Offhand:RunOrQueueCombat(action, ...)
     end
 end
 
+local function RunCombatCleanup(method, ...)
+    if not method then return end
+    local ok, err = pcall(method, ...)
+    if not ok then Offhand:Print("|cffff3333Combat cleanup error:|r %s", tostring(err)) end
+end
+
 local function ProcessCombatQueue()
     if #combatQueue == 0 then return end
     Offhand:Debug("Processing %d combat-queued actions...", #combatQueue)
@@ -260,10 +268,12 @@ end
 -- installation with stale locale files never exposes localization identifiers
 -- such as POPUP_COMPANION_VERSION_TEXT to the player.
 local companionPopupFallbacks = {
-    POPUP_COMPANION_HANDOFF_TEXT = "|cffffd100Offhand could not confirm the current display span.|r\n\nOpen Companion, select your displays and Mainhand monitor, then click Span WoW Now. If WoW was already running, type /reload once afterward.",
-    POPUP_COMPANION_TOPOLOGY_TEXT = "|cffffd100The saved display layout no longer matches this WoW window.|r\n\nOpen Companion, confirm the selected displays and Mainhand monitor, then click Span WoW Now. If WoW was already running, type /reload once afterward.",
+    POPUP_COMPANION_HANDOFF_TEXT = "Your addon and Companion versions may already be correct. Offhand has not loaded matching display geometry. In Companion, check your displays and Mainhand, then click Span WoW Now.",
+    POPUP_COMPANION_TOPOLOGY_TEXT = "The loaded layout does not match this WoW window. Restore the intended span in Companion, or select your new displays and Mainhand and click Span WoW Now.",
     POPUP_COMPANION_VERSION_TEXT = "|cffffd100Companion version mismatch|r\n\nThis display layout was created by Companion %s, but this addon requires %s. Update Companion, span WoW again, and type /reload.\n\nCopy the official download address below:",
-    FOREVER_SINGLE_SCREEN_COMPANION_HINT = "To span again, click Span WoW Now in Companion, then type /reload in WoW.",
+    FOREVER_SINGLE_SCREEN_COMPANION_HINT = "If WoW shrank after spanning, type /reload and wait before clicking Span WoW Now again. Reload after spanning only when the layout is new, changed or not loaded in WoW. Restore Window and Span WoW Now can reuse the same loaded layout without another reload or calibration.",
+    FOREVER_SINGLE_SCREEN_COMPANION_RELOAD_BUTTON_HINT = "If WoW shrank after spanning, click %s below and wait before clicking Span WoW Now again. Reload after spanning only when the layout is new, changed or not loaded in WoW. Restore Window and Span WoW Now can reuse the same loaded layout without another reload or calibration.",
+    POPUP_COMPANION_LAYOUT_RELOAD_HINT = "After spanning, use %s only if the layout is new, changed or not loaded in WoW. Reusing the same loaded layout needs no additional reload or calibration.",
     POPUP_BTN_GOT_IT = "Got it",
 }
 
@@ -439,6 +449,8 @@ StaticPopupDialogs["OFFHAND_FOREVER_PARTY_FRAME_RECOVERY"] = {
         end
         if ok then
             Offhand:Print(Offhand.L["MAINHAND_LAYOUT_CREATED"], tostring(value), moved or 0)
+        elseif value == "repair-system" then
+            Offhand:Print(Offhand.L["HUD_FAILURE_REPAIR"])
         elseif value == "maximum" then
             Offhand:Print(Offhand.L["MAINHAND_LAYOUT_MAXIMUM"])
             if Offhand.Wizard and Offhand.Wizard.OpenLayoutCapacityRecovery then
@@ -517,9 +529,9 @@ StaticPopupDialogs["OFFHAND_HUD_SETUP_REMINDER"] = {
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
 
-local function PositionGamepadSafeFrame(frame)
-    local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
-        and Offhand.Viewport:GetMetrics() or nil
+local function PositionGamepadSafeFrame(frame, metrics)
+    metrics = metrics or (Offhand.Viewport and Offhand.Viewport.GetMetrics
+        and Offhand.Viewport:GetMetrics())
     if metrics and metrics.isSpanned and metrics.gameWidth and metrics.gameWidth > 0
         and Offhand.UIControls and Offhand.UIControls.FitDialog then
         local scale = Offhand.UIControls.FitDialog(frame, metrics)
@@ -618,13 +630,14 @@ local function GetGamepadSafePopup()
 
     local function Finish(handler)
         local definition, data = frame.definition, frame.data
-        if handler == "OnAccept" and definition and definition.offhandAcceptBeforeHide
-            and type(definition.OnAccept) == "function" then
+        local beforeHide = definition and ((handler == "OnAccept" and definition.offhandAcceptBeforeHide)
+            or (handler == "OnAlt" and definition.offhandAltBeforeHide))
+        if beforeHide and type(definition[handler]) == "function" then
             -- Forever revokes reload's hardware-click permission when its
             -- clicked parent is hidden first. Keep this ordering opt-in so
             -- ordinary confirmation callbacks retain their existing lifecycle.
             local generation = frame.popupGeneration
-            definition.OnAccept(frame, data, "clicked")
+            definition[handler](frame, data, "clicked")
             -- A callback may replace/reopen this same pooled card, including
             -- the same definition after an input-style or combat change.
             if frame.popupGeneration == generation and frame.definition == definition then frame:Hide() end
@@ -650,14 +663,18 @@ local function GetGamepadSafePopup()
     return frame
 end
 
-function Offhand:ShowPopup(popupKey, textArg1, textArg2, data)
+function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
     local recoveryPopup = popupKey == "OFFHAND_CONFIRM_RECOVERY"
     local helpPopup = popupKey == "OFFHAND_SETTINGS_HELP"
+    local readyPopup = popupKey == "OFFHAND_WORKSPACE_READY"
+    local definition = StaticPopupDialogs and StaticPopupDialogs[popupKey]
     local setupPopup = popupKey == "OFFHAND_DOWNLOAD_LINK" or popupKey == "OFFHAND_POWERTOYS_LINK"
         or popupKey == "OFFHAND_SETUP_MANUAL_RELOAD"
         or popupKey == "OFFHAND_WEBSITE_LINK" or popupKey == "OFFHAND_DISCORD_LINK"
+        or popupKey == "OFFHAND_STUDIO_LINK"
         or popupKey == "OFFHAND_CONFIRM_WINDOWED_MODE"
         or popupKey == "OFFHAND_CONFIRM_PLACEMENT"
+        or popupKey == "OFFHAND_CONFIRM_PROFILE"
         or popupKey == "OFFHAND_CONFIRM_MANUAL_LAYOUT"
         or popupKey == "OFFHAND_CONFIRM_MANUAL_LAYOUT_FOREVER"
         or popupKey == "OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT"
@@ -665,19 +682,20 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data)
         or popupKey == "OFFHAND_MAINHAND_LAYOUT_SELECT"
         or popupKey == "OFFHAND_HUD_SETUP_REMINDER"
         or popupKey == "OFFHAND_CHARACTER_SETUP"
-        or popupKey == "OFFHAND_ELLESMERE_HUD_RELOAD"
+        or (popupKey ~= nil and Offhand.HUDTransfer and Offhand.HUDTransfer.reloadPopup == popupKey)
+        or readyPopup
+        or (definition and definition.offhandAltBeforeHide)
     if not self:IsGamepadUIEnabled() and not setupPopup and not recoveryPopup and not helpPopup then
         if StaticPopup_Show then return StaticPopup_Show(popupKey, textArg1, textArg2, data) end
         return nil
     end
 
-    local definition = StaticPopupDialogs and StaticPopupDialogs[popupKey]
     if not definition then return nil end
     local frame = GetGamepadSafePopup()
     if frame.popupKey then frame:Hide() end
     frame.popupGeneration = (frame.popupGeneration or 0) + 1
     frame.popupKey, frame.definition, frame.data = popupKey, definition, data
-    frame.text:SetJustifyH((recoveryPopup or helpPopup) and "LEFT" or "CENTER")
+    frame.text:SetJustifyH((recoveryPopup or helpPopup or readyPopup) and "LEFT" or "CENTER")
     if frame.text.SetFontObject then
         frame.text:SetFontObject(GameFontHighlight)
     end
@@ -743,7 +761,7 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data)
         button:Show()
         left = left + buttonWidth + gap
     end
-    PositionGamepadSafeFrame(frame)
+    PositionGamepadSafeFrame(frame, placementBounds)
     frame:Show()
     if setupPopup and not self:IsGamepadUIEnabled() and editValue ~= nil then
         if frame.EditBox.HighlightText then frame.EditBox:HighlightText() end
@@ -942,6 +960,7 @@ local function ScheduleCinematicSkipDialogRecovery()
 end
 
 function Offhand:DeferAutomaticUIForCinematic()
+    if self.WhatsNew then self.WhatsNew:Interrupt() end
     self._automaticUIPendingAfterCinematic = true
 end
 
@@ -1024,6 +1043,26 @@ function Offhand:GetCompanionNoticeKind(metrics, recoveryPromptActive)
     return nil
 end
 
+function Offhand:PrepareCompanionLayoutReload(popupKey, textKey)
+    local definition = StaticPopupDialogs[popupKey]
+    definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
+    local action = "/reload"
+    if not self:IsGamepadUIEnabled() and self:GetReloadUIFunction()
+        and not (InCombatLockdown and InCombatLockdown()) then
+        action = self.L["ONBOARD_RELOAD_UI"]
+        definition.button3 = action
+        definition.offhandAltBeforeHide = true
+        definition.OnAlt = function()
+            local reload = Offhand:GetReloadUIFunction()
+            if reload and not Offhand:IsGamepadUIEnabled()
+                and not (InCombatLockdown and InCombatLockdown()) then reload()
+            else Offhand:ShowManualReloadPrompt() end
+        end
+    end
+    definition.text = CompanionPopupLocale(textKey) .. "\n\n"
+        .. string.format(CompanionPopupLocale("POPUP_COMPANION_LAYOUT_RELOAD_HINT"), action)
+end
+
 function Offhand:ShowCompanionNotice(kind, metrics)
     if kind and Offhand:IsBlizzardInputReserved() then
         Offhand:DeferAutomaticUIForCinematic()
@@ -1047,10 +1086,17 @@ function Offhand:ShowCompanionNotice(kind, metrics)
             or Offhand.companionFullVersion
         dialog.text = string.format(CompanionPopupLocale("POPUP_COMPANION_VERSION_TEXT"), actual, expected)
         Offhand:ShowPopup("OFFHAND_COMPANION_VERSION_WARNING")
-    elseif kind == "TOPOLOGY" then
-        Offhand:ShowPopup("OFFHAND_COMPANION_TOPOLOGY_WARNING")
-    elseif kind == "HANDOFF" then
-        Offhand:ShowPopup("OFFHAND_COMPANION_HANDOFF_NOTICE")
+    elseif kind == "TOPOLOGY" or kind == "HANDOFF" then
+        local key = companionNoticePopups[kind]
+        local mac = Offhand.IsMacClient and Offhand:IsMacClient() and not (metrics and metrics.companionTopology)
+        if mac then
+            local dialog = StaticPopupDialogs[key]
+            dialog.text = Offhand.L["ONBOARD_MAC_CHOOSE_BRIEF"]
+            dialog.button3, dialog.OnAlt, dialog.offhandAltBeforeHide = nil, nil, nil
+        else
+            Offhand:PrepareCompanionLayoutReload(key, kind == "TOPOLOGY" and "POPUP_COMPANION_TOPOLOGY_TEXT" or "POPUP_COMPANION_HANDOFF_TEXT")
+        end
+        Offhand:ShowPopup(key)
     end
 end
 
@@ -1061,6 +1107,9 @@ function Offhand:RefreshCompanionNoticeState(metrics)
     if not Offhand.db or not Offhand.db.enabled or not setupComplete then
         Offhand:HideCompanionNotices()
         return nil
+    end
+    if metrics and metrics.manualCanvasState == "EXACT_REQUIRED" and Offhand.WhatsNew then
+        Offhand.WhatsNew:Interrupt()
     end
     local hud = Offhand.HUD
     if hud and hud.IsForeverLayoutRecoveryHandlingSpan and hud:IsForeverLayoutRecoveryHandlingSpan(metrics) then
@@ -1113,6 +1162,7 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
     local gamepad = fallbackName == "Gamepad"
     definition.offhandAcceptBeforeHide = gamepad or nil
     if kind == "fallback" then
+        definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
         definition.button1 = gamepad and (_G.LAYOUT_STYLE_GAMEPAD or fallbackName) or Offhand.L["FOREVER_USE_MODERN"]
         local text = Offhand.L[gamepad and "FOREVER_GAMEPAD_SINGLE_SCREEN_LAYOUT_TEXT"
             or "FOREVER_SINGLE_SCREEN_LAYOUT_TEXT"]
@@ -1120,7 +1170,25 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
         local preference = Offhand.ManualCanvas and Offhand.ManualCanvas:GetGeometryPreference()
         if (metrics and metrics.manualCanvasState == "EXACT_REQUIRED")
             or (method == "COMPANION" and preference ~= "MANUAL") then
-            text = text .. "\n\n" .. CompanionPopupLocale("FOREVER_SINGLE_SCREEN_COMPANION_HINT")
+            local mac = Offhand.IsMacClient and Offhand:IsMacClient() and not (metrics and metrics.companionTopology)
+            local hint = mac and Offhand.L["ONBOARD_MAC_CHOOSE_BRIEF"] .. "\n\n|cffffd100/offhand guide|r"
+                or CompanionPopupLocale("FOREVER_SINGLE_SCREEN_COMPANION_HINT")
+            if not mac and not gamepad and Offhand:GetReloadUIFunction()
+                and not (InCombatLockdown and InCombatLockdown()) then
+                definition.button3 = Offhand.L["ONBOARD_RELOAD_UI"]
+                hint = string.format(CompanionPopupLocale("FOREVER_SINGLE_SCREEN_COMPANION_RELOAD_BUTTON_HINT"),
+                    definition.button3)
+                definition.offhandAltBeforeHide = true
+                definition.OnAlt = function()
+                    local reload = Offhand:GetReloadUIFunction()
+                    if reload and not (InCombatLockdown and InCombatLockdown()) then
+                        reload()
+                    else
+                        Offhand:ShowManualReloadPrompt()
+                    end
+                end
+            end
+            text = text .. "\n\n" .. hint
         end
         definition.text = text
     else
@@ -1336,8 +1404,17 @@ local function EvaluateEntryNotices(attempt)
         or Offhand.db.firstRunComplete
     local onboardingResumeStep = Offhand.GetOnboardingResumeStep
         and Offhand:GetOnboardingResumeStep() or nil
-    if Offhand.db.automaticSetupSuppressed ~= true
-        and (onboardingResumeStep or not welcomeDismissed or not setupComplete) then
+    -- Setup resumes before recovery. Both precede release notes if the
+    -- Companion layout still requires a matching display handoff.
+    local setupAllowed = Offhand.db.automaticSetupSuppressed ~= true
+    local resumingSetup = setupAllowed and onboardingResumeStep
+    local showSetup = setupAllowed and (onboardingResumeStep or not welcomeDismissed or not setupComplete)
+    local handoffPending = viewportMetrics and viewportMetrics.manualCanvasState == "EXACT_REQUIRED"
+        and (showSetup or (Offhand.db.enabled and setupComplete))
+    if not resumingSetup and not handoffPending and Offhand.WhatsNew
+        and Offhand.WhatsNew:MaybeShow(viewportMetrics, EvaluateEntryNotices) then return end
+    if showSetup then
+        if (resumingSetup or handoffPending) and Offhand.WhatsNew then Offhand.WhatsNew:Interrupt() end
         Offhand:HideCompanionNotices()
         Offhand:HideResolvedSpanPrompts(viewportMetrics)
         -- Installation onboarding is deliberately independent from display
@@ -1356,8 +1433,24 @@ local function EvaluateEntryNotices(attempt)
         end
     elseif Offhand.db.enabled and setupComplete then
         local companionNotice = Offhand:RefreshCompanionNoticeState(viewportMetrics)
-        if not companionNotice then Offhand:RefreshMainhandLayoutAttention() end
+        if not companionNotice and not (Offhand.Wizard and Offhand.Wizard.ShowPendingWorkspaceReady
+            and Offhand.Wizard:ShowPendingWorkspaceReady()) then
+            Offhand:RefreshMainhandLayoutAttention()
+        end
     end
+end
+
+local function BeginLogout()
+    if Offhand._loggingOut then return end
+    -- Stop runtime layout before either logout handler reaches native code.
+    -- Leave temporary root scale to the next UI session. Resetting it here
+    -- can reenter layout while the old UI is being destroyed.
+    Offhand._loggingOut = true
+    Offhand._displayGeometryGeneration = (Offhand._displayGeometryGeneration or 0) + 1
+    local timer = Offhand._displayDebounceTimer
+    Offhand._displayDebounceTimer = nil
+    Offhand._displayGeometryTransitionActive = false
+    if timer and timer.Cancel then timer:Cancel() end
 end
 
 eventFrame:RegisterEvent("ADDON_LOADED")
@@ -1406,6 +1499,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "PLAYER_LOGIN" then
         if Offhand.EnsureCharacterIdentity then Offhand:EnsureCharacterIdentity() end
+        if Offhand.Canvas and Offhand.Canvas.ResetSeparateBagVisibilityAtLogin then
+            Offhand.Canvas:ResetSeparateBagVisibilityAtLogin()
+        end
         if Offhand.db and Offhand.db.antiShimmer and Offhand.SetAntiShimmer then
             Offhand:SetAntiShimmer(true)
         end
@@ -1413,7 +1509,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if Offhand.db and Offhand.db.enabled and (not loginMetrics or loginMetrics.isSpanned) then
             -- Unclamp chat while Offhand is active so native tab dragging can
             -- cross monitor boundaries. Disabled profiles retain Blizzard state.
-            if ChatFrame1 and ChatFrame1.SetClampedToScreen then
+            if ChatFrame1 and ChatFrame1.SetClampedToScreen
+                and not (Offhand.CanvasChat and Offhand.CanvasChat.IsForeverPrimary(ChatFrame1)) then
                 ChatFrame1:SetClampedToScreen(false)
                 hooksecurefunc(ChatFrame1, "SetClampedToScreen", function(self, clamped)
                     if Offhand.db and Offhand.db.enabled and clamped then
@@ -1450,22 +1547,34 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         Offhand:Print(L["MSG_LOADED"], Offhand.version)
 
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
+        if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
+            Offhand.Canvas:ResetForeverMapZone(false)
+        end
         -- Some Forever builds dispatch PLAYER_LOGOUT, but not
         -- PLAYER_LEAVING_WORLD, during /reload. Capture once per transition so
         -- a later teardown event cannot replace the visible snapshot with an
         -- empty one after Blizzard has already hidden its panels.
+        if event == "PLAYER_LOGOUT" then BeginLogout() end
         if Offhand._openPanelsCapturedForTransition then return end
         Offhand._openPanelsCapturedForTransition = true
-        if Offhand.CanvasKerzoQuestLog then Offhand.CanvasKerzoQuestLog:PauseForTransition() end
-        if Offhand.Canvas and Offhand.Canvas.FinalizeForeverNativeBagStateForTransition then
-            Offhand.Canvas:FinalizeForeverNativeBagStateForTransition()
-        end
+        if Offhand.Bridges then Offhand.Bridges:PrepareTransition() end
         local transitionMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
         local preserveWorkspaceSnapshot = Offhand.Viewport and Offhand.Viewport.IsSingleScreenRecovery
             and Offhand.Viewport:IsSingleScreenRecovery(transitionMetrics)
             or (transitionMetrics and not transitionMetrics.isSpanned
                 and transitionMetrics.topologyStatus == "MISMATCH")
+        if not preserveWorkspaceSnapshot and Offhand.Canvas and Offhand.Canvas.FinalizeForeverNativeBagStateForTransition then
+            Offhand.Canvas:FinalizeForeverNativeBagStateForTransition()
+        end
+        if not preserveWorkspaceSnapshot and Offhand.db and Offhand.db.enabled and Offhand.db.restoreWorkspaceOnReload ~= false then
+            if Offhand.Bridges and Offhand.Bridges.CaptureWorkspaceState then
+                Offhand.Bridges:CaptureWorkspaceState()
+            end
+        end
         if not preserveWorkspaceSnapshot and Offhand.db and Offhand.db.enabled and Offhand.db.savedWorkspacePositions and Offhand.db.restoreWorkspaceOnReload ~= false then
+            if Offhand.CanvasBackpackState and Offhand.Canvas then
+                Offhand.CanvasBackpackState.CaptureSeparateBagsForReload(Offhand.Canvas)
+            end
             -- Explicit panel toggles and close buttons maintain this table while
             -- the player is active. Preserve that last known state here: on
             -- Forever, Blizzard can hide CharacterFrame and the Combined
@@ -1476,7 +1585,14 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 local foreverNativeBackpack = Offhand.isForever
                     and (name == "ContainerFrame1"
                         or name == "ContainerFrameCombinedBags")
-                if frame and frame:IsVisible() and not foreverNativeBackpack then
+                if Offhand.CanvasPanelRegistry and Offhand.CanvasPanelRegistry.IsContextBoundPanel(name) then
+                    Offhand.db.openWorkspacePanels[name] = nil
+                elseif Offhand.isForever and (name == "PlayerSpellsFrame" or name == "WorldMapFrame") then
+                    -- These native panels can close without going through a
+                    -- tracked toggle. Sample the root's own shown flag, even
+                    -- when its parent is hidden during the transition.
+                    Offhand.db.openWorkspacePanels[name] = frame and frame:IsShown() or nil
+                elseif frame and frame:IsVisible() and not foreverNativeBackpack then
                     Offhand.db.openWorkspacePanels[name] = true
                 end
             end
@@ -1488,7 +1604,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 if type(key) == "string" and type(val) == "table" and type(rawget(val, 0)) == "userdata" and val.IsShown then
                     local okShow, isShown = pcall(function() return val:IsShown() end)
                     if okShow and isShown then
-                        if key:match("^Baganator") or key:match("^Baginator") or key:match("^Bagnon") or key:match("^AdiBags") or key:match("^BetterBags") or key:match("^ArkInventory") or key:match("^ElvUI_ContainerFrame") then
+                        if Offhand.Bridges and Offhand.Bridges:MatchName("bagNamespace.logoutScan", key) then
                             -- Replacement bag addons commonly derive every child
                             -- widget name from the root. Persist only top-level
                             -- windows; saving title text/buttons makes a new
@@ -1523,13 +1639,27 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             Offhand.ForeverPersistence:SaveProfileSnapshot(true)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
+        if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
+            Offhand.Canvas:ResetForeverMapZone(true)
+        end
         Offhand._openPanelsCapturedForTransition = false
-        if Offhand.CanvasKerzoQuestLog then Offhand.CanvasKerzoQuestLog:BeginSession() end
+        if Offhand.Bridges then Offhand.Bridges:BeginSession() end
         local shouldEvaluateNotices = not Offhand._hasEnteredWorld
+        -- Both a fresh login and a UI reload start a workspace session. The
+        -- first usable span consumes the request, even if it arrives later.
+        if shouldEvaluateNotices and Offhand.isForever and Offhand.Canvas and Offhand.db
+            and Offhand.db.enabled and Offhand.db.persistentWorkspacePanels ~= false
+            and Offhand.db.restoreWorkspaceOnReload ~= false then
+            Offhand.Canvas.workspaceRestorePending = true
+        end
         Offhand._hasEnteredWorld = true
         -- Refresh viewport and layout after zone transition or loading screen
         C_Timer.After(0.5, function()
+            if Offhand._loggingOut then return end
             Offhand:ApplyFullLayout()
+            if shouldEvaluateNotices and Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
+                Offhand.Viewport:ScheduleSettledCompanionRefresh()
+            end
             local entryMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
             if Offhand.RawMouse and Offhand.RawMouse.Refresh then
                 Offhand.RawMouse:Refresh(entryMetrics)
@@ -1553,7 +1683,18 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "PLAYER_CONTROL_LOST" then
         Offhand._playerControlLost = true
-        Offhand:DeferAutomaticUIForCinematic()
+        -- PLAYER_CONTROL_LOST also fires on flight paths, fears, and charms.
+        -- Defer automatic UI only when a prompt/window is actually open; any
+        -- notice attempted during control loss defers itself via IsBlizzardInputReserved().
+        local hasShownAutomaticUI = (Offhand.WhatsNew and Offhand.WhatsNew:IsShown())
+            or (Offhand._companionNoticesShown and next(Offhand._companionNoticesShown) ~= nil)
+            or (Offhand.HUD and Offhand.HUD.foreverRecoveryPromptShown)
+            or (Offhand.CharacterSetup and Offhand.CharacterSetup.shown)
+            or (Offhand.Onboarding and Offhand.Onboarding.IsOpen and Offhand.Onboarding:IsOpen())
+            or (Offhand.Wizard and Offhand.Wizard.IsOpen and Offhand.Wizard:IsOpen())
+        if hasShownAutomaticUI then
+            Offhand:DeferAutomaticUIForCinematic()
+        end
         Offhand:HideCompanionNotices()
         if Offhand.CharacterSetup then Offhand.CharacterSetup:Hide() end
         if Offhand.Onboarding and Offhand.Onboarding.Close then Offhand.Onboarding:Close() end
@@ -1578,7 +1719,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             ScheduleCinematicSkipDialogRecovery()
             local welcomePending = not (Offhand.IsWelcomeDismissed and Offhand:IsWelcomeDismissed())
                 or (Offhand.GetOnboardingResumeStep and Offhand:GetOnboardingResumeStep() ~= nil)
-            if welcomePending or (Offhand._companionNoticesShown and next(Offhand._companionNoticesShown))
+            if welcomePending or (Offhand.WhatsNew and Offhand.WhatsNew:IsShown())
+                or (Offhand._companionNoticesShown and next(Offhand._companionNoticesShown))
                 or (Offhand.HUD and Offhand.HUD.foreverRecoveryPromptShown)
                 or (Offhand.CharacterSetup and Offhand.CharacterSetup.shown) then
                 Offhand:DeferAutomaticUIForCinematic()
@@ -1599,6 +1741,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         ScheduleCinematicViewportRecovery()
         if event == "CINEMATIC_STOP" then
             C_Timer.After(0.5, function()
+                if Offhand._loggingOut then return end
                 local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
                     and Offhand.Viewport:GetMetrics() or nil
                 if Offhand.RawMouse and Offhand.RawMouse.Refresh then
@@ -1613,16 +1756,32 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
     elseif event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED"
         or event == "ZONE_CHANGED_INDOORS" then
         if Offhand.Canvas and Offhand.Canvas.RequestPersistentWorldMapRefocus then
-            Offhand.Canvas:RequestPersistentWorldMapRefocus()
+            Offhand.Canvas:RequestPersistentWorldMapRefocus(true)
+        end
+
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
+            Offhand.Canvas:ResetForeverMapZone(false)
+        end
+        if not Offhand._loggingOut and Offhand.Canvas and Offhand.Canvas.PrepareCombatPanelClamps then
+            Offhand.Canvas:PrepareCombatPanelClamps()
         end
 
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if Offhand._loggingOut then return end
+        if Offhand.Canvas then
+            if Offhand.isForever then RunCombatCleanup(Offhand.Canvas.ResetForeverMapZone, Offhand.Canvas, true) end
+            RunCombatCleanup(Offhand.Canvas.ReleaseCombatPanelClamps, Offhand.Canvas)
+        end
         ProcessCombatQueue()
+        if Offhand.Wizard and Offhand.Wizard.ShowPendingWorkspaceReady
+            and Offhand.Wizard:ShowPendingWorkspaceReady() then return end
         if Offhand.CharacterSetup and Offhand.CharacterSetup.pendingCombat then
             Offhand:RefreshMainhandLayoutAttention()
         end
 
     elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+        if Offhand._loggingOut then return end
         -- A Companion span can dispatch several size/scale notifications while
         -- Blizzard is still rebuilding UIParent and Edit Mode geometry. Treat
         -- the whole burst as one transition and restore saved panels only after
@@ -1641,6 +1800,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 -- Only the newest settled generation may restore geometry.
                 if generation ~= Offhand._displayGeometryGeneration then return end
                 Offhand:ApplyFullLayout()
+                if Offhand._loggingOut then return end
                 local displayMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
                 if Offhand.RawMouse and Offhand.RawMouse.Refresh then
                     Offhand.RawMouse:Refresh(displayMetrics)
@@ -1648,11 +1808,14 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 if (not displayMetrics or displayMetrics.isSpanned) and Offhand.Canvas and Offhand.Canvas.RestorePersistentFrames then
                     Offhand.Canvas:RestorePersistentFrames()
                 end
-                if Offhand.Canvas and Offhand.Canvas.RefreshLeatrixMapCoordinateFonts then
-                    Offhand.Canvas:RefreshLeatrixMapCoordinateFonts()
+                if Offhand.Canvas and Offhand.Canvas.RefreshExternalMapCoordinateFonts then
+                    Offhand.Canvas:RefreshExternalMapCoordinateFonts()
                 end
                 if generation == Offhand._displayGeometryGeneration then
                     Offhand._displayGeometryTransitionActive = false
+                    if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
+                        Offhand.Viewport:ScheduleSettledCompanionRefresh()
+                    end
                     -- The resize event reached the guide while the transition
                     -- was active. Refresh readiness only after this generation
                     -- finishes, including layout work deferred by combat.
@@ -1672,7 +1835,7 @@ local isApplyingLayout = false
 local layoutPending = false
 
 function Offhand:ApplyFullLayout(preserveGlobalScale)
-    if not Offhand.db then return end
+    if Offhand._loggingOut or not Offhand.db then return end
     if InCombatLockdown() then
         if not layoutPending then
             layoutPending = true
@@ -1693,7 +1856,8 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         if preserveGlobalScale ~= true and Offhand.Viewport and Offhand.Viewport.ApplyGlobalScale then
             Offhand.Viewport:ApplyGlobalScale()
         end
-        if Offhand.EllesmereScaleCompatibility then Offhand.EllesmereScaleCompatibility:Refresh() end
+        if Offhand.Bridges then Offhand.Bridges:RefreshScale() end
+        if Offhand.WorkspaceToggleKeys then Offhand.WorkspaceToggleKeys:Refresh() end
         if Offhand.UpdateViewport then
             Offhand:UpdateViewport()
         end
@@ -1708,6 +1872,9 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         end
         if Offhand.WorkspaceScale then Offhand.WorkspaceScale:Refresh() end
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+        if Offhand.CanvasChat and Offhand.CanvasChat.UpdateMainhandBounds then
+            Offhand.CanvasChat.UpdateMainhandBounds(metrics)
+        end
         if Offhand.Mainhand and Offhand.Mainhand.UpdateWindowModeLayout then
             Offhand.Mainhand:UpdateWindowModeLayout(metrics)
         end
@@ -1761,13 +1928,18 @@ SLASH_OFFHAND2 = "/oh"
 SLASH_OFFHAND3 = "/Offhand"
 
 SlashCmdList["OFFHAND"] = function(msg)
-    msg = strtrim(msg or ""):lower()
+    local input = strtrim(msg or "")
+    msg = input:lower()
     local cmd, arg = strsplit(" ", msg, 2)
 
-    if cmd == "recovermap" and Offhand.OpenMapRecovery then
-        Offhand.OpenMapRecovery:RunAndReport()
-    elseif cmd == "ellesmere" and Offhand.EllesmereLayout then
-        Offhand.EllesmereLayout:Run(strtrim(arg or ""))
+    if cmd == "window" and Offhand.LearnedAddonWindows then
+        Offhand.LearnedAddonWindows:Run(input:match("^%S+%s*(.*)$"))
+    elseif Offhand.Bridges and Offhand.Bridges:RunSlashCommand(cmd, arg) then
+        -- A built-in bridge's own command (Bridges:RunSlashCommand ran it).
+    elseif cmd == "centerline" or cmd == "centre" or cmd == "center" then
+        if Offhand.CenterGuide and not Offhand.CenterGuide:Toggle() then
+            Offhand:Print(L["MSG_CENTER_GUIDE_REQUIRES_SPAN"])
+        end
     elseif cmd == "notifycapture" then
         local hud = Offhand.HUD
         if not hud or not hud.ArmNotificationCapture then return end
@@ -1810,6 +1982,9 @@ SlashCmdList["OFFHAND"] = function(msg)
         Offhand:Print("Versions: WoW=%s | Build=%s | Interface=%s | Client=%s | Offhand=%s.",
             versions.clientVersion, versions.clientBuild, versions.interfaceVersion,
             versions.clientProject, versions.addonVersion)
+        if Offhand.candidate and Offhand.candidate ~= "" then
+            Offhand:Print("Candidate build: %s.", Offhand.candidate)
+        end
         Offhand:Print("Companion: Writer=%s | Paired=%s | Minimum=%s | Protocol=%s | Status=%s.",
             tostring(versions.companionWriter), tostring(versions.companionPaired),
             tostring(versions.companionMinimum), tostring(versions.companionProtocol),
@@ -1847,6 +2022,23 @@ SlashCmdList["OFFHAND"] = function(msg)
         local effScale = UIParent and UIParent:GetEffectiveScale() or 1.0
         Offhand:Print("Geometry: Physical=%dx%d | ScreenUI=%.0fx%.0f | EffectiveScale=%.3f | GameUI=%.0fx%.0f.",
             physW, physH, screenW, screenH, effScale, m.gameWidth or 0, m.gameHeight or 0)
+        if fullDiagnostics then
+            local graphics = Offhand.Viewport:GetGraphicsDiagnostics()
+            Offhand:Print("Graphics: FPS=%s | VSync=%s | maxFPS=%s | maxFPSBk=%s | API=%s"
+                .. " | RenderScale=%s | DynamicRenderScale=%s | ResampleQuality=%s"
+                .. " | ResampleAlwaysSharpen=%s | ResampleSharpness=%s.",
+                graphics.fps and string.format("%.1f", graphics.fps) or "unavailable",
+                graphics.gxVSync, graphics.maxFPS, graphics.maxFPSBk, graphics.gxApi,
+                graphics.renderScale, graphics.dynamicRenderScale, graphics.resampleQuality,
+                graphics.resampleAlwaysSharpen, graphics.resampleSharpness)
+            Offhand:Print("Graphics AA settings: ffxAntiAliasingMode=%s | CMAA2Quality=%s | MSAAQuality=%s | MSAAAlphaTest=%s | OffhandAntiShimmer=%s.",
+                graphics.antiAliasingMode, graphics.cmaa2Quality, graphics.msaaQuality, graphics.msaaAlphaTest,
+                Offhand.db and Offhand.db.antiShimmer == true and "on" or "off")
+            if Offhand.isForever and m.companionTopology and m.gamePixelHeight < physH then
+                Offhand:Print("Settled Companion viewport refresh: %s.",
+                    Offhand.Viewport.settledCompanionRefresh and "applied" or "not recorded")
+            end
+        end
         if Offhand.isLegacyWrath then
             Offhand:Print("Legacy Wrath diagnostics: Interface=%s | Timer=%s | PhysicalSource=%s.",
                 tostring(Offhand.tocVersion or "unknown"),
@@ -1913,11 +2105,6 @@ SlashCmdList["OFFHAND"] = function(msg)
                 type(characterSetup) == "table" and characterSetup.complete == true and "saved" or "pending")
         end
         if debugDiagnostics then
-            if Offhand.CanvasCompatibility and Offhand.CanvasCompatibility.GetGuideAddonDiagnostics then
-                for _, report in ipairs(Offhand.CanvasCompatibility.GetGuideAddonDiagnostics() or {}) do
-                    Offhand:Print("Guide frame diagnostics: %s.", report)
-                end
-            end
             if Offhand.HUD and Offhand.HUD.GetNotificationCaptureReports then
                 for _, report in ipairs(Offhand.HUD:GetNotificationCaptureReports() or {}) do
                     Offhand:Print("Notification capture: %s.", report)
@@ -2026,6 +2213,9 @@ SlashCmdList["OFFHAND"] = function(msg)
                 Offhand:Print("Compatibility diagnostics: %s.", compatibility)
             end
         end
+        if fullDiagnostics and Offhand.CanvasCompatibility then
+            Offhand:Print("Map integrations: %s.", Offhand.CanvasCompatibility.GetMapIntegrationDiagnostics())
+        end
         if panelDiagnostics and Offhand.Canvas and Offhand.Canvas.GetPanelControllerDiagnostics then
             Offhand:Print("Panel controller diagnostics: %s.",
                 Offhand.Canvas:GetPanelControllerDiagnostics())
@@ -2039,9 +2229,15 @@ SlashCmdList["OFFHAND"] = function(msg)
             local bags = Offhand.Canvas:GetForeverNativeBagDiagnostics()
             if bags then Offhand:Print("Native bag diagnostics: %s.", bags) end
         end
-        if debugDiagnostics and Offhand.DialogueUICompat and Offhand.DialogueUICompat.GetDiagnostics then
-            Offhand:Print("Dialogue UI diagnostics: %s.",
-                Offhand.DialogueUICompat:GetDiagnostics())
+        if panelDiagnostics and Offhand.isForever and Offhand.BagPersistence and Offhand.BagPersistence.GetPanelDiagnostics then
+            for _, report in ipairs(Offhand.BagPersistence:GetPanelDiagnostics()) do
+                Offhand:Print("%s diagnostics: %s.", report.label, report.text)
+            end
+        end
+        if debugDiagnostics and Offhand.Bridges and Offhand.Bridges.GetDebugDiagnostics then
+            for _, report in ipairs(Offhand.Bridges:GetDebugDiagnostics()) do
+                Offhand:Print("%s diagnostics: %s.", report.label, report.text)
+            end
         end
         if Offhand.UserMedia and Offhand.UserMedia.GetDiagnostics then
             local media = Offhand.UserMedia:GetDiagnostics()
@@ -2105,6 +2301,8 @@ SlashCmdList["OFFHAND"] = function(msg)
     elseif msg == "debug" then
         Offhand.db.debugMode = not Offhand.db.debugMode
         Offhand:Print(L["MSG_DEBUG_TOGGLED"], Offhand.db.debugMode and L["MSG_DEBUG_ON"] or L["MSG_DEBUG_OFF"])
+    elseif cmd == "whatsnew" and Offhand.WhatsNew then
+        Offhand.WhatsNew:Open()
     elseif cmd == "guide" or cmd == "setup" then
         if Offhand.Onboarding and Offhand.Onboarding.Open then
             Offhand.Onboarding:Open()
@@ -2155,9 +2353,7 @@ SlashCmdList["Offhand"] = SlashCmdList["OFFHAND"]
 local logoutFix = CreateFrame('Frame')
 logoutFix:RegisterEvent('PLAYER_LOGOUT')
 logoutFix:SetScript('OnEvent', function()
-    if Offhand.Viewport and Offhand.Viewport.PrepareForLogout then
-        Offhand.Viewport:PrepareForLogout()
-    end
+    BeginLogout()
     if Offhand.RawMouse and Offhand.RawMouse.Restore then
         Offhand.RawMouse:Restore()
     end
@@ -2237,6 +2433,9 @@ function Offhand:GatherOffScreenUI()
     local m = self.Viewport and self.Viewport:GetMetrics()
     if not m then return 0 end
     local parentScale = UIParent:GetEffectiveScale() or 1
+    local compatibility = self.HUDCompatibility
+    local customChat = compatibility and compatibility.HasCustomChatAddon
+        and compatibility.HasCustomChatAddon()
     local candidates = {}
     for name in pairs(UIPanelWindows or {}) do
         if _G[name] then candidates[_G[name]] = true end
@@ -2263,6 +2462,11 @@ function Offhand:GatherOffScreenUI()
             if not frame:IsShown() or frame:IsProtected() then return false end
             if frame == map and self.CanvasCompatibility and self.CanvasCompatibility.ShouldYieldWorldMap
                 and self.CanvasCompatibility.ShouldYieldWorldMap(frame) then return false end
+            if customChat then
+                local name = frame.GetName and frame:GetName()
+                if frame == _G.GeneralDockManager or frame == _G.GENERAL_CHAT_DOCK
+                    or (name and name:match("^ChatFrame%d+$")) then return false end
+            end
             if frame.IsObjectType and frame:IsObjectType("GameTooltip") then return false end
             local scale = frame:GetEffectiveScale()
             if not scale or scale <= 0 then return false end

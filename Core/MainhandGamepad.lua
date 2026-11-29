@@ -7,6 +7,11 @@ local Number = Geometry.Number
 local IsPlayerCombatRestricted = Geometry.IsPlayerCombatRestricted
 local NativeGamepadInterface = Compatibility.IsNativeGamepadInterface
 
+-- An external controller addon owns the protected controller HUD.
+local function HasExternalController()
+    return Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller") or false
+end
+
 local gamepadMainMenuController
 local gamepadMainMenuFrame
 local gamepadMainMenuState = setmetatable({}, { __mode = "k" })
@@ -17,7 +22,7 @@ local gamepadDestinationPanelState = setmetatable({}, { __mode = "k" })
 local gamepadDestinationPanelStatus = {}
 local gamepadDestinationDragHandles = setmetatable({}, { __mode = "k" })
 local fullscreenMapState
-local openMapWindowedLayout
+local ownerWindowedLayout
 local GAMEPAD_INTERFACE_SETTLE_SECONDS = 1.0
 local GAMEPAD_ACTIVE_PANEL_INTERVAL = 0.05
 local GAMEPAD_INACTIVE_PANEL_INTERVAL = 0.20
@@ -29,6 +34,7 @@ local GAMEPAD_INACTIVE_PANEL_INTERVAL = 0.20
 -- only that container's root anchor outside combat. Protected roots use a
 -- direct UIParent anchor instead of depending on an addon-owned frame.
 local gamepadMainMenuGlobalNames = {
+    "GamepadRadial",
     "GamepadMainMenuFrame", "GamepadMenuFrame", "GamepadRadialMenuFrame",
     "GamepadMenuRadialFrame", "MainMenuRadialFrame", "GamepadRadialFrame",
 }
@@ -292,7 +298,7 @@ local function RestoreGamepadMainMenu(frame, state)
 end
 
 function Mainhand:CenterForeverGamepadMainMenu()
-    if not Offhand.isForever or _G.ConsolePort then return false, "unsupported" end
+    if not Offhand.isForever or HasExternalController() then return false, "unsupported" end
     local frame = FindGamepadMainMenuFrame()
     if not frame then return false, "not-found" end
     local state = CaptureGamepadMainMenuPoints(frame)
@@ -454,6 +460,10 @@ end
 local function IsUsableGamepadDestinationPanel(frame, suppliedName)
     if not frame or frame == UIParent or type(frame.ClearAllPoints) ~= "function"
         or type(frame.SetPoint) ~= "function" then return false, "invalid" end
+    if Offhand.IsBridgeParkedPanel then
+        local parked, reason = Offhand.IsBridgeParkedPanel(frame)
+        if parked then return false, reason end
+    end
     if type(frame.IsForbidden) == "function" then
         local ok, forbidden = pcall(frame.IsForbidden, frame)
         if not ok or forbidden then return false, "forbidden" end
@@ -573,7 +583,7 @@ local function SaveDestinationPanelOffset(name, state, x, y)
     OffhandCharDB.foreverGamepadPanelOffsets[name] = { x = x, y = y }
 end
 
-local function CenterDestinationPanel(frame, suppliedName)
+local function CenterDestinationPanel(frame, suppliedName, verticalFraction)
     local usable, reason = IsUsableGamepadDestinationPanel(frame, suppliedName)
     if not usable then return false, reason end
     local state = CaptureDestinationPanelPoints(frame)
@@ -581,8 +591,12 @@ local function CenterDestinationPanel(frame, suppliedName)
     local rect, x, y = DestinationPanelCenter()
     if not rect.isSpanned then return false, "span" end
     local name = suppliedName or (frame.GetName and frame:GetName())
-    local offsetX, offsetY = DestinationPanelOffset(name, state)
-    x, y = x + offsetX, y + offsetY
+    if verticalFraction then
+        y = y + (verticalFraction - 0.5) * rect.height
+    else
+        local offsetX, offsetY = DestinationPanelOffset(name, state)
+        x, y = x + offsetX, y + offsetY
+    end
     local frameScale = frame.GetEffectiveScale and frame:GetEffectiveScale() or 1
     local parentScale = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1
     if not Number(frameScale) or not Number(parentScale)
@@ -702,7 +716,9 @@ local function IsMapOnWorkspace(map)
     return ok and workspace
 end
 
-local function ReadOpenMapWindowedLayout(map)
+-- The windowed workspace layout a fullscreen-handling map owner leaves
+-- behind, read before it maximizes the map.
+local function ReadOwnerWindowedLayout(map)
     if not IsMapOnWorkspace(map) then return nil end
     local ok, layout = pcall(function()
         local anchors, width, height = ReadAnchors(map), map:GetWidth(), map:GetHeight()
@@ -712,22 +728,22 @@ local function ReadOpenMapWindowedLayout(map)
     return ok and layout or nil
 end
 
-local function UpdateFullscreenMap(map, maximized, active, inCombat, openMapOwnsMap)
+local function UpdateFullscreenMap(map, maximized, active, inCombat, ownerHandlesFullscreen)
     if inCombat then return "combat" end
     local state = fullscreenMapState
     local ok, status = pcall(function()
         if state and (not active or not maximized or state.map ~= map
-            or state.openMapOwnsMap ~= openMapOwnsMap) then
+            or state.ownerHandlesFullscreen ~= ownerHandlesFullscreen) then
             if OwnsFullscreenBox(state.blackout, state.region, 0, 0) then
                 RestoreFullscreenBox(state.blackout, state.blackoutAnchors)
             end
             local ownsBox = OwnsFullscreenBox(state.map, state.region, state.x, state.y)
             local windowed = state.windowedLayout
-            if windowed and active and openMapOwnsMap and not maximized and state.map == map
+            if windowed and active and ownerHandlesFullscreen and not maximized and state.map == map
                 and map:IsShown() and (ownsBox or not IsMapOnWorkspace(map)) then
-                -- OpenMap only reapplies a position it saved itself. Return a
-                -- workspace map to its visible pre-maximize layout when native
-                -- minimize and OpenMap leave it on Mainhand.
+                -- Such an owner may only reapply a position it saved itself.
+                -- Return a workspace map to its visible pre-maximize layout
+                -- when native minimize and the owner leave it on Mainhand.
                 RestoreFullscreenBox(map, windowed.anchors)
                 if math.abs(map:GetWidth() - windowed.width) > 0.5
                     or math.abs(map:GetHeight() - windowed.height) > 0.5 then
@@ -741,7 +757,7 @@ local function UpdateFullscreenMap(map, maximized, active, inCombat, openMapOwns
         if not active or not maximized then return "native" end
         local blackout, canvas = map.BlackoutFrame, map.ScrollContainer
         if map:GetParent() ~= UIParent or not WorldMapMixin or type(map.Maximize) ~= "function"
-            or (map.Maximize ~= WorldMapMixin.Maximize and not openMapOwnsMap)
+            or (map.Maximize ~= WorldMapMixin.Maximize and not ownerHandlesFullscreen)
             or not IsUsableGamepadDestinationPanel(map, "WorldMapFrame")
             or not IsUsableGamepadDestinationPanel(blackout) or not canvas then return "fullscreen-native" end
 
@@ -758,9 +774,9 @@ local function UpdateFullscreenMap(map, maximized, active, inCombat, openMapOwns
             end
             state = {
                 map = map, blackout = blackout, region = region, mapAnchors = mapAnchors,
-                openMapOwnsMap = openMapOwnsMap,
-                windowedLayout = openMapOwnsMap and openMapWindowedLayout
-                    and openMapWindowedLayout.map == map and openMapWindowedLayout or nil,
+                ownerHandlesFullscreen = ownerHandlesFullscreen,
+                windowedLayout = ownerHandlesFullscreen and ownerWindowedLayout
+                    and ownerWindowedLayout.map == map and ownerWindowedLayout or nil,
                 blackoutAnchors = state and state.blackoutAnchors or blackoutAnchors,
                 canvasWidth = canvasWidth, canvasHeight = canvasHeight,
                 chromeWidth = width - canvasWidth, chromeHeight = height - canvasHeight,
@@ -959,7 +975,7 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
     -- explicitly returns to keyboard UI, but it must never keep Offhand's
     -- Gamepad-only panel anchors or drag handles active in that mode.
     local gamepad = NativeGamepadInterface()
-    local spanned = not _G.ConsolePort and Offhand.db and Offhand.db.enabled and self:GetRect().isSpanned
+    local spanned = not HasExternalController() and Offhand.db and Offhand.db.enabled and self:GetRect().isSpanned
     local active = spanned and gamepad
     local inCombat = IsPlayerCombatRestricted()
     local moved = 0
@@ -976,22 +992,26 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
         local mapCompatibility = Offhand.CanvasCompatibility
         local externalMap = mapShown and mapCompatibility and mapCompatibility.GetWorldMapExternalOwner
             and mapCompatibility.GetWorldMapExternalOwner()
-        if gamepad and externalMap == "OpenMap" and WorldMapMixin
+        local bridges = Offhand.Bridges
+        local ownerFacts = externalMap and bridges and bridges:GetRoleEntry("map.owner", externalMap)
+        if gamepad and ownerFacts and ownerFacts.gamepadNative == true and WorldMapMixin
             and frame.Maximize == WorldMapMixin.Maximize then
-            -- OpenMap's Gamepad fallback leaves Blizzard's map unmodified.
+            -- This owner's Gamepad fallback leaves Blizzard's map unmodified.
             externalMap = nil
         end
-        local openMapFullscreen = not gamepad and externalMap == "OpenMap" and type(_G.OpenMapAPI) == "table"
+        -- In standard UI the owner's provider may take over the maximized map.
+        local ownerFullscreen = not gamepad and externalMap ~= nil and bridges ~= nil
+            and bridges:CallMap(externalMap, "HandlesFullscreen") == true
         local fullscreenStatus
         if isWorldMap and (maximized or fullscreenMapState) then
             fullscreenStatus = UpdateFullscreenMap(frame, maximized,
-                spanned and (not externalMap or openMapFullscreen), inCombat, openMapFullscreen)
+                spanned and (not externalMap or ownerFullscreen), inCombat, ownerFullscreen)
         end
         if isWorldMap and not inCombat then
-            if not spanned or not openMapFullscreen then
-                openMapWindowedLayout = nil
+            if not spanned or not ownerFullscreen then
+                ownerWindowedLayout = nil
             elseif not maximized then
-                openMapWindowedLayout = ReadOpenMapWindowedLayout(frame)
+                ownerWindowedLayout = ReadOwnerWindowedLayout(frame)
             end
         end
         if maximized then
@@ -1073,16 +1093,26 @@ function Mainhand:CenterForeverGamepadReticle()
     local frame = _G.GamepadReticle
     if not frame then return ReticleResult(false, "unavailable") end
     if IsPlayerCombatRestricted() then return ReticleResult(false, "combat") end
-    local active = not _G.ConsolePort and Offhand.db and Offhand.db.enabled
+    local active = not HasExternalController() and Offhand.db and Offhand.db.enabled
         and NativeGamepadInterface() and self:GetRect().isSpanned
     if not active then
         return ReticleResult(RestoreDestinationPanel(frame, gamepadDestinationPanelState[frame], "GamepadReticle"))
     end
     if not frame.IsShown or not frame:IsShown() then return ReticleResult(false, "hidden") end
-    -- The native reticle's Recenter uses UIParent's horizontal center and a
-    -- full-canvas cursor height. Reuse only the root geometry adapter, without
-    -- adding it to movable/persistent destinations or changing targeting APIs.
-    return ReticleResult(CenterDestinationPanel(frame, "GamepadReticle"))
+    -- Translate the native cursor height into the Mainhand rectangle. Using
+    -- the midpoint discards Blizzard's vertical aim offset on a spanned window.
+    local fraction = 0.5
+    if type(GetCursorCenterPosition) == "function" and UIParent and UIParent.GetHeight then
+        local ok, _, cursorY = pcall(GetCursorCenterPosition)
+        local height = Number(UIParent:GetHeight())
+        local scale = UIParent.GetEffectiveScale and Number(UIParent:GetEffectiveScale())
+        cursorY = ok and Number(cursorY)
+        if cursorY and height and scale and height > 0 and scale > 0 then
+            local nativeFraction = cursorY / (height * scale)
+            if nativeFraction >= 0 and nativeFraction <= 1 then fraction = nativeFraction end
+        end
+    end
+    return ReticleResult(CenterDestinationPanel(frame, "GamepadReticle", fraction))
 end
 
 local function LootNumber(frame, method)
@@ -1103,7 +1133,7 @@ function Mainhand:ConstrainForeverGamepadLoot()
         gamepadLootStatus = reason
         return moved, reason
     end
-    if not Offhand.isForever or _G.ConsolePort or not Offhand.db or not Offhand.db.enabled
+    if not Offhand.isForever or HasExternalController() or not Offhand.db or not Offhand.db.enabled
         or not NativeGamepadInterface() then return Result(false, "inactive") end
     if IsPlayerCombatRestricted() then return Result(false, "combat") end
     local rect = self:GetRect()
@@ -1198,8 +1228,13 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         gamepadMainMenuController:RegisterEvent("ADDON_LOADED")
         gamepadMainMenuController:RegisterEvent("LOOT_OPENED")
         gamepadMainMenuController:RegisterEvent("LOOT_CLOSED")
+        gamepadMainMenuController:RegisterEvent("PLAYER_LOGOUT")
         gamepadMainMenuController:SetScript("OnEvent", function(_, event, addonName)
-            if event == "LOOT_OPENED" then
+            if event == "PLAYER_LOGOUT" then
+                local mapAdapter = Offhand.CanvasForeverMap
+                if mapAdapter then mapAdapter.ReleaseMovementFade(true) end
+                return
+            elseif event == "LOOT_OPENED" then
                 lootPending, lootElapsed = true, 0
                 return
             elseif event == "LOOT_CLOSED" then
@@ -1219,6 +1254,8 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
     local worldMapMaximized
     local shownDestinations = {}
     gamepadMainMenuController:SetScript("OnUpdate", function(_, elapsed)
+        local worldMap = _G.WorldMapFrame
+        if not (worldMap and worldMap.IsShown and worldMap:IsShown()) then worldMap = nil end
         local currentGamepadMode = NativeGamepadInterface()
         if currentGamepadMode ~= stableGamepadMode then
             lootPending = false
@@ -1240,6 +1277,8 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         interfaceSettleElapsed = interfaceSettleElapsed + (elapsed or 0)
         if interfaceSettleElapsed < GAMEPAD_INTERFACE_SETTLE_SECONDS then
             HideDestinationPanelDragHandles()
+            local mapAdapter = Offhand.CanvasForeverMap
+            if mapAdapter and not worldMap then mapAdapter.ReleaseMovementFade() end
             return
         end
         radialElapsed = radialElapsed + (elapsed or 0)
@@ -1254,7 +1293,7 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         -- panel opens or closes. Correct the layout on the next update.
         -- Hidden roots still stay under Blizzard's visibility control.
         local destinationsChanged = false
-        if stableGamepadMode and Offhand.db and Offhand.db.enabled and not _G.ConsolePort then
+        if stableGamepadMode and Offhand.db and Offhand.db.enabled and not HasExternalController() then
             for _, name in ipairs(gamepadDestinationPanelNames) do
                 local frame, shown = ResolveGamepadDestinationPanel(name)
                 local visible = shown and frame or nil
@@ -1262,16 +1301,19 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
                 shownDestinations[name] = visible
             end
         end
-        local worldMap = _G.WorldMapFrame
-        if not (worldMap and worldMap.IsShown and worldMap:IsShown()) then worldMap = nil end
         local maximized = worldMap and worldMap.IsMaximized and worldMap:IsMaximized()
-        local mapChanged = worldMap and (worldMap ~= shownWorldMap or maximized ~= worldMapMaximized)
+        local mapChanged = worldMap ~= shownWorldMap or maximized ~= worldMapMaximized
         shownWorldMap, worldMapMaximized = worldMap, maximized
         local panelInterval = stableGamepadMode and GAMEPAD_ACTIVE_PANEL_INTERVAL
             or GAMEPAD_INACTIVE_PANEL_INTERVAL
         local panelUpdateDue = panelElapsed >= panelInterval
-        if panelUpdateDue or mapChanged or destinationsChanged then
+        if panelUpdateDue or (worldMap and mapChanged) or destinationsChanged then
             Mainhand:CenterForeverGamepadDestinationPanels()
+        end
+        local mapAdapter = Offhand.CanvasForeverMap
+        if mapAdapter and (panelUpdateDue or mapChanged or destinationsChanged) then
+            mapAdapter.UpdateMovementFade(worldMap,
+                worldMap and Offhand.db and Offhand.db.enabled and Mainhand:GetRect().isSpanned)
         end
         if panelUpdateDue then
             panelElapsed = 0

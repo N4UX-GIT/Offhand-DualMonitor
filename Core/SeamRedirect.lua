@@ -16,7 +16,7 @@ local Compatibility = assert(
 local HasCustomActionBarAddon = Compatibility.HasCustomActionBarAddon
 local HasCustomBagAddon = Compatibility.HasCustomBagAddon
 local HasCustomMinimapAddon = Compatibility.HasCustomMinimapAddon
-local HasEllesmerePartyFrames = Compatibility.HasEllesmerePartyFrames
+local HasCustomPartyFrames = Compatibility.HasCustomPartyFrames
 local IsBlizzardEditModeOwnedFrame = Compatibility.IsBlizzardEditModeOwnedFrame
 local HasBlizzardEditMode = Compatibility.HasBlizzardEditMode
 local UsesNativeGamepadInterface = Compatibility.UsesNativeGamepadInterface
@@ -25,6 +25,12 @@ local HasCustomChatAddon = Compatibility.HasCustomChatAddon
 local UsesForeverEditMode = Compatibility.UsesForeverEditMode
 local IsForeverEditModeFrame = Compatibility.IsForeverEditModeFrame
 local RetailEditModeOwnsPrimaryChat = Compatibility.RetailEditModeOwnsPrimaryChat
+-- The notice key the first present custom party frame owner supplies.
+local function CustomPartyFramesNotice()
+    if not Offhand.Bridges then return nil end
+    local _, entry = Offhand.Bridges:FirstRoleOwner("hud.partyFrames")
+    return entry and entry.noticeKey
+end
 local TransientPolicy = assert(
     Offhand.HUDTransientPolicy,
     "Offhand HUD transient policy must load before SeamRedirect"
@@ -94,6 +100,27 @@ local function Prepare(frame, m)
     frame:SetClampedToScreen(false)
 end
 
+-- Forever uses the same top-anchored message frame for red errors and quest
+-- progress. Keep Blizzard's inset in the frame's own units as the viewport moves.
+local function AlignForeverErrorMessages(m)
+    local frame = UIErrorsFrame
+    if not frame or frame:GetNumPoints() ~= 1 then return end
+    local point, relative, relativePoint, x, y = frame:GetPoint(1)
+    if point ~= "TOP" or relativePoint ~= "TOP" then return end
+    if relative ~= UIParent and relative ~= Offhand.mainhandFrame then return end
+    if frame:IsUserPlaced() or (frame.IsInDefaultPosition and not frame:IsInDefaultPosition()) then return end
+    if x ~= 0 then return end
+
+    local target = UIParent
+    if Offhand.db.seamRedirect and m.isSpanned then
+        target = Offhand.API.GetMainhandFrame()
+    end
+    if target and target ~= relative then
+        frame:ClearAllPoints()
+        frame:SetPoint(point, target, relativePoint, x, y)
+    end
+end
+
 local Transient = assert(
     Offhand.HUDTransientFrames,
     "Offhand HUD transient frames must load before SeamRedirect"
@@ -120,9 +147,9 @@ end
 
 function HUD:AlignChatFrame(m)
     if InCombatLockdown() or not Offhand.db.enabled or not ChatFrame1 or Offhand.db.dockChat == false then return end
-    -- Chattynator owns the complete chat layout, including Blizzard's shared
-    -- ChatFrame1EditBox.  Touching either its custom windows or that edit box
-    -- can leave the visible input without mouse/focus handling.
+    -- A custom chat addon can own the complete chat layout, including Blizzard's
+    -- shared ChatFrame1EditBox.  Touching either its custom windows or that edit
+    -- box can leave the visible input without mouse/focus handling.
     if HasCustomChatAddon() then return end
     local chat = ChatFrame1
     if IsRetailChatSettlementActive(chat) then return end
@@ -350,7 +377,7 @@ function HUD:AlignHUDFrames(m)
                     -- Forever's saved Edit Mode layout owns these frames. Writing
                     -- their anchors here can taint later Edit Mode/party refreshes.
                 elseif item[1] == "MinimapCluster" and HasCustomMinimapAddon() then
-                    -- Yield completely to custom minimap addon (e.g. SexyMap, BasicMinimap, ElvUI)
+                    -- Yield completely to a custom minimap addon
                 elseif frame._OffhandDragging then
                     -- Frame is actively being dragged by the player; do not interrupt!
                 else
@@ -393,12 +420,14 @@ function HUD:AlignHUDFrames(m)
             Offhand.MainhandCompatibility.UpdateClassicRightContainer(m)
         end
         self:AlignChatFrame(m)
+        if Offhand.isForever then AlignForeverErrorMessages(m) end
         if Offhand.db.seamRedirect then
-            for _, item in ipairs({{"UIErrorsFrame", -60}, {"RaidWarningFrame", -100}}) do
-                local frame = _G[item[1]]
-                Prepare(frame, m)
-                if frame then Anchor(frame, "TOP", m, 0, item[2]) end
+            if not Offhand.isForever then
+                Prepare(UIErrorsFrame, m)
+                Anchor(UIErrorsFrame, "TOP", m, 0, -60)
             end
+            Prepare(RaidWarningFrame, m)
+            Anchor(RaidWarningFrame, "TOP", m, 0, -100)
             self:PositionMainhandTransientFrames(m)
         end
     end)
@@ -530,6 +559,20 @@ function HUD:HookFrames()
             self.foreverGameMenuShowHooked = true
             hooksecurefunc("GameMenuFrame_Show", function() PositionForeverGameMenu() end)
         end
+        if hooksecurefunc and ShowUIPanel and not self.foreverGameMenuPanelHooked then
+            self.foreverGameMenuPanelHooked = true
+            hooksecurefunc("ShowUIPanel", function(frame)
+                if frame ~= _G.GameMenuFrame or not frame or not frame:IsShown()
+                    or not (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
+                    or not C_Timer or not C_Timer.After
+                    or self.foreverGameMenuPlacementPending then return end
+                self.foreverGameMenuPlacementPending = true
+                C_Timer.After(0, function()
+                    self.foreverGameMenuPlacementPending = nil
+                    if frame == _G.GameMenuFrame and frame:IsShown() then PositionForeverGameMenu() end
+                end)
+            end)
+        end
     end
     if not HasBlizzardEditMode() and not HasCustomActionBarAddon() then
         if not self.managerHooked and UIParent_ManageFramePositions then
@@ -568,12 +611,15 @@ function HUD:HookFrames()
     end
 
     -- Center ordinary menus and settings panels on Mainhand. Edit Mode and its
-    -- system dialogs stay entirely Blizzard-owned on every client.
+    -- system dialogs stay entirely Blizzard-owned on every client. Addon menus
+    -- the bridges name (rule menuFrame) follow the Blizzard ones.
     local menuFrameNames = {
         "GameMenuFrame", "SettingsPanel", "InterfaceOptionsFrame", "VideoOptionsFrame",
         "AddonList", "KeyBindingFrame", "HelpFrame",
-        "BugSackFrame", "RedIsFriendFrame",
     }
+    for _, name in ipairs(Offhand.Bridges and Offhand.Bridges:GetRuleNames("menuFrame") or {}) do
+        menuFrameNames[#menuFrameNames + 1] = name
+    end
     local function PrepareForeverEditModeManager()
         -- Forever's Edit Mode manager is part of a secure/secret-value path.
         -- Leave its panel metadata, attributes, scripts and anchors entirely native.
@@ -585,12 +631,21 @@ function HUD:HookFrames()
         -- manager or its dialogs from OnShow taints CompactUnitFrame on some clients.
     end
 
+    local function HasCanvasSavedPosition(name)
+        local db = Offhand.db
+        if not name or not db then return false end
+        return (db.savedWorkspacePositions and db.savedWorkspacePositions[name] ~= nil)
+            or (db.savedMainPositions and db.savedMainPositions[name] ~= nil)
+    end
+
     local function CenterGameMenu()
         if UsesForeverEditMode() then return end
         PositionEditMode()
         for _, name in ipairs(menuFrameNames) do
             local frame = _G[name]
-            if frame and frame:IsShown() and not InCombatLockdown() and Offhand.db and Offhand.db.enabled then
+            if frame and frame:IsShown() and not frame._OffhandDragging
+                and not HasCanvasSavedPosition(name)
+                and not InCombatLockdown() and Offhand.db and Offhand.db.enabled then
                 local m = Offhand.Viewport:GetMetrics()
                 if Offhand.MenuPlacement then Offhand.MenuPlacement:Center(frame, m) end
             end
@@ -655,6 +710,15 @@ function HUD:HookFrames()
     -- Universal Void Rescue & Popup Redirection Engine
     -- Rescues frames anchoring into the unrendered black space above the 3D Game Viewport,
     -- and redirects popups that anchor to the bezel seam center.
+    local function CenterRescuedPopup(frame, metrics, x, y)
+        if Offhand.AddonScanner then
+            Offhand.AddonScanner:CenterRescuedPopup(frame, metrics, x, y)
+        else
+            frame:ClearAllPoints()
+            frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
+        end
+    end
+
     local function RedirectExternalPopups()
         if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled
             or not Offhand.db.seamRedirect then return end
@@ -707,11 +771,10 @@ function HUD:HookFrames()
                             local scale = self:GetEffectiveScale()
                             local parentScale = UIParent:GetEffectiveScale()
                             if not scale or scale <= 0 or not parentScale or parentScale <= 0 then return end
-                            self:ClearAllPoints()
                             local factor = parentScale / scale
                             local offsetX = (current.gameLeft + current.gameRight) / 2 - UIParent:GetWidth() / 2
                             local offsetY = (current.gameBottom + current.gameTop) / 2 - UIParent:GetHeight() / 2
-                            self:SetPoint("CENTER", UIParent, "CENTER", offsetX * factor, offsetY * factor)
+                            CenterRescuedPopup(self, current, offsetX * factor, offsetY * factor)
                         end
                     end)
                 end
@@ -751,7 +814,19 @@ function HUD:HookFrames()
         end
 
         -- 3. Scan active children of UIParent for rogue centered popup frames or frames in the void
-        for _, child in ipairs({UIParent:GetChildren()}) do
+        -- An addon can leave UIParent with more direct children than one
+        -- GetChildren() call can return (it fails with "stack overflow").
+        -- Skip this scan for that pass so the transient, Edit Mode and party
+        -- passes that follow it in the same ticker still run.
+        local okChildren, children = pcall(function()
+            if UIParent.GetNumChildren then
+                local count = UIParent:GetNumChildren()
+                if type(count) ~= "number" or count > 4096 then return {} end
+            end
+            return {UIParent:GetChildren()}
+        end)
+        if not okChildren then children = {} end
+        for _, child in ipairs(children) do
             if type(child) == "table" and child ~= WorldFrame and child ~= Offhand.canvas
                 -- Dedicated transient roots arbitrate native/custom ownership.
                 -- Generic rescue must not bypass that decision or collapse a
@@ -769,6 +844,7 @@ function HUD:HookFrames()
                         if okName then cName = name end
                     end
                     if cName == "OffhandCanvasFrame" or cName == "OffhandSeamGuideLine"
+                        or (Offhand.CenterGuide and child == Offhand.CenterGuide.frame)
                         or (Offhand.WorkspaceRegions and Offhand.WorkspaceRegions:IsCanvas(child)) then return end
                     if Compatibility.IsExternallyOwnedHUDFrame(child, cName) then return end
                     if Compatibility.ShouldPreservePopupPosition(child, cName) then return end
@@ -794,11 +870,11 @@ function HUD:HookFrames()
                     if m.workspaceRegions and Offhand.WorkspaceRegions then onWorkspace=Offhand.WorkspaceRegions:ContainsPoint(m,left+width/2,top-height/2) end
                     if onGameSide and not onWorkspace and top > (m.gameTop + 2) then
                         if child.GetPoint and child.ClearAllPoints and child.SetPoint then
-                            child:ClearAllPoints()
                             local invFactor = parentScale / fScale
                             local offsetX = cx - (UIParent:GetWidth() / 2)
                             local offsetY = cy - (UIParent:GetHeight() / 2)
-                            child:SetPoint("CENTER", UIParent, "CENTER", offsetX * invFactor, offsetY * invFactor)
+                            CenterRescuedPopup(child, m, offsetX * invFactor, offsetY * invFactor)
+                            return
                         end
                     end
 
@@ -808,11 +884,10 @@ function HUD:HookFrames()
                         if (rel == UIParent or rel == nil) and pt == "CENTER" and relPt == "CENTER" then
                             if (x or 0) == 0 and (y or 0) == 0 then
                                 if child.ClearAllPoints and child.SetPoint then
-                                    child:ClearAllPoints()
                                     local factor = UIParent:GetEffectiveScale() / child:GetEffectiveScale()
                                     local offsetX = cx - (UIParent:GetWidth() / 2)
                                     local offsetY = cy - (UIParent:GetHeight() / 2)
-                                    child:SetPoint("CENTER", UIParent, "CENTER", offsetX * factor, offsetY * factor)
+                                    CenterRescuedPopup(child, m, offsetX * factor, offsetY * factor)
                                 end
                             end
                         end
@@ -855,7 +930,7 @@ function HUD:HookFrames()
     end
 
     local function AutoLoadEditModeLayout()
-        if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled then return end
+        if Offhand._loggingOut or not Offhand.db or not Offhand.db.enabled then return end
         if UsesControllerInterface() then return end
         if not C_EditMode or not C_EditMode.GetLayouts then return end
         
@@ -876,8 +951,9 @@ function HUD:HookFrames()
             PrepareForeverEditModeState(layoutData, metrics)
         end
         local activeName = not forever and GetActiveEditModeLayoutName() or nil
+        local nameKey = forever and Offhand:GetForeverLayoutKeys(UsesNativeGamepadInterface())
         local targetName = forever
-            and (type(OffhandCharDB) == "table" and OffhandCharDB.foreverEditModeLayoutName or nil)
+            and (type(OffhandCharDB) == "table" and OffhandCharDB[nameKey] or nil)
             or (type(OffhandCharDB) == "table" and OffhandCharDB.editModeLayoutName or nil)
         if not forever and (type(targetName) ~= "string" or not targetName:match("%S")) then
             -- Upgrade behavior: adopt the layout Blizzard already selected for
@@ -955,8 +1031,8 @@ function HUD:HookFrames()
             or (Offhand.isRetail and not activeName)
         if needsGuidance and not self.editModeGuidanceShown then
             self.editModeGuidanceShown = true
-            local messageKey = HasEllesmerePartyFrames()
-                and "COMPAT_ELLESMERE_PARTY" or (UsesForeverEditMode() and "EDIT_MODE_LAYOUT_MISSING" or "EDIT_MODE_LAYOUT_MISSING_RETAIL")
+            local messageKey = HasCustomPartyFrames() and CustomPartyFramesNotice()
+                or (UsesForeverEditMode() and "EDIT_MODE_LAYOUT_MISSING" or "EDIT_MODE_LAYOUT_MISSING_RETAIL")
             Offhand:Print((Offhand.L and Offhand.L[messageKey]) or (Offhand.L and Offhand.L["EDIT_MODE_LAYOUT_MISSING"]))
         end
     end
@@ -986,8 +1062,16 @@ function HUD:HookFrames()
     if not Offhand.db or not Offhand.db.enabled then
         self.editModeLoadScheduled = nil
     elseif not self.editModeLoadScheduled then
-        self.editModeLoadScheduled = true
-        C_Timer.After(3, AutoLoadEditModeLayout)
+        local function applyScheduledLayout()
+            if self.editModeLoadScheduled ~= applyScheduledLayout then return end
+            if InCombatLockdown() then
+                Offhand:RunOrQueueCombat(applyScheduledLayout)
+            else
+                AutoLoadEditModeLayout()
+            end
+        end
+        self.editModeLoadScheduled = applyScheduledLayout
+        C_Timer.After(3, applyScheduledLayout)
     end
 
     if not UsesForeverEditMode() and not self.menuHooksInstalled then
@@ -1026,9 +1110,11 @@ function HUD:HookFrames()
                         end
                         
                         local info = UIPanelWindows and UIPanelWindows[name]
-                        if isMenu or (info and info.area == "center") then
+                        if (isMenu or (info and info.area == "center"))
+                            and not frame._OffhandDragging and not HasCanvasSavedPosition(name) then
                             local function DoCenter()
-                                if frame:IsShown() and not InCombatLockdown()
+                                if frame:IsShown() and not frame._OffhandDragging
+                                    and not HasCanvasSavedPosition(name) and not InCombatLockdown()
                                     and not Compatibility.ShouldPreservePopupPosition(frame, name) then
                                     local m = Offhand.Viewport:GetMetrics()
                                     frame:ClearAllPoints()
@@ -1196,16 +1282,41 @@ function HUD:HookFrames()
             DodgeFrame("MainMenuBar")
             DodgeFrame("StanceBar")
             DodgeFrame("PetActionBar")
-                        local curColRight = right
+            local curColRight = right
             local curColY = bottom
             local nextColRight = right
+
+            if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
+                local pos = Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["ContainerFrameCombinedBags"]
+                local mainPos = Offhand.db.savedMainPositions and Offhand.db.savedMainPositions["ContainerFrameCombinedBags"]
+                if (pos and pos.x and pos.y) or (mainPos and mainPos.x and mainPos.y) then
+                    if Offhand.Canvas and Offhand.Canvas.RestoreWorkspacePosition then
+                        Offhand.Canvas.RestoreWorkspacePosition(ContainerFrameCombinedBags)
+                    end
+                    if ContainerFrameCombinedBags.SetAlpha then ContainerFrameCombinedBags:SetAlpha(1) end
+                else
+                    pcall(function() ContainerFrameCombinedBags:SetUserPlaced(false) end)
+                    ContainerFrameCombinedBags:ClearAllPoints()
+                    local factor = UIParent:GetEffectiveScale() / ContainerFrameCombinedBags:GetEffectiveScale()
+                    ContainerFrameCombinedBags:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", right * factor, bottom * factor)
+                    if ContainerFrameCombinedBags.SetAlpha then ContainerFrameCombinedBags:SetAlpha(1) end
+                    -- Reserve the Combined Bag column so separate bags such as
+                    -- the Reagent Bag (ContainerFrame6) dock beside it instead
+                    -- of stacking directly on top of it.
+                    local rawW = ContainerFrameCombinedBags:GetWidth() or defaultBagWidth
+                    local uiW = rawW / factor
+                    curColRight = right - uiW - bagSpacing
+                    nextColRight = curColRight
+                end
+            end
             
             for i = 1, (NUM_CONTAINER_FRAMES or 13) do
                 local frame = _G["ContainerFrame" .. i]
                 if frame and frame.IsShown and frame:IsShown() then
                     local name = frame.GetName and frame:GetName()
                     local pos = name and Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
-                    if pos and pos.x and pos.y then
+                    local mainPos = name and Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]
+                    if (pos and pos.x and pos.y) or (mainPos and mainPos.x and mainPos.y) then
                         if Offhand.Canvas and Offhand.Canvas.RestoreWorkspacePosition then
                             Offhand.Canvas.RestoreWorkspacePosition(frame)
                         end
@@ -1233,22 +1344,6 @@ function HUD:HookFrames()
                         curColY = curColY + uiH + bagSpacing
                         nextColRight = math.min(nextColRight, curColRight - uiW)
                     end
-                end
-            end
-
-            if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
-                local pos = Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["ContainerFrameCombinedBags"]
-                if pos and pos.x and pos.y then
-                    if Offhand.Canvas and Offhand.Canvas.RestoreWorkspacePosition then
-                        Offhand.Canvas.RestoreWorkspacePosition(ContainerFrameCombinedBags)
-                    end
-                    if ContainerFrameCombinedBags.SetAlpha then ContainerFrameCombinedBags:SetAlpha(1) end
-                else
-                    ContainerFrameCombinedBags:SetUserPlaced(false)
-                    ContainerFrameCombinedBags:ClearAllPoints()
-                    local factor = UIParent:GetEffectiveScale() / ContainerFrameCombinedBags:GetEffectiveScale()
-                    ContainerFrameCombinedBags:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", right * factor, bottom * factor)
-                    if ContainerFrameCombinedBags.SetAlpha then ContainerFrameCombinedBags:SetAlpha(1) end
                 end
             end
         end

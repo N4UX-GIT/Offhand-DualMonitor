@@ -7,8 +7,13 @@ local NativeGamepadInterface = Compatibility.IsNativeGamepadInterface
 local ControllerMode = Compatibility.IsControllerMode
 local fallbackBase = "Offhand HUD - Blizzard"
 
-local function IsEllesmereFallbackName(name)
+local function IsTransferFallbackName(name)
     return name == fallbackBase or name:match("^Offhand HUD %- Blizzard %(%d+%)$") ~= nil
+end
+
+-- An external controller addon owns the protected controller HUD.
+local function HasExternalController()
+    return Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller") or false
 end
 
 local function ExternallyOwnedSystem(entry)
@@ -34,6 +39,31 @@ local function SameLayoutData(first, second)
     end
     for key in pairs(second) do
         if first[key] == nil then return false end
+    end
+    return true
+end
+
+local function PublicLayoutNumber(value)
+    if type(issecretvalue) == "function" and issecretvalue(value) then return false end
+    return type(value) == "number" and value == value and math.abs(value) < math.huge
+end
+
+local function MatchesSavedAnchor(actual, expected)
+    if type(actual) ~= "table" or type(expected) ~= "table" then return false end
+    for key, value in pairs(expected) do
+        local saved = actual[key]
+        if key == "offsetX" or key == "offsetY" then
+            if not PublicLayoutNumber(saved) or not PublicLayoutNumber(value) then return false end
+            -- Blizzard persists offsets to one decimal place across a restart.
+            -- Accept the generated value or its serialized representation.
+            if math.abs(saved - value) > 0.01 then
+                local persisted = tonumber(("%.1f"):format(value))
+                if not persisted or math.abs(saved - persisted) > 0.001 then return false end
+            end
+        elseif not SameLayoutData(saved, value) then return false end
+    end
+    for key in pairs(actual) do
+        if expected[key] == nil then return false end
     end
     return true
 end
@@ -426,26 +456,61 @@ local function StackRetailStatusChainBars(main, bars, actions, rect, status, tra
         if top + 4 < rect.bottom or nextTop > rect.top or x - halfWidth < rect.left
             or x + halfWidth > rect.right then break end
 
-        bar.entry.anchorInfo = {point = "BOTTOM", relativeTo = relativeTo,
+        local desired = {point = "BOTTOM", relativeTo = relativeTo,
             relativePoint = "TOP", offsetX = 0, offsetY = 4}
-        bar.entry.isInDefaultPosition = false
-        if not transformed[bar.index] then moved = moved + 1 end
+        if not MatchesSavedAnchor(bar.entry.anchorInfo, desired) or bar.entry.isInDefaultPosition ~= false then
+            if not bar.canMove then break end
+            bar.entry.anchorInfo, bar.entry.isInDefaultPosition = desired, false
+            if not transformed[bar.index] then moved = moved + 1 end
+        end
         top, relativeTo = nextTop, row.name
     end
     return moved
 end
 
+local function RetailStatusBounds(entry, rootIndex, statuses)
+    local anchor = entry and entry.anchorInfo
+    if not anchor or entry.anchorInfo2 or anchor.relativeTo ~= "UIParent"
+        or not PublicLayoutNumber(anchor.offsetX) or not PublicLayoutNumber(anchor.offsetY) then return end
+    local frame = rootIndex == statuses.StatusTrackingBar1 and _G.MainStatusTrackingBarContainer
+        or rootIndex == statuses.StatusTrackingBar2 and _G.SecondaryStatusTrackingBarContainer
+    local width, height = FrameSize(frame, nil, nil)
+    if not width or not height then return end
+    local scale = ParentScale(frame)
+    width, height = width * scale, height * scale
+    local screen = {left = 0, bottom = 0, right = UIParent:GetWidth(), top = UIParent:GetHeight()}
+    local x, y = PointBase(anchor.relativePoint or anchor.point, screen)
+    local px, py = PointFractions(anchor.point)
+    return {center = x + anchor.offsetX * scale + (0.5 - px) * width,
+        bottom = y + anchor.offsetY * scale - py * height, width = width, height = height}
+end
+
 -- A custom Action Bar 1 can follow a default status container into the void
 -- below Mainhand. Move the serialized status roots and preserve the link.
-local function RebaseRetailStatusChain(layout, rect, sourceDefaults, transformed)
+local function RebaseRetailStatusChain(layout, rect, sourceDefaults, transformed, priorSource)
     local systems = Enum and Enum.EditModeSystem
     local actions = Enum and Enum.EditModeActionBarSystemIndices
     local statuses = Enum and Enum.EditModeStatusTrackingBarSystemIndices
     if not systems or not actions or not statuses or not systems.ActionBar
         or not systems.StatusTrackingBar or not actions.MainBar then return 0 end
 
+    local priorRows = {}
+    if priorSource then
+        -- Beta 32 translated default rows into Mainhand before serializing
+        -- them as custom. Compare with that placement to detect player edits.
+        local projected = DeepCopy(priorSource)
+        TransformLayout(projected, rect, ExternallyOwnedSystem)
+        for index, entry in ipairs(priorSource.systems or {}) do
+            if entry.system == systems.ActionBar and entry.systemIndex ~= nil
+                and (entry.systemIndex == actions.Bar2 or entry.systemIndex == actions.Bar3)
+                and entry.isInDefaultPosition ~= false and not entry.anchorInfo2 then
+                priorRows[entry.systemIndex] = projected.systems[index]
+            end
+        end
+    end
+
     local main, rootIndex
-    local defaultStatus, defaultBars = {}, {}
+    local defaultStatus, savedStatus, defaultBars = {}, {}, {}
     for index, entry in ipairs(layout.systems or {}) do
         local anchor = entry.anchorInfo
         if type(anchor) == "table" then
@@ -458,20 +523,32 @@ local function RebaseRetailStatusChain(layout, rect, sourceDefaults, transformed
                     elseif anchor.relativeTo == "SecondaryStatusTrackingBarContainer" then
                         rootIndex = statuses.StatusTrackingBar2
                     end
-                elseif sourceDefaults[index] and not entry.anchorInfo2 and entry.systemIndex ~= nil
-                    and (entry.systemIndex == actions.Bar2 or entry.systemIndex == actions.Bar3) then
-                    defaultBars[entry.systemIndex] = {entry = entry, index = index}
+                elseif not entry.anchorInfo2 and not ExternallyOwnedSystem(entry)
+                    and entry.systemIndex ~= nil and (entry.systemIndex == actions.Bar2 or entry.systemIndex == actions.Bar3) then
+                    local prior = priorRows[entry.systemIndex]
+                    if prior then
+                        local canMove = (entry.isInDefaultPosition == false) == (prior.isInDefaultPosition == false)
+                            and MatchesSavedAnchor(anchor, prior.anchorInfo)
+                        defaultBars[entry.systemIndex] = {entry = entry, index = index, canMove = canMove}
+                    elseif not priorSource and sourceDefaults[index] then
+                        defaultBars[entry.systemIndex] = {entry = entry, index = index, canMove = true}
+                    end
                 end
-            elseif sourceDefaults[index] and entry.system == systems.StatusTrackingBar
-                and anchor.relativeTo == "StatusTrackingBarManager" and entry.anchorInfo2 == nil
-                and (entry.systemIndex == statuses.StatusTrackingBar1
-                    or entry.systemIndex == statuses.StatusTrackingBar2)
-                and entry.systemIndex ~= nil then
-                defaultStatus[entry.systemIndex] = entry
+            elseif entry.system == systems.StatusTrackingBar and not entry.anchorInfo2
+                and not ExternallyOwnedSystem(entry) and entry.systemIndex ~= nil then
+                savedStatus[entry.systemIndex] = entry
+                if sourceDefaults[index] and anchor.relativeTo == "StatusTrackingBarManager" then
+                    defaultStatus[entry.systemIndex] = entry
+                end
             end
         end
     end
 
+    if priorSource then
+        local status = RetailStatusBounds(rootIndex and savedStatus[rootIndex], rootIndex, statuses)
+        if not status then return 0 end
+        return StackRetailStatusChainBars(main, defaultBars, actions, rect, status, transformed)
+    end
     local root = rootIndex and defaultStatus[rootIndex]
     if not root then return 0 end
     local placed, status = PlaceRetailStatus(root, nil, nil, rect)
@@ -522,21 +599,23 @@ local function ForeverStatusFrame(entry)
     end
 end
 
-local function PlaceForeverStatus(entry, layout, rect, sourceDefaults, mainAnchor, mainFrame)
+local function PlaceForeverStatus(entry, layout, rect, sourceDefaults, mainAnchor, mainFrame, attachToMain)
     local target = ForeverStatusFrame(entry)
     if not target then return false end
     local ax, ay = MainAnchorOrigin(layout, mainAnchor)
     if not ax then return false end
-    local _, mainHeight = FrameSize(mainFrame, 570, 40)
-    local _, my = PointFractions(mainAnchor.point)
-    local bottom = ay + (1 - my) * mainHeight * ParentScale(mainFrame) + 3
+    local mainWidth, mainHeight = FrameSize(mainFrame, 570, 40)
+    local mx, my = PointFractions(mainAnchor.point)
+    local mainScale = ParentScale(mainFrame)
+    local mainTop = ay + (1 - my) * mainHeight * mainScale
+    local gap = 3
     local indices = Enum.EditModeStatusTrackingBarSystemIndices
     if entry.systemIndex == indices.StatusTrackingBar2 then
         for index, primary in ipairs(layout.systems or {}) do
             if sourceDefaults[index] and primary.system == entry.system
                 and primary.systemIndex == indices.StatusTrackingBar1 then
                 local _, height = FrameSize(_G.MainStatusTrackingBarContainer, 571, 14)
-                bottom = bottom + height * ParentScale(_G.MainStatusTrackingBarContainer) + 4
+                gap = gap + height * ParentScale(_G.MainStatusTrackingBarContainer) + 4
                 break
             end
         end
@@ -544,14 +623,48 @@ local function PlaceForeverStatus(entry, layout, rect, sourceDefaults, mainAncho
     local width, height = FrameSize(target, 571, 14)
     local scale = ParentScale(target)
     width, height = width * scale, height * scale
+    local bottom = mainTop + gap
     if width > rect.width - 16 or bottom < rect.bottom or bottom + height > rect.top then return false end
-    entry.anchorInfo = {point = "BOTTOM", relativeTo = "UIParent", relativePoint = "BOTTOMLEFT",
-        offsetX = (rect.left + rect.right) / 2, offsetY = bottom}
+    if attachToMain then
+        -- The fitter can move MicroMenuContainer and the native main bar with it.
+        -- Keep the vertical spacing in Blizzard's saved anchor chain.
+        local center = ax + (0.5 - mx) * mainWidth * mainScale
+        local x = math.max(rect.left + width / 2 + 8, math.min(rect.right - width / 2 - 8, center))
+        entry.anchorInfo = {point = "BOTTOM", relativeTo = "MainActionBar", relativePoint = "TOP",
+            offsetX = x - center, offsetY = gap}
+    else
+        entry.anchorInfo = {point = "BOTTOM", relativeTo = "UIParent", relativePoint = "BOTTOMLEFT",
+            offsetX = (rect.left + rect.right) / 2, offsetY = bottom}
+    end
     entry.anchorInfo2, entry.isInDefaultPosition = nil, false
     return true
 end
 
-local function RefineForeverSecondaryBars(layout, rect, sourceDefaults, mainAnchor, mainFrame, statusHeight)
+local function CenterForeverStatus(layout, rect, placements)
+    if not next(placements) then return end
+    local systems, actions = Enum.EditModeSystem, Enum.EditModeActionBarSystemIndices
+    local main = _G.MainActionBar
+    for _, entry in ipairs(layout.systems or {}) do
+        local anchor = entry.anchorInfo
+        if entry.system == systems.ActionBar and entry.systemIndex == actions.MainBar
+            and anchor and anchor.relativeTo == "MicroMenuContainer"
+            and not entry.anchorInfo2 and not ExternallyOwnedSystem(entry) then
+            local x = MainAnchorOrigin(layout, anchor)
+            if not x then return end
+            local width = FrameSize(main, 570, 40)
+            local px = PointFractions(anchor.point)
+            local center = x + (0.5 - px) * width * ParentScale(main)
+            -- Fit can move the menu and action bar as a group. Center only
+            -- the status anchors we generated, retaining their vertical chain.
+            for _, statusAnchor in ipairs(placements) do
+                statusAnchor.offsetX = (rect.left + rect.right) / 2 - center
+            end
+            return
+        end
+    end
+end
+
+local function RefineForeverSecondaryBars(layout, rect, sourceDefaults, mainAnchor, mainFrame, statusHeight, attachToMain)
     local indices = Enum and Enum.EditModeActionBarSystemIndices
     local actionSystem = Enum and Enum.EditModeSystem and Enum.EditModeSystem.ActionBar
     if not Offhand.isForever or not indices or not actionSystem then return 0 end
@@ -563,7 +676,8 @@ local function RefineForeverSecondaryBars(layout, rect, sourceDefaults, mainAnch
     local mx, my = PointFractions(mainAnchor.point)
     local mainLeft = ax - mx * mw * ms
     local center = mainLeft + mw * ms / 2
-    local bottom = ay + (1 - my) * mh * ms + statusHeight + 8
+    local mainTop = ay + (1 - my) * mh * ms
+    local bottom = mainTop + statusHeight + 8
     local refined, firstRowRight, firstRowBottom = 0
     for _, spec in ipairs({
         {systemIndex=indices.Bar2, frame=_G.MultiBarBottomLeft},
@@ -594,8 +708,13 @@ local function RefineForeverSecondaryBars(layout, rect, sourceDefaults, mainAnch
                     if y + height <= rect.top - 12 then
                         -- ApplySystemAnchor divides serialized offsets by the bar's
                         -- local scale. Store offsets in UIParent units once.
-                        entry.anchorInfo = {point="BOTTOM", relativeTo="UIParent", relativePoint="BOTTOMLEFT",
-                            offsetX=x, offsetY=y}
+                        if attachToMain then
+                            entry.anchorInfo = {point="BOTTOM", relativeTo="MainActionBar", relativePoint="TOP",
+                                offsetX=x - center, offsetY=y - mainTop}
+                        else
+                            entry.anchorInfo = {point="BOTTOM", relativeTo="UIParent", relativePoint="BOTTOMLEFT",
+                                offsetX=x, offsetY=y}
+                        end
                         entry.anchorInfo2 = nil
                         entry.isInDefaultPosition = false
                         firstRowRight, firstRowBottom = x + width / 2, y
@@ -648,7 +767,7 @@ local function RefineForeverRightBars(layout, rect, sourceDefaults, targetSizes)
     return refined
 end
 
-local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerLayout)
+local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerLayout, foreverStatus)
     -- The native Gamepad preset has GamepadMainActionBar instead of keyboard
     -- ActionBar MainBar. Its manager-relative status bars must be handled
     -- before any keyboard-action-bar prerequisites or early returns.
@@ -688,11 +807,12 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
             end
         end
     end
-    local mainAnchor, lossOfControlAnchor
+    local mainAnchor, lossOfControlAnchor, attachToMain
     for index, entry in ipairs(layout.systems or {}) do
         if (sourceDefaults[index] or nativeForeverStatus) and entry.system == actionSystem
             and entry.systemIndex == mainIndex and type(entry.anchorInfo) == "table" then
             mainAnchor = entry.anchorInfo
+            attachToMain = nativeForeverStatus and _G.MainActionBar and not ExternallyOwnedSystem(entry)
         elseif sourceDefaults[index] and lossOfControlSystem ~= nil
             and entry.system == lossOfControlSystem and type(entry.anchorInfo) == "table" then
             lossOfControlAnchor = entry.anchorInfo
@@ -746,7 +866,7 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
     local stanceBottom = mainTop + statusHeight + 8
     local secondaryLift = 0
     local secondaryRefined, nextRow = RefineForeverSecondaryBars(
-        layout, rect, sourceDefaults, mainAnchor, mainFrame, statusHeight)
+        layout, rect, sourceDefaults, mainAnchor, mainFrame, statusHeight, attachToMain)
     refined = refined + secondaryRefined
     if nextRow then
         secondaryLift = math.max(0, nextRow - stanceBottom)
@@ -766,8 +886,9 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
                 if Offhand.isRetail then
                     if PlaceRetailStatus(entry, mainAnchor, mainFrame, rect) then refined = refined + 1 end
                 elseif foreverContainers then
-                    if PlaceForeverStatus(entry, layout, rect, sourceDefaults, mainAnchor, mainFrame) then
+                    if PlaceForeverStatus(entry, layout, rect, sourceDefaults, mainAnchor, mainFrame, attachToMain) then
                         refined = refined + 1
+                        if attachToMain then foreverStatus[#foreverStatus + 1] = entry.anchorInfo end
                     end
                 elseif not nativeClassic and PlaceFromMainAnchor(entry, mainAnchor, statusFrame,
                     mainWidth, 14, hudRight - statusWidth, mainTop + 3) then
@@ -841,9 +962,88 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
     return refined
 end
 
-local function PublicLayoutNumber(value)
-    if type(issecretvalue) == "function" and issecretvalue(value) then return false end
-    return type(value) == "number" and value == value and math.abs(value) < math.huge
+local function RepairGeneratedForeverStatus(layout, source, rect, foreverStatus)
+    local systems = Enum and Enum.EditModeSystem
+    local actions = Enum and Enum.EditModeActionBarSystemIndices
+    local indices = Enum and Enum.EditModeStatusTrackingBarSystemIndices
+    local main = _G.MainActionBar
+    if not main or not systems or not systems.StatusTrackingBar or not actions or actions.MainBar == nil
+        or not indices or indices.StatusTrackingBar1 == nil then return 0 end
+
+    local mainAnchor
+    for _, entry in ipairs(layout.systems or {}) do
+        if entry.system == systems.ActionBar and entry.systemIndex == actions.MainBar
+            and not entry.anchorInfo2 and not ExternallyOwnedSystem(entry) then mainAnchor = entry.anchorInfo; break end
+    end
+    if type(mainAnchor) ~= "table" then return 0 end
+    local x, y = MainAnchorOrigin(layout, mainAnchor)
+    if not x then return 0 end
+    local width, height = FrameSize(main, 570, 40)
+    local scale = ParentScale(main)
+    width, height = width * scale, height * scale
+    local pointX, pointY = PointFractions(mainAnchor.point)
+    local left, bottom = x - pointX * width, y - pointY * height
+
+    -- Reproduce the absolute anchors Beta 32 generated before fitting the
+    -- main bar. A default source alone cannot identify a saved player edit.
+    local projected = DeepCopy(source)
+    TransformLayout(projected, rect, ExternallyOwnedSystem)
+    local sourceDefaults, priorStatus, priorMain = {}, {}, nil
+    for index, entry in ipairs(source.systems or {}) do
+        if entry.system == systems.ActionBar and entry.systemIndex == actions.MainBar and not entry.anchorInfo2 then
+            priorMain = projected.systems[index].anchorInfo
+        elseif entry.system == systems.StatusTrackingBar and entry.systemIndex ~= nil
+            and entry.isInDefaultPosition ~= false and not ExternallyOwnedSystem(entry) then
+            sourceDefaults[index] = true
+        end
+    end
+    if type(priorMain) ~= "table" then return 0 end
+    for index, entry in ipairs(projected.systems or {}) do
+        if sourceDefaults[index] and PlaceForeverStatus(entry, projected, rect, sourceDefaults, priorMain, main, false) then
+            priorStatus[entry.systemIndex] = entry.anchorInfo
+        end
+    end
+
+    local absolute, relative, overlap = {}, {}, false
+    local priorXP = priorStatus[indices.StatusTrackingBar1]
+    local narrowTrack = mainAnchor.relativeTo == "MicroMenuContainer" and priorXP
+        and math.abs((rect.left + rect.right) / 2 - (left + width / 2)) > 0.1
+    for index, entry in ipairs(layout.systems or {}) do
+        local target = entry.system == systems.StatusTrackingBar and ForeverStatusFrame(entry)
+        local anchor, prior = entry.anchorInfo, priorStatus[entry.systemIndex]
+        if target and entry.isInDefaultPosition == false and not entry.anchorInfo2 and not ExternallyOwnedSystem(entry)
+            and prior then
+            if MatchesSavedAnchor(anchor, prior) then
+                local w, h = FrameSize(target, 571, 14)
+                local statusScale = ParentScale(target)
+                local halfWidth = w * statusScale / 2
+                absolute[entry.systemIndex] = index
+                overlap = overlap or (anchor.offsetY < bottom + height - 0.01
+                    and anchor.offsetY + h * statusScale > bottom + 0.01
+                    and anchor.offsetX - halfWidth < left + width - 0.01
+                    and anchor.offsetX + halfWidth > left + 0.01)
+            elseif narrowTrack and MatchesSavedAnchor(anchor, {point = "BOTTOM",
+                relativeTo = "MainActionBar", relativePoint = "TOP",
+                offsetX = 0, offsetY = prior.offsetY - priorXP.offsetY + 3}) then
+                -- An earlier generator centered the stock track on only the
+                -- Action Bar 1 buttons. Keep its vertical attachment.
+                relative[entry.systemIndex] = index
+            end
+        end
+    end
+    local primary = indices.StatusTrackingBar1
+    local candidates = overlap and absolute[primary] and absolute or relative
+    local xp = candidates[primary]
+    if not xp then return 0 end
+    local defaults = {[xp] = true}
+    if not PlaceForeverStatus(layout.systems[xp], layout, rect, defaults, mainAnchor, main, true) then return 0 end
+    foreverStatus[#foreverStatus + 1] = layout.systems[xp].anchorInfo
+    local secondary = candidates[indices.StatusTrackingBar2]
+    if secondary and PlaceForeverStatus(layout.systems[secondary], layout, rect, defaults, mainAnchor, main, true) then
+        foreverStatus[#foreverStatus + 1] = layout.systems[secondary].anchorInfo
+        return 2
+    end
+    return 1
 end
 
 -- Fit only the generated copy. Resolve serialized dependencies instead of using
@@ -1040,35 +1240,56 @@ local function SharedLayoutClient()
         or tostring(WOW_PROJECT_ID or Offhand.tocVersion or "classic")
 end
 
+-- The saved signature joins the present owners of the hud.layoutSignature role
+-- in role order; the stored strings depend on that order.
 local function LayoutOwnershipSignature()
     local policy = Offhand.HUDCompatibility
-    if not policy or not policy.IsAddonPresent then return "" end
-    local owners = {}
-    for _, name in ipairs({"EllesmereUIActionBars", "EllesmereUIMinimap", "EllesmereUIChat",
-        "EllesmereUICooldownManager", "EllesmereUIQuestTracker", "EllesmereUIUnitFrames",
-        "EllesmereUIRaidFrames", "Bartender4", "Dominos", "ElvUI", "Tukui", "Chattynator"}) do
-        if policy.IsAddonPresent(name) then owners[#owners + 1] = name end
+    if not policy or not policy.IsAddonPresent or not Offhand.Bridges then return "" end
+    local owners, entries = Offhand.Bridges:GetRoleOwners("hud.layoutSignature")
+    local statusOwner = false
+    for _, entry in ipairs(entries) do
+        if entry.statusOwner then statusOwner = true end
     end
     -- Old signatures already represent replacement status bars by default.
-    -- Mark the case where Action Bars is loaded but Blizzard owns XP/Rep.
-    if policy.IsAddonPresent("EllesmereUIActionBars") and policy.HasCustomStatusBarAddon
+    -- Mark the case where a status owner is loaded but Blizzard owns XP/Rep.
+    if statusOwner and policy.HasCustomStatusBarAddon
         and not policy.HasCustomStatusBarAddon() then owners[#owners + 1] = "native-status" end
     return table.concat(owners, ":")
 end
 
-local function OnlyEllesmereGainedOwnership(previous, current)
+-- True when the only change is a suite (an owner matching a suitePattern of
+-- the signature entries) gaining ownership, with status bar ownership kept.
+local function OnlySuiteGainedOwnership(previous, current)
     if type(previous) ~= "string" or previous == current then return false end
+    local statusOwners, suitePatterns = {}, {}
+    for _, entry in ipairs(Offhand.Bridges and Offhand.Bridges:GetRoleEntries("hud.layoutSignature") or {}) do
+        if entry.statusOwner then statusOwners[#statusOwners + 1] = entry.name end
+        if type(entry.suitePattern) == "string" then suitePatterns[#suitePatterns + 1] = entry.suitePattern end
+    end
+    local function NativeStatus(set)
+        if set["native-status"] then return true end
+        for _, name in ipairs(statusOwners) do
+            if set[name] then return false end
+        end
+        return true
+    end
+    local function SuiteOwner(owner)
+        for _, pattern in ipairs(suitePatterns) do
+            if owner:match(pattern) then return true end
+        end
+        return false
+    end
     local before, after = {}, {}
     for owner in previous:gmatch("[^:]+") do before[owner] = true end
     for owner in current:gmatch("[^:]+") do after[owner] = true end
-    local hadNativeStatus = not before.EllesmereUIActionBars or before["native-status"]
-    local hasNativeStatus = not after.EllesmereUIActionBars or after["native-status"]
+    local hadNativeStatus = NativeStatus(before)
+    local hasNativeStatus = NativeStatus(after)
     if hasNativeStatus and not hadNativeStatus then return false end
     for owner in pairs(before) do
         if owner ~= "native-status" and not after[owner] then return false end
     end
     for owner in pairs(after) do
-        if owner ~= "native-status" and not before[owner] and not owner:match("^EllesmereUI") then return false end
+        if owner ~= "native-status" and not before[owner] and not SuiteOwner(owner) then return false end
     end
     return true
 end
@@ -1171,7 +1392,7 @@ function Mainhand:IsNativeGamepadInterface()
 end
 
 function Mainhand:IsControllerLayout()
-    if _G.ConsolePort or NativeGamepadInterface() then return true end
+    if HasExternalController() or NativeGamepadInterface() then return true end
     -- Without the Gamepad enum, ControllerMode always returns false. Avoid
     -- copying every preset/system tree for a result the copies cannot change.
     if not (Enum and Enum.InputDeviceInterfaceType
@@ -1186,7 +1407,7 @@ function Mainhand:IsControllerLayout()
 end
 
 function Mainhand:CanCreateControllerLayout()
-    if _G.ConsolePort or not Offhand.isForever or not NativeGamepadInterface() then
+    if HasExternalController() or not Offhand.isForever or not NativeGamepadInterface() then
         return false
     end
     EnsureEditModeLoaded()
@@ -1202,7 +1423,7 @@ end
 -- transition. The return ticket is character-scoped and survives /reload.
 local selectingWindowLayout = false
 function Mainhand:UpdateWindowModeLayout(metrics)
-    if Offhand.isForever or Offhand.isLegacyWrath or _G.ConsolePort or NativeGamepadInterface()
+    if Offhand.isForever or Offhand.isLegacyWrath or HasExternalController() or NativeGamepadInterface()
         or type(OffhandCharDB) ~= "table" then return false, "unsupported" end
     local record = OffhandCharDB.mainhandLayout
     if type(record) ~= "table" or record.controllerLayout or record.activationPending
@@ -1352,10 +1573,10 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     if Offhand._displayGeometryTransitionActive then return false, "span" end
     local rect = self:GetRect()
     if not rect.isSpanned then return false, "span" end
-    -- ConsolePort remains the external owner of its protected controller HUD.
+    -- An external controller addon remains the owner of its protected HUD.
     -- Forever's native Gamepad interface can use a custom Edit Mode layout on
     -- current beta builds, but the built-in preset itself remains read-only.
-    if _G.ConsolePort then return false, "gamepad" end
+    if HasExternalController() then return false, "gamepad" end
     local nativeGamepadLayout = Offhand.isForever and NativeGamepadInterface()
     EnsureEditModeLoaded()
     if not C_EditMode or type(C_EditMode.GetLayouts) ~= "function" then
@@ -1395,7 +1616,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     local activeName = activeSource and LayoutName(activeSource, "")
     local explicitSource = not nativeGamepadLayout and not repairFrameName and not repairSystems and activeSource
         and not (IsCharacterLayoutName(activeName) or IsSharedLayoutName(activeName, false)
-            or IsSharedLayoutName(activeName, true) or IsEllesmereFallbackName(activeName))
+            or IsSharedLayoutName(activeName, true) or IsTransferFallbackName(activeName))
     if nativeGamepadLayout then
         -- Old beta builds could leave a controller record pointing at Classic
         -- after rejecting custom-layout activation. Always rebuild a Gamepad
@@ -1449,7 +1670,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
             if not original or original == source then return false, "source" end
             source, sourceID, sourceIndex, sourcePreset = original, originalID, originalIndex, originalPreset
         elseif IsCharacterLayoutName(LayoutName(source))
-            or IsEllesmereFallbackName(LayoutName(source, "")) then
+            or IsTransferFallbackName(LayoutName(source, "")) then
             -- A legacy account row may have no provenance at all. Never use
             -- another incarnation/character's already-translated HUD as source.
             source, sourceID, sourceIndex, sourcePreset = presets[1], 1, 1, true
@@ -1549,8 +1770,8 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
                 OffhandCharDB.mainhandWindowedManualLayout = nil
                 if Offhand.isForever then
                     if active then
-                        OffhandCharDB.foreverEditModeLayoutName = name
-                        OffhandCharDB.foreverEditModeLayoutID = targetID
+                        local nameKey, idKey = Offhand:GetForeverLayoutKeys(controllerLayout)
+                        OffhandCharDB[nameKey], OffhandCharDB[idKey] = name, targetID
                         OffhandCharDB.foreverEditModeLegacyRecovery = nil
                         OffhandCharDB.foreverEditModeRecovery = nil
                     end
@@ -1595,9 +1816,16 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     local actionIndices = Enum and Enum.EditModeActionBarSystemIndices
     local foreverActionSystem = editModeSystems and editModeSystems.ActionBar
     local foreverClassBar = actionIndices and actionIndices.ClassBar
-    local moved, transformed = 0, {}
+    local moved, transformed, foreverStatus = 0, {}, {}
     if legacyLayout then moved = matchingRecord.movedSystems or #(layout.systems or {}) end
     if preserveGenerated then moved = matchingRecord.movedSystems or #(layout.systems or {}) end
+    if preserveGenerated and not repairFrameName then
+        if Offhand.isForever then
+            moved = moved + RepairGeneratedForeverStatus(layout, source, rect, foreverStatus)
+        elseif Offhand.isRetail then
+            moved = moved + RebaseRetailStatusChain(layout, rect, sourceDefaults, transformed, source)
+        end
+    end
     if not legacyLayout and not preserveGenerated and not targeted and not selective then
         moved, transformed = TransformLayout(layout, rect, function(entry)
             -- Forever's empty MultiCast/Totem Edit Mode preview can call
@@ -1607,7 +1835,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
             return ExternallyOwnedSystem(entry) or (Offhand.isForever and foreverActionSystem ~= nil and foreverClassBar ~= nil
                 and entry.system == foreverActionSystem and entry.systemIndex == foreverClassBar)
         end)
-        RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerLayout)
+        RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerLayout, foreverStatus)
         if Offhand.isRetail and not controllerLayout then
             moved = moved + RebaseRetailStatusChain(layout, rect, sourceDefaults, transformed)
         end
@@ -1654,6 +1882,14 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     if not targeted and not selective and not controllerLayout then
         fitMoved, fitSkipped, fitStatus = FitNativeHUDLayout(layout, rect, sourceDefaults)
         moved = moved + fitMoved
+    end
+    CenterForeverStatus(layout, rect, foreverStatus)
+    -- A reported preview can outlive a layout that already contains the same
+    -- repair. Saving that active layout again cannot justify another reload.
+    if repairFrameName and generated and generated == activeSource
+        and generated.interfaceStyle == layout.interfaceStyle
+        and SameLayoutData(generated.systems, layout.systems) then
+        return false, "repair-system", generatedName, 0
     end
     if moved == 0 and not characterType then return false, "already", LayoutName(source, "layout"), 0 end
 
@@ -1790,8 +2026,8 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     OffhandCharDB.mainhandWindowedManualLayout = nil
     if Offhand.isForever then
         if active then
-            OffhandCharDB.foreverEditModeLayoutName = generatedName
-            OffhandCharDB.foreverEditModeLayoutID = targetID
+            local nameKey, idKey = Offhand:GetForeverLayoutKeys(controllerLayout)
+            OffhandCharDB[nameKey], OffhandCharDB[idKey] = generatedName, targetID
             OffhandCharDB.foreverEditModeLegacyRecovery = nil
             OffhandCharDB.foreverEditModeRecovery = nil
         end
@@ -1844,11 +2080,11 @@ function Mainhand:GetLayoutStatus(geometrySignature, layoutRecord)
         presetApplied = record.presetApplied == true,
         currentGeometry = record.geometrySignature == (geometrySignature or self:GetGeometrySignature()),
         currentOwnership = ownership == nil or ownership == currentOwnership,
-        ellesmereGainedOwnership = OnlyEllesmereGainedOwnership(ownership, currentOwnership),
+        suiteGainedOwnership = OnlySuiteGainedOwnership(ownership, currentOwnership),
     }
 end
 
-local function EllesmereTransferLayout(source, generated, rect, controller, targetSizes)
+local function HUDTransferLayout(source, generated, rect, controller, targetSizes)
     if not source or not generated then return end
     local projected = DeepCopy(source)
     local defaults = {}
@@ -1860,7 +2096,9 @@ local function EllesmereTransferLayout(source, generated, rect, controller, targ
         return systems and indices and indices.ClassBar ~= nil
             and entry.system == systems.ActionBar and entry.systemIndex == indices.ClassBar
     end)
-    RefineStandardHUDLayout(projected, rect, defaults, controller)
+    local foreverStatus = {}
+    RefineStandardHUDLayout(projected, rect, defaults, controller, foreverStatus)
+    CenterForeverStatus(projected, rect, foreverStatus)
     local nativeProjection = DeepCopy(projected)
     if not controller then RefineForeverRightBars(projected, rect, defaults, targetSizes) end
     local result, defaultRows = DeepCopy(generated), {}
@@ -1879,9 +2117,10 @@ local function EllesmereTransferLayout(source, generated, rect, controller, targ
     return result, defaultRows
 end
 
--- Read-only source selection for the EllesmereUI transfer. A generated row
--- can still contain the native anchor for a system owned by another addon.
-function Mainhand:GetEllesmereLayoutSource(geometryOnly, targetSizes)
+-- Read-only source selection for the HUD layout transfer (Offhand.HUDTransfer).
+-- A generated row can still contain the native anchor for a system owned by
+-- another addon.
+function Mainhand:GetHUDTransferSource(geometryOnly, targetSizes)
     local rect = Geometry.GetCurrentRect()
     if not Offhand.isForever or not rect.isSpanned then return nil end
     local controller = NativeGamepadInterface() == true
@@ -1892,16 +2131,16 @@ function Mainhand:GetEllesmereLayoutSource(geometryOnly, targetSizes)
     local geometry = Geometry.Signature(rect)
     local status = self:GetLayoutStatus(geometry, CharacterModeRecord(controller))
     local characterType = ForeverCharacterLayoutType()
-    local source, generated, ellesmereReview
+    local source, generated, transferReview
     if status.configured and status.controllerLayout == controller then
         source = FindNamedLayout(data, presets, status.sourceName)
         if status.currentGeometry then
             local saved = FindNamedLayout(data, presets, status.generatedName)
             -- This takeover only removes work from Blizzard. The active
             -- character row still has the anchors the preview can copy.
-            ellesmereReview = status.ellesmereGainedOwnership and saved and saved == active
+            transferReview = status.suiteGainedOwnership and saved and saved == active
                 and characterType and saved.layoutType == characterType
-            if status.currentOwnership or ellesmereReview then
+            if status.currentOwnership or transferReview then
                 generated = saved
             end
         end
@@ -1909,13 +2148,14 @@ function Mainhand:GetEllesmereLayoutSource(geometryOnly, targetSizes)
     local name = LayoutName(active, "")
     if not source and not generated then
         local character = type(OffhandCharDB) == "table" and OffhandCharDB
+        local nameKey, idKey = Offhand:GetForeverLayoutKeys(controller)
         local setup = character and character.characterSetup
         local record = RegisteredSharedLayout(name, controller)
         if record then
             source = FindNamedLayout(data, presets, record.sourceName)
             if SharedLayoutRecord(name, controller, geometry) then generated = active end
-        elseif character and IsSharedLayoutName(name, controller) and character.foreverEditModeLayoutName == name
-            and tonumber(character.foreverEditModeLayoutID) == activeID
+        elseif character and IsSharedLayoutName(name, controller) and character[nameKey] == name
+            and tonumber(character[idKey]) == activeID
             and type(setup) == "table" and setup.geometrySignature == geometry
             and (setup.gamepad == true) == controller then
             -- Older Forever recovery recorded the active layout identity
@@ -1923,22 +2163,22 @@ function Mainhand:GetEllesmereLayoutSource(geometryOnly, targetSizes)
             -- as already projected when setup confirms this exact span.
             generated = active
         elseif not controller and not (IsSharedLayoutName(name, false) or IsSharedLayoutName(name, true)
-            or IsEllesmereFallbackName(name) or IsCharacterLayoutName(name)) then
+            or IsTransferFallbackName(name) or IsCharacterLayoutName(name)) then
             source = active
         end
     end
     if controller and not source and not generated then source = FindGamepadPreset(presets) end
     if not (source or generated) then return nil end
     local context = {source = source, generated = generated, generatedActive = generated ~= nil and generated == active,
-        rect = rect, controller = controller, ellesmereReview = ellesmereReview}
-    context.transferLayout, context.transferDefaults = EllesmereTransferLayout(source, generated, rect, controller, targetSizes)
+        rect = rect, controller = controller, transferReview = transferReview}
+    context.transferLayout, context.transferDefaults = HUDTransferLayout(source, generated, rect, controller, targetSizes)
     if generated and characterType then context.characterOwned = generated.layoutType == characterType end
     return context
 end
 
 -- A fallback is a separate, inactive native layout. Leave the active layout,
 -- shared Mainhand registry and character recovery ticket with their current owners.
-function Mainhand:SaveEllesmereFallback(context, rows)
+function Mainhand:SaveHUDTransferFallback(context, rows)
     if not Offhand.isForever or InCombatLockdown() or not context.generated then return false, "unavailable" end
     local data, presets = EditModeData(), Presets()
     if not data or type(C_EditMode.SaveLayouts) ~= "function" then return false, "save-api" end
@@ -1962,7 +2202,7 @@ function Mainhand:SaveEllesmereFallback(context, rows)
 
     for _, existing in ipairs(data.layouts) do
         local name = LayoutName(existing, "")
-        if IsEllesmereFallbackName(name) and existing.interfaceStyle == layout.interfaceStyle
+        if IsTransferFallbackName(name) and existing.interfaceStyle == layout.interfaceStyle
             and SameLayoutData(existing.systems, layout.systems) then return true, name end
     end
 
@@ -2051,7 +2291,10 @@ function Mainhand:PromptManualLayoutSelection(layoutName, resumeWizard)
         timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
     }
     StaticPopupDialogs.OFFHAND_MAINHAND_LAYOUT_SELECT = dialog
-    dialog.text = Offhand.L[resumeWizard and "ELLESMERE_HUD_WIZARD_SELECT_MANUAL" or "MAINHAND_LAYOUT_SELECT_MANUAL"]
+    -- Resuming the wizard means its HUD transfer step follows: the provider names that text.
+    local transfer = Offhand.HUDTransfer
+    local resumeKey = resumeWizard and transfer and type(transfer.text) == "table" and transfer.text.wizardSelectManual
+    dialog.text = Offhand.L[resumeKey or "MAINHAND_LAYOUT_SELECT_MANUAL"]
     dialog.button1 = OKAY or "OK"
     dialog.button2 = nil
     dialog.OnAccept = nil
@@ -2061,11 +2304,11 @@ end
 
 -- Read-only discovery for character onboarding. Reuse must never fall through
 -- to layout generation, legacy promotion, transformation or SaveLayouts.
-local function CharacterSetupLayoutContext(mainhand)
+local function CharacterSetupLayoutContext(mainhand, expectedName, choices)
     if InCombatLockdown and InCombatLockdown() then return nil, "combat" end
     if not Offhand.db or not Offhand.db.enabled then return nil, "disabled" end
     if not mainhand:GetRect().isSpanned then return nil, "span" end
-    if _G.ConsolePort then return nil, "gamepad" end
+    if HasExternalController() then return nil, "gamepad" end
     if Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved() then return nil, "input" end
     local manager = _G.EditModeManagerFrame
     if manager and ((manager.IsShown and manager:IsShown()) or manager.editModeActive) then return nil, "open" end
@@ -2075,53 +2318,76 @@ local function CharacterSetupLayoutContext(mainhand)
     local controller = ControllerMode(presets) and true or false
     if controller and not (Offhand.isForever and NativeGamepadInterface()) then return nil, "gamepad" end
     if type(OffhandCharDB) ~= "table" then return nil, "state" end
-    local record = CharacterModeRecord(controller)
-    local status = record and mainhand:GetLayoutStatus(nil, record)
-    local candidate, candidateIndex, shared, ownRecord, ellesmereReview, needsRefresh
-    if status and status.configured and status.currentGeometry then
-        local found, id, index, preset = FindNamedLayout(data, presets, record.generatedName)
-        if found and not preset then
-            local characterType = ForeverCharacterLayoutType()
-            ellesmereReview = status.ellesmereGainedOwnership and characterType and found.layoutType == characterType
-                and tonumber(data.activeLayout) == id
-            needsRefresh = not status.currentOwnership and not ellesmereReview
-            if ellesmereReview or (status.currentOwnership
-                and IsCurrentCharacterLayoutName(record.generatedName, controller, record.geometrySignature)) then
-                candidate, candidateIndex, ownRecord = found, index, record
-            end
+    local offset = Offhand.isForever and 3 or #presets
+    local preferred, selected, needsRefresh
+    local accountType = Enum and Enum.EditModeLayoutType and Enum.EditModeLayoutType.Account
+    local seen = {}
+    local function Add(row, index, record, shared, review)
+        local name = LayoutName(row)
+        if seen[name] then return end
+        seen[name] = true
+        local id = offset + index
+        local context = {
+            data = data, presets = presets, candidate = row, id = id,
+            controller = controller, ownRecord = record, shared = shared,
+            transferReview = review, active = tonumber(data.activeLayout) == id,
+        }
+        preferred = preferred or context
+        if expectedName == name then selected = context end
+        if choices and not review then
+            choices[#choices + 1] = {name = name, shared = shared ~= nil, active = context.active}
         end
     end
-    if not candidate then
-        for index, row in ipairs(data.layouts) do
-            local metadata = SharedLayoutRecord(LayoutName(row, ""), controller)
-            if metadata then candidate, candidateIndex, shared = row, index, metadata; break end
+    local function AddRecord(record)
+        if type(record) ~= "table" or (record.controllerLayout == true) ~= controller then return end
+        local status = mainhand:GetLayoutStatus(nil, record)
+        if not status.configured or not status.currentGeometry then return end
+        local name = record.generatedName
+        local row, id, index, preset = FindNamedLayout(data, presets, name)
+        if not row or preset then return end
+        local characterType = ForeverCharacterLayoutType()
+        local review = status.suiteGainedOwnership and characterType and row.layoutType == characterType
+            and tonumber(data.activeLayout) == id
+        if not status.currentOwnership and not review then needsRefresh = true; return end
+        local shared = SharedLayoutRecord(name, controller, record.geometrySignature)
+        if shared and accountType and row.layoutType ~= accountType then return end
+        if review or shared or IsNamedForPlayer(name, UnitName and UnitName("player"), controller) then
+            Add(row, index, record, shared, review)
         end
     end
-    if not candidate then return nil, needsRefresh and "ownership" or "missing" end
-    local id = (Offhand.isForever and 3 or #presets) + candidateIndex
-    return {
-        data = data, presets = presets, candidate = candidate, id = id,
-        controller = controller, ownRecord = ownRecord, shared = shared,
-        ellesmereReview = ellesmereReview,
-        active = tonumber(data.activeLayout) == id,
-    }
+    -- The selected shared HUD and the personal HUD for this input mode can coexist.
+    AddRecord(OffhandCharDB.mainhandLayout)
+    local records = OffhandCharDB.mainhandLayoutsByMode
+    local personal = type(records) == "table" and records[LayoutModeKey(controller)]
+    if personal and personal ~= OffhandCharDB.mainhandLayout then AddRecord(personal) end
+    for index, row in ipairs(data.layouts) do
+        if not accountType or row.layoutType == accountType then
+            local shared = SharedLayoutRecord(LayoutName(row, ""), controller)
+            if shared then Add(row, index, nil, shared) end
+        end
+    end
+    if selected then return selected end
+    if expectedName then return nil, "missing" end
+    if preferred then return preferred end
+    return nil, needsRefresh and "ownership" or "missing"
 end
 
-function Mainhand:GetCharacterSetupLayoutStatus()
-    local context, reason = CharacterSetupLayoutContext(self)
+function Mainhand:GetCharacterSetupLayoutStatus(includeChoices)
+    local choices = includeChoices and {} or nil
+    local context, reason = CharacterSetupLayoutContext(self, nil, choices)
     if not context then return {ready = false, available = false, reason = reason} end
     return {
-        ready = context.ownRecord ~= nil and context.active and not context.ellesmereReview,
-        available = true, name = LayoutName(context.candidate), ellesmereReview = context.ellesmereReview,
+        ready = context.ownRecord ~= nil and context.active and not context.transferReview,
+        available = true, name = LayoutName(context.candidate), transferReview = context.transferReview,
+        choices = choices,
     }
 end
 
-function Mainhand:UseExistingEditModeLayout(expectedName)
-    local context, reason = CharacterSetupLayoutContext(self)
+function Mainhand:UseExistingEditModeLayout(expectedName, requireCurrentOwnership)
+    local context, reason = CharacterSetupLayoutContext(self, expectedName)
     if not context then return false, reason end
     local name = LayoutName(context.candidate)
-    if expectedName and expectedName ~= name then return false, "missing" end
-    if context.ellesmereReview and not expectedName then return false, "review" end
+    if context.transferReview and (not expectedName or requireCurrentOwnership) then return false, "review" end
     -- Capture rollback provenance before SetActiveLayout can change live data.
     local source, sourceID, _, preset = ResolveActiveLayout(context.data, context.presets)
     local active = context.active
@@ -2159,17 +2425,20 @@ function Mainhand:UseExistingEditModeLayout(expectedName)
         }
     end
     record.generatedID, record.activationPending = context.id, nil
-    if context.ellesmereReview then record.ownershipSignature = LayoutOwnershipSignature() end
-    OffhandCharDB.mainhandLayout = record
-    local characterType = ForeverCharacterLayoutType()
-    if characterType and context.ownRecord and context.candidate.layoutType == characterType then
-        RememberCharacterLayout(context.controller, record)
+    if context.transferReview then record.ownershipSignature = LayoutOwnershipSignature() end
+    local previous = OffhandCharDB.mainhandLayout
+    if context.shared and type(previous) == "table" and
+        IsNamedForPlayer(previous.generatedName, UnitName and UnitName("player"), previous.controllerLayout) then
+        RememberCharacterLayout(previous.controllerLayout, previous)
     end
+    OffhandCharDB.mainhandLayout = record
+    if context.ownRecord and not context.shared then RememberCharacterLayout(context.controller, record) end
     OffhandCharDB.mainhandLayoutDeferred = nil
     OffhandCharDB.hudSetupReminder, OffhandCharDB.hudSetupReminderDeclined = nil, nil
     OffhandCharDB.mainhandWindowedLayout, OffhandCharDB.mainhandWindowedManualLayout = nil, nil
     if Offhand.isForever then
-        OffhandCharDB.foreverEditModeLayoutName, OffhandCharDB.foreverEditModeLayoutID = name, context.id
+        local nameKey, idKey = Offhand:GetForeverLayoutKeys(context.controller)
+        OffhandCharDB[nameKey], OffhandCharDB[idKey] = name, context.id
         OffhandCharDB.foreverEditModeLegacyRecovery, OffhandCharDB.foreverEditModeRecovery = nil, nil
         if Offhand.ForeverPersistence and Offhand.ForeverPersistence.SaveProfileSnapshot then
             Offhand.ForeverPersistence:SaveProfileSnapshot(true)

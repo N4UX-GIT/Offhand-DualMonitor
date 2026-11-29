@@ -204,6 +204,7 @@ assert(loadfile("Core/CanvasPanelLifecycle.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelPlacement.lua"))("Offhand", addon)
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
 assert(loadfile("Core/HUDCompatibility.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/Bagnon/Bridge.lua" })
 assert(addon.Canvas:EnableForeverNativeBagProxy(),
     "Forever bag proxy controller was not created")
 
@@ -285,8 +286,26 @@ assert(ContainerFrame1:GetLeft() >= metrics.workspaceLeft + 12
         and ContainerFrame1:GetLeft() + ContainerFrame1:GetWidth() <= metrics.workspaceRight - 12
         and ContainerFrame1:GetBottom() >= metrics.workspaceBottom + 12,
     "individual Blizzard backpack must also open visibly on its first span")
-ContainerFrame1:Hide()
-controller.scripts.OnUpdate(controller, 0.001)
+do
+    local oldManager, oldParent = ContainerFrameSettingsManager, ContainerFrameContainer
+    ContainerFrameSettingsManager = { IsUsingCombinedBags = function() return false end }
+    ContainerFrameContainer = {}
+    ContainerFrame2 = makeFrame("ContainerFrame2", 178, 140)
+    function ContainerFrame2:IsForbidden() return false end
+    function ContainerFrame2:IsProtected() return false end
+    function ContainerFrame2:IsAnchoringRestricted() return false end
+    function ContainerFrame2:GetParent() return ContainerFrameContainer end
+    function ContainerFrame2:GetID() return 1 end
+    ContainerFrame2:Show()
+    ContainerFrame1:Hide()
+    ContainerFrame2:SetPoint("BOTTOMRIGHT", ContainerFrameContainer, "BOTTOMRIGHT", 9000, 0)
+    controller.scripts.OnUpdate(controller, 0.001)
+    assert(ContainerFrame2:GetLeft() >= metrics.workspaceLeft
+        and ContainerFrame2:GetLeft() + ContainerFrame2:GetWidth() <= metrics.workspaceRight
+        and ContainerFrame2:GetBottom() >= metrics.workspaceBottom,
+        "closing the backpack must keep the surviving satchel inside the workspace")
+    ContainerFrame2, ContainerFrameSettingsManager, ContainerFrameContainer = nil, oldManager, oldParent
+end
 ContainerFrame1, ContainerFrameCombinedBags = nil, bag
 
 local function AssertDefaultYield(label)
@@ -442,6 +461,12 @@ assert(mainSaved and mainSaved.x >= metrics.gameLeft,
 controller.scripts.OnUpdate(controller, 0.11)
 assert(bag:GetLeft() >= metrics.gameLeft,
     "proxy observer must not pull a Mainhand bag back to the workspace")
+do
+    local setOpen = addon.Canvas.SetWorkspacePanelOpen
+    addon.Canvas.SetWorkspacePanelOpen = function() error("steady Mainhand bag re-saved open intent") end
+    for i = 1, 60 do controller.scripts.OnUpdate(controller, 1/60) end
+    addon.Canvas.SetWorkspacePanelOpen = setOpen
+end
 
 -- Move the bag back to Offhand, then verify the independent workspace contract:
 -- Escape and system-panel cleanup preserve the open bag, while B and the native
@@ -620,6 +645,11 @@ bag:Hide()
 controller.scripts.OnUpdate(controller, 0.001)
 assert(not bag:IsShown() and addon.db.nativeBackpackWorkspaceOpen == true,
     "a modal API rejection must retain the workspace-open intent without showing a shell")
+for i = 1, 12 do controller.scripts.OnUpdate(controller, 1/60) end
+local exhaustedCalls = nativeOpenCalls
+for i = 1, 60 do controller.scripts.OnUpdate(controller, 1/60) end
+assert(nativeOpenCalls == exhaustedCalls and addon.db.nativeBackpackWorkspaceOpen,
+    "a blocked modal must exhaust its retry budget and retain the open intent")
 nativePanelBlocksBagAPIs = false
 AddonList:Hide()
 
@@ -846,6 +876,22 @@ bag:SetPoint('TOPLEFT',ContainerFrameContainer,'BOTTOMLEFT',9000,9000)
 controller.scripts.OnUpdate(controller,.001)
 assert(bag:GetLeft()<metrics.workspaceRight,
     'a reopened separate native bag must repair while retaining its Blizzard container parent')
+do
+    local original = ContainerFrame1
+    local cold = setmetatable({size=16}, {__index=bag})
+    ContainerFrame1 = cold
+    function cold:GetID() return 0 end
+    function cold:GetPoint() return "BOTTOMRIGHT",ContainerFrameContainer end
+    local allowed = addon.CanvasForeverBags.CanRepairCombatAnchor
+    assert(not allowed(cold, {}, false), "first-open repair requires the explicit keyboard policy")
+    assert(allowed(cold, {}, true), "a natively placed separate backpack can be repaired on its first open")
+    cold.size=nil
+    assert(not allowed(cold, {}, true), "a root without generated slots must wait")
+    cold.size=16
+    function cold:GetPoint() return "TOPLEFT",UIParent end
+    assert(not allowed(cold, {}, true), "an uninitialized root must have Blizzard's own first anchor")
+    ContainerFrame1 = original
+end
 local nativeContainer=ContainerFrameContainer
 ContainerFrameContainer={}
 bag.GetParent=function() return nativeContainer end
@@ -945,6 +991,19 @@ metrics.workspaceRegions={{id='a',x=0,y=0,width=720,height=1440},{id='b',x=720,y
 addon.db={enabled=true,savedWorkspacePositions={ContainerFrameCombinedBags={x=120,y=900,regionId='a'}},savedMainPositions={}}
 local sizing=addon.WorkspaceScale
 local hooks,scripts=bag.nativeHookCalls,bag.nativeScriptCalls
+local defaultPosition = addon.db.savedWorkspacePositions.ContainerFrameCombinedBags
+bag:SetScale(1)
+bag.width = 900
+assert(addon.Canvas:RefreshForeverNativeBagPlacement(bag))
+assert(bag:GetScale() == 1 and bag:GetLeft() >= metrics.gameLeft
+    and bag:GetLeft() + bag:GetWidth() <= metrics.gameRight,
+    'a native-size backpack wider than its custom workspace must fit on Mainhand')
+assert(addon.db.savedWorkspacePositions.ContainerFrameCombinedBags == defaultPosition,
+    'a temporary fallback must retain the saved workspace position')
+bag.width = 420
+assert(addon.Canvas:RefreshForeverNativeBagPlacement(bag))
+assert(bag:GetLeft() == 120 and bag:GetLeft() + bag:GetWidth() <= 720,
+    'the native-size backpack must return to its workspace when it fits again')
 assert(sizing:SetSetting(metrics,'a',.5));assert(bag:GetScale()==.5,'Dedicated native controller did not resize bags')
 assert(not sizing.watched[bag] and bag.nativeHookCalls==hooks and bag.nativeScriptCalls==scripts,
     'Region sizing installed code on the native bag ancestry')
@@ -972,3 +1031,79 @@ addon.Canvas:RefreshForeverNativeBagPlacement(bag);sizeWrites=0
 addon.Canvas:RefreshForeverNativeBagPlacement(bag);addon.Canvas:RefreshForeverNativeBagPlacement(bag)
 assert(sizeWrites==0,'A default bag without saved intent repeated fallback scale writes')
 print('PASS: region sizing uses native bag placement, keeps reset/combat isolation and avoids fallback scale churn')
+
+-- Combined Bags + separate Reagent/Herb bag (ContainerFrame6, bag ID 5):
+-- Closing ContainerFrameCombinedBags from Offhand, or opening the Reagent Bag
+-- alone while Combined Bags is closed, must keep the Reagent Bag on Offhand
+-- instead of letting Blizzard anchor it to ContainerFrameContainer (Mainhand).
+metrics.workspaceRegions = nil
+metrics.workspaceLeft, metrics.workspaceRight = 0, 1440
+metrics.workspaceBottom, metrics.workspaceTop = 0, 2560
+metrics.workspaceWidth, metrics.workspaceHeight = 1440, 2560
+metrics.gameLeft, metrics.gameRight = 1440, 4000
+metrics.gameBottom, metrics.gameTop = 6, 1446
+addon.db = {
+    enabled = true,
+    savedWorkspacePositions = { ContainerFrameCombinedBags = { x = 220, y = 900 } },
+    savedMainPositions = {},
+    nativeBackpackWorkspacePosition = { x = 220, y = 900 },
+    openWorkspacePanels = { ContainerFrameCombinedBags = true },
+    nativeBackpackWorkspaceOpen = true,
+}
+ContainerFrameContainer = {
+    IsForbidden = function() return false end,
+    IsProtected = function() return false end,
+    GetParent = function() return UIParent end,
+}
+ContainerFrameSettingsManager = { IsUsingCombinedBags = function() return true end }
+local reagentWrites = 0
+local reagentPoint = { "BOTTOMRIGHT", ContainerFrameContainer, "BOTTOMRIGHT", -16, 32 }
+local reagent = {
+    shown = true, left = 3700, top = 300, width = 192, height = 180, scale = 1,
+    GetName = function() return "ContainerFrame6" end,
+    GetID = function() return 5 end,
+    GetParent = function() return ContainerFrameContainer end,
+    IsShown = function(self) return self.shown end,
+    IsForbidden = function() return false end,
+    IsProtected = function() return false end,
+    IsAnchoringRestricted = function() return false end,
+    GetWidth = function(self) return self.width end,
+    GetHeight = function(self) return self.height end,
+    GetEffectiveScale = function(self) return self.scale end,
+    GetScale = function(self) return self.scale end,
+    GetLeft = function(self) return self.left end,
+    GetTop = function(self) return self.top end,
+    GetPoint = function() return unpack(reagentPoint) end,
+    ClearAllPoints = function() end,
+    SetPoint = function(self, pt, rel, relPt, x, y)
+        reagentWrites = reagentWrites + 1
+        reagentPoint = { pt, rel, relPt, x, y }
+        self.left, self.top = x, y
+    end,
+}
+ContainerFrame6 = reagent
+bag.GetBottom = function(self) return (self.top or 0) - (self.height or 0) end
+bag:SetScale(1); bag.width, bag.height = 420, 620
+bag:Show()
+controller.scripts.OnUpdate(controller, 0.016)
+-- User explicitly closes Combined Backpack (B / X button) while Reagent Bag stays open;
+-- Blizzard re-anchors Reagent Bag to ContainerFrameContainer (bottom-right of Mainhand).
+addon.Canvas._foreverNativeBagExplicitCloseObserved = true
+bag:Hide()
+reagentPoint = { "BOTTOMRIGHT", ContainerFrameContainer, "BOTTOMRIGHT", -16, 32 }
+reagent.left, reagent.top = 3700, 300
+reagentWrites = 0
+controller.scripts.OnUpdate(controller, 0.016)
+assert(reagentWrites == 1 and reagentPoint[2] == UIParent and reagent.left == 220 and reagent.top == 900,
+    "Reagent Bag surviving Combined Backpack close must stay on Offhand workspace")
+-- Subsequent OnUpdate ticks must not churn once relocated to UIParent on Offhand.
+controller.scripts.OnUpdate(controller, 0.016)
+assert(reagentWrites == 1, "Relocated Reagent Bag must not churn SetPoint on subsequent ticks")
+-- Standalone Reagent Bag opened while Combined Backpack is already closed:
+reagentPoint = { "BOTTOMRIGHT", ContainerFrameContainer, "BOTTOMRIGHT", -16, 32 }
+reagent.left, reagent.top = 3700, 300
+controller.scripts.OnUpdate(controller, 0.016)
+assert(reagentWrites == 2 and reagentPoint[2] == UIParent and reagent.left == 220 and reagent.top == 900,
+    "Standalone Reagent Bag opened while Combined Backpack is closed must relocate to Offhand workspace")
+ContainerFrame6, ContainerFrameContainer, ContainerFrameSettingsManager = nil, nil, nil
+print("PASS: Forever Combined Backpack Reagent Bag stays on Offhand when backpack closes or opens standalone")

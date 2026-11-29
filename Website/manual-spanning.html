@@ -4,9 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Offhand Alternative Setup | FancyZones and manual placement</title>
+    <link rel="canonical" href="https://www.offhandwow.com/manual-spanning.html">
     <meta name="description" content="Position World of Warcraft for Offhand with Microsoft PowerToys FancyZones or ordinary manual resizing, then remember and validate the canvas in-game.">
     <link rel="icon" type="image/png" href="assets/offhand-icon.png">
-    <link rel="stylesheet" href="style.css?v=20261109-beta-preview">
+    <link rel="stylesheet" href="style.css?v=20261127-support">
+    <script src="site-menu.js" defer></script>
 </head>
 <body class="companion-page">
     <header class="navbar">
@@ -15,20 +17,21 @@
                 <img src="assets/offhand-icon.png" alt="Offhand Addon Icon" class="brand-medallion">
                 <div class="brand-text"><span class="brand-title">OFFHAND <span class="brand-beta">Beta</span></span><span class="brand-subtitle">Dual-Wield Your Monitors</span></div>
             </a>
-            <nav class="nav-primary" aria-label="Primary navigation"><a href="index.html#setup">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="background-studio.html">Studio</a><a href="manual-spanning.html" aria-current="page">Other methods</a></nav>
+            <nav class="nav-primary" aria-label="Primary navigation"><a href="index.html#setup">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="support.html">Help center</a></nav>
             <div class="nav-controls">
                 <details class="site-menu">
                     <summary>Menu <span aria-hidden="true">▾</span></summary>
                     <nav class="site-menu-panel" aria-label="Complete site navigation">
-                        <div class="site-menu-group">
-                            <span class="site-menu-label">Pages</span>
+                        <div class="site-menu-group"><span class="site-menu-label">Pages</span>
                             <a href="index.html">Home</a>
-                            <a href="demonstration.html">Demonstration</a>
                             <a href="index.html#setup">Start setup</a>
+                            <a href="companion.html">Companion for Windows</a>
+                            <a href="manual-spanning.html" aria-current="page">Manual and FancyZones</a>
                             <a href="in-game-setup.html">Finish in WoW</a>
+                            <a href="demonstration.html">Demonstration</a>
+                            <a href="custom-workspaces.html">Custom workspaces</a>
                             <a href="background-studio.html">Background Studio</a>
-                            <a href="manual-spanning.html" aria-current="page">Other methods</a>
-                        </div>
+                            <a href="support.html">Help center</a></div>
                         <div class="site-menu-group site-menu-sections">
                             <span class="site-menu-label">On this page</span>
                             <a href="#choose-method">Choose method</a>
@@ -40,7 +43,8 @@
                         <div class="site-menu-external">
                             <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
                             <a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge <span aria-hidden="true">↗</span></a>
-                        <a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Discord ↗</a></div>
+                        <div class="menu-community"><a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Discord <span aria-hidden="true">↗</span></a>
+                            <a href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" title="Support N4UX on Ko-fi">Ko-fi <span aria-hidden="true">↗</span></a></div></div>
                     </nav>
                 </details>
                 <a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener" class="btn btn-wow-red btn-sm nav-download"><svg class="curseforge-mark" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.326 9.2145S23.2261 8.4418 24 6.1882h-7.5066V4.4H0l2.0318 2.3576V9.173s5.1267-.2665 7.1098 1.2372c2.7146 2.516-3.053 5.917-3.053 5.917L5.0995 19.6c1.5465-1.4726 4.494-3.3775 9.8983-3.2857-2.0565.65-4.1245 1.6651-5.7344 3.2857h10.9248l-1.0288-3.2726s-7.918-4.6688-.8336-7.1127z"/></svg>CurseForge</a>
@@ -53,12 +57,13 @@
         <section class="content-section">
             <div class="deck-intro-banner">
                 <h1 class="guide-title">FancyZones and manual placement</h1>
+                <p>First, <a href="index.html#install-addon">install and enable the Offhand addon</a> in the WoW client you play.</p>
                 <p class="deck-intro-text">Choose one alternative: FancyZones or manual placement. Follow only your selected section, then confirm the placement in WoW. Neither method requires Companion.</p>
                 <p class="deck-intro-text">Before spanning, save a copy of your Blizzard Edit Mode layout and back up your UI addon profiles. The changed UI canvas can require repositioning custom interfaces.</p>
-                <p class="deck-intro-text">Offhand validates the resulting game canvas. It does not connect to PowerToys or inspect another application.</p>
-                <p class="deck-intro-text"><a href="companion.html">Want the recommended Companion method instead?</a></p>
+                <p class="deck-intro-text">Once you span the window, WoW can show login, character selection and loading screens across both monitors. Offhand applies your calibrated layout to gameplay once you enter the world.</p>
+                <p class="deck-intro-text"><a href="#macos">Setting up on a Mac?</a> · <a href="companion.html">See the Companion method for Windows</a></p>
             </div>
-            <nav class="page-jump-nav" aria-label="Window setup guide sections"><span>On this page</span><a href="#choose-method">Choose method</a><a href="#fancyzones">FancyZones</a><a href="#manual">Manual placement</a><a href="#remember">Confirm placement</a><a href="#relaunch">Relaunch check</a></nav>
+            <nav class="page-jump-nav" aria-label="Window setup guide sections"><span>On this page</span><a href="#choose-method">Choose method</a><a href="#macos">macOS</a><a href="#fancyzones">FancyZones</a><a href="#manual">Manual placement</a><a href="#remember">Confirm placement</a><a href="#relaunch">Relaunch check</a></nav>
         </section>
 
         <section class="content-section" id="choose-method" aria-labelledby="choose-method-title">
@@ -79,7 +84,7 @@
                 <h2 class="section-title guide-section-title">Configure FancyZones</h2>
                 <p class="section-subtitle">FancyZones method only. Follow this section, then continue to confirmation below. Skip manual placement. Companion is not needed.</p>
             </div>
-            <div class="guide-callout"><strong>Before creating the zone:</strong> check that Windows Display Settings matches the physical screen arrangement and that the selected monitors use the same Windows display scaling percentage. If the scaling percentages differ, <a href="#choose-method">choose a different placement method</a> before continuing.</div>
+            <div class="guide-callout"><strong>Before creating the zone:</strong> Offhand checks the size of the game window. PowerToys settings are yours to verify. Check that Windows Display Settings matches the physical screen arrangement and that the selected monitors use the same Windows display scaling percentage. If the scaling percentages differ, <a href="#choose-method">choose a different placement method</a> before continuing.</div>
             <div class="steps-container compact-steps">
                 <article class="quest-step-card">
                     <div class="step-seal">1</div>
@@ -150,12 +155,22 @@
             </div></details>
         </section>
 
+        <section class="content-section" id="macos" aria-labelledby="macos-title">
+            <div class="section-header"><h2 class="section-title guide-section-title" id="macos-title">Set up Offhand on a Mac</h2><p class="section-subtitle">Use the addon with manual placement today. A native Mac Companion is in active development and has no public release or release date.</p></div>
+            <ol class="workspace-steps">
+                <li><strong>Extend your desktop.</strong> In <a href="https://support.apple.com/guide/mac-help/mh40768/mac">System Settings → Displays</a>, use the second screen as an extended display and arrange it to match your desk. For a first test, place the screens side by side with a shared vertical area. On one ultrawide, choose the area you want WoW to occupy.</li>
+                <li><strong>Open the in-game guide.</strong> Enter the world with Offhand enabled, type <code>/offhand guide</code>, and choose <strong>Configure Manually</strong>. In WoW’s Graphics settings, use <strong>Windowed</strong> so you can move and resize the window.</li>
+                <li><strong>Resize and verify.</strong> Drag the WoW window across the intended area. Check that both parts are visible and clickable before following the <a href="#remember">placement checks</a> and starting calibration.</li>
+            </ol>
+            <details class="faq-card workspace-detail"><summary>WoW stays on one display or part of the window is hidden</summary><div class="faq-body"><p>Check that the displays are extended, the window has a title bar, and its edges can reach both screens. Check <strong>Displays have separate Spaces</strong> under <a href="https://support.apple.com/guide/mac-help/mchlp1119/mac">System Settings → Desktop &amp; Dock → Mission Control</a> if the second part disappears when you release the window. For a comparison, try turning it off and sign out and back in if macOS asks. This affects desktop Spaces and how features such as Stage Manager and Split View work on other displays. macOS and WoW may limit how a window spans a particular display arrangement. If either side stays hidden or cannot be clicked, return WoW to a usable window and leave placement unconfirmed.</p><p>If you report the result, include your macOS and WoW versions, display arrangement and scaled resolutions, the Spaces setting, and what you could see and click. If the span is usable, include <code>/offhand diag full</code>.</p></div></details>
+        </section>
+
         <section class="content-section" id="manual">
             <div class="section-header">
                 <h2 class="section-title guide-section-title">Place the window manually</h2><p class="section-subtitle">Manual method only. Resize WoW yourself, then continue to confirmation below. Skip FancyZones and Companion.</p>
             </div>
             <div class="companion-step-grid manual-step-grid">
-                <article class="quest-step-card"><div class="step-seal">1</div><h3>Match the physical layout</h3><p>In Windows Display Settings, arrange the display rectangles so their shared edges match the screens on your desk. A false vertical offset creates invisible canvas space.</p></article>
+                <article class="quest-step-card"><div class="step-seal">1</div><h3>Match the physical layout</h3><p>On macOS, open <a href="https://support.apple.com/guide/mac-help/mh40768/mac">System Settings → Displays</a>. Set your second display to extend the desktop and select <strong>Arrange</strong>. On Windows, open <strong>Settings → System → Display</strong>. Arrange the rectangles to match your screens.</p></article>
                 <article class="quest-step-card"><div class="step-seal">2</div><h3>Use standard Windowed mode</h3><p>Choose <strong>Options → Graphics → Display Mode → Windowed</strong>. Do not use Windowed (Fullscreen), which is restricted to one display.</p></article>
                 <article class="quest-step-card"><div class="step-seal">3</div><h3>Restore a movable window</h3><p>Unmaximize WoW so its title bar and borders are visible. Move it onto the Mainhand display before expanding it across the intended area.</p></article>
                 <article class="quest-step-card"><div class="step-seal">4</div><h3>Position every outer edge</h3><p>Drag the title bar across the intended displays or ultrawide region. Resize the left, right, top, and bottom borders until the visible canvas is correct.</p></article>
@@ -178,8 +193,9 @@
                     <h3>Confirm the placement you just checked</h3>
                     <ol class="faq-steps-list">
                         <li>Return to <code>/offhand guide</code> (or open it if needed) and keep <strong>the same method you used above</strong>: Use FancyZones or Configure Manually. Continue to the window-placement step.</li>
-                        <li>Confirm that WoW is visibly covering the intended displays or ultrawide region.</li>
+                        <li>Before confirming, check that the game window covers the displays or ultrawide region you intend to use.</li>
                         <li>Click <strong>Window is positioned</strong>, then <strong>Reload UI</strong>. When the guide returns, click <strong>Confirm placement</strong>, then choose <strong>Remember Window</strong> in the confirmation dialog. Offhand stores the confirmed canvas dimensions account-wide. In settings, the equivalent action is <strong>Remember Current Window</strong>.</li>
+                        <li>Click <strong>Start Calibration</strong>. Check the size of the WoW window you confirmed. Review the suggested split against your monitors, then check the seam and UI scale before HUD setup.</li>
                     </ol>
                 </article>
             </div>
@@ -194,6 +210,7 @@
             <div class="section-header"><h2 class="section-title">After calibration: check your next launch</h2></div>
             <div class="faq-card guide-panel">
                 <p>After completing <a href="in-game-setup.html#finish-calibration">calibration and HUD setup</a>, exit WoW normally and fully relaunch it. Reapply the FancyZones zone or manual window size, then confirm that the workspace panels and Mainhand HUD return. If the result is wrong, follow the <a href="in-game-setup.html#recovery">symptom-based recovery guide</a>.</p>
+                <p>Finished using the span? <a href="support-uninstall.html">Return to one monitor or uninstall Offhand</a>.</p>
                 <p>If the window does not match, no saved panel positions are deleted. Restore the intended window, open <code>/offhand</code>, and use <strong>Remember Current Window</strong> again only after you have visually confirmed the placement.</p>
             </div>
         </section>
@@ -210,7 +227,7 @@
     <footer class="footer">
         <div class="footer-container">
             <div class="footer-brand"><img src="assets/offhand-icon.png" alt="Offhand Addon Icon" class="footer-logo"><div class="footer-info"><span class="footer-title">OFFHAND</span><span class="footer-subtitle">Dual-Wield Your Monitors</span></div></div>
-        <nav class="footer-nav" aria-label="Footer navigation"><div class="footer-nav-row"><a href="index.html">Home</a><a href="index.html#setup">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="background-studio.html">Background Studio</a><a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub</a></div><div class="footer-nav-row"><a href="index.html#faq">FAQ</a><a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge</a><a href="manual-spanning.html" aria-current="page">Other methods</a><span class="footer-community-actions"><a class="footer-discord" href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer" aria-label="Join the Offhand Discord" title="Join the Offhand Discord"><img src="assets/discord-symbol.svg" alt="" aria-hidden="true">Join Discord</a><a class="footer-support" href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" aria-label="Support N4UX on Ko-fi"><img src="assets/ko-fi-symbol.png" alt="" aria-hidden="true">Support N4UX</a></span></div></nav>
+        <nav class="footer-nav" aria-label="Footer navigation"><div class="footer-nav-row"><a href="index.html">Home</a><a href="index.html#setup">Start setup</a><a href="in-game-setup.html">Finish in WoW</a><a href="background-studio.html">Background Studio</a><a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub</a></div><div class="footer-nav-row"><a href="index.html#faq">FAQ</a><a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge</a><a href="manual-spanning.html" aria-current="page">Other methods</a><a href="support.html">Help center</a><span class="footer-community-actions"><a class="footer-discord" href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer" aria-label="Join the Offhand Discord" title="Join the Offhand Discord"><img src="assets/discord-symbol.svg" alt="" aria-hidden="true">Join Discord</a><a class="footer-support" href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" aria-label="Support N4UX on Ko-fi"><img src="assets/ko-fi-symbol.png" alt="" aria-hidden="true">Support N4UX</a></span></div></nav>
         </div>
         <div class="footer-legal"><p>Use FancyZones, manual placement, or the optional Companion to position World of Warcraft for Offhand.</p></div>
     </footer>

@@ -14,22 +14,30 @@ local function entries(path)
     return result
 end
 local tocs = {"Offhand.toc", "Offhand_Mainline.toc", "Offhand_Vanilla.toc", "Offhand_Classic.toc", "Offhand_Forever.toc", "Offhand_Wrath335a.toc"}
+local genericText = assert(io.open(tocs[1], "rb")):read("*a")
+local releaseMarker = "## X%-Offhand%-Release:[ \t]*(beta%.%d+)[ \t]*\r?\n"
+local addonReleaseMarker = "## X%-Offhand%-Addon%-Release:[ \t]*(beta%.%d+)[ \t]*\r?\n"
+local release = assert(genericText:match(addonReleaseMarker), "Missing addon beta marker in Offhand.toc")
 for _, toc in ipairs(tocs) do
     local text = assert(io.open(toc, "rb")):read("*a")
     assert(text:match("## LoadSavedVariablesFirst:%s*1"), "Missing early SavedVariables load: " .. toc)
     assert(text:match("## X%-Offhand%-Manifest:%s*%S+"), "Missing manifest diagnostic marker: " .. toc)
     assert(text:match("## Version:%s*2%.1%.5"), "Matching 2.1.5 addon version missing: " .. toc)
-    assert(text:match("## X%-Offhand%-Release:[ \t]*beta%.32[ \t]*\r?\n"), "Pre-Release Beta 32 addon marker missing: " .. toc)
-    assert(text:match("## X%-Offhand%-Companion%-Version:%s*2%.1%.7"), "Matching Companion version marker missing: " .. toc)
-    assert(text:match("## X%-Offhand%-Companion%-Release:[ \t]*\r?\n"), "Stable Companion release marker missing: " .. toc)
+    assert(text:match(releaseMarker) == release, "Shared release marker differs from Offhand.toc: " .. toc)
+    assert(text:match("## X%-Offhand%-Companion%-Version:[ \t]*2%.1%.9[ \t]*\r?\n"), "Matching Companion version marker missing: " .. toc)
+    assert(text:match("## X%-Offhand%-Companion%-Release:[ \t]*beta%.4[ \t]*\r?\n"), "Companion beta release marker missing: " .. toc)
     assert(text:match("## X%-Offhand%-Companion%-Protocol:%s*1"), "Companion protocol marker missing: " .. toc)
     assert(text:match("## X%-Offhand%-Companion%-Min%-Version:%s*2%.1%.2%-beta%.19"), "Companion minimum version marker missing: " .. toc)
-    assert(text:match("## X%-Offhand%-Addon%-Release:[ \t]*beta%.32[ \t]*\r?\n"), "Pre-Release Beta 32 addon marker missing: " .. toc)
+    assert(text:match(addonReleaseMarker) == release, "Addon release marker differs from Offhand.toc: " .. toc)
+    assert(text:match("## X%-Offhand%-Max%-Workspaces:[ \t]*3[ \t]*\r?\n"),
+        "Three-workspace capability missing: " .. toc)
+    local guide = assert(text:find("Core\\CenterGuide.lua", 1, true), toc)
+    assert(assert(text:find("Core\\Viewport.lua", 1, true), toc) < guide
+        and guide < assert(text:find("Core\\SeamRedirect.lua", 1, true), toc), toc)
     local scale = assert(text:find("Core\\WorkspaceScale.lua", 1, true), toc)
     local controls = assert(text:find("UI\\WorkspaceScaleControls.lua", 1, true), toc)
     assert(scale < controls and controls < assert(text:find("UI\\Wizard.lua", 1, true), toc), toc)
 end
-local genericText = assert(io.open("Offhand.toc", "rb")):read("*a")
 local mainlineText = assert(io.open("Offhand_Mainline.toc", "rb")):read("*a")
 local classicText = assert(io.open("Offhand_Classic.toc", "rb")):read("*a")
 local wrathText = assert(io.open("Offhand_Wrath335a.toc", "rb")):read("*a")
@@ -50,10 +58,6 @@ assert(classicText:match("## Interface:%s*30300"),
 assert(wrathText:match("## Interface:%s*30300%s*\r?\n"),
     "dedicated Wrath test manifest must target only interface 30300")
 local main = entries(tocs[1])
-local procDocIndex
-for index, file in ipairs(main) do
-    if file == "Core/ProcDocCompatibility.lua" then procDocIndex = index end
-end
 local initIndex
 local viewportIndex
 local topologyDetectionIndex
@@ -69,7 +73,6 @@ local hudRecoveryIndex
 local hudTransientFramesIndex
 local seamRedirectIndex
 local compatibilityIndex
-local kerzoQuestLogIndex
 local addonEscapeIndex
 local frameStateIndex
 local panelRegistryIndex
@@ -81,7 +84,7 @@ local canvasChatIndex
 local canvasProfessionsIndex
 local canvasPanelMotionIndex
 local canvasMapPresentationIndex
-local daylightMapCompatibilityIndex
+local bridgesIndex
 local canvasPanelLifecycleIndex
 local canvasPanelPlacementIndex
 local canvasIndex
@@ -103,7 +106,6 @@ for index, file in ipairs(main) do
     if file == "Core/HUDRecovery.lua" then hudRecoveryIndex = index end
     if file == "Core/HUDTransientFrames.lua" then hudTransientFramesIndex = index end
     if file == "Core/SeamRedirect.lua" then seamRedirectIndex = index end
-    if file == "Core/CanvasKerzoQuestLog.lua" then kerzoQuestLogIndex = index end
     if file == "Core/CanvasAddonEscape.lua" then addonEscapeIndex = index end
     if file == "Core/CanvasCompatibility.lua" then compatibilityIndex = index end
     if file == "Core/CanvasFrameState.lua" then frameStateIndex = index end
@@ -116,7 +118,7 @@ for index, file in ipairs(main) do
     if file == "Core/CanvasProfessions.lua" then canvasProfessionsIndex = index end
     if file == "Core/CanvasPanelMotion.lua" then canvasPanelMotionIndex = index end
     if file == "Core/CanvasMapPresentation.lua" then canvasMapPresentationIndex = index end
-    if file == "Core/DaylightMapCompatibility.lua" then daylightMapCompatibilityIndex = index end
+    if file == "Core/Bridges.lua" then bridgesIndex = index end
     if file == "Core/CanvasPanelLifecycle.lua" then canvasPanelLifecycleIndex = index end
     if file == "Core/CanvasPanelPlacement.lua" then canvasPanelPlacementIndex = index end
     if file == "Core/Canvas.lua" then canvasIndex = index end
@@ -158,30 +160,158 @@ assert(compatibilityIndex and frameStateIndex and panelRegistryIndex and canvasP
         and canvasChatIndex + 1 == canvasProfessionsIndex
         and canvasProfessionsIndex + 1 == canvasPanelMotionIndex
         and canvasPanelMotionIndex + 1 == canvasMapPresentationIndex
-        and canvasMapPresentationIndex + 1 == daylightMapCompatibilityIndex
-        and daylightMapCompatibilityIndex + 1 == canvasPanelLifecycleIndex
+        and canvasMapPresentationIndex + 1 == bridgesIndex
+        and bridgesIndex + 1 == canvasPanelLifecycleIndex
         and canvasPanelLifecycleIndex + 1 == canvasPanelPlacementIndex
         and canvasPanelPlacementIndex + 1 == canvasIndex,
     "Canvas support services must load together immediately before Canvas")
-assert(kerzoQuestLogIndex and kerzoQuestLogIndex + 1 == compatibilityIndex,
-    "Kerzo Escape adapter must load before Canvas initializes its persistence policy")
-assert(procDocIndex and procDocIndex > viewportIndex and procDocIndex < canvasIndex,
-    "ProcDoc adapter must load after viewport services and before Canvas refresh")
-assert(addonEscapeIndex and addonEscapeIndex + 1 == kerzoQuestLogIndex,
+assert(addonEscapeIndex and addonEscapeIndex + 1 == compatibilityIndex,
     "addon settings Escape adapters must load before Canvas persistence initialization")
+assert(main[addonEscapeIndex - 1] == "Core/AddonWindowCatalog.lua",
+    "the addon window catalog must load before the Escape adapter")
+assert(main[canvasIndex + 1] == "Core/LearnedAddonWindows.lua",
+    "the learned window service must load before Canvas begins its runtime refresh")
 local workspaceOptionsIndex
 for i,file in ipairs(main) do if file=="UI/WorkspaceOptions.lua" then workspaceOptionsIndex=i end end
 assert(controlsIndex and optionsActionsIndex and workspaceOptionsIndex and optionsIndex
         and main[controlsIndex+1]=="UI/WorkspaceScaleControls.lua"
         and controlsIndex + 2 == optionsActionsIndex
         and optionsActionsIndex + 1 == workspaceOptionsIndex
-        and workspaceOptionsIndex + 1 == optionsIndex,
+        and workspaceOptionsIndex + 2 == optionsIndex
+        and main[optionsIndex - 1] == "UI/AddonWindowSelection.lua",
     "shared controls and settings actions must load immediately before Options")
 for i=2,#tocs do
     local flavor = entries(tocs[i])
     assert(#main==#flavor, "Client TOCs load different numbers of files: " .. tocs[i])
     for j,file in ipairs(main) do assert(file==flavor[j], "Client TOC load order mismatch: "..file) end
 end
+local bridgeStart = #main - 6
+local expectedBridge = {
+    "Bridges/DaylightUI/Core.lua",
+    "Bridges/DaylightUI/Placement.lua",
+    "Bridges/DaylightUI/Scenes.lua",
+    "Bridges/DaylightUI/Map.lua",
+    "Bridges/DaylightUI/Bags.lua",
+    "Bridges/DaylightUI/Windows.lua",
+    "Bridges/DaylightUI/Init.lua",
+}
+for i, path in ipairs(expectedBridge) do
+    assert(main[bridgeStart + i - 1] == path, "Built-in DaylightUI bridge order mismatch: " .. tostring(main[bridgeStart + i - 1]))
+end
+-- The shared default-anchor helper loads first, then its bridges, directly
+-- ahead of the DaylightUI block.
+local expectedAnchorBridges = {
+    "Bridges/Shared/DefaultAnchors.lua",
+    "Bridges/AdiBags/Bridge.lua",
+    "Bridges/ArkInventory/Bridge.lua",
+    "Bridges/ArkInventory/Bags.lua",
+    "Bridges/Baganator/Data.lua",
+    "Bridges/Baganator/Bags.lua",
+    "Bridges/Bagnaros/Bridge.lua",
+    "Bridges/Bagnaros/Bags.lua",
+    "Bridges/Bagnon/Bridge.lua",
+    "Bridges/Bagnon/Bags.lua",
+    "Bridges/BagSmith/Bridge.lua",
+    "Bridges/BagSmith/Bags.lua",
+    "Bridges/Bartender4/Bridge.lua",
+    "Bridges/Beastfinder/Bridge.lua",
+    "Bridges/BetterBags/Data.lua",
+    "Bridges/BetterBags/Bags.lua",
+    "Bridges/BlizzMove/Bridge.lua",
+    "Bridges/BugSack/Bridge.lua",
+    "Bridges/Carbonite/Bridge.lua",
+    "Bridges/Cell/Bridge.lua",
+    "Bridges/Chattynator/Bridge.lua",
+    "Bridges/ClassicUIForever/Bridge.lua",
+    "Bridges/ConsolePort/Bridge.lua",
+    "Bridges/Details/Bridge.lua",
+    "Bridges/DialogueUI/Bridge.lua",
+    "Bridges/Dominos/Bridge.lua",
+    "Bridges/DonCore/Bridge.lua",
+    "Bridges/EasyFishing/Bridge.lua",
+    "Bridges/EllesmereUI/Bridge.lua",
+    "Bridges/EllesmereUI/Bags.lua",
+    "Bridges/EllesmereUI/Layout.lua",
+    "Bridges/EllesmereUI/Preview.lua",
+    "Bridges/EllesmereUI/Scale.lua",
+    "Bridges/EllesmereUI/Windows.lua",
+    "Bridges/ElvUI/Bridge.lua",
+    "Bridges/ElvUI/Bags.lua",
+    "Bridges/FlareUI/Bridge.lua",
+    "Bridges/ForeverDungeonJournal/Bridge.lua",
+    "Bridges/ForeverLedger/Bridge.lua",
+    "Bridges/ForeverPlus/Bridge.lua",
+    "Bridges/ForeverXPBar/Bridge.lua",
+    "Bridges/Gathercraft/Bridge.lua",
+    "Bridges/Inventorian/Bridge.lua",
+    "Bridges/ItemRack/Bridge.lua",
+    "Bridges/KerzoQuestLog/Bridge.lua",
+    "Bridges/Leatrix/Maps.lua",
+    "Bridges/Leatrix/Settings.lua",
+    "Bridges/MapUtils/Bridge.lua",
+    "Bridges/MapWise/Data.lua",
+    "Bridges/MapWise/Bridge.lua",
+    "Bridges/MobInfo2/Bridge.lua",
+    "Bridges/MoveAny/Bridge.lua",
+    "Bridges/MoveMyBags/Bridge.lua",
+    "Bridges/OneForAll/Data.lua",
+    "Bridges/OneForAll/Bridge.lua",
+    "Bridges/OpenMap/Data.lua",
+    "Bridges/OpenMap/Contract.lua",
+    "Bridges/OpenMap/Recovery.lua",
+    "Bridges/OpenMap/Map.lua",
+    "Bridges/OpenMap/Init.lua",
+    "Bridges/PitBull4/Bridge.lua",
+    "Bridges/Platynator/Bridge.lua",
+    "Bridges/ProcDoc/Data.lua",
+    "Bridges/ProcDoc/Bridge.lua",
+    "Bridges/Questie/Bridge.lua",
+    "Bridges/Questie/Rules.lua",
+    "Bridges/Questie/Options.lua",
+    "Bridges/RareScanner/Bridge.lua",
+    "Bridges/RedIsFriend/Bridge.lua",
+    "Bridges/RestedXP/Bridge.lua",
+    "Bridges/SexyMap/Bridge.lua",
+    "Bridges/ShadowedUnitFrames/Bridge.lua",
+    "Bridges/TinyTooltip/Bridge.lua",
+    "Bridges/TinyTooltipReforged/Bridge.lua",
+    "Bridges/TipTac/Bridge.lua",
+    "Bridges/Titan/Bridge.lua",
+    "Bridges/Tukui/Bridge.lua",
+    "Bridges/XPerl/Bridge.lua",
+    "Bridges/ZPerl/Bridge.lua",
+    "Bridges/Zygor/Bridge.lua",
+}
+local anchorBridgeStart = bridgeStart - #expectedAnchorBridges
+for i, path in ipairs(expectedAnchorBridges) do
+    assert(main[anchorBridgeStart + i - 1] == path,
+        "Built-in default-anchor bridge order mismatch: " .. tostring(main[anchorBridgeStart + i - 1]))
+end
+local foreverText = assert(io.open("Offhand_Forever.toc", "rb")):read("*a")
+assert(foreverText:match("## OptionalDeps:%s*DaylightUI"), "Forever manifest should declare OptionalDeps: DaylightUI for load order")
+local foreverOptionalDeps = "," .. (assert(foreverText:match("## OptionalDeps:([^\r\n]*)")):gsub("%s", "")) .. ","
+for _, target in ipairs({ "Beastfinder", "DialogueUI", "EasyFishing", "ForeverLedger", "ForeverPlus", "Gathercraft",
+    "MobInfo2", "Questie", "QuestieTrace", "RareScanner" }) do
+    assert(foreverOptionalDeps:find("," .. target .. ",", 1, true),
+        "Forever manifest should declare OptionalDeps: " .. target .. " so its bridge loads after it")
+end
+assert(not foreverText:match("## Dependencies:"), "Offhand must never require third-party addons via Dependencies")
+assert(io.open("Core/ForeverPlusWarnings.lua", "rb") == nil,
+    "Core/ForeverPlusWarnings.lua must remain retired into Bridges/ForeverPlus/Bridge.lua")
+assert(io.open("Core/DialogueUICompat.lua", "rb") == nil,
+    "Core/DialogueUICompat.lua must remain retired into Bridges/DialogueUI/Bridge.lua")
+assert(io.open("Core/ProcDocCompatibility.lua", "rb") == nil,
+    "Core/ProcDocCompatibility.lua must remain retired into Bridges/ProcDoc/Bridge.lua")
+assert(io.open("Core/CanvasKerzoQuestLog.lua", "rb") == nil,
+    "Core/CanvasKerzoQuestLog.lua must remain retired into Bridges/KerzoQuestLog/Bridge.lua")
+assert(io.open("Core/EllesmereScaleCompatibility.lua", "rb") == nil,
+    "Core/EllesmereScaleCompatibility.lua must remain retired into Bridges/EllesmereUI/Scale.lua")
+assert(io.open("Core/OpenMapRecovery.lua", "rb") == nil,
+    "Core/OpenMapRecovery.lua must remain retired into Bridges/OpenMap/Recovery.lua")
+assert(io.open("Core/ForeverEllesmereLayout.lua", "rb") == nil,
+    "Core/ForeverEllesmereLayout.lua must remain retired into Bridges/EllesmereUI/Layout.lua")
+assert(io.open("UI/EllesmereLayoutPreview.lua", "rb") == nil,
+    "UI/EllesmereLayoutPreview.lua must remain retired into Bridges/EllesmereUI/Preview.lua")
 local bindings = assert(io.open("Bindings.xml", "rb")):read("*a")
 assert(bindings:match('<Binding name="OFFHAND_TOGGLE_SETTINGS" header="OFFHAND">'),
     "Offhand settings binding is missing")

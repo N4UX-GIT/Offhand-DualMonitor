@@ -134,13 +134,23 @@ function Actions.Install(Options, services)
     function Options:AutoConfigure(silent, fromWizard)
         local info = Options:DetectTopology()
         if not Offhand.db then return info end
+        if info.exactRequired then
+            if not silent then Offhand:Print(L["ONBOARD_STATUS_COMPANION_RELOAD_REQUIRED"]) end
+            return info
+        end
 
         if Offhand.SetEnabled then Offhand:SetEnabled(true) else Offhand.db.enabled = true end
         Offhand.db.layoutPreset = info.recommendedPreset
         Offhand.db.deckWidthRatio = info.recommendedDeckRatio
         Offhand.db.primaryPosition = info.recommendedPosition or "RIGHT"
-        Offhand.db.aspectRatioMode = info.recommendedAR or "16_9"
-        Offhand.db.hudScale = 0.70
+        if not info.manualLayout then
+            Offhand.db.manualLayoutSize = nil
+            if info.recommendedAR == "FILL" then
+                Offhand.ManualCanvas:UseFullHeight()
+            else
+                Offhand.db.aspectRatioMode = info.recommendedAR or "16_9"
+            end
+        end
         if not fromWizard then
             if Offhand.MarkSetupComplete then
                 Offhand:MarkSetupComplete()
@@ -163,14 +173,7 @@ function Actions.Install(Options, services)
             end
             if Offhand.Print then
                 Offhand:Print(L["MSG_AUTOCONFIG_APPLIED"], info.description)
-                local presetLabel = L["PRESET_DUAL_LANDSCAPE"]
-                if info.recommendedPreset == "PORTRAIT_LEFT_LANDSCAPE_RIGHT" then
-                    if info.recommendedPosition == "RIGHT" then
-                        presetLabel = L["PRESET_PL_LR"]
-                    else
-                        presetLabel = L["PRESET_GL_PR"]
-                    end
-                end
+                local presetLabel = L[Offhand.TopologyDetection.LayoutLabelKey(info.recommendedPreset, info.recommendedPosition)]
                 local arKey = info.recommendedAR or "16_9"
                 local localeKey = "AR_" .. arKey
                 local arLabel = L[localeKey]

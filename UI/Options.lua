@@ -46,6 +46,14 @@ local function IsIntegrationActive(name)
     return true
 end
 
+-- Locale text the HUD transfer provider (Offhand.HUDTransfer) names for one
+-- of its texts, or "" without one.
+local function HUDTransferText(name)
+    local transfer = Offhand.HUDTransfer
+    local key = transfer and type(transfer.text) == "table" and transfer.text[name]
+    return key and L[key] or ""
+end
+
 local function BackdropTemplate()
     return not Offhand.isLegacyWrath and "BackdropTemplate" or nil
 end
@@ -164,6 +172,8 @@ StaticPopupDialogs["OFFHAND_ENABLE_FOREVER_PROFESSIONS_MOVEMENT"] = {
 for _, link in ipairs({
     { key = "OFFHAND_WEBSITE_LINK", text = "WEBSITE_LINK_TEXT", url = Offhand.websiteUrl },
     { key = "OFFHAND_DISCORD_LINK", text = "DISCORD_LINK_TEXT", url = Offhand.discordUrl },
+    { key = "OFFHAND_STUDIO_LINK", text = "USER_MEDIA_STUDIO_LINK_TEXT",
+        url = (Offhand.websiteUrl or "https://offhandwow.com/") .. "background-studio.html" },
 }) do
     local url = link.url
     StaticPopupDialogs[link.key] = {
@@ -178,9 +188,13 @@ Offhand.Options = Options
 
 _G.BINDING_HEADER_OFFHAND = L["BINDING_HEADER_OFFHAND"]
 _G.HEADER_OFFHAND = L["BINDING_HEADER_OFFHAND"]
+_G.BINDING_NAME_OFFHAND_TOGGLE_EXPANDED_MAP = L["BINDING_NAME_OFFHAND_TOGGLE_EXPANDED_MAP"]
 _G.BINDING_NAME_OFFHAND_TOGGLE_SETTINGS = L["BINDING_NAME_OFFHAND_TOGGLE_SETTINGS"]
 _G.BINDING_NAME_OFFHAND_TOGGLE_GAMEPAD_UI_FOCUS =
     L["BINDING_NAME_OFFHAND_TOGGLE_GAMEPAD_UI_FOCUS"]
+_G.BINDING_NAME_OFFHAND_LEARN_WINDOW = L["BINDING_NAME_OFFHAND_LEARN_WINDOW"]
+_G.BINDING_NAME_OFFHAND_WINDOW_NEXT = L["BINDING_NAME_OFFHAND_WINDOW_NEXT"]
+_G.BINDING_NAME_OFFHAND_WINDOW_ADD = L["BINDING_NAME_OFFHAND_WINDOW_ADD"]
 
 function Options:CreateMainhandHUDLayout(options)
     if Offhand.Mainhand and Offhand.Mainhand.CreateOrUpdateEditModeLayout then
@@ -291,6 +305,180 @@ function Options:GetConfigFrame()
     return configFrame
 end
 
+local function SearchText(text)
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")):lower()
+end
+
+local function AddSearchLabels(frame, labels)
+    if not frame:IsShown() then return end
+    if frame:IsObjectType("Button") and frame:GetText() then
+        labels[#labels + 1] = frame:GetText()
+    end
+    for _, region in ipairs({ frame:GetRegions() }) do
+        if region:IsObjectType("FontString") and region:IsShown() and region:GetText() then
+            labels[#labels + 1] = region:GetText()
+        end
+    end
+    for _, child in ipairs({ frame:GetChildren() }) do
+        AddSearchLabels(child, labels)
+    end
+end
+
+local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, openCard)
+    local input = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+    input:SetPoint("TOPLEFT", panel, "TOPLEFT", 218, -126)
+    input:SetSize(296, 22)
+    input:SetMaxLetters(100)
+    panel.settingsSearchBox = input
+
+    local hint = input:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    hint:SetPoint("LEFT", 8, 0)
+    hint:SetText(L["SETTINGS_SEARCH"])
+
+    local clear = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    clear:SetPoint("LEFT", input, "RIGHT", 6, 0)
+    clear:SetSize(54, 22)
+    clear:SetText(L["SETTINGS_SEARCH_CLEAR"])
+    clear:Hide()
+
+    local results = CreateFrame("Frame", nil, parent)
+    results:SetPoint("TOPLEFT")
+    results:SetPoint("TOPRIGHT")
+    results:SetHeight(1)
+    results:Hide()
+    panel.settingsSearchResults = results
+
+    local empty = results:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    empty:SetPoint("TOPLEFT", 12, -14)
+    empty:SetText(L["SETTINGS_SEARCH_EMPTY"])
+
+    local tabByFrame = {}
+    for _, tab in ipairs(tabs) do
+        tabByFrame[tab.frame] = tab
+    end
+    local workspace = Offhand.WorkspaceOptions and Offhand.WorkspaceOptions.controls
+    local scannerCard = workspace and workspace.scanner
+    local shortcut
+    local function FitSearchBox(right)
+        input:ClearAllPoints()
+        input:SetPoint("TOPLEFT", panel, "TOPLEFT", 218, -126)
+        input:SetPoint("TOPRIGHT", right, "TOPLEFT", -6, 0)
+    end
+    if scannerCard and Offhand.AddonWindowSelection then
+        shortcut = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        shortcut:SetSize(128, 22)
+        shortcut:SetPoint("RIGHT", panel.companionAppBtn, "LEFT", -8, 0)
+        shortcut:SetText(L.ADDON_TOOLS_TITLE)
+        shortcut:SetScript("OnClick", function()
+            input:ClearFocus()
+            if not panel.addonToolsDialog then
+                panel.addonToolsDialog = Offhand.AddonScanner:CreateToolChooser(panel, function()
+                    scannerCard:OpenInventory()
+                    openCard(tabByFrame[scannerCard.settingsTab].id, scannerCard)
+                end)
+            end
+            panel.addonToolsDialog:Show()
+        end)
+        clear:ClearAllPoints()
+        clear:SetPoint("RIGHT", shortcut, "LEFT", -6, 0)
+        FitSearchBox(shortcut)
+    end
+    local buttons = {}
+    local matches = {}
+
+    local function SelectResult(match)
+        input:ClearFocus()
+        openCard(match.tab.id, match.card)
+    end
+
+    local function Refresh()
+        local text = input:GetText()
+        SetShown(hint, text == "")
+        if shortcut and clear:IsShown() ~= (text ~= "") then
+            FitSearchBox(text == "" and shortcut or clear)
+        end
+        SetShown(clear, text ~= "")
+        local terms = {}
+        for term in SearchText(text):gmatch("%S+") do
+            terms[#terms + 1] = term
+        end
+        if #terms == 0 then
+            matches = {}
+            if results:IsShown() then
+                results:Hide()
+                showResults(nil)
+            end
+            return
+        end
+
+        matches = {}
+        for _, card in ipairs(cards) do
+            local tab = tabByFrame[card.settingsTab]
+            if tab and card:IsShown() then
+                local labels = { card.sectionLabel, tab.label }
+                AddSearchLabels(card, labels)
+                local title = SearchText(card.sectionLabel)
+                local haystack = SearchText(table.concat(labels, "\n"))
+                local titleMatches = 0
+                local allMatch = true
+                for _, term in ipairs(terms) do
+                    if not haystack:find(term, 1, true) then
+                        allMatch = false
+                        break
+                    end
+                    if title:find(term, 1, true) then titleMatches = titleMatches + 1 end
+                end
+                if allMatch then
+                    matches[#matches + 1] = {
+                        tab = tab, card = card, score = titleMatches, order = #matches + 1,
+                    }
+                end
+            end
+        end
+        table.sort(matches, function(a, b)
+            if a.score ~= b.score then return a.score > b.score end
+            return a.order < b.order
+        end)
+
+        for index, match in ipairs(matches) do
+            local button = buttons[index]
+            if not button then
+                button = CreateFrame("Button", nil, results, "UIPanelButtonTemplate")
+                button:SetPoint("TOPLEFT", 0, -(index - 1) * 40)
+                button:SetPoint("TOPRIGHT", 0, -(index - 1) * 40)
+                button:SetHeight(36)
+                button:GetFontString():SetJustifyH("LEFT")
+                button:SetScript("OnClick", function(self) SelectResult(self.match) end)
+                buttons[index] = button
+            end
+            button.match = match
+            button:SetText(match.card.sectionLabel .. "   |cffadb4c0" .. match.tab.label .. "|r")
+            button:Show()
+        end
+        for index = #matches + 1, #buttons do buttons[index]:Hide() end
+        SetShown(empty, #matches == 0)
+
+        local entering = not results:IsShown()
+        local height = math.max(44, #matches * 40)
+        results:SetHeight(height)
+        results:Show()
+        showResults(height, entering)
+    end
+
+    input:SetScript("OnTextChanged", Refresh)
+    input:SetScript("OnEscapePressed", function(self)
+        self:SetText("")
+        self:ClearFocus()
+    end)
+    input:SetScript("OnEnterPressed", function(self)
+        if matches[1] then SelectResult(matches[1]) else self:ClearFocus() end
+    end)
+    clear:SetScript("OnClick", function()
+        input:SetText("")
+        input:SetFocus()
+    end)
+end
+
 -- ============================================================================
 -- Unified Clean Tabbed Dashboard
 -- ============================================================================
@@ -342,37 +530,43 @@ function Options:CreateFloatingPanel()
     end
     title:SetText("|cffffcc00Offhand|r")
     
-    local version = header:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -7)
-    version:SetWidth(560)
-    version:SetHeight(16)
-    version:SetJustifyH("LEFT")
-    if version.SetWordWrap then version:SetWordWrap(false) end
-    local getMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    local verNum = (getMetadata and getMetadata("Offhand", "Version")) or "1.0.0"
-    local companionDisplay = Offhand.companionVersionDisplay or ("v" .. verNum)
-    version:SetText("|cffc7cbd4v" .. verNum .. " (Companion "
-        .. companionDisplay .. ") | " .. L["HEADER_CRAFTED_BY"] .. "|r")
-    header.versionText = version
+    do
+        local version = header:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        version:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -7)
+        version:SetWidth(560)
+        version:SetHeight(16)
+        version:SetJustifyH("LEFT")
+        if version.SetWordWrap then version:SetWordWrap(false) end
+        local getMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+        local verNum = Offhand.version or (getMetadata and getMetadata("Offhand", "Version")) or "?"
+        local addonDisplay = "v" .. verNum
+        if Offhand.releaseDisplay and Offhand.releaseDisplay ~= "" then
+            addonDisplay = addonDisplay .. " " .. Offhand.releaseDisplay
+        end
+        local revision = getMetadata and getMetadata("Offhand", "X-Offhand-Revision")
+        revision = revision and revision:match("^%d+$")
+        if revision then addonDisplay = addonDisplay .. " r" .. revision end
+        version:SetText("|cffc7cbd4" .. addonDisplay .. " | " .. L["HEADER_CRAFTED_BY"] .. "|r")
+        header.versionText = version
 
-    local versionButton = CreateFrame("Button", nil, header)
-    local versionWidth = version.GetStringWidth and version:GetStringWidth() or 220
-    versionButton:SetSize(math.max(96, math.min(560, versionWidth + 10)), 18)
-    versionButton:SetPoint("TOPLEFT", version, "TOPLEFT", 0, 3)
-    configFrame.versionButton = versionButton
-    if Offhand.SetTooltip then
-        local releaseDisplay = Offhand.releaseDisplay or ""
-        local fullDisplay = "Offhand v" .. verNum
-            .. (releaseDisplay ~= "" and (" " .. releaseDisplay) or "")
-        local releaseTag = "v" .. (Offhand.fullVersion or verNum)
-        local tooltipText = string.format(L["VERSION_TOOLTIP_ADDON_BUILD"], releaseTag)
-            .. "\n" .. string.format(L["VERSION_TOOLTIP_COMPANION_BUILD"], companionDisplay)
-            .. "\n\n" .. L["VERSION_TOOLTIP_COMPANION_NOTE"]
-        versionButton.offhandTooltipTitle = fullDisplay
-        versionButton.offhandTooltipText = tooltipText
-        Offhand:SetTooltip(versionButton, fullDisplay, tooltipText)
+        local versionButton = CreateFrame("Button", nil, header)
+        local versionWidth = version.GetStringWidth and version:GetStringWidth() or 220
+        versionButton:SetSize(math.max(96, math.min(560, versionWidth + 10)), 18)
+        versionButton:SetPoint("TOPLEFT", version, "TOPLEFT", 0, 3)
+        configFrame.versionButton = versionButton
+        if Offhand.SetTooltip then
+            local fullDisplay = "Offhand " .. addonDisplay
+            local releaseTag = "v" .. (Offhand.fullVersion or verNum)
+            if revision then releaseTag = releaseTag .. "-r" .. revision end
+            local tooltipText = string.format(L["VERSION_TOOLTIP_ADDON_BUILD"], releaseTag)
+                .. "\n" .. string.format(L["VERSION_TOOLTIP_COMPANION_BUILD"], Offhand.companionVersionDisplay or "?")
+                .. "\n\n" .. L["VERSION_TOOLTIP_COMPANION_NOTE"]
+            versionButton.offhandTooltipTitle = fullDisplay
+            versionButton.offhandTooltipText = tooltipText
+            Offhand:SetTooltip(versionButton, fullDisplay, tooltipText)
+        end
     end
-    
+
     local desc = header:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     desc:SetPoint("LEFT", title, "RIGHT", 8, 0)
     desc:SetText("| " .. L["ADDON_DESC"])
@@ -402,7 +596,12 @@ function Options:CreateFloatingPanel()
         Offhand:SetTooltip(discordButton, L["BTN_DISCORD"], L["DISCORD_LINK_TEXT"])
     end
 
-    configFrame:SetScript("OnHide", function()
+    configFrame:SetScript("OnHide", function(self)
+        if self.addonToolsDialog then self.addonToolsDialog:Hide() end
+        if self.settingsSearchBox then
+            self.settingsSearchBox:ClearFocus()
+            self.settingsSearchBox:SetText("")
+        end
         Options:HideSeamGuide()
         if Options.gamepadFocusCapture then Options.gamepadFocusCapture:Hide() end
         if Offhand.HUD and Offhand.HUD.SetGroupLootMoverShown then
@@ -543,20 +742,9 @@ function Options:CreateFloatingPanel()
 
     function Options:UpdateCardThemes()
         local trimKey = (Offhand.db and Offhand.db.trimColor) or "GOLD"
-        local c
-        if trimKey == "CUSTOM" and Offhand.db and Offhand.db.customTrimColor then
-            c = Offhand.db.customTrimColor
-        else
-            local pals = Offhand.Themes and Offhand.Themes.GetColorPalettes and Offhand.Themes:GetColorPalettes()
-            c = pals and pals[trimKey]
-        end
-        local textR, textG, textB = (c and c.r) or 1.0, (c and c.g) or 0.82, (c and c.b) or 0.0
 
         for _, card in ipairs(registeredCards) do
             Controls.StyleSurface(card, "card")
-            if card.title then
-                card.title:SetTextColor(textR, textG, textB, 1.0)
-            end
         end
 
         for _, slider in ipairs(registeredSliders) do
@@ -600,7 +788,7 @@ function Options:CreateFloatingPanel()
 
     local function RestackTab(tab, cards)
         local height = Options:StackCards(tab, cards)
-        if tab == activePage then
+        if tab == activePage and not (configFrame.settingsSearchResults and configFrame.settingsSearchResults:IsShown()) then
             optionsScrollChild:SetHeight(height)
             Controls.SetScrollOffset(optionsScrollFrame, optionsScrollFrame:GetVerticalScroll())
         end
@@ -612,6 +800,10 @@ function Options:CreateFloatingPanel()
     end
 
     local function SwitchTab(tabIndex)
+        if configFrame.settingsSearchBox then
+            configFrame.settingsSearchBox:ClearFocus()
+            configFrame.settingsSearchBox:SetText("")
+        end
         if activePage and optionsScrollFrame.GetVerticalScroll then
             tabScrollOffsets[currentTab] = optionsScrollFrame:GetVerticalScroll()
         end
@@ -657,7 +849,10 @@ function Options:CreateFloatingPanel()
             button:SetPoint("TOPLEFT", configFrame, "TOPLEFT", 20, -sectionTop - 20 - (index - 1) * 32)
             button:SetText(card.sectionLabel)
             local target = card
-            button:SetScript("OnClick", function() ScrollToCard(target) end)
+            button:SetScript("OnClick", function()
+                if configFrame.settingsSearchBox then configFrame.settingsSearchBox:SetText("") end
+                ScrollToCard(target)
+            end)
             if Offhand.SetTooltip then Offhand:SetTooltip(button, card.sectionLabel) end
             button:Show()
         end
@@ -723,6 +918,16 @@ function Options:CreateFloatingPanel()
     laserCheck.Text:SetWidth(290)
     configFrame.laserCheck = laserCheck
 
+    do
+        local guide = CreateFrame("Button", nil, card1_1, "UIPanelButtonTemplate")
+        guide:SetPoint("TOPLEFT", 330, -174)
+        guide:SetSize(280, 24)
+        guide:SetText(L["TOGGLE_MAINHAND_CENTRE_GUIDE"])
+        guide:SetScript("OnClick", function()
+            if not Offhand.CenterGuide:Toggle() then Offhand:Print(L["MSG_CENTER_GUIDE_REQUIRES_SPAN"]) end
+        end)
+    end
+
     local rawMouseCheck = CreateNativeCheckbox(card1_1, L["RAW_MOUSE_INPUT"],
         function() return Offhand.db and Offhand.db.rawMouseInput ~= false end,
         function(val)
@@ -733,60 +938,21 @@ function Options:CreateFloatingPanel()
     rawMouseCheck:SetPoint("TOPLEFT", 12, -146)
     rawMouseCheck.Text:SetWidth(560)
 
-    local rPortraitLeft = CreateNativeRadioButton(card1_1, L["PRESET_PL_LR"],
-        function() return (Offhand.db and Offhand.db.layoutPreset == "PORTRAIT_LEFT_LANDSCAPE_RIGHT" and Offhand.db.primaryPosition == "RIGHT") end,
-        function()
-            Offhand.db.layoutPreset = "PORTRAIT_LEFT_LANDSCAPE_RIGHT"
-            Offhand.db.primaryPosition = "RIGHT"
-        end,
-        L["PRESET_PL_LR_TIP_TITLE"], L["PRESET_PL_LR_TIP_DESC"]
-    )
-    rPortraitLeft:SetPoint("TOPLEFT", 12, -50)
-
-    local rPortraitRight = CreateNativeRadioButton(card1_1, L["PRESET_GL_PR"],
-        function() return (Offhand.db and Offhand.db.layoutPreset == "PORTRAIT_LEFT_LANDSCAPE_RIGHT" and Offhand.db.primaryPosition == "LEFT") end,
-        function()
-            Offhand.db.layoutPreset = "PORTRAIT_LEFT_LANDSCAPE_RIGHT"
-            Offhand.db.primaryPosition = "LEFT"
-        end,
-        L["PRESET_GL_PR_TIP_TITLE"], L["PRESET_GL_PR_TIP_DESC"]
-    )
-    rPortraitRight:SetPoint("TOPLEFT", 330, -50)
-
-    local rDual = CreateNativeRadioButton(card1_1, L["PRESET_DUAL_LANDSCAPE"],
-        function() return (Offhand.db and Offhand.db.layoutPreset == "LANDSCAPE_DUAL") end,
-        function()
-            Offhand.db.layoutPreset = "LANDSCAPE_DUAL"
-            Offhand.db.primaryPosition = "LEFT"
-            Offhand.db.deckWidthRatio = 0.50
-        end,
-        L["PRESET_DUAL_LANDSCAPE_TIP_TITLE"], L["PRESET_DUAL_LANDSCAPE_TIP_DESC"]
-    )
-    rDual:SetPoint("TOPLEFT", 12, -74)
-    
-    local rVerticalBottom = CreateNativeRadioButton(card1_1, L["PRESET_STACK_BOTTOM"],
-        function() return (Offhand.db and Offhand.db.primaryPosition == "BOTTOM") end,
-        function()
-            Offhand.db.layoutPreset = "STACKED_VERTICAL"
-            Offhand.db.primaryPosition = "BOTTOM"
-        end,
-        L["STACKED_LAYOUT"], L["PRESET_STACK_BOTTOM"]
-    )
-    rVerticalBottom:SetPoint("TOPLEFT", 330, -74)
-
-    local rVerticalTop = CreateNativeRadioButton(card1_1, L["PRESET_STACK_TOP"],
-        function() return (Offhand.db and Offhand.db.primaryPosition == "TOP") end,
-        function()
-            Offhand.db.layoutPreset = "STACKED_VERTICAL"
-            Offhand.db.primaryPosition = "TOP"
-        end,
-        L["STACKED_LAYOUT"], L["PRESET_STACK_TOP"]
-    )
-    rVerticalTop:SetPoint("TOPLEFT", 12, -98)
+    local layoutRadios = {}
+    for i, choice in ipairs(TopologyDetection.manualLayouts) do
+        local label = L[choice.label]
+        if choice.preset == "LANDSCAPE_DUAL" then label = "50/50 · " .. label end
+        local radio = CreateNativeRadioButton(card1_1, label,
+            function() return TopologyDetection.IsLayoutSelected(choice, Offhand.db) end,
+            function() Offhand.ManualCanvas:SelectLayout(choice.preset, choice.mainhand) end,
+            choice.tip and L[choice.tip .. "_TIP_TITLE"], choice.tip and L[choice.tip .. "_TIP_DESC"])
+        radio:SetPoint("TOPLEFT", 12 + ((i - 1) % 2) * 318, -50 - math.floor((i - 1) / 2) * 24)
+        layoutRadios[i] = radio
+    end
 
     local autoDetectBtn = CreateFrame("Button", nil, card1_1, "UIPanelButtonTemplate")
     autoDetectBtn:SetSize(200, 22)
-    autoDetectBtn:SetPoint("TOPLEFT", 330, -98)
+    autoDetectBtn:SetPoint("TOPLEFT", 330, -26)
     autoDetectBtn:SetText(L["BTN_1CLICK_AUTOCONFIG"])
     autoDetectBtn:SetScript("OnClick", function()
         Options:AutoConfigure()
@@ -804,7 +970,8 @@ function Options:CreateFloatingPanel()
         if Offhand.DisplayIdentify then Offhand.DisplayIdentify:Show() end
     end)
     if Offhand.SetTooltip then
-        Offhand:SetTooltip(identifyDisplays, L["IDENTIFY_DISPLAYS"], L["IDENTIFY_TIP"])
+        local tip = Offhand.IsMacClient and Offhand:IsMacClient() and "IDENTIFY_TIP_MAC" or "IDENTIFY_TIP"
+        Offhand:SetTooltip(identifyDisplays, L["IDENTIFY_DISPLAYS"], L[tip])
     end
     configFrame.identifyDisplaysButton = identifyDisplays
 
@@ -868,7 +1035,7 @@ function Options:CreateFloatingPanel()
 
     local rFill = CreateNativeRadioButton(card1_2, L["AR_FILL"],
         function() return (Offhand.db and Offhand.db.aspectRatioMode == "FILL") end,
-        function() Offhand.db.aspectRatioMode = "FILL" end,
+        function() Offhand.ManualCanvas:UseFullHeight() end,
         L["AR_FILL_TIP_TITLE"], L["AR_FILL_TIP_DESC"]
     )
     rFill:SetPoint("TOPLEFT", 380, -26)
@@ -1131,10 +1298,10 @@ function Options:CreateFloatingPanel()
         L["MAP_SCALE_TARGET_HELP"], Offhand.isForever and L["MAP_SCALE_HELP_FOREVER"] or L["MAP_SCALE_HELP"])
 
     local mapScaleSlider = CreateNativeSlider(card2_1, L["MAP_SCALE"], 0.50,
-        Offhand.MapScale:GetState().max, 0.05,
+        Offhand.MapScale:GetState().max, 0.01,
         function() return Offhand.MapScale:GetState().value end,
         function(val) Offhand.MapScale:Set(val) end,
-        "%.0f%%", L["MAP_SCALE"], L["MAP_SCALE_TARGET_HELP"]
+        "%.0f%%", L["MAP_SCALE"], L["MAP_SCALE_TARGET_HELP"], true
     )
     -- This action applies through the map owner; a full UI layout can move
     -- unrelated windows and is not needed for a scale preference.
@@ -1184,77 +1351,224 @@ function Options:CreateFloatingPanel()
     mapTip:SetPoint("TOPLEFT", 12, -88)
     mapTip:SetWidth(530)
     mapTip:SetWordWrap(true)
+    -- Controls bridges add to this card: a scale title suffix and its help
+    -- (slot mapScaleTitle, kind suffix), a description prefix (slot
+    -- mapDescription, kind prefix), buttons and then checkboxes below the
+    -- description (slot map, kinds button and check), each shown while its
+    -- owner holds the map and its addon is loaded and enabled for this
+    -- character; and a description shown instead of the default one off
+    -- Forever while its addon is (slot mapDescription, kind fallback). One
+    -- table, because this builder is at Lua's limit of 200 locals.
+    local mapExtras = { suffix = {}, prefix = {}, fallback = {}, button = {}, check = {} }
+    for _, slot in ipairs({ { "mapScaleTitle", suffix = true }, { "mapDescription", prefix = true, fallback = true },
+        { "map", button = true, check = true } }) do
+        for _, entry in ipairs(Offhand.Bridges and Offhand.Bridges:GetSettingsContributions(slot[1]) or {}) do
+            local kind = entry.kind
+            if type(kind) == "string" and slot[kind] and type(entry.text) == "string" and type(entry.addon) == "string"
+                and (kind ~= "button" or type(entry.onClick) == "function")
+                and (kind ~= "check" or (type(entry.get) == "function" and type(entry.set) == "function")) then
+                mapExtras[kind][#mapExtras[kind] + 1] = { entry = entry }
+            end
+        end
+    end
+    function mapExtras.IsShown(entry, owner)
+        return IsIntegrationActive(entry.addon) and owner == entry.owner
+    end
+    -- The current map owner, read only while an owner control's addon is active.
+    function mapExtras.ActiveOwner()
+        for _, list in ipairs({ mapExtras.prefix, mapExtras.button }) do
+            for _, item in ipairs(list) do
+                if IsIntegrationActive(item.entry.addon) then return Offhand.MapScale:GetState().owner end
+            end
+        end
+    end
     local function RefreshMapScaleControls()
         local state = Offhand.MapScale:GetState()
-        local openMapActive = IsIntegrationActive("OpenMap")
-        local openMapOwner = openMapActive and state.owner == "OpenMap"
-        mapScaleSlider:SetRange(state.min, state.max)
-        mapScaleSlider.title:SetText(L["MAP_SCALE"] .. (openMapOwner and " (OpenMap)" or ""))
+        local titleSuffix, titleHelp = "", nil
+        for _, item in ipairs(mapExtras.suffix) do
+            if mapExtras.IsShown(item.entry, state.owner) then
+                titleSuffix = titleSuffix .. item.entry.text
+                titleHelp = titleHelp or item.entry.help
+            end
+        end
+        mapScaleSlider:SetRange(state.min, state.max, state.step)
+        mapScaleSlider.title:SetText(L["MAP_SCALE"] .. titleSuffix)
         Controls.SetSliderEnabled(mapScaleSlider, state.available)
         autoFitBtn:SetEnabled(state.available)
         p100Btn:SetEnabled(state.available and state.max >= 1)
         p150Btn:SetEnabled(state.available and state.max >= 1.5)
         p200Btn:SetEnabled(state.available and state.max >= 2)
         p250Btn:SetEnabled(state.available and state.max >= 2.5)
-        mapTip:SetText(L[not state.available and "MAP_SCALE_UNAVAILABLE"
-            or (openMapOwner and "MAP_SCALE_OPENMAP_HELP" or "MAP_SCALE_TARGET_HELP")])
+        mapTip:SetText(not state.available and L["MAP_SCALE_UNAVAILABLE"]
+            or titleHelp or L["MAP_SCALE_TARGET_HELP"])
         mapScaleSlider:UpdateText()
-        if card2_1.RefreshIntegration then card2_1.RefreshIntegration(openMapOwner) end
+        if card2_1.RefreshIntegration then card2_1.RefreshIntegration(state.owner) end
     end
     card2_1:SetScript("OnShow", RefreshMapScaleControls)
     card2_1:RegisterEvent("PLAYER_REGEN_DISABLED")
     card2_1:RegisterEvent("PLAYER_REGEN_ENABLED")
     card2_1:RegisterEvent("ADDON_LOADED")
     card2_1:SetScript("OnEvent", function() if card2_1:IsShown() then RefreshMapScaleControls() end end)
+    Offhand.MapScale:ObserveMapChanges(card2_1, RefreshMapScaleControls)
 
-    local mapMoveCheck = CreateNativeCheckbox(card2_1, L["MAP_KEEP_OPEN"],
-        function() return Offhand.db and Offhand.db.preventMapCloseOnMove end,
-        function(val)
-            Offhand.db.preventMapCloseOnMove = val
-            if Offhand.Canvas and Offhand.Canvas.UpdateMapMovementBehavior then
-                Offhand.Canvas:UpdateMapMovementBehavior()
-            end
-        end,
-        "Persistent Map Movement", "Prevents the World Map from closing automatically when your character moves."
-    )
-    mapMoveCheck:SetPoint("TOPLEFT", 10, -112)
+    function Options:OpenMapSettings()
+        if not configFrame:IsShown() then self:Open() end
+        SwitchTab(2)
+        local _, _, _, _, y = card2_1:GetPoint(1)
+        Controls.SetScrollOffset(optionsScrollFrame, -(y or 0))
+        RefreshMapScaleControls()
+    end
 
-    local mapDesc = card2_1:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    mapDesc:SetPoint("TOPLEFT", 32, -134)
-    mapDesc:SetJustifyH("LEFT")
-    mapDesc:SetWidth(530)
-    mapDesc:SetWordWrap(true)
+    local mapMoveCheck
+    if not Offhand.isForever then
+        mapMoveCheck = CreateNativeCheckbox(card2_1, L["MAP_KEEP_OPEN"],
+            function() return Offhand.db and Offhand.db.preventMapCloseOnMove end,
+            function(val)
+                Offhand.db.preventMapCloseOnMove = val
+                if Offhand.Canvas and Offhand.Canvas.UpdateMapMovementBehavior then
+                    Offhand.Canvas:UpdateMapMovementBehavior()
+                end
+            end,
+            "Persistent Map Movement", "Prevents the World Map from closing automatically when your character moves."
+        )
+        mapMoveCheck:SetPoint("TOPLEFT", 10, -112)
+    end
+
     do
-        local recoverMap
-        if Offhand.isForever and Offhand.OpenMapRecovery then
-            recoverMap = CreateFrame("Button", nil, card2_1, "UIPanelButtonTemplate")
-            recoverMap:SetHeight(24)
-            recoverMap:SetText(L["OPENMAP_RECOVERY_BUTTON"])
-            recoverMap:SetScript("OnClick", function()
-                if IsIntegrationActive("OpenMap") then Offhand.OpenMapRecovery:RunAndReport() end
+        local mapDesc = card2_1:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        local descriptionTop = mapMoveCheck and 134 or 112
+        mapDesc:SetPoint("TOPLEFT", mapMoveCheck and 32 or 12, -descriptionTop)
+        mapDesc:SetJustifyH("LEFT")
+        mapDesc:SetWidth(530)
+        mapDesc:SetWordWrap(true)
+        for _, item in ipairs(mapExtras.button) do
+            local entry = item.entry
+            item.button = CreateFrame("Button", nil, card2_1, "UIPanelButtonTemplate")
+            item.button:SetHeight(24)
+            item.button:SetText(entry.text)
+            item.button:SetScript("OnClick", function()
+                if IsIntegrationActive(entry.addon) then entry.onClick() end
             end)
-            if Offhand.SetTooltip then
-                Offhand:SetTooltip(recoverMap, L["OPENMAP_RECOVERY_BUTTON"], L["OPENMAP_RECOVERY_TIP"])
+        end
+        if Offhand.SetTooltip then
+            for _, item in ipairs(mapExtras.button) do
+                if type(item.entry.tooltip) == "string" then
+                    Offhand:SetTooltip(item.button, item.entry.text, item.entry.tooltip)
+                end
             end
         end
-        function card2_1.RefreshIntegration(openMapOwner)
-            local description = L[IsIntegrationActive("Leatrix_Maps") and "COMPAT_LEATRIX" or "MAP_KEEP_OPEN_DESC"]
+        for _, item in ipairs(mapExtras.check) do
+            local entry = item.entry
+            item.check = CreateNativeCheckbox(card2_1, entry.text, entry.get, entry.set, entry.text, entry.tooltip)
+        end
+        local keepOpenChecks = {}
+        if Offhand.WorkspaceToggleKeys and Offhand.WorkspaceToggleKeys:Available() then
+            local function AddKeepOpenCheck(key, label)
+                local check = CreateNativeCheckbox(card2_1, L[label],
+                    function() return Offhand.db and Offhand.db[key] == true end,
+                    function(value)
+                        Offhand.db[key] = value == true
+                        if Offhand.WorkspaceToggleKeys and Offhand.WorkspaceToggleKeys.Refresh then
+                            Offhand.WorkspaceToggleKeys:Refresh()
+                        end
+                    end)
+                keepOpenChecks[#keepOpenChecks + 1] = {check = check, key = key}
+            end
+            AddKeepOpenCheck("keepMapToggleOpen", "KEEP_MAP_TOGGLE_OPEN")
+            AddKeepOpenCheck("keepBagToggleOpen", "KEEP_BAG_TOGGLE_OPEN")
+        end
+        -- owner: the World Map's external owner, or nil.
+        function card2_1.RefreshIntegration(owner)
+            local fadeHelp
+            if Offhand.isForever then
+                local fadeAddon = Offhand.CanvasCompatibility.GetWorldMapFadeAddon()
+                local mapAdapter = Offhand.CanvasForeverMap
+                -- The fade addon's map.fade entry names its help (helpKey).
+                local fadeFacts = fadeAddon and Offhand.Bridges and Offhand.Bridges:GetRoleEntry("map.fade", fadeAddon)
+                if mapAdapter and mapAdapter.SupportsAddonMovementFade(fadeAddon, WorldMapFrame) then
+                    fadeHelp = "MAP_MOVEMENT_FOREVER"
+                elseif fadeFacts and type(fadeFacts.helpKey) == "string" then fadeHelp = fadeFacts.helpKey
+                else fadeHelp = "MAP_MOVEMENT_FOREVER" end
+            end
+            local description
+            if fadeHelp then
+                description = L[fadeHelp]
+            else
+                for _, item in ipairs(mapExtras.fallback) do
+                    if IsIntegrationActive(item.entry.addon) then
+                        description = item.entry.text
+                        break
+                    end
+                end
+                description = description or L["MAP_KEEP_OPEN_DESC"]
+            end
+            for _, item in ipairs(mapExtras.prefix) do
+                if mapExtras.IsShown(item.entry, owner) then
+                    description = item.entry.text .. " " .. description
+                end
+            end
             mapDesc:SetText(description)
-            local top = 146 + Controls.FitCompactParagraph(mapDesc, description, 530)
-            if recoverMap then
-                SetShown(recoverMap, openMapOwner)
-                recoverMap:SetPoint("TOPLEFT", 12, -top)
-                recoverMap:SetPoint("TOPRIGHT", -12, -top)
+            local top = descriptionTop + 12 + Controls.FitCompactParagraph(mapDesc, description, 530)
+            -- Each button takes its entry's height (default 30) below the
+            -- previous one; the card grows to the last shown button.
+            local offset, used = 0, 0
+            for _, item in ipairs(mapExtras.button) do
+                local shown = mapExtras.IsShown(item.entry, owner)
+                SetShown(item.button, shown)
+                item.button:SetPoint("TOPLEFT", 12, -top - offset)
+                item.button:SetPoint("TOPRIGHT", -12, -top - offset)
+                offset = offset + (item.entry.height or 30)
+                if shown then used = offset end
             end
-            ResizeMonitorCard(card2_1, top + (recoverMap and openMapOwner and 36 or 0))
+            top = top + used
+            -- Each check below the buttons, while its entry's shown() also
+            -- holds (when given).
+            for _, item in ipairs(mapExtras.check) do
+                local entry = item.entry
+                local shown = mapExtras.IsShown(entry, owner)
+                    and (type(entry.shown) ~= "function" or entry.shown() and true or false)
+                SetShown(item.check, shown)
+                if shown then
+                    item.check:SetPoint("TOPLEFT", 10, -top)
+                    item.check:SetChecked(entry.get() == true)
+                    top = top + math.max(28, Controls.MeasureWrappedText(
+                        item.check.Text, item.check.Text:GetText(), 530) + 10)
+                end
+            end
+            for _, entry in ipairs(keepOpenChecks) do
+                entry.check:SetPoint("TOPLEFT", 10, -top)
+                entry.check:SetChecked(Offhand.db and Offhand.db[entry.key] == true)
+                top = top + math.max(28, Controls.MeasureWrappedText(entry.check.Text, entry.check.Text:GetText(), 530) + 10)
+            end
+            ResizeMonitorCard(card2_1, top)
         end
-        card2_1.RefreshIntegration(IsIntegrationActive("OpenMap") and Offhand.MapScale:GetState().owner == "OpenMap")
+        card2_1.RefreshIntegration(mapExtras.ActiveOwner())
     end
 
     local card2_2 = CreateCard(tab2, L["CARD_PERSISTENCE"], 374,
         L["CHECK_ALLOW_DRAG_TIP_DESC"], Offhand.isForever and L["CHECK_ESC_PERSIST_TIP_DESC_FOREVER"] or L["CHECK_ESC_PERSIST_TIP_DESC"])
+    -- Checkboxes bridges add to the Pop-ups & alerts card, below the redirect
+    -- option. Each is shown only while its addon is loaded and enabled for
+    -- this character, and that addon's ADDON_LOADED refreshes the card. One
+    -- table, because this builder is at Lua's limit of 200 locals.
+    local alertsExtras = { items = {}, addons = {} }
+    for _, entry in ipairs(Offhand.Bridges and Offhand.Bridges:GetSettingsContributions("alerts") or {}) do
+        if entry.kind == "check" and type(entry.get) == "function" and type(entry.set) == "function" then
+            alertsExtras.items[#alertsExtras.items + 1] = { entry = entry }
+            if type(entry.addon) == "string" then alertsExtras.addons[entry.addon] = true end
+        end
+    end
+    function alertsExtras.IsShown(entry)
+        return entry.addon == nil or IsIntegrationActive(entry.addon)
+    end
     local alertsCard = CreateCard(tab2, L["CARD_POPUPS_ALERTS"], 92, L["SETTINGS_HELP_POPUPS"], function()
-        if Offhand.ProcDocCompatibility and IsIntegrationActive("ProcDoc") then return L["PROCDOC_MAINHAND_DESC"] end
+        local help = {}
+        for _, item in ipairs(alertsExtras.items) do
+            if type(item.entry.help) == "string" and alertsExtras.IsShown(item.entry) then
+                help[#help + 1] = item.entry.help
+            end
+        end
+        if #help > 0 then return table.concat(help, "\n\n") end
     end)
     alertsCard.title:SetJustifyH("LEFT")
     local controllerCard
@@ -1263,7 +1577,9 @@ function Options:CreateFloatingPanel()
     -- Forever has two layout-status rows plus wrapped Edit Mode guidance.
     -- Keep the preview checkbox below that text instead of sharing its line.
     local recoveryHeight = Offhand.isForever and 374 or (supportsMainhandLayout and 302 or 152)
-    local transfer = Offhand.EllesmereLayout
+    -- The HUD transfer provider (an addon suite whose layout Offhand can
+    -- import); the load and enable state of its addon show its controls.
+    local transfer = Offhand.HUDTransfer
     local recoveryCard = CreateCard(tab2, L["CARD_RECOVERY"], recoveryHeight,
         L["RECOVERY_MISSING_LABEL"], L["GATHER_MAINHAND_UI_DESC"])
     local advancedCard
@@ -1677,59 +1993,195 @@ function Options:CreateFloatingPanel()
         autoEditModeControls:SetPoint("TOPLEFT", forceCheck, "BOTTOMLEFT", 0, -6)
     end
 
+    local transferCaption, transferPreview
     if transfer and transfer.ShowPreview then
-        local caption = recoveryCard:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        caption:SetPoint("BOTTOMLEFT", recoveryCard, "BOTTOMLEFT", 12, 14)
-        caption:SetPoint("RIGHT", recoveryCard, "RIGHT", -12, 0)
-        caption:SetJustifyH("LEFT")
-        caption:SetWordWrap(true)
-        caption:SetText(L["ELLESMERE_HUD_PREVIEW_DESC"])
-        local preview = CreateFrame("Button", nil, recoveryCard, "UIPanelButtonTemplate")
-        preview:SetSize(220, 26)
-        preview:SetPoint("BOTTOMLEFT", caption, "TOPLEFT", 0, 6)
-        preview:SetText(L["ELLESMERE_HUD_VISUAL"])
-        preview:SetScript("OnClick", function()
-            if IsIntegrationActive("EllesmereUI") then transfer:ShowPreview() end
+        transferCaption = recoveryCard:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        transferCaption:SetPoint("RIGHT", recoveryCard, "RIGHT", -12, 0)
+        transferCaption:SetJustifyH("LEFT")
+        transferCaption:SetWordWrap(true)
+        transferCaption:SetText(HUDTransferText("previewDesc"))
+        transferPreview = CreateFrame("Button", nil, recoveryCard, "UIPanelButtonTemplate")
+        transferPreview:SetSize(220, 26)
+        transferPreview:SetText(HUDTransferText("title"))
+        transferPreview:SetScript("OnClick", function()
+            if IsIntegrationActive(transfer.addon) then transfer:ShowPreview() end
         end)
-        function recoveryCard.RefreshIntegration(show)
-            SetShown(caption, show)
-            SetShown(preview, show)
-            local height = show and 48 + Controls.MeasureWrappedText(caption, caption:GetText(), 638) or 0
-            ResizeMonitorCard(recoveryCard, recoveryHeight + height)
-        end
     end
 
-    local procDocCheck = CreateNativeCheckbox(alertsCard, L["PROCDOC_MAINHAND"],
-        function() return Offhand.db and Offhand.db.centerProcDocOnMainhand == true end,
-        function(value)
-            Offhand.db.centerProcDocOnMainhand = value == true
-            if Offhand.ProcDocCompatibility then Offhand.ProcDocCompatibility:Refresh() end
-        end, L["PROCDOC_MAINHAND"], L["PROCDOC_MAINHAND_DESC"])
+    local bridgeHUDRows = {}
+    local function AttachBridgeActionTooltip(button, titleFn, bodyFn)
+        button:SetScript("OnEnter", function(self)
+            local title = titleFn and titleFn()
+            local body = bodyFn and bodyFn()
+            if not GameTooltip or (not title and not body) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if title then GameTooltip:SetText(title, 1, 0.82, 0) end
+            if body then GameTooltip:AddLine(body, 1, 1, 1, true) end
+            GameTooltip:Show()
+        end)
+        button:SetScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+    end
+
+    function recoveryCard.RefreshIntegration(showTransfer)
+        local extraHeight = 0
+        if transferPreview and transferCaption then
+            SetShown(transferPreview, showTransfer)
+            SetShown(transferCaption, showTransfer)
+            if showTransfer then
+                local topOffset = -(recoveryHeight + extraHeight)
+                transferPreview:ClearAllPoints()
+                transferPreview:SetPoint("TOPLEFT", recoveryCard, "TOPLEFT", 12, topOffset)
+                transferCaption:ClearAllPoints()
+                transferCaption:SetPoint("TOPLEFT", transferPreview, "BOTTOMLEFT", 0, -6)
+                transferCaption:SetPoint("RIGHT", recoveryCard, "RIGHT", -12, 0)
+                extraHeight = extraHeight + 48 + Controls.MeasureWrappedText(
+                    transferCaption, transferCaption:GetText(), 638)
+            end
+        end
+
+        local actions = Offhand.Bridges and Offhand.Bridges.GetHUDLayoutActions
+            and Offhand.Bridges:GetHUDLayoutActions() or {}
+        for i, entry in ipairs(actions) do
+            local row = bridgeHUDRows[i]
+            if not row then
+                row = {}
+                row.primary = CreateFrame("Button", nil, recoveryCard, "UIPanelButtonTemplate")
+                row.primary:SetSize(210, 26)
+                row.secondary = CreateFrame("Button", nil, recoveryCard, "UIPanelButtonTemplate")
+                row.secondary:SetSize(210, 26)
+                row.status = recoveryCard:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+                row.status:SetJustifyH("LEFT")
+                row.status:SetWordWrap(true)
+                AttachBridgeActionTooltip(row.primary,
+                    function() return row.entry and row.entry.title end,
+                    function() return row.entry and row.entry.primaryTooltip end)
+                AttachBridgeActionTooltip(row.secondary,
+                    function() return row.entry and row.entry.title end,
+                    function() return row.entry and row.entry.secondaryTooltip end)
+                row.primary:SetScript("OnClick", function()
+                    if row.entry and type(row.entry.onPrimary) == "function" then
+                        row.entry.onPrimary()
+                    end
+                end)
+                row.secondary:SetScript("OnClick", function()
+                    if row.entry and type(row.entry.onSecondary) == "function" then
+                        row.entry.onSecondary()
+                    end
+                end)
+                bridgeHUDRows[i] = row
+            end
+            row.entry = entry
+            local topOffset = -(recoveryHeight + extraHeight)
+            row.primary:ClearAllPoints()
+            row.primary:SetPoint("TOPLEFT", recoveryCard, "TOPLEFT", 12, topOffset)
+            row.primary:SetText(entry.primaryLabel or "")
+            SetShown(row.primary, type(entry.onPrimary) == "function")
+
+            local hasSecondary = type(entry.onSecondary) == "function" and type(entry.secondaryLabel) == "string"
+            row.secondary:ClearAllPoints()
+            row.secondary:SetPoint("LEFT", row.primary, "RIGHT", 8, 0)
+            row.secondary:SetText(entry.secondaryLabel or "")
+            SetShown(row.secondary, hasSecondary)
+
+            local statusText = entry.status or ""
+            if entry.stale and statusText ~= "" then
+                statusText = "|cffffcc44" .. statusText .. "|r"
+            end
+            row.status:ClearAllPoints()
+            row.status:SetPoint("TOPLEFT", row.primary, "BOTTOMLEFT", 0, -6)
+            row.status:SetPoint("RIGHT", recoveryCard, "RIGHT", -12, 0)
+            row.status:SetText(statusText)
+            SetShown(row.status, statusText ~= "")
+
+            local statusHeight = statusText ~= ""
+                and Controls.MeasureWrappedText(row.status, entry.status or "", 638) or 0
+            extraHeight = extraHeight + 44 + statusHeight
+        end
+        for i = #actions + 1, #bridgeHUDRows do
+            local row = bridgeHUDRows[i]
+            row.entry = nil
+            SetShown(row.primary, false)
+            SetShown(row.secondary, false)
+            SetShown(row.status, false)
+        end
+
+        ResizeMonitorCard(recoveryCard, recoveryHeight + extraHeight)
+    end
+
+    for _, item in ipairs(alertsExtras.items) do
+        local entry = item.entry
+        item.check = CreateNativeCheckbox(alertsCard, entry.text, entry.get, entry.set, entry.text, entry.tooltip)
+    end
     local alertsTop = Controls.GetCardContentTop(alertsCard)
     seamCheck:SetPoint("TOPLEFT", 10, -alertsTop)
-    local procDocTop = alertsTop + math.max(30,
+    alertsExtras.top = alertsTop + math.max(30,
         Controls.MeasureWrappedText(seamCheck.Text, L["REDIRECT_POPUPS"], 600) + 12)
-    procDocCheck:SetPoint("TOPLEFT", 10, -procDocTop)
+    -- Stacks the shown checkboxes below the redirect option and sizes the card.
+    function alertsExtras.Layout()
+        local contributionTop = alertsExtras.top
+        for _, item in ipairs(alertsExtras.items) do
+            local entry, shown = item.entry, alertsExtras.IsShown(item.entry)
+            SetShown(item.check, shown)
+            if item.top ~= contributionTop then
+                item.check:SetPoint("TOPLEFT", 10, -contributionTop)
+                item.top = contributionTop
+            end
+            if shown then
+                contributionTop = contributionTop + math.max(entry.height or 32,
+                    Controls.MeasureWrappedText(item.check.Text, entry.text, entry.width or 600) + 14)
+            end
+        end
+        ResizeMonitorCard(alertsCard, contributionTop)
+        for _, item in ipairs(alertsExtras.items) do item.check:SetChecked(item.entry.get() == true) end
+    end
     local compatDesc = card2_2:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     compatDesc:SetPoint("TOPLEFT", 32, -330)
     compatDesc:SetWidth(530)
     compatDesc:SetJustifyH("LEFT")
     compatDesc:SetWordWrap(true)
     local function RefreshWindowCompatibility()
-        local hasProcDoc = Offhand.ProcDocCompatibility ~= nil and IsIntegrationActive("ProcDoc")
-        SetShown(procDocCheck, hasProcDoc)
-        ResizeMonitorCard(alertsCard, procDocTop + (hasProcDoc and math.max(32,
-            Controls.MeasureWrappedText(procDocCheck.Text, L["PROCDOC_MAINHAND"], 600) + 14) or 0))
-        procDocCheck:SetChecked(Offhand.db and Offhand.db.centerProcDocOnMainhand == true or false)
-        local hasEllesmere = transfer and transfer.ShowPreview and IsIntegrationActive("EllesmereUI")
+        alertsExtras.Layout()
+        local hasTransfer = transfer and transfer.ShowPreview and IsIntegrationActive(transfer.addon)
             and transfer:IsAvailable() and true or false
-        if recoveryCard.RefreshIntegration then recoveryCard.RefreshIntegration(hasEllesmere) end
-        if tab5.RefreshEllesmereHelp then tab5.RefreshEllesmereHelp(hasEllesmere) end
+        if recoveryCard.RefreshIntegration then recoveryCard.RefreshIntegration(hasTransfer) end
+        if tab5.RefreshTransferHelp then tab5.RefreshTransferHelp(hasTransfer) end
         local bagAddon = Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon()
         local minimapAddon = Offhand.HasCustomMinimapAddon and Offhand.HasCustomMinimapAddon()
         local key = bagAddon and (minimapAddon and "COMPAT_BOTH" or "COMPAT_BAGS")
             or (minimapAddon and "COMPAT_MINIMAP" or "COMPAT_AUTO")
-        compatDesc:SetText(L[key])
+        local compatLines = { L[key] }
+        local compat = Offhand.CanvasCompatibility
+        if compat and compat.GetActiveExternalOwners then
+            local owners = compat.GetActiveExternalOwners()
+            local parts = {}
+            if owners.map then parts[#parts + 1] = (L["LOCK_WORKSPACE_MAP"] or "Map") .. ": " .. owners.map end
+            if owners.bags then parts[#parts + 1] = (L["LOCK_WORKSPACE_BAGS"] or "Bags") .. ": " .. table.concat(owners.bags, ", ") end
+            if owners.minimap then parts[#parts + 1] = "Minimap: " .. owners.minimap end
+            if owners.chat then parts[#parts + 1] = "Chat: " .. table.concat(owners.chat, ", ") end
+            if owners.unitFrames then parts[#parts + 1] = "Unit Frames: " .. table.concat(owners.unitFrames, ", ") end
+            if owners.actionBars then parts[#parts + 1] = "Action Bars: " .. table.concat(owners.actionBars, ", ") end
+            if owners.movers then parts[#parts + 1] = "Movers: " .. table.concat(owners.movers, ", ") end
+            if #parts > 0 and L["COMPAT_EXTERNAL_OWNERS"] then
+                compatLines[#compatLines + 1] = string.format(L["COMPAT_EXTERNAL_OWNERS"], table.concat(parts, " | "))
+            end
+        end
+        if compat and compat.GetExternalControlGuidance then
+            for _, tip in ipairs(compat.GetExternalControlGuidance()) do
+                if tip.text then compatLines[#compatLines + 1] = "|cffb8d4f0" .. tip.text .. "|r" end
+            end
+        end
+        if compat and compat.GetOwnershipConflicts and compat.FormatConflictMessage then
+            local conflicts = compat.GetOwnershipConflicts()
+            for _, conflict in ipairs(conflicts) do
+                local msg = compat.FormatConflictMessage(conflict)
+                if msg then compatLines[#compatLines + 1] = "|cffffcc44" .. msg .. "|r" end
+            end
+        end
+        local compatText = table.concat(compatLines, "\n")
+        compatDesc:SetText(compatText)
+        ResizeMonitorCard(card2_2, math.max(374, 336 + Controls.MeasureWrappedText(compatDesc, compatText, 530) + 14))
     end
 
     local lockSupported = SupportsWindowLock()
@@ -1738,8 +2190,9 @@ function Options:CreateFloatingPanel()
         lockSupported and 274 or 100, L["CHARACTER_WORKSPACE_SCALE_TIP_DESC"],
         lockSupported and L["LOCK_WORKSPACE_WINDOWS_TIP_DESC"] or "")
 
+    local behavior = Offhand.WorkspaceBehavior
     local characterScaleSlider = CreateNativeSlider(windowControlCard, L["CHARACTER_WORKSPACE_SCALE"],
-        0.75, 1.50, 0.05,
+        behavior and behavior.MIN_CHARACTER_SCALE or 0.35, behavior and behavior.MAX_CHARACTER_SCALE or 1.50, 0.05,
         function()
             return Offhand.WorkspaceBehavior and Offhand.WorkspaceBehavior:GetCharacterScale() or 1
         end,
@@ -1830,9 +2283,7 @@ function Options:CreateFloatingPanel()
     local rClassic = CreateNativeRadioButton(card3_1, L["THEME_CLASSIC"],
         function() return (Offhand.db and Offhand.db.theme == "CLASSIC") end,
         function()
-            Offhand.db.theme = "CLASSIC"
-            Offhand.db.trimColor = "GOLD"
-            Offhand.db.canvasColor = "CLASSIC_STONE"
+            Offhand.Themes:SetThemePreset(Offhand.db, "CLASSIC")
             Offhand:UpdateTheme()
         end,
         L["THEME_CLASSIC_TIP_TITLE"], L["THEME_CLASSIC_TIP_DESC"]
@@ -1849,9 +2300,7 @@ function Options:CreateFloatingPanel()
     local rSlate = CreateNativeRadioButton(card3_1, L["THEME_SLATE"],
         function() return (Offhand.db and Offhand.db.theme == "BLIZZARD_SLATE") end,
         function()
-            Offhand.db.theme = "BLIZZARD_SLATE"
-            Offhand.db.trimColor = "SILVER"
-            Offhand.db.canvasColor = "CHARCOAL"
+            Offhand.Themes:SetThemePreset(Offhand.db, "BLIZZARD_SLATE")
             Offhand:UpdateTheme()
         end,
         L["THEME_SLATE_TIP_TITLE"], L["THEME_SLATE_TIP_DESC"]
@@ -1868,9 +2317,7 @@ function Options:CreateFloatingPanel()
     local rTinker = CreateNativeRadioButton(card3_1, L["THEME_TINKER"],
         function() return (Offhand.db and Offhand.db.theme == "GNOMISH_TINKER") end,
         function()
-            Offhand.db.theme = "GNOMISH_TINKER"
-            Offhand.db.trimColor = "TINKER_BRASS"
-            Offhand.db.canvasColor = "TINKER_SLATE"
+            Offhand.Themes:SetThemePreset(Offhand.db, "GNOMISH_TINKER")
             Offhand:UpdateTheme()
         end,
         L["THEME_TINKER_TIP_TITLE"], L["THEME_TINKER_TIP_DESC"]
@@ -1887,9 +2334,7 @@ function Options:CreateFloatingPanel()
     local rObsidian = CreateNativeRadioButton(card3_1, L["THEME_OBSIDIAN"],
         function() return (Offhand.db and Offhand.db.theme == "OBSIDIAN") end,
         function()
-            Offhand.db.theme = "OBSIDIAN"
-            Offhand.db.trimColor = "BRONZE"
-            Offhand.db.canvasColor = "CHARCOAL"
+            Offhand.Themes:SetThemePreset(Offhand.db, "OBSIDIAN")
             Offhand:UpdateTheme()
         end,
         L["THEME_OBSIDIAN_TIP_TITLE"], L["THEME_OBSIDIAN_TIP_DESC"]
@@ -1903,11 +2348,10 @@ function Options:CreateFloatingPanel()
     subObsidian:SetPoint("TOPLEFT", 34, -104)
     subObsidian:SetText(L["THEME_OBSIDIAN_DESC"])
 
-    local rPitchBlack = CreateNativeRadioButton(card3_1, L["CANVAS_BLACK"],
+    local rPitchBlack = CreateNativeRadioButton(card3_1, L["THEME_PITCH_BLACK"],
         function() return (Offhand.db and Offhand.db.theme == "PITCH_BLACK") end,
         function()
-            Offhand.db.theme = "PITCH_BLACK"
-            Offhand.db.canvasColor = "PURE_BLACK"
+            Offhand.Themes:SetThemePreset(Offhand.db, "PITCH_BLACK")
             Offhand:UpdateTheme()
         end,
         L["THEME_PITCH_BLACK_TIP_TITLE"], L["THEME_PITCH_BLACK_TIP_DESC"]
@@ -1939,6 +2383,7 @@ function Options:CreateFloatingPanel()
         { "SILVER", "Silver", 0.72, 0.75, 0.78 },
         { "BRONZE", "Bronze", 0.85, 0.58, 0.25 },
         { "EMERALD", "Emerald", 0.22, 0.82, 0.35 },
+        { "PURE_BLACK", L["CANVAS_BLACK"], 0.82, 0.82, 0.82 },
     }
     local trimBtnFrames = {}
     local customTrimBtn
@@ -1967,7 +2412,7 @@ function Options:CreateFloatingPanel()
 
     customTrimBtn = CreateFrame("Button", nil, card3_2, "UIPanelButtonTemplate")
     customTrimBtn:SetSize(155, 24)
-    customTrimBtn:SetPoint("TOPLEFT", 12 + 2 * (155 + 8), -58)
+    customTrimBtn:SetPoint("TOPLEFT", 12 + 3 * (155 + 8), -58)
     customTrimBtn:SetText(L["BTN_TRIM_CUSTOM"])
     customTrimBtn:SetScript("OnClick", function()
         local cur = (Offhand.db and Offhand.db.customTrimColor) or { r = 1.0, g = 0.82, b = 0.0 }
@@ -2138,7 +2583,7 @@ function Options:CreateFloatingPanel()
         end
     end
 
-    alphaSlider = CreateNativeSlider(card3_3, L["SLIDER_CANVAS_OPACITY"], 0.10, 1.0, 0.05,
+    alphaSlider = CreateNativeSlider(card3_3, L["SLIDER_CANVAS_OPACITY"], 0, 1.0, 0.05,
         function() return (Offhand.db and Offhand.db.canvasAlpha) or 0.95 end,
         function(val)
             Offhand.db.canvasAlpha = val
@@ -2157,7 +2602,7 @@ function Options:CreateFloatingPanel()
     themeNote:SetPoint("TOPLEFT", 12, -188)
     themeNote:SetText(L["BTN_CANVAS_PREVIEW_TIP_DESC"])
 
-    local card3_4 = CreateCard(tab3, L["CARD_USER_MEDIA"], 176,
+    local card3_4 = CreateCard(tab3, L["CARD_USER_MEDIA"], 212,
         L["USER_MEDIA_ENABLE_TIP_DESC"], L["USER_MEDIA_RESTART_NOTE"])
 
     local userMediaStatus = card3_4:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -2224,6 +2669,13 @@ function Options:CreateFloatingPanel()
     userMediaRestartNote:SetPoint("TOPRIGHT", -14, -138)
     userMediaRestartNote:SetJustifyH("LEFT")
     userMediaRestartNote:SetText(L["USER_MEDIA_RESTART_NOTE"])
+    do
+        local studioLink = CreateFrame("Button", nil, card3_4, "UIPanelButtonTemplate")
+        studioLink:SetSize(244, 24)
+        studioLink:SetPoint("BOTTOMLEFT", 12, 12)
+        studioLink:SetText(L["USER_MEDIA_STUDIO_LINK"])
+        studioLink:SetScript("OnClick", function() Offhand:ShowPopup("OFFHAND_STUDIO_LINK") end)
+    end
 
     local userMediaFitControls = {
         userMediaPackageFit, userMediaFillFit, userMediaContainFit, userMediaStretchFit,
@@ -2270,11 +2722,15 @@ function Options:CreateFloatingPanel()
         activeProfileLabel:SetPoint("TOPLEFT", 16, -24)
         activeProfileLabel:SetWidth(630)
         if activeProfileLabel.SetWordWrap then activeProfileLabel:SetWordWrap(false) end
-        activeProfileLabel:SetText(L["PROFILES_CURRENT_LABEL"] .. " |cff00ff00" .. tostring((OffhandCharDB and OffhandCharDB.activeProfile) or "Default") .. "|r")
+        local hudLabel = card4_1:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        hudLabel:SetPoint("TOPLEFT", 16, -48)
+        hudLabel:SetWidth(630)
+        hudLabel:SetJustifyH("LEFT")
+        if hudLabel.SetWordWrap then hudLabel:SetWordWrap(false) end
 
         local profileScroll = CreateFrame("ScrollFrame", "OffhandProfileScrollFrame", card4_1, "UIPanelScrollFrameTemplate")
-        profileScroll:SetPoint("TOPLEFT", 16, -56)
-        profileScroll:SetSize(280, 220)
+        profileScroll:SetPoint("TOPLEFT", 16, -74)
+        profileScroll:SetSize(280, 202)
         Controls.EnableWheelScroll(profileScroll)
     
         local profileScrollBG = CreateFrame("Frame", nil, profileScroll, BackdropTemplate())
@@ -2312,6 +2768,15 @@ function Options:CreateFloatingPanel()
         resetBtn:SetSize(160, 26)
         resetBtn:SetPoint("TOPLEFT", deleteBtn, "BOTTOMLEFT", 0, -24)
         resetBtn:SetText(L["PROFILES_BTN_RESET"])
+
+        local reuseHUD = CreateFrame("Button", nil, card4_1, "UIPanelButtonTemplate")
+        reuseHUD:SetSize(284, 26)
+        reuseHUD:SetPoint("TOPLEFT", resetBtn, "BOTTOMLEFT", 0, -8)
+        reuseHUD:SetText(L["PROFILE_REUSE_HUD"])
+        reuseHUD:SetScript("OnClick", function(button) Offhand.CharacterSetup:ReviewExisting(button) end)
+        if not (Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() and Offhand.CharacterSetup) then
+            reuseHUD:Hide()
+        end
     
         local createEditBox = CreateFrame("EditBox", nil, card4_1, "InputBoxTemplate")
         createEditBox:SetSize(200, 26)
@@ -2323,12 +2788,19 @@ function Options:CreateFloatingPanel()
         nameLabel:SetText(L["PROFILE_NEW_NAME"])
     
         local createBtn = CreateFrame("Button", nil, card4_1, "UIPanelButtonTemplate")
-        createBtn:SetSize(80, 26)
+        createBtn:SetSize(190, 26)
         createBtn:SetPoint("LEFT", createEditBox, "RIGHT", 4, 0)
-        createBtn:SetText(L["PROFILES_BTN_CREATE"])
+        createBtn:SetText(L["PROFILE_CREATE_COPY"])
+        local freshBtn = CreateFrame("Button", nil, card4_1, "UIPanelButtonTemplate")
+        freshBtn:SetSize(190, 26)
+        freshBtn:SetPoint("LEFT", createBtn, "RIGHT", 6, 0)
+        freshBtn:SetText(L["PROFILE_CREATE_DEFAULTS"])
+        if Offhand.SetTooltip then
+            Offhand:SetTooltip(freshBtn, L["PROFILE_CREATE_DEFAULTS"], L["PROFILE_CREATE_DEFAULTS_HELP"])
+        end
         configFrame.profileControls = {
-            rows = profileButtons, scroll = profileScroll, input = createEditBox,
-            create = createBtn, load = loadBtn, copy = copyBtn, delete = deleteBtn,
+            rows = profileButtons, scroll = profileScroll, input = createEditBox, hudLabel = hudLabel, reuseHUD = reuseHUD,
+            create = createBtn, fresh = freshBtn, load = loadBtn, copy = copyBtn, delete = deleteBtn,
         }
 
         local autoSaveNote = card4_1:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -2338,8 +2810,13 @@ function Options:CreateFloatingPanel()
         autoSaveNote:SetText(L["SETTINGS_AUTOSAVE"])
 
         function Options:UpdateProfileList()
+            reuseHUD:SetEnabled(Offhand.db and Offhand.db.enabled == true)
             local profiles = Offhand.GetProfiles and Offhand:GetProfiles() or {"Default"}
             activeProfileLabel:SetText(L["PROFILES_CURRENT_LABEL"] .. " |cff00ff00" .. tostring((OffhandCharDB and OffhandCharDB.activeProfile) or "Default") .. "|r")
+            local layout = Offhand.Mainhand and Offhand.Mainhand.GetLayoutStatus and Offhand.Mainhand:GetLayoutStatus()
+            local name = layout and layout.configured and layout.generatedName
+            hudLabel:SetText(type(name) == "string" and name:match("%S")
+                and (L["PROFILE_CHARACTER_HUD"] .. "  " .. name) or "")
         
             -- Hide old buttons
             for _, btn in ipairs(profileButtons) do btn:Hide() end
@@ -2386,7 +2863,7 @@ function Options:CreateFloatingPanel()
                 yOffset = yOffset - profileRowHeight
             end
         
-            profileScrollContent:SetHeight(math.max(220, #profiles * profileRowHeight + 8))
+            profileScrollContent:SetHeight(math.max(profileScroll:GetHeight(), #profiles * profileRowHeight + 8))
             Controls.SetScrollOffset(profileScroll,
                 profileScroll.GetVerticalScroll and profileScroll:GetVerticalScroll() or 0)
             loadBtn:SetEnabled(selectedProfileName ~= nil and selectedProfileName ~= (OffhandCharDB and OffhandCharDB.activeProfile))
@@ -2422,16 +2899,16 @@ function Options:CreateFloatingPanel()
         end)
         resetBtn:SetScript("OnClick", function()
             local name = (OffhandCharDB and OffhandCharDB.activeProfile) or "Default"
-            Options:Confirm(string.format(L["PROFILE_RESET_CONFIRM"], name), function()
+            Options:Confirm(string.format(L["PROFILE_RESET_SHARED_CONFIRM"], name), function()
                 if ((OffhandCharDB and OffhandCharDB.activeProfile) or "Default") == name then
                     if Offhand.ResetConfig then Offhand:ResetConfig() end
                 end
             end)
         end)
-        local function CreateProfileFromInput()
+        local function CreateProfileFromInput(fromDefaults)
             local t = strtrim(createEditBox:GetText() or "")
             if t ~= "" and Offhand.CreateProfile then
-                local success, err = Offhand:CreateProfile(t)
+                local success, err = Offhand:CreateProfile(t, fromDefaults)
                 if success then
                     createEditBox:SetText("")
                     createEditBox:ClearFocus()
@@ -2448,8 +2925,9 @@ function Options:CreateFloatingPanel()
                 end
             end
         end
-        createBtn:SetScript("OnClick", CreateProfileFromInput)
-        createEditBox:SetScript("OnEnterPressed", CreateProfileFromInput)
+        createBtn:SetScript("OnClick", function() CreateProfileFromInput(false) end)
+        freshBtn:SetScript("OnClick", function() CreateProfileFromInput(true) end)
+        createEditBox:SetScript("OnEnterPressed", function() CreateProfileFromInput(false) end)
         createEditBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     end
 
@@ -2502,7 +2980,7 @@ function Options:CreateFloatingPanel()
     end)
 
     local helpCards = { helpOverview }
-    local helpTopics = { "SETUP", "COMPANION", "EDIT_MODE", "PANELS", "COLD_LAUNCH", "RECOVERY", "WELCOME" }
+    local helpTopics = { "SETUP", "COMPANION", "PANELS", "COLD_LAUNCH", "EDIT_MODE", "RECOVERY", "WELCOME" }
     for _, topic in ipairs(helpTopics) do
         local title = L["HELP_" .. topic .. "_TITLE"]
         local text = L["HELP_" .. topic .. "_BODY"]
@@ -2517,8 +2995,8 @@ function Options:CreateFloatingPanel()
         FitHelpCard(card, body, text, contentTop + 16, 88)
         helpCards[#helpCards + 1] = card
         if topic == "EDIT_MODE" and Offhand.isForever then
-            function tab5.RefreshEllesmereHelp(show)
-                local description = show and text .. "\n\n" .. L["ELLESMERE_HUD_HELP_BODY"] or text
+            function tab5.RefreshTransferHelp(show)
+                local description = show and text .. "\n\n" .. HUDTransferText("helpBody") or text
                 if description == body:GetText() then return end
                 body:SetText(description)
                 FitHelpCard(card, body, description, contentTop + 16, 88)
@@ -2537,7 +3015,9 @@ function Options:CreateFloatingPanel()
     RefreshWindowCompatibility()
     configFrame:RegisterEvent("ADDON_LOADED")
     configFrame:SetScript("OnEvent", function(_, _, addonName)
-        if addonName == "ProcDoc" or addonName == "EllesmereUI" then RefreshWindowCompatibility() end
+        if alertsExtras.addons[addonName] or (transfer and addonName == transfer.addon) then
+            RefreshWindowCompatibility()
+        end
     end)
     do
         local appearanceCards = {card3_1, card3_2, card3_3, card3_4}
@@ -2547,9 +3027,13 @@ function Options:CreateFloatingPanel()
                 panels = workspaceTab, appearance = tab3, profiles = tab4,
             }, CreateCard, Options)
             local panelCards = {workspace.routing, workspace.sizing}
+            if workspace.scanner then table.insert(panelCards, 1, workspace.scanner) end
+            if workspace.learning then table.insert(panelCards, 1, workspace.learning) end
             local function RestackPanels()
                 RestackTab(workspaceTab, panelCards)
             end
+            if workspace.learning then workspace.learning.onSizingChanged = RestackPanels end
+            if workspace.scanner then workspace.scanner.onSizingChanged = RestackPanels end
             workspace.routing.onSizingChanged = RestackPanels
             if workspace.sizing then
                 workspace.sizing.onSizingChanged = function(expanded)
@@ -2675,8 +3159,7 @@ function Options:CreateFloatingPanel()
         configFrame.bottomControl:Refresh()
 
         local manualGeometryEnabled = not info.exactTopology
-        for _, control in ipairs({rPortraitLeft, rPortraitRight, rDual, rVerticalBottom,
-            rVerticalTop, r169, r219, rFill, seamSlider, p36Btn, p50Btn, p55Btn}) do
+        for _, control in ipairs({r169, r219, rFill, seamSlider, p36Btn, p50Btn, p55Btn}) do
             if control == seamSlider then Offhand.UIControls.SetSliderEnabled(control, manualGeometryEnabled)
             elseif control and control.SetEnabled then control:SetEnabled(manualGeometryEnabled) end
             if control and control.SetAlpha then control:SetAlpha(manualGeometryEnabled and 1 or 0.55) end
@@ -2690,15 +3173,17 @@ function Options:CreateFloatingPanel()
         worldTextSlider:UpdateText()
         speechBubbleSlider:UpdateText()
 
-        rPortraitLeft:SetChecked(Offhand.db and Offhand.db.layoutPreset == "PORTRAIT_LEFT_LANDSCAPE_RIGHT" and Offhand.db.primaryPosition == "RIGHT")
-        rPortraitRight:SetChecked(Offhand.db and Offhand.db.layoutPreset == "PORTRAIT_LEFT_LANDSCAPE_RIGHT" and Offhand.db.primaryPosition == "LEFT")
-        rDual:SetChecked(Offhand.db and Offhand.db.layoutPreset == "LANDSCAPE_DUAL")
-        rVerticalBottom:SetChecked(Offhand.db and Offhand.db.primaryPosition == "BOTTOM")
-        rVerticalTop:SetChecked(Offhand.db and Offhand.db.primaryPosition == "TOP")
+        for i, choice in ipairs(TopologyDetection.manualLayouts) do
+            local radio = layoutRadios[i]
+            radio:SetChecked(TopologyDetection.IsLayoutSelected(choice, Offhand.db))
+            radio:SetEnabled(manualGeometryEnabled)
+            if radio.SetAlpha then radio:SetAlpha(manualGeometryEnabled and 1 or 0.55) end
+        end
 
-        r169:SetChecked(Offhand.db and Offhand.db.aspectRatioMode == "16_9")
-        r219:SetChecked(Offhand.db and Offhand.db.aspectRatioMode == "21_9")
-        rFill:SetChecked(Offhand.db and Offhand.db.aspectRatioMode == "FILL")
+        local aspect = (Offhand.db and Offhand.db.aspectRatioMode) or (manualMetrics and manualMetrics.arMode)
+        r169:SetChecked(aspect == "16_9")
+        r219:SetChecked(aspect == "21_9")
+        rFill:SetChecked(aspect == "FILL")
 
         seamCheck:SetChecked((Offhand.db and Offhand.db.seamRedirect) or false)
         hideCloseCheck:SetChecked((Offhand.db and Offhand.db.hideWorkspaceCloseButtons == true) or false)
@@ -2713,7 +3198,7 @@ function Options:CreateFloatingPanel()
         if gamepadFocusBindingStatus then
             gamepadFocusBindingStatus:SetText(GamepadFocusBindingStatusText())
         end
-        mapMoveCheck:SetChecked((Offhand.db and Offhand.db.preventMapCloseOnMove) or false)
+        if mapMoveCheck then mapMoveCheck:SetChecked((Offhand.db and Offhand.db.preventMapCloseOnMove) or false) end
         panelCheck:SetChecked((Offhand.db and Offhand.db.independentWorkspacePanels) or false)
         escapeCheck:SetChecked((Offhand.db and Offhand.db.persistentWorkspacePanels ~= false) or false)
         reloadCheck:SetChecked((Offhand.db and Offhand.db.restoreWorkspaceOnReload ~= false) or false)
@@ -2819,10 +3304,40 @@ function Options:CreateFloatingPanel()
         Options:RefreshPanel()
     end)
 
+    CreateSettingsSearch(configFrame, optionsScrollChild, tabConfig, registeredCards, function(height, entering)
+        if height then
+            if entering then tabScrollOffsets[currentTab] = optionsScrollFrame:GetVerticalScroll() end
+            activePage:Hide()
+            optionsScrollChild:SetHeight(height)
+        else
+            activePage:Show()
+            optionsScrollChild:SetHeight(activePage:GetHeight())
+        end
+        if optionsScrollFrame.UpdateScrollChildRect then optionsScrollFrame:UpdateScrollChildRect() end
+        Controls.SetScrollOffset(optionsScrollFrame, height and 0 or tabScrollOffsets[currentTab] or 0)
+    end, function(tabIndex, card)
+        SwitchTab(tabIndex)
+        local function RevealCard()
+            if configFrame:IsShown() and currentTab == tabIndex and not configFrame.settingsSearchResults:IsShown() then
+                ScrollToCard(card)
+            end
+        end
+        if C_Timer and C_Timer.After then
+            -- Give the scroll frame a layout pass after swapping results for the page.
+            C_Timer.After(0, RevealCard)
+        else
+            RevealCard()
+        end
+    end)
     SwitchTab(currentTab or 1)
     Options:UpdateCardThemes()
     configFrame:Hide()
     return configFrame
+end
+
+function Options:ShowMapSettings()
+    self:CreateFloatingPanel()
+    self:OpenMapSettings()
 end
 
 function Options:Open(showSeamGuide)

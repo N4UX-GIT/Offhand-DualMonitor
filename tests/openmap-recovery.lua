@@ -1,7 +1,8 @@
 -- One-shot owner-coordinated recovery, including mixed-height physical voids.
 local addon = {isForever=true, db={enabled=true}, L=setmetatable({}, {__index=function(_, key) return key end})}
 local owner, combat, gamepad, held = "OpenMap", false, false, false
-addon.CanvasCompatibility = {GetWorldMapExternalOwner=function() return owner end}
+assert(loadfile("Core/CanvasCompatibility.lua"))("Offhand", addon)
+addon.CanvasCompatibility.GetWorldMapExternalOwner=function() return owner end
 addon.IsGamepadUIEnabled = function() return gamepad end
 InCombatLockdown = function() return combat end
 IsMouseButtonDown = function() return held end
@@ -40,9 +41,9 @@ function map:SetPoint(point, relative, relativePoint, x, y)
     local saved=db.window
     if saved then self.point={saved[1], UIParent, saved[2], saved[3], saved[4]} end
 end
-assert(loadfile("Core/OpenMapRecovery.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, {"Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua", "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua", "Bridges/OpenMap/Init.lua"})
 assert(writes==0, "loading recovery changed the map")
-local recovery=addon.OpenMapRecovery
+local recovery=addon.API.GetBridgeNamespace("OpenMap").Recovery
 local oldSize, oldScale = db.windowSize, db.windowScale
 assert(recovery:Run())
 assert(db.window[1]=="TOP" and db.window[2]=="BOTTOMLEFT"
@@ -67,8 +68,8 @@ addon.isForever=false; Refuses("unavailable"); addon.isForever=true
 addon.db.enabled=false; Refuses("unavailable"); addon.db.enabled=true
 for _, value in ipairs({"MoveAny", "ClassicUIForever", "LeatrixMaps"}) do owner=value; Refuses("unavailable") end
 owner="OpenMap"
-OpenMap.version="v0.7.6-beta"; Refuses("unavailable"); OpenMap.version="v0.7.5-beta"
-OpenMapAPI.version=5; Refuses("unavailable"); OpenMapAPI.version=4
+OpenMapAPI.major=2; Refuses("unavailable"); OpenMapAPI.major=1
+OpenMapAPI.version=3; Refuses("unavailable"); OpenMapAPI.version=4
 OpenMapAPI.IsStitched=function() return false end; Refuses("unavailable")
 OpenMapAPI.IsStitched=function() return true end
 OpenMapDB.worldmap={}; Refuses("unavailable"); OpenMapDB.worldmap=db
@@ -94,8 +95,112 @@ metrics={isSpanned=false, gameLeft=0,gameRight=3000,gameBottom=0,gameTop=2200}
 assert(recovery:Run() and db.window[3]==3000)
 metrics={isSpanned=true, gameLeft=0,gameRight=1200,gameBottom=900,gameTop=2200}
 assert(recovery:Run() and db.window[3]==1200)
+OpenMap.version="v0.8.6"
+metrics.workspaceLeft, metrics.workspaceRight = 1200, 3000
+metrics.workspaceBottom, metrics.workspaceTop = 0, 1300
+assert(recovery:Run(true))
+assert(db.window[3]==4200 and db.window[4]==2552 and db.windowSize==oldSize and db.windowScale==oldScale)
+map:SetPoint("CENTER",UIParent,"CENTER",0,0)
+assert(map.point[4]==4200 and map.point[5]==2552,
+    "OpenMap 0.8.6 must retain the saved Offhand anchor when it reapplies its position")
+OpenMap.version="v0.8.7"
+metrics.workspaceBottom = 1000
+local workspaceAnchor, before = db.window, writes
+local fitted, fitReason = recovery:Run(true)
+assert(not fitted and fitReason=="workspace-fit" and db.window==workspaceAnchor and writes==before)
+metrics.workspaceBottom, metrics.isSpanned = 0, false
+assert(not recovery:Run(true) and db.window==workspaceAnchor and writes==before)
+metrics.isSpanned = true
 local printed
 addon.Print=function(_, text) printed=text end
+assert(recovery:RunAndReport(true) and printed=="OPENMAP_WORKSPACE_DONE")
 assert(recovery:RunAndReport() and printed=="OPENMAP_RECOVERY_DONE")
 combat=true; recovery:RunAndReport(); assert(printed=="OPENMAP_RECOVERY_COMBAT")
+combat=false
+
+-- The later reviewed Forever releases maintain the same versioned DB contract
+-- for both explicit placement and their own movement fader.
+assert(loadfile("Core/CanvasForeverMap.lua"))("Offhand", addon)
+local mapAdapter = addon.CanvasForeverMap
+C_AddOns = {IsAddOnLoaded = function(name) return name == "OpenMap" end}
+local workspace, refreshes = false, 0
+addon.Canvas = {IsFrameOnWorkspace=function(frame) return frame==map and workspace end}
+module.enabled = true
+module.RefreshExtras = function() refreshes=refreshes+1 end
+for _, version in ipairs({"v0.8.8", "v0.8.9", "v0.8.10", "v0.8.13", "v0.8.14", "v0.9.0"}) do
+    OpenMap.version = version
+    assert(recovery:Run(true), "compatible OpenMap version cannot move to Offhand: "..version)
+    map:SetPoint("CENTER",UIParent,"CENTER",0,0)
+    assert(map.point[4]==4200 and map.point[5]==2552
+        and db.windowSize==oldSize and db.windowScale==oldScale,
+        "the owner's placement must survive a vendor reapply: "..version)
+
+    workspace, db.moveFade = true, .5
+    local before = refreshes
+    mapAdapter.UpdateMovementFade(map, true)
+    assert(db.moveFade==0, "compatible OpenMap version kept its movement fade: "..version)
+    workspace = false
+    mapAdapter.UpdateMovementFade(map, true)
+    assert(db.moveFade==.5 and refreshes==before+1,
+        "leaving Offhand must restore the owner's fade: "..version)
+end
+-- Additive OpenMapAPI.version bump within major 1 stays compatible; major 2 stands down
+OpenMapAPI.version = 5
+assert(recovery:Run(true), "additive OpenMapAPI v1.5 bump must remain supported when schema matches")
+OpenMapAPI.major = 2
+Refuses("unavailable")
+workspace = true
+mapAdapter.UpdateMovementFade(map, true)
+assert(db.moveFade==.5, "a breaking OpenMap major version must keep its movement fade")
+OpenMapAPI.major, OpenMapAPI.version = 1, 4
+
+-- Native movement can be driven by another title surface, bypassing OpenMap's
+-- Save callback. The next vendor panel pass must retain the released point.
+local installedHooks = 0
+hooksecurefunc = function(frame, method, callback)
+    local original = frame[method]
+    frame[method] = function(self, ...)
+        original(self, ...)
+        callback(self, ...)
+    end
+    installedHooks = installedHooks + 1
+end
+function map:StartMoving() end
+function map:StopMovingOrSizing()
+    if self.drop then self.point = self.drop end
+end
+OpenMap.version = "v0.8.13"
+recovery:ObserveUserDrag(map)
+recovery:ObserveUserDrag(map)
+assert(installedHooks == 2, "drag observation must be installed once")
+OpenMapAPI.IsStitched = function() return false end
+IsMouseButtonDown = function() error("this script has no limited input access") end
+local function Drag(drop)
+    map:StartMoving()
+    map.drop = drop
+    map:StopMovingOrSizing()
+end
+local oldWrites = writes
+Drag({"TOPLEFT", UIParent, "BOTTOMLEFT", 8, 779})
+assert(db.window[1]=="TOPLEFT" and db.window[2]=="BOTTOMLEFT" and db.window[3]==8 and db.window[4]==779,
+    "OpenMap v0.8.13 drag observation must sync third-party StartMoving/StopMoving drops into db.window")
+assert(writes==oldWrites, "saving a drag must not reposition the native map")
+map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",19,1920)
+assert(map.point[1]=="TOPLEFT" and map.point[3]=="BOTTOMLEFT" and map.point[4]==8 and map.point[5]==779,
+    "an OpenMap reflow after Escape/M must keep the dropped anchor")
+-- Also verify moving into Mainhand survives a reflow
+Drag({"LEFT", nil, "LEFT", 1800, 312})
+assert(db.window[1]=="LEFT" and db.window[2]=="LEFT" and db.window[3]==1800 and db.window[4]==312)
+map:SetPoint("TOPLEFT",UIParent,"TOPLEFT",45,-50)
+assert(map.point[1]=="LEFT" and map.point[3]=="LEFT" and map.point[4]==1800 and map.point[5]==312,
+    "a Mainhand drop must also survive an OpenMap reflow")
+local savedDrag = db.window
+map.drop = {"LEFT", nil, "LEFT", 200, 312}
+map:StopMovingOrSizing()
+assert(db.window == savedDrag, "a native stop without a drag must not save")
+owner = "MoveAny"
+Drag({"LEFT", nil, "LEFT", 250, 312})
+assert(db.window == savedDrag, "must yield to another map owner")
+assert(db.windowSize==oldSize and db.windowScale==oldScale, "saving a drag must preserve scale and size")
+
 print("PASS: OpenMap explicit recovery, ownership, scale/void geometry, guards, rollback and reporting")

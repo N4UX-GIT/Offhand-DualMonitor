@@ -13,7 +13,9 @@ local function boot(ratio,area,inherited,owner)
   workspaceRegions={{id='workspace-a',x=area[1]*ratio,y=area[2]*ratio,width=area[3]*ratio,height=area[4]*ratio}},primaryWorkspaceRegion='workspace-a'}
  a.Viewport={GetMetrics=function()return m end}
  local function load(path)local f=assert(loadfile(path));setfenv(f,env);f('Offhand',a)end
- load('Core/WorkspaceRegions.lua');load('Core/CanvasCompatibility.lua');load('Core/CanvasPanelRegistry.lua');load('Core/CanvasPersistence.lua');load('Core/CanvasPanelPlacement.lua')
+ load('Core/WorkspaceRegions.lua');load('Core/CanvasCompatibility.lua');load('Core/Bridges.lua')
+ for _,path in ipairs({'Bridges/ClassicUIForever/Bridge.lua','Bridges/Leatrix/Maps.lua','Bridges/MoveAny/Bridge.lua','Bridges/OpenMap/Data.lua'})do load(path)end
+ load('Core/CanvasPanelRegistry.lua');load('Core/CanvasPersistence.lua');load('Core/CanvasPanelPlacement.lua')
  a.CanvasFrameState={IsEvicting=function()return false end}
  load('Core/CanvasMapPresentation.lua')
  local f={scale=.8,x=200,y=1100,w=1000,h=650,writes=0,scaleWrites={}}
@@ -32,8 +34,8 @@ local function boot(ratio,area,inherited,owner)
  env.WorldMapFrame=f
  local services=setmetatable({WithWorkspace=function(metrics)return metrics end,
   IsWorldMapMaximized=function()return env.maximized end,
-  ShouldYieldWorldMapToMoveAny=a.CanvasCompatibility.ShouldYieldWorldMap,
-  ShouldYieldFrameToClassicUIForever=a.CanvasCompatibility.ShouldYieldFrameToClassicUIForever,
+  ShouldYieldWorldMap=a.CanvasCompatibility.ShouldYieldWorldMap,
+  ShouldYieldFrameToExternalOwner=a.CanvasCompatibility.ShouldYieldFrameToExternalOwner,
   IsFrameOnWorkspace=function(frame)return a.WorkspaceRegions:ContainsFrame(m,frame,false)end,
   RestoreWorkspacePosition=function(frame)return a.Canvas:RestoreWorkspacePosition(frame)end},
   {__index=function()return function()return false end end})
@@ -84,3 +86,46 @@ addon.db.workspaceMapScale = .55
 addon.Canvas:ConfigureWorldMap()
 assert(#map.scaleWrites == 2 and map.scale == .55, 'the explicit smaller scale was not preserved')
 print('PASS: Forever stacked keyboard map applies the fitted scale once')
+
+do
+    local a, f = boot(1, {0, 0, 1100, 1950}, 1)
+    a.isForever, a.isRetail = true, false
+    a.db.keepMapToggleOpen, a.db.workspaceMapScale = true, 'AUTO'
+    f.w, f.h = 1004, 689
+    f.minimizedWidth, f.minimizedHeight, f.questLogWidth = 702, 534, 333
+    local shown, sidebar = false, true
+    function f:IsShown() return shown end
+    function f:ShouldBeMinimized() return true end
+    function f:ShouldShowQuestLogPanel() return sidebar end
+    for _, withLog in ipairs({true, false}) do
+        sidebar, shown, f.w, f.h = withLog, false, 1004, 689
+        a.Canvas:ConfigureWorldMap()
+        local before = f.scale
+        shown, f.w, f.h = true, withLog and 1035 or 702, 534
+        a.Canvas:ConfigureWorldMap()
+        assert(math.abs(f.scale - before) < .00001, 'first native open must retain its prepared scale')
+    end
+end
+
+-- Use the settings entry point. At 50% the old anchor offsets temporarily
+-- put the map on the left workspace, until restore places it on Mainhand.
+do
+    local a, f, env, metrics = boot(1, {0, 0, 1440, 2560}, 1)
+    a.isForever, a.isRetail, a.tocVersion = true, false, 16001
+    metrics.gameLeft, metrics.gameRight, metrics.gameWidth = 1440, 4000, 2560
+    a.db.savedWorkspacePositions.WorldMapFrame = nil
+    a.db.workspaceMapScale = 'AUTO'
+    a.Canvas.IsFrameOnWorkspace = function(frame)
+        return a.WorkspaceRegions:ContainsFrame(metrics, frame, false)
+    end
+    local scaleModule = assert(loadfile('Core/MapScale.lua'))
+    setfenv(scaleModule, env)
+    scaleModule('Offhand', a)
+    f.x, f.y, f.scale = 1452, 1428, 1
+    assert(a.MapScale:Set(2.5) and f.scale > 2)
+    assert(a.MapScale:Set(.5) and a.db.mainMapScale == .5)
+    assert(f.scale == .5 and not a.Canvas.IsFrameOnWorkspace(f),
+        'unpinned Mainhand restore replaced 50% with the workspace fit')
+    assert(a.db.workspaceMapScale == 'AUTO' and not a.db.savedWorkspacePositions.WorldMapFrame
+        and not a.db.savedMainPositions.WorldMapFrame, 'scaling pinned the map or changed the other display')
+end

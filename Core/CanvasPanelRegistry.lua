@@ -34,6 +34,10 @@ local knownPanelLoadAddons = {
     CommunitiesFrame = "Blizzard_Communities",
     GuildFrame = "Blizzard_GuildUI",
     WeeklyRewardsFrame = "Blizzard_WeeklyRewards",
+    SocialUIFrame = "Blizzard_SocialUI",
+    LFGParentFrame = "Blizzard_GroupFinder_VanillaStyle",
+    LegacySystemFrame = "Blizzard_LegacySystem",
+    TimeManagerFrame = "Blizzard_TimeManager",
 }
 
 -- These frames may retain positions, but their visibility depends on an NPC,
@@ -55,6 +59,7 @@ local contextBoundPanelNames = {
     InspectFrame = true,
     ItemInteractionFrame = true,
     ItemSocketingFrame = true,
+    ItemTextFrame = true,
     ItemUpgradeFrame = true,
     MailFrame = true,
     MerchantFrame = true,
@@ -136,11 +141,15 @@ end
 function PanelRegistry.CanAutoOpen(frame, name)
     local ok, allowed = pcall(function()
         if not frame or frame ~= _G[name] then return false end
+        if Offhand.IsBridgeParkedPanel and Offhand.IsBridgeParkedPanel(frame) then return false end
         if frame.IsForbidden and frame:IsForbidden() then return false end
         if PanelRegistry.IsInputWidget(frame, name) then return false end
-        -- Keyboard-enabled roots can reserve every gameplay key. Leave their
-        -- visibility to the player/native owner, even if they were saved open.
+        -- Keyboard-enabled roots and full-screen takeover panels must stay
+        -- under Blizzard's direct visibility control.
         if frame.IsKeyboardEnabled and frame:IsKeyboardEnabled() then return false end
+        if UIPanelWindows and UIPanelWindows[name] and UIPanelWindows[name].area == "full" then
+            return false
+        end
         return (UIPanelWindows and UIPanelWindows[name] ~= nil)
             or knownPanelLoadAddons[name] ~= nil or frame._OffhandMovable == true
             or name:match("^ChatFrame%d+$") ~= nil

@@ -4,9 +4,13 @@
 local _, Offhand = ...
 local Adapter = {}
 Offhand.CanvasAddonEscape = Adapter
+local catalog = Offhand.AddonWindowCatalog or {}
 local states = setmetatable({}, {__mode="k"})
 local MAX_SPECIAL, MAX_ROOTS = 256, 64
 local openerHooks = setmetatable({}, {__mode="k"})
+-- Which roots are addon windows, how they open and close, and which frames
+-- their addons keep for themselves come from the bridges: their window index
+-- (data.windows) and the frame rule vendorGameplay.
 
 local function Loaded(name)
     local query = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
@@ -22,44 +26,84 @@ local function Source(frame)
     return value:gsub("\\", "/"):lower()
 end
 
-local function OrdinaryRoot(frame)
+local function OrdinaryRoot(frame, parent)
     return frame and frame.IsShown and frame.GetParent
         and not (frame.IsForbidden and frame:IsForbidden())
         and not (frame.IsProtected and frame:IsProtected())
-        and frame:GetParent() == UIParent
+        and frame:GetParent() == (parent or UIParent)
 end
 
+-- Frames an addon positions and shows itself (frame rule vendorGameplay):
+-- Offhand neither saves nor gathers their placement.
+function Adapter:IsVendorGameplayFrame(frame, name)
+    if issecretvalue and issecretvalue(name) then return false end
+    local bridges = Offhand.Bridges
+    return bridges and bridges:MatchFrame("vendorGameplay", frame, name) or false
+end
+
+-- The services RetireStalePlacements hands the bridges, over the profile of
+-- the refresh in progress.
+local retireDb, retireOpenChanged
+local retireServices = {
+    HasPlacement = function(name)
+        local main, workspace, open = retireDb.savedMainPositions, retireDb.savedWorkspacePositions,
+            retireDb.openWorkspacePanels
+        return ((main and main[name]) or (workspace and workspace[name]) or (open and open[name])) and true or false
+    end,
+    IsVendorGameplayFrame = function(frame, name) return Adapter:IsVendorGameplayFrame(frame, name) end,
+    ForgetPosition = function(name)
+        local main, workspace = retireDb.savedMainPositions, retireDb.savedWorkspacePositions
+        local persistence = Offhand.ForeverPersistence
+        if main then main[name] = nil end
+        if workspace and workspace[name] then
+            workspace[name] = nil
+            if persistence and persistence.ClearPosition then persistence:ClearPosition(name) end
+        end
+    end,
+    ForgetOpen = function(name)
+        local open = retireDb.openWorkspacePanels
+        if open and open[name] then
+            open[name] = nil
+            retireOpenChanged = true
+        end
+    end,
+}
+
+local function RetireStalePlacements(db)
+    local bridges = Offhand.Bridges
+    if not bridges then return end
+    retireDb, retireOpenChanged = db, false
+    bridges:RetireStalePlacements(retireServices)
+    local open, openChanged = db.openWorkspacePanels, retireOpenChanged
+    retireDb, retireOpenChanged = nil, nil
+    local persistence = Offhand.ForeverPersistence
+    if openChanged and persistence and persistence.SaveOpenPanels then persistence:SaveOpenPanels(open) end
+end
+
+-- The bridges identify the addon roots their window index names; an exact
+-- sourceless name is answered before the source location is read.
 local function Identify(frame, name)
     if not OrdinaryRoot(frame) then return nil end
     if name == "OffhandFloatingConfigFrame" then
         local options = Offhand.Options
         return options and options.GetConfigFrame and options:GetConfigFrame() == frame and "Offhand" or nil
     end
-    if name == "ForeverDungeonJournalFrame" and Loaded("ForeverDungeonJournal") then
-        return "ForeverDungeonJournal"
-    end
-    local source = Source(frame)
-    if not source then return nil end
-    if name:match("^PlatynatorCustomiseDialog[%w_]+$") and Loaded("Platynator")
-        and source:find("/platynator/customisedialog/main.lua:", 1, true)
-        and frame.Tabs and frame.CloseButton then return "Platynator" end
-    if #name ~= 17 or not name:match("^F%w+$") or not frame.GetFrameStrata
-        or frame:GetFrameStrata() ~= "FULLSCREEN_DIALOG" then return nil end
-    for _, vendor in ipairs({"Leatrix_Maps", "Leatrix_Plus", "Leatrix_Sounds"}) do
-        local lower = vendor:lower()
-        if Loaded(vendor) and source:find("/" .. lower .. "/" .. lower .. ".lua:", 1, true) then
-            if vendor == "Leatrix_Sounds" then
-                if frame.cb and frame.mainTex and frame.footTex then return vendor end
-            elseif (frame.mt and frame.v) or (frame.c and frame.r and frame.b) then
-                return vendor
-            end
-        end
-    end
+    local bridges = Offhand.Bridges
+    if not bridges then return nil end
+    return bridges:IdentifyWindow(frame, name, Source)
+end
+
+function Adapter:CanLearnPlacement(frame, name, owner, file)
+    local identified, role = Identify(frame, name)
+    local window = identified == owner and catalog[owner] and catalog[owner][role]
+    if window and window.learnPlacementFile == file then return true end
+    return Offhand.Bridges and Offhand.Bridges:CanLearnPlacement(frame, name, owner, file) or false
 end
 
 local function ControllerOwned()
     local compatibility = Offhand.MainhandCompatibility
-    return _G.ConsolePort ~= nil or (compatibility and compatibility.IsNativeGamepadInterface
+    return (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
+        or (compatibility and compatibility.IsNativeGamepadInterface
         and compatibility.IsNativeGamepadInterface())
 end
 
@@ -76,15 +120,26 @@ local function InstallOpeners()
     end
     -- These public open transactions cover lazy first creation, before there is
     -- a root to observe. No shared CreateFrame/ShowUIPanel/Escape hook is used.
-    for _, key in ipairs({"Leatrix_Maps", "Leatrix_Plus", "Leatrix_Sounds",
-        "Platynator", "FOREVERDUNGEONJOURNAL"}) do Observe(SlashCmdList, key) end
-    Observe(_G, "Platynator_AddonCompartmentCallback")
+    for _, windows in pairs(catalog) do
+        for _, window in pairs(windows) do
+            if type(window) == "table" and window.close == "workspace-special-windows" and window.opener then
+                Observe(SlashCmdList, window.opener)
+            end
+        end
+    end
+    local bridges = Offhand.Bridges
+    if bridges then
+        bridges:ObserveWindowOpeners("slash", Observe)
+        bridges:ObserveWindowOpeners("globals", Observe)
+    end
     Observe(Offhand.Options, "Open")
-    if Loaded("Platynator") and EventRegistry and EventRegistry.RegisterCallback
+    if not bridges then return end
+    bridges:ObserveWindowOpeners("methods", Observe)
+    if bridges:HasWindowOpenerLinks() and EventRegistry and EventRegistry.RegisterCallback
         and not Adapter.linkObserved then
         EventRegistry:RegisterCallback("SetItemRef", function(_, link)
             if issecretvalue and issecretvalue(link) then return end
-            if link == "addon:platynatorsettings" then AfterOpen() end
+            if bridges:IsWindowOpenerLink(link) then AfterOpen() end
         end, Adapter)
         Adapter.linkObserved = true
     end
@@ -99,6 +154,16 @@ local function ObserveRoot(frame, state)
     for _, key in ipairs({"OnShow", "OnHide", "OnDragStop"}) do
         if not state.scripts[key] and frame:HookScript(key, Changed) ~= false then
             state.scripts[key] = true
+        end
+    end
+    local bridges = Offhand.Bridges
+    if bridges and bridges:WindowUsesHeaderDrag(state.owner) and not state.scripts.headerDrag then
+        local header = frame.header
+        if header and header.GetParent and header:GetParent() == frame and header.HookScript
+            and not (header.IsForbidden and header:IsForbidden())
+            and not (header.IsProtected and header:IsProtected())
+            and header:HookScript("OnDragStop", Changed) ~= false then
+            state.scripts.headerDrag = true
         end
     end
     state.observed = state.scripts.OnShow and state.scripts.OnHide and state.scripts.OnDragStop
@@ -118,34 +183,9 @@ end
 function Adapter:GetCloseButtons(frame)
     local state = states[frame]
     if not state or not OrdinaryRoot(frame) then return {} end
-    if state.owner == "Platynator" then return {frame.CloseButton} end
-    if state.owner == "ForeverDungeonJournal" then return {frame.closeButton} end
     if state.owner == "Offhand" then return {frame.workspaceCloseButton} end
-    if state.owner == "Leatrix_Sounds" then return {frame.cb} end
-    if frame.c then return {frame.c} end
-    -- Maps/Plus main X buttons are anonymous helper-created children. Inspect
-    -- only this verified root's bounded direct children, not its whole tree.
-    if not frame.GetNumChildren or frame:GetNumChildren() > 128 or not frame.GetChildren then return {} end
-    local result = {}
-    for _, child in ipairs({frame:GetChildren()}) do
-        if child and not (child.IsForbidden and child:IsForbidden())
-            and not (child.IsProtected and child:IsProtected())
-            and child.GetObjectType and child:GetObjectType() == "Button"
-            and child.GetParent and child:GetParent() == frame and child.GetPoint then
-            local point, relative, relativePoint, x, y = child:GetPoint(1)
-            local source = Source(child)
-            local vendor = state.owner:lower()
-            if point == "TOPRIGHT" and relative == frame and relativePoint == "TOPRIGHT"
-                and x == 0 and y == 0 and source
-                and source:find("/" .. vendor .. "/" .. vendor .. ".lua:", 1, true)
-                -- Native scaled dimensions contain small floating-point drift.
-                and child.GetWidth and math.abs(child:GetWidth() - 30) < .01
-                and child.GetHeight and math.abs(child:GetHeight() - 30) < .01 then
-                result[#result + 1] = child
-            end
-        end
-    end
-    return result
+    local bridges = Offhand.Bridges
+    return bridges and bridges:GetWindowCloseButtons(frame, state.owner, state.name) or {}
 end
 
 local function Release(frame, state)
@@ -165,13 +205,39 @@ local function Release(frame, state)
     state.removed, state.index = nil, nil
 end
 
+local function Exclude(state)
+    for index = #UISpecialFrames, 1, -1 do
+        if UISpecialFrames[index] == state.name then
+            state.index = index
+            table.remove(UISpecialFrames, index)
+            state.removed = true
+        end
+    end
+end
+
+function Adapter:SetSpecialFrameExcluded(frame, state, excluded, parent)
+    if InCombatLockdown and InCombatLockdown() then return end
+    if type(UISpecialFrames) ~= "table" or #UISpecialFrames > MAX_SPECIAL then return end
+    if excluded and _G[state.name] == frame and OrdinaryRoot(frame, parent) then
+        Exclude(state)
+    else
+        Release(frame, state)
+    end
+end
+
 local function Refresh()
     if InCombatLockdown and InCombatLockdown() then return false end
     if type(UISpecialFrames) ~= "table" or #UISpecialFrames > MAX_SPECIAL then return false end
     local db = Offhand.db
     local enabled = Offhand.isForever and db and db.enabled
         and not ControllerOwned() and not Offhand._displayGeometryTransitionActive
-    if enabled then InstallOpeners() end
+    if enabled then
+        -- Older Gather passes saved some vendor anchors and also registered
+        -- them for Escape. Installation reloads the Lua-only registry. Retire
+        -- the records that can recreate our old placement after that reload.
+        RetireStalePlacements(db)
+        InstallOpeners()
+    end
     if enabled then
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
         enabled = metrics and metrics.isSpanned
@@ -184,16 +250,20 @@ local function Refresh()
     local count = 0
     for _ in pairs(states) do count = count + 1 end
     -- UISpecialFrames is the bounded source of candidates, never the global
-    -- namespace or the UIParent child tree. Anonymous Leatrix roots need their
+    -- namespace or the UIParent child tree. Anonymous addon roots need their
     -- source metadata as well as their specific configuration-panel shape.
     for _, name in ipairs(UISpecialFrames) do
         if type(name) == "string" then
             local frame = _G[name]
             if frame and not states[frame] and count < MAX_ROOTS then
-                local ok, owner = pcall(Identify, frame, name)
+                local ok, owner, role = pcall(Identify, frame, name)
                 if ok and owner then
-                    states[frame] = {name=name, owner=owner}
-                    count = count + 1
+                    local windows = catalog[owner]
+                    local window = windows and windows[role]
+                    if owner == "Offhand" or (window and window.close == "workspace-special-windows") then
+                        states[frame] = {name=name, owner=owner}
+                        count = count + 1
+                    end
                 end
             end
         end
@@ -211,13 +281,7 @@ local function Refresh()
                 and Offhand.Canvas.IsFrameOnWorkspace(frame)
         end)
         if ok and keep then
-            for index = #UISpecialFrames, 1, -1 do
-                if UISpecialFrames[index] == state.name then
-                    state.index = index
-                    table.remove(UISpecialFrames, index)
-                    state.removed = true
-                end
-            end
+            Exclude(state)
             active = true
         else
             Release(frame, state)

@@ -3,6 +3,12 @@ local _, Offhand = ...
 local Lifecycle = {}
 Offhand.CanvasPanelLifecycle = Lifecycle
 
+function Lifecycle.OccupiesPanelSlot(frame)
+    if not frame or not GetUIPanel then return false end
+    return GetUIPanel("left") == frame or GetUIPanel("center") == frame
+        or GetUIPanel("right") == frame or GetUIPanel("doublewide") == frame
+end
+
 function Lifecycle.ObserveTBCPanelHide(Canvas, frame)
     local registry = Offhand.CanvasPanelRegistry
     if not registry.IsTBCPanelRuntime() or not frame or not Offhand.db or not Offhand.db.enabled then return end
@@ -119,7 +125,7 @@ end
 
 function Lifecycle.InstallClosePolicy(Canvas, services)
     local IsFrameOnWorkspace = services.IsFrameOnWorkspace
-    local ShouldYieldFrameToClassicUIForever = Offhand.CanvasCompatibility.ShouldYieldFrameToClassicUIForever
+    local ShouldYieldFrameToExternalOwner = Offhand.CanvasCompatibility.ShouldYieldFrameToExternalOwner
     local IsForeverNativeContainerName = Offhand.CanvasBackpackState.IsForeverContainerName
     local explicitCombinedBagClose = false
     local toc = tonumber(Offhand.tocVersion) or 0
@@ -164,7 +170,7 @@ function Lifecycle.InstallClosePolicy(Canvas, services)
                     end
                     return frame.IsShown and frame:IsShown()
                         and (not frame.IsVisible or frame:IsVisible())
-                        and not ShouldYieldFrameToClassicUIForever(frame) and IsFrameOnWorkspace(frame)
+                        and not ShouldYieldFrameToExternalOwner(frame) and IsFrameOnWorkspace(frame)
                 end)
                 return ok and keep
             end
@@ -296,7 +302,7 @@ function Lifecycle.InstallClosePolicy(Canvas, services)
             
             local function TrackFrame(f)
                 if not f or not f.IsShown or not f:IsShown() then return end
-                if ShouldYieldFrameToClassicUIForever(f) then return end
+                if ShouldYieldFrameToExternalOwner(f) then return end
                 local name = f.GetName and f:GetName()
                 if name and Offhand.CanvasPanelRegistry.IsContextBoundPanel(name) then return end
                 for _, existing in ipairs(activeWorkspaceFrames) do
@@ -514,7 +520,7 @@ function Lifecycle.InstallModality(Canvas, services)
     local IsBackpackRoot = Offhand.CanvasBackpackState.IsRoot
     local IsContextBoundPanel = Offhand.CanvasPanelRegistry.IsContextBoundPanel
     local RequiresNativePanelRegistration = Offhand.CanvasPanelRegistry.RequiresNativePanelRegistration
-    local HasClassicUIForever = Offhand.CanvasCompatibility.HasClassicUIForever
+    local GetExternalOwnerFrames = Offhand.CanvasCompatibility.GetExternalOwnerFrames
     local State = Offhand.CanvasFrameState
     local IsPanelEvicting = State.IsEvicting
     local SetPanelEvicting = State.SetEvicting
@@ -527,7 +533,8 @@ function Lifecycle.InstallModality(Canvas, services)
     -- independently. Detach only the already-saved workspace panel; do not alter
     -- UIPanelWindows or any secure layout attributes (especially on Forever).
     EvictWorkspacePanelSlot = function(frame)
-        if not frame or not GetUIPanel or not HideUIPanel or IsPanelEvicting(frame)
+        if Offhand._loggingOut or Offhand._openPanelsCapturedForTransition
+            or not frame or not GetUIPanel or not HideUIPanel or IsPanelEvicting(frame)
             or (InCombatLockdown and InCombatLockdown()) then return false end
         if not CanManagePanelsFromAddon() then return false end
         local name = frame.GetName and frame:GetName()
@@ -548,9 +555,7 @@ function Lifecycle.InstallModality(Canvas, services)
         -- Blizzard's bag APIs. A HideUIPanel + direct Show cycle can reveal only the
         -- shell and leave UpdateNewItemList with missing item buttons.
         if IsBackpackRoot(name) then return false end
-        local occupiesSlot = GetUIPanel("left") == frame or GetUIPanel("center") == frame
-            or GetUIPanel("right") == frame or GetUIPanel("doublewide") == frame
-        if not occupiesSlot then return false end
+        if not Lifecycle.OccupiesPanelSlot(frame) then return false end
 
         -- Keep Blizzard's scripts installed. Replacing even an unchanged protected
         -- World Map handler taints later quest-pin acquisition on Forever. The
@@ -646,9 +651,11 @@ function Lifecycle.InstallModality(Canvas, services)
           end
       end
 
-    function Canvas:RelinquishClassicUIForeverFrames()
-        if not HasClassicUIForever() then return false end
-        for _, name in ipairs({"WorldMapFrame", "CharacterFrame"}) do
+    -- Hand the frames an external owner keeps (panels.externalOwner) back to it.
+    function Canvas:RelinquishExternalOwnerFrames()
+        local names = GetExternalOwnerFrames()
+        if not names then return false end
+        for _, name in ipairs(names) do
             local frame = _G[name]
             if frame then
                 SetPanelDragging(frame, false)

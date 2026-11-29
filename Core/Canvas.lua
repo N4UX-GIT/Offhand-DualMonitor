@@ -12,13 +12,11 @@ local Compatibility = assert(
     Offhand.CanvasCompatibility,
     "Offhand Canvas compatibility must load before Canvas"
 )
-local HasLeatrixMaps = Compatibility.HasLeatrixMaps
-local HasMoveAny = Compatibility.HasMoveAny
-local HasClassicUIForever = Compatibility.HasClassicUIForever
-local ShouldYieldFrameToClassicUIForever = Compatibility.ShouldYieldFrameToClassicUIForever
+local ShouldYieldFrameToExternalOwner = Compatibility.ShouldYieldFrameToExternalOwner
+local ShouldYieldNativeContainer = Compatibility.ShouldYieldNativeContainer
 local GetWorldMapExternalOwner = Compatibility.GetWorldMapExternalOwner
 local IsExternallyPositionedWorldMap = Compatibility.IsExternallyPositionedWorldMap
-local ShouldYieldWorldMapToMoveAny = Compatibility.ShouldYieldWorldMap
+local ShouldYieldWorldMap = Compatibility.ShouldYieldWorldMap
 local IsForeverProfessionsPanel = Compatibility.IsForeverProfessionsPanel
 local IsExperimentalForeverProfessionsMovementEnabled =
     Compatibility.IsExperimentalForeverProfessionsMovementEnabled
@@ -128,11 +126,15 @@ function Canvas:CreateFrames()
 end
 
 function Canvas:UpdateLayout()
-    if Offhand.ProcDocCompatibility then Offhand.ProcDocCompatibility:Refresh() end
-    if Offhand.DaylightMapCompatibility then Offhand.DaylightMapCompatibility:Refresh() end
+    if Offhand.Bridges then Offhand.Bridges:Refresh("layout") end
     if not rootCanvas then self:CreateFrames() end
 
     local metrics = WithWorkspace(Offhand.Viewport:GetMetrics())
+
+    if Offhand.isForever then
+        Offhand.CanvasPanelPlacement.RefreshNativeMainhandOrigin(metrics,
+            Offhand.db.enabled and CanManagePanelsFromAddon() and not Compatibility.HasPanelManagementOwner())
+    end
 
     if not metrics.isSpanned or not Offhand.db.enabled then
         Persistence.FitPlayerSpellsToWorkspace(_G.PlayerSpellsFrame, metrics, false)
@@ -180,29 +182,14 @@ function Canvas:UpdateLayout()
     self:UpdateMapMovementBehavior()
 end
 
--- Leatrix Maps configures Blizzard's player, cursor, and crosshair coordinate
--- labels before a live Companion span changes UIParent's effective scale. On
--- affected clients those font strings can retain their pre-span raster size
--- even though the World Map itself has the correct geometry; /reload fixes it
--- only because the labels are then configured after the final scale is known.
--- Refresh the known Blizzard coordinate labels when available, with a narrow
--- text/anchor fallback for older Leatrix releases that created their own
--- coordinate frames. Their font tuple and font object are preserved, and
--- Leatrix retains complete ownership of map scale, anchors, settings, scripts,
--- and saved variables.
+-- A World Map configuration owner's coordinate labels can keep their pre-span
+-- raster size after a live span; its provider refreshes them (see
+-- CanvasMapPresentation.InstallFonts). The owner keeps complete ownership of
+-- map scale, anchors, settings, scripts, and saved variables.
 assert(Offhand.CanvasMapPresentation, "Offhand map presentation must load before Canvas")
     .InstallFonts(Canvas, {
 
     })
-
-local function HasLeatrixPlus()
-    if C_AddOns and C_AddOns.IsAddOnLoaded then
-        return C_AddOns.IsAddOnLoaded("Leatrix_Plus")
-    elseif IsAddOnLoaded then
-        return IsAddOnLoaded("Leatrix_Plus")
-    end
-    return false
-end
 
 local DemodalizePanel, RemodalizePanel, OnPanelDragStop, RestoreWorkspacePosition, IsFrameOnWorkspace
 local EvictWorkspacePanelSlot
@@ -213,18 +200,23 @@ local nonMovableSystemPanels
 -- Preserve the established Canvas API while the ownership policy lives in its
 -- dedicated compatibility module.
 function Canvas:ShouldYieldWorldMap(frameOrName)
-    return ShouldYieldWorldMapToMoveAny(frameOrName)
+    return ShouldYieldWorldMap(frameOrName)
 end
 
 function Canvas:GetCompatibilityDiagnostics(compact)
     local report = Compatibility.GetDiagnostics(
         compact,
-        self._lastLeatrixCoordinateFontRefreshCount
+        self._lastExternalCoordinateFontRefreshCount
     )
-    local daylight = Offhand.DaylightMapCompatibility and Offhand.DaylightMapCompatibility:GetDiagnostics()
-    if daylight then report = report .. " | " .. daylight end
-    local procDoc = Offhand.ProcDocCompatibility
-    if procDoc then report = report .. " | ProcDocCenter=" .. (procDoc.status or "inactive") end
+    local bridges = Offhand.Bridges and Offhand.Bridges:GetDiagnostics()
+    if bridges then report = report .. " | " .. bridges end
+    -- Segments a bridge keeps at the very end of the report: " | label=value".
+    for _, segment in ipairs(Offhand.Bridges and Offhand.Bridges:GetDiagnosticSegments("compat.tail") or {}) do
+        if type(segment.value) == "function" then
+            local ok, value = pcall(segment.value)
+            report = report .. " | " .. segment.label .. "=" .. (ok and type(value) == "string" and value or "unavailable")
+        end
+    end
     return report
 end
 
@@ -232,7 +224,7 @@ local function IsUnsafeForDirectMutation(frame)
     if not frame then return true end
     local hudCompatibility = Offhand.HUDCompatibility
     if hudCompatibility and hudCompatibility.IsExternallyOwnedHUDFrame(frame) then return true end
-    if ShouldYieldFrameToClassicUIForever(frame) then return true end
+    if ShouldYieldFrameToExternalOwner(frame) then return true end
     if IsBlizzardEditModeOwnedFrame(frame) then return true end
     if ShouldYieldForeverProfessionsPanel(frame) then return true end
     if frame.IsForbidden and frame:IsForbidden() then return true end
@@ -279,7 +271,7 @@ local function GetPanelController(frame, suppliedName)
     local name = suppliedName or (frame and frame.GetName and frame:GetName())
     if not Offhand.isForever then return "generic" end
     if name == "WorldMapFrame" or IsForeverWorldMap(frame) then
-        return ShouldYieldWorldMapToMoveAny(name or frame)
+        return ShouldYieldWorldMap(name or frame)
             and "external-world-map" or "forever-world-map"
     end
     if IsForeverProfessionsPanel(frame, name) then
@@ -290,6 +282,8 @@ local function GetPanelController(frame, suppliedName)
     if name and foreverSocialCommunityControllerNames[name] then
         return "forever-social-community"
     end
+    local addonEscape = Offhand.CanvasAddonEscape
+    if addonEscape and addonEscape:IsVendorGameplayFrame(frame, name) then return "addon-owned" end
     return "generic"
 end
 
@@ -334,17 +328,43 @@ end
 -- from a hardware drag while out of combat. Keep the exception restricted to
 -- Blizzard's UIPanel registry; secure HUD/Edit Mode frames are not registered
 -- here and remain covered by the stricter guard above.
+local function IsFullScreenUIPanel(frame, name)
+    name = name or (frame and frame.GetName and frame:GetName())
+    if name and UIPanelWindows and UIPanelWindows[name]
+        and UIPanelWindows[name].area == "full" then
+        return true
+    end
+    if frame and not (frame.IsForbidden and frame:IsForbidden()) then
+        if frame.GetAttribute then
+            local ok, area = pcall(frame.GetAttribute, frame, "UIPanelLayout-area")
+            if ok and area == "full" then return true end
+        end
+        -- Modern full-screen Barbershop (Retail and Forever) is parented to
+        -- the screen root rather than UIParent; Classic's floating
+        -- BarberShopFrame remains a child of UIParent.
+        if name == "BarberShopFrame" and frame.GetParent then
+            local ok, parent = pcall(frame.GetParent, frame)
+            if ok and parent ~= UIParent then return true end
+        end
+    end
+    return false
+end
+
 local function IsUnsafeForPanelMutation(frame, name)
     if not frame then return true end
+    if IsFullScreenUIPanel(frame, name) then return true end
+    local addonEscape = Offhand.CanvasAddonEscape
+    if addonEscape and addonEscape:IsVendorGameplayFrame(frame, name) then return true end
     local hudCompatibility = Offhand.HUDCompatibility
     if hudCompatibility and hudCompatibility.IsExternallyOwnedHUDFrame(frame, name) then return true end
-    if Offhand.isForever and Compatibility.IsForeverEllesmereBag(name or (frame.GetName and frame:GetName())) then
+    if Offhand.isForever and Compatibility.IsForeverSelfManagedBag(name or (frame.GetName and frame:GetName())) then
         return true
     end
     if Offhand.isForever and frame == _G.WorldMapFrame
         and not CanManagePanelsFromAddon() then return true end
-    if ShouldYieldFrameToClassicUIForever(frame, name) then return true end
-    if ShouldYieldWorldMapToMoveAny(name or frame) then return true end
+    if ShouldYieldFrameToExternalOwner(frame, name) then return true end
+    if ShouldYieldNativeContainer(frame, name) then return true end
+    if ShouldYieldWorldMap(name or frame) then return true end
     if IsBlizzardEditModeOwnedFrame(frame, name) then return true end
     if ShouldYieldForeverProfessionsPanel(frame, name) then return true end
     if frame.IsForbidden and frame:IsForbidden() then return true end
@@ -356,6 +376,10 @@ local function IsUnsafeForPanelMutation(frame, name)
 end
 
 local function IsPersistentPanelLoadCandidate(name)
+    -- Generic panel restore uses ShowUIPanel or Show. Forever's map has a
+    -- separate reload-only open request below and must skip these paths.
+    if Offhand.isForever and name == "WorldMapFrame" then return false end
+    if IsFullScreenUIPanel(_G[name], name) then return false end
     return PanelRegistry.IsBasePersistentCandidate(name)
         and (not IsForeverProfessionsPanel(nil, name)
             or IsPersistentForeverProfessionsPanelName(name))
@@ -364,6 +388,8 @@ local function IsPersistentPanelLoadCandidate(name)
 end
 
 local function CanAutoOpenSavedPanel(frame, name)
+    local addonEscape = Offhand.CanvasAddonEscape
+    if addonEscape and addonEscape:IsVendorGameplayFrame(frame, name) then return false end
     return IsPersistentPanelLoadCandidate(name) and PanelRegistry.CanAutoOpen(frame, name)
 end
 
@@ -444,6 +470,8 @@ end
 local function RegisterSpecialFrame(name)
     if not name or not UISpecialFrames then return end
     if not CanManagePanelsFromAddon() then return end
+    local addonEscape = Offhand.CanvasAddonEscape
+    if addonEscape and addonEscape:IsVendorGameplayFrame(_G[name], name) then return end
     for _, n in ipairs(UISpecialFrames) do
         if n == name then return end
     end
@@ -453,6 +481,8 @@ end
 local function UnregisterSpecialFrame(name)
     if not name or not UISpecialFrames then return end
     if not CanManagePanelsFromAddon() then return end
+    local addonEscape = Offhand.CanvasAddonEscape
+    if addonEscape and addonEscape:IsVendorGameplayFrame(_G[name], name) then return end
     for i = #UISpecialFrames, 1, -1 do
         if UISpecialFrames[i] == name then
             table.remove(UISpecialFrames, i)
@@ -517,8 +547,9 @@ local function IsBackpackRoot(name)
 end
 
 -- Only actual bag roots may request that bags reopen during persistent restore.
--- Baganator exposes many named child regions; treating its entire namespace as
--- a bag root lets stale child snapshots reopen Blizzard's backpack on login.
+-- Replacement bag addons can expose many named child regions; treating an
+-- entire namespace as a bag root lets stale child snapshots reopen Blizzard's
+-- backpack on login.
 local function IsRestorableBagRootName(name)
     return BackpackState.IsRestorableRootName(name)
 end
@@ -559,7 +590,29 @@ end
 
 local function ClearNativeBackpackOpenState()
     if not Offhand.db then return end
+    if Offhand.isForever and (Offhand._displayGeometryTransitionActive or not IsSpannedLayoutActive()) then return end
     local changed = BackpackState.ClearOpenState(Offhand.db)
+    if changed then SaveOpenWorkspacePanels() end
+end
+
+function Canvas:ResetSeparateBagVisibilityAtLogin()
+    local db = Offhand.db
+    if not db or not db.enabled or not CanManagePanelsFromAddon()
+        or not BackpackState.UsesForeverSeparateBags() then return end
+
+    -- Older profiles have only a backpack marker. Preserve it for a UI reload
+    -- without promoting a single open backpack into a request to open every bag.
+    if OffhandCharDB and type(OffhandCharDB.separateWorkspaceBagIDs) ~= "table"
+        and IsNativeBackpackTrackedOpen() and GetNativeBackpackWorkspacePosition() then
+        OffhandCharDB.separateWorkspaceBagIDs = {0}
+    end
+    local changed = BackpackState.ClearOpenState(db)
+    for name in pairs(db.openWorkspacePanels) do
+        if type(name) == "string" and name:match("^ContainerFrame%d+$") then
+            db.openWorkspacePanels[name] = nil
+            changed = true
+        end
+    end
     if changed then SaveOpenWorkspacePanels() end
 end
 
@@ -669,6 +722,10 @@ function Canvas:SetWorkspacePanelOpen(frameOrName, isOpen)
     local name = type(frameOrName) == "string" and frameOrName
         or (frameOrName and frameOrName.GetName and frameOrName:GetName())
     if not name then return false end
+    if Offhand.isForever and (name == "WorldMapFrame" or IsBackpackRoot(name))
+        and (Offhand._displayGeometryTransitionActive or not IsSpannedLayoutActive()) then
+        return false
+    end
     if IsContextBoundPanel(name) then
         if Offhand.db.openWorkspacePanels and Offhand.db.openWorkspacePanels[name] ~= nil then
             Offhand.db.openWorkspacePanels[name] = nil
@@ -676,9 +733,9 @@ function Canvas:SetWorkspacePanelOpen(frameOrName, isOpen)
         end
         return false
     end
-    -- MoveAny owns the live map geometry, but Offhand still owns the user's
-    -- explicit request to reopen a saved workspace map after /reload.
-    if ShouldYieldWorldMapToMoveAny(name) and not IsExternallyPositionedWorldMap(name)
+    -- An external map owner owns the live map geometry, but Offhand still owns
+    -- the user's explicit request to reopen a saved workspace map after /reload.
+    if ShouldYieldWorldMap(name) and not IsExternallyPositionedWorldMap(name)
         and (name ~= "WorldMapFrame" or Offhand.isForever) then return false end
     if IsBackpackRoot(name) and not IsSpannedLayoutActive() then return false end
     if HasBlizzardEditMode() and IsForeverEditModeFrame(frameOrName, name) then
@@ -725,8 +782,8 @@ assert(Offhand.CanvasMapPresentation, "Offhand map presentation must load before
     })
 
 function Canvas:UpdatePersistenceBehavior()
-    if Offhand.CanvasKerzoQuestLog then Offhand.CanvasKerzoQuestLog:Refresh() end
     if Offhand.CanvasAddonEscape then Offhand.CanvasAddonEscape:Refresh() end
+    if Offhand.Bridges then Offhand.Bridges:Refresh("persistence") end
     if Offhand.CanvasPanelLifecycle and Offhand.CanvasPanelLifecycle.UpdateTBCWorkspacePanelSlots then
         Offhand.CanvasPanelLifecycle.UpdateTBCWorkspacePanelSlots()
     end
@@ -736,7 +793,7 @@ function Canvas:UpdatePersistenceBehavior()
     -- opens, so native Escape behavior wins over persistent-open panels here.
     if Offhand.isForever then return end
     local shouldPersist = (Offhand.db.persistentWorkspacePanels ~= false)
-    if WorldMapFrame and not ShouldYieldFrameToClassicUIForever(WorldMapFrame) then
+    if WorldMapFrame and not ShouldYieldFrameToExternalOwner(WorldMapFrame) then
         local isWs = (Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["WorldMapFrame"]) or IsFrameOnWorkspace(WorldMapFrame)
         if isWs and shouldPersist then
             UnregisterSpecialFrame("WorldMapFrame")
@@ -747,7 +804,7 @@ function Canvas:UpdatePersistenceBehavior()
     if Offhand.db.savedWorkspacePositions then
         for name, _ in pairs(Offhand.db.savedWorkspacePositions) do
             local frame = _G[name]
-            if frame and not ShouldYieldFrameToClassicUIForever(frame, name) then
+            if frame and not ShouldYieldFrameToExternalOwner(frame, name) then
                 if shouldPersist then
                     UnregisterSpecialFrame(name)
                 else
@@ -781,8 +838,8 @@ function Canvas:QueuePersistentPanelRestore(frame, name, delaySeconds)
     if not frame or not name or not C_Timer or not C_Timer.After then return false end
     if PanelRegistry.GetPositionRoot(frame) ~= frame then return false end
     if IsContextBoundPanel(name) then return false end
-    if ShouldYieldFrameToClassicUIForever(frame, name) then return false end
-    if ShouldYieldWorldMapToMoveAny(name) then return false end
+    if ShouldYieldFrameToExternalOwner(frame, name) then return false end
+    if ShouldYieldWorldMap(name) then return false end
     if IsForeverEditModeFrame(frame, name) then
         self:RelinquishForeverEditModeFrames(name)
         return false
@@ -893,13 +950,66 @@ function Canvas:QueuePersistentPanelRestore(frame, name, delaySeconds)
     return true
 end
 
+-- Hidden load-on-demand roots need to exist before the combat entry event can
+-- prepare their bounds. Loading the native module leaves the panel closed.
+local protectedCombatPanelAddons = {
+    PlayerSpellsFrame = "Blizzard_PlayerSpells",
+    CollectionsJournal = "Blizzard_Collections",
+}
+local combatPanelLoadRequested = {}
+local function PrepareColdCombatPanels()
+    local db = Offhand.db
+    if not Offhand.isForever or not db.savedWorkspacePositions or not C_Timer or not C_Timer.After
+        or Compatibility.HasPanelManagementOwner() then return end
+    for name, addonName in pairs(protectedCombatPanelAddons) do
+        local position = db.savedWorkspacePositions[name]
+        local openPanels = db.openWorkspacePanels
+        if type(position) == "table" and not position.autoRoute and not _G[name]
+            and not combatPanelLoadRequested[name]
+            and (not openPanels or not openPanels[name] or db.restoreWorkspaceOnReload == false
+                or db.persistentWorkspacePanels == false) then
+            combatPanelLoadRequested[name] = true
+            C_Timer.After(0, function()
+                local function LoadClosedPanel()
+                    local current = Offhand.db
+                    local saved = current and current.savedWorkspacePositions and current.savedWorkspacePositions[name]
+                    if type(saved) ~= "table" or saved.autoRoute or not current.enabled
+                        or not CanManagePanelsFromAddon() or not IsSpannedLayoutActive()
+                        or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved()) then
+                        combatPanelLoadRequested[name] = nil
+                        return
+                    end
+                    if not _G[name] and not PanelRegistry.IsAddonLoaded(addonName) then
+                        PanelRegistry.LoadAddon(addonName)
+                    end
+                end
+                if Offhand.RunOrQueueCombat then
+                    Offhand:RunOrQueueCombat(LoadClosedPanel)
+                elseif not InCombatLockdown() then
+                    LoadClosedPanel()
+                end
+            end)
+        end
+    end
+end
+
 function Canvas:RestorePersistentFrames(mode)
     local activeLockRestore = mode == "lock"
     if not Offhand.db or not Offhand.db.enabled then return end
+    -- Older snapshots can contain open flags for interactions that have ended.
+    local removed = false
+    for name in pairs(Offhand.db.openWorkspacePanels or {}) do
+        if IsContextBoundPanel(name) then
+            Offhand.db.openWorkspacePanels[name] = nil
+            removed = true
+        end
+    end
+    if removed then SaveOpenWorkspacePanels() end
     if Offhand.isForever and not CanManagePanelsFromAddon() then return end
     self:RelinquishForeverEditModeFrames()
     self:RelinquishForeverNativeBags()
     if not IsSpannedLayoutActive() then return end
+    PrepareColdCombatPanels()
     if Offhand.db.persistentWorkspacePanels == false then return end
     -- A first-character intro can begin after PLAYER_ENTERING_WORLD while
     -- Blizzard still owns Escape. Opening inherited account-wide panels here
@@ -913,16 +1023,30 @@ function Canvas:RestorePersistentFrames(mode)
         self:RelinquishForeverProfessionsPanels()
     end
     if Offhand.db.restoreWorkspaceOnReload == false then return end
-    if not Offhand.db.savedWorkspacePositions then return end
     if InCombatLockdown() then
         if Offhand.RunOrQueueCombat and not self.persistentRestorePending then
             self.persistentRestorePending = true
             Offhand:RunOrQueueCombat(function()
                 Canvas.persistentRestorePending = false
-                Canvas:RestorePersistentFrames()
+                Canvas:RestorePersistentFrames(mode)
             end)
         end
         return
+    end
+    if Offhand.Bridges and Offhand.Bridges.RestoreWorkspaceState then
+        Offhand.Bridges:RestoreWorkspaceState(mode)
+    end
+    if not Offhand.db.savedWorkspacePositions then return end
+
+    local restoreMap = mode == "reload" or self.workspaceRestorePending
+    if self.workspaceRestorePending then
+        self.workspaceRestorePending = nil
+        if OffhandCharDB and BackpackState.UsesForeverSeparateBags() then
+            self.pendingSeparateBagIDs = OffhandCharDB.separateWorkspaceBagIDs
+        end
+    end
+    if Offhand.BagPersistence and Offhand.BagPersistence.ResumeWhenWorkspaceReady then
+        Offhand.BagPersistence:ResumeWhenWorkspaceReady()
     end
     
     local hasBag = false
@@ -940,6 +1064,7 @@ function Canvas:RestorePersistentFrames(mode)
         local conflictsWithNativeMainhand = nativeBackpackOnMainhand
             and not IsBackpackRoot(name)
         if hasWorkspaceOwner and not hasMainhandOwner
+            and not ShouldYieldNativeContainer(_G[name], name)
             and IsRestorableBagRootName(name) and not conflictsWithNativeMainhand then
             hasBag = true
             break
@@ -960,11 +1085,18 @@ function Canvas:RestorePersistentFrames(mode)
     local genericRestoreIndex = 0
     for _, name in ipairs(savedNames) do
         local frame = _G[name]
-        if frame and ShouldYieldWorldMapToMoveAny(name) then
+        if frame and ShouldYieldWorldMap(name) then
             if canOpenPanels and name == "WorldMapFrame" and IsExternallyPositionedWorldMap(name)
                 and openPanels[name] and not IsContextBoundPanel(name) then
                 if not frame:IsShown() then
-                    if ToggleWorldMap then ToggleWorldMap() else frame:Show() end
+                    if not Offhand.isForever then
+                        if ToggleWorldMap then ToggleWorldMap() else frame:Show() end
+                    elseif restoreMap and C_Map and C_Map.OpenWorldMap
+                        and PanelRegistry.CanAutoOpen(frame, name)
+                        and not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]) then
+                        -- Request visibility only. The external map addon owns its geometry.
+                        C_Map.OpenWorldMap()
+                    end
                 end
                 if frame:IsShown() then self:PreserveExternalWorldMapOpenState(frame) end
             elseif canOpenPanels and name == "WorldMapFrame" and not Offhand.isForever and openPanels[name]
@@ -975,12 +1107,22 @@ function Canvas:RestorePersistentFrames(mode)
                 if frame:IsShown() then Canvas:RepairYieldedWorldMapAnchor(frame) end
             end
         elseif frame
+            and not ShouldYieldNativeContainer(frame, name)
             and not self:ShouldDeferSecondaryChatRestore(frame, name)
             and not IsForeverEditModeFrame(frame, name)
             and (not IsForeverProfessionsPanel(frame, name)
                 or IsPersistentForeverProfessionsPanelName(name)) then
             if frame:IsShown() then
                 RestoreWorkspacePosition(frame)
+            elseif restoreMap and Offhand.isForever and name == "WorldMapFrame"
+                and openPanels[name] and PanelRegistry.CanAutoOpen(frame, name)
+                and not IsUnsafeForPanelMutation(frame, name)
+                and not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name])
+                and C_Map and C_Map.OpenWorldMap then
+                -- Request the native WORLD_MAP_OPEN event. Toggling directly
+                -- from restore previously led to a blocked quest-pin update
+                -- when the player closed the map during combat.
+                C_Map.OpenWorldMap()
             elseif canOpenPanels and openPanels[name] and CanAutoOpenSavedPanel(frame, name) then
                 if name == "WorldMapFrame" then
                     if ToggleWorldMap then
@@ -1024,13 +1166,21 @@ function Canvas:RestorePersistentFrames(mode)
         end
     end
     
-    -- Baganator has its own root-frame snapshot/restore path. The generic
-    -- prefix scan can see its still-shown child buttons while the bag is hidden.
-    -- Historical Baganator/EUI child snapshots must not resurrect the native
-    -- backpack on Forever. Only the explicit mode-independent native marker is
-    -- authoritative there.
+    -- A self-restoring bag addon has its own root-frame snapshot/restore path.
+    -- The generic prefix scan can see its still-shown child buttons while the
+    -- bag is hidden. Historical replacement-bag child snapshots must not
+    -- resurrect the native backpack on Forever. Only the explicit
+    -- mode-independent native marker is authoritative there.
     if Offhand.isForever then
         hasBag = IsNativeBackpackTrackedOpen() and not (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon())
+        if self.pendingSeparateBagIDs then
+            if BackpackState.UsesForeverSeparateBags() then
+                BackpackState.RestoreSeparateBagsAfterReload(self)
+                hasBag = false
+            else
+                self.pendingSeparateBagIDs = nil
+            end
+        end
     end
     if BackpackState.UsesTBCBagIDs and BackpackState.UsesTBCBagIDs() then
         -- Frame names are pooled on Anniversary. Never let legacy per-frame
@@ -1038,7 +1188,8 @@ function Canvas:RestorePersistentFrames(mode)
         hasBag = false
         BackpackState.QueueTBCBagIDRestore(self, activeLockRestore and 0.10 or 1.5)
     end
-    if canOpenPanels and hasBag and not (Baganator and Offhand.BagPersistence)
+    if canOpenPanels and hasBag and not (Offhand.Bridges and Offhand.Bridges:HasRole("bags.selfRestoring")
+            and Offhand.BagPersistence)
         and (not activeLockRestore or not self.activeLockBagRestoreQueued) then
         if activeLockRestore then self.activeLockBagRestoreQueued = true end
         C_Timer.After(activeLockRestore and 0.10 or 1.5, function()
@@ -1049,7 +1200,8 @@ function Canvas:RestorePersistentFrames(mode)
             -- Combined Backpack mode may never create ContainerFrame1 during
             -- startup, which makes the general compatibility heuristic report
             -- a false custom-bag positive. An explicit saved native root wins.
-            local hasNativeCombinedSnapshot = openPanels.ContainerFrameCombinedBags
+            local hasNativeCombinedSnapshot = not ShouldYieldNativeContainer("ContainerFrameCombinedBags")
+                and openPanels.ContainerFrameCombinedBags
                 and Offhand.db.savedWorkspacePositions.ContainerFrameCombinedBags
                 and _G.ContainerFrameCombinedBags
             local hasCustomBagAddon = not hasNativeCombinedSnapshot
@@ -1062,7 +1214,7 @@ function Canvas:RestorePersistentFrames(mode)
                 -- their actual root frames before invoking it.
                 for k, v in pairs(_G) do
                     if type(k) == "string" and type(v) == "table" and type(rawget(v, 0)) == "userdata" then
-                        if k:match("^Baganator") or k:match("^Baginator") or k:match("^BGR") or k:match("^Bagnon") or k:match("^AdiBags") or k:match("^BetterBags") or k:match("^ArkInventory") or k:match("^ElvUI_ContainerFrame") then
+                        if Offhand.Bridges and Offhand.Bridges:MatchName("bagNamespace.openScan", k) then
                             local ok, isShown = pcall(function() return v:IsShown() end)
                             if ok and isShown then
                                 isAlreadyOpen = true
@@ -1107,6 +1259,9 @@ function Canvas:RestorePersistentFrames(mode)
         C_Timer.After(2, function()
             if Offhand.db and Offhand.db.enabled then
                 Canvas:RepairShownWorkspacePanels()
+                if Compatibility and Compatibility.NotifyActiveConflicts then
+                    Compatibility.NotifyActiveConflicts()
+                end
             end
         end)
     end
@@ -1155,6 +1310,45 @@ IsFrameOnWorkspace = function(frame)
     return centerX >= m.workspaceLeft and centerX <= m.workspaceRight
         and centerY >= m.workspaceBottom and centerY <= m.workspaceTop
 end
+Canvas.IsFrameOnWorkspace = IsFrameOnWorkspace
+
+function Canvas:RecordExternalPanelDrag(frame)
+    if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled or not frame then return false end
+    if not CanManagePanelsFromAddon() or not IsSpannedLayoutActive() then return false end
+    if frame.IsForbidden and frame:IsForbidden() then return false end
+    local name = frame.GetName and frame:GetName()
+    if not name or (nonMovableSystemPanels and nonMovableSystemPanels[name]) then return false end
+    if IsContextBoundPanel(name) or IsForeverEditModeFrame(frame, name) then return false end
+    if Offhand.Bridges and Offhand.Bridges.IsParkedNativePanel
+        and Offhand.Bridges:IsParkedNativePanel(frame) then
+        return false
+    end
+    if IsUnsafeForPanelMutation(frame, name) then return false end
+    OnPanelDragStop(frame, true)
+    return true
+end
+
+function Canvas:ForgetExternalWorkspacePanel(name)
+    if type(name) ~= "string" or name == "" or not Offhand.db then return false end
+    local hadWorkspace = Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name] ~= nil
+    local hadMain = Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name] ~= nil
+    local hadOpen = Offhand.db.openWorkspacePanels and Offhand.db.openWorkspacePanels[name] ~= nil
+    if not (hadWorkspace or hadMain or hadOpen) then return false end
+    if Offhand.db.savedWorkspacePositions then Offhand.db.savedWorkspacePositions[name] = nil end
+    if Offhand.db.savedMainPositions then Offhand.db.savedMainPositions[name] = nil end
+    if Offhand.db.openWorkspacePanels then Offhand.db.openWorkspacePanels[name] = nil end
+    if Offhand.ForeverPersistence and Offhand.ForeverPersistence.ClearPosition then
+        Offhand.ForeverPersistence:ClearPosition(name)
+    end
+    local frame = _G[name]
+    if frame and not InCombatLockdown() and not (frame.IsForbidden and frame:IsForbidden()) then
+        if RemodalizePanel then pcall(RemodalizePanel, frame) end
+        if RegisterSpecialFrame then pcall(RegisterSpecialFrame, name) end
+    end
+    SaveOpenWorkspacePanels()
+    SaveForeverPanelOwnership()
+    return true
+end
 
 EvictWorkspacePanelSlot, DemodalizePanel, RemodalizePanel = Offhand.CanvasPanelLifecycle.InstallModality(Canvas, {
     IsFrameOnWorkspace = IsFrameOnWorkspace,
@@ -1180,8 +1374,8 @@ function Canvas:RestoreRegionScaledPanel(frame)
 end
 
 OnPanelDragStop = Persistence.InstallDrag(Canvas, {
-    ShouldYieldFrameToClassicUIForever = function(...) return ShouldYieldFrameToClassicUIForever(...) end,
-    ShouldYieldWorldMapToMoveAny = function(...) return ShouldYieldWorldMapToMoveAny(...) end,
+    ShouldYieldFrameToExternalOwner = function(...) return ShouldYieldFrameToExternalOwner(...) end,
+    ShouldYieldWorldMap = function(...) return ShouldYieldWorldMap(...) end,
     IsForeverProfessionsPanel = function(...) return IsForeverProfessionsPanel(...) end,
     IsExperimentalForeverProfessionsMovementEnabled = function(...) return IsExperimentalForeverProfessionsMovementEnabled(...) end,
     IsPersistentForeverProfessionsPanelName = function(...) return IsPersistentForeverProfessionsPanelName(...) end,
@@ -1220,6 +1414,7 @@ function Canvas:CaptureForeverFramePosition(frame)
     if not Offhand.isForever or InCombatLockdown() or not frame or not Offhand.db
         or not Offhand.db.enabled or not Offhand.ForeverPersistence then return false end
     local name = frame.GetName and frame:GetName()
+    if ShouldYieldNativeContainer(frame, name) then return false end
     if name ~= "ContainerFrameCombinedBags" and not (name and name:match("^ChatFrame%d+$")) then return false end
     if name and name:match("^ChatFrame%d+$") and HasCustomChatAddon() then
         ClearTrackedChatState(name)
@@ -1276,8 +1471,8 @@ end
 
 Offhand.CanvasPanelPlacement.InstallMainhand(Canvas, {
     RemodalizePanel = function(...) return RemodalizePanel(...) end,
-    ShouldYieldFrameToClassicUIForever = function(...) return ShouldYieldFrameToClassicUIForever(...) end,
-    ShouldYieldWorldMapToMoveAny = function(...) return ShouldYieldWorldMapToMoveAny(...) end,
+    ShouldYieldFrameToExternalOwner = function(...) return ShouldYieldFrameToExternalOwner(...) end,
+    ShouldYieldWorldMap = function(...) return ShouldYieldWorldMap(...) end,
     IsForeverProfessionsPanel = function(...) return IsForeverProfessionsPanel(...) end,
     IsForeverEditModeFrame = function(...) return IsForeverEditModeFrame(...) end,
     IsWorldMapMaximized = function(...) return IsWorldMapMaximized(...) end,
@@ -1291,11 +1486,12 @@ Offhand.CanvasPanelPlacement.InstallMainhand(Canvas, {
     ClearOtherBackpackRootState = function(...) return ClearOtherBackpackRootState(...) end,
     IsFrameOnWorkspace = function(...) return IsFrameOnWorkspace(...) end,
     GetNonMovablePanels = function() return nonMovableSystemPanels end,
+    IsFullScreenUIPanel = function(...) return IsFullScreenUIPanel(...) end,
 })
 
 RestoreWorkspacePosition = Persistence.InstallRestore(Canvas, {
-    ShouldYieldFrameToClassicUIForever = function(...) return ShouldYieldFrameToClassicUIForever(...) end,
-    ShouldYieldWorldMapToMoveAny = function(...) return ShouldYieldWorldMapToMoveAny(...) end,
+    ShouldYieldFrameToExternalOwner = function(...) return ShouldYieldFrameToExternalOwner(...) end,
+    ShouldYieldWorldMap = function(...) return ShouldYieldWorldMap(...) end,
     IsForeverProfessionsPanel = function(...) return IsForeverProfessionsPanel(...) end,
     IsExperimentalForeverProfessionsMovementEnabled = function(...) return IsExperimentalForeverProfessionsMovementEnabled(...) end,
     IsForeverEditModeFrame = function(...) return IsForeverEditModeFrame(...) end,
@@ -1369,7 +1565,11 @@ local GetPanelPhysicalPlacement
 local PlacementMatchesPosition
 
 function Canvas:RepairShownWorkspacePanels(exceptFrame, skipBagCapture)
-    if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled then return end
+    if not Offhand.db or not Offhand.db.enabled then return end
+    if InCombatLockdown() then
+        self:RepairCombatWorkspaceSlots()
+        return
+    end
     -- Addon-owned bag roots can be moved by their own Edit Mode without
     -- dispatching Offhand's drag callbacks. Reconcile their physical monitor
     -- before consuming general workspace records so map toggles cannot apply a
@@ -1383,6 +1583,8 @@ function Canvas:RepairShownWorkspacePanels(exceptFrame, skipBagCapture)
         repaired[name] = true
         local frame = _G[name]
         if frame and frame ~= exceptFrame and frame.IsShown and frame:IsShown()
+            and not IsPanelDragging(frame)
+            and not (Offhand.Bridges and Offhand.Bridges.IsExternallyMoving(frame))
             and GetPanelController(frame, name) == "generic"
             and not (isMainhand and IsBackpackRoot(name))
             and not IsUnsafeForPanelMutation(frame, name) then
@@ -1390,7 +1592,16 @@ function Canvas:RepairShownWorkspacePanels(exceptFrame, skipBagCapture)
                 and Offhand.db.savedMainPositions[name]
                 or Offhand.db.savedWorkspacePositions[name]
             local placement = GetPanelPhysicalPlacement(frame)
-            if not PlacementMatchesPosition(placement, position) then
+            local needsSlotEviction = not isMainhand
+                and Offhand.db.persistentWorkspacePanels ~= false
+                and (Offhand.db.independentWorkspacePanels or frame == _G.WorldMapFrame)
+                and Offhand.CanvasPanelLifecycle
+                and Offhand.CanvasPanelLifecycle.OccupiesPanelSlot
+                and Offhand.CanvasPanelLifecycle.OccupiesPanelSlot(frame)
+                and not PanelRegistry.RequiresNativePanelRegistration(name)
+                and not IsForeverProfessionsPanel(frame, name)
+                and not IsBackpackRoot(name)
+            if not PlacementMatchesPosition(placement, position) or needsSlotEviction then
                 NotePanelControllerActivity(name, "generic", "peer-repair")
                 RestoreWorkspacePosition(frame)
             end
@@ -1457,6 +1668,12 @@ nonMovableSystemPanels = {
     OverrideActionBar = true,
     HousingControlsFrame = true,
     HouseEditorFrame = true,
+    -- Full-screen takeover modes are confined by RetailFullscreen/CinematicPresentation
+    -- with opposing corner anchors and must never be collapsed to a single-point panel.
+    PerksProgramFrame = true,
+    CharCustomizeFrame = true,
+    CinematicFrame = true,
+    MovieFrame = true,
 }
 
 Offhand.CanvasPanelPlacement.InstallVoid(Canvas, {
@@ -1464,13 +1681,19 @@ Offhand.CanvasPanelPlacement.InstallVoid(Canvas, {
     WithWorkspace = function(...) return WithWorkspace(...) end,
     IsUnsafeForPanelMutation = function(...) return IsUnsafeForPanelMutation(...) end,
     NonMovablePanels = nonMovableSystemPanels,
+    IsFullScreenUIPanel = function(...) return IsFullScreenUIPanel(...) end,
 })
 
 local function RestoreSavedPositionAfterShow(frame)
     if not frame or InCombatLockdown() or not Offhand.db or not Offhand.db.enabled then return end
+    if frame == _G.SocialUIFrame and Canvas:ShouldDeferCombatSocialAnchor(frame) then return end
     if PanelRegistry.GetPositionRoot(frame) ~= frame then return end
     if Offhand.isForever and not CanManagePanelsFromAddon() then return end
     local frameName = frame.GetName and frame:GetName()
+    if ShouldYieldNativeContainer(frame, frameName) then return end
+    if (frameName and nonMovableSystemPanels[frameName]) or IsFullScreenUIPanel(frame, frameName) then
+        return
+    end
     -- TBC container roots are pooled and the bag manager positions the whole
     -- group. Generic void recovery (including its next-frame retry) can move
     -- an unpositioned equipped bag to the workspace edge between bag passes.
@@ -1480,8 +1703,8 @@ local function RestoreSavedPositionAfterShow(frame)
         Offhand.SeamRedirect:LayoutBags()
         return
     end
-    if ShouldYieldFrameToClassicUIForever(frame, frameName) then return end
-    if ShouldYieldWorldMapToMoveAny(frameName or frame) then return end
+    if ShouldYieldFrameToExternalOwner(frame, frameName) then return end
+    if ShouldYieldWorldMap(frameName or frame) then return end
     if IsForeverEditModeFrame(frame, frameName) then
         Canvas:RelinquishForeverEditModeFrames(frameName)
         return
@@ -1510,6 +1733,8 @@ local function RestoreSavedPositionAfterShow(frame)
     local mainPosition = name and Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]
     local routed=Offhand.WorkspaceRouting and Offhand.WorkspaceRouting:HasRule(name,metrics)
     if not workspacePosition and not mainPosition and not routed then
+        -- Forever's trade panel settles through its native transaction observer.
+        if Offhand.isForever and frame == _G.TradeFrame then return end
         local isNativePanel = name and UIPanelWindows and UIPanelWindows[name]
             and not nonMovableSystemPanels[name]
         if isNativePanel then
@@ -1550,7 +1775,7 @@ end
 
 local function HookContainerTitlePersistence(frame, name)
     if not frame or not name or not string.match(name, "^ContainerFrame") then return end
-    if IsForeverNativeContainerName(name) then return end
+    if IsForeverNativeContainerName(name) or ShouldYieldNativeContainer(frame, name) then return end
     local titleContainer = frame.TitleContainer or _G[name .. "TitleContainer"]
     if not titleContainer or not titleContainer.HookScript or titleContainer._OffhandPersistenceHooked then return end
 
@@ -1570,7 +1795,7 @@ end
 
 local function HookProtectedContainerPersistence(frame, name)
     if not frame or not name or not name:match("^ContainerFrame") then return false end
-    if IsForeverNativeContainerName(name) then return false end
+    if IsForeverNativeContainerName(name) or ShouldYieldNativeContainer(frame, name) then return false end
     HookContainerTitlePersistence(frame, name)
     local titleContainer = frame.TitleContainer or _G[name .. "TitleContainer"]
     return titleContainer and titleContainer._OffhandPersistenceHooked == true
@@ -1588,11 +1813,12 @@ local function HookPanelCloseButton(frame, name)
     end)
 end
 
--- MoveAny can intentionally yield Retail's WorldMapFrame when another addon
--- has made it movable. If both addons then decline the live frame, Blizzard's
--- M/L toggle marks it shown without resolving any bounds. Bootstrap only that
--- anchorless state; once the frame has geometry, MoveAny remains its sole
--- scale, drag, and persistence owner.
+-- An external map owner whose map.owner entry sets bootstrapsAnchor can
+-- intentionally yield Retail's WorldMapFrame when another addon has made it
+-- movable. If both addons then decline the live frame, Blizzard's M/L toggle
+-- marks it shown without resolving any bounds. Bootstrap only that anchorless
+-- state; once the frame has geometry, that owner remains its sole scale, drag,
+-- and persistence owner.
 assert(Offhand.CanvasMapPresentation, "Offhand map presentation must load before Canvas")
     .InstallBootstrap(Canvas, {
         IsWorldMapMaximized = function(...) return IsWorldMapMaximized(...) end,
@@ -1655,8 +1881,8 @@ local HookKnownPanelAnchorResets = PanelMotion.HookKnownPanelAnchorResets
 local AttachGuardedForeverPanelMotion = PanelMotion.AttachGuardedForeverPanelMotion
 
 local MakePanelDraggable = Offhand.CanvasPanelMotion.InstallGenericDragging(Canvas, {
-    ShouldYieldFrameToClassicUIForever = ShouldYieldFrameToClassicUIForever,
-    ShouldYieldWorldMapToMoveAny = ShouldYieldWorldMapToMoveAny,
+    ShouldYieldFrameToExternalOwner = ShouldYieldFrameToExternalOwner,
+    ShouldYieldWorldMap = ShouldYieldWorldMap,
     IsForeverEditModeFrame = IsForeverEditModeFrame,
     IsForeverWorldMap = IsForeverWorldMap,
     SetPanelDragging = SetPanelDragging,
@@ -1831,8 +2057,8 @@ function Canvas:TryMakeFrameDraggable(frame)
     if not frame or not frame.GetName then return end
     if PanelRegistry.GetPositionRoot(frame) ~= frame then return end
     if Offhand.isForever and not CanManagePanelsFromAddon() then return end
-    if ShouldYieldFrameToClassicUIForever(frame) then return end
-    if ShouldYieldWorldMapToMoveAny(frame) then return end
+    if ShouldYieldFrameToExternalOwner(frame) then return end
+    if ShouldYieldWorldMap(frame) then return end
     if IsForeverWorldMap(frame) then
         MakePanelDraggable(frame)
         return
@@ -1848,7 +2074,7 @@ function Canvas:TryMakeFrameDraggable(frame)
         end
         return
     end
-    if nonMovableSystemPanels[name] then return end
+    if nonMovableSystemPanels[name] or IsFullScreenUIPanel(frame, name) then return end
     if IsForeverEditModeFrame(frame, name) or IsUnsafeForPanelMutation(frame, name) then return end
     if name == "MinimapCluster" and Offhand.HasCustomMinimapAddon and Offhand.HasCustomMinimapAddon() then
         return
@@ -1874,7 +2100,7 @@ function Canvas:DiscoverUIPanels()
     if Offhand.isForever and not CanManagePanelsFromAddon() then return end
     for name in pairs(UIPanelWindows) do
         local frame = _G[name]
-        if frame then
+        if frame and not IsFullScreenUIPanel(frame, name) then
             if IsForeverProfessionsPanel(frame, name) then
                 if ShouldYieldForeverProfessionsPanel(frame, name) then
                     self:RelinquishForeverProfessionsPanels(name)
@@ -1899,7 +2125,7 @@ function Canvas:EnableFreeDragging()
     if Offhand.isForever then InstallForeverOptionsOpeningObservers() end
     if Offhand.isForever and not CanManagePanelsFromAddon() then return end
     self:InitializePanelLoadTracking()
-    self:RelinquishClassicUIForeverFrames()
+    self:RelinquishExternalOwnerFrames()
     self:RelinquishForeverEditModeFrames()
     self:RelinquishForeverNativeBags()
     if not IsExperimentalForeverProfessionsMovementEnabled() then
@@ -1950,6 +2176,7 @@ function Canvas:EnableFreeDragging()
                 Canvas:RelinquishForeverEditModeFrames(registeredName)
                 return
             end
+            if IsFullScreenUIPanel(frame, registeredName) then return end
             if IsForeverProfessionsPanel(frame, registeredName) then
                 if ShouldYieldForeverProfessionsPanel(frame, registeredName) then
                     Canvas:RelinquishForeverProfessionsPanels(registeredName)
@@ -1960,6 +2187,13 @@ function Canvas:EnableFreeDragging()
                     Canvas:QueueExperimentalForeverProfessionsMovement(frame, registeredName)
                 end
                 return
+            end
+            -- Attach drag/OnShow/SetPoint hooks synchronously so a load-on-demand
+            -- panel that Blizzard opens immediately after RegisterUIPanel settles
+            -- on its first rendered frame without flickering. Reload auto-open
+            -- stays deferred until the loader turn finishes.
+            if not (InCombatLockdown and InCombatLockdown()) then
+                Canvas:TryMakeFrameDraggable(frame)
             end
             local function AttachRegisteredPanel()
                 Canvas:TryMakeFrameDraggable(frame)
@@ -1991,9 +2225,9 @@ function Canvas:EnableFreeDragging()
     if Offhand.isForever then
         self:EnableForeverNativeBagProxy()
     end
-    if Offhand.isForever and IsExternallyPositionedWorldMap(_G.WorldMapFrame) then
-        -- The addon-owned handle stays hidden while the external addon owns geometry;
-        -- its read-only observer still preserves Escape and reload open state.
+    if Offhand.isForever and Compatibility.SupportsExternalWorldMapEscapeProtection(_G.WorldMapFrame) then
+        -- Park the handle while the external addon positions the map so its
+        -- observer can still apply workspace Escape protection.
         AttachForeverWorldMapDragHandle(_G.WorldMapFrame)
     end
 
@@ -2039,11 +2273,11 @@ function Canvas:EnableFreeDragging()
                 local function Repair()
                     -- Opening any UIPanel can reflow every other panel in
                     -- Blizzard's shared slots, including an already-visible
-                    -- Offhand World Map. Restore all saved peers, but do not
-                    -- sample replacement-bag visibility from inside this panel
-                    -- transaction because Settings may have hidden it only
-                    -- temporarily.
-                    RepairUIPanelTransaction(openedFrame, true)
+                    -- Offhand World Map, and an external mover can overwrite
+                    -- openedFrame itself after OnShow. Restore all drifted
+                    -- saved panels without sampling replacement-bag visibility.
+                    RepairUIPanelTransaction(openedFrame, true, true)
+                    Canvas:RepairDefaultForeverSlots()
                 end
                 -- The post-hook catches the usual synchronous left-slot reflow.
                 -- Two bounded passes cover panels which finish layout from a
@@ -2059,14 +2293,7 @@ function Canvas:EnableFreeDragging()
             Canvas._socialPanelHideTransactionHooked = true
             hooksecurefunc("HideUIPanel", function(closedFrame)
                 if closedFrame and IsPanelEvicting(closedFrame) then return end
-                local function Repair()
-                    RepairUIPanelTransaction(closedFrame, true)
-                end
-                Repair()
-                if C_Timer and C_Timer.After then
-                    C_Timer.After(0, Repair)
-                    C_Timer.After(0.10, Repair)
-                end
+                foreverMap.RepairAfterPanelHide(closedFrame)
             end)
         end
         if type(_G.UpdateUIPanelPositions) == "function"
@@ -2079,6 +2306,7 @@ function Canvas:EnableFreeDragging()
                 -- every native anchor, including close routes and paths which
                 -- bypass ShowUIPanel.
                 RepairUIPanelTransaction(nil, true)
+                Canvas:RepairDefaultForeverSlots()
             end)
         end
     end
@@ -2088,7 +2316,7 @@ function Canvas:EnableFreeDragging()
         local function SyncExplicitToggle(frame)
             if not frame or not C_Timer or not C_Timer.After then return end
             if PanelRegistry.GetPositionRoot(frame) ~= frame then return end
-            if ShouldYieldWorldMapToMoveAny(frame) then
+            if ShouldYieldWorldMap(frame) then
                 if Offhand.isForever then return end
                 Canvas:SetWorkspacePanelOpen(frame,
                     frame.IsShown and frame:IsShown() or false)
@@ -2329,8 +2557,8 @@ function Canvas:EnableFreeDragging()
     for _, name in ipairs(frameNames) do
         local frame = _G[name]
         if frame and not IsForeverEditModeFrame(frame, name)
-            and not ShouldYieldFrameToClassicUIForever(frame, name)
-            and not ShouldYieldWorldMapToMoveAny(frame) then
+            and not ShouldYieldFrameToExternalOwner(frame, name)
+            and not ShouldYieldWorldMap(frame) then
             local unsafe = IsUnsafeForPanelMutation(frame, name)
             if unsafe and name:match("^ContainerFrame") then
                 -- Protected native bags already implement title dragging. Only
@@ -2405,7 +2633,9 @@ function Canvas:EnableFreeDragging()
             if IsForeverCombatLog(chatFrame, chatName)
                 and chatFrame.IsShown and not chatFrame:IsShown() then return end
             if not IsForeverCombatLog(chatFrame, chatName) then
-                RefreshDetachedChatPresentation(chatFrame, chatName)
+                local restored = RefreshDetachedChatPresentation(chatFrame, chatName, true)
+                if Offhand.isForever and IsSecondaryBlizzardChatFrame(chatFrame, chatName)
+                    and not restored then return end
             end
             ApplyTrackedChatPosition(chatFrame)
             chatFrame._OffhandChatRestoreGeneration =
@@ -2509,6 +2739,7 @@ function Canvas:EnableFreeDragging()
     if not HasCustomChatAddon() and FCF_StopDragging and not Canvas._fcfHooked then
         Canvas._fcfHooked = true
         hooksecurefunc("FCF_StopDragging", function(chatFrame)
+            if Offhand.CanvasChat.IsForeverPrimary(chatFrame) then return end
             if chatFrame and Offhand.db and Offhand.db.enabled
                 and not HasCustomChatAddon() then
                 if chatFrame.SetClampedToScreen then
@@ -2536,22 +2767,31 @@ function Canvas:EnableFreeDragging()
         end)
     end
 
-    if not HasCustomChatAddon() and FCF_PopInWindow and not Canvas._fcfPopInHooked then
-        Canvas._fcfPopInHooked = true
-        hooksecurefunc("FCF_PopInWindow", function(frame, fallback)
-            -- "Close Window" routes through FCF_PopInWindow for ordinary
-            -- custom chat windows. Relinquish the saved monitor snapshot so a
-            -- deliberate close is not mistaken for reload-time visibility loss.
+    if not HasCustomChatAddon() then
+        local function RetireClosedChatPosition(frame, fallback)
+            local db = Offhand.db
+            if not db or HasCustomChatAddon() then return end
             local chatFrame = fallback or frame
             local name = chatFrame and chatFrame.GetName and chatFrame:GetName()
             if name and name:match("Tab$") then
                 chatFrame = _G[name:gsub("Tab$", "")]
                 name = chatFrame and chatFrame.GetName and chatFrame:GetName()
             end
-            if name and IsSecondaryBlizzardChatFrame(chatFrame, name) then
+            if IsSecondaryBlizzardChatFrame(chatFrame, name)
+                and ((db.savedWorkspacePositions and db.savedWorkspacePositions[name])
+                    or (db.savedMainPositions and db.savedMainPositions[name])
+                    or (db.openWorkspacePanels and db.openWorkspacePanels[name])) then
                 ClearTrackedChatState(name)
             end
-        end)
+        end
+        if FCF_PopInWindow and not Canvas._fcfPopInHooked then
+            Canvas._fcfPopInHooked = true
+            hooksecurefunc("FCF_PopInWindow", RetireClosedChatPosition)
+        end
+        if Offhand.isForever and FCF_Close and not Canvas._fcfCloseHooked then
+            Canvas._fcfCloseHooked = true
+            hooksecurefunc("FCF_Close", RetireClosedChatPosition)
+        end
     end
 
     -- Forever's manager participates in protected/secret-value Edit Mode paths.
@@ -2670,10 +2910,11 @@ function Offhand:InitializeCanvas()
 
     if Offhand.isForever and C_Timer and C_Timer.NewTicker and not Canvas.foreverPositionTicker then
         Canvas.foreverPositionTicker = C_Timer.NewTicker(0.5, function()
-            if Offhand.DaylightMapCompatibility then Offhand.DaylightMapCompatibility:Refresh() end
+            if Offhand.Bridges then Offhand.Bridges:Refresh("tick") end
             if Offhand._displayGeometryTransitionActive then return end
-            if Offhand.CanvasKerzoQuestLog then Offhand.CanvasKerzoQuestLog:Refresh() end
             if Offhand.CanvasAddonEscape then Offhand.CanvasAddonEscape:Refresh() end
+            if Offhand.LearnedAddonWindows then Offhand.LearnedAddonWindows:Refresh() end
+            if Offhand.AddonScanner then Offhand.AddonScanner:Tick() end
             Canvas:RetryMissingExperimentalForeverProfessionsMovement()
             Canvas:MonitorDetachedChatSettingsPresentation()
             local editModeShown = EditModeManagerFrame and EditModeManagerFrame.IsShown
@@ -2686,6 +2927,10 @@ function Offhand:InitializeCanvas()
                 -- applying a stale runtime width. Trust Offhand's last explicit
                 -- FCF save and restore it after protected Edit Mode closes.
                 Canvas:RepairShownWorkspacePanels()
+                if Offhand.CanvasChat and Offhand.CanvasChat.UpdateMainhandBounds
+                    and Offhand.Viewport then
+                    Offhand.CanvasChat.UpdateMainhandBounds(Offhand.Viewport:GetMetrics())
+                end
                 return
             else
                 return

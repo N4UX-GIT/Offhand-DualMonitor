@@ -19,6 +19,13 @@ local function Active()
     return metrics and metrics.isSpanned and metrics or false
 end
 
+-- The first present owner of the bridges' tooltip.owner role: an addon that
+-- positions tooltips itself.
+local function ExternalTooltipOwner()
+    local bridges = Offhand.Bridges
+    if bridges then return (bridges:FirstRoleOwner("tooltip.owner")) end
+end
+
 local function Positionable(frame)
     if not frame or not frame.GetLeft or not frame.GetRight
         or not frame.GetTop or not frame.GetBottom or not frame.GetEffectiveScale
@@ -157,6 +164,22 @@ local function SameInsets(a, b)
     for i = 1, 4 do if math.abs(a[i] - b[i]) > 0.01 then return false end end
     return true
 end
+
+-- A tooltip's own clamp insets, recorded once before PopupBounds first changes
+-- them. Every clamp is built from this baseline. Never adopt the insets found
+-- on the frame later: a previous Offhand clamp, or the comparison layout's own
+-- inset change, can still be there, and min/max with it would carry an
+-- Offhand-workspace limit into a Mainhand (world) tooltip.
+local nativeClampBaseline = setmetatable({}, { __mode = "k" })
+local function RecordNativeClamp(frame)
+    if nativeClampBaseline[frame] or not frame.GetClampRectInsets then return nativeClampBaseline[frame] end
+    local insets = { frame:GetClampRectInsets() }
+    for i = 1, 4 do
+        if not PublicNumber(insets[i]) then return nil end
+    end
+    nativeClampBaseline[frame] = { insets = insets }
+    return nativeClampBaseline[frame]
+end
 function PopupBounds:RestoreClassicTooltipClamp(frame)
     local state = classicClampState[frame]
     if not state and not tooltipFitState[frame] then return false end
@@ -185,7 +208,58 @@ function PopupBounds:RestoreClassicTooltipClamp(frame)
     end
     return true
 end
-function PopupBounds:UpdateClassicTooltipClamp(frame, preparing)
+local cursorTooltipAnchors = {
+    ANCHOR_CURSOR = true,
+    ANCHOR_CURSOR_LEFT = true,
+    ANCHOR_CURSOR_RIGHT = true,
+}
+local cursorTooltipAnchorState = setmetatable({}, { __mode = "k" })
+
+local function CursorPointInUI()
+    if type(GetCursorPosition) ~= "function" or not UIParent or not UIParent.GetEffectiveScale then return nil end
+    local okScale, uiScale = pcall(UIParent.GetEffectiveScale, UIParent)
+    if not okScale or not PublicNumber(uiScale) or uiScale <= 0 then return nil end
+    local okPos, x, y = pcall(GetCursorPosition)
+    if not okPos or not PublicNumber(x) or not PublicNumber(y) then return nil end
+    return x / uiScale, y / uiScale
+end
+
+-- Minimap tracking tooltips call GameTooltip:SetOwner(UIParent, "ANCHOR_CURSOR").
+-- Resolve cursor-anchored world tooltips against the physical display under the
+-- pointer so Offhand minimap blips clamp inside Offhand instead of Mainhand.
+local function ResolveWorldTooltipMetrics(frame, metrics, anchor)
+    local anchorType = type(anchor) == "string" and anchor or nil
+    if not anchorType and frame and type(frame.GetAnchorType) == "function" then
+        local ok, value = pcall(frame.GetAnchorType, frame)
+        if ok and type(value) == "string" then anchorType = value end
+    end
+    if not anchorType and frame then anchorType = cursorTooltipAnchorState[frame] end
+    if not cursorTooltipAnchors[anchorType] then return metrics, false end
+    local cx, cy = CursorPointInUI()
+    if not cx then return metrics, false end
+    if metrics.workspaceRegions and Offhand.WorkspaceRegions then
+        local id = Offhand.WorkspaceRegions:Destination(metrics, cx, cy, 0, 0)
+        if id and id ~= "MAINHAND" then
+            return Offhand.WorkspaceRegions:ForRegion(metrics, id), true
+        end
+        return metrics, false
+    end
+    if PublicNumber(metrics.gameLeft) and PublicNumber(metrics.gameRight)
+        and PublicNumber(metrics.gameBottom) and PublicNumber(metrics.gameTop)
+        and cx >= metrics.gameLeft and cx <= metrics.gameRight
+        and cy >= metrics.gameBottom and cy <= metrics.gameTop then
+        return metrics, false
+    end
+    if PublicNumber(metrics.workspaceLeft) and PublicNumber(metrics.workspaceRight)
+        and PublicNumber(metrics.workspaceBottom) and PublicNumber(metrics.workspaceTop)
+        and cx >= metrics.workspaceLeft and cx <= metrics.workspaceRight
+        and cy >= metrics.workspaceBottom and cy <= metrics.workspaceTop then
+        return metrics, true
+    end
+    return metrics, false
+end
+
+function PopupBounds:UpdateClassicTooltipClamp(frame, preparing, anchor)
     if classicClampUpdating or tooltipFitUpdating or comparisonClampUpdating
         or (InCombatLockdown and InCombatLockdown()) or not frame
         or not frame.GetClampRectInsets or not frame.SetClampRectInsets
@@ -199,13 +273,20 @@ function PopupBounds:UpdateClassicTooltipClamp(frame, preparing)
     if (Offhand.isRetail or Offhand.isForever) and root and root ~= frame then
         return self:RestoreClassicTooltipClamp(frame)
     end
-    if metrics and Offhand.WorkspaceRegions then metrics=Offhand.WorkspaceRegions:ForFrame(metrics,owner or frame) end
     local worldOwner = owner and (owner == UIParent or owner == _G.WorldFrame)
-    local external = _G.TipTac or _G.TinyTooltip or _G.TinyTooltipReforged
-    local mainhandOwner = worldOwner or (metrics and (Offhand.isRetail or Offhand.isForever)
-        and FrameCenterInside(owner, metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop))
-    local workspaceOwner = metrics and FrameCenterInside(owner, metrics.workspaceLeft, metrics.workspaceBottom,
-        metrics.workspaceRight, metrics.workspaceTop)
+    local worldOnWorkspace = false
+    if metrics and worldOwner then
+        metrics, worldOnWorkspace = ResolveWorldTooltipMetrics(root or frame, metrics, anchor)
+    elseif metrics and Offhand.WorkspaceRegions then
+        metrics = Offhand.WorkspaceRegions:ForFrame(metrics, owner or frame)
+    end
+    local external = ExternalTooltipOwner()
+    local mainhandOwner = (worldOwner and not worldOnWorkspace)
+        or (not worldOwner and metrics and (Offhand.isRetail or Offhand.isForever)
+            and FrameCenterInside(owner, metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop))
+    local workspaceOwner = (worldOwner and worldOnWorkspace)
+        or (not worldOwner and metrics and FrameCenterInside(owner, metrics.workspaceLeft, metrics.workspaceBottom,
+            metrics.workspaceRight, metrics.workspaceTop))
     if not metrics or not owner or frame.IsEmbedded or external
         or (not mainhandOwner and not workspaceOwner) then
         comparisonClampState[frame] = nil
@@ -252,14 +333,17 @@ function PopupBounds:UpdateClassicTooltipClamp(frame, preparing)
         frameScale = frame:GetEffectiveScale()
         if not PublicNumber(frameScale) or frameScale <= 0 then return false end
     end
+    local native = RecordNativeClamp(frame)
     local current = { frame:GetClampRectInsets() }
     local state = classicClampState[frame]
     if state and not SameInsets(current, state.applied) then
-        -- A native refresh or another owner supplied a new baseline.
+        -- Something else changed the insets (the comparison layout does).
+        -- Rebuild from the native baseline below instead of keeping theirs.
         classicClampState[frame] = nil
-        return false
+        state = nil
     end
-    state = state or { original = current, changedClamped = not frame:IsClampedToScreen() }
+    if not native then return false end
+    state = state or { original = { unpack(native.insets) }, changedClamped = not frame:IsClampedToScreen() }
     local factor = uiScale / frameScale
     local desired = {
         math.min(state.original[1], -minX * factor),
@@ -350,7 +434,7 @@ function PopupBounds:UpdateSettingsTooltipScale(frame,restoreOnly)
     if state and math.abs(scale-state.applied)>0.0001 then
         settingsTooltipScales[frame]=nil;settingsTooltipYielded[frame]=true;return false
     end
-    local external=_G.TipTac or _G.TinyTooltip or _G.TinyTooltipReforged
+    local external = ExternalTooltipOwner()
     local metrics=not restoreOnly and not external and Offhand.db and Offhand.db.enabled
         and Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
     if not metrics or not metrics.isSpanned then
@@ -393,6 +477,43 @@ end
 function PopupBounds:GetTooltipPresentationDiagnostics()
     if InCombatLockdown and InCombatLockdown() then return { "deferred:combat" } end
     local reports = {}
+    local metrics = Active()
+    local function FrameName(frame)
+        if not frame then return "none" end
+        if frame.IsForbidden and frame:IsForbidden() then return "forbidden" end
+        return frame.GetName and frame:GetName() or "unnamed"
+    end
+    local function OwnerPath(frame)
+        local names = {}
+        for _ = 1, 8 do
+            local name = FrameName(frame)
+            names[#names + 1] = name
+            if not frame or name == "forbidden" or frame == UIParent or frame == _G.WorldFrame
+                or not frame.GetParent then break end
+            frame = frame:GetParent()
+            if not frame then break end
+        end
+        return table.concat(names, ">")
+    end
+    local function PlacementDetails(frame)
+        local owner = frame.GetOwner and frame:GetOwner()
+        local anchor = frame.GetAnchorType and frame:GetAnchorType()
+        local point, relative, relativePoint, x, y
+        if frame.GetNumPoints and frame.GetPoint and frame:GetNumPoints() > 0 then
+            point, relative, relativePoint, x, y = frame:GetPoint(1)
+        end
+        local ownerLeft, ownerRight, ownerTop, ownerBottom = FrameBounds(owner)
+        local bounds = ownerLeft and string.format("%.0f/%.0f/%.0f/%.0f",
+            ownerLeft, ownerBottom, ownerRight - ownerLeft, ownerTop - ownerBottom) or "unresolved"
+        local function Offset(value)
+            return PublicNumber(value) and string.format("%.1f", value) or "?"
+        end
+        return string.format("owner=%s;ownerRect=%s;anchor=%s;point=%s/%s/%s/%s/%s;clamped=%s;offhandBounds=%s;external=%s",
+            OwnerPath(owner), bounds, tostring(anchor or "?"), tostring(point or "?"), FrameName(relative),
+            tostring(relativePoint or "?"), Offset(x), Offset(y),
+            frame.IsClampedToScreen and tostring(frame:IsClampedToScreen()) or "?",
+            metrics and "on" or "off", ExternalTooltipOwner() or "none")
+    end
     local function Describe(frame)
         if not frame then return "absent" end
         if frame.IsForbidden and frame:IsForbidden() then return "forbidden" end
@@ -441,9 +562,13 @@ function PopupBounds:GetTooltipPresentationDiagnostics()
             if slice and slice.GetCenterColor then _, _, _, centerAlpha = slice:GetCenterColor() end
             local clamp = frame.GetClampRectInsets
                 and string.format("%.1f/%.1f/%.1f/%.1f", frame:GetClampRectInsets()) or "unavailable"
-            return string.format("%s;embedded=%s;backdrop=%s;centerAlpha=%s;clamp=%s;%s",
+            local detail = string.format("%s;embedded=%s;backdrop=%s;centerAlpha=%s;clamp=%s;%s",
                 Describe(frame), frame.IsEmbedded and "yes" or "no", Describe(slice),
-                centerAlpha and string.format("%.2f", centerAlpha) or "unknown", clamp,ScaleDetails(frame))
+                centerAlpha and string.format("%.2f", centerAlpha) or "unknown", clamp, ScaleDetails(frame))
+            if frame.IsShown and frame:IsShown() and frame.GetOwner then
+                return detail .. ";" .. PlacementDetails(frame)
+            end
+            return detail
         end)
         reports[#reports + 1] = name .. "=" .. (ok and detail or "unavailable")
     end
@@ -499,12 +624,14 @@ end
 function PopupBounds:RedirectTooltipOwner(frame, owner, anchor)
     if not Offhand.isRetail and not Offhand.isForever then return false end
     if self.redirectingTooltipOwner or (InCombatLockdown and InCombatLockdown()) then return false end
+    if not Positionable(frame) or frame.IsEmbedded or (frame.IsProtected and frame:IsProtected()) then return false end
     local metrics = Active()
-    if metrics and Offhand.WorkspaceRegions then metrics=Offhand.WorkspaceRegions:ForFrame(metrics,owner or frame) end
-    if not metrics or not Positionable(frame) or not owner or owner == UIParent then
+    if not metrics or ExternalTooltipOwner() or not owner or owner == UIParent or owner == _G.WorldFrame
+        or (owner.IsForbidden and owner:IsForbidden()) then
         self:ClearManagedTooltip(frame)
         return false
     end
+    if Offhand.WorkspaceRegions then metrics = Offhand.WorkspaceRegions:ForFrame(metrics, owner) end
     -- Comparison tooltips are already attached to the primary tooltip. Moving
     -- their owner anchor independently makes Blizzard's comparison layout and
     -- our group bounds correction fight each other.
@@ -656,7 +783,7 @@ function PopupBounds:ArrangeTooltipComparisons(frame)
     if not metrics then return false end
     local root, owner = TooltipRootAndOwner(frame)
     if Offhand.WorkspaceRegions then metrics=Offhand.WorkspaceRegions:ForFrame(metrics,owner or frame) end
-    local external = _G.TipTac or _G.TinyTooltip or _G.TinyTooltipReforged
+    local external = ExternalTooltipOwner()
     if root and external then
         comparisonClampState[root] = nil
         self:RestoreClassicTooltipClamp(root)
@@ -728,6 +855,7 @@ function PopupBounds:ArrangeTooltipComparisons(frame)
 end
 
 function PopupBounds:ApplyLayout()
+    self:RefreshAddonOptions()
     if not Active() then
         for _, name in ipairs({"GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3"}) do
             local tooltip = _G[name]
@@ -749,6 +877,7 @@ end
 function PopupBounds:ObserveTooltip(tooltip)
     if not tooltip or tooltip._OffhandBoundsObserved then return false end
     tooltip._OffhandBoundsObserved = true
+    RecordNativeClamp(tooltip) -- before any clamp or comparison layout touches it
     if tooltip.HookScript then
         if tooltip == _G.SettingsTooltip then
             tooltip:HookScript('OnShow',function(self)
@@ -771,6 +900,7 @@ function PopupBounds:ObserveTooltip(tooltip)
         end
         tooltip:HookScript("OnHide", function(self)
             comparisonClampState[self] = nil
+            cursorTooltipAnchorState[self] = nil
             if self==_G.SettingsTooltip then
                 PopupBounds:UpdateSettingsTooltipScale(self,true)
                 settingsTooltipYielded[self]=nil
@@ -787,11 +917,12 @@ function PopupBounds:ObserveTooltip(tooltip)
     if tooltip.SetOwner and hooksecurefunc then
         hooksecurefunc(tooltip, "SetOwner", function(self, owner, anchor)
             comparisonClampState[self] = nil
+            cursorTooltipAnchorState[self] = cursorTooltipAnchors[anchor] and anchor or nil
             -- Settings builds its lines immediately after SetOwner. Scaling on
             -- show, even next turn, leaves native wrapping/height inconsistent
             -- on Anniversary. Prepare scale before native text construction.
             if self==_G.SettingsTooltip then PopupBounds:UpdateSettingsTooltipScale(self) end
-            PopupBounds:UpdateClassicTooltipClamp(self, true)
+            PopupBounds:UpdateClassicTooltipClamp(self, true, anchor)
             if not Offhand.isRetail and not Offhand.isForever then
                 return
             end
@@ -837,17 +968,6 @@ function PopupBounds:Queue(frame)
     if C_Timer and C_Timer.After then C_Timer.After(0, constrain) else constrain() end
 end
 
--- These are EllesmereUI presentation roots. Its HUD, movers, dimmers and
--- input handlers keep their own layout. The full UIParent can include space
--- with no physical display, so fit these windows once per presentation.
-local ellesmereWindows = {
-    "EllesmereUIFrame", "EUIFirstInstallPopup", "EUIStyleChoicePopup",
-    "EUIConfirmPopup", "EUIInfoPopup", "EUIInputPopup",
-}
-local ellesmerePlacement = setmetatable({}, { __mode = "k" })
-local unlockToolbar
-local unlockPlacement
-
 local function Fits(left, right, top, bottom, minLeft, maxRight, maxTop, minBottom)
     return left >= minLeft and right <= maxRight and top <= maxTop and bottom >= minBottom
 end
@@ -857,166 +977,106 @@ local function SetWindowPoint(frame, point)
     frame:SetPoint(unpack(point, 1, 5))
 end
 
-local function OwnsEllesmerePlacement(frame, placement)
-    if not placement.original or frame:GetNumPoints() ~= 1
-        or frame:GetScale() ~= placement.scale then return false end
-    local point, relative, relativePoint, x, y = frame:GetPoint(1)
-    local applied = placement.applied
-    return point == applied[1] and relative == applied[2] and relativePoint == applied[3]
-        and PublicNumber(x) and PublicNumber(y)
-        and math.abs(x - applied[4]) < 0.01 and math.abs(y - applied[5]) < 0.01
+local function CanLayoutAddonOptions(frame)
+    return Positionable(frame) and frame.IsProtected and not frame:IsProtected()
+        and not (InCombatLockdown and InCombatLockdown())
 end
 
-local function RestoreEllesmereWindow(frame, placement)
-    if OwnsEllesmerePlacement(frame, placement) then
-        if placement.scale ~= placement.originalScale then frame:SetScale(placement.originalScale) end
-        SetWindowPoint(frame, placement.original)
-    end
-end
-
-local function GetUnlockToolbar(overlay)
-    if unlockToolbar and unlockToolbar:GetParent() == overlay then return unlockToolbar end
-    local getAnchor = _G.EllesmereUI.GetUnlockModeTopBarAnchor
-    if type(getAnchor) ~= "function" then return end
-    local hoverZone = getAnchor(_G.EllesmereUI)
-    if not hoverZone or hoverZone:GetParent() ~= overlay then return end
-    for _, child in ipairs({overlay:GetChildren()}) do
-        if child._hoverZone == hoverZone then
-            unlockToolbar = child
-            return child
-        end
-    end
-end
-
-local function RefreshEllesmereUnlockToolbar(metrics)
-    local overlay = _G.EllesmereUnlockMode
-    if not overlay then return end
-    local frame = overlay:IsVisible() and GetUnlockToolbar(overlay) or unlockToolbar
-    if not frame or frame:IsForbidden() or frame:IsProtected() then return end
-    if not metrics or not frame:IsVisible() then
-        if unlockPlacement then RestoreEllesmereWindow(frame, unlockPlacement) end
-        unlockPlacement = nil
-        return
-    end
-    -- Window/UI scale and topology can settle after the first span callback.
-    -- Ownership alone does not mean that the old physical target still fits.
-    local geometry = { UIParent:GetWidth(), UIParent:GetHeight(), UIParent:GetEffectiveScale(),
-        metrics.gameLeft, metrics.gameRight, metrics.gameBottom, metrics.gameTop,
-        metrics.workspaceLeft, metrics.workspaceRight, metrics.workspaceBottom, metrics.workspaceTop,
-        frame:GetWidth(), frame:GetHeight() }
-    for index = 1, 13 do if not PublicNumber(geometry[index]) then return end end
-    if unlockPlacement and OwnsEllesmerePlacement(frame, unlockPlacement) then
-        local same = unlockPlacement.geometry ~= nil
-        for index = 1, 13 do
-            if not same or math.abs(geometry[index] - unlockPlacement.geometry[index]) > 0.01 then
-                same = false
-                break
-            end
-        end
-        if same then return end
-        -- Refit from the vendor's original size, never from our shrunken size.
-        RestoreEllesmereWindow(frame, unlockPlacement)
-    end
-    unlockPlacement = nil
-
-    -- Wait for EllesmereUI to finish sliding the banner in or resizing it.
-    -- Its hover handler uses the real UIParent top, so keep the banner flush
-    -- with that edge and choose a physical display that reaches it.
+local function ReadWindowPoint(frame)
     if frame:GetNumPoints() ~= 1 then return end
     local point, relative, relativePoint, x, y = frame:GetPoint(1)
-    if point ~= "TOP" or relative ~= UIParent or relativePoint ~= "TOP"
-        or not PublicNumber(x) or not PublicNumber(y) or x ~= 0 or y ~= 0 then return end
-    local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
-    if not left or right <= left or top <= bottom then return end
-    if Fits(left, right, top, bottom, metrics.gameLeft, metrics.gameRight, metrics.gameTop, metrics.gameBottom)
-        or Fits(left, right, top, bottom, metrics.workspaceLeft, metrics.workspaceRight,
-            metrics.workspaceTop, metrics.workspaceBottom) then return end
-
-    local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
-    local minLeft, maxRight, minBottom
-    if math.abs(metrics.gameTop - screenHeight) < 1 then
-        minLeft, maxRight, minBottom = metrics.gameLeft, metrics.gameRight, metrics.gameBottom
-    elseif math.abs(metrics.workspaceTop - screenHeight) < 1 then
-        minLeft, maxRight, minBottom = metrics.workspaceLeft, metrics.workspaceRight, metrics.workspaceBottom
-    else
-        return
+    if point and PublicNumber(x) and PublicNumber(y) then
+        return {point, relative, relativePoint, x, y}
     end
-    local scale = frame:GetScale()
-    local ratio = math.min(1, (maxRight - minLeft - 8) / (right - left),
-        (screenHeight - minBottom) / (top - bottom))
-    if ratio <= 0 or not PublicNumber(scale) or scale <= 0 then return end
-    local offset = ((minLeft + maxRight - screenWidth) / 2) * uiScale / (frameScale * ratio)
-    local applied = {"TOP", UIParent, "TOP", offset, 0}
-    if ratio < 1 then frame:SetScale(scale * ratio) end
-    SetWindowPoint(frame, applied)
-    unlockPlacement = {
-        original = {point, relative, relativePoint, x, y},
-        originalScale = scale, scale = frame:GetScale(), applied = applied, geometry = geometry,
-    }
 end
 
-local function GetEllesmereMetrics()
+local function OwnsOptionsPoint(frame, state)
+    local current = ReadWindowPoint(frame)
+    local applied = state.applied
+    return current and applied and current[1] == applied[1] and current[2] == applied[2]
+        and current[3] == applied[3] and math.abs(current[4] - applied[4]) < 0.01
+        and math.abs(current[5] - applied[5]) < 0.01
+end
+
+local function FitAddonOptions(frame, state, metrics)
+    if not OwnsOptionsPoint(frame, state) then state.original, state.applied = nil, nil end
+    local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
+    if not left then return end
+    local workspace = Offhand.WorkspaceRegions and Offhand.WorkspaceRegions:ForFrame(metrics, frame) or metrics
+    if Fits(left, right, top, bottom, metrics.gameLeft, metrics.gameRight, metrics.gameTop, metrics.gameBottom)
+        or Fits(left, right, top, bottom, workspace.workspaceLeft, workspace.workspaceRight,
+            workspace.workspaceTop, workspace.workspaceBottom) then return end
+    local point = state.original or ReadWindowPoint(frame)
+    if not point then return end
+    local margin = 4
+    local width, height = right - left, top - bottom
+    if point[1] == "CENTER" and (not point[2] or point[2] == UIParent) then
+        left = (metrics.gameLeft + metrics.gameRight - width) / 2
+        top = (metrics.gameBottom + metrics.gameTop + height) / 2
+    end
+    local newLeft = math.max(metrics.gameLeft + margin,
+        math.min(left, metrics.gameRight - margin - width))
+    local newTop = math.min(metrics.gameTop - margin,
+        math.max(top, metrics.gameBottom + margin + height))
+    local fromUI = uiScale / frameScale
+    local applied = {"TOPLEFT", UIParent, "BOTTOMLEFT", newLeft * fromUI, newTop * fromUI}
+    SetWindowPoint(frame, applied)
+    state.original, state.applied = point, ReadWindowPoint(frame)
+end
+
+local function GetOptionsMetrics()
     local viewport = Offhand.Viewport
     local metrics = Offhand.db and Offhand.db.enabled and viewport and viewport:GetMetrics()
-    return metrics and metrics.isSpanned and metrics or false
+    return metrics and metrics.isSpanned and metrics or nil
 end
 
-local function FitEllesmereWindow(frame, metrics)
-    local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
-    if not left or right <= left or top <= bottom then return end
-    if Fits(left, right, top, bottom, metrics.gameLeft, metrics.gameRight, metrics.gameTop, metrics.gameBottom)
-        or Fits(left, right, top, bottom, metrics.workspaceLeft, metrics.workspaceRight,
-            metrics.workspaceTop, metrics.workspaceBottom) then return {} end
-    if frame:GetNumPoints() ~= 1 then return {} end
-    local point, relative, relativePoint, x, y = frame:GetPoint(1)
-    if not point or (relative and relative ~= UIParent)
-        or (not relative and frame:GetParent() ~= UIParent)
-        or not PublicNumber(x) or not PublicNumber(y) then return {} end
-
-    local scale = frame:GetScale()
-    local minLeft, maxRight = metrics.gameLeft + 4, metrics.gameRight - 4
-    local minBottom, maxTop = metrics.gameBottom + 4, metrics.gameTop - 4
-    if not PublicNumber(scale) or scale <= 0 or maxRight <= minLeft or maxTop <= minBottom then return {} end
-    local width, height = right - left, top - bottom
-    local ratio = math.min(1, (maxRight - minLeft) / width, (maxTop - minBottom) / height)
-    local fromUI = uiScale / (frameScale * ratio)
-    local newLeft = math.max(minLeft, math.min(left, maxRight - width * ratio))
-    local newTop = math.min(maxTop, math.max(top, minBottom + height * ratio))
-    local applied = {"TOPLEFT", UIParent, "BOTTOMLEFT", newLeft * fromUI, newTop * fromUI}
-    if ratio < 1 then frame:SetScale(scale * ratio) end
-    SetWindowPoint(frame, applied)
-    return {
-        original = {point, relative or UIParent, relativePoint or point, x, y},
-        originalScale = scale, scale = frame:GetScale(), applied = applied,
-    }
+local function GetOptionsBounds(frame, metrics)
+    if FrameCenterInside(frame, metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop) then
+        return metrics.gameLeft, metrics.gameRight, metrics.gameTop, metrics.gameBottom
+    end
+    if Offhand.WorkspaceRegions then metrics = Offhand.WorkspaceRegions:ForFrame(metrics, frame) end
+    if FrameCenterInside(frame, metrics.workspaceLeft, metrics.workspaceBottom,
+        metrics.workspaceRight, metrics.workspaceTop) then
+        return metrics.workspaceLeft, metrics.workspaceRight, metrics.workspaceTop, metrics.workspaceBottom
+    end
 end
 
-function PopupBounds:RefreshEllesmereWindows()
-    if not Offhand.isForever or not _G.EllesmereUI
-        or (InCombatLockdown and InCombatLockdown()) then return end
-    local metrics
-    local overlay = _G.EllesmereUnlockMode
-    if unlockPlacement or (overlay and overlay:IsVisible()) then
-        metrics = GetEllesmereMetrics()
-        RefreshEllesmereUnlockToolbar(metrics)
-    end
-    for _, name in ipairs(ellesmereWindows) do
-        local frame = _G[name]
-        if frame and frame.IsProtected and not frame:IsProtected()
-            and frame.IsForbidden and not frame:IsForbidden() then
-            local placement = ellesmerePlacement[frame]
-            local visible = frame:IsVisible()
-            if visible or placement then
-                if metrics == nil then metrics = GetEllesmereMetrics() end
-                if metrics and visible then
-                    if not placement then ellesmerePlacement[frame] = FitEllesmereWindow(frame, metrics) end
-                elseif placement then
-                    RestoreEllesmereWindow(frame, placement)
-                    ellesmerePlacement[frame] = nil
-                end
-            end
-        end
-    end
+-- The generic addon options window fitting helpers, for the bridges that fit
+-- an addon's own options window (Offhand.API.GetOptionsWindowHelpers()).
+PopupBounds.optionsWindowHelpers = {
+    CanLayoutAddonOptions = CanLayoutAddonOptions,
+    ReadWindowPoint = ReadWindowPoint,
+    SetWindowPoint = SetWindowPoint,
+    OwnsOptionsPoint = OwnsOptionsPoint,
+    FitAddonOptions = FitAddonOptions,
+    GetOptionsBounds = GetOptionsBounds,
+    FrameBounds = FrameBounds,
+    Fits = Fits,
+    PublicNumber = PublicNumber,
+}
+
+-- Addon options windows are fitted by their bridges. The metrics are read at
+-- most once per pass, and only when a bridge asks for them.
+function PopupBounds:RefreshAddonOptions()
+    if not Offhand.isForever then return end
+    local bridges = Offhand.Bridges
+    if not bridges or not bridges.RefreshAddonOptions then return end
+    local metrics, read
+    bridges:RefreshAddonOptions(function()
+        if not read then metrics, read = GetOptionsMetrics(), true end
+        return metrics
+    end)
+end
+
+-- Leaving combat refits the options windows a combat layout pass skipped.
+-- The bridges install their own addon hooks from InitializePopupWindows().
+local function InitializeAddonOptions()
+    if not Offhand.isForever or not hooksecurefunc or not CreateFrame then return end
+    local observer = CreateFrame("Frame")
+    observer:RegisterEvent("PLAYER_REGEN_ENABLED")
+    observer:SetScript("OnEvent", function()
+        PopupBounds:RefreshAddonOptions()
+    end)
 end
 
 local function LegacyUnitMenu(dropdown)
@@ -1029,12 +1089,11 @@ end
 function PopupBounds:Initialize()
     if self.initialized then return end
     self.initialized = true
+    InitializeAddonOptions()
 
-    -- Observe from Offhand's own timer. These windows can raise Forever's
-    -- gamepad cursor from their show handlers and may be created lazily.
-    if Offhand.isForever and _G.EllesmereUI and C_Timer and C_Timer.NewTicker then
-        self.ellesmereTicker = C_Timer.NewTicker(0.2, function() self:RefreshEllesmereWindows() end)
-    end
+    -- A bridge may observe an addon's presentation windows from its own timer.
+    local bridges = Offhand.Bridges
+    if bridges and bridges.InitializePopupWindows then bridges:InitializePopupWindows() end
 
     -- Mainline and current Classic branches expose the acquired menu frame as a
     -- supported proxy. Registering against unit-menu tags avoids scanning _G or

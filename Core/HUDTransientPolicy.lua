@@ -90,9 +90,28 @@ function Policy.GetRetailSpecialPopupNames()
         "RolePollPopup", "LFGDungeonReadyPopup", "GuildInviteFrame" }
 end
 
+-- Forever members of the same native shared stack. The names after the first
+-- six come from a scan of the Forever interface source for
+-- StaticPopupSpecial_Show callers and have not been observed in a client. A
+-- missing global is skipped.
+function Policy.GetForeverSpecialPopupNames()
+    return { "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4",
+        "GuildInviteFrame", "ChatConfigFrame",
+        "LFGInvitePopup", "QuickJoinRoleSelectionFrame", "PVPRoleCheckPopup", "PVPReadyDialog",
+        "PVPReadyPopup", "PVPFramePopup", "PlunderstormFramePopup",
+        "AddFriendFrame", "BattleNetInviteFrame", "FriendsFriendsFrame", "ReportCheatingDialog",
+        "BankCleanUpConfirmationPopup", "CreateBattleTagFrame",
+        "ClassTalentLoadoutCreateDialog", "ClassTalentLoadoutEditDialog", "ClassTalentLoadoutImportDialog",
+        "WardrobeCustomSetEditFrame", "RecruitAFriendRecruitmentFrame", "PetBattleQueueReadyFrame" }
+end
+
 function Policy.IsNativeDialogRoot(frame)
     if not frame then return false end
-    if frame == _G.GuildInviteFrame or frame == _G.ChatConfigFrame then return true end
+    if Offhand.isForever and frame == _G.TradeFrame then return true end
+    if frame == _G.GuildInviteFrame or frame == _G.ChatConfigFrame
+        or frame == _G.CooldownViewerLayoutDialog or frame == _G.CooldownViewerImportLayoutDialog then
+        return true
+    end
     -- These pooled roots include incoming party invitations. Their native
     -- shared-stack translator, rather than generic void rescue, owns placement.
     if Offhand.isRetail or Offhand.isForever then
@@ -147,5 +166,18 @@ function Policy.NormalizeScale(frame)
     if not ok or not ignoresParent then return false end
     frame:SetIgnoreParentScale(false)
     return true
+end
+
+-- Forever windows that Blizzard anchors to the horizontal centre of UIParent
+-- with their own fixed point. Found by a scan of the Forever interface source,
+-- not observed in a client. Placement is anchor translation only, with no
+-- scripts or hooks on the native frames; a missing global is skipped.
+function Policy.GetForeverCenteredRootNames()
+    return { "ReportFrame", "QuickKeybindFrame", "CommunitiesSettingsDialog",
+        "CommunitiesAvatarPickerDialog", "CommunitiesTicketManagerDialog",
+        "TutorialMainFrame_Frame", "TutorialSingleKey_Frame", "TutorialDoubleKey_Frame",
+        "TutorialWalk_Frame", "TutorialKeyboardMouseFrame_Frame", "TutorialFrame",
+        "ObjectiveTrackerTopBannerFrame", "PvPObjectiveBannerFrame", "HonorLevelUpBanner",
+        "PrestigeLevelUpBanner", "UIWidgetCenterDisplayFrame", "BasicMessageDialog" }
 end
 

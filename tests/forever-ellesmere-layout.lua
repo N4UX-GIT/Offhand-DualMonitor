@@ -29,7 +29,7 @@ local context = {
         screenWidth = 4000, screenHeight = 2560},
 }
 local addon = {isForever = true, db = {enabled = true}, Mainhand = {
-    GetEllesmereLayoutSource = function() return context end,
+    GetHUDTransferSource = function() return context end,
 }}
 -- This partial addon fixture needs only the reload capability; keep its
 -- existing client/input ownership doubles independent of other runtime APIs.
@@ -63,12 +63,11 @@ EllesmereUI = {
     EncodePayload = function(value) payload = value; return "encoded" end,
     GetActiveProfileData = function() return {windowSkinLook = "classic"} end,
     GetActiveProfileName = function() return activeProfile end,
-    GetProfileKeys = function() return {["offhand hud"] = true} end,
     ImportProfileInteractive = function(options) importOptions = options; return true end,
 }
 
-assert(loadfile("Core/ForeverEllesmereLayout.lua"))("Offhand", addon)
-local transfer = assert(addon.EllesmereLayout)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/EllesmereUI/Layout.lua" })
+local transfer = assert(addon.HUDTransfer)
 local rows, name = transfer:Preview("ellesmere")
 assert(name == "Offhand" and snapshots == 0 and not importOptions, "preview must only read geometry")
 assert(rows[1].position.x == 720 and rows[1].position.y == 200,
@@ -123,7 +122,8 @@ local function Completed(result)
     completions = completions + 1
 end
 assert(transfer:OpenImport(rows, Completed))
-assert(importOptions.profileName == "Offhand HUD (2)" and importOptions.importString == "encoded")
+assert(importOptions.profileName == nil and importOptions.importString == "encoded",
+    "a suggested name can bypass the vendor's duplicate-name check")
 assert(payload.data.addons.EllesmereUIActionBars.barPositions.MainBar.x == 720
     and payload.data.addons.EllesmereUIActionBars.barPositions.Bar2.x == 42
     and payload.data.addons.EllesmereUIActionBars.style == "classic",
@@ -139,9 +139,9 @@ assert(messages[1] == "saved inactive" and completions == 1 and importResult == 
 assert(transfer:OpenImport(rows, Completed))
 activeProfile = "Renamed import"
 importOptions.callback(true)
-assert(messages[2] == "reload" and completions == 2 and importResult == "reload"
+assert(#messages == 1 and completions == 2 and importResult == "reload"
     and transfer:HasPendingReload(),
-    "a newly activated profile can reload even when the player renamed it")
+    "a newly activated profile must let the caller present reload without a duplicate chat instruction")
 activeProfile = "Different profile"
 assert(not transfer:HasPendingReload(), "an inactive import cannot request a reload")
 overrides = {{spec = 1}}
@@ -298,6 +298,7 @@ addon.MainhandGeometry = {
     end,
     Signature = function() return signature end,
 }
+assert(loadfile("Core/MainhandCompatibility.lua"))("Offhand", addon)
 addon.MainhandCompatibility = {
     IsNativeGamepadInterface = function() return nativeGamepad end,
 }
@@ -311,28 +312,28 @@ OffhandCharDB = {mainhandLayout = {
     sourceName = "Modern", generatedName = "Offhand", geometrySignature = "current",
 }}
 assert(loadfile("Core/MainhandEditMode.lua"))("Offhand", addon)
-local selection = addon.Mainhand:GetEllesmereLayoutSource()
+local selection = addon.Mainhand:GetHUDTransferSource()
 assert(selection.source == context.source and selection.generated == context.generated)
 signature = "changed"
-selection = addon.Mainhand:GetEllesmereLayoutSource()
+selection = addon.Mainhand:GetHUDTransferSource()
 assert(selection.source == context.source and not selection.generated,
     "a layout from another span must be projected from its source")
 OffhandCharDB = {}
-assert(not addon.Mainhand:GetEllesmereLayoutSource(), "an untracked Offhand layout must not be translated twice")
+assert(not addon.Mainhand:GetHUDTransferSource(), "an untracked Offhand layout must not be translated twice")
 OffhandCharDB = {foreverEditModeLayoutName = "Offhand", foreverEditModeLayoutID = 4,
     characterSetup = {geometrySignature = "current", gamepad = false}}
-assert(not addon.Mainhand:GetEllesmereLayoutSource(), "a legacy layout must match this span")
+assert(not addon.Mainhand:GetHUDTransferSource(), "a legacy layout must match this span")
 signature = "current"
-selection = addon.Mainhand:GetEllesmereLayoutSource()
+selection = addon.Mainhand:GetHUDTransferSource()
 assert(selection.generated == context.generated and selection.generatedActive and not selection.source,
     "a confirmed legacy layout may reuse its coordinates without projection")
 activeID = 1
-assert(addon.Mainhand:GetEllesmereLayoutSource().source == context.source)
+assert(addon.Mainhand:GetHUDTransferSource().source == context.source)
 
 local gamepadPreset = {layoutName = "Gamepad", systems = {system(1, nil, "TOPRIGHT", 0, 0)}}
 EditModePresetLayoutManager.GetCopyOfPresetLayouts = function() return {context.source, gamepadPreset} end
 nativeGamepad, activeID = true, 4
-selection = addon.Mainhand:GetEllesmereLayoutSource()
+selection = addon.Mainhand:GetHUDTransferSource()
 assert(selection.source == gamepadPreset and not selection.generated,
     "Gamepad preview must use its own preset while a standard layout is still active")
 
@@ -354,7 +355,7 @@ local oldGetLayouts, oldMainhandLayout = C_EditMode.GetLayouts, OffhandCharDB.ma
 C_EditMode.GetLayouts = function() return {activeLayout = 4, layouts = {padLayout}} end
 OffhandCharDB.mainhandLayout = {sourceName = "Gamepad", generatedName = padLayout.layoutName,
     geometrySignature = "current", controllerLayout = true}
-selection = addon.Mainhand:GetEllesmereLayoutSource()
+selection = addon.Mainhand:GetHUDTransferSource()
 local projected = selection.transferLayout.systems
 assert(projected[1].anchorInfo.relativePoint == "TOPRIGHT"
     and projected[1].anchorInfo.offsetX == 0 and projected[1].anchorInfo.offsetY == -1120,
@@ -382,7 +383,7 @@ assert(transfer:Preview("ellesmere")[5].proposed.left == 3000,
     "fitting the stock focus must not reposition an explicit saved focus anchor")
 padLayout.systems[5], registry.target = stockFocus, nil
 padMap.isInDefaultPosition = false
-assert(addon.Mainhand:GetEllesmereLayoutSource().transferLayout.systems[1].anchorInfo.offsetY == 0,
+assert(addon.Mainhand:GetHUDTransferSource().transferLayout.systems[1].anchorInfo.offsetY == 0,
     "an explicit minimap position must stay available for review")
 C_EditMode.GetLayouts, OffhandCharDB.mainhandLayout = oldGetLayouts, oldMainhandLayout
 nativeGamepad = false
@@ -392,16 +393,16 @@ local saves = 0
 C_EditMode.GetLayouts = function() return savedLayouts end
 C_EditMode.SaveLayouts = function(value) saves = saves + 1; savedLayouts = value end
 Constants = {EditModeConsts = {EditModeMaxLayoutsPerType = 2}}
-local saved, fallbackName = addon.Mainhand:SaveEllesmereFallback(context, rows)
+local saved, fallbackName = addon.Mainhand:SaveHUDTransferFallback(context, rows)
 assert(saved and savedLayouts.activeLayout == 4 and #savedLayouts.layouts == 2
     and savedLayouts.layouts[2].layoutName == fallbackName
     and savedLayouts.layouts[2].systems[3].anchorInfo.offsetX == 1785
     and savedLayouts.layouts[1].systems[3].anchorInfo.offsetX == -300,
     "the reverse transfer must create an inactive copy and preserve the source layout")
-assert(addon.Mainhand:SaveEllesmereFallback(context, rows) and saves == 1,
+assert(addon.Mainhand:SaveHUDTransferFallback(context, rows) and saves == 1,
     "an identical fallback must reuse its slot even when the layout list is full")
 rows[3].anchor.offsetX = 1800
-local success, failure = addon.Mainhand:SaveEllesmereFallback(context, rows)
+local success, failure = addon.Mainhand:SaveHUDTransferFallback(context, rows)
 assert(not success and failure == "maximum" and saves == 1, "a full list must preserve both existing layouts")
 
 local preview, review
@@ -454,10 +455,12 @@ EllesmereUI.RefreshPage = function(_, force)
     rebuilds = rebuilds + 1
     profilesReady = true
 end
-assert(loadfile("UI/EllesmereLayoutPreview.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/EllesmereUI/Preview.lua" })
 importOptions, overrides = nil, nil
 transfer:ShowPreview("ellesmere")
 assert(not preview.selected, "the preview's row selection must not accent the dialog border")
+assert(review.enabled and preview.status.text:find(addon.L.ELLESMERE_HUD_NEW_PROFILE_NAME, 1, true),
+    "an available import must explain how to name the new profile")
 
 context.block = "ELLESMERE_HUD_OVERRIDES"
 transfer:ShowPreview("ellesmere")
@@ -560,7 +563,7 @@ EllesmereUI.GetMainFrame = function() return optionsFrame end
 local popup, reloads, gamepad = nil, 0, false
 StaticPopupDialogs = {}
 addon.ShowPopup = function(_, key) popup = assert(StaticPopupDialogs[key]) end
-addon.Mainhand.IsNativeGamepadInterface = function() return gamepad end
+addon.MainhandCompatibility.IsNativeGamepadInterface = function() return gamepad end
 ReloadUI = function() reloads = reloads + 1 end
 local function StartReview(callback)
     importOptions = nil
@@ -605,6 +608,11 @@ addon.isForever = true
 transfer:PromptImportReload()
 assert(popup.OnAccept and popup.offhandAcceptBeforeHide and reloads == 2,
     "Forever keyboard import must retain callback-first reload")
+combat = true
+popup.OnAccept()
+assert(popup.text == addon.L.ELLESMERE_HUD_IMPORT_RELOAD_MANUAL and not popup.OnAccept and reloads == 2,
+    "combat starting before the click must replace the dialog with manual instructions")
+combat = false
 gamepad = true
 transfer:PromptImportReload()
 assert(popup.text == addon.L.ELLESMERE_HUD_IMPORT_RELOAD_MANUAL and not popup.OnAccept and reloads == 2,
