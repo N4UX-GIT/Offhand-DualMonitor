@@ -2,7 +2,7 @@ param([string]$SourceDirectory = (Join-Path $PSScriptRoot '../Companion/Source')
 $ErrorActionPreference='Stop'
 $allowed=@(
  'uxtheme.dll!SetWindowTheme',
- 'user32.dll!GetSystemMetricsForDpi',
+ 'user32.dll!GetSystemMetricsForDpi','user32.dll!GetDpiForWindow',
  'kernel32.dll!GetCurrentPackageFullName','kernel32.dll!GetCurrentPackageFamilyName',
  'kernel32.dll!MoveFileEx','user32.dll!GetDisplayConfigBufferSizes','user32.dll!QueryDisplayConfig',
  'user32.dll!GetSourceName','user32.dll!GetTargetName','user32.dll!GetColorInfo','user32.dll!MonitorFromRect','user32.dll!GetMonitorInfo',
@@ -13,7 +13,7 @@ $allowed=@(
  'user32.dll!GetForegroundWindow',
  'user32.dll!SetWindowLong','kernel32.dll!SetLastError','kernel32.dll!OpenProcess',
  'kernel32.dll!QueryFullProcessImageName','kernel32.dll!CloseHandle','user32.dll!SetWindowPos',
- 'user32.dll!SetWindowRgn','user32.dll!GetWindowRgn','user32.dll!GetClientRect','user32.dll!IsHungAppWindow',
+ 'user32.dll!SetWindowRgn','user32.dll!GetWindowRgn','user32.dll!GetClientRect','user32.dll!ClientToScreen','user32.dll!IsHungAppWindow',
  'gdi32.dll!GetRgnBox','gdi32.dll!CreateRectRgn','gdi32.dll!CombineRgn','gdi32.dll!DeleteObject',
  'user32.dll!GetWindowRect','user32.dll!GetSystemMetrics','user32.dll!EnumDisplayDevices',
  'user32.dll!SetThreadDpiAwarenessContext',

@@ -3316,6 +3316,93 @@ namespace Offhand.Companion
         }
     }
 
+    // This file is an observation for the next UI load. It never selects a layout.
+    internal sealed class WindowCoverageBridge
+    {
+        internal const string Marker = "-- Offhand Companion window coverage (schema 1).";
+        private const string Empty = Marker + "\r\nOffhandCompanionWindowCoverage = nil\r\n";
+        private string previousPath, previousGeometry;
+        private long previousTime;
+
+        internal static string Geometry(Rectangle client, IList<MonitorSelection.Display> displays)
+        {
+            if (client.Width <= 0 || client.Height <= 0 || displays == null || displays.Count == 0) return null;
+            var result = new StringBuilder();
+            result.AppendFormat(CultureInfo.InvariantCulture, "width={0},height={1},displays={{", client.Width, client.Height);
+            foreach (var display in displays)
+            {
+                Rectangle monitor = display.Bounds;
+                if (monitor.Width <= 0 || monitor.Height <= 0) return null;
+                result.AppendFormat(CultureInfo.InvariantCulture, "{{x={0},y={1},width={2},height={3}}},",
+                    monitor.Left - client.Left, client.Bottom - monitor.Bottom, monitor.Width, monitor.Height);
+            }
+            return result.Append("}").ToString();
+        }
+
+        internal static string ReadGeometry(IntPtr window, IList<MonitorSelection.Display> displays)
+        {
+            NativeMethods.RECT client;
+            if (window == IntPtr.Zero || NativeMethods.IsIconic(window)
+                || !NativeMethods.IsWindowVisible(window) || !NativeMethods.GetClientRect(window, out client)) return null;
+            var origin = new Point(client.Left, client.Top);
+            var end = new Point(client.Right, client.Bottom);
+            if (!NativeMethods.ClientToScreen(window, ref origin) || !NativeMethods.ClientToScreen(window, ref end)
+                || end.X - origin.X != client.Width || end.Y - origin.Y != client.Height) return null;
+            return Geometry(Rectangle.FromLTRB(origin.X, origin.Y, end.X, end.Y), displays);
+        }
+
+        // Never create a file in an older addon. Its marked placeholder is the opt-in.
+        private static bool Replace(string target, string contents)
+        {
+            if (!File.Exists(target)) return false;
+            string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var reader = File.OpenText(target))
+                {
+                    if (reader.ReadLine() != Marker) return false;
+                    if (contents == Empty && reader.ReadLine() == "OffhandCompanionWindowCoverage = nil") return true;
+                }
+                File.WriteAllText(temporary, contents, new UTF8Encoding(false));
+                File.Replace(temporary, target, null);
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        internal void Update(string wowDir, string geometry, long observedAt)
+        {
+            string target = string.IsNullOrEmpty(wowDir) ? null :
+                Path.Combine(wowDir, "Interface", "AddOns", "Offhand", "Core", "CompanionWindowCoverage.lua");
+            if (!string.Equals(target, previousPath, StringComparison.OrdinalIgnoreCase))
+            {
+                if (previousPath != null && previousGeometry != null) Replace(previousPath, Empty);
+                previousPath = target;
+                previousGeometry = null;
+                previousTime = 0;
+            }
+            if (target == null) return;
+            // A short heartbeat lets a fresh UI load distinguish a current measurement
+            // from a file left behind by a stopped Companion or another game session.
+            if (previousTime > 0 && observedAt >= previousTime && observedAt - previousTime < 15
+                && string.Equals(previousGeometry, geometry, StringComparison.Ordinal)) return;
+            string record = geometry == null ? Empty : Marker + "\r\nOffhandCompanionWindowCoverage = {schema=1,observedAt="
+                + observedAt.ToString(CultureInfo.InvariantCulture) + "," + geometry + "}\r\n";
+            if (Replace(target, record))
+            {
+                previousGeometry = geometry;
+                previousTime = observedAt;
+            }
+        }
+    }
+
     internal static class CompanionTopologyBridge
     {
         private static string LuaString(string value)
@@ -4506,6 +4593,9 @@ namespace Offhand.Companion
 
         [DllImport("user32.dll")]
         public static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
+
+        [DllImport("user32.dll")]
+        public static extern bool ClientToScreen(IntPtr hWnd, ref Point point);
 
         [DllImport("user32.dll")]
         public static extern bool IsHungAppWindow(IntPtr hWnd);
@@ -5906,6 +5996,7 @@ namespace Offhand.Companion
         }
         private string lastObservedWowDir;
         private string lastTopologyRepairFailure;
+        private readonly WindowCoverageBridge windowCoverage = new WindowCoverageBridge();
         private bool bridgeAttemptedWhileStopped;
         private static readonly string[] wowProcessNames = new string[] {
             "WowClassic", "Wow", "WowClassicEra", "WowForever", "WowT", "WowB", "WowClassicT", "WowClassicB"
@@ -6068,6 +6159,7 @@ namespace Offhand.Companion
                     storeUpdateLifetime.Dispose();
                 }
                 remoteWatcher.Dispose();
+                windowCoverage.Update(null, null, 0);
                 InvalidateRemoteSpan();
             };
             InitializeTray();
@@ -8409,6 +8501,7 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id && GetWoWWindowHandle(proc) != remoteSpan.Handle)
                     InvalidateRemoteSpan();
                 AddonStatus status = TestOffhandAddonStatus(proc);
+                ObserveWindowCoverage(proc, status, local, currentDisplays);
                 UpdateClientStatus(status, true);
                 RememberWowDirectory(status.WowDir);
                 bridgeAttemptedWhileStopped = false;
@@ -8518,6 +8611,7 @@ namespace Offhand.Companion
             }
             else
             {
+                windowCoverage.Update(null, null, 0);
                 UpdateClientStatus(null, anyWoWProcess);
                 if (currentDisplayPlan != null)
                     lblDisplayInfo.Text = DescribeDashboardLayout(currentDisplayPlan, false, false);
@@ -8530,6 +8624,36 @@ namespace Offhand.Companion
 
             if (proc != null) proc.Dispose();
 
+        }
+
+        private void ObserveWindowCoverage(Process process, AddonStatus status, bool local,
+            IList<MonitorSelection.Display> displays)
+        {
+            string geometry = null;
+            if (local && isMonitoring && status.Installed && !string.IsNullOrEmpty(status.WowDir))
+            {
+                // Clients using the same addon folder also read the same Lua file.
+                // A selection in Companion cannot identify which one is reloading.
+                bool uniqueInstall = true;
+                foreach (var other in knownClients)
+                {
+                    if (other.Pid == process.Id) continue;
+                    using (var candidate = OpenLiveClient(other))
+                    {
+                        if (candidate == null) continue;
+                        string otherPath = ProcessPathResolver.Get(candidate);
+                        if (string.IsNullOrEmpty(otherPath)
+                            || string.Equals(Path.GetDirectoryName(otherPath), status.WowDir, StringComparison.OrdinalIgnoreCase))
+                        {
+                            uniqueInstall = false;
+                            break;
+                        }
+                    }
+                }
+                if (uniqueInstall) geometry = WindowCoverageBridge.ReadGeometry(GetWoWWindowHandle(process), displays);
+            }
+            long now = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            windowCoverage.Update(status.WowDir, geometry, now);
         }
 
         private List<WoWClientWindow> DiscoverClients(out bool anyRecognizedProcess)

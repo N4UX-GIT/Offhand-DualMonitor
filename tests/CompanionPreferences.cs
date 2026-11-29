@@ -99,7 +99,55 @@ namespace Offhand.Companion {
             Check(MonitorSelection.AlignmentGuidance(null, displays) == null);
         }
 
+        private static void CheckWindowCoverage()
+        {
+            var displays = new List<MonitorSelection.Display> {
+                new MonitorSelection.Display { Bounds = new Rectangle(-1440, -1114, 1440, 2560) },
+                new MonitorSelection.Display { Bounds = new Rectangle(0, 0, 2560, 1440) }
+            };
+            var client = new Rectangle(-1440, -90, 2880, 1900);
+            string clipped = WindowCoverageBridge.Geometry(client, displays);
+            Check(clipped == "width=2880,height=1900,displays={{x=0,y=364,width=1440,height=2560},{x=1440,y=370,width=2560,height=1440},}");
+            client.Offset(12, -370);
+            string moved = WindowCoverageBridge.Geometry(client, displays);
+            Check(moved.Contains("{x=1428,y=0,width=2560,height=1440}"));
+            Check(WindowCoverageBridge.Geometry(Rectangle.Empty, displays) == null);
+            Check(WindowCoverageBridge.ReadGeometry(IntPtr.Zero, displays) == null);
+
+            string root = Path.Combine(Path.GetTempPath(), "Offhand-coverage-" + Guid.NewGuid().ToString("N"));
+            string core = Path.Combine(root, "Interface", "AddOns", "Offhand", "Core");
+            Directory.CreateDirectory(core);
+            string path = Path.Combine(core, "CompanionWindowCoverage.lua");
+            var bridge = new WindowCoverageBridge();
+            try
+            {
+                bridge.Update(root, clipped, 100);
+                Check(!File.Exists(path));
+                File.WriteAllText(path, "-- unrelated file");
+                bridge.Update(root, clipped, 100);
+                Check(File.ReadAllText(path) == "-- unrelated file");
+                File.WriteAllText(path, WindowCoverageBridge.Marker + "\nOffhandCompanionWindowCoverage = nil\n");
+                bridge.Update(root, clipped, 100);
+                string snapshot = File.ReadAllText(path);
+                Check(snapshot.Contains("observedAt=100," + clipped));
+                bridge.Update(root, clipped, 102);
+                Check(File.ReadAllText(path) == snapshot);
+                bridge.Update(root, moved, 103);
+                Check(File.ReadAllText(path).Contains("observedAt=103," + moved));
+                bridge.Update(root, moved, 118);
+                Check(File.ReadAllText(path).Contains("observedAt=118,"));
+                bridge.Update(root, null, 119);
+                Check(File.ReadAllText(path).Contains("Coverage = nil"));
+                bridge.Update(root, moved, 120);
+                bridge.Update(null, null, 0);
+                Check(File.ReadAllText(path).Contains("Coverage = nil"));
+                Check(Directory.GetFiles(core).Length == 1);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         public static void Main() {
+            CheckWindowCoverage();
             CheckDisplayAlignment();
             CheckCompanionInstanceGuard();
             Check(CompanionForm.FullVersion == "2.1.9-beta.4");
