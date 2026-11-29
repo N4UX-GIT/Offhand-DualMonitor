@@ -1,0 +1,117 @@
+{
+  "client": "Forever 1.60.1.71139",
+  "candidate": "window-coverage-1",
+  "addon_sha256": "f0f60510bbb9aacf2a110c399ec6ecb145c195a66e438a3ade44ad9ebf1a211b",
+  "companion_sha256": "038851b98f4736d93e99c97f00b1e0fca526b3ebfef4c22d897cf96996563b95",
+  "window_mode": "Windowed, original decorations",
+  "sources": {
+    "physical": "Per-monitor-aware Win32 GetClientRect and ClientToScreen, then independent screen intersections",
+    "wizard": "Read-only snapshot of visible FontStrings from real /offhand wizard, with pixel captures",
+    "diagnostics": "Read-only hook on Offhand:Print during normal /offhand diag, including its independently counted viewport-print line"
+  },
+  "positions": [
+    {
+      "case": "bottom",
+      "independentWin32": {
+        "clientOrigin": {
+          "x": -1440,
+          "y": 390
+        },
+        "clientWidth": 2880,
+        "clientHeight": 1200,
+        "visibleRectangles": [
+          {
+            "left": 0,
+            "bottom": 144,
+            "right": 1440,
+            "top": 1200
+          },
+          {
+            "left": 1440,
+            "bottom": 150,
+            "right": 2880,
+            "top": 1200
+          }
+        ]
+      },
+      "wizard": "Mainhand extends beyond the displays (Bottom 144 px). Workspace extends beyond the displays (Bottom 150 px). After moving or resizing WoW, use /reload to update.",
+      "diagnostic": "Window coverage at last UI load. Mainhand extends beyond the displays (Bottom 144 px). Workspace extends beyond the displays (Bottom 150 px). WoW window extends beyond the displays (Bottom 150 px). After moving or resizing WoW, use /reload to update.",
+      "wizardPngSha256": "76930c24fe9e6dca81522422dadc28e074fc1260db549e5a347716ea17c0aa93",
+      "nativeReadUnixSeconds": 1795964718,
+      "inGameMarkUnixSeconds": 1795964730
+    },
+    {
+      "case": "clear",
+      "independentWin32": {
+        "clientOrigin": {
+          "x": -1440,
+          "y": 80
+        },
+        "clientWidth": 2880,
+        "clientHeight": 1200,
+        "visibleRectangles": [
+          {
+            "left": 0,
+            "bottom": 0,
+            "right": 1440,
+            "top": 1200
+          },
+          {
+            "left": 1440,
+            "bottom": 0,
+            "right": 2880,
+            "top": 1200
+          }
+        ]
+      },
+      "wizard": "The layout is fully on-screen. After moving or resizing WoW, use /reload to update.",
+      "diagnostic": "Window coverage at last UI load. The layout is fully on-screen. After moving or resizing WoW, use /reload to update.",
+      "wizardPngSha256": "a714d49b10218fd74796d0094ccb25a6d190aec3045b71206cdc2e9c716fc457",
+      "nativeReadUnixSeconds": 1795964746,
+      "inGameMarkUnixSeconds": 1795964762
+    },
+    {
+      "case": "top",
+      "independentWin32": {
+        "clientOrigin": {
+          "x": -1440,
+          "y": -80
+        },
+        "clientWidth": 2880,
+        "clientHeight": 1200,
+        "visibleRectangles": [
+          {
+            "left": 0,
+            "bottom": 0,
+            "right": 1440,
+            "top": 1200
+          },
+          {
+            "left": 1440,
+            "bottom": 0,
+            "right": 2880,
+            "top": 1120
+          }
+        ]
+      },
+      "wizard": "Workspace extends beyond the displays (Top 80 px). After moving or resizing WoW, use /reload to update.",
+      "diagnostic": "Window coverage at last UI load. Workspace extends beyond the displays (Top 80 px). WoW window extends beyond the displays (Top 80 px). After moving or resizing WoW, use /reload to update.",
+      "wizardPngSha256": "958163ec883a3ba7ab83815410285ba01ec4de35d395b573e16486dbeb0ef179",
+      "nativeReadUnixSeconds": 1795964776,
+      "inGameMarkUnixSeconds": 1795964789
+    }
+  ],
+  "cached_before_reload": "Window coverage at last UI load. Mainhand extends beyond the displays (Bottom 144 px). Workspace extends beyond the displays (Bottom 150 px). WoW window extends beyond the displays (Bottom 150 px). After moving or resizing WoW, use /reload to update.",
+  "expired_on_load": "Window coverage needs a new measurement. Keep Companion running and /reload.",
+  "after_companion_exit": "Companion did not supply a window measurement at this UI load.",
+  "exit_cleanup": {
+    "processExited": true,
+    "blankBridge": true,
+    "readAfterButtonCallMilliseconds": 861
+  },
+  "errors_during_final_run": {
+    "newBugGrabberCount": 0,
+    "newFrameXMLLogWrites": false,
+    "newTaintLogWrites": false
+  }
+}

@@ -30,8 +30,9 @@ Before a live run:
 python scripts/check-compatibility.py --skip-lua-tests --installed 'C:/Games/World of Warcraft/_forever_/Interface/AddOns/Offhand'
 ```
 
-Only the known Companion-generated ForeverState and CompanionTopology files
-are excluded from the installed-source comparison. A mismatch exits with a
+The installed-source comparison allows generated ForeverState, CompanionTopology
+and window coverage data. The window coverage file must exist because its
+packaged placeholder opts the addon into measurements. A mismatch exits with a
 failure so a mixed local install cannot be silently described as this branch.
 Reconcile the intended build before testing. Preserve deliberate changes from
 other branches; do not overwrite the entire installed addon as a shortcut.
@@ -48,6 +49,13 @@ Ordinary CI reports that separately from automated failures; the explicit
 freshness check fails until the affected cases are rerun. Updating fingerprints
 without a new matching live run does not renew evidence. Deferred cases remain
 deferred even when the fingerprints match.
+
+For feature investigations, exercise the affected behavior in the live client.
+The Beta 45 reporter archive already has recorded trainer, separate-backpack,
+workspace-restart and Second Monitor Panels results. Adding a diagnostic line
+to the shared slash-command file changes that file's fingerprint. The resulting
+release reminder alone does not expand a manual window coverage test into
+another walkthrough of those interactions.
 
 On November 25 the release owner confirmed the two Forever live gates on
 Offhand 2.1.5-beta.42 and Companion 2.1.9-beta.4. The native separate-backpack
@@ -160,12 +168,47 @@ setup with clipped content, use **Measure Offhand height**. WoW's window-size
 query supplies dimensions; it does not give this query a desktop origin.
 [Forever video API](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_APIDocumentationGenerated/VideoDocumentation.lua)
 
-A future Companion handoff could carry these intersections for an already
-positioned window. The wizard and diagnostics could then identify the affected
-side and quantify the clipped area. Until a fresh measurement is available,
-a remembered-size match should offer calibration if something is cut off.
-Resizing the window, moving it, or changing the monitor layout invalidates the
-previous observation, even when the resulting window dimensions are identical.
+### Manual window coverage
+
+Leave the Windows Companion running with background monitoring enabled and
+select the local WoW client. Auto-span can stay off. Move or resize the window
+manually, let Companion observe the new position, then type `/reload` in WoW.
+Open `/offhand wizard` or `/offhand diag` to see the measurement from that
+UI load. Repeat the reload after moving a window, even if its size stays the same.
+
+Companion uses the drawable client rectangle, excluding title bars and borders,
+and supplies the physical monitor rectangles in coordinates relative to that
+window. Offhand checks the union of the monitors. For a remembered layout it
+can identify a clipped Mainhand or workspace and report the affected edges in
+physical pixels. The comparison is read-only. Existing placement, calibration,
+and viewport ownership continue to govern where Offhand puts content.
+[Win32 window coordinate conversion](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clienttoscreen)
+
+The `window-coverage-1` addon and Companion candidate `e977906` ran on
+Windows Forever 1.60.1.71139. The 2880×1200 drawable area kept its window
+decorations. Mainhand occupied the left 1440 pixels and the workspace the
+right 1440. The operator moved the same window and independently measured
+its intersections with both monitors. The visible wizard and the ordinary
+`/offhand diag` command agreed in all three positions after a reload.
+
+| Window origin in desktop pixels | Mainhand | Workspace | Whole window in diagnostics |
+| --- | --- | --- | --- |
+| (−1440, 390) | Bottom 144 px | Bottom 150 px | Bottom 150 px |
+| (−1440, 80) | Fully visible | Fully visible | Fully visible |
+| (−1440, −80) | Fully visible | Top 80 px | Top 80 px |
+
+Before a reload, Offhand retained the explicitly labeled last-load result.
+An expired measurement requested a fresh reading. An initial preview left
+its observation on disk after exit. The corrected candidate withdrew it on
+normal exit, including when WoW was still running. Early measurements of
+diagnostic output were repeated after correcting a temporary observer error.
+On the next UI load following a clean exit, diagnostics reported that
+Companion had supplied no measurement and the wizard dropped the old
+warning. The final paired run recorded no new BugGrabber errors, FrameXML
+log writes or taint log writes. The game window was restored before exit.
+The user's installed addon, WTF files and Companion settings matched their
+pre-test checksums, and the Store Companion was restored.
+[In-game wizard](evidence/forever-manual-window-coverage.png) · [Measured results and diagnostic text](evidence/forever-manual-window-coverage.json)
 
 One follow-up concerns restored panels too tall to fit their workspace.
 A Lua replay of `CanvasPersistence.ClampWorkspacePoint` on Beta 45 with a
