@@ -6,6 +6,12 @@
 
 Extract the complete ZIP to a folder outside WoW. Close the game and the running Companion. Copy the single `Offhand` folder into the target client's `Interface/AddOns` directory, following the existing-layout instructions below. Run the extracted `Offhand.exe` and select that same client. The addon Settings header should show **Beta 45** and the portable Companion should show **2.1.9-beta.5**.
 
+## Mirrored displays, detached chat and quest rewards
+
+- When Windows duplicates a desktop to an HDMI receiver or another screen, select that desktop once in Companion. If the mirror changes, reselect the affected display, choose Mainhand, then click **Span WoW Now** and confirm. For a custom layout, reselect the affected areas in **Advanced → Workspace layout** and save before spanning.
+- On Forever, a detached secondary chat window can keep its saved Offhand position when the game starts on a single display and spans later. Dragging the tab back to Mainhand or docking it still updates your layout.
+- When you hover a quest reward in Dialogue UI, Offhand fits the tooltip and its visible item model together on Mainhand when space allows. Shift comparison keeps the vendor’s scale. If the contents exceed the display, the top-left stays visible.
+
 ## First span and display clarity
 
 Use **Check display clarity** during setup to inspect the square and fine lines on your physical Mainhand display. If the pattern looks stretched or blurry, try **Set to Windowed** and repeat the check. **Still blurry?** opens the screenshot comparison checklist. For a useful report, include the WoW client and build, window mode, monitor sizes, and what changed between a single window and the span.

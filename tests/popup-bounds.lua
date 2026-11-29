@@ -250,6 +250,36 @@ inside.left, inside.right, inside.top, inside.bottom = 1500, 1700, 600, 400
 assert(not addon.PopupBounds:Constrain(inside) and #inside.points == 0,
     "already visible context menu was unnecessarily reanchored")
 
+-- A private reward tooltip can show a model above its own top edge. The
+-- attachment and its root may report their rectangles at different scales.
+do
+    local root, model = menuFrame(), menuFrame()
+    root.GetEffectiveScale = function() return 0.75 end
+    model.GetEffectiveScale = function() return 1 end
+    root.left, root.right, root.top, root.bottom = 1000, 1200, 720, 250
+    model.left, model.right, model.top, model.bottom = 760, 810, 570, 465
+    assert(not addon.PopupBounds:Constrain(root), "the root alone already fits Mainhand")
+    local after, queued = C_Timer.After
+    C_Timer.After = function(_, callback) queued = callback end
+    local displayed
+    addon.PopupBounds:Queue(root, function() return displayed end)
+    displayed = model
+    queued()
+    C_Timer.After = after
+    local top = root.points[1][5] * 1.5
+    -- Root top = 1080 and visual top = 1140 in UIParent units. Move by -44.
+    assert(math.abs(top - 1036) < 0.001 and #model.points == 0,
+        "resolve the visible preview after layout and translate its parent only")
+    root.bottom = -300
+    addon.PopupBounds:Constrain(root, model)
+    assert(math.abs(root.points[1][5] * 1.5 - 1036) < 0.001 and root.bottom == -300,
+        "an oversized comparison must keep its visual top visible and retain its size")
+    model.shown = false
+    root.bottom = 250
+    assert(not addon.PopupBounds:Constrain(root, model),
+        "a hidden model must not displace a tooltip that fits on its own")
+end
+
 -- External tooltip addons own the point as well as the clamp, even when
 -- the completed default-anchor helper runs after their SetOwner hook.
 do

@@ -1600,11 +1600,12 @@ end
 
 -- Queue a tooltip-like frame for Offhand's popup bounds pass, which fits it
 -- inside the game rectangle on the next frame while popup redirection is on.
+-- An optional callback returns a visible attached frame to include in the fit.
 -- True when it was queued.
-function Offhand.API.QueuePopupBounds(frame)
+function Offhand.API.QueuePopupBounds(frame, getAttachedFrame)
     local bounds = Offhand.PopupBounds
     if not frame or not bounds or type(bounds.Queue) ~= "function" then return false end
-    return pcall(bounds.Queue, bounds, frame) == true
+    return pcall(bounds.Queue, bounds, frame, getAttachedFrame) == true
 end
 
 -- Where Offhand puts group loot roll pop-ups: the centre of a slot of the

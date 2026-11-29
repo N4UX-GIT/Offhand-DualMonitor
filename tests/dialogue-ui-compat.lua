@@ -41,8 +41,9 @@ local metrics = {isSpanned = true, physicalHeight = 2560, gamePixelHeight = 1440
 local addon = {
     db = {enabled = true},
     Viewport = {GetMetrics = function() return metrics end},
-    PopupBounds = {Queue = function(self, frame)
+    PopupBounds = {Queue = function(self, frame, getAttachedFrame)
         self.queued = frame
+        self.getAttachedFrame = getAttachedFrame
         self.queueCount = (self.queueCount or 0) + 1
     end},
 }
@@ -130,12 +131,16 @@ DUIBookFrame:SetPoint("LEFT", UIParent, "CENTER", -336, 0)
 DUIDialogSettings = NewFrame("DUIDialogSettings")
 DUIDialogSettings:SetPoint("CENTER", UIParent, "CENTER", -240, 0)
 
-local dialogueTooltip = NewFrame()
-dialogueTooltip.ProcessInfo = function() end
-dialogueTooltip.ProcessItemExternal = function() end
-dialogueTooltip.ToggleAlternateInfo = function() end
-dialogueTooltip.ReprocessInfo = function() end
-dialogueTooltip.Layout = function() end
+local function NewDialogueTooltip()
+    local tooltip = NewFrame()
+    tooltip.ProcessInfo = function() end
+    tooltip.ProcessItemExternal = function() end
+    tooltip.ToggleAlternateInfo = function() end
+    tooltip.ReprocessInfo = function() end
+    tooltip.Layout = function() end
+    return tooltip
+end
+local dialogueTooltip = NewDialogueTooltip()
 UIParent.children = {dialogueTooltip}
 
 assert(loadfile("Bridges/DialogueUI/Bridge.lua"))("Offhand", addon)
@@ -176,6 +181,48 @@ dialogueTooltip:SetPoint("BOTTOMLEFT", banner, "TOPRIGHT", 0, 2)
 dialogueTooltip:Layout()
 assert(addon.PopupBounds.queueCount >= queuedBefore + 2,
     "Dialogue tooltip anchor and layout did not queue physical confinement")
+
+-- The current vendor creates its private reward tooltip without an explicit
+-- parent and supplies it to item processors after processing the reward.
+-- Its processor return value decides whether the vendor forces another Show.
+local registrations, itemProcessor = 0, nil
+DialogueUIAPI = {AddItemTooltipProcessorExternal = function(callback)
+    registrations = registrations + 1
+    itemProcessor = callback
+end}
+loader.callback(loader, "ADDON_LOADED", "DialogueUI")
+compat:Refresh()
+assert(registrations == 1 and type(itemProcessor) == "function",
+    "a late item processor API must be registered once")
+local private = NewDialogueTooltip()
+local hooksBefore = hookCount
+assert(not itemProcessor(private, 123, "fixture-reward") and not itemProcessor(private, 456, "fixture-reward"),
+    "the Offhand processor must not request Show or a vendor content refresh")
+assert(hookCount == hooksBefore + 2 and private.scripts.OnShow and addon.PopupBounds.queued == private,
+    "two item events must attach one observer to the private tooltip")
+queuedBefore = addon.PopupBounds.queueCount
+private:SetPoint("BOTTOMLEFT", banner, "TOPRIGHT", 0, 2)
+private:Layout()
+assert(addon.PopupBounds.queueCount == queuedBefore + 2,
+    "the private tooltip must be queued after the vendor's anchor and size writes")
+local preview = {IsVisible = function() return true end}
+local scene = {IsVisible = function() return true end}
+private.PreviewModel = {Model1 = preview, ModelScene = scene}
+private.usePreviewModel = true
+DialogueUI_DB.TooltipShowItemComparison = false
+assert(addon.PopupBounds.getAttachedFrame(private) == preview,
+    "a dressable item preview can extend above the root even with comparison off")
+preview.IsVisible = function() return false end
+assert(addon.PopupBounds.getAttachedFrame(private) == scene, "include an active vendor ModelScene")
+private.usePreviewModel = false
+assert(not addon.PopupBounds.getAttachedFrame(private), "the closed preview must not reserve space")
+local protectedTooltip, forbiddenTooltip = NewDialogueTooltip(), NewDialogueTooltip()
+protectedTooltip.protected, forbiddenTooltip.forbidden = true, true
+for _, frame in ipairs({NewFrame(), protectedTooltip, forbiddenTooltip}) do
+    queuedBefore, hooksBefore = addon.PopupBounds.queueCount, hookCount
+    assert(not itemProcessor(frame) and addon.PopupBounds.queueCount == queuedBefore and hookCount == hooksBefore,
+        "unrelated, protected and forbidden frames must stay under vendor control")
+end
 
 -- Dialogue UI's intro animation repeatedly resets the root against UIParent.
 -- The SetPoint observer must translate each new native point without changing

@@ -482,7 +482,31 @@ namespace Offhand.Companion
     {
         internal sealed class ActivePath { internal string Device, Identity, FriendlyName, Detail; }
         internal sealed class Child { internal string Identity, LegacyIdentity; }
-        internal sealed class State { internal string Identity, LegacyIdentity, FriendlyName, Detail; }
+        internal sealed class State
+        {
+            internal string Identity, LegacyIdentity, FriendlyName, Detail;
+            internal string[] Targets;
+        }
+        private const string MirrorPrefix = "Offhand-Mirror-1-";
+
+        internal static bool IsMirror(string identity)
+        {
+            return identity != null && identity.StartsWith(MirrorPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static string MirrorIdentity(string[] targets)
+        {
+            string[] canonical = Array.ConvertAll(targets, value => value.ToUpperInvariant());
+            Array.Sort(canonical, StringComparer.Ordinal);
+            using (var bytes = new MemoryStream())
+            using (var writer = new BinaryWriter(bytes))
+            using (var sha = SHA256.Create())
+            {
+                foreach (string target in canonical) writer.Write(target);
+                writer.Flush();
+                return MirrorPrefix + BitConverter.ToString(sha.ComputeHash(bytes.ToArray())).Replace("-", "");
+            }
+        }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         internal struct TargetName
@@ -498,7 +522,7 @@ namespace Offhand.Companion
         private static extern int GetTargetName(ref TargetName name);
 
         // Null paths mean the API is unsupported. An empty successful snapshot,
-        // missing target or cloned source must never fall back to child zero.
+        // or missing target must never fall back to child zero.
         internal static State Resolve(string device, IList<ActivePath> paths, IList<Child> children, string failure)
         {
             var state = new State();
@@ -513,16 +537,33 @@ namespace Offhand.Companion
                 return state;
             }
             ActivePath match = null;
+            var targets = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var path in paths)
             {
                 if (!string.Equals(path.Device, device, StringComparison.OrdinalIgnoreCase)) continue;
-                if (match != null) { state.Detail = "Multiple active targets share this display source"; return state; }
+                if (string.IsNullOrWhiteSpace(path.Identity))
+                { state.Detail = path.Detail ?? "Windows did not identify an active monitor target for this display"; return state; }
+                string target = path.Identity.Trim();
+                if (target.Contains("|") || !targets.Add(target))
+                { state.Detail = "Windows returned an ambiguous active monitor target"; return state; }
+                if (!string.IsNullOrWhiteSpace(path.FriendlyName)) names.Add(path.FriendlyName.Trim());
                 match = path;
             }
             if (match == null)
             { state.Detail = "Windows did not identify an active monitor target for this display"; return state; }
-            if (string.IsNullOrWhiteSpace(match.Identity))
-            { state.Detail = match.Detail ?? "Windows did not identify an active monitor target for this display"; return state; }
+            foreach (var path in paths)
+                if (!string.Equals(path.Device, device, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(path.Identity) && targets.Contains(path.Identity.Trim()))
+                { state.Detail = "Windows reported the same physical target on different desktop sources"; return state; }
+            state.Targets = new List<string>(targets).ToArray();
+            if (targets.Count > 1)
+            {
+                state.Identity = MirrorIdentity(state.Targets);
+                state.FriendlyName = string.Join(" + ", new List<string>(names).ToArray());
+                state.Detail = string.Format("Windows mirrors this desktop area to {0} active targets. Select the area once.", targets.Count);
+                return state;
+            }
             state.Identity = match.Identity.Trim();
             state.FriendlyName = string.IsNullOrWhiteSpace(match.FriendlyName) ? null : match.FriendlyName.Trim();
             int aliases = 0;
@@ -553,6 +594,7 @@ namespace Offhand.Companion
                     if (result == 50) return null;
                     if (result != 0) { failure = "Active display query failed: " + result; return null; }
                     var values = new List<ActivePath>();
+                    var sources = new Dictionary<string, DisplayColor.Header>(StringComparer.OrdinalIgnoreCase);
                     for (int i = 0; i < count; i++)
                     {
                         var source = new DisplayColor.SourceName { Header = new DisplayColor.Header { Type = 1,
@@ -560,6 +602,11 @@ namespace Offhand.Companion
                         int sourceResult = DisplayColor.GetSourceName(ref source);
                         if (sourceResult != 0 || string.IsNullOrWhiteSpace(source.Name))
                         { failure = "Windows could not identify an active display source (result " + sourceResult + ")"; return null; }
+                        DisplayColor.Header earlier;
+                        if (sources.TryGetValue(source.Name, out earlier) && (earlier.Id != source.Header.Id
+                            || earlier.Adapter.Low != source.Header.Adapter.Low || earlier.Adapter.High != source.Header.Adapter.High))
+                        { failure = "Windows reported different desktop sources with the same display name"; return null; }
+                        sources[source.Name] = source.Header;
                         var target = new TargetName { Header = new DisplayColor.Header { Type = 2,
                             Size = (uint)Marshal.SizeOf(typeof(TargetName)), Adapter = paths[i].Target.Adapter, Id = paths[i].Target.Id } };
                         int named = GetTargetName(ref target);
@@ -604,6 +651,28 @@ namespace Offhand.Companion
             var result = new Dictionary<string, State>(StringComparer.OrdinalIgnoreCase);
             foreach (string device in devices)
                 result[device] = Resolve(device, paths, ReadChildren(device), failure);
+            if (paths != null)
+            {
+                bool incomplete = false;
+                foreach (State state in result.Values) if (state.Identity == null) incomplete = true;
+                foreach (var path in paths)
+                    if (!result.ContainsKey(path.Device))
+                    {
+                        foreach (State state in result.Values)
+                        {
+                            state.Identity = state.LegacyIdentity = null;
+                            state.Detail = "Windows display enumeration changed. Wait for the displays to settle.";
+                        }
+                        break;
+                    }
+                if (incomplete)
+                    foreach (State state in result.Values)
+                        if (IsMirror(state.Identity))
+                        {
+                            state.Identity = null;
+                            state.Detail = "Windows could not verify every active target for the mirrored display. Wait for a complete display reading.";
+                        }
+            }
             return result;
         }
     }
@@ -929,6 +998,7 @@ namespace Offhand.Companion
             internal string LegacyStableId;
             internal string FriendlyName;
             internal string IdentityDetail;
+            internal string[] Targets;
             internal Rectangle Bounds;
             internal Rectangle WorkArea;
             internal bool Primary;
@@ -1183,6 +1253,7 @@ namespace Offhand.Companion
         internal static void ValidatePhysicalIdentities(IList<Display> displays,IEnumerable<int> indices)
         {
             var devices=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var selected = new List<Display>();
             foreach(int index in indices) {
                 Display display=displays[index];
                 if(display==null || string.IsNullOrWhiteSpace(display.StableId))
@@ -1191,6 +1262,11 @@ namespace Offhand.Companion
                     throw new InvalidOperationException("Windows returned the same monitor identity for multiple displays. Offhand cannot safely distinguish their roles; no span was applied.");
                 if(string.IsNullOrWhiteSpace(display.DeviceName)||!devices.Add(display.DeviceName))
                     throw new InvalidOperationException("Selected display devices are ambiguous. Review the connected monitors; no span was applied.");
+                foreach (Display other in selected)
+                    if ((DisplayIdentity.IsMirror(display.StableId) || DisplayIdentity.IsMirror(other.StableId))
+                        && display.Bounds.IntersectsWith(other.Bounds))
+                        throw new InvalidOperationException("The mirrored display and another selected area overlap. Choose distinct desktop areas before spanning.");
+                selected.Add(display);
             }
         }
 
@@ -1224,6 +1300,90 @@ namespace Offhand.Companion
                     useStableIdentities ? null : requested) < 0) return true;
             }
             return false;
+        }
+
+        internal enum SavedDisplayState { Available, Disconnected, ReviewMirror, Inconclusive }
+
+        internal static void RememberMirrorTargets(IDictionary<string,string> settings, IList<Display> displays)
+        {
+            string saved;
+            settings.TryGetValue("MonitorIdentities", out saved);
+            var active = new HashSet<string>(Tokens(saved, '|'), StringComparer.OrdinalIgnoreCase);
+            foreach (string entry in new List<string>(settings.Keys))
+                if (entry.StartsWith("MirrorMembers.", StringComparison.Ordinal) && !active.Contains(entry.Substring("MirrorMembers.".Length)))
+                    settings.Remove(entry);
+            foreach (string key in active)
+            {
+                if (!DisplayIdentity.IsMirror(key)) continue;
+                int index = FindDisplay(displays, key, null);
+                if (index >= 0 && displays[index].Targets != null)
+                    settings["MirrorMembers." + key] = string.Join("|", displays[index].Targets);
+            }
+        }
+
+        internal static SavedDisplayState InspectSavedDisplays(IDictionary<string,string> settings, IList<Display> displays)
+        {
+            string saved, devices;
+            settings.TryGetValue("MonitorDevices", out devices);
+            bool physical = HasSavedIdentitySettings(settings);
+            string version;
+            if (!physical && settings.TryGetValue("DisplayIdentityVersion", out version) && version == "2")
+                return SavedDisplayState.Inconclusive;
+            if (physical) saved = settings["MonitorIdentities"]; else saved = devices;
+            if (string.IsNullOrWhiteSpace(saved)) return SavedDisplayState.Available;
+            if (displays == null || displays.Count == 0) return SavedDisplayState.Inconclusive;
+            string[] routes = Tokens(devices, '|'), requested = Tokens(saved, '|');
+            var state = SavedDisplayState.Available;
+            for (int i = 0; i < requested.Length; i++)
+            {
+                string key = requested[i];
+                int found = FindDisplay(displays, physical ? key : null, physical ? null : key);
+                bool mirror = physical && DisplayIdentity.IsMirror(key);
+                string[] members = new[]{key};
+                if (mirror)
+                {
+                    string stored;
+                    if (!settings.TryGetValue("MirrorMembers." + key, out stored)) return SavedDisplayState.ReviewMirror;
+                    members = (stored ?? "").Split('|');
+                    if (members.Length < 2 || members.Length > 256 || Array.Exists(members, string.IsNullOrWhiteSpace)
+                        || new HashSet<string>(members, StringComparer.OrdinalIgnoreCase).Count != members.Length
+                        || !string.Equals(key, DisplayIdentity.MirrorIdentity(members), StringComparison.OrdinalIgnoreCase))
+                        return SavedDisplayState.Inconclusive;
+                }
+                if (found >= 0) continue;
+                if (found == -2) return SavedDisplayState.Inconclusive;
+                foreach (Display display in displays)
+                    if (string.IsNullOrWhiteSpace(display.StableId)) return SavedDisplayState.Inconclusive;
+                if (physical)
+                {
+                    var previous = new HashSet<string>(members, StringComparer.OrdinalIgnoreCase);
+                    foreach (Display display in displays)
+                        if (previous.Contains(display.StableId) || (display.Targets != null && previous.Overlaps(display.Targets))
+                            || ((mirror || DisplayIdentity.IsMirror(display.StableId)) && i < routes.Length
+                                && string.Equals(routes[i], display.DeviceName, StringComparison.OrdinalIgnoreCase)))
+                            return SavedDisplayState.ReviewMirror;
+                }
+                state = SavedDisplayState.Disconnected;
+            }
+            return state;
+        }
+
+        internal const string ReviewMirrorMessage = "Windows changed or could not confirm a mirrored display. In Setup, tick the affected desktop area under Span displays. If it is already ticked, untick it and tick it again. Choose the Mainhand game display, then click Span WoW Now and confirm the roles.";
+        internal const string ReviewCustomMirrorMessage = "Open Advanced > Workspace layout, reselect the current display for each affected area, and save the layout. Click Span WoW Now to apply it.";
+
+        internal sealed class DisconnectObservation
+        {
+            private WoWClientWindow previousClient;
+            private IList<Display> previousDisplays;
+
+            internal bool Settled(WoWClientWindow client, IList<Display> missingOn)
+            {
+                bool settled = client != null && client.SameWindow(previousClient) && missingOn != null
+                    && SameDisplays(previousDisplays, missingOn);
+                previousClient = client;
+                previousDisplays = missingOn;
+                return settled;
+            }
         }
 
         internal static Display RecoveryDisplay(string mainhandIdentity, string mainhandDevice,
@@ -2172,7 +2332,7 @@ namespace Offhand.Companion
         public sealed class Store { public int Version=1; public List<Record> Items=new List<Record>(); }
         internal static bool PlanKey(string key)
         {
-            return WorkspaceLayoutSettings.IsSetting(key) || WorkspaceLayoutSettings.IsWorkspaceRegionSetting(key)
+            return key.StartsWith("MirrorMembers.", StringComparison.Ordinal) || WorkspaceLayoutSettings.IsSetting(key) || WorkspaceLayoutSettings.IsWorkspaceRegionSetting(key)
                 || Array.IndexOf(new[]{"WorkspacePrimary","MainhandIdentity","MainhandDevice","DisplayIdentityVersion","MonitorIdentities","MonitorDevices","Monitors","SingleDisplaySplit","PartialSpanEnabled","SecondaryAreaEnabled"},key)>=0;
         }
         internal static string Name(string name)
@@ -4284,6 +4444,13 @@ namespace Offhand.Companion
             IList<MonitorSelection.Display> confirmedDisplays = null)
         {
             List<MonitorSelection.Display> current = null;
+            string identities;
+            if (settings.TryGetValue("MonitorIdentities", out identities) && Array.Exists(identities.Split('|'), DisplayIdentity.IsMirror))
+            {
+                if (confirmedDisplays == null) confirmedDisplays = readDisplays();
+                MonitorSelection.RememberMirrorTargets(settings, confirmedDisplays);
+            }
+            else MonitorSelection.RememberMirrorTargets(settings, null);
             PreferenceFile.Write(path, settings, temporary => {
                 current = readDisplays();
                 if (confirmedDisplays != null && !MonitorSelection.SameDisplays(confirmedDisplays, current))
@@ -6107,6 +6274,7 @@ namespace Offhand.Companion
                     LegacyStableId = identities[screens[i].DeviceName].LegacyIdentity,
                     FriendlyName = identities[screens[i].DeviceName].FriendlyName,
                     IdentityDetail = identities[screens[i].DeviceName].Detail,
+                    Targets = identities[screens[i].DeviceName].Targets,
                     Bounds = screens[i].Bounds, WorkArea = screens[i].WorkingArea, Primary = screens[i].Primary });
             return MonitorSelection.SortDisplays(result);
         }
@@ -6149,7 +6317,7 @@ namespace Offhand.Companion
         {
             Rectangle b = display.Bounds;
             return string.Format("Display {0}: {1}x{2}{3}", index + 1, b.Width, b.Height,
-                display.Primary ? " (Primary)" : "");
+                (display.Primary ? " (Primary)" : "") + (DisplayIdentity.IsMirror(display.StableId) ? " (mirrored)" : ""));
         }
 
         internal static string FormatMainhandLabel(MonitorSelection.Display display, int index)
@@ -6297,7 +6465,12 @@ namespace Offhand.Companion
 
         private MonitorSelection.Plan GetMonitorPlan(List<MonitorSelection.Display> displays)
         {
-            if (!HasStableIdentitySettings())
+            var savedState = MonitorSelection.InspectSavedDisplays(appSettings, displays);
+            if (savedState == MonitorSelection.SavedDisplayState.ReviewMirror)
+                throw new InvalidOperationException(IsCustomSelection() ? MonitorSelection.ReviewCustomMirrorMessage : MonitorSelection.ReviewMirrorMessage);
+            if (savedState == MonitorSelection.SavedDisplayState.Inconclusive)
+                throw new InvalidOperationException("Companion could not verify all selected monitor identities. Check Display Diagnostics and review the displays before spanning.");
+            if (requiresDisplayIdentityConfirmation || !HasStableIdentitySettings())
                 throw new InvalidOperationException(DisplaySelectionPrompt(appSettings, IsCustomSelection(), requiresDisplayIdentityConfirmation));
             return MonitorSelection.CreatePlan(appSettings, displays);
         }
@@ -6486,6 +6659,24 @@ namespace Offhand.Companion
                 if (!string.IsNullOrWhiteSpace(uiDisplays[i].StableId)) identities.Add(uiDisplays[i].StableId);
                 legacy.Add(i.ToString());
             }
+            string oldSelection;
+            appSettings.TryGetValue("MonitorIdentities", out oldSelection);
+            var previous = new HashSet<string>((oldSelection ?? "").Split('|'), StringComparer.OrdinalIgnoreCase);
+            var choice = cmbMainhand == null ? null : cmbMainhand.SelectedItem as DisplayChoice;
+            string oldMainhand;
+            appSettings.TryGetValue("MainhandIdentity", out oldMainhand);
+            bool changed = !previous.SetEquals(identities) || choice == null
+                || !string.Equals(oldMainhand, choice.StableId, StringComparison.OrdinalIgnoreCase);
+            var savedState = MonitorSelection.InspectSavedDisplays(appSettings, uiDisplays);
+            if (savedState == MonitorSelection.SavedDisplayState.ReviewMirror
+                || ((changed || savedState == MonitorSelection.SavedDisplayState.Inconclusive)
+                    && (new List<string>(previous).Exists(DisplayIdentity.IsMirror) || identities.Exists(DisplayIdentity.IsMirror))))
+            {
+                // Keep the confirmed settings on disk while the player chooses roles.
+                // Only the manual Span action can publish the draft after its review.
+                requiresDisplayIdentityConfirmation = true;
+                if (persist) return;
+            }
             // No valid span uses zero displays. Preserve the last known-good
             // selection while controls are rebuilt or identities temporarily
             // disappear instead of turning an empty transient state into the
@@ -6496,7 +6687,6 @@ namespace Offhand.Companion
                 appSettings["MonitorIdentities"] = string.Join("|", identities.ToArray());
             else appSettings.Remove("MonitorIdentities");
             appSettings["Monitors"] = string.Join(",", legacy.ToArray());
-            var choice = cmbMainhand == null ? null : cmbMainhand.SelectedItem as DisplayChoice;
             if (choice != null)
             {
                 appSettings["MainhandDevice"] = choice.DeviceName;
@@ -6515,6 +6705,7 @@ namespace Offhand.Companion
                     if(!requiresDisplayIdentityConfirmation)appSettings["DisplayIdentityVersion"]="2";
                 }catch(InvalidOperationException){}
             }
+            MonitorSelection.RememberMirrorTargets(appSettings, uiDisplays);
             if(persist)SaveConfig();
             if (persist && lblColorModes != null) RefreshSelectedColorStatus();
         }
@@ -6541,7 +6732,9 @@ namespace Offhand.Companion
                 }
                 proposed["DisplayIdentityVersion"]="1";
             }
-            proposed=MonitorSelection.UpgradeIdentitySettings(proposed,uiDisplays);
+            var reviewedDisplays = uiDisplays;
+            proposed=MonitorSelection.UpgradeIdentitySettings(proposed,reviewedDisplays);
+            MonitorSelection.RememberMirrorTargets(proposed, reviewedDisplays);
             var reviewed=MonitorSelection.CreatePlan(proposed,uiDisplays);
             var screens = new List<string> { DescribeDisplayRole("Mainhand (game)", reviewed.MainhandIndex, uiDisplays) };
             if (reviewed.MultiRegion)
@@ -6562,7 +6755,7 @@ namespace Offhand.Companion
                 throw new InvalidOperationException("The Windows session changed. Review the displays and click Span WoW Now again.");
             // A failed preference write must block Apply, not merely log and
             // continue with a migration that would be lost on restart.
-            PreferenceFile.Write(configPath,proposed);
+            PublishConfirmedDisplays(configPath, proposed, reviewedDisplays, ReadDisplays);
             appSettings=proposed;requiresDisplayIdentityConfirmation=false;
             if (!HasStableIdentitySettings())
                 throw new InvalidOperationException("The physical display selection could not be saved.");
@@ -6570,12 +6763,22 @@ namespace Offhand.Companion
             return true;
         }
 
+        internal static void PublishConfirmedDisplays(string path, IDictionary<string,string> proposed,
+            IList<MonitorSelection.Display> reviewed, Func<List<MonitorSelection.Display>> readDisplays)
+        {
+            PreferenceFile.Write(path, proposed, temporary => {
+                if (RemoteDesktop.Read() != RemoteDesktop.State.Local || !MonitorSelection.SameDisplays(reviewed, readDisplays()))
+                    throw new InvalidOperationException("Windows changed the displays during confirmation. Review the current arrangement and try again.");
+            });
+        }
+
         private static string DescribeDisplayRole(string role, int displayIndex, IList<MonitorSelection.Display> displays)
         {
             Rectangle bounds = displays[displayIndex].Bounds;
             string friendly = string.IsNullOrWhiteSpace(displays[displayIndex].FriendlyName)
                 ? "" : ", " + displays[displayIndex].FriendlyName.Trim();
-            return string.Format("{0} on Display {1} ({2} × {3}{4})", role, displayIndex + 1, bounds.Width, bounds.Height, friendly);
+            string mirror = DisplayIdentity.IsMirror(displays[displayIndex].StableId) ? ", mirrored outputs share this area" : "";
+            return string.Format("{0} on Display {1} ({2} × {3}{4}{5})", role, displayIndex + 1, bounds.Width, bounds.Height, friendly, mirror);
         }
 
         private static Dictionary<string, string> appSettings = new Dictionary<string, string>();
@@ -6643,6 +6846,7 @@ namespace Offhand.Companion
 
         // State
         private bool isMonitoring = true;
+        private readonly MonitorSelection.DisconnectObservation missingMonitor = new MonitorSelection.DisconnectObservation();
         private bool isExplicitExit = false;
         private bool updateCheckInProgress = false;
         private Timer storeUpdateTimer;
@@ -9046,7 +9250,10 @@ namespace Offhand.Companion
             text.AppendLine("Saved monitor identities: " + (appSettings.TryGetValue("MonitorIdentities", out identities) ? identities : "<missing>"));
             text.AppendLine("Saved Mainhand identity: " + (appSettings.TryGetValue("MainhandIdentity", out mainhandIdentity) ? mainhandIdentity : "<missing>"));
             text.AppendLine("Saved identity bindings valid: " + MonitorSelection.HasSavedIdentitySettings(appSettings));
-            text.AppendLine("Saved display selection confirmed: " + HasStableIdentitySettings());
+            var savedState = MonitorSelection.InspectSavedDisplays(appSettings, displays);
+            text.AppendLine("Saved display state: " + savedState);
+            text.AppendLine("Saved display selection confirmed: " + (HasStableIdentitySettings() && !requiresDisplayIdentityConfirmation
+                && savedState == MonitorSelection.SavedDisplayState.Available && planFailure == null));
             text.AppendLine("Saved plan validation: " + (planFailure ?? "passed"));
             foreach (var display in displays)
             {
@@ -9054,6 +9261,8 @@ namespace Offhand.Companion
                     + "; bounds=" + display.Bounds + "; primary=" + display.Primary
                     + "; identity=" + (string.IsNullOrWhiteSpace(display.StableId) ? "<missing>" : display.StableId));
                 text.AppendLine("Identity lookup: " + (display.IdentityDetail ?? "<unavailable>"));
+                if (DisplayIdentity.IsMirror(display.StableId) && display.Targets != null)
+                    text.AppendLine("Mirrored target paths: " + string.Join(" | ", display.Targets));
             }
             return text.ToString();
         }
@@ -9295,11 +9504,8 @@ namespace Offhand.Companion
             {
                 lblDisplayInfo.Text = ex.Message;
                 displayStatusColor = cYellow;
-                string savedIdentities, savedDevices;
-                appSettings.TryGetValue("MonitorIdentities", out savedIdentities);
-                appSettings.TryGetValue("MonitorDevices", out savedDevices);
-                savedDisplayDisconnected = MonitorSelection.HasDisconnectedSavedDisplay(
-                    HasStableIdentitySettings() ? savedIdentities : null, savedDevices, currentDisplays);
+                savedDisplayDisconnected = HasStableIdentitySettings() && !requiresDisplayIdentityConfirmation
+                    && MonitorSelection.InspectSavedDisplays(appSettings, currentDisplays) == MonitorSelection.SavedDisplayState.Disconnected;
             }
 
             lblDisplayInfo.ForeColor = displayStatusColor;
@@ -9408,8 +9614,8 @@ namespace Offhand.Companion
 
                 if (local) TryRecoverClassicSpan(proc, status, currentDisplayPlan, currentDisplays);
 
-                if (isMonitoring && savedDisplayDisconnected && spannedPids.Contains(proc.Id)
-                    && !restoredPids.Contains(proc.Id)
+                bool missingOnThisPoll = isMonitoring && savedDisplayDisconnected && spannedPids.Contains(proc.Id) && !restoredPids.Contains(proc.Id);
+                if (missingMonitor.Settled(clientSelection.Current, missingOnThisPoll ? currentDisplays : null)
                     && (!retryAfter.ContainsKey(proc.Id) || DateTime.Now >= retryAfter[proc.Id]))
                 {
                     retryAfter[proc.Id] = DateTime.Now.AddSeconds(10);
@@ -9800,12 +10006,16 @@ namespace Offhand.Companion
                 bool originalBorderless = false;
                 if (fillConnectedMainhand)
                 {
+                    var connected = ReadDisplays();
+                    if (RemoteDesktop.Read() != RemoteDesktop.State.Local || !HasStableIdentitySettings()
+                        || MonitorSelection.InspectSavedDisplays(appSettings, connected) != MonitorSelection.SavedDisplayState.Disconnected
+                        || !missingMonitor.Settled(clientSelection.Current, connected)) return false;
                     string mainhandIdentity, mainhandDevice;
                     appSettings.TryGetValue("MainhandIdentity", out mainhandIdentity);
                     appSettings.TryGetValue("MainhandDevice", out mainhandDevice);
                     MonitorSelection.Display recoveryDisplay = MonitorSelection.RecoveryDisplay(
                         HasStableIdentitySettings() ? mainhandIdentity : null,
-                        HasStableIdentitySettings() ? mainhandDevice : null, ReadDisplays());
+                        HasStableIdentitySettings() ? mainhandDevice : null, connected);
                     if (recoveryDisplay == null) throw new Exception("Windows reports no surviving display for recovery.");
                     workArea = recoveryDisplay.WorkArea.Width > 0 && recoveryDisplay.WorkArea.Height > 0
                         ? recoveryDisplay.WorkArea : recoveryDisplay.Bounds;
@@ -10009,6 +10219,9 @@ namespace Offhand.Companion
 
         private void PreparePhysicalSpanSelection(bool manual, List<MonitorSelection.Display> displays)
         {
+            if (!manual && (requiresDisplayIdentityConfirmation
+                || MonitorSelection.InspectSavedDisplays(appSettings, displays) != MonitorSelection.SavedDisplayState.Available))
+                throw new InvalidOperationException("Confirm the current display selection with Span WoW Now before automatic spanning.");
             Dictionary<string, string> originalSelection = null;
             if (manual)
             {
@@ -10017,8 +10230,13 @@ namespace Offhand.Companion
                     RefreshDisplayControls(displays);
                     throw new InvalidOperationException("Windows display arrangement changed. Review the selected displays and Mainhand, then click Span WoW Now again.");
                 }
+                if (IsCustomSelection() && HasStableIdentitySettings()
+                    && MonitorSelection.InspectSavedDisplays(appSettings, displays) != MonitorSelection.SavedDisplayState.Available)
+                    throw new InvalidOperationException(MonitorSelection.ReviewCustomMirrorMessage);
                 if (!IsCustomSelection())
                 {
+                    if (!displaySelectionEdited && MonitorSelection.InspectSavedDisplays(appSettings, displays) == MonitorSelection.SavedDisplayState.ReviewMirror)
+                        throw new InvalidOperationException(MonitorSelection.ReviewMirrorMessage);
                     string savedIdentities, savedDevices;
                     appSettings.TryGetValue("MonitorIdentities", out savedIdentities);
                     appSettings.TryGetValue("MonitorDevices", out savedDevices);
@@ -10165,6 +10383,9 @@ namespace Offhand.Companion
                     throw new InvalidOperationException("The Windows session changed. Review the displays and click Span WoW Now again.");
                 if (!confirmedClient.SameWindow(clientSelection.Current) || !IsLiveClient(proc, confirmedClient))
                     throw new InvalidOperationException("The selected WoW window changed. Select the client again.");
+                if (!remote && Array.Exists(plan.Indices, index => DisplayIdentity.IsMirror(displays[index].StableId))
+                    && !MonitorSelection.SameDisplays(displays, ReadDisplays()))
+                    throw new InvalidOperationException("Windows changed the mirrored displays. Review the current arrangement before spanning.");
                 rollback = new SpanRollback(Path.Combine(status.WowDir, "Interface", "AddOns", "Offhand", "Core", "CompanionTopology.lua"), handle);
                 string topologyUpdate = rollback.PrepareTopology(status.WowDir, plan, displays, trial);
                 if (topologyUpdate != null) AddLog(topologyUpdate);

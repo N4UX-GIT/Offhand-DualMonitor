@@ -139,6 +139,11 @@ local function makeMockFrame(name, w, h)
 end
 
 FCF_SavePositionAndDimensions = function() end
+-- A native update can restore its last anchor without calling Save or Show.
+FCF_RestorePositionAndDimensions = function(frame)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 2210, 570)
+end
 FCF_StopDragging = function(cf)
     if cf then cf:StopMovingOrSizing() end
     MOVING_CHATFRAME = nil
@@ -654,6 +659,78 @@ table.remove(GeneralDockManager.DOCKED_CHAT_FRAMES)
 ChatFrame2Tab.GetParent = function() return ChatFrame2 end
 chatWindowPresentation[2].docked = false
 addon.db.savedMainPositions.ChatFrame2 = originalCombatPosition
+
+-- A detached custom tab can receive native saves before Companion spans or
+-- after Blizzard puts it on Mainhand during login. Only a user drag changes
+-- its saved monitor. Use the same native save, drag and dock hooks as the UI.
+do
+    addon.Canvas:EnableFreeDragging()
+    local saved = {point="TOPLEFT", x=160, y=1000, width=440, height=230}
+    addon.db.savedWorkspacePositions.ChatFrame3 = saved
+    addon.db.savedMainPositions.ChatFrame3 = nil
+    addon.db.openWorkspacePanels.ChatFrame3 = true
+    ChatFrame3Tab.GetParent = function() return ChatFrame3 end
+    chatWindowPresentation[3].shown, chatWindowPresentation[3].docked = true, false
+    ChatFrame3:Show()
+    ChatFrame3Tab:Show()
+    metrics.isSpanned = false
+    ChatFrame3:ClearAllPoints()
+    ChatFrame3:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 80, 600)
+    FCF_SavePositionAndDimensions(ChatFrame3)
+    assert(addon.db.savedWorkspacePositions.ChatFrame3 == saved and ChatFrame3:GetLeft() == 80,
+        "A single-window login must retain the workspace record and leave the native tab in place")
+    FCF_RestorePositionAndDimensions(ChatFrame3)
+    assert(ChatFrame3:GetLeft() == 2210 and addon.db.savedWorkspacePositions.ChatFrame3 == saved,
+        "Native floating-chat restores must retain ownership in a single window")
+
+    metrics.isSpanned = true
+    FCF_RestorePositionAndDimensions(ChatFrame3)
+    assert(ChatFrame3:GetLeft() == 160 and addon.db.savedWorkspacePositions.ChatFrame3 == saved,
+        "An already visible tab must return to Offhand after a native restore with no Save or Show")
+    ChatFrame3:ClearAllPoints()
+    ChatFrame3:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 2300, 730)
+    FCF_SavePositionAndDimensions(ChatFrame3)
+    assert(addon.db.savedWorkspacePositions.ChatFrame3 == saved and ChatFrame3:GetLeft() == 160,
+        "A late native save on Mainhand must restore the explicit workspace tab after the span")
+    ChatFrame3:SetSize(475, 240)
+    FCF_SavePositionAndDimensions(ChatFrame3)
+    local resized = addon.db.savedWorkspacePositions.ChatFrame3
+    assert(resized.width == 475 and resized.height == 240,
+        "Resizing the detached tab on its workspace must still save its new dimensions")
+    ChatFrame3:Hide()
+    FCF_RestorePositionAndDimensions(ChatFrame3)
+    assert(not ChatFrame3:IsShown() and ChatFrame3:GetLeft() == 2210,
+        "A native restore must not reopen a hidden detached tab")
+    ChatFrame3:Show()
+
+    -- Blizzard puts the frame back on Mainhand, then the player drags it
+    -- before Offhand's queued check can run. The late replay must yield.
+    local after = C_Timer.After
+    local timers = {}
+    C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+    ChatFrame3:ClearAllPoints()
+    ChatFrame3:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 2300, 730)
+    FCF_SavePositionAndDimensions(ChatFrame3)
+    assert(#timers > 0, "Late native save must wait for dock settlement")
+    ChatFrame3:ClearAllPoints()
+    ChatFrame3:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 2350, 690)
+    ChatFrame3._OffhandDragging, MOVING_CHATFRAME = true, ChatFrame3
+    FCF_StopDragging(ChatFrame3)
+    ChatFrame3._OffhandDragging, MOVING_CHATFRAME = nil, nil
+    for _, fn in ipairs(timers) do fn() end
+    C_Timer.After = after
+    assert(not addon.db.savedWorkspacePositions.ChatFrame3
+        and addon.db.savedMainPositions.ChatFrame3.x == 2350 and ChatFrame3:GetLeft() == 2350,
+        "An explicit tab drag to Mainhand must supersede a pending workspace replay")
+    ChatFrame3._OffhandDragging, MOVING_CHATFRAME = true, ChatFrame3
+    table.insert(GeneralDockManager.DOCKED_CHAT_FRAMES, ChatFrame3)
+    FCF_DockFrame(ChatFrame3)
+    ChatFrame3._OffhandDragging, MOVING_CHATFRAME = nil, nil
+    assert(not addon.db.savedWorkspacePositions.ChatFrame3 and not addon.db.savedMainPositions.ChatFrame3,
+        "Explicitly redocking the custom tab must retire its monitor placement")
+    table.remove(GeneralDockManager.DOCKED_CHAT_FRAMES)
+    addon.db.openWorkspacePanels.ChatFrame3 = nil
+end
 
 -- Simulate Forever's late native chat rebuild after the first Offhand pass.
 -- Its save callback must reassert the committed Mainhand placement rather than

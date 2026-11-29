@@ -1417,7 +1417,7 @@ Offhand.CanvasPanelPlacement.InstallSingleScreen(Canvas, {
 -- Forever's Edit Mode can move and resize non-secure utility frames without
 -- dispatching their normal drag callbacks. Mirror explicit Combined Backpack
 -- and chat saves without touching protected Edit Mode anchors or handlers.
-function Canvas:CaptureForeverFramePosition(frame)
+function Canvas:CaptureForeverFramePosition(frame, restoreDetachedChat)
     if not Offhand.isForever or InCombatLockdown() or not frame or not Offhand.db
         or not Offhand.db.enabled or not Offhand.ForeverPersistence then return false end
     local name = frame.GetName and frame:GetName()
@@ -1428,6 +1428,15 @@ function Canvas:CaptureForeverFramePosition(frame)
         return false
     end
     if IsUnsafeForDirectMutation(frame) or not frame.IsShown or not frame:IsShown() then return false end
+
+    -- During login, a native save may see one window or a temporary Mainhand
+    -- anchor. The drag and dock hooks commit the player's monitor changes.
+    local preserveWorkspace = restoreDetachedChat and IsSecondaryBlizzardChatFrame(frame, name)
+        and not frame._OffhandDragging and MOVING_CHATFRAME ~= frame
+    if preserveWorkspace then
+        local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
+        if not metrics or not metrics.isSpanned then return false end
+    end
 
     local ok, onWorkspace, x, y, width, height = pcall(function()
         local isWorkspace = IsFrameOnWorkspace(frame)
@@ -1463,6 +1472,10 @@ function Canvas:CaptureForeverFramePosition(frame)
         SaveForeverPanelOwnership()
         return true
     elseif Offhand.db.savedWorkspacePositions[name] then
+        if preserveWorkspace then
+            restoreDetachedChat(frame)
+            return false
+        end
         Offhand.db.savedWorkspacePositions[name] = nil
         if IsBackpackRoot(name) then
             ClearOtherBackpackRootState(nil)
@@ -2818,6 +2831,24 @@ function Canvas:EnableFreeDragging()
         end)
     end
 
+    -- UPDATE_CHAT_WINDOWS can restore an already visible floating tab without
+    -- showing it again or saving it. Let Blizzard finish before replaying an
+    -- explicit placement once the dock membership has settled.
+    if Offhand.isForever and FCF_RestorePositionAndDimensions and not Canvas._fcfRestoreHooked then
+        Canvas._fcfRestoreHooked = true
+        hooksecurefunc("FCF_RestorePositionAndDimensions", function(frame)
+            if not Offhand.db or not Offhand.db.enabled or InCombatLockdown() or HasCustomChatAddon()
+                or not frame or IsUnsafeForDirectMutation(frame) or not frame:IsShown()
+                or frame.isTemporary or frame.minimized or frame._OffhandApplyingTrackedChatPosition then return end
+            local name = frame:GetName()
+            if not IsSecondaryBlizzardChatFrame(frame, name)
+                or not ((Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name])
+                    or (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name])) then return end
+            local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
+            if metrics and metrics.isSpanned then RestoreTrackedChatPosition(frame) end
+        end)
+    end
+
     if not HasCustomChatAddon() and FCF_SavePositionAndDimensions and not Canvas._fcfSaveHooked then
         Canvas._fcfSaveHooked = true
         hooksecurefunc("FCF_SavePositionAndDimensions", function(chatFrame)
@@ -2830,7 +2861,7 @@ function Canvas:EnableFreeDragging()
                         -- explicit FCF_DockFrame/drag path above owns re-docks.
                         RestoreTrackedChatPosition(chatFrame)
                     else
-                        Canvas:CaptureForeverFramePosition(chatFrame)
+                        Canvas:CaptureForeverFramePosition(chatFrame, RestoreTrackedChatPosition)
                     end
                 elseif Offhand.isForever and Offhand.db.savedMainPositions
                     and Offhand.db.savedMainPositions[name] then

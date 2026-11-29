@@ -934,21 +934,31 @@ function PopupBounds:ObserveTooltip(tooltip)
     return true
 end
 
-function PopupBounds:Constrain(frame)
+function PopupBounds:Constrain(frame, attachedFrame)
     if InCombatLockdown and InCombatLockdown() then return false end
     local metrics = Active()
     if not metrics or not Accessible(frame) then return false end
 
     local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
     if not left then return false end
-    local width, height = right - left, top - bottom
-    if width <= 0 or height <= 0 then return false end
+    if right <= left or top <= bottom then return false end
+    local visualLeft, visualRight, visualTop, visualBottom = left, right, top, bottom
+    if attachedFrame then
+        local l, r, t, b = FrameBounds(attachedFrame)
+        if l and r > l and t > b then
+            visualLeft, visualRight = math.min(left, l), math.max(right, r)
+            visualTop, visualBottom = math.max(top, t), math.min(bottom, b)
+        end
+    end
+    local width, height = visualRight - visualLeft, visualTop - visualBottom
 
     local margin = 4 * (tonumber(metrics.hudScale) or 1)
     local minLeft, maxRight = metrics.gameLeft + margin, metrics.gameRight - margin
     local minBottom, maxTop = metrics.gameBottom + margin, metrics.gameTop - margin
-    local newLeft = math.max(minLeft, math.min(left, maxRight - width))
-    local newTop = math.min(maxTop, math.max(top, minBottom + height))
+    -- Move only the root. If the complete visual exceeds Mainhand, retain its
+    -- scale and keep its top-left visible just as for an oversized root.
+    local newLeft = left + (math.max(minLeft, math.min(visualLeft, maxRight - width)) - visualLeft)
+    local newTop = top + (math.min(maxTop, math.max(visualTop, minBottom + height)) - visualTop)
     if math.abs(newLeft - left) < 0.01 and math.abs(newTop - top) < 0.01 then return false end
 
     local fromUI = uiScale / frameScale
@@ -959,11 +969,16 @@ function PopupBounds:Constrain(frame)
     return ok
 end
 
-function PopupBounds:Queue(frame)
+function PopupBounds:Queue(frame, getAttachedFrame)
     if not frame then return end
     local function constrain()
         if frame.IsShown and not frame:IsShown() then return end
-        PopupBounds:Constrain(frame)
+        local attached
+        if getAttachedFrame then
+            local ok, result = pcall(getAttachedFrame, frame)
+            if ok then attached = result end
+        end
+        PopupBounds:Constrain(frame, attached)
     end
     if C_Timer and C_Timer.After then C_Timer.After(0, constrain) else constrain() end
 end

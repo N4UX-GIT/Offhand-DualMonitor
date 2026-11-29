@@ -3,7 +3,7 @@
     Bridges/DialogueUI/Bridge.lua: built-in bridge for Dialogue UI
 
     This is the former Core/DialogueUICompat.lua moved behind the bridge
-    contract; its behaviour is unchanged. It reads the game rectangle, the
+    contract. It reads the game rectangle, the
     Mainhand frame and pixel-height ratio, and queues its tooltip for popup
     bounds through Offhand.API only.
 
@@ -30,6 +30,7 @@ local Compat = {}
 
 local observed = setmetatable({}, { __mode = "k" })
 local observedTooltips = setmetatable({}, { __mode = "k" })
+local itemTooltipProcessorRegistered = false
 local rewriting = setmetatable({}, { __mode = "k" })
 local abs = math.abs
 
@@ -356,12 +357,21 @@ local function IsDialogueTooltip(frame)
         and type(frame.ReprocessInfo) == "function"
 end
 
+local function GetVisiblePreview(frame)
+    local preview = frame.usePreviewModel and frame.PreviewModel
+    if not preview then return end
+    local model = preview.Model1
+    if model and model.IsVisible and model:IsVisible() then return model end
+    local scene = preview.ModelScene
+    if scene and scene.IsVisible and scene:IsVisible() then return scene end
+end
+
 function Compat:QueueTooltip(frame)
-    API.QueuePopupBounds(frame)
+    API.QueuePopupBounds(frame, GetVisiblePreview)
 end
 
 function Compat:ObserveTooltip(frame)
-    if not IsDialogueTooltip(frame) or observedTooltips[frame] then return false end
+    if not IsDialogueTooltip(frame) or observedTooltips[frame] or not CanTouch(frame) then return false end
     observedTooltips[frame] = true
 
     -- Dialogue UI's custom reward tooltip is an anonymous top-level Frame, so
@@ -386,6 +396,12 @@ function Compat:ObserveTooltip(frame)
     end
     self:QueueTooltip(frame)
     return true
+end
+
+local function ObserveRewardItemTooltip(frame)
+    Compat:ObserveTooltip(frame)
+    -- A true result tells Dialogue UI to show the tooltip again.
+    return false
 end
 
 function Compat:FindDialogueTooltip()
@@ -416,6 +432,12 @@ function Compat:Attach()
     end
     self:Observe(_G.DUIBookFrame, true)
     self:Observe(_G.DUIDialogSettings, true)
+    -- The private reward tooltip may have no UIParent parent. Dialogue UI
+    -- supplies the actual frame after processing its item data.
+    local api = _G.DialogueUIAPI
+    if not itemTooltipProcessorRegistered and api and type(api.AddItemTooltipProcessorExternal) == "function" then
+        itemTooltipProcessorRegistered = pcall(api.AddItemTooltipProcessorExternal, ObserveRewardItemTooltip)
+    end
     self:ObserveTooltip(self:FindDialogueTooltip())
     return quest ~= nil
 end
