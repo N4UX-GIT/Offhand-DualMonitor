@@ -252,7 +252,13 @@ function Wizard:CreateFrame()
     welcomeText:SetPoint("TOPLEFT", 16, -54)
     welcomeText:SetPoint("TOPRIGHT", -16, -54)
     welcomeText:SetJustifyH("LEFT")
-    welcomeText:SetText(L["WIZARD_WELCOME_TEXT"])
+    local function SetIntroduction(text)
+        if Offhand.IsSecondMonitorPanelsLoaded and Offhand:IsSecondMonitorPanelsLoaded() then
+            text = text .. "\n\n|cffffaa55" .. L["SECOND_MONITOR_PANELS_CONFLICT"] .. "|r"
+        end
+        welcomeText:SetText(text)
+    end
+    SetIntroduction(L["WIZARD_WELCOME_TEXT"])
     f.welcomeText = welcomeText
 
     -- ========================================================================
@@ -1250,7 +1256,7 @@ function Wizard:CreateFrame()
 
     function f:ShowRecovery(reason)
         self.recoveryReason = reason
-        welcomeText:SetText(L["WIZARD_RECOVERY_INTRO"])
+        SetIntroduction(L["WIZARD_RECOVERY_INTRO"])
         if Offhand.Options.HideSeamGuide then Offhand.Options:HideSeamGuide() end
         for _, card in ipairs(self.pages) do card:Hide() end
         advBtn:Hide(); skipLayoutBtn:Hide(); refreshLayoutBtn:Hide(); backBtn:Hide()
@@ -1503,7 +1509,7 @@ function Wizard:CreateFrame()
             or (self.step == 4 and self.totalSteps == 4 and "STEP_4_HELP_NO_EDITMODE")
             or (self.step == 4 and "STEP_4_HELP_EDITMODE")
             or ("STEP_" .. self.step .. "_HELP")
-        welcomeText:SetText(self.companionLayout and self.step == 2
+        SetIntroduction(self.companionLayout and self.step == 2
             and L["WIZARD_COMPANION_SUMMARY"] or L[helpKey])
         backBtn:Show()
         backBtn:SetEnabled(self.step > 1)
@@ -1658,7 +1664,7 @@ function Wizard:CreateFrame()
         self:UpdateLaserButton()
         self._updatingState = nil
         if self.step == 2 then
-            welcomeText:SetText(L[manualGeometryEnabled and "STEP_2_HELP" or "WIZARD_COMPANION_SUMMARY"])
+            SetIntroduction(L[manualGeometryEnabled and "STEP_2_HELP" or "WIZARD_COMPANION_SUMMARY"])
         end
         if self.step then self:LayoutStep() end
     end

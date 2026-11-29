@@ -1,20 +1,15 @@
 <!-- offhand-companion-version: 2.1.9-beta.4 -->
 
-# Offhand Beta 44 revision 2
+# Offhand Beta 45
 
-This is the single-folder re-release of Offhand Beta 44. It uses the existing Windows Companion `2.1.9-beta.4`.
+Offhand warns when Second Monitor Panels (`SegundaPantalla`) is loaded. That addon can move the game view after Offhand has centered it. The warning appears in the calibration wizard and directly below the viewport bounds result in `/offhand diag`.
 
-## Setup and display placement
+## Install on Forever
 
-- After spanning WoW with Companion, click **Reload UI** in the setup guide. Offhand validates the layout after reloading. Choose **Confirm and use this layout** to keep your saved UI scale or **Adjust alignment and scale** to fine-tune it.
-- After reloading, the guide places the review and HUD setup on Mainhand. Manual and FancyZones setup shows the remembered window size and suggested split.
-- Settings shows **v2.1.5 Beta 44 r2**. Hover over the build to see the paired Companion version.
+Close WoW and extract the single `Offhand` folder into `_forever_/Interface/AddOns/`. Keep your existing Companion 2.1.9-beta.4 and your saved settings. If Companion supplied your layout, keep a copy of the installed `Offhand/Core/CompanionTopology.lua` and `Offhand/Core/ForeverState.lua` and put them back into the updated addon before starting WoW. This lets you compare both runs with the same saved layout. If you still have the separate `Offhand_Placement` folder from the original Beta 44, move it outside AddOns while WoW is closed.
 
-## Forever verification
+## Check the warning
 
-The native separate backpack stayed on Offhand through Escape during trainer gossip and Inspect. OpenMap, the native backpack, and Character returned to their saved positions after a full client restart with either tested span timing. Closed Collections stayed closed.
-
-## Downloads
-
-- For manual installation, extract only `Offhand` into `Interface/AddOns`. If you installed the original Beta 44, close WoW and remove the old `Offhand_Placement` folder from that client’s AddOns directory.
-- For a new Companion installation, use the existing [Windows Companion 2.1.9-beta.4 release](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.4).
+1. Enable Second Monitor Panels and enter the game with your usual window position. Open `/offhand wizard` and read the warning. Close the wizard and run `/offhand diag`. The warning should follow the bounds result, even if the check reads PASS.
+2. Disable only Second Monitor Panels in WoW's AddOns list and click **Reload UI**. Keep the same window and calibration. Open the wizard and run the diagnostic again. Both warnings should be gone.
+3. Wait at least ten seconds. Check whether the character stays centered on Mainhand. If the view shifts, capture `/offhand diag full` with Beta 45 visible and include the actual and planned WorldFrame bounds.

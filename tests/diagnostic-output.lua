@@ -237,6 +237,28 @@ assert(run('notifycapture stop'):find('Notification capture stopped',1,true) and
 assert(run('notifycapture show'):find('retained-frame-evidence',1,true))
 assert(run('diag debug'):find('Notification capture: retained-frame-evidence',1,true))
 assert(not run('diag full'):find('retained-frame-evidence',1,true),'support snapshots must not dump capture history')
+local conflict = "SECOND_MONITOR_PANELS_CONFLICT"
+assert(not compact:find(conflict, 1, true), "absent Second Monitor Panels produced a warning")
+local loadedOrLoading, finished = false, false
+local previousIsLoaded = C_AddOns.IsAddOnLoaded
+C_AddOns.IsAddOnLoaded = function(name)
+    if name == "SegundaPantalla" then return loadedOrLoading, finished end
+    return previousIsLoaded(name)
+end
+SegundaPantalla = {} -- A stale global or saved settings do not identify a running addon.
+assert(not run("diag"):find(conflict, 1, true), "disabled Second Monitor Panels produced a warning")
+loadedOrLoading = true
+assert(not run("diag"):find(conflict, 1, true), "still-loading addon reported as an active owner")
+finished = true
+for _, command in ipairs({"diag", "diag full", "diag debug"}) do
+    run(command)
+    assert(lines[2] == conflict, command .. " omitted the competing owner beside the viewport result")
+end
+viewportMatches = false
+assert(run("diag"):find(conflict, 1, true), "a failing viewport lost its conflict warning")
+loadedOrLoading, finished = false, false
+assert(not run("diag"):find(conflict, 1, true), "diagnostic retained an old loaded result")
+SegundaPantalla = nil
 addon.isForever = false
 local oldBags = probes.bags
 assert(not run('diag panels'):find('Native bag diagnostics:',1,true) and probes.bags == oldBags,
@@ -249,5 +271,7 @@ GetAddOnMetadata = function(name, field)
 end
 assert(run("diag full"):find("Map integrations: MapUtils=1.7.0", 1, true),
     "legacy clients must report loaded addon versions")
+IsAddOnLoaded = function(name) return name == "SegundaPantalla" end
+assert(run("diag"):find(conflict, 1, true), "legacy single-return load status lost the conflict")
 assert(forbiddenCalls == 0, "diagnostics called a setter, loader, map module or nameplate enumeration")
 print("PASS: full graphics and map reports, compact and focused modes, raw debug and explicit capture")

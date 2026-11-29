@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [2.1.5-beta.45] - 2026-11-29
+
+- The calibration wizard and `/offhand diag` now warn when Second Monitor Panels (`SegundaPantalla`) is loaded. Its viewport settings can move the game view after Offhand centers it, even if the bounds check initially shows PASS.
+- To test, keep the same window and calibration. Check both places with Second Monitor Panels enabled, then disable it in WoW's AddOns list and reload. The warning should disappear. After ten seconds, use `/offhand diag full` to compare the actual and planned bounds if the view still shifts.
+
 ## [2.1.5-beta.44-r2] - 2026-11-27
 
 - Restored a single `Offhand` addon folder. If you installed the original Beta 44 manually, remove the old `Offhand_Placement` folder while WoW is closed.

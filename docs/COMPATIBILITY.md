@@ -67,6 +67,20 @@ multi-page book turning also have separate Nov 24 live runs on Forever `1.60.1.7
 Reporter-side live confirmation on vertically stacked DaylightUI setups and Retail
 Barbershop remains separate from this Forever release pass.
 
+## Beta 45 Second Monitor Panels reporter test
+
+On Forever 1.60.1.71139, the development build showed the warning in the
+wizard and `/offhand diag` with Second Monitor Panels 1.1.3 loaded. Both
+warnings cleared after disabling it and reloading. On the local 4000×2560
+span, the bounds check changed from MISMATCH to PASS with the same Companion
+layout. The regular calibration intro and the window-placement recovery page
+were both exercised.
+
+The Beta 45 reporter build carries that warning onto the Beta 44 r2 release
+baseline. The reporter's right-hand portrait layout and the two release
+checks for native backpack Escape and workspace restoration across a full
+restart still need live confirmation on the combined Beta 45 build.
+
 ## Beta 43 reporter checks
 
 The local source review used Forever 1.60.1.71139, OpenMap 0.8.13, and

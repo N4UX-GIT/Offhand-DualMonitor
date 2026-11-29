@@ -1,6 +1,7 @@
 local _, Offhand = ...
 if GetLocale() ~= "itIT" then return end
 local L = Offhand.L
+L["WHATS_NEW_BETA45"] = "Se Second Monitor Panels è caricato, la configurazione guidata e /offhand diag avvisano che può spostare la visuale di gioco dopo il ricaricamento dell’interfaccia."
 L["WHATS_NEW_BETA44"] = "La guida di configurazione mostra la verifica del posizionamento su Mainhand e consente di confermare il layout con la scala dell’interfaccia salvata. L’intestazione delle impostazioni mostra la versione completa dell’addon."
 L["WHATS_NEW_BETA43"] = "Cerca nelle impostazioni di Offhand e passa direttamente alla sezione corrispondente. La finestra del personaggio può ora essere ridotta al 35%. Su Forever, il movimento della visuale di OpenMap è facoltativo e disattivato di default. Sono migliorate anche la visibilità della chat separata e la gestione dello zaino di Baganator."
 L["OPENMAP_FOLLOW_PLAYER"] = "Segui il personaggio con OpenMap su Offhand"
@@ -869,6 +870,7 @@ L["COMPAT_CONFLICT_WORLDMAP_MOVER"] = "Conflitto: %s sta spostando la mappa del 
 L["COMPAT_CONFLICT_WINDOW_MOVER"] = "Conflitto: l'opzione di spostamento delle finestre Blizzard di %s e attiva insieme a Offhand. Disattivala in %s se finestre, borse o mappa del mondo sfarfallano o tornano indietro."
 L["COMPAT_CONFLICT_OPENMAP_CONTRACT"] = "Avviso: OpenMap e stato aggiornato a un contratto non supportato (%s). Offhand ha sospeso la sincronizzazione di trascinamento e il ripristino di OpenMap."
 L["COMPAT_CONFLICT_BAGS"] = "Conflitto: piu addon per le borse sono attivi (%s). Lascia attivo un solo addon per le borse per una persistenza affidabile di Offhand."
+L["SECOND_MONITOR_PANELS_CONFLICT"] = "Second Monitor Panels (SegundaPantalla) è caricato e può spostare la visuale di gioco dopo che Offhand l'ha centrata. Disattiva Second Monitor Panels nell'elenco degli addon, poi ricarica l'interfaccia."
 L["COMPAT_GUIDE_SUF"] = "Shadowed Unit Frames controlla i riquadri Giocatore/Bersaglio/Focus. Spostali con /suf o disattiva Shadowed Unit Frames (o i singoli moduli) per spostarli in Modalita Modifica."
 L["COMPAT_GUIDE_MOVEANY"] = "MoveAny controlla lo spostamento dei riquadri. Spostali o sbloccali con /move, oppure disattiva un elemento in MoveAny per usare Modalita Modifica o Offhand."
 L["COMPAT_GUIDE_MOVEMYBAGS"] = "MoveMyBags controlla le borse Blizzard. Sposta o ripristina le borse con /movemybags reset, oppure disattiva MoveMyBags per lasciare la gestione a Offhand."

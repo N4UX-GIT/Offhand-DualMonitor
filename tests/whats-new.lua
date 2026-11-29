@@ -116,9 +116,11 @@ assert(not dialog.link:IsShown() and not dialog.link.focus, "login must not take
 dialog.storeButton.scripts.OnClick()
 assert(dialog.link.text == addon.companionStoreUrl and dialog.link.focus and dialog.link.highlight)
 dialog.children[3].scripts.OnClick() -- Release notes link.
-local releaseNotes = firstRelease == "2.1.5-beta.44"
-    and "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.44-r2"
-    or "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. firstRelease
+local notesOverrides = {
+    ["2.1.5-beta.44"] = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.44-r2",
+    ["2.1.5-beta.45"] = "https://www.curseforge.com/wow/addons/offhand/files",
+}
+local releaseNotes = notesOverrides[firstRelease] or "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. firstRelease
 assert(dialog.link.text == releaseNotes,
     "the current beta must link to its matching release notes")
 local currentHighlights = addon.L["WHATS_NEW_BETA" .. assert(firstRelease:match("beta%.(%d+)$"))]

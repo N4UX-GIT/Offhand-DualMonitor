@@ -1010,6 +1010,32 @@ for _, text in ipairs({wizardFrame.welcomeText,wizardFrame.topoText,wizardFrame.
     assert(text.wordWrap == true, "Wizard guidance must wrap instead of truncating native text")
 end
 assert(wizardFrame:IsShown() == true, "Wizard frame must be shown after Wizard:Open()")
+do
+    local originalCheck = addon.IsSecondMonitorPanelsLoaded
+    local intro = wizardFrame.welcomeText
+    local originalIntro, originalHeight = intro:GetText(), intro:GetHeight()
+    local warning = addon.L.SECOND_MONITOR_PANELS_CONFLICT
+    addon.IsSecondMonitorPanelsLoaded = function() return true end
+
+    SlashCmdList.OFFHAND("wizard")
+    assert(intro:GetText():find(originalIntro, 1, true) and intro:GetText():find(warning, 1, true)
+        and wizardFrame.recommendedButton == wizardFrame.autoBtn and wizardFrame.autoBtn:IsEnabled(),
+        "direct calibration must explain the viewport conflict and keep the usual next action")
+    assert(intro:GetHeight() > originalHeight
+        and -wizardFrame.progressText.points.TOPLEFT.y >= 54 + intro:GetHeight() + 12,
+        "the progress controls must clear the wrapped warning")
+    wizardFrame:SetStep(2)
+    wizardFrame:UpdateState()
+    assert(intro:GetText():find(warning, 1, true), "refreshing geometry must retain the warning")
+    wizardFrame:ShowRecovery("span")
+    assert(intro:GetText():find(addon.L.WIZARD_RECOVERY_INTRO, 1, true)
+        and intro:GetText():find(warning, 1, true), "placement recovery must preserve both messages")
+
+    addon.IsSecondMonitorPanelsLoaded = originalCheck
+    addon.Wizard:Open(1)
+    assert(intro:GetText() == originalIntro and intro:GetHeight() == originalHeight,
+        "ordinary calibration should reserve no room for an absent addon")
+end
 assert(wizardFrame.topoText:GetText():find("4000x2560"), "Wizard topoText must show detected resolution")
 assert(wizardFrame.recomText:GetText():find("36.0%%"), "Wizard recomText must show recommended 36% seam")
 assert(wizardFrame.aspectLabel ~= nil and wizardFrame.aspectButtons ~= nil,

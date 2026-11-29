@@ -14,6 +14,7 @@ local L = Offhand.L or setmetatable({}, {
 
 Offhand.L = L
 L["WHATS_NEW_TITLE"] = "What's new in Offhand v%s"
+L["WHATS_NEW_BETA45"] = "If Second Monitor Panels is loaded, the setup wizard and /offhand diag now warn that it can shift the game view after reload."
 L["WHATS_NEW_BETA44"] = "The setup guide now keeps placement review on Mainhand and lets you confirm the display layout with your saved UI scale. The Settings header shows the full addon build."
 L["WHATS_NEW_BETA43"] = "Search Offhand settings to find a feature and jump to its section. Character window scale now goes down to 35%. On Forever, OpenMap camera follow is optional and starts off. This update also improves detached chat visibility and Baganator backpack handling."
 L["WHATS_NEW_BETA42"] = "Improved Forever chat, map, and bag placement when switching between a single window and a span. DaylightUI and OneForAll coexistence is more reliable. Window behavior explains which addons control panels and where to move them."
@@ -1044,6 +1045,7 @@ L["COMPAT_CONFLICT_WORLDMAP_MOVER"] = "Conflict: %s is moving the World Map ahea
 L["COMPAT_CONFLICT_WINDOW_MOVER"] = "Conflict: %s's Move Blizzard windows option is active alongside Offhand. Disable Move Blizzard windows in %s if windows, bags, or the World Map flicker or snap back."
 L["COMPAT_CONFLICT_OPENMAP_CONTRACT"] = "Notice: OpenMap updated to an unsupported contract (%s). Offhand stood down its OpenMap drag sync and recovery helpers."
 L["COMPAT_CONFLICT_BAGS"] = "Conflict: multiple bag addons are active (%s). Keep only one bag addon enabled for reliable Offhand bag persistence."
+L["SECOND_MONITOR_PANELS_CONFLICT"] = "Second Monitor Panels (SegundaPantalla) is loaded. It can move the game view after Offhand centers it. Disable Second Monitor Panels in AddOns, then reload."
 L["COMPAT_GUIDE_SUF"] = "Shadowed Unit Frames controls Player/Target/Focus frames. Move them with /suf, or disable Shadowed Unit Frames (or specific unit modules) to move them in Blizzard Edit Mode."
 L["COMPAT_GUIDE_MOVEANY"] = "MoveAny controls frame movement. Move or unlock frames with /move, or disable an element in MoveAny to let Blizzard Edit Mode or Offhand move it."
 L["COMPAT_GUIDE_MOVEMYBAGS"] = "MoveMyBags controls Blizzard bag positions. Drag or reset bags with /movemybags reset, or disable MoveMyBags to let Offhand manage bag placement."

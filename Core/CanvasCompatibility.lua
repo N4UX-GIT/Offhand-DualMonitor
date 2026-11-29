@@ -61,15 +61,17 @@ local foreverEditModeFrameNames = {
     BottomManagedFrameContainer = true,
 }
 
-function Compatibility.IsAddonLoaded(addonName)
-    if C_AddOns and C_AddOns.IsAddOnLoaded then
-        local ok, loaded = pcall(C_AddOns.IsAddOnLoaded, addonName)
-        if ok and loaded then return true end
-    elseif IsAddOnLoaded then
-        local ok, loaded = pcall(IsAddOnLoaded, addonName)
-        if ok and loaded then return true end
-    end
-    return false
+function Compatibility.IsAddonLoaded(addonName, requireFinished)
+    local query = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+    if type(query) ~= "function" then return false end
+    local ok, loadedOrLoading, loaded = pcall(query, addonName)
+    if not ok or not loadedOrLoading then return false end
+    -- Older APIs only return the loaded flag. Forever also reports whether loading finished.
+    return not requireFinished or loaded ~= false
+end
+
+function Offhand:IsSecondMonitorPanelsLoaded()
+    return Compatibility.IsAddonLoaded("SegundaPantalla", true)
 end
 
 function Compatibility.HasLeatrixMaps()

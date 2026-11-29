@@ -1974,6 +1974,9 @@ SlashCmdList["OFFHAND"] = function(msg)
         local snapshot = Offhand.Viewport:CaptureDiagnostics(false)
         local vpStatus = snapshot.viewportMatches and L["MSG_DIAG_PASS"] or L["MSG_DIAG_MISMATCH"]
         Offhand:Print(L["MSG_DIAG_VIEWPORT"], vpStatus)
+        if Offhand:IsSecondMonitorPanelsLoaded() then
+            Offhand:Print(L["SECOND_MONITOR_PANELS_CONFLICT"])
+        end
         local m = snapshot.metrics or (Offhand.Viewport and Offhand.Viewport:GetMetrics()) or {}
         local versions = Offhand:GetVersionDiagnostics(m)
         Offhand:Print("Versions: WoW=%s | Build=%s | Interface=%s | Client=%s | Offhand=%s.",
