@@ -74,7 +74,8 @@ function UI.Build(tabs,card,options)
         end
     end
 
-    local scanner = Offhand.AddonScanner and Offhand.AddonScanner:BuildOptions(tabs.panels, card, Text, Button, Choice)
+    local scanner = Offhand.AddonScanner and Offhand.AddonScanner:BuildOptions(tabs.panels, card, Text, Button)
+    if scanner then refreshers[#refreshers + 1] = function() scanner:Refresh() end end
 
     local profiles=card(tabs.profiles,L.WORKSPACE_PROFILES_TITLE,140,
         L.WORKSPACE_PROFILES_HELP,L.WORKSPACE_PRESETS_WORKFLOW)

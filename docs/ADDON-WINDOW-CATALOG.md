@@ -62,7 +62,8 @@ buttons browse windows for the selected addon. The inventory includes
 disabled and load-on-demand addons. A built-in bridge can list its declared
 window names before the addon opens those windows.
 
-The scanner setting belongs to the active Offhand profile.
+Choose one of the three modes directly. A check mark identifies the active mode
+for this Offhand profile. Hiding the addon list leaves that mode active.
 
 - **Scanner off** is the default. Saved rules remain available to inspect.
 - **Review windows** records eligible windows seen during this session. Open
@@ -83,7 +84,7 @@ has seen the window. **Position remembered** marks a position saved through
 the picker. **Auto-centers on Mainhand** marks active automatic placement.
 An inactive automatic rule is labeled **Saved Mainhand rule**.
 
-**Forget and ignore** removes automatic placement for the selected window and
+**Ignore this window** removes automatic placement for the selected window and
 remembers its exclusion. **Allow discovery again** clears the exclusion.
 Use the manual picker below to set a workspace position. Manual placements
 and existing integrations take priority. Windows attributed to a supported

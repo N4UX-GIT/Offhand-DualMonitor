@@ -625,27 +625,42 @@ CreateFrame = function(kind)
     if kind == "EditBox" then editBox = widget end
     return widget
 end
-local setMode
+addon.UIControls.CreateFrame = CreateFrame
+addon.UIControls.FitCompactParagraph = function() return 28 end
+addon.UIControls.SetChoiceSelected = function(button, selected) button.selected = selected end
 assert(loadfile("UI/AddonScannerOptions.lua"))("Offhand", addon)
-local scannerCard = scanner:BuildOptions(Widget(), Widget, function()
+local scannerCard = scanner:BuildOptions(Widget(), Widget, function(_, text)
     local label = Widget()
+    label:SetText(text)
     labels[#labels+1] = label
     return label
-end, BrowserButton, function(_, _, _, _, _, _, set) setMode = set end)
-buttons[addon.L.SCAN_BROWSE].click()
-assert(labels[2].value:find("Dormant",1,true) and labels[2].value:find(addon.L.SCAN_DISABLED,1,true))
+end, BrowserButton)
+local function Displays(text)
+    for _, label in ipairs(labels) do
+        if label.value:find(text, 1, true) then return true end
+    end
+end
+local L = addon.L
+assert(buttons[L.SCAN_OFF].selected and Displays(L.SCAN_OFF_HELP) and Displays(L.SCAN_OBSERVE_HELP) and Displays(L.SCAN_AUTO_HELP))
+buttons[L.SCAN_BROWSE].click()
+assert(Displays("Dormant") and Displays(L.SCAN_DISABLED) and Displays(L.SCAN_EMPTY_DISABLED))
+buttons[L.SCAN_OBSERVE].click()
+assert(scanner:Mode() == "review" and buttons[L.SCAN_OBSERVE].selected and Displays(L.SCAN_EMPTY_DISABLED))
 editBox.value = "LATER"
 editBox.scripts.OnTextChanged()
-assert(labels[2].value:find("Later",1,true) and labels[3].value:find(large:GetName(),1,true))
-setMode("mainhand")
-editBox.scripts.OnTextChanged()
-buttons[addon.L.SCAN_FORGET].click()
-assert(labels[4].value == addon.L.SCAN_IGNORED and large.points[1][3] == "CENTER")
-buttons[addon.L.SCAN_FORGET].click()
-assert(labels[4].value == addon.L.SCAN_ACTIVE)
+assert(Displays("Later") and Displays(large:GetName()))
+buttons[L.SCAN_AUTO].click()
+assert(scanner:Mode() == "mainhand" and buttons[L.SCAN_AUTO].selected and not buttons[L.SCAN_OBSERVE].selected)
+assert(Displays(L.SCAN_FORGET_HELP))
+buttons[L.SCAN_FORGET].click()
+assert(Displays(L.SCAN_IGNORED) and Displays(L.SCAN_ALLOW_HELP) and large.points[1][3] == "CENTER")
+buttons[L.SCAN_FORGET].click()
+assert(Displays(L.SCAN_ACTIVE))
 editBox.value = "no addon matches"
 editBox.scripts.OnTextChanged()
-assert(labels[2].value == addon.L.SCAN_NO_ADDONS)
+assert(Displays(L.SCAN_NO_ADDONS) and not buttons[L.SCAN_FORGET]:IsShown())
+buttons[L.SCAN_OFF].click()
+assert(scanner:Mode() == "off" and buttons[L.SCAN_OFF].selected)
 
 -- Both shortcut choices use the existing tools. Reopening the scanner while
 -- already browsing must leave the inventory expanded and retain its filter.

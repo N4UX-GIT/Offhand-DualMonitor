@@ -27,12 +27,23 @@ function Controls.GetAccent(foreground)
     return (color and color.r) or 1, (color and color.g) or 0.82, (color and color.b) or 0.12
 end
 
+local settingsWindows = {
+    OffhandFloatingConfigFrame = true,
+    OffhandFirstLaunchFrame = true,
+    OffhandSetupWizardFrame = true,
+    OffhandAddonToolsDialog = true,
+}
+
+local function UsesSettingsBorder(frame)
+    return frame and frame.GetName and settingsWindows[frame:GetName()]
+end
+
 function Controls.StyleSurface(frame, kind)
     if not frame or not frame.SetBackdrop or not frame.SetBackdropColor
         or not frame.SetBackdropBorderColor then return end
     kind = kind or "card"
     styledFrames[frame] = kind
-    if kind == "window" and frame.GetName and frame:GetName() == "OffhandFloatingConfigFrame" and Offhand.Themes then
+    if kind == "window" and UsesSettingsBorder(frame) and Offhand.Themes then
         local theme = Offhand.Themes:GetThemeInfo(Offhand.db and Offhand.db.theme or "CLASSIC")
         frame:SetBackdrop({
             bgFile = FLAT_BACKDROP.bgFile, edgeFile = theme.edgeFile,
@@ -68,7 +79,7 @@ function Controls.StyleSurface(frame, kind)
     if kind == "window" or kind == "header" then
         local borderR, borderG, borderB = Controls.GetAccent()
         local parent = kind == "header" and frame.GetParent and frame:GetParent()
-        if parent and parent.GetName and parent:GetName() == "OffhandFloatingConfigFrame"
+        if UsesSettingsBorder(parent)
             and ((Offhand.db and Offhand.db.theme) or "CLASSIC") == "CLASSIC" then
             -- The bright ridge of the Classic border artwork renders at about
             -- 47% of its tint. The header's solid edge has no texture shading.
@@ -100,7 +111,7 @@ function Controls.StyleSurface(frame, kind)
             if frame.selected then frame.selectionMark:Show() else frame.selectionMark:Hide() end
         end
     end
-    if (kind == "card" or kind == "header") and frame.title and frame.title.SetTextColor then
+    if (kind == "card" or kind == "header" or (kind == "window" and UsesSettingsBorder(frame))) and frame.title and frame.title.SetTextColor then
         frame.title:SetTextColor(r, g, b, 1)
     end
 end
