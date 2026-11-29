@@ -3321,8 +3321,10 @@ namespace Offhand.Companion
     {
         internal const string Marker = "-- Offhand Companion window coverage (schema 1).";
         private const string Empty = Marker + "\r\nOffhandCompanionWindowCoverage = nil\r\n";
-        private string previousPath, previousGeometry;
+        private readonly string writer = Guid.NewGuid().ToString("N");
+        private string previousPath, previousGeometry, previousRecord;
         private long previousTime;
+        private bool stopped;
 
         internal static string Geometry(Rectangle client, IList<MonitorSelection.Display> displays)
         {
@@ -3352,18 +3354,22 @@ namespace Offhand.Companion
         }
 
         // Never create a file in an older addon. Its marked placeholder is the opt-in.
-        private static bool Replace(string target, string contents)
+        private static bool Replace(string target, string contents, string expected = null)
         {
             if (!File.Exists(target)) return false;
             string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
+                File.WriteAllText(temporary, contents, new UTF8Encoding(false));
                 using (var reader = File.OpenText(target))
                 {
-                    if (reader.ReadLine() != Marker) return false;
-                    if (contents == Empty && reader.ReadLine() == "OffhandCompanionWindowCoverage = nil") return true;
+                    // A newer writer or an addon update owns any replacement file.
+                    if (expected != null)
+                    {
+                        if (reader.ReadToEnd() != expected) return false;
+                    }
+                    else if (reader.ReadLine() != Marker) return false;
                 }
-                File.WriteAllText(temporary, contents, new UTF8Encoding(false));
                 File.Replace(temporary, target, null);
                 return true;
             }
@@ -3377,15 +3383,31 @@ namespace Offhand.Companion
             }
         }
 
+        private void Withdraw()
+        {
+            if (previousRecord != null)
+                Replace(previousPath, Empty, previousRecord);
+        }
+
+        internal void Stop()
+        {
+            stopped = true;
+            // A shutdown path may run more than once. Keep the last record so a
+            // transient sharing conflict on the first attempt can be retried.
+            Withdraw();
+        }
+
         internal void Update(string wowDir, string geometry, long observedAt)
         {
+            if (stopped) return;
             string target = string.IsNullOrEmpty(wowDir) ? null :
                 Path.Combine(wowDir, "Interface", "AddOns", "Offhand", "Core", "CompanionWindowCoverage.lua");
             if (!string.Equals(target, previousPath, StringComparison.OrdinalIgnoreCase))
             {
-                if (previousPath != null && previousGeometry != null) Replace(previousPath, Empty);
+                Withdraw();
                 previousPath = target;
                 previousGeometry = null;
+                previousRecord = null;
                 previousTime = 0;
             }
             if (target == null) return;
@@ -3393,12 +3415,14 @@ namespace Offhand.Companion
             // from a file left behind by a stopped Companion or another game session.
             if (previousTime > 0 && observedAt >= previousTime && observedAt - previousTime < 15
                 && string.Equals(previousGeometry, geometry, StringComparison.Ordinal)) return;
+            if (geometry == null && previousRecord == null) return;
             string record = geometry == null ? Empty : Marker + "\r\nOffhandCompanionWindowCoverage = {schema=1,observedAt="
-                + observedAt.ToString(CultureInfo.InvariantCulture) + "," + geometry + "}\r\n";
-            if (Replace(target, record))
+                + observedAt.ToString(CultureInfo.InvariantCulture) + "," + geometry + "}\r\n-- Writer " + writer + "\r\n";
+            if (Replace(target, record, geometry == null ? previousRecord : null))
             {
                 previousGeometry = geometry;
                 previousTime = observedAt;
+                previousRecord = geometry == null ? null : record;
             }
         }
     }
@@ -6151,6 +6175,7 @@ namespace Offhand.Companion
             remoteWatcher = new RemoteDesktopWatcher(InvalidateRemoteSpan);
             Disposed += (s, e) =>
             {
+                windowCoverage.Stop();
                 if (!storeUpdateStopped)
                 {
                     storeUpdateStopped = true;
@@ -6159,7 +6184,6 @@ namespace Offhand.Companion
                     storeUpdateLifetime.Dispose();
                 }
                 remoteWatcher.Dispose();
-                windowCoverage.Update(null, null, 0);
                 InvalidateRemoteSpan();
             };
             InitializeTray();
@@ -6975,7 +6999,11 @@ namespace Offhand.Companion
                     if (standardRespanTimer == null)
                         trayIcon.ShowBalloonTip(1500, "Offhand Minimized", "Running in System Tray. Right-click or double-click to control.", ToolTipIcon.Info);
                 }
-                else if (tutorialOverlay != null) EndDashboardTutorial(!isExplicitExit);
+                else if (!e.Cancel)
+                {
+                    windowCoverage.Stop();
+                    if (tutorialOverlay != null) EndDashboardTutorial(!isExplicitExit);
+                }
             };
             this.ResumeLayout(false);
         }
@@ -8065,6 +8093,7 @@ namespace Offhand.Companion
         private void ExitApplication()
         {
             isExplicitExit = true;
+            windowCoverage.Stop();
             StopStandardRespanCheck();
             if (monitorTimer != null) monitorTimer.Stop();
             if (remoteSpan != null) InvokeRestoreWindow(false);

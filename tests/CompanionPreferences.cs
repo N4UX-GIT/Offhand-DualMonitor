@@ -141,6 +141,18 @@ namespace Offhand.Companion {
                 bridge.Update(root, moved, 120);
                 bridge.Update(null, null, 0);
                 Check(File.ReadAllText(path).Contains("Coverage = nil"));
+                bridge.Update(root, clipped, 130);
+                var replacement = new WindowCoverageBridge();
+                replacement.Update(root, clipped, 130); // same pixels and second, different writer
+                string replacementRecord = File.ReadAllText(path);
+                bridge.Stop();
+                Check(File.ReadAllText(path) == replacementRecord);
+                bridge.Update(root, moved, 140);
+                Check(File.ReadAllText(path) == replacementRecord);
+                replacement.Stop();
+                Check(File.ReadAllText(path).Contains("Coverage = nil"));
+                replacement.Update(root, clipped, 150);
+                Check(File.ReadAllText(path).Contains("Coverage = nil"));
                 Check(Directory.GetFiles(core).Length == 1);
             }
             finally { Directory.Delete(root, true); }
