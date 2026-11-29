@@ -140,6 +140,15 @@ adding more than 8 pixels of avoidable height or width, suggests checking
 Windows Display Settings. The 8-pixel threshold controls advice, not window
 placement. The addon test ZIP uses the existing Companion.
 
+The Windows screen capture used the candidate's real Setup form with game
+polling disabled and isolated preferences. The local display pair produced
+the six-pixel message. For a second capture the preview supplied a 120-pixel
+stagger in memory and the form offered edge alignment. Both messages fit
+under **Windows Display Settings** and matched **Copy Display Diagnostics**.
+An early offscreen screenshot helper briefly opened a .NET error dialog
+before exiting. The two images came from the subsequent visible
+form, which exited normally. [Local hardware](evidence/windows-companion-alignment-local.png) · [120-pixel stagger](evidence/windows-companion-alignment-120px.png)
+
 For a manually positioned window, compare its drawable client rectangle in
 desktop coordinates with each actual monitor. Intersect first, then express
 the intersections relative to the client using Offhand's bottom-left origin.
