@@ -4,17 +4,14 @@ local Placement = {}
 Offhand.CanvasPanelPlacement = Placement
 
 local mainhandInset = 12
-local function MainhandBounds(metrics, width, height, keepTitleVisible)
+local function MainhandBounds(metrics, width, height)
     local inset = mainhandInset
     local minX = metrics.gameLeft + inset
     local maxX = math.max(minX, metrics.gameRight - width - inset)
-    local minY = metrics.gameBottom + height + inset
-    local maxY = math.max(minY, metrics.gameTop - inset)
-    if (keepTitleVisible or metrics.workspaceRegions) and height > metrics.gameTop-metrics.gameBottom-2*inset then
-        -- An oversized fallback cannot be fully contained. Keep its title
-        -- reachable instead of placing it above the physical game monitor.
-        minY,maxY=metrics.gameTop-inset,metrics.gameTop-inset
-    end
+    -- An oversized panel keeps its title on-screen. Use the same limit when
+    -- comparing a saved position so the repair pass can settle.
+    local maxY = metrics.gameTop - inset
+    local minY = math.min(maxY, metrics.gameBottom + height + inset)
     return minX, maxX, minY, maxY
 end
 
@@ -367,7 +364,7 @@ function Placement.InstallMainhand(Canvas, services)
         if height <= 0 then height = 192 * scaleFactor end
 
         local inset = mainhandInset
-        local minX, maxX, minY, maxY = MainhandBounds(metrics, width, height, true)
+        local minX, maxX, minY, maxY = MainhandBounds(metrics, width, height)
 
         if preserveContained and not position then
             local left = frame.GetLeft and frame:GetLeft()

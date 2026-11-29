@@ -395,7 +395,8 @@ function HUD:AlignHUDFrames(m)
             {"PlayerCastingBarFrame", "BOTTOM", 0, 165},
         }) do
             local frame = _G[item[1]]
-            if frame and not Compatibility.IsBridgeOwnedHUDFrame(frame, item[1]) and not (frame == BuffFrame and UsesCoABuffLayout()) then
+            if frame and not (Offhand.isLegacyWrath and Compatibility.IsBridgeOwnedHUDFrame(frame, item[1]))
+                and not (frame == BuffFrame and UsesCoABuffLayout()) then
                 if IsForeverEditModeFrame(frame, item[1]) then
                     -- Forever's saved Edit Mode layout owns these frames. Writing
                     -- their anchors here can taint later Edit Mode/party refreshes.
@@ -624,7 +625,8 @@ function HUD:HookFrames()
             and not IsForeverEditModeFrame(frame, name) and not hooks[frame] then
             hooks[frame] = true
             hooksecurefunc(frame, "SetPoint", function()
-                if frame._OffhandDragging or MOVING_CHATFRAME == frame or Compatibility.IsBridgeOwnedHUDFrame(frame, name) then return end
+                if frame._OffhandDragging or MOVING_CHATFRAME == frame
+                    or (Offhand.isLegacyWrath and Compatibility.IsBridgeOwnedHUDFrame(frame, name)) then return end
                 if frame == ChatFrame1 then HUD:RepairChatAnchor(frame); return end
                 local isWs = Offhand.db and Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
                 if not isWs and not (frame.IsUserPlaced and frame:IsUserPlaced()) then

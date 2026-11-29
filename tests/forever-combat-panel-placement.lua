@@ -103,7 +103,21 @@ do
     canvas:RepairShownSocialCommunityPanels()
     canvas:RepairShownSocialCommunityPanels()
     assert(applied == 1, "repair must retry after failure and settle at the rescaled target")
-    addon.db.savedWorkspacePositions.SocialUIFrame, injectedRestore = nil, nil
+    addon.db.savedWorkspacePositions.SocialUIFrame = nil
+
+    -- Mainhand placement clamps a tall Social panel to its visible title.
+    -- Comparing against the original saved height would re-anchor it every tick.
+    social.height = metrics.gameTop - metrics.gameBottom + 100
+    addon.db.savedMainPositions.SocialUIFrame = {x=1476, y=1800}
+    applied = 0
+    injectedRestore = function(frame)
+        applied = applied + 1
+        frame.x, frame.y = 1476, metrics.gameTop - 12
+    end
+    canvas:RepairShownSocialCommunityPanels()
+    canvas:RepairShownSocialCommunityPanels()
+    assert(applied == 1, "an oversized Mainhand panel must settle with its title in view")
+    addon.db.savedMainPositions.SocialUIFrame, social.height, injectedRestore = nil, nil, nil
     social.x, social.y = originalX, originalY
 end
 combat = true
