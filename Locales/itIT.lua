@@ -1,7 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "itIT" then return end
 local L = Offhand.L
-L["WHATS_NEW_BETA45"] = "Se Second Monitor Panels è caricato, la configurazione guidata e /offhand diag avvisano che può spostare la visuale di gioco dopo il ricaricamento dell’interfaccia."
+L["WHATS_NEW_BETA45"] = "Per una finestra di WoW posizionata manualmente, la procedura guidata e /offhand diag indicano quale bordo supera gli schermi e di quanti pixel. Dopo aver spostato la finestra, digita /reload per aggiornare la misura."
+L["WHATS_NEW_BETA45_COMPANION"] = "Per il posizionamento manuale, lascia Windows Companion %s in esecuzione con l’estensione automatica disattivata."
 L["WHATS_NEW_BETA44"] = "La guida di configurazione mostra la verifica del posizionamento su Mainhand e consente di confermare il layout con la scala dell’interfaccia salvata. L’intestazione delle impostazioni mostra la versione completa dell’addon."
 L["WHATS_NEW_BETA43"] = "Cerca nelle impostazioni di Offhand e passa direttamente alla sezione corrispondente. La finestra del personaggio può ora essere ridotta al 35%. Su Forever, il movimento della visuale di OpenMap è facoltativo e disattivato di default. Sono migliorate anche la visibilità della chat separata e la gestione dello zaino di Baganator."
 L["OPENMAP_FOLLOW_PLAYER"] = "Segui il personaggio con OpenMap su Offhand"

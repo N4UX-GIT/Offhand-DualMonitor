@@ -14,7 +14,8 @@ local L = Offhand.L or setmetatable({}, {
 
 Offhand.L = L
 L["WHATS_NEW_TITLE"] = "What's new in Offhand v%s"
-L["WHATS_NEW_BETA45"] = "If Second Monitor Panels is loaded, the setup wizard and /offhand diag now warn that it can shift the game view after reload."
+L["WHATS_NEW_BETA45"] = "The wizard and /offhand diag show which edge of a manually placed WoW window is off-screen and by how many pixels. After moving WoW, type /reload to update the reading."
+L["WHATS_NEW_BETA45_COMPANION"] = "For manual placement, leave Windows Companion %s running with auto-span off."
 L["WHATS_NEW_BETA44"] = "The setup guide now keeps placement review on Mainhand and lets you confirm the display layout with your saved UI scale. The Settings header shows the full addon build."
 L["WHATS_NEW_BETA43"] = "Search Offhand settings to find a feature and jump to its section. Character window scale now goes down to 35%. On Forever, OpenMap camera follow is optional and starts off. This update also improves detached chat visibility and Baganator backpack handling."
 L["WHATS_NEW_BETA42"] = "Improved Forever chat, map, and bag placement when switching between a single window and a span. DaylightUI and OneForAll coexistence is more reliable. Window behavior explains which addons control panels and where to move them."

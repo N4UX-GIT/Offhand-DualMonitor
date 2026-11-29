@@ -8,7 +8,8 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.1"
 local releases = {
-    ["2.1.5-beta.45"] = { highlights = "WHATS_NEW_BETA45", notes = "https://www.curseforge.com/wow/addons/offhand/files" },
+    ["2.1.5-beta.45"] = { highlights = "WHATS_NEW_BETA45", companion = "2.1.9-beta.5",
+        companionNote = "WHATS_NEW_BETA45_COMPANION" },
     ["2.1.5-beta.44"] = { highlights = "WHATS_NEW_BETA44",
         notes = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.44-r2" },
     ["2.1.5-beta.43"] = { highlights = "WHATS_NEW_BETA43" },

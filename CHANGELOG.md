@@ -4,9 +4,11 @@
 
 ## [2.1.5-beta.45] - 2026-11-29
 
+Paired with **Windows Companion 2.1.9-beta.5**.
+
+- When WoW is positioned manually, the calibration wizard and `/offhand diag` identify clipped edges of Mainhand, the workspace or the whole WoW window and report the distance in physical pixels. If you move or resize WoW, let Companion measure the new position, then type `/reload` to refresh the reading. Auto-span can stay off.
 - For a remembered side-by-side window, **Display & HUD > Remembered Window** can now measure the visible height of the Offhand display. Mark its top and bottom edges to keep quest tooltips and workspace panels on the shorter monitor.
 - The calibration wizard and `/offhand diag` now warn when Second Monitor Panels (`SegundaPantalla`) is loaded. Its viewport settings can move the game view after Offhand centers it, even if the bounds check initially shows PASS.
-- To test, keep the same window and calibration. Check both places with Second Monitor Panels enabled, then disable it in WoW's AddOns list and reload. The warning should disappear. After ten seconds, use `/offhand diag full` to compare the actual and planned bounds if the view still shifts.
 
 ## [2.1.5-beta.44-r2] - 2026-11-27
 

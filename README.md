@@ -12,7 +12,7 @@
   [![Portable, Linux, and manual options](https://img.shields.io/badge/Companion-Portable_%26_manual_options-181717?style=for-the-badge&logo=github)](https://offhandwow.com/companion.html)
 </div>
 
-Offhand Beta 45 adds a setup and diagnostic warning when Second Monitor Panels is loaded. It works with Windows Companion 2.1.9-beta.4. See the [changelog](CHANGELOG.md) for the update and test steps.
+Offhand Beta 45 and Windows Companion 2.1.9-beta.5 can show which edge of a manually positioned WoW window is off-screen and by how many pixels. After moving the window, type `/reload` and check the calibration wizard or `/offhand diag`. The beta also adds height calibration for shorter workspace monitors and a warning when Second Monitor Panels is loaded. [Changelog](CHANGELOG.md)
 
 ---
 

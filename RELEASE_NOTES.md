@@ -1,21 +1,23 @@
-<!-- offhand-companion-version: 2.1.9-beta.4 -->
+<!-- offhand-companion-version: 2.1.9-beta.5 -->
 
-# Offhand Beta 45
+# Offhand 2.1.5 Beta 45
 
-Offhand warns when Second Monitor Panels (`SegundaPantalla`) is loaded. That addon can move the game view after Offhand has centered it. The warning appears in the calibration wizard and directly below the viewport bounds result in `/offhand diag`.
+## Check which edge is off-screen
 
-## Install on Forever
+Windows Companion 2.1.9-beta.5 can measure a manually positioned WoW window. If part of Mainhand or the workspace falls outside your displays, the calibration wizard and `/offhand diag` identify the edge and the number of physical pixels clipped. Before you calibrate, Offhand can report the edges of the whole WoW window.
 
-Close WoW and extract the single `Offhand` folder into `_forever_/Interface/AddOns/`. Keep your existing Companion 2.1.9-beta.4 and your saved settings. If Companion supplied your layout, keep a copy of the installed `Offhand/Core/CompanionTopology.lua` and `Offhand/Core/ForeverState.lua` and put them back into the updated addon before starting WoW. This lets you compare both runs with the same saved layout. If you still have the separate `Offhand_Placement` folder from the original Beta 44, move it outside AddOns while WoW is closed.
+1. Leave Windows Companion running with background monitoring on and select your local WoW client. For manual placement, leave auto-span off.
+2. Place the game window, give Companion a couple of seconds to measure it, then type `/reload`.
+3. Open `/offhand wizard` or `/offhand diag`. After moving or resizing the game window, repeat the measurement and reload to see its new position.
 
-## Check the warning
+## Keep tooltips on a shorter workspace display
 
-1. Enable Second Monitor Panels and enter the game with your usual window position. Open `/offhand wizard` and read the warning. Close the wizard and run `/offhand diag`. The warning should follow the bounds result, even if the check reads PASS.
-2. Disable only Second Monitor Panels in WoW's AddOns list and click **Reload UI**. Keep the same window and calibration. Open the wizard and run the diagnostic again. Both warnings should be gone.
-3. Wait at least ten seconds. Check whether the character stays centered on Mainhand. If the view shifts, capture `/offhand diag full` with Beta 45 visible and include the actual and planned WorldFrame bounds.
+For a remembered side-by-side window, open **Display & HUD > Remembered Window > Measure Offhand height**. Click just inside the visible game area on Offhand, first at the top and then at the bottom. Offhand uses those edges when positioning supported tooltips and panels. **Use full window height** resets the measurement.
 
-## Check a quest tooltip on a shorter Offhand monitor
+## Second Monitor Panels
 
-With the usual side-by-side game window active, open **Display & HUD > Remembered Window > Measure Offhand height**. Click just inside the visible game area on the Offhand monitor, first at its top edge and then at its bottom edge. Keep the title bar and desktop taskbar outside the measurement.
+When Second Monitor Panels (`SegundaPantalla`) is loaded, Offhand warns in the wizard and `/offhand diag` that it can move the game view after Offhand centers it. Disable Second Monitor Panels and reload if you want Offhand to control the viewport.
 
-Hover a long quest in the last visible row of the map's quest list. The full tooltip should stay above the monitor's bottom edge. Reload and try the same row again. If it still clips, run `/offhand diag tooltip capture`, hover that row, and include the capture with `/offhand diag full`. **Use full window height** resets the measurement.
+## Manual addon installation
+
+Close WoW and extract the single `Offhand` folder into your client's `Interface/AddOns/` folder. If Companion supplied your existing layout, keep a copy of its generated `Offhand/Core/CompanionTopology.lua` and `Offhand/Core/ForeverState.lua` and restore those two files after extraction. Keep the new `Core/CompanionWindowCoverage.lua` from this beta. If you installed the original Beta 44 manually, remove its separate `Offhand_Placement` folder while WoW is closed.

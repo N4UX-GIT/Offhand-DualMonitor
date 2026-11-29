@@ -118,7 +118,6 @@ assert(dialog.link.text == addon.companionStoreUrl and dialog.link.focus and dia
 dialog.children[3].scripts.OnClick() -- Release notes link.
 local notesOverrides = {
     ["2.1.5-beta.44"] = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.44-r2",
-    ["2.1.5-beta.45"] = "https://www.curseforge.com/wow/addons/offhand/files",
 }
 local releaseNotes = notesOverrides[firstRelease] or "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. firstRelease
 assert(dialog.link.text == releaseNotes,
@@ -171,6 +170,7 @@ end
 metrics = normalMetrics
 
 for _, release in ipairs({
+    {version="2.1.5-beta.45", text=addon.L.WHATS_NEW_BETA45_COMPANION:format("2.1.9-beta.5")},
     {version="2.1.5-beta.42", text=addon.L.WHATS_NEW_COMPANION_PAIRED:format("2.1.9-beta.4")},
     {version="2.1.5-beta.43", text=addon.L.WHATS_NEW_COMPANION_UNCHANGED},
 }) do
