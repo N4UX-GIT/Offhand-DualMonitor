@@ -4,6 +4,7 @@ local _, Offhand = ...
 local Placement = {}
 Offhand.SetupPlacement = Placement
 local acknowledged, issued
+local awaitingCoAWindow = "V1|COMPANION|AWAIT_WINDOW"
 
 local function Dimension(value)
     if type(issecretvalue) == "function" and issecretvalue(value) then return end
@@ -58,6 +59,10 @@ function Placement:GetStage()
     local signature, canvas = self:Signature()
     if not signature then return "SPAN" end
     local record = Offhand:GetPlacementCheckpoint()
+    if record == awaitingCoAWindow and issued ~= record and signature ~= canvas
+        and canvas:match("^COMPANION|") and Offhand.isLegacyWrath
+        and Offhand.Viewport.observedWrathTopology == _G.OffhandCompanionTopology
+        and Offhand.Viewport.observedWrathTopology then return "CONFIRM", signature end
     if record == "V1|" .. signature .. "|C" then return "READY", signature end
     if record == "V1|" .. signature .. "|R" then
         return record == issued and "RELOAD" or "CONFIRM", signature
@@ -68,7 +73,29 @@ function Placement:GetStage()
         and (record == "V1|" .. canvas .. "|C" or record == "V1|" .. canvas .. "|R") then
         return "CONFIRM", signature
     end
+    -- CoA reports its configured resolution until the guide's reload reads
+    -- the two Companion window observations. Carry the pending review across
+    -- that change of dimensions, then confirm the newly observed rectangles.
+    if signature ~= canvas and record ~= issued and Offhand.isLegacyWrath
+        and Offhand.Viewport.observedWrathTopology and canvas:match("^COMPANION|") then
+        local width, height = GetPhysicalScreenSize()
+        width, height = Dimension(width), Dimension(height)
+        if width and height and record == "V1|COMPANION|" .. width .. "|" .. height .. "|R" then
+            return "CONFIRM", signature
+        end
+    end
     return acknowledged == signature and "RELOAD" or "SPAN", signature
+end
+
+-- Record the first placement page before the player switches to Companion.
+-- Both the guide's reload button and a normal /reload can resume the review.
+function Placement:AwaitCoAWindow()
+    local record = Offhand:GetPlacementCheckpoint()
+    if record and record ~= "" then return end
+    local signature, canvas = self:Signature()
+    if not signature or signature ~= canvas or not canvas:match("^COMPANION|") then return end
+    issued = awaitingCoAWindow
+    Offhand:SetPlacementCheckpoint(issued)
 end
 
 function Placement:Reset()

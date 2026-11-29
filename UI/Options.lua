@@ -1631,8 +1631,8 @@ function Options:CreateFloatingPanel()
     end)
     alertsCard.title:SetJustifyH("LEFT")
     local controllerCard
-    local supportsMainhandLayout = type(Offhand.HasBlizzardEditMode) == "function"
-        and Offhand:HasBlizzardEditMode()
+    local supportsMainhandLayout = (Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider())
+        or (type(Offhand.HasBlizzardEditMode) == "function" and Offhand:HasBlizzardEditMode())
     -- Forever has two layout-status rows plus wrapped Edit Mode guidance.
     -- Keep the preview checkbox below that text instead of sharing its line.
     local recoveryHeight = Offhand.isForever and 374 or (supportsMainhandLayout and 302 or 152)
@@ -1777,7 +1777,7 @@ function Options:CreateFloatingPanel()
                     Offhand:Print(L["MAINHAND_LAYOUT_CREATED"], tostring(value), moved or 0)
                     if activation == "select" and Offhand.Mainhand.PromptManualLayoutSelection then
                         Offhand.Mainhand:PromptManualLayoutSelection(value)
-                    else
+                    elseif activation ~= "applied" then
                         Offhand.Mainhand:PromptReload()
                     end
                 else
@@ -2044,7 +2044,7 @@ function Options:CreateFloatingPanel()
     forceCheck:SetPoint("TOPLEFT", 12,
         Offhand.isForever and -304 or (supportsMainhandLayout and -230 or -112))
 
-    if supportsMainhandLayout then
+    if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
         local autoEditModeControls = CreateNativeCheckbox(recoveryCard, L["AUTO_RECOVER_EDIT_MODE_CONTROLS"],
             function() return Offhand.db and Offhand.db.autoRecoverEditModeControls ~= false end,
             function(value) Offhand.db.autoRecoverEditModeControls = value == true end,
@@ -2787,18 +2787,16 @@ function Options:CreateFloatingPanel()
         hudLabel:SetJustifyH("LEFT")
         if hudLabel.SetWordWrap then hudLabel:SetWordWrap(false) end
 
-        local profileScroll = CreateFrame("ScrollFrame", "OffhandProfileScrollFrame", card4_1, "UIPanelScrollFrameTemplate")
-        profileScroll:SetPoint("TOPLEFT", 16, -74)
+        -- On CoA a backdrop inside the scroll frame can paint over its rows.
+        local profileScrollBG = CreateFrame("Frame", nil, card4_1, BackdropTemplate())
+        profileScrollBG:SetPoint("TOPLEFT", 12, -70)
+        profileScrollBG:SetSize(308, 210)
+        Controls.StyleSurface(profileScrollBG, "input")
+
+        local profileScroll = CreateFrame("ScrollFrame", "OffhandProfileScrollFrame", profileScrollBG, "UIPanelScrollFrameTemplate")
+        profileScroll:SetPoint("TOPLEFT", 4, -4)
         profileScroll:SetSize(280, 202)
         Controls.EnableWheelScroll(profileScroll)
-    
-        local profileScrollBG = CreateFrame("Frame", nil, profileScroll, BackdropTemplate())
-        profileScrollBG:SetPoint("TOPLEFT", -4, 4)
-        profileScrollBG:SetPoint("BOTTOMRIGHT", 24, -4)
-        if profileScrollBG.SetFrameLevel then
-            profileScrollBG:SetFrameLevel(profileScroll.GetFrameLevel and (profileScroll:GetFrameLevel() - 1) or 1)
-        end
-        Controls.StyleSurface(profileScrollBG, "input")
 
         local profileScrollContent = CreateFrame("Frame", nil, profileScroll)
         profileScrollContent:SetSize(280, 420)

@@ -301,6 +301,56 @@ function Map.InstallConfiguration(Canvas, services)
     local RegisterSpecialFrame = services.RegisterSpecialFrame
     local UnregisterSpecialFrame = services.UnregisterSpecialFrame
     local EvictWorkspacePanelSlot = services.EvictWorkspacePanelSlot
+    local questAreaRefreshPending = false
+    local observedMapHandle
+    local function ObserveExternalMapDrag(map)
+        local name = Offhand.Bridges and Offhand.Bridges:FirstRoleOwner("map.dragHandle")
+        local title = name and _G[name]
+        if not title or title == observedMapHandle then return end
+        observedMapHandle = title
+        local startLeft, startTop
+        local function CanSaveDrop()
+            if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled
+                or IsWorldMapMaximized(map) or ShouldYieldWorldMap(map) then return false end
+            local metrics = Offhand.Viewport:GetMetrics()
+            return metrics and metrics.isSpanned
+        end
+        title:HookScript("OnDragStart", function()
+            startLeft, startTop = nil, nil
+            if CanSaveDrop() then startLeft, startTop = map:GetLeft(), map:GetTop() end
+        end)
+        title:HookScript("OnDragStop", function()
+            local left, top = startLeft, startTop
+            startLeft, startTop = nil, nil
+            if not left or not top or not CanSaveDrop() then return end
+            if left == map:GetLeft() and top == map:GetTop() then return end
+            if Offhand.WorkspaceBehavior and Offhand.WorkspaceBehavior:IsFrameLocked(map) then
+                RestoreWorkspacePosition(map)
+                return
+            end
+            -- The map owner has stopped its drag and saved its own preference.
+            OnPanelDragStop(map, true)
+        end)
+    end
+    function Canvas:RefreshWrathQuestArea(map)
+        local blob = _G.WorldMapBlobFrame
+        if not Offhand.isLegacyWrath or questAreaRefreshPending or not blob or not blob:IsVisible()
+            or not blob.DrawQuestBlob or not _G.WorldMapBlobFrame_CalculateHitTranslations then return end
+        questAreaRefreshPending = true
+        -- Wrath caches the polygon at draw time. Panel placement can change
+        -- both the anchor and scale after the client's map-show or drop handler.
+        C_Timer.After(0, function()
+            questAreaRefreshPending = false
+            if not Offhand.db or not Offhand.db.enabled or not blob:IsVisible() or InCombatLockdown()
+                or HasWorldMapConfigurationOwner() or ShouldYieldWorldMap(map) then return end
+            WorldMapBlobFrame_CalculateHitTranslations()
+            local state = _G.WORLDMAP_SETTINGS
+            if state and state.selectedQuestId and state.selectedQuest and not state.selectedQuest.completed then
+                blob:DrawQuestBlob(state.selectedQuestId, false)
+                blob:DrawQuestBlob(state.selectedQuestId, true)
+            end
+        end)
+    end
     local function AdjustWorldMapScale(map, delta)
         if ShouldYieldWorldMap(map) then return false end
         if IsWorldMapMaximized(map) then return false end
@@ -357,6 +407,7 @@ function Map.InstallConfiguration(Canvas, services)
         if not m or not m.isSpanned then return end
 
         Map.InstallTBCCursorAdapter(map)
+        if Offhand.isLegacyWrath then ObserveExternalMapDrag(map) end
 
         -- Enable proper parent scaling so the map scales consistently with UIParent
         if not Offhand.isForever and map.SetIgnoreParentScale then
@@ -441,6 +492,7 @@ function Map.InstallConfiguration(Canvas, services)
         local isWorkspaceMap = destination ~= "MAINHAND" and (pos or
             (not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame) and IsFrameOnWorkspace(map)))
         Map.FitWindow(map, m, isWorkspaceMap)
+        self:RefreshWrathQuestArea(map)
 
         if isWorkspaceMap then
             RemoveMovementFade(map)

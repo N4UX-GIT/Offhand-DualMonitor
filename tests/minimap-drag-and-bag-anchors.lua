@@ -399,5 +399,43 @@ origBlizzardCalled = false
 _G.UpdateContainerFrameAnchors()
 assert(origBlizzardCalled == true, "UpdateContainerFrameAnchors must yield and invoke original function when custom bag addon is active")
 
-print("PASS: Minimap drag resilience, UpdateContainerFrameAnchors override, and bag expansion cycle prevention verified!")
+MinimapCluster = makeMockFrame("MinimapCluster", 192, 192)
+MinimapBorderTop = {}
+MinimapZoneTextButton = makeMockFrame("MinimapZoneTextButton", 140, 24)
+addon.Canvas:EnableFreeDragging()
+assert(not MinimapBorderTop._OffhandHooked, "Wrath border artwork must be skipped")
+assert(MinimapCluster._OffhandHooked and MinimapZoneTextButton.scripts.OnDragStart,
+    "Wrath's interactive handles must still receive their drag hooks")
+
+-- The CoA client writes BuffFrame's point on every no-enchant update.
+-- Only the screen-relative root of its native chain may move with the world.
+do
+    addon.isLegacyWrath, addon.clientBuild = true, "12340"
+    ConsolidatedBuffs = makeMockFrame("ConsolidatedBuffs")
+    VanityBuffs = makeMockFrame("VanityBuffs")
+    BuffFrame = makeMockFrame("BuffFrame")
+    WorldFrame = makeMockFrame("WorldFrame")
+    local writes = 0
+    function ConsolidatedBuffs:SetPoint(point, relative, relativePoint, x, y)
+        writes = writes + 1
+        self.points = {{point=point, relTo=relative, relPt=relativePoint, x=x, y=y}}
+    end
+    ConsolidatedBuffs:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -13)
+    BuffFrame:SetPoint("TOPRIGHT", ConsolidatedBuffs, "TOPRIGHT", 0, 0)
+    addon.HUD:PositionCoABuffAnchor(false)
+    assert(writes == 1)
+    addon.HUD:PositionCoABuffAnchor(true)
+    addon.HUD:PositionCoABuffAnchor(true)
+    local _, relative, _, x, y = ConsolidatedBuffs:GetPoint()
+    assert(writes == 2 and relative == WorldFrame and x == -180 and y == -13)
+    addon.HUD:AlignHUDFrames()
+    assert(select(2, BuffFrame:GetPoint()) == ConsolidatedBuffs)
+    addon.HUD:PositionCoABuffAnchor(false)
+    assert(writes == 3 and select(2, ConsolidatedBuffs:GetPoint()) == UIParent)
+    ConsolidatedBuffs:SetPoint("TOPRIGHT", MinimapCluster, "TOPRIGHT", 0, 0)
+    addon.HUD:PositionCoABuffAnchor(true)
+    assert(writes == 4, "preserve an externally anchored aura group")
+end
+
+print("PASS: Minimap, native bags and CoA buff anchors verified")
 

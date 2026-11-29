@@ -124,8 +124,8 @@ local function SetShown(frame, shown)
 end
 
 local function SupportsGeneratedMainhandLayout()
-    local supportsEditMode = type(Offhand.HasBlizzardEditMode) == "function"
-        and Offhand:HasBlizzardEditMode()
+    local supportsEditMode = (Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider())
+        or (type(Offhand.HasBlizzardEditMode) == "function" and Offhand:HasBlizzardEditMode())
     return supportsEditMode
         and Offhand.Options
         and type(Offhand.Options.CreateMainhandHUDLayout) == "function"
@@ -147,7 +147,7 @@ local function SaveReloadStep(step)
 end
 
 local function PromptNativeHUD(activation, name, resumeWizard)
-    if not Offhand.Mainhand then return end
+    if not Offhand.Mainhand or activation == "applied" then return end
     if activation == "select" and Offhand.Mainhand.PromptManualLayoutSelection then
         Offhand.Mainhand:PromptManualLayoutSelection(name, resumeWizard)
     elseif Offhand.Mainhand.PromptReload then
@@ -273,7 +273,7 @@ function Wizard:CreateFrame()
     welcomeText:SetPoint("TOPRIGHT", -16, -54)
     welcomeText:SetJustifyH("LEFT")
     local function SetIntroduction(text)
-        if Offhand.IsSecondMonitorPanelsLoaded and Offhand:IsSecondMonitorPanelsLoaded() then
+        if Offhand.HasViewportConflict and Offhand:HasViewportConflict() then
             text = text .. "\n\n|cffffaa55" .. L["SECOND_MONITOR_PANELS_CONFLICT"] .. "|r"
         end
         if Offhand.WindowCoverage and Offhand.db and Offhand.Viewport then
@@ -477,7 +477,7 @@ function Wizard:CreateFrame()
     seamSlider:SetPoint("TOPLEFT", 14, -80)
     seamSlider:SetMinMaxValues(0.10, 0.90)
     seamSlider:SetValueStep(0.001)
-    seamSlider:SetObeyStepOnDrag(true)
+    if seamSlider.SetObeyStepOnDrag then seamSlider:SetObeyStepOnDrag(true) end
     seamSlider:EnableMouse(true)
     seamSlider:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -719,7 +719,7 @@ function Wizard:CreateFrame()
     scaleSlider:SetPoint("TOPLEFT", 14, -68)
     scaleSlider:SetMinMaxValues(0.25, 1.25)
     scaleSlider:SetValueStep(0.01)
-    scaleSlider:SetObeyStepOnDrag(true)
+    if scaleSlider.SetObeyStepOnDrag then scaleSlider:SetObeyStepOnDrag(true) end
     scaleSlider:EnableMouse(true)
     scaleSlider:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -1579,8 +1579,10 @@ function Wizard:CreateFrame()
                     and L["MAINHAND_LAYOUT_GAMEPAD_STATUS"] or L["MAINHAND_LAYOUT_GAMEPAD_FAILED"])
                 or string.format(L["MAINHAND_LAYOUT_STATUS"], tostring(name)))
             local nextStep = transfer and ("\n\n" .. TransferText("setupDesc")) or ""
+            local provider = Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider()
             local instructions = controllerLayout and (canCreateController
                 and L["WIZARD_GAMEPAD_LAYOUT_BODY"] or L["MAINHAND_LAYOUT_GAMEPAD_FAILED"])
+                or (provider and L[provider.helpKey])
                 or L["WIZARD_HUD_SHORT_BODY"]
             if transfer and pendingHUDReload then
                 instructions = TransferText(pendingSelection and "wizardSelect" or "wizardReload")

@@ -483,6 +483,7 @@ function Persistence.InstallDrag(Canvas, services)
                 local w, h = frame:GetWidth(), frame:GetHeight()
                 frame:ClearAllPoints()
                 frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", clampedX * factor, clampedY * factor)
+                if Offhand.isLegacyWrath then Canvas:RefreshWrathQuestArea(frame) end
                         elseif string.match(name, "^PartyMemberFrame") or string.match(name, "^CompactPartyFrame") or name == "CompactRaidFrameContainer" then
                 if EditModeManagerFrame then
                     -- Retail Edit Mode manages these. Do not taint!

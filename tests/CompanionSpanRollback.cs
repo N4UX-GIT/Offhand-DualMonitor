@@ -595,6 +595,16 @@ namespace Offhand.Companion
             start.Arguments = "--reopen-trial \"" + root + "\"";
             using (var child = System.Diagnostics.Process.Start(start))
                 Check(child.WaitForExit(10000) && child.ExitCode == 0, "fresh executable launch accepts Keep and published topology");
+
+            // A CoA span may use a padded game window after the desk layout has
+            // been reviewed. Keep must clear the original hold for the next launch.
+            relaunched[hold] = "True";
+            plan.Bounds = CoACanvas.Fit(plan.Bounds, new Size(16, 9));
+            Check(AutoSpanAttemptPolicy.TrialHoldKey(plan, displays) != hold, "aspect padding changes the applied fingerprint");
+            AutoSpanAttemptPolicy.SaveManualConfirmation(prefs, relaunched, plan, displays, hold);
+            var padded = PreferenceFile.Read(prefs);
+            Check(!padded.ContainsKey(hold) && padded[CustomAutoSpan.SettingKey] == CustomAutoSpan.Fingerprint(plan, displays),
+                "CoA Keep clears the reviewed arrangement's hold and remembers the padded layout");
         }
 
         public static void Main(string[] args)

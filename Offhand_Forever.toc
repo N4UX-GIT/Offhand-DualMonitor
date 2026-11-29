@@ -24,6 +24,10 @@
 Core\LegacyWrathCompat.lua
 Core\CompanionTopology.lua
 Core\CompanionWindowCoverage.lua
+Core\CoAWindow.lua
+Core\CoAWindowRequest.lua
+Core\CoAWindowConfirm.lua
+Core\CoADisplay.lua
 Core\Init.lua
 Core\ClientRuntime.lua
 Core\ForeverState.lua
@@ -140,6 +144,7 @@ Bridges\Details\Bridge.lua
 Bridges\DialogueUI\Bridge.lua
 Bridges\Dominos\Bridge.lua
 Bridges\DonCore\Bridge.lua
+Bridges\DragonUI\Layout.lua
 Bridges\EasyFishing\Bridge.lua
 Bridges\EllesmereUI\Bridge.lua
 Bridges\EllesmereUI\Bags.lua
@@ -183,6 +188,7 @@ Bridges\Questie\Options.lua
 Bridges\RareScanner\Bridge.lua
 Bridges\RedIsFriend\Bridge.lua
 Bridges\RestedXP\Bridge.lua
+Bridges\SegundaPantalla\Bridge.lua
 Bridges\SexyMap\Bridge.lua
 Bridges\ShadowedUnitFrames\Bridge.lua
 Bridges\TinyTooltip\Bridge.lua

@@ -1,0 +1,1 @@
+-- Reading this addon-owned file gives Companion a chance to measure the window again.

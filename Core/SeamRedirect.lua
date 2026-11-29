@@ -100,6 +100,29 @@ local function Prepare(frame, m)
     frame:SetClampedToScreen(false)
 end
 
+local function UsesCoABuffLayout()
+    return Offhand.isLegacyWrath and Offhand.clientBuild == "12340"
+        and _G.VanityBuffs and _G.ConsolidatedBuffs
+end
+
+local coaBuffRoot
+function HUD:PositionCoABuffAnchor(spanned)
+    local root = UsesCoABuffLayout() and _G.ConsolidatedBuffs
+    if not root or root:GetNumPoints() ~= 1 then return end
+    local point, relative, relativePoint, x, y = root:GetPoint(1)
+    -- CoA owns the offsets and the entire buff/vanity/enchant chain. Switch
+    -- only the reference corner of its native screen anchor. SetPoint on the
+    -- same point replaces that anchor without disturbing other frames.
+    if point ~= "TOPRIGHT" or relativePoint ~= "TOPRIGHT" then return end
+    if spanned and relative == UIParent and not (root.IsUserPlaced and root:IsUserPlaced()) then
+        root:SetPoint(point, WorldFrame, relativePoint, x, y)
+        coaBuffRoot = root
+    elseif not spanned and coaBuffRoot == root then
+        if relative == WorldFrame then root:SetPoint(point, UIParent, relativePoint, x, y) end
+        coaBuffRoot = nil
+    end
+end
+
 -- Forever uses the same top-anchored message frame for red errors and quest
 -- progress. Keep Blizzard's inset in the frame's own units as the viewport moves.
 local function AlignForeverErrorMessages(m)
@@ -372,7 +395,7 @@ function HUD:AlignHUDFrames(m)
             {"PlayerCastingBarFrame", "BOTTOM", 0, 165},
         }) do
             local frame = _G[item[1]]
-            if frame then
+            if frame and not Compatibility.IsBridgeOwnedHUDFrame(frame, item[1]) and not (frame == BuffFrame and UsesCoABuffLayout()) then
                 if IsForeverEditModeFrame(frame, item[1]) then
                     -- Forever's saved Edit Mode layout owns these frames. Writing
                     -- their anchors here can taint later Edit Mode/party refreshes.
@@ -597,10 +620,11 @@ function HUD:HookFrames()
     for _, name in ipairs({"PlayerFrame", "TargetFrame", "PartyMemberFrame1", "CompactPartyFrame", "ChatFrame1",
         "BuffFrame", "UIErrorsFrame", "RaidWarningFrame"}) do
         local frame = _G[name]
-        if frame and not IsForeverEditModeFrame(frame, name) and not hooks[frame] then
+        if frame and not (frame == BuffFrame and UsesCoABuffLayout())
+            and not IsForeverEditModeFrame(frame, name) and not hooks[frame] then
             hooks[frame] = true
             hooksecurefunc(frame, "SetPoint", function()
-                if frame._OffhandDragging or MOVING_CHATFRAME == frame then return end
+                if frame._OffhandDragging or MOVING_CHATFRAME == frame or Compatibility.IsBridgeOwnedHUDFrame(frame, name) then return end
                 if frame == ChatFrame1 then HUD:RepairChatAnchor(frame); return end
                 local isWs = Offhand.db and Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
                 if not isWs and not (frame.IsUserPlaced and frame:IsUserPlaced()) then

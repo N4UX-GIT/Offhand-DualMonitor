@@ -121,7 +121,7 @@ addon.Canvas = {
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/BlizzMove/Bridge.lua", "Bridges/ClassicUIForever/Bridge.lua",
     "Bridges/Leatrix/Maps.lua", "Bridges/MapUtils/Bridge.lua", "Bridges/MapWise/Data.lua", "Bridges/MoveAny/Bridge.lua",
     "Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua", "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua",
-    "Bridges/OpenMap/Init.lua" })
+    "Bridges/OpenMap/Init.lua", "Bridges/SegundaPantalla/Bridge.lua" })
 local dialogueProbe = probe("dialogue", "animation")
 addon.Bridges.GetDebugDiagnostics = function()
     local reports = {}

@@ -162,6 +162,13 @@ namespace Offhand.Companion
                     BoundsInside(span, form).Top >= BoundsInside(status, form).Top ||
                     span.Height < 44 * factor - 1 || Descendants(form).OfType<Button>().Any(button => button.Text == "Pause Monitor"))
                     throw new Exception("Primary actions must be prominent and precede System Status.");
+                var expectation = One<Label>(form, label => label.Text.StartsWith("WoW draws login, character selection and loading screens"));
+                if (!expectation.Text.Contains("click Restore Window, apply Windowed in WoW's Graphics settings, then click Span WoW Now"))
+                    throw new Exception("The dashboard must show how to recover a blurry span beside the span controls.");
+                Rectangle note = BoundsInside(expectation, form);
+                if (note.Top < BoundsInside(span, form).Bottom || note.Bottom > BoundsInside(status, form).Top ||
+                    expectation.GetPreferredSize(new Size(expectation.Width, 0)).Height > expectation.Height)
+                    throw new Exception("The spanned-screen explanation must fit beneath the primary actions at " + factor + "x.");
                 CheckActionGuidance(form);
                 CheckLayoutReminder(form, span);
                 form.UpdateClientStatus(null, false);
@@ -680,6 +687,8 @@ namespace Offhand.Companion
                     dialog.Size = dialog.MinimumSize;
                     LayoutAll(dialog);
                     var guide = One<RichTextBox>(dialog, control => true);
+                    if (!guide.Text.Contains(DisplayScaling.BlurrySpanRecovery) || !guide.Text.Contains("Fullscreen (Windowed)"))
+                        throw new Exception("Both help views must explain fullscreen blur and the Windowed recovery steps.");
                     var close = One<Button>(dialog, button => button.Text == "Close");
                     if (!troubleshooting && !Descendants(dialog).OfType<Button>().Any(button=>button.Text=="Start Companion tutorial"))
                         throw new Exception("Help must offer tutorial replay.");
@@ -701,7 +710,7 @@ namespace Offhand.Companion
                         throw new Exception("Help body text must use the regular guide style.");
                     if (!troubleshooting)
                     {
-                        string[] orderedSections = { "First-time setup:", "Click Window is positioned", "then Reload UI", "click Confirm placement", "Then click Start Calibration", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
+                        string[] orderedSections = { "First-time setup:", "click Reload UI", "click Confirm and use this layout", "Adjust alignment and scale", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
                         int previous = -1;
                         foreach (string expected in orderedSections)
                         {

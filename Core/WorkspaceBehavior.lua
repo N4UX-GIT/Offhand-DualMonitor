@@ -38,7 +38,9 @@ end
 
 local function WindowType(name)
     if name == "WorldMapFrame" then return "map" end
-    if name == "CharacterFrame" then return "character" end
+    if name == "CharacterFrame" or (Offhand.isLegacyWrath and name == "AscensionCharacterFrame") then
+        return "character"
+    end
     if (type(name) == "string" and name:match("^ContainerFrame%d+$"))
         or name == "ContainerFrameCombinedBags"
         or IsCustomBagRoot(name) then
@@ -126,7 +128,8 @@ function Behavior:SetCharacterScale(value)
 end
 
 function Behavior:RefreshCharacterScale(metrics, onWorkspace)
-    local frame = _G.CharacterFrame
+    local name = Offhand.isLegacyWrath and _G.AscensionCharacterFrame and "AscensionCharacterFrame" or "CharacterFrame"
+    local frame = _G[name]
     if not frame or not frame.GetScale or not frame.SetScale or InCombat() then return false end
     local state = self.characterState[frame]
     if not state then
@@ -136,7 +139,7 @@ function Behavior:RefreshCharacterScale(metrics, onWorkspace)
 
     local db = Offhand.db
     if onWorkspace == nil then
-        onWorkspace = db and db.savedWorkspacePositions and db.savedWorkspacePositions.CharacterFrame ~= nil
+        onWorkspace = db and db.savedWorkspacePositions and db.savedWorkspacePositions[name] ~= nil
     end
     metrics = metrics or (Offhand.Viewport and Offhand.Viewport:GetMetrics())
     local owned = db and db.enabled and metrics and metrics.isSpanned and onWorkspace

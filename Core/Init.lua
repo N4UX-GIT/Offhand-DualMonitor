@@ -489,7 +489,7 @@ StaticPopupDialogs["OFFHAND_MAINHAND_LAYOUT_ATTENTION"] = {
             end
             if activation == "select" and Offhand.Mainhand.PromptManualLayoutSelection then
                 Offhand.Mainhand:PromptManualLayoutSelection(value)
-            elseif Offhand.Mainhand.PromptReload then
+            elseif activation ~= "applied" and Offhand.Mainhand.PromptReload then
                 Offhand.Mainhand:PromptReload()
             end
         elseif value == "maximum" then
@@ -1490,6 +1490,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             end
         end
 
+        if Offhand.Viewport and Offhand.Viewport.CheckWrathWindow then Offhand.Viewport:CheckWrathWindow() end
+
     elseif event == "ADDON_LOADED" and arg1 == "Offhand_UserMedia" then
         if Offhand.UserMedia and Offhand.UserMedia.Refresh then
             Offhand.UserMedia:Refresh(false)
@@ -1933,7 +1935,18 @@ SlashCmdList["OFFHAND"] = function(msg)
     msg = input:lower()
     local cmd, arg = strsplit(" ", msg, 2)
 
-    if cmd == "window" and Offhand.LearnedAddonWindows then
+    if msg == "coaspan" and Offhand.isLegacyWrath and Offhand.clientBuild == "12340" then
+        local viewport = Offhand.Viewport
+        viewport.confirmedWrathTopology = _G.OffhandCompanionTopology
+        local m = viewport:GetMetrics()
+        if not m.companionTopology then
+            viewport.confirmedWrathTopology = nil
+            Offhand:Print(L["COA_SPAN_SETUP"])
+            return
+        end
+        Offhand:SetEnabled(true)
+        Offhand:ApplyFullLayout()
+    elseif cmd == "window" and Offhand.LearnedAddonWindows then
         Offhand.LearnedAddonWindows:Run(input:match("^%S+%s*(.*)$"))
     elseif cmd == "preset" and Offhand.WorkspaceProfiles then
         Offhand.WorkspaceProfiles:RunCommand(input:match("^%S+%s*(.*)$"))
@@ -1980,7 +1993,7 @@ SlashCmdList["OFFHAND"] = function(msg)
         local snapshot = Offhand.Viewport:CaptureDiagnostics(false)
         local vpStatus = snapshot.viewportMatches and L["MSG_DIAG_PASS"] or L["MSG_DIAG_MISMATCH"]
         Offhand:Print(L["MSG_DIAG_VIEWPORT"], vpStatus)
-        if Offhand:IsSecondMonitorPanelsLoaded() then
+        if Offhand:HasViewportConflict() then
             Offhand:Print(L["SECOND_MONITOR_PANELS_CONFLICT"])
         end
         local m = snapshot.metrics or (Offhand.Viewport and Offhand.Viewport:GetMetrics()) or {}

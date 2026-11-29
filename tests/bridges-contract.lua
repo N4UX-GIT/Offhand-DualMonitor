@@ -2710,7 +2710,7 @@ do
         "arkinventory", "arkinv", "bagnaros", "movemybags", "adibags", "inventorian", "tukui", "questdon",
         "leveldon", "donmap", "doncore", "platynator", "dungeonjournal", "kerzo", "restedxp", "questie", "procdoc",
         "foreverxpbar", "chattynator", "itemrack", "tiptac", "tinytooltip", "oneforall", "ofamov", "zygor",
-        "consoleport", "bugsack", "redisfriend", "daylight", "dialogueui", "bartender", "dominos", "sexymap",
+        "consoleport", "dragonui", "bugsack", "redisfriend", "daylight", "dialogueui", "bartender", "dominos", "sexymap",
         "carbonite", "shadoweduf", "shadowuf", "shadowedunit", "pitbull", "zperl", "xperl", "flareui",
         "foreverplus", "gathercraft", "rarescanner", "mobinfo", "beastfinder", "easyfishing", "foreverledger",
         "naowh", "basicminimap", "compat_guide", "recovermap", "mauttab"}

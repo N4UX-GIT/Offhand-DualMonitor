@@ -396,7 +396,17 @@ do
     local restored = viewport:GetMetrics()
     assert(not restored.isSpanned and restored.topologyStatus == "MISMATCH"
         and addon:GetCompanionNoticeKind(restored) == "TOPOLOGY",
-        "Restore Window must retain the normal mismatch path and full-window viewport")
+        "a stale span without a native Restore observation must still warn")
+    viewport.observedWrathRestore = companion
+    for _, preference in ipairs({"AUTO", "EXACT"}) do
+        assert(manual:SetGeometryPreference(preference))
+        local confirmed = viewport:GetMetrics()
+        assert(confirmed.topologyStatus == "RESTORED" and not confirmed.isSpanned)
+        assert(not addon:GetCompanionNoticeKind(confirmed) and not confirmed.manualCanvasState)
+        assert(not addon.TopologyDetection.Detect().isSpanned)
+    end
+    viewport.observedWrathRestore = nil
+    assert(manual:SetGeometryPreference("AUTO"))
     GetPhysicalScreenSize = function() return 3640, 1920 end
     UIParent:SetSize(1456, 768)
     local respanned = viewport:GetMetrics()
@@ -1014,11 +1024,11 @@ for _, text in ipairs({wizardFrame.welcomeText,wizardFrame.topoText,wizardFrame.
 end
 assert(wizardFrame:IsShown() == true, "Wizard frame must be shown after Wizard:Open()")
 do
-    local originalCheck = addon.IsSecondMonitorPanelsLoaded
+    local originalCheck = addon.HasViewportConflict
     local intro = wizardFrame.welcomeText
     local originalIntro, originalHeight = intro:GetText(), intro:GetHeight()
     local warning = addon.L.SECOND_MONITOR_PANELS_CONFLICT
-    addon.IsSecondMonitorPanelsLoaded = function() return true end
+    addon.HasViewportConflict = function() return true end
 
     SlashCmdList.OFFHAND("wizard")
     assert(intro:GetText():find(originalIntro, 1, true) and intro:GetText():find(warning, 1, true)
@@ -1034,7 +1044,7 @@ do
     assert(intro:GetText():find(addon.L.WIZARD_RECOVERY_INTRO, 1, true)
         and intro:GetText():find(warning, 1, true), "placement recovery must preserve both messages")
 
-    addon.IsSecondMonitorPanelsLoaded = originalCheck
+    addon.HasViewportConflict = originalCheck
     addon.Wizard:Open(1)
     assert(intro:GetText() == originalIntro and intro:GetHeight() == originalHeight,
         "ordinary calibration should reserve no room for an absent addon")
@@ -1731,6 +1741,25 @@ do
         GetCVarInfo = function(name) return values[name], "0", false, false, false, false, false end,
     }
     UpdateWindow = function() applies = applies + 1 end
+    do
+        local wrath, build, realmAPI = addon.isLegacyWrath, addon.clientBuild, C_Realm
+        local method = addon.GetOnboardingSetupMethod
+        addon.isLegacyWrath, addon.clientBuild, C_Realm = true, "12340", {}
+        addon.GetOnboardingSetupMethod = function() return "COMPANION" end
+        values.gxWindow = "1"
+        onboardingFrame:SetPage(3)
+        assert(onboardingFrame.nextButton:IsEnabled() and addon.Onboarding:SetWindowedMode())
+        assert(#writes == 0 and applies == 0 and values.gxMaximize == "1")
+        values.gxWindow = "0"
+        onboardingFrame:SetPage(3)
+        assert(not onboardingFrame.nextButton:IsEnabled(), "CoA exclusive fullscreen must still be rejected")
+        values.gxWindow = "1"
+        addon.GetOnboardingSetupMethod = function() return "MANUAL" end
+        onboardingFrame:SetPage(3)
+        assert(not onboardingFrame.nextButton:IsEnabled(), "borderless acceptance is specific to Companion")
+        addon.isLegacyWrath, addon.clientBuild, C_Realm = wrath, build, realmAPI
+        addon.GetOnboardingSetupMethod, values.gxWindow = method, nil
+    end
     onboardingFrame:SetPage(3)
     assert(onboardingFrame.statusText:GetText() == addon.L["ONBOARD_STATE_MODE_OTHER"])
     onboardingFrame.nextButton.scripts.OnClick()

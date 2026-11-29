@@ -2,6 +2,22 @@
 
 # Offhand 2.1.5 Beta 45
 
+## Install the paired Windows test build
+
+Extract the complete ZIP to a folder outside WoW. Close the game and the running Companion. Copy the single `Offhand` folder into the target client's `Interface/AddOns` directory, following the existing-layout instructions below. Run the extracted `Offhand.exe` and select that same client. The addon Settings header should show **Beta 45** and the portable Companion should show **2.1.9-beta.5**.
+
+## First span and display clarity
+
+Use **Check display clarity** during setup to inspect the square and fine lines on your physical Mainhand display. If the pattern looks stretched or blurry, try **Set to Windowed** and repeat the check. **Still blurry?** opens the screenshot comparison checklist. For a useful report, include the WoW client and build, window mode, monitor sizes, and what changed between a single window and the span.
+
+## Forever addon windows
+
+Open **Addon Tools** beside Settings search. **Find Addon Windows** discovers eligible windows and lets you review which ones should open on Mainhand. Use **Remember a Window** to save a custom workspace position. Check your own anchors after switching between a span and a single display. Built-in bridges cover Beastfinder, EasyFishing, ForeverLedger, Gathercraft, MobInfo2, Questie and RareScanner.
+
+## Conquest of Azeroth on Windows
+
+Select the Ascension client in Companion before spanning. On CoA 3.3.5a build 12340, reload after Span and Restore. With DragonUI 3.0 installed, try generating a Mainhand HUD preset, moving the World Map, and returning to your single-display layout. Please identify your CoA build and DragonUI version when reporting an issue.
+
 ## Arrange panels on Mainhand and Offhand
 
 Open `/offhand` and choose **Panel layout → Where panels open**. Use **Place a closed panel** to drag a preview and save its next opening position. The map and character starter offers the placements available in your current setup and saves them as a separate preset. Use `/offhand preset` to see the active name, `/offhand preset next` to cycle, or `/offhand preset load <exact name>` to return to one by name.

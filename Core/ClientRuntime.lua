@@ -29,8 +29,9 @@ local function BlizzardEditModeAddonExists()
         if ok and info ~= nil then return true end
     end
     if type(GetAddOnInfo) == "function" then
-        local ok, name = pcall(GetAddOnInfo, "Blizzard_EditMode")
-        if ok and name ~= nil then return true end
+        -- Wrath echoes the requested name even for an absent addon.
+        local ok, name, _, _, _, _, reason = pcall(GetAddOnInfo, "Blizzard_EditMode")
+        if ok and name ~= nil and reason ~= "MISSING" then return true end
     end
     return false
 end

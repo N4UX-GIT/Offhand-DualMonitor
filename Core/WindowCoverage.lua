@@ -140,7 +140,7 @@ function Coverage:GetMessage(metrics, diagnostics)
     local stacked = StackedDisplays()
     local lines = {}
     if split then
-        Describe(L.ELLESMERE_HUD_MAINHAND, Measure(metrics.gamePixelLeft, metrics.gamePixelBottom,
+        Describe(L.WORKSPACE_ROUTE_MAINHAND, Measure(metrics.gamePixelLeft, metrics.gamePixelBottom,
             metrics.gamePixelWidth, metrics.gamePixelHeight, stacked), lines)
         if metrics.workspaceRegions then
             for index, region in ipairs(metrics.workspaceRegions) do
@@ -148,7 +148,7 @@ function Coverage:GetMessage(metrics, diagnostics)
                     region.pixelWidth, region.pixelHeight, stacked), lines)
             end
         else
-            Describe(L.ELLESMERE_HUD_WORKSPACE, Measure(metrics.workspacePixelLeft, metrics.workspacePixelBottom,
+            Describe(L.WINDOW_COVERAGE_WORKSPACE, Measure(metrics.workspacePixelLeft, metrics.workspacePixelBottom,
                 metrics.workspacePixelWidth, metrics.workspacePixelHeight, stacked), lines)
         end
         -- A matching window size can survive a manual move. Warn on physical

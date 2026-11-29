@@ -1266,6 +1266,18 @@ function Offhand.API.IsEnabled()
     return type(db) == "table" and db.enabled and true or false
 end
 
+function Offhand.API.IsLegacyWrathClient()
+    return Offhand.isLegacyWrath == true
+end
+
+-- True when the current Companion observation agrees with the requested Wrath window state.
+function Offhand.API.IsWrathWindowObserved(spanned)
+    local layout, viewport = _G.OffhandCompanionTopology, Offhand.Viewport
+    if not layout or not viewport then return false end
+    if spanned then return viewport.observedWrathTopology == layout end
+    return viewport.observedWrathRestore == layout
+end
+
 function Offhand.API.IsForeverClient()
     return Offhand.isForever == true
 end

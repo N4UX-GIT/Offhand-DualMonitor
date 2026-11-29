@@ -252,7 +252,7 @@ db.savedMainPositions.CharacterFrame=nil
 addon.WorkspaceOptions:Refresh()
 local mapOwned=false
 addon.CanvasCompatibility={ShouldYieldWorldMap=function(name) return mapOwned and name=="WorldMapFrame" end,
-    ShouldYieldFrameToClassicUIForever=function() return false end}
+    ShouldYieldFrameToExternalOwner=function() return false end}
 mapOwned=true
 confirmation=nil
 Click(L.WORKSPACE_PLAN_STARTER)

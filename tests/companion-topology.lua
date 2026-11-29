@@ -101,6 +101,38 @@ addon.IsBlizzardInputReserved = function() return reserved end
 addon.Debug = function() end
 addon.companionMinVersion = "2.1.8"
 addon.db = {enabled=true, firstRunComplete=true, hudScale=0.65}
+do
+    local coa = plan(4000, 2560, rect(1440, 6, 2560, 1440), rect(0, 0, 1440, 2560))
+    coa.mode = "DUAL_DISPLAY"
+    OffhandCompanionTopology = coa
+    addon.isLegacyWrath, addon.clientBuild = true, "12340"
+    local oldCVar = GetCVar
+    GetCVar = function() return "1" end
+    assert(select(2, viewport:GetCompanionTopology(1024, 768, 1200, 900)) == "MISMATCH")
+    local originalDB = OffhandDB
+    OffhandDB = {coaDisplayResolution = {original = "2560x1440", applied = "4000x2560"}}
+    assert(select(2, viewport:GetCompanionTopology(4000, 2560, 1200, 768)) == "MISMATCH")
+    viewport.observedWrathTopology = coa
+    assert(select(2, viewport:GetCompanionTopology(4000, 2560, 1200, 768)) == "READY")
+    viewport.observedWrathTopology = nil
+    OffhandDB = originalDB
+    viewport.observedWrathRestore = coa
+    assert(select(2, viewport:GetCompanionTopology(4000, 2560, 1200, 768)) == "RESTORED")
+    local restored = viewport:GetMetrics()
+    assert(restored.topologyStatus == "RESTORED" and viewport:IsSingleScreenRecovery(restored))
+    assert(not restored.isSpanned and not restored.companionTopology and not restored.manualCanvasState)
+    viewport.observedWrathRestore = nil
+    viewport.confirmedWrathTopology = coa
+    local oldW, oldH = canvasWidth, canvasHeight
+    canvasWidth, canvasHeight = 1200, 900
+    local m = viewport:GetMetrics()
+    assert(m.gameLeft == 432 and m.gameWidth == 768 and m.gameRight == 1200)
+    assert(m.gameBottom == 6 * 900/2560 and m.gameHeight == 1440 * 900/2560)
+    GetCVar = function() return "0" end
+    assert(select(2, viewport:GetCompanionTopology(1024, 768, 1200, 900)) == "MISMATCH")
+    viewport.confirmedWrathTopology, addon.isLegacyWrath, addon.clientBuild = nil, nil, nil
+    canvasWidth, canvasHeight, GetCVar = oldW, oldH, oldCVar
+end
 local reporterPlan = plan(4520, 1922, rect(1080, 0, 3440, 1440), rect(0, 2, 1080, 1920))
 reporterPlan.companionVersion = "2.1.8"
 OffhandCompanionTopology = reporterPlan

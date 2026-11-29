@@ -165,9 +165,51 @@ namespace Offhand.Companion {
             finally { Directory.Delete(root, true); }
         }
 
+        private static void CheckCoACanvas()
+        {
+            var visible = new Rectangle(-1440, -1114, 4000, 2560);
+            var padded = CoACanvas.Fit(visible, new Size(2560, 1440));
+            Check(padded == new Rectangle(-1440, -1114, 4551, 2560));
+            Check(CoACanvas.HasPaddedBounds(visible, padded));
+            Check(!CoACanvas.HasPaddedBounds(visible, new Rectangle(-1441, -1114, 4551, 2560)));
+            Check(!CoACanvas.HasPaddedBounds(visible, new Rectangle(-1440, -1114, 4551, 2600)));
+            Check(CoACanvas.Fit(new Rectangle(20, 10, 3840, 1080), new Size(1920, 1080))
+                == new Rectangle(20, 10, 3840, 2160));
+            Check(CoACanvas.Fit(visible, visible.Size) == visible);
+            var plan = new MonitorSelection.Plan { Indices = new[] { 0, 1 } };
+            Check(CoACanvas.Applies("Ascension", plan) && !CoACanvas.Applies("Wow", plan));
+            plan.PartialSecondary = true;
+            Check(!CoACanvas.Applies("Ascension", plan));
+            plan.PartialSecondary = false;
+            plan.Bounds = visible;
+            plan.MainhandBounds = new Rectangle(0, 0, 2560, 1440);
+            plan.Workspaces = new[] { new MonitorSelection.WorkspaceRegion { Bounds = new Rectangle(-1440, -1114, 1440, 2560) } };
+            Check(CoACanvas.Applies("Ascension", plan) && !CoACanvas.Applies("Wow", plan));
+            Check(CoACanvas.FitPlan(plan, plan.MainhandBounds.Size) == padded);
+            Check(MonitorSelection.VisibleRectangles(plan)[1] == new Rectangle(-1440, -1114, 1440, 2560));
+            bool rejected = false;
+            try { CoACanvas.FitPlan(plan, new Size(4, 1)); }
+            catch (InvalidOperationException) { rejected = true; }
+            Check(rejected);
+            string root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            string config = Path.Combine(root, "WTF", "Config.wtf");
+            Directory.CreateDirectory(Path.GetDirectoryName(config));
+            try
+            {
+                var fallback = new Size(1280, 800);
+                Check(CoACanvas.Resolution(root, fallback) == fallback);
+                File.WriteAllText(config, "SET gxResolution \"0x0\"\n");
+                Check(CoACanvas.Resolution(root, fallback) == fallback);
+                File.WriteAllText(config, "SET gxWindowedResolution \"100x100\"\nSET gxResolution \"2560x1440\"\n");
+                Check(CoACanvas.Resolution(root, fallback) == new Size(2560, 1440));
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         public static void Main() {
             CheckWindowCoverage();
             CheckDisplayAlignment();
+            CheckCoACanvas();
             CheckCompanionInstanceGuard();
             Check(CompanionForm.FullVersion == "2.1.9-beta.5");
             var assembly = System.Reflection.Assembly.GetExecutingAssembly();
@@ -328,9 +370,15 @@ namespace Offhand.Companion {
             try { MonitorSelection.CreatePlan(null, null, null, null, null, false, false, three); }
             catch (InvalidOperationException) { tooManyRejected = true; }
             Check(tooManyRejected);
-            Check(CompanionTiming.AutoSpanDelay("WowB", @"D:\Games\World of Warcraft\_classic_beta_", 30) == 30);
-            Check(CompanionTiming.AutoSpanDelay("WowForever", @"D:\Games\World of Warcraft\_classic_beta_", 0) == 0);
-            Check(CompanionTiming.AutoSpanDelay("Wow", @"D:\Games\World of Warcraft\_retail_", 30) == 30);
+            Check(CompanionTiming.AutoSpanDelay("Ascension", null) == 0);
+            Check(CompanionTiming.AutoSpanDelay("Ascension", "15") == 15);
+            Check(CompanionTiming.AutoSpanDelay("ASCENSION", "30") == 30);
+            Check(CompanionTiming.AutoSpanDelay("Ascension", "0") == 0);
+            Check(CompanionTiming.AutoSpanDelay(null, null) == 15);
+            Check(CompanionTiming.AutoSpanDelay("Wow", null) == 15);
+            Check(CompanionTiming.AutoSpanDelay("WowB", "30") == 30);
+            Check(CompanionTiming.AutoSpanDelay("WowForever", "0") == 0);
+            Check(CompanionTiming.AutoSpanDelay("Wow", "30") == 30);
             string root = Path.Combine(Path.GetTempPath(), "Offhand-preferences-" + Guid.NewGuid());
             Directory.CreateDirectory(root);
             string file = Path.Combine(root, "settings.ini");
@@ -395,6 +443,17 @@ namespace Offhand.Companion {
                 Check(install.Version == "2.1.5" && install.ReleaseTag == "beta.19" && install.CompanionProtocol == 1
                     && install.MinimumCompanionVersion == "2.1.2-beta.19" && install.Reason.Contains(install.AddonDir));
 
+                string conquest = Path.Combine(root, "WoW Private Servers");
+                string conquestAddon = Path.Combine(conquest, "Interface", "AddOns", "Offhand");
+                Directory.CreateDirectory(Path.Combine(conquestAddon, "Core"));
+                File.WriteAllText(Path.Combine(conquestAddon, "Offhand.toc"),
+                    "## Interface: 30300\n## X-Offhand-Companion-Protocol: 1\n");
+                Check(AddonInstallation.Inspect(conquest).AddonDir == conquestAddon);
+                string conquestMessage;
+                Check(CompanionTopologyBridge.TryWrite(conquest, plan, displays, out conquestMessage));
+                Check(CompanionTopologyBridge.IsCurrent(conquest, plan, displays));
+                Check(!ClassicGraphicsRecovery.IsProductionClient(conquest));
+
                 string futureWow = Path.Combine(root, "future-client");
                 string futureAddon = Path.Combine(futureWow, "Interface", "AddOns", "Offhand");
                 Directory.CreateDirectory(futureAddon);
@@ -453,6 +512,7 @@ namespace Offhand.Companion {
                 File.WriteAllText(account, "\r\nOffhandDB = { [\"profiles\"] = { [\"Default\"] = {} } }\n");
                 File.WriteAllText(character, "OffhandCharDB = { [\"activeProfile\"] = \"Default\" }\n");
                 string bridgeMessage;
+                ClientExecutableFixture.Write(wow, "WowB.exe", new Version(1, 60, 1, 7053));
                 bool bridgeRefreshed = ForeverStateBridge.TryRefresh(wow, out bridgeMessage);
                 if (!bridgeRefreshed) throw new Exception("Forever bridge fixture failed: " + bridgeMessage);
                 Check(bridgeRefreshed);

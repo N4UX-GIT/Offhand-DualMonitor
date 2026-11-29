@@ -11,7 +11,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-OPTIONAL_GENERATED = {"Core/ForeverState.lua", "Core/CompanionTopology.lua"}
+OPTIONAL_GENERATED = {"Core/ForeverState.lua", "Core/CompanionTopology.lua", "Core/CoAWindow.lua", "Core/CoAWindowConfirm.lua"}
 COVERAGE_BRIDGE = "Core/CompanionWindowCoverage.lua"
 
 

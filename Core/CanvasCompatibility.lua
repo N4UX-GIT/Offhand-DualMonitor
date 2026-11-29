@@ -61,22 +61,20 @@ local foreverEditModeFrameNames = {
     BottomManagedFrameContainer = true,
 }
 
-function Compatibility.IsAddonLoaded(addonName, requireFinished)
+function Compatibility.IsAddonLoaded(addonName)
     local query = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
     if type(query) ~= "function" then return false end
-    local ok, loadedOrLoading, loaded = pcall(query, addonName)
-    if not ok or not loadedOrLoading then return false end
-    -- Older APIs only return the loaded flag. Forever also reports whether loading finished.
-    return not requireFinished or loaded ~= false
-end
-
-function Offhand:IsSecondMonitorPanelsLoaded()
-    return Compatibility.IsAddonLoaded("SegundaPantalla", true)
+    local ok, loaded = pcall(query, addonName)
+    return ok and loaded and true or false
 end
 
 local function HasRole(role)
     local bridges = Offhand.Bridges
     return bridges ~= nil and bridges:HasRole(role)
+end
+
+function Offhand:HasViewportConflict()
+    return HasRole("viewport.conflict")
 end
 
 -- An addon that owns the World Map's own configuration (scale, anchors,

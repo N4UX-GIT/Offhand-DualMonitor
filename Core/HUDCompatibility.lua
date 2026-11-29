@@ -43,6 +43,18 @@ local function HasRole(role, accept)
     return Offhand.Bridges and Offhand.Bridges:HasRole(role, accept) or false
 end
 
+function Offhand.GetHUDLayoutProvider()
+    if Offhand.Bridges and Offhand.Bridges.FirstRoleOwner then
+        local _, entry = Offhand.Bridges:FirstRoleOwner("hud.layoutProvider")
+        return entry and entry.provider
+    end
+end
+
+function Compatibility.IsBridgeOwnedHUDFrame(frame, name)
+    return Offhand.Bridges and Offhand.Bridges.IsExternallyOwnedFrame
+        and Offhand.Bridges:IsExternallyOwnedFrame(frame, name) or false
+end
+
 function Compatibility.HasCustomActionBarAddon()
     if HasRole("hud.actionBars") then return true end
     local main = _G.MainMenuBar or _G.MainActionBar
@@ -125,8 +137,7 @@ end
 
 function Compatibility.IsExternallyOwnedHUDFrame(frame, name)
     if Offhand.IsBridgeParkedPanel(frame) then return true end
-    if Offhand.Bridges and Offhand.Bridges.IsExternallyOwnedFrame
-        and Offhand.Bridges:IsExternallyOwnedFrame(frame, name) then return true end
+    if Compatibility.IsBridgeOwnedHUDFrame(frame, name) then return true end
     name = name or (frame and frame.GetName and frame:GetName())
     -- Replacement minimaps detach the visible canvas from MinimapCluster.
     -- Treat that canvas as HUD even when it overhangs Mainhand or sits at the

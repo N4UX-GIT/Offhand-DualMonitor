@@ -56,6 +56,10 @@ function Detection.Detect()
     }
 
     local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+    if metrics and metrics.topologyStatus == "RESTORED" and not metrics.isSpanned then
+        info.topologyStatus = metrics.topologyStatus
+        return info
+    end
     if metrics and metrics.companionTopology then
         -- Accepted Companion bounds are authoritative when the physical API
         -- still reports a single display. Use the full span for wizard sizes

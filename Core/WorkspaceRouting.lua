@@ -5,7 +5,8 @@ local Routing={}
 Offhand.WorkspaceRouting=Routing
 local groups={
     {id="map",label="WORKSPACE_ROUTE_MAP",frames={"WorldMapFrame"}},
-    {id="character",label="WORKSPACE_ROUTE_CHARACTER",frames={"CharacterFrame"}},
+    {id="character",label="WORKSPACE_ROUTE_CHARACTER",
+        frames=Offhand.isLegacyWrath and {"CharacterFrame","AscensionCharacterFrame"} or {"CharacterFrame"}},
     {id="spells",label="WORKSPACE_ROUTE_SPELLS",frames={"PlayerSpellsFrame","SpellBookFrame"}},
     {id="collections",label="WORKSPACE_ROUTE_COLLECTIONS",frames={"CollectionsJournal","CollectionsJournalFrame"}},
     {id="achievements",label="WORKSPACE_ROUTE_ACHIEVEMENTS",frames={"AchievementFrame"}},
@@ -293,7 +294,7 @@ function Routing:StarterRules(metrics)
             and (not _G[name] or Offhand.Canvas and Offhand.Canvas.CanPreviewPanel
                 and Offhand.Canvas:CanPreviewPanel(_G[name], name))
             and not (compatibility and (compatibility.ShouldYieldWorldMap(name)
-                or compatibility.ShouldYieldFrameToClassicUIForever(name))) then
+                or compatibility.ShouldYieldFrameToExternalOwner(name))) then
             rules[group] = target
         end
     end
