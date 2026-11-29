@@ -308,6 +308,9 @@ function UI.Build(tabs,card,options)
         end
     end
 
+    local scanner = Offhand.AddonScanner and Offhand.AddonScanner:BuildOptions(tabs.panels, card, Text, Button)
+    if scanner then refreshers[#refreshers + 1] = function() scanner:Refresh() end end
+
     local profiles=card(tabs.profiles,L.WORKSPACE_PROFILES_TITLE,140,
         L.WORKSPACE_PROFILES_HELP,L.WORKSPACE_PRESETS_WORKFLOW)
     local profileHelp=Text(profiles,L.WORKSPACE_PROFILES_HELP,12,-34,628)
@@ -619,7 +622,7 @@ function UI.Build(tabs,card,options)
     UI.refreshers=refreshers
     -- Resolve profile selection before its choice label is first rendered.
     local _,current=Offhand.WorkspaceProfiles:List();selected=current
-    UI.controls={learning=learning,sizing=sizing,profiles=profiles,picker=picker,name=input,
+    UI.controls={learning=learning,scanner=scanner,sizing=sizing,profiles=profiles,picker=picker,name=input,
         routing=routing,themes=themeCard,regions=regionRows}
     UI:Refresh()
     return UI.controls

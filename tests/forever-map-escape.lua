@@ -183,6 +183,8 @@ addon.CanvasForeverMap.Install = function(...)
     return mapTransactions
 end
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/ClassicUIForever/Bridge.lua", "Bridges/Leatrix/Maps.lua",
+    "Bridges/MapWise/Data.lua", "Bridges/MapWise/Bridge.lua", "Bridges/MoveAny/Bridge.lua", "Bridges/OpenMap/Data.lua" })
 addon.Canvas:ConfigureWorldMap()
 addon.Canvas.MakePanelDraggable(WorldMapFrame)
 
@@ -346,6 +348,34 @@ assert(WorldMapFrame._OffhandMovable == nil and WorldMapFrame._OffhandHandle == 
         and WorldMapFrame._OffhandDragging == nil
         and WorldMapFrame._OffhandEvictingPanelSlot == nil,
     "Forever World Map drag and panel-slot state must remain addon-owned")
+
+do
+    local priorCombat, priorQueue = InCombatLockdown, addon.RunOrQueueCombat
+    local finish
+    createdHandles[1].scripts.OnDragStart()
+    InCombatLockdown = function() return true end
+    addon.RunOrQueueCombat = function(_, action) finish = action end
+    createdHandles[1].scripts.OnDragStop()
+    assert(finish and WorldMapFrame.startedMoving and addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    InCombatLockdown, addon.RunOrQueueCombat = priorCombat, priorQueue
+    finish()
+    assert(not WorldMapFrame.startedMoving and not addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    local previousChange, previousRestricted = WorldMapFrame.CanChangeProtectedState, WorldMapFrame.IsAnchoringRestricted
+    local previousProtected = WorldMapFrame.IsProtected
+    WorldMapFrame.IsProtected = function() return false end
+    WorldMapFrame.CanChangeProtectedState = function() return true end
+    WorldMapFrame.IsAnchoringRestricted = function() return false end
+    createdHandles[1].scripts.OnDragStart()
+    InCombatLockdown = function() return true end
+    addon.RunOrQueueCombat = function(_, action) finish = action end
+    createdHandles[1].scripts.OnDragStop()
+    assert(not WorldMapFrame.startedMoving, "a movable map must release the cursor on mouse-up in combat")
+    InCombatLockdown, addon.RunOrQueueCombat = priorCombat, priorQueue
+    finish()
+    assert(not addon.CanvasFrameState.IsDragging(WorldMapFrame))
+    WorldMapFrame.IsProtected = previousProtected
+    WorldMapFrame.CanChangeProtectedState, WorldMapFrame.IsAnchoringRestricted = previousChange, previousRestricted
+end
 
 -- The first Mainhand-to-workspace drop after reload can receive a later
 -- native TOPLEFT anchor even though the saved workspace coordinates are valid.

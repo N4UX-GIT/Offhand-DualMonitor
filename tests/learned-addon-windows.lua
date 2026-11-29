@@ -42,7 +42,8 @@ function addon:IsGamepadUIEnabled() return gamepad end
 function addon:Print(text, ...) message = string.format(text, ...) end
 for _, file in ipairs({"Locales/enUS.lua", "Core/WorkspaceRegions.lua", "Core/HUDCompatibility.lua",
     "Core/CanvasCompatibility.lua", "Core/AddonWindowCatalog.lua", "Core/Bridges.lua",
-    "Core/CanvasAddonEscape.lua", "Core/LearnedAddonWindows.lua",
+    "Core/CanvasAddonEscape.lua", "Core/LearnedAddonWindows.lua", "Bridges/EllesmereUI/Bridge.lua",
+    "Bridges/ForeverDungeonJournal/Bridge.lua", "Bridges/Platynator/Bridge.lua",
     "UI/AddonWindowSelection.lua"}) do
     assert(loadfile(file))("Offhand", addon)
 end
@@ -429,5 +430,275 @@ toolbar.scripts.OnEvent(toolbar, "PLAYER_REGEN_DISABLED")
 combat = false
 assert(optionsOpened == 1, "combat auto-exit must never reopen Settings")
 addon.Options = nil
+
+-- The optional scanner uses the same runtime identities as the manual picker.
+local clock = 0
+GetTime = function() return clock end
+UnitGUID = function() return "Player-test" end
+C_AddOns.GetNumAddOns = function() return 3 end
+C_AddOns.GetAddOnInfo = function(i) return ({"ExampleAddon", "Dormant", "Later"})[i] end
+C_AddOns.GetAddOnEnableState = function(name, who)
+    assert(who == "Player-test")
+    return name == "Dormant" and 0 or 2
+end
+assert(loadfile("Core/AddonScanner.lua"))("Offhand", addon)
+local scanner = addon.AddonScanner
+local scanFrame = Frame("ScannerSettings")
+function scanFrame:IsUserPlaced() return false end
+scanFrame.points = {{"CENTER", parent, "CENTER", 0, 0}}
+local function tick()
+    clock = clock + 5
+    scanner:Tick()
+end
+local function row(name)
+    for _, r in ipairs(scanner:WindowsFor("ExampleAddon")) do
+        if r.name == name then return r end
+    end
+end
+assert(table.concat(scanner:Inventory(), ",") == "Dormant,ExampleAddon,Later")
+assert(scanner:AddonStatus("Dormant") == "DISABLED" and scanner:AddonStatus("Later") == "UNLOADED")
+assert(scanner:AddonStatus("ExampleAddon") == "LOADED")
+tick()
+assert(scanner:Mode() == "off" and scanFrame.writes == 0 and not addon.db.addonScanner)
+scanner:SetMode("review")
+assert(row("ScannerSettings").status == "CENTER" and scanFrame.writes == 0 and not addon.db.addonScanner.rules)
+-- An identical offset alone is not evidence that Offhand moved this window.
+scanFrame.points = {{"CENTER", parent, "CENTER", 120, -80}}
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+local function recoverInReview()
+    scanFrame.points = {{"CENTER", parent, "CENTER", 0, 0}}
+    scanner:SetMode("review")
+    scanner:CenterRescuedPopup(scanFrame, metrics, 120, -80)
+    tick()
+    assert(row("ScannerSettings").status == "CENTER" and not addon.db.addonScanner.rules)
+    assert(scanFrame.points[1][4] == 120 and scanFrame.points[1][5] == -80)
+end
+recoverInReview()
+scanFrame.points[1][4] = 121
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and scanFrame.points[1][4] == 121)
+recoverInReview()
+local notUserPlaced = scanFrame.IsUserPlaced
+function scanFrame:IsUserPlaced() return true end
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+scanFrame.IsUserPlaced = notUserPlaced
+recoverInReview()
+local originalSource = scanFrame.source
+scanFrame.source = "Interface/AddOns/ExampleAddon/Replacement.lua:1"
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+scanFrame.source = originalSource
+recoverInReview()
+scanner:SetMode("off")
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+recoverInReview()
+local recoveryProfile = addon.db
+addon.db = {enabled=true, addonScanner={mode="mainhand"}}
+tick()
+assert(row("ScannerSettings").status == "REVIEW" and not addon.db.addonScanner.rules)
+addon.db = recoveryProfile
+-- Recovery can run before the first scanner ticker in the new profile.
+scanFrame.points = {{"CENTER", parent, "CENTER", 0, 0}}
+scanner:CenterRescuedPopup(scanFrame, metrics, 120, -80)
+tick()
+assert(row("ScannerSettings").status == "CENTER")
+scanner:SetMode("mainhand")
+local rule = addon.db.addonScanner.rules.ScannerSettings
+assert(rule.owner == "ExampleAddon" and rule.file == "settings.lua")
+assert(scanFrame.points[1][3] == "BOTTOMLEFT" and scanFrame.points[1][4] == 1500)
+assert(row("ScannerSettings").status == "ACTIVE")
+scanner:SetMode("review")
+assert(row("ScannerSettings").status == "RULE" and scanFrame.points[1][3] == "CENTER"
+    and scanFrame.points[1][4] == 0 and scanFrame.points[1][5] == 0)
+scanner:SetMode("mainhand")
+local writes = scanFrame.writes
+tick()
+assert(scanFrame.writes == writes, "a settled rule must not keep writing")
+combat = true
+metrics.gameRight = 1200
+tick()
+assert(scanFrame.writes == writes)
+combat = false
+tick()
+assert(scanFrame.points[1][4] == 1700, "a geometry change updates a scanner-owned anchor")
+metrics.isSpanned = false
+tick()
+assert(scanFrame.points[1][3] == "CENTER" and scanFrame.points[1][4] == 0)
+assert(row("ScannerSettings").status == "RULE", "a saved rule can be inactive in single-window mode")
+metrics.isSpanned = true
+tick()
+scanner:ToggleIgnore(row("ScannerSettings"))
+assert(scanFrame.points[1][3] == "CENTER" and row("ScannerSettings").status == "IGNORED")
+tick()
+assert(addon.db.addonScanner.rules.ScannerSettings.policy == "ignore")
+scanner:ToggleIgnore(row("ScannerSettings"))
+assert(row("ScannerSettings").status == "ACTIVE")
+scanFrame.points = {{"CENTER", parent, "CENTER", -23, 8}}
+tick()
+assert(row("ScannerSettings").status == "REVIEW" and scanFrame.points[1][4] == -23)
+scanner:SetMode("off")
+assert(scanFrame.points[1][4] == -23, "disabling must preserve a later custom anchor")
+scanFrame.points = {{"CENTER", parent, "CENTER", 0, 0}}
+scanFrame.source = "Interface/AddOns/ExampleAddon/NewFile.lua:2"
+scanner:SetMode("mainhand")
+assert(row("ScannerSettings").status == "CHANGED" and scanFrame.points[1][4] == 0)
+scanFrame.source = frame.source
+scanFrame.children = {Frame(nil, scanFrame)}
+scanFrame.children[1].protected = true
+assert(not scanner:BeforeRescue(scanFrame, metrics))
+tick()
+assert(scanFrame.points[1][4] == 0)
+scanFrame.children = {}
+addon.db.learnedAddonWindows.ScannerSettings = {owner="ExampleAddon", file="settings.lua", x=0, y=1}
+tick()
+assert(row("ScannerSettings").status == "MANUAL" and scanFrame.points[1][4] == 0)
+addon.db.learnedAddonWindows.ScannerSettings = nil
+tick()
+local prior = addon.db
+addon.db = {enabled=true}
+tick()
+assert(scanFrame.points[1][3] == "CENTER" and not row("ScannerSettings"))
+addon.db = prior
+local registered = {contract=1, defaultAnchors={ScannerSettings={"CENTER","CENTER",0,0}}}
+assert(addon.Bridges:Register("ExampleAddon", registered))
+tick()
+assert(row("ScannerSettings").status == "COVERED" and scanFrame.points[1][4] == 0)
+
+-- A large root list uses bounded frame enumeration and still finds a later window.
+local large = Frame("LargeAddonSettings")
+large.source = "Interface/AddOns/Later/Options.lua:1"
+loaded.Later = true
+large.points = {{"CENTER", parent, "CENTER", 0, 0}}
+function large:IsUserPlaced() return false end
+local originalCount, originalChildren = parent.GetNumChildren, parent.GetChildren
+local overflowCalls, walked = 0, 0
+parent.GetNumChildren = function() return 8192 end
+parent.GetChildren = function() overflowCalls = overflowCalls + 1; error("overflow") end
+local many = {}
+for i = 1, 69 do many[i] = Frame(nil, frame) end
+many[70] = large
+EnumerateFrames = function(prev)
+    walked = walked + 1
+    if prev == nil then return many[1] end
+    for i, candidate in ipairs(many) do if candidate == prev then return many[i+1] end end
+end
+scanner:SetMode("mainhand")
+assert(walked == 64 and large.writes == 0)
+tick()
+assert(overflowCalls == 0 and large.writes == 1 and scanner:WindowsFor("Later")[1].name == "LargeAddonSettings")
+parent.GetNumChildren, parent.GetChildren = originalCount, originalChildren
+EnumerateFrames = nil
+local blocked = Frame(nil, large)
+large.children, blocked.protected = {blocked}, true
+scanner:SetMode("off")
+assert(large.points[1][3] == "BOTTOMLEFT", "a newly protected child defers release")
+blocked.protected = false
+tick()
+assert(large.points[1][3] == "CENTER", "deferred release must finish when safe")
+
+-- Exercise the actual settings actions, including browsing with scanning off.
+local buttons, labels, editBox = {}, {}, nil
+local function Widget()
+    local widget = MockWidget()
+    widget.scripts, widget.visible = {}, true
+    function widget:Show() self.visible = true end
+    function widget:Hide() self.visible = false end
+    function widget:IsShown() return self.visible end
+    function widget:SetScript(key, fn) self.scripts[key] = fn end
+    function widget:GetText() return rawget(self, "value") or "" end
+    function widget:SetText(value) self.value = value end
+    function widget:SetEnabled(value) self.enabled = value end
+    return widget
+end
+local function BrowserButton(_, text, _, _, _, action)
+    local widget = Widget()
+    buttons[text] = widget
+    widget.click = action
+    return widget
+end
+local oldCreate = CreateFrame
+CreateFrame = function(kind)
+    local widget = Widget()
+    if kind == "EditBox" then editBox = widget end
+    return widget
+end
+addon.UIControls.CreateFrame = CreateFrame
+addon.UIControls.FitCompactParagraph = function() return 28 end
+addon.UIControls.SetChoiceSelected = function(button, selected) button.selected = selected end
+assert(loadfile("UI/AddonScannerOptions.lua"))("Offhand", addon)
+local scannerCard = scanner:BuildOptions(Widget(), Widget, function(_, text)
+    local label = Widget()
+    label:SetText(text)
+    labels[#labels+1] = label
+    return label
+end, BrowserButton)
+local function Displays(text)
+    for _, label in ipairs(labels) do
+        if label.value:find(text, 1, true) then return true end
+    end
+end
+local L = addon.L
+assert(buttons[L.SCAN_OFF].selected and Displays(L.SCAN_OFF_HELP) and Displays(L.SCAN_OBSERVE_HELP) and Displays(L.SCAN_AUTO_HELP))
+buttons[L.SCAN_BROWSE].click()
+assert(Displays("Dormant") and Displays(L.SCAN_DISABLED) and Displays(L.SCAN_EMPTY_DISABLED))
+buttons[L.SCAN_OBSERVE].click()
+assert(scanner:Mode() == "review" and buttons[L.SCAN_OBSERVE].selected and Displays(L.SCAN_EMPTY_DISABLED))
+editBox.value = "LATER"
+editBox.scripts.OnTextChanged()
+assert(Displays("Later") and Displays(large:GetName()))
+buttons[L.SCAN_AUTO].click()
+assert(scanner:Mode() == "mainhand" and buttons[L.SCAN_AUTO].selected and not buttons[L.SCAN_OBSERVE].selected)
+assert(Displays(L.SCAN_FORGET_HELP))
+buttons[L.SCAN_FORGET].click()
+assert(Displays(L.SCAN_IGNORED) and Displays(L.SCAN_ALLOW_HELP) and large.points[1][3] == "CENTER")
+buttons[L.SCAN_FORGET].click()
+assert(Displays(L.SCAN_ACTIVE))
+editBox.value = "no addon matches"
+editBox.scripts.OnTextChanged()
+assert(Displays(L.SCAN_NO_ADDONS) and not buttons[L.SCAN_FORGET]:IsShown())
+buttons[L.SCAN_OFF].click()
+assert(scanner:Mode() == "off" and buttons[L.SCAN_OFF].selected)
+
+-- Both shortcut choices use the existing tools. Reopening the scanner while
+-- already browsing must leave the inventory expanded and retain its filter.
+local chooserButtons = {}
+addon.UIControls.CreateFrame = function(kind)
+    local widget = Widget()
+    if kind == "Button" then chooserButtons[#chooserButtons + 1] = widget end
+    return widget
+end
+addon.UIControls.FitCompactParagraph = function() return 42 end
+local chooser = scanner:CreateToolChooser(Widget(), function() scannerCard:OpenInventory() end)
+local close, pick, scan = unpack(chooserButtons)
+assert(not chooser:IsShown() and pick.value == addon.L.ADDON_TOOLS_PICK
+    and scan.value == addon.L.ADDON_TOOLS_SCAN)
+chooser:Show()
+close.scripts.OnClick()
+assert(not chooser:IsShown())
+chooser:Show()
+chooser.scripts.OnKeyDown(chooser, "ESCAPE")
+assert(not chooser:IsShown())
+scanner:SetMode("off")
+buttons[addon.L.SCAN_BROWSE].click()
+for i = 1, 2 do
+    chooser:Show()
+    scan.scripts.OnClick()
+    assert(not chooser:IsShown() and buttons[addon.L.SCAN_BROWSE].value == addon.L.SCAN_CLOSE)
+    assert(scanner:Mode() == "off" and editBox.value == "no addon matches")
+end
+-- Reuse the native picker fixture for its toolbar and Settings return path.
+addon.UIControls.CreateFrame = nil
+CreateFrame = oldCreate
+addon.Options = { Close = function() optionsClosed = optionsClosed + 1 end,
+    Open = function() optionsOpened = optionsOpened + 1 end }
+local beforePick = optionsOpened
+chooser:Show()
+pick.scripts.OnClick()
+assert(not chooser:IsShown() and FindToolbar())
+FindToolbar().done.scripts.OnClick()
+assert(optionsOpened == beforePick + 1)
 
 print("PASS: learned windows confirm identity, restore only placement, yield, and release safely")

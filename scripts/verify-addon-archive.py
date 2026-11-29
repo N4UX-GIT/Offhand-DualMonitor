@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from pathlib import Path, PurePosixPath
+import re
 import stat
 import subprocess
 import sys
@@ -51,7 +52,9 @@ def addon_files(root, commit):
     return files
 
 
-def verify(root, archive_path, revision, checksums_path=None):
+def verify(root, archive_path, revision, checksums_path=None, candidate_id=None):
+    if candidate_id is not None and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}", candidate_id):
+        raise ValueError("Invalid candidate identifier")
     commit = git(root, "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}").decode().strip()
     files = addon_files(root, commit)
     # Inspect and hash the same bytes so a changed archive cannot acquire a passing receipt.
@@ -83,6 +86,13 @@ def verify(root, archive_path, revision, checksums_path=None):
             if name == "LICENSE" or PurePosixPath(name).suffix.lower() in TEXT_SUFFIXES:
                 packed = packed.replace(b"\r\n", b"\n")
                 source = source.replace(b"\r\n", b"\n")
+            if candidate_id is not None and name.endswith(".toc"):
+                titles = re.findall(rb"^## Title:[^\n]*\n", source, re.MULTILINE)
+                if len(titles) != 1 or re.search(rb"^## X-Offhand-(Candidate|Test-Build):", source, re.MULTILINE):
+                    raise ValueError(f"Unexpected source manifest at {name}")
+                title = titles[0]
+                label = candidate_id.encode("ascii")
+                source = source.replace(title, title[:-1] + b" [QA " + label + b"]\n## X-Offhand-Candidate: " + label + b"\n", 1)
             if packed != source:
                 raise ValueError(f"Archive content differs from {commit} at {entry.filename}")
 
@@ -94,10 +104,11 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--revision", required=True, help="Git commit or tag that supplies the expected files")
     parser.add_argument("--checksums", type=Path, help="Release checksum list containing the ZIP filename")
+    parser.add_argument("--candidate-id", help="Verify the exact QA title and marker added by package.ps1")
     parser.add_argument("--report", type=Path, help="Write the verified archive SHA-256 and Git commit to JSON")
     args = parser.parse_args()
     try:
-        result = verify(ROOT, args.archive, args.revision, args.checksums)
+        result = verify(ROOT, args.archive, args.revision, args.checksums, args.candidate_id)
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)
             args.report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

@@ -46,7 +46,7 @@ placement.RefreshNativeMainhandOrigin({isSpanned=false}, true)
 assert(offsets.LEFT_OFFSET == 16 and offsets.TOP_OFFSET == -116 and offsets.RIGHT_OFFSET_BUFFER == 80)
 
 addon.CanvasFrameState = {IsDragging=function() return false end}
-addon.CanvasCompatibility = {HasMoveAny=function() return false end, HasClassicUIForever=function() return false end}
+addon.CanvasCompatibility = {HasPanelSlotRepairOwner=function() return false end, HasPanelManagementOwner=function() return false end}
 addon.CanvasPanelRegistry = {
     GetPositionRoot=function(frame) return frame end,
     IsContextBoundPanel=function(name) return name == "MerchantFrame" end,
@@ -54,6 +54,7 @@ addon.CanvasPanelRegistry = {
 local slots = {}
 GetUIPanel = function(slot) return slots[slot] end
 local restores, defaultRepairs = 0, 0
+local injectedRestore
 local canvas = {
     CanManagePanelsFromAddon=function() return true end,
     GetPanelController=function() return "generic" end,
@@ -61,7 +62,10 @@ local canvas = {
 }
 placement.Install(canvas, {
     WithWorkspace=function(m) return m end,
-    RestoreWorkspacePosition=function()
+    IsForeverSocialPositionRoot=function() return true end,
+    NotePanelControllerActivity=function() end,
+    RestoreWorkspacePosition=function(frame)
+        if injectedRestore then return injectedRestore(frame) end
         assert(not combat, "must not run generic workspace restoration during combat")
         restores = restores + 1
     end,
@@ -84,6 +88,24 @@ function social:GetHeight() return self.height or 675 end
 function social:GetEffectiveScale() return 1 end
 function social:ClearAllPoints() end
 function social:SetPoint(_, _, _, x, y) self.x, self.y = x, y; self.moves = self.moves + 1 end
+do
+    local originalX, originalY = social.x, social.y
+    metrics.workspaceWidth = 1097
+    addon.db.savedWorkspacePositions.SocialUIFrame = {x=100, y=1300, canvasWidth=548.5}
+    injectedRestore = function() error("injected social repair failure") end
+    local ok, err = pcall(canvas.RepairShownSocialCommunityPanels, canvas)
+    assert(not ok and tostring(err):find("injected social repair failure"))
+    local applied = 0
+    injectedRestore = function(frame)
+        applied = applied + 1
+        frame.x, frame.y = 200, 1300
+    end
+    canvas:RepairShownSocialCommunityPanels()
+    canvas:RepairShownSocialCommunityPanels()
+    assert(applied == 1, "repair must retry after failure and settle at the rescaled target")
+    addon.db.savedWorkspacePositions.SocialUIFrame, injectedRestore = nil, nil
+    social.x, social.y = originalX, originalY
+end
 combat = true
 canvas:RepairShownSocialCommunityPanels()
 assert(social.moves == 0, "leave the unsaved native Mainhand position alone")

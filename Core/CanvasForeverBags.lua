@@ -782,7 +782,7 @@ function Adapter.Install(Canvas, services)
     local function IsForeverNativeBagPreservingPanelShown()
         for _, name in ipairs(foreverNativeBagPreservingPanelNames) do
             local panel = _G[name]
-            if panel and panel.IsShown and panel:IsShown() then return true end
+            if panel and panel.IsShown and panel:IsShown() then return true, panel end
         end
         if IsOptionFrameOpen then
             local ok, shown = pcall(IsOptionFrameOpen)
@@ -797,7 +797,7 @@ function Adapter.Install(Canvas, services)
                 local panel = _G[name]
                 if panel and IsForeverProfessionsPanel(panel, name)
                     and panel.IsShown and panel:IsShown() then
-                    return true
+                    return true, panel
                 end
             end
         end
@@ -961,7 +961,7 @@ function Adapter.Install(Canvas, services)
         if not foreverNativeBagController or not foreverNativeBagController.SetScript then return false end
         local lastGameMenuShown = GameMenuFrame and GameMenuFrame.IsShown
             and GameMenuFrame:IsShown() or false
-        local lastPreservingPanelShown = IsForeverNativeBagPreservingPanelShown()
+        local lastPreservingPanelShown, lastPreservingPanel = IsForeverNativeBagPreservingPanelShown()
         foreverNativeBagController:SetScript("OnUpdate", function(_, elapsed)
             Canvas:RefreshForeverNativeBagTargetEscape()
             local enabled = Offhand.db and Offhand.db.enabled
@@ -994,8 +994,9 @@ function Adapter.Install(Canvas, services)
             local optionsOpeningObserved = Canvas._foreverOptionsOpeningObserved == true
             local inputReserved = Offhand.IsBlizzardInputReserved
                 and Offhand:IsBlizzardInputReserved() or false
-            local preservingPanelShown = IsForeverNativeBagPreservingPanelShown()
+            local preservingPanelShown, preservingPanel = IsForeverNativeBagPreservingPanelShown()
             local preservingPanelChanged = preservingPanelShown ~= lastPreservingPanelShown
+                or preservingPanel ~= lastPreservingPanel
             if preservingPanelShown and preservingPanelChanged
                 and Canvas.PlaceShownSystemPanelsOnMainhand then
                 Canvas:PlaceShownSystemPanelsOnMainhand()
@@ -1042,10 +1043,12 @@ function Adapter.Install(Canvas, services)
                         trackedWorkspaceBag = false
                     end
 
-                    if not shown and trackedWorkspaceBag and Offhand.db.persistentWorkspacePanels ~= false
+                    if not shown and not state.pendingOpenRestore and trackedWorkspaceBag
+                        and Offhand.db.persistentWorkspacePanels ~= false
                         and ((state.wasShown and closeObserved and not explicitCloseObserved)
                             or (state.wasShown and gameMenuChanged)
-                            or panelTransitionActive) then
+                            or preservingPanelChanged or optionsOpeningObserved or leavingGameMenuForPanel
+                            or (preservingPanelShown and state.wasShown)) then
                         state.pendingOpenRestore = true
                         state.pendingOpenAttempts = 0
                         if gameMenuToggleObserved and not gameMenuChanged then
@@ -1097,7 +1100,8 @@ function Adapter.Install(Canvas, services)
                         if not state.dragging then RestoreForeverNativeBagRoot(frame) end
                         PositionForeverNativeBagHandle(frame, state)
                         if handle and handle.Show then handle:Show() end
-                        if not state.wasShown or not IsNativeBackpackTrackedOpen() then
+                        if not state.wasShown or (GetNativeBackpackWorkspacePosition()
+                            and not IsNativeBackpackTrackedOpen()) then
                             Canvas:SetWorkspacePanelOpen(frame, true)
                         end
                         local okWorkspace, onWorkspace = pcall(IsFrameOnWorkspace, frame)
@@ -1142,7 +1146,7 @@ function Adapter.Install(Canvas, services)
             Canvas._foreverNativeGameMenuToggleObserved = nil
             Canvas._foreverOptionsOpeningObserved = nil
             lastGameMenuShown = gameMenuShown
-            lastPreservingPanelShown = preservingPanelShown
+            lastPreservingPanelShown, lastPreservingPanel = preservingPanelShown, preservingPanel
         end)
         return true
     end

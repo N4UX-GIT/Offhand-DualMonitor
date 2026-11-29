@@ -485,6 +485,21 @@ assert(calls == 0, "layout ran during combat")
 combat = false
 events.OnEvent(nil, "PLAYER_REGEN_ENABLED")
 assert(calls == 1, "combat requests were not coalesced")
+do
+    local original, forever = addon.Canvas, addon.isForever
+    local released, drained = false, false
+    addon.isForever = true
+    addon.Canvas = {
+        ResetForeverMapZone = function() error("map reset failed") end,
+        ReleaseCombatPanelClamps = function() released = true; error("clamp release failed") end,
+    }
+    combat = true
+    addon:RunOrQueueCombat(function() drained = true end)
+    combat = false
+    events.OnEvent(nil, "PLAYER_REGEN_ENABLED")
+    assert(released and drained, "independent cleanup errors must not strand queued actions")
+    addon.Canvas, addon.isForever = original, forever
+end
 addon.UpdateCanvas = function() error("injected layout failure") end
 addon:ApplyFullLayout()
 assert(messages[#messages] == "MSG_LAYOUT_ERROR", "failure was hidden")
