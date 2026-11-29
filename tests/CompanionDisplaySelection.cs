@@ -291,11 +291,23 @@ namespace Offhand.Companion
                     using (var modes = new System.Windows.Forms.Label())
                     using (var warning = new System.Windows.Forms.Label())
                     using (var scale = new System.Windows.Forms.Label())
+                    using (var alignment = new System.Windows.Forms.Label())
                     {
                         typeof(CompanionForm).GetField("lblColorModes", fields).SetValue(form, modes);
                         typeof(CompanionForm).GetField("lblColorWarning", fields).SetValue(form, warning);
                         typeof(CompanionForm).GetField("lblScaleInfo", fields).SetValue(form, scale);
-                        typeof(CompanionForm).GetMethod("RefreshColorStatus", fields).Invoke(form, new object[] { pair, null, "fixture plan rejection" });
+                        typeof(CompanionForm).GetField("lblDisplayAlignment", fields).SetValue(form, alignment);
+                        var refresh = typeof(CompanionForm).GetMethod("RefreshColorStatus", fields);
+                        if (expectedError == null)
+                        {
+                            var plan = Plan(pair, "INTERFACE-A|INTERFACE-B", "INTERFACE-A", false);
+                            refresh.Invoke(form, new object[] { pair, plan, null });
+                            string confirmed = (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
+                            Check(alignment.Text.Contains("top edges align") && confirmed.Contains(alignment.Text),
+                                "Setup and copied diagnostics describe the selected physical pair before spanning");
+                        }
+                        refresh.Invoke(form, new object[] { pair, null, "fixture plan rejection" });
+                        Check(alignment.Text == "", "Discard guidance when there is no confirmed display pair");
                         string copied = (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
                         Check(copied.Contains("Selection status: " + code) && copied.Contains("fixture plan rejection")
                             && modes.Text.Contains("Copy Display Diagnostics"), "Unconfirmed layout still exposes actionable copy diagnostics");

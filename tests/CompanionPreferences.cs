@@ -45,7 +45,62 @@ namespace Offhand.Companion {
             }
         }
 
+        private static void CheckDisplayAlignment()
+        {
+            var game = new Rectangle(0, 0, 2560, 1440);
+            var displays = new List<MonitorSelection.Display> {
+                new MonitorSelection.Display { Index = 0, Bounds = game },
+                new MonitorSelection.Display { Index = 1 }
+            };
+            var plan = new MonitorSelection.Plan { Indices = new[] { 0, 1 } };
+            Func<Rectangle, string> describe = workspace => {
+                displays[1].Bounds = workspace;
+                return MonitorSelection.AlignmentGuidance(plan, displays);
+            };
+
+            // The reporter's bottom-aligned physical arrangement in Windows (positive Y points down).
+            string bottom = describe(new Rectangle(2560, -480, 1080, 1920));
+            Check(bottom.Contains("bottom edges align") && bottom.Contains("height is already at its minimum"));
+            Check(!bottom.Contains("Windows Display Settings"));
+            string nearBottom = describe(new Rectangle(-1440, -1114, 1440, 2560));
+            Check(nearBottom.Contains("bottom edges are 6 px apart") && nearBottom.Contains("already at its minimum"));
+            string centered = describe(new Rectangle(-1440, -560, 1440, 2560));
+            Check(centered.Contains("top edges are 560 px") && centered.Contains("bottom edges are 560 px")
+                && centered.Contains("already at its minimum") && !centered.Contains("Windows Display Settings"));
+
+            string staggered = describe(new Rectangle(-1440, 120, 1440, 2560));
+            Check(staggered.Contains("adds 120 px") && staggered.Contains("top or bottom edges in Windows Display Settings"));
+            plan.Indices = new[] { 1, 0 };
+            Check(MonitorSelection.AlignmentGuidance(plan, displays) == staggered);
+            Check(describe(new Rectangle(2560, 8, 1440, 1440)).Contains("adds 8 px")
+                && !MonitorSelection.AlignmentGuidance(plan, displays).Contains("Windows Display Settings"));
+            Check(describe(new Rectangle(2560, 9, 1440, 1440)).Contains("Windows Display Settings"));
+
+            Check(describe(new Rectangle(0, -1080, 1920, 1080)).Contains("left edges align"));
+            Check(describe(new Rectangle(640, 1440, 1920, 1080)).Contains("right edges align"));
+            Check(describe(new Rectangle(320, -1080, 1920, 1080)).Contains("width is already at its minimum"));
+            string stacked = describe(new Rectangle(-200, -1080, 1920, 1080));
+            Check(stacked.Contains("adds 200 px") && stacked.Contains("left or right edges in Windows Display Settings"));
+            Check(describe(new Rectangle(-1440, 1440, 1440, 2560)).Contains("share no edge")); // corner only
+            Check(describe(new Rectangle(2561, 0, 1440, 1440)).Contains("share no edge")); // one-pixel gap
+            Check(describe(new Rectangle(2560, 0, 1440, 1440)) == null); // equal heights, flush edges
+            Check(describe(game) == null); // mirrored displays
+
+            plan.PartialSecondary = true;
+            plan.MainhandBounds = game;
+            plan.WorkspaceBounds = new Rectangle(2680, 170, 800, 700);
+            Check(describe(new Rectangle(2560, -480, 1080, 1920)) == bottom); // ignore the workspace crop
+            plan.Indices = new[] { 0 };
+            Check(MonitorSelection.AlignmentGuidance(plan, displays) == null);
+            plan.Indices = new[] { 0, 1, 2 };
+            Check(MonitorSelection.AlignmentGuidance(plan, displays) == null);
+            plan.Indices = new[] { 0, 2 };
+            Check(MonitorSelection.AlignmentGuidance(plan, displays) == null);
+            Check(MonitorSelection.AlignmentGuidance(null, displays) == null);
+        }
+
         public static void Main() {
+            CheckDisplayAlignment();
             CheckCompanionInstanceGuard();
             Check(CompanionForm.FullVersion == "2.1.9-beta.4");
             var assembly = System.Reflection.Assembly.GetExecutingAssembly();
@@ -157,14 +212,14 @@ namespace Offhand.Companion {
             };
             var plan = MonitorSelection.CreatePlan(@"MONITOR\MAIN\A|MONITOR\WORK\B", @"\\.\DISPLAY1|\\.\DISPLAY2", null, @"MONITOR\MAIN\A", @"\\.\DISPLAY1", false, false, displays);
             Check(plan.Indices.Length == 2 && plan.MainhandBounds.Width == 3440 && plan.WorkspaceBounds.Height == 1080);
-            Check(MonitorSelection.AlignmentWarning(plan).Contains("360px"));
+            Check(MonitorSelection.AlignmentGuidance(plan, displays).Contains("bottom edges align"));
             var alignedDisplays = new List<MonitorSelection.Display> {
                 new MonitorSelection.Display { Index = 0, DeviceName = @"\\.\DISPLAY1", StableId = @"MONITOR\MAIN\A", Bounds = new Rectangle(0, 0, 3440, 1440), Primary = true },
                 new MonitorSelection.Display { Index = 1, DeviceName = @"\\.\DISPLAY2", StableId = @"MONITOR\WORK\B", Bounds = new Rectangle(-1920, 0, 1920, 1080), Primary = false }
             };
             var alignedPlan = MonitorSelection.CreatePlan(@"MONITOR\MAIN\A|MONITOR\WORK\B", null, null,
                 @"MONITOR\MAIN\A", null, false, false, alignedDisplays);
-            Check(MonitorSelection.AlignmentWarning(alignedPlan) == null);
+            Check(MonitorSelection.AlignmentGuidance(alignedPlan, alignedDisplays).Contains("top edges align"));
             bool missingRejected = false;
             try { MonitorSelection.CreatePlan(@"MONITOR\MAIN\A|MONITOR\MISSING\C", null, null, @"MONITOR\MAIN\A", null, false, false, displays); }
             catch (InvalidOperationException) { missingRejected = true; }

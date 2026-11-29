@@ -1068,17 +1068,46 @@ namespace Offhand.Companion
                 Workspaces=workspaces.ToArray(),PrimaryWorkspaceId=primary,WorkspaceProfileID=profileID,WorkspaceProfileName=profileName};
         }
 
-        internal static string AlignmentWarning(Plan plan)
+        internal static string AlignmentGuidance(Plan plan, IList<Display> displays)
         {
-            if (plan == null || plan.SplitSingle) return null;
-            Rectangle game = plan.MainhandBounds;
-            Rectangle workspace = plan.WorkspaceBounds;
-            bool sideBySide = game.Right <= workspace.Left || workspace.Right <= game.Left;
-            int verticalOffset = Math.Abs(game.Top - workspace.Top);
-            if (!sideBySide || verticalOffset == 0) return null;
-            return string.Format(
-                "Windows places the selected displays {0}px apart vertically. Offhand preserves that exact arrangement, so the span contains unused corner space. If this is unintended, align their top edges in Windows Display Settings and span again.",
-                verticalOffset);
+            if (plan == null || plan.Indices == null || plan.Indices.Length != 2 || displays == null) return null;
+            int first = plan.Indices[0], second = plan.Indices[1];
+            if (first == second || first < 0 || first >= displays.Count || second < 0 || second >= displays.Count)
+                return null;
+
+            // Measure whole monitors. A custom workspace may only use a small area of either display.
+            Rectangle a = displays[first].Bounds, b = displays[second].Bounds;
+            if (a.Width <= 0 || b.Width <= 0 || a.Height <= 0 || b.Height <= 0 || a.IntersectsWith(b)) return null;
+            int overlapX = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+            int overlapY = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
+            bool sideBySide = overlapX == 0 && overlapY > 0;
+            bool stacked = overlapY == 0 && overlapX > 0;
+            if (!sideBySide && !stacked)
+                return "These two displays share no edge in Windows. If they sit together, drag them edge to edge in Windows Display Settings.";
+
+            int startOffset = sideBySide ? Math.Abs(a.Top - b.Top) : Math.Abs(a.Left - b.Left);
+            int endOffset = sideBySide ? Math.Abs(a.Bottom - b.Bottom) : Math.Abs(a.Right - b.Right);
+            if (startOffset == 0 && endOffset == 0) return null;
+            string dimension = sideBySide ? "height" : "width";
+            string startEdge = sideBySide ? "top" : "left";
+            string endEdge = sideBySide ? "bottom" : "right";
+
+            // Any offset that keeps the shorter edge fully covered already has the minimum span.
+            int extra = sideBySide ? Math.Min(a.Height, b.Height) - overlapY : Math.Min(a.Width, b.Width) - overlapX;
+            string coverage = extra == 0 ? "The combined display " + dimension + " is already at its minimum."
+                : "The offset adds " + extra + " px to the combined display " + dimension + ".";
+            // Report tiny Windows offsets without suggesting a desktop change. All coordinates stay exact.
+            const int nearEdgePixels = 8;
+            if (extra > nearEdgePixels)
+                return coverage + " To reduce it, align the " + startEdge + " or " + endEdge + " edges in Windows Display Settings.";
+            int nearest = Math.Min(startOffset, endOffset);
+            if (nearest <= nearEdgePixels)
+            {
+                string edge = startOffset <= endOffset ? startEdge : endEdge;
+                return "The " + edge + " edges " + (nearest == 0 ? "align." : "are " + nearest + " px apart.") + " " + coverage;
+            }
+            return string.Format("The {0} edges are {1} px apart and the {2} edges are {3} px apart. {4}",
+                startEdge, startOffset, endEdge, endOffset, coverage);
         }
 
         private static string[] Tokens(string value, char separator)
@@ -5056,6 +5085,7 @@ namespace Offhand.Companion
         private DisplayPreview displayPreview;
         private Label lblColorWarning;
         private Label lblScaleInfo;
+        private Label lblDisplayAlignment;
         private Label lblStatusSummary;
         private Label lblHeaderVersion;
         private Label lblHeaderTitle, lblHeaderTagline, lblHeaderSubtitle;
@@ -6492,6 +6522,9 @@ namespace Offhand.Companion
             // Ordinary display selection is kept separate from opt-in layout and launch tools.
             Panel configPanel = CreateCardPanel(16, 296, 490, 212, "Configuration");
             this.Controls.Add(configPanel);
+            lblDisplayAlignment = new Label { Font = new Font("Segoe UI", 8.5f), ForeColor = cMuted,
+                BackColor = Color.Transparent, UseMnemonic = false, AccessibleName = "Windows display alignment" };
+            configPanel.Controls.Add(lblDisplayAlignment);
             var configLayout = CreateDashboardGrid(configPanel, 1);
             var configLeft = CreateDashboardColumn(new Padding(0, 0, 6, 0));
             var configRight = CreateDashboardColumn(new Padding(6, 0, 0, 0));
@@ -6570,6 +6603,7 @@ namespace Offhand.Companion
             displaySettings.Font = btnIdentifyDisplays.Font;
             displaySettings.Click += (sender, args) => OpenWindowsDisplaySettings(this);
             configLeft.Controls.Add(displaySettings);
+            uiToolTips.SetToolTip(lblDisplayAlignment, "See your displays to scale in Advanced > Display Diagnostics.");
             uiToolTips.SetToolTip(displaySettings, "Identify and rearrange your monitors in Windows, then span WoW again.");
 
             advancedPanel = CreateCardPanel(16, 510, 490, 170, "Advanced Options");
@@ -7235,7 +7269,7 @@ namespace Offhand.Companion
                 section.Panel.SizeChanged += (s, e) => { LayoutDashboardCards(); };
             }
             foreach (Label label in new[] { lblWowStatus, lblAddonStatus, lblDisplayInfo, lblAddonReason,
-                lblColorModes, lblColorWarning, lblScaleInfo, lblStoreUpdateInfo })
+                lblColorModes, lblColorWarning, lblScaleInfo, lblDisplayAlignment, lblStoreUpdateInfo })
                 label.TextChanged += (s, e) =>
                 {
                     UpdateDashboardStatusSummary();
@@ -7414,12 +7448,14 @@ namespace Offhand.Companion
             }
             table.Height=height;
             panel.Height=table.Bottom+inset;
-            if (panel == advancedPanel && lblStoreUpdateInfo != null && isStorePackage) {
+            Label note = panel == configurationPanel ? lblDisplayAlignment : isStorePackage ? lblStoreUpdateInfo : null;
+            if (note != null) note.Visible = !string.IsNullOrEmpty(note.Text);
+            if (note != null && !string.IsNullOrEmpty(note.Text)) {
                 int available = Math.Max(1, panel.Width - 2 * inset);
-                int textHeight = TextRenderer.MeasureText(lblStoreUpdateInfo.Text, lblStoreUpdateInfo.Font,
+                int textHeight = TextRenderer.MeasureText(note.Text, note.Font,
                     new Size(available, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
-                lblStoreUpdateInfo.SetBounds(inset, table.Bottom + (int)Math.Ceiling(10 * scale), available, textHeight);
-                panel.Height = lblStoreUpdateInfo.Bottom + inset;
+                note.SetBounds(inset, table.Bottom + (int)Math.Ceiling(10 * scale), available, textHeight);
+                panel.Height = note.Bottom + inset;
             }
         }
 
@@ -8142,6 +8178,8 @@ namespace Offhand.Companion
         {
             if (displayPreview != null) displayPreview.SetLayout(displays, plan);
             if (lblColorModes == null) return;
+            lblDisplayAlignment.Text = remoteState == RemoteDesktop.State.Local
+                ? MonitorSelection.AlignmentGuidance(plan, displays) ?? "" : "";
             if (plan == null)
             {
                 lblColorModes.Text = "Display layout is not confirmed. Copy Display Diagnostics includes selection and monitor identity details.";
@@ -8196,6 +8234,7 @@ namespace Offhand.Companion
             detail.AppendLine(lblColorModes.Text);
             detail.AppendLine(lblColorWarning.Text);
             detail.AppendLine(lblScaleInfo.Text);
+            if (lblDisplayAlignment.Text.Length > 0) detail.AppendLine(lblDisplayAlignment.Text);
             foreach (int index in plan.Indices)
             {
                 var display = displays.Find(item => item.Index == index);
@@ -9075,9 +9114,7 @@ namespace Offhand.Companion
                         || NativeMethods.IsHungAppWindow(handle) || NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle))
                         throw new Exception(RecoveryScope + " recovery cancelled because the window or confirmed displays changed.");
                 }
-                string alignmentWarning = MonitorSelection.AlignmentWarning(plan);
                 RefreshColorStatus(displays, plan);
-                if (alignmentWarning != null) AddLog("Display alignment warning: " + alignmentWarning);
                 Rectangle plannedBounds = plan.Bounds;
                 Rectangle bounds = plannedBounds;
                 if (bounds.Width <= 0 || bounds.Height <= 0) throw new Exception("Invalid virtual desktop dimensions.");
