@@ -83,6 +83,22 @@ for name in pairs(UIPanelWindows) do
 end
 ShowUIPanel=function(f) f.shown=true end
 GetUIPanel=function() return nil end
+local preview={}
+local priorReport=canvas.lastGatherReport
+assert(addon.Recovery:Run(preview))
+assert(table.concat(preview,",")=="BookPanel,MissingPanel")
+assert(not BookPanel.shown and MissingPanel.x==1100 and addon.db.savedWorkspacePositions.MissingPanel
+    and canvas.lastGatherReport==priorReport,"Preview wrote a position, opened a panel or replaced diagnostics")
+VisiblePanel.x=2500
+local selected={BookPanel=true,MissingPanel=true}
+assert(addon.Recovery:Run(nil,selected))
+assert(VisiblePanel.x==2500,"A newly missing panel was repaired without appearing in the preview")
+VisiblePanel.x,MissingPanel.x,MissingPanel.y=100,1100,900
+BookPanel.x,BookPanel.shown=100,false
+for _,name in ipairs({"MissingPanel","BookPanel"}) do
+    addon.db.savedWorkspacePositions[name]={x=100,y=200}
+    addon.db.openWorkspacePanels[name]=true
+end
 local ok,_,moved=canvas:GatherSafeUIToMainhand(true)
 assert(ok and moved==2 and VisiblePanel.x==100,'missing-only gather moved a visible panel')
 assert(MissingPanel.x>=1000 and BookPanel.shown and BookPanel.x>=1000)
@@ -227,6 +243,8 @@ local requests
 addon.Mainhand={CreateOrUpdateEditModeLayout=function(_,options)
     requests=options.repairSystems; return true,'Test layout',#requests,'active'
 end}
+preview={}
+assert(addon.Recovery:Run(preview) and requests==nil and table.concat(preview,","):find("ExtraAbilityContainer",1,true))
 ok=addon.Recovery:Run()
 assert(ok and #requests==1 and requests[1].system==7,'missing HUD repair included a visible system')
 assert(requests[1].anchorInfo.offsetX>1000 and requests[1].anchorInfo.offsetX<2000)

@@ -9,7 +9,7 @@ local fields = {
     "workspacePanelLoadAddons", "workspaceRegionThemes", "workspacePanelRoutes",
     "nativeBackpackWorkspacePosition", "nativeBackpackWorkspaceOpen",
     "workspacePlayerSpellsTab", "workspaceMapScale", "mainMapScale",
-    "userMediaEnabled", "userMediaFitMode", "workspaceRegionScales",
+    "userMediaEnabled", "userMediaFitMode", "workspaceRegionScales", "zoneMapDestination",
 }
 local mediaFields={userMediaEnabled=true,userMediaFitMode=true}
 local function Copy(value, depth)
@@ -35,6 +35,8 @@ local tableFields={savedWorkspacePositions=true,savedMainPositions=true,openWork
     workspacePanelLoadAddons=true,workspaceRegionThemes=true,workspacePanelRoutes=true,nativeBackpackWorkspacePosition=true}
 local function ValidState(state)
     if type(state)~="table" then return false end
+    local zone = state.zoneMapDestination
+    if zone ~= nil and zone ~= true and (type(zone) ~= "string" or #zone > 32 or not zone:match("^[%w_-]+$")) then return false end
     if Offhand.WorkspaceScale and not Offhand.WorkspaceScale:ValidSettings(state.workspaceRegionScales) then return false end
     if state.mediaSettingsVersion~=nil and state.mediaSettingsVersion~=1 then return false end
     if state.userMediaEnabled~=nil and type(state.userMediaEnabled)~="boolean" then return false end
@@ -101,6 +103,58 @@ function Profiles:List()
     end
     return list, store and store.active
 end
+
+local function NextForDisplay(list, index, store)
+    local m = Offhand.Viewport and Offhand.Viewport:GetMetrics()
+    local topology = m and m.companionTopology and _G.OffhandCompanionTopology
+    local linked = type(topology)=="table" and type(topology.workspaceProfileID)=="string"
+        and "companion_"..topology.workspaceProfileID
+    local regions = {}
+    for _, region in ipairs(m and m.workspaceRegions or {}) do regions[region.id]=true end
+    for step=1,#list do
+        local item = list[(index-1+step) % #list+1]
+        local compatible = not item.id:match("^companion_") or item.id==linked
+        if compatible and m then
+            local state=store.items[item.id].state
+            if type(state.zoneMapDestination)=="string" and not regions[state.zoneMapDestination] then compatible=false end
+            for _,target in pairs(state.workspacePanelRoutes or {}) do
+                if target~="MAINHAND" and not regions[target] then compatible=false end
+            end
+            for _,position in pairs(state.savedWorkspacePositions or {}) do
+                if type(position)=="table" and position.regionId and not regions[position.regionId] then compatible=false end
+            end
+        end
+        if compatible then return item end
+    end
+    return list[index]
+end
+
+-- Direct selection matches the settings picker. Cycling skips presets for
+-- another physical plan or with destinations missing from the current plan.
+function Profiles:RunCommand(input)
+    local action, name = input:match("^(%S*)%s*(.-)%s*$")
+    action = action:lower()
+    if (action=="next" or action=="load") and not Editable() then Offhand:Print(Offhand.L.WORKSPACE_COMBAT); return end
+    local list, active = self:List()
+    if not active then Offhand:Print(Offhand.L.WORKSPACE_PROFILE_INVALID); return end
+    local chosen
+    for index, item in ipairs(list) do
+        if action == "load" and item.name == name then
+            if chosen then Offhand:Print(Offhand.L.WORKSPACE_PRESET_AMBIGUOUS); return end
+            chosen = item
+        elseif name == "" and item.id == active then
+            if action == "next" then chosen = NextForDisplay(list,index,Offhand.db.workspaceProfiles)
+            elseif action == "" then chosen = item end
+        end
+    end
+    if not chosen then Offhand:Print(Offhand.L.WORKSPACE_PRESET_USAGE); return end
+    if chosen.id ~= active then
+        local ok, err = self:Activate(chosen.id)
+        if not ok then Offhand:Print(err); return end
+        if Offhand.WorkspaceOptions then Offhand.WorkspaceOptions:Refresh() end
+    end
+    Offhand:Print(Offhand.L.WORKSPACE_PROFILE_ACTIVE, chosen.name)
+end
 function Profiles:Save()
     if not Editable() then return Failure("WORKSPACE_COMBAT") end
     local store=Store()
@@ -154,7 +208,7 @@ function Profiles:Refresh()
         if Offhand.Canvas and Offhand.Canvas.RestorePersistentFrames then Offhand.Canvas:RestorePersistentFrames() end
         if Offhand.WorkspaceRouting then Offhand.WorkspaceRouting:Refresh() end
 end
-function Profiles:Create(name)
+function Profiles:Create(name, keepPlacement)
     if not Editable() then return Failure("WORKSPACE_COMBAT") end
     local store=Store(); name=Name(name)
     if not store or not name then return Failure("WORKSPACE_PROFILE_INVALID") end
@@ -166,6 +220,13 @@ function Profiles:Create(name)
     local id="local_"..store.nextID
     while store.items[id] do store.nextID=store.nextID+1; id="local_"..store.nextID end
     store.items[id]={name=name,state=Snapshot()}
+    if keepPlacement then
+        -- The new preset starts with the live layout. Avoid replaying open
+        -- panels when a starter only needs to edit future placements.
+        store.items[store.active].state=Snapshot()
+        store.active=id
+        return true
+    end
     return self:Activate(id)
 end
 function Profiles:Rename(id,name)

@@ -187,6 +187,7 @@ _G.BINDING_NAME_OFFHAND_TOGGLE_GAMEPAD_UI_FOCUS =
 _G.BINDING_NAME_OFFHAND_LEARN_WINDOW = L["BINDING_NAME_OFFHAND_LEARN_WINDOW"]
 _G.BINDING_NAME_OFFHAND_WINDOW_NEXT = L["BINDING_NAME_OFFHAND_WINDOW_NEXT"]
 _G.BINDING_NAME_OFFHAND_WINDOW_ADD = L["BINDING_NAME_OFFHAND_WINDOW_ADD"]
+_G.BINDING_NAME_OFFHAND_NEXT_PANEL_PRESET = L["BINDING_NAME_OFFHAND_NEXT_PANEL_PRESET"]
 
 function Options:CreateMainhandHUDLayout(options)
     if Offhand.Mainhand and Offhand.Mainhand.CreateOrUpdateEditModeLayout then
@@ -210,8 +211,8 @@ function Options:ConfirmRecovery(key, callback)
     Offhand.OptionsActions.ConfirmRecovery(L[key], callback)
 end
 
-function Options:RecoverMissingUI()
-    local ok, why, moved, skipped, hud, activation, layout = Offhand.Recovery:Run()
+function Options:RecoverMissingUI(selectedNames)
+    local ok, why, moved, skipped, hud, activation, layout = Offhand.Recovery:Run(nil,selectedNames)
     Offhand:Print(L["RECOVERY_MISSING_RESULT"], moved or 0, hud or 0, skipped or 0)
     if not ok then
         if why == "open" then Offhand:Print(Options:GetMainhandLayoutFailureText(why))
@@ -220,6 +221,22 @@ function Options:RecoverMissingUI()
         if activation == "select" then Offhand.Mainhand:PromptManualLayoutSelection(layout)
         else Offhand.Mainhand:PromptReload() end
     end
+end
+
+function Options:PreviewMissingUI()
+    local names={}
+    local ok, why=Offhand.Recovery:Run(names)
+    if not ok then Offhand:Print(self:GetMainhandLayoutFailureText(why)); return end
+    if #names==0 then Offhand:Print(L.RECOVERY_PREVIEW_EMPTY); return end
+    local line=table.concat(names,", ",1,math.min(#names,6))
+    if #names>6 then
+        line=line.." (+"..(#names-6)..")"
+        Offhand:Print("%s",table.concat(names,", "))
+    end
+    local message=string.format(L.RECOVERY_PREVIEW_NAMES,line).."\n\n"..L.RECOVERY_MISSING_CONFIRM
+    local selected={}
+    for _,name in ipairs(names) do selected[name]=true end
+    Offhand.OptionsActions.ConfirmRecovery(message,function()Options:RecoverMissingUI(selected)end)
 end
 
 function Options:GetMainhandLayoutFailureText(reason)
@@ -1393,6 +1410,36 @@ function Options:CreateFloatingPanel()
                 function(value) Offhand.db.followPlayerWithOpenMap = value == true end,
                 L["OPENMAP_FOLLOW_PLAYER"], L["OPENMAP_FOLLOW_PLAYER_TIP"])
         end
+        local zoneMapButton
+        local function ZoneMapChoices()
+            local choices = {{value = false, label = L["ZONEMAP_NATIVE"]},
+                {value = true, label = L["ZONEMAP_DEFAULT"]}}
+            local metrics = Offhand.Viewport:GetMetrics()
+            local regions = metrics and metrics.workspaceRegions
+            if regions then
+                for i, region in ipairs(regions) do
+                    choices[#choices + 1] = {value = region.id, label = string.format(L["WORKSPACE_REGION_NUMBER"], i)}
+                end
+            end
+            local value = Offhand.db and Offhand.db.zoneMapDestination or false
+            for i, choice in ipairs(choices) do
+                if choice.value == value then return choices, i, choice.label end
+            end
+            return choices, 0, string.format(L["WORKSPACE_MISSING_REGION"], tostring(value))
+        end
+        if Offhand.ZoneMap then
+            zoneMapButton = CreateFrame("Button", nil, card2_1, "UIPanelButtonTemplate")
+            zoneMapButton:SetSize(510, 24)
+            zoneMapButton:SetScript("OnClick", function()
+                if not Offhand.db or (InCombatLockdown and InCombatLockdown()) then return end
+                local choices, index = ZoneMapChoices()
+                local nextChoice = choices[index % #choices + 1]
+                Offhand.db.zoneMapDestination = nextChoice.value or nil
+                zoneMapButton:SetText(string.format(L["ZONEMAP_DESTINATION"], nextChoice.label))
+                Offhand.ZoneMap:Refresh()
+            end)
+            Offhand:SetTooltip(zoneMapButton, L["ZONEMAP_TITLE"], L["ZONEMAP_HELP"])
+        end
         local keepOpenChecks = {}
         if Offhand.WorkspaceToggleKeys and Offhand.WorkspaceToggleKeys:Available() then
             local function AddKeepOpenCheck(key, label)
@@ -1454,6 +1501,13 @@ function Options:CreateFloatingPanel()
                 entry.check:SetPoint("TOPLEFT", 10, -top)
                 entry.check:SetChecked(Offhand.db and Offhand.db[entry.key] == true)
                 top = top + math.max(28, Controls.MeasureWrappedText(entry.check.Text, entry.check.Text:GetText(), 530) + 10)
+            end
+            if zoneMapButton then
+                local _, _, label = ZoneMapChoices()
+                zoneMapButton:SetText(string.format(L["ZONEMAP_DESTINATION"], label))
+                zoneMapButton:SetEnabled(Offhand.db ~= nil and not (InCombatLockdown and InCombatLockdown()))
+                zoneMapButton:SetPoint("TOPLEFT", 12, -top)
+                top = top + 36
             end
             ResizeMonitorCard(card2_1, top)
         end
@@ -1573,7 +1627,7 @@ function Options:CreateFloatingPanel()
     gatherBtn:SetPoint("TOPLEFT", 12, -30)
     gatherBtn:SetText(L["RECOVERY_MISSING"])
     gatherBtn:SetScript("OnClick", function()
-        Options:ConfirmRecovery("RECOVERY_MISSING_CONFIRM", function() Options:RecoverMissingUI() end)
+        Options:PreviewMissingUI()
     end)
     CreateRecoveryCaption(L["RECOVERY_MISSING_LABEL"], true, -60)
     if Offhand.SetTooltip then
@@ -2907,6 +2961,11 @@ function Options:CreateFloatingPanel()
                 panels = workspaceTab, appearance = tab3, profiles = tab4,
             }, CreateCard, Options)
             local panelCards = {workspace.routing, workspace.sizing}
+            function Options:OpenPanelLayout()
+                if not configFrame:IsShown() then self:Open() end
+                SwitchTab(6)
+                ScrollToCard(workspace.routing)
+            end
             if workspace.learning then table.insert(panelCards, 1, workspace.learning) end
             local function RestackPanels()
                 RestackTab(workspaceTab, panelCards)
@@ -3212,6 +3271,11 @@ function Options:CreateFloatingPanel()
     Options:UpdateCardThemes()
     configFrame:Hide()
     return configFrame
+end
+
+function Options:ShowPanelLayout()
+    self:CreateFloatingPanel()
+    if self.OpenPanelLayout then self:OpenPanelLayout() end
 end
 
 function Options:ShowMapSettings()

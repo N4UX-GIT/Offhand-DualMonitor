@@ -75,6 +75,18 @@ multi-page book turning also have separate Nov 24 live runs on Forever `1.60.1.7
 Reporter-side live confirmation on vertically stacked DaylightUI setups and Retail
 Barbershop remains separate from this Forever release pass.
 
+## Beta 45 closed-panel placement
+
+On Forever 1.60.1.71139, the packaged addon and Windows Companion
+2.1.9-beta.5 ran on a 4000 × 2560 span. With Character and Collections
+closed, two physical drags moved the blue Character preview by the full
+pointer displacement, first 23 pixels right and 63 down, then 26 right
+and 84 down. Clicking alone left the preview in place. The Collections
+outline stayed at its saved position. Cancel restored the initial position.
+After Apply, opening Character with its native binding placed its top-left
+corner within 0.001 UI units of the saved point. The run recorded zero
+BugGrabber errors and zero blocked or forbidden actions.
+
 ## Beta 45 manual workspace height reporter test
 
 A separate Linux report on Beta 44 r2 shows the bottom of a quest tooltip
@@ -226,20 +238,19 @@ The observer recorded no new BugGrabber errors, FrameXML writes or taint writes.
 | Windows executable, file version 2.1.9.5 | `9789d67a14d9154efc0c080d232900113c1f44ca64f50111ec19645b3f0aa787` |
 
 The Windows portable ZIP and unsigned Store submission package 2.1.904.0
-contain that same executable. The live run used the portable copy. The
-strict historical Escape and workspace-restart receipts still flag
-`Core/Init.lua`. Its only difference from their tested build is the
-four-line window coverage print in the diagnostics command. Those receipts
-retain their original scope and date.
+contain that same executable. The live run used the portable copy. At the time of that run,
+the historical Escape and workspace-restart receipts flagged `Core/Init.lua`.
+The four-line window coverage print in the diagnostics command was its only
+difference from the build those receipts covered.
 
-One follow-up concerns restored panels too tall to fit their workspace.
-A Lua replay of `CanvasPersistence.ClampWorkspacePoint` on Beta 45 with a
+The 111-file Beta 45 archive had an issue with panels taller than their workspace.
+A Lua replay of `CanvasPersistence.ClampWorkspacePoint` with a
 workspace from y=316 to y=1368 placed a 900-unit panel at y=1356, leaving
 the intended margin. For a 1200-unit panel the same call returned y=1528,
-putting the panel's top edge 160 units above the workspace. If a panel cannot
-shrink safely, keeping its title bar and drag handle reachable would make
-recovery possible. This replay does not establish which native panels reach
-that state in game.
+putting the panel's top edge 160 units above the workspace. In the integrated
+Beta 45 source, the narrow-workspace fixture verifies that an oversized
+panel keeps its top edge 12 UI units below the top of the workspace.
+Which native panels reach this size in game remains an open question.
 
 ## Beta 43 reporter checks
 
@@ -296,6 +307,18 @@ Shaman talent tree on Mainhand. Escape closed it, and the same menu action
 reopened it with the same allocation. The reported failure remains unreproduced.
 
 ### Native separate-backpack Escape on Forever 71139
+
+On November 29, the 112-file production Beta 45 ZIP ran with portable
+Companion 2.1.9-beta.5 on a 4000 × 2560 span. Ordinary Inspect in the
+left slot and early-shown Inspect outside the native slots both received
+equipment. The first physical Escape closed Inspect, and the second
+cleared the player target. With no target, Escape opened the Game Menu.
+The separate backpack stayed on Offhand at (637.62, 142.38), size
+178 × 305, across 3,558 ordinary Inspect samples, 2,913 early Inspect
+samples and 842 menu samples. Those observations recorded zero BugGrabber
+errors or blocked or forbidden actions. The trainer was out of interaction
+range and the greeting never opened. That sequence still needs a qualifying
+run on this build, so the full Escape receipt retains its earlier fingerprints.
 
 On November 29, the packaged Beta 45 `workspace-height-1` candidate ran
 with Store Companion 2.1.9-beta.4 and the native separate backpack.
@@ -440,6 +463,23 @@ Both cold restarts recovered the settled pre-exit position to 0.01 UI units.
 The observer dropped no rows and recorded no blocked or forbidden events
 or BugGrabber errors during the relaunches. After testing, the original
 addon and settings files matched their pre-test hashes.
+
+### Both restart timings on the production workspace package, November 29
+
+The 112-file addon ZIP (`31d94002d981fb09372bd51fcd0291f65a1b62e3b6450047619dc760e09938e6`)
+ran on Windows Forever 1.60.1.71139 with portable Companion 2.1.9-beta.5,
+file version 2.1.9.5. Process 53280 exited with the settled OpenMap 0.8.13,
+separate backpack and Character bounds shown in the preceding table.
+Process 40060 entered the world at 2114 × 1353 with all four panels closed.
+Spanning to 4000 × 2560 restored the three open panels. Process 29164
+spanned at character selection and restored the same three after world entry.
+
+Both relaunches matched the baseline bounds to 0.01 UI units without
+a UI reload or panel input. Collections stayed closed and retained its
+saved position (99.81, 1614.29). The backpack moved briefly during exit
+teardown. All three sessions recorded zero dropped observations, BugGrabber
+errors, blocked actions and forbidden actions. The restart receipt matches
+the package source. The trainer Escape case remains open on this build.
 
 ## Forever bag scope recorded through November 18, 2026
 

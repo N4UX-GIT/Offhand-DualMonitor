@@ -50,6 +50,9 @@ namespace Offhand.Companion
                                 if(text!=null)Check(text.Text.Contains("Check a manual window")
                                     &&text.Text.Contains("/reload") && text.Text.Contains("/offhand diag"),
                                     "Manual window coverage instructions missing");
+                                if(text!=null)Check(text.Text.Contains("Test WoW Span") && text.Text.Contains("Start test")
+                                    && text.Text.Contains("Keep span") && text.Text.Contains("20 seconds") && text.Text.Contains("Undo, press Escape"),
+                                    "Timed span instructions missing");
                                 if(child is Button && child.Text=="Got it")dismiss=(Button)child;
                             }
                             Check(dismiss!=null,"Notice cannot be dismissed");

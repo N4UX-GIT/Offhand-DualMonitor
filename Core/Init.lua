@@ -1866,6 +1866,7 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
             Offhand:UpdateCanvas()
         end
         if Offhand.WorkspaceScale then Offhand.WorkspaceScale:Refresh() end
+        if Offhand.ZoneMap then Offhand.ZoneMap:Refresh() end
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
         if Offhand.CanvasChat and Offhand.CanvasChat.UpdateMainhandBounds then
             Offhand.CanvasChat.UpdateMainhandBounds(metrics)
@@ -1929,6 +1930,8 @@ SlashCmdList["OFFHAND"] = function(msg)
 
     if cmd == "window" and Offhand.LearnedAddonWindows then
         Offhand.LearnedAddonWindows:Run(input:match("^%S+%s*(.*)$"))
+    elseif cmd == "preset" and Offhand.WorkspaceProfiles then
+        Offhand.WorkspaceProfiles:RunCommand(input:match("^%S+%s*(.*)$"))
     elseif cmd == "recovermap" and Offhand.OpenMapRecovery then
         Offhand.OpenMapRecovery:RunAndReport(strtrim(arg or "") == "offhand")
     elseif cmd == "ellesmere" and Offhand.EllesmereLayout then

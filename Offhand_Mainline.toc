@@ -85,6 +85,7 @@ Core\BagPersistence.lua
 Core\Recovery.lua
 Core\OpenMapRecovery.lua
 Core\ExpandedMap.lua
+Core\ZoneMap.lua
 Core\MapScale.lua
 Core\SetupPlacement.lua
 

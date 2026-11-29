@@ -14,11 +14,14 @@ assert(raid~='default' and addon.db.savedWorkspacePositions~=original)
 addon.db.savedWorkspacePositions.WorldMapFrame.x=77
 addon.db.workspaceRegionThemes.b.theme='PITCH_BLACK'
 addon.db.workspaceMapScale,addon.db.mainMapScale=1.25,1.5
+addon.db.zoneMapDestination='b'
 assert(p:Activate('default'))
+assert(addon.db.zoneMapDestination==nil, 'A default preset opted into Zone Map positioning')
 assert(addon.db.savedWorkspacePositions.WorldMapFrame.x==12 and addon.db.workspaceRegionThemes.b.theme=='OBSIDIAN')
 assert(addon.db.workspaceMapScale=="AUTO" and addon.db.mainMapScale=="AUTO",
     "Auto-Fit map preferences must round-trip with a saved workspace profile")
 assert(p:Activate(raid))
+assert(addon.db.zoneMapDestination=='b', 'A named preset lost its independent Zone Map destination')
 assert(addon.db.savedWorkspacePositions.WorldMapFrame.x==77 and addon.db.workspaceRegionThemes.b.theme=='PITCH_BLACK')
 assert(addon.db.workspaceMapScale==1.25 and addon.db.mainMapScale==1.5)
 assert(addon.db.hudScale==.7 and addon.db.deckWidthRatio==.36,'Workspace selection changed calibration')
@@ -70,6 +73,44 @@ store.items[mediaID].state.mediaSettingsVersion=1
 store.version=99
 assert(#p:List()==0 and not p:Create('Future') and addon.db.workspaceProfiles==store,'Future profile data was replaced')
 store.version=1
+addon.L=setmetatable({WORKSPACE_PROFILE_ACTIVE="Active %s"},{__index=function(_,key)return key end})
+local message
+addon.Print=function(_,fmt,...) message=string.format(fmt,...) end
+p:RunCommand("load Manual choice")
+assert(store.active==manual and message=="Active Manual choice")
+p:RunCommand("load manual choice")
+assert(store.active==manual and message=="WORKSPACE_PRESET_USAGE")
+local ordered=p:List()
+assert(p:Activate(ordered[#ordered].id))
+combat=true
+p:RunCommand("next")
+assert(store.active==ordered[#ordered].id and message=="WORKSPACE_COMBAT")
+combat=false
+p:RunCommand("next")
+assert(store.active==ordered[1].id and addon.db.hudScale==.7 and addon.db.deckWidthRatio==.36)
+assert(raw.workspaceProfileID==string.rep("c",32),"Preset switching rewrote the native plan")
+-- The cycle ignores both disconnected plan-specific presets and local
+-- presets which reference a missing workspace. Direct selection stays explicit.
+addon.Viewport={GetMetrics=function()return {isSpanned=true,companionTopology=true,
+    workspaceRegions={{id="available"}}} end}
+assert(p:Create("Test A",true))
+local firstID=store.active
+addon.db.savedWorkspacePositions={}
+addon.db.workspacePanelRoutes={}
+assert(p:Create("Test B",true))
+addon.db.workspacePanelRoutes={map="unavailable"}
+assert(p:Create("Test C",true))
+local compatibleID=store.active
+addon.db.workspacePanelRoutes={map="available"}
+assert(p:Activate(firstID))
+p:RunCommand("next")
+assert(store.active==compatibleID)
+addon.Viewport=nil
+local oldName=store.items[manual].name
+store.items[manual].name=store.items.default.name
+p:RunCommand("load Default")
+assert(message=="WORKSPACE_PRESET_AMBIGUOUS")
+store.items[manual].name=oldName
 local active=store.items[store.active]
 active.state.savedWorkspacePositions='malformed'
 assert(not p:Activate('default'),'Malformed profile data was accepted')

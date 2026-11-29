@@ -527,6 +527,9 @@ function Lifecycle.InstallModality(Canvas, services)
     local SetPanelDragging = State.SetDragging
     local EvictWorkspacePanelSlot, DemodalizePanel, RemodalizePanel
     local originalAreas = {}
+    function Canvas:HasDetachedPanelRegistration(name)
+        return not Offhand.isForever and not IsContextBoundPanel(name) and originalAreas[name] ~= nil
+    end
 
     -- A workspace panel can still occupy one of Blizzard's active UIPanel slots
     -- even after it has been removed from UISpecialFrames. Escape closes that slot

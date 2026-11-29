@@ -293,6 +293,7 @@ assert(loadfile("Core/WorkspaceScale.lua"))("Offhand", addon)
 assert(loadfile("UI/WorkspaceScaleControls.lua"))("Offhand", addon)
 assert(loadfile("Core/TopologyDetection.lua"))("Offhand", addon)
 assert(loadfile("UI/OptionsActions.lua"))("Offhand", addon)
+assert(loadfile("Core/ZoneMap.lua"))("Offhand", addon)
 assert(loadfile("Core/MapScale.lua"))("Offhand", addon)
 assert(loadfile("UI/Options.lua"))("Offhand", addon)
 assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
@@ -2490,6 +2491,27 @@ do
         and monitor[3].sectionLabel == addon.L[addon.isForever
             and "CARD_CHARACTER_WINDOW" or "CARD_WORKSPACE_WINDOW_CONTROL"],
         "map and everyday window controls must lead the Offhand page")
+    do
+        local nativeLabel = string.format(addon.L.ZONEMAP_DESTINATION, addon.L.ZONEMAP_NATIVE)
+        local button
+        for _, child in ipairs(monitor[1].children) do
+            if child:GetText() == nativeLabel then button = child; break end
+        end
+        assert(button, "Zone Map destination must be discoverable in the map card")
+        local savedMetrics = addon.Viewport.GetMetrics
+        addon.Viewport.GetMetrics = function() return {workspaceRegions={{id="left"},{id="right"}}} end
+        button.scripts.OnClick()
+        assert(addon.db.zoneMapDestination == true and button:GetText()
+            == string.format(addon.L.ZONEMAP_DESTINATION, addon.L.ZONEMAP_DEFAULT))
+        button.scripts.OnClick()
+        assert(addon.db.zoneMapDestination == "left" and button:GetText()
+            == string.format(addon.L.ZONEMAP_DESTINATION, string.format(addon.L.WORKSPACE_REGION_NUMBER, 1)))
+        button.scripts.OnClick()
+        assert(addon.db.zoneMapDestination == "right")
+        button.scripts.OnClick()
+        assert(addon.db.zoneMapDestination == nil and button:GetText() == nativeLabel)
+        addon.Viewport.GetMetrics = savedMetrics
+    end
     if addon.isForever then
         assert(monitor[3]:GetHeight() == 100, "Forever must use a compact Character scale card")
         for _, child in ipairs(monitor[3].children) do

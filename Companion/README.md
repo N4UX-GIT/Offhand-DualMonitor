@@ -31,7 +31,7 @@ from the same installation makes the measurement unavailable.
 ## Dashboard and setup order
 
 Span WoW Now and Restore Window are at the top. Configuration contains display
-selection. System Status, Display Diagnostics and Activity Log are collapsed by
+selection and **Test WoW Span**. System Status, Display Diagnostics and Activity Log are collapsed by
 default; use Show when you need their details. Installed addon files do not
 prove that Offhand is enabled for the active WoW client.
 
@@ -45,6 +45,27 @@ areas come afterward. The tray menu contains Pause/Resume background monitoring.
 check both under **Span displays**, choose **Mainhand (game)** and click
 **Span WoW Now** at the placement step. No custom workspace editor is needed.
 The optional equal single-display split also belongs to standard layout.
+
+Choose **Configuration → Test WoW Span** to check a new arrangement.
+Check which display holds Mainhand (the game) and which holds Offhand
+(your panels), then choose **Start test** to try the window for 20 seconds.
+**Cancel** leaves the WoW window in place. If the span fits, choose
+**Keep span** to send the layout to the addon. If it's new, type `/reload` in WoW afterward.
+During the countdown, Companion pauses manual window coverage. After either
+choice, active monitoring measures the settled WoW window on its next poll.
+Choose **Undo**, press Escape or let the countdown expire to return WoW
+to its previous window. Companion also attempts to undo the span if the
+window or displays change, or if you exit Companion normally.
+If Companion is forcibly terminated during the countdown, the previous addon
+topology stays on disk. The live WoW window may remain spanned. Reopen
+Companion and use **Restore Window** to return to a bordered window.
+Companion remembers an unconfirmed local arrangement across launches. To
+allow automatic spanning with it, choose **Keep span** or **Span WoW Now**.
+Your selected settings remain available to adjust and try again.
+
+Choose **Copy Display Diagnostics** to include the planned window's pixel area in a report.
+After you start a test, **Activity Log** also shows how the planned size
+compares with your current window. Both include gaps between the displays.
 
 Custom workspaces are for an unequal split, a workspace covering only part of a
 second monitor, or additional workspace areas. In the layout chooser, keep

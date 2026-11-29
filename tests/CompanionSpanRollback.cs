@@ -330,16 +330,292 @@ namespace Offhand.Companion
             }
         }
 
-        public static void Main()
+        private static void DialogKey(Form dialog, Keys key)
         {
+            var method = typeof(Form).GetMethod("ProcessDialogKey",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Check((bool)method.Invoke(dialog, new object[] { key }), "trial handles " + key);
+        }
+
+        private static Button OtherAction(Form dialog)
+        {
+            var dismiss = (Button)dialog.CancelButton;
+            foreach (Control control in dismiss.Parent.Controls)
+                if (control != dismiss && control is Button) return (Button)control;
+            throw new Exception("Missing explicit proceed action.");
+        }
+
+        private static void CheckReview(MonitorSelection.Plan plan)
+        {
+            var current = new Size(1600, 1000);
+            string detail = LayoutTrialReviewDialog.DescribeLayout(plan, current);
+            Check(detail.Contains("Mainhand (game) on display 2") && detail.Contains("Offhand (panels) on display 1")
+                && detail.Contains("1600 × 1000 now, 4000 × 1000 during the test"), "trial names the selected displays and window sizes");
+            var custom = new MonitorSelection.Plan { MainhandIndex = 0, Bounds = plan.Bounds, Workspaces = new[] {
+                new MonitorSelection.WorkspaceRegion { DisplayIndex = 2 }, new MonitorSelection.WorkspaceRegion { DisplayIndex = 2 },
+                new MonitorSelection.WorkspaceRegion { DisplayIndex = 0 } } };
+            Check(LayoutTrialReviewDialog.DescribeLayout(custom, Size.Empty).Contains("Offhand (panels) on displays 1, 3"),
+                "review includes each workspace display once");
+            var split = new MonitorSelection.Plan { MainhandIndex = 1, WorkspaceIndex = 1, SplitSingle = true, Bounds = plan.Bounds };
+            string splitDetail = LayoutTrialReviewDialog.DescribeLayout(split, Size.Empty);
+            Check(splitDetail.Contains("game) on display 2, right side") && splitDetail.Contains("panels) on display 2, left side"),
+                "a single-screen test identifies both sides");
+
+            foreach (string action in new[] { "start", "cancel", "enter", "escape", "close" })
+            using (var dialog = new LayoutTrialReviewDialog(plan, current))
+            {
+                Button cancel = (Button)dialog.CancelButton, start = OtherAction(dialog);
+                Check(dialog.ActiveControl == cancel && dialog.AcceptButton == cancel && cancel.Text == "&Cancel",
+                    "review starts focused on Cancel");
+                Check(start.Text == "&Start test" && start.TabIndex > cancel.TabIndex && !string.IsNullOrEmpty(start.AccessibleDescription),
+                    "Start test is explicitly accessible");
+                dialog.Opacity = 0;
+                dialog.Shown += (s, e) => dialog.BeginInvoke(new Action(() => {
+                    if (action == "start") start.PerformClick();
+                    else if (action == "cancel") cancel.PerformClick();
+                    else if (action == "close") dialog.Close();
+                    else if (action == "enter") DialogKey(dialog, Keys.Enter);
+                    else { start.Select(); DialogKey(dialog, Keys.Escape); }
+                }));
+                Check(dialog.ShowDialog() == (action == "start" ? DialogResult.OK : DialogResult.Cancel), "preflight decision " + action);
+            }
+        }
+
+        private static void CheckLayoutTrials(string root)
+        {
+            var plan = new MonitorSelection.Plan {
+                Bounds = new Rectangle(-2000, 300, 4000, 1000), MainhandBounds = new Rectangle(0, 300, 2000, 1000),
+                WorkspaceBounds = new Rectangle(-2000, 300, 2000, 1000), Indices = new[] { 0, 1 }, MainhandIndex = 1
+            };
+            var displays = new List<MonitorSelection.Display> {
+                new MonitorSelection.Display { Index = 0, DeviceName = "DISPLAY1", StableId = "first", Bounds = plan.WorkspaceBounds },
+                new MonitorSelection.Display { Index = 1, DeviceName = "DISPLAY2", StableId = "second", Bounds = plan.MainhandBounds }
+            };
+            var prefs = Path.Combine(root, "trial-holds.ini");
+            PreferenceFile.Write(prefs, new Dictionary<string, string> { { AutoSpanAttemptPolicy.TrialHoldKey(plan, displays), "True" } });
+            var reloaded = PreferenceFile.Read(prefs);
+            Check(reloaded.ContainsKey(AutoSpanAttemptPolicy.TrialHoldKey(plan, displays)), "unconfirmed arrangement remains held after relaunch");
+            displays[0].StableId = "replacement";
+            Check(!reloaded.ContainsKey(AutoSpanAttemptPolicy.TrialHoldKey(plan, displays)), "trial hold is specific to the display arrangement");
+            string preview = MonitorSelection.CompareWindowPixels(plan, new Size(1600, 1000));
+            Check(preview.Contains("4000 × 1000") && preview.Contains("2×")
+                && preview.Contains(2400000.ToString("N0")) && preview.Contains("+150%"), "pixel cost uses actual rectangular client geometry");
+            Check(MonitorSelection.CompareWindowPixels(plan, new Size(5000, 1000)).Contains("-20%"), "smaller trial reports a pixel saving");
+            Check(MonitorSelection.CompareWindowPixels(plan, Size.Empty).Contains("unavailable"), "missing client size is explicit");
+            CheckReview(plan);
+            foreach (string action in new[] { "keep", "undo", "enter", "escape", "close", "timeout", "late keep", "disconnect", "exit", "externally edited" })
+            using (var window = new Form())
+            {
+                string path = Path.Combine(root, "Interface", "AddOns", "Offhand", "Core", "CompanionTopology.lua");
+                string coveragePath = Path.Combine(Path.GetDirectoryName(path), "CompanionWindowCoverage.lua");
+                File.WriteAllText(coveragePath, WindowCoverageBridge.Marker + "\nOffhandCompanionWindowCoverage = nil\n");
+                var coverage = new WindowCoverageBridge();
+                byte[] original = { 1 }, external = { 3 };
+                File.WriteAllBytes(path, original);
+                window.Opacity = 0;
+                window.ShowInTaskbar = false;
+                window.Show();
+                IntPtr handle = window.Handle;
+                string priorClient = WindowCoverageBridge.ReadGeometry(handle, displays);
+                Check(priorClient != null, "measure a real drawable client before " + action);
+                coverage.Update(root, priorClient, 100);
+                Check(File.ReadAllText(coveragePath).Contains(priorClient), "publish initial manual coverage " + action);
+                NativeMethods.RECT prior;
+                Check(NativeMethods.GetWindowRect(handle, out prior), "read test window " + action);
+                using (var rollback = new SpanRollback(path, handle))
+                {
+                    Check(rollback.PrepareTopology(root, plan, displays, true) == null, "defer the addon handoff " + action);
+                    Check(coverage.BeginSpanTest(), "withdraw owned manual measurement " + action);
+                    rollback.WindowChanged = true;
+                    Check(NativeMethods.SetWindowPos(handle, IntPtr.Zero, prior.Left + 20, prior.Top + 10, 420, 250, 0x0014),
+                        "move test window for trial " + action);
+                    string provisionalClient = WindowCoverageBridge.ReadGeometry(handle, displays);
+                    Check(provisionalClient != null && provisionalClient != priorClient, "measure changed test window " + action);
+                    coverage.Update(root, provisionalClient, 101);
+                    Check(File.ReadAllText(coveragePath).Contains("Coverage = nil") && SpanRollback.SameBytes(File.ReadAllBytes(path), original),
+                        "neither measurement nor addon topology records the provisional window " + action);
+                    int undoCount = 0;
+                    string failure = null;
+                    var elapsed = TimeSpan.Zero;
+                    bool connected = true;
+                    using (var dialog = new LayoutTrialDialog(() => connected, () => elapsed,
+                        reason => { undoCount++; failure = rollback.Rollback(); }))
+                    {
+                        dialog.Opacity = 0;
+                        Check(dialog.AcceptButton == dialog.CancelButton, "default trial action is Undo");
+                        dialog.Shown += (s, e) => dialog.BeginInvoke(new Action(() =>
+                        {
+                            if (action == "externally edited") File.WriteAllBytes(path, external);
+                            if (action == "timeout" || action == "late keep") elapsed = TimeSpan.FromSeconds(LayoutTrialDialog.DurationSeconds);
+                            if (action == "disconnect") connected = false;
+                            if (action == "keep") OtherAction(dialog).PerformClick();
+                            else if (action == "undo") ((Button)dialog.CancelButton).PerformClick();
+                            else if (action == "enter") DialogKey(dialog, Keys.Enter);
+                            else if (action == "escape") { OtherAction(dialog).Select(); DialogKey(dialog, Keys.Escape); }
+                            else if (action == "close") dialog.Close();
+                            else if (action == "exit" || action == "externally edited") dialog.Undo();
+                            else dialog.CheckLayout(action != "timeout");
+                        }));
+                        bool kept = dialog.Confirm(null);
+                        Check(kept == (action == "keep"), "keep decision " + action);
+                        if (kept) { rollback.PublishTopology(root, plan, displays); rollback.Commit(); }
+                    }
+                    Check(undoCount == (action == "keep" ? 0 : 1), "single native decision " + action);
+                    Check(failure == null, "report rollback outcome " + action);
+                    Check(action == "keep" ? File.ReadAllText(path).Contains("physicalWidth = 4000")
+                        : SpanRollback.SameBytes(File.ReadAllBytes(path), action == "externally edited" ? external : original),
+                        "topology after " + action);
+                    NativeMethods.RECT after;
+                    Check(NativeMethods.GetWindowRect(handle, out after) && (action == "keep"
+                        ? after.Width == 420 && after.Height == 250
+                        : after.Left == prior.Left && after.Top == prior.Top && after.Width == prior.Width && after.Height == prior.Height),
+                        "native bounds after " + action);
+                    if (action == "exit") coverage.Stop();
+                    coverage.EndSpanTest();
+                    string settled = WindowCoverageBridge.ReadGeometry(handle, displays);
+                    Check(settled == (action == "keep" ? provisionalClient : priorClient), "settled native drawable geometry " + action);
+                    coverage.Update(root, settled, 102);
+                    Check(File.ReadAllText(coveragePath).Contains(action == "exit" ? "Coverage = nil" : settled),
+                        "next poll refreshes measured geometry unless monitoring has exited " + action);
+                }
+            }
+        }
+
+        // This mode never shows a form. The abrupt-exit child owns only a hidden synthetic HWND.
+        private static void CheckSilentTrial(string root, string mode)
+        {
+            string core = Path.Combine(root, "Interface", "AddOns", "Offhand", "Core");
+            Directory.CreateDirectory(core);
+            string topology = Path.Combine(core, "CompanionTopology.lua");
+            string prefs = Path.Combine(root, "trial.ini");
+            var plan = new MonitorSelection.Plan { Indices = new[] { 0 }, SplitSingle = true, PartialSingle = true,
+                GameOnLeft = true, Bounds = new Rectangle(0, 0, 900, 500), MainhandBounds = new Rectangle(0, 0, 600, 500),
+                WorkspaceBounds = new Rectangle(600, 0, 300, 500) };
+            var displays = new List<MonitorSelection.Display> { new MonitorSelection.Display { Index = 0,
+                DeviceName = "SYNTHETIC", StableId = "lab", Bounds = plan.Bounds, WorkArea = plan.Bounds } };
+            string hold = AutoSpanAttemptPolicy.TrialHoldKey(plan, displays);
+            if (mode == "--reopen-trial")
+            {
+                var reopened = PreferenceFile.Read(prefs);
+                Check(File.ReadAllText(topology).Contains("physicalWidth = 900") && !reopened.ContainsKey(hold)
+                    && CustomAutoSpan.Refusal(true, false, false, reopened[CustomAutoSpan.SettingKey],
+                        CustomAutoSpan.Fingerprint(plan, displays)) == null, "new process accepts the kept layout");
+                return;
+            }
+            if (mode == "--abrupt-trial")
+            {
+                using (var fixture = new Form())
+                using (var trial = new SpanRollback(topology, fixture.Handle))
+                {
+                    Check(trial.PrepareTopology(root, plan, displays, true) == null, "preview does not publish topology");
+                    trial.WindowChanged = true;
+                    Check(NativeMethods.SetWindowPos(fixture.Handle, IntPtr.Zero, 12, 20, 400, 270, 0x0014), "hidden preview move");
+                    Check(!NativeMethods.IsWindowVisible(fixture.Handle), "crash fixture remains hidden");
+                    Environment.Exit(0);
+                }
+            }
+            byte[] original = { 0, 255, 4 }, external = { 7, 8 };
+            File.WriteAllBytes(topology, original);
+            var settings = new Dictionary<string,string> { { hold, "True" }, { "Other", "retained" } };
+            PreferenceFile.Write(prefs, settings);
+            var start = new System.Diagnostics.ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location,
+                "--abrupt-trial \"" + root + "\"") { UseShellExecute = false, CreateNoWindow = true };
+            using (var child = System.Diagnostics.Process.Start(start))
+            {
+                Check(child.WaitForExit(10000) && child.ExitCode == 0, "isolated trial child stopped before confirmation");
+            }
+            Check(SpanRollback.SameBytes(File.ReadAllBytes(topology), original) && PreferenceFile.Read(prefs).ContainsKey(hold),
+                "unconfirmed topology and auto-span hold survive abrupt process termination");
+
+            using (var fixture = new Form())
+            {
+                IntPtr handle = fixture.Handle;
+                Check(!NativeMethods.IsWindowVisible(handle), "native fixture starts hidden");
+                using (var trial = new SpanRollback(topology, handle))
+                {
+                    trial.PrepareTopology(root, plan, displays, true);
+                    var elapsed = TimeSpan.Zero;
+                    using (var dialog = new LayoutTrialDialog(() => true, () => elapsed,
+                        reason => { Check(trial.Rollback() == null, "timeout rolls back"); }))
+                    {
+                        var undo = (Button)dialog.CancelButton;
+                        Check(dialog.Text == "Test WoW Span" && undo.Text == "&Undo"
+                            && dialog.AcceptButton == undo && dialog.ActiveControl == undo && undo.TabStop,
+                            "Undo owns default focus, Enter and Escape");
+                        Button keep = null;
+                        foreach (Control item in undo.Parent.Controls) if (item != undo) keep = item as Button;
+                        Check(keep != null && keep.TabStop && keep.TabIndex > undo.TabIndex && keep.Text == "&Keep span",
+                            "Keep follows Undo in tab order and has a keyboard mnemonic");
+                        elapsed = TimeSpan.FromSeconds(LayoutTrialDialog.DurationSeconds - 0.5);
+                        dialog.CheckLayout(false);
+                        bool oneSecond = false;
+                        foreach (Control child in undo.Parent.Parent.Controls)
+                            if (child is Label && child.Text.Contains("1 second.")) oneSecond = true;
+                        Check(oneSecond && dialog.DialogResult == DialogResult.None, "countdown stays readable until the deadline");
+                        elapsed = TimeSpan.FromSeconds(LayoutTrialDialog.DurationSeconds);
+                        dialog.CheckLayout(true);
+                        Check(dialog.DialogResult == DialogResult.Cancel && !dialog.Visible, "Keep at the deadline is rejected without showing a window");
+                    }
+                    Check(SpanRollback.SameBytes(File.ReadAllBytes(topology), original), "ordinary cancellation leaves original file");
+                }
+                using (var trial = new SpanRollback(topology, handle))
+                {
+                    trial.PrepareTopology(root, plan, displays, true);
+                    File.WriteAllBytes(topology, external);
+                    bool refused = false;
+                    try { trial.PublishTopology(root, plan, displays); }
+                    catch (IOException ex) { refused = ex.Message.Contains("changed during"); }
+                    Check(refused && trial.Rollback() == null && SpanRollback.SameBytes(File.ReadAllBytes(topology), external),
+                        "Keep preserves a competing file edit");
+                }
+                using (var trial = new SpanRollback(topology, handle))
+                {
+                    trial.PrepareTopology(root, plan, displays, true);
+                    trial.PublishTopology(root, plan, displays);
+                    Check(File.ReadAllText(topology).Contains("physicalWidth = 900"), "accepted topology published");
+                    trial.Commit();
+                }
+                Check(!NativeMethods.IsWindowVisible(handle), "all native checks remained hidden");
+            }
+            using (var locked = new FileStream(prefs, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                bool rejected = false;
+                try { AutoSpanAttemptPolicy.SaveManualConfirmation(prefs, settings, plan, displays); }
+                catch (IOException) { rejected = true; }
+                Check(rejected && settings.ContainsKey(hold) && !settings.ContainsKey(CustomAutoSpan.SettingKey),
+                    "failed Keep does not change in-memory auto-span permission");
+            }
+            Check(PreferenceFile.Read(prefs).ContainsKey(hold), "failed permission write preserves the prior on-disk hold");
+            Check(AutoSpanAttemptPolicy.SaveManualConfirmation(prefs, settings, plan, displays), "retry saves custom Keep");
+            var relaunched = PreferenceFile.Read(prefs);
+            Check(!relaunched.ContainsKey(hold) && relaunched["Other"] == "retained" &&
+                CustomAutoSpan.Refusal(true, false, false, relaunched[CustomAutoSpan.SettingKey],
+                    CustomAutoSpan.Fingerprint(plan, displays)) == null, "relaunch accepts exactly the kept custom plan");
+            Check(!AutoSpanAttemptPolicy.SaveManualConfirmation(prefs, relaunched, plan, displays), "repeated confirmation is idempotent");
+            start.Arguments = "--reopen-trial \"" + root + "\"";
+            using (var child = System.Diagnostics.Process.Start(start))
+                Check(child.WaitForExit(10000) && child.ExitCode == 0, "fresh executable launch accepts Keep and published topology");
+        }
+
+        public static void Main(string[] args)
+        {
+            if (args.Length == 2 && (args[0] == "--abrupt-trial" || args[0] == "--reopen-trial"))
+            { CheckSilentTrial(args[1], args[0]); return; }
             Check(Marshal.SizeOf(typeof(NativeMethods.WINDOWPLACEMENT)) == 44, "Windows SDK placement ABI");
             string root = Path.Combine(Path.GetTempPath(), "Offhand-span-rollback-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             try
             {
+                CheckSilentTrial(root, null);
+                if (args.Length == 1 && args[0] == "--trial-headless")
+                {
+                    Console.WriteLine("PASS: {0} hidden trial checks ({1} bit), including abrupt process exit and persisted Keep", assertions, IntPtr.Size * 8);
+                    return;
+                }
                 // This fixture verifies that the native window is responsive.
                 // Run it before the lengthy cases that do not pump UI messages.
                 CheckRestoreDpiResize();
+                CheckLayoutTrials(root);
                 CheckStandardRespanRollback(root);
                 CheckCustomRollback(root);
                 CheckCustomRestore();

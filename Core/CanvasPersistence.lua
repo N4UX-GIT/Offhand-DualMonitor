@@ -850,8 +850,10 @@ function Persistence.ClampWorkspacePoint(metrics, x, y, frameWidth, frameHeight,
     local inset = isChat and 48 or 12
     local minX = metrics.workspaceLeft + inset
     local maxX = math.max(minX, metrics.workspaceRight - frameWidth - 12)
-    local minY = metrics.workspaceBottom + frameHeight + 12
-    local maxY = math.max(minY, metrics.workspaceTop - 12)
+    local maxY = metrics.workspaceTop - 12
+    -- After the owning adapter has chosen its size, a tall window on a
+    -- standard span can still overflow. Keep its title on the display.
+    local minY = math.min(maxY, metrics.workspaceBottom + frameHeight + 12)
     return math.max(minX, math.min(x, maxX)),
         math.max(minY, math.min(y, maxY))
 end

@@ -18,6 +18,14 @@ INSTALLATION
    for manual window checks, automatic spanning, active monitor recovery, topology repair, or
    the optional Forever compatibility bridge.
 
+TEST A WOW SPAN
+---------------
+In Configuration, choose Test WoW Span. Check which display holds the game
+and which holds your panels, then choose Start test to try it for 20 seconds.
+Cancel leaves the WoW window in place. If the span fits, choose Keep span.
+For a new layout, type /reload in WoW afterward. Undo, Escape or the timer
+returns your previous window.
+
 MANUAL WINDOW PLACEMENT
 -----------------------
 With Offhand Beta 45 or later, leave Companion running with background

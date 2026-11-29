@@ -6,6 +6,11 @@
 
 Paired with **Windows Companion 2.1.9-beta.5**.
 
+- In **Panel layout**, preview where a closed panel will open, or create a starter preset that places the World Map on Offhand and Character on Mainhand when eligible. Switch presets with a key binding or by name.
+- Choose an Offhand workspace for Blizzard’s Zone Map while browsing the full World Map. Try 150% window size on a selected workspace and return to its previous size.
+- **Recover Missing UI** shows which elements it can bring back to Mainhand and rechecks them when you confirm.
+- In Windows Companion, **Test WoW Span** previews the selected arrangement for 20 seconds. Keep it, undo it, or let the original window return automatically.
+
 - When WoW is positioned manually, the calibration wizard and `/offhand diag` identify clipped edges of Mainhand, the workspace or the whole WoW window and report the distance in physical pixels. If you move or resize WoW, let Companion measure the new position, then type `/reload` to refresh the reading. Auto-span can stay off.
 - For a remembered side-by-side window, **Display & HUD > Remembered Window** can now measure the visible height of the Offhand display. Mark its top and bottom edges to keep quest tooltips and workspace panels on the shorter monitor.
 - The calibration wizard and `/offhand diag` now warn when Second Monitor Panels (`SegundaPantalla`) is loaded. Its viewport settings can move the game view after Offhand centers it, even if the bounds check initially shows PASS.

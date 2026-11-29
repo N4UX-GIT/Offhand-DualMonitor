@@ -390,6 +390,13 @@ local function IsUnsafeForPanelMutation(frame, name)
     return false
 end
 
+-- Settings may measure an eligible closed panel without taking ownership of it.
+function Canvas:CanPreviewPanel(frame, name)
+    return CanManagePanelsFromAddon() and frame and not InCombatLockdown()
+        and not (frame.IsForbidden and frame:IsForbidden()) and not IsWorldMapMaximized(frame)
+        and PanelRegistry.GetPositionRoot(frame) == frame and not IsUnsafeForPanelMutation(frame, name)
+end
+
 local function IsPersistentPanelLoadCandidate(name)
     -- Generic panel restore uses ShowUIPanel or Show. Forever's map has a
     -- separate reload-only open request below and must skip these paths.

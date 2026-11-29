@@ -22,6 +22,9 @@ end
 local function Name(f) local n=Read(f,"GetName");return Text(n) and n or nil end
 local function Near(a,b) return a and b and math.abs(a-b)<0.001 end
 local function Clamp(v) return math.max(Scale.MIN,math.min(Scale.MAX,v)) end
+local function ValidSize(value)
+    return value=="AUTO" or Number(value) and value>=Scale.MIN and value<=Scale.MAX
+end
 local function Token(v) v=tostring(v or "");return #v..":"..v end
 
 -- Optional metadata is copied only after the topology itself was accepted.
@@ -99,7 +102,8 @@ function Scale:ValidSettings(store)
         for id,r in pairs(regions) do
             n=n+1
             if n>16 or not Text(id,64) or type(r)~="table" or type(r.chat)~="boolean"
-                or not (r.size=="AUTO" or Number(r.size) and r.size>=self.MIN and r.size<=self.MAX) then return false end
+                or not ValidSize(r.size)
+                or (r.beforeLarge~=nil and not ValidSize(r.beforeLarge)) then return false end
         end
     end
     return true
@@ -109,7 +113,7 @@ function Scale:GetSetting(m,id)
     local store=Offhand.db and Offhand.db.workspaceRegionScales
     if layout and self:ValidSettings(store) and store then
         local regions=store.layouts[layout];local value=regions and regions[region]
-        if value then return value.size,value.chat end
+        if value then return value.size,value.chat,value.beforeLarge end
     end
     return 1,false
 end
@@ -125,7 +129,7 @@ function Scale:GetMultiplier(m,id)
     local raw=work.percent/game.percent
     return Clamp(raw),Near(Clamp(raw),raw) and "AUTO" or "BOUNDED",game.percent,work.percent
 end
-function Scale:SetSetting(m,id,value,chat)
+function Scale:SetSetting(m,id,value,chat,beforeLarge)
     local layout,region=self:Keys(m,id)
     if not Offhand.db or not layout or not (value=="AUTO" or Number(value)) then return false end
     local store=Offhand.db.workspaceRegionScales
@@ -139,7 +143,8 @@ function Scale:SetSetting(m,id,value,chat)
         if count>=64 then return false end
         regions={};store.layouts[layout]=regions
     end
-    regions[region]={size=size,chat=chat==nil and oldChat or chat==true}
+    regions[region]={size=size,chat=chat==nil and oldChat or chat==true,
+        beforeLarge=size==self.MAX and ValidSize(beforeLarge) and beforeLarge or nil}
     Offhand.db.workspaceRegionScales=store
     self.generation=self.generation+1
     self.lastFailure=nil

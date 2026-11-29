@@ -11,8 +11,8 @@
     "After another full exit and relaunch, span at character selection and enter the world. The same three panels reopened at the same bounds, with Collections still closed."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.45 workspace-height-1 reporter ZIP (7afe8ac)",
-    "Companion": "Microsoft Store 2.1.9-beta.4",
+    "Offhand": "2.1.5-beta.45, 112-file production addon ZIP (SHA-256 31d94002d981fb09372bd51fcd0291f65a1b62e3b6450047619dc760e09938e6)",
+    "Companion": "Windows 2.1.9-beta.5 portable, file 2.1.9.5 (SHA-256 83c0bb57c252a9d47eba44fce5b30b5bb27297a316e1872b19d4a8efa025c1b3)",
     "Map": "OpenMap 0.8.13",
     "Bags": "Blizzard separate backpack"
   },
@@ -20,27 +20,27 @@
   "evidence": "docs/COMPATIBILITY.md",
   "source_fingerprints": {
     "Core/BagPersistence.lua": "6a9a54d25f31da1ca83832b3882b75d45d916589fd7d34bded39b411b9f60ecd",
-    "Core/Canvas.lua": "9e7d170ff85f52113383b7f3b54f390d19d0ed41358035d6ac1da28858291d4a",
+    "Core/Canvas.lua": "238db5a31d2496acb16b19906a6fee9e87040623b1496e5f8bae957971c7b2b7",
     "Core/CanvasBackpackState.lua": "8f8c0407bb33ff8c1aaa0ac88e3ba661ba1a315a72606c24a014ae177158be15",
     "Core/CanvasCompatibility.lua": "e51acf9a92f95f7659afeb0be69a15e00f5bf1ca6eadaacc5c529b2f23c12af7",
     "Core/CanvasForeverBags.lua": "a727d4db7cbd24779efb787835d8ad54c315bb5b580252c106b168757160ef73",
     "Core/CanvasForeverMap.lua": "3fa804559f63eec4f38563261edc116db2f1453963d43d6d00803af78aa9c1a1",
     "Core/CanvasFrameState.lua": "bce04a90ae29634145e9603f0b58618ac9dab97273cbcf32600e9406335921e7",
     "Core/CanvasMapPresentation.lua": "efdf557cc3e3a2d513394e989943ff6edcb3dad136dd87f46522fb91d7ede807",
-    "Core/CanvasPanelLifecycle.lua": "d851e1bf27ec8beacccf6d6149e58b98fdef84cce31c9d87c11a35fa4d75a29a",
+    "Core/CanvasPanelLifecycle.lua": "3966ec0092a6ebb713d2120960889e80583921b363df7ecbeb7be5e7c25f982e",
     "Core/CanvasPanelMotion.lua": "cb1c49d26b72bc53122bbea33d87925c5c439fdd021b679346369385d523385e",
-    "Core/CanvasPanelPlacement.lua": "b0a70a09609d4091df36d463ff3eae489c899cc753e9aeb96a0f9b8b55864e6c",
+    "Core/CanvasPanelPlacement.lua": "a187544b2f9a771d01f2817505c1b876625e7b9eb14802e3219757a3deeb928e",
     "Core/CanvasPanelRegistry.lua": "f4d64acd09d62365718ab3a102e9bffa26876a2cf61a458b7b7523cf90ae927d",
-    "Core/CanvasPersistence.lua": "a9270ee2db9eee73e86c8001664e64829766fc58f8f082662d065d9cbce4391b",
+    "Core/CanvasPersistence.lua": "9226e1ab92122f100651a5eb4b56c8a7f69b6acf003ed304177e2687aafdca9b",
     "Core/ClientRuntime.lua": "6c164c2b92b9eeaa3d1672507f3cb18b4fd4b3b99fef0066f2e973db91470638",
     "Core/Config.lua": "50bcbde2d26b1d1fb6e5d99a9baa959eaee41ba7806642bdc486bd3fc8d0897e",
-    "Core/Init.lua": "e54ecf1b08a702d39902a9a92b3606a5f0fcde8dc0302ea4574aed762e875c6d",
+    "Core/Init.lua": "8e441cd9ab6188f5b1cb2647270a9a38f8b9b93799c0a32e4406b5b9984f54b4",
     "Core/ManualCanvas.lua": "232390095dcf7c7b3882737d865208a4665df16a7d1c0d2fa01721b05b4cf4dc",
     "Core/TopologyDetection.lua": "7e80011995a11fb55490a6871db7a0022e84b6280c64845d781924efa4169582",
     "Core/Viewport.lua": "3ebc463b153ea625a4738073ab2886e1a8afcaa8a9962948ad876c36dec5e0c2",
-    "Core/WorkspaceRouting.lua": "98445db6d02da61b36adacb30a4afca35081fb42d51b7cf535f88d822d5bf3ac",
+    "Core/WorkspaceRouting.lua": "72d9717481af8a2854c00420a1bc982f631f1588d288f0a54133cfdb86832b8a",
     "Bridges/DaylightUI/Bags.lua": "f272ab42437501ca408c24c33e9932f884bfd80b24760fe85f5ce0d58002fc6d",
     "Bridges/DaylightUI/Windows.lua": "158e313a9920436b92ea06291b7e7000feb70986563dd1c2e2991bc19b06ec9e"
   },
-  "integration_note": "Windows Forever build 71139, 4000 x 2560. Three distinct processes (38004, 10760, 18644). Spanning after single-window login and spanning at character selection before world entry both restored the marked OpenMap, separate backpack and Character bounds to 0.01 UI-unit precision without a reload or panel input. Collections retained its saved position and stayed closed. The backpack briefly showed its default anchor during exit teardown, but its saved position survived both cold restarts. The observer dropped no rows and recorded no BugGrabber errors, blocked or forbidden events across the two relaunches. The original addon and settings files matched after restoration."
+  "integration_note": "Windows Forever build 71139, 4000 x 2560. The baseline process (53280) exited with OpenMap, the separate backpack and Character open. Process 40060 entered the world at 2114 x 1353 with all four panels closed. Spanning in-world restored the three open panels. Process 29164 spanned at character selection and reproduced the same three settled bounds after world entry. Both cold relaunches preserved the closed Collections panel and its saved position. No UI reload or panel input occurred during the two restorations. The backpack moved during exit teardown and resumed its baseline position to 0.01 UI units on both relaunches. All three observer sessions recorded zero dropped rows, BugGrabber errors, blocked actions or forbidden actions."
 }

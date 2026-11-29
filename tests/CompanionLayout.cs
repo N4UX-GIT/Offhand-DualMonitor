@@ -94,6 +94,9 @@ namespace Offhand.Companion
                 ComboBox mainhand = combos.Single(control => control.AccessibleName == "Mainhand game display");
                 ComboBox gameSide = combos.Single(control => control.AccessibleName == "Game side on single display");
                 Button identify = One<Button>(config, control => control.Text == "Identify Displays");
+                Button testSpan = One<Button>(config, control => control.Text == "Test WoW Span");
+                if (!testSpan.TabStop || !testSpan.AccessibleDescription.Contains("20 seconds"))
+                    throw new Exception("Test WoW Span must expose its timing to keyboard and screen reader users.");
                 if (enlargedChildren)
                 {
                     form.Font = new Font("Segoe UI", 9f * factor);
@@ -104,7 +107,7 @@ namespace Offhand.Companion
 
                 Button custom = One<Button>(advanced, control => control.Text.StartsWith("Workspace layout ("));
                 Button profiles = One<Button>(advanced, control => control.Text == "Workspace profiles...");
-                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, custom, profiles })
+                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, testSpan, custom, profiles })
                 {
                     Panel owner = advanced.Contains(control) ? advanced : config;
                     Rectangle bounds = BoundsInside(control, owner);
@@ -842,6 +845,86 @@ namespace Offhand.Companion
             Console.WriteLine("PASS: dashboard grows in Setup and Advanced; span failure warning fits and survives status updates");
         }
 
+        private static void CheckIdlePolling()
+        {
+            using (var form = new CompanionForm())
+            {
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var type = typeof(CompanionForm);
+                var timer = (Timer)type.GetField("monitorTimer", flags).GetValue(form);
+                timer.Dispose();
+                type.GetField("monitorTimer", flags).SetValue(form, null);
+                form.ShowInTaskbar = false;
+                form.Show();
+                var diagnostics = (Panel)type.GetField("diagnosticsPanel", flags).GetValue(form);
+                var scale = (Label)type.GetField("lblScaleInfo", flags).GetValue(form);
+                var edges = (Label)type.GetField("lblDisplayAlignment", flags).GetValue(form);
+                var preview = (Control)type.GetField("displayPreview", flags).GetValue(form);
+                var refresh = type.GetMethod("RefreshColorStatus", flags);
+                var game = new Rectangle(0, 0, 2560, 1440);
+                var work = new Rectangle(-1440, -1114, 1440, 2560);
+                var displays = new List<MonitorSelection.Display> {
+                    new MonitorSelection.Display { Index = 0, DeviceName = "FixtureGame", Bounds = game, Primary = true },
+                    new MonitorSelection.Display { Index = 1, DeviceName = "FixtureWork", Bounds = work }
+                };
+                var plan = new MonitorSelection.Plan { MainhandIndex = 0, WorkspaceIndex = 1, Indices = new[] {0, 1},
+                    Bounds = Rectangle.Union(game, work), MainhandBounds = game, WorkspaceBounds = work };
+                var client = new AddonStatus { Installed = true, WowDir = "_forever_", Version = "2.1.5", ReleaseTag = "beta.45" };
+                Action poll = () => {
+                    refresh.Invoke(form, new object[] { displays, plan, null });
+                    form.UpdateClientStatus(client, true);
+                    Application.DoEvents();
+                };
+                int layouts = 0, paints = 0, textChanges = 0, previewInvalidations = 0;
+                foreach (Control control in Descendants(form))
+                {
+                    control.Layout += (s, e) => layouts++;
+                    control.Paint += (s, e) => paints++;
+                    if (control is Label) control.TextChanged += (s, e) => textChanges++;
+                }
+                preview.Invalidated += (s, e) => previewInvalidations++;
+                bool quiet = true;
+                foreach (bool custom in new[] {false,true})
+                {
+                    if (custom)
+                        plan.Workspaces = new[] { new MonitorSelection.WorkspaceRegion { Id = "left", DisplayIndex = 1, Bounds = work } };
+                    foreach (bool advanced in new[] {false,true})
+                    {
+                        form.SelectDashboardPage(advanced);
+                        form.SetDashboardSectionExpanded(diagnostics, true, false);
+                        poll();
+                        Application.DoEvents();
+                        layouts = paints = textChanges = previewInvalidations = 0;
+                        for (int i = 0; i < 6; i++) poll();
+                        Console.WriteLine("Idle {0} {1}: {2} layouts, {3} paints, {4} label changes, {5} preview invalidations in 6 polls.",
+                            advanced ? "Advanced" : "Setup", custom ? "multi-region" : "standard",
+                            layouts, paints, textChanges, previewInvalidations);
+                        quiet &= layouts == 0 && textChanges == 0 && previewInvalidations == 0;
+                    }
+                }
+                if (!quiet) throw new Exception("Unchanged display snapshots caused dashboard updates.");
+                string detail = (string)type.GetField("colorDiagnostics", flags).GetValue(form);
+                if (edges.Text.Length != 0 || scale.Text.Contains("pixel area")
+                    || !detail.Contains("6 px apart") || !detail.Contains("pixel area"))
+                    throw new Exception("Minor alignment and pixel details should be available in copied diagnostics only.");
+                displays[1].Bounds = new Rectangle(-1440, 240, 1440, 2560);
+                plan.Workspaces[0].Bounds = displays[1].Bounds;
+                plan.Bounds = Rectangle.Union(game, displays[1].Bounds);
+                layouts = paints = textChanges = previewInvalidations = 0;
+                poll();
+                if (!edges.Text.Contains("Windows Display Settings") || previewInvalidations == 0 || paints == 0)
+                    throw new Exception("Changed geometry must refresh the preview and actionable guidance.");
+                Console.WriteLine("Changed layout refreshed guidance and preview ({0} layouts, {1} paints).", layouts, paints);
+                plan = null;
+                client.Installed = false;
+                client.SetupHint = "Install the addon for this test client.";
+                poll();
+                if (scale.Text.Length != 0 || edges.Text.Length != 0 ||
+                    !Descendants(form).OfType<Label>().Any(label => label.Text == client.SetupHint))
+                    throw new Exception("Losing the plan and addon must clear the display status and refresh client guidance.");
+            }
+        }
+
         [STAThread]
         internal static void Main(string[] options)
         {
@@ -853,8 +936,10 @@ namespace Offhand.Companion
                 typeof(CompanionForm).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
                     .SetValue(null, isolated);
             AppDomain.CurrentDomain.ProcessExit += (sender, args) => { if (System.IO.File.Exists(isolated)) System.IO.File.Delete(isolated); };
+            if (options.Length == 1 && options[0] == "--idle-polling") { CheckIdlePolling(); return; }
             CheckSpanNotice();
             if (options.Length == 1 && options[0] == "--span-notice") return;
+            CheckIdlePolling();
             CheckHostWorkingArea();
             CheckScale(1f);
             CheckScale(1.25f);

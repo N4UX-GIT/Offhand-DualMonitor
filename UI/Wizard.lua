@@ -66,7 +66,13 @@ function Wizard:ShowPendingWorkspaceReady()
     StaticPopupDialogs.OFFHAND_WORKSPACE_READY = {
         text = "|cffffd100%s|r\n\n%s",
         button1 = L.POPUP_BTN_GOT_IT,
+        button2 = Offhand.WorkspaceRouting and Offhand.Options and L.TAB_PANEL_LAYOUT or nil,
         button3 = Offhand.Options and L.MAP_SETTINGS or nil,
+        OnCancel = function(_, _, reason)
+            if reason == "clicked" and Offhand.Options and Offhand.Options.ShowPanelLayout then
+                Offhand.Options:ShowPanelLayout()
+            end
+        end,
         OnAlt = function()
             if Offhand.Options and Offhand.Options.ShowMapSettings then Offhand.Options:ShowMapSettings() end
         end,

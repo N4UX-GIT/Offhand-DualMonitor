@@ -29,3 +29,7 @@ __pycache__/
 
 # Codex task attachment cache
 .codex-remote-attachments/
+.codex-attachments/
+
+# Private development and investigation notes
+/docs/private/

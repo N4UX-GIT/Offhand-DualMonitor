@@ -130,6 +130,9 @@ namespace Offhand.Companion {
                 bridge.Update(root, clipped, 100);
                 string snapshot = File.ReadAllText(path);
                 Check(snapshot.Contains("observedAt=100," + clipped));
+                using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    Check(!bridge.BeginSpanTest());
+                Check(File.ReadAllText(path) == snapshot);
                 bridge.Update(root, clipped, 102);
                 Check(File.ReadAllText(path) == snapshot);
                 bridge.Update(root, moved, 103);
@@ -145,6 +148,10 @@ namespace Offhand.Companion {
                 var replacement = new WindowCoverageBridge();
                 replacement.Update(root, clipped, 130); // same pixels and second, different writer
                 string replacementRecord = File.ReadAllText(path);
+                Check(bridge.BeginSpanTest());
+                bridge.Update(root, moved, 131);
+                Check(File.ReadAllText(path) == replacementRecord);
+                bridge.EndSpanTest();
                 bridge.Stop();
                 Check(File.ReadAllText(path) == replacementRecord);
                 bridge.Update(root, moved, 140);
