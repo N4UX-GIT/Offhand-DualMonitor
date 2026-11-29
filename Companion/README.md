@@ -11,6 +11,23 @@ Companion; the other methods do not require it. Keep the same choice in
 placement and finish calibration. Custom workspaces, named plans, themes and
 backgrounds are optional after the standard setup works.
 
+### Checking a manually positioned window (development source)
+
+On Windows, Companion can measure which parts of the WoW client area land on
+physical monitors while you position the window yourself or use FancyZones.
+Use matching addon and Companion builds with manual window coverage support.
+Leave **Auto-span** off, keep Companion's background monitoring active and
+select the WoW client you are testing. Place the window, wait for two seconds
+after Companion recognizes the client, then use `/reload` in WoW. Open the
+wizard or `/offhand diag` to see coverage for that placement, including any
+clipped edge and its depth in physical pixels. Repeat after moving the window,
+even if you kept the same size. The addon reads a snapshot when its UI loads.
+
+Companion uses the drawable area inside the window frame. It updates the
+measurement on the next polling tick when the window or displays change.
+Minimizing the game, pausing background monitoring or opening two WoW windows
+from the same installation makes the measurement unavailable.
+
 ## Dashboard and setup order
 
 Span WoW Now and Restore Window are at the top. Configuration contains display

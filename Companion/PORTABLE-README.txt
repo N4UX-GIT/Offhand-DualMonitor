@@ -15,8 +15,16 @@ INSTALLATION
    press Create Mainhand HUD Layout on the final step outside combat with
    Edit Mode closed, then reload when prompted.
 6. After the span is applied, you may select Exit Companion. Leave it running
-   only for automatic spanning, active monitor recovery, topology repair, or
+   for manual window checks, automatic spanning, active monitor recovery, topology repair, or
    the optional Forever compatibility bridge.
+
+MANUAL WINDOW PLACEMENT
+-----------------------
+With Offhand Beta 45 or later, leave Companion running with background
+monitoring on and select the local WoW client. Auto-span can stay off.
+After moving or resizing WoW, wait a few seconds, then type /reload.
+Open /offhand wizard or /offhand diag to see the clipped edge and its
+size in physical pixels. Reload again after moving the window.
 
 No installer is required. Offhand Companion uses the .NET Framework included
 with supported Windows installations. Preferences are stored under

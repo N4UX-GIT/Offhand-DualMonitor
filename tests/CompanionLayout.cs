@@ -721,12 +721,11 @@ namespace Offhand.Companion
                 var guide=One<RichTextBox>(dialog, control=>true);
                 var close=One<Button>(dialog, button=>button.Text=="Got it");
                 var heading=One<Label>(dialog, label=>true);
-                if (!guide.Text.Contains("2.1.9-beta.4") || !guide.Text.Contains("Windows display device numbering")
-                    || !guide.Text.Contains("The Mainhand menu shows monitor names")
-                    || !guide.Text.Contains("If something looks wrong")
-                    || !guide.Text.Contains("/reload") || !guide.Text.Contains("/offhand guide")
-                    || !guide.Text.Contains("placement/calibration") || !guide.Text.Contains("preserved"))
-                    throw new Exception("Update notes must explain display picker changes and conditional setup recovery.");
+                if (!guide.Text.Contains("2.1.9-beta.5") || !guide.Text.Contains("manually positioned")
+                    || !guide.Text.Contains("Auto-span can stay off") || !guide.Text.Contains("/reload")
+                    || !guide.Text.Contains("/offhand wizard") || !guide.Text.Contains("/offhand diag")
+                    || !guide.Text.Contains("Display Diagnostics"))
+                    throw new Exception("Update notes must explain manual window checks and display alignment.");
                 if (BoundsInside(guide,dialog).Top<=heading.Bottom || BoundsInside(guide,dialog).Bottom>=BoundsInside(close,dialog).Top
                     || dialog.AcceptButton!=close || dialog.CancelButton!=close)
                     throw new Exception("Update notes must fit between title and pinned dismissal.");
