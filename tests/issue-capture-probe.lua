@@ -37,11 +37,17 @@ hooksecurefunc = function(target, method, callback)
         return result
     end
 end
+Offhand = {Viewport = {GetPerformanceDiagnostics = function()
+    return {useMaxFPS = "0", maxFPS = "144", useMaxFPSBk = "1", maxFPSBk = "30"}
+end}}
 assert(loadfile("tools/issue-capture/OffhandIssueProbe/Probe.lua"))()
 local command = SlashCmdList.OFFHANDISSUEPROBE
 assert(OffhandIssueProbeDB == nil and next(hooks) == nil, "probe was active without explicit start")
 command("start panel-shift")
 local run = OffhandIssueProbeDB.runs[1]
+local renderer = run.snapshots[1].renderer
+assert(renderer.useMaxFPS == "0" and renderer.maxFPS == "144"
+    and renderer.useMaxFPSBk == "1" and renderer.maxFPSBk == "30")
 assert(run.build == "70862" and layoutReads == 1 and saves == 0)
 assert(run.snapshots[1].editMode.layouts[1].layoutName == nil, "capture retained character layout names")
 assert(CharacterFrame:SetPoint("CENTER", UIParent, "CENTER", 20, 30) == "native-result")

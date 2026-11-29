@@ -8,6 +8,7 @@ Paired with **Windows Companion 2.1.9-beta.5**.
 
 - The first-span guide can check display clarity on the physical monitor. It offers a Windowed mode action and a screenshot checklist if the picture stays blurry.
 - Windows Companion and the addon include the Conquest of Azeroth 3.3.5a test path for client selection, span, Restore, and DragonUI Mainhand layouts.
+- Addons can subscribe to workspace geometry changes. The display and issue capture tools include foreground and background frame-rate settings for troubleshooting.
 
 - In **Panel layout**, preview where a closed panel will open, or create a starter preset that places the World Map on Offhand and Character on Mainhand when eligible. Switch presets with a key binding or by name.
 - Choose an Offhand workspace for Blizzard’s Zone Map while browsing the full World Map. Try 150% window size on a selected workspace and return to its previous size.

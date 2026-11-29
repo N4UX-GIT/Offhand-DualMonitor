@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -78,7 +79,7 @@ def live_status(root: Path, receipt: dict) -> dict:
     }
 
 
-def installed_differences(root: Path, installed: Path, files: set[Path]) -> list[str]:
+def installed_differences(root: Path, installed: Path, files: set[Path], candidate_id: str | None = None) -> list[str]:
     changed = []
     for path in sorted(files):
         name = path.relative_to(root).as_posix()
@@ -87,7 +88,15 @@ def installed_differences(root: Path, installed: Path, files: set[Path]) -> list
         target = installed / name
         if name == COVERAGE_BRIDGE and target.is_file():
             continue
-        if not target.is_file() or source_hash(path.read_bytes()) != source_hash(target.read_bytes()):
+        expected = path.read_text(encoding="utf-8-sig")
+        if candidate_id and path.parent == root and path.suffix == ".toc":
+            # package.ps1 adds this exact title suffix and marker to the main
+            # addon's six TOCs. Load order and all other metadata still matter.
+            expected, titles = re.subn(r"(?m)^(## Title:.*)\n", lambda title:
+                f"{title[1]} [QA {candidate_id}]\n## X-Offhand-Candidate: {candidate_id}\n", expected)
+            if titles != 1:
+                raise ValueError(f"Expected one addon title in {name}")
+        if not target.is_file() or expected != target.read_text(encoding="utf-8-sig"):
             changed.append(name)
     return changed
 
@@ -96,7 +105,9 @@ def run_checks(root: Path, args: argparse.Namespace) -> dict:
     manifests = sorted(root.glob("Offhand*.toc"))
     if not manifests:
         raise ValueError("No Offhand manifests found")
-    files: set[Path] = set()
+    # Bindings.xml is loaded implicitly by WoW. Compare it and the actual
+    # client manifests as well as their targets before accepting a live install.
+    files = set(manifests) | {local_file(root, root, "Bindings.xml")}
     for toc in manifests:
         files.update(manifest_files(root, toc))
     compiler = args.luac or shutil.which("luac") or shutil.which("luac.exe")
@@ -124,7 +135,7 @@ def run_checks(root: Path, args: argparse.Namespace) -> dict:
     if root / "tests/compatibility/forever-workspace-restart.json" not in receipts:
         raise ValueError("Missing the workspace restart live evidence receipt")
     status = [live_status(root, json.loads(p.read_text(encoding="utf-8"))) for p in receipts]
-    installed = installed_differences(root, Path(args.installed).resolve(), files) if args.installed else []
+    installed = installed_differences(root, Path(args.installed).resolve(), files, args.candidate_id) if args.installed else []
     return {
         "manifests": len(manifests), "runtime_lua_files": len(lua_files),
         "lua_suites": len(suites), "lua_suites_run": not args.skip_lua_tests,
@@ -138,10 +149,13 @@ def main() -> int:
     parser.add_argument("--luac", help="Lua 5.1 compiler")
     parser.add_argument("--skip-lua-tests", action="store_true", help="CI already runs every Lua suite separately")
     parser.add_argument("--installed", help="Optional installed Offhand folder to compare before live QA")
+    parser.add_argument("--candidate-id", help="Expected private QA tag from package.ps1 -CandidateId")
     parser.add_argument("--require-fresh-live", action="store_true",
                         help="Fail if recorded live evidence predates the relevant source; does not certify deferred cases")
     parser.add_argument("--report", help="Optional JSON report output path")
     args = parser.parse_args()
+    if args.candidate_id is not None and (not args.installed or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", args.candidate_id)):
+        parser.error("--candidate-id requires --installed and a valid package candidate ID")
     try:
         result = run_checks(ROOT, args)
         if args.report:

@@ -110,6 +110,7 @@ UI\AddonWindowSelection.lua
 UI\Options.lua
 UI\SetupVisuals.lua
 UI\DisplayIdentify.lua
+UI\DisplayCheck.lua
 UI\Minimap.lua
 UI\Onboarding.lua
 UI\WhatsNew.lua

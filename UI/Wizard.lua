@@ -257,6 +257,13 @@ function Wizard:CreateFrame()
         Offhand:SetTooltip(closeBtn, L["WIZARD_BTN_CLOSE_TIP_TITLE"], L["WIZARD_BTN_CLOSE_TIP_DESC"])
     end
 
+    local displayCheck = CreateFrame("Button", nil, f.header or f, "UIPanelButtonTemplate")
+    displayCheck:SetSize(184, 24)
+    displayCheck:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
+    displayCheck:SetText(L["DISPLAY_CHECK_TITLE"])
+    displayCheck:SetScript("OnClick", function() Offhand.DisplayCheck:Open() end)
+    f.displayCheckButton = displayCheck
+
     f:SetScript("OnHide", function(self)
         self.recenterGeneration = (self.recenterGeneration or 0) + 1
         if Offhand.Options and Offhand.Options.HideSeamGuide then

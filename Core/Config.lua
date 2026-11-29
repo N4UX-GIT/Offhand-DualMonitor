@@ -904,8 +904,10 @@ function Offhand:MarkSetupComplete()
     SaveOnboarding()
 end
 
-function Offhand:GetOnboardingSetupMethod()
-    local method = EnsureOnboarding().setupMethod
+function Offhand:GetOnboardingSetupMethod(readOnly)
+    local onboarding = type(OffhandDB) == "table" and OffhandDB.onboarding
+    if not readOnly then onboarding = EnsureOnboarding() end
+    local method = type(onboarding) == "table" and onboarding.setupMethod
     if method == "COMPANION" or method == "FANCYZONES" or method == "MANUAL" then
         return method
     end

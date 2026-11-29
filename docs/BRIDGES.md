@@ -220,6 +220,21 @@ Existing geometry services (`Core/MainhandGeometry.lua`): `GetMainhandFrame`,
 `GetMainhandRect`, `GetGeometryRevision`, `RegisterGeometryCallback`,
 `UnregisterGeometryCallback`, `AnchorToMainhand`.
 
+### Offhand workspace geometry
+
+Call `Offhand.API.GetWorkspaceRects()` once for the current layout and register
+with `Offhand.API.RegisterWorkspaceGeometryCallback(owner, callback)` for later
+changes. Registration alone does not send an initial notification. The callback
+receives an ordered list of rectangles, a reason string and a session revision.
+Each rectangle includes `id`, `isPrimary`, `left`, `bottom`, `right`, `top`,
+`width` and `height` in UIParent units. An empty list means no active workspace.
+
+Changing a region's bounds, order, ID or primary status triggers a notification
+even when Mainhand stays in place. Identical layouts are quiet. Each subscriber
+gets its own copy. Combat defers delivery until the layout can be applied.
+Read the revision with `Offhand.API.GetWorkspaceGeometryRevision()`. Return
+`false` to unsubscribe or call `Offhand.API.UnregisterWorkspaceGeometryCallback(owner)`.
+
 ## 6. Default-anchor bridges and the shared helper
 
 Many addons place a window, button or alert with one anchor on `UIParent`'s

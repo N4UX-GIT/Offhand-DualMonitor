@@ -132,7 +132,8 @@ local function Snapshot(label)
         if ok and type(diagnostics) == "table" then
             snapshot.renderer = {}
             for _, key in ipairs({"fps", "spanPixels", "mainhandPixels", "boundsToMainhandRatio",
-                "gxWindowedResolution", "renderScale", "maxFPS", "maxFPSBk", "gxVSync", "gxApi"}) do
+                "gxWindowedResolution", "renderScale", "useMaxFPS", "maxFPS", "useMaxFPSBk", "maxFPSBk",
+                "gxVSync", "gxApi"}) do
                 snapshot.renderer[key] = Atom(Field(diagnostics, key))
             end
         end

@@ -10,7 +10,8 @@ local mapEvents = {"WorldMapOnShow", "WorldMapOnHide", "WorldMapMinimized", "Wor
 local LIMIT, DURATION = 360, 180
 local cvars = {"vsync", "gxVSync", "gxWindow", "gxMaximize", "gxResolution",
     "gxMonitor", "gxApi", "gxRefresh", "useUiScale", "uiScale", "renderScale",
-    "gxTripleBuffer", "maxFPS", "maxFPSBk", "lowLatencyMode", "graphicsQuality", "miniWorldMap"}
+    "gxTripleBuffer", "useMaxFPS", "maxFPS", "useMaxFPSBk", "maxFPSBk",
+    "lowLatencyMode", "graphicsQuality", "miniWorldMap"}
 local watched = {}
 for _, name in ipairs(cvars) do watched[name:lower()] = true end
 local function Read(fn, ...)

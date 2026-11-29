@@ -147,7 +147,12 @@ function ManualCanvas:Validate(record)
         lastConfirmedBuild = record.lastConfirmedBuild,
     }
 end
-function ManualCanvas:EnsureStorage()
+function ManualCanvas:EnsureStorage(readOnly)
+    if readOnly then
+        if type(OffhandDB) == "table" and tonumber(OffhandDB.manualCanvasSchema) == SCHEMA
+            and type(OffhandDB.manualCanvases) == "table" then return OffhandDB.manualCanvases end
+        return {}
+    end
     if type(OffhandDB) ~= "table" then OffhandDB = {} end
     local storedSchema = tonumber(OffhandDB.manualCanvasSchema)
     if storedSchema and storedSchema > SCHEMA then
@@ -168,7 +173,11 @@ function ManualCanvas:EnsureStorage()
     return OffhandDB.manualCanvases
 end
 
-function ManualCanvas:GetGeometryPreference()
+function ManualCanvas:GetGeometryPreference(readOnly)
+    if readOnly then
+        local preference = type(OffhandDB) == "table" and OffhandDB.preferredGeometrySource
+        return (preference == "EXACT" or preference == "MANUAL") and preference or "AUTO"
+    end
     self:EnsureStorage()
     return OffhandDB.preferredGeometrySource
 end
@@ -219,9 +228,9 @@ function ManualCanvas:Score(record, width, height, uiAspect, db)
     }
 end
 
-function ManualCanvas:Match(width, height, uiAspect, db)
+function ManualCanvas:Match(width, height, uiAspect, db, readOnly)
     local candidates = {}
-    for id, raw in pairs(self:EnsureStorage()) do
+    for id, raw in pairs(self:EnsureStorage(readOnly)) do
         local candidate = self:Score(raw, width, height, uiAspect, db)
         if candidate and candidate.state ~= "MISMATCH" then
             candidate.id = id

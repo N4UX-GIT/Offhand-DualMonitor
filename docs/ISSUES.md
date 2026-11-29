@@ -2,6 +2,230 @@
 
 Stable IDs for reports that require follow-up across test sessions.
 
+## Forever 71139 game view expands after reload with Second Monitor Panels loaded (2026-11-29)
+
+The player manually positioned the Windowed client, calibrated it and saw the
+character briefly centered after reload. Their Offhand 2.1.5-beta.44 report
+shows a matching Companion 2.1.9-beta.4 handoff. The live and expected window
+both measure 3640×1920. The plan places a 2560×1440 Mainhand on the left and a
+1080×1920 workspace on the right, both at bottom coordinate zero. The manual
+100% setting in the workspace sizing line controls workspace UI scale.
+
+The failing WorldFrame covers (0,0 3640×1920), moving the horizontal center
+from x=1280 to x=1820. The indoor screenshot shows that displacement. The
+outdoor screenshot shows the character at Mainhand's center and the expected
+480-pixel gap above the shorter display in the combined image.
+
+The outdoor screenshot's chat shows **SegundaPantalla 1.1.3** (Second Monitor
+Panels) loaded alongside Offhand. Its published `Layout/Viewport.lua` refreshes
+on world entry and checks WorldFrame every two seconds. If its own monitor
+layout is unspanned or its world confinement is off, it targets the entire
+window. Outside cinematics, a smaller WorldFrame then triggers
+`Confine.Release(WorldFrame)`, which clears its anchors and calls
+`SetAllPoints(nil)`. This explains both the size and the delay. Its monitor
+settings and the write on the reporter's machine remain unobserved.
+[Second Monitor Panels 1.1.3 package](https://www.curseforge.com/wow/addons/second-monitor-panels/files/9775110)
+
+In a Lua 5.1 replay of the tagged beta.44 viewport with this geometry and
+0.510 UI scale, the normal apply and the settled apply both produced
+(0,0 2560×1440). Simulating a full-window anchor write half a second after
+the settled apply reproduced the reported mismatch. Topology stayed READY
+and the refresh flag stayed applied through the ten-second sample. A direct
+viewport reapply restored the planned bounds. The released callback records
+that it ran, then stops. [Beta.44 viewport](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/d5a7de133ec7307be90987c49569fa7097cdbf2c/Core/Viewport.lua#L936-L1034)
+
+For the reporter check, capture `/sp debug` while the view is displaced if
+possible. Disable only Second Monitor Panels in WoW's AddOns list, keep the
+same window and calibration, then reload. After ten seconds,
+`/offhand diag full` should show PASS at (0,0 2560×1440) and the character
+should still be centered. If that holds, re-enabling it for one reload can
+confirm the conflict. If the mismatch persists with it disabled, capture the
+bounds immediately after `/offhand apply` and when the shift recurs.
+The reporter's comparison is pending. [Beta.44 reapply command](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/d5a7de133ec7307be90987c49569fa7097cdbf2c/Core/Init.lua#L2288-L2290)
+
+The development checkout now checks whether `SegundaPantalla` has loaded
+when showing the calibration wizard or printing `/offhand diag`. The warning
+also appears alongside a viewport PASS because the other addon can move the
+view after that measurement.
+
+On November 29 the live WoW harness tested this change on Forever 1.60.1.71139
+with the development checkout (TOC 2.1.5-beta.43) and Second Monitor Panels
+1.1.3. With the addon loaded, the placement-recovery page showed the warning
+and `/offhand diag` printed it directly below PASS. Disabling the addon in
+WoW's AddOns list and reloading removed the warning from both places.
+[Single-window wizard and diagnostic captures](evidence/forever-second-monitor-panels-warning.png)
+
+On a 4000×2560 span, the loaded addon also triggered the warning on the
+regular calibration intro once its own interface confinement was turned off.
+The viewport check read MISMATCH. After disabling Second Monitor Panels and
+reloading with the same window and Companion plan, the intro and report both
+omitted the warning and the bounds check read PASS. This setup had the
+portrait workspace on the left. The reporter's workspace was on the right.
+[Spanned diagnostic captures](evidence/forever-second-monitor-panels-span.png)
+
+## Forever 71139 image quality on two 1920×1080 displays (2026-11-28)
+
+On a physical PC running Offhand 2.1.5-beta.44 and Companion 2.1.9-beta.4,
+the player reports that both the HUD and game world look pixelated while spanned.
+They confirmed that **Restore Window** immediately makes the same scene sharp.
+The first affected release is unknown.
+
+The player subsequently identified **Fullscreen (Windowed)** in WoW's display
+settings and reported that the span and workspace were back, with a larger HUD
+than on their earlier working span. The final display-mode setting, the earlier
+HUD percentage and terrain sharpness after workspace recovery are unrecorded.
+Companion's documented setup uses standard **Windowed** mode.
+
+| Photographed state | WoW physical-size API | Accepted layout | Mainhand in UI units | UIParent effective scale |
+| --- | --- | --- | --- | --- |
+| Restored, expected span rejected | 1904×993 | Single window, 1904×993 | 1904×993 | 0.773 |
+| Spanned, expected span accepted | 1920×1080 | 3840×1080, left Mainhand 1920×1080 | 1365×768 | 1.000 |
+
+Both captures show D3D12, RenderScale 1.0 and DynamicRenderScale 0.
+The beta.44 viewport accepts a single display's physical-size report when the
+UI canvas aspect matches the full span. It then uses the Companion dimensions
+to convert frame coordinates into planned pixels. A Lua 5.1 replay of beta.41,
+beta.42, beta.43 and beta.44 produced the same two layouts. The beta.44 replay
+also reproduced both photographed viewport passes. On this
+span, 768 vertical UI units map to 1080 planned pixels. That accounts for about
+41% more height per fixed-size HUD element. The photographs do not establish
+the WoW screenshot dimensions on the reporter's PC. [Tagged viewport](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/v2.1.5-beta.44/Core/Viewport.lua)
+
+**Display-mode reproduction, November 29.** On a physical Forever 1.60.1.71139
+PC, the same scene was captured with the installed beta.44-r2 scanner build
+and Companion 2.1.9-beta.4. The displays were 2560×1440 and 1440×2560
+portrait. The render scale was 100%, dynamic render scale was off and the
+saved HUD scale was 70% in both modes.
+
+| Local state | Native WoW screenshot | Windows measurement |
+| --- | --- | --- |
+| Standard Windowed, spanned at 00:06 | `WoWScrnShot_112926_000640.jpg`, 4000×2560 | 4000×2560 span |
+| Fullscreen (Windowed), spanned at 00:09 | `WoWScrnShot_112926_000903.jpg`, 2560×1440 | 4000×2560 drawable client |
+| After Companion Restore Window at 00:11 | `WoWScrnShot_112926_001146.jpg`, 2544×1353 | 2544×1353 drawable client |
+| Fullscreen (Windowed), Offhand disabled at 00:42 | `WoWScrnShot_112926_004235.jpg`, 2560×1440 | 4000×2560 drawable client |
+
+Matching 28 regions in the fullscreen game and desktop captures measured
+1.5626× horizontal and 1.7778× vertical enlargement, the ratios between the
+two image sizes. The desktop enlarged both the world and HUD. After restore,
+the roof, paving and HUD in the game capture matched the desktop at 1:1.
+This establishes a display-mode-dependent loss of image detail on the local
+PC. The local fullscreen UI stayed in single-window recovery. The reporter's
+UI accepted both displays. On the reporter's two 1080p displays, the same
+mechanism would enlarge a 1920×1080 game image by 2× horizontally across the
+3840×1080 span. Their native screenshot is needed to confirm that prediction.
+Internal 3D render targets and the first affected release remain unknown.
+With Offhand disabled for the test character, 28 regions of the game and
+Windows captures again matched at 1.5626× horizontally and 1.7778× vertically.
+The local loss of detail therefore occurs even with Offhand's Lua code unloaded.
+The local measurement files, cropped comparison
+and QA handoff are in `dist/fullscreen-mode-qa-20261129/`.
+[Beta.44 Windowed setup](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/v2.1.5-beta.44/README.md#L61) · [Blizzard display mode control](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_SettingsDefinitions_Shared/Graphics.lua#L791-L801)
+
+**Player recovery and warning coverage.** In the affected build, restore the
+window in Companion, select **Windowed** in WoW's Graphics settings, apply
+the change, then click **Span WoW Now**. Compare the same chat text and scene.
+A sharp scene with an oversized HUD can be adjusted separately in the active
+Offhand profile. [Recovery guide and screenshots](../Website/support-windowed.html#blurry-span)
+
+The working checkout adds a localized in-game warning when WoW reports an
+incompatible display mode and a single monitor's dimensions for a multi-monitor
+Companion layout. An accepted layout can still qualify. When Forever's existing
+single-window recovery prompt handles the mismatch, it shows the remedy there.
+The full diagnostic report includes WoW's window-size reading and display-mode
+CVars. Companion shows the recovery steps alongside its placement controls, so
+players can find them even with the addon disabled. The placement check measures
+window bounds. The warning identifies a risk and cannot measure image sharpness.
+The display defect and remedy have live evidence. Tests cover the new warning
+logic and Companion UI; in-game acceptance of the new warning on the reported
+setup remains pending.
+
+The viewport sizing and ordinary Companion resize calls stayed the same across
+these tags. Beta.42 updated how Companion identifies and orders displays in its
+picker. Beta.44's automatic setup preserves the saved HUD scale
+where it previously reset it to 70%. That can change apparent HUD size.
+An earlier Forever report on different hardware also described sharpness
+returning on restore. Attribution to the same mechanism or to a specific beta
+requires evidence from this PC. [Earlier investigation](COMPANION-GRAININESS-INVESTIGATION.md)
+
+**Oversized HUD after workspace recovery.** The active Offhand profile stores
+the global HUD scale. The workspace's `Resolved=100%` line describes panel
+sizing. Read **Display & HUD → Game alignment & UI scale → Global UI & HUD
+Scale** in `/offhand` before changing it. On this equal-height span the
+viewport scale factor is 1, so the saved HUD percentage should apply directly.
+A Lua 5.1 simulation of tagged beta.44 gave a 1365×768 logical Mainhand at
+100%, 1950×1097 at 70%, and 1923×1082 at 71%. The 70% preset is close to
+the photographed single-window UI density. The player's previous span may
+have used another value.
+
+In the working span and out of combat, record the profile and live values:
+
+```text
+/run print("Profile",OffhandCharDB.activeProfile or "Default","saved",Offhand.db.hudScale,"applied",Offhand.Viewport.appliedScale,"live",UIParent:GetEffectiveScale())
+```
+
+If the saved value is already the expected one but the live scale differs,
+compare the same output before and after `/offhand apply`. Here `applied`
+is Offhand's last recorded scale write and can be nil when no write was needed.
+If the saved value itself is larger, use the known prior percentage in the
+active profile or try the 70% preset. [Tagged scale control](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/v2.1.5-beta.44/UI/Options.lua#L1056-L1109)
+
+**Small dialogs after Restore Window.** The reporter identified the logout
+countdown as one of the elements that became very small after returning to
+one window. Forever 71139 shows this countdown in a pooled Blizzard `CAMP`
+dialog. Offhand's Forever popup code translates the stack's anchors. Blizzard
+supplies the text and font. [Countdown definition](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_StaticPopup_Game/GameDialogDefs.lua#L245-L258) · [Dialog text template](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_StaticPopup_Game/GameDialog.xml#L94-L101)
+
+A regression test reproduced a shared UI scale restoration defect. With a
+native scale of 0.70 already matching the span, beta.44 recorded 0.70 before
+making any scale change. When the native value then moved to 0.95, Offhand
+applied its requested 0.70. Even after a later HUD adjustment to 0.80, Restore
+returned the root to 0.70. The working-tree correction records the native value
+at the first actual scale write and restores 0.95 in this sequence. The test
+numbers are simulated. The affected player's pre-span baseline and sequence
+of scale changes remain unknown. [Restore regression](../tests/logout-ui-scale.lua)
+
+Both published beta.44 ZIPs (initial and r2) contain the same viewport code.
+Each passed 28 of 32 simulated scale-ownership cases. All four failures
+began with a matching root scale followed by a native scale change before
+Offhand's first write. Changing only the scale-restoration method made all
+32 cases pass for each package.
+
+In a local Forever 1.60.1.71139 session on November 28, the installed
+beta.44-r2 scanner test build ran with that single method change. The real
+logout countdown was opened at 2544×993 both before spanning and after
+Companion restored the window. On both openings the UI root and popup had
+effective scale 0.77341, the popup width was 320 UI units, its font height
+was 11, and `userFontScale` was 1. During the span WoW produced a 4000×2560
+screenshot on a landscape-plus-portrait setup. On restore, WoW had already
+set the root back to 0.77341 when Offhand released it. This run exercised a
+normal restore. The same building in the spanned and restored screenshots
+scaled equally in both directions, by 1.45×, matching the gameplay viewport
+height change from 993 to 1440 pixels. The stale-value sequence in the
+reporter's logout-dialog case remains unconfirmed in a live client.
+
+For the physical-PC check, compare the same logout dialog in a single window
+**before spanning** and **after Restore Window**, at the same window dimensions.
+Cancel both countdowns. Record the UIParent effective scale in each state.
+If only the lettering differs, compare the popup's font height and WoW's
+`userFontScale` as well. Comparing only to the enlarged spanned HUD cannot
+show whether Restore returned the original size.
+
+**Capture on the affected PC.** Keep the camera, scene and graphics settings
+fixed. Take one original WoW screenshot while sharp and one while pixelated.
+Record the times of Restore Window and Span WoW Now. Before the next launch,
+retain the sequence of `Render Settings Changed` lines with `Size:` from
+`_forever_/Logs/gx.log`. In a November 17 Forever 70938 comparison, the line
+at Span showed the previous 2114×1353 window size. The line at Restore showed
+4000×2560, which Companion and the intervening WoW screenshot had measured
+while spanned. Use the Companion timestamps and original screenshots to identify
+the settled dimensions in each state. Compare each whole screenshot's content
+and sharpness at 100%. A single-display
+image containing both halves would support stretching. If the full-width file
+itself looks sharp, compare it with the physical display to isolate presentation.
+If the file is already soft at full width, keep the span active and repeat with
+only the Offhand addon disabled and the UI reloaded. Record any window-size
+change during that comparison.
+
 ## Current Known Issues and Open QA Status (2026-11-24)
 
 Baseline: **Offhand `2.1.5-beta.39`** (`origin/main` `1463937`) paired with **Companion `2.1.9-beta.2`**, plus **Beta 40 Candidate** (`codex/offhand-beta40-candidate`: Forever outdoor map zone following, live multipage book confirmation, and Forever Addon Window Catalog + Learned Addon Windows).

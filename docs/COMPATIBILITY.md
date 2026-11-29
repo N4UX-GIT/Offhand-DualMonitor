@@ -6,6 +6,20 @@ gaps attached to each result. Unit tests protect modeled behavior; actual game
 interactions and a final package test protect the parts those models cannot
 exercise.
 
+## In-game display verification on the earlier development build
+
+On November 29, 2026, the local Forever 1.60.1.71139 client and Companion 2.1.9-beta.4 ran the visual check on a 2560×1440 landscape monitor and a 1440×2560 portrait monitor. The 128×128 outline and both patches of 24 single-pixel lines survived intact in the restored 2544×993 window and the 4000×2560 Windowed span. The dialog cleared the player's answer when the window changed.
+
+Fullscreen (Windowed) produced two visible failure cases. In single-window recovery the desktop enlarged the native square to about 200×228 pixels. The calibration wizard's header button opened the check in the visible Mainhand area. After a reload in the same fullscreen span, WoW accepted the two-display layout while its screenshot was still 2560×1440. The desktop outline looked square, but both sets of fine lines collapsed into thick bands. The dialog showed the window-mode warning. [Cropped reference patterns](../Website/assets/offhand-display-check-comparison.png)
+
+The player judges the final monitor output. The addon's readings give supporting measurements. The reporter's two 1920×1080 displays and other WoW clients have not received this live check.
+
+The first-time guide was also exercised from fresh Forever settings on the same hardware. After the first Companion span, **Check display clarity** opened on the landscape Mainhand while Offhand was still disabled. The preview and game window both measured 4000×2560. Escape returned to **Place WoW**. **Window fits · Reload UI** then opened placement review, where the check could be run again before confirming the layout. [First-span guide capture](../Website/assets/offhand-guide-first-span-clarity-forever.png)
+
+That development build could read a separate placement helper before reload. The single-folder candidate can show the clarity check before reload and uses the confirmed Companion layout once WoW loads it. The new pre-reload path still needs a live check.
+
+The Lua regression suite exercises the **Set to Windowed** and **Still blurry?** actions from the clarity check. It covers a successful mode request, an open Graphics panel, unavailable display settings, and keeping the screenshot checklist visible after Restore Window. A live click through these two new controls on Forever remains pending.
+
 ## Forever addon scanner development candidate
 
 The scanner builds on the bridge candidate below. The learned-window Lua
@@ -288,7 +302,7 @@ These checks catch the duplicate-file TOC warning reported earlier, known
 ownership regressions covered by the Lua tests, and stale live evidence. They
 do not launch WoW or manufacture a live pass.
 
-Before a live run:
+Before a live run, compare the installed addon with the checkout. For an addon ZIP built with `-CandidateId`, pass its ID with `--candidate-id`. The comparison covers the manifests, their load order, and the implicit key bindings.
 
 ```powershell
 python scripts/check-compatibility.py --skip-lua-tests --installed 'C:/Games/World of Warcraft/_forever_/Interface/AddOns/Offhand'
@@ -853,3 +867,16 @@ The [Discord book report](https://discord.com/channels/1491522138371391691/15739
 The player reloaded with the note open. At 04:20:04 the observer found the reader hidden, its open flag clear and its saved position intact at (705.52, 980.38) in workspace coordinates. After the player interacted with the note again, the 04:20:13 sample showed page one visible on Offhand with the same saved position. BugSack recorded zero entries in session 1015. The installed addon matched the checkout with runtime commit `8f7cef2`. The note was left open.
 
 An earlier Forever check with Store Companion 2.1.9-beta.2 also exercised migration of a stale open flag. A local observer supplied the flag and a workspace position to the reload routine. The routine cleared the flag, kept the reader hidden and retained the position, with zero current-session BugSack errors.
+
+## Combined Beta 45 Windows testing package
+
+The candidate starts at Beta 44 revision 2 (`0512f58`). It brings together the paired workspace and window coverage work (`29f5550`), the Forever bridge and scanner integration (`833e9c7`), and the CoA 3.3.5a build 12340 addon and Windows Companion changes (`1c94e9d`). It also includes the display clarity guide, workspace geometry callbacks and diagnostics from the local development checkout. The macOS and Linux companions have independent versions and test packages.
+
+To build the complete ZIP from this branch on Windows, run the following from the repository root.
+
+```powershell
+.\package.ps1 -Version 2.1.5-beta.45 -CompanionChanged -CompanionVersion 2.1.9-beta.5
+python scripts/verify-addon-archive.py dist/Offhand-v2.1.5-beta.45.zip --revision HEAD --checksums dist/checksums-sha256.txt
+```
+
+Use `dist/Offhand-Complete-v2.1.5-beta.45.zip` for paired testing. Record its SHA-256 when reporting results, since earlier partial candidates display the same version numbers. Before in-game QA, run the compatibility checker with `--installed` pointing to the installed Offhand folder. The Forever 1.60.1.71139 native bag/Escape and full workspace restart scenarios need fresh runs on the combined source. The historical observations above identify the particular builds they exercised.

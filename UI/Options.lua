@@ -896,7 +896,7 @@ function Options:CreateFloatingPanel()
     -- ========================================================================
     -- TAB 1: DISPLAY & VIEWPORT CALIBRATION
     -- ========================================================================
-    local card1_1 = CreateCard(tab1, L["CARD_LAYOUT_PRESETS"], 216,
+    local card1_1 = CreateCard(tab1, L["CARD_LAYOUT_PRESETS"], 246,
         L["CARD_LAYOUT_PRESETS_DESC"], L["SETTINGS_HELP_LAYOUT_SOURCE"])
 
     local enableCheck = CreateNativeCheckbox(card1_1, L["ENABLE_OFFHAND"],
@@ -991,6 +991,15 @@ function Options:CreateFloatingPanel()
         Offhand:SetTooltip(identifyDisplays, L["IDENTIFY_DISPLAYS"], L[tip])
     end
     configFrame.identifyDisplaysButton = identifyDisplays
+
+    do
+        local check = CreateFrame("Button", nil, card1_1, "UIPanelButtonTemplate")
+        check:SetSize(240, 26)
+        check:SetPoint("TOPLEFT", identifyDisplays, "BOTTOMLEFT", 0, -4)
+        check:SetText(L["DISPLAY_CHECK_TITLE"])
+        check:SetScript("OnClick", function() Offhand.DisplayCheck:Open() end)
+        configFrame.displayCheckButton = check
+    end
 
 
 

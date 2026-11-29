@@ -1593,10 +1593,9 @@ end
 
 -- Active Offhand workspace monitor rectangles in UIParent units from
 -- bottom-left. Empty when Offhand is disabled or the client is not spanned.
-function Offhand.API.GetWorkspaceRects()
+local function WorkspaceRects(metrics)
     local rects = {}
     if not Offhand.db or not Offhand.db.enabled then return rects end
-    local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
     if type(metrics) ~= "table" or not metrics.isSpanned then return rects end
     if type(metrics.workspaceRegions) == "table" and #metrics.workspaceRegions > 0 then
         for _, r in ipairs(metrics.workspaceRegions) do
@@ -1605,6 +1604,7 @@ function Offhand.API.GetWorkspaceRects()
                 and r.width > 0 and r.height > 0 then
                 rects[#rects + 1] = {
                     id = r.id,
+                    isPrimary = r.id == metrics.primaryWorkspaceRegion,
                     left = r.x, bottom = r.y,
                     right = r.x + r.width, top = r.y + r.height,
                     width = r.width, height = r.height,
@@ -1618,6 +1618,7 @@ function Offhand.API.GetWorkspaceRects()
         and metrics.workspaceRight > metrics.workspaceLeft and metrics.workspaceTop > metrics.workspaceBottom then
         rects[1] = {
             id = "WORKSPACE",
+            isPrimary = true,
             left = metrics.workspaceLeft, bottom = metrics.workspaceBottom,
             right = metrics.workspaceRight, top = metrics.workspaceTop,
             width = metrics.workspaceRight - metrics.workspaceLeft,
@@ -1625,6 +1626,59 @@ function Offhand.API.GetWorkspaceRects()
         }
     end
     return rects
+end
+
+function Offhand.API.GetWorkspaceRects()
+    if not Offhand.db or not Offhand.db.enabled then return {} end
+    return WorkspaceRects(Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics())
+end
+
+local workspaceCallbacks = {}
+local lastWorkspaceRects
+local workspaceRevision = 0
+
+local function SameWorkspaces(a, b)
+    if not a or #a ~= #b then return false end
+    for index, rect in ipairs(a) do
+        local other = b[index]
+        if rect.id ~= other.id or rect.isPrimary ~= other.isPrimary
+            or rect.left ~= other.left or rect.bottom ~= other.bottom
+            or rect.right ~= other.right or rect.top ~= other.top then return false end
+    end
+    return true
+end
+
+function Bridges:WorkspaceGeometryChanged(metrics)
+    return not SameWorkspaces(lastWorkspaceRects, WorkspaceRects(metrics))
+end
+
+function Bridges:UpdateWorkspaceGeometry(metrics, reason)
+    local rects = WorkspaceRects(metrics)
+    if SameWorkspaces(lastWorkspaceRects, rects) then return end
+    lastWorkspaceRects = rects
+    workspaceRevision = workspaceRevision + 1
+    local revision = workspaceRevision
+    for owner, callback in pairs(workspaceCallbacks) do
+        if workspaceRevision ~= revision then break end
+        local copy = {}
+        for index, rect in ipairs(rects) do copy[index] = Offhand.MainhandGeometry.CopyRect(rect) end
+        local ok, keep = pcall(callback, copy, reason or "update", revision)
+        if (not ok or keep == false) and workspaceCallbacks[owner] == callback then workspaceCallbacks[owner] = nil end
+    end
+end
+
+function Offhand.API.GetWorkspaceGeometryRevision()
+    return workspaceRevision
+end
+
+function Offhand.API.RegisterWorkspaceGeometryCallback(owner, callback)
+    if owner == nil or type(callback) ~= "function" then return false end
+    workspaceCallbacks[owner] = callback
+    return true
+end
+
+function Offhand.API.UnregisterWorkspaceGeometryCallback(owner)
+    workspaceCallbacks[owner] = nil
 end
 
 -- True when frame's current center sits on an active Offhand workspace monitor.

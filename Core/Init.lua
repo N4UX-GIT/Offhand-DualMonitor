@@ -268,6 +268,7 @@ end
 -- installation with stale locale files never exposes localization identifiers
 -- such as POPUP_COMPANION_VERSION_TEXT to the player.
 local companionPopupFallbacks = {
+    SPAN_WINDOW_MODE_REMEDY = "In fullscreen modes such as Fullscreen (Windowed), WoW can stretch one monitor’s image across both screens, blurring the world and text. Click Restore Window in Companion. In WoW’s Graphics settings, select Windowed and apply it. Then click Span WoW Now in Companion.",
     POPUP_COMPANION_HANDOFF_TEXT = "Your addon and Companion versions may already be correct. Offhand has not loaded matching display geometry. In Companion, check your displays and Mainhand, then click Span WoW Now.",
     POPUP_COMPANION_TOPOLOGY_TEXT = "The loaded layout does not match this WoW window. Restore the intended span in Companion, or select your new displays and Mainhand and click Span WoW Now.",
     POPUP_COMPANION_VERSION_TEXT = "|cffffd100Companion version mismatch|r\n\nThis display layout was created by Companion %s, but this addon requires %s. Update Companion, span WoW again, and type /reload.\n\nCopy the official download address below:",
@@ -297,6 +298,21 @@ StaticPopupDialogs["OFFHAND_COMPANION_HANDOFF_NOTICE"] = {
 StaticPopupDialogs["OFFHAND_COMPANION_TOPOLOGY_WARNING"] = {
     text = CompanionPopupLocale("POPUP_COMPANION_TOPOLOGY_TEXT"),
     button1 = CompanionPopupLocale("POPUP_BTN_GOT_IT"),
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+local function DismissWindowModeWarning()
+    Offhand._windowModeWarningDismissed = true
+end
+
+StaticPopupDialogs["OFFHAND_COMPANION_WINDOW_MODE_WARNING"] = {
+    text = CompanionPopupLocale("SPAN_WINDOW_MODE_REMEDY"),
+    button1 = CompanionPopupLocale("POPUP_BTN_GOT_IT"),
+    OnAccept = DismissWindowModeWarning,
+    OnCancel = DismissWindowModeWarning,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
@@ -793,6 +809,9 @@ end
 
 
 function Offhand:InitializePopups()
+    local windowMode = StaticPopupDialogs["OFFHAND_COMPANION_WINDOW_MODE_WARNING"]
+    windowMode.text = CompanionPopupLocale("SPAN_WINDOW_MODE_REMEDY")
+    windowMode.button1 = CompanionPopupLocale("POPUP_BTN_GOT_IT")
     local handoff = StaticPopupDialogs["OFFHAND_COMPANION_HANDOFF_NOTICE"]
     handoff.text = CompanionPopupLocale("POPUP_COMPANION_HANDOFF_TEXT")
     handoff.button1 = CompanionPopupLocale("POPUP_BTN_GOT_IT")
@@ -849,6 +868,7 @@ function Offhand:InitializePopups()
 end
 
 local companionNoticePopups = {
+    WINDOW_MODE = "OFFHAND_COMPANION_WINDOW_MODE_WARNING",
     HANDOFF = "OFFHAND_COMPANION_HANDOFF_NOTICE",
     TOPOLOGY = "OFFHAND_COMPANION_TOPOLOGY_WARNING",
     VERSION = "OFFHAND_COMPANION_VERSION_WARNING",
@@ -1018,6 +1038,17 @@ function Offhand:HideResolvedSpanPrompts(metrics)
     return true
 end
 
+function Offhand:HasCompanionWindowModeRisk(metrics, topology, readOnly)
+    if not metrics or metrics.manualCanvas or not self.Onboarding or not self.Onboarding.GetWindowedState
+        or self.Onboarding:GetWindowedState() ~= "OTHER" then return false end
+    if not metrics.companionTopology and metrics.topologyStatus ~= "MISMATCH" then return false end
+    local method = self.GetOnboardingSetupMethod and self:GetOnboardingSetupMethod(readOnly)
+    if method and method ~= "COMPANION" then return false end
+    if self.ManualCanvas and self.ManualCanvas:GetGeometryPreference(readOnly) == "MANUAL" then return false end
+    topology = topology or (self.Viewport and self.Viewport.GetTopologyDiagnostics and self.Viewport:GetTopologyDiagnostics())
+    return topology and topology.monitorSizeReported == true or false
+end
+
 function Offhand:GetCompanionNoticeKind(metrics, recoveryPromptActive)
     if recoveryPromptActive or Offhand._displayGeometryTransitionActive or not metrics then
         return nil
@@ -1027,17 +1058,20 @@ function Offhand:GetCompanionNoticeKind(metrics, recoveryPromptActive)
         if metrics.companionVersionStatus == "MISMATCH" then
             return "VERSION"
         end
+        if metrics.isSpanned and self:HasCompanionWindowModeRisk(metrics) then return "WINDOW_MODE" end
         return nil
     end
 
     if metrics.manualCanvas then return nil end
 
-    if metrics.manualCanvasState == "EXACT_REQUIRED" then return "HANDOFF" end
+    if metrics.manualCanvasState == "EXACT_REQUIRED" then
+        return self:HasCompanionWindowModeRisk(metrics) and "WINDOW_MODE" or "HANDOFF"
+    end
 
     -- Forever has its own single-screen recovery prompt for a stale snapshot.
     if metrics.topologyStatus == "MISMATCH" then
         if Offhand.isForever then return nil end
-        return "TOPOLOGY"
+        return self:HasCompanionWindowModeRisk(metrics) and "WINDOW_MODE" or "TOPOLOGY"
     end
 
     return nil
@@ -1079,7 +1113,9 @@ function Offhand:ShowCompanionNotice(kind, metrics)
     if Offhand._companionNoticesShown[kind] then return end
     Offhand._companionNoticesShown[kind] = true
 
-    if kind == "VERSION" then
+    if kind == "WINDOW_MODE" then
+        if not Offhand._windowModeWarningDismissed then Offhand:ShowPopup(companionNoticePopups[kind]) end
+    elseif kind == "VERSION" then
         local dialog = StaticPopupDialogs["OFFHAND_COMPANION_VERSION_WARNING"]
         local actual = metrics and metrics.companionVersion or "unknown"
         local expected = metrics and metrics.expectedCompanionVersion
@@ -1146,6 +1182,8 @@ function Offhand:RefreshCompanionNoticeState(metrics)
     elseif metrics and metrics.isSpanned then
         Offhand._manualCanvasNoticeKey = nil
     end
+    -- Once acknowledged, this advisory should leave character setup available.
+    if kind == "WINDOW_MODE" and self._windowModeWarningDismissed then return nil end
     return kind
 end
 
@@ -1168,7 +1206,9 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
             or "FOREVER_SINGLE_SCREEN_LAYOUT_TEXT"]
         local method = Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod()
         local preference = Offhand.ManualCanvas and Offhand.ManualCanvas:GetGeometryPreference()
-        if (metrics and metrics.manualCanvasState == "EXACT_REQUIRED")
+        if self:HasCompanionWindowModeRisk(metrics) then
+            text = CompanionPopupLocale("SPAN_WINDOW_MODE_REMEDY") .. "\n\n" .. text
+        elseif (metrics and metrics.manualCanvasState == "EXACT_REQUIRED")
             or (method == "COMPANION" and preference ~= "MANUAL") then
             local mac = Offhand.IsMacClient and Offhand:IsMacClient() and not (metrics and metrics.companionTopology)
             local hint = mac and Offhand.L["ONBOARD_MAC_CHOOSE_BRIEF"] .. "\n\n|cffffd100/offhand guide|r"
@@ -2047,13 +2087,17 @@ SlashCmdList["OFFHAND"] = function(msg)
             physW, physH, screenW, screenH, effScale, m.gameWidth or 0, m.gameHeight or 0)
         if fullDiagnostics then
             local graphics = Offhand.Viewport:GetGraphicsDiagnostics()
-            Offhand:Print("Graphics: FPS=%s | VSync=%s | maxFPS=%s | maxFPSBk=%s | API=%s"
+            local capState = { ["1"] = "on", ["0"] = "off" }
+            Offhand:Print("Graphics: FPS=%s | VSync=%s | Foreground cap=%s (maxFPS=%s) | Background cap=%s (maxFPSBk=%s) | API=%s"
                 .. " | RenderScale=%s | DynamicRenderScale=%s | ResampleQuality=%s"
-                .. " | ResampleAlwaysSharpen=%s | ResampleSharpness=%s.",
+                .. " | ResampleAlwaysSharpen=%s | ResampleSharpness=%s"
+                .. " | WoWWindow=%s | gxMaximize=%s | gxWindow=%s.",
                 graphics.fps and string.format("%.1f", graphics.fps) or "unavailable",
-                graphics.gxVSync, graphics.maxFPS, graphics.maxFPSBk, graphics.gxApi,
+                graphics.gxVSync, capState[graphics.useMaxFPS] or "unknown", graphics.maxFPS,
+                capState[graphics.useMaxFPSBk] or "unknown", graphics.maxFPSBk, graphics.gxApi,
                 graphics.renderScale, graphics.dynamicRenderScale, graphics.resampleQuality,
-                graphics.resampleAlwaysSharpen, graphics.resampleSharpness)
+                graphics.resampleAlwaysSharpen, graphics.resampleSharpness,
+                graphics.gameWindow, graphics.gxMaximize, graphics.gxWindow)
             Offhand:Print("Graphics AA settings: ffxAntiAliasingMode=%s | CMAA2Quality=%s | MSAAQuality=%s | MSAAAlphaTest=%s | OffhandAntiShimmer=%s.",
                 graphics.antiAliasingMode, graphics.cmaa2Quality, graphics.msaaQuality, graphics.msaaAlphaTest,
                 Offhand.db and Offhand.db.antiShimmer == true and "on" or "off")
@@ -2069,6 +2113,9 @@ SlashCmdList["OFFHAND"] = function(msg)
                 tostring(Offhand.legacyPhysicalSizeSource or "unavailable"))
         end
         local topologyDiag = Offhand.Viewport:GetTopologyDiagnostics()
+        if Offhand:HasCompanionWindowModeRisk(m, topologyDiag) then
+            Offhand:Print(L["SPAN_WINDOW_MODE_REMEDY"])
+        end
         if fullDiagnostics or topologyDiag.status ~= "READY" then
             Offhand:Print("Topology diagnostics: state=%s | loaded=%s | schema=%s | expected=%sx%s | live=%dx%d | canvas=%.0fx%.0f.",
                 tostring(topologyDiag.status or "UNKNOWN"),
@@ -2326,6 +2373,8 @@ SlashCmdList["OFFHAND"] = function(msg)
         Offhand:Print(L["MSG_DEBUG_TOGGLED"], Offhand.db.debugMode and L["MSG_DEBUG_ON"] or L["MSG_DEBUG_OFF"])
     elseif cmd == "whatsnew" and Offhand.WhatsNew then
         Offhand.WhatsNew:Open()
+    elseif cmd == "verify" then
+        Offhand.DisplayCheck:Open()
     elseif cmd == "guide" or cmd == "setup" then
         if Offhand.Onboarding and Offhand.Onboarding.Open then
             Offhand.Onboarding:Open()
