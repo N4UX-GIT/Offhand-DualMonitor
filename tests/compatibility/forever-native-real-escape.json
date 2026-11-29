@@ -4,7 +4,7 @@
   "id": "forever-native-bag-real-escape-20261125",
   "client": "Forever 1.60.1.71139",
   "scope": "Native separate backpack on Offhand with Escape during trainer gossip, ordinary player inspection and early-shown Inspect",
-  "recorded_at": "2026-11-28",
+  "recorded_at": "2026-11-29",
   "cases": [
     "Real Ironforge Shaman trainer gossip closed before the target cleared. The native separate backpack stayed at its Offhand bounds.",
     "Native Inspect returned equipment in the left panel slot. The first Escape dismissed Inspect and the second cleared the player target while the backpack stayed visible.",
@@ -12,7 +12,7 @@
     "With no target or interaction window, Escape opened the Game Menu."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.44-r2-bridges-dev1 (ebfc5ee)",
+    "Offhand": "2.1.5-beta.44-r2-scanner-dev5 (7695c66)",
     "Companion": "Microsoft Store 2.1.9-beta.4",
     "Bags": "Blizzard separate backpack"
   },
@@ -27,7 +27,7 @@
     "Core/CanvasAddonEscape.lua": "5c01fd8b65df5858013c019f2f938abe1f8c8f847318f190107d329375dfd92f",
     "Core/CanvasForeverBags.lua": "36453a28fbcea1d985952a53da44df2b024e3cb0c0f9c1b5adfcebe58d7425d2",
     "Core/HUDCompatibility.lua": "30eac7ff21092417fccc6ae3e29e3142716fd1da525498d73229282415f859c5",
-    "Core/Canvas.lua": "1e27a5412762210334281911e3d22c38bbaf269390d5ccc6fe683da2d3a22f5f",
+    "Core/Canvas.lua": "07bacfcd30319cdca531ddd8745cf256de479f76fe907d839245ed3afb495c9b",
     "Core/CanvasBackpackState.lua": "f4bc286faa0d84eab5632a5c770f0a850551ab1936c170bd35a6024952844153",
     "Core/CanvasCompatibility.lua": "f55b04a51f63942e1961bd91acec20ca6ff5c69bb37c03768eb0af77bd7b7144",
     "Core/CanvasPanelLifecycle.lua": "f48fbf172f745f7928baee40dc15e6816d8beac3fd86edd67f687164131acfcb",
@@ -46,5 +46,5 @@
     "Core/CanvasPanelMotion.lua": "3b86451b1b1182cd753687ebe436cf9f5a95d27662010642fcd2cebb533bd431",
     "Core/Viewport.lua": "6948b75758b5091e295b18dbdf30972d3152e4b6384dc83def2c02cdfb3d2a4b"
   },
-  "integration_note": "Combined candidate on a 4000 x 2560 span. Trainer session 14720 and ordinary/early Inspect session 23604. Each Inspect response matched the selected player and returned 12 equipped items. The early-open frame stayed outside all five panel slots and the special-window list. Dismissal preceded target clearing in all three sequences. The open backpack stayed at (637.6, 142.4) across recorded spanned interaction samples. The no-target Escape opened the Game Menu. The Inspect observer recorded no blocked or forbidden addon actions."
+  "integration_note": "On a 4000 x 2560 span, Escape closed Eldrun Stormbreaker's greeting, then cleared the target, then opened the Game Menu. Ordinary Inspect returned 19 equipped items in the left panel slot. Early-open Inspect returned 15 equipped items for a second player while outside all five panel slots and the special-window list. Both INSPECT_READY responses matched the selected player. The first Escape closed each Inspect frame and the second cleared the target. Across the interaction samples the open backpack stayed at (637.62, 142.38), size 178 x 305, inside Offhand. Baganator and MoveMyBags were unloaded. The observer recorded zero blocked or forbidden addon actions."
 }

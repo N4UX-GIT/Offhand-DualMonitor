@@ -6,6 +6,138 @@ gaps attached to each result. Unit tests protect modeled behavior; actual game
 interactions and a final package test protect the parts those models cannot
 exercise.
 
+## Forever addon scanner development candidate
+
+The scanner builds on the bridge candidate below. The learned-window Lua
+fixture exercises inventory with a disabled addon, a load-on-demand window,
+review and placement modes, custom and manual positions, bridge precedence,
+source changes, a protected descendant, profile changes, bounded enumeration
+and the inventory controls. These are simulations.
+
+On November 28, 2026, Moonweaver entered Forever 1.60.1.71139 with the
+packaged `scanner-dev4` build from `347d8e8`. In English at 70% UI scale,
+the shortcut beside Search opened a centered, divided dialog. Both labels and
+descriptions fit. **Find Addon Windows** opened Panel layout and listed 81
+installed addons while the scanner was off.
+
+A temporary addon supplied one named, movable window in a separate Offhand
+profile. With a 2560×1440 Mainhand and a 1440×2560 workspace, the live
+inventory showed **Detected (eligible for Mainhand)** at the original center.
+**Auto-centers on Mainhand** coincided with an anchor at (2072.38, 553.14)
+in UIParent units, matching the measured Mainhand center. Returning to review
+restored the original anchor and displayed **Saved Mainhand rule**. The native
+**Remember a Window** chooser action exposed the **+ Add** tag. Activating the
+tag displayed **Position remembered**. Popup recovery was disabled in this
+profile for these four status checks.
+
+On `scanner-dev4`, popup recovery moved the stock-centered window during review.
+Switching on scanner placement afterward left that open window at the recovered
+position with a review status.
+
+With automatic placement and popup recovery both enabled before opening the
+windows, the scanner identified the fixture and BugSack v12.1.9's
+`BugSackFrame`. Both inventory rows read **Auto-centers on Mainhand**, and
+both window centers matched (2072.38, 553.14). After each pass, the test
+restored the original profile. Companion restored the original window before
+the client closed.
+
+The `scanner-dev5` Lua regression exercises that same transition with popup
+recovery enabled. A window at the recorded recovery anchor becomes active on
+Mainhand and returns to its original zero-offset center on release. A window
+with an independently assigned identical offset, a subsequent custom move,
+or a recovery record from another profile stays in review. Turning scanning
+off also discards the recovery record. These results come from the fixture.
+
+On November 29, Moonweaver ran the packaged `scanner-dev5` (`7695c66`)
+on Forever 1.60.1.71139 with Store Companion 2.1.9-beta.4. In a temporary
+profile with popup recovery enabled, the native test window stayed eligible
+in review at the recovered CENTER offset (548.57, −422.10). Enabling
+automatic placement while it was open changed the row to **Auto-centers on
+Mainhand** at (2072.38, 553.14) relative to UIParent BOTTOMLEFT. Excluding
+the window produced **Excluded from automatic placement**. Allowing discovery and reopening it at the
+vendor default restored active placement. After switching back to review,
+the test helper changed the recovered offset by (+10, −10). The window kept
+the new offset and remained in review. This last move was programmatic.
+The helper restored the original profile. BugGrabber session 1172 had zero
+errors.
+
+In a stationary session with 83 installed addons, a temporary observer timed
+the existing half-second scanner ticker for 12 seconds per mode. Each mode
+had a median frame time of 33 ms and a 95th percentile of 34 ms. The tick
+times below include discovery passes and idle ticks. The sample describes
+this client at about 30 FPS.
+
+| Scanner mode | Ticks | Median tick | 95th percentile tick |
+| --- | ---: | ---: | ---: |
+| Off | 24 | 0.006 ms | 0.008 ms |
+| Review | 25 | 0.328 ms | 0.493 ms |
+| Mainhand | 24 | 0.362 ms | 0.543 ms |
+
+After a full exit and Battle.net relaunch, the saved rule appeared inactive
+in one window with its original CENTER anchor at (0, 0). Spanning again
+activated placement at (2072.38, 553.14). A separate fixture window with a
+protected button child never appeared in the scanner inventory. The test
+restored the original profile.
+
+In a separate pointer-input run, the native drag-start and drag-stop handlers
+fired. The fixture changed from the default center to the user-placed offset
+(−500, 224) in one window. The last single-window sample retained that offset.
+That drag was performed after the final unspan, so retention across a later
+span remains unverified. With automatic scanning enabled and the OpenMap
+bridge registered, the map retained its recorded Offhand bounds and the
+scanner created no rule for the map. Escape with no target opened the Game
+Menu and the native backpack stayed at (637.6, 142.4). Protected gameplay
+actions were outside the scanner test.
+
+**Native backpack Escape passed on the same ZIP.** On November 29, a level-1
+Shaman tested the 4000 × 2560 span in Ironforge on Forever 1.60.1.71139.
+The first Escape closed Eldrun Stormbreaker's greeting and kept him selected.
+The second cleared the target. The third opened the Game Menu. Ordinary
+Inspect on a nearby player returned 19 equipped items in the native left
+panel slot. For a second player, the QA observer opened Inspect before the
+equipment arrived. The matching response returned 15 equipped items while
+Inspect was outside all five panel slots and the special-window list.
+In both inspections the first Escape closed the frame and the second cleared
+the player target. Through all three interactions the separate backpack
+stayed open at (637.62, 142.38), size 178 × 305, inside Offhand. Baganator
+and MoveMyBags were unloaded. The observer recorded zero blocked or
+forbidden addon actions.
+
+**Workspace restart passed on the same ZIP.** With OpenMap 0.8.13 and the
+native separate backpack, Moonweaver exited with OpenMap, Character and the
+backpack open on Offhand and Collections closed. A fresh single-window
+login showed all four closed. Spanning after login reopened the three at
+the baseline bounds in the table below. A second full relaunch with the
+span applied at character selection produced the same result. The observer
+read panel state every two seconds. Both relaunches ran without panel input
+or UI reloads and recorded zero bridge registry errors. Baganator and
+MoveMyBags were disabled for these measurements.
+
+| Panel | Settled x, y, width, height (UIParent units) |
+| --- | --- |
+| OpenMap | 19.0, 1313.0, 1064.0, 603.0 |
+| Separate backpack | 637.6, 142.4, 178.0, 305.0 |
+| Character | 33.5, 885.5, 631.0, 484.0 |
+| Collections | Closed with saved position (99.81, 1614.29) |
+
+**Scanner controls and dialog borders.** On November 29, 2026, Moonweaver
+ran the packaged `scanner-dev6` (`d3a7303`) on Forever 1.60.1.71139 in
+English at 70% UI scale. In a 2544×993 game window, **Addon Tools** opened
+from Settings and **Find Addon Windows** led directly to the scanner. All
+three mode labels and their adjacent explanations fit. Selecting each mode
+moved the checkmark. Review prompted the player to open an addon window and
+leave it visible for a few seconds. The inventory listed 81 addons. Searching
+for `Daylight` narrowed it to 13 and explained how to discover windows for
+the disabled DaylightUI entry.
+
+Addon Tools, the setup guide (Placement), and the calibration wizard
+(Detection) matched the Settings outer border in Classic Warcraft with Gold
+trim. Switching to Blizzard Slate and reopening all three produced silver
+borders. The guide and wizard title bars also picked up the silver trim.
+The step indicators and primary actions still used gold emphasis in Slate.
+This run exercised the controls and their copy in one window. The live
+placement measurements above belong to their respective earlier builds.
+
 ## Forever bridge development candidate, November 28, 2026
 
 The combined candidate uses Beta 44 revision 2 as its runtime baseline. The

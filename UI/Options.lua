@@ -356,6 +356,33 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
     for _, tab in ipairs(tabs) do
         tabByFrame[tab.frame] = tab
     end
+    local workspace = Offhand.WorkspaceOptions and Offhand.WorkspaceOptions.controls
+    local scannerCard = workspace and workspace.scanner
+    local shortcut
+    local function FitSearchBox(right)
+        input:ClearAllPoints()
+        input:SetPoint("TOPLEFT", panel, "TOPLEFT", 218, -126)
+        input:SetPoint("TOPRIGHT", right, "TOPLEFT", -6, 0)
+    end
+    if scannerCard and Offhand.AddonWindowSelection then
+        shortcut = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        shortcut:SetSize(128, 22)
+        shortcut:SetPoint("RIGHT", panel.companionAppBtn, "LEFT", -8, 0)
+        shortcut:SetText(L.ADDON_TOOLS_TITLE)
+        shortcut:SetScript("OnClick", function()
+            input:ClearFocus()
+            if not panel.addonToolsDialog then
+                panel.addonToolsDialog = Offhand.AddonScanner:CreateToolChooser(panel, function()
+                    scannerCard:OpenInventory()
+                    openCard(tabByFrame[scannerCard.settingsTab].id, scannerCard)
+                end)
+            end
+            panel.addonToolsDialog:Show()
+        end)
+        clear:ClearAllPoints()
+        clear:SetPoint("RIGHT", shortcut, "LEFT", -6, 0)
+        FitSearchBox(shortcut)
+    end
     local buttons = {}
     local matches = {}
 
@@ -367,6 +394,9 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
     local function Refresh()
         local text = input:GetText()
         SetShown(hint, text == "")
+        if shortcut and clear:IsShown() ~= (text ~= "") then
+            FitSearchBox(text == "" and shortcut or clear)
+        end
         SetShown(clear, text ~= "")
         local terms = {}
         for term in SearchText(text):gmatch("%S+") do
@@ -567,6 +597,7 @@ function Options:CreateFloatingPanel()
     end
 
     configFrame:SetScript("OnHide", function(self)
+        if self.addonToolsDialog then self.addonToolsDialog:Hide() end
         if self.settingsSearchBox then
             self.settingsSearchBox:ClearFocus()
             self.settingsSearchBox:SetText("")
@@ -2996,11 +3027,13 @@ function Options:CreateFloatingPanel()
                 panels = workspaceTab, appearance = tab3, profiles = tab4,
             }, CreateCard, Options)
             local panelCards = {workspace.routing, workspace.sizing}
+            if workspace.scanner then table.insert(panelCards, 1, workspace.scanner) end
             if workspace.learning then table.insert(panelCards, 1, workspace.learning) end
             local function RestackPanels()
                 RestackTab(workspaceTab, panelCards)
             end
             if workspace.learning then workspace.learning.onSizingChanged = RestackPanels end
+            if workspace.scanner then workspace.scanner.onSizingChanged = RestackPanels end
             workspace.routing.onSizingChanged = RestackPanels
             if workspace.sizing then
                 workspace.sizing.onSizingChanged = function(expanded)

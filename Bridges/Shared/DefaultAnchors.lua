@@ -45,8 +45,13 @@ end
 
 Shared.IsForever = IsForever
 
-function Shared.Available(name)
-    return type(name) == "string" and name ~= "" and IsForever() and Shared.IsLoaded(name)
+function Shared.Available(name, companionAddon)
+    if type(name) ~= "string" or name == "" or not IsForever() then return false end
+    -- Track the built-in provider even when its target is disabled.
+    Shared.defaultBridgeOwners = Shared.defaultBridgeOwners or {}
+    Shared.defaultBridgeOwners[name] = name
+    if companionAddon then Shared.defaultBridgeOwners[companionAddon] = name end
+    return Shared.IsLoaded(name)
 end
 
 -- left, bottom, right, top of the game rectangle, then the screen size, in
@@ -215,9 +220,10 @@ end
 -- Registration and diagnostics
 -- ---------------------------------------------------------------------
 
-function Shared.Register(id, bridge)
+function Shared.Register(id, bridge, fitter)
     if type(bridge) ~= "table" then return false, "bridge" end
     bridge.contract = API.BRIDGE_CONTRACT
+    if fitter then bridge.defaultAnchors = fitter.spots end
     local ok, why = API.RegisterBridge(id, bridge)
     if ok and type(API.RegisterGeometryCallback) == "function" and type(bridge.Refresh) == "function" then
         API.RegisterGeometryCallback(bridge, function() pcall(bridge.Refresh, bridge, "geometry"); return true end)

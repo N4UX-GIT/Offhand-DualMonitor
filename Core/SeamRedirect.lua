@@ -710,6 +710,15 @@ function HUD:HookFrames()
     -- Universal Void Rescue & Popup Redirection Engine
     -- Rescues frames anchoring into the unrendered black space above the 3D Game Viewport,
     -- and redirects popups that anchor to the bezel seam center.
+    local function CenterRescuedPopup(frame, metrics, x, y)
+        if Offhand.AddonScanner then
+            Offhand.AddonScanner:CenterRescuedPopup(frame, metrics, x, y)
+        else
+            frame:ClearAllPoints()
+            frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
+        end
+    end
+
     local function RedirectExternalPopups()
         if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled
             or not Offhand.db.seamRedirect then return end
@@ -762,11 +771,10 @@ function HUD:HookFrames()
                             local scale = self:GetEffectiveScale()
                             local parentScale = UIParent:GetEffectiveScale()
                             if not scale or scale <= 0 or not parentScale or parentScale <= 0 then return end
-                            self:ClearAllPoints()
                             local factor = parentScale / scale
                             local offsetX = (current.gameLeft + current.gameRight) / 2 - UIParent:GetWidth() / 2
                             local offsetY = (current.gameBottom + current.gameTop) / 2 - UIParent:GetHeight() / 2
-                            self:SetPoint("CENTER", UIParent, "CENTER", offsetX * factor, offsetY * factor)
+                            CenterRescuedPopup(self, current, offsetX * factor, offsetY * factor)
                         end
                     end)
                 end
@@ -862,11 +870,11 @@ function HUD:HookFrames()
                     if m.workspaceRegions and Offhand.WorkspaceRegions then onWorkspace=Offhand.WorkspaceRegions:ContainsPoint(m,left+width/2,top-height/2) end
                     if onGameSide and not onWorkspace and top > (m.gameTop + 2) then
                         if child.GetPoint and child.ClearAllPoints and child.SetPoint then
-                            child:ClearAllPoints()
                             local invFactor = parentScale / fScale
                             local offsetX = cx - (UIParent:GetWidth() / 2)
                             local offsetY = cy - (UIParent:GetHeight() / 2)
-                            child:SetPoint("CENTER", UIParent, "CENTER", offsetX * invFactor, offsetY * invFactor)
+                            CenterRescuedPopup(child, m, offsetX * invFactor, offsetY * invFactor)
+                            return
                         end
                     end
 
@@ -876,11 +884,10 @@ function HUD:HookFrames()
                         if (rel == UIParent or rel == nil) and pt == "CENTER" and relPt == "CENTER" then
                             if (x or 0) == 0 and (y or 0) == 0 then
                                 if child.ClearAllPoints and child.SetPoint then
-                                    child:ClearAllPoints()
                                     local factor = UIParent:GetEffectiveScale() / child:GetEffectiveScale()
                                     local offsetX = cx - (UIParent:GetWidth() / 2)
                                     local offsetY = cy - (UIParent:GetHeight() / 2)
-                                    child:SetPoint("CENTER", UIParent, "CENTER", offsetX * factor, offsetY * factor)
+                                    CenterRescuedPopup(child, m, offsetX * factor, offsetY * factor)
                                 end
                             end
                         end
