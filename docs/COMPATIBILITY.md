@@ -879,10 +879,32 @@ To build the complete ZIP from this branch on Windows, run the following from th
 python scripts/verify-addon-archive.py dist/Offhand-v2.1.5-beta.45.zip --revision HEAD --checksums dist/checksums-sha256.txt
 ```
 
-Use `dist/Offhand-Complete-v2.1.5-beta.45.zip` for paired testing. Record its SHA-256 when reporting results, since earlier partial candidates display the same version numbers. Before in-game QA, run the compatibility checker with `--installed` pointing to the installed Offhand folder. The Forever 1.60.1.71139 native bag/Escape and full workspace restart scenarios need fresh runs on the combined source. The historical observations above identify the particular builds they exercised.
+Use `dist/Offhand-Complete-v2.1.5-beta.45.zip` for paired testing. Record its SHA-256 when reporting results, since earlier partial candidates display the same version numbers. Before in-game QA, run the compatibility checker with `--installed` pointing to the installed Offhand folder. Both full-restart paths passed on Forever 1.60.1.71139 with the `d48ef3c` package. Native backpack Escape still has a prior-build receipt.
 
 ### DaylightUI breath bar and addon inventory
 
 Kintrok reported a saved breath bar half off Mainhand on scanner-dev6 with two 2560×1440 displays. Kintrok's local bridge change restored the bar after a DaylightUI layout write and reload. In a Lua fixture using the installed DaylightUI 2.2.6 `GameMovers.lua` and `EditMode.lua` with a simulated client, the original combined build (`b2fe343`) wrote TOP/TOP at X = −1950.4 and DaylightUI still considered the layout stale. The revised bridge wrote X = −975.2 from the same saved handle and DaylightUI accepted it as current. The placement regression also covers stock anchors, seam crossings, scaled handles, Mainhand on the right, vertically stacked displays and single-screen mode.
 
 The inventory fixture checks the eight base DaylightUI windows, two Bags windows and one AuctionHouse window while scanning is off. It also checks exact folder exclusion for Offhand and precedence for a manually remembered window. The 11 global names were checked against installed DaylightUI 2.2.6 source. Live confirmation on the revised package is pending for the underwater bar and inventory on the reporter's profile.
+
+#### Moonweaver live check, November 29, 2026
+
+Moonweaver ran Forever 1.60.1.71139 with Offhand Beta 45 (`d48ef3c`), DaylightUI 2.2.6 and Windows Companion 2.1.9-beta.5. The installed-source comparison returned zero differences. The complete testing ZIP had SHA-256 `fa334b84871eeb9d4cd00f57de762415097362393f9dd38e0d9f27dcbaaf5e46`. The 4000×2560 span used a 1440×2560 portrait workspace on the left and a 2560×1440 landscape Mainhand on the right, with their bottom edges six pixels apart.
+
+After the DaylightUI layout write and reload, Moonweaver swam underwater under player control. The saved breath-handle X was +548.57 UI units. The active native timer retained that TOP/TOP offset, and both its labelled bar and the visible DaylightUI skin fit inside Mainhand. With scanning off, Find Addon Windows listed 82 of WoW’s 83 addon folders and omitted exactly `Offhand`. The browser showed eight base DaylightUI windows, two under `DaylightUI_Bags` and one under `DaylightUI_AuctionHouse`. The same counts by owner persisted after loading DaylightUI, when the inventory listed 84 of 85 folders.
+
+The underwater and inventory captures recorded zero Lua errors. A truncated QA cleanup slash command produced one syntax error after the captures. Cleanup restored the original active Edit Mode layout at index 5 and the three original custom layouts, and removed the temporary test layout. Earlier live runs had already exercised trainer gossip, ordinary Inspect and early-shown Inspect with the native backpack open, so this session skipped repeating Escape. The backpack and full-restart receipts remain unchanged by these two checks.
+
+### Full client restart with portable Companion Beta 5
+
+On November 29, Moonweaver tested both full-exit and Battle.net relaunch paths with the same `d48ef3c` package and portable Companion executable (SHA-256 `dfcc8f5c1133d70739c798cc574fd09d712c542c685a77f0f7ab28c21362a5d0`). With OpenMap 0.8.13 and the separate Blizzard backpack, the settled bounds below matched in the baseline process (PID 52684) and after both relaunches. Baganator and MoveMyBags were unloaded.
+
+| Window | Left | Bottom | Width | Height |
+| --- | ---: | ---: | ---: | ---: |
+| OpenMap | 19.05 | 1313.00 | 1064.00 | 603.00 |
+| Backpack | 637.62 | 142.38 | 178.00 | 305.00 |
+| Character | 33.45 | 885.48 | 631.00 | 484.00 |
+
+The measurements are in UIParent units. Collections stayed closed with its saved position at (99.81, 1614.29). Baseline session 4 recorded the spanned positions at row 11. The first relaunch (PID 24060) entered the world in a 2114×1353 window with all four panels closed (session 5, row 3). After spanning, row 6 recorded the restored positions before logout. That was a passive sample because the slash marker did not register. The second relaunch (PID 24680) spanned at character selection and restored the same positions on world entry (session 6, row 5). Neither relaunch involved panel input or a UI reload. Windows measured the same 4000×2560 client and visible monitor bounds for all three spanned checks.
+
+The qualifying observations recorded zero Lua errors, blocked actions or forbidden actions, and the three sessions dropped zero rows. In an excluded setup, MoveMyBags placed the backpack on Mainhand. A QA helper also triggered an unrelated Blizzard UI error during setup. OpenMap was present throughout. These observations refresh the [workspace restart receipt](../tests/compatibility/forever-workspace-restart.json). The separate backpack Escape receipt retains its earlier test date and source fingerprints.
