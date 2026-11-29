@@ -75,12 +75,31 @@ cut off on a top-aligned, shorter left workspace. The settings panel shows a
 The Forever quest-row fixture in `tests/forever-tooltip-clamp-native-baseline.lua`
 models a 316-pixel gap underneath the workspace. It checks the native clamp
 through tooltip show and hide and tests resizing, UI scale, and side changes.
-For live acceptance, measure the two visible edges in **Display & HUD > Remembered
-Window**, hover a long quest at the bottom of the map, reload, and repeat. If the
-tooltip still clips, run `/offhand diag tooltip capture` and hover the same row.
-The live Linux and Windows checks are pending.
+On November 29 the Windows Forever client ran the packaged
+`workspace-height-1` candidate. Only the WoW window was repositioned.
+The Win32 intersection of its 2880×1900 client area with the right display
+gave visible workspace bounds of x=1440..2880 and y=370..1810. The operator
+hovered the same real quest row at the same cursor position (2345, 398).
+Before calibration its tooltip extended 49.65 px below the monitor.
+**Measure Offhand height** recorded y=371..1809, and the next hover cleared
+the bottom edge by 12.00 px. After a UI reload the two edges persisted and
+the tooltip remained visible. Escape cancelled a new measurement, and the
+full-height reset removed the crop. The original WoW window style and bounds,
+addon and WTF were restored. BugGrabber counters were unchanged, and the
+taint and FrameXML logs had no new writes during this run. This was a
+right-hand workspace on Windows.
+The reporter's shorter left-hand Linux monitor still needs a field check.
+If a tooltip still clips there, run `/offhand diag tooltip capture` and
+hover the same row. [Live quest tooltip before, after and after reload](evidence/forever-manual-quest-tooltip-physical-edge.png)
 
 ## Beta 45 Second Monitor Panels reporter test
+
+The second reporter screenshot shows “SegundaPantalla: 1.1.3 loaded” in
+the right-hand chat pane, immediately below Offhand's startup
+message. This is the addon's internal name. The reported 3640×1920
+WorldFrame also explains the horizontal displacement. Its center is at
+x=1820, 540 physical pixels to the right of the intended Mainhand center
+at x=1280. The bounds report by itself cannot identify which addon changed it.
 
 On Forever 1.60.1.71139, the development build showed the warning in the
 wizard and `/offhand diag` with Second Monitor Panels 1.1.3 loaded. Both
@@ -93,6 +112,56 @@ The Beta 45 reporter build carries that warning onto the Beta 44 r2 release
 baseline. The reporter's right-hand portrait layout and the two release
 checks for native backpack Escape and workspace restoration across a full
 restart still need live confirmation on the combined Beta 45 build.
+
+## Interpreting Windows display alignment
+
+On the local test PC, Windows reported a 2560×1440 primary display at
+(0, 0) and a 1440×2560 display to its left at (−1440, −1114), in desktop
+coordinates with Y increasing downward. Along their common edge, the top
+edges differ by 1114 px and the bottom edges by 6 px. The shorter monitor
+fits entirely within the taller one's vertical range. Aligning either edge
+would relocate the unused corner space without reducing the 4000×2560 span.
+The same distinction applies to left and right edges in a stacked layout.
+Windows exposes the monitor rectangle and its work area separately.
+[Windows monitor coordinates](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-monitorinfo)
+
+In Windows Companion 2.1.9-beta.4 the alignment message checked only the
+top edges of the planned Mainhand and workspace. Companion source candidate
+`654d263` compares the physical displays before spanning and reports its
+result in Setup and Display Diagnostics. Its DPI-aware display reader on
+this PC reported the 6-pixel bottom difference and that the combined height
+was already at its minimum. The advisory covers two selected monitors,
+including partial workspaces. A layout with no shared edge, or a stagger
+adding more than 8 pixels of avoidable height or width, suggests checking
+Windows Display Settings. The 8-pixel threshold controls advice, not window
+placement. The addon test ZIP uses the existing Companion.
+
+For a manually positioned window, compare its drawable client rectangle in
+desktop coordinates with each actual monitor. Intersect first, then express
+the intersections relative to the client using Offhand's bottom-left origin.
+Compare the result with the configured Mainhand and workspace rectangles.
+This can detect a window moved at the same size and avoids counting title
+bars or deliberate partial workspaces as bad Windows alignment. A manual
+window-size match alone cannot establish physical coverage. For an addon-only
+setup with clipped content, use **Measure Offhand height**. WoW's window-size
+query supplies dimensions; it does not give this query a desktop origin.
+[Forever video API](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_APIDocumentationGenerated/VideoDocumentation.lua)
+
+A future Companion handoff could carry these intersections for an already
+positioned window. The wizard and diagnostics could then identify the affected
+side and quantify the clipped area. Until a fresh measurement is available,
+a remembered-size match should offer calibration if something is cut off.
+Resizing the window, moving it, or changing the monitor layout invalidates the
+previous observation, even when the resulting window dimensions are identical.
+
+One follow-up concerns restored panels too tall to fit their workspace.
+A Lua replay of `CanvasPersistence.ClampWorkspacePoint` on Beta 45 with a
+workspace from y=316 to y=1368 placed a 900-unit panel at y=1356, leaving
+the intended margin. For a 1200-unit panel the same call returned y=1528,
+putting the panel's top edge 160 units above the workspace. If a panel cannot
+shrink safely, keeping its title bar and drag handle reachable would make
+recovery possible. This replay does not establish which native panels reach
+that state in game.
 
 ## Beta 43 reporter checks
 
