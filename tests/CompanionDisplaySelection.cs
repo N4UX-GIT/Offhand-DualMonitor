@@ -303,8 +303,15 @@ namespace Offhand.Companion
                             var plan = Plan(pair, "INTERFACE-A|INTERFACE-B", "INTERFACE-A", false);
                             refresh.Invoke(form, new object[] { pair, plan, null });
                             string confirmed = (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
-                            Check(alignment.Text.Contains("top edges align") && confirmed.Contains(alignment.Text),
-                                "Setup and copied diagnostics describe the selected physical pair before spanning");
+                            Check(alignment.Text == "" && confirmed.Contains("top edges align"),
+                                "Copied diagnostics describe an aligned pair without prompting a display change");
+                            var offsetPair = Pair();
+                            offsetPair[1].Bounds = new Rectangle(-1440, 50, 1440, 2560);
+                            var offsetPlan = Plan(offsetPair, "INTERFACE-A|INTERFACE-B", "INTERFACE-A", false);
+                            refresh.Invoke(form, new object[] { offsetPair, offsetPlan, null });
+                            confirmed = (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
+                            Check(alignment.Text.Contains("adds 50 px") && confirmed.Contains(alignment.Text),
+                                "Setup and copied diagnostics explain the extra height of an offset pair");
                         }
                         refresh.Invoke(form, new object[] { pair, null, "fixture plan rejection" });
                         Check(alignment.Text == "", "Discard guidance when there is no confirmed display pair");

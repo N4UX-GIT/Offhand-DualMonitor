@@ -7,8 +7,9 @@ Native Windows desktop companion application for the Offhand World of Warcraft a
 Use only one window-placement method: Companion (recommended on Windows),
 FancyZones, or manual placement. These are alternatives. This document covers
 Companion; the other methods do not require it. Keep the same choice in
-`/offhand guide`, place the window, then return to that guide to reload, confirm
-placement and finish calibration. Custom workspaces, named plans, themes and
+`/offhand guide`, place the window, then return to that guide and click
+**Reload UI**. Check Mainhand and choose **Confirm and use this layout** or
+**Adjust alignment and scale**. Custom workspaces, named plans, themes and
 backgrounds are optional after the standard setup works.
 
 ### Checking a manually positioned window (development source)
@@ -38,6 +39,11 @@ prove that Offhand is enabled for the active WoW client.
 Follow the five first-time steps in Help, finish calibration in the same in-game
 guide, arrange panels and verify a normal relaunch. Daily automation and custom
 areas come afterward. The tray menu contains Pause/Resume background monitoring.
+
+WoW draws login, character selection and loading screens across its full
+window. In the world, your character should be centered on Mainhand. If
+scenery and text both look blurry, click **Restore Window**, select
+**Windowed** in WoW's Graphics settings, then click **Span WoW Now** again.
 
 ## Start with standard layout
 

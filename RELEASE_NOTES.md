@@ -14,6 +14,10 @@ Use **Check display clarity** during setup to inspect the square and fine lines 
 
 Open **Addon Tools** beside Settings search. **Find Addon Windows** discovers eligible windows and lets you review which ones should open on Mainhand. Use **Remember a Window** to save a custom workspace position. Check your own anchors after switching between a span and a single display. Built-in bridges cover Beastfinder, EasyFishing, ForeverLedger, Gathercraft, MobInfo2, Questie and RareScanner.
 
+### Forever checks to repeat on this package
+
+With the separate Blizzard backpack open, use Escape after a trainer interaction and after Inspect. Check that Escape closes the interaction and the backpack keeps its position. For the restart check, leave the map, backpack and Character open and Collections closed. Quit WoW fully. On separate launches, span once after world entry and once at character selection. Check that the same three panels return to their saved positions and Collections stays closed.
+
 ## Conquest of Azeroth on Windows
 
 Select the Ascension client in Companion before spanning. On CoA 3.3.5a build 12340, reload after Span and Restore. With DragonUI 3.0 installed, try generating a Mainhand HUD preset, moving the World Map, and returning to your single-display layout. Please identify your CoA build and DragonUI version when reporting an issue.
