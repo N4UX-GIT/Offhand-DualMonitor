@@ -77,8 +77,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyFileVersion("2.1.2.20")]
 [assembly: AssemblyInformationalVersion("2.1.2-beta.20")]
 #else
-[assembly: AssemblyFileVersion("2.1.9.4")]
-[assembly: AssemblyInformationalVersion("2.1.9-beta.4")]
+[assembly: AssemblyFileVersion("2.1.9.5")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.5")]
 #endif
 
 namespace Offhand.Companion
@@ -5098,7 +5098,7 @@ namespace Offhand.Companion
 #elif RDP_TEST
         internal const string BaseVersion = "2.1.3";
 #else
-        internal const string BaseVersion = "2.1.9-beta.4";
+        internal const string BaseVersion = "2.1.9-beta.5";
 #endif
 #if UI_PREVIEW
         internal const string ReleaseLabel = "UI Preview 5";
@@ -7936,17 +7936,14 @@ namespace Offhand.Companion
             {
                 if (whatsNew)
                 {
-                    AppendHelpSection(guide, sectionFont, "What's new in 2.1.9-beta.4",
-                        "The display picker now follows Windows display device numbering, even when a secondary display is to the left of the primary display.",
-                        "The Mainhand menu shows monitor names when Windows provides them. Hover over a display to see its name, resolution, and Windows device name.");
-                    AppendHelpSection(guide, sectionFont, "Your saved setup",
-                        "Your display selections, custom areas and profiles are preserved. If everything looks right, continue playing as usual.");
-                    AppendHelpSection(guide, sectionFont, "If something looks wrong",
-                        "If WoW looks blurry, incorrectly sized or misaligned:",
-                        "1. Review displays, Mainhand and Workspace layout in the Companion.",
-                        "2. Click Span WoW Now, then type /reload in WoW.",
-                        "3. Type /offhand guide, choose Companion, and repeat the placement/calibration steps. Follow any Mainhand HUD layout and reload prompts.",
-                        "You can read this notice again from Help > What's new.");
+                    AppendHelpSection(guide, sectionFont, "What's new in " + BaseVersion,
+                        "Companion can measure how much of a manually positioned WoW window is visible on your monitors.");
+                    AppendHelpSection(guide, sectionFont, "Check a manual window",
+                        "1. With Offhand Beta 45 or later installed, select your local WoW client and leave background monitoring on. Auto-span can stay off.",
+                        "2. Move or resize WoW, wait a few seconds, then type /reload in the game.",
+                        "3. Open /offhand wizard or /offhand diag to see which edge of Mainhand or the workspace is clipped and by how many pixels.");
+                    AppendHelpSection(guide, sectionFont, "Check display alignment",
+                        "Setup and Display Diagnostics show when the selected monitors have a gap or when a different alignment could reduce unused space in the span.");
                 }
                 else if (displayTroubleshooting)
                 {
