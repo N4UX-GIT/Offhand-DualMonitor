@@ -540,6 +540,7 @@ local guidance, diagnostics = {}, {}
 -- Addon window index (data.windows): name or pattern to the bridge id that
 -- identifies it, owner folder to the bridge id that answers for its roots.
 local windowSourceless, windowNames, windowPatterns, windowOwners = {}, {}, {}, {}
+local windowInventory = {}
 local windowHeaderDrag = {}
 local openers = { slash = {}, globals = {}, methods = {}, links = {}, linkSet = {} }
 
@@ -730,6 +731,15 @@ local function MergeWindows(addon, windows)
     IndexNames(windowSourceless, windows.sourceless, addon)
     IndexNames(windowNames, windows.names, addon)
     IndexNames(windowOwners, windows.owners, addon)
+    -- Browsing declared roots must also work before the addon creates a frame.
+    if type(windows.inventory) == "table" then
+        for folder, names in pairs(windows.inventory) do
+            if NonEmpty(folder) and type(names) == "table" then
+                windowInventory[folder] = windowInventory[folder] or {}
+                IndexNames(windowInventory[folder], names, addon)
+            end
+        end
+    end
     if type(windows.patterns) == "table" then
         for _, pattern in ipairs(windows.patterns) do
             if NonEmpty(pattern) then windowPatterns[#windowPatterns + 1] = { pattern = pattern, id = addon } end
@@ -1023,6 +1033,10 @@ function Bridges:GetRuleWidget(ruleName)
             if frame ~= nil then return frame, widget[1] end
         end
     end
+end
+
+function Bridges:GetInventoryWindows(folder)
+    return windowInventory[folder]
 end
 
 local function WindowResult(id, ok, owner, role)
@@ -1478,6 +1492,33 @@ function Offhand.API.GetGameRect()
         screenWidth = width, screenHeight = height,
         isSpanned = false,
     }
+end
+
+-- Translate a UIParent anchor onto Mainhand. A saved placement already
+-- wholly on Mainhand keeps its offsets. Its bounds are UIParent units from
+-- bottom-left; omit them for a stock anchor.
+function Offhand.API.GetGameAnchorDelta(point, savedBounds)
+    local rect = Offhand.API.GetGameRect()
+    if not rect.isSpanned or type(point) ~= "string"
+        or type(rect.left) ~= "number" or type(rect.right) ~= "number" or rect.right <= rect.left
+        or type(rect.bottom) ~= "number" or type(rect.top) ~= "number" or rect.top <= rect.bottom then return 0, 0 end
+    if type(savedBounds) == "table" then
+        local left, bottom, width, height = savedBounds.left, savedBounds.bottom, savedBounds.width, savedBounds.height
+        if type(left) == "number" and type(bottom) == "number"
+            and type(width) == "number" and width > 0 and type(height) == "number" and height > 0
+            and left >= rect.left and left + width <= rect.right
+            and bottom >= rect.bottom and bottom + height <= rect.top then return 0, 0 end
+    end
+    local sw = type(rect.screenWidth) == "number" and rect.screenWidth or UIParent:GetWidth()
+    local sh = type(rect.screenHeight) == "number" and rect.screenHeight or UIParent:GetHeight()
+    local dx, dy
+    if point:find("LEFT", 1, true) then dx = rect.left
+    elseif point:find("RIGHT", 1, true) then dx = rect.right - sw
+    else dx = (rect.left + rect.right - sw) / 2 end
+    if point:find("BOTTOM", 1, true) then dy = rect.bottom
+    elseif point:find("TOP", 1, true) then dy = rect.top - sh
+    else dy = (rect.bottom + rect.top - sh) / 2 end
+    return math.floor(dx * 10 + 0.5) / 10, math.floor(dy * 10 + 0.5) / 10
 end
 
 -- True when (x, y) in UIParent units from bottom-left lands inside Mainhand

@@ -59,8 +59,12 @@ to open the installed-addon inventory. You can also open **Panel
 layout > Find Addon Windows > Browse installed addons**. Browsing works with scanning off. Search by
 addon folder and use the upper arrow buttons to browse addons. The lower
 buttons browse windows for the selected addon. The inventory includes
-disabled and load-on-demand addons. A built-in bridge can list its declared
-window names before the addon opens those windows.
+disabled and load-on-demand addons. Offhand's own folder is hidden. A built-in
+integration can list known windows before the addon creates them. For DaylightUI,
+choose the base folder for Character, Book, NPC and Options, `DaylightUI_Bags`
+for Bag or Bank, and `DaylightUI_AuctionHouse` for the auction window. These
+entries are available with scanning off. The addon keeps control of their
+placement, and a manually remembered window still shows its saved rule.
 
 Choose one of the three modes directly. A check mark identifies the active mode
 for this Offhand profile. Hiding the addon list leaves that mode active.

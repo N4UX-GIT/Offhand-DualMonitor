@@ -20,6 +20,8 @@ Paired with **Windows Companion 2.1.9-beta.5**.
 - The calibration wizard and `/offhand diag` now warn when Second Monitor Panels (`SegundaPantalla`) is loaded. Its viewport settings can move the game view after Offhand centers it, even if the bounds check initially shows PASS.
 
 - Forever adds an opt-in addon scanner under Panel layout. Browse installed addons, review their windows, or automatically center eligible default windows on Mainhand. Placement rules and exclusions belong to the active Offhand profile.
+- Find Addon Windows hides Offhand's own folder and lists 11 DaylightUI windows under the base, Bags and AuctionHouse folders, including before those windows open.
+- DaylightUI keeps a breath bar saved fully on Mainhand at its chosen position when writing the Edit Mode layout on a spanned display. Thanks to Kintrok for the reproduction and placement fix.
 - Bag capture resumes when control returns after travel or crowd control. Native bag reopen retries now stop at their cap while Settings or Edit Mode stays open.
 - A Forever map drag released in combat finishes when the frame permits movement. Offhand records the drop after lockdown.
 - Open Questie dialogs and consent prompts follow monitor changes. Recognized RareScanner resets and MobInfo2 tooltip anchors follow the current monitor after login.

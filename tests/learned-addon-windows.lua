@@ -435,8 +435,9 @@ addon.Options = nil
 local clock = 0
 GetTime = function() return clock end
 UnitGUID = function() return "Player-test" end
-C_AddOns.GetNumAddOns = function() return 3 end
-C_AddOns.GetAddOnInfo = function(i) return ({"ExampleAddon", "Dormant", "Later"})[i] end
+local inventoryFolders = {"ExampleAddon", "Offhand", "Dormant", "Later", "OffhandHelper"}
+C_AddOns.GetNumAddOns = function() return #inventoryFolders end
+C_AddOns.GetAddOnInfo = function(i) return inventoryFolders[i] end
 C_AddOns.GetAddOnEnableState = function(name, who)
     assert(who == "Player-test")
     return name == "Dormant" and 0 or 2
@@ -455,11 +456,46 @@ local function row(name)
         if r.name == name then return r end
     end
 end
-assert(table.concat(scanner:Inventory(), ",") == "Dormant,ExampleAddon,Later")
+assert(table.concat(scanner:Inventory(), ",") == "Dormant,ExampleAddon,Later,OffhandHelper",
+    "hide only our own folder, including when a different addon name starts with Offhand")
+inventoryFolders[2] = "OFFHAND"
+assert(table.concat(scanner:Inventory(), ",") == "Dormant,ExampleAddon,Later,OffhandHelper")
+inventoryFolders[2] = "Offhand"
 assert(scanner:AddonStatus("Dormant") == "DISABLED" and scanner:AddonStatus("Later") == "UNLOADED")
 assert(scanner:AddonStatus("ExampleAddon") == "LOADED")
 tick()
 assert(scanner:Mode() == "off" and scanFrame.writes == 0 and not addon.db.addonScanner)
+do
+    local owned = scanner:WindowsFor("DaylightUI")
+    local names = {}
+    for _, named in ipairs(owned) do
+        names[#names+1] = named.name
+        assert(named.status == "DECLARED" and not named.file)
+        scanner:ToggleIgnore(named)
+    end
+    assert(table.concat(names, ",") == "DaylightUIBook,DaylightUICharacter,DaylightUICraft,DaylightUILegacy,DaylightUILfg,DaylightUINpc,DaylightUIOptions,DaylightUISocial")
+    assert(not addon.db.addonScanner and not _G.DaylightUIBook, "browsing declarations must not create frames or rules")
+    assert(not loaded.DaylightUI_Bags and select(2,scanner:AddonStatus("DaylightUI_Bags")))
+    local bags = scanner:WindowsFor("DaylightUI_Bags")
+    assert(#bags == 2 and bags[1].name == "DaylightUIBag" and bags[2].name == "DaylightUIBank")
+    assert(#scanner:WindowsFor("DaylightUI_InfoPanel") == 0, "a sibling folder must not inherit the base addon's windows")
+    assert(scanner:WindowsFor("DaylightUI_AuctionHouse")[1].name == "DaylightUIAuctionHouse")
+    local book, unnamed = Frame("DaylightUIBook"), Frame(nil)
+    book.source, unnamed.source = "Interface/AddOns/DaylightUI/Windows/Frame.lua:424", "Interface/AddOns/DaylightUI/Options/Panel.lua:142"
+    book.protected = true
+    book.points = {{"CENTER", parent, "CENTER", 75, 10}}
+    scanFrame.shown = false
+    scanner:SetMode("mainhand")
+    assert(book.writes == 0 and book.points[1][4] == 75 and unnamed.writes == 0)
+    assert(#scanner:WindowsFor("DaylightUI") == #owned and scanner:WindowsFor("DaylightUI")[1].status == "DECLARED")
+    assert(not (addon.db.addonScanner.rules or {}).DaylightUIBook)
+    addon.db.learnedAddonWindows.DaylightUIOptions = {owner="DaylightUI", file="options/panel.lua"}
+    assert(scanner:WindowsFor("DaylightUI")[7].status == "MANUAL", "a real manual rule takes precedence over the inventory label")
+    addon.db.learnedAddonWindows.DaylightUIOptions = nil
+    scanner:SetMode("off")
+    addon.db.addonScanner = nil
+    scanFrame.shown = true
+end
 scanner:SetMode("review")
 assert(row("ScannerSettings").status == "CENTER" and scanFrame.writes == 0 and not addon.db.addonScanner.rules)
 -- An identical offset alone is not evidence that Offhand moved this window.
@@ -642,7 +678,16 @@ local function Displays(text)
 end
 local L = addon.L
 assert(buttons[L.SCAN_OFF].selected and Displays(L.SCAN_OFF_HELP) and Displays(L.SCAN_OBSERVE_HELP) and Displays(L.SCAN_AUTO_HELP))
+inventoryFolders[#inventoryFolders + 1] = "DaylightUI"
+inventoryFolders[#inventoryFolders + 1] = "DaylightUI_Bags"
 buttons[L.SCAN_BROWSE].click()
+assert(Displays("DaylightUIBook") and Displays(L.SCAN_DECLARED))
+assert(not buttons[L.SCAN_FORGET]:IsShown(), "a declared window should have no scanner placement controls")
+editBox.value = "DaylightUI_Bags"
+editBox.scripts.OnTextChanged()
+assert(Displays("DaylightUIBag") and Displays(L.SCAN_UNLOADED) and Displays(L.SCAN_DECLARED))
+editBox.value = "Dormant"
+editBox.scripts.OnTextChanged()
 assert(Displays("Dormant") and Displays(L.SCAN_DISABLED) and Displays(L.SCAN_EMPTY_DISABLED))
 buttons[L.SCAN_OBSERVE].click()
 assert(scanner:Mode() == "review" and buttons[L.SCAN_OBSERVE].selected and Displays(L.SCAN_EMPTY_DISABLED))

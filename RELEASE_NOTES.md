@@ -14,7 +14,11 @@ Use **Check display clarity** during setup to inspect the square and fine lines 
 
 Open **Addon Tools** beside Settings search. **Find Addon Windows** discovers eligible windows and lets you review which ones should open on Mainhand. Use **Remember a Window** to save a custom workspace position. Check your own anchors after switching between a span and a single display. Built-in bridges cover Beastfinder, EasyFishing, ForeverLedger, Gathercraft, MobInfo2, Questie and RareScanner.
 
+**Browse installed addons** now hides Offhand itself and lists 11 known DaylightUI windows even with scanning off. Choose `DaylightUI` for the eight base windows, `DaylightUI_Bags` for Bag and Bank, or `DaylightUI_AuctionHouse` for the auction window.
+
 ### Forever checks to repeat on this package
+
+With DaylightUI's layout active, save the breath bar on Mainhand in DaylightUI unlock mode. Reload, go underwater and check that the bar appears at the saved spot. The bridge now preserves a saved timer that fits on Mainhand when DaylightUI writes its layout.
 
 With the separate Blizzard backpack open, use Escape after a trainer interaction and after Inspect. Check that Escape closes the interaction and the backpack keeps its position. For the restart check, leave the map, backpack and Character open and Collections closed. Quit WoW fully. On separate launches, span once after world entry and once at character selection. Check that the same three panels return to their saved positions and Collections stays closed.
 

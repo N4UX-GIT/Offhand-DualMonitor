@@ -26,6 +26,14 @@ end
 if type(shared) == "table" and type(shared.API) == "table" and type(shared.API.RegisterAddonData) == "function" then
     shared.API.RegisterAddonData("DaylightUI", {
         parkedReason = "daylight-parked",
+        windows = { inventory = {
+            DaylightUI = {
+                "DaylightUIBook", "DaylightUICharacter", "DaylightUICraft", "DaylightUILegacy",
+                "DaylightUILfg", "DaylightUINpc", "DaylightUIOptions", "DaylightUISocial",
+            },
+            DaylightUI_Bags = { "DaylightUIBag", "DaylightUIBank" },
+            DaylightUI_AuctionHouse = { "DaylightUIAuctionHouse" },
+        } },
         frameRules = {
             parkedNativePanel = {
                 { identity = { "PlayerSpellsFrame", "ClassTrainerFrame" }, when = { forever = true },

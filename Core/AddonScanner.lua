@@ -1,8 +1,9 @@
-local _, Offhand = ...
+local addonFolder, Offhand = ...
 if not Offhand.isForever then return end
 
 local Scanner = {}
 Offhand.AddonScanner = Scanner
+local ownFolder = addonFolder:lower()
 local Windows = Offhand.LearnedAddonWindows
 local MAX_RECORDS, BATCH = 128, 64
 local active, seen = {}, {}
@@ -57,11 +58,13 @@ local function Manual(name)
     return type(records) == "table" and records[name]
 end
 
-local function HasBridge(owner)
+local function HasBridge(owner, name)
     local registry = Offhand.Bridges
     local shared = Offhand.API.GetBridgeNamespace("Shared")
     if shared.defaultBridgeOwners and shared.defaultBridgeOwners[owner] then return true end
     if registry and registry:Get(owner) then return true end
+    local declared = registry and registry:GetInventoryWindows(owner)
+    if declared and (not name or declared[name]) then return true end
     for id, spec in pairs(Offhand.AddonWindowCatalog or {}) do
         if id == owner or (type(spec) == "table" and spec.suitePrefix and owner:sub(1, #spec.suitePrefix) == spec.suitePrefix) then
             return true
@@ -101,7 +104,7 @@ local function Observe(frame, metrics, s)
     if recovery and (recovery.frame ~= frame or recovery.store ~= s
         or last.owner ~= owner or last.file ~= selection.file) then recovery = nil end
     if Manual(name) then status = "MANUAL"
-    elseif HasBridge(owner) or Offhand.HUDCompatibility.IsExternallyOwnedHUDFrame(frame, name) then status = "BRIDGE"
+    elseif HasBridge(owner, name) or Offhand.HUDCompatibility.IsExternallyOwnedHUDFrame(frame, name) then status = "BRIDGE"
     elseif rule and (type(rule) ~= "table" or rule.owner ~= owner or rule.file ~= selection.file) then status = "CHANGED"
     elseif rule and rule.policy == "ignore" then status = "IGNORED"
     else
@@ -179,7 +182,7 @@ function Scanner:Tick()
     for name, state in pairs(active) do
         if not metrics or not metrics.isSpanned or s.mode ~= "mainhand" or state.store ~= s
             or type(s.rules) ~= "table" or state.rule ~= s.rules[name] or Manual(name)
-            or state.frame ~= _G[name] or HasBridge(state.rule.owner) then
+            or state.frame ~= _G[name] or HasBridge(state.rule.owner, name) then
             Release(name)
         elseif state.left ~= metrics.gameLeft or state.right ~= metrics.gameRight
             or state.top ~= metrics.gameTop or state.bottom ~= metrics.gameBottom then
@@ -226,7 +229,7 @@ function Scanner:Inventory()
     local names = {}
     for index = 1, C_AddOns.GetNumAddOns() do
         local name = C_AddOns.GetAddOnInfo(index)
-        if type(name) == "string" then names[#names + 1] = name end
+        if type(name) == "string" and name:lower() ~= ownFolder then names[#names + 1] = name end
     end
     table.sort(names)
     return names
@@ -252,6 +255,9 @@ function Scanner:WindowsFor(owner)
     if observedProfile == Offhand.db then
         for name, row in pairs(seen) do Add(name, row, row.status) end
     end
+    for name in pairs(Offhand.Bridges:GetInventoryWindows(owner) or {}) do
+        byName[name] = {name = name, owner = owner, status = "DECLARED"}
+    end
     local bridge = Offhand.Bridges:Get(owner)
     for name in pairs(bridge and type(bridge.defaultAnchors) == "table" and bridge.defaultAnchors or {}) do
         byName[name] = {name = name, owner = owner, status = "COVERED"}
@@ -274,7 +280,7 @@ end
 function Scanner:ToggleIgnore(row)
     local s = Store()
     if not s or not row or row.profile ~= Offhand.db or not row.file or row.status == "MANUAL"
-        or row.status == "BRIDGE" or Manual(row.name) or HasBridge(row.owner) then return end
+        or row.status == "BRIDGE" or Manual(row.name) or HasBridge(row.owner, row.name) then return end
     if row.status == "IGNORED" then
         if s.rules then s.rules[row.name] = nil end
     elseif not Save(s, row.name, row, "ignore") then return end

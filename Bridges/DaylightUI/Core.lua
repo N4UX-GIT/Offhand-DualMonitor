@@ -31,6 +31,7 @@ ns.addonName = ADDON_NAME
 local API = type(Offhand) == "table" and Offhand.API
 ns.contract = type(API) == "table" and API.BRIDGE_CONTRACT == 1
     and type(API.RegisterBridge) == "function" and type(API.GetGameRect) == "function"
+    and type(API.GetGameAnchorDelta) == "function"
     and type(API.OwnsWorldMapPlacement) == "function" and type(API.GetGroupLootSpot) == "function"
     and type(API.RegisterGeometryCallback) == "function" or false
 
@@ -111,21 +112,7 @@ function ns.signature()
     return string.format("%.1f:%.1f:%.1f:%.1f:%.1f:%.1f", ns.gameRect())
 end
 
-function ns.round(v) return math.floor(v * 10 + 0.5) / 10 end
-
--- How far a point of the game rectangle is from the same point of the
--- screen ("BOTTOM": its bottom middle from the screen's).
-function ns.pointDelta(point)
-    local l, b, r, t, sw, sh = ns.gameRect()
-    local dx, dy
-    if string.find(point, "LEFT", 1, true) then dx = l
-    elseif string.find(point, "RIGHT", 1, true) then dx = r - sw
-    else dx = (l + r) / 2 - sw / 2 end
-    if string.find(point, "BOTTOM", 1, true) then dy = b
-    elseif string.find(point, "TOP", 1, true) then dy = t - sh
-    else dy = (b + t) / 2 - sh / 2 end
-    return ns.round(dx), ns.round(dy)
-end
+ns.pointDelta = API.GetGameAnchorDelta
 
 -- ---------------------------------------------------------------------
 -- The frame standing in for the screen.

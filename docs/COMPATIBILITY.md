@@ -880,3 +880,9 @@ python scripts/verify-addon-archive.py dist/Offhand-v2.1.5-beta.45.zip --revisio
 ```
 
 Use `dist/Offhand-Complete-v2.1.5-beta.45.zip` for paired testing. Record its SHA-256 when reporting results, since earlier partial candidates display the same version numbers. Before in-game QA, run the compatibility checker with `--installed` pointing to the installed Offhand folder. The Forever 1.60.1.71139 native bag/Escape and full workspace restart scenarios need fresh runs on the combined source. The historical observations above identify the particular builds they exercised.
+
+### DaylightUI breath bar and addon inventory
+
+Kintrok reported a saved breath bar half off Mainhand on scanner-dev6 with two 2560×1440 displays. Kintrok's local bridge change restored the bar after a DaylightUI layout write and reload. In a Lua fixture using the installed DaylightUI 2.2.6 `GameMovers.lua` and `EditMode.lua` with a simulated client, the original combined build (`b2fe343`) wrote TOP/TOP at X = −1950.4 and DaylightUI still considered the layout stale. The revised bridge wrote X = −975.2 from the same saved handle and DaylightUI accepted it as current. The placement regression also covers stock anchors, seam crossings, scaled handles, Mainhand on the right, vertically stacked displays and single-screen mode.
+
+The inventory fixture checks the eight base DaylightUI windows, two Bags windows and one AuctionHouse window while scanning is off. It also checks exact folder exclusion for Offhand and precedence for a manually remembered window. The 11 global names were checked against installed DaylightUI 2.2.6 source. Live confirmation on the revised package is pending for the underwater bar and inventory on the reporter's profile.

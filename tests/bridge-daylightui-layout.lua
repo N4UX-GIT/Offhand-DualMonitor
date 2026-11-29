@@ -650,4 +650,60 @@ do
         "Apply must clear dismissedRect and record the aligned rect")
 end
 
+-- DaylightUI 2.2.6 stores the Timer Bars mover as a center offset in UIParent
+-- units, then writes the native system as a top anchor. A skin is a child of
+-- that system. Reading or moving the Blizzard frame is unnecessary here.
+do
+    local width, height = 3900.8, 1097.2
+    local rect = {left = 0, bottom = 0, right = width / 2, top = height,
+        screenWidth = width, screenHeight = height, isSpanned = true}
+    Setup({gameRect = rect})
+    UIParent.width, UIParent.height = width, height
+    Enum.EditModeSystem.TimerBars = 37
+    local gm, movers, em = DaylightUI.GameMovers, DaylightUI.Movers, DaylightUI.EditMode
+    local spec = {name = "MirrorTimerContainer", system = "TimerBars", top = true, minW = 220, minH = 30}
+    gm.EDIT_FRAMES = {spec}
+    local saved, scale = nil, 1.5
+    gm.Key = function(name) return "game." .. name end
+    gm.Spot = function(name)
+        if saved and name == spec.name then return saved[1], saved[2] end
+    end
+    movers.Scale = function(key) assert(key == gm.Key(spec.name)); return scale end
+    movers.SizeOf = function(key)
+        assert(key == gm.Key(spec.name))
+        return spec.minW * scale, spec.minH * scale
+    end
+    local timer = {system = Enum.EditModeSystem.TimerBars}
+    local function check(x, y, dx, dy, message, entry, relativeTo)
+        local _, _, actualX, actualY = em.Anchor(entry or timer, "TOP", "TOP", x, y, relativeTo)
+        assert(math.abs(actualX - x - dx) < 0.0001 and math.abs(actualY - y - dy) < 0.0001, message)
+    end
+    local function checkSaved(centerX, centerY, dx, dy, message)
+        saved = {centerX, centerY}
+        local top = centerY - height / 2 + spec.minH * scale / 2
+        check(centerX, top, dx, dy, message)
+        assert(saved[1] == centerX and saved[2] == centerY, "the saved handle position must stay in UIParent units")
+    end
+
+    check(0, -100, -975.2, 0, "the stock timer anchor is translated to Mainhand")
+    checkSaved(-975.2, 0, 0, 0, "the reporter's saved x must stay -975.2 on successive writes")
+    checkSaved(-975.2, 0, 0, 0, "writing the layout again must be idempotent")
+    check(-975.2, -100, -975.2, 0, "an unrelated top anchor for the same system still translates")
+    check(-975.2, -height / 2 + 22.5, -975.2, 0, "other systems keep their stock offset", {system = 7})
+    check(20, -100, 0, 0, "an explicit relative frame keeps its native anchor", timer, "OtherFrame")
+    checkSaved(-50, 0, -975.2, 0, "the scaled bar straddling the seam follows stock projection")
+    checkSaved(500, 0, -975.2, 0, "a saved spot outside Mainhand follows stock projection")
+    rect.left, rect.right = width / 2, width
+    checkSaved(975.2, 0, 0, 0, "Mainhand on the right retains a positive saved offset")
+    check(0, -100, 975.2, 0, "a stock anchor follows Mainhand onto the right")
+
+    rect.left, rect.right, rect.top = 0, width, height / 2
+    checkSaved(0, -height / 4, 0, 0, "the saved timer stays on the bottom monitor")
+    checkSaved(0, -1, 0, -height / 2, "a scaled handle partially above Mainhand follows stock projection")
+    rect.bottom, rect.top = height / 2, height
+    checkSaved(0, height / 4, 0, 0, "the saved timer stays on the upper monitor")
+    env.spanned = false
+    checkSaved(0, -1, 0, 0, "single-screen positions do not move")
+end
+
 print("PASS: built-in DaylightUI bridge inert load, contract purity, 2.2.3/2.2.6 unlock bar & CDM editor, HUD actions, game area, movers, redirects, rolls, staleness, stacked scenes, whisper drawer, persistent dismiss, and legacy stand-down")
