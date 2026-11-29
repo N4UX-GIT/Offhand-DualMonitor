@@ -194,6 +194,11 @@ if ($CandidateId) {
 
 # Copy addon directories
 Copy-Item (Join-Path $rootDir "Core") -Destination $addonStaging -Recurse
+$coverageFile = Join-Path $addonStaging 'Core/CompanionWindowCoverage.lua'
+$coverageSource = ([IO.File]::ReadAllText($coverageFile) -replace '(?m)^\s*--[^\r\n]*', '').Trim()
+if ($coverageSource -ne 'OffhandCompanionWindowCoverage = nil') {
+    throw 'The packaged window coverage file must contain only the empty measurement placeholder.'
+}
 Copy-Item (Join-Path $rootDir "Locales") -Destination $addonStaging -Recurse
 Copy-Item (Join-Path $rootDir "UI") -Destination $addonStaging -Recurse
 if (Test-Path -LiteralPath (Join-Path $rootDir "Bridges") -PathType Container) {

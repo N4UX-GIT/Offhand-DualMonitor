@@ -11,7 +11,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-GENERATED = {"Core/ForeverState.lua", "Core/CompanionTopology.lua"}
+OPTIONAL_GENERATED = {"Core/ForeverState.lua", "Core/CompanionTopology.lua"}
+COVERAGE_BRIDGE = "Core/CompanionWindowCoverage.lua"
 
 
 def source_hash(data: bytes) -> str:
@@ -81,9 +82,11 @@ def installed_differences(root: Path, installed: Path, files: set[Path]) -> list
     changed = []
     for path in sorted(files):
         name = path.relative_to(root).as_posix()
-        if name in GENERATED:
+        if name in OPTIONAL_GENERATED:
             continue
         target = installed / name
+        if name == COVERAGE_BRIDGE and target.is_file():
+            continue
         if not target.is_file() or source_hash(path.read_bytes()) != source_hash(target.read_bytes()):
             changed.append(name)
     return changed

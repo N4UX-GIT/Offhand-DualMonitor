@@ -92,6 +92,15 @@ class CompatibilityChecks(unittest.TestCase):
         (target / "Core/Test.lua").write_text("different")
         self.assertEqual(check.installed_differences(self.root, target, {source, generated}), ["Core/Test.lua"])
 
+    def test_window_coverage_bridge_must_exist_but_may_hold_a_measurement(self):
+        target = self.root / "installed"
+        (target / "Core").mkdir(parents=True)
+        bridge = self.root / "Core/CompanionWindowCoverage.lua"
+        bridge.write_text("OffhandCompanionWindowCoverage = nil\n")
+        self.assertEqual(check.installed_differences(self.root, target, {bridge}), ["Core/CompanionWindowCoverage.lua"])
+        (target / "Core/CompanionWindowCoverage.lua").write_text("OffhandCompanionWindowCoverage = {schema=1}\n")
+        self.assertEqual(check.installed_differences(self.root, target, {bridge}), [])
+
 
 if __name__ == "__main__":
     unittest.main()
