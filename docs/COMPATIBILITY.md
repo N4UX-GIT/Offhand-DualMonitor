@@ -120,6 +120,24 @@ MoveMyBags were disabled for these measurements.
 | Character | 33.5, 885.5, 631.0, 484.0 |
 | Collections | Closed with saved position (99.81, 1614.29) |
 
+**Scanner controls and dialog borders.** On November 29, 2026, Moonweaver
+ran the packaged `scanner-dev6` (`d3a7303`) on Forever 1.60.1.71139 in
+English at 70% UI scale. In a 2544×993 game window, **Addon Tools** opened
+from Settings and **Find Addon Windows** led directly to the scanner. All
+three mode labels and their adjacent explanations fit. Selecting each mode
+moved the checkmark. Review prompted the player to open an addon window and
+leave it visible for a few seconds. The inventory listed 81 addons. Searching
+for `Daylight` narrowed it to 13 and explained how to discover windows for
+the disabled DaylightUI entry.
+
+Addon Tools, the setup guide (Placement), and the calibration wizard
+(Detection) matched the Settings outer border in Classic Warcraft with Gold
+trim. Switching to Blizzard Slate and reopening all three produced silver
+borders. The guide and wizard title bars also picked up the silver trim.
+The step indicators and primary actions still used gold emphasis in Slate.
+This run exercised the controls and their copy in one window. The live
+placement measurements above belong to their respective earlier builds.
+
 ## Forever bridge development candidate, November 28, 2026
 
 The combined candidate uses Beta 44 revision 2 as its runtime baseline. The
