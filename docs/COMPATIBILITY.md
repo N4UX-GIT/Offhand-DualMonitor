@@ -108,10 +108,14 @@ span, the bounds check changed from MISMATCH to PASS with the same Companion
 layout. The regular calibration intro and the window-placement recovery page
 were both exercised.
 
-The Beta 45 reporter build carries that warning onto the Beta 44 r2 release
-baseline. The reporter's right-hand portrait layout and the two release
-checks for native backpack Escape and workspace restoration across a full
-restart still need live confirmation on the combined Beta 45 build.
+The packaged Beta 45 `workspace-height-1` archive repeated the enabled and
+disabled test on the same Forever build. With Second Monitor Panels 1.1.3
+loaded, the visible wizard warned and `/offhand diag` printed one warning.
+After disabling only that addon and reloading, the wizard cleared the
+warning, diagnostics printed no warning, and WorldFrame matched the planned
+`(1440, 6, 2560, 1440)` Mainhand rectangle. The enabled run was in window
+placement recovery. Reproducing the original reporter's precise right-hand
+portrait layout and post-reload timing remains a field check.
 
 ## Interpreting Windows display alignment
 
@@ -218,6 +222,17 @@ Shaman talent tree on Mainhand. Escape closed it, and the same menu action
 reopened it with the same allocation. The reported failure remains unreproduced.
 
 ### Native separate-backpack Escape on Forever 71139
+
+On November 29, the packaged Beta 45 `workspace-height-1` candidate ran
+with Store Companion 2.1.9-beta.4 and the native separate backpack.
+Escape closed the real trainer gossip and retained the NPC target. The next
+Escape cleared it. Both ordinary Inspect in the left slot and early-shown
+Inspect outside the native slots returned player equipment and passed the
+same two-key sequence. With no target, Escape opened the Game Menu. The
+backpack remained visible at its original workspace bounds in all 9,532
+qualifying samples. The observer dropped no rows and recorded no blocked
+or forbidden events or BugGrabber errors. Baganator and MoveMyBags were
+unloaded. An initial attempt outside trainer interaction range was excluded.
 
 On November 27, the installed Beta 43 candidate matched the checkout. The
 test used a 4000 × 2560 mixed-height span with Store Companion 2.1.9-beta.4,
@@ -328,6 +343,29 @@ Noggaholic Naux ran three distinct Forever 1.60.1.71139 processes using Store Co
 Bounds are frame left, bottom, width and height in UI units, measured to two decimal places. The canvas was 4000 × 2560 on all three runs. BugGrabber sessions 1153 through 1155 recorded zero errors. The taint log predates the test. The original 383 settings files and 110 installed addon files matched their pre-test hashes after restoration. The HUD choices were left untouched.
 
 The manual/FancyZones guide-placement candidate repeated both cold relaunches on Noggaholic Naux. The baseline process (29764) exited with the three panels open. Process 6640 entered the world in a single window with all four panels closed, then spanned. Process 35184 spanned at character selection before entering the world. Both read-only sessions reproduced every bound in the table, preserved the saved Collections position and left Collections closed. Neither relaunch used a UI reload or panel input. The isolated BugGrabber log recorded zero errors in the three sessions. This rerun refreshes the workspace-restart receipt only.
+
+### Both restart timings on the Beta 45 reporter archive, November 29
+
+The `workspace-height-1` archive ran on Forever build 71139 with Store
+Companion 2.1.9-beta.4. The test marked the settled panel bounds, then
+exited the client normally (PID 38004). The next client (PID 10760)
+entered the world at 2114×1353 with all four panels closed. Spanning to
+4000×2560 restored the three open panels. A third client (PID 18644)
+spanned at character selection and restored the same panels on entering
+the world. Neither relaunch used a UI reload or panel input.
+
+| Panel | Settled bounds on the original span and both relaunches (left, bottom, width, height in UI units) |
+| --- | --- |
+| OpenMap 0.8.13 | `19.05, 1313.00, 1064, 603` |
+| Native separate backpack | `637.62, 142.38, 178, 305` |
+| Character | `33.45, 885.48, 631, 484` |
+| Collections | Closed with the same saved position on both relaunches |
+
+The backpack briefly moved to its default anchor during exit teardown.
+Both cold restarts recovered the settled pre-exit position to 0.01 UI units.
+The observer dropped no rows and recorded no blocked or forbidden events
+or BugGrabber errors during the relaunches. After testing, the original
+addon and settings files matched their pre-test hashes.
 
 ## Forever bag scope recorded through November 18, 2026
 

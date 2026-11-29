@@ -4,7 +4,7 @@
   "id": "forever-native-bag-real-escape-20261125",
   "client": "Forever 1.60.1.71139",
   "scope": "Native separate backpack on Offhand with Escape during trainer gossip, ordinary player inspection and early-shown Inspect",
-  "recorded_at": "2026-11-27",
+  "recorded_at": "2026-11-29",
   "cases": [
     "Real Ironforge Shaman trainer gossip closed before the target cleared. The native separate backpack stayed at its Offhand bounds.",
     "Native Inspect returned equipment in the left panel slot. The first Escape dismissed Inspect and the second cleared the player target while the backpack stayed visible.",
@@ -12,7 +12,7 @@
     "With no target or interaction window, Escape opened the Game Menu."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.43 combined checkout including the popup placement change",
+    "Offhand": "2.1.5-beta.45 workspace-height-1 reporter ZIP (7afe8ac)",
     "Companion": "Microsoft Store 2.1.9-beta.4",
     "Bags": "Blizzard separate backpack"
   },
@@ -29,7 +29,7 @@
     "Core/HUDCompatibility.lua": "f1add07dd33fa4f5ea8ea0a7bb360349443245da1bb3ad3cae620c4c07c512dd",
     "Core/Canvas.lua": "9e7d170ff85f52113383b7f3b54f390d19d0ed41358035d6ac1da28858291d4a",
     "Core/CanvasBackpackState.lua": "8f8c0407bb33ff8c1aaa0ac88e3ba661ba1a315a72606c24a014ae177158be15",
-    "Core/CanvasCompatibility.lua": "3d14476a265200828cb764916f4d21c6dbcd2f4f624fb1129f480c70e5f7a861",
+    "Core/CanvasCompatibility.lua": "e51acf9a92f95f7659afeb0be69a15e00f5bf1ca6eadaacc5c529b2f23c12af7",
     "Core/CanvasPanelLifecycle.lua": "d851e1bf27ec8beacccf6d6149e58b98fdef84cce31c9d87c11a35fa4d75a29a",
     "Core/CanvasPanelPlacement.lua": "b0a70a09609d4091df36d463ff3eae489c899cc753e9aeb96a0f9b8b55864e6c",
     "Core/CanvasPanelRegistry.lua": "f4d64acd09d62365718ab3a102e9bffa26876a2cf61a458b7b7523cf90ae927d",
@@ -37,7 +37,7 @@
     "Core/WorkspaceBehavior.lua": "c30a72ebadb735e727c61491a8bbc39f4ef8d49bfcd11ab609d84e646dda12b2",
     "Core/MenuPlacement.lua": "873c2e0b94bf6b6c4384a10839d1670244b3a35008280d960a77c2a647b675a4",
     "Core/ClientRuntime.lua": "6c164c2b92b9eeaa3d1672507f3cb18b4fd4b3b99fef0066f2e973db91470638",
-    "Core/Init.lua": "b15e594e5c3c3593f07396d4fcfff70838c1679e2a63d69d9a74065681b04bf8"
+    "Core/Init.lua": "e54ecf1b08a702d39902a9a92b3606a5f0fcde8dc0302ea4574aed762e875c6d"
   },
-  "integration_note": "The trainer and ordinary Inspect cases were rechecked on the combined candidate. A separate early-open rerun captured each Escape press and found zero hidden or moved backpack frames in 2,053 samples. BugGrabber session 1153 recorded zero errors during that rerun. Both runs used Noggaholic with Baganator and MoveMyBags unloaded. The original profile, HUD and installed addon were restored and verified after each run."
+  "integration_note": "Windows Forever build 71139, process 38004, Store Companion 2.1.9-beta.4. Trainer gossip, ordinary left-slot Inspect, early Inspect outside the native slots, and targetless Game Menu were exercised with real Escape presses. The two inspections returned equipment. Across 9,532 qualifying samples the native separate backpack remained visible, stationary and within the workspace. The observer dropped no rows and recorded no blocked or forbidden events or BugGrabber errors. Baganator and MoveMyBags were unloaded. An initial out-of-range trainer attempt was excluded."
 }
