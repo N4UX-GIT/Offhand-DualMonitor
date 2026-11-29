@@ -210,6 +210,28 @@ The user's installed addon, WTF files and Companion settings matched their
 pre-test checksums, and the Store Companion was restored.
 [In-game wizard](evidence/forever-manual-window-coverage.png) · [Measured results and diagnostic text](evidence/forever-manual-window-coverage.json)
 
+#### Production beta packages
+
+On November 29 the public-form Offhand 2.1.5-beta.45 ZIP and ordinary Windows
+Companion 2.1.9-beta.5 executable repeated the three positions above on Forever
+1.60.1.71139. With auto-span off, the wizard and `/offhand diag` agreed on
+all three readings. After moving the same-size window, the display retained
+its last-load reading until `/reload`. Exiting the portable Companion cleared
+the measurement, and diagnostics reported its absence on the next UI load.
+The observer recorded no new BugGrabber errors, FrameXML writes or taint writes.
+
+| Tested artifact | SHA-256 |
+| --- | --- |
+| Addon ZIP, 111 files | `af3a694fed121c24e735e77a557de8824a7dc76eba8a6431a19e9ace6b5627e0` |
+| Windows executable, file version 2.1.9.5 | `9789d67a14d9154efc0c080d232900113c1f44ca64f50111ec19645b3f0aa787` |
+
+The Windows portable ZIP and unsigned Store submission package 2.1.904.0
+contain that same executable. The live run used the portable copy. The
+strict historical Escape and workspace-restart receipts still flag
+`Core/Init.lua`. Its only difference from their tested build is the
+four-line window coverage print in the diagnostics command. Those receipts
+retain their original scope and date.
+
 One follow-up concerns restored panels too tall to fit their workspace.
 A Lua replay of `CanvasPersistence.ClampWorkspacePoint` on Beta 45 with a
 workspace from y=316 to y=1368 placed a 900-unit panel at y=1356, leaving
