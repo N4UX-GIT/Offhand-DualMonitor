@@ -1076,6 +1076,143 @@ Offhand.ParseSliderInput = function(self, ...)
     return Controls.ParseSliderInput(self, ...)
 end
 
+-- Measure the physical Offhand display inside a remembered side-by-side window.
+-- Its visible edges can lie well inside the taller window's full height.
+function Controls.CreateWorkspaceHeightControls(parent, onChanged)
+    local L = Offhand.L or setmetatable({}, { __index = function(_, key) return key end })
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetSize(480, 32)
+    local start, top
+
+    local function available(m)
+        local db = Offhand.db
+        return db and db.enabled and not InCombatLockdown() and not Offhand._displayGeometryTransitionActive
+            and db.layoutPreset ~= "STACKED_VERTICAL" and db.primaryPosition ~= "TOP" and db.primaryPosition ~= "BOTTOM"
+            and m and m.isSpanned and m.manualCanvas and m.manualCanvasID and not m.companionTopology
+            and m.manualCanvasArrangement == "SIDE_BY_SIDE"
+            and Offhand.ManualCanvas and Offhand.ManualCanvas.SetWorkspaceVerticalBounds
+    end
+
+    local function currentMetrics()
+        return Offhand.Viewport and Offhand.Viewport:GetMetrics()
+    end
+
+    local function sameWindow(m)
+        return available(m) and start and m.manualCanvasID == start.manualCanvasID
+            and m.manualCanvasSource == start.manualCanvasSource
+            and m.physicalWidth == start.physicalWidth and m.physicalHeight == start.physicalHeight
+            and m.screenWidth == start.screenWidth and m.screenHeight == start.screenHeight
+            and m.workspaceLeft == start.workspaceLeft and m.workspaceRight == start.workspaceRight
+            and m.workspaceBottom == start.workspaceBottom and m.workspaceTop == start.workspaceTop
+    end
+
+    local function prompt(picker, key)
+        local width = math.max(1, math.min(420, start.gameRight - start.gameLeft - 16))
+        local text = L[key]
+        local textWidth = math.max(1, width - 16)
+        picker.label:SetWidth(textWidth)
+        picker.label:SetText(text)
+        picker.panel:SetSize(width, Controls.MeasureWrappedText(picker.label, text, textWidth) + 20)
+    end
+
+    local function createPicker()
+        local picker = CreateFrame("Frame", nil, UIParent)
+        picker:Hide()
+        picker:SetAllPoints(UIParent)
+        picker:SetFrameStrata("TOOLTIP")
+        local panel = CreateFrame("Frame", nil, picker, not Offhand.isLegacyWrath and "BackdropTemplate" or nil)
+        Controls.StyleSurface(panel, "window")
+        picker.panel = panel
+        picker.label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        picker.label:SetPoint("CENTER")
+        if picker.label.SetWordWrap then picker.label:SetWordWrap(true) end
+        picker:SetScript("OnKeyDown", function(self, key)
+            if key == "ESCAPE" then self:Hide() end
+        end)
+        picker:SetScript("OnEvent", function(self) self:Hide() end)
+        picker:SetScript("OnHide", function(self)
+            self:UnregisterAllEvents()
+            self:EnableMouse(false)
+            self:EnableKeyboard(false)
+            start, top = nil, nil
+        end)
+        picker:SetScript("OnMouseDown", function(self, button)
+            if button == "RightButton" then
+                self:Hide()
+                return
+            end
+            if button ~= "LeftButton" then return end
+            if not sameWindow(currentMetrics()) then
+                self:Hide()
+                return
+            end
+            local scale = UIParent:GetEffectiveScale()
+            local x, y = GetCursorPosition()
+            x, y = x / scale, y / scale
+            if x < start.workspaceLeft or x >= start.workspaceRight or y < 0 or y > start.screenHeight then return end
+            if not top then
+                if y <= 0 then return end
+                top = y
+                prompt(self, "WORKSPACE_HEIGHT_BOTTOM")
+            elseif (top - y) * start.physicalHeight >= start.screenHeight then
+                local saved = Offhand.ManualCanvas:SetWorkspaceVerticalBounds(start, y, top)
+                self:Hide()
+                if saved then onChanged() end
+            end
+        end)
+        return picker
+    end
+
+    local function button(label, tip, click)
+        local frame = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        frame:SetSize(224, 32)
+        frame:SetText(L[label])
+        frame:SetScript("OnClick", click)
+        if Offhand.SetTooltip then Offhand:SetTooltip(frame, L[label], L[tip]) end
+        return frame
+    end
+    row.measureButton = button("WORKSPACE_HEIGHT_MEASURE", "WORKSPACE_HEIGHT_TIP", function()
+        local m = currentMetrics()
+        if not available(m) then return end
+        if not row.picker then row.picker = createPicker() end
+        local picker = row.picker
+        start, top = m, nil
+        picker.panel:ClearAllPoints()
+        picker.panel:SetPoint("CENTER", UIParent, "BOTTOMLEFT", (m.gameLeft + m.gameRight) / 2, (m.gameBottom + m.gameTop) / 2)
+        prompt(picker, "WORKSPACE_HEIGHT_TOP")
+        for _, event in ipairs({"DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_LEAVING_WORLD"}) do
+            pcall(picker.RegisterEvent, picker, event)
+        end
+        picker:EnableMouse(true)
+        picker:EnableKeyboard(true)
+        if picker.SetPropagateKeyboardInput then picker:SetPropagateKeyboardInput(false) end
+        picker:Show()
+    end)
+    row.measureButton:SetPoint("TOPLEFT")
+    row.resetButton = button("WORKSPACE_HEIGHT_RESET", "WORKSPACE_HEIGHT_RESET_TIP", function()
+        local m = currentMetrics()
+        if available(m) and Offhand.ManualCanvas:SetWorkspaceVerticalBounds(m, 0, m.screenHeight) then
+            onChanged()
+        end
+    end)
+    row.resetButton:SetPoint("LEFT", row.measureButton, "RIGHT", 8, 0)
+    row:SetScript("OnHide", function()
+        if row.picker then row.picker:Hide() end
+    end)
+    function row:Refresh(m)
+        if start and not sameWindow(m) then self.picker:Hide() end
+        local enabled = not not available(m)
+        self.measureButton:SetEnabled(enabled)
+        self.resetButton:SetEnabled(enabled)
+    end
+    row:SetScript("OnEvent", function(self)
+        if self:IsVisible() then self:Refresh(currentMetrics()) end
+    end)
+    row:RegisterEvent("PLAYER_REGEN_DISABLED")
+    row:RegisterEvent("PLAYER_REGEN_ENABLED")
+    return row
+end
+
 function Controls.CreateBottomControl(parent)
     local labels = Offhand.L or setmetatable({}, {
         __index = function(_, key) return key end,

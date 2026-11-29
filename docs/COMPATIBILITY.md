@@ -67,6 +67,19 @@ multi-page book turning also have separate Nov 24 live runs on Forever `1.60.1.7
 Reporter-side live confirmation on vertically stacked DaylightUI setups and Retail
 Barbershop remains separate from this Forever release pass.
 
+## Beta 45 manual workspace height reporter test
+
+A separate Linux report on Beta 44 r2 shows the bottom of a quest tooltip
+cut off on a top-aligned, shorter left workspace. The settings panel shows a
+4472×1368 remembered window. Beta 44 r2 used its full height for the workspace.
+The Forever quest-row fixture in `tests/forever-tooltip-clamp-native-baseline.lua`
+models a 316-pixel gap underneath the workspace. It checks the native clamp
+through tooltip show and hide and tests resizing, UI scale, and side changes.
+For live acceptance, measure the two visible edges in **Display & HUD > Remembered
+Window**, hover a long quest at the bottom of the map, reload, and repeat. If the
+tooltip still clips, run `/offhand diag tooltip capture` and hover the same row.
+The live Linux and Windows checks are pending.
+
 ## Beta 45 Second Monitor Panels reporter test
 
 On Forever 1.60.1.71139, the development build showed the warning in the

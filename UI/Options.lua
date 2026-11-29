@@ -938,7 +938,7 @@ function Options:CreateFloatingPanel()
 
 
 
-    local manualCanvasCard = CreateCard(tab1, L["CARD_MANUAL_CANVAS"], 96,
+    local manualCanvasCard = CreateCard(tab1, L["CARD_MANUAL_CANVAS"], 138,
         L["BTN_REMEMBER_CURRENT_WINDOW_TIP_DESC"])
     local manualCanvasStatus = manualCanvasCard:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     manualCanvasStatus:SetPoint("TOPLEFT", 14, -30)
@@ -975,6 +975,11 @@ function Options:CreateFloatingPanel()
             L["BTN_REMEMBER_CURRENT_WINDOW_TIP_DESC"])
     end
     configFrame.rememberCanvasBtn = rememberCanvasBtn
+    configFrame.workspaceHeightControls = Controls.CreateWorkspaceHeightControls(manualCanvasCard, function()
+        Offhand:ApplyFullLayout()
+        Options:RefreshPanel()
+    end)
+    configFrame.workspaceHeightControls:SetPoint("BOTTOMLEFT", manualCanvasCard, "BOTTOMLEFT", 14, 10)
 
 
     local card1_2 = CreateCard(tab1, L["CARD_VIEWPORT_AR"], 120,
@@ -3021,6 +3026,7 @@ function Options:CreateFloatingPanel()
                 configFrame.manualCanvasStatus:SetText(L["MANUAL_CANVAS_UNREMEMBERED"])
             end
         end
+        configFrame.workspaceHeightControls:Refresh(manualMetrics)
         if configFrame.rememberCanvasBtn then
             configFrame.rememberCanvasBtn:SetEnabled(not info.exactTopology)
             if configFrame.rememberCanvasBtn.SetAlpha then

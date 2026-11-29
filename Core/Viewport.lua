@@ -587,6 +587,10 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
     else
         workspaceLeft = db.primaryPosition == "LEFT" and (left + width + bezel) or 0
         workspaceBottom, workspaceWidth, workspaceHeight = 0, deck, ph
+        if acceptedManual then
+            workspaceBottom, workspaceHeight = manual:WorkspaceVerticalPixels(
+                acceptedManual.record, db.primaryPosition, ph)
+        end
     end
     local hudScale = 1
     return {

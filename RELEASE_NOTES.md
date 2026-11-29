@@ -13,3 +13,9 @@ Close WoW and extract the single `Offhand` folder into `_forever_/Interface/AddO
 1. Enable Second Monitor Panels and enter the game with your usual window position. Open `/offhand wizard` and read the warning. Close the wizard and run `/offhand diag`. The warning should follow the bounds result, even if the check reads PASS.
 2. Disable only Second Monitor Panels in WoW's AddOns list and click **Reload UI**. Keep the same window and calibration. Open the wizard and run the diagnostic again. Both warnings should be gone.
 3. Wait at least ten seconds. Check whether the character stays centered on Mainhand. If the view shifts, capture `/offhand diag full` with Beta 45 visible and include the actual and planned WorldFrame bounds.
+
+## Check a quest tooltip on a shorter Offhand monitor
+
+With the usual side-by-side game window active, open **Display & HUD > Remembered Window > Measure Offhand height**. Click just inside the visible game area on the Offhand monitor, first at its top edge and then at its bottom edge. Keep the title bar and desktop taskbar outside the measurement.
+
+Hover a long quest in the last visible row of the map's quest list. The full tooltip should stay above the monitor's bottom edge. Reload and try the same row again. If it still clips, run `/offhand diag tooltip capture`, hover that row, and include the capture with `/offhand diag full`. **Use full window height** resets the measurement.

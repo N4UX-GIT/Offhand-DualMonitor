@@ -146,6 +146,7 @@ See the complete [manual spanning guide](https://offhandwow.com/manual-spanning.
 1. Set WoW to **Windowed** mode.
 2. Grab the edges of the game window and manually drag them across both monitors. For one ultrawide, size WoW to that display instead.
 3. At onboarding Step 4, confirm that you deliberately prepared a dual-display or single-ultrawide layout. The calibration wizard then sets the Mainhand side, seam and aspect ratio.
+4. If a side-by-side Offhand screen is shorter than the WoW window, open **Display & HUD > Remembered Window > Measure Offhand height**. Click just inside the top and then the bottom of the visible game area on that screen. Offhand remembers those edges for tooltip and panel placement. Repeat the measurement if you change how the displays align.
 
 **Note:** Manual spanning leaves the Windows title bar visible and may need to be repeated after launch. The addon cannot query native monitor rectangles, so manual calibration asks the player to confirm the Mainhand side, seam, and aspect. On a Forever build that fails the cold-launch test above, the Companion bridge remains an optional recovery workaround.
 
