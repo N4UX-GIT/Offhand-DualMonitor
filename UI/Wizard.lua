@@ -256,6 +256,10 @@ function Wizard:CreateFrame()
         if Offhand.IsSecondMonitorPanelsLoaded and Offhand:IsSecondMonitorPanelsLoaded() then
             text = text .. "\n\n|cffffaa55" .. L["SECOND_MONITOR_PANELS_CONFLICT"] .. "|r"
         end
+        if Offhand.WindowCoverage and Offhand.db and Offhand.Viewport then
+            local coverage = Offhand.WindowCoverage:GetMessage(Offhand.Viewport:GetMetrics())
+            if coverage then text = text .. "\n\n" .. coverage end
+        end
         welcomeText:SetText(text)
     end
     SetIntroduction(L["WIZARD_WELCOME_TEXT"])

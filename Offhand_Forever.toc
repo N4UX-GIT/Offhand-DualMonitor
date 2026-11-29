@@ -23,12 +23,14 @@
 # Core Subsystems
 Core\LegacyWrathCompat.lua
 Core\CompanionTopology.lua
+Core\CompanionWindowCoverage.lua
 Core\Init.lua
 Core\ClientRuntime.lua
 Core\ForeverState.lua
 Core\Config.lua
 Core\UserMedia.lua
 Core\ManualCanvas.lua
+Core\WindowCoverage.lua
 Core\WorkspaceRegions.lua
 Core\WorkspaceScale.lua
 Core\WorkspaceProfiles.lua

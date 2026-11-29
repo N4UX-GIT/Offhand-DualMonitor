@@ -1978,6 +1978,10 @@ SlashCmdList["OFFHAND"] = function(msg)
             Offhand:Print(L["SECOND_MONITOR_PANELS_CONFLICT"])
         end
         local m = snapshot.metrics or (Offhand.Viewport and Offhand.Viewport:GetMetrics()) or {}
+        if Offhand.WindowCoverage then
+            local coverage = Offhand.WindowCoverage:GetMessage(m, true)
+            if coverage then Offhand:Print(coverage) end
+        end
         local versions = Offhand:GetVersionDiagnostics(m)
         Offhand:Print("Versions: WoW=%s | Build=%s | Interface=%s | Client=%s | Offhand=%s.",
             versions.clientVersion, versions.clientBuild, versions.interfaceVersion,
