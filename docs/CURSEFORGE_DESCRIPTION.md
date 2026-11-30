@@ -1,196 +1,42 @@
-**Offhand**
+![Offhand logo](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-logo.png)
 
-![Offhand Logo](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-logo.png)
+## Equip your Offhand. Dual wield your monitors.
 
-## Dual-wield your monitors.
+Keep your character and combat HUD centered on **Mainhand**, your game screen. Move your map, bags, chat and supported addon windows onto **Offhand**, your workspace. Leave the map open as you travel, check your gear, or make room for Discord or Netflix beside WoW.
 
-Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
+**Public beta.** The current releases are **Offhand 2.1.5 Beta 45** and the optional **Windows Companion 2.1.9 Beta 5**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
-Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
+![A portrait monitor holds the map and UI panels beside a landscape monitor showing gameplay.](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-irl.jpg)
 
-**What you'll see when you log in.** WoW draws the login, character selection and loading screens across its full window. When that window spans your monitors, the artwork can cross the seam or look cropped. Enter the world and finish the in-game guide. If your character is centered on your chosen game screen, Offhand is working as intended.
+## Choose how to use your screens
 
-![A real Offhand desk setup with portrait UI workspace and landscape gameplay](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-irl.jpg)
+- **Give your panels a screen of their own.** Use a portrait, landscape or stacked workspace, or split one supported 32:9 or 32:10 display into equal game and workspace regions. Companion can account for mixed display sizes and offsets.
+- **Keep Discord or Netflix visible while you play.** Select a custom area on your second screen for WoW panels in Windows Companion. Put your browser or Discord in the remaining desktop space. It stays visible when you click back into WoW. [See the photographed setup and matching Companion settings](https://www.offhandwow.com/custom-workspaces.html#desktop-apps)
+- **Decide where panels open.** In Beta 45, preview a closed panel in **Panel layout → Where panels open**, drag it into place and choose **Apply position**. On Forever, **Addon Tools → Find Addon Windows** helps identify an addon window that opens across the bezel. Type `/offhand whatsnew` for the in-game tour. [Panel placement guide](https://www.offhandwow.com/in-game-setup.html#beta45-panels)
+- **Customize the workspace.** Background Studio previews your artwork locally and exports a separate `Offhand_UserMedia` addon. [Open Background Studio](https://www.offhandwow.com/background-studio.html)
 
-*A real desk setup: gameplay on Mainhand, with maps and other panels available on Offhand.*
+## First-time setup
 
-## See Offhand in action
+1. **Install the addon.** Close WoW and select the client you play in CurseForge or WowUp. For a manual ZIP install, extract the single `Offhand` folder into that client’s `Interface/AddOns`. If upgrading manually, follow the generated-file backup instructions. [Installation and manual upgrades](https://www.offhandwow.com/#install-addon)
+2. **Enter the world and open `/offhand guide`.** Back up your Edit Mode layout and UI addon profiles. Choose one placement method and select standard **Windowed** mode. Windows Companion can place the game for you. PowerToys FancyZones and manual resizing are also available. [Compare placement methods](https://www.offhandwow.com/#placement-method)
+3. **Place WoW, then return to the open guide.** With Companion, choose your screens and Mainhand, click **Span WoW Now**, and check that WoW covers the intended area. Click **Reload UI** in the guide. When it returns, check Mainhand in the diagram, then choose **Confirm and use this layout** to keep your saved scale, or **Adjust alignment and scale**. With FancyZones or manual placement, position the window, click **Window is positioned**, then **Reload UI**. After reload choose **Confirm placement**, **Remember Window**, then **Start Calibration**. [Illustrated in-game walkthrough](https://www.offhandwow.com/in-game-setup.html#confirm-placement)
+4. **Check your layout.** Finish any Mainhand HUD step your client offers outside combat with Edit Mode closed. Reload if prompted. Your character should be centered on Mainhand and your map should open on its assigned screen. After a full relaunch, reapply your placement and check the HUD and workspace again.
 
-[![Animated Offhand preview: crowded screen, conventional span, portrait workspace, landscape pair, and stacked displays. Select to explore the full interactive tour.](https://i.imgur.com/p4WYjqJ.gif)](https://offhandwow.com/demonstration.html)
+## Optional Windows Companion
 
-**[Explore the interactive tour](https://offhandwow.com/demonstration.html)** for more layouts. Illustrated screen arrangements; available features depend on your WoW client.
+The addon handles the in-game viewport and panels. Companion places the desktop window and supplies its monitor geometry. In Beta 5, choose **Configuration → Test WoW Span**, then **Start test** to try a layout for 20 seconds. **Keep span** saves it. **Undo**, Escape in the trial dialog, or letting the timer expire restores the previous window. [Companion trial guide](https://www.offhandwow.com/companion.html#test-span)
 
----
+Get the signed app from Microsoft Store, or download the unsigned portable Beta 5 ZIP and checksums from the official release. The Store has its own update schedule. For macOS and Linux, manual placement is available and Companion test builds are shared in the project Discord. Blizzard determines its account policies. Review the project’s assessment when choosing a setup method. [Microsoft Store](https://apps.microsoft.com/detail/9PL4PW84Q90W) · [Portable Beta 5 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.5) · [Account policy guidance](https://www.offhandwow.com/companion.html#account-policy)
 
-## Start here: the Offhand website
+## Compatibility and help
 
-[![Visit the official Offhand website for Window Setup, In-Game Setup, Background Studio, and Companion guides](https://i.imgur.com/jNES0Kq.png)](https://offhandwow.com/)
+The addon targets Retail, Forever, Classic Era (including Hardcore and Season of Discovery), Burning Crusade Classic Anniversary, and Mists of Pandaria Classic. HUD and panel controls vary by client. Addons that manage protected action bars, unit frames or bags can retain control of those elements. A larger render canvas can increase GPU load.
 
-The official website brings the interactive demo, illustrated setup guides, and Background Studio together in one place.
+**Why do login, character selection and loading fill both screens?** WoW draws them across the full game window. Addons cannot change that part of the engine. Enter the world to check gameplay placement. To keep startup on one screen, turn off **Auto-span WoW on launch**, use **Restore Window** if already spanned, and span after entering the world. [Photos and auto-span options](https://www.offhandwow.com/in-game-setup.html#loading-screen)
 
-**[Visit website](https://offhandwow.com/)**
+**Need to recover a panel or return to one monitor?** Start with **Recover Missing UI** for an off-screen element. The Help center also covers dimmed map scaling, restoring your previous HUD, and uninstalling Offhand or Companion. [Search the Help center](https://www.offhandwow.com/support.html) · [Return to one monitor or uninstall](https://www.offhandwow.com/support-uninstall.html)
 
-[Explore the demo](https://offhandwow.com/demonstration.html)   |   [Follow the setup guides](https://offhandwow.com/index.html#setup)   |   [Open Background Studio](https://offhandwow.com/background-studio.html)
-
----
-
-## Download and Quick Start
-
-### 1. Install Offhand for your WoW client
-
-Close WoW, install Offhand through CurseForge or WowUp, and check that you selected the intended WoW installation. For manual installation, extract the `Offhand` folder from the ZIP into that client's `Interface\AddOns` folder. Launch WoW and enter the game world.
-
-The addon and the optional Companion are separate components. Installing the addon does not install Companion.
-
-### 2. Back up your layout and follow the welcome guide
-
-Before spanning, save a copy of your Blizzard Edit Mode layout and back up your UI addon profiles. A larger canvas can shift custom interfaces, including Ellesmere and Naowh setups. Some panels may need repositioning; Offhand does not automatically convert every third-party UI profile.
-
-Open the welcome guide, or type `/offhand guide`. Choose how to place WoW across your screens:
-
-- **[Companion, recommended on Windows:](https://offhandwow.com/companion.html)** use the optional Microsoft Store app for borderless spanning, display selection, and exact monitor geometry, especially with mixed resolutions or stacked displays. Keep **Auto-span WoW on launch** off during initial setup.
-- **[FancyZones:](https://offhandwow.com/manual-spanning.html#fancyzones)** use Microsoft's PowerToys to create a reusable combined Canvas zone on Windows. Spanning monitors must use the same Windows display scaling percentage.
-- **[Manual placement:](https://offhandwow.com/manual-spanning.html#manual)** resize and position the ordinary WoW window yourself. No Offhand executable is required for this path or FancyZones.
-
-At the display-mode step, click **Set to Windowed**. If WoW is already Windowed, continue with **Place WoW**. If your client cannot apply the change automatically, use **Open display settings**, select **Windowed**, and apply it. Windowed (Fullscreen) is a different mode.
-
-### 3. Place the window, then confirm it
-
-**Companion:** after your character has entered the game world, select your displays and **Mainhand (game)** in Companion, then click **Span WoW Now**. Return to the guide and click **Reload UI**. If prompted, type `/reload`. After reloading, check your screens and click **Confirm and use this layout** or **Adjust alignment and scale**. Maximizing WoW onto one monitor does not replace spanning.
-
-**FancyZones or manual:** place the window across the intended screens, visually check its position, choose **Window is positioned**, then **Reload UI**. After reload, choose **Confirm placement**, then **Remember Window**. This confirms your chosen canvas; it does not automatically detect physical monitor boundaries.
-
-![World of Warcraft rendered across the combined Offhand and Mainhand canvas](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-screenshot.jpg)
-
-*The combined WoW canvas. Unequal display heights can leave unused padding in the screenshot; calibrate to the screens you actually see.*
-
-### 4. Calibrate Mainhand and finish HUD setup
-
-Companion keeps your UI scale and proceeds directly to any required HUD setup. For manual calibration, click **Start Calibration** and check Mainhand, the seam and UI size. Where supported Blizzard Edit Mode APIs are available, finish with **Create Mainhand HUD Layout** outside combat with Edit Mode closed, then reload when prompted. On clients without that step, the Companion quick path finishes immediately. In manual calibration, choose **Finish Setup**.
-
-If Blizzard's custom-layout list is full, open **Escape > Edit Mode** and its layout dropdown. Export an unwanted custom layout if you may need it later, then delete only a layout you no longer need. Close Edit Mode, reopen `/offhand wizard`, and retry HUD creation. Offhand does not delete layouts for you.
-
-### 5. Arrange your panels and check the result
-
-Move supported maps, bags, Character panels, chat, Spellbook, and Talents onto Offhand, where available on your client. Use Blizzard Edit Mode or your HUD addon's own controls for protected action bars and unit frames.
-
-Exit WoW normally, relaunch, restore the intended span, and verify that your workspace and HUD return. FancyZones/manual users may need to reapply their zone or window placement. Companion removes the title bar when it applies a borderless span.
-
-[Follow the illustrated setup and settings guide](https://offhandwow.com/in-game-setup.html).
-
----
-
-## Main features
-
-- **Mainhand-focused gameplay:** keeps the game camera away from the bezel, with supported HUD placement on your game display.
-- **Accessible UI workspace:** places supported maps, bags, Character panels, chat, and meters beside the game. Remembers eligible panel positions and open state, subject to native closing behavior and combat restrictions.
-- **World Map controls:** adjust the supported map's scale and keep it open while moving. External map addons retain their own placement and scale controls.
-- **Flexible arrangements:** portrait/landscape pairs, stacked displays, unequal resolutions, and offsets through exact Companion topology. The single-display 32:9/32:10 mode provides an equal game/workspace split.
-- **Guided setup and settings:** Windowed-mode setup, Mainhand/Offhand identification, calibration, and a five-page settings interface with help and recovery controls.
-- **Profiles and appearance:** saved profiles, themes, accents, custom backgrounds, and adjustments for supported world text, speech bubbles, and group-loot placement.
-- **Native Forever controller workflow:** supported panel drag handles and a bindable gameplay/UI-focus action.
-- **Recovery tools:** Recover Missing UI targets fully off-screen supported windows and HUD elements while preserving visible elements. Broader gather and HUD rebuild actions are separate and can change existing placements. Companion additionally provides window restoration and missing-monitor protection.
-- **Localization:** English, German, French, Spanish, Portuguese, Italian, Russian, Korean, Simplified Chinese, and Traditional Chinese.
-
----
-
-## Create a custom Offhand background
-
-[![Background Studio with a custom gold Offhand background, Mainhand game preview, and World Map and Bags reference guides](https://i.imgur.com/87mRyI0.png)](https://offhandwow.com/background-studio.html)
-
-[Background Studio](https://offhandwow.com/background-studio.html) previews your image beside an illustrated Mainhand display and lets you adjust its crop, fit, opacity, and darkening. World Map and Bags outlines are reference guides only; they are not exported.
-
-Processing stays in your browser. The generated `Offhand_UserMedia` package contains a texture, declarative metadata, a recipe, and installation instructions. It contains no Lua or executable program code. Install it beside Offhand, fully restart WoW, then enable **Use installed custom background** in **Themes & Colors**. Normal addon updates leave this separate package alone.
-
----
-
-## Optional Offhand Companion
-
-![Offhand Companion application](https://i.imgur.com/i2CdATA.png)
-
-Companion is optional. Once **Span WoW Now** succeeds, you can exit Companion and the current window stays spanned. Leave it running when you want automatic spanning, active display recovery, or the Forever compatibility bridge.
-
-Companion manages the desktop window: borderless spanning, display selection, exact monitor rectangles, restoration, and missing-monitor recovery. The addon manages the in-game viewport and supported UI panels. FancyZones and manual placement remain alternatives that do not require an Offhand executable.
-
-[![Get Offhand Companion from Microsoft Store](https://img.shields.io/badge/Get_it_from-Microsoft_Store-0078D4?style=for-the-badge&logo=microsoft)](https://apps.microsoft.com/detail/9PL4PW84Q90W)
-
-Microsoft Store provides a signed installation and managed updates. For a portable download, use the [official Companion 2.1.5 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5). The addon and Companion have independent version numbers.
-
-[Read the Companion installation, Linux/Wine, and recovery guide](https://offhandwow.com/companion.html).
-
-### Security and policy
-
-Companion uses desktop window-management APIs. It does not inject code, read WoW process memory, simulate game input, automate gameplay, install a service or driver, or collect telemetry. Obtain it only from Microsoft Store or the official GitHub release; do not disable security protections or override a named malware detection to install it. [Security documentation and download verification](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/SECURITY.md).
-
-These design choices, Store availability, and security reviews do not constitute Blizzard approval or guarantee account safety. Blizzard alone interprets and enforces its agreements; review its current terms before using any desktop utility.
-
----
-
-## Compatibility and Limitations
-
-### Clients and platforms
-
-Client targets include Retail, WoW Forever, Classic Era / Hardcore / Season of Discovery, Burning Crusade Classic Anniversary, and Mists of Pandaria Classic, on their declared interfaces. Available HUD and panel features depend on the APIs exposed by your client. Interface declarations do not establish that every feature has been live-tested on every client build.
-
-The in-game addon can be used on Mac and Linux with manual placement or a suitable window manager. Companion is a Windows application; Wine support is experimental and requires WoW and Companion to use the same user, `WINEPREFIX`, and Wine/Proton runner. Native macOS, X11, and general Wayland Companion support is not claimed.
-
-### Third-party UI addons
-
-Offhand yields to external frame owners where appropriate. Compatibility varies by client and addon version:
-
-- **OpenMap:** use OpenMap's own title handle and controls for placement and scale. Offhand supports its map in the workspace on compatible Retail versions.
-- **Leatrix Maps:** retains its own map controls. If you combine map addons, avoid enabling competing movement and scale controls in more than one addon.
-- **Bag addons:** integration paths include Baganator, Bagnon, AdiBags, ArkInventory, BetterBags, and ElvUI. The bag addon owns its contents and opening logic; native gamepad focus can impose additional restrictions.
-- **Chattynator and Ellesmere UI:** Offhand respects recognized ownership of chat and other supported UI elements. Arrange externally owned chat windows through their addon's own controls.
-- **Bartender, Dominos, ElvUI, Tukui, and ConsolePort:** retain their protected HUD elements. Position them through their own tools; native Forever gamepad handling does not establish complete ConsolePort compatibility.
-- **Dialogue UI:** includes a Mainhand placement adapter. As with other UI replacements, use a matching supported addon/client version and report any placement or interaction problems.
-
-### Native Forever Gamepad UI
-
-Bind **Toggle gameplay and window focus** in controller configuration to switch between gameplay and UI interaction. Back and Escape retain Blizzard's native window-closing behavior in protected UI modes. On supported keyboard workflows, the out-of-combat Escape-persistence option can keep eligible workspace windows open; close buttons and interaction endings still work normally.
-
-### WoW Forever persistence
-
-If your settings return after `/reload` but not after a full restart, see the [Companion recovery guide](https://offhandwow.com/companion.html#recovery) or contact us on [Discord](https://discord.gg/J2P3SM6pAY). The recovery bridge is a fallback, not a requirement for every installation.
-
-### Performance
-
-A larger WoW render canvas may increase GPU load compared with a single-screen window. Performance depends on the client, resolution, graphics settings, and other addons.
-
-### Loading screens and graphics changes
-
-A wide loading screen can appear again when you travel or reload. When the world returns, gameplay should return to your chosen screen. If you prefer single-screen artwork and already use Companion, you can select **Restore Window** before loading and **Span WoW Now** after returning to the world.
-
-If a border remains inside Mainhand after loading, check window placement, Windows scaling, and bezel settings, then include those details in your report.
-
----
-
-## Recovery: choose the smallest action needed
-
-- **A supported window or HUD element is missing:** open `/offhand`, find **Recovery & Preview**, and choose **Recover Missing UI**. It targets fully off-screen supported elements; visible elements on either display stay where they are. Inactive abilities and interaction windows stay closed. Recovered elements may need adjustment, and HUD repairs may require a reload.
-- **You want workspace panels back on Mainhand:** **Gather Off-Screen UI** is a broader gather action. Read its confirmation: it can move supported visible workspace windows and update their saved placements, including windows that were already reachable.
-- **The protected HUD needs rebuilding:** leave combat and close Blizzard Edit Mode, then use **Create Mainhand HUD Layout**. This can replace edits in the generated Offhand layout and reposition visible HUD systems. Back up your layout first; use missing-only recovery when you want to preserve visible elements.
-- **Blizzard's custom-layout list is full:** open **Escape > Edit Mode**, use the layout dropdown to export a layout if needed, then delete only an unwanted custom layout. Close Edit Mode, reopen `/offhand wizard`, and retry. Offhand does not delete layouts for you.
-
-If the split or window size is wrong, correct the native window placement before rebuilding your HUD or saved panel positions. See the [illustrated recovery guide](https://offhandwow.com/in-game-setup.html#recovery).
-
----
-
-## Commands
-
-- `/offhand` or `/oh`: open settings.
-- `/offhand guide`: reopen the setup guide.
-- `/offhand wizard`: open display calibration.
-- `/offhand gather`: open the broader gather action; review its confirmation before moving workspace panels.
-- `/offhand diag`: show troubleshooting diagnostics.
-
----
-
-## Support and Feedback
-
-Start with the [illustrated setup and settings guide](https://offhandwow.com/in-game-setup.html). For further help, use the CurseForge comments or [join the Offhand Discord](https://discord.gg/J2P3SM6pAY). Select **Offhand** in the **Start Here** channel to access its channels.
-
-Include your WoW client/build, addon and Companion versions, display arrangement and resolutions, Windows scaling percentage, reproduction steps, screenshots, and any Lua errors.
+For help with your own setup, include your WoW client, addon and Companion versions, display sizes and scaling, and the output of `/offhand diag`. On Discord, select **Offhand** in the **Start Here** channel. [Join Discord](https://discord.gg/J2P3SM6pAY) · [Report an issue](https://github.com/N4UX-GIT/Offhand-DualMonitor/issues)
 
 ***
 
