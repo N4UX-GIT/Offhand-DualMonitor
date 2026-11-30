@@ -32,6 +32,24 @@ The capture tool samples device-wide NVIDIA memory and utilization and optional 
 
 On an affected system, compare the same game scene and graphics settings at native size and after spanning. Record when the span applies, when FPS falls and whether memory is reclaimed after Restore or a normal exit. If the game continues after a Windows freeze, preserve its graphics log and the Companion diagnostics before restarting. After a Linux hard lock, preserve the final device samples and the kernel journal from the affected boot. A one-time allocation increase at the larger render size is expected. Persistent growth at fixed size across repeated comparable runs, and the identity of the process or driver holding it, would strengthen the leak hypothesis.
 
+### Live Forever memory capture on Windows
+
+On 30 November 2026, the Windows Beta 5 candidate spanned and restored the same running WoW Forever 1.60.1.71139 D3D12 client twice. The character and camera stayed in the Gustberry Lowlands. The RTX 2080 Ti drove a 2560 × 1440 main monitor with a 1440 × 2560 portrait monitor on its left. The original window client area was 2114 × 1353 and the measured span was 4000 × 2560. Both Restores returned to the original position and dimensions.
+
+The values below are last-minute medians in MiB. NVIDIA supplied whole-device VRAM, Windows WDDM supplied dedicated GPU memory attributed to the game, and the WoW process supplied private commit and resident working set. Each sample used in the comparison had the expected client geometry and the game in the foreground.
+
+| Phase | Device VRAM | WoW dedicated GPU | WoW private commit | WoW resident |
+|---|---:|---:|---:|---:|
+| Before spanning | 4,104 | 1,951 | 5,199 | 4,709 |
+| First span, 12 minutes | 5,463 | 3,182 | 6,445 | 4,773 |
+| First Restore, 4 minutes | 4,285 | 2,020 | 5,367 | 4,794 |
+| Second span, 3 minutes | 5,512.5 | 3,185 | 6,449 | 4,784 |
+| Second Restore, 4 minutes | 4,288 | 2,021 | 5,377 | 4,792 |
+
+Dedicated GPU memory stayed within 1.8 MiB for the first 12-minute span. It briefly reached 4,102 MiB during the second resize and had settled to 3,185 MiB by the next one-second sample. The two restored plateaus differed by 0.9 MiB of dedicated GPU memory and 9.5 MiB of private commit. The second Restore retained 69.7 MiB dedicated and 177.3 MiB private commit over baseline. The game remained responsive, and the run showed no progressive VRAM growth. The reported RTX 5070 dual-4K freeze remains open.
+
+In the final `gx.log`, WoW reported 1.9 GB before spanning, 3.1 GB during both spans and 2.0 GB after each Restore against a 10.0 GB budget. Four render-setting changes preceded the new native window measurements. Each log line gave the preceding size. The log ends with successful D3D12 device destruction and `GxShutdown`. The Windows event queries found no corresponding graphics reset or WoW application fault. The original Companion, addon and WTF settings were restored after normal exit. [Capture and methodology](D:/Tools/Code/Offhand/dist/wow-live-memory-20261130/README.md) · [One-second measurements](D:/Tools/Code/Offhand/dist/wow-live-memory-20261130/wow-memory.csv) · [Full graphics log](D:/Tools/Code/Offhand/dist/wow-live-memory-20261130/gx.log)
+
 ## Additional Companion failures
 
 **Windows tray menu.** Repeatedly opening the tray menu and disposing the owning dashboard leaked native objects on the old packaged Beta 5. Across cycles 8 through 40, the GDI count went from 149 to 213 and USER objects from 150 to 214. Total process handle count stayed at 600, so tracking total handles alone would have missed it. The dashboard now explicitly disposes its tray menu. On x64 the patched counts held at 135 GDI and 128 USER through the same interval. Against the final packaged executable, x86 held at 133 GDI and 127 USER from cycles 8 through 40. Normal repeated activity within one dashboard, including polling, redrawing displays and reopening its menu, did not reproduce the growth. The confirmed leak concerns form teardown. No trace connects it to the reported game freezes or multi-second click delay.
