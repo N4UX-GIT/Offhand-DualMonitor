@@ -137,6 +137,7 @@ CreateFrame = function(_, _, parent)
     function handle:RegisterForDrag(value) self.dragButton = value end
     function handle:SetPassThroughButtons(value) self.passButton = value end
     function handle:SetScript(event, callback) self.scripts[event] = callback end
+    function handle:RegisterEvent() end
     function handle:SetSize(width, height) self.width, self.height = width, height; self.layoutWrites = self.layoutWrites + 1 end
     function handle:ClearAllPoints() self.point = nil; self.layoutWrites = self.layoutWrites + 1 end
     function handle:SetPoint(...) self.point = { ... }; self.layoutWrites = self.layoutWrites + 1 end
@@ -185,7 +186,7 @@ addon.CanvasForeverMap.Install = function(...)
 end
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/ClassicUIForever/Bridge.lua", "Bridges/Leatrix/Maps.lua",
-    "Bridges/MapWise/Data.lua", "Bridges/MapWise/Bridge.lua", "Bridges/Mapster/Bridge.lua", "Bridges/MoveAny/Bridge.lua", "Bridges/OpenMap/Data.lua", "Bridges/OneForAll/Bridge.lua" })
+    "Bridges/MapWise/Data.lua", "Bridges/MapWise/Bridge.lua", "Bridges/Mapster/Bridge.lua", "Bridges/MoveAny/Bridge.lua", "Bridges/OpenMap/Data.lua", "Bridges/OneForAll/Data.lua", "Bridges/OneForAll/Bridge.lua" })
 addon.Canvas:ConfigureWorldMap()
 addon.Canvas.MakePanelDraggable(WorldMapFrame)
 
@@ -1273,6 +1274,46 @@ assert(addon.db.openWorkspacePanels.WorldMapFrame,
     "Forever's external observer must retain external-map workspace open intent")
 pressEscapeCloseSpecialFrames()
 assert(WorldMapFrame:IsShown(), externalOwner .. " workspace map must survive Escape")
+if externalOwner == "OneForAll" then
+    local map, observer = WorldMapFrame, createdHandles[1]
+    local savedX, hideCount = 2000, 0
+    local oldShow, oldHide = map.Show, map.Hide
+    map.Show = function(self) oldShow(self); self.left = savedX end -- vendor OnShow reapplies its last saved position
+    map.Hide = function(self) hideCount=hideCount+1; oldHide(self) end
+    local function input(event,button)
+        if observer.scripts.OnEvent then observer.scripts.OnEvent(observer,event,button) end
+    end
+    local function tick() observer.scripts.OnUpdate(nil,.11) end
+    local function start(button)
+        map.left=savedX; tick()
+        activePanels.left=map
+        input("GLOBAL_MOUSE_DOWN",button)
+        map.left=200 -- active user gesture crossed the seam, button still down
+    end
+    map.ofaMoving=true
+    start("LeftButton")
+    tick()
+    assert(map.left==200 and activePanels.left==map and hideCount==0,
+        "Escape slot eviction hid the world map during an external mouse drag and restored its old Mainhand anchor")
+    addon.Canvas:PreserveExternalWorldMapOpenState(map)
+    assert(activePanels.left==map and hideCount==0,"panel transaction interrupted an external drag")
+    savedX=map.left -- vendor release saved it
+    input("GLOBAL_MOUSE_UP","LeftButton") -- stale ofaMoving cannot permanently suppress Escape protection
+    tick()
+    assert(hideCount==1 and activePanels.left~=map and map.left==200,"failed to settle the released external drop")
+    map.ofaMoving=nil
+    savedX=2000
+    local oldCtrl=IsControlKeyDown
+    IsControlKeyDown=function() return true end
+    OneForAllDB.qol.resizeWindows=true
+    start("RightButton")
+    tick()
+    assert(activePanels.left==map and hideCount==1,"active external Ctrl-right resize lost native capture")
+    savedX=map.left;input("GLOBAL_MOUSE_UP","RightButton");tick()
+    assert(hideCount==2 and activePanels.left~=map and map.left==200)
+    OneForAllDB.qol.resizeWindows=nil;IsControlKeyDown=oldCtrl
+    map.Show, map.Hide=oldShow,oldHide
+end
 if externalOwner == "OpenMap" then
     -- Native panel layout can register the visible map again after the first
     -- protection pass. OpenMap retains the same geometry across the reflow.

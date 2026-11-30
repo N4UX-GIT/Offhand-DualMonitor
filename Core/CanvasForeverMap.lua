@@ -602,6 +602,24 @@ function Adapter.Install(Canvas, services)
         if not handle then return false end
         state.handle = handle
 
+        -- An external mover can still own the mouse as the map crosses the seam.
+        -- Observe its physical release on our parked handle, independently of
+        -- which native widget receives the matching OnMouseUp.
+        if handle.RegisterEvent and handle.SetScript then
+            handle:RegisterEvent("GLOBAL_MOUSE_DOWN")
+            handle:RegisterEvent("GLOBAL_MOUSE_UP")
+            handle:SetScript("OnEvent", function(_, event, button)
+                local held = event == "GLOBAL_MOUSE_DOWN"
+                if button == "LeftButton" then
+                    state.externalLeftHeld = held
+                elseif button == "RightButton" then
+                    local ok, ctrl = false, false
+                    if held and IsControlKeyDown then ok, ctrl = pcall(IsControlKeyDown) end
+                    state.externalResizeHeld = held and ok and ctrl or false
+                end
+            end)
+        end
+
         if handle.SetFrameStrata then handle:SetFrameStrata("TOOLTIP") end
         if handle.SetFrameLevel then handle:SetFrameLevel(10000) end
         if handle.EnableMouse then handle:EnableMouse(false) end
@@ -806,7 +824,8 @@ function Adapter.Install(Canvas, services)
                             if state.externalWorkspace ~= workspace or state.externalPersistence ~= persistent
                                 or (inPanelSlot and not state.externalPanelSlot)
                                 or (specialFrame and not state.externalSpecialFrame) then
-                                Canvas:PreserveExternalWorldMapOpenState(map)
+                                local _, deferred = Canvas:PreserveExternalWorldMapOpenState(map)
+                                if deferred then return end -- retry the transition after physical release
                                 state.externalWorkspace, state.externalPersistence = workspace, persistent
                                 if workspace and persistent then inPanelSlot, specialFrame = ReadNativeClosePaths(map) end
                             end

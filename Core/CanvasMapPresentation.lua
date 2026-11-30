@@ -87,6 +87,15 @@ function Map.InstallBehavior(Canvas, services)
             or not map.IsShown or not map:IsShown() then return false end
         if Offhand.isForever and (Map.IsNativeGamepadOwned(self) or InCombatLockdown()
             or (map.IsMaximized and map:IsMaximized())) then return false end
+        local state = Offhand.CanvasFrameState.GetForeverWorldMapState(map)
+        local bridges = Offhand.Bridges
+        if state and bridges and ((state.externalLeftHeld and bridges.IsExternallyMoving(map))
+            or (state.externalResizeHeld and bridges.HasExternalMoverMark(map) and bridges:HasRole("map.scaleOwner"))) then
+            -- EvictWorkspacePanelSlot hides and re-shows the map. During an
+            -- external gesture that loses mouse capture and reapplies the
+            -- previous vendor anchor before its release handler can save.
+            return false, true
+        end
         local ok, workspace = pcall(IsFrameOnWorkspace, map)
         if not ok then return false end
         if not workspace then
