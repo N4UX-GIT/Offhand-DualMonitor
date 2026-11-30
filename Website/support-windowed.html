@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Configure WoW Windowed mode | Offhand Support</title>
     <link rel="canonical" href="https://www.offhandwow.com/support-windowed.html">
-    <meta name="description" content="Select standard Windowed mode in WoW, verify the Offhand guide, and continue to your chosen placement method.">
+    <meta name="description" content="Set WoW to Windowed mode for spanning and restore sharp text and scenery if the game looks pixelated across two displays.">
     <link rel="icon" type="image/png" href="assets/offhand-icon.png">
     <link rel="stylesheet" href="style.css?v=20261127-support">
     <script src="site-menu.js" defer></script>
@@ -30,7 +30,7 @@
                             <a href="custom-workspaces.html">Custom workspaces</a>
                             <a href="background-studio.html">Background Studio</a>
                             <a href="support.html">Help center</a></div>
-                        <div class="site-menu-group site-menu-sections"><span class="site-menu-label">On this page</span><a href="#window-mode">Set display mode</a><a href="#next-step">Continue placement</a></div>
+                        <div class="site-menu-group site-menu-sections"><span class="site-menu-label">On this page</span><a href="#window-mode">Set display mode</a><a href="#next-step">Continue placement</a><a href="#blurry-span">Blurry text and scenery</a></div>
                         <div class="site-menu-external"><a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a><a href="https://www.curseforge.com/wow/addons/offhand" target="_blank" rel="noopener">CurseForge <span aria-hidden="true">↗</span></a><div class="menu-community"><a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Discord <span aria-hidden="true">↗</span></a>
                             <a href="https://ko-fi.com/n4uxaddons" target="_blank" rel="noopener noreferrer" title="Support N4UX on Ko-fi">Ko-fi <span aria-hidden="true">↗</span></a></div></div>
                     </nav>
@@ -60,6 +60,32 @@
             <li><a href="manual-spanning.html#fancyzones">FancyZones — snap WoW into the saved zone</a></li>
             <li><a href="manual-spanning.html#manual">Manual placement — drag and resize the window</a></li>
             <li><a href="manual-spanning.html#macos">macOS — place WoW across displays</a></li></ul>
+        </section>
+        <section id="blurry-span">
+            <h2>Text and scenery look blurry after spanning</h2>
+            <p>In <strong>Fullscreen (Windowed)</strong>, WoW can keep drawing an image sized for one monitor. When Windows stretches that image across both displays, chat, action-bar icons and scenery lose detail together. This can happen even at 100% Render Scale.</p>
+            <p>After your first span, choose <strong>Check display clarity</strong> on the guide’s placement step, before you reload. You can repeat it during placement review, in the calibration wizard, or with <code>/offhand verify</code>. The white outline should have equal sides. Each patch contains 24 fine lines. If you see a few thick bands or a gray patch, fine detail has been lost even if the outline still looks square. Compare the same pattern before restoring the window, after restoring it, and after spanning again.</p>
+            <figure>
+                <img src="assets/offhand-display-check-comparison.png" width="612" height="326" loading="lazy" alt="Two reference squares. Windowed shows fine vertical and horizontal lines. Fullscreen (Windowed) shows a handful of thick bands inside an almost identical outline.">
+                <figcaption>The same reference on a local Forever span. Both crops are enlarged equally so you can compare the lines.</figcaption>
+            </figure>
+            <ol class="help-steps">
+                <li>Choose <strong>Stretched or blurry</strong>. If you plan to report the issue, open <strong>Still blurry?</strong> and capture the spanned view before you change it.</li>
+                <li>Click <strong>Restore Window</strong> in Companion, or return WoW to its usual window size if you place it manually.</li>
+                <li>In the clarity check, click <strong>Set to Windowed</strong> if needed. If WoW cannot switch automatically, open its graphics settings, select <strong>Windowed</strong> under Display Mode and apply the change.</li>
+                <li>Check the pattern at your usual window size. If it is clear, click <strong>Span WoW Now</strong> in Companion or extend the window as usual, then repeat the check.</li>
+            </ol>
+            <figure>
+                <img src="assets/offhand-windowed-fullscreen-sharpness.png" width="900" height="438" loading="lazy" alt="Desktop crops of the same stone path and action bar. The Fullscreen (Windowed) span enlarges and softens both, while the Windowed span preserves fine detail.">
+                <figcaption>On this Forever setup, Windowed produced the full 4000×2560 image. Fullscreen (Windowed) stretched a 2560×1440 image over the same span.</figcaption>
+            </figure>
+            <p>If the scene is sharp but the HUD is still too large, open <code>/offhand</code> and check <strong>Display &amp; HUD → Game alignment &amp; UI scale → Global UI &amp; HUD Scale</strong> in the active profile.</p>
+            <p><strong>Still blurry?</strong> shows what to include in a support report. Keep the same scene and clarity check visible while spanned, then again at your usual window size.</p>
+            <ul>
+                <li>For each size, take one screenshot with WoW’s screenshot key and one of the full desktop using your operating system. Send all four files at their original pixel dimensions so support can compare what WoW drew with what reached the displays.</li>
+                <li>Run <code>/offhand diag full</code> at each size. Include both chat outputs and label them “spanned” and “restored”.</li>
+                <li>If you use Companion, open <strong>Display Diagnostics</strong>, click <strong>Copy Display Diagnostics</strong> and include the copied text.</li>
+            </ul>
         </section>
         <p><a href="support.html#community">Get help with this step</a></p>
     </main>
