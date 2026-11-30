@@ -3251,6 +3251,34 @@ namespace Offhand.Companion
 
     internal static class StandardRespanCheck
     {
+        internal const int SettleMilliseconds = 8000;
+
+        internal static bool Waiting(bool exactReset, bool canRestore, long elapsedMilliseconds)
+        {
+            return (!exactReset || !canRestore) && elapsedMilliseconds < SettleMilliseconds;
+        }
+
+        internal static string SelectedColorModes(MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays)
+        {
+            string failure;
+            var states = DisplayColor.Read(out failure);
+            var modes = new List<string>();
+            foreach (int index in plan.Indices)
+            {
+                var color = DisplayColor.Lookup(states, displays[index].DeviceName, failure);
+                if (color.Active == DisplayColor.Mode.Unknown) return null;
+                modes.Add(color.Active.ToString());
+            }
+            return string.Join(",", modes.ToArray());
+        }
+
+        internal static bool ShouldWatch(bool manual, bool remote, bool trial, bool forever,
+            MonitorSelection.Plan plan, Size previousClient)
+        {
+            return manual && !remote && !trial && forever && !plan.IsCustom && !plan.SplitSingle
+                && previousClient.Width > 0 && previousClient.Height > 0 && previousClient != plan.Bounds.Size;
+        }
+
         internal static bool MatchesReset(ClassicGraphicsRecovery.Observation current, IntPtr handle,
             Rectangle span, Size restoredClient)
         {
@@ -7031,6 +7059,8 @@ namespace Offhand.Companion
         {
             const int WM_ENTERSIZEMOVE = 0x0231;
             const int WM_EXITSIZEMOVE = 0x0232;
+            const int WM_DISPLAYCHANGE = 0x007E;
+            if (m.Msg == WM_DISPLAYCHANGE) standardDisplayModeGeneration++;
             if (m.Msg == WM_ENTERSIZEMOVE) SuspendUiPolling();
             base.WndProc(ref m);
             if (m.Msg == WM_EXITSIZEMOVE) ResumeUiPolling();
@@ -7111,7 +7141,13 @@ namespace Offhand.Companion
                     monitorTimer = null;
                 }
                 StopStandardRespanCheck();
-                if (trayIcon != null) trayIcon.Dispose();
+                if (trayIcon != null)
+                {
+                    ContextMenuStrip menu = trayIcon.ContextMenuStrip;
+                    trayIcon.Dispose();
+                    trayIcon = null;
+                    if (menu != null) menu.Dispose();
+                }
             }
             base.Dispose(disposing);
         }
@@ -10078,6 +10114,8 @@ namespace Offhand.Companion
                 spannedPids.Remove(proc.Id);
                 appliedTopologies.Remove(proc.Id);
                 restoredPids.Add(proc.Id);
+                if (manual && !fillConnectedMainhand && activeRemoteSpan == null)
+                    standardRestoreOwner = clientSelection.Current;
                 if ((manual || recoveringCoADisplay) && !fillConnectedMainhand && activeRemoteSpan == null)
                     clientSelection.WatchCoARelaunch();
                 if (layoutNoticeProcessId == proc.Id && !layoutNoticeIsFailure) SetLayoutNotice(0, "");
@@ -10114,6 +10152,8 @@ namespace Offhand.Companion
         }
 
         private const string CheckingStandardRespan = "Checking whether WoW keeps the span…";
+        private int standardDisplayModeGeneration;
+        private WoWClientWindow standardRestoreOwner;
 
         private void StopStandardRespanCheck()
         {
@@ -10126,13 +10166,20 @@ namespace Offhand.Companion
         }
 
         private void WatchStandardRespan(WoWClientWindow client, MonitorSelection.Plan plan,
-            IList<MonitorSelection.Display> displays, Size restoredClient, SpanRollback rollback)
+            IList<MonitorSelection.Display> displays, Size restoredClient, SpanRollback rollback, bool canRestore)
         {
             // WoW can reapply its windowed size after SetWindowPos succeeds.
             // Keep the pre-span window and topology available until WoW settles.
             int processId = client.Pid;
             IntPtr handle = client.Handle;
             int generation = displaySelectionGeneration;
+            int modeGeneration = standardDisplayModeGeneration;
+            IntPtr foreground = NativeMethods.GetForegroundWindow();
+            uint foregroundOwner;
+            NativeMethods.GetWindowThreadProcessId(foreground, out foregroundOwner);
+            canRestore = canRestore && (foregroundOwner == processId || foregroundOwner == currentProcessId);
+            string colorModes = canRestore ? StandardRespanCheck.SelectedColorModes(plan, displays) : null;
+            canRestore = canRestore && colorModes != null;
             var elapsed = Stopwatch.StartNew();
             standardRespanTimer = new Timer { Interval = 250 };
             pendingStandardRespan = rollback;
@@ -10151,9 +10198,11 @@ namespace Offhand.Companion
                     }
                     var window = ReadRecoveryObservation(handle);
                     bool visible = NativeMethods.IsWindowVisible(handle);
+                    if (NativeMethods.GetForegroundWindow() != foreground || standardDisplayModeGeneration != modeGeneration)
+                        canRestore = false;
                     bool reset = visible && StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient)
                         && SpanClipRegion.Matches(handle, plan, plan.Bounds);
-                    if (!reset && elapsed.ElapsedMilliseconds < 6000) return;
+                    if (StandardRespanCheck.Waiting(reset, canRestore, elapsed.ElapsedMilliseconds)) return;
                     using (Process process = OpenLiveClient(client))
                     {
                         if (process == null || process.Id != processId || GetWoWWindowHandle(process) != handle
@@ -10163,8 +10212,13 @@ namespace Offhand.Companion
                             return;
                         }
                     }
-                    if (!reset && visible && window != null && window.Usable
-                        && window.Bounds == plan.Bounds
+                    if (!visible || window == null || !window.Usable)
+                    {
+                        AddLog("Standard span check ended without a usable visible window. No window change was made.");
+                        StopStandardRespanCheck();
+                        return;
+                    }
+                    if (!reset && window.Bounds == plan.Bounds
                         && (window.Style & (NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME)) == 0
                         && window.Client == plan.Bounds.Size && SpanClipRegion.Matches(handle, plan, plan.Bounds))
                     {
@@ -10175,15 +10229,23 @@ namespace Offhand.Companion
                         return;
                     }
                     bool restored = false;
-                    if (reset)
+                    string outcome = "Skipped. The delayed change did not match the captured window reset.";
+                    if (reset && (colorModes == null || !canRestore || colorModes != StandardRespanCheck.SelectedColorModes(plan, displays)))
+                    {
+                        canRestore = false;
+                        outcome = "Observed only. Automatic restoration requires the previous Restore Window baseline and unchanged focus and display mode.";
+                    }
+                    if (reset && canRestore)
                     {
                         // Recheck after validating ownership and the selected displays.
+                        window = ReadRecoveryObservation(handle);
                         if (!NativeMethods.IsWindowVisible(handle)
-                            || !StandardRespanCheck.MatchesReset(ReadRecoveryObservation(handle), handle, plan.Bounds, restoredClient)
+                            || !StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient)
                             || !SpanClipRegion.Matches(handle, plan, plan.Bounds)) return;
                         string failure = rollback.Rollback();
                         if (failure != null) AddLog(failure);
                         restored = rollback.IsRestoredNormalWindow();
+                        outcome = failure ?? (restored ? "Restored the previous window." : "Previous window restoration could not be verified.");
                         if (restored)
                         {
                             SetTaskbarFullscreen(handle, false);
@@ -10192,6 +10254,12 @@ namespace Offhand.Companion
                             restoredPids.Add(processId);
                         }
                     }
+                    string readback = "Delayed Standard span check after " + elapsed.ElapsedMilliseconds
+                        + " ms; pre-span client=" + restoredClient + "; visible=" + visible
+                        + "; exact reset=" + reset + ". "
+                        + WindowInteropDiagnostics.SpanReadback(plan.Bounds, window.Bounds, 0, window);
+                    lastSpanBoundsFailure = WindowInteropDiagnostics.FailedSpan(DateTime.UtcNow, plan, readback, outcome);
+                    AddLog(readback + " " + outcome);
                     StopStandardRespanCheck();
                     ReportSpanFailure(processId, restored);
                 }
@@ -10415,6 +10483,9 @@ namespace Offhand.Companion
 
                 if (!IsLiveClient(proc, confirmedClient))
                     throw new InvalidOperationException("The selected WoW window closed before the span could be applied.");
+                bool canRestoreStandard = manual && !remote && !trial && !plan.IsCustom && !plan.SplitSingle && restoredPids.Contains(proc.Id)
+                    && confirmedClient.SameWindow(standardRestoreOwner)
+                    && rollback.IsRestoredNormalWindow();
                 rollback.WindowChanged = true;
                 if (NativeMethods.IsZoomed(handle) || NativeMethods.IsIconic(handle))
                 {
@@ -10634,10 +10705,8 @@ namespace Offhand.Companion
                     }
                     else AddLog(RecoveryScope + " recovery not armed: monitoring is paused or no distinct pre-span client size was recorded. Resume monitoring, Restore Window, then span again.");
                 }
-                bool checkStandardRespan = manual && !remote && !plan.IsCustom && !plan.SplitSingle
-                    && restoredPids.Contains(proc.Id) && original != null && original.Handle == handle
-                    && oldClientSize.Width > 0 && oldClientSize.Height > 0 && oldClientSize != plannedBounds.Size
-                    && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever);
+                bool checkStandardRespan = StandardRespanCheck.ShouldWatch(manual, remote, trial,
+                    ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever), plan, oldClientSize);
 #if GRAININESS_TEST
                 checkStandardRespan = checkStandardRespan && SpanPresentationTest.Mode == SpanTestMode.Baseline;
 #endif
@@ -10677,7 +10746,7 @@ namespace Offhand.Companion
                 {
                     if (!layoutNoticeIsFailure || layoutNoticeProcessId != proc.Id)
                         SetLayoutNotice(proc.Id, CheckingStandardRespan);
-                    WatchStandardRespan(confirmedClient, plan, displays, oldClientSize, rollback);
+                    WatchStandardRespan(confirmedClient, plan, displays, oldClientSize, rollback, canRestoreStandard);
                     rollback = null;
                 }
                 else

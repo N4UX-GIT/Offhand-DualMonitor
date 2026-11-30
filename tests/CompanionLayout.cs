@@ -934,6 +934,22 @@ namespace Offhand.Companion
             }
         }
 
+        private static void CheckDashboardTrayMenuDisposal()
+        {
+            using (var form = new CompanionForm())
+            {
+                var tray = (NotifyIcon)typeof(CompanionForm).GetField("trayIcon",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(form);
+                ContextMenuStrip menu = tray.ContextMenuStrip;
+                IntPtr popupWindow = menu.Handle;
+                if (popupWindow == IntPtr.Zero) throw new Exception("The tray menu fixture requires a native handle.");
+                form.Dispose();
+                if (!menu.IsDisposed || menu.IsHandleCreated)
+                    throw new Exception("The dashboard left its tray menu or its native window alive after disposal.");
+            }
+            Console.WriteLine("PASS: disposing the dashboard releases its tray menu and native window");
+        }
+
         private static void CheckDisposedPolling()
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
@@ -974,6 +990,7 @@ namespace Offhand.Companion
                 typeof(CompanionForm).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
                     .SetValue(null, isolated);
             AppDomain.CurrentDomain.ProcessExit += (sender, args) => { if (System.IO.File.Exists(isolated)) System.IO.File.Delete(isolated); };
+            CheckDashboardTrayMenuDisposal();
             CheckDisposedPolling();
             if (options.Length == 1 && options[0] == "--disposed-polling") return;
             if (options.Length == 1 && options[0] == "--idle-polling") { CheckIdlePolling(); return; }

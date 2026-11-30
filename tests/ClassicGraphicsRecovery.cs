@@ -23,6 +23,25 @@ namespace Offhand.Companion {
             return p.Observe(o,"same-plan",Start.AddSeconds(seconds),true);
         }
         public static void Main() {
+            var mixed = new MonitorSelection.Plan {
+                MainhandBounds = new Rectangle(0, 0, 2560, 1440),
+                WorkspaceBounds = new Rectangle(2560, 0, 1920, 1080),
+                Bounds = new Rectangle(0, 0, 4480, 1440)
+            };
+            Size previous = mixed.MainhandBounds.Size;
+            Check(StandardRespanCheck.ShouldWatch(true, false, false, true, mixed, previous), "first manual Forever span is observed");
+            Check(!StandardRespanCheck.ShouldWatch(false, false, false, true, mixed, previous)
+                && !StandardRespanCheck.ShouldWatch(true, true, false, true, mixed, previous)
+                && !StandardRespanCheck.ShouldWatch(true, false, true, true, mixed, previous)
+                && !StandardRespanCheck.ShouldWatch(true, false, false, false, mixed, previous)
+                && !StandardRespanCheck.ShouldWatch(true, false, false, true, mixed, mixed.Bounds.Size), "automatic, remote, trial, other clients and already-sized spans keep their own paths");
+            mixed.SplitSingle = true;
+            Check(!StandardRespanCheck.ShouldWatch(true, false, false, true, mixed, previous), "single-display split is excluded");
+            mixed.SplitSingle = false; mixed.PartialSecondary = true;
+            Check(!StandardRespanCheck.ShouldWatch(true, false, false, true, mixed, previous), "custom layout is excluded");
+            Check(StandardRespanCheck.Waiting(true, false, 5000) && StandardRespanCheck.Waiting(false, false, 6001)
+                && !StandardRespanCheck.Waiting(false, false, StandardRespanCheck.SettleMilliseconds), "first-span transient can return to a healthy span before the deadline");
+            Check(!StandardRespanCheck.Waiting(true, true, 5000) && StandardRespanCheck.Waiting(false, true, 5000), "only the verified explicit Restore baseline can act on an early exact reset");
             var snapback = Reset();
             var restored = new Size(2114,1353);
             Func<bool> matches = () => StandardRespanCheck.MatchesReset(snapback, Handle, Span, restored);
