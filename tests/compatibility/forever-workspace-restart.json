@@ -6,9 +6,9 @@
   "scope": "Full client exit and Battle.net relaunch on Forever, with Companion spanning after world entry or at character selection",
   "recorded_at": "2026-11-30",
   "cases": [
-    "Baseline PID 21240 (fresh) recorded OpenMap, Character and the separate backpack on portrait, with Collections closed at its saved position.",
-    "Fresh PID 25908 entered at 2114 x 1353 with four panels closed. A Companion span after world entry restored all three open panels.",
-    "Fresh PID 51792 entered at 4000 x 2560 after a character-selection span. All three open panels returned and Collections remained closed."
+    "Baseline PID 7748 (fresh) recorded OpenMap, Character and the separate backpack on portrait, with Collections closed at its saved position.",
+    "Fresh PID 32400 entered at 2114 x 1353 with four panels closed. A Companion span after world entry restored all three open panels.",
+    "Fresh PID 55968 entered at 4000 x 2560 after a character-selection span. All three open panels returned and Collections remained closed."
   ],
   "providers": {
     "Offhand": "2.1.5-beta.45, November 30 Windows testing candidate",
@@ -35,7 +35,7 @@
     "Core/CanvasForeverBags.lua": "3a2d130d3edacc2fd2542177b2c65946c0fafce27459aa848cf7a450d88f747e",
     "Core/CanvasForeverMap.lua": "5ccb92a2bdd117c84414ba1310fa7dbe58c2a5581b416c231d18e99b1c474fcf",
     "Core/CanvasFrameState.lua": "4f4823bf327ec3b3d7e33acd220f3d8a6cb177159bbdbc4710b9db3e778c6f2a",
-    "Core/CanvasMapPresentation.lua": "66e833da882b5e34298f305337273df2cee673113b825140e0eff02c198723eb",
+    "Core/CanvasMapPresentation.lua": "361c921f74a1f2cb20551feec9f12ee054838add4e610227458516b4d8904f0d",
     "Core/CanvasPanelLifecycle.lua": "a9872a84893ea0eca34e970f3a5df2066e4457dead019f94bce45b22ec639621",
     "Core/CanvasPanelMotion.lua": "e39411d0089d0233241b10aab95126ba94711324b0d94e1e3c65cf695f6db2a3",
     "Core/CanvasPanelPlacement.lua": "777a1f7b9b808fdf15d5d57d3a1f3367fda53b09d39dd7a3dddf60f1dcbc3b17",
@@ -49,7 +49,7 @@
     "Core/Viewport.lua": "359cec6ec9cf4ae8022986abbebda6fe24f6e95d43e88d306b58344d036737f0",
     "Core/WorkspaceRouting.lua": "756f4405c86ef61b872dc1db09c0bdbfc5c5ba2a34f5b80ebe847ad2882490df"
   },
-  "integration_note": "Forever 1.60.1.71139, both independent restarts from the same verified inputs. Late span at 7.410s, panels restored by 8.480s. Early panels restored by 2.961s. Prat 3.9.117 preserved two detached tabs on opposite displays. The panel and chat observations recorded zero errors, blocked actions, forbidden actions or dropped samples.",
-  "package_sha256": "1648ca4e91292b3ace9915d27d63ba5c90d7cdcb6936b042da8b53afc9094896",
-  "companion_exe_sha256": "9d096c05ecd82c8d022bb2b1325a40d5b8c2bcc09ebe5f396c12ba4318ba8932"
+  "integration_note": "Forever 1.60.1.71139, both independent restarts from the same verified inputs. Late span at 7.059s, panels restored by 8.572s. Early panels restored by 3.068s. Prat 3.9.117 preserved two detached tabs on opposite displays. The panel and chat observations recorded zero errors, blocked actions, forbidden actions or dropped samples.",
+  "package_sha256": "bf25d7e9faaaecb46e21d2adb0ab0703ed0594e1d61dde32aedb6ff571a140a5",
+  "companion_exe_sha256": "cfcbd4273bb8d365f672c812094d411c057920f09f8333ef7911b584ed9e65af"
 }

@@ -58,20 +58,21 @@ function Map.InstallTBCCursorAdapter(map)
     return true
 end
 
--- A World Map configuration owner (role map.configurationOwner) can keep
--- the map's coordinate labels at their pre-span raster size after a live span
--- changes UIParent's effective scale. Its provider re-applies their fonts
--- (RefreshCoordinateFonts(map), the number refreshed); the last count is kept
--- for the compatibility diagnostics.
+-- A live span changes UIParent's effective scale. Give the configuration
+-- owner its existing font callback, then try an independent label provider
+-- if that owner did not handle the refresh.
 function Map.InstallFonts(Canvas, services)
     function Canvas:RefreshExternalMapCoordinateFonts()
-        local bridges = Offhand.Bridges
-        local owner = bridges and bridges:FirstRoleOwner("map.configurationOwner")
-        if InCombatLockdown() or not owner then return 0 end
-        local map = _G.WorldMapFrame
-        if not map then return 0 end
-        local refreshed = bridges:CallMap(owner, "RefreshCoordinateFonts", map)
-        if type(refreshed) ~= "number" then return 0 end
+        local bridges, map = Offhand.Bridges, _G.WorldMapFrame
+        if InCombatLockdown() or not bridges or not map then return 0 end
+        local owner = bridges:FirstRoleOwner("map.configurationOwner")
+        local refreshed = owner and bridges:CallMap(owner, "RefreshCoordinateFonts", map)
+        if type(refreshed) ~= "number" then
+            local fonts = bridges:FirstRoleOwner("map.coordinateFonts")
+            if not fonts or fonts == owner then return 0 end
+            refreshed = bridges:CallMap(fonts, "RefreshCoordinateFonts", map)
+            if type(refreshed) ~= "number" then return 0 end
+        end
         self._lastExternalCoordinateFontRefreshCount = refreshed
         return refreshed
     end

@@ -2,6 +2,44 @@
 
 On November 30, 2026, the Beta 45 investigation reproduced incorrect OpenMap fitting, a Zone Map location button that skipped a hand-placed tab, and a return drag that failed when OneForAll owned the map. Cold restarts also exposed two paths that could erase detached Prat chat placements. The physical setup ran Forever 1.60.1.71139 with a 2560 × 1440 game monitor and a 1440 × 2560 portrait workspace to its left. The top of the portrait display extended above Mainhand. Measurements below use UIParent units. The reporter's Dialogue UI screenshots show a different, stacked layout.
 
+## Leatrix Maps and the shared map controls
+
+On Forever build 71139, Leatrix Maps 1.60.38 controlled its own map by
+default. With both Leatrix geometry options enabled, dragging its outer
+border moved the map. It kept its scale and reopened at the chosen position.
+
+With the addon ZIP `bf25d7e9faaaecb46e21d2adb0ab0703ed0594e1d61dde32aedb6ff571a140a5`,
+the tester selected **Use Offhand map controls**, disabled **Unlock map frame**
+and **Scale the map** in `/ltm`, and reloaded the UI. Selecting the Offhand
+option alone left Leatrix in control until the reload. With Offhand in
+control, the tester dragged the compact map in both directions, reopened it
+with M, and exercised both destination buttons. The following measurements
+are physical pixels on the two-display setup.
+
+| Action | Visible map after the action |
+| --- | --- |
+| Move world map to Mainhand | 1358 × 701 at 100%, fully on the game display |
+| Choose 150% on Mainhand | 2038 × 1051 |
+| Choose Auto-Fit on Mainhand | 2528 × 1305, about 186% |
+| Move world map to Offhand, close and reopen with M | 1409 × 727, about 104%, fully on the portrait display before and after reopening |
+
+After a full game restart, Offhand still controlled the map and the map
+reopened fully on the portrait display at about 104%. Leatrix’s saved
+windowed and maximized positions and scales matched their values before
+the handoff. The measurements cover the map frame; a skin can draw
+decoration outside it.
+
+The opt-in applies to the tested Forever and Leatrix builds. The separate
+Zone Map still uses Leatrix’s battlefield-map controls when that enhancement
+is active.
+
+Because the map coordinate-font integration changed, the paired build also
+repeated the two full-client workspace restart checks. Starting on one
+display and spanning after entering the world restored the baseline panel
+positions and detached chat tabs by 8.572 seconds after login. Spanning at
+character selection restored them by 3.068 seconds. See the
+[restart evidence](../tests/compatibility/forever-workspace-restart.json).
+
 ## What failed before the map changes
 
 - **OpenMap 0.8.13.** With OneForAll 6.2.16's Move and Resize switches both off, a real title-bar drag placed a 1202 × 720 World Map wholly on Mainhand at (1388.74, 304.45). Auto-Fit reported success, enlarged the map to 149% and moved its lower-left corner to (575.10, 453.77). The resulting 1791.55 × 1073.14 window straddled the seam, with part of the title above the usable game display. Closing and reopening the map kept that position. The two OpenMap buttons gave the same obsolete version message.

@@ -1,39 +1,6 @@
---[[
-    Offhand: Multi-Monitor Setup Addon
-    Bridges/Leatrix/Maps.lua: Leatrix Maps world map facts and provider for the
-    Leatrix bridge
-
-    Facts merged under the Leatrix bridge id: no frame, hook or timer. While
-    Leatrix_Maps is loaded it is the last World Map owner (map.owner, order 40,
-    owner name LeatrixMaps, shown as "Leatrix Maps"): it positions the map
-    itself and keeps Offhand's Escape protection for it. It owns the map's
-    configuration (map.configurationOwner): Leatrix retains complete ownership
-    of map scale, anchors, settings, scripts and saved variables, so Offhand's
-    map configuration and cursor conversion stand aside. It is the last map
-    movement fade addon (map.fade, order 40). Diagnostics: "LeatrixMaps=loaded"
-    or "LeatrixMaps=absent" in the compact line (compact, order 10), and while
-    loaded "LeatrixMaps=loaded | CoordinateFontRefresh=<count or pending>"
-    after the map owner (compat.map, orders 20 and 30); its version among the
-    map integrations (map.integration, order 40).
-
-    The map provider (owner LeatrixMaps) is the coordinate label refresh of
-    Core/CanvasMapPresentation.lua, moved behind the bridge contract with
-    unchanged behaviour: Leatrix Maps configures Blizzard's player, cursor and
-    crosshair coordinate labels before a live Companion span changes UIParent's
-    effective scale. On affected clients those font strings can retain their
-    pre-span raster size even though the World Map itself has the correct
-    geometry; /reload fixes it only because the labels are then configured
-    after the final scale is known. The refresh re-applies the known Blizzard
-    coordinate labels' fonts, with a narrow text and anchor fallback for older
-    Leatrix releases that created their own coordinate frames. Their font tuple
-    and font object are preserved. Off the Forever client the Options map
-    description names Leatrix Maps (COMPAT_LEATRIX) while it is loaded.
-
-    Registered on every client, like the code it replaces; the addon is read
-    when asked. Loaded before Settings.lua, which registers the bridge object
-    with this provider and contribution.
---]]
-
+-- Leatrix owns its map geometry by default. On the verified Forever version
+-- both /ltm geometry writers can be disabled before entering Offhand's stock
+-- compact map path. Its overlay fonts and fade remain Leatrix integrations.
 local ADDON_NAME, shared = ...
 local Offhand = type(shared) == "table" and (shared.Offhand or (shared.API and shared)) or _G.Offhand
 local API = type(Offhand) == "table" and Offhand.API
@@ -42,11 +9,47 @@ if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterAddonDat
 
 local LOADED = { loaded = "Leatrix_Maps" }
 
+local choiceBeforeReload, supportedVersion
+local function Supported()
+    if not API.IsForeverClient() or not GetBuildInfo then return false end
+    if supportedVersion ~= nil then return supportedVersion end
+    local metadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local version = metadata and metadata("Leatrix_Maps", "Version")
+    if not version then return false end
+    local _, build = GetBuildInfo()
+    supportedVersion = tostring(build) == "71139" and version == "1.60.38"
+    return supportedVersion
+end
+
+local function Selected()
+    return API.GetBridgeSetting("Leatrix", "useLeatrixWindowControls") == true
+end
+
+local function SetChoice(value)
+    -- Both addons install their map handlers as the UI loads. Keep that
+    -- session's geometry owner until the player's requested reload.
+    if choiceBeforeReload == nil then choiceBeforeReload = Selected() end
+    API.SetBridgeSetting("Leatrix", "useLeatrixWindowControls", value == true)
+end
+
+local function OwnsGeometry()
+    local choice = choiceBeforeReload
+    if choice == nil then choice = Selected() end
+    if not choice or not Supported() then return true end
+    local db = _G.LeaMapsDB
+    -- Unknown/missing data and the intentional movement lock all yield.
+    return type(db) ~= "table" or db.UnlockMap ~= "Off" or db.ScaleWorldMap ~= "Off"
+end
+
+local GEOMETRY = {loaded = "Leatrix_Maps", active = OwnsGeometry}
+
 API.RegisterAddonData("Leatrix", {
+    settings = { useLeatrixWindowControls = {default = false} },
     ownership = {
-        { role = "map.owner", name = "LeatrixMaps", order = 40, detect = LOADED, label = "Leatrix Maps",
+        { role = "map.owner", name = "LeatrixMaps", order = 40, detect = GEOMETRY, label = "Leatrix Maps",
             positionsMap = true, escapeProtection = true, scaleHelpKey = "MAP_SCALE_LEATRIX" },
-        { role = "map.configurationOwner", name = "LeatrixMaps", order = 10, detect = LOADED },
+        { role = "map.configurationOwner", name = "LeatrixMaps", order = 10, detect = GEOMETRY },
+        { role = "map.coordinateFonts", name = "LeatrixMaps", order = 10, detect = LOADED },
         { role = "map.fade", name = "Leatrix_Maps", order = 40, detect = LOADED },
         { role = "map.integration", name = "Leatrix_Maps", order = 40 },
     },
@@ -147,6 +150,14 @@ local function GetSettingsContributions(_, slot)
         return {
             { id = "leatrix.maps-description", kind = "fallback", addon = "Leatrix_Maps",
                 text = API.GetText("COMPAT_LEATRIX") },
+            { id = "leatrix.controls-guide", kind = "prefix", addon = "Leatrix_Maps", owner = "LeatrixMaps",
+                shown = Supported, text = API.GetText("LEATRIX_MAP_HANDOFF_HELP") },
+        }
+    elseif slot == "map" and API.IsForeverClient() then
+        return {
+            { id = "leatrix.controls", kind = "check", addon = "Leatrix_Maps", owners = {LeatrixMaps = true, Blizzard = true},
+                shown = Supported, text = API.GetText("LEATRIX_USE_OFFHAND_MAP"), tooltip = API.GetText("LEATRIX_MAP_HANDOFF_HELP"),
+                get = Selected, set = SetChoice },
         }
     end
 end

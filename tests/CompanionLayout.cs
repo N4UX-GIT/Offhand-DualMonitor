@@ -733,11 +733,29 @@ namespace Offhand.Companion
                 var guide=One<RichTextBox>(dialog, control=>true);
                 var close=One<Button>(dialog, button=>button.Text=="Got it");
                 var heading=One<Label>(dialog, label=>true);
-                if (!guide.Text.Contains("2.1.9-beta.5") || !guide.Text.Contains("manually positioned")
+                if (!heading.Text.Contains(CompanionForm.BaseVersion) || !guide.Text.Contains("manually positioned")
                     || !guide.Text.Contains("Auto-span can stay off") || !guide.Text.Contains("/reload")
                     || !guide.Text.Contains("/offhand wizard") || !guide.Text.Contains("/offhand diag")
                     || !guide.Text.Contains("Display Diagnostics"))
                     throw new Exception("Update notes must explain manual window checks and display alignment.");
+                string[] sections = { "New features", "Measure a manually positioned window", "Improved display alignment",
+                    "If a Forever span shrinks", "Bug fixes", "Close the dashboard or exit Companion", "Try Companion on macOS or Linux" };
+                if (guide.Text.Contains("Conquest of Azeroth")) throw new Exception("Release guide must keep the platform test-build notice separate from client support documentation.");
+                int previousHeading = -1;
+                foreach (string section in sections) {
+                    int index = guide.Text.IndexOf(section, StringComparison.Ordinal);
+                    if (index <= previousHeading) throw new Exception("Update notes missing section: " + section);
+                    guide.Select(index, section.Length);
+                    if (!guide.SelectionFont.Bold) throw new Exception("Update notes must distinguish the heading: " + section);
+                    previousHeading = index;
+                }
+                if (!guide.ReadOnly || !guide.TabStop || dialog.ActiveControl != guide || !guide.WordWrap ||
+                    guide.ScrollBars != RichTextBoxScrollBars.Vertical || string.IsNullOrEmpty(guide.AccessibleName))
+                    throw new Exception("Update notes must allow keyboard reading and vertical scrolling on opening.");
+                foreach (string action in new[] { "Keep span", "Undo", "Span displays", "Workspace layout", "physical pixels",
+                    "Copy Display Diagnostics", "matching earlier Restore Window", "macOS and Linux", "Offhand Discord",
+                    "title-bar X hides", "Exit Companion from the tray menu to stop monitoring", "Exiting now releases the tray menu" })
+                    if (!guide.Text.Contains(action)) throw new Exception("Update notes missing the player action: " + action);
                 if (BoundsInside(guide,dialog).Top<=heading.Bottom || BoundsInside(guide,dialog).Bottom>=BoundsInside(close,dialog).Top
                     || dialog.AcceptButton!=close || dialog.CancelButton!=close)
                     throw new Exception("Update notes must fit between title and pinned dismissal.");

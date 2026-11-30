@@ -47,7 +47,7 @@ namespace Offhand.Companion
                             Button dismiss=null;
                             foreach(Control child in Children(notice)) {
                                 var text=child as RichTextBox;
-                                if(text!=null)Check(text.Text.Contains("Check a manual window")
+                                if(text!=null)Check(text.Text.Contains("Measure a manually positioned window")
                                     &&text.Text.Contains("/reload") && text.Text.Contains("/offhand diag"),
                                     "Manual window coverage instructions missing");
                                 if(text!=null)Check(text.Text.Contains("Test WoW Span") && text.Text.Contains("Start test")

@@ -169,22 +169,27 @@ try {
         $packager -notmatch '\$companionArchiveName = "Offhand-Companion-v\$portableVersion\.zip"') {
         throw 'Companion release archives must include their exact version in the filename.'
     }
-    $pinnedCompanionUrl = 'https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/v2.1.5/Offhand-Companion-v2.1.5.zip'
-    foreach ($relativePath in @(
-        'README.md',
-        'Website\index.html'
-    )) {
+    $releaseBase = 'https://github.com/N4UX-GIT/Offhand-DualMonitor/releases'
+    $publicPortable = '2.1.9-beta.4'
+    $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Offhand.toc') -Raw
+    $baseVersion = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Version:\s*(\S+)').Groups[1].Value
+    $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
+    if (-not $baseVersion -or -not $channel) { throw 'Missing paired Companion version in Offhand.toc.' }
+    $preparedVersion = "$baseVersion-$channel"
+    $documentedVersions = @{ 'README.md' = $preparedVersion; 'Website\index.html' = $publicPortable }
+    foreach ($relativePath in $documentedVersions.Keys) {
         $publicSurface = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\$relativePath") -Raw
-        if (-not $publicSurface.Contains($pinnedCompanionUrl) -or
+        $version = $documentedVersions[$relativePath]
+        if (-not $publicSurface.Contains("$releaseBase/download/v$version/Offhand-Companion-v$version.zip") -or
             $publicSurface -match 'releases/latest/download/Offhand-Companion\.zip') {
-            throw "$relativePath must point directly to the reviewed Companion 2.1.5 archive."
+            throw "$relativePath must link the versioned Companion $version archive."
         }
     }
     $curseForgeDescription = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\CURSEFORGE_DESCRIPTION.md') -Raw
     if (-not $curseForgeDescription.Contains('https://apps.microsoft.com/detail/9PL4PW84Q90W') -or
-        -not $curseForgeDescription.Contains('https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5') -or
+        -not $curseForgeDescription.Contains("$releaseBase/tag/v$preparedVersion") -or
         $curseForgeDescription -match 'releases/latest/download/Offhand-Companion\.zip') {
-        throw 'CurseForge must recommend the Store and identify the pinned 2.1.5 release without using an unversioned latest-download URL.'
+        throw 'The prepared CurseForge description must recommend the Store and identify the paired Companion release.'
     }
     $addonInit = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Core\Init.lua') -Raw
     if ($addonInit -notmatch 'companionArchiveName = Offhand\.companionFullVersion == "2\.1\.2-beta\.20"' -or
@@ -221,7 +226,7 @@ try {
     Write-Output 'PASS: hotkeyless display identification and multi-monitor selection remain separated at enlarged DPI'
     Write-Output 'PASS: Linux compatibility documentation is included by the release packager'
     Write-Output 'PASS: addon-only releases attach the frozen Beta 20 Companion assets by exact hash'
-    Write-Output 'PASS: public website/docs point to Companion 2.1.5 while the addon derives its version-matched URL'
+    Write-Output "PASS: prepared release docs pin Companion $preparedVersion and the live website points to $publicPortable"
     Write-Output 'PASS: release ZIPs are portable and Linux guidance covers prefix/runner matching'
     Write-Output 'PASS: all shipped Companion executables use the consistent Offhand.exe name'
     Write-Output 'PASS: release packaging preserves and verifies one canonical Companion executable'

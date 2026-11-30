@@ -70,6 +70,30 @@ local function PlaceCompact(map, owner, metrics)
     return Offhand.Canvas.IsFrameOnWorkspace(map)
 end
 
+-- Explicit recovery on the stock compact map uses the same fitted position
+-- and persistence paths as a hardware drop or a return from an expanded map.
+function Expanded:CanMoveCompact()
+    if not Offhand.isForever or SupportedOwner() ~= "Blizzard" or not Workspace()
+        or (Offhand.Bridges and Offhand.Bridges:HasRole("map.scaleOwner")) then return false end
+    local map = _G.WorldMapFrame
+    return map ~= nil and not map:IsForbidden() and not map:IsMaximized()
+        and (not Offhand.Canvas.CanManagePanelsFromAddon or Offhand.Canvas.CanManagePanelsFromAddon())
+        and not (Offhand.CanvasFrameState and Offhand.CanvasFrameState.IsDragging(map))
+end
+
+function Expanded:MoveCompact(workspace)
+    if not self:CanMoveCompact() then return false end
+    local map, metrics, canvas = WorldMapFrame, Workspace(), Offhand.Canvas
+    if not map:IsShown() then ShowUIPanel(map) end
+    if not map:IsShown() or not self:CanMoveCompact() then return false end
+    if workspace then return PlaceCompact(map, "Blizzard", metrics) == true end
+    if not canvas:PlacePanelOnMainhand(map, metrics, nil, false, false, false, true) then return false end
+    Offhand.CanvasMapPresentation.FitWindow(map, metrics, false)
+    if not canvas:PlacePanelOnMainhand(map, metrics) then return false end
+    canvas.OnPanelDragStop(map, true)
+    return not canvas.IsFrameOnWorkspace(map)
+end
+
 local function EndSession()
     session = nil
     if listener then listener:Hide() end

@@ -417,9 +417,14 @@ function Recovery.Install(HUD)
         end)
     end
 
+    local function RefreshReleaseGuide()
+        if Offhand.WhatsNew then Offhand.WhatsNew:RefreshForeverRecovery() end
+    end
+
     local function ScheduleForeverMismatchConfirmation(self)
         if not C_Timer or not C_Timer.After or self.foreverMismatchConfirmationPending then return end
         self.foreverMismatchConfirmationPending = true
+        RefreshReleaseGuide()
         local function ConfirmMismatch()
             self.foreverMismatchConfirmationPending = nil
             local current = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
@@ -439,6 +444,7 @@ function Recovery.Install(HUD)
                     Offhand:HideForeverLayoutRecoveryPrompt("fallback")
                 end
             end
+            RefreshReleaseGuide()
         end
         C_Timer.After(FOREVER_MISMATCH_GRACE_SECONDS, function()
             if InCombatLockdown() and Offhand.RunOrQueueCombat then
@@ -514,6 +520,7 @@ function Recovery.Install(HUD)
                     and Offhand:ShowForeverLayoutRecoveryPrompt("fallback", recovery.restoreLayoutName, fallbackName, metrics) == false then
                     self.foreverRecoveryPromptShown = nil
                 end
+                RefreshReleaseGuide()
             end
             return
         end
@@ -561,6 +568,7 @@ function Recovery.Install(HUD)
                     and Offhand:ShowForeverLayoutRecoveryPrompt("restore", recovery.restoreLayoutName, fallbackName) == false then
                     self.foreverRecoveryPromptShown = nil
                 end
+                RefreshReleaseGuide()
             end
         end
     end

@@ -12,7 +12,7 @@
   [![Portable, Linux, and manual options](https://img.shields.io/badge/Companion-Portable_%26_manual_options-181717?style=for-the-badge&logo=github)](https://offhandwow.com/companion.html)
 </div>
 
-Offhand Beta 45 and Windows Companion 2.1.9-beta.5 can show which edge of a manually positioned WoW window is off-screen and by how many pixels. After moving the window, type `/reload` and check the calibration wizard or `/offhand diag`. The beta also adds height calibration for shorter workspace monitors and a warning when Second Monitor Panels is loaded. [Changelog](CHANGELOG.md)
+In Beta 45 on Forever, open **Addon Tools > Find Addon Windows** to discover an addon's window and center eligible defaults on Mainhand. **Remember a Window** saves a custom workspace position. In game, type `/offhand whatsnew` for the release guide. [Changelog](CHANGELOG.md)
 
 ---
 
@@ -35,11 +35,9 @@ UI addon profiles. The larger UI canvas can shift custom interfaces, including
 Ellesmere and Naowh setups, so some panels may need repositioning.
 
 1.  **Install the Addon:** Download the addon from [CurseForge](https://www.curseforge.com/wow/addons/offhand) or install it via your preferred addon manager. For a manual ZIP install, extract the `Offhand` folder into `Interface/AddOns`. The main addon’s TOC files must be directly inside `Interface/AddOns/Offhand`; `Interface/AddOns/Offhand/Offhand/Offhand_Forever.toc` is one folder too deep.
-2.  **Choose a spanning method:** On Windows, we recommend the [Microsoft Store Companion](https://apps.microsoft.com/detail/9PL4PW84Q90W) for exact monitor geometry and borderless placement, especially with mixed resolutions or stacked displays. The [manual/FancyZones guide](https://offhandwow.com/manual-spanning.html) remains available without an Offhand executable. A [Companion 2.1.9-beta.4 portable ZIP](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/v2.1.9-beta.4/Offhand-Companion-v2.1.9-beta.4.zip) is also available. After **Span WoW Now** succeeds, you may select **Exit Companion**; the current WoW window remains spanned. Leave it running only when you want automatic spanning, display-disconnect recovery, topology-file repair, or the Forever compatibility bridge. Review [SECURITY.md](SECURITY.md) before choosing an executable path.
+2.  **Choose a spanning method:** On Windows, we recommend the [Microsoft Store Companion](https://apps.microsoft.com/detail/9PL4PW84Q90W) for exact monitor geometry and borderless placement, especially with mixed resolutions or stacked displays. The [manual/FancyZones guide](https://offhandwow.com/manual-spanning.html) remains available without an Offhand executable. For the paired portable download, extract the [Companion 2.1.9-beta.5 ZIP](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/v2.1.9-beta.5/Offhand-Companion-v2.1.9-beta.5.zip) outside the WoW installation. After **Span WoW Now** succeeds, you may select **Exit Companion**; the current WoW window remains spanned. Leave it running only when you want automatic spanning, display-disconnect recovery, topology-file repair, or the Forever compatibility bridge. Review [SECURITY.md](SECURITY.md) before choosing an executable path.
 
-Linux users should read [Companion/Linux.md](Companion/Linux.md). The current
-binary remains a Windows application; running it under Wine is an experimental
-compatibility path, while a native Linux window-control backend is future work.
+Companion test builds for **macOS and Linux** are available in the [Offhand Discord](https://discord.gg/J2P3SM6pAY). The portable ZIP in this release contains the Windows application. For its experimental Wine path, read [Companion/Linux.md](Companion/Linux.md).
 When used under Wine, the Companion must be launched as the same user, in WoW's exact `WINEPREFIX`,
 and with the same Wine/Proton runner version as Battle.net/WoW. The Linux guide
 includes a Lutris pre-launch example and addon extraction troubleshooting.

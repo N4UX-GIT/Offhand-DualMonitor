@@ -8972,17 +8972,25 @@ namespace Offhand.Companion
             {
                 if (whatsNew)
                 {
-                    AppendHelpSection(guide, sectionFont, "What's new in " + BaseVersion,
-                        "Companion can measure how much of a manually positioned WoW window is visible on your monitors.");
-                    AppendHelpSection(guide, sectionFont, "Check a manual window",
-                        "1. With Offhand Beta 45 or later installed, select your local WoW client and leave background monitoring on. Auto-span can stay off.",
-                        "2. Move or resize WoW, wait a few seconds, then type /reload in the game.",
-                        "3. Open /offhand wizard or /offhand diag to see which edge of Mainhand or the workspace is clipped and by how many pixels.");
-                    AppendHelpSection(guide, sectionFont, "Test WoW Span",
-                        "In Configuration, choose Test WoW Span. Check which display holds the game and which holds your panels, then choose Start test.",
-                        "Choose Keep span within 20 seconds to use the layout. If it's new, type /reload in WoW afterward. Choose Undo, press Escape or let the countdown finish to return WoW to its previous window.");
-                    AppendHelpSection(guide, sectionFont, "Check display alignment",
-                        "Setup and Display Diagnostics show when the selected monitors have a gap or when a different alignment could reduce unused space in the span.");
+                    AppendHelpSection(guide, sectionFont, "New features",
+                        "Try a display layout for 20 seconds. In Configuration, choose Test WoW Span. Review which display will hold the game and which will hold your panels. Choose Start test, then Keep span if the layout fits. Type /reload in WoW after keeping a new layout.",
+                        "To undo the trial, select Undo, press Escape in the trial dialog or let the countdown finish. WoW returns to its previous window.");
+                    AppendHelpSection(guide, sectionFont, "Measure a manually positioned window",
+                        "With addon Beta 45 or later, select your WoW client and keep background monitoring on. Auto-span can stay off. Move or resize WoW, wait a few seconds, then type /reload.",
+                        "Open /offhand wizard or /offhand diag to see whether an edge of your manually positioned window clips Mainhand or a workspace, and by how many physical pixels.");
+                    AppendHelpSection(guide, sectionFont, "Improved display alignment",
+                        "The span review shows how many pixels the planned window covers compared with Mainhand. When the current WoW window can be measured, the activity log also shows the change from its current size.",
+                        "If your monitors touch on the desk but Windows shows a gap or offset, inspect the outlines in Advanced > Display Diagnostics. Arrange their edges in Windows Display Settings to match your desk.");
+                    AppendHelpSection(guide, sectionFont, "If a Forever span shrinks after a few seconds",
+                        "After a manual Span WoW Now with a standard local layout, the activity log records if WoW returns to its old size. It distinguishes an observed resize from a Restore performed by Companion. Automatic recovery requires a matching earlier Restore Window and unchanged focus and display mode.",
+                        "Before restoring manually, open Advanced > Display Diagnostics > Copy Display Diagnostics and include the result in your report.");
+                    AppendHelpSection(guide, sectionFont, "Bug fixes",
+                        "Mirrored displays are selected as one desktop. If a monitor duplicates to an HDMI receiver, select that desktop once under Span displays. If Windows changes the mirror group, reselect the affected desktop and Mainhand before spanning again.",
+                        "For a custom layout, open Advanced > Workspace layout, review the display assigned to each affected area, and save.");
+                    AppendHelpSection(guide, sectionFont, "Close the dashboard or exit Companion",
+                        "The title-bar X hides the dashboard in the Windows notification area. Background monitoring continues if it was enabled. Choose Exit Companion from the tray menu to stop monitoring. Exiting now releases the tray menu and stops pending updates that could trigger a shutdown error.");
+                    AppendHelpSection(guide, sectionFont, "Try Companion on macOS or Linux",
+                        "Companion test builds for macOS and Linux are available in the Offhand Discord. Join the Offhand channels to download a test build and share feedback.");
                 }
                 else if (displayTroubleshooting)
                 {
@@ -9000,7 +9008,7 @@ namespace Offhand.Companion
             help.Controls.Add(heading);
             help.AcceptButton = close;
             help.CancelButton = close;
-            help.ActiveControl = close;
+            help.ActiveControl = whatsNew ? (Control)guide : close;
             return help;
         }
 

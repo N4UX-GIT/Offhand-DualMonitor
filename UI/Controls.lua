@@ -32,6 +32,7 @@ local settingsWindows = {
     OffhandFirstLaunchFrame = true,
     OffhandSetupWizardFrame = true,
     OffhandAddonToolsDialog = true,
+    OffhandWhatsNewFrame = true,
 }
 
 local function UsesSettingsBorder(frame)

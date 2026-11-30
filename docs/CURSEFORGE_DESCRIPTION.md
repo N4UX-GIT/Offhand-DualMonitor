@@ -72,6 +72,8 @@ If Blizzard's custom-layout list is full, open **Escape > Edit Mode** and its la
 
 ### 5. Arrange your panels and check the result
 
+On Forever, try **Addon Tools > Find Addon Windows**. Choose **Review windows**, open your addon's options and search by the addon's folder name. **Center default windows on Mainhand** can center eligible windows that normally open in the middle. For a particular spot on the workspace, choose **Remember a Window**, drag the open window there and click **+ Add**, then **Done**.
+
 Move supported maps, bags, Character panels, chat, Spellbook, and Talents onto Offhand, where available on your client. Use Blizzard Edit Mode or your HUD addon's own controls for protected action bars and unit frames.
 
 Exit WoW normally, relaunch, restore the intended span, and verify that your workspace and HUD return. FancyZones/manual users may need to reapply their zone or window placement. Companion removes the title bar when it applies a borderless span.
@@ -114,7 +116,7 @@ Companion manages the desktop window: borderless spanning, display selection, ex
 
 [![Get Offhand Companion from Microsoft Store](https://img.shields.io/badge/Get_it_from-Microsoft_Store-0078D4?style=for-the-badge&logo=microsoft)](https://apps.microsoft.com/detail/9PL4PW84Q90W)
 
-Microsoft Store provides a signed installation and managed updates. For a portable download, use the [Windows Companion 2.1.9-beta.4 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.4). The addon and Companion have independent version numbers.
+Microsoft Store provides a signed installation and managed updates. For a portable download, use the [Windows Companion 2.1.9-beta.5 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.5). In Configuration, choose **Test WoW Span** to try the selected arrangement for 20 seconds. **Keep span** saves it. **Undo**, Escape in the trial dialog, or the timeout restores the previous window. The addon and Companion have independent version numbers.
 
 [Read the Companion installation, Linux/Wine, and recovery guide](https://offhandwow.com/companion.html).
 
@@ -132,7 +134,7 @@ These design choices, Store availability, and security reviews do not constitute
 
 Client targets include Retail, WoW Forever, Classic Era / Hardcore / Season of Discovery, Burning Crusade Classic Anniversary, and Mists of Pandaria Classic, on their declared interfaces. Available HUD and panel features depend on the APIs exposed by your client. Interface declarations do not establish that every feature has been live-tested on every client build.
 
-The in-game addon can be used on Mac and Linux with manual placement or a suitable window manager. Companion is a Windows application; Wine support is experimental and requires WoW and Companion to use the same user, `WINEPREFIX`, and Wine/Proton runner. Native macOS, X11, and general Wayland Companion support is not claimed.
+The in-game addon can be used on macOS and Linux with manual placement or a suitable window manager. Companion test builds for macOS and Linux are available in the [Offhand Discord](https://discord.gg/J2P3SM6pAY). The Windows portable also has an experimental Wine path that requires WoW and Companion to use the same user, `WINEPREFIX`, and Wine/Proton runner.
 
 ### Third-party UI addons
 

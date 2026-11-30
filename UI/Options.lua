@@ -1401,16 +1401,24 @@ function Options:CreateFloatingPanel()
             end
         end
     end
+    if Offhand.isForever then
+        for _, action in ipairs({{false, "MOVE_WORLD_MAP_MAINHAND"}, {true, "MOVE_WORLD_MAP_OFFHAND"}}) do
+            local workspace = action[1]
+            mapExtras.button[#mapExtras.button + 1] = {entry = {
+                kind = "button", text = L[action[2]], enabled = function() return Offhand.ExpandedMap:CanMoveCompact() end,
+                onClick = function() Offhand.ExpandedMap:MoveCompact(workspace) end,
+            }}
+        end
+    end
     function mapExtras.IsShown(entry, owner)
-        return IsIntegrationActive(entry.addon) and owner == entry.owner
+        if entry.addon and not IsIntegrationActive(entry.addon) then return false end
+        if type(entry.shown) == "function" and not entry.shown() then return false end
+        if entry.owners then return entry.owners[owner or "Blizzard"] == true end
+        return owner == entry.owner
     end
     -- The current map owner, read only while an owner control's addon is active.
     function mapExtras.ActiveOwner()
-        for _, list in ipairs({ mapExtras.prefix, mapExtras.button }) do
-            for _, item in ipairs(list) do
-                if IsIntegrationActive(item.entry.addon) then return Offhand.MapScale:GetState().owner end
-            end
-        end
+        return Offhand.MapScale:GetState().owner
     end
     local function RefreshMapScaleControls()
         local state = Offhand.MapScale:GetState()
@@ -1479,7 +1487,7 @@ function Options:CreateFloatingPanel()
             item.button:SetHeight(24)
             item.button:SetText(entry.text)
             item.button:SetScript("OnClick", function()
-                if IsIntegrationActive(entry.addon) then
+                if mapExtras.IsShown(entry, mapExtras.ActiveOwner()) and (not entry.enabled or entry.enabled()) then
                     entry.onClick()
                     RefreshMapScaleControls()
                 end
@@ -1590,10 +1598,13 @@ function Options:CreateFloatingPanel()
             for _, item in ipairs(mapExtras.button) do
                 local shown = mapExtras.IsShown(item.entry, owner)
                 SetShown(item.button, shown)
-                item.button:SetPoint("TOPLEFT", 12, -top - offset)
-                item.button:SetPoint("TOPRIGHT", -12, -top - offset)
-                offset = offset + (item.entry.height or 30)
-                if shown then used = offset end
+                if shown then
+                    item.button:SetEnabled(not item.entry.enabled or item.entry.enabled())
+                    item.button:SetPoint("TOPLEFT", 12, -top - offset)
+                    item.button:SetPoint("TOPRIGHT", -12, -top - offset)
+                    offset = offset + (item.entry.height or 30)
+                    used = offset
+                end
             end
             top = top + used
             -- Each check below the buttons, while its entry's shown() also
@@ -1601,7 +1612,6 @@ function Options:CreateFloatingPanel()
             for _, item in ipairs(mapExtras.check) do
                 local entry = item.entry
                 local shown = mapExtras.IsShown(entry, owner)
-                    and (type(entry.shown) ~= "function" or entry.shown() and true or false)
                 SetShown(item.check, shown)
                 if shown then
                     item.check:SetPoint("TOPLEFT", 10, -top)
