@@ -513,6 +513,18 @@ local ClearTrackedChatState = Chat.ClearTrackedChatState
 local RelinquishDockedChatPosition = Chat.RelinquishDockedChatPosition
 local ShouldManageBlizzardChatEditBox = Chat.ShouldManageBlizzardChatEditBox
 
+function Canvas:FinishForeverStartupChatCloses()
+    local pending = self._foreverStartupChatCloses
+    self._foreverStartupChatCloses = nil
+    if not pending or not FCF_GetChatWindowInfo then return end
+    for name, id in pairs(pending) do
+        local ok, _, _, _, _, _, _, shown, _, docked = pcall(FCF_GetChatWindowInfo, id)
+        if ok and (shown == false or shown == 0 or docked == true or (type(docked) == "number" and docked > 0)) then
+            ClearTrackedChatState(name)
+        end
+    end
+end
+
 local function IsRetailEditModePrimaryChat(frame)
     return Offhand.HUD and Offhand.HUD.IsRetailEditModePrimaryChat
         and Offhand.HUD:IsRetailEditModePrimaryChat(frame) or false
@@ -2793,7 +2805,7 @@ function Canvas:EnableFreeDragging()
     end
 
     if not HasCustomChatAddon() then
-        local function RetireClosedChatPosition(frame, fallback)
+        local function RetireClosedChatPosition(frame, fallback, nativeClose)
             local db = Offhand.db
             if not db or HasCustomChatAddon() then return end
             local chatFrame = fallback or frame
@@ -2806,7 +2818,15 @@ function Canvas:EnableFreeDragging()
                 and ((db.savedWorkspacePositions and db.savedWorkspacePositions[name])
                     or (db.savedMainPositions and db.savedMainPositions[name])
                     or (db.openWorkspacePanels and db.openWorkspacePanels[name])) then
-                ClearTrackedChatState(name)
+                -- Forever closes empty slots while waiting for the player's
+                -- chat windows to arrive. PLAYER_LOGIN can distinguish an
+                -- unused slot from a restored, detached window.
+                if nativeClose and Canvas._foreverStartupChatCloses and not IsForeverCombatLog(chatFrame, name) then
+                    Canvas._foreverStartupChatCloses[name] = tonumber(name:match("(%d+)$"))
+                else
+                    if Canvas._foreverStartupChatCloses then Canvas._foreverStartupChatCloses[name] = nil end
+                    ClearTrackedChatState(name)
+                end
             end
         end
         if FCF_PopInWindow and not Canvas._fcfPopInHooked then
@@ -2815,7 +2835,9 @@ function Canvas:EnableFreeDragging()
         end
         if Offhand.isForever and FCF_Close and not Canvas._fcfCloseHooked then
             Canvas._fcfCloseHooked = true
-            hooksecurefunc("FCF_Close", RetireClosedChatPosition)
+            hooksecurefunc("FCF_Close", function(frame, fallback)
+                RetireClosedChatPosition(frame, fallback, true)
+            end)
         end
     end
 
@@ -2920,6 +2942,7 @@ function Canvas:EnableFreeDragging()
 end
 
 function Offhand:InitializeCanvas()
+    if Offhand.isForever then Canvas._foreverStartupChatCloses = {} end
     Canvas:CreateFrames()
 
     function Canvas:RefreshAfterAddonLoaded(loadedAddon)
@@ -2944,8 +2967,13 @@ function Offhand:InitializeCanvas()
     -- Re-check draggable frames when Blizzard on-demand addons load
     local loader = CreateFrame("Frame")
     loader:RegisterEvent("ADDON_LOADED")
-    loader:SetScript("OnEvent", function(_, _, loadedAddon)
-        Canvas:RefreshAfterAddonLoaded(loadedAddon)
+    if Offhand.isForever then loader:RegisterEvent("PLAYER_LOGIN") end
+    loader:SetScript("OnEvent", function(_, event, loadedAddon)
+        if event == "PLAYER_LOGIN" then
+            Canvas:FinishForeverStartupChatCloses()
+        else
+            Canvas:RefreshAfterAddonLoaded(loadedAddon)
+        end
     end)
     Canvas:UpdateMapMovementBehavior()
     Canvas:UpdatePersistenceBehavior()
