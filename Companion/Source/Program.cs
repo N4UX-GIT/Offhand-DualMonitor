@@ -7101,6 +7101,21 @@ namespace Offhand.Companion
             AddLog("Display identifiers shown for four seconds.");
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (monitorTimer != null)
+                {
+                    monitorTimer.Dispose();
+                    monitorTimer = null;
+                }
+                StopStandardRespanCheck();
+                if (trayIcon != null) trayIcon.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
         public CompanionForm()
         {
             using (Process current = Process.GetCurrentProcess())
@@ -9101,7 +9116,9 @@ namespace Offhand.Companion
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
+            if (Disposing || IsDisposed) return;
             if (logBox == null) { configWarning = message; return; }
+            if (logBox.Disposing || logBox.IsDisposed) return;
             string time = DateTime.Now.ToString("HH:mm:ss");
             activityLogEntries.Insert(0, string.Format("[{0}] {1}", time, message));
             while (activityLogEntries.Count > 100) activityLogEntries.RemoveAt(activityLogEntries.Count - 1);
@@ -9131,7 +9148,7 @@ namespace Offhand.Companion
         {
             if (tutorialOverlay != null) { uiInteractionPaused = true; return; }
             uiInteractionPaused = false;
-            if (monitorTimer == null || isExplicitExit) return;
+            if (monitorTimer == null || isExplicitExit || Disposing || IsDisposed) return;
             monitorTimer.Start();
         }
 
@@ -9471,7 +9488,7 @@ namespace Offhand.Companion
 
         private void OnTimerTick()
         {
-            if (uiInteractionPaused || spanInProgress) return;
+            if (isExplicitExit || Disposing || IsDisposed || uiInteractionPaused || spanInProgress) return;
             bool savedDisplayDisconnected = false;
             MonitorSelection.Plan currentDisplayPlan = null;
             List<MonitorSelection.Display> currentDisplays = ReadDisplays();

@@ -934,8 +934,37 @@ namespace Offhand.Companion
             }
         }
 
+        private static void CheckDisposedPolling()
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            using (var form = new CompanionForm())
+            {
+                var timer = (Timer)typeof(CompanionForm).GetField("monitorTimer", flags).GetValue(form);
+                var log = (RichTextBox)typeof(CompanionForm).GetField("logBox", flags).GetValue(form);
+                if (!timer.Enabled || log.Handle == IntPtr.Zero) throw new Exception("Expected a running monitor and live log window.");
+                form.Dispose();
+                if (timer.Enabled || !log.IsDisposed) throw new Exception("Dashboard disposal left its monitor or log active.");
+                typeof(CompanionForm).GetMethod("ResumeUiPolling", flags).Invoke(form, null);
+                typeof(CompanionForm).GetMethod("OnTimerTick", flags).Invoke(form, null);
+                typeof(CompanionForm).GetMethod("AddLog", flags).Invoke(form, new object[]{"late dashboard callback"});
+                if (timer.Enabled || log.IsHandleCreated) throw new Exception("Late dashboard work reactivated a disposed control.");
+            }
+            Console.WriteLine("PASS: disposing an active dashboard stops polling and ignores late ticks, resume requests and Activity Log updates");
+        }
+
         [STAThread]
-        internal static void Main(string[] options)
+        internal static int Main(string[] options)
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (sender, args) => {
+                Console.Error.WriteLine(args.Exception);
+                Environment.Exit(1);
+            };
+            try { Run(options); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+
+        private static void Run(string[] options)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -945,6 +974,8 @@ namespace Offhand.Companion
                 typeof(CompanionForm).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
                     .SetValue(null, isolated);
             AppDomain.CurrentDomain.ProcessExit += (sender, args) => { if (System.IO.File.Exists(isolated)) System.IO.File.Delete(isolated); };
+            CheckDisposedPolling();
+            if (options.Length == 1 && options[0] == "--disposed-polling") return;
             if (options.Length == 1 && options[0] == "--idle-polling") { CheckIdlePolling(); return; }
             CheckSpanNotice();
             if (options.Length == 1 && options[0] == "--span-notice") return;
