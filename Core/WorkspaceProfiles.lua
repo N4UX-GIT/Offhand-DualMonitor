@@ -8,7 +8,7 @@ local fields = {
     "savedWorkspacePositions", "savedMainPositions", "openWorkspacePanels",
     "workspacePanelLoadAddons", "workspaceRegionThemes", "workspacePanelRoutes",
     "nativeBackpackWorkspacePosition", "nativeBackpackWorkspaceOpen",
-    "workspacePlayerSpellsTab", "workspaceMapScale", "mainMapScale",
+    "workspacePlayerSpellsTab", "workspaceMapScale", "mainMapScale", "externalMapAutoFitOwner",
     "userMediaEnabled", "userMediaFitMode", "workspaceRegionScales", "zoneMapDestination",
 }
 local mediaFields={userMediaEnabled=true,userMediaFitMode=true}
@@ -36,10 +36,14 @@ local tableFields={savedWorkspacePositions=true,savedMainPositions=true,openWork
 local function ValidState(state)
     if type(state)~="table" then return false end
     local zone = state.zoneMapDestination
-    if zone ~= nil and zone ~= true and (type(zone) ~= "string" or #zone > 32 or not zone:match("^[%w_-]+$")) then return false end
+    if zone ~= nil and zone ~= true and zone ~= "@mainhand"
+        and (type(zone) ~= "string" or #zone > 32 or not zone:match("^[%w_-]+$")) then return false end
     if Offhand.WorkspaceScale and not Offhand.WorkspaceScale:ValidSettings(state.workspaceRegionScales) then return false end
     if state.mediaSettingsVersion~=nil and state.mediaSettingsVersion~=1 then return false end
     if state.userMediaEnabled~=nil and type(state.userMediaEnabled)~="boolean" then return false end
+    local fitOwner = state.externalMapAutoFitOwner
+    if fitOwner ~= nil and fitOwner ~= false and (type(fitOwner) ~= "string" or #fitOwner > 64
+        or not fitOwner:match("^[%w_-]+$")) then return false end
     local fit=state.userMediaFitMode
     if fit~=nil and fit~="PACKAGE" and fit~="FILL" and fit~="FIT" and fit~="STRETCH" then return false end
     for key in pairs(tableFields) do if state[key]~=nil and type(state[key])~="table" then return false end end
@@ -116,7 +120,8 @@ local function NextForDisplay(list, index, store)
         local compatible = not item.id:match("^companion_") or item.id==linked
         if compatible and m then
             local state=store.items[item.id].state
-            if type(state.zoneMapDestination)=="string" and not regions[state.zoneMapDestination] then compatible=false end
+            if type(state.zoneMapDestination)=="string" and state.zoneMapDestination~="@mainhand"
+                and not regions[state.zoneMapDestination] then compatible=false end
             for _,target in pairs(state.workspacePanelRoutes or {}) do
                 if target~="MAINHAND" and not regions[target] then compatible=false end
             end

@@ -253,6 +253,7 @@ local expectedAnchorBridges = {
     "Bridges/MapWise/Data.lua",
     "Bridges/MapWise/Bridge.lua",
     "Bridges/MobInfo2/Bridge.lua",
+    "Bridges/Mapster/Bridge.lua",
     "Bridges/MoveAny/Bridge.lua",
     "Bridges/MoveMyBags/Bridge.lua",
     "Bridges/OneForAll/Data.lua",

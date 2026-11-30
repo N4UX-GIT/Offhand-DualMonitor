@@ -4,8 +4,7 @@ Built-in Offhand bridge for **OpenMap**'s world map. `Recovery.lua` is the
 former `Core/OpenMapRecovery.lua`, and `Contract.lua` and `Map.lua` hold the
 OpenMap parts of `Core/CanvasCompatibility.lua`, `Core/CanvasForeverMap.lua`,
 `Core/MapScale.lua`, `Core/ExpandedMap.lua`, `Core/MainhandGamepad.lua`,
-`UI/Options.lua` and the slash handler, all moved behind the bridge contract
-with unchanged behaviour. OpenMap keeps its own geometry, scale and saved
+`UI/Options.lua` and the slash handler. OpenMap keeps its own geometry, scale and saved
 window; Offhand reads its reviewed contract (`OpenMapAPI.major == 1`,
 version 4 or later, the `OpenMapDB.worldmap` schema) and stands down when it
 breaks.
@@ -23,11 +22,18 @@ breaks.
 - Map Scale: the setting uses OpenMap's `windowScale` option (range 0.5 to 1.6,
   step 0.05) on Forever, and the card shows "(OpenMap)", the OpenMap help, the
   workspace help and the two recovery buttons.
-- Recovery: **Recover** and **Place on workspace** (and `/offhand recovermap`,
-  `/offhand recovermap offhand`) move the windowed map back into Mainhand or the
-  workspace by writing OpenMap's own saved anchor first; the expanded map hotkey
-  uses the same recovery, shrinking the scale when the map does not fit.
-- A user drag through another title surface is saved in OpenMap's settings.
+- **Recover OpenMap title** and **Move OpenMap to Offhand** also work in
+  windowed dungeon views. The first brings the title back to Mainhand. The
+  second fits the whole window on the primary workspace. OpenMap’s saved
+  anchor and dimensions are updated before its frame hooks reapply them.
+  The equivalent commands are `/offhand recovermap` and `/offhand recovermap offhand`.
+- **Auto-Fit** anchors the whole window in its current monitor and enables
+  fitting on subsequent monitor transfers. A numeric scale cancels automatic
+  transfer fitting. Both OpenMap's title and OneForAll's window mover save
+  the released point. An unmodified return to Mainhand can restore the
+  size and scale from the outward transfer during the same session.
+- Placement yields to Move Any, ClassicUI Forever's active map layout,
+  Blizzard's battleground/arena layout and OpenMap's WindowPlace skip flag.
 - In standard UI on Forever, Offhand fits OpenMap's fullscreen map to Mainhand;
   under the Gamepad UI OpenMap's fallback leaves Blizzard's map to Offhand.
 - A breaking OpenMap update is one chat notice (`openmap-contract:<reason>`), and
@@ -39,7 +45,7 @@ breaks.
 
 - `mapProvider` through `Bridges:CallMap("OpenMap", method, ...)` while OpenMap is
   the World Map owner: `UpdateFollow`, `GetScaleRange`, `ReadScaleOption`,
-  `HandlesExpandedMap`, `CanRecover`, `Recover`, `ReportRecoveryFailure`,
+  `HandlesExpandedMap`, `CanRecover`, `Recover`, `FitCurrentWindow`, `ReportRecoveryFailure`,
   `ObserveUserDrag`, `HandlesFullscreen`, `GetContractConflict`,
   `FormatConflict`, `SyncsWorldMapMover`, `GetOwnerDiagnostics`.
 - `data`: the `map.fade` entry (order 10) with its reader and the
@@ -55,7 +61,7 @@ OpenMap that loads after Offhand is still handled.
 
 ## Evidence
 
-Automated tests pass (tests/openmap-recovery.lua, tests/forever-openmap-follow.lua,
-tests/map-scale-settings.lua, tests/expanded-map.lua, tests/mainhand-placement.lua,
-tests/canvas-compatibility.lua, tests/bridges-contract.lua). The move itself has
-not been run in a live client.
+Automated coverage includes the observed Forever 1.60.1.71139 mixed-height
+monitor layout, ordinary and stitched windows, rejected owner writes, both
+vendor release orders, and reopening after Auto-Fit. See
+`tests/openmap-recovery.lua` and `tests/map-scale-settings.lua`.

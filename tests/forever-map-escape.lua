@@ -135,6 +135,7 @@ CreateFrame = function(_, _, parent)
     function handle:SetFrameLevel(value) self.level = value end
     function handle:EnableMouse(value) self.mouseEnabled = value; self.layoutWrites = self.layoutWrites + 1 end
     function handle:RegisterForDrag(value) self.dragButton = value end
+    function handle:SetPassThroughButtons(value) self.passButton = value end
     function handle:SetScript(event, callback) self.scripts[event] = callback end
     function handle:SetSize(width, height) self.width, self.height = width, height; self.layoutWrites = self.layoutWrites + 1 end
     function handle:ClearAllPoints() self.point = nil; self.layoutWrites = self.layoutWrites + 1 end
@@ -184,7 +185,7 @@ addon.CanvasForeverMap.Install = function(...)
 end
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/ClassicUIForever/Bridge.lua", "Bridges/Leatrix/Maps.lua",
-    "Bridges/MapWise/Data.lua", "Bridges/MapWise/Bridge.lua", "Bridges/MoveAny/Bridge.lua", "Bridges/OpenMap/Data.lua" })
+    "Bridges/MapWise/Data.lua", "Bridges/MapWise/Bridge.lua", "Bridges/Mapster/Bridge.lua", "Bridges/MoveAny/Bridge.lua", "Bridges/OpenMap/Data.lua", "Bridges/OneForAll/Bridge.lua" })
 addon.Canvas:ConfigureWorldMap()
 addon.Canvas.MakePanelDraggable(WorldMapFrame)
 
@@ -1246,7 +1247,11 @@ end
 
 MoveAny = nil
 local originalAddOns = C_AddOns
-for _, externalOwner in ipairs({"OpenMap", "Leatrix_Maps"}) do
+assert(createdHandles[1].passButton == "RightButton", "the independent left-drag surface must pass the owner's right button")
+for _, externalOwner in ipairs({"OpenMap", "Leatrix_Maps", "Mapster", "OneForAll"}) do
+if externalOwner == "OneForAll" then
+    OneForAllDB, WorldMapFrame.ofaMovable = {qol={moveWindows=true}}, true
+end
 C_AddOns = { IsAddOnLoaded = function(name) return name == externalOwner end }
 createdHandles[1]:Show()
 WorldMapFrame:Hide()

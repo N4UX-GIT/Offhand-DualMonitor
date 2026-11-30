@@ -242,6 +242,7 @@ function Map.InstallBehavior(Canvas, services)
 end
 
 function Map.FitWindow(map, m, isWorkspaceMap)
+    if Offhand.Bridges and Offhand.Bridges:HasRole("map.scaleOwner") then return end
     local preference = Offhand.db[isWorkspaceMap and "workspaceMapScale" or "mainMapScale"]
     local availableWidth = (isWorkspaceMap and m.workspaceWidth or m.gameWidth) - 24
     local availableHeight = (isWorkspaceMap and m.workspaceHeight or m.gameHeight) - 24
@@ -262,11 +263,17 @@ function Map.FitWindow(map, m, isWorkspaceMap)
         or issecretvalue(currentScale) or issecretvalue(effectiveScale) or issecretvalue(parentScale)) then return end
 
     local nativeWorkspaceScale
+    local inherited = currentScale > 0 and effectiveScale > 0 and parentScale > 0
+        and effectiveScale / currentScale / parentScale
+    local fit
+    if inherited and width and height and width > 0 and height > 0 and availableWidth > 0 and availableHeight > 0 then
+        fit = math.min(availableWidth / width / inherited, availableHeight / height / inherited)
+    end
     local desiredScale = tonumber(preference)
     if not desiredScale or not (desiredScale > 0 and desiredScale < math.huge) then
         if isWorkspaceMap or preference == "AUTO" then
             local baseWidth = width and width > 0 and width or 610
-            desiredScale = math.max(.50, math.min(3.00, availableWidth / baseWidth))
+            desiredScale = math.min(3.00, fit or math.max(.50, availableWidth / baseWidth))
             if isWorkspaceMap and Offhand.WorkspaceScale then
                 nativeWorkspaceScale = desiredScale
                 desiredScale = desiredScale * Offhand.WorkspaceScale:GetMultiplier(m)
@@ -275,15 +282,7 @@ function Map.FitWindow(map, m, isWorkspaceMap)
             desiredScale = 1
         end
     end
-    if width and height and width > 0 and height > 0 and availableWidth > 0 and availableHeight > 0
-        and currentScale > 0 and effectiveScale > 0 and parentScale > 0 then
-        local inherited = effectiveScale / currentScale / parentScale
-        local fit = math.min(availableWidth / width / inherited, availableHeight / height / inherited)
-        if fit > 0 then
-            desiredScale = math.min(desiredScale, fit)
-            if nativeWorkspaceScale then nativeWorkspaceScale = math.min(nativeWorkspaceScale, fit) end
-        end
-    end
+    if fit then desiredScale = math.min(desiredScale, fit) end
     -- Apply the final scale before the native panel transaction can observe
     -- the map. A wide, short workspace can need a much smaller height fit.
     if math.abs(desiredScale - currentScale) > .00001 then map:SetScale(desiredScale) end
@@ -381,7 +380,7 @@ function Map.InstallConfiguration(Canvas, services)
         return true
     end
 
-    function Canvas:ConfigureWorldMap(destination)
+    function Canvas:ConfigureWorldMap(destination, dropMetrics)
         if Offhand.Bridges then Offhand.Bridges:Refresh("map") end
         -- Canvas scale/fader/settlement belongs to keyboard workspace mode.
         -- The Gamepad adapter is the sole root-position writer in native UI.
@@ -399,8 +398,8 @@ function Map.InstallConfiguration(Canvas, services)
             return
         end
 
-        local m = Offhand.Viewport and WithWorkspace(Offhand.Viewport:GetMetrics())
-        if Offhand.WorkspaceRegions then
+        local m = dropMetrics or (Offhand.Viewport and WithWorkspace(Offhand.Viewport:GetMetrics()))
+        if not dropMetrics and Offhand.WorkspaceRegions then
             local saved=Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions.WorldMapFrame
             m=Offhand.WorkspaceRegions:ForFrame(m,map,saved)
         end
@@ -489,8 +488,8 @@ function Map.InstallConfiguration(Canvas, services)
 
         -- If map is on the workspace, apply preferred or auto-fit scale
         local pos = Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["WorldMapFrame"]
-        local isWorkspaceMap = destination ~= "MAINHAND" and (pos or
-            (not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame) and IsFrameOnWorkspace(map)))
+        local isWorkspaceMap = destination == "WORKSPACE" or (destination ~= "MAINHAND" and (pos or
+            (not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame) and IsFrameOnWorkspace(map))))
         Map.FitWindow(map, m, isWorkspaceMap)
         self:RefreshWrathQuestArea(map)
 

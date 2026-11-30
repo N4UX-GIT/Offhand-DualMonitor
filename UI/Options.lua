@@ -1336,7 +1336,6 @@ function Options:CreateFloatingPanel()
     )
     -- This action applies through the map owner; a full UI layout can move
     -- unrelated windows and is not needed for a scale preference.
-    mapScaleSlider.applyLayout = function() mapScaleSlider:UpdateText() end
     mapScaleSlider:SetPoint("TOPLEFT", 12, -54)
     mapScaleSlider:SetWidth(290)
 
@@ -1346,7 +1345,7 @@ function Options:CreateFloatingPanel()
     autoFitBtn:SetText(L["BTN_MAP_AUTOFIT"])
     autoFitBtn:SetScript("OnClick", function()
         Offhand.MapScale:Set("AUTO")
-        mapScaleSlider:UpdateText()
+        mapScaleSlider.applyLayout()
     end)
     if Offhand.SetTooltip then Offhand:SetTooltip(autoFitBtn, L["BTN_MAP_AUTOFIT_TIP_TITLE"], L["MAP_SCALE_TARGET_HELP"]) end
 
@@ -1354,28 +1353,28 @@ function Options:CreateFloatingPanel()
     p100Btn:SetSize(48, 22)
     p100Btn:SetPoint("LEFT", autoFitBtn, "RIGHT", 5, 0)
     p100Btn:SetText("100%")
-    p100Btn:SetScript("OnClick", function() Offhand.MapScale:Set(1.00); mapScaleSlider:UpdateText() end)
+    p100Btn:SetScript("OnClick", function() Offhand.MapScale:Set(1.00); mapScaleSlider.applyLayout() end)
     if Offhand.SetTooltip then Offhand:SetTooltip(p100Btn, L["BTN_MAP_100_TIP_TITLE"], L["BTN_MAP_100_TIP_DESC"]) end
 
     local p150Btn = CreateFrame("Button", nil, card2_1, "UIPanelButtonTemplate")
     p150Btn:SetSize(48, 22)
     p150Btn:SetPoint("LEFT", p100Btn, "RIGHT", 5, 0)
     p150Btn:SetText("150%")
-    p150Btn:SetScript("OnClick", function() Offhand.MapScale:Set(1.50); mapScaleSlider:UpdateText() end)
+    p150Btn:SetScript("OnClick", function() Offhand.MapScale:Set(1.50); mapScaleSlider.applyLayout() end)
     if Offhand.SetTooltip then Offhand:SetTooltip(p150Btn, L["BTN_MAP_150_TIP_TITLE"], L["BTN_MAP_150_TIP_DESC"]) end
 
     local p200Btn = CreateFrame("Button", nil, card2_1, "UIPanelButtonTemplate")
     p200Btn:SetSize(48, 22)
     p200Btn:SetPoint("LEFT", p150Btn, "RIGHT", 5, 0)
     p200Btn:SetText("200%")
-    p200Btn:SetScript("OnClick", function() Offhand.MapScale:Set(2.00); mapScaleSlider:UpdateText() end)
+    p200Btn:SetScript("OnClick", function() Offhand.MapScale:Set(2.00); mapScaleSlider.applyLayout() end)
     if Offhand.SetTooltip then Offhand:SetTooltip(p200Btn, L["BTN_MAP_200_TIP_TITLE"], L["BTN_MAP_200_TIP_DESC"]) end
 
     local p250Btn = CreateFrame("Button", nil, card2_1, "UIPanelButtonTemplate")
     p250Btn:SetSize(48, 22)
     p250Btn:SetPoint("LEFT", p200Btn, "RIGHT", 5, 0)
     p250Btn:SetText("250%")
-    p250Btn:SetScript("OnClick", function() Offhand.MapScale:Set(2.50); mapScaleSlider:UpdateText() end)
+    p250Btn:SetScript("OnClick", function() Offhand.MapScale:Set(2.50); mapScaleSlider.applyLayout() end)
     if Offhand.SetTooltip then Offhand:SetTooltip(p250Btn, L["BTN_MAP_250_TIP_TITLE"], L["BTN_MAP_250_TIP_DESC"]) end
 
     local mapTip = card2_1:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -1425,16 +1424,18 @@ function Options:CreateFloatingPanel()
         mapScaleSlider:SetRange(state.min, state.max, state.step)
         mapScaleSlider.title:SetText(L["MAP_SCALE"] .. titleSuffix)
         Controls.SetSliderEnabled(mapScaleSlider, state.available)
+        Controls.SetChoiceSelected(autoFitBtn, state.available and state.autoFit)
         autoFitBtn:SetEnabled(state.available)
         p100Btn:SetEnabled(state.available and state.max >= 1)
         p150Btn:SetEnabled(state.available and state.max >= 1.5)
         p200Btn:SetEnabled(state.available and state.max >= 2)
         p250Btn:SetEnabled(state.available and state.max >= 2.5)
-        mapTip:SetText(not state.available and L["MAP_SCALE_UNAVAILABLE"]
+        mapTip:SetText(not state.available and L[state.helpKey or "MAP_SCALE_UNAVAILABLE"]
             or titleHelp or L["MAP_SCALE_TARGET_HELP"])
         mapScaleSlider:UpdateText()
         if card2_1.RefreshIntegration then card2_1.RefreshIntegration(state.owner) end
     end
+    mapScaleSlider.applyLayout = RefreshMapScaleControls
     card2_1:SetScript("OnShow", RefreshMapScaleControls)
     card2_1:RegisterEvent("PLAYER_REGEN_DISABLED")
     card2_1:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -1495,15 +1496,18 @@ function Options:CreateFloatingPanel()
         local zoneMapButton
         local function ZoneMapChoices()
             local choices = {{value = false, label = L["ZONEMAP_NATIVE"]},
-                {value = true, label = L["ZONEMAP_DEFAULT"]}}
+                {value = true, label = L["ZONEMAP_DEFAULT"]},
+                {value = "@mainhand", label = L["WORKSPACE_ROUTE_MAINHAND"]}}
             local metrics = Offhand.Viewport:GetMetrics()
             local regions = metrics and metrics.workspaceRegions
+            local value = Offhand.db and Offhand.db.zoneMapDestination or false
             if regions then
                 for i, region in ipairs(regions) do
-                    choices[#choices + 1] = {value = region.id, label = string.format(L["WORKSPACE_REGION_NUMBER"], i)}
+                    if region.id ~= metrics.primaryWorkspaceRegion or region.id == value then
+                        choices[#choices + 1] = {value = region.id, label = string.format(L["WORKSPACE_REGION_NUMBER"], i)}
+                    end
                 end
             end
-            local value = Offhand.db and Offhand.db.zoneMapDestination or false
             for i, choice in ipairs(choices) do
                 if choice.value == value then return choices, i, choice.label end
             end
@@ -1518,7 +1522,8 @@ function Options:CreateFloatingPanel()
                 local nextChoice = choices[index % #choices + 1]
                 Offhand.db.zoneMapDestination = nextChoice.value or nil
                 zoneMapButton:SetText(string.format(L["ZONEMAP_DESTINATION"], nextChoice.label))
-                Offhand.ZoneMap:Refresh()
+                local status = Offhand.ZoneMap:Refresh(true)
+                if status then Offhand:Print(L[status]) end
             end)
             Offhand:SetTooltip(zoneMapButton, L["ZONEMAP_TITLE"], L["ZONEMAP_HELP"])
         end

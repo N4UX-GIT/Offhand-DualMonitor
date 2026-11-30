@@ -28,6 +28,7 @@ local defaultSettings = {
     userMediaFitMode = "PACKAGE",  -- "PACKAGE", "FILL", "FIT", or "STRETCH"
     workspaceMapScale = "AUTO",     -- Fits the workspace unless an explicit scale is selected
     mainMapScale = 1.0,             -- Map scale when placed on the main gaming monitor
+    externalMapAutoFitOwner = false, -- Map provider selected for Auto-Fit on transfer
     showMinimapIcon = true,
     rawMouseInput = true,           -- Prevent hidden cursor exhaustion during camera look across shaped spans
     debugMode = false,

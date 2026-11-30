@@ -606,6 +606,12 @@ function Adapter.Install(Canvas, services)
         if handle.SetFrameLevel then handle:SetFrameLevel(10000) end
         if handle.EnableMouse then handle:EnableMouse(false) end
         if handle.RegisterForDrag then handle:RegisterForDrag("LeftButton") end
+        -- The overlay moves with the left button. Let the owner's right-click
+        -- reach the real title bar, including modifier-based resizing.
+        if handle.SetPassThroughButtons then
+            local function PassRightButton() handle:SetPassThroughButtons("RightButton") end
+            if InCombatLockdown() then Offhand:RunOrQueueCombat(PassRightButton) else PassRightButton() end
+        end
 
         -- Keep the recovery control wholly outside the protected MapCanvas tree.
         -- Its click is a hardware event, so Blizzard's user-action minimize route is

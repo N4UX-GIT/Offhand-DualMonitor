@@ -14,7 +14,7 @@ local function boot(ratio,area,inherited,owner,onDrop)
  a.Viewport={GetMetrics=function()return m end}
  local function load(path)local f=assert(loadfile(path));setfenv(f,env);f('Offhand',a)end
  load('Core/WorkspaceRegions.lua');load('Core/CanvasCompatibility.lua');load('Core/Bridges.lua')
- for _,path in ipairs({'Bridges/ClassicUIForever/Bridge.lua','Bridges/Leatrix/Maps.lua','Bridges/MoveAny/Bridge.lua','Bridges/OpenMap/Data.lua'})do load(path)end
+ for _,path in ipairs({'Bridges/ClassicUIForever/Bridge.lua','Bridges/Leatrix/Maps.lua','Bridges/Mapster/Bridge.lua','Bridges/MoveAny/Bridge.lua','Bridges/OneForAll/Bridge.lua','Bridges/OpenMap/Data.lua'})do load(path)end
  load('Core/CanvasPanelRegistry.lua');load('Core/CanvasPersistence.lua');load('Core/CanvasPanelPlacement.lua')
  a.CanvasFrameState={IsEvicting=function()return false end}
  load('Core/CanvasMapPresentation.lua')
@@ -45,6 +45,8 @@ local function boot(ratio,area,inherited,owner,onDrop)
  a.Canvas.RestoreWorkspacePosition=a.CanvasPersistence.InstallRestore(a.Canvas,services)
  a.CanvasMapPresentation.InstallConfiguration(a.Canvas,services)
  a.CanvasMapPresentation.InstallBootstrap(a.Canvas,services)
+ a.Canvas.OnPanelDragStop=a.CanvasPersistence.InstallDrag(a.Canvas,services)
+ a.Canvas.SetWorkspacePanelOpen=function()end
  return a,f,env,m
 end
 do
@@ -91,7 +93,7 @@ for _,ratio in ipairs({.5,1,1.0238095})do
    assert(a.db.savedWorkspaceRegionLegacyPositions.WorldMapFrame.canvasWidth==1097.143,'Legacy position backup was lost')
    local writes=f.writes;env.combat=true;a.Canvas:ConfigureWorldMap();a.Canvas:RestoreWorkspacePosition(f);assert(f.writes==writes,'Combat guard lost')
    env.combat=false;env.maximized=true;a.Canvas:ConfigureWorldMap();a.Canvas:RestoreWorkspacePosition(f);assert(f.writes==writes,'Maximized native map was changed')
-   for _,owner in ipairs({'OpenMap','MoveAny','ClassicUIForever','Leatrix_Maps'})do
+   for _,owner in ipairs({'OpenMap','MoveAny','ClassicUIForever','Leatrix_Maps','Mapster'})do
     local ext,map=boot(ratio,area,inherited,owner);local position=ext.db.savedWorkspacePositions.WorldMapFrame
     ext.Canvas:ConfigureWorldMap();ext.Canvas:RestoreWorkspacePosition(map)
     assert(map.writes==0 and map.scale==.8 and map.x==200 and ext.db.savedWorkspacePositions.WorldMapFrame==position,'External geometry ownership lost: '..owner)
@@ -118,6 +120,65 @@ addon.db.workspaceMapScale = .55
 addon.Canvas:ConfigureWorldMap()
 assert(#map.scaleWrites == 2 and map.scale == .55, 'the explicit smaller scale was not preserved')
 print('PASS: Forever stacked keyboard map applies the fitted scale once')
+
+do
+    local a, f = boot(1, {0, 0, 724, 1400}, .8)
+    a.db.workspaceMapScale = 'AUTO'
+    a.Canvas:ConfigureWorldMap()
+    assert(math.abs(f:GetWidth() * f.scale * .8 - 700) < .001,
+        'Auto-Fit must use the available screen space with an inherited scale below 100%')
+end
+
+-- Release a scaled native map on Mainhand, then transfer from a wide saved
+-- workspace to a narrower monitor. Exercise the actual mouse-up persistence.
+do
+    local a, f, _, m = boot(1, {0, 0, 1400, 1800}, 1.25)
+    a.isForever, a.isRetail = true, false
+    m.gameLeft, m.gameRight, m.gameWidth = 1400, 3600, 2200
+    m.workspaceRegions[2] = {id='narrow', x=3600, y=0, width=700, height=540}
+    a.db.workspaceMapScale, a.db.mainMapScale = 'AUTO', .85
+    f.scale = .68
+    f.x, f.y = 1700 / (.68 * 1.25), 1100 / (.68 * 1.25)
+    a.Canvas.OnPanelDragStop(f, true)
+    local drop = a.db.savedMainPositions.WorldMapFrame
+    assert(f.scale == .85 and math.abs(drop.x-1700)<.001 and math.abs(drop.y-1100)<.001,
+        'scaled Mainhand drop lost its preferred scale or hardware release point')
+    a.db.savedWorkspacePositions.WorldMapFrame = {x=20,y=1300,regionId='workspace-a'}
+    a.db.workspaceMapScale = nil -- an existing unconfigured workspace also fits
+    f.x, f.y = 3612 / (.85*1.25), 528 / (.85*1.25)
+    a.Canvas.OnPanelDragStop(f, true)
+    drop = a.db.savedWorkspacePositions.WorldMapFrame
+    local x,y,width,height = a.WorkspaceRegions:FrameRect(f)
+    assert(drop and drop.regionId == 'narrow' and not a.db.savedMainPositions.WorldMapFrame)
+    assert(x>=3611.99 and x+width<=4288.01 and y-height>=11.99 and y<=528.01,
+        'Auto-Fit used the previous workspace or routed the drop to Mainhand')
+end
+
+do
+    local a, map, env = boot(1, {0,0,1400,1800}, 1, 'OneForAll')
+    a.isForever, a.isRetail = true, false
+    map.ofaMovable = true
+    env.OneForAllDB = {qol = {moveWindows = false, resizeWindows = false}}
+    local settings = assert(loadfile('Core/MapScale.lua'))
+    setfenv(settings,env)
+    a.Canvas.IsFrameOnWorkspace = function() return true end
+    settings('Offhand',a)
+    for _,move in ipairs({false,true}) do
+        for _,resize in ipairs({false,true}) do
+            env.OneForAllDB.qol.moveWindows,env.OneForAllDB.qol.resizeWindows = move,resize
+            local state = a.MapScale:GetState()
+            assert(state.owner == (move and 'OneForAll' or nil))
+            assert(state.scaleOwner == (resize and 'OneForAll' or nil))
+            assert(state.available == (not move and not resize))
+            assert(state.helpKey == ((move or resize) and 'MAP_SCALE_ONEFORALL' or nil))
+            local count = #map.scaleWrites
+            a.Canvas:ConfigureWorldMap()
+            if move or resize then assert(#map.scaleWrites==count, 'OneForAll scale was overwritten') end
+        end
+    end
+    map.ofaMovable = nil
+    assert(a.MapScale:GetState().available, 'a loaded mover without hooks claimed the map')
+end
 
 do
     local a, f = boot(1, {0, 0, 1100, 1950}, 1)

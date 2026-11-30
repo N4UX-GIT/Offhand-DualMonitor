@@ -15,11 +15,19 @@ local function Inspect()
     local state = {available=false, owner=owner, min=.5, max=2.5, step=.01, value=1}
     -- An owner's provider can narrow the range to the one its own scale uses.
     local bridges = Offhand.Bridges
+    local facts = owner and bridges and bridges:GetRoleEntry("map.owner", owner)
+    state.helpKey = facts and facts.scaleHelpKey
     local max, step
     if owner and bridges then max, step = bridges:CallMap(owner, "GetScaleRange") end
     if max and step then state.max, state.step = max, step end
     if not db or not db.enabled or not map or (map.IsForbidden and map:IsForbidden()) then return state end
     state.value = Number(map:GetScale()) or 1
+    local resizer = bridges and bridges:FirstRoleOwner("map.scaleOwner")
+    if resizer then
+        state.scaleOwner = resizer
+        state.helpKey = bridges:GetRoleEntry("map.scaleOwner", resizer).scaleHelpKey
+        return state
+    end
     if (InCombatLockdown and InCombatLockdown())
         or (map.IsMaximized and map:IsMaximized())
         or (Offhand.isForever and Offhand.IsGamepadUIEnabled and Offhand:IsGamepadUIEnabled())
@@ -45,9 +53,11 @@ local function Inspect()
         if type(option) ~= "table" then return state end
         state.option, state.ownerDB, state.optionKey = option, ownerDB, key
         state.value = value
+        state.autoFit = db.externalMapAutoFitOwner == owner
     else
         if not metrics or not metrics.isSpanned then return state end
         state.value = tonumber(db[state.key]) or Number(map:GetScale()) or 1
+        state.autoFit = db[state.key] == "AUTO" or (state.workspace and db[state.key] == nil) or false
     end
     state.map, state.metrics = map, metrics
     state.available = true
@@ -95,6 +105,11 @@ end
 function Scale:Set(value)
     local state = self:GetState()
     if not state.available then return false end
+    if state.option and value == "AUTO" then
+        if Offhand.Bridges:CallMap(state.owner, "FitCurrentWindow") ~= true then return false end
+        Offhand.db.externalMapAutoFitOwner = state.owner
+        return true
+    end
     local requested = value == "AUTO" and Fit(state) or Number(value)
     if not requested then return false end
     requested = math.max(state.min, math.min(state.max, requested))
@@ -102,6 +117,7 @@ function Scale:Set(value)
         -- Invoke the owner's narrow Apply closure with a DB-only setter.
         -- Its existing Hold hook, reopen and reload paths now agree with it.
         state.option.set({state.optionKey}, requested)
+        if Offhand.db.externalMapAutoFitOwner == state.owner then Offhand.db.externalMapAutoFitOwner = false end
     else
         Offhand.db[state.key] = value == "AUTO" and "AUTO" or requested
         Offhand.Canvas:ConfigureWorldMap()

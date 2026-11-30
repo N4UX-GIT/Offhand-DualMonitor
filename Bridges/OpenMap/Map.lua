@@ -135,7 +135,7 @@ end
 function Provider:ReadScaleOption()
     -- Reviewed internal contract, not a public setter API. No mod:Refresh:
     -- rebuilding MapCanvas data providers is outside this settings action.
-    local module, ownerDB = Contract.GetOpenMapWindowModule(true)
+    local module, ownerDB = Contract.GetOpenMapWindowModule()
     if not module or not Number(ownerDB.windowScale)
         or type(module.WindowOptions) ~= "function" then return end
     local options = {}
@@ -154,7 +154,7 @@ function Provider:HandlesExpandedMap()
     return API.IsForeverClient() and Contract.GetOpenMapWorldMapModule() ~= nil
 end
 
--- Windowed recovery needs the stitched OpenMap window.
+-- The vendor can restore both its stitched and ordinary windowed views.
 function Provider:CanRecover()
     return Contract.GetOpenMapWindowModule() ~= nil
 end
@@ -163,8 +163,12 @@ function Provider:Recover(workspace)
     return Recovery:Run(workspace)
 end
 
+function Provider:FitCurrentWindow()
+    return Recovery:FitCurrentWindow()
+end
+
 function Provider:ReportRecoveryFailure(reason)
-    API.Print(API.GetText(reason == "workspace-fit" and "OPENMAP_WORKSPACE_FIT" or "OPENMAP_RECOVERY_UNAVAILABLE"))
+    Recovery:ReportFailure(reason)
 end
 
 function Provider:ObserveUserDrag(map)

@@ -1903,7 +1903,7 @@ do
     InCombatLockdown = function() return false end
     strtrim = function(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
     assert(registry:RunSlashCommand("recovermap", "") and registry:RunSlashCommand("recovermap", " offhand ")
-        and printed[1] == "OPENMAP_RECOVERY_UNAVAILABLE" and printed[2] == "OPENMAP_RECOVERY_UNAVAILABLE"
+        and printed[1] == "OPENMAP_RECOVERY_DISABLED" and printed[2] == "OPENMAP_RECOVERY_DISABLED"
         and registry.errors.OpenMap == nil, "recovermap must run OpenMap's recovery and report")
     local coreCommands = {}
     for name in assert(io.open("Core/Init.lua", "rb")):read("*a"):gmatch('cmd == "([%w_]+)"') do coreCommands[name] = true end

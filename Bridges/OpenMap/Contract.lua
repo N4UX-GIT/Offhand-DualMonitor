@@ -58,7 +58,7 @@ function Contract.InspectOpenMapContract()
     if type(namespace) ~= "table" or type(namespace.GetModule) ~= "function"
         or type(api) ~= "table" then return "absent" end
     if api.major ~= 1 then return "unsupported-major" end
-    if type(api.version) ~= "number" or api.version < 4 then return "unsupported-api" end
+    if not IsFiniteNumber(api.version) or api.version < 4 then return "unsupported-api" end
     local db = type(_G.OpenMapDB) == "table" and _G.OpenMapDB.worldmap
     if type(db) ~= "table" then return "schema-mismatch" end
     if db.enabled == false then return "disabled" end
@@ -76,14 +76,19 @@ function Contract.GetOpenMapWorldMapModule()
     return module, db
 end
 
--- Placement and expanded-map recovery require the stitched map; windowScale
--- itself applies to every windowed OpenMap view (allowUnstitched = true).
-function Contract.GetOpenMapWindowModule(allowUnstitched)
-    if not API.IsForeverClient() or API.GetExternalMapOwner() ~= "OpenMap" then return end
+-- The vendor's window placement is independent of its stitched map camera.
+function Contract.GetOpenMapWindowModule()
+    if not API.IsForeverClient() then return nil, nil, "unavailable" end
+    if API.GetExternalMapOwner() ~= "OpenMap" then return nil, nil, "owner" end
     local module, db = Contract.GetOpenMapWorldMapModule()
-    local api = _G.OpenMapAPI
-    if not module or not ValidOpenMapWindowSchema(db, true) then return end
-    if not allowUnstitched and (type(api.IsStitched) ~= "function" or not api.IsStitched()) then return end
-    if type(module.MoveAnyOn) == "function" and module.MoveAnyOn() then return end
+    if not module or not ValidOpenMapWindowSchema(db, true) then return nil, nil, "contract" end
+    if module.enabled == false then return nil, nil, "disabled" end
+    if type(module.MoveAnyOn) == "function" and module.MoveAnyOn() then return nil, nil, "owner" end
+    -- OpenMap 0.8.15 leaves Blizzard's battleground/arena anchors alone.
+    if IsInInstance then
+        local inside, kind = IsInInstance()
+        if inside and (kind == "pvp" or kind == "arena") then return nil, nil, "blizzard" end
+    end
+    if type(module.Skipped) == "function" and module.Skipped("WindowPlace") then return nil, nil, "blizzard" end
     return module, db
 end

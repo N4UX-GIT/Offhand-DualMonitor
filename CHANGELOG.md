@@ -11,7 +11,10 @@ Paired with **Windows Companion 2.1.9-beta.5**.
 - Addons can subscribe to workspace geometry changes. The display and issue capture tools include foreground and background frame-rate settings for troubleshooting.
 
 - In **Panel layout**, preview where a closed panel will open, or create a starter preset that places the World Map on Offhand and Character on Mainhand when eligible. Switch presets with a key binding or by name.
-- Choose an Offhand workspace for Blizzard’s Zone Map while browsing the full World Map. Try 150% window size on a selected workspace and return to its previous size.
+- Move Blizzard’s small Zone Map to Mainhand or a workspace, including a map you previously placed by hand. **Let WoW place it** restores its former position.
+- On Forever, the windowed World Map uses the destination monitor’s scale when dragged across the seam. OpenMap’s **Auto-Fit** keeps its title bar on the destination screen and remembers the choice for later drags. Selecting a percentage returns to fixed scaling. The two OpenMap placement buttons explain what prevented a move.
+- Mapster and Leatrix Maps keep their own movement and scaling controls. Offhand’s map settings point to the active addon. OneForAll’s move and resize options are checked separately.
+- Try 150% window size on a selected workspace and return to its previous size.
 - **Recover Missing UI** shows which elements it can bring back to Mainhand and rechecks them when you confirm.
 - In Windows Companion, **Test WoW Span** previews the selected arrangement for 20 seconds. Keep it, undo it, or let the original window return automatically.
 

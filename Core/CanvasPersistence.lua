@@ -313,9 +313,18 @@ function Persistence.InstallDrag(Canvas, services)
 
         if onDeck then
             local previousMainPosition=Offhand.db.savedMainPositions[name]
+            local mapDestination
             if frame == WorldMapFrame then
                 Offhand.db.savedMainPositions.WorldMapFrame = nil
-                Canvas:ConfigureWorldMap()
+                -- Preserve the region under the released map before its scale
+                -- changes. The saved position can belong to another monitor.
+                mapDestination = m
+                if m.workspaceRegions and Offhand.WorkspaceRegions then
+                    local id = Offhand.WorkspaceRegions:Destination(m, dragLeftInParent, dragTopInParent,
+                        frame:GetWidth() * dragScaleFactor, frame:GetHeight() * dragScaleFactor)
+                    mapDestination = Offhand.WorkspaceRegions:ForRegion(m, id)
+                end
+                Canvas:ConfigureWorldMap("WORKSPACE", mapDestination)
             end
             if m.workspaceRegions then Persistence.FitPlayerSpellsToWorkspace(frame,m,false) end
 
@@ -331,8 +340,8 @@ function Persistence.InstallDrag(Canvas, services)
                 frameHeight=(frame:GetHeight() or 0)*scaleFactor
             end
             local fallbackHeight = (UIParent.GetHeight and UIParent:GetHeight()) or 1080
-            local destination=m
-            if m.workspaceRegions and Offhand.WorkspaceRegions then
+            local destination=mapDestination or m
+            if not mapDestination and m.workspaceRegions and Offhand.WorkspaceRegions then
                 local id=Offhand.WorkspaceRegions:Destination(m,xInParent,yInParent,frameWidth,frameHeight)
                 destination=Offhand.WorkspaceRegions:ForRegion(m,id~='MAINHAND' and id or nil)
             end
@@ -451,19 +460,22 @@ function Persistence.InstallDrag(Canvas, services)
                 Offhand.db.nativeBackpackWorkspaceOpen = nil
             end
             if frame == WorldMapFrame then
-                frame:SetScale(1.0)
+                Canvas:ConfigureWorldMap("MAINHAND", m)
                 DemodalizePanel(frame)
             end
 
             local frameScale = (frame.GetEffectiveScale and frame:GetEffectiveScale()) or 1
             local parentScale = (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
             local scaleFactor = frameScale / parentScale
-            -- World Map resets to scale 1 on Mainhand; retain its pre-reset anchor
-            -- units to preserve the established map drag behavior.
-            local xInParent = frame == WorldMapFrame and dragLeftRaw or dragLeftInParent
-            local yInParent = frame == WorldMapFrame and dragTopRaw or dragTopInParent
-            local frameWidth = (frame:GetWidth() or 0) * (frame.GetScale and frame:GetScale() or 1)
-            local frameHeight = (frame:GetHeight() or 0) * (frame.GetScale and frame:GetScale() or 1)
+            local xInParent, yInParent = dragLeftInParent, dragTopInParent
+            -- The older native title-button route restores its unscaled
+            -- Mainhand offsets. Forever uses our independently scaled handle.
+            if frame == WorldMapFrame and not Offhand.isForever and scaleFactor == 1 then
+                xInParent, yInParent = dragLeftRaw, dragTopRaw
+            end
+            local sizeFactor = frame == WorldMapFrame and scaleFactor or (frame.GetScale and frame:GetScale() or 1)
+            local frameWidth = (frame:GetWidth() or 0) * sizeFactor
+            local frameHeight = (frame:GetHeight() or 0) * sizeFactor
             if frameWidth <= 0 then frameWidth = 192 end
             if frameHeight <= 0 then frameHeight = 192 end
 

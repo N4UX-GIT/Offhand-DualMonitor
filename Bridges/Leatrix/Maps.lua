@@ -45,7 +45,7 @@ local LOADED = { loaded = "Leatrix_Maps" }
 API.RegisterAddonData("Leatrix", {
     ownership = {
         { role = "map.owner", name = "LeatrixMaps", order = 40, detect = LOADED, label = "Leatrix Maps",
-            positionsMap = true, escapeProtection = true },
+            positionsMap = true, escapeProtection = true, scaleHelpKey = "MAP_SCALE_LEATRIX" },
         { role = "map.configurationOwner", name = "LeatrixMaps", order = 10, detect = LOADED },
         { role = "map.fade", name = "Leatrix_Maps", order = 40, detect = LOADED },
         { role = "map.integration", name = "Leatrix_Maps", order = 40 },

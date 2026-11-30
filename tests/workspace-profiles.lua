@@ -14,16 +14,19 @@ assert(raid~='default' and addon.db.savedWorkspacePositions~=original)
 addon.db.savedWorkspacePositions.WorldMapFrame.x=77
 addon.db.workspaceRegionThemes.b.theme='PITCH_BLACK'
 addon.db.workspaceMapScale,addon.db.mainMapScale=1.25,1.5
+addon.db.externalMapAutoFitOwner='OpenMap'
 addon.db.zoneMapDestination='b'
 assert(p:Activate('default'))
 assert(addon.db.zoneMapDestination==nil, 'A default preset opted into Zone Map positioning')
 assert(addon.db.savedWorkspacePositions.WorldMapFrame.x==12 and addon.db.workspaceRegionThemes.b.theme=='OBSIDIAN')
 assert(addon.db.workspaceMapScale=="AUTO" and addon.db.mainMapScale=="AUTO",
     "Auto-Fit map preferences must round-trip with a saved workspace profile")
+assert(not addon.db.externalMapAutoFitOwner, "a legacy profile must not enable external transfer fitting")
 assert(p:Activate(raid))
 assert(addon.db.zoneMapDestination=='b', 'A named preset lost its independent Zone Map destination')
 assert(addon.db.savedWorkspacePositions.WorldMapFrame.x==77 and addon.db.workspaceRegionThemes.b.theme=='PITCH_BLACK')
 assert(addon.db.workspaceMapScale==1.25 and addon.db.mainMapScale==1.5)
+assert(addon.db.externalMapAutoFitOwner=='OpenMap', "the owner's Auto-Fit choice must round-trip independently")
 assert(addon.db.hudScale==.7 and addon.db.deckWidthRatio==.36,'Workspace selection changed calibration')
 assert(not p:Create('Raid') and not p:Create('|cffff0000bad') and not p:Create(string.rep('a',49)))
 assert(p:Rename(raid,'Gathering') and p:Save())
@@ -102,9 +105,10 @@ addon.db.workspacePanelRoutes={map="unavailable"}
 assert(p:Create("Test C",true))
 local compatibleID=store.active
 addon.db.workspacePanelRoutes={map="available"}
+addon.db.zoneMapDestination="@mainhand"
 assert(p:Activate(firstID))
 p:RunCommand("next")
-assert(store.active==compatibleID)
+assert(store.active==compatibleID and addon.db.zoneMapDestination=="@mainhand")
 addon.Viewport=nil
 local oldName=store.items[manual].name
 store.items[manual].name=store.items.default.name

@@ -36,7 +36,7 @@ end
 local function IsOneForAllMoveWindowsDisabled()
     local db = rawget(_G, "OneForAllDB")
     local qol = type(db) == "table" and rawget(db, "qol")
-    return type(qol) == "table" and qol.moveWindows == false
+    return type(qol) == "table" and rawget(qol, "moveWindows") ~= true
 end
 
 local function IsOneForAllMovingFrame(frameName)
@@ -89,13 +89,32 @@ local function GetOneForAllUnmitigatedMoverTargets(mapOwner, bagOwners)
     return #targets > 0 and targets or nil
 end
 
-local bridge = { contract = API.BRIDGE_CONTRACT }
+-- 6.2.16 installs the same mouse handlers for either switch. A stale marker
+-- survives turning both off. Only a live switch can claim the map.
+local function MapOptionEnabled(key)
+    local db = rawget(_G, "OneForAllDB")
+    local qol = type(db) == "table" and rawget(db, "qol")
+    local map = rawget(_G, "WorldMapFrame")
+    return type(qol) == "table" and rawget(qol, key) == true
+        and type(map) == "table" and rawget(map, "ofaMovable") == true
+end
+
+local bridge = { contract = API.BRIDGE_CONTRACT, data = {
+    ownership = {
+        {role = "map.owner", name = "OneForAll", order = 50, positionsMap = true,
+            escapeProtection = "forever", scaleHelpKey = "MAP_SCALE_ONEFORALL", detect = {forever = true, loaded = "OneForAll",
+                active = function() return MapOptionEnabled("moveWindows") end}},
+        {role = "map.scaleOwner", name = "OneForAll", order = 10, scaleHelpKey = "MAP_SCALE_ONEFORALL",
+            detect = {forever = true, loaded = "OneForAll",
+                active = function() return MapOptionEnabled("resizeWindows") end}},
+    },
+} }
 
 -- context: { mapOwner, mapLabel, positionsMap, bagOwners, SyncsWorldMapMover() }.
 function bridge:GetOwnershipConflicts(context)
     local conflicts = {}
     local mapOwner = context.mapOwner
-    if context.positionsMap and IsOneForAllMovingWorldMap() then
+    if mapOwner ~= "OneForAll" and context.positionsMap and IsOneForAllMovingWorldMap() then
         local mitigated = context.SyncsWorldMapMover()
         if not mitigated then
             conflicts[#conflicts + 1] = {
@@ -123,7 +142,7 @@ end
 -- context: { mapOwner, positionsMap, SyncsWorldMapMover() }.
 function bridge:GetMoverDiagnostics(context)
     local moverStatus = {}
-    if context.positionsMap and IsOneForAllMovingWorldMap() then
+    if context.mapOwner ~= "OneForAll" and context.positionsMap and IsOneForAllMovingWorldMap() then
         local mitigated = context.SyncsWorldMapMover()
         moverStatus[#moverStatus + 1] = "WorldMapMover=OneForAll(" .. (mitigated and "synced" or "conflict") .. ")"
     end

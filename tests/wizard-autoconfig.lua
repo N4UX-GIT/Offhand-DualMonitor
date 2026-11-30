@@ -2777,13 +2777,13 @@ do
         end
         assert(button, "Zone Map destination must be discoverable in the map card")
         local savedMetrics = addon.Viewport.GetMetrics
-        addon.Viewport.GetMetrics = function() return {workspaceRegions={{id="left"},{id="right"}}} end
+        addon.Viewport.GetMetrics = function() return {primaryWorkspaceRegion="left", workspaceRegions={{id="left"},{id="right"}}} end
         button.scripts.OnClick()
         assert(addon.db.zoneMapDestination == true and button:GetText()
             == string.format(addon.L.ZONEMAP_DESTINATION, addon.L.ZONEMAP_DEFAULT))
         button.scripts.OnClick()
-        assert(addon.db.zoneMapDestination == "left" and button:GetText()
-            == string.format(addon.L.ZONEMAP_DESTINATION, string.format(addon.L.WORKSPACE_REGION_NUMBER, 1)))
+        assert(addon.db.zoneMapDestination == "@mainhand" and button:GetText()
+            == string.format(addon.L.ZONEMAP_DESTINATION, addon.L.WORKSPACE_ROUTE_MAINHAND))
         button.scripts.OnClick()
         assert(addon.db.zoneMapDestination == "right")
         button.scripts.OnClick()

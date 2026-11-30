@@ -1401,6 +1401,19 @@ function Offhand.API.GetLayoutFailureText(reason)
     return options:GetMainhandLayoutFailureText(reason)
 end
 
+-- An independent window resizer may own the scale even while another addon
+-- places the window.
+function Offhand.API.GetMapScaleOwner()
+    return Bridges:FirstRoleOwner("map.scaleOwner")
+end
+
+-- External map owners only refit on a transfer after the player selected Auto-Fit.
+function Offhand.API.AutoFitsMapOnTransfer(owner)
+    local db = Offhand.db
+    return type(owner) == "string" and db ~= nil and db.enabled == true and db.externalMapAutoFitOwner == owner
+        and Offhand.API.GetExternalMapOwner() == owner and not Offhand.API.GetMapScaleOwner()
+end
+
 -- The current viewport metrics (game rectangle, workspace and spanned state
 -- in UIParent units), whether or not Offhand is enabled, or nil before the
 -- viewport loads.
