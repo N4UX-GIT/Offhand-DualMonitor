@@ -1,5 +1,7 @@
 # Compatibility regression baseline
 
+The [November 30 Forever map investigation](FOREVER-MAP-QA-20261130.md) covers the Blizzard World Map and Zone Map, OpenMap, OneForAll, Leatrix Maps, Mapster and the reported Dialogue UI overlap.
+
 Compatibility is a set of tested behaviors, not a promise that every version of
 an addon will work. Keep versions, client builds, topology, mode and remaining
 gaps attached to each result. Unit tests protect modeled behavior; actual game
@@ -920,4 +922,17 @@ Both full exits and Battle.net relaunches passed on Forever 1.60.1.71139 using t
 
 The restored rectangles in UIParent units were OpenMap (19.05, 1313.00, 1064.00, 603.00), backpack (637.62, 142.38, 178.00, 305.00) and Character (33.45, 885.48, 631.00, 484.00). Collections stayed closed at saved position (99.81, 1614.29). The observer captured 40 state samples across the baseline and both relaunches, with zero dropped samples, Lua errors, blocked actions or forbidden actions. Neither relaunch used panel input or a UI reload. An earlier setup launch returned to Reconnect before world entry and was excluded.
 
-The separate native backpack Escape test still needs a class trainer and an inspectable player in range on this build. The November 30 restart results and package checksums are in the [workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
+The separate native backpack Escape test still needs a class trainer and an inspectable player in range on this build. The next run refreshed the [workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
+
+### November 30 map candidate cold restart and Prat
+
+On Forever 1.60.1.71139, addon candidate `db221ab` and portable Companion 2.1.9-beta.5 restored OpenMap 0.8.13, Character and the separate Blizzard backpack after two full Battle.net relaunches. The baseline, late-span and early-span processes recorded 25, 8 and 6 panel observations respectively, with zero Lua errors, blocked actions, forbidden actions or dropped observations.
+
+| Span timing | Four-panel result |
+| --- | --- |
+| After world entry | PID 17176 entered at 2114 × 1353, with OpenMap, Character, backpack and Collections closed. The 4000 × 2560 span appeared at 13.699 seconds after login. The three open panels matched the baseline by 14.725 seconds. |
+| At character selection | PID 45392 was already spanned at login and world entry. The three open panels matched the baseline by 1.850 seconds. |
+
+The restored UIParent rectangles were OpenMap (11.90, 1307.06, 1064, 603), Character (33.45, 885.48, 631, 484) and backpack (637.62, 142.38, 178, 305). Collections remained closed with its saved position (99.81, 1614.29). The backpack moved during exit teardown on all three runs. [Workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
+
+Prat 3.9.117 loaded during both relaunches. Before exit, native ChatFrame4 was visible and undocked on the portrait monitor at (295.70, 679.30, 430, 120). Offhand saved its top-left at (295.70, 799.30). At the following single-monitor login, the window was still visible and undocked, but its Offhand save had disappeared. Applying the span left it at (181.93, 417.93, 430, 120). The character-selection restart inherited that state. A second temporary tab remained docked. The reporter’s two-detached-tab arrangement still needs independent acceptance.
