@@ -6,14 +6,14 @@
   "scope": "Full client exit and Battle.net relaunch on Forever, with Companion spanning after world entry or at character selection",
   "recorded_at": "2026-11-30",
   "cases": [
-    "Baseline PID 25140 showed OpenMap 0.8.13, the Blizzard separate backpack and Character on the portrait workspace. Collections was closed with its position saved.",
-    "Fresh PID 17176 entered the world at 2114 x 1353 with all four panels closed. Companion spanned after world entry and restored the three open panel bounds while Collections stayed closed.",
-    "Fresh PID 45392 was spanned at character selection. PLAYER_LOGIN and PLAYER_ENTERING_WORLD both recorded 4000 x 2560. The three open panels returned to their exact baseline bounds and Collections kept its closed state and saved position."
+    "Baseline PID 42188 showed OpenMap, Character and the separate Blizzard backpack on portrait. Collections was closed and its location saved.",
+    "PID 25664 entered at 2114 x 1353 with four panels closed, then Companion spanned after world entry. The three open panels recovered exact baseline bounds.",
+    "PID 48400 was spanned at selection and reported 4000 x 2560 at PLAYER_LOGIN and PLAYER_ENTERING_WORLD. It restored all three open panels and preserved closed Collections."
   ],
   "providers": {
     "Offhand": "2.1.5-beta.45, November 30 Windows testing candidate",
     "Companion": "2.1.9-beta.5, November 30 portable Windows executable (file version 2.1.9.5)",
-    "Map": "OpenMap 0.8.13",
+    "Map": "OpenMap 0.8.15",
     "Bags": "Blizzard separate backpack"
   },
   "deferred": [],
@@ -29,7 +29,7 @@
     "Bridges/Shared/DefaultAnchors.lua": "81de5a76dbde9ac788458dcac017f0818d15e878ba945de533a18a067abb859e",
     "Core/BagPersistence.lua": "d29ef8bed88808243936490c4098a36fd316ed41ca478bd434c282bdc1643a1c",
     "Core/Bridges.lua": "0f8833e9a7b02f2907ad0c56ec77542f19784191427fa5e9d592a749c6a46def",
-    "Core/Canvas.lua": "07acd6df08e17a87985c999712552e8d769c13cdf8c5bf66b658710dd88d6c55",
+    "Core/Canvas.lua": "43dde74febece0a072334899f0bf56a7b3fc09ae3555e648464b518e7ba78efa",
     "Core/CanvasBackpackState.lua": "f4bc286faa0d84eab5632a5c770f0a850551ab1936c170bd35a6024952844153",
     "Core/CanvasCompatibility.lua": "14e2d2110d667c94d5aec1be2a529424b9801ed95d97f815fd8d06a64d3ca163",
     "Core/CanvasForeverBags.lua": "36453a28fbcea1d985952a53da44df2b024e3cb0c0f9c1b5adfcebe58d7425d2",
@@ -42,14 +42,14 @@
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
     "Core/CanvasPersistence.lua": "0860061c9e3206194de50fbcec146244225275bb285cbaf565a7dcab059bf65a",
     "Core/ClientRuntime.lua": "5f167dedde1910813a3cf694d69447bbc1b1a5bef68cc33cbbe164791338e4cc",
-    "Core/Config.lua": "e9fbbf9c2cad9f188b494650d0861f8de90b124dce0343fd7e3165c006913ea4",
+    "Core/Config.lua": "bb1b1e6e18ab7c68f40770e34c66d0295a6501d211244605da9efa17f18802ee",
     "Core/Init.lua": "4168585fe4a56a63854ad21e7fc6999e78ff54a2f247072357f52adc9443f658",
     "Core/ManualCanvas.lua": "6bac443bb468fcaf36499c9af5d34d8d95ccc35582262fdc617efac8460c2ff7",
     "Core/TopologyDetection.lua": "577af0e6f9cd14ec39969e9f245485cb1ae4f8d4dc7adc55033ba86561dda4ed",
     "Core/Viewport.lua": "359cec6ec9cf4ae8022986abbebda6fe24f6e95d43e88d306b58344d036737f0",
     "Core/WorkspaceRouting.lua": "756f4405c86ef61b872dc1db09c0bdbfc5c5ba2a34f5b80ebe847ad2882490df"
   },
-  "integration_note": "Forever 1.60.1.71139, version db221ab. Physical full exits and Battle.net relaunches used the same character and portable Companion. The late restart reached 4000 x 2560 at 13.699 seconds after PLAYER_LOGIN and matched the baseline by 14.725 seconds. The early restart matched by 1.850 seconds. OpenMap measured (11.90, 1307.06, 1064.00, 603.00), backpack (637.62, 142.38, 178.00, 305.00) and Character (33.45, 885.48, 631.00, 484.00). Collections stayed closed at saved position (99.81, 1614.29). The 25 baseline, 8 late and 6 early observer rows recorded zero Lua errors, blocked actions, forbidden actions and dropped observations. The separate Prat chat position result is recorded in docs/COMPATIBILITY.md.",
-  "package_sha256": "ff403eb80932ceb34b7a911b2ca4e66d2a279c8deeb594c681abf20efface85c",
+  "integration_note": "Forever 1.60.1.71139, candidate 404feb4, full Battle.net exits and relaunches. Each restart received the same baseline Offhand and native chat-cache files. The late restart reached a 4000 x 2560 span at 12.500 seconds after PLAYER_LOGIN and matched the three open panel rectangles by 14.083 seconds. The early restart matched by 2.835 seconds. Collections stayed closed with its saved position. The 41 observations recorded zero Lua errors, blocked actions, forbidden actions or drops. OpenMap 0.8.15 and the separate Blizzard backpack were active. The separate Prat evidence and scope are documented in docs/COMPATIBILITY.md.",
+  "package_sha256": "f8c6162c959a4e051aa11b3df9b61163bfc6a1f2a35e12404fbfc7441ec23b5e",
   "companion_exe_sha256": "3f6c0dd4d66ad1c272cf25144e55615ef4052b7f152229113daf9cdbca34c2d2"
 }

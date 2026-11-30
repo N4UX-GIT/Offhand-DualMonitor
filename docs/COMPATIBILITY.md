@@ -936,3 +936,18 @@ On Forever 1.60.1.71139, addon candidate `db221ab` and portable Companion 2.1.9-
 The restored UIParent rectangles were OpenMap (11.90, 1307.06, 1064, 603), Character (33.45, 885.48, 631, 484) and backpack (637.62, 142.38, 178, 305). Collections remained closed with its saved position (99.81, 1614.29). The backpack moved during exit teardown on all three runs. [Workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
 
 Prat 3.9.117 loaded during both relaunches. Before exit, native ChatFrame4 was visible and undocked on the portrait monitor at (295.70, 679.30, 430, 120). Offhand saved its top-left at (295.70, 799.30). At the following single-monitor login, the window was still visible and undocked, but its Offhand save had disappeared. Applying the span left it at (181.93, 417.93, 430, 120). The character-selection restart inherited that state. A second temporary tab remained docked. The reporter’s two-detached-tab arrangement still needs independent acceptance.
+
+### Paired Forever restart with preserved detached chat on 404feb4
+
+The previous Default profile contained an undocked Prat window at (295.70, 679.30, 430, 120). On 404feb4, the client retained its saved Offhand position through equal-revision Companion recovery, Blizzard’s startup chat reconstruction and a later span. The four values give the lower-left corner, width and height in UIParent units.
+
+Two independent full launches then used identical copies of the newly saved account settings, character settings and native chat cache. Prat 3.9.117 was loaded on both. Native slot 4 stayed visible and undocked on Offhand at (219.51, 1157.01, 430.00, 120.00), with the saved top-left rectangle (219.51, 1277.01, 430.00, 120.00). The second tab was detached on Mainhand at (2268.28, 522.35, 430.00, 120.00), with saved position (2268.28, 642.35).
+
+| Span timing | Observed result |
+| --- | --- |
+| After world entry | PID 25664 entered at 2114 × 1353 with the four workspace panels closed. Companion spanned at 12.500 seconds after login. OpenMap, Character and the backpack matched the baseline by 14.083 seconds, and the chat measurements matched after the span. |
+| At character selection | PID 48400 reported 4000 × 2560 at login and world entry. The three open panels matched the baseline by 2.835 seconds. The chat measurements matched on the same baseline. |
+
+After the early-span observations, physically dragging the Mainhand test tab back to the native General dock removed its Mainhand position and preserved the detached Offhand tab. The Character panel covered the latter tab. An identity-checked native `FCF_Close` closed that disposable slot, removed only its Offhand position and left the Mainhand tab docked.
+
+Collections stayed closed with its saved position. The 41 panel observations recorded zero Lua errors, blocked actions, forbidden actions or dropped samples. [Workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
