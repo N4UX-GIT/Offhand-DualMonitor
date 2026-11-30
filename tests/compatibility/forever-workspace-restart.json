@@ -4,15 +4,15 @@
   "id": "forever-workspace-restart",
   "client": "Forever 1.60.1.71139",
   "scope": "Full client exit and Battle.net relaunch on Forever, with Companion spanning after world entry or at character selection",
-  "recorded_at": "2026-11-29",
+  "recorded_at": "2026-11-30",
   "cases": [
-    "Baseline PID 52684 had OpenMap 0.8.13, the separate Blizzard backpack and Character open on the workspace. Collections was closed with its position saved.",
-    "After a full exit, PID 24060 entered the world at 2114 x 1353 with all four panels closed. Spanning after login restored the baseline bounds before logout.",
-    "After a second full exit, PID 24680 spanned at character selection and entered the world with the same three windows open at the baseline bounds and Collections closed. Neither relaunch used a UI reload or panel input."
+    "Baseline PID 40348 showed OpenMap 0.8.13, the separate Blizzard backpack and Character on the portrait workspace. Collections was closed with its position saved.",
+    "Fresh PID 17200 entered the world at 2114 x 1353 with all four panels closed. Spanning after world entry recovered the three baseline rectangles and kept Collections closed.",
+    "Fresh PID 50160 spanned at character selection. PLAYER_LOGIN and PLAYER_ENTERING_WORLD both reported 4000 x 2560. The three panels recovered their baseline rectangles and Collections retained its closed state and saved position."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.45 (d48ef3c, installed from the combined Windows testing ZIP)",
-    "Companion": "2.1.9-beta.5, portable Windows executable (file version 2.1.9.5)",
+    "Offhand": "2.1.5-beta.45, November 30 Windows testing candidate",
+    "Companion": "2.1.9-beta.5, November 30 portable Windows executable (file version 2.1.9.5)",
     "Map": "OpenMap 0.8.13",
     "Bags": "Blizzard separate backpack"
   },
@@ -28,8 +28,8 @@
     "Bridges/OpenMap/Recovery.lua": "75e276ac41bf2ce0be161d7ab64d209b009e62260dda9de7f2fdebb9a31d7987",
     "Bridges/Shared/DefaultAnchors.lua": "81de5a76dbde9ac788458dcac017f0818d15e878ba945de533a18a067abb859e",
     "Core/BagPersistence.lua": "d29ef8bed88808243936490c4098a36fd316ed41ca478bd434c282bdc1643a1c",
-    "Core/Bridges.lua": "290b8854716449e5a9b746b4b0efd97db0291f6229b42a9cbf03fe0175fccc95",
-    "Core/Canvas.lua": "75f82903ca1b63a4f8de5e44314a9c685d0489dfd9785a2e18bb76ca37d1f117",
+    "Core/Bridges.lua": "fb5db38cbc4d756322f0c90ccddf06dea0dce9c792c5e5a54fc526aad5b40122",
+    "Core/Canvas.lua": "07acd6df08e17a87985c999712552e8d769c13cdf8c5bf66b658710dd88d6c55",
     "Core/CanvasBackpackState.lua": "f4bc286faa0d84eab5632a5c770f0a850551ab1936c170bd35a6024952844153",
     "Core/CanvasCompatibility.lua": "14e2d2110d667c94d5aec1be2a529424b9801ed95d97f815fd8d06a64d3ca163",
     "Core/CanvasForeverBags.lua": "36453a28fbcea1d985952a53da44df2b024e3cb0c0f9c1b5adfcebe58d7425d2",
@@ -49,7 +49,7 @@
     "Core/Viewport.lua": "359cec6ec9cf4ae8022986abbebda6fe24f6e95d43e88d306b58344d036737f0",
     "Core/WorkspaceRouting.lua": "756f4405c86ef61b872dc1db09c0bdbfc5c5ba2a34f5b80ebe847ad2882490df"
   },
-  "integration_note": "Moonweaver, Forever 1.60.1.71139. Windows measured the same 4000 x 2560 span at baseline and on both relaunch paths. Baseline session 4 row 11, late single-window 5/3, late spanned 5/6 and early spanned 6/5. The late spanned result is a passive settled sample before logout. The slash marker did not register. At the recorded precision (UIParent units), OpenMap (19.05, 1313.00, 1064.00, 603.00), backpack (637.62, 142.38, 178.00, 305.00) and Character (33.45, 885.48, 631.00, 484.00) matched on each spanned sample. Collections stayed closed with saved position (99.81, 1614.29). Baganator and MoveMyBags were unloaded. The qualifying observations reported zero errors, blocked actions or forbidden actions and the sessions dropped zero rows. Earlier setup attempts were excluded. MoveMyBags placed the backpack on Mainhand in one setup, and a QA helper triggered an unrelated Blizzard UI error. OpenMap was present throughout.",
-  "package_sha256": "fa334b84871eeb9d4cd00f57de762415097362393f9dd38e0d9f27dcbaaf5e46",
-  "companion_exe_sha256": "dfcc8f5c1133d70739c798cc574fd09d712c542c685a77f0f7ab28c21362a5d0"
+  "integration_note": "Forever 1.60.1.71139. The first restart reached the 4000 x 2560 span at 29.786 seconds after PLAYER_LOGIN and matched the baseline by 31.301 seconds. The second restart matched the baseline by 2.964 seconds after PLAYER_LOGIN. Both used full exits and Battle.net launches with the same character, without panel input or UI reloads. OpenMap measured (19.05, 1313.00, 1064.00, 603.00), backpack (637.62, 142.38, 178.00, 305.00) and Character (33.45, 885.48, 631.00, 484.00). Collections stayed closed with saved position (99.81, 1614.29). Baganator and MoveMyBags were unloaded. The 18 baseline, 12 late-span and 10 early-span rows recorded zero Lua errors, blocked actions, forbidden actions or dropped samples. An initial setup launch returned to Reconnect before world entry and was excluded. The source fingerprints match the captured installation and final addon ZIP.",
+  "package_sha256": "3775d0f5704bc91633227c013e555ff0d857163f601842cd7b348e1a07917cfb",
+  "companion_exe_sha256": "3f6c0dd4d66ad1c272cf25144e55615ef4052b7f152229113daf9cdbca34c2d2"
 }

@@ -908,3 +908,16 @@ On November 29, Moonweaver tested both full-exit and Battle.net relaunch paths w
 The measurements are in UIParent units. Collections stayed closed with its saved position at (99.81, 1614.29). Baseline session 4 recorded the spanned positions at row 11. The first relaunch (PID 24060) entered the world in a 2114×1353 window with all four panels closed (session 5, row 3). After spanning, row 6 recorded the restored positions before logout. That was a passive sample because the slash marker did not register. The second relaunch (PID 24680) spanned at character selection and restored the same positions on world entry (session 6, row 5). Neither relaunch involved panel input or a UI reload. Windows measured the same 4000×2560 client and visible monitor bounds for all three spanned checks.
 
 The qualifying observations recorded zero Lua errors, blocked actions or forbidden actions, and the three sessions dropped zero rows. In an excluded setup, MoveMyBags placed the backpack on Mainhand. A QA helper also triggered an unrelated Blizzard UI error during setup. OpenMap was present throughout. These observations refresh the [workspace restart receipt](../tests/compatibility/forever-workspace-restart.json). The separate backpack Escape receipt retains its earlier test date and source fingerprints.
+
+### November 30 paired Beta 45 and Companion Beta 5 restart test
+
+Both full exits and Battle.net relaunches passed on Forever 1.60.1.71139 using the November 30 Windows candidate and portable Companion 2.1.9-beta.5. The baseline had OpenMap 0.8.13, Character and the separate Blizzard backpack open on the portrait workspace. Collections was closed with its position saved. The test used an isolated copy of the account settings with MoveMyBags and Baganator disabled.
+
+| Companion span timing | Observed result |
+| --- | --- |
+| After world entry | PID 17200 entered the world at 2114 × 1353 with all four panels closed. Companion spanned at 29.786 seconds after login. The three panels matched the baseline by 31.301 seconds. |
+| At character selection | PID 50160 reported 4000 × 2560 at login and world entry. The three panels matched the baseline by 2.964 seconds after login. |
+
+The restored rectangles in UIParent units were OpenMap (19.05, 1313.00, 1064.00, 603.00), backpack (637.62, 142.38, 178.00, 305.00) and Character (33.45, 885.48, 631.00, 484.00). Collections stayed closed at saved position (99.81, 1614.29). The observer captured 40 state samples across the baseline and both relaunches, with zero dropped samples, Lua errors, blocked actions or forbidden actions. Neither relaunch used panel input or a UI reload. An earlier setup launch returned to Reconnect before world entry and was excluded.
+
+The separate native backpack Escape test still needs a class trainer and an inspectable player in range on this build. The November 30 restart results and package checksums are in the [workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
