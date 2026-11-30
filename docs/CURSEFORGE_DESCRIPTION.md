@@ -69,6 +69,10 @@ Offhand was shaped, battle-tested, and refined through dozens of beta iterations
 
 Special thanks also to **@lodenk**, **@kaylipso**, **@\_valand**, **@tpkruse**, **@fungdark**, **@g4nsk1**, **@.darocketeer**, **@flipmyswitch**, **@wallaweegie**, **@jimmythegent**, **@felo7474**, **@.meggie.**, and all members of the N4UX ADDONS Discord who shared diagnostics, screenshots, feedback and logs and simply downloaded Offhand and took a leap of faith to trust the process and project!
 
+### Additional Credits
+
+*   **@abysmalkabal\_84492** - For his work on per-panel pixel scaling. A great addition to Offhand customization! Thank you!
+
 ***
 
 ## Disclaimer
