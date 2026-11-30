@@ -193,6 +193,10 @@ assert(tab.point[4]==900 and tab.point[5]==410)
 tab.point={"CENTER",owner,"CENTER",20,21}
 addon.db.zoneMapDestination="@mainhand"
 assert(zone:Refresh(true)=="ZONEMAP_CUSTOM" and tab.point[2]==owner)
+tab.point={"CENTER",UIParent,"BOTTOMLEFT",778,410}
+issecretvalue=function(value) return value==778 end
+assert(zone:Refresh(true)=="ZONEMAP_CUSTOM" and not OffhandCharDB.zoneMapNativePosition)
+issecretvalue=nil
 addon.db.zoneMapDestination=true
 
 -- Only each inspected client's actual default anchor is eligible.

@@ -320,6 +320,24 @@ assert(Inside(1097.14,3047.62,4.57,1101.71), "OneForAll's integer reopen crossed
 map.point=savedPoint
 map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",575.10,453.77)
 assert(Inside(1097.14,3047.62,4.57,1101.71), "reopen must retain the full Mainhand fit")
+addon.db.externalMapAutoFitOwner = "OpenMap"
+VendorDrag("OpenMap",1250,1000)
+assert(Inside(1097.14,3047.62,4.57,1101.71), "a Mainhand drop below its bottom edge also needs fitting")
 assert(recovery:Run() and recovery:Run(true) and Inside(0,1097.14,0,1950.48))
+
+-- Opting in, then logging in with that preference, cannot depend on the
+-- Escape observer or which addon loaded the map root first.
+local function FreshMap() return setmetatable({}, {__index=map}) end
+local beforeHooks = installedHooks
+WorldMapFrame = nil
+addon.Bridges:Refresh("map")
+assert(installedHooks==beforeHooks)
+WorldMapFrame = FreshMap()
+addon.Bridges:Refresh("map")
+addon.Bridges:Refresh("tick")
+assert(installedHooks==beforeHooks+2, "persisted preference must attach to a late map once")
+addon.db.externalMapAutoFitOwner=false
+WorldMapFrame = FreshMap()
+assert(provider:FitCurrentWindow() and installedHooks==beforeHooks+4, "the Auto-Fit action must install drag observation")
 
 print("PASS: OpenMap explicit recovery, ownership, scale/void geometry, guards, rollback and reporting")

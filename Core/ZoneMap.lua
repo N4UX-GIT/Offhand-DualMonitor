@@ -22,10 +22,17 @@ local function Safe(frame)
         and not (frame.IsProtected and frame:IsProtected())
 end
 
+local function PublicNumber(value)
+    return not (issecretvalue and issecretvalue(value)) and type(value) == "number"
+        and value == value and math.abs(value) < math.huge
+end
+
 local function Matches(frame, point, relative, relativePoint, x, y)
     if frame:GetNumPoints() ~= 1 then return false end
     local p, r, rp, px, py = frame:GetPoint(1)
-    return p == point and r == relative and rp == relativePoint and px and py
+    return PublicNumber(px) and PublicNumber(py) and PublicNumber(x) and PublicNumber(y)
+        and not (issecretvalue and (issecretvalue(p) or issecretvalue(r) or issecretvalue(rp)))
+        and p == point and r == relative and rp == relativePoint
         and math.abs(px - x) < 0.05 and math.abs(py - y) < 0.05
 end
 
@@ -50,8 +57,7 @@ local function ForgetManual()
 end
 
 local function AtCenter(tab, x, y)
-    return type(x) == "number" and type(y) == "number"
-        and Matches(tab, "CENTER", UIParent, "BOTTOMLEFT", x, y)
+    return Matches(tab, "CENTER", UIParent, "BOTTOMLEFT", x, y)
 end
 
 local function Schedule()
@@ -100,7 +106,7 @@ function ZoneMap:Refresh(explicit)
     end
     if target and not map:IsShown() then Release(); return "ZONEMAP_SHOW" end
     if not original and tab:IsUserPlaced() then
-        if type(saved) == "table" and type(saved.x) == "number" and type(saved.y) == "number"
+        if type(saved) == "table" and PublicNumber(saved.x) and PublicNumber(saved.y)
             and (AtCenter(tab, saved.x, saved.y) or AtCenter(tab, saved.lastX, saved.lastY)) then
             manual = saved
         else
@@ -109,9 +115,9 @@ function ZoneMap:Refresh(explicit)
             -- player just dragged the native tab. Capture what is on screen.
             if pendingSelection and type(OffhandCharDB) == "table" and tab:GetNumPoints() == 1 then
                 local _, relative = tab:GetPoint(1)
-                if relative == UIParent or relative == nil then
+                if not (issecretvalue and issecretvalue(relative)) and (relative == UIParent or relative == nil) then
                     local x, y = tab:GetCenter()
-                    if type(x) == "number" and type(y) == "number" then
+                    if PublicNumber(x) and PublicNumber(y) then
                         manual = {x=x, y=y}
                         OffhandCharDB.zoneMapNativePosition = manual
                     end
@@ -177,7 +183,10 @@ function ZoneMap:Refresh(explicit)
     -- Compare future ownership with the returned point, and layout with the request.
     placedX, placedY = select(4, tab:GetPoint(1))
     requestedX, requestedY = x, y
-    if manual then manual.lastX, manual.lastY = tab:GetCenter() end
+    if manual then
+        local cx, cy = tab:GetCenter()
+        if PublicNumber(cx) and PublicNumber(cy) then manual.lastX, manual.lastY = cx, cy end
+    end
 end
 
 local events = CreateFrame("Frame")

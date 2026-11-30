@@ -1430,8 +1430,10 @@ function Options:CreateFloatingPanel()
         p150Btn:SetEnabled(state.available and state.max >= 1.5)
         p200Btn:SetEnabled(state.available and state.max >= 2)
         p250Btn:SetEnabled(state.available and state.max >= 2.5)
-        mapTip:SetText(not state.available and L[state.helpKey or "MAP_SCALE_UNAVAILABLE"]
-            or titleHelp or L["MAP_SCALE_TARGET_HELP"])
+        local tip = not state.available and L[state.helpKey or "MAP_SCALE_UNAVAILABLE"]
+            or titleHelp or L["MAP_SCALE_TARGET_HELP"]
+        mapTip:SetText(tip)
+        mapTip.contentHeight = Controls.FitCompactParagraph(mapTip, tip, 530)
         mapScaleSlider:UpdateText()
         if card2_1.RefreshIntegration then card2_1.RefreshIntegration(state.owner) end
     end
@@ -1468,8 +1470,6 @@ function Options:CreateFloatingPanel()
 
     do
         local mapDesc = card2_1:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        local descriptionTop = mapMoveCheck and 134 or 112
-        mapDesc:SetPoint("TOPLEFT", mapMoveCheck and 32 or 12, -descriptionTop)
         mapDesc:SetJustifyH("LEFT")
         mapDesc:SetWidth(530)
         mapDesc:SetWordWrap(true)
@@ -1479,7 +1479,10 @@ function Options:CreateFloatingPanel()
             item.button:SetHeight(24)
             item.button:SetText(entry.text)
             item.button:SetScript("OnClick", function()
-                if IsIntegrationActive(entry.addon) then entry.onClick() end
+                if IsIntegrationActive(entry.addon) then
+                    entry.onClick()
+                    RefreshMapScaleControls()
+                end
             end)
         end
         if Offhand.SetTooltip then
@@ -1545,6 +1548,12 @@ function Options:CreateFloatingPanel()
         end
         -- owner: the World Map's external owner, or nil.
         function card2_1.RefreshIntegration(owner)
+            local descriptionTop = math.max(112, 94 + (mapTip.contentHeight or 0))
+            if mapMoveCheck then
+                mapMoveCheck:SetPoint("TOPLEFT", 10, -descriptionTop)
+                descriptionTop = descriptionTop + 22
+            end
+            mapDesc:SetPoint("TOPLEFT", mapMoveCheck and 32 or 12, -descriptionTop)
             local fadeHelp
             if Offhand.isForever then
                 local fadeAddon = Offhand.CanvasCompatibility.GetWorldMapFadeAddon()

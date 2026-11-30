@@ -128,7 +128,7 @@ function Recovery:ObserveUserDrag(map)
                 db.window = { point, relativePoint, x, y }
                 local target, rect = DragDestination(map, left, top)
                 if target then
-                    if target ~= completed.source and API.AutoFitsMapOnTransfer("OpenMap") then
+                    if API.AutoFitsMapOnTransfer("OpenMap") then
                         -- Both OpenMap and OneForAll save the actual point after
                         -- StopMovingOrSizing returns. Fit before those saves.
                         Place(true, rect, left, top, completed.source, target)
@@ -334,7 +334,16 @@ function Recovery:Run(workspace)
 end
 
 function Recovery:FitCurrentWindow()
-    return Place(true, nil, nil, nil, nil, nil, true)
+    local fitted, reason = Place(true, nil, nil, nil, nil, nil, true)
+    if fitted then self:ObserveUserDrag(_G.WorldMapFrame) end
+    return fitted, reason
+end
+
+function Recovery:RestoreDragObservation()
+    local map = _G.WorldMapFrame
+    if map and not dragObservers[map] and API.IsForeverClient() and API.AutoFitsMapOnTransfer("OpenMap") then
+        self:ObserveUserDrag(map)
+    end
 end
 
 local reasonKeys = {

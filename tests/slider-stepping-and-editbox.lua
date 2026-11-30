@@ -670,10 +670,10 @@ do
     layoutAppliedCount=0
     addon.UIControls.SetSliderEnabled(mapSlider,true)
     auto.scripts.OnClick()
-    assert(addon.db.workspaceMapScale=="AUTO" and mapSlider:GetValue()==1,
+    assert(addon.db.workspaceMapScale=="AUTO" and auto.selected and mapSlider:GetValue()==1,
         "Auto Fit display synchronization invoked the numeric setter")
     preset.scripts.OnClick()
-    assert(addon.db.workspaceMapScale==1, "same-value preset failed to leave AUTO mode")
+    assert(addon.db.workspaceMapScale==1 and not auto.selected, "same-value preset failed to leave AUTO mode")
     mapSlider:SetValue(1.25)
     assert(addon.db.workspaceMapScale==1.25 and map.scale==1.25)
     mapSlider.btnPlus.scripts.OnClick()
