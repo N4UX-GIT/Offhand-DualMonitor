@@ -162,7 +162,7 @@ FCF_Close = function(cf, fallback)
 end
 FCF_PopInWindow = function(cf, fallback)
     cf = fallback or cf
-    if cf then cf:Hide() end
+    if cf then FCF_Close(cf) end
 end
 local undockRefreshes = 0
 FCF_UnDockFrame = function(cf)
@@ -178,6 +178,19 @@ local chatWindowPresentation = {
     [2] = {name="Combat Log", r=0.08, g=0.09, b=0.10, alpha=0.35},
     [3] = {name="1", r=0.08, g=0.09, b=0.10, alpha=0.35},
 }
+local nextChatSlot
+FCF_OpenNewWindow = function(title)
+    if not nextChatSlot then return end
+    local id = nextChatSlot
+    local cf = _G["ChatFrame"..id]
+    chatWindowPresentation[id] = {name=title, shown=true, docked=true}
+    cf:Show()
+    local members = GeneralDockManager.DOCKED_CHAT_FRAMES
+    members[#members+1] = cf
+    GeneralDockManager.selected = cf
+    FCF_DockFrame(cf, #members, true)
+    return cf, id
+end
 OffhandDB = { compatibility = {} }
 FCF_GetChatWindowInfo = function(id)
     local info = chatWindowPresentation[id] or chatWindowPresentation[2]
@@ -578,21 +591,41 @@ assert(addon.db.savedMainPositions.ChatFrame3 == nil
 -- server's chat-window state. Slot 4 then becomes visible before PLAYER_LOGIN.
 do
     local live = makeMockFrame("ChatFrame4", 430, 120)
-    local retired = makeMockFrame("ChatFrame5", 400, 100)
+    local late = makeMockFrame("ChatFrame5", 400, 100)
+    local retired = makeMockFrame("ChatFrame8", 400, 100)
     local redocked = makeMockFrame("ChatFrame6", 400, 100)
     local unreported = makeMockFrame("ChatFrame7", 400, 100)
     chatWindowPresentation[4] = {name="", shown=false, docked=false}
     chatWindowPresentation[5] = {name="", shown=false, docked=false}
+    chatWindowPresentation[8] = {name="", shown=false, docked=false}
     chatWindowPresentation[6] = {name="", shown=false, docked=false}
     local saved = {x=295.7, y=799.3, width=430, height=120}
     addon.db.savedWorkspacePositions.ChatFrame4 = saved
     addon.db.openWorkspacePanels.ChatFrame4 = true
     addon.db.savedMainPositions.ChatFrame5 = {x=1600, y=820}
+    addon.db.savedMainPositions.ChatFrame8 = {x=1601, y=820}
     addon.db.savedWorkspacePositions.ChatFrame6 = saved
     addon.db.savedWorkspacePositions.ChatFrame7 = saved
-    addon.Canvas._foreverStartupChatCloses = {}
+    addon.db.openWorkspacePanels.ChatFrame7 = true
+    local loader = {events={}}
+    function loader:RegisterEvent(event) self.events[event] = true end
+    function loader:SetScript(_, handler) self.handler = handler end
+    function loader:fire(event)
+        assert(self.events[event], "native chat update must reach the production listener")
+        self.handler(self,event)
+    end
+    local savedCreateFrame, savedMethods = CreateFrame, {}
+    CreateFrame = function() return loader end
+    for _,method in ipairs({"CreateFrames","UpdateMapMovementBehavior","UpdatePersistenceBehavior","ConfigureWorldMap"}) do
+        savedMethods[method] = addon.Canvas[method]
+        addon.Canvas[method] = function() end
+    end
+    addon:InitializeCanvas()
+    CreateFrame = savedCreateFrame
+    for method,fn in pairs(savedMethods) do addon.Canvas[method] = fn end
     FCF_Close(live)
     FCF_Close(live)
+    FCF_Close(late)
     FCF_Close(retired)
     FCF_Close(redocked)
     FCF_Close(unreported)
@@ -601,28 +634,60 @@ do
     assert(addon.db.savedMainPositions.ChatFrame5,
         "A possible Mainhand owner also waits until native chat initialization")
     chatWindowPresentation[4].name, chatWindowPresentation[4].shown = "Restored window", true
+    chatWindowPresentation[6].name = "Docked window"
     chatWindowPresentation[6].shown, chatWindowPresentation[6].docked = true, true
+    local oldMembers, oldSelected = GeneralDockManager.DOCKED_CHAT_FRAMES, GeneralDockManager.selected
+    GeneralDockManager.DOCKED_CHAT_FRAMES = {ChatFrame1, redocked}
     live:Show()
     local readWindow = FCF_GetChatWindowInfo
     FCF_GetChatWindowInfo = function(id)
         if id ~= 7 then return readWindow(id) end
     end
-    addon.Canvas:FinishForeverStartupChatCloses()
+    loader:fire("PLAYER_LOGIN")
     FCF_GetChatWindowInfo = readWindow
     assert(addon.db.savedWorkspacePositions.ChatFrame4 == saved and addon.db.openWorkspacePanels.ChatFrame4)
-    assert(not addon.db.savedMainPositions.ChatFrame5 and not retired:IsShown(),
-        "A genuinely unused slot must release the old owner before a later window reuses it")
+    assert(addon.db.savedMainPositions.ChatFrame5 and not late:IsShown(),
+        "A blank slot at PLAYER_LOGIN must retain its detached position while awaiting native chat data")
+    FCF_Close(late)
+    loader:fire("UPDATE_CHAT_WINDOWS")
+    assert(addon.db.savedMainPositions.ChatFrame5 and not late:IsShown(),
+        "Another blank native Close after world entry cannot establish that the saved tab was deleted")
+    chatWindowPresentation[5].name, chatWindowPresentation[5].shown = "Late second tab", true
+    late:Show()
+    loader:fire("UPDATE_FLOATING_CHAT_WINDOWS")
+    assert(addon.db.savedMainPositions.ChatFrame5.x == 1600 and addon.db.savedWorkspacePositions.ChatFrame4 == saved,
+        "Two different slots must retain their assigned sides when their native data arrives independently")
+    FCF_RestorePositionAndDimensions(live)
+    FCF_RestorePositionAndDimensions(late)
+    assert(math.abs(live:GetLeft()-295.7)<0.01 and math.abs(late:GetLeft()-1600)<0.01,
+        "The actual detached workspace and Mainhand positions must recover after independent native updates")
+    assert(addon.db.savedMainPositions.ChatFrame8 and not retired:IsShown(),
+        "A dormant position cannot reopen an unused native slot")
+    FCF_OpenNewWindow("Unavailable")
+    assert(addon.db.savedMainPositions.ChatFrame8, "A failed native open cannot retire a pending slot")
+    nextChatSlot = 8
+    FCF_OpenNewWindow("Reused slot")
+    nextChatSlot = nil
+    assert(not addon.db.savedMainPositions.ChatFrame8 and addon.db.savedMainPositions.ChatFrame5,
+        "Reusing the exact slot for a new window must discard its prior position without affecting its neighbor")
     assert(not addon.db.savedWorkspacePositions.ChatFrame6 and not redocked:IsShown(),
         "A tab that returns docked must keep Blizzard's visibility and relinquish the old workspace anchor")
     assert(addon.db.savedWorkspacePositions.ChatFrame7 == saved,
         "Unknown native state must not be treated as confirmation that a saved window is closed")
+    addon.Canvas:RestorePersistentFrames()
+    assert(not unreported:IsShown(), "Generic restoration must not reopen a blank slot with stale open-panel ownership")
+    GeneralDockManager.DOCKED_CHAT_FRAMES, GeneralDockManager.selected = oldMembers, oldSelected
+    FCF_PopInWindow(late)
+    assert(not addon.db.savedMainPositions.ChatFrame5,
+        "A genuine menu Close following UPDATE_FLOATING_CHAT_WINDOWS must immediately retire its saved Mainhand location")
     chatWindowPresentation[4].shown = false
     FCF_Close(nil, live)
     assert(not addon.db.savedWorkspacePositions.ChatFrame4 and not addon.db.openWorkspacePanels.ChatFrame4,
         "A direct native close after login must retire the detached placement immediately")
     ChatFrame4, ChatFrame5, chatWindowPresentation[4], chatWindowPresentation[5] = nil, nil, nil, nil
     ChatFrame6, chatWindowPresentation[6] = nil, nil
-    ChatFrame7, addon.db.savedWorkspacePositions.ChatFrame7 = nil, nil
+    ChatFrame7, addon.db.savedWorkspacePositions.ChatFrame7, addon.db.openWorkspacePanels.ChatFrame7 = nil, nil, nil
+    ChatFrame8, chatWindowPresentation[8] = nil, nil
 end
 
 ChatFrame1:SetSize(800, 257)

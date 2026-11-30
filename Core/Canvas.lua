@@ -513,16 +513,47 @@ local ClearTrackedChatState = Chat.ClearTrackedChatState
 local RelinquishDockedChatPosition = Chat.RelinquishDockedChatPosition
 local ShouldManageBlizzardChatEditBox = Chat.ShouldManageBlizzardChatEditBox
 
-function Canvas:FinishForeverStartupChatCloses()
-    local pending = self._foreverStartupChatCloses
-    self._foreverStartupChatCloses = nil
-    if not pending or not FCF_GetChatWindowInfo then return end
-    for name, id in pairs(pending) do
-        local ok, _, _, _, _, _, _, shown, _, docked = pcall(FCF_GetChatWindowInfo, id)
-        if ok and (shown == false or shown == 0 or docked == true or (type(docked) == "number" and docked > 0)) then
-            ClearTrackedChatState(name)
+function Canvas:TrackForeverStartupChatWindows()
+    local db = Offhand.db
+    if not db then return end
+    local pending = {}
+    for id = 3, (NUM_CHAT_WINDOWS or 10) do
+        local name = "ChatFrame" .. id
+        if (db.savedWorkspacePositions and db.savedWorkspacePositions[name])
+            or (db.savedMainPositions and db.savedMainPositions[name])
+            or (db.openWorkspacePanels and db.openWorkspacePanels[name]) then
+            pending[name] = db
         end
     end
+    self._foreverStartupChatWindows = next(pending) and pending or nil
+end
+
+function Canvas:ReconcileForeverStartupChatWindows()
+    local pending = self._foreverStartupChatWindows
+    if not pending or not FCF_GetChatWindowInfo then return end
+    for name, db in pairs(pending) do
+        if db ~= Offhand.db then
+            pending[name] = nil
+        else
+            local frame = _G[name]
+            local id = tonumber(name:match("(%d+)$"))
+            local ok, title, _, _, _, _, _, shown, _, docked = pcall(FCF_GetChatWindowInfo, id)
+            -- Forever can return a hidden slot with an empty native name both
+            -- before and after PLAYER_LOGIN. Its displayed tab label can be a
+            -- generated placeholder. Wait for the native name and topology.
+            if ok and frame and type(title) == "string" and not (issecretvalue and issecretvalue(title)) and title ~= "" then
+                local inDock = GetBlizzardChatDockMembership(frame)
+                if inDock == true and (docked == true or (type(docked) == "number" and docked > 0)) then
+                    pending[name] = nil
+                    ClearTrackedChatState(name)
+                elseif inDock == false and (shown == true or shown == 1) and (not docked or docked == 0)
+                    and frame:IsShown() then
+                    pending[name] = nil
+                end
+            end
+        end
+    end
+    if not next(pending) then self._foreverStartupChatWindows = nil end
 end
 
 local function IsRetailEditModePrimaryChat(frame)
@@ -1156,8 +1187,10 @@ function Canvas:RestorePersistentFrames(mode)
                         hasBag = true
                     end
                 elseif name:match("^ChatFrame%d+$") then
-                    if not self:IsInactiveNativeChatWindow(frame) then frame:Show() end
-                    RestoreWorkspacePosition(frame)
+                    if not (self._foreverStartupChatWindows and self._foreverStartupChatWindows[name] == Offhand.db) then
+                        if not self:IsInactiveNativeChatWindow(frame) then frame:Show() end
+                        RestoreWorkspacePosition(frame)
+                    end
                 else
                     -- Generic UIPanels (Character, Quest, Guild, etc.)
                     -- Restore one native UIPanel per settlement window. Forever's
@@ -2707,7 +2740,8 @@ function Canvas:EnableFreeDragging()
                         ok = values[1]
                         nativeDocked = values[10]
                     end
-                    if ok and nativeDocked == true then
+                    local pending = Canvas._foreverStartupChatWindows
+                    if ok and nativeDocked == true and not (pending and pending[chatName] == Offhand.db) then
                         ClearTrackedChatState(chatName)
                     end
                 elseif isDocked == false then
@@ -2792,14 +2826,26 @@ function Canvas:EnableFreeDragging()
 
     if not HasCustomChatAddon() and FCF_DockFrame and not Canvas._fcfDockHooked then
         Canvas._fcfDockHooked = true
-        hooksecurefunc("FCF_DockFrame", function(chatFrame)
+        hooksecurefunc("FCF_DockFrame", function(chatFrame, _, selected)
             -- Forever calls FCF_DockFrame while rebuilding chat windows during
             -- login even when the saved window is detached. Only a dock that
             -- occurs inside Blizzard's observed tab-drag transaction represents
             -- the player's decision to relinquish Offhand's saved position.
             if chatFrame and Offhand.db and Offhand.db.enabled
                 and (chatFrame._OffhandDragging or MOVING_CHATFRAME == chatFrame) then
-                RelinquishDockedChatPosition(chatFrame)
+                if RelinquishDockedChatPosition(chatFrame) and Canvas._foreverStartupChatWindows then
+                    Canvas._foreverStartupChatWindows[chatFrame:GetName()] = nil
+                end
+            elseif selected and chatFrame and Canvas._foreverStartupChatWindows then
+                -- FCF_OpenNewWindow selects the newly created dock member.
+                -- Retire only that reused slot. A startup dock of an existing
+                -- secondary tab does not request selection.
+                local name = chatFrame:GetName()
+                if Canvas._foreverStartupChatWindows[name] == Offhand.db
+                    and GetBlizzardChatDockMembership(chatFrame) == true then
+                    Canvas._foreverStartupChatWindows[name] = nil
+                    ClearTrackedChatState(name)
+                end
             end
         end)
     end
@@ -2818,15 +2864,10 @@ function Canvas:EnableFreeDragging()
                 and ((db.savedWorkspacePositions and db.savedWorkspacePositions[name])
                     or (db.savedMainPositions and db.savedMainPositions[name])
                     or (db.openWorkspacePanels and db.openWorkspacePanels[name])) then
-                -- Forever closes empty slots while waiting for the player's
-                -- chat windows to arrive. PLAYER_LOGIN can distinguish an
-                -- unused slot from a restored, detached window.
-                if nativeClose and Canvas._foreverStartupChatCloses and not IsForeverCombatLog(chatFrame, name) then
-                    Canvas._foreverStartupChatCloses[name] = tonumber(name:match("(%d+)$"))
-                else
-                    if Canvas._foreverStartupChatCloses then Canvas._foreverStartupChatCloses[name] = nil end
-                    ClearTrackedChatState(name)
-                end
+                local pending = Canvas._foreverStartupChatWindows
+                if nativeClose and pending and pending[name] == db then return end
+                if pending then pending[name] = nil end
+                ClearTrackedChatState(name)
             end
         end
         if FCF_PopInWindow and not Canvas._fcfPopInHooked then
@@ -2942,7 +2983,7 @@ function Canvas:EnableFreeDragging()
 end
 
 function Offhand:InitializeCanvas()
-    if Offhand.isForever then Canvas._foreverStartupChatCloses = {} end
+    if Offhand.isForever then Canvas:TrackForeverStartupChatWindows() end
     Canvas:CreateFrames()
 
     function Canvas:RefreshAfterAddonLoaded(loadedAddon)
@@ -2967,12 +3008,16 @@ function Offhand:InitializeCanvas()
     -- Re-check draggable frames when Blizzard on-demand addons load
     local loader = CreateFrame("Frame")
     loader:RegisterEvent("ADDON_LOADED")
-    if Offhand.isForever then loader:RegisterEvent("PLAYER_LOGIN") end
+    if Offhand.isForever then
+        loader:RegisterEvent("PLAYER_LOGIN")
+        loader:RegisterEvent("UPDATE_CHAT_WINDOWS")
+        loader:RegisterEvent("UPDATE_FLOATING_CHAT_WINDOWS")
+    end
     loader:SetScript("OnEvent", function(_, event, loadedAddon)
-        if event == "PLAYER_LOGIN" then
-            Canvas:FinishForeverStartupChatCloses()
-        else
+        if event == "ADDON_LOADED" then
             Canvas:RefreshAfterAddonLoaded(loadedAddon)
+        else
+            Canvas:ReconcileForeverStartupChatWindows()
         end
     end)
     Canvas:UpdateMapMovementBehavior()
