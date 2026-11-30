@@ -15,6 +15,7 @@ local foreverEditModeFrameNames = {
     EditModeDialog = true,
     MainMenuBar = true,
     MainActionBar = true,
+    BagsBar = true, -- Equipped-bag buttons belong to Edit Mode, independently of open containers.
     StatusTrackingBarManager = true,
     MainMenuExpBar = true,
     MultiBarBottomLeft = true,

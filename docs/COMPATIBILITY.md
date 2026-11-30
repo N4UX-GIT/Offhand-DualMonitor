@@ -2,6 +2,21 @@
 
 The [November 30 Forever map investigation](FOREVER-MAP-QA-20261130.md) covers the Blizzard World Map and Zone Map, OpenMap, OneForAll, Leatrix Maps, Mapster and the reported Dialogue UI overlap.
 
+## November 30 Beta 45 native Escape check
+
+The public-labelled Offhand 2.1.5-beta.45 ZIP and Windows Companion 2.1.9-beta.5 ran on Forever 1.60.1.71139 at 4000 × 2560. The separate native backpack stayed open inside Offhand at (637.62, 142.38), size 178 × 305. Across eight qualifying watches, 22,906 rendered-frame samples recorded zero hidden, moved or unreadable backpack frames. Baganator and MoveMyBags were unloaded.
+
+| Native window | Result of physical Escape |
+| --- | --- |
+| Eldrun Stormbreaker’s greeting in Ironforge | The first press closed the greeting and kept the trainer selected. The second cleared the target. The third opened the Game Menu. A separate watch of the trainer’s course list repeated all three results. |
+| Ordinary Inspect | The server returned equipment for the selected player. Inspect occupied the native left slot with 16 equipped slots visible. The first press closed Inspect while retaining the same player, and the second cleared the target. |
+| Early Inspect on a second player | The visible frame preceded the first matching server response by 0.280 seconds. Ten equipped slots were visible with Inspect outside all five panel slots and the special-window list. The first press closed Inspect and the second cleared the target. |
+| No target or interaction window | A separate physical Escape opened the Game Menu with the backpack in place. |
+
+A new observer session swapped the two players and repeated both inspections and the targetless Game Menu check. Ordinary Inspect showed 10 equipped slots in the left slot. Early Inspect appeared 0.275 seconds before the new matching response and showed 16 equipped slots outside the native slots and special-window list. The same Escape order held for both players.
+
+Each qualifying watch recorded zero new blocked or forbidden addon actions. An earlier trainer setup attempt generated one forbidden call from the private QA helper. It was excluded. Both qualifying trainer watches and the final Inspect and menu repeats recorded zero session errors, blocked actions or forbidden actions. Flight paths, combat Escape and equipped bags 1–4 remain outside this check. [Source fingerprints and archive hash](../tests/compatibility/forever-native-real-escape.json)
+
 Compatibility is a set of tested behaviors, not a promise that every version of
 an addon will work. Keep versions, client builds, topology, mode and remaining
 gaps attached to each result. Unit tests protect modeled behavior; actual game
@@ -951,3 +966,79 @@ Two independent full launches then used identical copies of the newly saved acco
 After the early-span observations, physically dragging the Mainhand test tab back to the native General dock removed its Mainhand position and preserved the detached Offhand tab. The Character panel covered the latter tab. An identity-checked native `FCF_Close` closed that disposable slot, removed only its Offhand position and left the Mainhand tab docked.
 
 Collections stayed closed with its saved position. The 41 panel observations recorded zero Lua errors, blocked actions, forbidden actions or dropped samples. [Workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
+
+## Questie and Hunter target checks on Forever, November 30, 2026
+
+On build 1.60.1.71139 with Questie 12.15.0 and
+QuestieDB 1.1.6, an old Offhand Mainhand position moved the Ctrl-dragged
+tracker back when Character or Spellbook opened. Escape then hid it. The
+Beta 45 follow-up gives Questie ownership of its tracker root. On the same
+profile the tracker kept its Questie anchor through Character, Spellbook,
+backpack, the Game Menu, Return to Game and a UI reload.
+
+On Zephras Isle, a stock tracked quest opened details and pinged its pin
+with the map already open, with Offhand enabled and disabled. Disabling
+Blizzard quest POIs hid the pin even though selection, details and ping
+still updated. Questie’s title selected the quest and opened its zone.
+Its round focus button changed the supertracked quest.
+
+With EllesmereUI Unit Frames 9.9.6, `/offhand diag panels` reported the
+target frame hidden with no target and visible when the test Druid targeted
+self. The affected Hunter and vendor profile still need a live capture.
+
+## CurseForge follow-up, November 30, 2026
+
+| Report | Beta 45 candidate regression | Live evidence still needed |
+|---|---|---|
+| Error on leaving the world | The transition callback skips unrelated frames before reading visibility. An unreadable value retains the previous panel or bag state. The regression reaches the final save with restricted, throwing, visible and hidden controls in the same transition. | Reload and exit on the client that recorded five secret-boolean errors. The report did not identify its build. |
+| Equipped bags vanish on a new character | A stale workspace record can no longer hide the native BagsBar on Restore or move it when spanning again. Offhand also yields separately positioned MoveMyBags containers during recovery. | Compare the two character layouts on Edit Mode exit and respan. Separately verify the reagent bag's independent position on reload and relog. `/offhand diag panels` includes native bag-control visibility, alpha, parent and bounds. |
+| Controller buttons operate an open panel | The Forever workspace Back override now requires the native SmartNavigation Back binding. The regression preserves competing bindings and checks the secure release on combat entry. `/offhand diag debug` includes base and effective button bindings at combat entry, pointer position and reticle position. | Verify the player's binding and ability with an open panel. Stacked native unit hover requires a hardware test. |
+| Setup slowdown | An unrelated CVar event no longer rebuilds the placement page. Displaying the saved seam value no longer rounds it or applies the full layout. Window-mode events and manual edits still update the UI. | Measure frame times during the reported calibration loop and after closing setup. The separate 9 FPS report needs the name and units of its resource counter. |
+| Curator screens disappear | Generic popup and registered-panel recovery preserve frames sized by multiple anchors. A full-canvas overlay modeled on Curator retains both corners on a mixed-height layout. Single-anchor windows still recover. | Open the affected Curator screens on a spanned Forever client and confirm they retain native size. |
+| Angler's Journal book opens partly outside a display | Versions 1.5.0 and 1.5.1 use the same fixed-size book and allow it to open in a gap between displays. The bridge checks the book on open and layout changes, preserves custom positions and returns its original anchor when that corner is usable again. | Open the journal on the affected display layout, check that the entire window is readable, then Restore and check its position and Escape behavior. The reporter's version and client are unknown. |
+| A map jumps on a mixed-height span | `/offhand diag panels` records the World Map window, displayed map ID, native zoom, player map ID and both the Zone Map and its drag tab where the client exposes them. A Lua regression covers restricted values and older clients with missing methods. | With the affected map open, compare the output immediately before and after the first jump. Record the triggering action and whether the border, the displayed map, or the view inside it moved. |
+
+The November 30 CurseForge tests used simulated frames and input. The source
+fingerprints for earlier Forever Escape and full-restart evidence changed.
+
+### Live OpenMap 0.8.15 cold restore with an oversized vendor window
+
+On Forever 1.60.1.71139, the private Beta 45 candidate `cf-live-qa3` and
+Windows Companion 2.1.9-beta.5 passed both cold restart timings with
+OpenMap Auto-Fit enabled. Two earlier launches restored the vendor's
+1202 × 720 window at full scale. Its right edge extended 152.35 physical
+pixels beyond the 1440-pixel portrait monitor. The earlier 1064 × 603
+vendor preset fit and had masked the failure.
+
+With the same oversized vendor settings, the repaired baseline and both
+relaunches used scale 0.892798. On a 4000 × 2560 physical canvas, the
+map's left edge was 14.72 pixels from the portrait edge and its width
+was 1408.50 pixels. The post-login span restored the panels 1.07 seconds
+after the first spanned observation. With Companion already spanned at
+character selection, the panels returned by 2.96 seconds after login.
+Character, the separate backpack and the two visible undocked Prat
+3.9.117 tabs returned to their measured positions. Collections stayed
+closed with its saved position. The 22 panel samples across three full
+launches recorded zero Lua errors, blocked actions, forbidden actions or
+dropped observations. [Fresh paired restart receipt](../tests/compatibility/forever-workspace-restart.json).
+
+In a separate timed delivery test on this build, native General and a detached
+Prat tab both handled six private time-played replies at five-minute intervals
+through minute 25. Both tabs appended all twelve system lines and remained
+visible at the bottom of the chat history. In the Offhand-disabled control
+they handled all five replies through minute 20 before a realm disconnect at
+21 minutes 23 seconds. Delivery on the reporter's channel remains unverified.
+
+All four equipped bags opened and closed separately. A clean Edit Mode
+enter/exit, a Companion Restore and a respan kept the native bag bar,
+backpack and equipped-slot controls visible on Mainhand. This was an existing
+character with a deliberately stale Offhand bag-bar record. A new character
+on the reporter's native layout and the independently moved reagent bag
+still need testing.
+
+With the calibration wizard on step 3, the saved seam remained at 0.36
+after a display refresh, and the 95th-percentile frame interval was at most
+16 ms both in the wizard and after closing it. An isolated preview of
+Curator 1.15.0's crate retained both native corners and full-canvas size
+through Offhand's scan. Angler's Journal 1.5.1 loaded, but the selected
+character lacked Fishing, which the vendor requires to open the book.

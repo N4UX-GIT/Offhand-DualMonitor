@@ -30,6 +30,27 @@ local function IsPublicNumber(value)
     return IsPublic(value) and type(value) == "number" and value > -math.huge and value < math.huge
 end
 
+local function ReadMapNumber(getter, arg)
+    if type(getter) ~= "function" then return end
+    local ok, value = pcall(getter, arg)
+    if ok and IsPublicNumber(value) then return value end
+end
+
+local function ShownWorldMapValue(method)
+    local frame = _G.WorldMapFrame
+    if not IsPublic(frame) or not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
+    local shown = frame:IsShown()
+    if IsPublic(shown) and shown and type(frame[method]) == "function" then return frame[method](frame) end
+end
+
+local function DescribeWorldMapView()
+    local id = ReadMapNumber(ShownWorldMapValue, "GetMapID")
+    local zoom = ReadMapNumber(ShownWorldMapValue, "GetCanvasZoomPercent")
+    local player = C_Map and ReadMapNumber(C_Map.GetBestMapForUnit, "player")
+    return string.format("World Map view | mapID=%s | nativeZoom=%s | playerMapID=%s",
+        id or "unavailable", zoom and string.format("%.1f%%", zoom * 100) or "unavailable", player or "unavailable")
+end
+
 local function DiagnosticFrameName(frame)
     if not IsPublic(frame) then return "unavailable" end
     if not frame then return "none" end
@@ -39,14 +60,23 @@ local function DiagnosticFrameName(frame)
     return IsPublic(name) and type(name) == "string" and name or "unnamed"
 end
 
-local function DescribePanelPlacement(frame, parentScale)
+local function DescribePanelPlacement(frame, parentScale, includeVisibility)
     if frame.IsForbidden and frame:IsForbidden() then return "forbidden" end
-    if not frame:IsShown() or (frame.IsVisible and not frame:IsVisible()) then return end
+    local visibility = ""
+    if includeVisibility then
+        local shown = frame:IsShown()
+        local visible = frame.IsVisible and frame:IsVisible()
+        local alpha = frame.GetEffectiveAlpha and frame:GetEffectiveAlpha()
+        visibility = string.format(" | shown=%s | visible=%s | effAlpha=%s",
+            IsPublic(shown) and type(shown) == "boolean" and tostring(shown) or "unavailable",
+            IsPublic(visible) and type(visible) == "boolean" and tostring(visible) or "unavailable",
+            IsPublicNumber(alpha) and string.format("%.2f", alpha) or "unavailable")
+    elseif not frame:IsShown() or (frame.IsVisible and not frame:IsVisible()) then return end
     local parent = DiagnosticFrameName(frame:GetParent())
     local rect, anchor = "unavailable", "unavailable"
     local scale = frame:GetEffectiveScale()
-    local x, y, width, height = frame:GetRect()
-    if IsPublicNumber(scale) and scale > 0 and IsPublicNumber(parentScale) and parentScale > 0
+    local readRect, x, y, width, height = pcall(frame.GetRect, frame)
+    if readRect and IsPublicNumber(scale) and scale > 0 and IsPublicNumber(parentScale) and parentScale > 0
         and IsPublicNumber(x) and IsPublicNumber(y) and IsPublicNumber(width) and IsPublicNumber(height) then
         local factor = scale / parentScale
         rect = string.format("%.1f/%.1f/%.1f/%.1f", x * factor, y * factor, width * factor, height * factor)
@@ -59,7 +89,7 @@ local function DescribePanelPlacement(frame, parentScale)
         end
     end
     return string.format("parent=%s | rectUI=%s | anchor=%s | effScale=%s", parent, rect, anchor,
-        IsPublicNumber(scale) and string.format("%.3f", scale) or "unavailable")
+        IsPublicNumber(scale) and string.format("%.3f", scale) or "unavailable") .. visibility
 end
 
 -- Owner-saved anchors the bridges report beside a diagnostic root (slot
@@ -170,6 +200,7 @@ function Placement.InstallSingleScreen(Canvas, services)
             -- Their native panel manager owns visibility and placement here.
             if not IsContextBoundPanel(name) and not tostring(name):match("^ChatFrame%d+$")
                 and not (Offhand.isForever and Offhand.CanvasCompatibility.IsForeverSelfManagedBag(name))
+                and not Offhand.CanvasCompatibility.ShouldYieldNativeContainer(_G[name], name)
                 and not IsForeverEditModeFrame(_G[name], name)
                 and not IsForeverProfessionsPanel(_G[name], name) then
                 local frame = _G[name]
@@ -274,15 +305,12 @@ function Placement.InstallMainhand(Canvas, services)
         local readScale, parentScale = pcall(UIParent.GetEffectiveScale, UIParent)
         if not readScale then parentScale = nil end
         local db = Offhand.db or {}
-        local names = {}
-        for index, name in ipairs(diagnosticPanelNames) do names[index] = name end
-        for _, name in ipairs(Offhand.Bridges and Offhand.Bridges:GetRuleNames("diagnosticFrame") or {}) do
-            names[#names + 1] = name
-        end
-        for _, name in ipairs(names) do
+        local function Report(name, includeVisibility, reportMissing)
             local frame = _G[name]
-            if frame then
-                local ok, detail = pcall(DescribePanelPlacement, frame, parentScale)
+            if not IsPublic(frame) then
+                reports[#reports + 1] = name .. " | unavailable"
+            elseif frame then
+                local ok, detail = pcall(DescribePanelPlacement, frame, parentScale, includeVisibility)
                 if not ok then detail = "unavailable" end
                 if detail then
                     local saved = db.savedWorkspacePositions and db.savedWorkspacePositions[name] and "workspace"
@@ -290,7 +318,21 @@ function Placement.InstallMainhand(Canvas, services)
                     reports[#reports + 1] = name .. " | " .. detail .. " | saved=" .. saved
                         .. DescribeOwnerAnchors(name)
                 end
+            elseif reportMissing then
+                reports[#reports + 1] = name .. " | not loaded"
             end
+        end
+        for _, name in ipairs(diagnosticPanelNames) do Report(name) end
+        reports[#reports + 1] = DescribeWorldMapView()
+        -- Shift+M uses a separate native panel dragged by its tab. Sampling
+        -- both distinguishes a moved handle from a relaid-out map.
+        Report("BattlefieldMapFrame", true, true)
+        Report("BattlefieldMapTab", true, true)
+        for _, name in ipairs(Offhand.Bridges and Offhand.Bridges:GetRuleNames("diagnosticFrame") or {}) do Report(name) end
+        -- Keep hidden controls in the report to distinguish a hidden root,
+        -- hidden children and a visible bar faded by a HUD provider.
+        for _, name in ipairs({"BagsBar", "MainMenuBarBackpackButton", "BagSlotCluster", "GamepadBagBar"}) do
+            Report(name, true)
         end
         return reports
     end
@@ -711,6 +753,7 @@ function Placement.InstallVoid(Canvas, services)
                 and bottom >= area.bottom + inset and top <= area.top - inset
         end
         for _,area in ipairs(areas) do if IsContained(area) then return false end end
+        if Offhand.HUDCompatibility.HasDependentPopupAnchors(frame) then return false end
 
         local function Overlap(area)
             local overlapWidth = math.max(0, math.min(right, area.right) - math.max(left, area.left))

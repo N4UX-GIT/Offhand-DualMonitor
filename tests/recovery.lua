@@ -73,6 +73,53 @@ do
     CharacterFrame,ProfessionsFrame,SkillFrame=nil,nil,nil
     addon.db.savedWorkspacePositions.CharacterFrame=nil
 end
+do
+    local previousMap, previousTab, previousZone, previousAPI = WorldMapFrame, BattlefieldMapTab, BattlefieldMapFrame, C_Map
+    local previousSecret, sentinel = issecretvalue, {}
+    local function mapFrame(name,x,y,w,h)
+        local f = frame(name,x,y,w,h)
+        f.GetParent = function() return UIParent end
+        f.GetRect = function(self) return self.x,self.y,self.w,self.h end
+        f.GetPoint = function() return "TOPLEFT",UIParent,"BOTTOMLEFT",x,y+h end
+        return f
+    end
+    local function report() return table.concat(canvas:GetPanelPlacementDiagnostics(),"\n") end
+    issecretvalue = function(value) return rawequal(value,sentinel) end
+    WorldMapFrame = mapFrame("WorldMapFrame",10,20,400,200)
+    WorldMapFrame.GetMapID = function() return 37 end
+    WorldMapFrame.GetCanvasZoomPercent = function() return .375 end
+    C_Map = {GetBestMapForUnit=function(unit) assert(unit=="player"); return 84 end}
+    BattlefieldMapFrame = mapFrame("BattlefieldMapFrame",55,60,320,160)
+    BattlefieldMapTab = mapFrame("BattlefieldMapTab",65,220,80,20)
+    local text = report()
+    assert(text:find("BattlefieldMapFrame | parent=UIParent | rectUI=55.0/60.0/320.0/160.0",1,true)
+        and text:find("BattlefieldMapTab | parent=UIParent | rectUI=65.0/220.0/80.0/20.0",1,true))
+    assert(text:find("World Map view | mapID=37 | nativeZoom=37.5% | playerMapID=84",1,true))
+    BattlefieldMapFrame.shown=false
+    BattlefieldMapTab.GetRect=function() error("restricted") end
+    WorldMapFrame.GetMapID = function() return sentinel end
+    WorldMapFrame.GetCanvasZoomPercent = function() error("restricted") end
+    text=report()
+    assert(text:find("shown=false | visible=false",1,true) and text:find("BattlefieldMapTab | parent=UIParent | rectUI=unavailable",1,true))
+    assert(text:find("World Map view | mapID=unavailable | nativeZoom=unavailable | playerMapID=84",1,true))
+    WorldMapFrame.GetMapID = function() return 37 end
+    WorldMapFrame.GetCanvasZoomPercent = function() return 0 end
+    C_Map.GetBestMapForUnit = function() return sentinel end
+    assert(report():find("World Map view | mapID=37 | nativeZoom=0.0% | playerMapID=unavailable",1,true))
+    local cameraReads=0
+    WorldMapFrame.IsForbidden=function() return true end
+    WorldMapFrame.GetMapID=function() cameraReads=cameraReads+1; return 42 end
+    assert(report():find("World Map view | mapID=unavailable | nativeZoom=unavailable | playerMapID=unavailable",1,true) and cameraReads==0)
+    WorldMapFrame.IsForbidden=nil; WorldMapFrame.shown=false
+    assert(report():find("World Map view | mapID=unavailable",1,true) and cameraReads==0)
+    WorldMapFrame.shown=true; WorldMapFrame.GetMapID=nil; WorldMapFrame.GetCanvasZoomPercent=nil
+    BattlefieldMapFrame, BattlefieldMapTab, C_Map = nil,nil,nil
+    text=report()
+    assert(text:find("World Map view | mapID=unavailable | nativeZoom=unavailable | playerMapID=unavailable",1,true)
+        and text:find("BattlefieldMapFrame | not loaded",1,true) and text:find("BattlefieldMapTab | not loaded",1,true))
+    WorldMapFrame, BattlefieldMapTab, BattlefieldMapFrame, C_Map = previousMap, previousTab, previousZone, previousAPI
+    issecretvalue = previousSecret
+end
 VisiblePanel=frame('VisiblePanel',100,100)
 MissingPanel=frame('MissingPanel',1100,900)
 BookPanel=frame('BookPanel',100,100,100,100,false)

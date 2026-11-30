@@ -226,6 +226,9 @@ local reagentUserPlacedWrites = ContainerFrame6.setUserPlacedCalls
 
 -- Even with stale Offhand workspace snapshots in savedWorkspacePositions / openWorkspacePanels,
 -- Offhand must not pull ContainerFrame6 back to Offhand or call OpenAllBags.
+addon.Canvas:PrepareSingleScreenRecovery({isSpanned = false, topologyStatus = "MISMATCH"})
+assert(ContainerFrame6:IsShown() and ContainerFrameCombinedBags:IsShown(),
+    "single-window recovery must leave visible MoveMyBags containers under vendor control")
 addon.HUD:LayoutBags()
 addon.Canvas:RestoreWorkspacePosition(ContainerFrame6)
 addon.Canvas:RestoreWorkspacePosition(ContainerFrameCombinedBags)

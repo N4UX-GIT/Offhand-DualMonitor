@@ -250,6 +250,17 @@ local function EnsureGamepadBackOwner(self)
     return owner
 end
 
+-- Forever reuses one click button per physical key for every native function.
+-- Both the active group and the effective action must still belong to native
+-- SmartNavigation Back before we substitute the hardware focus action.
+local function NativeNavigationOwnsBack(key)
+    local manager = GamepadSharedUtility and GamepadSharedUtility.InputBindingManager
+    local binding = manager and manager.activeBindings and manager.activeBindings[key]
+    local group = SmartNavigation and SmartNavigation.navigationBindings
+    return group and group.name and binding and binding.isActive
+        and binding.type == "InputFunctionBinding" and binding.set and binding.set.name == group.name
+end
+
 function Behavior:RefreshGamepadWorkspaceBack()
     if not Offhand.isForever then return false end
     if InCombat() then return false end
@@ -281,11 +292,14 @@ function Behavior:RefreshGamepadWorkspaceBack()
             end
         end
     end
+    local key = GAMEPAD_FACE_RIGHT or "PAD2"
+    local current = bindBack and GetBindingAction and GetBindingAction(key, true)
+    bindBack = bindBack and not (issecretvalue and issecretvalue(current)) and NativeNavigationOwnsBack(key)
+        and (current == "CLICK InputFunctionBindingButton_" .. key .. ":LeftButton"
+            or (self.gamepadBackBound and current == "TOGGLEUIFOCUS"))
     local owner = self.gamepadBackOwner or (bindBack and EnsureGamepadBackOwner(self))
     if not owner or not SetOverrideBinding or not ClearOverrideBindings then return active end
-    local key = GAMEPAD_FACE_RIGHT or "PAD2"
     if bindBack then
-        local current = GetBindingAction and GetBindingAction(key, true)
         if not self.gamepadBackBound or current ~= "TOGGLEUIFOCUS" then
             -- Dispatch the original hardware input straight to Blizzard's
             -- binding. Do not run a native focus method from addon Lua.
@@ -299,9 +313,43 @@ function Behavior:RefreshGamepadWorkspaceBack()
     return active
 end
 
+local function ReadGamepadRoutes(self)
+    local focused = GamepadMode and GamepadMode.FrameControlsManager
+    if not focused then return "escape:native,back:native,menu:native" end
+    local function ReadString(fn, ...)
+        if type(fn) ~= "function" then return "?" end
+        local ok, value = pcall(fn, ...)
+        if not ok or (issecretvalue and issecretvalue(value)) or type(value) ~= "string" then return "?" end
+        return value ~= "" and value or "-"
+    end
+    local panel, uiFocus = focused.focusedFrame, focused.isUIFocused
+    local focusText = issecretvalue and issecretvalue(uiFocus) and "?" or (uiFocus and "UI" or "world")
+    local frameName = "?"
+    if not (issecretvalue and issecretvalue(panel)) then
+        frameName = panel and ReadString(panel.GetName, panel) or "-"
+    end
+    local routes = {}
+    for index = 1, 4 do
+        local key = "PAD" .. index
+        routes[index] = key .. "=" .. ReadString(GetBindingAction, key, false)
+            .. "/" .. ReadString(GetBindingAction, key, true)
+    end
+    return string.format("escape:native,back:%s,menu:native,focus:%s,frame:%s,combat:%s,base/effective:%s",
+        self.gamepadBackBound and not InCombat() and "focus" or "native",
+        focusText, frameName,
+        InCombat() and "yes" or "no", table.concat(routes, ","))
+end
+
+function Behavior:CaptureGamepadCombatBindings()
+    -- Opening chat to request diagnostics can itself change UI focus.
+    -- Keep one read-only snapshot of the native routes at combat entry.
+    self.combatEntryRoutes = ReadGamepadRoutes(self)
+end
+
 function Behavior:GetGamepadWorkspaceBackDiagnostics()
-    return string.format("escape:native,back:%s,menu:native",
-        self.gamepadBackBound and "focus" or "native")
+    local routes = ReadGamepadRoutes(self)
+    if self.combatEntryRoutes then return routes .. " | LastCombatEntry=" .. self.combatEntryRoutes end
+    return routes
 end
 
 -- A normal Blizzard binding allows keyboard and PAD assignments without

@@ -2212,6 +2212,44 @@ assert(recoveryPoint and recoveryPoint[1] == "CENTER" and recoveryPoint[2] == UI
 assert(addon.db.savedWorkspacePositions.RecoveryWorkspacePanel.x == 100,
     "temporary recovery anchors must not overwrite saved Offhand coordinates")
 local chatPointCount = #recoveryChat.points
+do
+    -- A fresh character can inherit workspace records from another profile.
+    -- Blizzard's equipped-bag HUD is separate from open inventory windows.
+    local oldBar, oldPosition = BagsBar, addon.db.savedWorkspacePositions.BagsBar
+    BagsBar = makeMockFrame("BagsBar", 220, 45)
+    BagsBar.system = 14
+    BagsBar:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -6, 6)
+    local anchor = BagsBar.points[1]
+    addon.db.savedWorkspacePositions.BagsBar = {x = 140, y = 1800}
+    addon.Canvas:PrepareSingleScreenRecovery({topologyStatus = "MISMATCH", isSpanned = false})
+    assert(BagsBar:IsShown(), "single-window recovery must not hide the equipped-bag bar")
+    addon.Canvas:RestoreWorkspacePosition(BagsBar)
+    assert(BagsBar.points[1] == anchor, "respan must retain the native bag bar anchor")
+    assert(addon.HUDCompatibility.IsForeverEditModeFrame(BagsBar),
+        "popup and HUD recovery must recognize the same Edit Mode bag bar as Canvas")
+    BagsBar:Hide()
+    assert(not addon.Canvas:QueuePersistentPanelRestore(BagsBar, "BagsBar") and not BagsBar:IsShown(),
+        "an intentionally hidden native bag bar must not be opened by a stale workspace profile")
+    BagsBar.GetParent = function() return UIParent end
+    BagsBar.GetRect = function() return 1600, 20, 220, 45 end
+    BagsBar.IsVisible = function() return false end
+    BagsBar.GetEffectiveAlpha = function() return 0 end
+    local reports = table.concat(addon.Canvas:GetPanelPlacementDiagnostics(), "\n")
+    assert(reports:find("BagsBar | parent=UIParent", 1, true)
+        and reports:find("shown=false | visible=false | effAlpha=0.00", 1, true)
+        and not BagsBar:IsShown() and BagsBar.points[1] == anchor,
+        "panel diagnostics must distinguish a hidden or faded bar without revealing or moving it")
+    local oldSecret, hidden = issecretvalue, {}
+    issecretvalue = function(value) return value == hidden end
+    BagsBar.IsVisible = function() return hidden end
+    BagsBar.GetRect = function() error("rect unavailable") end
+    reports = table.concat(addon.Canvas:GetPanelPlacementDiagnostics(), "\n")
+    assert(reports:find("BagsBar | parent=UIParent | rectUI=unavailable", 1, true)
+        and reports:find("shown=false | visible=unavailable | effAlpha=0.00", 1, true),
+        "unavailable rect and restricted visibility must preserve the other observable fields")
+    issecretvalue = oldSecret
+    BagsBar, addon.db.savedWorkspacePositions.BagsBar = oldBar, oldPosition
+end
 assert(not addon.Canvas:PlaceForSingleScreenRecovery(recoveryChat,
         { topologyStatus = "MISMATCH", isSpanned = false })
         and #recoveryChat.points == chatPointCount,
@@ -2323,6 +2361,26 @@ UIPanelWindows.PetBattleFrame = previousPetPanel
 PetBattleFrame:Hide()
 PetBattleFrame.GetLeft = petGetLeft
 addon.isRetail = wasRetailForPetBattle
+end
+
+do
+    -- Curator 1.15.0 derives overlay size from UIParent's two corners.
+    local overlay = makeMockFrame("CuratorOverlay")
+    overlay:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+    overlay:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
+    function overlay:GetLeft() return 0 end
+    function overlay:GetTop() return UIParent:GetHeight() end
+    function overlay:GetWidth() return self:GetNumPoints() == 2 and UIParent:GetWidth() or 0 end
+    function overlay:GetHeight() return self:GetNumPoints() == 2 and UIParent:GetHeight() or 0 end
+    table.insert(UIParent.children, overlay)
+    addon.HUD.popupTicker.callback()
+    table.remove(UIParent.children)
+    UIPanelWindows.CuratorOverlay = { area = "center" }
+    assert(not addon.Canvas:RescuePanelFromVoid(overlay, metrics),
+        "registered panel recovery must also preserve stretch anchors")
+    UIPanelWindows.CuratorOverlay = nil
+    assert(overlay:GetWidth() == UIParent:GetWidth() and overlay:GetHeight() == UIParent:GetHeight()
+        and overlay.setPointCalls == 2, "popup rescue collapsed a root sized by its anchors")
 end
 
 -- Place ExampleAddonWindow high up in the black void (e.g. x = 2000, top = 2500, where gameTop is 1446)
@@ -3040,6 +3098,58 @@ do
             local frame = _G[name]
             if frame and frame:IsShown() then frame:Hide() end
         end
+    end
+
+    -- Questie 12.15 creates a UIParent root and anchors its header to it. A
+    -- Ctrl-drag updates Questie's own TrackerLocation, independently of an
+    -- older Gather or Offhand workspace profile.
+    do
+        local name = "Questie_BaseFrame"
+        local oldTracker, oldPanel = _G[name], UIPanelWindows[name]
+        local tracker = makeMockFrame(name, 300, 180)
+        _G[name], UIPanelWindows[name] = tracker, nil
+        tracker.GetParent = function() return UIParent end
+        tracker:SetMovable(true)
+        Place(tracker, 280, 1700)
+        local ok, _, moved = addon.Canvas:GatherSafeUIToMainhand(false, tracker)
+        assert(ok and moved == 1 and tracker:GetLeft() >= metrics.gameLeft,
+            "explicit Gather must still bring the tracker to Mainhand")
+        assert(not addon.db.savedMainPositions[name] and #UISpecialFrames == 0,
+            "Gather must not record a second owner or give Escape the tracker")
+        Place(tracker, 280, 1700)
+        local legacyMain = {x = 1820, y = 1150}
+        addon.db.savedMainPositions[name] = legacyMain
+        for _, panel in ipairs({"CharacterFrame", "SpellBookFrame"}) do
+            ShowUIPanel(_G[panel] or makeMockFrame(panel, 400, 500))
+            assert(tracker:GetLeft() == 280 and tracker:GetTop() == 1700,
+                panel .. " must leave Questie's new workspace location intact")
+        end
+        Escape()
+        assert(tracker:IsShown(), "native Escape must not close the Questie tracker after a peer panel opens")
+        assert(addon.db.savedMainPositions[name] == legacyMain, "leave the older Offhand profile intact")
+        addon.db.savedMainPositions[name] = nil
+
+        local legacyWorkspace = {x = 100, y = 1900}
+        addon.db.savedWorkspacePositions[name], addon.db.openWorkspacePanels[name] = legacyWorkspace, true
+        Place(tracker, 1930, 1040)
+        addon.Canvas:RestoreWorkspacePosition(tracker)
+        assert(tracker:GetLeft() == 1930 and tracker:GetTop() == 1040,
+            "a saved Offhand workspace must not replace the tracker location restored by Questie")
+        local positions, pending, hadSpan = addon.db.savedWorkspacePositions,
+            addon.Canvas.workspaceRestorePending, addon.Canvas.hadSpannedWorkspace
+        addon.db.savedWorkspacePositions = {[name] = legacyWorkspace}
+        addon.Canvas.workspaceRestorePending = true
+        addon.Canvas:PrepareSingleScreenRecovery({isSpanned = false, topologyStatus = "MISMATCH"})
+        addon.db.savedWorkspacePositions = positions
+        addon.Canvas.workspaceRestorePending, addon.Canvas.hadSpannedWorkspace = pending, hadSpan
+        assert(tracker:IsShown(), "workspace recovery must preserve vendor visibility")
+        tracker:Hide()
+        assert(not addon.Canvas:QueuePersistentPanelRestore(tracker, name) and not tracker:IsShown(),
+            "Questie's hidden tracker must stay hidden when an older Offhand profile listed it as open")
+        assert(addon.db.savedWorkspacePositions[name] == legacyWorkspace and addon.db.openWorkspacePanels[name],
+            "vendor ownership must preserve historical workspace records")
+        addon.db.savedWorkspacePositions[name], addon.db.openWorkspacePanels[name] = nil, nil
+        _G[name], UIPanelWindows[name] = oldTracker, oldPanel
     end
 
     -- Recreate old Gather ownership before the adapter's refresh. A vendor

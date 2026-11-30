@@ -31,6 +31,8 @@ local dragObservers = setmetatable({}, { __mode = "k" })
 local Place
 local mainhandSize
 local lastDrop
+local panelShowHooked
+local restoreAttempts = 3
 
 local function ScreenRegions(metrics)
     local regions = API.GetWorkspaceRects()
@@ -96,7 +98,17 @@ function Recovery:ObserveUserDrag(map)
         or not map.StartMoving or not map.StopMovingOrSizing then return end
     local observer = {}
     dragObservers[map] = observer
+    -- Never install a script on the native map tree. The public panel call
+    -- catches rapid reopens between polls; direct Show is read by the ticker.
+    if not panelShowHooked and type(ShowUIPanel) == "function" then
+        hooksecurefunc("ShowUIPanel", function(frame)
+            local shown = frame == _G.WorldMapFrame and dragObservers[frame]
+            if shown then shown.pendingRestore = restoreAttempts end
+        end)
+        panelShowHooked = true
+    end
     hooksecurefunc(map, "StartMoving", function()
+        observer.pendingRestore = nil
         observer.drag = nil
         local ok, db, left, top = pcall(function()
             -- A paired native move is enough. Querying the mouse button from
@@ -157,12 +169,17 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
     -- A SetPoint post-hook can also reapply the owner's saved size/scale. Refuse
     -- unsettled or malformed state rather than implicitly changing those values.
     local localScale, mapWidth, mapHeight = Number(map:GetScale()), Number(map:GetWidth()), Number(map:GetHeight())
+    local restoring = autoCurrent == "restore"
     local scaleOwner = API.GetMapScaleOwner()
     if scaleOwner and (autoCurrent or localScale ~= db.windowScale) then return nil, "owner" end
     if not localScale or math.abs(localScale - db.windowScale) > .001
-        or not mapWidth or not mapHeight or mapWidth <= 0 or mapHeight <= 0 then return end
+        or not mapWidth or not mapHeight or mapWidth <= 0 or mapHeight <= 0 then
+        return nil, restoring and "settling" or nil
+    end
     local size = db.windowSize
-    if size and (math.abs(size[1] - mapWidth) > .5 or math.abs(size[2] - mapHeight) > .5) then return end
+    if size and (math.abs(size[1] - mapWidth) > .5 or math.abs(size[2] - mapHeight) > .5) then
+        return nil, restoring and "settling" or nil
+    end
     local scale, parentScale = Number(map:GetEffectiveScale()), Number(UIParent:GetEffectiveScale())
     local width, height = Number(UIParent:GetWidth()), Number(UIParent:GetHeight())
     if not scale or not parentScale or scale <= 0 or parentScale <= 0
@@ -172,9 +189,19 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
     local metrics = API.GetViewportMetrics()
     if not metrics then return end
     if autoCurrent then
+        if restoring then
+            if not metrics.isSpanned or API.HasOtherMapPositionOwner("OpenMap") then return nil, "owner" end
+            -- Vendor Apply has finished when its saved point, scale and size
+            -- agree with the actual native window. Never claim an alien point.
+            local saved = db.window
+            if not saved or map:GetNumPoints() ~= 1 then return nil, "owner" end
+            local p, rel, rp, x, y = map:GetPoint(1)
+            if rel ~= UIParent or p ~= saved[1] or rp ~= saved[2] or not Number(x) or not Number(y)
+                or math.abs(x-saved[3]) > .5 or math.abs(y-saved[4]) > .5 then return nil, "owner" end
+        end
         dropLeft, dropTop = Number(map:GetLeft()), Number(map:GetTop())
         if not dropLeft or not dropTop then return end
-        local saved = lastDrop and lastDrop.db == db and db.window
+        local saved = not restoring and lastDrop and lastDrop.db == db and db.window
         local p = saved and lastDrop.point
         local preferred = p and saved[1] == p[1] and saved[2] == p[2]
             and math.abs(saved[3]-p[3]) <= .5 and math.abs(saved[4]-p[4]) <= .5 and lastDrop.target
@@ -207,6 +234,12 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
     left, right = math.max(0, left), math.min(width, right)
     bottom, top = math.max(0, bottom), math.min(height, top)
     if right - left < 160 or top - bottom < 100 then return end
+    if restoring then
+        local x, y = dropLeft * factor, dropTop * factor
+        if x >= left and x + mapWidth * factor <= right and y <= top and y - mapHeight * factor >= bottom then
+            return {alreadyFits=true}
+        end
+    end
     local count = Number(map:GetNumPoints())
     if not count or count < 1 or count > 16 or count % 1 ~= 0 then return end
     local points = {}
@@ -339,10 +372,28 @@ function Recovery:FitCurrentWindow()
     return fitted, reason
 end
 
-function Recovery:RestoreDragObservation()
+function Recovery:RestoreDragObservation(reason)
     local map = _G.WorldMapFrame
-    if map and not dragObservers[map] and API.IsForeverClient() and API.AutoFitsMapOnTransfer("OpenMap") then
-        self:ObserveUserDrag(map)
+    if not map or not API.IsForeverClient() or not API.AutoFitsMapOnTransfer("OpenMap") then return end
+    if not dragObservers[map] then self:ObserveUserDrag(map) end
+    local observer = dragObservers[map]
+    if not observer or reason ~= "tick" then return end
+    local metrics = API.GetViewportMetrics()
+    if not metrics or not metrics.isSpanned or not map:IsShown() or map:IsMaximized() then
+        observer.wasShownSpanned = nil
+        return
+    end
+    if not observer.wasShownSpanned then
+        observer.wasShownSpanned, observer.pendingRestore = true, restoreAttempts
+    end
+    if observer.pendingRestore and not observer.drag and not API.IsGeometryTransitionActive()
+        and not InCombatLockdown() then
+        local _, why = Place(true, nil, nil, nil, nil, nil, "restore")
+        if why == "settling" and observer.pendingRestore > 1 then
+            observer.pendingRestore = observer.pendingRestore - 1
+        elseif why ~= "busy" then
+            observer.pendingRestore = nil
+        end
     end
 end
 

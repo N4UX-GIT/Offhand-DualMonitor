@@ -340,4 +340,82 @@ addon.db.externalMapAutoFitOwner=false
 WorldMapFrame = FreshMap()
 assert(provider:FitCurrentWindow() and installedHooks==beforeHooks+4, "the Auto-Fit action must install drag observation")
 
+-- Fresh 71139 session, OpenMap 0.8.15. Vendor OnShow restored a 1202x720
+-- map at scale 1 into the 1097.14-unit portrait. No drag or button occurred.
+do
+    OpenMap.version="v0.8.15"
+    UIParent.GetHeight=function() return 1950.48 end
+    local m=FreshMap()
+    WorldMapFrame=m
+    function m:HookScript() error("never attach an Offhand script to the protected map tree") end
+    ShowUIPanel=function(frame) frame.shown=true end
+    local hook=hooksecurefunc
+    hooksecurefunc=function(target,method,callback)
+        if target~="ShowUIPanel" then return hook(target,method,callback) end
+        local show=ShowUIPanel
+        ShowUIPanel=function(frame) show(frame);method(frame) end
+    end
+    function m:GetTop()
+        local p=self.point
+        return (p[3]=="TOPLEFT" and UIParent:GetHeight()/self.scale or 0)+p[5]
+    end
+    local function VendorRestore(width)
+        m.width,m.height,m.scale=width,720,1
+        db.windowScale,db.windowSize=1,{width,720}
+        db.window={"TOPLEFT","TOPLEFT",11.2185,-33.8396}
+        m.point={db.window[1],UIParent,db.window[2],db.window[3],db.window[4]}
+        ShowUIPanel(m)
+    end
+    local function Tick() addon.Bridges:Refresh("tick"); assert(not next(addon.Bridges.errors)) end
+    addon.db.externalMapAutoFitOwner="OpenMap"
+    VendorRestore(1202)
+    metrics.isSpanned=false
+    Tick()
+    assert(m.scale==1,"single-monitor login must not change vendor geometry")
+    metrics.isSpanned=true
+    Tick()
+    assert(m.scale<.9 and (m:GetLeft()+m.width)*m.scale<=metrics.workspaceRight+.01,
+        "late span must fit the actual 152-pixel overflow without any input")
+    local previous,count=db.window,writes
+    ShowUIPanel(m)
+    Tick();Tick()
+    assert(db.window==previous and writes==count,"contained vendor reopen must not rewrite or enlarge the window")
+    VendorRestore(1064)
+    count=writes;Tick()
+    assert(m.scale==1 and writes==count,"smaller eligible vendor window keeps its exact scale and point")
+    VendorRestore(1202)
+    addon._displayGeometryTransitionActive=true
+    Tick()
+    assert(m.scale==1,"do not fit transitional metrics")
+    addon._displayGeometryTransitionActive=false
+    m.width=1190
+    Tick()
+    assert(m.scale==1,"allow the owner's pending size to settle before fitting")
+    m.width=1202
+    Tick()
+    assert(m.scale<.9,"later vendor reopen with the larger saved window must also recover")
+    VendorRestore(1202)
+    m.width=1190
+    for i=1,6 do Tick() end
+    m.width=1202
+    count=writes;Tick()
+    assert(writes==count and m.scale==1,"a permanently different owner size must end the pending fit")
+    m.shown=false;Tick();m.shown=true;Tick()
+    assert(m.scale<.9,"a direct native Show observed after Hide should rearm the fit")
+    addon.db.externalMapAutoFitOwner=false
+    VendorRestore(1202)
+    Tick()
+    assert(m.scale==1,"numeric or unselected Auto-Fit must leave the vendor window unchanged")
+    addon.db.externalMapAutoFitOwner="OpenMap"
+    VendorRestore(1202)
+    m.point={"TOPLEFT",UIParent,"TOPLEFT",66,-133}
+    count=writes;Tick()
+    assert(writes==count and m.scale==1,"a different owner's point must not be overwritten")
+    VendorRestore(1202)
+    local role={contract=1,data={ownership={{role="map.owner",name="OtherMover",order=90,positionsMap=true}}}}
+    assert(addon.API.RegisterBridge("OtherMover",role))
+    Tick()
+    assert(m.scale==1,"a second active position owner must keep its restored dimensions")
+end
+
 print("PASS: OpenMap explicit recovery, ownership, scale/void geometry, guards, rollback and reporting")

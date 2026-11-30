@@ -1305,6 +1305,19 @@ assert(not wizardFrame.seamSlider:IsShown() and not wizardFrame.seamTitle:IsShow
         and wizardFrame.seamHelp:GetText()==addon.L.WIZARD_COMPANION_SEAM,
     "Companion seam review must hide width controls and retain physical alignment")
 addon.Viewport.GetMetrics = initialWizardMetrics
+do
+    local apply, ratio = addon.ApplyFullLayout, addon.db.deckWidthRatio
+    local layouts = 0
+    addon.ApplyFullLayout = function() layouts = layouts + 1 end
+    addon.db.deckWidthRatio = 0.41125
+    wizardFrame:UpdateState()
+    assert(layouts == 0 and addon.db.deckWidthRatio == 0.41125,
+        "displaying the saved seam must not round it or reapply the layout")
+    wizardFrame.seamSlider:SetValue(0.45)
+    assert(layouts == 1 and math.abs(addon.db.deckWidthRatio - 0.45) < 0.00001,
+        "a manual seam change must still apply the player's layout")
+    addon.ApplyFullLayout, addon.db.deckWidthRatio = apply, ratio
+end
 wizardFrame:UpdateState()
 wizardFrame:SetStep(2)
 assert(wizardFrame.aspectButtons[1]:IsShown() and wizardFrame.aspectButtons[1]:IsEnabled() == true
@@ -3769,6 +3782,16 @@ do
         addon.SetupPlacement:Reset()
         onboardingFrame:SetPage(4)
         onboardingFrame:Show()
+        local refresh, refreshes = onboardingFrame.RefreshPlacementState, 0
+        onboardingFrame.RefreshPlacementState = function(self)
+            refreshes = refreshes + 1
+            refresh(self)
+        end
+        for i = 1, 100 do onboardingFrame.scripts.OnEvent(onboardingFrame, "CVAR_UPDATE", "Sound_MusicVolume") end
+        assert(refreshes == 0, "unrelated CVar updates must not rebuild the placement page")
+        onboardingFrame.scripts.OnEvent(onboardingFrame, "CVAR_UPDATE", "gxMaximize")
+        assert(refreshes == 1, "window mode changes must still update placement readiness")
+        onboardingFrame.RefreshPlacementState = refresh
         if deferred then
             onboardingFrame.scripts.OnEvent(onboardingFrame, "DISPLAY_SIZE_CHANGED")
             coreFrame.scripts.OnEvent(coreFrame, "DISPLAY_SIZE_CHANGED")

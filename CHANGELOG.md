@@ -6,6 +6,11 @@
 
 Paired with **Windows Companion 2.1.9-beta.5**.
 
+- Offhand can finish saving which panels are open when WoW restricts access to a bag's visibility during reload or exit. On Forever, Restore also respects the equipped-bag bar's Edit Mode layout and bags placed by Move My Bags.
+- Opening the calibration wizard preserves the saved monitor seam. The placement page refreshes when the window mode changes and skips unrelated settings changes.
+- On Forever, OpenMap's saved Auto-Fit preference also applies when an oversized map reopens or WoW spans after login. A map that already fits keeps its position and scale.
+- On Forever, leaving a panel open preserves a gamepad action bound to the Back button. Questie also keeps its tracker position when other panels open and close.
+- Curator screens that use both corners to set their size keep those anchors during window recovery. Offhand can bring a clipped Angler's Journal book back onto a display that can contain it at its original scale.
 - The first-span guide can check display clarity on the physical monitor. It offers a Windowed mode action and a screenshot checklist if the picture stays blurry.
 - Windows Companion and the addon include the Conquest of Azeroth 3.3.5a test path for client selection, span, Restore, and DragonUI Mainhand layouts.
 - Addons can subscribe to workspace geometry changes. The display and issue capture tools include foreground and background frame-rate settings for troubleshooting.

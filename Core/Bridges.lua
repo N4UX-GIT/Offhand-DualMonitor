@@ -1407,6 +1407,12 @@ function Offhand.API.GetMapScaleOwner()
     return Bridges:FirstRoleOwner("map.scaleOwner")
 end
 
+-- A passive window restore must also yield to movers which coexist with the
+-- selected map provider and may still be applying their own saved point.
+function Offhand.API.HasOtherMapPositionOwner(owner)
+    return Bridges:HasRole("map.owner", function(entry) return entry.name ~= owner and entry.positionsMap end)
+end
+
 -- External map owners only refit on a transfer after the player selected Auto-Fit.
 function Offhand.API.AutoFitsMapOnTransfer(owner)
     local db = Offhand.db

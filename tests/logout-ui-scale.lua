@@ -43,6 +43,7 @@ local function setup()
     end
     local addon = {}
     assert(loadfile("Core/Init.lua"))("Offhand", addon)
+    assert(loadfile("Core/CanvasFrameState.lua"))("Offhand", addon)
     assert(loadfile("Core/Viewport.lua"))("Offhand", addon)
     assert(mainEvent and logout, "production event handlers were not captured")
     local metrics = {

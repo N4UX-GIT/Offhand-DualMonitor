@@ -1041,6 +1041,10 @@ function Onboarding:CreateFrame()
     end
     f:SetScript("OnEvent", function(self, event, name)
         if not self:IsShown() then return end
+        if event == "CVAR_UPDATE" then
+            name = type(name) == "string" and string.lower(name) or ""
+            if name ~= "gxwindow" and name ~= "gxmaximize" then return end
+        end
         if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
             self:CenterInMainhand()
             -- Viewport listeners may settle after this event. Two bounded
@@ -1061,10 +1065,6 @@ function Onboarding:CreateFrame()
         if self.page == 4 and event == "PLAYER_REGEN_ENABLED" then self:CenterInMainhand() end
         if self.page == 4 then self:RefreshPlacementState(); return end
         if self.page ~= 3 then return end
-        if event == "CVAR_UPDATE" then
-            name = type(name) == "string" and string.lower(name) or ""
-            if name ~= "gxwindow" and name ~= "gxmaximize" then return end
-        end
         self:RefreshModeState(true)
     end)
     f:SetScript("OnShow", function(self) self:RefreshModeState(true); self:RefreshPlacementState(); self:CenterInMainhand() end)

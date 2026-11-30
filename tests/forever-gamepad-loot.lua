@@ -148,6 +148,14 @@ addon.Mainhand.CenterForeverGamepadMainMenu = function() end
 addon.Mainhand.CenterForeverGamepadDestinationPanels = function() end
 addon.Mainhand.CenterForeverGamepadReticle = function() end
 assert(addon.Mainhand:EnableForeverGamepadMainMenuAdapter())
+assert(controller.events.PLAYER_REGEN_DISABLED)
+local combatCaptures = 0
+addon.WorkspaceBehavior = {CaptureGamepadCombatBindings = function() combatCaptures = combatCaptures + 1 end}
+controller.scripts.OnEvent(controller, "PLAYER_REGEN_DISABLED")
+gamepad = false
+controller.scripts.OnEvent(controller, "PLAYER_REGEN_DISABLED")
+gamepad = true
+assert(combatCaptures == 1, "only native gamepad mode needs the combat entry snapshot")
 assert(controller.events.LOOT_OPENED and controller.events.LOOT_CLOSED)
 controller.scripts.OnUpdate(controller, 1.1) -- initial interface settlement
 LootFrame = loot()

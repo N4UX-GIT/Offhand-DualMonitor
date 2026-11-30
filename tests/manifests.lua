@@ -203,6 +203,7 @@ end
 local expectedAnchorBridges = {
     "Bridges/Shared/DefaultAnchors.lua",
     "Bridges/AdiBags/Bridge.lua",
+    "Bridges/AnglersJournal/Bridge.lua",
     "Bridges/ArkInventory/Bridge.lua",
     "Bridges/ArkInventory/Bags.lua",
     "Bridges/Baganator/Data.lua",
@@ -293,7 +294,7 @@ end
 local foreverText = assert(io.open("Offhand_Forever.toc", "rb")):read("*a")
 assert(foreverText:match("## OptionalDeps:%s*DaylightUI"), "Forever manifest should declare OptionalDeps: DaylightUI for load order")
 local foreverOptionalDeps = "," .. (assert(foreverText:match("## OptionalDeps:([^\r\n]*)")):gsub("%s", "")) .. ","
-for _, target in ipairs({ "Beastfinder", "DialogueUI", "EasyFishing", "ForeverLedger", "ForeverPlus", "Gathercraft",
+for _, target in ipairs({ "AnglersJournal", "Beastfinder", "DialogueUI", "EasyFishing", "ForeverLedger", "ForeverPlus", "Gathercraft",
     "MobInfo2", "Questie", "QuestieTrace", "RareScanner" }) do
     assert(foreverOptionalDeps:find("," .. target .. ",", 1, true),
         "Forever manifest should declare OptionalDeps: " .. target .. " so its bridge loads after it")

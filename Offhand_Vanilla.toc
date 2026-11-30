@@ -16,6 +16,7 @@
 ## IconTexture: Interface\AddOns\Offhand\Media\OffhandLogo64x64.blp
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: OffhandDB
+## OptionalDeps: AnglersJournal
 ## SavedVariablesPerCharacter: OffhandCharDB
 
 # Core Subsystems
@@ -118,6 +119,7 @@ UI\Wizard.lua
 # Built-in Bridges
 Bridges\Shared\DefaultAnchors.lua
 Bridges\AdiBags\Bridge.lua
+Bridges\AnglersJournal\Bridge.lua
 Bridges\ArkInventory\Bridge.lua
 Bridges\ArkInventory\Bags.lua
 Bridges\Baganator\Data.lua

@@ -1228,6 +1228,7 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         gamepadMainMenuController:RegisterEvent("ADDON_LOADED")
         gamepadMainMenuController:RegisterEvent("LOOT_OPENED")
         gamepadMainMenuController:RegisterEvent("LOOT_CLOSED")
+        gamepadMainMenuController:RegisterEvent("PLAYER_REGEN_DISABLED")
         gamepadMainMenuController:RegisterEvent("PLAYER_LOGOUT")
         gamepadMainMenuController:SetScript("OnEvent", function(_, event, addonName)
             if event == "PLAYER_LOGOUT" then
@@ -1239,6 +1240,13 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
                 return
             elseif event == "LOOT_CLOSED" then
                 lootPending = false
+                return
+            elseif event == "PLAYER_REGEN_DISABLED" then
+                local behavior = Offhand.WorkspaceBehavior
+                if behavior and behavior.CaptureGamepadCombatBindings and Offhand.db and Offhand.db.enabled
+                    and NativeGamepadInterface() and not HasExternalController() then
+                    behavior:CaptureGamepadCombatBindings()
+                end
                 return
             end
             if gamepadMainMenuFrame or type(addonName) ~= "string"
@@ -1333,6 +1341,25 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
 end
 
 function Mainhand:GetForeverGamepadReticleDiagnostics()
-    return gamepadReticleStatus
+    local reticle = _G.GamepadReticle
+    if not Offhand.isForever or not NativeGamepadInterface() or HasExternalController() or not reticle then
+        return gamepadReticleStatus
+    end
+    -- The engine's world hover and the visual reticle are separate. Compare
+    -- their lower-left-origin coordinates only when a diagnostic is requested.
+    local function OrdinaryNumber(value)
+        return not (issecretvalue and issecretvalue(value)) and type(value) == "number"
+            and value > -math.huge and value < math.huge
+    end
+    local function Position(fn, scale, ...)
+        if type(fn) ~= "function" or not OrdinaryNumber(scale) or scale <= 0 then return "?" end
+        local ok, x, y = pcall(fn, ...)
+        if not ok or not OrdinaryNumber(x) or not OrdinaryNumber(y) then return "?" end
+        return string.format("%.0f/%.0f", x * scale, y * scale)
+    end
+    local ok, scale = pcall(reticle.GetEffectiveScale, reticle)
+    return string.format("%s,px.center=%s,cursor=%s,reticle=%s", gamepadReticleStatus,
+        Position(GetCursorCenterPosition, 1), Position(GetCursorPosition, 1),
+        Position(reticle.GetCenter, ok and scale, reticle))
 end
 

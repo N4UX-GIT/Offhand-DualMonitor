@@ -10,6 +10,7 @@ Offhand.HUDCompatibility = Compatibility
 
 local foreverEditModeFrameNames = {
     MainMenuBar = true, MainActionBar = true, StatusTrackingBarManager = true, MainMenuExpBar = true,
+    BagsBar = true,
     MultiBarBottomLeft = true, MultiBarBottomRight = true, MultiBarLeft = true, MultiBarRight = true,
     StanceBar = true, PetActionBar = true, PossessActionBar = true,
     MinimapCluster = true, PlayerFrame = true, TargetFrame = true, FocusFrame = true, PetFrame = true,
@@ -178,6 +179,13 @@ local function IsOrdinaryPopupValue(value)
     return ok and secret == false
 end
 
+function Compatibility.HasDependentPopupAnchors(frame)
+    if type(frame.GetNumPoints) ~= "function" then return false end
+    local ok, count = pcall(frame.GetNumPoints, frame)
+    -- Replacing the anchors of a stretched frame can remove its width or height.
+    return not ok or not IsOrdinaryPopupValue(count) or type(count) ~= "number" or count > 1
+end
+
 -- An addon window whose actual UIParent child is anonymous, reached through a
 -- named widget (rule recoverableGuide): returns the frame and the widget's name.
 function Compatibility.GetPreservedAnonymousRoot()
@@ -206,6 +214,7 @@ function Compatibility.ShouldPreservePopupPosition(frame, name, allowUserPlaced)
     local bridges = Offhand.Bridges
     if bridges and bridges:MatchFrame("preservePopup", frame, name) then return true end
     if type(name) == "string" and linkedChatPopupRoots[name] then return true end
+    if Compatibility.HasDependentPopupAnchors(frame) then return true end
     if allowUserPlaced then return false end
     local learned = Offhand.LearnedAddonWindows
     if learned and learned:OwnsPosition(frame, name) then return true end

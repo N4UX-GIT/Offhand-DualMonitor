@@ -74,6 +74,67 @@ local function MinimapProfileEnabled()
         and module.db.profile.minimap.enabled
 end
 
+-- Read the target only when the player requests extended diagnostics. Its
+-- secure button, painters and event subscriptions remain vendor-owned.
+local targetFrameName = "EllesmereUIUnitFrames_Target"
+
+local function ReadPublic(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn, ...)
+    if ok and (type(issecretvalue) ~= "function" or not issecretvalue(value)) then return value end
+end
+
+local function RegionState(region)
+    if not region then return "missing" end
+    if region.IsForbidden and ReadPublic(region.IsForbidden, region) ~= false then return "restricted" end
+    local visible = ReadPublic(region.IsVisible, region)
+    if visible == nil then return "unknown" end
+    return visible and "visible" or "hidden"
+end
+
+local function TextState(region, targetName)
+    local state = RegionState(region)
+    if state ~= "visible" then return state end
+    local text = ReadPublic(region.GetText, region)
+    if text == nil then return "unset-or-unavailable" end
+    if text == "" then return "empty" end
+    return text == targetName and "target-name" or "text"
+end
+
+local function BarState(region, expected)
+    local state = RegionState(region)
+    if state ~= "visible" then return state end
+    local value = ReadPublic(region.GetValue, region)
+    if type(value) ~= "number" then return "visible" end
+    local fill = value == 0 and "zero" or "nonzero"
+    if type(expected) == "number" then
+        fill = fill .. (value == expected and "-match" or "-diff")
+    end
+    return fill
+end
+
+local function TargetDiagnostics()
+    local eui = _G.EllesmereUI
+    local module = eui and eui._ModuleNS and eui._ModuleNS.EllesmereUIUnitFrames
+    local source = module and ReadPublic(module.GetUnitFrameSource, "target")
+    if source ~= "eui" and source ~= "blizzard" and source ~= "hidden" then source = "unknown" end
+    local selected = ReadPublic(UnitExists, "target")
+    local frame = _G[targetFrameName]
+    local state = RegionState(frame)
+    local detail = "selected=" .. (selected == nil and "unknown" or (selected and "yes" or "no"))
+        .. ",source=" .. source .. ",root=" .. state
+    if state == "restricted" or state == "missing" or state == "unknown" then return detail end
+    local token = ReadPublic(frame.GetAttribute, frame, "unit")
+    local alpha = ReadPublic(frame.GetEffectiveAlpha, frame)
+    local name = selected and ReadPublic(UnitName, "target")
+    return detail .. ",unit=" .. (token == nil and "unknown" or token == "target" and "target" or "other")
+        .. ",alpha=" .. (type(alpha) == "number" and string.format("%.2f", alpha) or "unknown")
+        .. ",health=" .. BarState(frame.Health, selected and ReadPublic(UnitHealth, "target"))
+        .. ",power=" .. BarState(frame.Power, selected and ReadPublic(UnitPower, "target"))
+        .. ",text(L/R/C/X)=" .. table.concat({TextState(frame.LeftText, name), TextState(frame.RightText, name),
+            TextState(frame.CenterText, name), TextState(frame.ExtraText, name)}, "/")
+end
+
 if type(API.GetBridgeNamespace) == "function" then
     API.GetBridgeNamespace("EllesmereUI").transferText = {
         title = "ELLESMERE_HUD_VISUAL",
@@ -138,6 +199,8 @@ API.RegisterAddonData("EllesmereUI", {
             fallback = "EllesmereUI controls its enabled HUD modules. Position them in EllesmereUI's own unlock/layout settings instead of Blizzard Edit Mode." },
     },
     diagnostics = {
+        { slot = "compat.head", order = 10, label = "EllesmereTarget",
+            detect = { loaded = "EllesmereUIUnitFrames", forever = true }, value = TargetDiagnostics },
         { slot = "chat", order = 10, label = "EllesmereUIChat", present = "EllesmereUIChat" },
         { slot = "minimap", order = 20, label = "EllesmereCore", present = "EllesmereUI" },
         { slot = "minimap", order = 30, label = "EllesmereMinimap", present = "EllesmereUIMinimap" },
@@ -146,6 +209,7 @@ API.RegisterAddonData("EllesmereUI", {
         { slot = "minimap", order = 60, label = "EllesmereProfileEnabled", value = MinimapProfileEnabled },
     },
     frameRules = {
+        diagnosticFrame = { targetFrameName },
         externalHUD = { "EllesmereUIPlayerAuraBars_Buffs", "EllesmereUIPlayerAuraBars_Debuffs" },
         selfManagedBag = { "EUI_MainBagFrame", "EUI_ReagentBagFrame", "EUI_BagsWindowFrame" },
         workspaceChrome = { "EUI_MainBagFrame" },

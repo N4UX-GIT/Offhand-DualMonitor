@@ -49,8 +49,8 @@ local bridge = {
 
 -- OpenMap or Blizzard's map may load after the external Escape handler.
 -- Reattach the saved Auto-Fit preference when its map becomes available.
-function bridge:Refresh()
-    Recovery:RestoreDragObservation()
+function bridge:Refresh(reason)
+    Recovery:RestoreDragObservation(reason)
 end
 
 function bridge:GetSettingsContributions(slot)

@@ -1178,8 +1178,11 @@ do
         and not registry.IsExternallyMovable({}) and registry.IsExternallyMoving({ofaMoving = 1})
         and not registry.IsExternallyMoving({ofaMovable = true}),
         "OneForAll's movable and moving marks must be the mover fields")
-    assert(table.concat(registry:GetRuleNames("diagnosticFrame"), ",") == "ForeverXPBarMainFrame",
-        "ForeverXPbar must name its bar for the panel placement diagnostics")
+    local diagnosticRoots = registry:GetRuleNames("diagnosticFrame")
+    local foundRoots = {}
+    for _, name in ipairs(diagnosticRoots) do foundRoots[name] = true end
+    assert(#diagnosticRoots == 2 and foundRoots.ForeverXPBarMainFrame and foundRoots.EllesmereUIUnitFrames_Target,
+        "panel placement diagnostics must include the XP bar and the vendor's visible target")
     local segments = registry:GetDiagnosticSegments("panelPlacement")
     assert(#segments == 1 and segments[1].frame == "ForeverXPBarMainFrame" and segments[1].label == "ForeverXPBarSave"
         and segments[1].value() == "unavailable", "an unsaved XP bar must report its save as unavailable")

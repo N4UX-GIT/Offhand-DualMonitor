@@ -114,7 +114,7 @@ Companion manages the desktop window: borderless spanning, display selection, ex
 
 [![Get Offhand Companion from Microsoft Store](https://img.shields.io/badge/Get_it_from-Microsoft_Store-0078D4?style=for-the-badge&logo=microsoft)](https://apps.microsoft.com/detail/9PL4PW84Q90W)
 
-Microsoft Store provides a signed installation and managed updates. For a portable download, use the [official Companion 2.1.5 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5). The addon and Companion have independent version numbers.
+Microsoft Store provides a signed installation and managed updates. For a portable download, use the [Windows Companion 2.1.9-beta.4 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.4). The addon and Companion have independent version numbers.
 
 [Read the Companion installation, Linux/Wine, and recovery guide](https://offhandwow.com/companion.html).
 

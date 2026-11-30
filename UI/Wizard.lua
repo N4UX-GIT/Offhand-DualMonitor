@@ -589,7 +589,7 @@ function Wizard:CreateFrame()
     end)
 
     seamSlider:SetScript("OnValueChanged", function(self, val, userInput)
-        if not Controls.IsSliderEnabled(self) then return end
+        if f._updatingState or not Controls.IsSliderEnabled(self) then return end
         val = math.max(0.10, math.min(0.90, math.floor((val / 0.001) + 0.5) * 0.001))
         Offhand.db.deckWidthRatio = val
         seamValText:SetText(string.format(L["WIZARD_SEAM_VAL_FMT"], val * 100))

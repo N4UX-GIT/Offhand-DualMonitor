@@ -1480,6 +1480,10 @@ local function EvaluateEntryNotices(attempt)
     end
 end
 
+local function GetBagWindowParent(frame)
+    if type(rawget(frame, 0)) == "userdata" then return frame:GetParent() end
+end
+
 local function BeginLogout()
     if Offhand._loggingOut then return end
     -- Stop runtime layout before either logout handler reaches native code.
@@ -1622,6 +1626,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             -- Forever, Blizzard can hide CharacterFrame and the Combined
             -- Backpack before the first teardown event reaches addons.
             Offhand.db.openWorkspacePanels = Offhand.db.openWorkspacePanels or {}
+            local read = Offhand.CanvasFrameState.ReadForTransition
             for name, _ in pairs(Offhand.db.savedWorkspacePositions) do
                 local frame = _G[name]
                 local foreverNativeBackpack = Offhand.isForever
@@ -1633,8 +1638,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                     -- These native panels can close without going through a
                     -- tracked toggle. Sample the root's own shown flag, even
                     -- when its parent is hidden during the transition.
-                    Offhand.db.openWorkspacePanels[name] = frame and frame:IsShown() or nil
-                elseif frame and frame:IsVisible() and not foreverNativeBackpack then
+                    local shown = read(frame, "IsShown")
+                    if shown ~= nil then Offhand.db.openWorkspacePanels[name] = shown or nil end
+                elseif not foreverNativeBackpack and read(frame, "IsVisible") then
                     Offhand.db.openWorkspacePanels[name] = true
                 end
             end
@@ -1642,24 +1648,16 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             if Offhand.CanvasPanelLifecycle and Offhand.CanvasPanelLifecycle.CaptureTBCPanelOpenState then
                 Offhand.CanvasPanelLifecycle.CaptureTBCPanelOpenState(Offhand.Canvas)
             end
-            for key, val in pairs(_G) do
-                if type(key) == "string" and type(val) == "table" and type(rawget(val, 0)) == "userdata" and val.IsShown then
-                    local okShow, isShown = pcall(function() return val:IsShown() end)
-                    if okShow and isShown then
-                        if Offhand.Bridges and Offhand.Bridges:MatchName("bagNamespace.logoutScan", key) then
-                            -- Replacement bag addons commonly derive every child
-                            -- widget name from the root. Persist only top-level
-                            -- windows; saving title text/buttons makes a new
-                            -- character inherit phantom Escape-owned panels.
-                            local isTopLevel = val.GetParent and val:GetParent() == UIParent
-                            if isTopLevel and Offhand.Canvas and Offhand.Canvas.IsFrameOnWorkspace then
-                                local okWs, onWs = pcall(Offhand.Canvas.IsFrameOnWorkspace, val)
-                                if okWs and onWs then
-                                    Offhand.db.openWorkspacePanels[key] = true
-                                    Offhand.db.savedWorkspacePositions[key] = Offhand.db.savedWorkspacePositions[key] or {}
-                                end
-                            end
-                        end
+            if UIParent and Offhand.Bridges and Offhand.Canvas and Offhand.Canvas.IsFrameOnWorkspace then
+                for name, frame in pairs(_G) do
+                    -- Match the vendor name and top-level parent before sampling
+                    -- visibility. Child controls can share the window's prefix.
+                    if type(name) == "string" and type(frame) == "table"
+                        and Offhand.Bridges:MatchName("bagNamespace.logoutScan", name)
+                        and read(frame, GetBagWindowParent) == UIParent
+                        and read(frame, "IsShown") and read(frame, Offhand.Canvas.IsFrameOnWorkspace) then
+                        Offhand.db.openWorkspacePanels[name] = true
+                        Offhand.db.savedWorkspacePositions[name] = Offhand.db.savedWorkspacePositions[name] or {}
                     end
                 end
             end

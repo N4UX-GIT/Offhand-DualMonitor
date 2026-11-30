@@ -163,6 +163,7 @@ PlayerMovementFrameFader = {
     end,
 }
 
+assert(loadfile("Core/HUDCompatibility.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasCompatibility.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasFrameState.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelRegistry.lua"))("Offhand", addon)
@@ -837,6 +838,14 @@ do
     addon.CanvasBackpackState.CaptureSeparateBagsForReload(addon.Canvas)
     assert(table.concat(OffhandCharDB.separateWorkspaceBagIDs, ",") == "0,3",
         "reload must capture equipped IDs independently of their frame numbers")
+    local originalShown, originalSecret = ContainerFrame2.IsShown, issecretvalue
+    local sentinel, priorIDs = {}, OffhandCharDB.separateWorkspaceBagIDs
+    issecretvalue = function(value) return rawequal(value, sentinel) end
+    ContainerFrame2.IsShown = function() return sentinel end
+    addon.CanvasBackpackState.CaptureSeparateBagsForReload(addon.Canvas)
+    assert(OffhandCharDB.separateWorkspaceBagIDs == priorIDs,
+        "an unreadable bag must preserve the last complete ordered ID capture")
+    ContainerFrame2.IsShown, issecretvalue = originalShown, originalSecret
     ContainerFrame1:Hide()
     ContainerFrame2:Hide()
     local toggled = {}

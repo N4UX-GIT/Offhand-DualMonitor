@@ -927,7 +927,18 @@ function Adapter.Install(Canvas, services)
     -- receive PLAYER_LEAVING_WORLD/PLAYER_LOGOUT.
     function Canvas:FinalizeForeverNativeBagStateForTransition()
         if not Offhand.isForever or not Offhand.db then return false end
-        local shownRoot = GetShownNativeBackpackRoot()
+        local shownName, unreadable
+        -- Both forms can exist during a mode change. Prefer the combined
+        -- window when both are shown, as in the native backpack root lookup.
+        for i = #backpackRootNames, 1, -1 do
+            local name = backpackRootNames[i]
+            local frame = _G[name]
+            if frame then
+                local shown = Offhand.CanvasFrameState.ReadForTransition(frame, "IsShown")
+                if shown then shownName = name; break end
+                if shown == nil then unreadable = true end
+            end
+        end
         local explicitClose = Canvas._foreverNativeBagExplicitCloseObserved == true
         for frame, state in pairs(foreverNativeBagState) do
             state.pendingOpenRestore = nil
@@ -938,14 +949,14 @@ function Adapter.Install(Canvas, services)
         -- The lifecycle handler persists the complete panel snapshot immediately
         -- after this reconciliation. Do not write a partial snapshot here, because
         -- single-screen recovery deliberately preserves the last spanned state.
+        if not shownName and unreadable and not explicitClose then return true end
         Offhand.db.openWorkspacePanels = Offhand.db.openWorkspacePanels or {}
         for _, rootName in ipairs(backpackRootNames) do
             Offhand.db.openWorkspacePanels[rootName] = nil
         end
-        if shownRoot and GetNativeBackpackWorkspacePosition() then
-            local name = shownRoot.GetName and shownRoot:GetName()
+        if shownName and GetNativeBackpackWorkspacePosition() then
             Offhand.db.nativeBackpackWorkspaceOpen = true
-            if name then Offhand.db.openWorkspacePanels[name] = true end
+            Offhand.db.openWorkspacePanels[shownName] = true
         elseif explicitClose then
             Offhand.db.nativeBackpackWorkspaceOpen = nil
         end

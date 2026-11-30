@@ -1,7 +1,7 @@
 -- Questie name rules (built into Offhand). Facts only: no frame, hook or timer.
--- Questie owns TrackerLocation and its Ctrl-drag/lock behaviour. Its reset anchor deliberately
--- uses screen centre and need not be IsUserPlaced, so automatic popup recovery leaves
--- Questie_BaseFrame alone (frame rule preservePopup).
+-- Questie saves its tracker root in TrackerLocation after a drag. Older Offhand profiles
+-- can also contain a position for that root. Yield to Questie during panel opens, profile
+-- restore and Escape handling, including when the vendor restores its centre anchor.
 -- Registered on every client through RegisterAddonData, like the check it replaces; the Questie
 -- bridge beside it stays limited to Forever with Questie loaded.
 
@@ -13,5 +13,6 @@ if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterAddonDat
 API.RegisterAddonData("Questie", {
     frameRules = {
         preservePopup = { "Questie_BaseFrame" },
+        vendorGameplay = { "Questie_BaseFrame" },
     },
 })

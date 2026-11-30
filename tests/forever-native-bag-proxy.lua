@@ -698,6 +698,23 @@ assert(not bag:IsShown(),
     "a second explicit B close must remain closed")
 
 -- Teardown preserves a shown bag, but an already-observed explicit close wins.
+do
+    local oldShown, oldSecret = bag.IsShown, issecretvalue
+    local marker = {}
+    issecretvalue = function(value) return rawequal(value,marker) end
+    bag.IsShown = function() return marker end
+    addon.Canvas._foreverNativeBagExplicitCloseObserved = nil
+    addon.db.openWorkspacePanels = {ContainerFrame1=true}
+    addon.db.nativeBackpackWorkspaceOpen = true
+    addon.Canvas:FinalizeForeverNativeBagStateForTransition()
+    assert(addon.db.openWorkspacePanels.ContainerFrame1 and not addon.db.openWorkspacePanels.ContainerFrameCombinedBags
+        and addon.db.nativeBackpackWorkspaceOpen, "unknown native root must preserve prior backpack intent")
+    addon.Canvas._foreverNativeBagExplicitCloseObserved = true
+    addon.Canvas:FinalizeForeverNativeBagStateForTransition()
+    assert(not addon.db.openWorkspacePanels.ContainerFrame1 and not addon.db.nativeBackpackWorkspaceOpen,
+        "explicit player close must remain authoritative when visibility is unavailable")
+    bag.IsShown, issecretvalue = oldShown, oldSecret
+end
 bag:Show()
 controller.scripts.OnUpdate(controller, 0.001)
 assert(addon.Canvas:FinalizeForeverNativeBagStateForTransition(),

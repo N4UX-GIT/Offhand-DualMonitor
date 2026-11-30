@@ -1664,6 +1664,20 @@ end
 assert(addon.Mainhand:CenterForeverGamepadReticle())
 assert(GamepadReticle.points[1][4] == 1440 and math.abs(GamepadReticle.points[1][5] + 832) < 0.01,
     "reticle must preserve the native 60% cursor height on the shorter Mainhand")
+do
+    local oldCenter, oldPointer = GetCursorCenterPosition, GetCursorPosition
+    GetCursorCenterPosition = function() return 1920, 2160 end
+    GetCursorPosition = function() return 1920, 2120 end
+    GamepadReticle.centerX, GamepadReticle.centerY = 3840, 2160
+    local anchor = GamepadReticle.points[1]
+    local diagnostic = addon.Mainhand:GetForeverGamepadReticleDiagnostics()
+    assert(diagnostic:find("px.center=1920/2160,cursor=1920/2120,reticle=1920/1080", 1, true),
+        "stacked 4K center and the Mainhand reticle must be reported in the same physical coordinates")
+    assert(GamepadReticle.points[1] == anchor, "measuring the visual and engine positions must not move them")
+    GetCursorPosition = function() return 0/0, math.huge end
+    assert(addon.Mainhand:GetForeverGamepadReticleDiagnostics():find("cursor=?", 1, true))
+    GetCursorCenterPosition, GetCursorPosition = oldCenter, oldPointer
+end
 GetCursorCenterPosition = function() return 0, math.huge end
 assert(addon.Mainhand:CenterForeverGamepadReticle() and GamepadReticle.points[1][5] == -1120,
     "unusable cursor geometry must retain the midpoint fallback")
