@@ -457,9 +457,11 @@ local function SnapshotChecksum(value)
 end
 
 function ForeverPersistence:SaveProfileSnapshot(incrementRevision)
-    if not self:IsAvailable() or not Offhand.db then return false end
-    if type(OffhandDB) ~= "table" then return false end
+    if not Offhand.isForever or not Offhand.db or type(OffhandDB) ~= "table" then return false end
     local revision = (tonumber(OffhandDB.foreverPersistenceRevision) or 0) + (incrementRevision and 1 or 0)
+    -- The disk profile changed even if its bounded CVar backup cannot fit.
+    if incrementRevision then OffhandDB.foreverPersistenceRevision = revision end
+    if not self:IsAvailable() then return false end
     local account = SnapshotAccountState(OffhandDB)
     local character = SnapshotCopy(OffhandCharDB, 0, { entries = 0, tables = {} }, false)
     if account == SNAPSHOT_INVALID or character == SNAPSHOT_INVALID then return false end
@@ -471,8 +473,6 @@ function ForeverPersistence:SaveProfileSnapshot(incrementRevision)
         characterKey = CurrentCharacterSnapshotKey(),
     })
     if not encoded or #encoded > FOREVER_PROFILE_MAX_BYTES then return false end
-
-    OffhandDB.foreverPersistenceRevision = revision
 
     local count = math.max(1, math.ceil(#encoded / FOREVER_PROFILE_CHUNK_BYTES))
     local oldCount = tonumber(tostring(ReadPersistentCVar(FOREVER_PROFILE_MANIFEST_CVAR) or ""):match(
@@ -1047,11 +1047,21 @@ local function BridgeRecoveryCharacter()
     if IsCurrentRecoveryCharacter(OffhandCharDB) then return OffhandCharDB end
 end
 
+local function HasCompleteDiskPlacementProfile(account, character)
+    if not IsCurrentRecoveryCharacter(character) or type(character.activeProfile) ~= "string" then return false end
+    local profile = account.profiles[character.activeProfile]
+    return type(profile) == "table" and type(profile.enabled) == "boolean"
+        and type(profile.savedWorkspacePositions) == "table"
+        and type(profile.savedMainPositions) == "table" and type(profile.openWorkspacePanels) == "table"
+end
+
 function Offhand:InitializeConfig()
     MergeBridgeDefaults()
     -- ForeverState.lua loads before this module. A fresh bridge can recover
-    -- missing or older SavedVariables, but a strictly newer disk revision
-    -- already contains the state we would otherwise be trying to recover.
+    -- missing or older SavedVariables. Earlier clients could leave the disk
+    -- revision unchanged when the CVar snapshot was too large. In that tie,
+    -- prefer the current character's complete, natively loaded placement
+    -- profile, including empty tables from a deliberate redock or deletion.
     local bridgeVersion = type(_G.OffhandForeverStateBridgeVersion) == "string"
         and _G.OffhandForeverStateBridgeVersion or ""
     local freshForeverBridge = ForeverPersistence:BeginRecoverySnapshot()
@@ -1063,9 +1073,11 @@ function Offhand:InitializeConfig()
     local diskRevision = type(initialAccount) == "table"
         and tonumber(initialAccount.foreverPersistenceRevision) or nil
     local bridgeRevision = type(OffhandDB) == "table" and tonumber(OffhandDB.foreverPersistenceRevision) or 0
-    local staleForeverBridge = freshForeverBridge and diskRevision and diskRevision > bridgeRevision
-        and HasSavedProfiles(initialAccount)
-    local useForeverBridge = freshForeverBridge and not staleForeverBridge
+    local validDisk = freshForeverBridge and hasDiskCapture and diskRevision and HasSavedProfiles(initialAccount)
+    local staleForeverBridge = validDisk and diskRevision > bridgeRevision
+    local equalDisk = validDisk and diskRevision > 0 and diskRevision == bridgeRevision
+        and HasCompleteDiskPlacementProfile(initialAccount, diskState.character)
+    local useForeverBridge = freshForeverBridge and not staleForeverBridge and not equalDisk
     if hasDiskCapture and not useForeverBridge then
         if type(diskState.account) == "table" then OffhandDB = diskState.account end
         if type(diskState.character) == "table" or staleForeverBridge or bridgeVersion ~= "" then
@@ -1145,7 +1157,7 @@ function Offhand:InitializeConfig()
         end
         Offhand.foreverPersistenceDiagnostics = {
             source = source,
-            bridge = staleForeverBridge and "present-stale" or useForeverBridge and "used"
+            bridge = staleForeverBridge and "present-stale" or equalDisk and "present-equal" or useForeverBridge and "used"
                 or (bridgeVersion ~= "" and "present-consumed" or "absent"),
             sessionFallback = profileSnapshotState,
             diskRevision = diskRevision,
