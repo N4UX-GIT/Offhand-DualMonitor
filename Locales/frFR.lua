@@ -10,6 +10,7 @@ L.SCAN_IDENTIFY = "Consultation seule. Le placement est réservé aux fenêtres 
 L.SCAN_PLACED = "Position personnalisée enregistrée pour cette fenêtre."
 L.SCAN_YIELDED = "L’addon a déplacé cette fenêtre. Choisissez à nouveau une position."
 L.SCAN_KNOWN_HELP = "Parcourez les addons installés et les fenêtres qu’Offhand reconnaît pour chacun."
+L.WORKSPACE_READY_DISCOVERY = "Si une fenêtre manque, ouvrez-la en jeu avec le mode « %s » activé."
 L.SCAN_EMPTY_KNOWN = "Offhand ne répertorie aucune fenêtre pour cet addon."
 L.ADDON_TOOLS_TITLE = "Outils d’addons"
 L.ADDON_TOOLS_PICK = "Mémoriser une fenêtre"

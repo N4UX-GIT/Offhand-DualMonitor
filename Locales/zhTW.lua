@@ -10,6 +10,7 @@ L.SCAN_IDENTIFY = "僅供檢視。只有具備單一錨點且沒有受保護控�
 L.SCAN_PLACED = "已儲存此視窗的自訂位置。"
 L.SCAN_YIELDED = "插件移動了此視窗。請重新選擇位置。"
 L.SCAN_KNOWN_HELP = "瀏覽已安裝的插件，查看 Offhand 能辨識的各插件視窗。"
+L.WORKSPACE_READY_DISCOVERY = "如果清單中沒有某個視窗，請在啟用「%s」時於遊戲中開啟它。"
 L.SCAN_EMPTY_KNOWN = "Offhand 尚未收錄此插件的視窗。"
 L.ADDON_TOOLS_TITLE = "插件工具"
 L.ADDON_TOOLS_PICK = "記住視窗位置"

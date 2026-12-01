@@ -10,6 +10,7 @@ L.SCAN_IDENTIFY = "Sola lettura. Puoi posizionare finestre indipendenti con un s
 L.SCAN_PLACED = "Posizione personalizzata salvata per questa finestra."
 L.SCAN_YIELDED = "L’addon ha spostato la finestra. Scegli di nuovo la posizione."
 L.SCAN_KNOWN_HELP = "Sfoglia gli addon installati e le finestre che Offhand riconosce per ciascuno."
+L.WORKSPACE_READY_DISCOVERY = "Se manca una finestra, aprila in gioco mentre «%s» è attivo."
 L.SCAN_EMPTY_KNOWN = "Offhand non elenca finestre per questo addon."
 L["LEATRIX_USE_OFFHAND_MAP"] = "Usa i controlli mappa di Offhand"
 L["WHATS_NEW_PREVIOUS"] = "Indietro"

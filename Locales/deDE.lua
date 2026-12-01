@@ -10,6 +10,7 @@ L.SCAN_IDENTIFY = "Nur Anzeige. Verschieben lassen sich eigenständige Fenster m
 L.SCAN_PLACED = "Eigene Position für dieses Fenster gespeichert."
 L.SCAN_YIELDED = "Das Addon hat dieses Fenster verschoben. Wähle erneut eine Position."
 L.SCAN_KNOWN_HELP = "Durchsuche installierte Addons und die Fenster, die Offhand für jedes Addon kennt."
+L.WORKSPACE_READY_DISCOVERY = "Fehlt ein Fenster, öffne es im Spiel, während „%s“ aktiv ist."
 L.SCAN_EMPTY_KNOWN = "Für dieses Addon sind keine Fenster in Offhand verzeichnet."
 L.ADDON_TOOLS_TITLE = "Addon-Werkzeuge"
 L.ADDON_TOOLS_PICK = "Fensterposition merken"

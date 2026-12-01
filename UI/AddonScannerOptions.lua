@@ -361,7 +361,11 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         if browser:IsShown() then Draw() end
     end
     local browse
-    panel.OpenInventory = function()
+    panel.OpenInventory = function(_, startReview)
+        if startReview and not inventoryOnly and self:Mode() ~= "review" then
+            self:SetMode("review")
+            panel:Refresh()
+        end
         if browser:IsShown() then return end
         titles, cachedFilter = {}, nil
         inventory = self:Inventory(titles)

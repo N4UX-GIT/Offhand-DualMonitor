@@ -1536,17 +1536,24 @@ addon.Print = previousPrint
 assert(addon:IsSetupComplete() and createMainhandLayoutCount == 1 and reloadPromptCount == 1,
     "creating the Mainhand HUD layout must finish setup and offer the required reload")
 assert(reviewHUD == true and printedSetupReview, "final calibration must surface the Mainhand HUD review")
-assert(OffhandCharDB.wizardWorkspaceReadyPending and not addon.Wizard:ShowPendingWorkspaceReady(),
+assert(OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration" and not addon.Wizard:ShowPendingWorkspaceReady(),
     "the ready guidance must wait for the required HUD reload")
 do
     local currentWizard = addon.Wizard
     assert(loadfile("UI/Wizard.lua"))("Offhand", addon)
+    local previousScanner = addon.AddonScanner
+    addon.AddonScanner = {}
     assert(addon.Wizard:ShowPendingWorkspaceReady() and addon._gamepadSafePopup.popupKey == "OFFHAND_WORKSPACE_READY",
         "a new UI session must offer the pending workspace guidance")
-    addon:HidePopup("OFFHAND_WORKSPACE_READY")
+    local popup = addon._gamepadSafePopup
+    assert(popup.accept:GetText() == addon.L.SCAN_TITLE and popup.cancel:GetText() == addon.L.WHATS_NEW_DONE
+        and popup.text:GetText():find(addon.L.SCAN_OBSERVE, 1, true))
+    popup.cancel.scripts.OnClick()
+    assert(addon:IsSetupComplete() and not popup:IsShown(), "Done dismisses the offer after setup has saved")
     assert(not OffhandCharDB.wizardWorkspaceReadyPending and not addon.Wizard:ShowPendingWorkspaceReady(),
         "a new UI session must consume the guidance after displaying it")
     addon.Wizard = currentWizard
+    addon.AddonScanner = previousScanner
 end
 OffhandCharDB = previousWizardCharDB
 OffhandDB.onboarding.setupComplete = false

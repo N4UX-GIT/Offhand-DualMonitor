@@ -10,6 +10,7 @@ L.SCAN_IDENTIFY = "보기 전용입니다. 고정점이 하나이고 보호된 �
 L.SCAN_PLACED = "이 창의 사용자 지정 위치를 저장했습니다."
 L.SCAN_YIELDED = "애드온이 창을 이동했습니다. 다시 배치하려면 위치를 선택하세요."
 L.SCAN_KNOWN_HELP = "설치된 애드온과 Offhand가 각 애드온에서 인식하는 창을 확인하세요."
+L.WORKSPACE_READY_DISCOVERY = "목록에 없는 창은 ‘%s’ 모드를 켠 상태에서 게임 안에서 열어 보세요."
 L.SCAN_EMPTY_KNOWN = "이 애드온에 대해 Offhand에 등록된 창이 없습니다."
 L.ADDON_TOOLS_TITLE = "애드온 도구"
 L.ADDON_TOOLS_PICK = "창 위치 기억"

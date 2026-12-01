@@ -10,6 +10,7 @@ L.SCAN_IDENTIFY = "仅供查看。只能移动具有单一锚点且没有受保�
 L.SCAN_PLACED = "已保存此窗口的自定义位置。"
 L.SCAN_YIELDED = "插件移动了此窗口。请重新选择位置。"
 L.SCAN_KNOWN_HELP = "浏览已安装的插件，查看 Offhand 能识别的各插件窗口。"
+L.WORKSPACE_READY_DISCOVERY = "如果列表中没有某个窗口，请在启用“%s”时在游戏中打开它。"
 L.SCAN_EMPTY_KNOWN = "Offhand 尚未收录此插件的窗口。"
 L.ADDON_TOOLS_TITLE = "插件工具"
 L.ADDON_TOOLS_PICK = "记住窗口位置"

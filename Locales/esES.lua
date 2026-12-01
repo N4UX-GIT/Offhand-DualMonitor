@@ -10,6 +10,7 @@ L.SCAN_IDENTIFY = "Solo lectura. Puedes colocar ventanas independientes con un a
 L.SCAN_PLACED = "Posición personalizada guardada para esta ventana."
 L.SCAN_YIELDED = "El addon ha movido esta ventana. Vuelve a elegir una posición."
 L.SCAN_KNOWN_HELP = "Consulta los addons instalados y las ventanas que Offhand reconoce de cada uno."
+L.WORKSPACE_READY_DISCOVERY = "Si falta una ventana, ábrela en el juego con «%s» activado."
 L.SCAN_EMPTY_KNOWN = "Offhand no tiene ventanas registradas para este addon."
 L.ADDON_TOOLS_TITLE = "Herramientas de addons"
 L.ADDON_TOOLS_PICK = "Recordar una ventana"

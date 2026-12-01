@@ -10,6 +10,7 @@ L.SCAN_IDENTIFY = "Somente leitura. Você pode posicionar janelas independentes 
 L.SCAN_PLACED = "Posição personalizada salva para esta janela."
 L.SCAN_YIELDED = "O addon moveu esta janela. Escolha uma posição novamente."
 L.SCAN_KNOWN_HELP = "Veja os addons instalados e as janelas que o Offhand reconhece em cada um."
+L.WORKSPACE_READY_DISCOVERY = "Se uma janela não aparecer na lista, abra-a no jogo com a opção “%s” ativada."
 L.SCAN_EMPTY_KNOWN = "O Offhand não tem janelas listadas para este addon."
 L.ADDON_TOOLS_TITLE = "Ferramentas de addons"
 L.ADDON_TOOLS_PICK = "Lembrar uma janela"

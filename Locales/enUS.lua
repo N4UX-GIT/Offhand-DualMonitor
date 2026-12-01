@@ -22,6 +22,7 @@ L.SCAN_IDENTIFY = "View only. Placement requires an independent window with one 
 L.SCAN_PLACED = "Custom placement saved for this window."
 L.SCAN_YIELDED = "The addon moved this window. Choose a placement again to resume."
 L.SCAN_KNOWN_HELP = "Browse installed addons and the windows Offhand recognizes for each one."
+L.WORKSPACE_READY_DISCOVERY = "If a window is missing, open it in game while %s is on."
 L.SCAN_EMPTY_KNOWN = "Offhand has no windows listed for this addon."
 L.ADDON_TOOLS_TITLE = "Addon Tools"
 L.ADDON_TOOLS_PICK = "Remember a Window"

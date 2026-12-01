@@ -960,6 +960,9 @@ for i = 1, 2 do
     assert(not chooser:IsShown() and buttons[addon.L.SCAN_BROWSE].value == addon.L.SCAN_CLOSE)
     assert(scanner:Mode() == "off" and editBox.value == "no addon matches")
 end
+scannerCard:OpenInventory(true)
+assert(scanner:Mode() == "review" and editBox.value == "no addon matches",
+    "the calibration action starts review even if the inventory was already open")
 -- Reuse the native picker fixture for its toolbar and Settings return path.
 addon.UIControls.CreateFrame = nil
 CreateFrame = oldCreate
@@ -1124,7 +1127,9 @@ local card = browser:BuildOptions(Widget(), Widget, function(_, text)
     labels[#labels+1] = label
     return label
 end, BrowserButton)
-card:OpenInventory()
+card:OpenInventory(true)
+assert(browser:Mode() == "off" and legacy.db.addonScanner.mode == "mainhand",
+    "browsing after calibration on CoA must preserve the saved placement preference")
 assert(Displays(L.SCAN_EMPTY_KNOWN) and not buttons[L.SCAN_OBSERVE] and not buttons[L.SCAN_AUTO])
 editBox.value = "dragonui_options"
 editBox.scripts.OnTextChanged()
