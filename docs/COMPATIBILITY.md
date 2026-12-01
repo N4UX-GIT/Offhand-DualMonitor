@@ -4,7 +4,7 @@
 
 The local candidate combines [PR 169](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/169) at `489e00e8` and [PR 170](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/170) at `4b462e88` with the existing quest-card and Addon Tools changes. Lua tests cover hidden alerts entering Recently seen on first appearance, Dialogue UI discovery yielding between batches and across combat, and Waypoint UI retaining a replacement navigator’s anchor. EllesmereUI and DaylightUI placement checks use simulated frames.
 
-The combined candidate passed 231 Lua suites and 13 checker tests. The Forever workspace restart recording still matches. The native backpack Escape recording predates the Dialogue UI changes and needs a new run for release. The quest and map results below apply to the earlier candidate.
+Beta 47 passed 231 Lua suites and 13 checker tests. The Forever workspace restart recording still matches. The release owner waived a new Forever backpack Escape run for Beta 47 on December 2. Its existing recording predates the Dialogue UI changes and the freshness checker continues to report that difference. The quest and map results below apply to the earlier candidate.
 
 ## December 1 PR 168 Addon Tools checks
 

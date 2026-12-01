@@ -77,8 +77,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyFileVersion("2.1.2.20")]
 [assembly: AssemblyInformationalVersion("2.1.2-beta.20")]
 #else
-[assembly: AssemblyFileVersion("2.1.9.5")]
-[assembly: AssemblyInformationalVersion("2.1.9-beta.5")]
+[assembly: AssemblyFileVersion("2.1.9.6")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.6")]
 #endif
 
 namespace Offhand.Companion
@@ -5970,7 +5970,7 @@ namespace Offhand.Companion
 #elif RDP_TEST
         internal const string BaseVersion = "2.1.3";
 #else
-        internal const string BaseVersion = "2.1.9-beta.5";
+        internal const string BaseVersion = "2.1.9-beta.6";
 #endif
 #if UI_PREVIEW
         internal const string ReleaseLabel = "UI Preview 5";

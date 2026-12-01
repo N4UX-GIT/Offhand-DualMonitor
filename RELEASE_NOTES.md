@@ -1,27 +1,29 @@
-# Offhand 2.1.5 Beta 46
+# Offhand 2.1.5 Beta 47
 
-## Find and move addon windows
+## Find and place addon windows
 
-Open **Addon Tools > Find Addon Windows**, choose **Review windows**, then open the addon window you want to move. Search by the addon's folder name. The placement tools now work on supported Retail and Classic clients as well as Forever. Clients without the necessary frame information can still browse installed addons. Protected or unidentified windows keep their existing placement.
+After first-time calibration, choose to scan for addons, or open **Addon Tools > Find Addon Windows** later. Search by addon name or folder. Use **Recently seen** to find a window you just opened. Supported alerts and timer bars can appear in the addon list as soon as the addon creates them, even before you see them in game.
 
-- **Movable windows.** Drag the window to your Offhand screen. Choose **Remember a Window** and click **+ Add**. Use **Update** after moving a window you already saved.
-- **Fixed alerts.** Select an eligible alert and choose **Place on Mainhand** or **Place on Offhand**. For a custom spot, choose **Move position** and drag the outline. Right-click cancels the drag. **Reset position** restores the original anchor.
-- **Beast Training Tracker on Forever.** Select the tracker to place its learned-ability alert even while it is hidden. With popup redirection enabled, its default alert follows Mainhand. A real Hunter learning an ability remains a player test.
+Select an eligible fixed alert to place it on Mainhand or Offhand. **Move position** lets you drag a preview to a custom spot. **Reset position** returns the alert to its original anchor.
 
-## Place Leader Tools on your game screen
+## More addon support on Forever
 
-On Retail and Forever, span WoW and open **Display & HUD > Leader Tools**. Outside combat, choose **Move position** and drag the preview to the spot where you want Blizzard’s party and raid drawer to open. You can set it up while solo, including with Offhand to your left.
+For addons including DBM, BigWigs, Auctionator, Decursive, Prat and WIM, more windows, bars and menus follow Mainhand when they are at their default positions. In EllesmereUI Unlock Mode, **Center on Screen** uses Mainhand’s horizontal center. Custom DataBars placements are preserved.
 
-## Forever fixes
+## Quest and map fixes
 
-- **Backpack.** Offhand repairs the Blizzard backpack background when it rises over the items and makes the bag look grey.
-- **Friends list.** Friends keeps its saved position near the top of a portrait Offhand when you press Escape with the Character window open.
-- **Dialogue UI.** The quest panel fits within Mainhand, and tall reward comparisons scale together with their item previews. **Waypoint UI** keeps its waypoint attached to the tracked objective and clips the quest beam at the edge of Mainhand. The reported stacked-monitor quest and reward still need player confirmation.
+- **Waypoint UI** keeps the quest text readable at the edge of the game screen while the pillar tracks the objective. Its off-screen arrow and default navigation overlay stay on Mainhand, including on stacked displays.
+- **Dialogue UI** fits more quest and reward elements to Mainhand, including the copy-text box and quest-completion flyout.
+- **OpenMap** can sit against the edge of the workspace. The map integration and OneForAll guidance help you identify which addon controls placement.
+
+## Windows Companion 2.1.9 Beta 6
+
+The complete Windows package includes the updated Companion. **Span guidance** groups the first-setup notice with tips about loading screens and blurry graphics. Choose **Hide** or **Show** beside the heading. If applying video settings replaces the WoW window, reselect the indicated process in Companion to span it again.
 
 ## Conquest of Azeroth
 
-Use **Display & HUD > Cursor size** to adjust the pointer after Span or Restore. With Hardware Cursor off, clicking the selected size again reapplies it. The game menu follows Mainhand while spanned. **Addon Tools** opens the installed-addon browser on this client. If DragonUI reports an Addon Manager error, use **DragonUI modules** to open its settings and turn off that module under **Interface**. The in-game guide shows the CoA page only on CoA.
+Addon Tools opens a chooser and explains the placement options available on this client. DragonUI settings open on Mainhand. For a manual cursor size, turn Hardware Cursor off before spanning, then use **Display & HUD > Cursor size**. Classic Stone retains its dark workspace background after a reload.
 
-## Installing the beta
+## Installation
 
-Use the addon ZIP for CurseForge or a manual addon update. The complete Windows ZIP also includes the published portable Companion **2.1.9 Beta 5**. If you already use that version, only the addon needs updating. Type `/offhand whatsnew` to reopen the guide.
+For the addon only, use the Offhand addon ZIP. For both components, extract the Offhand folder from the complete ZIP into WoW’s Interface/AddOns folder and keep the Windows executable outside that folder. Exit any running Companion before starting the new copy. Type `/offhand whatsnew` to reopen the in-game guide.

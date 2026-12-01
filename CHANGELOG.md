@@ -1,11 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2.1.5-beta.47
+
+- After first-time calibration, you can open Find Addon Windows immediately. Recently seen lists windows you have actually opened.
+- Windows Companion 2.1.9 Beta 6 groups setup and loading-screen tips in the collapsible Span guidance panel. If WoW replaces its window after a graphics change, Companion identifies the process to reselect.
+- On CoA, Addon Tools opens the tool chooser, DragonUI settings fit on Mainhand, and cursor settings explain when to turn Hardware Cursor off. Classic Stone retains its dark workspace background after reload.
 
 ### Improved addon coverage on Forever
 
 - Find Addon Windows can list hidden alerts once an addon creates them. This includes supported text alerts and timer bars. Choose a placement to move one.
-- Added built-in Forever bridges for 47 more of the most popular addons, including Deadly Boss Mods, BigWigs, Auctionator, Plater, Pawn, ALL THE THINGS, HealBot, VuhDo, Decursive, Prat, WIM, Gargul, Method Raid Tools, AtlasLoot, Atlas, HandyNotes, ForeverAuras and Spoken. Windows, alerts, timer bars and anchors those addons open at the middle, top, bottom or far edge of the whole screen appear on Mainhand while they are still at the addon's own default. Anything you dragged stays where you put it. [docs/FOREVER-TOP-100.md](docs/FOREVER-TOP-100.md) lists each addon and what is not handled. Automated tests only: none of these has been checked in a live client yet.
+- Added built-in Forever bridges for 47 more of the most popular addons, including Deadly Boss Mods, BigWigs, Auctionator, Plater, Pawn, ALL THE THINGS, HealBot, VuhDo, Decursive, Prat, WIM, Gargul, Method Raid Tools, AtlasLoot, Atlas, HandyNotes, ForeverAuras and Spoken. Windows, alerts, timer bars and anchors those addons open at the middle, top, bottom or far edge of the whole screen appear on Mainhand while they are still at the addon's own default. Anything you dragged stays where you put it. [docs/FOREVER-TOP-100.md](docs/FOREVER-TOP-100.md) lists each addon and what is not handled. See the compatibility notes for the individual live checks and remaining scenarios.
 - Tooltips and dropdown lists that addons build with the LibQTip and LibUIDropDownMenu libraries stay on Mainhand when they would have opened across the seam.
 - MobInfo2's tooltip anchor now follows Mainhand on every character of the account, not only the one that first hovered it.
 - With Speedy AutoLoot, a loot window it places at the top-left corner of the screen follows Mainhand.

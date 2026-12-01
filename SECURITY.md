@@ -17,7 +17,7 @@ obtained from another source. Official releases provide the source code,
 and a SHA-256 checksum file. A release built by GitHub Actions may additionally
 provide a build-provenance attestation when its release notes explicitly say so.
 
-For addon Beta 46, the paired portable Windows build is **2.1.9-beta.5**. Verify the ZIP or executable with `checksums-companion-v2.1.9-beta.5-sha256.txt` from the same release. The portable build is unsigned. [Companion Beta 5 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.5)
+For addon Beta 47, the paired portable Windows build is **2.1.9-beta.6**. Verify the ZIP or executable with `checksums-companion-v2.1.9-beta.6-sha256.txt` from the same release. The portable build is unsigned. [Companion Beta 6 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.6)
 
 ## Verify a release
 
