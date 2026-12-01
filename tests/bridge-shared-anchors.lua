@@ -240,4 +240,29 @@ do
     Client.spanned = true
 end
 
+-- A spot with when = function(frame) is only moved off the addon's spot while it agrees.
+do
+    local _, Fresh = Load()
+    local allow = false
+    local window = Client.Frame("GuardedWindow", UIParent)
+    window:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local fitter = Fresh.NewAnchorFitter({
+        GuardedWindow = { "CENTER", "CENTER", 0, 0, when = function(frame) return frame == window and allow end },
+    })
+    fitter:Refresh()
+    assert(Client.Point(window) == "CENTER>CENTER 0.0,0.0", "a spot whose when is false stays at the addon's spot")
+    allow = true
+    fitter:Refresh()
+    assert(Client.Point(window) == "CENTER>CENTER -1280.0,0.0", "and moves once when agrees")
+    allow = false
+    Client.rect = { 2560, 0, 5120, 1440 }
+    fitter:Refresh()
+    assert(Client.Point(window) == "CENTER>CENTER 1280.0,0.0", "a frame the fitter holds follows the layout whatever when says")
+    Client.spanned = false
+    fitter:Refresh()
+    assert(Client.Point(window) == "CENTER>CENTER 0.0,0.0", "and returns when unspanned")
+    Client.spanned = true
+    Client.rect = { 0, 0, 2560, 1440 }
+end
+
 print("PASS: shared default-anchor helper, holder, registration and inert load")

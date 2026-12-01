@@ -118,6 +118,10 @@ local function fit(self, name)
     local atDefault = Shared.Near(x, spot[3]) and Shared.Near(y, spot[4])
     local atOurs = last ~= nil and Shared.Near(x, last[1]) and Shared.Near(y, last[2])
     if not (atDefault or atOurs) then return false end
+    -- A spot may carry when = function(frame): a frame still at the addon's own
+    -- spot is only moved while it returns true (it runs inside this pcall). A
+    -- frame this fitter already holds is always kept up to date.
+    if not atOurs and type(spot.when) == "function" and spot.when(f) ~= true then return false end
     local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return false end
     local dx, dy = Shared.PointDelta(spot[2])
