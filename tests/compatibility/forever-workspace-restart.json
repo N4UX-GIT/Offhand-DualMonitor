@@ -4,15 +4,15 @@
   "id": "forever-workspace-restart",
   "client": "Forever 1.60.1.71139",
   "scope": "Full client exit and Battle.net relaunch on Forever, with Companion spanning after world entry or at character selection",
-  "recorded_at": "2026-11-30",
+  "recorded_at": "2026-12-01",
   "cases": [
-    "Baseline PID 18416 (fresh) recorded OpenMap, Character and the separate backpack on portrait, with Collections closed at its saved position.",
-    "Fresh PID 36032 entered at 2114 x 1353 with four panels closed. A Companion span after world entry restored all three open panels.",
-    "Fresh PID 28484 entered at 4000 x 2560 after a character-selection span. All three open panels returned and Collections remained closed."
+    "Fresh baseline PID 20256 recorded the open map, Character and backpack on portrait, two detached chats and closed Collections.",
+    "Fresh PID 44672 entered the world at 2114 × 1353 with all four panels closed, then recovered the saved layout after spanning.",
+    "Fresh PID 32112 entered at 4000 × 2560 after a character-selection span and recovered the same layout."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.45, November 30 Windows testing candidate",
-    "Companion": "2.1.9-beta.5, November 30 portable Windows executable (file version 2.1.9.5)",
+    "Offhand": "2.1.5-beta.46, packaged addon",
+    "Companion": "Windows portable 2.1.9-beta.5",
     "Map": "OpenMap v0.8.15",
     "Bags": "Blizzard separate backpack"
   },
@@ -26,10 +26,10 @@
     "Bridges/OpenMap/Init.lua": "592859f0bcfcab6d0b4b0ce94cb0c39bb44efb676b9daa106d7d04bf6145c88e",
     "Bridges/OpenMap/Map.lua": "5be30618bcb123afb49f930ce5b0ec0150a9acd5e55fce26b6e7de628ed5febe",
     "Bridges/OpenMap/Recovery.lua": "2c6b7bd3f96c0428a2163100a8e3bfe761719cb6238809f06312351a562224ce",
-    "Bridges/Shared/DefaultAnchors.lua": "81de5a76dbde9ac788458dcac017f0818d15e878ba945de533a18a067abb859e",
+    "Bridges/Shared/DefaultAnchors.lua": "0f6ef722cf472c65dfaad023e01080559d6e04dfeac112acc8286d7a8804168a",
     "Core/BagPersistence.lua": "d29ef8bed88808243936490c4098a36fd316ed41ca478bd434c282bdc1643a1c",
-    "Core/Bridges.lua": "cbff6f1c30cf93ce35b80cfb7281900e746fb771f3a41af6a9706435074f66ec",
-    "Core/Canvas.lua": "43dde74febece0a072334899f0bf56a7b3fc09ae3555e648464b518e7ba78efa",
+    "Core/Bridges.lua": "2df0d494b84ebf20c8e5ee9b3d49f4b56002d18a851770e9c56a0ee7740a5884",
+    "Core/Canvas.lua": "c5e05b6a5e7bf680df370315d5a6c573d8156192a1e625281a2525b5504e11ab",
     "Core/CanvasBackpackState.lua": "351fe4fde8807e866595842ceac3385b04bd81d1fd2a256d88dbdb626103060c",
     "Core/CanvasCompatibility.lua": "73714d7abe59dd9b1e64caca4ebd6d7a62fea1c51747f0f076497e847d440894",
     "Core/CanvasForeverBags.lua": "7fba36c5608b9e782708d520577921c7b06cbfebfec8a03638002826f0957566",
@@ -40,16 +40,17 @@
     "Core/CanvasPanelMotion.lua": "e39411d0089d0233241b10aab95126ba94711324b0d94e1e3c65cf695f6db2a3",
     "Core/CanvasPanelPlacement.lua": "777a1f7b9b808fdf15d5d57d3a1f3367fda53b09d39dd7a3dddf60f1dcbc3b17",
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
-    "Core/CanvasPersistence.lua": "0860061c9e3206194de50fbcec146244225275bb285cbaf565a7dcab059bf65a",
+    "Core/CanvasPersistence.lua": "b0212c629a329cfef5c4c1f26319b97756f221ca4fb1f24b953f30fe241431e9",
     "Core/ClientRuntime.lua": "5f167dedde1910813a3cf694d69447bbc1b1a5bef68cc33cbbe164791338e4cc",
-    "Core/Config.lua": "7b5840acf13ee81193d122984870b8a320aa5874d01eae3a1344dd41a5f87c40",
+    "Core/Config.lua": "29773ada26af8dfab1f028c58ec4d47f459dce8fe7b3b65709cea70dba8ceb7e",
     "Core/Init.lua": "9464e4701efa62f84b86dd0f92a0a4b3d82736ccc6fb2b71468acb2293792159",
     "Core/ManualCanvas.lua": "6bac443bb468fcaf36499c9af5d34d8d95ccc35582262fdc617efac8460c2ff7",
     "Core/TopologyDetection.lua": "577af0e6f9cd14ec39969e9f245485cb1ae4f8d4dc7adc55033ba86561dda4ed",
     "Core/Viewport.lua": "359cec6ec9cf4ae8022986abbebda6fe24f6e95d43e88d306b58344d036737f0",
     "Core/WorkspaceRouting.lua": "756f4405c86ef61b872dc1db09c0bdbfc5c5ba2a34f5b80ebe847ad2882490df"
   },
-  "integration_note": "Forever 1.60.1.71139, both independent restarts from the same verified inputs. Late span at 7.768s, panels restored by 9.293s. Early panels restored by 3.866s. Prat 3.9.117 preserved two detached tabs on opposite displays. The panel and chat observations recorded zero errors, blocked actions, forbidden actions or dropped samples.",
-  "package_sha256": "f8922e5c066c99601594d03a03e7d5e589cc095607d9589b7f0038b36e688f12",
-  "companion_exe_sha256": "cfcbd4273bb8d365f672c812094d411c057920f09f8333ef7911b584ed9e65af"
+  "integration_note": "Windows Companion Beta 5 restored OpenMap v0.8.15, Character and the separate backpack to their baseline coordinates on the left portrait display. With the span applied after world entry, the panels were back within 1.53 seconds of the first observed span. With the span applied at character selection, they were back within 2.76 seconds of world entry. Collections stayed closed. Both detached Prat 3.9.117 tabs retained their visibility, size and position on opposite displays. Both launches used identical saved settings and received no in-world panel input. All three qualifying sessions recorded zero Lua errors, blocked actions, forbidden actions or dropped samples.",
+  "package_sha256": "0c5ce3531666b65a2c11bee3dbc218dd911cff40cccf38ad3cbbf15f4ecb65dd",
+  "companion_exe_sha256": "cfcbd4273bb8d365f672c812094d411c057920f09f8333ef7911b584ed9e65af",
+  "observer_capture_sha256": "b40ff21812dbb867b214aaff55ef5030264537b9f851ced6a526792545117b6b"
 }
