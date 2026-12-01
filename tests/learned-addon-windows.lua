@@ -602,6 +602,14 @@ local registered = {contract=1, defaultAnchors={ScannerSettings={"CENTER","CENTE
 assert(addon.Bridges:Register("ExampleAddon", registered))
 tick()
 assert(row("ScannerSettings").status == "COVERED" and scanFrame.points[1][4] == 0)
+-- A bridge registered under another id covers the folders its addons field lists.
+assert(not select(2, scanner:AddonStatus("CoveredFolder")), "an uncovered folder has no bridge")
+local covering = {contract=1, addons={"CoveredFolder"}, defaultAnchors={CoveredWindow={"CENTER","CENTER",0,0}}}
+assert(addon.Bridges:Register("CoveringBridge", covering))
+local coveredRows = scanner:WindowsFor("CoveredFolder")
+assert(#coveredRows == 1 and coveredRows[1].name == "CoveredWindow" and coveredRows[1].status == "COVERED"
+    and coveredRows[1].owner == "CoveredFolder", "a covering bridge's default anchors are COVERED under the folder")
+assert(select(2, scanner:AddonStatus("CoveredFolder")) == true, "a covered folder has a bridge")
 
 -- A large root list uses bounded frame enumeration and still finds a later window.
 local large = Frame("LargeAddonSettings")

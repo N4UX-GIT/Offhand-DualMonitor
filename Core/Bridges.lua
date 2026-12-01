@@ -17,6 +17,8 @@ Offhand.API = Offhand.API or {}
 Offhand.API.BRIDGE_CONTRACT = Bridges.CONTRACT
 
 local registry, order = {}, {}
+-- Bridge id to the addon folders it covers besides its id (bridge.addons).
+local covers = {}
 local namespaces, fallbackStorage = {}, {}
 local mapProviders = {}
 -- Bag providers (bridge.bagProvider) in (order, registration) order, the
@@ -54,8 +56,10 @@ end
 
 -- Returns true, or false and one of "id", "bridge", "contract", "duplicate", "pattern".
 -- bridge.data is merged like Offhand.API.RegisterAddonData(id, bridge.data),
--- bridge.mapProvider claims its owner for Bridges:CallMap (first wins), and
--- bridge.bagProvider joins the bag providers.
+-- bridge.mapProvider claims its owner for Bridges:CallMap (first wins),
+-- bridge.bagProvider joins the bag providers, and bridge.addons (addon folders,
+-- for Bridges:ListForAddon) keeps only its non-empty strings; a malformed
+-- field is ignored.
 function Bridges:Register(id, bridge)
     if type(id) ~= "string" or id == "" then return false, "id" end
     if type(bridge) ~= "table" then return false, "bridge" end
@@ -70,6 +74,14 @@ function Bridges:Register(id, bridge)
         order[#order + 1] = id
     end
     bridge.id = id
+    covers[id] = nil
+    if type(bridge.addons) == "table" then
+        local folders = {}
+        for _, folder in ipairs(bridge.addons) do
+            if type(folder) == "string" and folder ~= "" then folders[#folders + 1] = folder end
+        end
+        covers[id] = folders
+    end
     if type(bridge.catalog) == "table" and type(Offhand.AddonWindowCatalog) == "table" then
         Offhand.AddonWindowCatalog[id] = bridge.catalog
     end
@@ -90,6 +102,30 @@ function Bridges:List()
     local ids = {}
     for index, id in ipairs(order) do ids[index] = id end
     return ids
+end
+
+-- The bridges covering an addon folder: the one registered under that id,
+-- then every bridge whose addons lists it, in registration order, each once.
+function Bridges:ListForAddon(folder)
+    local list, seen = {}, {}
+    if type(folder) ~= "string" or folder == "" then return list end
+    if registry[folder] then
+        list[1] = registry[folder]
+        seen[registry[folder]] = true
+    end
+    for _, id in ipairs(order) do
+        local bridge = registry[id]
+        if not seen[bridge] then
+            for _, name in ipairs(covers[id] or {}) do
+                if name == folder then
+                    list[#list + 1] = bridge
+                    seen[bridge] = true
+                    break
+                end
+            end
+        end
+    end
+    return list
 end
 
 -- A failing bridge never breaks Offhand or another bridge. Its latest error is

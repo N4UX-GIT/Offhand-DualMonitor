@@ -62,7 +62,7 @@ local function HasBridge(owner, name)
     local registry = Offhand.Bridges
     local shared = Offhand.API.GetBridgeNamespace("Shared")
     if shared.defaultBridgeOwners and shared.defaultBridgeOwners[owner] then return true end
-    if registry and registry:Get(owner) then return true end
+    if registry and (registry:Get(owner) or #registry:ListForAddon(owner) > 0) then return true end
     local declared = registry and registry:GetInventoryWindows(owner)
     if declared and (not name or declared[name]) then return true end
     for id, spec in pairs(Offhand.AddonWindowCatalog or {}) do
@@ -258,9 +258,10 @@ function Scanner:WindowsFor(owner)
     for name in pairs(Offhand.Bridges:GetInventoryWindows(owner) or {}) do
         byName[name] = {name = name, owner = owner, status = "DECLARED"}
     end
-    local bridge = Offhand.Bridges:Get(owner)
-    for name in pairs(bridge and type(bridge.defaultAnchors) == "table" and bridge.defaultAnchors or {}) do
-        byName[name] = {name = name, owner = owner, status = "COVERED"}
+    for _, bridge in ipairs(Offhand.Bridges:ListForAddon(owner)) do
+        for name in pairs(type(bridge.defaultAnchors) == "table" and bridge.defaultAnchors or {}) do
+            byName[name] = {name = name, owner = owner, status = "COVERED"}
+        end
     end
     local manual = Offhand.db and Offhand.db.learnedAddonWindows
     for name, record in pairs(type(manual) == "table" and manual or {}) do Add(name, record, "MANUAL") end
