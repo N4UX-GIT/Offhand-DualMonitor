@@ -8,15 +8,15 @@
 --   DcrMUFsContainer at three quarters of the screen width (and the screen
 --   height minus a fifth of its width), on the far monitor.
 -- While a saved spot is still exactly that first-run spot of the spanned screen,
--- this file rewrites it as the same spot of the game rectangle and lets
--- Decursive place the frame again ("repairs"). It never does so in combat or
+-- this file saves the default within a single game display and lets
+-- Decursive place the frame again. Only the live anchor gets the monitor offset. It never repairs in combat or
 -- while not spanned.
 -- The list windows (Dcr_lists.xml), the memorial window (Dcr_opt.lua) and the
 -- "/dcrreset" spots of the bar, micro-unit frames and lists (D:ResetWindow) are
 -- centred on UIParent; each is moved to the centre of the game rectangle while
 -- it is still there (or where this file last put it). The micro-unit frames
 -- hold secure buttons, so they are only looked at out of combat.
--- Left alone on purpose: dragged frames, a repaired spot after the game
+-- Left alone on purpose: dragged frames, custom positions after the game
 -- rectangle moves, the on-screen checks against the whole spanned screen in
 -- MicroUnitF:Place and D:PlaceLL, DecursiveAnchor (hangs off UIErrorsFrame), the
 -- help tooltip (LibQTip, UIParent's bottom-right), AceConfigDialog, LibDBIcon.
@@ -76,14 +76,14 @@ local bridge = {}
 local repairs = 0
 
 -- Decursive.lua D:PlaceLL, first run: x = W * S / 2, y = -(H * S) / 8 (TOPLEFT from UIParent's top).
-local function barSpot(l, b, r, t, h, s)
-    return (l + r) / 2 * s, (t - h) * s - (t - b) * s / 8
+local function barSpot(width, height, scale)
+    return width * scale / 2, -height * scale / 8
 end
 
 -- Dcr_DebuffsFrame.lua MicroUnitF:Place, first run: x = W * S - W * S / 4, y = H * S - W * S / 5
 -- (BOTTOMLEFT from UIParent's bottom-left).
-local function mufSpot(l, b, r, t, h, s)
-    return (l + (r - l) * 3 / 4) * s, t * s - (r - l) * s / 5
+local function mufSpot(width, height, scale)
+    return width * scale * 3 / 4, (height - width / 5) * scale
 end
 
 -- Rewrites a saved spot that equals the spanned screen's first-run spot; true when it did.
@@ -93,12 +93,41 @@ local function repair(profile, keyX, keyY, spot)
     local s = UIParent:GetEffectiveScale()
     if type(s) ~= "number" or s <= 0 then return false end
     local l, b, r, t, sw, sh = Shared.GameRect()
-    local seamX, seamY = spot(0, 0, sw, sh, sh, s)
+    local seamX, seamY = spot(sw, sh, s)
     if not Shared.Near(x, seamX) or not Shared.Near(y, seamY) then return false end
-    profile[keyX], profile[keyY] = spot(l, b, r, t, sh, s)
+    local w, h = r - l, t - b
+    local nx, ny = spot(w, h, s)
+    if Shared.Near(x, nx) and Shared.Near(y, ny) then return false end
+    profile[keyX], profile[keyY] = nx, ny
     repairs = repairs + 1
     return true
 end
+
+-- Decursive stores pixels and anchors in frame units. Translate the two
+-- vendor defaults from Mainhand-local coordinates only while they match.
+local function localDefault(keyX, keyY, spot)
+    return function(frame)
+        local d = dcr()
+        local profile = d and d.profile
+        if type(profile) ~= "table" then return end
+        local x, y = profile[keyX], profile[keyY]
+        if type(x) ~= "number" or type(y) ~= "number" then return end
+        local l, b, r, t, sw, sh = Shared.GameRect()
+        if l > 0 or b > 0 or r < sw or t < sh then
+            local nx, ny = spot(r - l, t - b, UIParent:GetEffectiveScale())
+            if not Shared.Near(x, nx) or not Shared.Near(y, ny) then return end
+        end
+        local scale = frame:GetEffectiveScale()
+        return x / scale, y / scale
+    end
+end
+
+local firstRun = Shared.NewAnchorFitter({
+    DecursiveMainBar = { "TOPLEFT", "TOPLEFT", get = outOfCombat("DecursiveMainBar"),
+        default = localDefault("MainBarX", "MainBarY", barSpot) },
+    DcrMUFsContainer = { "BOTTOMLEFT", "BOTTOMLEFT", get = outOfCombat("DcrMUFsContainer"),
+        default = localDefault("DebuffsFrameContainer_x", "DebuffsFrameContainer_y", mufSpot) },
+})
 
 local function repairFirstRun()
     if InCombatLockdown() or not Shared.IsSpanned() then return end
@@ -121,6 +150,7 @@ end
 
 function bridge:Refresh(reason)
     pcall(repairFirstRun)
+    firstRun:Refresh()
     fitter:Refresh()
     resetFitter:Refresh()
 end

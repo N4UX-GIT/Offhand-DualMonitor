@@ -15,7 +15,9 @@ client only and stays inert (no frame or hook) until LibStub has LibWindow-1.1.
   taken as put there on purpose (a default wholly there is not corrected).
 - **Saves that are not drags** (clicks, hides) of a held, unmoved window: the values
   saved before go back (empty keys stay empty), the window to its fitted spot. Saves
-  through functions embedded before the hooks (RCLootCouncil) are caught by a sweep.
+  through functions embedded before the hooks (RCLootCouncil) are checked against the live
+  anchor, scale and storage binding. A pending settings edit or a switch to another profile
+  keeps the new values.
 - New windows: hooks on `RegisterConfig` and `RestorePosition`, plus a sweep of the
   library's window list (over 64 windows: on non-tick refreshes only).
 

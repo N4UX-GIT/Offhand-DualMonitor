@@ -65,13 +65,16 @@ end
 
 local function HasBridge(owner, name)
     local registry = Offhand.Bridges
-    local bridge = registry and registry:Get(owner)
-    if name and bridge and bridge.defaultAnchorsOnly then
-        return bridge.defaultAnchors[name] ~= nil
+    local covering = registry and registry:ListForAddon(owner) or {}
+    for _, bridge in ipairs(covering) do
+        if not name or not bridge.defaultAnchorsOnly or (bridge.defaultAnchors and bridge.defaultAnchors[name]) then
+            return true
+        end
     end
     local shared = Offhand.API.GetBridgeNamespace("Shared")
-    if shared.defaultBridgeOwners and shared.defaultBridgeOwners[owner] then return true end
-    if bridge or (registry and #registry:ListForAddon(owner) > 0) then return true end
+    -- A load-time folder declaration has no window-level detail. Prefer the
+    -- registered bridges' actual coverage as soon as they are available.
+    if #covering == 0 and shared.defaultBridgeOwners and shared.defaultBridgeOwners[owner] then return true end
     local declared = registry and registry:GetInventoryWindows(owner)
     if declared and (not name or declared[name]) then return true end
     for id, spec in pairs(Offhand.AddonWindowCatalog or {}) do

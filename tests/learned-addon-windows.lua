@@ -622,6 +622,15 @@ assert(#coveredRows == 1 and coveredRows[1].name == "CoveredWindow" and coveredR
     and coveredRows[1].owner == "CoveredFolder", "a covering bridge's default anchors are COVERED under the folder")
 assert(select(2, scanner:AddonStatus("CoveredFolder")) == true, "a covered folder has a bridge")
 
+covering.defaultAnchorsOnly = true
+assert(scanner:HasPlacementOwner("CoveredFolder", "CoveredWindow"))
+assert(not scanner:HasPlacementOwner("CoveredFolder", "UnrelatedSettings"), "keep unrelated alias windows eligible")
+assert(addon.Bridges:Register("SecondBridge", {contract=1, addons={"ExampleAddon"}, defaultAnchorsOnly=true,
+    defaultAnchors={SecondToast={"TOP","TOP",0,-170}}}))
+assert(scanner:HasPlacementOwner("ExampleAddon", "SecondToast"), "a direct bridge must not mask a second bridge")
+assert(scanner:HasPlacementOwner("ExampleAddon", "ExampleToast"))
+assert(not scanner:HasPlacementOwner("ExampleAddon", "ScannerSettings"))
+
 -- A large root list uses bounded frame enumeration and still finds a later window.
 local large = Frame("LargeAddonSettings")
 large.source = "Interface/AddOns/Later/Options.lua:1"

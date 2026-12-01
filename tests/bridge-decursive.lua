@@ -181,11 +181,32 @@ Client.Load(PATH)
 D:PlaceLL()
 D.MicroUnitF:Place()
 Client.Tick()
-Saved(D.profile.MainBarX, D.profile.MainBarY, 3840, -180, "the bar's spot must be repaired on the right half")
+Saved(D.profile.MainBarX, D.profile.MainBarY, 1280, -180, "the saved bar default must remain valid on a single display")
 Expect(bar, "TOPLEFT>TOPLEFT 3840.0,-180.0", "the bar must be placed on the right half")
 Expect(muf, "BOTTOMLEFT>BOTTOMLEFT 4480.0,928.0", "the micro-unit frames must be placed on the right half")
 Expect(priority, "CENTER>CENTER 1195.0,0.0", "the priority list must follow the game to the right half")
 Expect(populate, "CENTER>CENTER 1280.0,305.0", "the populate list must follow the game to the right half")
+
+Saved(D.profile.DebuffsFrameContainer_x, D.profile.DebuffsFrameContainer_y, 1920, 928,
+    "only the live micro-unit anchor should include the right Mainhand offset")
+Client.spanned = false
+UIParent:SetWidth(2560)
+Client.Tick("layout")
+Expect(bar, "TOPLEFT>TOPLEFT 1280.0,-180.0", "Restore must return the live bar to its single-display position")
+Expect(muf, "BOTTOMLEFT>BOTTOMLEFT 1920.0,928.0", "Restore must return the live micro-unit frame")
+D:PlaceLL()
+D.MicroUnitF:Place()
+Expect(muf, "BOTTOMLEFT>BOTTOMLEFT 1920.0,928.0", "vendor placement after Restore must remain on-screen")
+UIParent:SetWidth(5120)
+Client.spanned = true
+Client.Tick("layout")
+Expect(bar, "TOPLEFT>TOPLEFT 3840.0,-180.0", "re-spanning must fit the bar without saving the monitor offset")
+D.profile.MainBarX, D.profile.MainBarY = 800, -200
+D:PlaceLL()
+Client.spanned = false
+UIParent:SetWidth(2560)
+Client.Tick("layout")
+Expect(bar, "TOPLEFT>TOPLEFT 800.0,-200.0", "Restore must keep a player drag made while spanned")
 
 -- 8b. No repair in combat or while not spanned; a dragged spot is never repaired.
 D, bar, muf = World(LOADED)

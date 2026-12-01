@@ -459,4 +459,38 @@ assert(type(diag) == "string" and diag:find("LibWindowAnchors=1/1 LibWindowRepai
     "diagnostics must show LibWindowAnchors, LibWindowRepairs and LibWindowLib, got " .. tostring(diag))
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
+-- A stationary window does not prove that changes to vendor data came from a save.
+do
+    local world = World()
+    local window, storage = Registers(world, "ProfileWindow", {})
+    Client.Load(PATH)
+    Client.Tick()
+    storage.scale = 1.25
+    Client.Tick()
+    Storage(storage, { scale = 1.25 }, "retain a scale edit before the vendor applies it")
+    world.RestorePosition(window)
+    assert(window:GetScale() == 1.25)
+    storage.point, storage.x, storage.y = "TOPRIGHT", -80, -60
+    Client.Tick()
+    Storage(storage, {point="TOPRIGHT", x=-80, y=-60, scale=1.25}, "retain a pending position edit")
+    storage.point, storage.x, storage.y = "CENTER", 0, 0
+    world.RestorePosition(window)
+    Client.Tick()
+    -- A different profile can legitimately contain exactly the anchor that a
+    -- save of the fitted window would produce. Binding identity distinguishes it.
+    local sameAnchor = {}
+    world.windowData[window].storage = sameAnchor
+    world.SavePosition(window)
+    assert(sameAnchor.point and sameAnchor.scale == 1.25, "a new profile owns its own save")
+    Client.Tick()
+    assert(sameAnchor.point and sameAnchor.scale == 1.25, "a sweep cannot erase the new profile")
+    local replacement = { point = "TOPLEFT", x = 70, y = -90, scale = 0.8 }
+    world.windowData[window].storage = replacement   -- embedded registration, before RestorePosition
+    Client.Tick()
+    Storage(replacement, { point = "TOPLEFT", x = 70, y = -90, scale = 0.8 }, "retain new profile")
+    world.RestorePosition(window)
+    Expect(window, "TOPLEFT>TOPLEFT 87.5,-112.5", "vendor applies the new profile")
+    Storage(storage, {point="CENTER", x=0, y=0, scale=1.25}, "retain the previous profile too")
+end
+
 print("PASS: LibWindow bridge (inert off Forever, late library, seam windows, Mainhand and far windows left alone, names and scale, save repair, drags, combat, unhooked embedded saves, unspanned, right half, upgrade re-hook, sweep limit, second repair hook)")

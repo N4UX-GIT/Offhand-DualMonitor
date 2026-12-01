@@ -10,8 +10,9 @@ timer or global) unless Decursive is loaded on the Forever client.
 
 - **First-run spots:** `D:PlaceLL` saves the bar `DecursiveMainBar` with its left edge at half the
   screen width; `MicroUnitF:Place` saves `DcrMUFsContainer` at three quarters of it. While a saved spot
-  is exactly that first-run spot of the spanned screen, the bridge rewrites it as the same spot of the
-  game rectangle and lets Decursive place the frame again. Never in combat or unspanned.
+  is exactly that first-run spot of the spanned screen, the bridge saves the default within a single Mainhand display. Only the live
+  anchor includes the offset to Mainhand. Restore and reload can reuse the saved position.
+  Both first-run frames wait for combat to end before moving.
 - **List windows:** `DecursivePriorityListFrame` `CENTER -85,0`, `DecursiveSkipListFrame` `CENTER 85,0`,
   `DecursivePopulateListFrame` `CENTER 0,305` (`Dcr_lists.xml`), memorial window `CENTER` (`Dcr_opt.lua`).
 - **`/dcrreset` spots:** the bar, the micro-unit frames (out of combat only) and the list windows at
