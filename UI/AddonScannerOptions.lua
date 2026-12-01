@@ -401,9 +401,13 @@ function Offhand.AddonScanner:CreateToolChooser(settings, openScanner)
     end)
     local shade = overlay:CreateTexture(nil, "BACKGROUND")
     shade:SetAllPoints()
-    shade:SetColorTexture(0, 0, 0, 0.62)
+    local function tint(texture, r, g, b, a)
+        if texture.SetColorTexture then texture:SetColorTexture(r, g, b, a)
+        else texture:SetTexture(r, g, b, a) end
+    end
+    tint(shade, 0, 0, 0, 0.62)
 
-    local dialog = create("Frame", "OffhandAddonToolsDialog", overlay, "BackdropTemplate")
+    local dialog = create("Frame", "OffhandAddonToolsDialog", overlay, not Offhand.isLegacyWrath and "BackdropTemplate" or nil)
     dialog:SetPoint("CENTER")
     dialog:SetWidth(580)
     local title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
@@ -419,26 +423,32 @@ function Offhand.AddonScanner:CreateToolChooser(settings, openScanner)
     divider:SetWidth(1)
     divider:SetPoint("TOP", dialog, "TOP", 0, -54)
     divider:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 18)
-    divider:SetColorTexture(1, 1, 1, 0.25)
+    tint(divider, 1, 1, 1, 0.25)
     local function Option(offset, label, explanation, action)
         local button = create("Button", nil, dialog, "UIPanelButtonTemplate")
         button:SetSize(246, 32)
         button:SetPoint("TOP", dialog, "TOP", offset, -58)
         button:SetText(label)
-        button:SetScript("OnClick", function()
-            overlay:Hide()
-            action()
-        end)
+        if action then
+            button:SetScript("OnClick", function()
+                overlay:Hide()
+                action()
+            end)
+        else
+            button:SetEnabled(false)
+        end
         local info = dialog:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         info:SetPoint("TOP", button, "BOTTOM", 0, -10)
         info:SetJustifyH("CENTER")
-        info:SetWordWrap(true)
+        if info.SetWordWrap then info:SetWordWrap(true) end
         info:SetText(explanation)
         return controls.FitCompactParagraph(info, explanation, 244)
     end
-    local left = Option(-143, L.ADDON_TOOLS_PICK, L.ADDON_TOOLS_PICK_HELP,
-        function() Offhand.AddonWindowSelection:Toggle(true) end)
-    local right = Option(143, L.ADDON_TOOLS_SCAN, L.ADDON_TOOLS_SCAN_HELP, openScanner)
+    local pick = not self.inventoryOnly and function() Offhand.AddonWindowSelection:Toggle(true) end
+    local left = Option(-143, L.ADDON_TOOLS_PICK,
+        pick and L.ADDON_TOOLS_PICK_HELP or L.ADDON_TOOLS_PICK_UNAVAILABLE, pick)
+    local right = Option(143, self.inventoryOnly and L.SCAN_BROWSE or L.ADDON_TOOLS_SCAN,
+        self.inventoryOnly and L.SCAN_KNOWN_HELP or L.ADDON_TOOLS_SCAN_HELP, openScanner)
     dialog:SetHeight(122 + math.max(left, right))
     return overlay
 end

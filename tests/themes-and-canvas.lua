@@ -131,7 +131,7 @@ local function makeMockFrame(name, w, h)
         return {
             Hide=function()end,Show=function()end,ClearAllPoints=function()end,
             SetAllPoints = function() end,
-            SetColorTexture = function() end,
+            SetColorTexture = function(self, ...) self.solidColor = {...} end,
             SetTexture = function(self, t) self.texture = t end,
             SetVertexColor = function(self, r, g, b, a) self.vertexColor = { r = r, g = g, b = b, a = a } end,
             SetSize = function(self, w, h) self.w = w; self.h = h end,
@@ -193,6 +193,18 @@ addon.db.canvasAlpha = 0.50
 addon.Themes:ApplyCanvasTheme(mockCanvas)
 assert(mockCanvas.backdrop.bgFile:find("UI%-DialogBox%-Background"), "Classic Stone canvas must use Blizzard Dialog Background")
 assert(math.abs(mockCanvas.bgColor.a - 0.50) < 0.01, "Canvas opacity must update to 0.50")
+do
+    local api = addon.API
+    addon.isLegacyWrath = true
+    addon.API = {IsCoAClient = function() return true end}
+    addon.Themes:ApplyCanvasTheme(mockCanvas)
+    local fill = mockCanvas.bgTexture.solidColor
+    assert(fill[1] < 0.1 and fill[4] == 0.5 and mockCanvas.bgColor.r == 0.72)
+    addon.API.IsCoAClient = function() return false end
+    addon.Themes:ApplyCanvasTheme(mockCanvas)
+    assert(mockCanvas.bgTexture.solidColor[1] == 0.72)
+    addon.API, addon.isLegacyWrath = api, nil
+end
 
 -- Change to Pure Black and verify
 addon.db.canvasColor = "PURE_BLACK"

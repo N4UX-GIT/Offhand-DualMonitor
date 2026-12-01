@@ -238,19 +238,72 @@ end
 
 -- Login can briefly report a single display while Companion topology settles.
 local ready, timer, hooked
+local optionsPanelHook, centeredOn, centeredX, centeredY
+local function centerOptions()
+    local frame = _G.DragonUIOptionsPanel
+    if not frame or not frame:IsShown() or InCombatLockdown() or not API.IsCoAClient()
+        or frame:IsProtected() or frame:GetNumPoints() ~= 1 then return end
+    local point, relative, relativePoint, x, y = frame:GetPoint()
+    if point ~= "CENTER" then return end
+    local cx, cy = frame:GetCenter()
+    if not cx or not cy then return end
+    local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    cx, cy = cx * scale, cy * scale
+    local absolute = not relative or relative == UIParent
+    local ours = centeredOn and ((relative == centeredOn and relativePoint == "CENTER" and x == 0 and y == 0)
+        or (absolute and math.abs(cx - centeredX) <= 1 and math.abs(cy - centeredY) <= 1))
+    local spanned = API.IsEnabled() and API.GetMainhandRect().isSpanned
+    if ours and not spanned then
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", UIParent, "CENTER")
+        centeredOn, centeredX, centeredY = nil, nil, nil
+    elseif spanned and absolute then
+        -- DragonUI's scale helper expresses the default center as an absolute
+        -- offset from BOTTOMLEFT. Preserve windows the player has dragged.
+        if not ours and (math.abs(cx - UIParent:GetWidth()/2) > 1
+            or math.abs(cy - UIParent:GetHeight()/2) > 1) then
+            centeredOn, centeredX, centeredY = nil, nil, nil
+            return
+        end
+        centeredOn = API.GetMainhandFrame()
+        if centeredOn then
+            frame:ClearAllPoints()
+            frame:SetPoint("CENTER", centeredOn, "CENTER")
+            local rect = API.GetMainhandRect()
+            centeredX, centeredY = rect.left + rect.width/2, rect.bottom + rect.height/2
+        end
+    elseif ours then
+        centeredX, centeredY = cx, cy
+    end
+end
+
+local function watchOptions()
+    local panel = _G.DragonUI and _G.DragonUI.OptionsPanel
+    if panel and panel ~= optionsPanelHook and type(panel.Open) == "function" and API.IsCoAClient() then
+        hooksecurefunc(panel, "Open", centerOptions)
+        optionsPanelHook = panel
+    end
+end
 local function schedule()
     if not ready then return end
     if timer then timer:Cancel() end
     timer = C_Timer.NewTimer(0.5, function()
         timer = nil
         Bridge:Update(API.GetMainhandRect())
+        centerOptions()
     end)
 end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:SetScript("OnEvent", function(_, event)
+events:RegisterEvent("ADDON_LOADED")
+events:SetScript("OnEvent", function(_, event, name)
+    if event == "ADDON_LOADED" then
+        if name == "DragonUI_Options" then watchOptions() end
+        return
+    end
+    watchOptions()
     local firstEntry = not ready and event == "PLAYER_ENTERING_WORLD"
     ready = true
     local presets, ui = Bridge:GetProvider()

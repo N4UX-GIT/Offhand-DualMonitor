@@ -60,6 +60,13 @@ namespace Offhand.Companion
                 var selection = new WoWClientSelection();
                 selection.Select(clients[1]);
                 var chosen = selection.Resolve(clients, true);
+                var replacement = new WoWClientWindow(chosen.Pid, chosen.StartedUtcTicks,
+                    clients[0].Handle, chosen.Title, chosen.ProcessName);
+                Check(chosen.SameProcess(replacement) && !chosen.SameWindow(replacement),
+                    "A changed handle identifies a replacement window in the same client process");
+                var reusedPid = new WoWClientWindow(chosen.Pid, chosen.StartedUtcTicks + 1,
+                    chosen.Handle, chosen.Title, chosen.ProcessName);
+                Check(!chosen.SameProcess(reusedPid), "A reused PID is a different client process");
                 using (var live = CompanionForm.OpenLiveClient(chosen))
                     Check(live != null && live.Id == children[1].Id && live.MainWindowHandle == clients[1].Handle,
                         "Companion reopens exactly the selected process and window");

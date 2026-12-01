@@ -1228,5 +1228,20 @@ local priorProfile = addon.db
 addon.db = {enabled=true, addonScanner={mode="review"}}
 assert(#scanner:RecentWindows() == 0, "recent discoveries belong to the observed profile")
 addon.db = priorProfile
+do
+    local actions = {}
+    legacy.UIControls.CreateFrame = function(kind)
+        local widget = Widget()
+        if kind == "Button" then actions[#actions+1] = widget end
+        return widget
+    end
+    local opened = false
+    local chooser = browser:CreateToolChooser(Widget(), function() opened = true end)
+    chooser:Show()
+    assert(actions[2].value == L.ADDON_TOOLS_PICK and actions[2].enabled == false)
+    assert(actions[2].scripts.OnClick == nil and actions[3].value == L.SCAN_BROWSE)
+    actions[3].scripts.OnClick()
+    assert(opened and not chooser:IsShown())
+end
 
 print("PASS: learned windows confirm identity, restore only placement, yield, and release safely")

@@ -458,7 +458,6 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
         shortcut:SetText(L.ADDON_TOOLS_TITLE)
         shortcut:SetScript("OnClick", function()
             input:ClearFocus()
-            if Offhand.AddonScanner.inventoryOnly then return OpenAddonBrowser() end
             if not panel.addonToolsDialog then
                 panel.addonToolsDialog = Offhand.AddonScanner:CreateToolChooser(panel, OpenAddonBrowser)
             end

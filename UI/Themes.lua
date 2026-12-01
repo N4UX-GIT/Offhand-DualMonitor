@@ -287,7 +287,14 @@ function Themes:ApplyCanvasTheme(canvasFrame,regionID)
         end
     end
     if canvasFrame.bgTexture then
-        SetSolidColor(canvasFrame.bgTexture, r, g, b, alpha)
+        -- On CoA the solid fill can cover the tiled backdrop after
+        -- reload. Keep the matte dark under the two neutral stone textures.
+        if (colorKey == "CLASSIC_STONE" or colorKey == "CHARCOAL")
+            and Offhand.isLegacyWrath and Offhand.API and Offhand.API.IsCoAClient() then
+            SetSolidColor(canvasFrame.bgTexture, 0.04, 0.04, 0.05, alpha)
+        else
+            SetSolidColor(canvasFrame.bgTexture, r, g, b, alpha)
+        end
         if canvasFrame.bgTexture.Show then canvasFrame.bgTexture:Show() end
     end
 

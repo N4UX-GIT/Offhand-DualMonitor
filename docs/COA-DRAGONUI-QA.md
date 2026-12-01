@@ -2,6 +2,19 @@
 
 Targeted client: CoA 3.3.5a build 12340 on Windows, with DragonUI 3.0 and its options addon. The test display pair was a 2560 × 1440 Mainhand on the right and a 1440 × 2560 Offhand on the left.
 
+## Beta 46 feedback on the left portrait workspace
+
+The following observations are from CoA build 12340 with DragonUI 3.0. Candidate changes were staged temporarily. The published addon and the original Offhand settings were restored afterward.
+
+| Report | Result |
+| --- | --- |
+| Hardware cursor and manual sizing | With Hardware Cursor enabled the candidate explains why the size controls are unavailable. After disabling Hardware Cursor in Video and applying, clicking Medium and Large set `cursorSizePreferred` to 1 and 2. See the visible pointer measurements below. |
+| Video Apply collapses the span | Changing Hardware Cursor in either direction replaced the game window while keeping the same process and start time. The 4551 × 2560 window became 2560 × 1440. In the installed Companion, selecting the live CoA entry and clicking **Span WoW Now** recovered the original span, which survived a reload. Changing hardware mode before spanning avoids this interruption. The Companion source now distinguishes a replacement window from a closed process in the picker. |
+| Grey background after reload | The affected Classic profile used the Charcoal canvas. A sample from its empty workspace was RGB (62, 65, 74). Hiding the solid fill removed the grey. With the candidate, the sample after reload was (9, 9, 11) for both Charcoal and Classic Stone. |
+| Addon Tools opens Panel Layout | The candidate opened the chooser from the settings header. **Browse installed addons** opened the inventory. **Remember a Window** was disabled with an explanation because this client lacks the frame ownership API used by the picker. |
+| DragonUI options placement | Opening and reopening `/dui` placed the default panel at Mainhand center (2072.43, 553.14) in UI units. After moving it by (+75, +20), reopening retained (2147.43, 573.14). |
+| Target of Target and Target of Focus | In the installed DragonUI, both modules hide their secondary frame when the parent unit is the player. Self-target and self-focus stayed hidden with Show Target of Target both off and on, including when both secondary units existed. DragonUI also checks Show Target of Target for the target frame. Its editor shows placement previews. A non-self unit with its own target was unavailable, so that visibility case remains open. |
+
 ## December 1 follow-up on Addon Manager, Escape and cursor size
 
 CoA 3.3.5a build 12340 opens its own `EscapeMenu` with the physical Escape key. Its native **Esc > AddOns** button opened the installed addon list. Players can manage addons here even when DragonUI’s optional Addon Manager is disabled. DragonUI 3.0 assumes that the stock `GameMenuFrame` exists at login. A DragonUI-side compatibility fix could detect the missing frame and use CoA’s native manager. Offhand’s post-release candidate links **Addon Tools > DragonUI modules** to DragonUI’s own Modules page. Under **Interface**, players can change Addon Manager and apply DragonUI’s reload prompt. The shortcut leaves the setting under DragonUI’s control.

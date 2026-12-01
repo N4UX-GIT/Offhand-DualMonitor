@@ -173,13 +173,15 @@ do
         writes[#writes+1], value = v, v
     end
     local noop = function() end
-    local card = {CreateFontString = function() return {SetPoint=noop, SetText=noop} end,
-        SetHeight=noop, HookScript=function(self, event, fn) assert(event=="OnShow"); self.onShow=fn end}
+    local card = {CreateFontString = function() return {SetPoint=noop, SetText=noop, SetJustifyH=noop} end,
+        SetHeight=noop, RegisterEvent=noop, HookScript=function(self, event, fn)
+            if event=="OnShow" then self.onShow=fn else self.onEvent=fn end
+        end}
     offhand.SetTooltip = noop
     offhand.L = setmetatable({}, {__index=function(_, k) return k end})
     offhand.UIControls = {SetChoiceSelected=function(button, active) button.selected=active end,
         CreateFrame=function()
-            local button = {SetPoint=noop, SetSize=noop, SetText=noop,
+            local button = {SetPoint=noop, SetSize=noop, SetText=noop, SetEnabled=function(self,b) self.enabled=b end,
                 SetScript=function(self, e, fn) assert(e=="OnClick"); self.click=fn end}
             buttons[#buttons+1]=button
             return button
@@ -197,6 +199,7 @@ do
     buttons[4].click()
     assert(#writes == 3 and value == "2" and buttons[4].selected)
     hardware = "1"
+    card.onEvent(card, "CVAR_UPDATE", "gxCursor")
     buttons[4].click()
-    assert(#writes == 4 and writes[4] == "2")
+    assert(#writes == 3 and not buttons[4].enabled)
 end
