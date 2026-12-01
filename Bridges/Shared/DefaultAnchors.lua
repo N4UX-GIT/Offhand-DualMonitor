@@ -95,8 +95,20 @@ end
 -- the other addon's own default single anchor on UIParent.
 -- ---------------------------------------------------------------------
 
+-- A spot may carry get = function() return frame end for a frame that has no
+-- global name (the addon keeps it in one of its own tables). The spot's key is
+-- then only a label; get runs inside pcall and may return nil.
+local function frameOf(self, name)
+    local spot = self.spots[name]
+    if type(spot) == "table" and type(spot.get) == "function" then
+        local ok, frame = pcall(spot.get)
+        return ok and frame or nil
+    end
+    return _G[name]
+end
+
 local function fit(self, name)
-    local f, spot = _G[name], self.spots[name]
+    local f, spot = frameOf(self, name), self.spots[name]
     if type(spot) ~= "table" or type(f) ~= "table" or type(f.GetPoint) ~= "function" then return false end
     if f.IsForbidden and f:IsForbidden() then return false end
     if f:GetNumPoints() ~= 1 then return false end
@@ -127,7 +139,7 @@ end
 -- Hooks OnShow once so a frame the addon re-anchors as it opens is fitted at
 -- once and again on the next frame. Protected frames get no hook.
 local function watch(self, name)
-    local f = _G[name]
+    local f = frameOf(self, name)
     if type(f) ~= "table" or type(f.HookScript) ~= "function" or self.watched[f] then return end
     self.watched[f] = true
     if f.IsProtected and f:IsProtected() then return end
@@ -140,7 +152,7 @@ end
 -- True while the frame still sits where this fitter last put it. A frame the
 -- player (or its addon) has moved since is forgotten.
 local function holds(self, name)
-    local f, spot = _G[name], self.spots[name]
+    local f, spot = frameOf(self, name), self.spots[name]
     local last = type(f) == "table" and self.moved[f]
     if not last or type(spot) ~= "table" then return false end
     local ok, still = pcall(function()
@@ -178,7 +190,7 @@ function Shared.NewAnchorFitter(spots)
         local moved, seen, total = 0, 0, 0
         for name in pairs(self.spots) do
             total = total + 1
-            local f = _G[name]
+            local f = frameOf(self, name)
             if type(f) == "table" then
                 seen = seen + 1
                 if holds(self, name) then moved = moved + 1 end

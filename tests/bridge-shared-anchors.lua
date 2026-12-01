@@ -216,4 +216,28 @@ do
     assert(Fresh.IsForever() == true, "the Forever test is exposed for bridges that register before their addon")
 end
 
+-- A spot with get = function reaches a frame that has no global name.
+do
+    local _, Fresh = Load()
+    local owner = {}
+    local calls = 0
+    local fitter = Fresh.NewAnchorFitter({
+        ["Unnamed alert"] = { "TOP", "TOP", 0, -120, get = function() calls = calls + 1; return owner.alert end },
+        ["Broken getter"] = { "CENTER", "CENTER", 0, 0, get = function() error("boom") end },
+    })
+    fitter:Refresh()
+    local moved, seen, total = fitter:Count()
+    assert(moved == 0 and seen == 0 and total == 2, "a getter returning nil or failing is a frame not there yet")
+    owner.alert = Client.Frame(nil, UIParent)
+    owner.alert:SetPoint("TOP", UIParent, "TOP", 0, -120)
+    fitter:Refresh()
+    assert(Client.Point(owner.alert) == "TOP>TOP -1280.0,-120.0", "an unnamed frame from a getter is fitted")
+    assert(fitter:Holds("Unnamed alert") == true and fitter:Count() == 1 and calls > 0, "and held and counted")
+    assert(_G["Unnamed alert"] == nil, "the label is never looked up or created as a global")
+    Client.spanned = false
+    fitter:Refresh()
+    assert(Client.Point(owner.alert) == "TOP>TOP 0.0,-120.0", "and returned to its default when unspanned")
+    Client.spanned = true
+end
+
 print("PASS: shared default-anchor helper, holder, registration and inert load")
