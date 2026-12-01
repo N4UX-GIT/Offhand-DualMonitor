@@ -11,6 +11,9 @@
 - Windows that addons build with the Ace3 and LibWindow libraries (many options windows, and all of RCLootCouncil's) open on Mainhand instead of across the seam.
 - DungeonJournal's journal, run log, trackers and dialogs open on Mainhand.
 - Dropdown and right-click menus and addon tooltips that opened across the seam from Mainhand now stay on Mainhand.
+- EllesmereUI: "Center on Screen" in Unlock Mode centres an element on Mainhand instead of on the seam, a DataBars bar is no longer pulled back to the middle of Mainhand when another window opens, and a new bar that was never placed starts at Mainhand's centre.
+- Dialogue UI: the reward tooltip, the copy-text box, the quest-complete flyout, the group-ready alert and the book's screen shading stay on Mainhand, also with monitors stacked one above the other.
+- Waypoint UI: the quest info above the marker is clipped at Mainhand like the pillar, and the navigator arrow and the navigation overlay stay on Mainhand.
 
 ### For addon developers
 

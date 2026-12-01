@@ -330,3 +330,48 @@ across it. Cosmetic; nothing done.
   `Decursive` rewrites that addon's two first-run positions.
 - For AtlasLoot (both), Attune and BtWQuests there is no public repository, so
   the released Forever packages were read instead.
+
+## 5. Addons reported by users
+
+Read on 2026-12-01 from the project's Discord: every thread of the bug-report
+forum (63 reports, 2026-10-05 to 2026-11-29) and of the addon compatibility
+forum (11 threads). This is a different measure from the ranking above: it
+shows which addons people actually run beside Offhand and complain about. The
+addon poll there had a single response, so it gives no ranking of its own.
+
+### 5.1 Reports against addons that have a bridge
+
+| Addon | Reported | What the code does now |
+|---|---|---|
+| EllesmereUI | "Center on Screen" in Unlock Mode centres on the whole span | Fixed on this branch: the action lands on Mainhand's centre |
+| EllesmereUI | A DataBar re-centres on Mainhand when another window opens | Fixed on this branch: DataBars bars are treated as the addon's own HUD |
+| EllesmereUI | Target frame empty on one character; minimap keeps moving | Maintainer reports fixed (Beta 45 and earlier); not confirmed by the reporters |
+| Dialogue UI | Window and tooltips reach the upper monitor on stacked displays | Window handled since Beta 46; tooltip, clipboard, quest-complete flyout, group alert and book vignette fixed on this branch |
+| Waypoint UI | Quest info still crosses stacked displays | Fixed on this branch: pinpoint clipped, navigator arrow and navigation overlay kept on Mainhand |
+| DaylightUI | Vendor window and mailbox invisible while spanned | Handled since Beta 40 for every window DaylightUI replaces; tests and the full window list added on this branch |
+| Questie | Tracker leaves the Offhand monitor or closes with the game menu | Tracker is marked as Questie's own; maintainer reports fixed in Beta 45 |
+| Questie, ItemRack | Options window and slot flyouts sized from the whole span | Handled by `Bridges/Questie/Options.lua` and `Bridges/ItemRack` |
+| RestedXP | Guide window missing or jumping; Escape closes it | Handled by the frame rules in `Bridges/RestedXP` |
+| Leveldon, DonMap | Window and arrow close on Escape and reset at vendors | Handled by `Bridges/DonCore` since Beta 36 |
+| MoveAny, OpenMap | Map keys dead, map closes, map does not follow the zone | Maintainer reports fixed; Offhand yields map ownership |
+| Titan Panel, ProcDoc, ForeverXPBar, ForeverPlus, WIM, SexyMap, TipTac, MapUtils, Baganator, BetterBags | Various, all tagged fixed or resolved by the reporter | Bridges exist; nothing open |
+
+### 5.2 Addons with no bridge
+
+| Addon | Seen | Verdict |
+|---|---|---|
+| Masque (with Clique) | A screen-wide glitch that goes away with Masque disabled | Source read: Masque creates no windows and does no screen arithmetic, so there is nothing for a bridge to move. Cause unknown. |
+| Better Forever Chat | Floating text, chat buttons changing sides | No source available. The reporter reproduced it on the Blizzard chat frame, so it is probably a core matter. |
+| DeModal | Listed by the maintainer as a known conflict | Not read. Core already refers to it by name. |
+| FishFry, Druid HUD, Levelator, XP Percent Reforged, DonData | In the one poll response | Not read; nothing reported against them. |
+| InFlight, ShamanPower, AutoGear, GSE, Naowh Forever | In diagnostics of unrelated reports | Not read; nothing reported against them. |
+
+Layer-Swap, TomTom, TradeSkillMaster and GatherMate2 also appear in these
+threads; their status is in the table of section 1.
+
+### 5.3 Open reports that are core matters
+
+Inspecting another player's talents shows the player's own when the talent
+window is on Offhand; a HUD laid out wrongly until a reload; windows shifting
+left in combat; a viewport offset after a Companion update at 150% Windows
+scaling; high GPU use after setup. None names an addon.

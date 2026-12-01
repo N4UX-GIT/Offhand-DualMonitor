@@ -363,8 +363,10 @@ behaviour. It uses `IsExternallyOwnedFrame`, `RefreshTransientFrames` and
 a vendor that loads late is still hooked (`tests/forever-plus-warnings.lua`).
 
 `Bridges/DialogueUI` is not a default-anchor bridge either: it is the former
-`Core/DialogueUICompat.lua`, moved behind the contract with unchanged
-behaviour, and it is not limited to the Forever client. It uses `GetGameRect`,
+`Core/DialogueUICompat.lua`, moved behind the contract, and it is not limited to
+the Forever client. It has since gained the frames Dialogue UI creates without
+a parent or on demand (reward tooltip, clipboard, quest-complete flyout, group
+alert, book vignette). It uses `GetGameRect`,
 `GetMainhandFrame`, `GetMainhandPixelHeightRatio` and `QueuePopupBounds`,
 keeps its own event refreshes, and offers its long report through
 `GetDebugDiagnostics` only. Like the core module it registers before Dialogue
@@ -409,7 +411,11 @@ Offhand is enabled and spanned, and after EllesmereUI's own scale setter asks fo
 `RequestFullLayout(true)` (`tests/ellesmere-scale-compatibility.lua`).
 `Bridges/EllesmereUI/Windows.lua` is the former EllesmereUI window fitting of
 `Core/PopupBounds.lua` (settings window, popups, Unlock Mode toolbar) and the chat
-bubble ownership probe of `Core/ChatBubbles.lua`, with unchanged behaviour. Its
+bubble ownership probe of `Core/ChatBubbles.lua`. It also moves Unlock Mode's
+"Center on Screen" onto Mainhand's centre and fits a DataBars bar that sits at the
+vendor default (`tests/ellesmere-unlock-center.lua`,
+`tests/ellesmere-databars-default.lua`); the bars are `externalHUD` by frame rule
+(`tests/ellesmere-databars-hud.lua`). Its
 `InitializePopupWindows()` starts the 0.2 s window ticker on Forever only when
 EllesmereUI exists at that moment, as before, and `OwnsFeature("chatBubbles")`
 makes the bubble replacement yield while EllesmereUI's bubble styling is enabled

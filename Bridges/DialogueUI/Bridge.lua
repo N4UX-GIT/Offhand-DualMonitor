@@ -18,6 +18,10 @@
 -- viewport. Translate only Dialogue UI's own UIParent-relative anchors to the
 -- addon-owned Mainhand region while leaving its sizing, animations, camera,
 -- interaction scripts, and saved variables under Dialogue UI ownership.
+-- Besides the quest, book and settings roots and the quest root's children,
+-- that covers the LFG alert under the alert frame, the book's screen
+-- vignette and the parentless copy-text clipboard. The parentless reward
+-- tooltip and the quest-complete flyout are queued for popup bounds.
 local ADDON_NAME, shared = ...
 local Offhand = type(shared) == "table" and (shared.Offhand or (shared.API and shared)) or _G.Offhand
 local API = type(Offhand) == "table" and Offhand.API
@@ -482,20 +486,113 @@ local function ObserveRewardItemTooltip(frame)
     return false
 end
 
+local function Children(frame)
+    if not frame or not frame.GetChildren then return {} end
+    local children = { pcall(frame.GetChildren, frame) }
+    if not table.remove(children, 1) then return {} end
+    return children
+end
+
 function Compat:FindDialogueTooltip()
-    if not UIParent or not UIParent.GetChildren then return nil end
-    local children = { pcall(UIParent.GetChildren, UIParent) }
-    if not table.remove(children, 1) then return nil end
-    for _, child in ipairs(children) do
+    for _, child in ipairs(Children(UIParent)) do
         if IsDialogueTooltip(child) then return child end
     end
 end
 
 local function ObserveChildren(frame)
-    if not frame or not frame.GetChildren then return end
-    local children = { pcall(frame.GetChildren, frame) }
-    if not table.remove(children, 1) then return end
-    for _, child in ipairs(children) do Compat:Observe(child) end
+    for _, child in ipairs(Children(frame)) do Compat:Observe(child) end
+end
+
+local function AnchoredToUIParent(frame)
+    local ok, count = pcall(frame.GetNumPoints, frame)
+    if not ok or type(count) ~= "number" then return false end
+    for index = 1, count do
+        local got, _, relativeTo = pcall(frame.GetPoint, frame, index)
+        if got and relativeTo == UIParent then return true end
+    end
+    return false
+end
+
+-- A few frames one level further down are anchored to UIParent itself: the
+-- LFG "Ready To Enter" alert under the alert frame sits at UIParent's top
+-- (AlertFrame.lua), which on monitors stacked with the game below is the
+-- upper monitor. Only frames with such an explicit UIParent anchor are
+-- observed; every other grandchild keeps its anchors untouched.
+local function ObserveUIParentGrandchildren(root)
+    for _, child in ipairs(Children(root)) do
+        for _, grandchild in ipairs(Children(child)) do
+            if not observed[grandchild] and CanTouch(grandchild) and AnchoredToUIParent(grandchild) then
+                Compat:Observe(grandchild)
+            end
+        end
+    end
+end
+
+local function IsDialogueClipboard(frame)
+    return type(frame) == "table" and type(frame.ShowContent) == "function"
+        and type(frame.CloseIfShown) == "function" and type(frame.CloseIfFromSameSender) == "function"
+end
+
+-- The reward tooltip (Tooltip_Base.lua CreateTooltipBase) and the copy-text
+-- clipboard (Clipboard.lua) are made without a parent, so neither is among
+-- UIParent's children. Without this the tooltip was only found once an item
+-- reward had been processed, and any earlier hover was clamped to the whole
+-- spanned screen. The clipboard is anchored to UIParent's centre, the seam,
+-- on first use; it is observed like the presentation roots. Both are found by
+-- their own methods in one walk of the frame list, once Dialogue UI is loaded.
+local parentlessScanned = false
+
+function Compat:ScanParentless()
+    if parentlessScanned or type(EnumerateFrames) ~= "function" then return end
+    parentlessScanned = true
+    pcall(function()
+        local frame = EnumerateFrames()
+        while frame do
+            if IsDialogueTooltip(frame) then self:ObserveTooltip(frame)
+            elseif IsDialogueClipboard(frame) then self:Observe(frame, true) end
+            frame = EnumerateFrames(frame)
+        end
+    end)
+end
+
+local questFlyout
+
+local function IsQuestFlyout(frame)
+    return type(frame) == "table" and type(frame.SetQuestData) == "function"
+        and type(frame.SetWatchedQuest) == "function" and type(frame.SetQuestRewards) == "function"
+        and type(frame.DisplayErrorMessage) == "function"
+end
+
+local function QueueQuestFlyout(frame)
+    if not (InCombatLockdown and InCombatLockdown()) then API.QueuePopupBounds(frame) end
+end
+
+-- The quest-complete flyout (QuestFlyout.lua) is a child of UIParent made on
+-- the first auto-completed quest. Dialogue UI places it at the cursor but
+-- never below half of UIParent's height, which on monitors stacked with the
+-- game below is the upper monitor. It is queued for popup bounds whenever it
+-- is placed or shown; it moves only while popup redirection is on.
+function Compat:ObserveQuestFlyout()
+    if questFlyout then return false end
+    for _, child in ipairs(Children(UIParent)) do
+        if IsQuestFlyout(child) and CanTouch(child) then
+            questFlyout = child
+            if child.HookScript then child:HookScript("OnShow", QueueQuestFlyout) end
+            if hooksecurefunc then hooksecurefunc(child, "SetPoint", QueueQuestFlyout) end
+            QueueQuestFlyout(child)
+            return true
+        end
+    end
+    return false
+end
+
+-- Dialogue UI makes the flyout inside its QUEST_COMPLETE handler, which it
+-- calls as a method of the quest frame.
+local questCompleteHooked = false
+local function WatchQuestComplete(quest)
+    if questCompleteHooked or type(quest.HandleQuestComplete) ~= "function" or not hooksecurefunc then return end
+    questCompleteHooked = true
+    hooksecurefunc(quest, "HandleQuestComplete", function() Compat:ObserveQuestFlyout() end)
 end
 
 function Compat:Attach()
@@ -507,8 +604,14 @@ function Compat:Attach()
         -- frames directly under the quest root. Only their UIParent-relative
         -- points are translated; ordinary child-to-owner anchors are retained.
         ObserveChildren(quest)
+        ObserveUIParentGrandchildren(quest)
+        WatchQuestComplete(quest)
     end
-    self:Observe(_G.DUIBookFrame, true)
+    local book = _G.DUIBookFrame
+    self:Observe(book, true)
+    -- The book's screen-darkening texture runs from the screen's top to its
+    -- bottom (BookUI.lua Reposition): it follows Mainhand like its frame.
+    if book and book.ScreenVignette then self:Observe(book.ScreenVignette) end
     self:Observe(_G.DUIDialogSettings, true)
     -- The private reward tooltip may have no UIParent parent. Dialogue UI
     -- supplies the actual frame after processing its item data.
@@ -517,6 +620,8 @@ function Compat:Attach()
         itemTooltipProcessorRegistered = pcall(api.AddItemTooltipProcessorExternal, ObserveRewardItemTooltip)
     end
     self:ObserveTooltip(self:FindDialogueTooltip())
+    self:ScanParentless()
+    self:ObserveQuestFlyout()
     return quest ~= nil
 end
 
