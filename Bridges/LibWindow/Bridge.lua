@@ -22,7 +22,8 @@
 -- data and handled the same way. A window the player dragged is left alone for
 -- the session.
 --
--- Left alone: windows parented elsewhere, legacy data (x and y but no point).
+-- Left alone: windows parented elsewhere, legacy data (x and y but no point),
+-- the world map, and windows another bridge keeps in place (preservePopup).
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -40,9 +41,9 @@ local fitter = Shared.NewAnchorFitter({})
 local bridge = {}
 
 local lib, minor                     -- the library once found, and its minor version
-local hooked, hookedMinor = {}, {}   -- function name -> the value right after this file hooked it, and the minor then
 local known = setmetatable({}, { __mode = "k" })     -- frame -> { label, spot, snapshot, held, left, top, pending }
 local dragged = setmetatable({}, { __mode = "k" })   -- windows the player dragged this session
+local others = setmetatable({}, { __mode = "k" })    -- frame -> true when it is another owner's (see isOthers)
 local unnamed, windows, repairs, repairing = 0, 0, 0, false
 
 -- LibWindow's getStorageName: names[key], else names.prefix .. key, else key.
@@ -91,7 +92,22 @@ local function record(frame, entry)
     entry.left, entry.top = frame:GetLeft(), frame:GetTop()
 end
 
+-- Windows this file never takes: the world map (Offhand core places it, also
+-- when a map addon registers it with LibWindow) and any window a bridge told
+-- Offhand to leave where it is (frame rule preservePopup, damage meter windows).
+local function isOthers(frame)
+    local skip = others[frame]
+    if skip == nil then
+        skip = frame == _G.WorldMapFrame
+            or (type(API.MatchesFrameRule) == "function" and API.MatchesFrameRule("preservePopup", frame))
+            or false
+        others[frame] = skip
+    end
+    return skip
+end
+
 local function adopt(frame)
+    if type(frame) == "table" and isOthers(frame) then return nil end
     local data = type(lib.windowData) == "table" and lib.windowData[frame]
     if type(data) ~= "table" or type(data.storage) ~= "table" or type(frame) ~= "table"
         or type(frame.GetParent) ~= "function" or frame:GetParent() ~= UIParent then return nil end
@@ -115,8 +131,8 @@ local function adopt(frame)
             label = "LibWindow " .. name .. " " .. tostring(unnamed)
         end
         entry = { label = label, spot = { point, point, x, y, get = function() return frame end, when = straddles } }
-        fitter.spots[label] = entry.spot
         known[frame] = entry
+        fitter:Add(label, entry.spot)
     end
     entry.snapshot = saved
     return entry
@@ -213,16 +229,12 @@ local HOOKS = {
 }
 
 -- A newer copy of the library replaces its functions (and drops these hooks)
--- and raises its minor version. Another addon's own hook on the same function
--- also changes the value but not the minor, and must not be hooked over again.
+-- and raises its minor version, so the hook key carries the minor. Another
+-- addon's own hook on the same function changes the value but not the minor,
+-- and is not hooked over again.
 local function hookLibrary()
     for name, hook in pairs(HOOKS) do
-        local current = lib[name]
-        if type(current) == "function" and current ~= hooked[name]
-            and (hooked[name] == nil or hookedMinor[name] ~= minor) then
-            hooksecurefunc(lib, name, hook)
-            hooked[name], hookedMinor[name] = lib[name], minor
-        end
+        Shared.HookOnce(lib, name, "LibWindow:" .. tostring(minor), hook)
     end
 end
 

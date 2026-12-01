@@ -10,8 +10,9 @@
 -- spots are the seam between them. Any of them still at Glowing Bars' own
 -- default spot is moved to the same spot of the game rectangle; a window the
 -- player dragged is left alone. Glowing Bars puts the notice frame back on its
--- default each time a message comes, also while it is shown, so this file
--- hooks that frame's SetPoint to move it again at once.
+-- default each time a message comes, also while it is shown, so its spot has
+-- refit = true: the fitter post-hooks that frame's SetPoint and moves it again
+-- at once.
 --
 -- Left alone: the faded line over the messages (low-health warnings), an
 -- unnamed frame the library keeps to itself; a notice moved off its default
@@ -40,40 +41,19 @@ local fitter = Shared.NewAnchorFitter({
     GlowingBarsProfiles = { "CENTER", "CENTER", 0, 0 },       -- options-window.ts (profiles-window.service.ts)
     GlowingBarsLooks = { "CENTER", "CENTER", 0, 0 },          -- style-window.service.ts createWindow
     GlowingBarsMessage = { "CENTER", "CENTER", 0, 0 },        -- message-window.ts createParts
-    [NOTICE] = { "TOP", "TOP", 0, -180, get = noticeFrame },  -- @wowkit/wow notice.service.ts (Message Position 180, Size 100)
+    -- @wowkit/wow notice.service.ts (Message Position 180, Size 100); re-anchored on every message
+    [NOTICE] = { "TOP", "TOP", 0, -180, get = noticeFrame, refit = true },
 })
 local bridge = {}
 
--- ---------------------------------------------------------------------
--- Notice frame: re-anchored by Glowing Bars on every message
--- ---------------------------------------------------------------------
-
-local hooked
-local busy = false
-local refits = 0
-
-local function onNoticeSetPoint()
-    if busy then return end              -- the fitter's own SetPoint
-    busy = true
-    if fitter:Fit(NOTICE) then refits = refits + 1 end
-    busy = false
-end
-
-local function watchNotice()
-    local f = noticeFrame()
-    if f == nil or f == hooked or type(f.SetPoint) ~= "function" then return end
-    if f.IsForbidden and f:IsForbidden() then return end
-    hooked = f
-    hooksecurefunc(f, "SetPoint", onNoticeSetPoint)
-end
-
 function bridge:Refresh(reason)
     fitter:Refresh()
-    if hooked == nil or hooked ~= noticeFrame() then pcall(watchNotice) end
 end
 
 function bridge:GetDiagnostics()
-    return Shared.Describe("GlowingBarsAnchors", fitter) .. " GlowingBarsNotice=" .. (hooked and tostring(refits) or "-")
+    local notice = noticeFrame()
+    return Shared.Describe("GlowingBarsAnchors", fitter)
+        .. " GlowingBarsNotice=" .. ((notice and fitter.watched[notice]) and tostring(fitter.refits) or "-")
 end
 
 if Shared.Register("GlowingBars", bridge, fitter) then bridge:Refresh("load") end

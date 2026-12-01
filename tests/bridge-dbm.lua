@@ -144,6 +144,9 @@ local flash = Flash()
 local dbt, small, huge, hidden = NewDBT()
 Client.Load(PATH)
 assert(Listed(), "the bridge must register when DBM is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 3 and addons[1] == "DBM-Core" and addons[2] == "DBM-StatusBarTimers"
+    and addons[3] == "DBM-GUI", "the bridge must cover DBM-Core, DBM-StatusBarTimers and DBM-GUI")
 Client.Tick()
 for name in pairs(frames) do
     Expect(frames[name], LEFT[name], name .. " must move to the game monitor")

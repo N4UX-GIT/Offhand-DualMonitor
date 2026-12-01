@@ -12,6 +12,8 @@
 
 - The shared default-anchor helper accepts a `get` function for frames without a global name and a `when` condition per spot.
 - Spots may also compute their default offsets (`default`), name the point whose shift applies (`delta`), re-fit a frame the addon re-anchors on every update (`refit`) and keep the addon's saved position at its default while Offhand holds the window (`saved` and `fitter:KeepSaved`). Fitters gain `Watch` and `Add`, and `Count()` no longer forgets anything.
+- `Offhand.API.MatchesFrameRule(rule, frame)` lets a bridge ask whether another bridge's frame rule covers a window. The LibWindow bridge uses it to leave the world map and damage meter windows alone.
+- Find Addon Windows now recognises the module folders of a bridged addon suite whatever their capitalisation.
 - New shared helpers: `NewRectFitter` for frames an addon stretches over the whole screen, and `HookOnce` for post-hooks that must be installed exactly once.
 - A bridge's new `addons` field names the addon folders it covers, so Find Addon Windows lists its windows as covered even when the bridge id is not the folder name.
 

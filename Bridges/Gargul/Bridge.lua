@@ -74,17 +74,17 @@ local function place(f)
     if not (Shared.Near(nx, 0) and Shared.Near(ny, 0)) then placed[f] = { nx, ny } end
 end
 
+local function after(_, item)
+    if type(item) == "table" and item.frame == nil then pcall(place, item) end
+end
+
 local function hookInterface()
     local gargul = _G.Gargul
     local interface = type(gargul) == "table" and gargul.Interface
     if type(interface) ~= "table" or type(interface.restorePosition) ~= "function"
         or type(interface.restoreDimensions) ~= "function" then return end
-    local after = function(_, item)
-        if type(item) == "table" and item.frame == nil then pcall(place, item) end
-    end
-    hooksecurefunc(interface, "restorePosition", after)
-    hooksecurefunc(interface, "restoreDimensions", after)
-    hooked = true
+    hooked = Shared.HookOnce(interface, "restorePosition", "Gargul", after)
+        and Shared.HookOnce(interface, "restoreDimensions", "Gargul", after)
 end
 
 -- Only the few windows this file placed: follows a geometry change, or goes back when not spanned.

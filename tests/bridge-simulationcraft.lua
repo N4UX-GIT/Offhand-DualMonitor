@@ -62,6 +62,20 @@ Client.Tick()
 Expect(main, "CENTER>CENTER -1280.0,0.0", "the export window must move to the game monitor")
 Diag("SimulationcraftAnchors=1/1", "diagnostics must count the moved window")
 
+-- 6. A mouse up saves the window's GetPoint() into the profile (core.lua OnMouseUp): while the
+-- window is still where this file put it, the next refresh puts the factory default back.
+local profile = { point = "CENTER", relativePoint = "CENTER", ofsx = 0, ofsy = 0 }
+Simulationcraft = { db = { profile = { frame = profile } } }
+local function MouseUp(frame)
+    profile.point, profile.relativeFrame, profile.relativePoint, profile.ofsx, profile.ofsy = frame:GetPoint(1)
+end
+MouseUp(main)
+assert(profile.ofsx == -1280, "the stand-in mouse up must save the moved offsets")
+Client.Tick()
+assert(profile.point == "CENTER" and profile.ofsx == 0 and profile.ofsy == 0,
+    "a save of the moved window must leave the factory default in the profile")
+Expect(main, "CENTER>CENTER -1280.0,0.0", "after the save the window must stay on the game monitor")
+
 -- 7. The game on the right half: the moved window follows
 Client.rect = { 2560, 0, 5120, 1440 }
 Client.Tick()
@@ -79,6 +93,11 @@ main:ClearAllPoints()
 main:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 400, 1200)
 Client.Tick()
 Expect(main, "TOPLEFT>BOTTOMLEFT 400.0,1200.0", "a dragged window must be left alone")
+MouseUp(main)
+Client.Tick()
+assert(profile.point == "TOPLEFT" and profile.ofsx == 400 and profile.ofsy == 1200,
+    "the spot saved for a dragged window must be left alone")
+Simulationcraft = nil
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 -- 5. A window created after the bridge loaded (the first /simc) is picked up by the next tick

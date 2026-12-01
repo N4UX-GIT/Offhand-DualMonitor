@@ -13,10 +13,12 @@
 -- This file moves each of them to the same spot of the game rectangle while it still sits at
 -- AtlasLoot's default (or where this file last put it). Both forks use the same frame names,
 -- so one fitter serves whichever fork is loaded.
--- Left alone: a window the player dragged. The loot browser saves GetPoint() on every mouse
--- up (GUI.lua FrameOnDragStop), so a click on a moved browser saves the moved spot and it
--- comes back there at the next login, off the default; it then stays put even when the game
--- monitor changes. Also left alone: the AceConfigDialog and AceGUI windows of the options
+-- The loot browser saves GetPoint() on every mouse up (GUI.lua FrameOnDragStop), so a click on
+-- a moved browser saves the moved spot; while this file still holds the browser, the next
+-- refresh puts AtlasLoot's default offsets back into the saved spot, so the next login starts
+-- from the default and follows the current game monitor. A click just before logout, with no
+-- refresh between, still saves the moved spot (there is no save function to hook).
+-- Left alone: a window the player dragged, the AceConfigDialog and AceGUI windows of the options
 -- module, the item preview side picked from GetScreenWidth() (Button/Item_type.lua), and
 -- Continued's full-screen dropdown click catcher (GUI/NavKit.lua), which is invisible.
 -- Contributed by Kintrok (@DCtheGeek).
@@ -31,9 +33,29 @@ local classic = Shared.Available("AtlasLootClassic")
 local continued = Shared.Available("AtlasLootContinued")
 if not (classic or continued) then return end
 
+-- The loot browser's saved spot: GUI.lua FrameOnDragStop (both forks) sets
+-- AtlasLoot.db.GUI.point = { point, nil, relativePoint, x, y } on every mouse up; db.lua's
+-- default is { "CENTER" }. AtlasLoot.db is the current profile (AtlasLoot.lua).
+local function savedPoint()
+    local atlasLoot = _G.AtlasLoot
+    local db = type(atlasLoot) == "table" and type(atlasLoot.db) == "table" and atlasLoot.db.GUI
+    local point = type(db) == "table" and db.point
+    if type(point) ~= "table" or point[1] ~= "CENTER" or point[3] ~= "CENTER" then return nil end
+    return point
+end
+
 -- frame name -> { point, relativePoint, x, y }: AtlasLoot's own default anchor on UIParent.
 local fitter = Shared.NewAnchorFitter({
-    ["AtlasLoot_GUI-Frame"] = { "CENTER", "CENTER", 0, 0 },                   -- GUI/GUI.lua, db.lua GUI.point
+    ["AtlasLoot_GUI-Frame"] = { "CENTER", "CENTER", 0, 0, saved = {           -- GUI/GUI.lua, db.lua GUI.point
+        read = function()
+            local point = savedPoint()
+            if point then return point[4], point[5] end
+        end,
+        write = function(x, y)
+            local point = savedPoint()
+            if point then point[4], point[5] = x, y end
+        end,
+    } },
     ["AtlasLoot_GUI-FavouritesFrame"] = { "CENTER", "CENTER", 0, 0 },         -- Favourites_GUI.lua GUI:Create
     AtlasLootChangelogFrame = { "CENTER", "CENTER", 0, 40 },                  -- Continued Core/Changelog.lua
     AtlasLootChangelogNavFrame = { "CENTER", "CENTER", 0, 40 },               -- Continued GUI/NavChangelog.lua
@@ -50,6 +72,7 @@ end
 
 function bridge:GetDiagnostics()
     return Shared.Describe("AtlasLootAnchors", fitter) .. " AtlasLootFork=" .. fork
+        .. " AtlasLootSaves=" .. tostring(fitter.saves)
 end
 
-if Shared.Register("AtlasLoot", bridge, fitter) then bridge:Refresh("load") end
+if Shared.Register("AtlasLoot", bridge, fitter, { "AtlasLootClassic", "AtlasLootContinued" }) then bridge:Refresh("load") end

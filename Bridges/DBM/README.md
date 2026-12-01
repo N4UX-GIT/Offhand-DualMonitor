@@ -11,7 +11,7 @@ DBM's default spots (UIParent's centre and top) are on the seam between monitors
 
 - **Warnings:** `DBMWarning` (`CENTER 0,260`) and `DBMSpecialWarning` (`CENTER 0,75`), with their move mode anchors.
 - **Timer bars:** DBT's two unnamed bar anchors, found through the live bars: small bars `TOPRIGHT -223,-260`, huge bars `CENTER 0,-120`. After `DBT:Rearrange` (profile change) they are refitted at once.
-- **Saved bar spot:** DBT saves both anchors on every mouse-up on a bar, not only after a drag. While an anchor still sits where the bridge put it, the saved spot is set back to DBT's default.
+- **Saved bar spot:** DBT saves both anchors on every mouse-up on a bar, not only after a drag. While an anchor still sits where the bridge put it and the profile holds that moved spot, the saved spot is set back to DBT's default, both from a post-hook of `DBT:SavePosition` and on every refresh.
 - **Frames:** `DBMInfoFrame` (`CENTER 75,-75`), `DBMRangeCheck` (`CENTER 50,-50`), `DBMRangeCheckRadar` (`CENTER 100,-100`), `DBMArrow` (`TOP 0,-150`).
 - **Windows:** `DBMHyperLinks` (`TOP 0,-200`), `DBMUpdateReminder` and `DBMNotesEditor` (`TOP 0,-230`), `DBMDebugLogFrame` (`CENTER`), `DBMRaidChecksFrame` (`CENTER 0,170`), `DBMBattleRezTimerFrame` (`CENTER 0,100`), `DBM_GUI_OptionsFrame` (`CENTER`).
 - **Flash:** `DBMFlash` fills UIParent; it is fitted to the game rectangle while it still fills UIParent as DBM made it.

@@ -103,6 +103,8 @@ local tracker = Client.Frame("GearQuestTracker", UIParent)
 tracker:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -40, -120)
 Client.Load(PATH)
 assert(Listed(), "the bridge must register when GearQuest Forever is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 1 and addons[1] == FOLDER, "the bridge must cover the GearQuestForever folder")
 Client.Tick()
 for name, y in pairs(CENTRED) do
     Expect(frames[name], string.format("CENTER>CENTER -1280.0,%.1f", y), name .. " must move to the game monitor")

@@ -40,4 +40,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("PratAnchors", fitter)
 end
 
-if Shared.Register("Prat", bridge, fitter) then bridge:Refresh("load") end
+if Shared.Register("Prat", bridge, fitter, { "Prat-3.0" }) then bridge:Refresh("load") end

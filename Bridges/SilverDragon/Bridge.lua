@@ -54,7 +54,6 @@ local bridge = {}
 -- LibWindow saves of a frame this file moved
 -- ---------------------------------------------------------------------
 
-local hookedSave                     -- the LibWindow SavePosition this file hooked
 local repairs = 0
 
 local function spotOf(frame)
@@ -98,12 +97,13 @@ local function afterSave(lib, frame)
     repairs = repairs + 1
 end
 
--- A newer LibWindow loaded later replaces SavePosition; the next refresh hooks that one.
+-- A newer LibWindow loaded later replaces SavePosition and raises the minor version; the next
+-- refresh hooks that one.
 local function hookSave()
-    local lib = LibStub and LibStub("LibWindow-1.1", true)
-    if type(lib) ~= "table" or type(lib.SavePosition) ~= "function" or lib.SavePosition == hookedSave then return end
-    hooksecurefunc(lib, "SavePosition", function(frame) pcall(afterSave, lib, frame) end)
-    hookedSave = lib.SavePosition
+    if not LibStub then return end
+    local lib, minor = LibStub("LibWindow-1.1", true)
+    if type(lib) ~= "table" then return end
+    Shared.HookOnce(lib, "SavePosition", "SilverDragon:" .. tostring(minor), function(frame) afterSave(lib, frame) end)
 end
 
 -- ---------------------------------------------------------------------

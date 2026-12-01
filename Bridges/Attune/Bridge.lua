@@ -7,8 +7,10 @@
 -- This file moves each of them to the same spot of the game rectangle while it still sits at Attune's
 -- default (or where this file last put it).
 -- Attune saves the next-steps window's anchor at logout, after a drag and after a resize
--- (Attune_NextFrameSave). While this file holds the window, the default offsets are saved instead of
--- the moved ones, so the next login starts from Attune's default and follows the current game monitor.
+-- (Attune_NextFrameSave). While this file holds the window and the saved spot holds the moved
+-- offsets, the default offsets are saved instead (a saved spot, also kept from a post-hook of
+-- Attune_NextFrameSave), so the next login starts from Attune's default and follows the current game
+-- monitor.
 -- The next-steps rows pick their tooltip side from half of UIParent:GetWidth() (Attune_NextFrameTip);
 -- on the game monitor the side is corrected to the game rectangle's own middle.
 -- Left alone on purpose: the main window and the raid planner (AceGUI Frame containers), the options
@@ -26,34 +28,31 @@ if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared
 
 local NEXT = "Attune_NextFrame"
 
+-- The next-steps window's saved spot: Attune_DB.nextFrame = { point, rel, x, y, ... } (Attune.lua
+-- Attune_NextFrameSave).
+local function savedPos()
+    local db = _G.Attune_DB
+    local pos = type(db) == "table" and db.nextFrame
+    if type(pos) ~= "table" or pos.point ~= "TOPRIGHT" or pos.rel ~= "TOPRIGHT" then return nil end
+    return pos
+end
+
 local fitter = Shared.NewAnchorFitter({
-    Attune_NextFrame = { "TOPRIGHT", "TOPRIGHT", -40, -220 },          -- Attune.lua
+    Attune_NextFrame = { "TOPRIGHT", "TOPRIGHT", -40, -220, saved = {        -- Attune.lua
+        read = function()
+            local pos = savedPos()
+            if pos then return pos.x, pos.y end
+        end,
+        write = function(x, y)
+            local pos = savedPos()
+            if pos then pos.x, pos.y = x, y end
+        end,
+    } },
     Attune_SyncProgress_Frame = { "BOTTOM", "BOTTOM", 0, 150 },        -- Attune.lua
 })
 local bridge = {}
 
-local saveHooked, tipHooked = false, false
-local saves, tips = 0, 0
-
--- ---------------------------------------------------------------------
--- The next-steps window's saved spot (Attune_DB.nextFrame)
--- ---------------------------------------------------------------------
-
-local function keepDefault(frame)
-    if frame == nil or frame ~= _G[NEXT] or not fitter:Holds(NEXT) then return end
-    local db = _G.Attune_DB
-    local pos = type(db) == "table" and db.nextFrame
-    if type(pos) ~= "table" or pos.point ~= "TOPRIGHT" or pos.rel ~= "TOPRIGHT" then return end
-    local spot = fitter.spots[NEXT]
-    pos.x, pos.y = spot[3], spot[4]
-    saves = saves + 1
-end
-
-local function hookSave()
-    if type(_G.Attune_NextFrameSave) ~= "function" then return end
-    hooksecurefunc("Attune_NextFrameSave", function(frame) pcall(keepDefault, frame) end)
-    saveHooked = true
-end
+local tips = 0
 
 -- ---------------------------------------------------------------------
 -- Next-steps row tooltips: Attune anchors the tooltip left of a window
@@ -79,23 +78,18 @@ local function fixTip(row)
     tips = tips + 1
 end
 
-local function hookTip()
-    if type(_G.Attune_NextFrameTip) ~= "function" then return end
-    hooksecurefunc("Attune_NextFrameTip", function(row) pcall(fixTip, row) end)
-    tipHooked = true
-end
-
 -- ---------------------------------------------------------------------
 
 function bridge:Refresh(reason)
     fitter:Refresh()
-    if not saveHooked then pcall(hookSave) end
-    if not tipHooked then pcall(hookTip) end
+    -- The save hook catches the save at logout, which no refresh sees.
+    Shared.HookOnce(nil, "Attune_NextFrameSave", "Attune", function() fitter:KeepSaved(NEXT) end)
+    Shared.HookOnce(nil, "Attune_NextFrameTip", "Attune", fixTip)
 end
 
 function bridge:GetDiagnostics()
     return Shared.Describe("AttuneAnchors", fitter)
-        .. " AttuneSaves=" .. tostring(saves)
+        .. " AttuneSaves=" .. tostring(fitter.saves)
         .. " AttuneTooltips=" .. tostring(tips)
 end
 

@@ -63,6 +63,9 @@ local movers = Make("FojjiCoreMoversBar", "TOP", 0, -90)
 local layoutBar = Make("FojjiCoreLayoutBar", "TOPLEFT", 24, -24)
 Client.Load(PATH)
 assert(Registered(), "the bridge must register when FojjiCore is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 4 and addons[1] == "FojjiCore_Battlegrounds" and addons[2] == "FojjiCore_RaidTools"
+    and addons[3] == "FojjiCore_Games" and addons[4] == "FojjiCore_Professions", "the bridge must cover the four module folders")
 Client.Tick()
 Expect(options, "CENTER>CENTER -1600.0,0.0", "the options window must move, scaled (k = 1.25)")
 Expect(look, "CENTER>CENTER -1280.0,40.0", "the look picker must move")

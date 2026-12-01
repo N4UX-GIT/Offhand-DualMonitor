@@ -40,4 +40,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("NorthernSkyRaidToolsAnchors", fitter)
 end
 
-if Shared.Register("NorthernSkyRaidTools", bridge, fitter) then bridge:Refresh("load") end
+if Shared.Register("NorthernSkyRaidTools", bridge, fitter, { "NorthernSkyRaidTools_UI" }) then bridge:Refresh("load") end

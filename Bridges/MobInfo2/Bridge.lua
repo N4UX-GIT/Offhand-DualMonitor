@@ -39,7 +39,7 @@ function bridge:Refresh(reason)
     local anchor = _G.MI2_TooltipAnchor
     if anchor and not (anchor.IsForbidden and anchor:IsForbidden()) then
         if anchor ~= watched and anchor.HookScript then
-            anchor:HookScript("OnLeave", rememberSavedAnchor)
+            anchor:HookScript("OnLeave", function(self) pcall(rememberSavedAnchor, self) end)
             watched = anchor
         end
         local saved = API.GetBridgeCharacterSetting("MobInfo2", setting)

@@ -378,6 +378,31 @@ Expect(winK, "CENTER>CENTER 0.0,0.0", "a tick must not sweep more than 64 window
 Client.Tick("layout")
 Expect(winK, "CENTER>CENTER -1280.0,0.0", "a non-tick refresh must still sweep")
 
+-- 8h. Another owner's windows are never taken: the world map (core places it, also when a map addon
+-- registers it with LibWindow) and a window a bridge keeps in place with the preservePopup frame rule.
+do
+    local world = World()
+    assert(Client.addon.Bridges:Register("MeterOwner", { contract = 1,
+        data = { frameRules = { preservePopup = { { patterns = { "^MeterBase%d+$" } } } } } }),
+        "the stand-in data bridge must register")
+    local match = Client.addon.API.MatchesFrameRule
+    assert(match("preservePopup", Client.Frame("MeterBase9", UIParent)) == true
+        and match("preservePopup", Client.Frame("MeterOther", UIParent)) == false
+        and match("noSuchRule", UIParent) == false and match("preservePopup", nil) == false,
+        "MatchesFrameRule must answer for a declared rule and be false otherwise")
+    local map = Registers(world, "WorldMapFrame", {})
+    local meter = Registers(world, "MeterBase1", {})
+    local plain = Registers(world, "PlainWindow", {})
+    Client.Load(PATH)
+    Client.Tick("layout")
+    Client.Tick()
+    Expect(map, "CENTER>CENTER 0.0,0.0", "the world map must be left to core")
+    Expect(meter, "CENTER>CENTER 0.0,0.0", "a preservePopup window must be left alone")
+    Expect(plain, "CENTER>CENTER -1280.0,0.0", "an ordinary window beside them must still move")
+    Diag("LibWindowAnchors=1/1", "only the ordinary window is counted")
+    assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+end
+
 -- 8g. Another bridge's own SavePosition repair hooked after this one or before it, restoring through
 -- RestorePosition or (like Bridges/SilverDragon) with its own SetPoint: one save leaves the data back
 -- at the default and the window on the fitted spot, the other hook does not make this one hook

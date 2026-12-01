@@ -1778,6 +1778,20 @@ function Offhand.API.UnregisterWorkspaceGeometryCallback(owner)
     workspaceCallbacks[owner] = nil
 end
 
+-- True when a frame rule the bridges declared (data.frameRules, "preservePopup"
+-- and so on) matches this frame: a bridge that moves windows by a general rule
+-- asks before it moves one another bridge said to leave alone.
+function Offhand.API.MatchesFrameRule(rule, frame)
+    if type(rule) ~= "string" or type(frame) ~= "table" then return false end
+    local name
+    if type(frame.GetName) == "function" then
+        local ok, got = pcall(frame.GetName, frame)
+        name = ok and type(got) == "string" and got or nil
+    end
+    local ok, matched = pcall(Bridges.MatchFrame, Bridges, rule, frame, name)
+    return ok and matched == true
+end
+
 -- True when frame's current center sits on an active Offhand workspace monitor.
 function Offhand.API.IsFrameOnWorkspace(frame)
     if not frame or type(frame) ~= "table" then return false end

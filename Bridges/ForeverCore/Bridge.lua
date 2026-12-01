@@ -43,4 +43,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("ForeverCoreAnchors", fitter)
 end
 
-if Shared.Register("ForeverCore", bridge, fitter) then bridge:Refresh("load") end
+if Shared.Register("ForeverCore", bridge, fitter, { "ForeverSpellbook", "ForeverChat", "ForeverAlts" }) then bridge:Refresh("load") end

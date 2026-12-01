@@ -53,21 +53,16 @@ local bridge = {}
 
 -- Edit Mode re-applies a frame's stored spot (its default until the player drags it) on many
 -- events; fit right after so the frame does not wait for the next tick on the seam.
-local hookedEditMode
-
-local function hookEditMode()
-    local addon = _G.EnhanceQoL
-    local editMode = type(addon) == "table" and addon.EditMode
-    if type(editMode) ~= "table" or type(editMode.ApplyLayout) ~= "function" then return end
-    hooksecurefunc(editMode, "ApplyLayout", function()
-        pcall(fitter.Refresh, fitter)
-    end)
-    hookedEditMode = true
-end
+local hookedEditMode = false
 
 function bridge:Refresh(reason)
     fitter:Refresh()
-    if not hookedEditMode then pcall(hookEditMode) end
+    local addon = _G.EnhanceQoL
+    local editMode = type(addon) == "table" and addon.EditMode
+    if type(editMode) == "table"
+        and Shared.HookOnce(editMode, "ApplyLayout", "EnhanceQoL", function() fitter:Refresh() end) then
+        hookedEditMode = true
+    end
 end
 
 function bridge:GetDiagnostics()

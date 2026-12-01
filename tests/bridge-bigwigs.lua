@@ -93,6 +93,8 @@ Client.Reset({ loaded = { [FOLDER] = true } })
 Client.LoadOffhand()
 Client.Load(PATH)
 assert(Listed(), "the bridge must register when BigWigs is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 1 and addons[1] == "BigWigs_Plugins", "the bridge must cover the BigWigs_Plugins folder")
 Diag("BigWigsFound=-", "nothing is searched before the plugins load")
 
 -- 5. Anchors made after the bridge loaded: never searched from a tick, found once the plugins load

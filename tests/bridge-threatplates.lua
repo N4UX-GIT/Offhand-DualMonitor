@@ -64,6 +64,9 @@ local low = Dialog(nil, nil, "HIGH")
 local dialog = Dialog()
 Client.Load(PATH)
 assert(Registered(), "the bridge must register when Threat Plates is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 1 and addons[1] == "TidyPlates_ThreatPlates",
+    "the bridge must cover the TidyPlates_ThreatPlates folder")
 Client.Tick()
 Expect(dialog, "TOP>TOP -1280.0,-135.0", "the warning must move to the top centre of the game rectangle")
 Expect(other, "TOP>TOP 0.0,-135.0", "an unnamed dialog with other text must be left alone")

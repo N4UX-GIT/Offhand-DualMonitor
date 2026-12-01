@@ -40,7 +40,8 @@ local gui, guiMinor, hooked
 -- Spots for AceGUI windows
 -- ---------------------------------------------------------------------
 
--- Gives a Frame or Window container's frame one CENTER 0,0 spot; returns its label, or nil.
+-- Gives a Frame or Window container's frame one CENTER 0,0 spot (watched and fitted at once);
+-- returns its label, or nil.
 local function adopt(widget)
     if type(widget) ~= "table" then return nil end
     local kind, frame = widget.type, widget.frame
@@ -49,17 +50,16 @@ local function adopt(widget)
     known[frame] = true
     count = count + 1
     local label = "AceGUI " .. kind .. " " .. count
-    fitter.spots[label] = { "CENTER", "CENTER", 0, 0, get = function() return frame end }   -- AceGUIContainer-Frame.lua, AceGUIContainer-Window.lua
+    fitter:Add(label, { "CENTER", "CENTER", 0, 0, get = function() return frame end })   -- AceGUIContainer-Frame.lua, AceGUIContainer-Window.lua
     return label
 end
 
--- The Constructor calls RegisterAsContainer before OnAcquire places and shows the frame, so the
--- refresh here only hooks OnShow; a Window built already shown is fitted on the next frame.
+-- The Constructor calls RegisterAsContainer before OnAcquire places and shows the frame, so
+-- adding the spot only hooks OnShow; a Window built already shown is fitted on the next frame.
 local function onContainer(_, widget)
     pcall(function()
         local label = adopt(widget)
         if not label then return end
-        fitter:Refresh()
         if C_Timer and C_Timer.After then C_Timer.After(0, function() fitter:Fit(label) end) end
     end)
 end
@@ -75,6 +75,7 @@ local function readDialog()
     local popup = dialog.popup
     if type(popup) == "table" and type(popup.GetPoint) == "function" and not known[popup] then
         known[popup] = true
+        -- A newer popup takes the spot over, so it is set here rather than added.
         fitter.spots["AceConfigDialog popup"] = { "CENTER", "CENTER", 0, 0, get = function() return popup end }   -- AceConfigDialog-3.0.lua
     end
 end

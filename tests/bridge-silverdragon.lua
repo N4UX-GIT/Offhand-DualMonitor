@@ -36,7 +36,7 @@ end
 -- A LibWindow-1.1 stand-in: RegisterConfig/RestorePosition as SilverDragon uses them, and
 -- SavePosition with LibWindow's own nearest-edge rule, from the rect the test gives the frame.
 local function NewLibWindow()
-    local lib = { windowData = {} }
+    local lib = { windowData = {}, minor = 1 }
     function lib.RegisterConfig(frame, storage)
         lib.windowData[frame] = { storage = storage }
     end
@@ -75,7 +75,7 @@ end
 
 local function UseLibStub(lib)
     LibStub = setmetatable({}, { __call = function(_, name)
-        if name == "LibWindow-1.1" then return lib end
+        if name == "LibWindow-1.1" then return lib, lib.minor end
     end })
 end
 
@@ -141,8 +141,9 @@ assert(db.anchor.point == "BOTTOMRIGHT" and db.anchor.x == -260 and db.anchor.y 
 Expect(anchor, "BOTTOMRIGHT>BOTTOMRIGHT -2820.0,270.0", "after the save the anchor must stay on the game monitor")
 Diag("SilverDragonRepairs=1", "diagnostics must count one repaired save")
 
--- 8. A newer LibWindow SavePosition is hooked by the next refresh
+-- 8. A newer LibWindow (a higher minor version) replaces SavePosition: hooked by the next refresh
 lib.SavePosition = function(frame) rawSave(frame) end
+lib.minor = 2
 lib.SavePosition(anchor)
 assert(db.anchor.point == "BOTTOM" and db.anchor.x == -385, "an unhooked SavePosition stores the moved spot")
 lib.RestorePosition(anchor)

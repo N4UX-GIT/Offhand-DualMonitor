@@ -1,6 +1,7 @@
 -- Bridges/AtlasLoot/Bridge.lua: inert loads, the windows of both AtlasLoot forks (folders
 -- AtlasLootClassic and AtlasLootContinued) moved from their default spots onto the game
--- rectangle, dragged windows, unspanned and right-half layouts.
+-- rectangle, the browser's saved spot kept at the default, dragged windows, unspanned and
+-- right-half layouts.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/AtlasLoot/Bridge.lua"
@@ -69,6 +70,9 @@ local browser = Browser()
 local favourites = Window("AtlasLoot_GUI-FavouritesFrame", 0)
 Client.Load(PATH)
 assert(Listed(), "the bridge must register when AtlasLootClassic is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 2 and addons[1] == "AtlasLootClassic" and addons[2] == "AtlasLootContinued",
+    "the bridge must cover both fork folders")
 Client.Tick()
 Expect(browser, "CENTER>CENTER -1280.0,0.0", "the loot browser must move to the game monitor")
 Expect(favourites, "CENTER>CENTER -1280.0,0.0", "the favourites window must move to the game monitor")
@@ -95,12 +99,34 @@ Expect(favourites, "CENTER>CENTER 1280.0,0.0", "the favourites window must follo
 Client.rect = { 0, 0, 2560, 1440 }
 Client.Tick()
 
+-- 8. GUI.lua FrameOnDragStop: a click on the held browser saves its moved spot into the
+-- profile (AtlasLoot.db.GUI.point); the next refresh puts AtlasLoot's default back.
+local function MouseUp()
+    local a, _, c, d, e = browser:GetPoint()
+    AtlasLoot.db.GUI.point = { a, nil, c, d, e }
+end
+AtlasLoot = { db = { GUI = { point = { "CENTER" } } } }
+Client.Tick()
+Diag("AtlasLootSaves=0", "a saved spot at the default must not be rewritten")
+MouseUp()
+Client.Tick()
+local saved = AtlasLoot.db.GUI.point
+assert(saved[1] == "CENTER" and saved[3] == "CENTER" and saved[4] == 0 and saved[5] == 0,
+    "a click on the held browser must leave AtlasLoot's default offsets saved")
+Expect(browser, "CENTER>CENTER -1280.0,0.0", "keeping the saved spot must not move the browser")
+Diag("AtlasLootSaves=1", "diagnostics must count the kept save")
+
 -- 6. A dragged window is left alone; unspanned puts moved windows back.
 -- The browser saves GetPoint() on mouse up, so a dragged browser keeps a CENTER anchor.
 browser:ClearAllPoints()
 browser:SetPoint("CENTER", UIParent, "CENTER", -900, 120)
 Client.Tick()
 Expect(browser, "CENTER>CENTER -900.0,120.0", "a dragged browser must be left alone")
+MouseUp()
+Client.Tick()
+assert(AtlasLoot.db.GUI.point[4] == -900 and AtlasLoot.db.GUI.point[5] == 120,
+    "a dragged browser's saved spot must be AtlasLoot's own")
+AtlasLoot = nil
 Client.spanned = false
 Client.Tick()
 Expect(favourites, "CENTER>CENTER 0.0,0.0", "unspanned, the favourites window must go back to its default")

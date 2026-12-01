@@ -13,8 +13,9 @@
 -- default (or where this file last put it). List windows built later are picked up through ATT's own
 -- OnWindowCreated event (src/Events.lua).
 -- ATT records a window's anchor offsets on hide, after a drag and at logout (RecordSettings) and
--- restores them at the next login. While this file holds a window, the default offsets are recorded
--- instead, so the next login starts from ATT's default and follows the current game monitor.
+-- restores them at the next login. While this file holds a window and its settings hold the moved
+-- offsets, the default offsets are recorded instead (a saved spot, also kept from a post-hook of
+-- RecordSettings), so the next login starts from ATT's default and follows the current game monitor.
 -- Left alone on purpose: windows the player dragged, windows ATT docks to the auction house or a
 -- profession window (Defaults movable = false), row tooltips, whose side ATT picks from half of
 -- UIParent:GetWidth() in a local row handler, the minimap button (LibDBIcon or the minimap) and the
@@ -28,36 +29,46 @@ if type(API) ~= "table" or type(API.GetBridgeNamespace) ~= "function" then retur
 local Shared = API.GetBridgeNamespace("Shared")
 if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared.Available("AllTheThings") then return end
 
-local fitter = Shared.NewAnchorFitter({
-    ATTWindowPrime = { "CENTER", "CENTER", 0, 20 },                     -- src/UI/Windows/Prime.lua
-    ATTWindowMiniList = { "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 },         -- src/UI/Windows/Mini List.lua
-    ["ATTWindowLocal List"] = { "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 },   -- src/UI/Windows/Local List.lua
-    ATTSettingsWindow = { "CENTER", "CENTER", 0, 0 },                   -- src/Settings/Settings Window.lua
-    ATTEditBox = { "CENTER", "CENTER", 0, 0 },                          -- src/base.lua
-})
-local bridge = {}
-
-local recorded = setmetatable({}, { __mode = "k" })
-local listening = false
-local saves = 0
-
 local function app()
     local att = _G.AllTheThings
     return type(att) == "table" and att or nil
 end
 
--- RecordSettings writes the window's anchor into its settings (and the profile).
--- While this file holds the window, ATT's default offsets go there instead.
-local function keepDefault(window, name)
-    if not fitter:Holds(name) then return end
-    local settings, spot = window.Settings, fitter.spots[name]
-    if type(settings) ~= "table" or settings.point ~= spot[1] or settings.relativePoint ~= spot[2] then return end
-    settings.x, settings.y = spot[3], spot[4]
-    local att = app()
-    local store = att and type(att.Settings) == "table" and att.Settings.SetWindowSettingsToProfile
-    if type(store) == "function" then pcall(store, window.Suffix, settings) end
-    saves = saves + 1
+-- RecordSettings writes the window's anchor into its settings (and the profile, through
+-- SetWindowSettingsToProfile; src/UI/Window Definitions.lua). While this file holds the window,
+-- ATT's default offsets go there instead.
+local function savedIn(point, relativePoint)
+    return {
+        read = function(window)
+            local settings = window.Settings
+            if type(settings) ~= "table" or settings.point ~= point or settings.relativePoint ~= relativePoint then return nil end
+            return settings.x, settings.y
+        end,
+        write = function(x, y, window)
+            local settings = window.Settings
+            settings.x, settings.y = x, y
+            local att = app()
+            local store = att and type(att.Settings) == "table" and att.Settings.SetWindowSettingsToProfile
+            if type(store) == "function" then pcall(store, window.Suffix, settings) end
+        end,
+    }
 end
+
+-- A list window's spot: its default anchor, and its recorded settings kept at that default.
+local function listSpot(point, relativePoint, x, y)
+    return { point, relativePoint, x, y, saved = savedIn(point, relativePoint) }
+end
+
+local fitter = Shared.NewAnchorFitter({
+    ATTWindowPrime = listSpot("CENTER", "CENTER", 0, 20),                     -- src/UI/Windows/Prime.lua
+    ATTWindowMiniList = listSpot("BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0),         -- src/UI/Windows/Mini List.lua
+    ["ATTWindowLocal List"] = listSpot("BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0),   -- src/UI/Windows/Local List.lua
+    ATTSettingsWindow = { "CENTER", "CENTER", 0, 0 },                         -- src/Settings/Settings Window.lua
+    ATTEditBox = { "CENTER", "CENTER", 0, 0 },                                -- src/base.lua
+})
+local bridge = {}
+
+local listening = false
 
 -- A list window of ATT: its default spot from its definition's Defaults, as
 -- ApplyWindowSettings falls back (point and relativePoint CENTER, x and y 0).
@@ -71,12 +82,10 @@ local function adopt(window, suffix)
         local point, relativePoint = d.point or "CENTER", d.relativePoint or "CENTER"
         local x, y = d.x or 0, d.y or 0
         if type(point) ~= "string" or type(relativePoint) ~= "string" or type(x) ~= "number" or type(y) ~= "number" then return end
-        fitter.spots[name] = { point, relativePoint, x, y }
+        fitter:Add(name, listSpot(point, relativePoint, x, y))
     end
-    if not recorded[window] and type(window.RecordSettings) == "function" then
-        recorded[window] = true
-        hooksecurefunc(window, "RecordSettings", function(self) pcall(keepDefault, self, name) end)
-    end
+    -- The hook catches the record at logout, which no refresh sees.
+    Shared.HookOnce(window, "RecordSettings", "AllTheThings", function() fitter:KeepSaved(name) end)
 end
 
 local function sweep()
@@ -104,7 +113,7 @@ function bridge:Refresh(reason)
 end
 
 function bridge:GetDiagnostics()
-    return Shared.Describe("AllTheThingsAnchors", fitter) .. " AllTheThingsSaves=" .. tostring(saves)
+    return Shared.Describe("AllTheThingsAnchors", fitter) .. " AllTheThingsSaves=" .. tostring(fitter.saves)
 end
 
 if Shared.Register("AllTheThings", bridge, fitter) then bridge:Refresh("load") end

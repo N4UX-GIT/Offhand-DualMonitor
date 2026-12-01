@@ -12,7 +12,8 @@ inert (no frame, hook, timer or global) unless ThreatClassic2 is loaded on the F
   while the game rectangle is the leftmost, top monitor).
 - **Warning flash:** `Tc2FlashFrame` and its texture, both `SetAllPoints(UIParent)` (`core.lua`
   FlashScreen, made on the first warning). The frame is fitted to the game rectangle and the texture
-  to the frame, as it shows and on refreshes; anchors are only rewritten when they differ.
+  to the frame (`Shared.NewRectFitter`), as it shows and on refreshes; anchors are only rewritten
+  when they differ.
 - When Offhand is not spanned, the meter goes back to its default and the flash gets
   ThreatClassic2's own `SetAllPoints(UIParent)` back.
 
@@ -25,7 +26,8 @@ inert (no frame, hook, timer or global) unless ThreatClassic2 is loaded on the F
 ## Diagnostics
 
 `/offhand diag` shows `ThreatClassic2Anchors=<moved>/<total> ThreatClassic2Flash=<none|default|fitted>
-ThreatClassic2FlashFits=<n>` (how many times the flash anchors were rewritten).
+ThreatClassic2FlashFits=<n>` (how many times the flash anchors were rewritten, to the game rectangle
+or back).
 
 ## Origin and evidence
 

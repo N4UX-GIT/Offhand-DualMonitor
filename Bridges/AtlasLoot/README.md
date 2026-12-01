@@ -14,18 +14,22 @@ them to the game monitor. It is inert unless one of the two is loaded on the For
   `AtlasLoot_GUI-FavouritesForeverFrame` (`CENTER 0,0`).
 - Each moves to the same spot of the game rectangle while still at AtlasLoot's default (or
   where the bridge last put it), and goes back to the default when Offhand is not spanned.
+- The loot browser saves `GetPoint()` into `AtlasLoot.db.GUI.point` on every mouse up, so a
+  click on the moved browser saves the moved spot. While the bridge still holds the browser,
+  its next refresh puts AtlasLoot's default offsets back into that saved spot, so the next
+  login starts from the default and follows the current game monitor. A click right before
+  logout, with no refresh in between, still saves the moved spot.
 
 ## What it leaves alone
 
-- A dragged window. The loot browser saves `GetPoint()` on every mouse up, so one click on the
-  moved browser saves the moved spot; at the next login it comes back there, off the default,
-  and stays put even if the game monitor changes.
+- A dragged window, and the spot a dragged browser saves.
 - Options AceConfigDialog/AceGUI windows, the LibDBIcon button, StaticPopups, the item preview
   side from `GetScreenWidth()` and Continued's invisible full-screen dropdown click catcher.
 
 ## Diagnostics
 
-`/offhand diag` shows `AtlasLootAnchors=<moved>/<total>` and `AtlasLootFork=Classic|Continued|Both`.
+`/offhand diag` shows `AtlasLootAnchors=<moved>/<total>`, `AtlasLootFork=Classic|Continued|Both` and
+`AtlasLootSaves=<saved spots kept at the default>`.
 
 ## Origin and evidence
 

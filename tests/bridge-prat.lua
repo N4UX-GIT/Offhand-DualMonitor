@@ -64,6 +64,8 @@ Active()
 local popup, copy = Popup(), Copy()
 Client.Load(PATH)
 assert(Listed(), "the bridge must register when Prat is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 1 and addons[1] == "Prat-3.0", "the bridge must cover the Prat-3.0 folder")
 Client.Tick()
 Expect(popup, "CENTER>CENTER -1280.0,84.0", "the popup must move to the game's centre")
 Expect(copy, "CENTER>CENTER -1280.0,0.0", "the copy window must move to the game's centre")

@@ -13,8 +13,8 @@ inert (no frame, hook, timer or global) unless WIM is loaded on Forever.
   (or where the bridge last put them) they move to the game rectangle's centre;
   built on first open, picked up by the next refresh.
 - **Expose border:** `WIM_UIParent_Expose` (`Modules/Expose.lua`) fills UIParent.
-  While spanned it is anchored to the game rectangle; unspanned it gets WIM's
-  own `SetAllPoints()` back. Once something else re-anchors it, it is left alone.
+  While spanned it is anchored to the game rectangle (`Shared.NewRectFitter`);
+  unspanned it gets WIM's own `SetAllPoints()` back. Once something else re-anchors it, it is left alone.
 
 ## What it leaves alone
 

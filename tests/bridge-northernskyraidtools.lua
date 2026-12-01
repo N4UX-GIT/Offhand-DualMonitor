@@ -63,6 +63,9 @@ pace:SetPoint("CENTER", UIParent, "CENTER", -400, 400)
 local reminder = Popup("NSRTReminderDialogPopup")
 Client.Load(PATH)
 assert(Listed(), "the bridge must register when Northern Sky Raid Tools is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 1 and addons[1] == "NorthernSkyRaidTools_UI",
+    "the bridge must cover the NorthernSkyRaidTools_UI folder that makes the timeline popups")
 Client.Tick()
 Expect(pace, "CENTER>CENTER -1680.0,400.0", "the pace comparison display must move to the game rectangle")
 Expect(reminder, "CENTER>CENTER -1280.0,0.0", "the reminder popup must move")

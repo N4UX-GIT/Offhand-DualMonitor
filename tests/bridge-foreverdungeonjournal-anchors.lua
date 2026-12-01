@@ -113,6 +113,8 @@ end
 assert(Client.Diagnostics():find("ForeverDungeonJournalAnchors=20/20", 1, true),
     "diagnostics must count all twenty moved frames, got " .. tostring(Client.Diagnostics()))
 assert(type(Client.addon.Bridges:Get(ID).catalog) == "nil", "the anchors file must have no catalog")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 1 and addons[1] == FOLDER, "the anchors file must cover the journal's folder")
 assert(type(Client.addon.AddonWindowCatalog[FOLDER]) == "table",
     "the journal catalog of Bridge.lua must still be registered")
 

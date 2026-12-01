@@ -20,7 +20,7 @@ Built-in Offhand bridge (`Bridges/ForeverAuras/Bridge.lua`) that keeps ForeverAu
 
 ## Diagnostics
 
-`/offhand diag` shows `ForeverAurasAnchors=<moved>/<total> ForeverAurasRegion=<state> ForeverAurasNotice=<state> ForeverAurasFills=<n> ForeverAurasOptions=<game|->/<moves>`. A state is `game`, `screen`, `other` (re-anchored by someone else), `wait` (combat) or `-` (not there).
+`/offhand diag` shows `ForeverAurasAnchors=<moved>/<total> ForeverAurasNotice=<state> ForeverAurasRegion=<state> ForeverAurasFills=<n> ForeverAurasOptions=<game|->/<moves>`. A state is `game`, `screen`, `other` (re-anchored by someone else), `wait` (combat) or `-` (not there).
 
 ## Origin and evidence
 

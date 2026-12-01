@@ -11,8 +11,8 @@ Glowing Bars is loaded on the Forever client.
 - **Reminder messages:** the shared wowkit notice frame (`WowkitNotices.frame`,
   unnamed, `TOP` on UIParent `TOP 0,-180` at the default Message Position and
   Size) moves to the top-centre of the game rectangle. Glowing Bars re-anchors
-  it with every message, so the bridge hooks its `SetPoint` and moves it again
-  at once.
+  it with every message, so its spot has `refit = true`: the shared fitter
+  hooks its `SetPoint` and moves it again at once.
 - **Windows:** `GlowingBarsOptions`, `GlowingBarsAddedSpells`,
   `GlowingBarsProfiles`, `GlowingBarsLooks` (the reminder table) and
   `GlowingBarsMessage` (`CENTER 0,0`) move to the game rectangle's centre.

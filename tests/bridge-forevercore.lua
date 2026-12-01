@@ -57,6 +57,9 @@ local setup = Window("ForeverSetupWindow")
 setup:SetPoint("CENTER", 0, 40)                               -- Setup.lua replaces the CENTER anchor
 Client.Load(PATH)
 assert(Registered(), "the bridge must register when ForeverCore is loaded on Forever")
+local addons = Client.addon.Bridges:Get(ID).addons
+assert(type(addons) == "table" and #addons == 3 and addons[1] == "ForeverSpellbook" and addons[2] == "ForeverChat"
+    and addons[3] == "ForeverAlts", "the bridge must cover the suite folders whose windows it moves")
 Client.Tick()
 Expect(settings, "CENTER>CENTER -1600.0,0.0", "the settings window must move, scaled (k = 1.25)")
 Expect(conflicts, "CENTER>CENTER -1280.0,0.0", "the conflicts window must move")

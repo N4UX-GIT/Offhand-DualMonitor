@@ -55,17 +55,16 @@ local function mine(ref)
     return type(ref) == "table" and type(plugins) == "table" and ref == plugins.Fishing
 end
 
+local function added(_, ref, icon)
+    if mine(ref) then holder:Adopt(icon) end
+end
+
 local function start()
     local Pins = LibStub and LibStub("HereBeDragons-Pins-2.0", true)
     if type(Pins) ~= "table" then return end
-    if not hooked then
-        hooked = true
-        local function added(_, ref, icon)
-            if mine(ref) then pcall(holder.Adopt, holder, icon) end
-        end
-        if type(Pins.AddWorldMapIconMap) == "function" then hooksecurefunc(Pins, "AddWorldMapIconMap", added) end
-        if type(Pins.AddWorldMapIconWorld) == "function" then hooksecurefunc(Pins, "AddWorldMapIconWorld", added) end
-    end
+    Shared.HookOnce(Pins, "AddWorldMapIconMap", "GatherLite", added)
+    Shared.HookOnce(Pins, "AddWorldMapIconWorld", "GatherLite", added)
+    hooked = true
     if type(Pins.worldmapPinRegistry) ~= "table" then return end
     for ref, icons in pairs(Pins.worldmapPinRegistry) do
         if mine(ref) and type(icons) == "table" then

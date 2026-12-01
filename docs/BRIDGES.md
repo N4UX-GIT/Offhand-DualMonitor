@@ -207,6 +207,7 @@ Added by `Core/Bridges.lua`:
 - `Offhand.API.FlushBridgeStorage()`: flushes Forever's profile snapshot before `ReloadUI()`
 - `Offhand.API.GetGameRect()`: live Mainhand game rectangle in `UIParent` units (`left, bottom, right, top, width, height, screenWidth, screenHeight, isSpanned`)
 - `Offhand.API.GetGameAnchorDelta(point, savedBounds)` returns the horizontal and vertical offsets that move a stock UIParent anchor to the same point on Mainhand. For a saved placement, pass its complete `{left, bottom, width, height}` rectangle in UIParent units from the bottom left. A saved rectangle wholly on Mainhand, or any anchor on an unspanned window, gets zero offsets.
+- `Offhand.API.MatchesFrameRule(rule, frame)`: whether a frame rule the bridges declared (`data.frameRules`, for example `"preservePopup"`) matches the frame; a bridge that moves windows by a general rule (a library bridge) asks before moving one another bridge keeps in place
 - `Offhand.API.OwnsWorldMapPlacement()`: whether Offhand currently owns compact world map placement
 - `Offhand.API.GetGroupLootSpot(height)`: center `x, y` for group loot roll slots on the game rectangle, or `nil` when unspanned
 - `Offhand.API.IsPopupRedirectEnabled()`: whether Offhand is enabled with its popup and alert redirection on; a bridge that re-anchors a vendor's alerts releases them when this is false

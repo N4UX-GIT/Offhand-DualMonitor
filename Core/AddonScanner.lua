@@ -66,7 +66,7 @@ local function HasBridge(owner, name)
     local declared = registry and registry:GetInventoryWindows(owner)
     if declared and (not name or declared[name]) then return true end
     for id, spec in pairs(Offhand.AddonWindowCatalog or {}) do
-        if id == owner or (type(spec) == "table" and spec.suitePrefix and owner:sub(1, #spec.suitePrefix) == spec.suitePrefix) then
+        if id == owner or (type(spec) == "table" and spec.suitePrefix and owner:lower():sub(1, #spec.suitePrefix) == spec.suitePrefix) then
             return true
         end
     end

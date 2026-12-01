@@ -125,7 +125,7 @@ function bridge:GetDiagnostics()
     return Shared.Describe("BigWigsAnchors", fitter) .. " BigWigsFound=" .. (scanned and tostring(count) or "-")
 end
 
-if Shared.Register("BigWigs", bridge, fitter) then
+if Shared.Register("BigWigs", bridge, fitter, { PLUGINS }) then
     if Shared.IsLoaded(PLUGINS) then
         pcall(scan)
     else

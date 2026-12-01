@@ -74,4 +74,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("ThreatPlatesAnchors", fitter) .. " ThreatPlatesWarning=" .. (dialog and "found" or "-")
 end
 
-if Shared.Register("ThreatPlates", bridge, fitter) then bridge:Refresh("load") end
+if Shared.Register("ThreatPlates", bridge, fitter, { "TidyPlates_ThreatPlates" }) then bridge:Refresh("load") end

@@ -13,8 +13,10 @@
 -- This file moves each of them to the same spot of the game rectangle while it still sits at DBM's
 -- default (or where this file last put it). DBT also saves both anchors on every mouse-up on a bar
 -- (DBT:SavePosition), not only after a drag, which would write the moved spot into the profile; so
--- while an anchor still sits where this file put it, the saved spot is set back to DBT's default.
--- The full-screen flash DBMFlash (DBM-Flash.lua, SetAllPoints(UIParent)) is fitted to the game rectangle.
+-- while an anchor still sits where this file put it and the profile holds that spot, the saved spot
+-- is set back to DBT's default (a saved spot on each spot, kept from a post-hook of SavePosition).
+-- The full-screen flash DBMFlash (DBM-Flash.lua, SetAllPoints(UIParent)) is fitted to the game
+-- rectangle by the shared rect fitter.
 -- A frame the player dragged is left alone. Not handled: the opt-in text timers and the zone popup
 -- (unnamed locals of DBM-TextTimers.lua and AnnoyingPopup.lua), the options import popup
 -- (DBM-GUI.lua), and boss-module frames such as the Thaddius arrows of DBM-Raids-Vanilla.
@@ -30,6 +32,22 @@ if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared
 local SMALL, HUGE = "DBT small bars", "DBT huge bars"
 local smallAnchor, hugeAnchor
 
+-- DBT:SavePosition writes each bar anchor's GetPoint(1) into DBT.Options, and Rearrange uses the
+-- saved point as both point and relative point (DBT.lua).
+local function savedIn(pointKey, xKey, yKey, point)
+    return {
+        read = function()
+            local options = _G.DBT and _G.DBT.Options
+            if type(options) ~= "table" or options[pointKey] ~= point then return nil end
+            return options[xKey], options[yKey]
+        end,
+        write = function(x, y)
+            local options = _G.DBT.Options
+            options[pointKey], options[xKey], options[yKey] = point, x, y
+        end,
+    }
+end
+
 local fitter = Shared.NewAnchorFitter({
     DBMWarning = { "CENTER", "CENTER", 0, 260 },                -- Announce.lua UpdateWarningOptions, CoreOptions.lua
     DBMSpecialWarning = { "CENTER", "CENTER", 0, 75 },          -- SpecialWarning.lua, CoreOptions.lua
@@ -44,8 +62,10 @@ local fitter = Shared.NewAnchorFitter({
     DBMRaidChecksFrame = { "CENTER", "CENTER", 0, 170 },        -- RaidChecks.lua defaultPosition, CoreOptions.lua
     DBMBattleRezTimerFrame = { "CENTER", "CENTER", 0, 100 },    -- BattleRezTimer.lua ApplyPosition
     DBM_GUI_OptionsFrame = { "CENTER", "CENTER", 0, 0 },        -- DBM-GUI MainFrame.lua, when no GUIPoint is saved
-    [SMALL] = { "TOPRIGHT", "TOPRIGHT", -223, -260, get = function() return smallAnchor end },   -- DBT.lua DefaultOptions, Rearrange
-    [HUGE] = { "CENTER", "CENTER", 0, -120, get = function() return hugeAnchor end },            -- DBT.lua DefaultOptions, Rearrange
+    [SMALL] = { "TOPRIGHT", "TOPRIGHT", -223, -260, get = function() return smallAnchor end,     -- DBT.lua DefaultOptions, Rearrange
+        saved = savedIn("TimerPoint", "TimerX", "TimerY", "TOPRIGHT") },
+    [HUGE] = { "CENTER", "CENTER", 0, -120, get = function() return hugeAnchor end,              -- DBT.lua DefaultOptions, Rearrange
+        saved = savedIn("HugeTimerPoint", "HugeTimerX", "HugeTimerY", "CENTER") },
 })
 local bridge = {}
 
@@ -77,105 +97,36 @@ local function findAnchors()
     end
 end
 
-local hookedDBT = false
-local barSaves = 0
-
--- DBT:SavePosition writes both anchors' GetPoint(1) into DBT.Options.
-local function keepDefaults()
-    local options = _G.DBT and _G.DBT.Options
-    if type(options) ~= "table" then return end
-    if fitter:Holds(SMALL) then
-        local spot = fitter.spots[SMALL]
-        options.TimerPoint, options.TimerX, options.TimerY = spot[1], spot[3], spot[4]
-        barSaves = barSaves + 1
-    end
-    if fitter:Holds(HUGE) then
-        local spot = fitter.spots[HUGE]
-        options.HugeTimerPoint, options.HugeTimerX, options.HugeTimerY = spot[1], spot[3], spot[4]
-        barSaves = barSaves + 1
-    end
-end
-
-local function hookDBT()
-    local dbt = _G.DBT
-    if type(dbt) ~= "table" or type(dbt.SavePosition) ~= "function" or type(dbt.Rearrange) ~= "function" then return end
-    hooksecurefunc(dbt, "SavePosition", function() pcall(keepDefaults) end)
-    -- Rearrange puts both anchors back at the profile's spot (profile change, options load).
-    hooksecurefunc(dbt, "Rearrange", function() fitter:Refresh() end)
-    hookedDBT = true
-end
-
--- ---------------------------------------------------------------------
--- Full-screen flash
--- ---------------------------------------------------------------------
-
-local FLASH = "DBMFlash"
-local FULL = { { "TOPLEFT", "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 } }   -- SetAllPoints(UIParent)
-local flashLast
-
--- True when the frame has exactly the anchors in want, in any order, all on UIParent.
-local function anchorsAre(frame, want)
-    if frame:GetNumPoints() ~= #want then return false end
-    for _, w in ipairs(want) do
-        local found = false
-        for i = 1, #want do
-            local point, rel, relPoint, x, y = frame:GetPoint(i)
-            if point == w[1] and relPoint == w[2] and (rel == nil or rel == UIParent)
-                and Shared.Near(x, w[3]) and Shared.Near(y, w[4]) then found = true end
-        end
-        if not found then return false end
-    end
-    return true
-end
-
--- Only while the flash fills UIParent as DBM made it, or sits where this file put it.
-local function fitFlash()
-    local frame = _G[FLASH]
-    if type(frame) ~= "table" or type(frame.GetPoint) ~= "function" then return end
-    if (frame.IsForbidden and frame:IsForbidden()) or (frame.IsProtected and frame:IsProtected()) then return end
-    local scale, base = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return end
-    local full = anchorsAre(frame, FULL)
-    if not full and not (flashLast and anchorsAre(frame, flashLast)) then
-        flashLast = nil
-        return
-    end
-    if not Shared.IsSpanned() then
-        if full then return end
-        frame:ClearAllPoints()
-        frame:SetAllPoints(UIParent)
-        flashLast = nil
-        return
-    end
-    local k = base / scale
-    local l, b, r, t = Shared.GameRect()
-    local want = { { "BOTTOMLEFT", "BOTTOMLEFT", l * k, b * k }, { "TOPRIGHT", "BOTTOMLEFT", r * k, t * k } }
-    if anchorsAre(frame, want) then
-        flashLast = want
-        return
-    end
-    frame:ClearAllPoints()
-    frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", want[1][3], want[1][4])
-    frame:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", want[2][3], want[2][4])
-    flashLast = want
-end
-
 -- ---------------------------------------------------------------------
 -- Bridge
 -- ---------------------------------------------------------------------
 
+-- DBM-Flash.lua: SetAllPoints(UIParent).
+local rect = Shared.NewRectFitter({ Flash = "DBMFlash" })
+
+-- A save at logout or on a click (no drag) would write the moved spot into the profile.
+local function onSave()
+    fitter:KeepSaved(SMALL)
+    fitter:KeepSaved(HUGE)
+end
+
 function bridge:Refresh(reason)
     pcall(findAnchors)
     fitter:Refresh()
-    if not hookedDBT then pcall(hookDBT) end
-    pcall(fitFlash)
+    local dbt = _G.DBT
+    if type(dbt) == "table" then
+        Shared.HookOnce(dbt, "SavePosition", "DBM", onSave)
+        -- Rearrange puts both anchors back at the profile's spot (profile change, options load).
+        Shared.HookOnce(dbt, "Rearrange", "DBM", function() fitter:Refresh() end)
+    end
+    rect:Refresh()
 end
 
 function bridge:GetDiagnostics()
     return Shared.Describe("DBMAnchors", fitter)
         .. " DBMBarAnchors=" .. ((smallAnchor and 1 or 0) + (hugeAnchor and 1 or 0))
-        .. " DBMBarSaves=" .. tostring(barSaves)
-        .. " DBMFlash=" .. (flashLast and "game" or "-")
+        .. " DBMBarSaves=" .. tostring(fitter.saves)
+        .. " DBMFlash=" .. (rect:State("Flash") == "game" and "game" or "-")
 end
 
-if Shared.Register("DBM", bridge, fitter) then bridge:Refresh("load") end
+if Shared.Register("DBM", bridge, fitter, { "DBM-Core", "DBM-StatusBarTimers", "DBM-GUI" }) then bridge:Refresh("load") end

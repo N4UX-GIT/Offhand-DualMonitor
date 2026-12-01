@@ -63,13 +63,8 @@ local bridge = {}
 
 local hooked = false
 
-local function hookUpdate()
-    local maxdps = addon()
-    if not maxdps or type(maxdps.UpdateSpellFrame) ~= "function" then return end
-    hooksecurefunc(maxdps, "UpdateSpellFrame", function()
-        fitter:Fit(SPELL_FRAME)
-    end)
-    hooked = true
+local function onUpdateSpellFrame()
+    fitter:Fit(SPELL_FRAME)
 end
 
 -- ---------------------------------------------------------------------
@@ -78,7 +73,8 @@ end
 
 function bridge:Refresh(reason)
     fitter:Refresh()
-    if not hooked then pcall(hookUpdate) end
+    local maxdps = not hooked and addon()
+    if maxdps then hooked = Shared.HookOnce(maxdps, "UpdateSpellFrame", "MaxDps", onUpdateSpellFrame) end
 end
 
 function bridge:GetDiagnostics()

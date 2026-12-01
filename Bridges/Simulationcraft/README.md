@@ -11,14 +11,17 @@ inert (no frame, hook, timer or global) unless Simulationcraft is loaded on the 
   whose factory default is `CENTER -> UIParent CENTER 0,0` (`core.lua`). While it sits at
   that default (or where the bridge last put it), the bridge moves it to the centre of the
   game rectangle. Unspanned, it goes back to Simulationcraft's own default.
+- **Saved spot:** Simulationcraft saves the window's first anchor into `db.profile.frame`
+  (`point`, `relativeFrame`, `relativePoint`, `ofsx`, `ofsy`) on every mouse up over it
+  (`core.lua`), a plain click included. While the bridge holds the window and the profile holds
+  the offsets the bridge gave it, each refresh puts the factory default `0,0` back, so the
+  window still opens at the default next login and keeps following the game rectangle.
 
 ## What it leaves alone
 
 - A window the player dragged somewhere else.
-- A saved spot. Simulationcraft saves the window's first anchor on every mouse up over it
-  (`core.lua`), a plain click included, so a window clicked while the bridge holds it comes
-  back at the next login at those moved offsets. That spot is no longer the default and is
-  left alone, even if the game monitor changes later.
+- A spot saved for a window the player dragged, and a spot saved from an earlier session that
+  is not the default: neither is the default any more, so both are left alone.
 - The LibDBIcon minimap button.
 
 ## Diagnostics
