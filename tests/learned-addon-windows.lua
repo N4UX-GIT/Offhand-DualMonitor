@@ -622,6 +622,35 @@ assert(#coveredRows == 1 and coveredRows[1].name == "CoveredWindow" and coveredR
     and coveredRows[1].owner == "CoveredFolder", "a covering bridge's default anchors are COVERED under the folder")
 assert(select(2, scanner:AddonStatus("CoveredFolder")) == true, "a covered folder has a bridge")
 
+-- Placement ownership is decided per window across every bridge covering a folder.
+do
+    -- An alias bridge that only places its listed alert owns that alert, not the folder's other windows.
+    local aliasOnly = {contract=1, addons={"AliasFolder"}, defaultAnchorsOnly=true,
+        defaultAnchors={AliasToast={"TOP","TOP",0,-170}}}
+    assert(addon.Bridges:Register("AliasAlertBridge", aliasOnly))
+    assert(scanner:HasPlacementOwner("AliasFolder", "AliasToast") == true, "the alias bridge owns its listed alert")
+    assert(scanner:HasPlacementOwner("AliasFolder", "AliasSettings") == false,
+        "an anchor-only alias bridge must not claim an unrelated settings window")
+    assert(select(2, scanner:AddonStatus("AliasFolder")) == true, "folder-level coverage is still reported")
+
+    -- A directly registered anchor-only bridge plus a second alias bridge: either one's alert is owned.
+    local direct = {contract=1, defaultAnchorsOnly=true, defaultAnchors={PairFirstToast={"TOP","TOP",0,-170}}}
+    local second = {contract=1, addons={"PairFolder"}, defaultAnchorsOnly=true,
+        defaultAnchors={PairSecondToast={"TOP","TOP",0,-220}}}
+    assert(addon.Bridges:Register("PairFolder", direct) and addon.Bridges:Register("PairSecondBridge", second))
+    assert(scanner:HasPlacementOwner("PairFolder", "PairFirstToast") == true, "the direct bridge's alert is owned")
+    assert(scanner:HasPlacementOwner("PairFolder", "PairSecondToast") == true,
+        "the second covering bridge's alert must be owned too")
+    assert(scanner:HasPlacementOwner("PairFolder", "PairSettings") == false,
+        "two anchor-only bridges leave the folder's other windows to the scanner")
+
+    -- One covering bridge that is not anchor-only owns every window of the folder.
+    local whole = {contract=1, addons={"PairFolder"}}
+    assert(addon.Bridges:Register("PairWholeBridge", whole))
+    assert(scanner:HasPlacementOwner("PairFolder", "PairSettings") == true,
+        "a full covering bridge owns the folder's windows")
+end
+
 -- A large root list uses bounded frame enumeration and still finds a later window.
 local large = Frame("LargeAddonSettings")
 large.source = "Interface/AddOns/Later/Options.lua:1"

@@ -65,13 +65,21 @@ end
 
 local function HasBridge(owner, name)
     local registry = Offhand.Bridges
-    local bridge = registry and registry:Get(owner)
-    if name and bridge and bridge.defaultAnchorsOnly then
-        return bridge.defaultAnchors[name] ~= nil
+    -- Every bridge covering the folder: the one registered under its name and
+    -- those listing it in addons.
+    local covering = registry and registry:ListForAddon(owner) or {}
+    if name and #covering > 0 then
+        -- Each bridge answers for a named window. One that only places its
+        -- listed alerts owns those alone; any other owns the folder's windows.
+        for _, bridge in ipairs(covering) do
+            if not bridge.defaultAnchorsOnly then return true end
+            if type(bridge.defaultAnchors) == "table" and bridge.defaultAnchors[name] ~= nil then return true end
+        end
+        return false
     end
     local shared = Offhand.API.GetBridgeNamespace("Shared")
     if shared.defaultBridgeOwners and shared.defaultBridgeOwners[owner] then return true end
-    if bridge or (registry and #registry:ListForAddon(owner) > 0) then return true end
+    if #covering > 0 then return true end
     local declared = registry and registry:GetInventoryWindows(owner)
     if declared and (not name or declared[name]) then return true end
     for id, spec in pairs(Offhand.AddonWindowCatalog or {}) do

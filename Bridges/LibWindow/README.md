@@ -13,9 +13,18 @@ client only and stays inert (no frame or hook) until LibStub has LibWindow-1.1.
   sweep. Only a window across an edge of the game rectangle moves, to the same spot
   of it. One wholly on Mainhand needs nothing; one wholly on another monitor is
   taken as put there on purpose (a default wholly there is not corrected).
-- **Saves that are not drags** (clicks, hides) of a held, unmoved window: the values
-  saved before go back (empty keys stay empty), the window to its fitted spot. Saves
-  through functions embedded before the hooks (RCLootCouncil) are caught by a sweep.
+- **Saves that are not drags** (clicks, hides) of a held, unmoved window: the position
+  saved before (`point`, `x`, `y`; empty keys stay empty) goes back, the window to its
+  fitted spot. The stored `scale` goes back only when the save wrote the frame's current
+  scale over another value; a stored scale the frame does not have yet is a pending edit
+  and is never touched. Saves through functions embedded before the hooks (RCLootCouncil)
+  are caught by a sweep, and repaired only when the stored point, x and y are what
+  `SavePosition` would store for the window where it sits now.
+- **Edits of the data** (a scale edit, an options slider, anything that is not a
+  `SavePosition` result): taken as the window's data and fitted from, never undone, and
+  not counted as a drag.
+- **Profile switches:** a window registered again with another storage table starts
+  over from that table's data. Nothing read from one table is written into another.
 - New windows: hooks on `RegisterConfig` and `RestorePosition`, plus a sweep of the
   library's window list (over 64 windows: on non-tick refreshes only).
 

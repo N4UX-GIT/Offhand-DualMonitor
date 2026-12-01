@@ -1,8 +1,10 @@
 -- Bridges/Decursive/Bridge.lua: the first-run spots Decursive saves from the whole spanned screen
--- are rewritten as the same spots of the game rectangle (not in combat, not unspanned, not a
--- dragged spot), the list windows, the memorial window and the "/dcrreset" spots follow the game
--- rectangle, the micro-unit frames are not touched in combat, dragged frames are left alone, and
--- the bridge is inert when not active.
+-- are rewritten as the same spots of the game rectangle (not in combat, not a dragged spot), and a
+-- spot still at the bridge's last write follows the geometry: the whole screen's first-run spot
+-- once unspanned (also with a smaller UIParent and across a reload), a moved game rectangle, the
+-- game again on respan, with no repeated writes. The list windows, the memorial window and the
+-- "/dcrreset" spots follow the game rectangle, the micro-unit frames are not touched in combat,
+-- dragged frames are left alone, and the bridge is inert when not active.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/Decursive/Bridge.lua"
@@ -97,10 +99,26 @@ local function NewDecursive()
     return D, bar, muf, priority, skip, populate
 end
 
-local function World(options)
+-- Offhand's profile (where the bridge records its writes) outlives a reload: pass the same table.
+local function World(options, offhandProfile)
     Client.Reset(options)
     Client.LoadOffhand()
+    Client.addon.db = offhandProfile or {}
     return NewDecursive()
+end
+
+-- The frame's one anchor lies inside UIParent (TOPLEFT offsets count down from the top).
+local function OnScreen(frame, message)
+    local point, _, _, x, y = frame:GetPoint(1)
+    local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+    if point == "TOPLEFT" then y = h + y end
+    assert(x >= 0 and x < w and y >= 0 and y < h,
+        string.format("%s: %s is outside the %sx%s screen", message, Client.Point(frame), tostring(w), tostring(h)))
+end
+
+local function Unspan(width)
+    Client.spanned = false
+    UIParent:SetSize(width, 1440)
 end
 
 -- 1. Forbidden strings
@@ -171,6 +189,9 @@ Expect(priority, "CENTER>CENTER 0.0,0.0", "unspanned must put the reset list bac
 Expect(muf, "CENTER>CENTER 0.0,0.0", "unspanned must put the micro-unit frames back")
 Expect(D.MemoriumFrame, "CENTER>CENTER 0.0,0.0", "unspanned must put the memorial window back")
 Expect(skip, "CENTER>CENTER 600.0,100.0", "unspanned must leave the dragged list alone")
+Saved(D.profile.MainBarX, D.profile.MainBarY, 2560, -180, "unspanned must give the bar Decursive's own first-run spot back")
+Saved(D.profile.DebuffsFrameContainer_x, D.profile.DebuffsFrameContainer_y, 3840, 416,
+    "unspanned must give the micro-unit frames Decursive's own first-run spot back")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 -- 7. The game on the right half: first-run spots become 2560 + 1280 = 3840,-180 and
@@ -221,4 +242,113 @@ Client.Tick()
 Diag("DecursiveAnchors=3/6 DecursiveResets=0/3 DecursiveRepairs=1", "diagnostics must show all three tokens")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: Decursive bridge (inert load, first-run repairs, list/memorial/reset fits, combat, dragged frames, unspanned, right half)")
+-- Right half at 5120x1440, fitted: the saved spots are the game's, 3840,-180 and 4480,928.
+local function RightHalfFitted(offhandProfile)
+    local d, b, m = World(LOADED, offhandProfile)
+    Client.rect = { 2560, 0, 5120, 1440 }
+    Client.Load(PATH)
+    d:PlaceLL()
+    d.MicroUnitF:Place()
+    Client.Tick()
+    Saved(d.profile.MainBarX, d.profile.MainBarY, 3840, -180, "the bar's spot must be fitted to the right half")
+    Saved(d.profile.DebuffsFrameContainer_x, d.profile.DebuffsFrameContainer_y, 4480, 928,
+        "the micro-unit frames' spot must be fitted to the right half")
+    return d, b, m
+end
+
+-- Ends the span with UIParent one monitor (2560) wide, refreshes, runs Decursive's placement: both
+-- spots are the 2560 screen's first-run spots and both frames are on screen.
+local function ExpectUnspannedOnScreen(d, b, m, label)
+    Unspan(2560)
+    Client.Tick()
+    d:PlaceLL()
+    d.MicroUnitF:Place()
+    Saved(d.profile.MainBarX, d.profile.MainBarY, 1280, -180, label .. ": the bar's saved spot must follow the end of the span")
+    Saved(d.profile.DebuffsFrameContainer_x, d.profile.DebuffsFrameContainer_y, 1920, 928,
+        label .. ": the micro-unit frames' saved spot must follow the end of the span")
+    Expect(b, "TOPLEFT>TOPLEFT 1280.0,-180.0", label .. ": the bar must be placed on the single screen")
+    Expect(m, "BOTTOMLEFT>BOTTOMLEFT 1920.0,928.0", label .. ": the micro-unit frames must be placed on the single screen")
+    OnScreen(b, label .. ": the bar")
+    OnScreen(m, label .. ": the micro-unit frames")
+end
+
+-- 10. The maintainer's case: right half fitted, then unspanned at 2560 wide. Repeated refreshes
+-- write nothing; respanning fits the spots again, and a moved game rectangle is followed.
+D, bar, muf = RightHalfFitted()
+ExpectUnspannedOnScreen(D, bar, muf, "unspanned")
+Diag("DecursiveRepairs=4", "the end of the span must rewrite each spot once")
+places = D.places
+Client.Tick()
+Client.Tick()
+Diag("DecursiveRepairs=4", "repeated refreshes must not write again")
+assert(D.places == places, "repeated refreshes must not place again")
+UIParent:SetSize(5120, 1440)
+Client.spanned = true
+Client.Tick()
+Saved(D.profile.MainBarX, D.profile.MainBarY, 3840, -180, "respanned, the bar's spot must be fitted again")
+Saved(D.profile.DebuffsFrameContainer_x, D.profile.DebuffsFrameContainer_y, 4480, 928,
+    "respanned, the micro-unit frames' spot must be fitted again")
+Expect(muf, "BOTTOMLEFT>BOTTOMLEFT 4480.0,928.0", "respanned, the micro-unit frames must be placed again")
+Client.rect = { 0, 0, 2560, 1440 }
+Client.Tick()
+Saved(D.profile.MainBarX, D.profile.MainBarY, 1280, -180, "the bar's spot must follow the game to the left half")
+Saved(D.profile.DebuffsFrameContainer_x, D.profile.DebuffsFrameContainer_y, 1920, 928,
+    "the micro-unit frames' spot must follow the game to the left half")
+Expect(bar, "TOPLEFT>TOPLEFT 1280.0,-180.0", "the bar must follow the game to the left half")
+Diag("DecursiveRepairs=8", "each geometry change must write each spot once")
+Client.Tick()
+Diag("DecursiveRepairs=8", "a refresh after the move must not write again")
+
+-- 11. The same across a reload between the span and its end: Decursive's profile keeps the fitted
+-- spots, Offhand's profile keeps the record of the bridge's writes.
+local offhandProfile = {}
+D = RightHalfFitted(offhandProfile)
+local barX, barY = D.profile.MainBarX, D.profile.MainBarY
+local mufX, mufY = D.profile.DebuffsFrameContainer_x, D.profile.DebuffsFrameContainer_y
+D, bar, muf = World(LOADED, offhandProfile)
+D.profile.MainBarX, D.profile.MainBarY = barX, barY
+D.profile.DebuffsFrameContainer_x, D.profile.DebuffsFrameContainer_y = mufX, mufY
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Load(PATH)
+D:PlaceLL()
+D.MicroUnitF:Place()
+Client.Tick()
+Saved(D.profile.MainBarX, D.profile.MainBarY, 3840, -180, "after a reload the fitted bar spot must stay")
+Diag("DecursiveRepairs=0", "after a reload a fitted spot must not be written again")
+ExpectUnspannedOnScreen(D, bar, muf, "unspanned after a reload")
+
+-- 12. A player drag made after spanning is kept through the end of the span and a respan.
+D, bar, muf = RightHalfFitted()
+D.profile.MainBarX, D.profile.MainBarY = 4000, -300                       -- D:SaveLLPos after a drag
+D.profile.DebuffsFrameContainer_x, D.profile.DebuffsFrameContainer_y = 4200, 600   -- MicroUnitF:SavePos
+D:PlaceLL()
+D.MicroUnitF:Place()
+Client.spanned = false
+Client.Tick()
+Client.spanned = true
+Client.Tick()
+Saved(D.profile.MainBarX, D.profile.MainBarY, 4000, -300, "a bar spot dragged after spanning must be kept")
+Saved(D.profile.DebuffsFrameContainer_x, D.profile.DebuffsFrameContainer_y, 4200, 600,
+    "a micro-unit spot dragged after spanning must be kept")
+Expect(bar, "TOPLEFT>TOPLEFT 4000.0,-300.0", "a bar dragged after spanning must be left alone")
+Expect(muf, "BOTTOMLEFT>BOTTOMLEFT 4200.0,600.0", "micro-unit frames dragged after spanning must be left alone")
+Diag("DecursiveRepairs=2", "a dragged spot must not be written")
+
+-- 13. The left half: the fitted spots are already the 2560 screen's first-run spots, so the end of
+-- the span and the respan write nothing.
+D, bar, muf = World(LOADED)
+Client.Load(PATH)
+D:PlaceLL()
+D.MicroUnitF:Place()
+Client.Tick()
+ExpectUnspannedOnScreen(D, bar, muf, "left half unspanned")
+Diag("DecursiveRepairs=2", "the left half's end of span must write nothing")
+UIParent:SetSize(5120, 1440)
+Client.spanned = true
+Client.Tick()
+Client.Tick()
+Saved(D.profile.MainBarX, D.profile.MainBarY, 1280, -180, "the left half's respan must keep the bar spot")
+Diag("DecursiveRepairs=2", "the left half's respan must write nothing")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+print("PASS: Decursive bridge (inert load, first-run repairs, list/memorial/reset fits, combat, dragged frames, unspanned, right half, end of span, reload, moved game, drag after spanning, left half, stable refreshes)")
