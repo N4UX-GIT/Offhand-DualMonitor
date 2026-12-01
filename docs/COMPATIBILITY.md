@@ -2,6 +2,8 @@
 
 ## December 1 PR 168 Addon Tools checks
 
+The combined candidate incorporates Kintrok's revision `ae052f76` for Decursive, LibWindow and per-window scanner ownership. All 226 native Lua 5.1 suites and 13 checker tests passed. The extracted addon also passed the focused Decursive and Addon Tools scenarios. The LibWindow suite passed with BetterBags' bundled LibWindow-1.1 revision 18 running against simulated frames. Decursive profile switching during a span and the timing of an external edit immediately before a LibWindow save remain outside this verification. The Forever observations below cover the earlier scanner candidate, and both recorded source checks still match their respective scopes.
+
 On Forever 1.60.1 build 71139, the Settings button opened Addon Tools. Find Addon Windows found OpenMap by title and folder and distinguished a disabled addon from a loaded integration. With Review windows enabled, opening BugSack and then closing it left the window in Recently seen. Technical details identified `BugSackFrame`. After correcting its bridge inventory and display name, a fresh client listed **BugSack** under its built-in integration before the window opened, without offering a second placement rule. RedIsFriend's equivalent registration and Beast Training Tracker's alert have automated coverage. A Hunter learning an ability remains a live check.
 
 The [native Escape check](../tests/compatibility/forever-native-real-escape.json) used the first private PR 168 package. The backpack stayed on Offhand through all 11,160 samples while testing the trainer greeting, course list, ordinary and early Inspect, and the Game Menu. The final scanner correction left the files covered by this check identical.

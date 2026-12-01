@@ -1,6 +1,8 @@
 -- Bridges/LibWindow/Bridge.lua: LibWindow-1.1 windows across the seam follow the game rectangle,
 -- windows wholly on one monitor and dragged windows are left alone, saves that are not drags are
--- undone, the library is found late and re-hooked after an upgrade, and the file is inert off Forever.
+-- undone (position always, scale only when the save changed it), edits of the data and profile
+-- switches are followed and never written over, the library is found late and re-hooked after an
+-- upgrade, and the file is inert off Forever.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/LibWindow/Bridge.lua"
@@ -403,6 +405,109 @@ do
     assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 end
 
+-- 8i. Edits of the data that are not a SavePosition result are the addon's or the player's: kept,
+-- taken as the window's data, and the window fitted again from it. Only a save is ever undone.
+do
+    local world = World()
+    local embeddedSave = world.SavePosition
+    -- The maintainer's case: a centred window with no stored scale, fitted; its stored scale set to
+    -- 1.25 and a tick before the frame applies it.
+    local winS, storeS = Registers(world, "WinPendingScale", {})
+    -- An independent scale edit on a window that has a stored scale.
+    local winT, storeT = Registers(world, "WinScaleEdit", { point = "CENTER", x = 0, y = 80, scale = 0.8 })
+    -- An options slider changes stored x while the window has not moved.
+    local winU, storeU = Registers(world, "WinSlider", { point = "CENTER", x = 0, y = -200 })
+    Client.Load(PATH)
+    Client.Tick()
+    Expect(winS, "CENTER>CENTER -1280.0,0.0", "the pending-scale window must be fitted")
+    Expect(winT, "CENTER>CENTER -1600.0,100.0", "the scaled window must be fitted")
+    Expect(winU, "CENTER>CENTER -1280.0,-200.0", "the slider window must be fitted")
+
+    storeS.scale = 1.25
+    Client.Tick()
+    Storage(storeS, { scale = 1.25 }, "a pending scale edit must survive a tick")
+    assert(winS:GetScale() == 1, "the frame must not have the pending scale yet")
+    Client.Tick("layout")
+    Storage(storeS, { scale = 1.25 }, "a pending scale edit must survive a full refresh")
+    world.RestorePosition(winS)
+    assert(winS:GetScale() == 1.25, "the library must apply the stored scale")
+    Expect(winS, "CENTER>CENTER -1024.0,0.0", "the window must be fitted again at its new scale")
+    Storage(storeS, { scale = 1.25 }, "applying the scale must leave the data as the addon set it")
+    -- A click save after that: the position goes back, the scale (the frame's own now) stays.
+    world.SavePosition(winS)
+    Storage(storeS, { scale = 1.25 }, "a save must restore the position and keep the edited scale")
+    Expect(winS, "CENTER>CENTER -1024.0,0.0", "the window must stay fitted at its new scale")
+    Diag("LibWindowRepairs=1", "the save is the only repair")
+
+    storeT.scale = 1
+    Client.Tick()
+    Client.Tick("layout")
+    Storage(storeT, { point = "CENTER", x = 0, y = 80, scale = 1 }, "an edit of a stored scale must be kept")
+    world.RestorePosition(winT)
+    Expect(winT, "CENTER>CENTER -1280.0,80.0", "the window must be fitted again at its edited scale")
+    Diag("LibWindowRepairs=1", "a scale edit must not count as a repair")
+
+    storeU.x = 50
+    Client.Tick()
+    Storage(storeU, { point = "CENTER", x = 50, y = -200 }, "a position edit must not be reverted")
+    Expect(winU, "CENTER>CENTER -1230.0,-200.0", "the window must follow the edited position")
+    Client.Tick("layout")
+    Expect(winU, "CENTER>CENTER -1230.0,-200.0", "the edited window must be stable")
+    Diag("LibWindowRepairs=1", "a position edit must not count as a repair")
+    -- Not taken as a drag: a later click save is still undone, back to the edited data.
+    embeddedSave(winU)
+    Client.Tick()
+    Storage(storeU, { point = "CENTER", x = 50, y = -200 }, "a save after the edit must go back to the edit")
+    Expect(winU, "CENTER>CENTER -1230.0,-200.0", "the repaired window must be back on its fitted spot")
+    Diag("LibWindowRepairs=2", "the save after the edit must be repaired")
+    assert(next(Client.Errors()) == nil, "the edits must raise no error")
+end
+
+-- 8j. A profile switch re-registers the window with another table: nothing is written into either
+-- table by the bridge, the window follows the new profile, the old one keeps its default.
+do
+    local world = World()
+    local embeddedRegister, embeddedRestore = world.RegisterConfig, world.RestorePosition
+    local profile1, profile2 = {}, { point = "CENTER", x = 0, y = -300 }
+    local winQ = Registers(world, "WinProfile", profile1)
+    Client.Load(PATH)
+    Client.Tick()
+    Expect(winQ, "CENTER>CENTER -1280.0,0.0", "the first profile's window must be fitted")
+    world.SavePosition(winQ)
+    Storage(profile1, {}, "a save must keep the first profile's default")
+    Diag("LibWindowRepairs=1", "the first profile's save must be repaired")
+
+    world.RegisterConfig(winQ, profile2)
+    Client.Tick()
+    Client.Tick("layout")
+    Storage(profile1, {}, "the old profile must keep its default after the switch")
+    Storage(profile2, { point = "CENTER", x = 0, y = -300 }, "the new profile must not be written before its restore")
+    world.RestorePosition(winQ)
+    Expect(winQ, "CENTER>CENTER -1280.0,-300.0", "the window must follow the new profile")
+    Client.Tick()
+    Client.Tick("layout")
+    Storage(profile1, {}, "the old profile must stay untouched")
+    Storage(profile2, { point = "CENTER", x = 0, y = -300 }, "the new profile must stay untouched")
+    Diag("LibWindowRepairs=1", "a profile switch must not count as a repair")
+    world.SavePosition(winQ)
+    Storage(profile2, { point = "CENTER", x = 0, y = -300 }, "a save must go back to the new profile's data")
+    Storage(profile1, {}, "a save must never reach the old profile")
+    Expect(winQ, "CENTER>CENTER -1280.0,-300.0", "the window must stay on the new profile's fitted spot")
+    Diag("LibWindowRepairs=2", "the new profile's save must be repaired")
+
+    -- Back through functions embedded before the hooks: the sweep sees the other table.
+    embeddedRegister(winQ, profile1)
+    Client.Tick()
+    Storage(profile1, {}, "an unhooked switch back must not write the old profile")
+    Storage(profile2, { point = "CENTER", x = 0, y = -300 }, "an unhooked switch back must not write the new profile")
+    embeddedRestore(winQ)
+    Client.Tick()
+    Expect(winQ, "CENTER>CENTER -1280.0,0.0", "the window must follow the profile switched back to")
+    Storage(profile1, {}, "the profile switched back to must stay at its default")
+    Diag("LibWindowRepairs=2", "an unhooked switch must not count as a repair")
+    assert(next(Client.Errors()) == nil, "the profile switch must raise no error")
+end
+
 -- 8g. Another bridge's own SavePosition repair hooked after this one or before it, restoring through
 -- RestorePosition or (like Bridges/SilverDragon) with its own SetPoint: one save leaves the data back
 -- at the default and the window on the fitted spot, the other hook does not make this one hook
@@ -493,4 +598,4 @@ do
     Storage(storage, {point="CENTER", x=0, y=0, scale=1.25}, "retain the previous profile too")
 end
 
-print("PASS: LibWindow bridge (inert off Forever, late library, seam windows, Mainhand and far windows left alone, names and scale, save repair, drags, combat, unhooked embedded saves, unspanned, right half, upgrade re-hook, sweep limit, second repair hook)")
+print("PASS: LibWindow bridge (inert off Forever, late library, seam windows, Mainhand and far windows left alone, names and scale, save repair, drags, combat, unhooked embedded saves, scale and position edits, profile switch, unspanned, right half, upgrade re-hook, sweep limit, second repair hook)")

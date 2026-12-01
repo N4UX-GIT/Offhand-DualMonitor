@@ -16,11 +16,18 @@
 -- other monitor is therefore not corrected). Many addons call SavePosition on a
 -- click or a hide, not only after a drag (RCLootCouncil UI/Widgets/Frame.lua,
 -- SilverDragon targets/popup.lua): when such a save comes while this file holds
--- the window and it has not moved, the values saved before go back into the
--- addon's data and the window back on its fitted spot. A save through functions
--- an addon embedded before this file's hooks is seen on the next sweep as changed
--- data and handled the same way. A window the player dragged is left alone for
--- the session.
+-- the window and it has not moved, the position saved before (point, x, y) goes
+-- back into the addon's data and the window back on its fitted spot. The stored
+-- scale goes back only when the save changed it to the frame's current scale; a
+-- stored scale the frame does not have yet is a pending edit and is never touched.
+-- A save through functions an addon embedded before this file's hooks is seen on
+-- the next sweep as changed data, and repaired only when the stored point, x and
+-- y are what SavePosition would store for the window where it sits now. Any other
+-- change (a scale edit, an options slider) is the addon's or the player's: taken
+-- as the window's data, not undone. A window re-registered with another storage
+-- table (a profile switch) starts over from that table's data: nothing read from
+-- one table is ever written into another. A window the player dragged is left
+-- alone for the session.
 --
 -- Left alone: windows parented elsewhere, legacy data (x and y but no point),
 -- the world map, and windows another bridge keeps in place (preservePopup).
@@ -35,13 +42,16 @@ if type(Shared) ~= "table" or type(Shared.IsForever) ~= "function" or not Shared
 
 local MAJOR = "LibWindow-1.1"
 local KEYS = { "x", "y", "point", "scale" }
+local POSITION = { "x", "y", "point" }
 local SWEEP_LIMIT = 64               -- more windows than this: sweep on non-tick refreshes only
+local SAVE_TOLERANCE = 0.05          -- stored offsets this close to SavePosition's own are its result
 
 local fitter = Shared.NewAnchorFitter({})
 local bridge = {}
 
 local lib, minor                     -- the library once found, and its minor version
-local known = setmetatable({}, { __mode = "k" })     -- frame -> { label, spot, snapshot, held, left, top, pending }
+-- frame -> { label, spot, snapshot, storage, keys, held, left, top, pending }
+local known = setmetatable({}, { __mode = "k" })
 local dragged = setmetatable({}, { __mode = "k" })   -- windows the player dragged this session
 local others = setmetatable({}, { __mode = "k" })    -- frame -> true when it is another owner's (see isOthers)
 local unnamed, windows, repairs, repairing = 0, 0, 0, false
@@ -56,18 +66,63 @@ local function storageKey(data, key)
     return key
 end
 
--- RegisterConfig can reuse a frame for a different profile or key prefix.
-local function sameBinding(entry, data)
-    if data.storage ~= entry.storage then return false end
+local function keysOf(data)
+    local keys = {}
+    for _, key in ipairs(KEYS) do keys[key] = storageKey(data, key) end
+    return keys
+end
+
+-- Whether the window still keeps its data where the snapshot was read from: the
+-- same table under the same key names (an addon may pass a new names table each time).
+local function sameStorage(entry, data)
+    if entry.storage ~= data.storage or type(entry.keys) ~= "table" then return false end
     for _, key in ipairs(KEYS) do
-        if storageKey(data, key) ~= entry.keys[key] then return false end
+        if entry.keys[key] ~= storageKey(data, key) then return false end
     end
     return true
 end
 
-local function forgetPlacement(frame, entry)
-    fitter.moved[frame] = nil
-    entry.held, entry.pending = false, nil
+local function same(a, b)
+    if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 0.001 end
+    return a == b
+end
+
+-- The point, x and y SavePosition would store for the frame where it sits now,
+-- with the library's own arithmetic (LibWindow-1.1 lib.SavePosition).
+local function savedSpot(frame)
+    local parent, s = frame:GetParent(), frame:GetScale()
+    local left, top, right, bottom = frame:GetLeft(), frame:GetTop(), frame:GetRight(), frame:GetBottom()
+    if type(s) ~= "number" or type(left) ~= "number" or type(top) ~= "number"
+        or type(right) ~= "number" or type(bottom) ~= "number" then return nil end
+    left, top, right, bottom = left * s, top * s, right * s, bottom * s
+    local pwidth, pheight = parent:GetWidth(), parent:GetHeight()
+    local x, y, point
+    if left < (pwidth - right) and left < math.abs((left + right) / 2 - pwidth / 2) then
+        x, point = left, "LEFT"
+    elseif (pwidth - right) < math.abs((left + right) / 2 - pwidth / 2) then
+        x, point = right - pwidth, "RIGHT"
+    else
+        x, point = (left + right) / 2 - pwidth / 2, ""
+    end
+    if bottom < (pheight - top) and bottom < math.abs((bottom + top) / 2 - pheight / 2) then
+        y, point = bottom, "BOTTOM" .. point
+    elseif (pheight - top) < math.abs((bottom + top) / 2 - pheight / 2) then
+        y, point = top - pheight, "TOP" .. point
+    else
+        y = (bottom + top) / 2 - pheight / 2
+    end
+    if point == "" then point = "CENTER" end
+    return point, x, y
+end
+
+-- True when the stored position is what SavePosition stores for the window as it sits.
+local function incidental(frame, data)
+    local point, x, y = savedSpot(frame)
+    local storage = data.storage
+    local sx, sy = storage[storageKey(data, "x")], storage[storageKey(data, "y")]
+    return point ~= nil and storage[storageKey(data, "point")] == point
+        and type(sx) == "number" and math.abs(sx - x) < SAVE_TOLERANCE
+        and type(sy) == "number" and math.abs(sy - y) < SAVE_TOLERANCE
 end
 
 -- The anchor RestorePosition gives the frame from these saved values; nil for
@@ -104,7 +159,6 @@ end
 local function record(frame, entry)
     entry.held = fitter:Holds(entry.label)
     entry.left, entry.top = frame:GetLeft(), frame:GetTop()
-    entry.scale = frame:GetScale()
 end
 
 -- Windows this file never takes: the world map (Offhand core places it, also
@@ -126,23 +180,19 @@ local function adopt(frame)
     local data = type(lib.windowData) == "table" and lib.windowData[frame]
     if type(data) ~= "table" or type(data.storage) ~= "table" or type(frame) ~= "table"
         or type(frame.GetParent) ~= "function" or frame:GetParent() ~= UIParent then return nil end
+    local entry = known[frame]
+    if entry and not sameStorage(entry, data) then
+        -- A profile switch: the fit and the snapshot belong to the old table. The
+        -- window is fitted again once it sits at the new data's spot.
+        fitter.moved[frame] = nil
+        entry.held, entry.snapshot = false, nil
+        entry.storage, entry.keys = data.storage, keysOf(data)
+    end
     local saved = {}
     for _, key in ipairs(KEYS) do saved[key] = data.storage[storageKey(data, key)] end
-    local entry = known[frame]
-    if entry and not sameBinding(entry, data) then
-        forgetPlacement(frame, entry)
-        dragged[frame] = nil
-    end
     local point, x, y = restoreAnchor(frame, saved)
-    if not point then
-        if entry then
-            forgetPlacement(frame, entry)
-            entry.frame = nil
-        end
-        return nil
-    end
+    if not point then return nil end
     if entry then
-        entry.frame = frame
         local spot = entry.spot
         spot[1], spot[2], spot[3], spot[4] = point, point, x, y
     else
@@ -156,15 +206,11 @@ local function adopt(frame)
             unnamed = unnamed + 1
             label = "LibWindow " .. name .. " " .. tostring(unnamed)
         end
-        entry = { label = label, frame = frame }
-        entry.spot = { point, point, x, y, get = function() return entry.frame end, when = straddles }
+        entry = { label = label, spot = { point, point, x, y, get = function() return frame end, when = straddles } }
         known[frame] = entry
         fitter:Add(label, entry.spot)
     end
-    entry.storage = data.storage
-    entry.keys = entry.keys or {}
-    for _, key in ipairs(KEYS) do entry.keys[key] = storageKey(data, key) end
-    entry.snapshot = saved
+    entry.snapshot, entry.storage, entry.keys = saved, data.storage, keysOf(data)
     return entry
 end
 
@@ -187,9 +233,15 @@ local function settle(frame, entry)
     record(frame, entry)
 end
 
--- The values saved before go back (nil for keys that were empty), then the window.
+-- The position saved before goes back (nil for keys that were empty), then the window.
+-- The scale goes back only when the save wrote the frame's current scale over another
+-- value; a stored scale the frame does not have yet is a pending edit and stays.
 local function repair(frame, entry, data)
-    for _, key in ipairs(KEYS) do data.storage[storageKey(data, key)] = entry.snapshot[key] end
+    local storage, snapshot = data.storage, entry.snapshot
+    for _, key in ipairs(POSITION) do storage[storageKey(data, key)] = snapshot[key] end
+    local scaleKey = storageKey(data, "scale")
+    local stored = storage[scaleKey]
+    if same(stored, frame:GetScale()) and not same(stored, snapshot.scale) then storage[scaleKey] = snapshot.scale end
     repairs = repairs + 1
     settle(frame, entry)
 end
@@ -198,37 +250,17 @@ local function unmoved(frame, entry)
     return Shared.Near(frame:GetLeft(), entry.left) and Shared.Near(frame:GetTop(), entry.top)
 end
 
-local function same(a, b)
-    if type(a) == "number" and type(b) == "number" then return math.abs(a - b) < 0.001 end
-    return a == b
-end
-
--- SavePosition writes its final anchor into storage and sets that same
--- anchor on the frame. A profile edit in storage alone has no such signature.
-local function matchesSavedAnchor(frame, data)
-    if frame:GetNumPoints() ~= 1 then return false end
-    local point, relative, relativePoint, x, y = frame:GetPoint(1)
-    local scale = frame:GetScale()
-    local storage = data.storage
-    return relative == UIParent and point == relativePoint
-        and point == storage[storageKey(data, "point")]
-        and same(scale, storage[storageKey(data, "scale")])
-        and same(x * scale, storage[storageKey(data, "x")])
-        and same(y * scale, storage[storageKey(data, "y")])
-end
-
 local function afterSave(frame)
     local entry = type(frame) == "table" and known[frame]
     if not entry or type(entry.left) ~= "number" or type(entry.top) ~= "number" then return end
     local data = type(lib.windowData) == "table" and lib.windowData[frame]
-    if type(data) ~= "table" or not sameBinding(entry, data) then return end
+    if type(data) ~= "table" or type(data.storage) ~= "table" then return end
+    if not sameStorage(entry, data) then return end   -- a profile switch: adopt() starts over
     if data.isDragging or not unmoved(frame, entry) then
         dragged[frame] = true        -- the player just put it there
         return
     end
-    -- This is the SavePosition post-hook itself. Another library hook may
-    -- already have restored the anchor before this one gets called.
-    if entry.held and frame:GetScale() == entry.scale then repair(frame, entry, data) end
+    if entry.held and entry.snapshot then repair(frame, entry, data) end
 end
 
 -- A save through a function the addon embedded before the hooks (RCLootCouncil saves
@@ -237,22 +269,21 @@ end
 -- data equals the snapshot again (repair) or the window is dragged: never counted twice.
 local function checkUnhooked(frame)
     local entry = known[frame]
-    if not entry or not entry.held or dragged[frame]
+    if not entry or not entry.held or not entry.snapshot or dragged[frame]
         or type(entry.left) ~= "number" or type(entry.top) ~= "number" then return end
     local data = lib.windowData[frame]
-    if type(data) ~= "table" or not sameBinding(entry, data) or data.isDragging then return end
+    if type(data) ~= "table" or type(data.storage) ~= "table" or data.isDragging
+        or not sameStorage(entry, data) then return end
     local changed = false
     for _, key in ipairs(KEYS) do
         if not same(data.storage[storageKey(data, key)], entry.snapshot[key]) then changed = true end
     end
     if not changed then return end
-    if frame:GetScale() ~= entry.scale or not matchesSavedAnchor(frame, data) then
-        forgetPlacement(frame, entry)
-    elseif unmoved(frame, entry) then
-        repair(frame, entry, data)
-    else
+    if not unmoved(frame, entry) then
         dragged[frame] = true        -- adopt() then takes the player's new data as the spot
-    end
+    elseif incidental(frame, data) then
+        repair(frame, entry, data)
+    end                              -- else an edit of the data itself, which adopt() takes
 end
 
 local function sweep()
