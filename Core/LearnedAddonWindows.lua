@@ -17,6 +17,9 @@ local regions = Offhand.WorkspaceRegions
 local active = {}
 local selectableStrata = {LOW = true, MEDIUM = true, HIGH = true,
     DIALOG = true, FULLSCREEN = true, FULLSCREEN_DIALOG = true}
+-- Text and timer alerts are often message frames or status bars.
+local fixedKinds = {Frame = true, Button = true, MessageFrame = true,
+    ScrollingMessageFrame = true, StatusBar = true}
 
 local function Plain(value)
     return not issecretvalue or not issecretvalue(value)
@@ -85,7 +88,7 @@ local function Identity(frame, fixed)
     if Unsafe(frame) or frame:GetParent() ~= UIParent or not frame.GetSourceLocation then return end
     local kind = frame:GetObjectType()
     if fixed then
-        if (kind ~= "Frame" and kind ~= "Button") or frame:IsMovable() then return end
+        if not fixedKinds[kind] or frame:IsMovable() then return end
     elseif kind ~= "Frame" or not frame:IsMovable() then return end
     local name = frame:GetName()
     if not ValidName(name) or _G[name] ~= frame or (UIPanelWindows and UIPanelWindows[name])

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Addon windows and alerts
+
+- Find Addon Windows lists placeable fixed alerts while they are hidden, so short toasts and combat-only warnings no longer need to be on screen during a scan. Text alerts and timer bars can be placed as fixed windows too.
+
 ## [2.1.5-beta.46] - 2026-12-01
 
 Paired with the published Windows Companion **2.1.9-beta.5**.
