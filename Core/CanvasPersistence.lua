@@ -178,6 +178,23 @@ function Persistence.SideTabWidth(frame)
     return width or 0
 end
 
+-- Only these two native Forever panels share the workspace spacing rule.
+local function OverlappingWorkspacePeer(frame, m, x, y, width, height)
+    if not Offhand.isForever or not Offhand.WorkspaceRegions then return end
+    local peer
+    if frame == _G.CharacterFrame then peer = _G.SocialUIFrame
+    elseif frame == _G.SocialUIFrame then peer = _G.CharacterFrame end
+    if not peer or (peer.IsForbidden and peer:IsForbidden()) or not peer:IsShown()
+        or peer._OffhandDragging or not Offhand.db.savedWorkspacePositions[peer:GetName()] then return end
+    local px, py, pw, ph = Offhand.WorkspaceRegions:FrameRect(peer)
+    if not px then return end
+    pw = pw + Persistence.SideTabWidth(peer) * peer:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if px >= m.workspaceRight or px + pw <= m.workspaceLeft
+        or py <= m.workspaceBottom or py - ph >= m.workspaceTop
+        or x >= px + pw or x + width <= px or y <= py - ph or y - height >= py then return end
+    return peer, px, py, pw, ph
+end
+
 function Persistence.InstallDrag(Canvas, services)
     local ShouldYieldFrameToExternalOwner = services.ShouldYieldFrameToExternalOwner
     local ShouldYieldWorldMap = services.ShouldYieldWorldMap
@@ -371,7 +388,13 @@ function Persistence.InstallDrag(Canvas, services)
                 string.match(name, "^ChatFrame") ~= nil, fallbackHeight
             )
             local clampedX, clampedY = position.x, position.y
-
+            local peer = OverlappingWorkspacePeer(frame, destination, clampedX, clampedY, frameWidth, frameHeight)
+            if peer then
+                local anchor = Offhand.db.savedWorkspacePositions[peer:GetName()]
+                if Persistence.IsPosition(anchor) and not anchor.autoRoute then
+                    position.overlapPeerAnchor = {x=anchor.x, y=anchor.y, regionId=anchor.regionId}
+                end
+            end
             Offhand.db.savedWorkspacePositions[name] = position
             if IsBackpackRoot(name) then
                 Offhand.db.nativeBackpackWorkspacePosition = Offhand.db.savedWorkspacePositions[name]
@@ -588,19 +611,21 @@ end
 -- Character and Social can each have a valid solo position on the same
 -- workspace. Use the peer's rendered rectangle while both are open, keeping
 -- their saved solo positions intact.
+local function ChoseOverlap(position, peerPosition)
+    local anchor = type(position) == "table" and position.overlapPeerAnchor
+    return Persistence.IsPosition(anchor) and Persistence.IsPosition(peerPosition)
+        and not peerPosition.autoRoute and anchor.regionId == peerPosition.regionId
+        and math.abs(anchor.x - peerPosition.x) < 0.01 and math.abs(anchor.y - peerPosition.y) < 0.01
+end
+
 function Persistence.AvoidWorkspacePeer(frame, m, x, y, width, height)
-    local peer
-    if Offhand.isForever and frame == _G.CharacterFrame then peer = _G.SocialUIFrame
-    elseif Offhand.isForever and frame == _G.SocialUIFrame then peer = _G.CharacterFrame end
-    if not peer or not Offhand.WorkspaceRegions or (peer.IsForbidden and peer:IsForbidden())
-        or not peer:IsShown() or peer._OffhandDragging
-        or not Offhand.db.savedWorkspacePositions[peer:GetName()] then return x, y end
-    local px, py, pw, ph = Offhand.WorkspaceRegions:FrameRect(peer)
-    if not px then return x, y end
-    pw = pw + Persistence.SideTabWidth(peer) * peer:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    if px >= m.workspaceRight or px + pw <= m.workspaceLeft
-        or py <= m.workspaceBottom or py - ph >= m.workspaceTop
-        or x >= px + pw or x + width <= px or y <= py - ph or y - height >= py then return x, y end
+    local peer, px, py, pw, ph = OverlappingWorkspacePeer(frame, m, x, y, width, height)
+    if not peer then return x, y end
+    local saved = Offhand.db.savedWorkspacePositions
+    local position, peerPosition = saved[frame:GetName()], saved[peer:GetName()]
+    if not InCombatLockdown() and (ChoseOverlap(position, peerPosition) or ChoseOverlap(peerPosition, position)) then
+        return x, y
+    end
 
     local left, right = m.workspaceLeft + 12, m.workspaceRight - 12
     local before, after = px - width - 8, px + pw + 8

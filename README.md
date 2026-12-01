@@ -12,7 +12,7 @@
   [![Portable, Linux, and manual options](https://img.shields.io/badge/Companion-Portable_%26_manual_options-181717?style=for-the-badge&logo=github)](https://offhandwow.com/companion.html)
 </div>
 
-In Beta 45 on Forever, open **Addon Tools > Find Addon Windows** to discover an addon's window and center eligible defaults on Mainhand. **Remember a Window** saves a custom workspace position. In game, type `/offhand whatsnew` for the release guide. [Changelog](CHANGELOG.md)
+In Beta 46, open **Addon Tools > Find Addon Windows** to find eligible addon windows on Retail, Classic, and Forever. You can place a fixed alert on either screen or use **Remember a Window** to save a movable window on Offhand. Type `/offhand whatsnew` for the in-game guide. [Changelog](CHANGELOG.md)
 
 ---
 

@@ -30,7 +30,7 @@ end
 -- Core's QueuePopupBounds replaced by a recorder: which frame, and the spill-only flag.
 local function Recorder()
     calls = {}
-    Client.addon.API.QueuePopupBounds = function(frame, getAttachedFrame, spillOnly)
+    Client.addon.API.QueuePopupBounds = function(frame, getAttachedFrame, fitScale, spillOnly)
         calls[#calls + 1] = { frame = frame, attached = getAttachedFrame, spillOnly = spillOnly }
         return true
     end

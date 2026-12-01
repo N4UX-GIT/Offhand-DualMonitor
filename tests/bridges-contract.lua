@@ -535,14 +535,14 @@ local queuedFrame = {}
 assert(addon.API.QueuePopupBounds(queuedFrame) == false, "missing popup bounds must not queue")
 local queued = {}
 local queuedSpillOnly = {}
-addon.PopupBounds = {Queue = function(self, frame, _, spillOnly)
+addon.PopupBounds = {Queue = function(self, frame, _, _, spillOnly)
     queued[#queued + 1] = frame
     queuedSpillOnly[#queued] = spillOnly
 end}
 assert(addon.API.QueuePopupBounds(nil) == false and #queued == 0, "a missing frame must not queue")
 assert(addon.API.QueuePopupBounds(queuedFrame) == true and queued[1] == queuedFrame,
     "QueuePopupBounds must hand the frame to the popup bounds pass")
-assert(addon.API.QueuePopupBounds(queuedFrame, nil, true) == true and queued[2] == queuedFrame
+assert(addon.API.QueuePopupBounds(queuedFrame, nil, nil, true) == true and queued[2] == queuedFrame
     and queuedSpillOnly[1] == nil and queuedSpillOnly[2] == true,
     "QueuePopupBounds must pass the spill-only flag to the popup bounds pass")
 addon.PopupBounds = {Queue = function() error("queue boom") end}

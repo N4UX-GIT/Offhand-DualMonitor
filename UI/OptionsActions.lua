@@ -4,6 +4,45 @@ local CreateFrame = assert(Offhand.UIControls, "Offhand UI controls must load be
 local Actions = {}
 Offhand.OptionsActions = Actions
 
+function Actions.AddCoACursorSize(card)
+    if not Offhand.API or not Offhand.API.IsCoAClient or not Offhand.API.IsCoAClient()
+        or type(GetCVar) ~= "function" or type(SetCVar) ~= "function" then return end
+    local key = "cursorSizePreferred"
+    local ok, value = pcall(GetCVar, key)
+    if not ok or not tonumber(value) then return end
+    local L, choices = Offhand.L, {}
+    local label = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    label:SetPoint("TOPLEFT", 14, -245)
+    label:SetText(L.COA_CURSOR_SIZE)
+    local function refresh()
+        local current = tonumber(GetCVar(key))
+        for index, button in ipairs(choices) do
+            Offhand.UIControls.SetChoiceSelected(button, current == index - 2)
+        end
+    end
+    for index, name in ipairs({"COA_CURSOR_AUTO", "COA_CURSOR_SMALL", "COA_CURSOR_MEDIUM", "COA_CURSOR_LARGE"}) do
+        local size = index - 2
+        local button = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+        button:SetPoint("TOPLEFT", 12 + (index - 1) * 154, -266)
+        button:SetSize(148, 25)
+        button:SetText(L[name])
+        button:SetScript("OnClick", function()
+            -- A resized software cursor can keep its old bitmap scale. CoA
+            -- rebuilds it on a preference change, even between Auto and Small.
+            if tonumber(GetCVar(key)) == size and GetCVar("gxCursor") == "0" then
+                SetCVar(key, size == -1 and "0" or "-1")
+            end
+            SetCVar(key, tostring(size))
+            refresh()
+        end)
+        Offhand:SetTooltip(button, L.COA_CURSOR_SIZE, L.COA_CURSOR_HELP)
+        choices[index] = button
+    end
+    card:SetHeight(304)
+    card:HookScript("OnShow", refresh)
+    refresh()
+end
+
 function Actions.ConfirmRecovery(message, callback)
     StaticPopupDialogs.OFFHAND_CONFIRM_RECOVERY = {
         text="%s", button1=ACCEPT, button2=CANCEL, timeout=0,

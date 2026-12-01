@@ -12,7 +12,7 @@ inert (no frame or hook) until LibStub has LibUIDropDownMenu-4.0.
 - **Menus across the seam:** `lib:ToggleDropDownMenu` (which also opens
   `lib:EasyMenu` menus and every submenu) is post-hooked. After each toggle every
   shown list `L_DropDownList1`, `L_DropDownList2`, ... is queued with
-  `Offhand.API.QueuePopupBounds(list, nil, true)`: Offhand moves it onto the game
+  `Offhand.API.QueuePopupBounds(list, nil, nil, true)`: Offhand moves it onto the game
   monitor one frame later, only when the pointer is on the game monitor and the
   list crosses an edge of the game rectangle.
 - A newer copy of the library (a higher minor version) is hooked again on the next

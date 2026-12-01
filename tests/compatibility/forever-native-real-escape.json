@@ -4,16 +4,16 @@
   "id": "forever-native-bag-real-escape-20261125",
   "client": "Forever 1.60.1.71139",
   "scope": "Native separate backpack on Offhand with Escape during trainer gossip, ordinary player inspection and early-shown Inspect",
-  "recorded_at": "2026-11-30",
+  "recorded_at": "2026-12-01",
   "cases": [
-    "At Eldrun Stormbreaker in Ironforge, Escape closed the native gossip greeting with the trainer still selected, cleared the target, then opened Game Menu. The native course list repeated that sequence.",
+    "Escape closed Eldrun Stormbreaker’s greeting and retained the target. The second press cleared the target. The native trainer course list repeated both results.",
     "Ordinary Inspect returned visible equipment in the left panel slot. The first Escape dismissed Inspect with the same player selected, and the second cleared the target.",
     "A second player's Inspect frame appeared before the new matching INSPECT_READY and remained outside all five panel slots and the special-window list. The first Escape dismissed Inspect, and the second cleared the target.",
     "Separate targetless Escape opened Game Menu. The Blizzard backpack stayed visible inside Offhand with unchanged bounds through every qualifying watch."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.45",
-    "Companion": "Windows 2.1.9-beta.5",
+    "Offhand": "2.1.5-beta.46, packaged addon",
+    "Companion": "Windows portable 2.1.9-beta.5",
     "Bags": "Blizzard separate backpack; Baganator and MoveMyBags unloaded"
   },
   "deferred": [
@@ -25,28 +25,28 @@
   "source_fingerprints": {
     "Core/BagPersistence.lua": "d29ef8bed88808243936490c4098a36fd316ed41ca478bd434c282bdc1643a1c",
     "Core/CanvasAddonEscape.lua": "5c01fd8b65df5858013c019f2f938abe1f8c8f847318f190107d329375dfd92f",
-    "Core/CanvasForeverBags.lua": "3a2d130d3edacc2fd2542177b2c65946c0fafce27459aa848cf7a450d88f747e",
-    "Core/HUDCompatibility.lua": "babc27c2351ccdfa3f1259d4b6a7917558e1ec25db3f797d41163987ddd1d2b2",
-    "Core/Canvas.lua": "43dde74febece0a072334899f0bf56a7b3fc09ae3555e648464b518e7ba78efa",
+    "Core/CanvasForeverBags.lua": "7fba36c5608b9e782708d520577921c7b06cbfebfec8a03638002826f0957566",
+    "Core/HUDCompatibility.lua": "e27278c2528fb65f1a145eafc1a1d9f3667ef1e32fa03ff4ed2e7963dee90a83",
+    "Core/Canvas.lua": "c5e05b6a5e7bf680df370315d5a6c573d8156192a1e625281a2525b5504e11ab",
     "Core/CanvasBackpackState.lua": "351fe4fde8807e866595842ceac3385b04bd81d1fd2a256d88dbdb626103060c",
     "Core/CanvasCompatibility.lua": "73714d7abe59dd9b1e64caca4ebd6d7a62fea1c51747f0f076497e847d440894",
     "Core/CanvasPanelLifecycle.lua": "a9872a84893ea0eca34e970f3a5df2066e4457dead019f94bce45b22ec639621",
     "Core/CanvasPanelPlacement.lua": "777a1f7b9b808fdf15d5d57d3a1f3367fda53b09d39dd7a3dddf60f1dcbc3b17",
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
-    "Core/CanvasPersistence.lua": "0860061c9e3206194de50fbcec146244225275bb285cbaf565a7dcab059bf65a",
+    "Core/CanvasPersistence.lua": "b0212c629a329cfef5c4c1f26319b97756f221ca4fb1f24b953f30fe241431e9",
     "Core/WorkspaceBehavior.lua": "2ab2e8660965e52641a883a4821bf1ebf2fd38bce77dcaa65b9175133f893eac",
-    "Core/MenuPlacement.lua": "873c2e0b94bf6b6c4384a10839d1670244b3a35008280d960a77c2a647b675a4",
+    "Core/MenuPlacement.lua": "a6ce192e973990a7337d47a91972007f2f52d9570f11f782a0b09fa48c736e60",
     "Core/ClientRuntime.lua": "5f167dedde1910813a3cf694d69447bbc1b1a5bef68cc33cbbe164791338e4cc",
-    "Core/Init.lua": "85c098d867f9c3ce61c13e192fc10692bc68abd790a0b2dad764c1f3aef070cd",
+    "Core/Init.lua": "9464e4701efa62f84b86dd0f92a0a4b3d82736ccc6fb2b71468acb2293792159",
     "Bridges/DaylightUI/Bags.lua": "f272ab42437501ca408c24c33e9932f884bfd80b24760fe85f5ce0d58002fc6d",
     "Bridges/DaylightUI/Windows.lua": "158e313a9920436b92ea06291b7e7000feb70986563dd1c2e2991bc19b06ec9e",
-    "Bridges/DialogueUI/Bridge.lua": "432264dca3dccb11961a7c85dbc5c31a97274e8831293f2f8f2f635020ffd31f",
-    "Core/Bridges.lua": "cbff6f1c30cf93ce35b80cfb7281900e746fb771f3a41af6a9706435074f66ec",
+    "Bridges/DialogueUI/Bridge.lua": "5d4065ad32c315fb67c81c71036a29f8df39fbf0620ba0dc6de74465b46ff4e6",
+    "Core/Bridges.lua": "2df0d494b84ebf20c8e5ee9b3d49f4b56002d18a851770e9c56a0ee7740a5884",
     "Core/CanvasFrameState.lua": "4f4823bf327ec3b3d7e33acd220f3d8a6cb177159bbdbc4710b9db3e778c6f2a",
     "Core/CanvasPanelMotion.lua": "e39411d0089d0233241b10aab95126ba94711324b0d94e1e3c65cf695f6db2a3",
     "Core/Viewport.lua": "359cec6ec9cf4ae8022986abbebda6fe24f6e95d43e88d306b58344d036737f0"
   },
-  "integration_note": "Forever 71139, 4000 x 2560. The first ordinary and early Inspect watches showed 16 and 10 equipped slots. In a new observer session the players exchanged roles, returning 10 and 16 slots. The early frame preceded its first new matching INSPECT_READY by 0.280 and 0.275 seconds. Across eight qualifying watches, 22,906 rendered-frame samples found the open backpack at (637.62, 142.38), size 178 x 305, with zero hidden, moved or unreadable samples and zero new blocked or forbidden actions. The excluded out-of-range trainer setup produced one forbidden call in a private QA helper. The later trainer and repeated Inspect/menu controls recorded zero session errors, blocked actions and forbidden actions.",
-  "addon_zip_sha256": "54af95738180aa8e686773f9f82245e237f4058c3556f4bec34f5f8de863083c",
-  "observer_capture_sha256": "c47bdbe54123950fd609bf8e7da33d5fdb6d8a04be2c0c012b1acb08399b6e9b"
+  "integration_note": "On Forever build 71139 at 4000 × 2560, physical Escape dismissed the trainer greeting, course list and both Inspect windows before clearing their targets. A separate targetless press opened the Game Menu. Ordinary Inspect showed 15 equipped slots. A second player's Inspect appeared 0.320 seconds before the matching server response and showed 16 equipped slots outside the five native panel slots and special-window list. The separate Blizzard backpack stayed visible and stationary on Offhand throughout all 13,236 frame samples. The five qualifying watches recorded zero hidden, moved or unreadable samples, Lua errors, blocked actions or forbidden actions. A preliminary Inspect watch without a selected player was excluded.",
+  "addon_zip_sha256": "0c5ce3531666b65a2c11bee3dbc218dd911cff40cccf38ad3cbbf15f4ecb65dd",
+  "observer_capture_sha256": "eeec5f0fc2baa225ecd114b69698852c90eadf14b721af2add70ad261ccb612f"
 }

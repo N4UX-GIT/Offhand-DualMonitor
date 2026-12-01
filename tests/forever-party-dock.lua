@@ -2,14 +2,16 @@
 -- GetPoint can round the native -200 / -140 offsets when the UI is scaled.
 local spanned, locked, geometryChanged, onEvent
 local region = {}
-UIParent = {}
+UIParent = {GetEffectiveScale = function() return 1 end}
+local bounds = {left = 1080, top = 900, width = 1600, height = 900}
 local function noop() end
 local offhand = {
     isForever = true,
+    db = {},
     MainhandGeometry = {},
     Mainhand = {
         Update = noop, CreateAnchor = function() return region end,
-        GetRect = function() return {isSpanned = spanned} end,
+        GetRect = function() bounds.isSpanned = spanned return bounds end,
         EnableForeverGamepadMainMenuAdapter = noop,
     },
     API = {RegisterGeometryCallback = function(_, callback) geometryChanged = callback end},
@@ -20,6 +22,10 @@ CreateFrame = function()
         SetFrameStrata = function(self, strata) self.strata = strata end,
         EnableMouse = function(self, mouse) self.mouse = mouse end,
         SetAllPoints = function(self, frame) self.bounds = frame end,
+        ClearAllPoints = function(self) self.dx, self.dy = nil, nil end,
+        SetPoint = function(self, point, _, _, x, y)
+            if point == "TOPLEFT" then self.dx, self.dy = x, y end
+        end,
         SetClipsChildren = function(self, clip) self.clips = clip end,
     }
 end
@@ -36,6 +42,10 @@ local manager = {
     GetNumPoints = function() return 1 end,
     GetPoint = function(self) return unpack(self.point) end,
     GetParent = function(self) return self.parent end,
+    GetEffectiveScale = function() return 0.8 end,
+    GetWidth = function() return 225 end,
+    GetHeight = function(self) return self.height or 300 end,
+    SetHeight = function(self, height) self.height = height end,
     IsProtected = function(self) return self.protected end,
     IsForbidden = function(self) return self.forbidden end,
     SetParent = function(self, parent) assert(not locked) self.parent = parent end,
@@ -69,4 +79,30 @@ assert(manager.parent == UIParent and manager.point[1] == "CENTER" and manager.p
 manager.forbidden = true
 native(0)
 assert(manager.parent == UIParent)
+manager.forbidden = false
+offhand.isRetail, offhand.isForever = true, false
+geometryChanged()
+assert(manager.parent == UIParent, "Retail takes ownership only after placement")
+assert(offhand.Mainhand:PlaceLeaderTools(9999, -500))
+assert(offhand.db.leaderToolsPosition.x == 1 and offhand.db.leaderToolsPosition.y == 1)
+assert(manager.parent == clip and clip.dx == 1420 and clip.dy == 112 - 660)
+native(-200)
+assert(manager.point[2] == clip and manager.point[4] == -200)
+manager:SetHeight(500)
+assert(clip.dy == 112 - 500, "a taller raid drawer must stay reachable")
+locked = true
+assert(not offhand.Mainhand:PlaceLeaderTools(1280, 700))
+locked = false
+spanned = false
+geometryChanged()
+assert(manager.parent == UIParent and manager.point[4] == -200)
+spanned = true
+bounds.width = 800
+geometryChanged()
+assert(manager.parent == clip and clip.dx == 620)
+offhand.Mainhand:ResetLeaderTools()
+assert(manager.parent == UIParent and next(offhand.db.leaderToolsPosition) == nil)
+manager:SetPoint("CENTER", UIParent, "CENTER", 10, 20)
+assert(not offhand.Mainhand:PlaceLeaderTools(1280, 700))
+assert(manager.point[1] == "CENTER")
 print("PASS Forever party dock ownership, scaled anchors, clipping, combat deferral and restore")

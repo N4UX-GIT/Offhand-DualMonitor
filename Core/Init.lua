@@ -1516,6 +1516,10 @@ eventFrame:RegisterEvent("PLAYER_CONTROL_LOST")
 eventFrame:RegisterEvent("PLAYER_CONTROL_GAINED")
 
 eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
+    if Offhand.isForever and (event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED")
+        and Offhand.Canvas and Offhand.Canvas.QueueBackpackLayerCheck then
+        Offhand.Canvas:QueueBackpackLayerCheck()
+    end
     if event == "ADDON_LOADED" and arg1 == addonName then
         Offhand:InitializePopups()
         Offhand:InitializeConfig()
@@ -1903,6 +1907,7 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         end
         if Offhand.Mainhand and Offhand.Mainhand.Update then
             Offhand.Mainhand:Update("layout")
+            if Offhand.Mainhand.RefreshLeaderTools then Offhand.Mainhand:RefreshLeaderTools() end
         end
         if Offhand.RetailFullscreen and Offhand.RetailFullscreen.Apply then
             Offhand.RetailFullscreen:Apply()

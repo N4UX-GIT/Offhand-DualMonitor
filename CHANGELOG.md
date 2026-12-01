@@ -19,8 +19,27 @@
 - `Offhand.API.MatchesFrameRule(rule, frame)` lets a bridge ask whether another bridge's frame rule covers a window. The LibWindow bridge uses it to leave the world map and damage meter windows alone.
 - Find Addon Windows now recognises the module folders of a bridged addon suite whatever their capitalisation.
 - New shared helpers: `NewRectFitter` for frames an addon stretches over the whole screen, and `HookOnce` for post-hooks that must be installed exactly once.
-- `Offhand.API.QueuePopupBounds(frame, getAttachedFrame, spillOnly)`: with `spillOnly` a popup moves only when it was opened from Mainhand and crosses its edge.
+- `Offhand.API.QueuePopupBounds(frame, getAttachedFrame, fitScale, spillOnly)`: with the new fourth argument `spillOnly` a popup moves only when it was opened from Mainhand and crosses its edge.
 - A bridge's new `addons` field names the addon folders it covers, so Find Addon Windows lists its windows as covered even when the bridge id is not the folder name.
+
+## [2.1.5-beta.46] - 2026-12-01
+
+Paired with the published Windows Companion **2.1.9-beta.5**.
+
+### Addon windows and alerts
+
+- Find and remember eligible addon windows on Retail and Classic as well as Forever. Place fixed alerts on either monitor or drag an outline to save a custom spot. Reset restores their original anchor.
+- On Forever, Beast Training Tracker’s alert can follow Mainhand or use a custom location even while hidden.
+- On Retail and Forever, position Blizzard’s Leader Tools drawer on Mainhand under **Display & HUD > Leader Tools**, even while solo.
+
+### Forever fixes
+
+- The default backpack repairs a background layer that could obscure its items. The Friends list retains its upper portrait-workspace position when Escape opens the menu with Character open.
+- Dialogue UI fits its quest panel and tall reward comparisons to Mainhand. Waypoint UI clips its quest beam at the game screen edge.
+
+### Conquest of Azeroth
+
+- Adjust cursor size after Span or Restore, center the game menu on Mainhand, and open the installed-addon browser from Addon Tools. DragonUI users can reach its Modules settings from the browser. CoA has a dedicated in-game guide page.
 
 ## [2.1.5-beta.45] - 2026-11-29
 

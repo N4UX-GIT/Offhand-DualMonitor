@@ -184,6 +184,71 @@ for _, link in ipairs({
 end
 
 local Options = {}
+
+local function CreateLeaderToolsCard(parent, createCard)
+    local card = createCard(parent, L["LEADER_TOOLS"], 112, L["LEADER_TOOLS_HELP"])
+    local description = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    description:SetPoint("TOPLEFT", 14, -30)
+    description:SetPoint("TOPRIGHT", -14, -30)
+    description:SetJustifyH("LEFT")
+    description:SetText(L["LEADER_TOOLS_HELP"])
+
+    local handle, editingProfile
+    local function Cancel()
+        editingProfile = nil
+        if handle then
+            handle:StopMovingOrSizing()
+            handle:Hide()
+        end
+    end
+    local move = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+    move:SetSize(155, 24)
+    move:SetPoint("BOTTOMLEFT", 14, 10)
+    move:SetText(L["GROUP_LOOT_MOVE"])
+    move:SetScript("OnClick", function()
+        if editingProfile then Cancel() return end
+        local area, reason = Offhand.Mainhand:GetLeaderToolsPlacement()
+        if not area then Offhand:Print(L[reason]) return end
+        if not handle then
+            handle = CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
+            handle:SetSize(180, 44)
+            handle:SetText(L["LEADER_TOOLS"] .. "\n" .. L["GROUP_LOOT_MOVER_DRAG"])
+            handle:SetFrameStrata("TOOLTIP")
+            handle:SetMovable(true)
+            handle:EnableMouse(true)
+            handle:RegisterForDrag("LeftButton")
+            handle:SetScript("OnDragStart", function(self)
+                if editingProfile == Offhand.db and not InCombatLockdown() then self:StartMoving() end
+            end)
+            handle:SetScript("OnDragStop", function(self)
+                self:StopMovingOrSizing()
+                local left, top = self:GetLeft(), self:GetTop()
+                if editingProfile == Offhand.db and left and top then
+                    local ok, why = Offhand.Mainhand:PlaceLeaderTools(left, top)
+                    if not ok then Offhand:Print(L[why]) end
+                end
+                Cancel()
+            end)
+            handle:RegisterEvent("PLAYER_REGEN_DISABLED")
+            handle:SetScript("OnEvent", Cancel)
+            Offhand.API.RegisterGeometryCallback("leaderToolsPreview", Cancel)
+        end
+        editingProfile = Offhand.db
+        handle:ClearAllPoints()
+        handle:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", area.left + area.x, area.top - area.y)
+        handle:Show()
+    end)
+    local reset = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+    reset:SetSize(155, 24)
+    reset:SetPoint("LEFT", move, "RIGHT", 8, 0)
+    reset:SetText(L["GROUP_LOOT_RESET"])
+    reset:SetScript("OnClick", function()
+        Cancel()
+        Offhand.Mainhand:ResetLeaderTools()
+    end)
+    card:SetScript("OnHide", Cancel)
+    return card
+end
 Offhand.Options = Options
 
 _G.BINDING_HEADER_OFFHAND = L["BINDING_HEADER_OFFHAND"]
@@ -381,18 +446,20 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
         input:SetPoint("TOPLEFT", panel, "TOPLEFT", 218, -126)
         input:SetPoint("TOPRIGHT", right, "TOPLEFT", -6, 0)
     end
-    if scannerCard and Offhand.AddonWindowSelection then
+    if scannerCard then
+        local function OpenAddonBrowser()
+            scannerCard:OpenInventory()
+            openCard(tabByFrame[scannerCard.settingsTab].id, scannerCard)
+        end
         shortcut = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         shortcut:SetSize(128, 22)
         shortcut:SetPoint("RIGHT", panel.companionAppBtn, "LEFT", -8, 0)
         shortcut:SetText(L.ADDON_TOOLS_TITLE)
         shortcut:SetScript("OnClick", function()
             input:ClearFocus()
+            if Offhand.AddonScanner.inventoryOnly then return OpenAddonBrowser() end
             if not panel.addonToolsDialog then
-                panel.addonToolsDialog = Offhand.AddonScanner:CreateToolChooser(panel, function()
-                    scannerCard:OpenInventory()
-                    openCard(tabByFrame[scannerCard.settingsTab].id, scannerCard)
-                end)
+                panel.addonToolsDialog = Offhand.AddonScanner:CreateToolChooser(panel, OpenAddonBrowser)
             end
             panel.addonToolsDialog:Show()
         end)
@@ -855,6 +922,8 @@ function Options:CreateFloatingPanel()
         table.sort(pageCards, function(a, b)
             return (select(5, a:GetPoint(1)) or 0) > (select(5, b:GetPoint(1)) or 0)
         end)
+        local shortcutSpace = configFrame:GetHeight() - 56 - sectionTop - 20 - 28
+        local shortcutStep = math.min(32, math.floor(shortcutSpace / math.max(1, #pageCards - 1)))
         for index, card in ipairs(pageCards) do
             local button = sectionButtons[index]
             if not button then
@@ -863,7 +932,7 @@ function Options:CreateFloatingPanel()
                 sectionButtons[index] = button
             end
             button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", configFrame, "TOPLEFT", 20, -sectionTop - 20 - (index - 1) * 32)
+            button:SetPoint("TOPLEFT", configFrame, "TOPLEFT", 20, -sectionTop - 20 - (index - 1) * shortcutStep)
             button:SetText(card.sectionLabel)
             local target = card
             button:SetScript("OnClick", function()
@@ -954,6 +1023,7 @@ function Options:CreateFloatingPanel()
     )
     rawMouseCheck:SetPoint("TOPLEFT", 12, -146)
     rawMouseCheck.Text:SetWidth(560)
+    Offhand.OptionsActions.AddCoACursorSize(card1_1)
 
     local layoutRadios = {}
     for i, choice in ipairs(TopologyDetection.manualLayouts) do
@@ -3095,8 +3165,14 @@ function Options:CreateFloatingPanel()
         end
     end
 
-    Options:StackCards(tab1, {card1_1, card1_2, card1_3, motionCard,
-        card1_4, groupLootCard, manualCanvasCard, card2_3, card1_5})
+    do
+        local cards = {card1_1, card1_2, card1_3, motionCard,
+            card1_4, groupLootCard, manualCanvasCard, card2_3, card1_5}
+        if Offhand.isForever or Offhand.isRetail then
+            table.insert(cards, 7, CreateLeaderToolsCard(tab1, CreateCard))
+        end
+        Options:StackCards(tab1, cards)
+    end
     offhandCards = {card2_1, card2_2, windowControlCard, recoveryCard, alertsCard}
     if controllerCard then offhandCards[#offhandCards + 1] = controllerCard end
     if advancedCard then offhandCards[#offhandCards + 1] = advancedCard end

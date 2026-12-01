@@ -1320,6 +1320,24 @@ function Offhand.API.IsLegacyWrathClient()
     return Offhand.isLegacyWrath == true
 end
 
+function Offhand.API.IsCoAClient()
+    if not Offhand.isLegacyWrath or Offhand.clientBuild ~= "12340" then return false end
+    local mode = Enum and Enum.RealmGameMode and Enum.RealmGameMode.ConquestOfAzeroth
+    if not mode or not C_GameMode or type(C_GameMode.IsGameModeActive) ~= "function" then return false end
+    local ok, active = pcall(C_GameMode.IsGameModeActive, C_GameMode, mode)
+    if ok and active == true then return true end
+    -- Pale Reach reports Freepick even on a CoA Tinker. The active CoA class
+    -- distinguishes that character from an Ascension classless Hero.
+    local classes = Enum.Class
+    if not classes or type(classes.CustomStart) ~= "number" or not C_Player
+        or type(C_Player.IsCustomClass) ~= "function" or not UnitClass then return false end
+    local _, token = UnitClass("player")
+    local id = token and classes[token]
+    if type(id) ~= "number" or id < classes.CustomStart or token == "HERO" then return false end
+    local read, custom = pcall(C_Player.IsCustomClass)
+    return read and custom == true
+end
+
 -- True when the current Companion observation agrees with the requested Wrath window state.
 function Offhand.API.IsWrathWindowObserved(spanned)
     local layout, viewport = _G.OffhandCompanionTopology, Offhand.Viewport
@@ -1656,12 +1674,13 @@ end
 -- Queue a tooltip-like frame for Offhand's popup bounds pass, which fits it
 -- inside the game rectangle on the next frame while popup redirection is on.
 -- An optional callback returns a visible attached frame to include in the fit.
+-- fitScale(frame, maxLocalScale) may resize the root and return true to remeasure.
 -- With spillOnly the frame moves only when the pointer is on the game monitor
 -- and the frame crosses an edge of the game rectangle. True when it was queued.
-function Offhand.API.QueuePopupBounds(frame, getAttachedFrame, spillOnly)
+function Offhand.API.QueuePopupBounds(frame, getAttachedFrame, fitScale, spillOnly)
     local bounds = Offhand.PopupBounds
     if not frame or not bounds or type(bounds.Queue) ~= "function" then return false end
-    return pcall(bounds.Queue, bounds, frame, getAttachedFrame, spillOnly) == true
+    return pcall(bounds.Queue, bounds, frame, getAttachedFrame, fitScale, spillOnly) == true
 end
 
 -- Where Offhand puts group loot roll pop-ups: the centre of a slot of the

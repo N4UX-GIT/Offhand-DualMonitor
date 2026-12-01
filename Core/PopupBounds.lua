@@ -961,7 +961,7 @@ local function SpillsFromGame(metrics, visualLeft, visualRight, visualTop, visua
         and visualTop - visualBottom <= gameTop - gameBottom
 end
 
-function PopupBounds:Constrain(frame, attachedFrame, spillOnly)
+function PopupBounds:Constrain(frame, attachedFrame, fitScale, spillOnly)
     if InCombatLockdown and InCombatLockdown() then return false end
     local metrics = Active()
     if not metrics or not Accessible(frame) then return false end
@@ -985,6 +985,19 @@ function PopupBounds:Constrain(frame, attachedFrame, spillOnly)
     local margin = 4 * (tonumber(metrics.hudScale) or 1)
     local minLeft, maxRight = metrics.gameLeft + margin, metrics.gameRight - margin
     local minBottom, maxTop = metrics.gameBottom + margin, metrics.gameTop - margin
+    if fitScale and frame.GetScale and maxRight > minLeft and maxTop > minBottom then
+        local scale = frame:GetScale()
+        if PublicNumber(scale) and scale > 0 then
+            local limit = scale * math.min((maxRight - minLeft) / width, (maxTop - minBottom) / height)
+            local ok, changed = pcall(fitScale, frame, limit)
+            if ok and changed then
+                -- Scaling changes both the root and its attached preview. Read
+                -- their new bounds before deciding where to put the root.
+                self:Constrain(frame, attachedFrame)
+                return true
+            end
+        end
+    end
     -- Move only the root. If the complete visual exceeds Mainhand, retain its
     -- scale and keep its top-left visible just as for an oversized root.
     local newLeft = left + (math.max(minLeft, math.min(visualLeft, maxRight - width)) - visualLeft)
@@ -999,7 +1012,7 @@ function PopupBounds:Constrain(frame, attachedFrame, spillOnly)
     return ok
 end
 
-function PopupBounds:Queue(frame, getAttachedFrame, spillOnly)
+function PopupBounds:Queue(frame, getAttachedFrame, fitScale, spillOnly)
     if not frame then return end
     local function constrain()
         if frame.IsShown and not frame:IsShown() then return end
@@ -1008,7 +1021,7 @@ function PopupBounds:Queue(frame, getAttachedFrame, spillOnly)
             local ok, result = pcall(getAttachedFrame, frame)
             if ok then attached = result end
         end
-        PopupBounds:Constrain(frame, attached, spillOnly)
+        PopupBounds:Constrain(frame, attached, fitScale, spillOnly)
     end
     if C_Timer and C_Timer.After then C_Timer.After(0, constrain) else constrain() end
 end
@@ -1165,7 +1178,7 @@ function PopupBounds:Initialize()
             local function QueueOpenMenu()
                 local ok, menu = pcall(function() return manager:GetOpenMenu() end)
                 if ok and type(menu) == "table" and menu.GetLeft then
-                    PopupBounds:Queue(menu, nil, true)
+                    PopupBounds:Queue(menu, nil, nil, true)
                 end
             end
             for _, method in ipairs({ "OpenMenu", "OpenContextMenu" }) do
@@ -1185,7 +1198,7 @@ function PopupBounds:Initialize()
             for index = 1, 3 do
                 local menuFrame = _G["DropDownList" .. index]
                 if menuFrame and (not menuFrame.IsShown or menuFrame:IsShown()) then
-                    PopupBounds:Queue(menuFrame, nil, spillOnly)
+                    PopupBounds:Queue(menuFrame, nil, nil, spillOnly)
                 end
             end
         end)

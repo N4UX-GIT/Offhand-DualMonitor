@@ -143,7 +143,10 @@ local function fit(self, name)
     -- A spot may carry delta = "TOP" and so on: the point whose shift applies
     -- when the anchor's relative point is not the spot it stands for (TOP on
     -- UIParent's BOTTOMLEFT at half the screen width is the top centre).
-    local dx, dy = Shared.PointDelta(type(spot.delta) == "string" and spot.delta or spot[2])
+    local dx, dy = 0, 0
+    if not self.enabled or self.enabled() then
+        dx, dy = Shared.PointDelta(type(spot.delta) == "string" and spot.delta or spot[2])
+    end
     local k = base / scale                           -- SetPoint offsets are in the frame's own units
     local nx, ny = x0 + dx * k, y0 + dy * k
     if Shared.Near(x, nx) and Shared.Near(y, ny) then return false end   -- already there, or nothing to shift
@@ -203,8 +206,9 @@ local function holds(self, name)
     return false
 end
 
-function Shared.NewAnchorFitter(spots)
-    local fitter = { spots = spots, moves = 0, refits = 0, saves = 0, moved = WeakKeys(), watched = WeakKeys() }
+function Shared.NewAnchorFitter(spots, enabled)
+    local fitter = { spots = spots, enabled = enabled, moves = 0, refits = 0, saves = 0,
+        moved = WeakKeys(), watched = WeakKeys() }
 
     function fitter:Fit(name)
         local outer = self.fitting

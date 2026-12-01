@@ -652,6 +652,14 @@ assert(cvars.offhandForeverPosition_CharacterFrame:match('^W5|'))
 local reloadedRegions=NewAddon(true)
 local regionPosition=reloadedRegions.db.savedWorkspacePositions.CharacterFrame
 assert(regionPosition.regionId=='workspace-b' and regionPosition.x==4200 and regionPosition.canvasBottom==360)
+regionPosition.overlapPeerAnchor = {x=4230, y=920, regionId="workspace-b"}
+reloadedRegions.ForeverPersistence:RestorePositions()
+assert(reloadedRegions.db.savedWorkspacePositions.CharacterFrame.overlapPeerAnchor.x == 4230,
+    "the coordinate-only CVar must retain the matching disk position's explicit overlap")
+reloadedRegions.db.savedWorkspacePositions.CharacterFrame.y = 800
+reloadedRegions.ForeverPersistence:RestorePositions()
+assert(not reloadedRegions.db.savedWorkspacePositions.CharacterFrame.overlapPeerAnchor,
+    "a different CVar position must not inherit a stale overlap")
 local beforeRegion=cvars.offhandForeverPosition_CharacterFrame
 regionAddon.ForeverPersistence:SaveWorkspacePosition('CharacterFrame',{x=1,y=2,regionId='bad|id'},3,4)
 assert(cvars.offhandForeverPosition_CharacterFrame==beforeRegion,'Invalid region overwrote the last CVar')

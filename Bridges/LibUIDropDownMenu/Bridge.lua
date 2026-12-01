@@ -43,7 +43,7 @@ local function queueLists()
     local list = _G[LIST_PREFIX .. level]
     while type(list) == "table" do
         if not (list.IsForbidden and list:IsForbidden()) and type(list.IsShown) == "function" and list:IsShown()
-            and API.QueuePopupBounds(list, nil, true) then
+            and API.QueuePopupBounds(list, nil, nil, true) then
             queued = queued + 1
         end
         level = level + 1

@@ -3,7 +3,7 @@
 -- registered and refreshing without error when every addon is present.
 local Client = dofile("tests/support/bridge-client.lua")
 
-local TARGETS = { "Beastfinder", "EasyFishing", "ForeverLedger", "Gathercraft", "MobInfo2", "Questie", "RareScanner" }
+local TARGETS = { "Beastfinder", "BeastTrainingTracker", "EasyFishing", "ForeverLedger", "Gathercraft", "MobInfo2", "Questie", "RareScanner" }
 
 -- The bridges for popular Forever addons: bridge id and the addon folder(s) whose
 -- presence activates it (some ids differ from the folder name).
@@ -187,3 +187,38 @@ _, _, _, slashes = Client.Counts()
 assert(slashes == 0, "bridges must not add slash commands")
 
 print("PASS: built-in default-anchor bridges load inert, register together and refresh cleanly")
+
+-- The v2.1.3 alert starts hidden and reuses one click-to-dismiss button.
+Client.Reset({loaded={BeastTrainingTracker=true}})
+local addon = Client.LoadOffhand()
+addon.db = {enabled=true, seamRedirect=true}
+local toast = Client.Frame("BeastTrainingTrackerToast", UIParent, {kind="Button", shown=false})
+toast:SetPoint("TOP", UIParent, "TOP", 0, -170)
+local function dismiss(self) self:Hide() end
+toast:SetScript("OnClick", dismiss)
+Client.Load("Bridges/BeastTrainingTracker/Bridge.lua")
+assert(not toast:IsShown() and Client.Point(toast) == "TOP>TOP -1280.0,-170.0")
+toast:SetHeight(126)
+toast:Show()
+Client.RunTimers()
+assert(toast:GetHeight() == 126 and toast:GetScript("OnClick") == dismiss)
+toast:GetScript("OnClick")(toast)
+assert(not toast:IsShown())
+Client.rect = {2560, 0, 5120, 1200}
+Client.Geometry()
+toast:Show()
+assert(Client.Point(toast) == "TOP>TOP 1280.0,-410.0")
+addon.db.seamRedirect = false
+Client.Tick()
+assert(Client.Point(toast) == "TOP>TOP 0.0,-170.0")
+addon.db.seamRedirect = true
+Client.Tick()
+Client.spanned = false
+Client.Geometry()
+assert(Client.Point(toast) == "TOP>TOP 0.0,-170.0")
+Client.spanned = true
+toast:ClearAllPoints()
+toast:SetPoint("TOP", UIParent, "TOP", 50, -200)
+Client.Tick()
+assert(Client.Point(toast) == "TOP>TOP 50.0,-200.0", "keep another mover's custom anchor")
+print("PASS: Beast Training Tracker reusable toast, Mainhand placement and restoration")

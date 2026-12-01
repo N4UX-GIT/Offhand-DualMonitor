@@ -10,7 +10,7 @@ inert (no frame or hook) until LibStub has LibQTip-1.0.
 
 - **Tooltips across the seam:** `lib:Acquire` is post-hooked; the tooltip is read
   from `lib.activeTooltips[key]`, where Acquire stores it. Each tooltip frame gets
-  one `OnShow` hook that calls `Offhand.API.QueuePopupBounds(tooltip, nil, true)`:
+  one `OnShow` hook that calls `Offhand.API.QueuePopupBounds(tooltip, nil, nil, true)`:
   Offhand moves it onto the game monitor one frame later, only when the pointer
   is on the game monitor and the tooltip crosses an edge of the game rectangle.
   A tooltip already shown when first seen is queued once at that moment.

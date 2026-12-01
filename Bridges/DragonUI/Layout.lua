@@ -39,6 +39,12 @@ end
 
 local mainBars = {active = function() return moduleEnabled("mainbars") end}
 Bridge.data = {
+    windows = {inventory = {
+        -- DragonUI 3.0 installs the opener on the stock Escape menu at login.
+        -- CoA build 12340 has no such frame. Its options windows load separately.
+        DragonUI = (GameMenuFrame or DragonUI_AddonList) and {"DragonUI_AddonList"} or nil,
+        DragonUI_Options = {"DragonUIOptionsPanel", "DragonUI_ImportExportFrame"},
+    }},
     ownership = {
         {role = "hud.layoutProvider", name = "DragonUI", provider = Bridge,
             detect = {active = function() return Bridge:GetProvider() ~= nil end}},
@@ -51,6 +57,23 @@ Bridge.data = {
     settings = {layout = {store = "character", legacyKey = "dragonUILayout"}},
 }
 if not API.RegisterBridge("DragonUI", Bridge) then return end
+
+function Bridge:GetSettingsContributions(slot)
+    local ui = _G.DragonUI
+    if slot ~= "addonTools" or not API.IsCoAClient() or _G.GameMenuFrame
+        or not ui or type(ui.ToggleOptionsUI) ~= "function" then return end
+    return {{id = "dragonUIModules", label = "DRAGONUI_MODULES", help = "DRAGONUI_MODULES_HELP",
+        open = function()
+            -- DragonUI handles missing options and combat with its own messages.
+            if not InCombatLockdown() and ui.OptionsPanel and ui.OptionsPanel.Open then
+                ui.OptionsPanel:Open("modules")
+            else
+                ui:ToggleOptionsUI("modules")
+            end
+            return not InCombatLockdown() and ui.OptionsPanel and ui.OptionsPanel.IsOpen
+                and ui.OptionsPanel:IsOpen()
+        end}}
+end
 
 local function recordFor(ui)
     local record = API.GetBridgeCharacterSetting("DragonUI", "layout")

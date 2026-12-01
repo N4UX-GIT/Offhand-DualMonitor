@@ -39,11 +39,12 @@ DialogueUI_DB = {FrameSize = 3}
 local metrics = {isSpanned = true, physicalHeight = 2560, gamePixelHeight = 1440,
     gameLeft = 0, gameBottom = 0, gameRight = 1366, gameTop = 432}
 local addon = {
-    db = {enabled = true},
+    db = {enabled = true, seamRedirect = true},
     Viewport = {GetMetrics = function() return metrics end},
-    PopupBounds = {Queue = function(self, frame, getAttachedFrame)
+    PopupBounds = {Queue = function(self, frame, getAttachedFrame, fitScale)
         self.queued = frame
         self.getAttachedFrame = getAttachedFrame
+        self.fitScale = fitScale
         self.queueCount = (self.queueCount or 0) + 1
     end},
 }
@@ -216,6 +217,21 @@ preview.IsVisible = function() return false end
 assert(addon.PopupBounds.getAttachedFrame(private) == scene, "include an active vendor ModelScene")
 private.usePreviewModel = false
 assert(not addon.PopupBounds.getAttachedFrame(private), "the closed preview must not reserve space")
+-- Reporter: a 4K game below a 1440p workspace. A short hover follows the
+-- game-height ratio, while a long comparison may need additional reduction.
+metrics.physicalHeight, metrics.gamePixelHeight = 3600, 2160
+local fit = addon.PopupBounds.fitScale
+assert(fit(private, 0.48) and math.abs(private:GetScale() - 0.48) < 0.001)
+assert(not fit(private, 0.48), "a second layout must not compound the fit")
+assert(fit(private, 1.2) and math.abs(private:GetScale() - 0.6) < 0.001,
+    "shrinking comparison content must recover the selected Mainhand scale")
+private.scripts.OnHide(private)
+assert(private:GetScale() == 1, "the vendor scale must return on hide")
+fit(private, 0.45)
+private:SetScale(0.8)
+private.scripts.OnHide(private)
+assert(private:GetScale() == 0.8, "a later external scale must survive release")
+metrics.physicalHeight, metrics.gamePixelHeight = 2560, 1440
 local protectedTooltip, forbiddenTooltip = NewDialogueTooltip(), NewDialogueTooltip()
 protectedTooltip.protected, forbiddenTooltip.forbidden = true, true
 for _, frame in ipairs({NewFrame(), protectedTooltip, forbiddenTooltip}) do
@@ -271,6 +287,103 @@ local diagnostics = compat:GetDiagnostics()
 assert(diagnostics:find("DialogueUI=loaded", 1, true)
         and diagnostics:find("MainhandConfinement=inactive", 1, true),
     "Dialogue UI compatibility state was not diagnosable")
+
+-- Use the real deferred popup service with the reporter's rounded UI bounds.
+-- Coordinates below are frame-local and include a model extending above the root.
+do
+    addon.modules, addon.db.seamRedirect = {}, true
+    metrics.isSpanned, metrics.physicalHeight, metrics.gamePixelHeight = true, 3600, 2160
+    metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop = 0, 0, 2101, 1182
+    UIParent.GetEffectiveScale = function() return 0.390 end
+    assert(loadfile("Core/PopupBounds.lua"))("Offhand", addon)
+    local tasks = {}
+    C_Timer = {After = function(_, fn) tasks[#tasks+1] = fn end}
+    local function settle()
+        for i = 1, 12 do
+            if #tasks == 0 then return end
+            table.remove(tasks, 1)()
+        end
+        error("tooltip placement failed to settle")
+    end
+    local t, model = NewDialogueTooltip(), NewFrame()
+    local x, y, height = 450, 350, 200
+    t.visible, model.visible = true, true
+    t.GetEffectiveScale = t.GetScale
+    t.GetLeft = function() return x / t.scale end
+    t.GetRight = function() return t:GetLeft() + 300 end
+    t.GetTop = function() return y / t.scale end
+    t.GetBottom = function() return t:GetTop() - height end
+    t.SetPoint = function(_, _, _, _, left, top) x, y = left*t.scale, top*t.scale end
+    model.GetEffectiveScale = function() return t.scale end
+    model.GetTop = function() return t:GetTop() + 80 end
+    model.GetBottom = function() return t:GetTop() - 20 end
+    model.GetLeft, model.GetRight = t.GetLeft, t.GetRight
+    t.PreviewModel, t.usePreviewModel = {Model1 = model}, true
+    itemProcessor(t, 123)
+    settle()
+    assert(math.abs(t.scale - 0.6) < 0.001)
+    height = 1100
+    t:Layout()
+    settle()
+    local toUI = t.scale / UIParent:GetEffectiveScale()
+    assert(t.scale < 0.6 and model:GetTop()*toUI <= metrics.gameTop - 4 + 0.01
+        and t:GetBottom()*toUI >= 4 - 0.01, "model and final comparison row must both fit")
+    height = 200
+    t:Layout()
+    settle()
+    assert(math.abs(t.scale - 0.6) < 0.001, "short content must grow back")
+    addon.db.seamRedirect = false
+    addon.Bridges:Refresh("layout")
+    assert(t.scale == 1, "turning off popup redirection must release the visible tooltip")
+    addon.db.seamRedirect = true
+    t:Layout()
+    settle()
+    metrics.isSpanned = false
+    compat:Refresh()
+    assert(t.scale == 1, "unspanning with the reward still visible must restore its original scale")
+end
+
+-- The panel and reward have separate owners and dimensions.
+do
+    local quest = DUIQuestFrame
+    -- The native dialog, like its private tooltip, can have a different
+    -- effective scale from UIParent. An intro also offsets its center.
+    metrics.physicalHeight, metrics.gamePixelHeight = 3600, 2160
+    metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop = 0, 0, 2101, 1182
+    UIParent.GetEffectiveScale = function() return 0.39 end
+    quest.GetEffectiveScale = function() return quest.scale end
+    quest:SetSize(600, 550)
+    quest.frameHeight = 550
+    metrics.isSpanned = true
+    quest:ClearAllPoints()
+    quest:SetPoint("CENTER", UIParent, "CENTER", 700, 200)
+    local function fits()
+        local _, parent, _, x, y = quest:GetPoint(1)
+        local factor = quest:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        return parent == mainhand and (math.abs(x) + quest.width / 2) * factor <= 2101/2 + 0.001
+            and (math.abs(y) + quest.frameHeight / 2) * factor <= 1182/2 + 0.001
+    end
+    assert(fits() and quest.scale == 0.6, "an offset quest panel should fit without shrinking when possible")
+    metrics.gameRight = 4202
+    compat:Refresh()
+    assert(select(4, quest:GetPoint(1)) == 700, "a wider Mainhand must recover the vendor offset")
+    metrics.gameRight = 2101
+    quest:SetSize(840, 1000)
+    quest.frameHeight = 1000
+    compat:Refresh()
+    assert(fits() and math.abs(quest.scale - 1182 * 0.39 / 1000) < 0.001,
+        "a panel taller than Mainhand must fit at its complete intro height")
+    compat:Refresh()
+    assert(fits(), "repeated panel refresh must not accumulate a scale or offset")
+    quest:ClearAllPoints()
+    quest:SetPoint("CENTER", UIParent, "CENTER", -715, 0)
+    assert(fits(), "a fresh native animation offset must be confined on the other side")
+    metrics.isSpanned = false
+    compat:Refresh()
+    local _, parent, _, x, y = quest:GetPoint(1)
+    assert(parent == UIParent and x == -715 and y == 0 and quest:GetScale() == 1,
+        "unspanning must return the latest native center offset and scale")
+end
 
 -- The bridge reaches Offhand through Offhand.API only.
 local source = ReadSource("Bridges/DialogueUI/Bridge.lua")

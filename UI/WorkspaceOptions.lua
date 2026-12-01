@@ -280,7 +280,7 @@ function UI.Build(tabs,card,options)
     end
 
     local learning
-    if Offhand.isForever and Offhand.AddonWindowSelection then
+    if Offhand.LearnedAddonWindows and Offhand.LearnedAddonWindows.supportsPlacement and Offhand.AddonWindowSelection then
         learning = card(tabs.panels, L.LEARN_WINDOW_MODE_TITLE, 128,
             L.LEARN_WINDOW_HELP_OVERVIEW, L.LEARN_WINDOW_HELP_STEPS, L.LEARN_WINDOW_HELP_ELIGIBLE)
         local learnDesc = Text(learning, L.LEARN_WINDOW_CARD_DESC, 12, -34, 628)

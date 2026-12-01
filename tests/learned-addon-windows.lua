@@ -2,13 +2,17 @@ local addon = {isForever = true, db = {enabled = true}}
 local combat, gamepad, message
 local roots, controls = {}, {}
 local parent = {GetEffectiveScale = function() return 1 end,
+    IsProtected = function() return false end, IsForbidden = function() return false end,
+    GetSourceLocation = function() return "" end, GetHighestFrameLevel = function() return 1 end,
     GetNumChildren = function() return #roots end, GetChildren = function() return unpack(roots) end}
 UIParent = parent
 UIPanelWindows = {}
 ADD, DONE, NONE = "Add", "Done", "None"
 local loaded = {ExampleAddon = true, Platynator = true, ForeverDungeonJournal = true,
     DaylightUI = true, DaylightUI_InfoPanel = true, DaylightUI_UnitFrames = true, EllesmereUIChat = true}
-C_AddOns = {IsAddOnLoaded = function(name) return loaded[name] == true end}
+C_Timer = {NewTicker = function() error("unexpected ticker in the selection fixture") end}
+C_AddOns = {IsAddOnLoaded = function(name) return loaded[name] == true end,
+    GetNumAddOns = function() return 0 end, GetAddOnInfo = function() end}
 InCombatLockdown = function() return combat end
 CreateFrame = function(kind, _, owner)
     local function Noop() end
@@ -443,6 +447,7 @@ C_AddOns.GetAddOnEnableState = function(name, who)
     return name == "Dormant" and 0 or 2
 end
 assert(loadfile("Core/AddonScanner.lua"))("Offhand", addon)
+assert(loadfile("Core/FixedAddonWindows.lua"))("Offhand", addon)
 local scanner = addon.AddonScanner
 local scanFrame = Frame("ScannerSettings")
 function scanFrame:IsUserPlaced() return false end
@@ -602,6 +607,12 @@ local registered = {contract=1, defaultAnchors={ScannerSettings={"CENTER","CENTE
 assert(addon.Bridges:Register("ExampleAddon", registered))
 tick()
 assert(row("ScannerSettings").status == "COVERED" and scanFrame.points[1][4] == 0)
+registered.defaultAnchorsOnly = true
+registered.defaultAnchors = {ExampleToast={"TOP","TOP",0,-170}}
+tick()
+assert(row("ExampleToast").status == "COVERED", "list the transient alert even when hidden")
+assert(row("ScannerSettings").status == "ACTIVE", "keep scanning other windows from a toast-only bridge")
+
 -- A bridge registered under another id covers the folders its addons field lists.
 assert(not select(2, scanner:AddonStatus("CoveredFolder")), "an uncovered folder has no bridge")
 local covering = {contract=1, addons={"CoveredFolder"}, defaultAnchors={CoveredWindow={"CENTER","CENTER",0,0}}}
@@ -715,6 +726,129 @@ assert(Displays(L.SCAN_NO_ADDONS) and not buttons[L.SCAN_FORGET]:IsShown())
 buttons[L.SCAN_OFF].click()
 assert(scanner:Mode() == "off" and buttons[L.SCAN_OFF].selected)
 
+do
+    local fixed = addon.FixedAddonWindows
+    local oldRight = metrics.gameRight
+    metrics.gameRight = 1000
+    -- Exercise normal inventory and button handlers with the published toast anchor.
+    loaded.BeastTrainingTracker = true
+    table.insert(inventoryFolders, "BeastTrainingTracker")
+    local toast = Frame("BeastTrainingTrackerToast")
+    toast.source = "Interface/AddOns/BeastTrainingTracker/Alerts.lua:127"
+    toast.scale, toast.width, toast.height, toast.shown = 1, 360, 64, false
+    function toast:GetObjectType() return "Button" end
+    function toast:IsMovable() return false end
+    toast.points = {{"TOP", parent, "TOP", 0, -170}}
+    UIParent.GetWidth = function() return 1000 end
+    UIParent.GetHeight = function() return 600 end
+    local oldBuild = GetBuildInfo
+    GetBuildInfo = function() return "1.60.1", "71139", "", 16001 end
+    addon.MainhandGeometry = {GetCurrentRect=function()
+        return {left=500,bottom=0,right=1000,top=600,isSpanned=true}
+    end}
+    addon.db.seamRedirect = true
+    assert(loadfile("Bridges/Shared/DefaultAnchors.lua"))("Offhand", addon)
+    assert(loadfile("Bridges/BeastTrainingTracker/Bridge.lua"))("Offhand", addon)
+    local function check(p, x, y)
+        local a = toast.points[1]
+        assert(a[1]==p and a[4]==x and a[5]==y, table.concat({a[1],a[4],a[5]},","))
+    end
+    buttons[L.SCAN_BROWSE].click()
+    scannerCard:OpenInventory()
+    editBox.value = "BeastTrainingTracker"
+    editBox.scripts.OnTextChanged()
+    assert(Displays(L.SCAN_COVERED) and buttons[L.FIXED_OFF]:IsShown())
+    buttons[L.FIXED_OFF].click()
+    check("TOPLEFT",70,430)
+    assert(not toast.shown and Displays(L.SCAN_PLACED))
+    toast.shown = true
+    tick()
+    check("TOPLEFT",70,430)
+    toast.shown = false
+    local row = scanner:WindowsFor("BeastTrainingTracker")[1]
+    local info = assert(fixed:Preview(row))
+    assert(info.width==360 and info.height==64)
+    local oldFactory, outline = addon.UIControls.CreateFrame
+    addon.UIControls.CreateFrame = function(...)
+        outline = oldFactory(...)
+        function outline:GetLeft() return 530 end
+        function outline:GetTop() return 310 end
+        return outline
+    end
+    buttons[L.GROUP_LOOT_MOVE].click()
+    assert(outline.visible and not toast.shown)
+    outline.scripts.OnMouseUp(outline,"RightButton")
+    assert(not outline.visible)
+    check("TOPLEFT",70,430)
+    buttons[L.GROUP_LOOT_MOVE].click()
+    outline.scripts.OnDragStart(outline)
+    outline.scripts.OnDragStop(outline)
+    addon.UIControls.CreateFrame = oldFactory
+    assert(not outline.visible and not toast.shown)
+    check("TOPLEFT",530,310)
+    buttons[L.GROUP_LOOT_RESET].click()
+    check("TOP",250,-170)
+    buttons[L.FIXED_MAIN].click()
+    check("TOPLEFT",570,430)
+    toast.points = {{"CENTER",parent,"CENTER",18,25}}
+    tick()
+    assert(scanner:WindowsFor("BeastTrainingTracker")[1].status=="YIELDED")
+    buttons[L.GROUP_LOOT_RESET].click()
+    check("CENTER",18,25)
+
+    local window = Frame("SampleFixedWindow")
+    function window:IsMovable() return false end
+    window.source = "Interface/AddOns/Later/Panel.lua:1"
+    window.points = {{"CENTER",parent,"CENTER",0,0}}
+    local function fixedRow()
+        for _,v in ipairs(scanner:WindowsFor("Later")) do if v.name==window:GetName() then return v end end
+    end
+    scanner:SetMode("mainhand")
+    tick()
+    assert(fixedRow().status=="FIXED" and window.writes==0)
+    local savedRow = fixedRow()
+    assert(not fixed:Place(savedRow, "OFFHAND", 0/0, 100) and window.writes == 0)
+    assert(fixed:Place(savedRow,"OFFHAND"))
+    metrics.isSpanned = false
+    tick()
+    assert(window.points[1][1] == "CENTER", "Restore releases the custom anchor")
+    metrics.isSpanned = true
+    assert(addon.HUDCompatibility.ShouldPreservePopupPosition(window, savedRow.name),
+        "popup rescue respects a saved placement before the first spanned tick")
+    tick()
+    assert(window.points[1][1] == "TOPLEFT", "spanning again reapplies the saved placement")
+    local preview = assert(fixed:Preview(savedRow))
+    window.points = {{"CENTER",parent,"CENTER",21,37}}
+    local priorWrites = window.writes
+    assert(not fixed:Place(savedRow,nil,50,350,preview) and window.writes == priorWrites,
+        "dropping a stale outline must preserve a later anchor change")
+    tick()
+    assert(fixed:HasYielded(savedRow.name))
+    fixed:Reset(savedRow)
+    assert(window.points[1][4] == 21 and window.points[1][5] == 37)
+    assert(fixed:Place(savedRow,"OFFHAND"))
+    combat = true
+    assert(not fixed:Place(savedRow,"MAINHAND"))
+    combat = false
+    window.children = {Frame(nil,window)}
+    window.children[1].protected=true
+    local writes = window.writes
+    fixed:Reset(savedRow)
+    assert(window.writes==writes, "release waits for a safe tree")
+    window.children = {}
+    tick()
+    assert(window.points[1][1]=="CENTER" and window.points[1][4]==21, "finish the deferred reset")
+    function window:GetObjectType() return "Button" end
+    tick()
+    assert(fixedRow().status=="IDENTIFY" and not fixed:Place(savedRow,"OFFHAND"))
+    scanner:SetMode("off")
+    GetBuildInfo = oldBuild
+    metrics.gameRight = oldRight
+    table.remove(inventoryFolders)
+    editBox.value = "no addon matches"
+    editBox.scripts.OnTextChanged()
+end
+
 -- Both shortcut choices use the existing tools. Reopening the scanner while
 -- already browsing must leave the inventory expanded and retain its filter.
 local chooserButtons = {}
@@ -753,5 +887,163 @@ pick.scripts.OnClick()
 assert(not chooser:IsShown() and FindToolbar())
 FindToolbar().done.scripts.OnClick()
 assert(optionsOpened == beforePick + 1)
+
+-- Run the player entry points against fresh modules and profiles for each
+-- official client. An absent or restricted source can never authorize a move.
+local function CheckOfficialClient(build, retail, era)
+    local client = {tocVersion = build, isRetail = retail, isClassicEra = era, isForever = false,
+        L = L, db = {enabled = true}, Viewport = addon.Viewport,
+        UIControls = addon.UIControls, Print = addon.Print}
+    for _, path in ipairs({"Core/WorkspaceRegions.lua", "Core/HUDCompatibility.lua",
+        "Core/CanvasCompatibility.lua", "Core/AddonWindowCatalog.lua", "Core/Bridges.lua",
+        "Core/LearnedAddonWindows.lua", "Core/FixedAddonWindows.lua", "Core/AddonScanner.lua",
+        "UI/AddonWindowSelection.lua", "UI/AddonScannerOptions.lua"}) do
+        assert(loadfile(path))("Offhand", client)
+    end
+    local tool, learned = client.AddonScanner, client.LearnedAddonWindows
+    assert(tool and not tool.inventoryOnly and learned.supportsPlacement)
+    local previousRoots = roots
+    roots = {}
+    local ordinary = Frame("OfficialAddonOptions")
+    local fixedRoot = Frame("OfficialAddonAlert")
+    function fixedRoot:IsMovable() return false end
+    fixedRoot.points = {{"TOP",parent,"TOP",0,0}}
+    tool:SetMode("review")
+    local rows = tool:WindowsFor("ExampleAddon")
+    assert(#rows == 2 and rows[1].name == "OfficialAddonAlert" and rows[1].status == "FIXED")
+    assert(rows[2].name == "OfficialAddonOptions" and ordinary.writes == 0 and fixedRoot.writes == 0)
+    assert(tool:AddonStatus("Dormant") == "DISABLED")
+
+    local choices = {}
+    client.UIControls.CreateFrame = function(kind)
+        local widget = Widget()
+        if kind == "Button" then choices[#choices+1] = widget end
+        return widget
+    end
+    local opened = false
+    local dialog = tool:CreateToolChooser(Widget(), function() opened = true end)
+    dialog:Show()
+    choices[3].scripts.OnClick()
+    assert(opened and not dialog:IsShown())
+    client.UIControls.CreateFrame = nil
+    dialog:Show()
+    choices[2].scripts.OnClick()
+    local button = assert(FindButton(ordinary:GetName()))
+    button.scripts.OnClick(button)
+    client.AddonWindowSelection:Stop()
+    assert(client.db.learnedAddonWindows.OfficialAddonOptions and ordinary.writes == 1)
+    ordinary.shown = false
+    learned:Refresh()
+    ordinary.shown = true
+    ordinary.points = {{"CENTER",parent,"CENTER",0,0}}
+    learned:Refresh()
+    assert(ordinary.writes == 2 and ordinary.points[1][1] == "TOPLEFT")
+    local restrictedChild = Frame(nil, ordinary)
+    restrictedChild.IsAnchoringRestricted = function() return true end
+    ordinary.children = {restrictedChild}
+    learned:ForgetName(ordinary:GetName())
+    assert(ordinary.writes == 2, "wait until the child permits anchor changes before releasing")
+    ordinary.children = {}
+    learned:Refresh()
+    assert(ordinary.points[1][3] == "CENTER")
+    function ordinary:IsUserPlaced() return false end
+    tool:SetMode("mainhand")
+    assert(ordinary.points[1][3] == "BOTTOMLEFT")
+    tool:SetMode("off")
+    assert(ordinary.points[1][3] == "CENTER")
+
+    assert(client.FixedAddonWindows:Place(rows[1], "OFFHAND"))
+    assert(client.FixedAddonWindows:Place(rows[1], "MAINHAND"))
+    client.FixedAddonWindows:Reset(rows[1])
+    assert(fixedRoot.points[1][1] == "TOP" and fixedRoot.points[1][3] == "TOP")
+    local writes = ordinary.writes
+    local secret = {}
+    issecretvalue = function(value) return value == secret end
+    ordinary.source = secret
+    assert(not learned:DescribeSelection(ordinary))
+    ordinary.source = "Interface/AddOns/ExampleAddon/Settings.lua:12"
+    ordinary.children = {Frame(nil, ordinary)}
+    ordinary.children[1].IsAnchoringRestricted = function() return true end
+    assert(not learned:DescribeSelection(ordinary))
+    ordinary.children = {}
+    ordinary.isManagedFrame = true
+    assert(not learned:DescribeSelection(ordinary) and ordinary.writes == writes)
+    issecretvalue = nil
+    roots = previousRoots
+end
+CheckOfficialClient(120105, true, false)
+CheckOfficialClient(11509, false, true)
+CheckOfficialClient(20506, false, false)
+CheckOfficialClient(50504, false, false)
+
+do
+    local sourceMethod = parent.GetSourceLocation
+    parent.GetSourceLocation = nil
+    local partial = {db = {enabled = true, addonScanner = {mode = "mainhand"}},
+        CanvasCompatibility = addon.CanvasCompatibility, Bridges = addon.Bridges, API = addon.API}
+    for _, path in ipairs({"Core/LearnedAddonWindows.lua", "Core/FixedAddonWindows.lua", "Core/AddonScanner.lua"}) do
+        assert(loadfile(path))("Offhand", partial)
+    end
+    local tool = partial.AddonScanner
+    assert(tool.inventoryOnly and #tool:Inventory() > 0 and tool:AddonStatus("Dormant") == "DISABLED")
+    tool:SetMode("review")
+    tool:Tick()
+    assert(tool:Mode() == "off" and not partial.FixedAddonWindows and not partial.LearnedAddonWindows:CanScan())
+    assert(partial.db.addonScanner.mode == "mainhand", "browsing with partial APIs preserves saved rules")
+    parent.GetSourceLocation = sourceMethod
+end
+
+-- CoA exposes the legacy addon list. Browsing must never activate imported
+-- discovery rules or recommend a scanner mode the client cannot use.
+local legacy = {isLegacyWrath = true, L = L, UIControls = addon.UIControls,
+    API = {RegisterGeometryCallback = function() end},
+    db = {addonScanner = {mode = "mainhand", rules = {Old = {owner = "DragonUI"}}},
+        learnedAddonWindows = {OldManual = {owner = "DragonUI"}}}}
+C_AddOns = nil
+local folders = {"Offhand", "DragonUI", "DragonUI_Options", "Dormant"}
+GetNumAddOns = function() return #folders end
+GetAddOnInfo = function(key)
+    local name = type(key) == "number" and folders[key] or key
+    local enabled = name ~= "Dormant" and 1 or nil
+    return name, name, "", enabled, enabled
+end
+IsAddOnLoaded = function(name) return name == "DragonUI" end
+for _, path in ipairs({"Core/Bridges.lua", "Core/CanvasCompatibility.lua",
+    "Bridges/DragonUI/Layout.lua", "Core/AddonScanner.lua", "UI/AddonScannerOptions.lua"}) do
+    assert(loadfile(path))("Offhand", legacy)
+end
+local browser = assert(legacy.AddonScanner)
+assert(browser.inventoryOnly and table.concat(browser:Inventory(), ",") == "Dormant,DragonUI,DragonUI_Options")
+assert(browser:AddonStatus("Dormant") == "DISABLED" and browser:AddonStatus("DragonUI_Options") == "UNLOADED")
+local status, integrated = browser:AddonStatus("DragonUI")
+assert(status == "LOADED" and integrated)
+local rows = browser:WindowsFor("DragonUI")
+assert(#rows == 0, "CoA cannot open DragonUI's addon manager without the stock Escape menu")
+local stockWrath = {isLegacyWrath = true, API = {RegisterGeometryCallback = function() end}}
+GameMenuFrame = {}
+assert(loadfile("Core/Bridges.lua"))("Offhand", stockWrath)
+assert(loadfile("Bridges/DragonUI/Layout.lua"))("Offhand", stockWrath)
+assert(stockWrath.Bridges:GetInventoryWindows("DragonUI").DragonUI_AddonList)
+GameMenuFrame = nil
+browser:SetMode("review")
+assert(browser:Mode() == "off" and legacy.db.addonScanner.mode == "mainhand")
+buttons, labels = {}, {}
+legacy.UIControls.CreateFrame = function(kind)
+    local widget = Widget()
+    if kind == "EditBox" then editBox = widget end
+    return widget
+end
+CreateFrame = legacy.UIControls.CreateFrame
+local card = browser:BuildOptions(Widget(), Widget, function(_, text)
+    local label = Widget()
+    label:SetText(text)
+    labels[#labels+1] = label
+    return label
+end, BrowserButton)
+card:OpenInventory()
+assert(Displays(L.SCAN_EMPTY_KNOWN) and not buttons[L.SCAN_OBSERVE] and not buttons[L.SCAN_AUTO])
+editBox.value = "dragonui_options"
+editBox.scripts.OnTextChanged()
+assert(Displays("DragonUIOptionsPanel") and Displays(L.SCAN_DECLARED))
 
 print("PASS: learned windows confirm identity, restore only placement, yield, and release safely")

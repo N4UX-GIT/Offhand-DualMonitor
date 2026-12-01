@@ -3,13 +3,24 @@ if not Offhand.AddonScanner then return end
 
 function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
     local L, controls = Offhand.L, Offhand.UIControls
-    local panel = card(parent, L.SCAN_TITLE, 110, L.SCAN_HELP)
+    local inventoryOnly = self.inventoryOnly
+    local intro = inventoryOnly and L.SCAN_KNOWN_HELP or L.SCAN_INTRO
+    local panel = card(parent, inventoryOnly and L.SCAN_BROWSE or L.SCAN_TITLE, 110,
+        inventoryOnly and L.SCAN_KNOWN_HELP or L.SCAN_HELP)
     local function Paragraph(owner, value, x, top, width)
         local label = Text(owner, value, x, -top, width)
         return controls.FitCompactParagraph(label, value, width)
     end
-    local top = 42 + Paragraph(panel, L.SCAN_INTRO, 12, 34, 628)
-    local modes = {
+    local top = 42 + Paragraph(panel, intro, 12, 34, 628)
+    for _, entry in ipairs(Offhand.Bridges and Offhand.Bridges:GetSettingsContributions("addonTools") or {}) do
+        local button = Button(panel, L[entry.label], 12, -top, 213, function()
+            if entry.open() then Offhand.Options:Close() end
+        end)
+        local height = math.max(32, Paragraph(panel, L[entry.help], 237, top + 4, 403) + 8)
+        button:SetHeight(height)
+        top = top + height + 6
+    end
+    local modes = inventoryOnly and {} or {
         {id = "off", label = L.SCAN_OFF, help = L.SCAN_OFF_HELP},
         {id = "review", label = L.SCAN_OBSERVE, help = L.SCAN_OBSERVE_HELP},
         {id = "mainhand", label = L.SCAN_AUTO, help = L.SCAN_AUTO_HELP},
@@ -43,6 +54,12 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
     local kindText = Text(browser, "", 12, 0, 628)
     local inventory, matches, addonIndex, windowIndex = {}, {}, 1, 1
     local selected, prevAddon, nextAddon, prevWindow, nextWindow, ignore
+    local fixed = not inventoryOnly and Offhand.FixedAddonWindows
+    local placementButtons, outline, editing, preview = {}
+    local function CancelOutline()
+        editing, preview = nil, nil
+        if outline then outline:StopMovingOrSizing(); outline:Hide() end
+    end
     local function Position(widget, x, y)
         widget:ClearAllPoints()
         widget:SetPoint("TOPLEFT", browser, "TOPLEFT", x, -y)
@@ -52,7 +69,7 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         panel:SetHeight(height)
         if panel.onSizingChanged then panel.onSizingChanged() end
     end
-    local lastAddon, lastWindow, lastDetail, lastAction
+    local lastAddon, lastWindow, lastDetail, lastAction, lastPlacement
     local function Draw()
         local name = matches[addonIndex]
         local rows = name and self:WindowsFor(name) or {}
@@ -68,12 +85,18 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
             if selected then
                 windowLine = string.format(L.SCAN_WINDOW_ROW, windowIndex, #rows, selected.name)
                 detail = L["SCAN_" .. selected.status]
+            elseif inventoryOnly then windowLine = L.SCAN_EMPTY_KNOWN
             elseif status == "DISABLED" then windowLine = L.SCAN_EMPTY_DISABLED
             elseif mode == "off" then windowLine = L.SCAN_EMPTY_OFF
             else windowLine = L.SCAN_NO_WINDOWS end
         end
         local action
-        if selected and selected.file and not bridge and selected.status ~= "MANUAL" and selected.status ~= "BRIDGE"
+        local hasPlacement = selected and (selected.status == "PLACED" or selected.status == "YIELDED")
+        local placement = fixed and selected and (selected.status == "FIXED" or hasPlacement
+            or selected.status == "COVERED" and selected.file) or false
+        if editing and (not selected or editing.name ~= selected.name or editing.profile ~= Offhand.db) then CancelOutline() end
+        if selected and selected.file and not placement and selected.status ~= "IDENTIFY"
+            and not self:HasPlacementOwner(selected.owner, selected.name) and selected.status ~= "MANUAL" and selected.status ~= "BRIDGE"
             and selected.status ~= "FULL" and mode ~= "off" then
             action = selected.status == "IGNORED" and L.SCAN_ALLOW or L.SCAN_FORGET
             detail = detail .. "\n" .. (selected.status == "IGNORED" and L.SCAN_ALLOW_HELP or L.SCAN_FORGET_HELP)
@@ -82,7 +105,9 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         nextAddon:SetEnabled(addonIndex < #matches)
         prevWindow:SetEnabled(windowIndex > 1)
         nextWindow:SetEnabled(windowIndex < #rows)
-        if lastAddon == addonLine and lastWindow == windowLine and lastDetail == detail and lastAction == action then return end
+        if lastAddon == addonLine and lastWindow == windowLine and lastDetail == detail and lastAction == action
+            and lastPlacement == placement then return end
+        lastPlacement = placement
         lastAddon, lastWindow, lastDetail, lastAction = addonLine, windowLine, detail, action
         addonText:SetText(addonLine)
         windowText:SetText(windowLine)
@@ -104,6 +129,14 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
             ignore:Show()
             bottom = bottom + 32
         else ignore:Hide() end
+        for i, button in ipairs(placementButtons) do
+            if placement then
+                Position(button, 12 + (i-1)%2*316, bottom + math.floor((i-1)/2)*32)
+                button:SetEnabled(i ~= 4 or hasPlacement)
+                button:Show()
+            else button:Hide() end
+        end
+        if placement then bottom = bottom + 64 end
         browser:SetHeight(bottom)
         Resize(closedHeight + bottom + 8)
     end
@@ -127,6 +160,59 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         self:ToggleIgnore(selected)
         Draw()
     end)
+    if fixed then
+        local function Failed(row) Offhand:Print(L.FIXED_FAILED, row.name) end
+        local function Adjust(row)
+            local info, _, _, x, y = fixed:Preview(row)
+            if not info then Failed(row); return end
+            if not outline then
+                outline = controls.CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+                controls.StyleSurface(outline, "card")
+                outline:SetBackdropColor(0.08, 0.1, 0.14, 0.25)
+                outline:SetFrameStrata("TOOLTIP")
+                outline:EnableMouse(true)
+                outline:SetMovable(true)
+                outline:RegisterForDrag("LeftButton")
+                outline.label = outline:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                outline.label:SetPoint("CENTER")
+                outline:SetScript("OnDragStart", function(f)
+                    if editing and not InCombatLockdown() then f:StartMoving() end
+                end)
+                outline:SetScript("OnDragStop", function(f)
+                    f:StopMovingOrSizing()
+                    local current = editing
+                    if current and not fixed:Place(current, nil, f:GetLeft(), f:GetTop(), preview) then Failed(current) end
+                    CancelOutline()
+                    Draw()
+                end)
+                outline:SetScript("OnMouseUp", function(_, button)
+                    if button == "RightButton" then CancelOutline() end
+                end)
+                outline:RegisterEvent("PLAYER_REGEN_DISABLED")
+                outline:SetScript("OnEvent", CancelOutline)
+                Offhand.API.RegisterGeometryCallback(outline, CancelOutline)
+            end
+            editing, preview = row, info
+            outline.label:SetText(row.name .. "\n" .. L.FIXED_DRAG_HINT)
+            outline:SetSize(info.width, info.height)
+            outline:ClearAllPoints()
+            outline:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+            outline:Show()
+        end
+        for i, key in ipairs({"FIXED_MAIN", "FIXED_OFF", "GROUP_LOOT_MOVE", "GROUP_LOOT_RESET"}) do
+            placementButtons[i] = Button(browser, L[key], 12, 0, 307, function()
+                local row = selected
+                CancelOutline()
+                if not row then return end
+                if i == 3 then Adjust(row)
+                elseif i == 4 then fixed:Reset(row)
+                elseif not fixed:Place(row, i == 1 and "MAINHAND" or "OFFHAND") then Failed(row) end
+                Draw()
+            end)
+            placementButtons[i]:Hide()
+        end
+        browser:SetScript("OnHide", CancelOutline)
+    end
     filter:SetScript("OnTextChanged", Filter)
     local elapsed = 0
     browser:SetScript("OnUpdate", function(_, dt)

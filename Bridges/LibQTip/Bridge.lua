@@ -39,7 +39,7 @@ local tooltips, queued = 0, 0
 -- Offhand decides whether to move it; spillOnly leaves a tooltip opened on another monitor there.
 local function queue(tip)
     if type(API.QueuePopupBounds) ~= "function" then return end
-    if API.QueuePopupBounds(tip, nil, true) then queued = queued + 1 end
+    if API.QueuePopupBounds(tip, nil, nil, true) then queued = queued + 1 end
 end
 
 local function watch(tip)

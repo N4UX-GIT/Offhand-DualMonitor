@@ -68,6 +68,8 @@ local function MakeBag(name, left, top, frameLevel, bgLevel, userPlaced, bgProte
     }
     function f:GetName() return self.name end
     function f:IsShown() return self.shown end
+    function f:GetParent() return UIParent end
+    function bg:GetParent() return f end
     function f:IsForbidden() return false end
     function f:IsProtected() return false end
     function f:IsAnchoringRestricted() return false end
@@ -126,6 +128,11 @@ local Offhand = {
 LoadChunk("Core/CanvasForeverBags.lua", "Offhand", Offhand)
 
 local Canvas = { SetWorkspacePanelOpen = function() end }
+local bagShown, registryOwner
+EventRegistry = { RegisterCallback = function(_, event, fn, owner)
+    assert(event == "ContainerFrame.OpenBag")
+    bagShown, registryOwner = fn, owner
+end }
 Offhand.CanvasForeverBags.Install(Canvas, {
     WithWorkspace = function(m) return m end,
     CanManagePanelsFromAddon = function() return true end,
@@ -188,4 +195,38 @@ Canvas:RefreshForeverNativeBagPlacement(combatBag)
 assert(combatBag.userPlaced == true, "Combat must never call SetUserPlaced")
 assert(combatBag.Bg.setLevelCalls == 0, "Combat must never call Bg:SetFrameLevel")
 
+-- Real unspanned Forever report: root 1, Bg 10000, NineSlice 499, user-placed.
+-- Exercise the event entry point without a placement restore or a backpack proxy tick.
+local single = MakeBag("ContainerFrame1", 440, 680, 1, 10000, true)
+ContainerFrame1 = single
+Offhand.Viewport.GetMetrics = function() return { isSpanned = false } end
+local queued = {}
+C_Timer.After = function(_, fn) queued[#queued + 1] = fn end
+local function observe(event)
+    if event == "BAG_OPEN" then bagShown(registryOwner, single)
+    else Canvas:QueueBackpackLayerCheck() end
+end
+local function settle() for _, fn in ipairs(queued) do fn() end queued = {} end
+observe("BAG_OPEN")
+assert(#queued == 0 and single.Bg.level == 10000)
+inCombat = false
+observe("PLAYER_REGEN_ENABLED")
+observe("BAG_OPEN")
+assert(#queued == 1)
+settle()
+assert(single.Bg.level == 1 and single.userPlaced and #single.setUserPlacedCalls == 0)
+assert(single.left == 440 and single.top == 680)
+observe("BAG_OPEN")
+settle()
+assert(single.Bg.setLevelCalls == 1)
+single.Bg.level = 10000
+Offhand.HasCustomBagAddon = function() return true end
+observe("BAG_OPEN")
+settle()
+assert(single.Bg.level == 10000)
+Offhand.HasCustomBagAddon = nil
+observe("BAG_OPEN")
+inCombat = true
+settle()
+assert(single.Bg.level == 10000, "combat started before the deferred check")
 print("forever-native-bag-overlay tests passed")

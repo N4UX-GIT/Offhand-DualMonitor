@@ -117,29 +117,53 @@ end
 -- Forever docks its party tools to UIParent again on every fold/unfold,
 -- including through gamepad bindings. Clip the folded body at the game edge
 -- just as the physical screen clips it in an ordinary single-window layout.
-local partyDockClip, hookedManager
+local partyDockClip, hookedManager, clipX, clipY, clipCustom
+local function NativePartyDock(frame)
+    if not frame or (frame.IsForbidden and frame:IsForbidden()) then return false end
+    local parent = frame:GetParent()
+    if parent ~= UIParent and parent ~= partyDockClip then return false end
+    local point, relative, corner, x, y = frame:GetPoint(1)
+    return frame:GetNumPoints() == 1 and point == "TOPLEFT" and corner == point
+        and (relative == UIParent or relative == partyDockClip)
+        and (math.abs(x) < 0.1 or math.abs(x + 200) < 0.1) and math.abs(y + 140) < 0.1
+end
+
+local function SavedLeaderToolsPosition()
+    local p = Offhand.db and Offhand.db.leaderToolsPosition
+    if type(p) == "table" and type(p.x) == "number" and p.x >= 0 and p.x <= 1
+        and type(p.y) == "number" and p.y >= 0 and p.y <= 1 then return p end
+end
+
+local function DrawerTravel(frame, rect)
+    local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return math.max(0, rect.width - frame:GetWidth() * scale),
+        math.max(0, rect.height - frame:GetHeight() * scale), 140 * scale
+end
+
 local function UpdatePartyDock()
     local frame = _G.CompactRaidFrameManager
-    if not Offhand.isForever or not frame or not hooksecurefunc then return end
-    if frame.IsForbidden and frame:IsForbidden() then return end
+    local position = SavedLeaderToolsPosition()
+    if not Offhand.isForever and not (Offhand.isRetail and (position or partyDockClip)) then return end
+    if not frame or not hooksecurefunc or (frame.IsForbidden and frame:IsForbidden()) then return end
+    local parent = frame:GetParent()
+    if parent ~= UIParent and parent ~= partyDockClip then return end
+    local locked = InCombatLockdown and InCombatLockdown()
+    if locked and (position or clipCustom or not Offhand.isForever or parent ~= partyDockClip or frame:IsProtected()) then return end
     if hookedManager ~= frame then
         hookedManager = frame
         hooksecurefunc(frame, "SetPoint", function(_, _, relative)
             if relative ~= partyDockClip then UpdatePartyDock() end
         end)
+        -- The available travel changes when Blizzard lays out a different set of group controls.
+        if frame.SetHeight then
+            hooksecurefunc(frame, "SetHeight", function()
+                if SavedLeaderToolsPosition() then UpdatePartyDock() end
+            end)
+        end
     end
-
-    local parent = frame:GetParent()
-    if parent ~= UIParent and parent ~= partyDockClip then return end
-    local locked = InCombatLockdown and InCombatLockdown()
-    if locked and (parent ~= partyDockClip or frame:IsProtected()) then return end
-
     local point, relative, corner, x, y = frame:GetPoint(1)
-    local native = frame:GetNumPoints() == 1 and point == "TOPLEFT" and corner == point
-        and (relative == UIParent or relative == partyDockClip)
-        and (math.abs(x) < 0.1 or math.abs(x + 200) < 0.1) and math.abs(y + 140) < 0.1
     local rect = Mainhand:GetRect()
-    if not native or not rect.isSpanned then
+    if not NativePartyDock(frame) or not rect.isSpanned or (not Offhand.isForever and not position) then
         if not locked and partyDockClip and parent == partyDockClip then
             frame:SetParent(UIParent)
             if relative == partyDockClip then frame:SetPoint(point, UIParent, corner, x, y) end
@@ -152,11 +176,60 @@ local function UpdatePartyDock()
         -- Edit Mode's party and raid selection overlays can intercept both arrows.
         partyDockClip:SetFrameStrata("DIALOG")
         partyDockClip:EnableMouse(false)
-        partyDockClip:SetAllPoints(Mainhand:CreateAnchor())
         partyDockClip:SetClipsChildren(true)
     end
+    local dx, dy = 0, 0
+    if position then
+        local travelX, travelY, nativeInset = DrawerTravel(frame, rect)
+        dx, dy = position.x * travelX, nativeInset - position.y * travelY
+    end
+    if not locked and (dx ~= clipX or dy ~= clipY) then
+        local anchor = Mainhand:CreateAnchor()
+        partyDockClip:ClearAllPoints()
+        if dx == 0 and dy == 0 then
+            partyDockClip:SetAllPoints(anchor)
+        else
+            -- Move the clipping edge along with the tab so the folded body stays hidden.
+            partyDockClip:SetPoint("TOPLEFT", anchor, "TOPLEFT", dx, dy)
+            partyDockClip:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT")
+        end
+        clipX, clipY = dx, dy
+    end
+    clipCustom = position ~= nil
     if parent ~= partyDockClip then frame:SetParent(partyDockClip) end
     if relative ~= partyDockClip then frame:SetPoint(point, partyDockClip, corner, x, y) end
+end
+
+Mainhand.RefreshLeaderTools = UpdatePartyDock
+
+function Mainhand:GetLeaderToolsPlacement()
+    if InCombatLockdown() then return nil, "LEADER_TOOLS_COMBAT" end
+    local rect = self:GetRect()
+    if not rect.isSpanned then return nil, "LEADER_TOOLS_SPAN" end
+    local frame = _G.CompactRaidFrameManager
+    if not NativePartyDock(frame) then return nil, "LEADER_TOOLS_OWNER" end
+    local travelX, travelY, inset = DrawerTravel(frame, rect)
+    local p = SavedLeaderToolsPosition()
+    return {
+        left = rect.left, top = rect.top, travelX = travelX, travelY = travelY,
+        x = p and p.x * travelX or 0, y = p and p.y * travelY or math.min(inset, travelY),
+    }
+end
+
+function Mainhand:PlaceLeaderTools(left, top)
+    local area, reason = self:GetLeaderToolsPlacement()
+    if not area then return false, reason end
+    Offhand.db.leaderToolsPosition = {
+        x = area.travelX > 0 and Clamp((left - area.left) / area.travelX, 0, 1) or 0,
+        y = area.travelY > 0 and Clamp((area.top - top) / area.travelY, 0, 1) or 0,
+    }
+    UpdatePartyDock()
+    return true
+end
+
+function Mainhand:ResetLeaderTools()
+    Offhand.db.leaderToolsPosition = {}
+    UpdatePartyDock()
 end
 
 if Offhand.API and Offhand.API.RegisterGeometryCallback then

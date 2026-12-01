@@ -48,6 +48,37 @@ DragonUI = {db = {profile = {}, GetCurrentProfile = function() return "fixture" 
     EditorMode = {IsActive = function(self) return self.active end}, PositionPresets = native}
 OffhandCharDB = {}
 DragonUI.EditorMode.active = true
+assert(not bridge:GetSettingsContributions("addonTools"))
+offhand.clientBuild = "12340"
+local cold, opened = 0, false
+function DragonUI:ToggleOptionsUI(tab)
+    if InCombatLockdown() then return end
+    cold = cold + 1
+    self.OptionsPanel = {Open = function(_, id) opened = id end, IsOpen = function() return opened == "modules" end}
+    self.OptionsPanel:Open(tab)
+end
+assert(not bridge:GetSettingsContributions("addonTools"), "a missing stock menu does not identify CoA")
+local activeMode, token = false, "HERO"
+Enum = {RealmGameMode = {ConquestOfAzeroth = 11}, Class = {CustomStart = 12, HERO = 10, TINKER = 28}}
+C_GameMode = {IsGameModeActive = function(self, mode) assert(self == C_GameMode and mode == 11); return activeMode end}
+C_Player = {IsCustomClass = function() return true end}
+UnitClass = function() return "fixture", token end
+assert(not bridge:GetSettingsContributions("addonTools"), "classless Ascension is not CoA")
+activeMode = true
+assert(bridge:GetSettingsContributions("addonTools"))
+activeMode, token = false, "TINKER"
+local shortcut = assert(bridge:GetSettingsContributions("addonTools"))[1]
+offhand.isLegacyWrath = false
+assert(not bridge:GetSettingsContributions("addonTools"))
+offhand.isLegacyWrath = true
+assert(shortcut.open() and opened == "modules" and cold == 1)
+assert(shortcut.open() and cold == 1)
+InCombatLockdown = function() return true end
+assert(not shortcut.open() and cold == 1)
+InCombatLockdown = function() return false end
+GameMenuFrame = {}
+assert(not bridge:GetSettingsContributions("addonTools"))
+GameMenuFrame = nil
 assert(select(2, bridge:Generate(rect)) == "open")
 DragonUI.EditorMode.active = false
 native.fail = true
@@ -132,3 +163,40 @@ checkFirstEntry(nil, true, true, 0, OffhandCompanionTopology)
 checkFirstEntry(nil, false, false, 0, OffhandCompanionTopology)
 OffhandCompanionTopology = nil
 checkFirstEntry(nil, true, false, 0)
+
+do
+    local buttons, writes = {}, {}
+    local value, hardware = "0", "0"
+    GetCVar = function(k) return k == "gxCursor" and hardware or value end
+    SetCVar = function(k, v)
+        assert(k == "cursorSizePreferred")
+        writes[#writes+1], value = v, v
+    end
+    local noop = function() end
+    local card = {CreateFontString = function() return {SetPoint=noop, SetText=noop} end,
+        SetHeight=noop, HookScript=function(self, event, fn) assert(event=="OnShow"); self.onShow=fn end}
+    offhand.SetTooltip = noop
+    offhand.L = setmetatable({}, {__index=function(_, k) return k end})
+    offhand.UIControls = {SetChoiceSelected=function(button, active) button.selected=active end,
+        CreateFrame=function()
+            local button = {SetPoint=noop, SetSize=noop, SetText=noop,
+                SetScript=function(self, e, fn) assert(e=="OnClick"); self.click=fn end}
+            buttons[#buttons+1]=button
+            return button
+        end}
+    assert(loadfile("UI/OptionsActions.lua"))("Offhand", offhand)
+    token = "HERO"
+    offhand.OptionsActions.AddCoACursorSize(card)
+    assert(#buttons == 0)
+    token = "TINKER"
+    offhand.OptionsActions.AddCoACursorSize(card)
+    card.onShow()
+    assert(#buttons == 4 and buttons[2].selected and #writes == 0)
+    buttons[2].click()
+    assert(#writes == 2 and writes[1] == "-1" and writes[2] == "0")
+    buttons[4].click()
+    assert(#writes == 3 and value == "2" and buttons[4].selected)
+    hardware = "1"
+    buttons[4].click()
+    assert(#writes == 4 and writes[4] == "2")
+end

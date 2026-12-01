@@ -1,5 +1,21 @@
 # Compatibility regression baseline
 
+## December 1 Beta 46 release checks
+
+On Forever build 71139 at 4000 × 2560, physical Escape dismissed the trainer greeting, course list and both Inspect windows before clearing their targets. A separate targetless press opened the Game Menu. Ordinary Inspect showed 15 equipped slots. A second player's Inspect appeared 0.320 seconds before the matching server response and showed 16 equipped slots outside the five native panel slots and special-window list. The separate Blizzard backpack stayed visible and stationary on Offhand throughout all 13,236 frame samples. The five qualifying watches recorded zero hidden, moved or unreadable samples, Lua errors, blocked actions or forbidden actions. A preliminary Inspect watch without a selected player was excluded. [Escape receipt](../tests/compatibility/forever-native-real-escape.json)
+
+Windows Companion Beta 5 restored OpenMap v0.8.15, Character and the separate backpack to their baseline coordinates on the left portrait display. With the span applied after world entry, the panels were back within 1.53 seconds of the first observed span. With the span applied at character selection, they were back within 2.76 seconds of world entry. Collections stayed closed. Both detached Prat 3.9.117 tabs retained their visibility, size and position on opposite displays. Both launches used identical saved settings and received no in-world panel input. All three qualifying sessions recorded zero Lua errors, blocked actions, forbidden actions or dropped samples. [Restart receipt](../tests/compatibility/forever-workspace-restart.json)
+
+## Post-Beta 45 backpack and Leader Tools checks
+
+On November 30, the default separate backpack on Forever 1.60.1.71139 showed a grey layer over the search box, item slots and currency. Offhand was enabled in a single-window layout. Both the root and its background reported unprotected, the root was user-placed, and Offhand reported no replacement bag owner. MoveMyBags and DaylightUI Bags reported unloaded. The root, background and border levels were 1, 10000 and 499 respectively. Opening the bag and lowering only the background to the root level immediately restored the artwork. The bag was returned to its original closed state. On the post-release candidate, the test raised the closed backpack background to 10000 and opened it through the native backpack API. It remained at 10000 immediately after opening and automatically returned to the root level of 1 within 0.55 seconds. The bag remained visible. The original sequence involving reload, combat or disabling DaylightUI remains unknown.
+
+The Leader Tools setting targets Blizzard’s native party and raid drawer on Forever and Retail. In **Display & HUD > Leader Tools**, **Move position** opens a draggable preview on Mainhand. **Reset position** restores the previous default for that client. Regression tests cover drag and reset, scale, left Offhand, folding, role-dependent drawer height, combat deferral, restore and custom anchors. The [earlier Forever drawer test](FOREVER-PARTY-FLYOUT-QA-20261120.md) covers the default dock. On Forever with the portrait Offhand to the left of Mainhand, a physical drag moved the preview 472 pixels right and 279 pixels down. Reopening **Move position** showed it at the drop point. The native drawer clip moved from (1097.14, 1101.71) to (1456.76, 889.14) in UI coordinates and retained that position through the Escape checks. Live group controls, folding, reload persistence of the custom position, combat and Retail remain unverified.
+
+Forever 71139, 4000 x 2560, physical Escape. Ordinary Inspect showed 10 equipped slots. A different player’s early Inspect appeared 0.262 seconds before the matching response and showed 16 equipped slots. Across five qualifying watches, 9,733 rendered-frame samples found the separate backpack visible on Offhand at (637.62, 142.38), size 178 x 305, with zero hidden, moved or unreadable samples. Each watch recorded zero errors and zero new blocked or forbidden actions. One preliminary early Inspect attempt without an eligible target was excluded. The targetless control opened Game Menu. [Post-release Escape receipt](../tests/compatibility/forever-native-real-escape.json)
+
+Two fresh Forever processes also exercised the post-release candidate with Windows Companion Beta 5, Prat and OpenMap. With a span applied after world entry, the panels returned 1.53 seconds after the first observed span. With a span at character selection, they returned 3.87 seconds after world entry. Both matched the fresh baseline for the map, character pane, separate backpack, closed Collections window and both detached chat tabs. [Post-release restart receipt](../tests/compatibility/forever-workspace-restart.json)
+
 The [November 30 Forever map investigation](FOREVER-MAP-QA-20261130.md) covers the Blizzard World Map and Zone Map, OpenMap, OneForAll, Leatrix Maps, Mapster and the reported Dialogue UI overlap.
 
 ## November 30 Beta 45 native Escape check
@@ -15,7 +31,7 @@ The public-labelled Offhand 2.1.5-beta.45 ZIP and Windows Companion 2.1.9-beta.5
 
 A new observer session swapped the two players and repeated both inspections and the targetless Game Menu check. Ordinary Inspect showed 10 equipped slots in the left slot. Early Inspect appeared 0.275 seconds before the new matching response and showed 16 equipped slots outside the native slots and special-window list. The same Escape order held for both players.
 
-Each qualifying watch recorded zero new blocked or forbidden addon actions. An earlier trainer setup attempt generated one forbidden call from the private QA helper. It was excluded. Both qualifying trainer watches and the final Inspect and menu repeats recorded zero session errors, blocked actions or forbidden actions. Flight paths, combat Escape and equipped bags 1–4 remain outside this check. [Source fingerprints and archive hash](../tests/compatibility/forever-native-real-escape.json)
+Each qualifying watch recorded zero new blocked or forbidden addon actions. An earlier trainer setup attempt generated one forbidden call from the private QA helper. It was excluded. Both qualifying trainer watches and the final Inspect and menu repeats recorded zero session errors, blocked actions or forbidden actions. Flight paths, combat Escape and equipped bags 1–4 remain outside this check.
 
 Compatibility is a set of tested behaviors, not a promise that every version of
 an addon will work. Keep versions, client builds, topology, mode and remaining
@@ -37,7 +53,82 @@ That development build could read a separate placement helper before reload. The
 
 The Lua regression suite exercises the **Set to Windowed** and **Still blurry?** actions from the clarity check. It covers a successful mode request, an open Graphics panel, unavailable display settings, and keeping the screenshot checklist visible after Restore Window. A live click through these two new controls on Forever remains pending.
 
-## Forever addon scanner development candidate
+## Addon Tools client support in the development candidate
+
+Retail, Classic Era, progression Classic, and Forever can use **Addon Tools**
+when the client exposes addon inventory, frame source, and protection checks.
+Choose **Find Addon Windows → Review windows**, then open the addon's window.
+Review leaves it in place. With WoW spanned, **Remember a Window** saves an
+eligible movable window on Offhand. **Center default windows on Mainhand**
+applies to eligible windows that open at the center of the combined displays.
+CoA's legacy client and modern clients missing the placement APIs open the
+installed-addon browser directly.
+
+In **Addon Tools → Find Addon Windows**, select an addon to see which of its
+windows Offhand can place. For an eligible fixed window, choose **Place on
+Mainhand** or **Place on Offhand**. **Move position** shows an outline you can drag to a
+specific spot even while a known alert is hidden. Dropping saves the position
+in the current profile. Right-clicking the outline cancels. **Reset position** clears
+the override. If another addon has since moved the window, its position takes
+precedence.
+
+On Forever the Beast Training Tracker learned-ability alert is available as soon as the
+tracker loads and creates the alert. Other fixed windows can be discovered
+while visible. A scan alone leaves their positions alone. Placement requires
+a named standalone window with a verifiable addon source and an ordinary,
+single anchor. Unknown standalone buttons are listed for identification only.
+The hidden alert, drag, reset, competing anchors, and span/restore checks in
+`tests/learned-addon-windows.lua` are simulations. A real Hunter learning
+an ability remains an in-game check.
+
+The automated client cases use Retail interface 120105, Era 11509, Burning
+Crusade Anniversary 20506, and Mists Classic 50504. They exercise the chooser,
+finding and remembering a window, reopening it, placing a fixed window on either monitor, reset, and
+inventory-only fallback. A separate Canvas initialization regression checks
+that the placement timer actually runs outside Forever. Mists Classic
+still needs native client verification.
+
+**Burning Crusade Anniversary live check, December 1, 2026.** On 2.5.6 build
+70577, the candidate used a 2530 × 1353 game window split 50/50 with Offhand
+on the left. **Find Addon Windows** listed two windows from a temporary test
+addon. **Place on Mainhand** moved its fixed alert to the right and **Move
+position** let the tester drag it to a custom spot on the left. The probe
+also verified both placement buttons' underlying actions and reset to the
+original anchor. Out of combat at the inn, **Remember a Window → Update**
+confirmed the movable window was saved. After a UI reload both windows
+reopened at their saved positions and the probe measured both fully inside
+the left workspace. The test used a logical split in one game window.
+
+**Retail live check, December 1, 2026.** On 12.1.5 build 70961 at the Stormwind
+Embassy, the candidate ran out of combat in a 2114 × 1353 game window split
+50/50 with Offhand on the left. In **Find Addon Windows**, filtering for the
+temporary test addon returned two windows. **Place on Mainhand** moved the
+fixed alert to the right. **Move position** let the tester drag it across
+the seam to a custom spot on the left. **Remember a Window → Update** saved
+the movable window on Offhand.
+
+The live probe also placed the fixed alert on either side, reset its original
+anchor, and reopened the movable window on Offhand. After a UI reload the
+probe showed both windows again and measured both fully inside Offhand.
+The movable window retained its saved anchor and the fixed alert reappeared
+at its dragged position.
+
+**Classic Era live check, December 1, 2026.** On 1.15.9 build 70576 in
+Stormwind, the candidate ran in a 2114 × 1353 game window with a temporary
+50/50 layout and Offhand on the left. **Settings → Addon Tools → Find Addon
+Windows** listed both named windows from a temporary addon. The live probe
+verified Mainhand and Offhand placement of the fixed alert, reset to its
+original center anchor, and reopening the movable window on Offhand.
+
+Using **Move position**, the tester dragged the fixed alert from Mainhand to
+a custom spot on the left. **Remember a Window → Update** saved the movable
+window. After a UI reload both windows were shown again without changing
+their anchors. Their left/bottom/width/height were (346.06, 513.57, 165, 70)
+and (784.98, 1415.92, 165, 70) for the movable window and fixed alert
+respectively, both inside the left workspace (right edge 1571.43 UI units).
+This was an out-of-combat test using a logical split in one game window.
+
+## Forever addon scanner development history
 
 The scanner builds on the bridge candidate below. The learned-window Lua
 fixture exercises inventory with a disabled addon, a load-on-demand window,

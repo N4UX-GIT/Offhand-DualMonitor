@@ -135,10 +135,10 @@ local notesOverrides = {
 local releaseNotes = notesOverrides[firstRelease] or "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. firstRelease
 assert(dialog.link.text == releaseNotes,
     "the current beta must link to its matching release notes")
-local pageIds = {"ADDONS", "MAPS", "PANELS", "INTEGRATIONS", "COMPANION", "SETUP", "CHAT_BAGS", "ADDON_FIXES"}
-local companionPage = 5
+local pageIds = {"ADDONS", "ALERTS", "LEADER", "FIXES"}
+assert(firstRelease == "2.1.5-beta.46")
 local function CheckPage(i)
-    local key = "WHATS_NEW_45_" .. pageIds[i]
+    local key = "WHATS_NEW_46_" .. pageIds[i]
     assert(dialog.heading.text == assert(addon.L[key.."_TITLE"]) and dialog.body.text:find(assert(addon.L[key.."_BODY"]), 1, true))
     assert(dialog.page == i and dialog.progress.text == addon.L.WHATS_NEW_PAGE_COUNT:format(i, #pageIds))
     assert(dialog.previous:IsEnabled() == (i > 1))
@@ -155,11 +155,11 @@ for i = 2, #pageIds do
     assert(OffhandDB.lastSeenRelease == nil, "reading a page must not acknowledge the release")
 end
 assert(dialog.next.text == addon.L.WHATS_NEW_DONE)
-for i = #pageIds - 1, companionPage, -1 do
+for i = #pageIds - 1, 1, -1 do
     dialog.previous:Click()
     CheckPage(i)
 end
-assert(dialog.body.text:find(addon.L.WHATS_NEW_COMPANION_CHECK, 1, true))
+assert(not dialog.body.text:find(addon.L.WHATS_NEW_COMPANION_CHECK, 1, true))
 
 cinematic = true
 Event("PLAYER_CONTROL_LOST")
@@ -208,12 +208,14 @@ addon.WhatsNew:Dismiss()
 gamepad = false
 metrics = { isSpanned = true, gameLeft = 0, gameRight = 560,
     gameBottom = 0, gameTop = 340, gameWidth = 560, gameHeight = 340 }
+-- The Beta 45 guide includes the dedicated Companion update page.
+addon.fullVersion = "2.1.5-beta.45"
 for _,version in ipairs({"2.1.9-beta.1", "2.1.9-beta.2", "2.1.9-beta.3", "2.1.9-beta.4", "2.1.9-beta.5", "invalid"}) do
     OffhandCompanionTopology = { companionVersion = version }
     SlashCmdList.OFFHAND("whatsnew")
     local shouldSuggest = version:match("beta%.[123]$") ~= nil
     assert(not not dialog.storeButton.uiPrimary == shouldSuggest)
-    for _ = 2, companionPage do dialog.next:Click() end
+    for _ = 2, 5 do dialog.next:Click() end
     assert((dialog.body.text:find(addon.L.WHATS_NEW_COMPANION_CHECK, 1, true) ~= nil) == shouldSuggest)
     dialog.notesButton:Click()
     assert(dialog:GetHeight() * dialog:GetScale() <= metrics.gameHeight - 31,
@@ -221,10 +223,11 @@ for _,version in ipairs({"2.1.9-beta.1", "2.1.9-beta.2", "2.1.9-beta.3", "2.1.9-
     addon.WhatsNew:Dismiss()
 end
 metrics = normalMetrics
+addon.fullVersion = firstRelease
 
 -- Read every line on a short Mainhand even with a long translation or a copy field open.
-local savedBody = addon.L.WHATS_NEW_45_MAPS_BODY
-addon.L.WHATS_NEW_45_MAPS_BODY = string.rep("Long localized paragraph about choosing the display. ", 80)
+local savedBody = addon.L.WHATS_NEW_46_ALERTS_BODY
+addon.L.WHATS_NEW_46_ALERTS_BODY = string.rep("Long localized paragraph about choosing the display. ", 80)
 metrics = {isSpanned=true, gameLeft=20, gameRight=400, gameBottom=0, gameTop=304, gameWidth=380, gameHeight=304}
 SlashCmdList.OFFHAND("whatsnew")
 local shortPageHeight, shortPageScale = dialog:GetHeight(), dialog:GetScale()
@@ -245,7 +248,7 @@ assert(dialog.scroll:GetVerticalScroll()==0 and not dialog.link:IsShown())
 for _=4,#pageIds do dialog.next:Click() end
 dialog.next:Click()
 assert(not dialog:IsShown() and OffhandDB.lastSeenRelease==firstRelease)
-addon.L.WHATS_NEW_45_MAPS_BODY = savedBody
+addon.L.WHATS_NEW_46_ALERTS_BODY = savedBody
 metrics=normalMetrics
 
 for _, release in ipairs({
@@ -260,6 +263,36 @@ for _, release in ipairs({
     addon.WhatsNew:Interrupt()
 end
 addon.fullVersion = firstRelease
+
+-- An account can have dismissed the published guide before the CoA page existed.
+do
+    local coa = true
+    addon.API = {IsCoAClient = function() return coa end}
+    assert(OffhandDB.lastSeenRelease == firstRelease and addon.WhatsNew:HasUnseenRelease())
+    assert(addon.WhatsNew:MaybeShow(metrics, function() end))
+    assert(dialog.heading.text == addon.L.WHATS_NEW_46_COA_TITLE
+        and dialog.body.text == addon.L.WHATS_NEW_46_COA_BODY
+        and dialog.progress.text == addon.L.WHATS_NEW_PAGE_COUNT:format(1, #pageIds + 1))
+    addon.WhatsNew:Interrupt()
+    assert(addon.WhatsNew:HasUnseenRelease() and not OffhandDB.lastSeenCoARelease)
+    SlashCmdList.OFFHAND("whatsnew")
+    for i, id in ipairs(pageIds) do
+        dialog.next:Click()
+        assert(dialog.heading.text == addon.L["WHATS_NEW_46_" .. id .. "_TITLE"]
+            and dialog.progress.text == addon.L.WHATS_NEW_PAGE_COUNT:format(i + 1, #pageIds + 1))
+    end
+    assert(dialog.next.text == addon.L.WHATS_NEW_DONE)
+    dialog.next:Click()
+    assert(OffhandDB.lastSeenCoARelease == firstRelease and not addon.WhatsNew:HasUnseenRelease())
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(dialog.heading.text == addon.L.WHATS_NEW_46_COA_TITLE)
+    addon.WhatsNew:Dismiss()
+    coa = false
+    SlashCmdList.OFFHAND("whatsnew")
+    CheckPage(1)
+    addon.WhatsNew:Dismiss()
+    assert(not addon.WhatsNew:HasUnseenRelease())
+end
 
 local account = OffhandDB
 metadata["X-Offhand-Release"] = ""

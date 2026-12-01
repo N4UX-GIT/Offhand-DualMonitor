@@ -283,30 +283,30 @@ do
     end
     SetCursor(2000, 600)
     local spilled = menuFrame()
-    assert(addon.PopupBounds:Constrain(spilled, nil, true) and Moved(spilled),
+    assert(addon.PopupBounds:Constrain(spilled, nil, nil, true) and Moved(spilled),
         "a menu across the inner edge opened from the game monitor was not pulled in")
     SetCursor(500, 600)
     local fromWorkspace = menuFrame()
-    assert(not addon.PopupBounds:Constrain(fromWorkspace, nil, true) and #fromWorkspace.points == 0,
+    assert(not addon.PopupBounds:Constrain(fromWorkspace, nil, nil, true) and #fromWorkspace.points == 0,
         "a menu opened from the workspace monitor was pulled onto the game monitor")
     assert(addon.PopupBounds:Constrain(fromWorkspace) and Moved(fromWorkspace),
         "without the spill-only flag a menu must still be moved inside as before")
     SetCursor(nil)
     local noPointer = menuFrame()
-    assert(not addon.PopupBounds:Constrain(noPointer, nil, true) and #noPointer.points == 0,
+    assert(not addon.PopupBounds:Constrain(noPointer, nil, nil, true) and #noPointer.points == 0,
         "a spill-only menu moved without a pointer position")
     SetCursor(2000, 600)
     local onWorkspace = menuFrame()
     onWorkspace.left, onWorkspace.right, onWorkspace.top, onWorkspace.bottom = 100, 400, 600, 300
-    assert(not addon.PopupBounds:Constrain(onWorkspace, nil, true) and #onWorkspace.points == 0,
+    assert(not addon.PopupBounds:Constrain(onWorkspace, nil, nil, true) and #onWorkspace.points == 0,
         "a menu wholly on the workspace monitor was moved")
     local wholly = menuFrame()
     wholly.left, wholly.right, wholly.top, wholly.bottom = 1500, 1700, 600, 400
-    assert(not addon.PopupBounds:Constrain(wholly, nil, true) and #wholly.points == 0,
+    assert(not addon.PopupBounds:Constrain(wholly, nil, nil, true) and #wholly.points == 0,
         "a menu wholly inside the game rectangle was moved")
     local oversized = menuFrame()
     oversized.left, oversized.right, oversized.top, oversized.bottom = 900, 3100, 600, 400
-    assert(not addon.PopupBounds:Constrain(oversized, nil, true) and #oversized.points == 0,
+    assert(not addon.PopupBounds:Constrain(oversized, nil, nil, true) and #oversized.points == 0,
         "an oversized spill-only menu was moved")
 
     -- A non-unit dropdown is pulled in by the queued pass; a unit menu is
@@ -407,6 +407,11 @@ do
     addon.PopupBounds:Constrain(root, model)
     assert(math.abs(root.points[1][5] * 1.5 - 1036) < 0.001 and root.bottom == -300,
         "an oversized comparison must keep its visual top visible and retain its size")
+    local fitLimit
+    root.GetScale = function() return 1 end
+    addon.PopupBounds:Constrain(root, model, function(_, limit) fitLimit = limit end)
+    assert(math.abs(fitLimit - 992 / (1140 + 450)) < 0.00001,
+        "an opt-in tooltip must fit both the comparison text and the model within the margins")
     model.shown = false
     root.bottom = 250
     assert(not addon.PopupBounds:Constrain(root, model),

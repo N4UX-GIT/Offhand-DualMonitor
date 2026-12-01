@@ -2751,8 +2751,8 @@ assert(optPanel.scrollFrame:GetVerticalScroll() == 0 and optPanel.tabButtons[2].
 optPanel.tabButtons[1].scripts.OnClick()
 assert(optPanel.scrollFrame:GetVerticalScroll() == 400,
     "returning to a page must restore that page's session scroll position")
-local lastSection = optPanel.sectionButtons[9]
-assert(lastSection and lastSection:IsShown(), "Display must expose all nine section shortcuts")
+local lastSection = optPanel.sectionButtons[(addon.isForever or addon.isRetail) and 10 or 9]
+assert(lastSection and lastSection:IsShown(), "Display must expose every section shortcut")
 assert(-lastSection.points.TOPLEFT.y + lastSection:GetHeight() < optPanel:GetHeight() - 52,
     "section shortcuts must not overlap the fixed footer")
 lastSection.scripts.OnClick()
@@ -2773,6 +2773,42 @@ do
         return cards
     end
     local display, monitor, appearance = Sections(optPanel.tab1), Sections(optPanel.tab2), Sections(optPanel.tab3)
+    if addon.isForever or addon.isRetail then
+        local card = display[7]
+        assert(card.sectionLabel == addon.L.LEADER_TOOLS)
+        local move, reset
+        for _, child in ipairs(card.children) do
+            if child:GetText() == addon.L.GROUP_LOOT_MOVE then move = child end
+            if child:GetText() == addon.L.GROUP_LOOT_RESET then reset = child end
+        end
+        local previous, register = addon.Mainhand, addon.API.RegisterGeometryCallback
+        local x, y, cleared
+        addon.Mainhand = {
+            GetLeaderToolsPlacement = function() return {left=800, top=900, x=200, y=100} end,
+            PlaceLeaderTools = function(_, left, top) x, y = left, top return true end,
+            ResetLeaderTools = function() cleared = true end,
+        }
+        addon.API.RegisterGeometryCallback = function() end
+        move.scripts.OnClick()
+        local handle
+        for _, frame in ipairs(frames) do
+            if frame:GetText() == addon.L.LEADER_TOOLS .. "\n" .. addon.L.GROUP_LOOT_MOVER_DRAG then handle = frame end
+        end
+        assert(handle:IsShown() and handle:GetLeft() == 1000)
+        handle.StartMoving = function(self) self.moving = true end
+        handle.StopMovingOrSizing = function(self) self.moving = false end
+        handle.GetTop = function() return 700 end
+        handle.scripts.OnDragStart(handle)
+        assert(handle.moving)
+        handle.scripts.OnDragStop(handle)
+        assert(x == 1000 and y == 700 and not handle:IsShown())
+        move.scripts.OnClick()
+        handle.scripts.OnEvent(handle, "PLAYER_REGEN_DISABLED")
+        assert(not handle:IsShown())
+        reset.scripts.OnClick()
+        assert(cleared)
+        addon.Mainhand, addon.API.RegisterGeometryCallback = previous, register
+    end
     assert(display[1].sectionLabel == addon.L.CARD_LAYOUT_PRESETS
         and display[2].sectionLabel == addon.L.CARD_VIEWPORT_AR
         and display[3].sectionLabel == addon.L.CARD_SCALE_ALIGNMENT,
