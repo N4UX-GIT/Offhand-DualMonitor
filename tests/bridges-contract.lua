@@ -1191,6 +1191,10 @@ do
         "only the Ellesmere aura bar roots must count as externally owned HUD")
     assert(table.concat(registry:GetRuleNames("menuFrame"), ",") == "BugSackFrame,RedIsFriendFrame",
         "addon menus must keep the legacy order after the Blizzard names")
+    for _, folder in ipairs({"BugSack", "RedIsFriend"}) do
+        assert(registry:GetInventoryWindows(folder)[folder .. "Frame"] == folder,
+            "the scanner must recognize menus already positioned by Offhand")
+    end
     assert(registry:FirstRoleOwner("tooltip.owner") == nil, "no tooltip owner without a tooltip addon")
     _G.TinyTooltipReforged = {}
     assert(registry:FirstRoleOwner("tooltip.owner") == "TinyTooltipReforged", "TinyTooltipReforged alone owns tooltips")

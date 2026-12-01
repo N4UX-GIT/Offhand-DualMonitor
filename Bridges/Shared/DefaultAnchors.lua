@@ -173,6 +173,7 @@ local function watch(self, name)
     if f.IsProtected and f:IsProtected() then return end
     f:HookScript("OnShow", function()
         self:Fit(name)
+        if type(spot) == "table" and spot.onShow then pcall(spot.onShow, f) end
         if C_Timer and C_Timer.After then C_Timer.After(0, function() self:Fit(name) end) end
     end)
     if type(spot) == "table" and spot.refit == true and type(hooksecurefunc) == "function" then
@@ -528,7 +529,14 @@ function Shared.Register(id, bridge, fitter, addons)
     if type(bridge) ~= "table" then return false, "bridge" end
     if type(addons) == "table" and bridge.addons == nil then bridge.addons = addons end
     bridge.contract = API.BRIDGE_CONTRACT
-    if fitter then bridge.defaultAnchors = fitter.spots end
+    if fitter then
+        bridge.defaultAnchors = fitter.spots
+        -- Read the current anchor for the browser without changing ownership.
+        function bridge:IsDefaultOnMainhand(name)
+            local ok, held = pcall(stillHeld, fitter, name)
+            return ok and held == true
+        end
+    end
     local ok, why = API.RegisterBridge(id, bridge)
     if ok and type(API.RegisterGeometryCallback) == "function" and type(bridge.Refresh) == "function" then
         API.RegisterGeometryCallback(bridge, function() pcall(bridge.Refresh, bridge, "geometry"); return true end)

@@ -6,13 +6,13 @@
   "scope": "Full client exit and Battle.net relaunch on Forever, with Companion spanning after world entry or at character selection",
   "recorded_at": "2026-12-01",
   "cases": [
-    "Fresh baseline PID 20256 recorded the open map, Character and backpack on portrait, two detached chats and closed Collections.",
-    "Fresh PID 44672 entered the world at 2114 × 1353 with all four panels closed, then recovered the saved layout after spanning.",
-    "Fresh PID 32112 entered at 4000 × 2560 after a character-selection span and recovered the same layout."
+    "Baseline PID 63368 recorded OpenMap, Character, backpack, closed Collections and both detached chats.",
+    "PID 53120 entered at 2114 × 1353 before spanning in world.",
+    "PID 63800 entered at 4000 × 2560 after spanning at character selection."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.46, packaged addon",
-    "Companion": "Windows portable 2.1.9-beta.5",
+    "Offhand": "2.1.5-beta.46, private PR 168 candidate pr168-tools-menufix-20261201",
+    "Companion": "Windows Store 2.1.9-beta.5",
     "Map": "OpenMap v0.8.15",
     "Bags": "Blizzard separate backpack"
   },
@@ -26,9 +26,9 @@
     "Bridges/OpenMap/Init.lua": "592859f0bcfcab6d0b4b0ce94cb0c39bb44efb676b9daa106d7d04bf6145c88e",
     "Bridges/OpenMap/Map.lua": "5be30618bcb123afb49f930ce5b0ec0150a9acd5e55fce26b6e7de628ed5febe",
     "Bridges/OpenMap/Recovery.lua": "2c6b7bd3f96c0428a2163100a8e3bfe761719cb6238809f06312351a562224ce",
-    "Bridges/Shared/DefaultAnchors.lua": "0f6ef722cf472c65dfaad023e01080559d6e04dfeac112acc8286d7a8804168a",
+    "Bridges/Shared/DefaultAnchors.lua": "ccbd6c6b03b8ae278902af3e5b806531ddc05b33e1a9031fea67dffb08e8eb8d",
     "Core/BagPersistence.lua": "d29ef8bed88808243936490c4098a36fd316ed41ca478bd434c282bdc1643a1c",
-    "Core/Bridges.lua": "2df0d494b84ebf20c8e5ee9b3d49f4b56002d18a851770e9c56a0ee7740a5884",
+    "Core/Bridges.lua": "c2b02cbee8fb00075cf3548049a62d4c9b62113f683b8e0e7b6f16fb3c1b5734",
     "Core/Canvas.lua": "c5e05b6a5e7bf680df370315d5a6c573d8156192a1e625281a2525b5504e11ab",
     "Core/CanvasBackpackState.lua": "351fe4fde8807e866595842ceac3385b04bd81d1fd2a256d88dbdb626103060c",
     "Core/CanvasCompatibility.lua": "73714d7abe59dd9b1e64caca4ebd6d7a62fea1c51747f0f076497e847d440894",
@@ -49,8 +49,8 @@
     "Core/Viewport.lua": "359cec6ec9cf4ae8022986abbebda6fe24f6e95d43e88d306b58344d036737f0",
     "Core/WorkspaceRouting.lua": "756f4405c86ef61b872dc1db09c0bdbfc5c5ba2a34f5b80ebe847ad2882490df"
   },
-  "integration_note": "Windows Companion Beta 5 restored OpenMap v0.8.15, Character and the separate backpack to their baseline coordinates on the left portrait display. With the span applied after world entry, the panels were back within 1.53 seconds of the first observed span. With the span applied at character selection, they were back within 2.76 seconds of world entry. Collections stayed closed. Both detached Prat 3.9.117 tabs retained their visibility, size and position on opposite displays. Both launches used identical saved settings and received no in-world panel input. All three qualifying sessions recorded zero Lua errors, blocked actions, forbidden actions or dropped samples.",
-  "package_sha256": "0c5ce3531666b65a2c11bee3dbc218dd911cff40cccf38ad3cbbf15f4ecb65dd",
+  "integration_note": "OpenMap, Character and the separate Blizzard backpack returned to their baseline coordinates on left Offhand. They were all present 1.07 seconds after the first observed span following world entry and 3.15 seconds after world entry when spanned at character selection. Collections stayed closed. Both detached Prat tabs retained their geometry and visibility on opposite displays. Both restarts used the same saved layout with no in-world panel input. The observer recorded zero dropped samples, Lua errors, blocked actions or forbidden actions.",
+  "package_sha256": "30a300a0684eecedff0972c88fd6d7c877bedd9daa6a4b6853086e2f41b68ed2",
   "companion_exe_sha256": "cfcbd4273bb8d365f672c812094d411c057920f09f8333ef7911b584ed9e65af",
-  "observer_capture_sha256": "b40ff21812dbb867b214aaff55ef5030264537b9f851ced6a526792545117b6b"
+  "observer_capture_sha256": "8e59975561da26e51fa780a44b1b3078c049fff2fd05fcb0948ec67bbe87029f"
 }

@@ -441,7 +441,12 @@ GetTime = function() return clock end
 UnitGUID = function() return "Player-test" end
 local inventoryFolders = {"ExampleAddon", "Offhand", "Dormant", "Later", "OffhandHelper"}
 C_AddOns.GetNumAddOns = function() return #inventoryFolders end
-C_AddOns.GetAddOnInfo = function(i) return inventoryFolders[i] end
+C_AddOns.GetAddOnInfo = function(i)
+    local name = inventoryFolders[i]
+    if name == "BugSack" then return name, "BugSack" end
+    if name == "DBM-Core" then return name, "|cffff8000Deadly Boss Mods|r" end
+    return name
+end
 C_AddOns.GetAddOnEnableState = function(name, who)
     assert(who == "Player-test")
     return name == "Dormant" and 0 or 2
@@ -675,11 +680,15 @@ local function Widget()
     function widget:GetText() return rawget(self, "value") or "" end
     function widget:SetText(value) self.value = value end
     function widget:SetEnabled(value) self.enabled = value end
+    function widget:GetThumbTexture() return self:CreateTexture() end
+    function widget:SetValue(value)
+        if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value) end
+    end
     return widget
 end
 local function BrowserButton(_, text, _, _, _, action)
     local widget = Widget()
-    buttons[text] = widget
+    if text == "" then table.insert(buttons, widget) else buttons[text] = widget end
     widget.click = action
     return widget
 end
@@ -708,12 +717,42 @@ local L = addon.L
 assert(buttons[L.SCAN_OFF].selected and Displays(L.SCAN_OFF_HELP) and Displays(L.SCAN_OBSERVE_HELP) and Displays(L.SCAN_AUTO_HELP))
 inventoryFolders[#inventoryFolders + 1] = "DaylightUI"
 inventoryFolders[#inventoryFolders + 1] = "DaylightUI_Bags"
+inventoryFolders[#inventoryFolders + 1] = "DBM-Core"
+inventoryFolders[#inventoryFolders + 1] = "BugSack"
+assert(loadfile("Bridges/BugSack/Bridge.lua"))("Offhand", addon)
 buttons[L.SCAN_BROWSE].click()
-assert(Displays("DaylightUIBook") and Displays(L.SCAN_DECLARED))
+editBox.value = "BugSack"
+editBox.scripts.OnTextChanged()
+assert(buttons[5].value == "BugSack" and Displays(L.SCAN_DECLARED),
+    "an integrated menu is identifiable before the player opens it")
+editBox.value = "DaylightUI"
+editBox.scripts.OnTextChanged()
+assert(Displays("Book") and Displays(L.SCAN_DECLARED) and not Displays("DaylightUIBook"))
+buttons[L.SCAN_DETAILS].click()
+assert(Displays("DaylightUIBook"))
+buttons[L.SCAN_DETAILS].click()
+local firstWindow = buttons[5].value
+buttons[5].scripts.OnMouseWheel(buttons[5], -1)
+assert(buttons[5].value ~= firstWindow, "the window column scrolls independently")
+buttons[5].click()
+scannerCard:Refresh()
+assert(buttons[5].selected and Displays(buttons[5].value), "refresh keeps the selected window")
 assert(not buttons[L.SCAN_FORGET]:IsShown(), "a declared window should have no scanner placement controls")
 editBox.value = "DaylightUI_Bags"
 editBox.scripts.OnTextChanged()
-assert(Displays("DaylightUIBag") and Displays(L.SCAN_UNLOADED) and Displays(L.SCAN_DECLARED))
+assert(Displays("Bag") and Displays(L.SCAN_UNLOADED) and Displays(L.SCAN_DECLARED))
+for _, query in ipairs({"deadly boss", "DBM"}) do
+    editBox.value = query
+    editBox.scripts.OnTextChanged()
+    assert(Displays("Deadly Boss Mods") and not Displays("|cffff8000"))
+end
+editBox.value = ""
+editBox.scripts.OnTextChanged()
+local firstLabel = buttons[1].value
+buttons[1].scripts.OnMouseWheel(buttons[1], -1)
+assert(buttons[1].value ~= firstLabel)
+buttons[1].click()
+assert(buttons[1].selected)
 editBox.value = "Dormant"
 editBox.scripts.OnTextChanged()
 assert(Displays("Dormant") and Displays(L.SCAN_DISABLED) and Displays(L.SCAN_EMPTY_DISABLED))
@@ -721,7 +760,7 @@ buttons[L.SCAN_OBSERVE].click()
 assert(scanner:Mode() == "review" and buttons[L.SCAN_OBSERVE].selected and Displays(L.SCAN_EMPTY_DISABLED))
 editBox.value = "LATER"
 editBox.scripts.OnTextChanged()
-assert(Displays("Later") and Displays(large:GetName()))
+assert(Displays("Later") and Displays("Large Addon Settings"))
 buttons[L.SCAN_AUTO].click()
 assert(scanner:Mode() == "mainhand" and buttons[L.SCAN_AUTO].selected and not buttons[L.SCAN_OBSERVE].selected)
 assert(Displays(L.SCAN_FORGET_HELP))
@@ -746,6 +785,7 @@ do
     toast.source = "Interface/AddOns/BeastTrainingTracker/Alerts.lua:127"
     toast.scale, toast.width, toast.height, toast.shown = 1, 360, 64, false
     function toast:GetObjectType() return "Button" end
+    function toast:HookScript(key, handler) self[key] = handler end
     function toast:IsMovable() return false end
     toast.points = {{"TOP", parent, "TOP", 0, -170}}
     UIParent.GetWidth = function() return 1000 end
@@ -763,13 +803,24 @@ do
         assert(a[1]==p and a[4]==x and a[5]==y, table.concat({a[1],a[4],a[5]},","))
     end
     buttons[L.SCAN_BROWSE].click()
+    buttons[L.SCAN_OBSERVE].click()
+    combat = true
+    toast.shown = true
+    toast:OnShow()
+    toast.shown = false
     scannerCard:OpenInventory()
-    editBox.value = "BeastTrainingTracker"
+    editBox.value = ""
     editBox.scripts.OnTextChanged()
-    assert(Displays(L.SCAN_COVERED) and buttons[L.FIXED_OFF]:IsShown())
+    buttons[L.SCAN_RECENT].click()
+    assert(Displays(L.SCAN_LEARNED_ALERT) and Displays(L.SCAN_COVERED) and Displays(L.SCAN_ON_MAIN))
+    assert(not buttons[L.FIXED_OFF].enabled, "discovery during combat must not enable placement")
+    combat = false
+    scannerCard:Refresh()
+    assert(buttons[L.FIXED_OFF]:IsShown() and buttons[L.FIXED_OFF].enabled and not buttons[L.GROUP_LOOT_RESET].enabled)
     buttons[L.FIXED_OFF].click()
     check("TOPLEFT",70,430)
-    assert(not toast.shown and Displays(L.SCAN_PLACED))
+    assert(not toast.shown and Displays(L.SCAN_PLACED) and Displays(L.SCAN_SAVED_OFF))
+    assert(not Displays(L.SCAN_ON_MAIN), "a saved override replaces the default destination")
     toast.shown = true
     tick()
     check("TOPLEFT",70,430)
@@ -797,6 +848,7 @@ do
     check("TOPLEFT",530,310)
     buttons[L.GROUP_LOOT_RESET].click()
     check("TOP",250,-170)
+    assert(Displays(L.SCAN_ON_MAIN) and not buttons[L.GROUP_LOOT_RESET].enabled)
     buttons[L.FIXED_MAIN].click()
     check("TOPLEFT",570,430)
     toast.points = {{"CENTER",parent,"CENTER",18,25}}
@@ -851,6 +903,9 @@ do
     tick()
     assert(fixedRow().status=="IDENTIFY" and not fixed:Place(savedRow,"OFFHAND"))
     scanner:SetMode("off")
+    local previous = scanner:RecentWindows()[1]
+    toast:OnShow()
+    assert(scanner:RecentWindows()[1] == previous, "discovery stays paused when off")
     GetBuildInfo = oldBuild
     metrics.gameRight = oldRight
     table.remove(inventoryFolders)
@@ -1053,6 +1108,11 @@ card:OpenInventory()
 assert(Displays(L.SCAN_EMPTY_KNOWN) and not buttons[L.SCAN_OBSERVE] and not buttons[L.SCAN_AUTO])
 editBox.value = "dragonui_options"
 editBox.scripts.OnTextChanged()
-assert(Displays("DragonUIOptionsPanel") and Displays(L.SCAN_DECLARED))
+assert(Displays("Dragon UI Options Panel") and Displays(L.SCAN_DECLARED) and not buttons[L.SCAN_RECENT])
+
+local priorProfile = addon.db
+addon.db = {enabled=true, addonScanner={mode="review"}}
+assert(#scanner:RecentWindows() == 0, "recent discoveries belong to the observed profile")
+addon.db = priorProfile
 
 print("PASS: learned windows confirm identity, restore only placement, yield, and release safely")

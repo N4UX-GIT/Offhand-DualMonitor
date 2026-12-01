@@ -9,6 +9,7 @@ local API = type(Offhand) == "table" and Offhand.API
 if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterAddonData) ~= "function" then return end
 
 API.RegisterAddonData("RedIsFriend", {
+    windows = {inventory = {RedIsFriend = {"RedIsFriendFrame"}}},
     frameRules = {
         menuFrame = { "RedIsFriendFrame" },
     },
