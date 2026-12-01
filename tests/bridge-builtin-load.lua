@@ -56,6 +56,10 @@ local POPULAR = {
     { id = "WhatsTraining", folders = { "WhatsTraining" } },
 }
 
+-- Library bridges: no target folder; they register on every Forever client and
+-- create nothing until LibStub has their library.
+local LIBRARIES = { "Ace3", "LibQTip", "LibUIDropDownMenu", "LibWindow" }
+
 -- The bridge files of the generic manifest, in order, without the DaylightUI
 -- block (it has its own suites and needs its own mock).
 local files = {}
@@ -77,6 +81,13 @@ for _, entry in ipairs(POPULAR) do
         if file == "Bridges/" .. entry.id .. "/Bridge.lua" then listed = true end
     end
     assert(listed, "manifest is missing the " .. entry.id .. " bridge")
+end
+for _, id in ipairs(LIBRARIES) do
+    local listed = false
+    for _, file in ipairs(files) do
+        if file == "Bridges/" .. id .. "/Bridge.lua" then listed = true end
+    end
+    assert(listed, "manifest is missing the " .. id .. " library bridge")
 end
 
 -- Former core modules that keep an event frame from file load on every
@@ -110,6 +121,9 @@ end
 for _, entry in ipairs(POPULAR) do
     assert(not Registered()[entry.id], entry.id .. " bridge must not register without its addon")
 end
+for _, id in ipairs(LIBRARIES) do
+    assert(Registered()[id], id .. " library bridge must register on Forever before its library exists")
+end
 Client.Tick()
 assert(next(Client.Errors()) == nil, "an empty client must refresh without bridge errors")
 
@@ -129,6 +143,9 @@ for _, target in ipairs(TARGETS) do
 end
 for _, entry in ipairs(POPULAR) do
     assert(not Registered()[entry.id], entry.id .. " bridge must not register off the Forever client")
+end
+for _, id in ipairs(LIBRARIES) do
+    assert(not Registered()[id], id .. " library bridge must not register off the Forever client")
 end
 
 -- Every target addon loaded on Forever: all register, and every refresh reason
@@ -162,6 +179,9 @@ for _, target in ipairs(TARGETS) do
 end
 for _, entry in ipairs(POPULAR) do
     assert(diagnostics:find(entry.id, 1, true), entry.id .. " bridge must report in diagnostics")
+end
+for _, id in ipairs(LIBRARIES) do
+    assert(diagnostics:find(id, 1, true), id .. " library bridge must report in diagnostics")
 end
 _, _, _, slashes = Client.Counts()
 assert(slashes == 0, "bridges must not add slash commands")

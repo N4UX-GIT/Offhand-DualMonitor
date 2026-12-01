@@ -1,4 +1,5 @@
--- Keep transient unit context menus inside the physical Mainhand rectangle.
+-- Keep transient unit context menus inside the physical Mainhand rectangle,
+-- and pull other menus and tooltips back when they spilled out of it.
 -- Blizzard evaluates overflow against the complete spanned top-level parent,
 -- including the Offhand monitor and any physical void between displays.
 local _, Offhand = ...
@@ -874,6 +875,24 @@ function PopupBounds:ApplyLayout()
     end
 end
 
+-- The SetOwner post-hook of an observed tooltip. Also run once by the shared
+-- SetOwner hook for the call that first observed a late tooltip.
+local function OnTooltipSetOwner(self, owner, anchor)
+    comparisonClampState[self] = nil
+    cursorTooltipAnchorState[self] = cursorTooltipAnchors[anchor] and anchor or nil
+    -- Settings builds its lines immediately after SetOwner. Scaling on
+    -- show, even next turn, leaves native wrapping/height inconsistent
+    -- on Anniversary. Prepare scale before native text construction.
+    if self==_G.SettingsTooltip then PopupBounds:UpdateSettingsTooltipScale(self) end
+    PopupBounds:UpdateClassicTooltipClamp(self, true, anchor)
+    if not Offhand.isRetail and not Offhand.isForever then
+        return
+    end
+    if not PopupBounds.redirectingTooltipOwner then
+        PopupBounds:RedirectTooltipOwner(self, owner, anchor)
+    end
+end
+
 function PopupBounds:ObserveTooltip(tooltip)
     if not tooltip or tooltip._OffhandBoundsObserved then return false end
     tooltip._OffhandBoundsObserved = true
@@ -915,26 +934,34 @@ function PopupBounds:ObserveTooltip(tooltip)
         end
     end
     if tooltip.SetOwner and hooksecurefunc then
-        hooksecurefunc(tooltip, "SetOwner", function(self, owner, anchor)
-            comparisonClampState[self] = nil
-            cursorTooltipAnchorState[self] = cursorTooltipAnchors[anchor] and anchor or nil
-            -- Settings builds its lines immediately after SetOwner. Scaling on
-            -- show, even next turn, leaves native wrapping/height inconsistent
-            -- on Anniversary. Prepare scale before native text construction.
-            if self==_G.SettingsTooltip then PopupBounds:UpdateSettingsTooltipScale(self) end
-            PopupBounds:UpdateClassicTooltipClamp(self, true, anchor)
-            if not Offhand.isRetail and not Offhand.isForever then
-                return
-            end
-            if not PopupBounds.redirectingTooltipOwner then
-                PopupBounds:RedirectTooltipOwner(self, owner, anchor)
-            end
-        end)
+        hooksecurefunc(tooltip, "SetOwner", OnTooltipSetOwner)
     end
     return true
 end
 
-function PopupBounds:Constrain(frame, attachedFrame)
+-- A spill-only popup was placed by its addon from the whole spanned width.
+-- Move it only when it clearly spilled out of the game rectangle.
+local function SpillsFromGame(metrics, visualLeft, visualRight, visualTop, visualBottom)
+    local gameLeft, gameRight = metrics.gameLeft, metrics.gameRight
+    local gameBottom, gameTop = metrics.gameBottom, metrics.gameTop
+    if not PublicNumber(gameLeft) or not PublicNumber(gameRight)
+        or not PublicNumber(gameBottom) or not PublicNumber(gameTop) then return false end
+    -- The pointer is on the game monitor: a popup opened from something on a
+    -- workspace monitor belongs there.
+    local x, y = CursorPointInUI()
+    if not x or x < gameLeft or x > gameRight or y < gameBottom or y > gameTop then return false end
+    -- It overlaps the game rectangle: one wholly on a workspace monitor stays.
+    if math.min(visualRight, gameRight) - math.max(visualLeft, gameLeft) <= 1
+        or math.min(visualTop, gameTop) - math.max(visualBottom, gameBottom) <= 1 then return false end
+    -- It crosses an edge: one wholly inside needs no move.
+    if visualLeft >= gameLeft - 0.5 and visualRight <= gameRight + 0.5
+        and visualBottom >= gameBottom - 0.5 and visualTop <= gameTop + 0.5 then return false end
+    -- It fits: an oversized popup is left as its addon made it.
+    return visualRight - visualLeft <= gameRight - gameLeft
+        and visualTop - visualBottom <= gameTop - gameBottom
+end
+
+function PopupBounds:Constrain(frame, attachedFrame, spillOnly)
     if InCombatLockdown and InCombatLockdown() then return false end
     local metrics = Active()
     if not metrics or not Accessible(frame) then return false end
@@ -951,6 +978,9 @@ function PopupBounds:Constrain(frame, attachedFrame)
         end
     end
     local width, height = visualRight - visualLeft, visualTop - visualBottom
+    if spillOnly and not SpillsFromGame(metrics, visualLeft, visualRight, visualTop, visualBottom) then
+        return false
+    end
 
     local margin = 4 * (tonumber(metrics.hudScale) or 1)
     local minLeft, maxRight = metrics.gameLeft + margin, metrics.gameRight - margin
@@ -969,7 +999,7 @@ function PopupBounds:Constrain(frame, attachedFrame)
     return ok
 end
 
-function PopupBounds:Queue(frame, getAttachedFrame)
+function PopupBounds:Queue(frame, getAttachedFrame, spillOnly)
     if not frame then return end
     local function constrain()
         if frame.IsShown and not frame:IsShown() then return end
@@ -978,7 +1008,7 @@ function PopupBounds:Queue(frame, getAttachedFrame)
             local ok, result = pcall(getAttachedFrame, frame)
             if ok then attached = result end
         end
-        PopupBounds:Constrain(frame, attached)
+        PopupBounds:Constrain(frame, attached, spillOnly)
     end
     if C_Timer and C_Timer.After then C_Timer.After(0, constrain) else constrain() end
 end
@@ -1125,15 +1155,37 @@ function PopupBounds:Initialize()
         end
     end
 
+    -- Every other menu of the menu system is pulled in only when it spilled
+    -- out of the game rectangle while opened from the game monitor. A unit
+    -- menu is queued twice, by its tag above and here; the spill-only pass
+    -- then finds it inside and leaves it.
+    if Menu and type(Menu.GetManager) == "function" and hooksecurefunc then
+        local okManager, manager = pcall(Menu.GetManager)
+        if okManager and type(manager) == "table" then
+            local function QueueOpenMenu()
+                local ok, menu = pcall(function() return manager:GetOpenMenu() end)
+                if ok and type(menu) == "table" and menu.GetLeft then
+                    PopupBounds:Queue(menu, nil, true)
+                end
+            end
+            for _, method in ipairs({ "OpenMenu", "OpenContextMenu" }) do
+                if type(manager[method]) == "function" then
+                    pcall(hooksecurefunc, manager, method, QueueOpenMenu)
+                end
+            end
+        end
+    end
+
     -- Legacy UnitPopup uses the shared DropDownList frames. Observe the native
-    -- open transaction and move only unit menus after Blizzard has sized them.
+    -- open transaction after Blizzard has sized them: unit menus are moved
+    -- inside, every other dropdown only when it spilled out of the game.
     if ToggleDropDownMenu and hooksecurefunc then
         hooksecurefunc("ToggleDropDownMenu", function(_, _, dropdown)
-            if not LegacyUnitMenu(dropdown) then return end
+            local spillOnly = not LegacyUnitMenu(dropdown)
             for index = 1, 3 do
                 local menuFrame = _G["DropDownList" .. index]
                 if menuFrame and (not menuFrame.IsShown or menuFrame:IsShown()) then
-                    PopupBounds:Queue(menuFrame)
+                    PopupBounds:Queue(menuFrame, nil, spillOnly)
                 end
             end
         end)
@@ -1144,6 +1196,21 @@ function PopupBounds:Initialize()
     for _, name in ipairs({ "GameTooltip", "ItemRefTooltip",
         "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3" }) do
         PopupBounds:ObserveTooltip(_G[name])
+    end
+
+    -- An addon's own GameTooltip created after login shares the tooltip
+    -- methods. Observe it on its first SetOwner and handle that call as the
+    -- instance hook, installed only now, would have.
+    local tooltipMeta = _G.GameTooltip and getmetatable and getmetatable(_G.GameTooltip)
+    local tooltipMethods = type(tooltipMeta) == "table" and tooltipMeta.__index
+    if type(tooltipMethods) == "table" and type(tooltipMethods.SetOwner) == "function" and hooksecurefunc then
+        pcall(hooksecurefunc, tooltipMethods, "SetOwner", function(self, owner, anchor)
+            if type(self) ~= "table" or self._OffhandBoundsObserved then return end
+            local ok, forbidden = pcall(function() return self.IsForbidden and self:IsForbidden() end)
+            if not ok or forbidden then return end
+            PopupBounds:ObserveTooltip(self)
+            OnTooltipSetOwner(self, owner, anchor)
+        end)
     end
 
     -- Retail anchors all comparison cards before returning from this function.

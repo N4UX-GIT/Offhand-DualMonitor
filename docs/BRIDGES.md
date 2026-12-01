@@ -213,7 +213,7 @@ Added by `Core/Bridges.lua`:
 - `Offhand.API.IsPopupRedirectEnabled()`: whether Offhand is enabled with its popup and alert redirection on; a bridge that re-anchors a vendor's alerts releases them when this is false
 - `Offhand.API.GetMainhandPixelHeightRatio()`: Mainhand's game pixel height over the physical window height while spanned, else `1`; a bridge multiplies a vendor's native frame scale by it
 - `Offhand.API.GetOptionsWindowHelpers()`: the generic addon options window fitting helpers of `Core/PopupBounds.lua` (read only): `CanLayoutAddonOptions`, `ReadWindowPoint`, `SetWindowPoint`, `OwnsOptionsPoint`, `FitAddonOptions(frame, state, metrics)`, `GetOptionsBounds`, `FrameBounds`, `Fits` and `PublicNumber`; `nil` before that file loads
-- `Offhand.API.QueuePopupBounds(frame)`: queues a tooltip-like frame for Offhand's popup bounds pass, which fits it inside the game rectangle once shown; `true` when queued
+- `Offhand.API.QueuePopupBounds(frame, getAttachedFrame, spillOnly)`: queues a tooltip-like frame for Offhand's popup bounds pass, which fits it inside the game rectangle once shown; `true` when queued. With `spillOnly` it moves the frame only when the pointer is on the game monitor and the frame crosses an edge of the game rectangle (one wholly elsewhere, wholly inside or larger than the game rectangle stays put)
 - `Offhand.API.RegisterAddonData(addon, data)` and the settings services of section 3.1
 - `Offhand.API.RegisterHUDTransfer(provider)`: sets `Offhand.HUDTransfer` to the one HUD layout transfer provider (`provider.id` required); `false, "provider"` or `false, "duplicate"` otherwise. Core reads `IsAvailable()`, `ShowPreview(direction, onDismiss)` (its presence adds the setup wizard's transfer step after the HUD step, with the same step number, sizes and order as before), `HasPendingReload()`, `PromptImportReload()`, `addon` (the folder whose load and enable state show the Options controls and whose `ADDON_LOADED` refreshes them), `reloadPopup` (its import reload popup gets Offhand's controller-safe popup), `copyDirection` (the preview direction that copies Offhand's native layout into the suite) and `text` (locale keys by name: `title`, `stage`, `wizardIntro`, `wizardBody`, `wizardSelect`, `wizardReload`, `wizardExisting`, `wizardSelectManual`, `setupDesc`, `finishCurrent`, `finishReload`, `importReady`, `savedInactive`, `busy`, `previewDesc`, `helpBody`, `characterReview`; a missing name shows empty text)
 - HUD transfer services: `GetHUDTransferSource(geometryOnly, targetSizes)` (the Mainhand Edit Mode layout to transfer, read only), `SaveHUDTransferFallback(context, rows)` (saves the rows as a separate inactive native layout: `true, name` or `false, reason`), `GetGeometrySignature(rect)`, `GetLayoutFailureText(reason)`
@@ -331,11 +331,18 @@ one-time searches for unnamed frames that never run from a tick (`BigWigs`,
 
 ### Library bridges
 
-Two bridges adapt a shared library instead of one addon, so they have no target
+Four bridges adapt a shared library instead of one addon, so they have no target
 folder: they register on every Forever client, look their library up through
 `LibStub` until it exists, and only post-hook it (re-installing the hook when a
 newer copy of the library replaces its functions).
 
+- `Bridges/LibQTip`: LibQTip-1.0 tooltips are plain frames whose side is picked
+  from the whole screen width. Each one is queued, as it shows, for core's
+  popup bounds pass with `spillOnly` (`tests/bridge-libqtip.lua`). A copy an
+  addon registered under another library name is not found.
+- `Bridges/LibUIDropDownMenu`: the `L_DropDownList` lists of
+  LibUIDropDownMenu-4.0 are queued the same way after each toggle
+  (`tests/bridge-libuidropdownmenu.lua`).
 - `Bridges/Ace3`: AceGUI `Frame` and `Window` containers and AceConfigDialog's
   windows and confirm popup are unnamed and open at `CENTER` of `UIParent`.
   Each one gets a `get` spot when AceGUI registers it. A window the player

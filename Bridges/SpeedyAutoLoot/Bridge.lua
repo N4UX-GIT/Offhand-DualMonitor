@@ -10,10 +10,14 @@
 -- feed follows it. Speedy AutoLoot saves the anchor's point only when the
 -- player drags it in its move mode, so an untouched anchor keeps the default in
 -- the saved data and a dragged one is left alone.
--- Left alone: the Blizzard loot window, which Speedy AutoLoot re-anchors on
--- every loot to UIParent's top left corner (SpeedyAutoLoot.lua
--- AnchorLootFrame) or to the cursor; that window is a Blizzard panel and is
--- left to Offhand core.
+-- Speedy AutoLoot also re-anchors the Blizzard loot window on every loot
+-- (SpeedyAutoLoot.lua AutoLoot:AnchorLootFrame): without loot under the mouse
+-- and without an Edit Mode loot window it puts LootFrame at TOPLEFT ->
+-- UIParent TOPLEFT 20,-125, the top left corner of the whole span. That spot
+-- is a fitter spot with refit, so a loot window there follows the game
+-- rectangle at once each time Speedy AutoLoot sets it again. Left alone: a
+-- loot window anywhere else (under the mouse, the Edit Mode position, or
+-- where the player put it). Offhand core does not position LootFrame.
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -26,6 +30,7 @@ if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared
 -- frame name -> { point, relativePoint, x, y }: Speedy AutoLoot's own default anchor on UIParent.
 local fitter = Shared.NewAnchorFitter({
     SpeedyAutoLoot_LootDisplayAnchor = { "CENTER", "CENTER", 400, 260 },   -- LootDisplay.lua ADDON_LOADED uiPoint default
+    LootFrame = { "TOPLEFT", "TOPLEFT", 20, -125, refit = true },           -- SpeedyAutoLoot.lua AutoLoot:AnchorLootFrame
 })
 local bridge = {}
 

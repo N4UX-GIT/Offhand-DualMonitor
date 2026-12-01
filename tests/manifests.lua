@@ -276,6 +276,8 @@ local expectedAnchorBridges = {
     "Bridges/Leatrix/Maps.lua",
     "Bridges/Leatrix/Settings.lua",
     "Bridges/LFGForever/Bridge.lua",
+    "Bridges/LibQTip/Bridge.lua",
+    "Bridges/LibUIDropDownMenu/Bridge.lua",
     "Bridges/LibWindow/Bridge.lua",
     "Bridges/MapUtils/Bridge.lua",
     "Bridges/MapWise/Data.lua",

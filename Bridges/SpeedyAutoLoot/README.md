@@ -14,17 +14,24 @@ the Forever client.
   `uiPoint` at load). At that default (or where the bridge last put it) it moves
   to the same spot of the game rectangle and the feed below it follows; when
   not spanned it goes back to Speedy AutoLoot's default.
+- **Loot window:** Speedy AutoLoot re-anchors the Blizzard `LootFrame` on every
+  loot (`SpeedyAutoLoot.lua` `AutoLoot:AnchorLootFrame`). Without loot under the
+  mouse and without an Edit Mode loot window it uses
+  `TOPLEFT -> UIParent TOPLEFT 20,-125`, the top left corner of the whole span.
+  A loot window at that spot moves to the top left corner of the game rectangle,
+  and again at once each time Speedy AutoLoot sets it there (its `SetPoint` is
+  post-hooked). Offhand core does not position `LootFrame`.
 
 ## What it leaves alone
 
 - An anchor the player dragged in move mode (the only time it is saved).
-- The Blizzard loot window, which Speedy AutoLoot re-anchors on every loot to
-  `TOPLEFT -> UIParent TOPLEFT 20,-125` or to the cursor
-  (`SpeedyAutoLoot.lua` AnchorLootFrame). It is a Blizzard panel, left to core.
+- A loot window anywhere else: under the mouse, at its Edit Mode position, or
+  where the player put it.
 
 ## Diagnostics
 
-`/offhand diag` shows `SpeedyAutoLootAnchors=<moved>/<total>`.
+`/offhand diag` shows `SpeedyAutoLootAnchors=<moved>/<total>` (the loot display
+anchor and the loot window).
 
 ## Origin and evidence
 

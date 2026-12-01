@@ -23,7 +23,7 @@ local fitter = Shared.NewAnchorFitter({
     MI2_TooltipAnchor = { "TOPRIGHT", "TOPRIGHT", -4, -200 },
 })
 local setting = "mobInfoTooltipSavedAnchor"
-local bridge = { data = { settings = { [setting] = { store = "character" } } } }
+local bridge = { data = { settings = { [setting] = { store = "profile" } } } }
 local watched
 
 local function rememberSavedAnchor(anchor)
@@ -32,7 +32,7 @@ local function rememberSavedAnchor(anchor)
         local _, _, _, x, y = anchor:GetPoint(1)
         spot = {x, y}
     end
-    API.SetBridgeCharacterSetting("MobInfo2", setting, spot)
+    API.SetBridgeSetting("MobInfo2", setting, spot)
 end
 
 function bridge:Refresh(reason)
@@ -42,7 +42,7 @@ function bridge:Refresh(reason)
             anchor:HookScript("OnLeave", function(self) pcall(rememberSavedAnchor, self) end)
             watched = anchor
         end
-        local saved = API.GetBridgeCharacterSetting("MobInfo2", setting)
+        local saved = API.GetBridgeSetting("MobInfo2", setting)
         if type(saved) == "table" and anchor:GetNumPoints() == 1 then
             local point, rel, relativePoint, x, y = anchor:GetPoint(1)
             if point == "TOPRIGHT" and relativePoint == point and (not rel or rel == UIParent)

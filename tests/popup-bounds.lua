@@ -20,9 +20,24 @@ addon.Viewport = {
 }
 
 local modifiedMenus = {}
+-- A stand-in menu manager: OpenMenu/OpenContextMenu open the frame the test
+-- sets as nextMenu.
+local menuManager = {}
+function menuManager:OpenMenu() self.open = self.nextMenu end
+function menuManager:OpenContextMenu() self.open = self.nextMenu end
+function menuManager:GetOpenMenu() return self.open end
 Menu = {
     ModifyMenu = function(tag, callback) modifiedMenus[tag] = callback end,
+    GetManager = function() return menuManager end,
 }
+
+-- The pointer in UIParent units (UIParent's effective scale is 0.5); nil
+-- means no pointer position.
+local cursorX, cursorY
+local function SetCursor(x, y)
+    cursorX, cursorY = x, y
+    GetCursorPosition = x and function() return cursorX * 0.5, cursorY * 0.5 end or nil
+end
 
 local secureHooks = {}
 hooksecurefunc = function(target, method, callback)
@@ -89,6 +104,14 @@ ShoppingTooltip2.left, ShoppingTooltip2.right = 1500, 1750
 ShoppingTooltip2.top, ShoppingTooltip2.bottom = 720, 350
 ShoppingTooltip3 = tooltipFrame(0, 0, 0, 0, GameTooltip)
 ShoppingTooltip3.shown = false
+-- The tooltip methods every GameTooltip-type frame shares through its metatable.
+local sharedTooltipMethods = {}
+function sharedTooltipMethods:SetOwner(owner, anchor)
+    self.owner, self.anchor = owner, anchor
+    self.setOwnerCalls = (self.setOwnerCalls or 0) + 1
+end
+local sharedTooltipMeta = { __index = sharedTooltipMethods }
+setmetatable(GameTooltip, sharedTooltipMeta)
 GameTooltip_ShowCompareItem = function() end
 GameTooltip_SetDefaultAnchor = function(tooltip, owner)
     tooltip:SetOwner(owner, "ANCHOR_NONE")
@@ -243,12 +266,122 @@ assert(#legacy.points == 1,
 local unrelated = menuFrame()
 DropDownList1 = unrelated
 ToggleDropDownMenu(1, nil, {})
-assert(#unrelated.points == 0, "unrelated legacy dropdown was moved")
+assert(#unrelated.points == 0, "unrelated legacy dropdown was moved without a pointer on the game monitor")
 
 local inside = menuFrame()
 inside.left, inside.right, inside.top, inside.bottom = 1500, 1700, 600, 400
 assert(not addon.PopupBounds:Constrain(inside) and #inside.points == 0,
     "already visible context menu was unnecessarily reanchored")
+
+-- Spill-only: an addon placed the popup from the whole spanned width. Pull it
+-- in only when it was opened from the game monitor and crosses its edge.
+do
+    local function Moved(frame)
+        local point = frame.points[1]
+        return point and point[1] == "TOPLEFT" and point[2] == UIParent and point[3] == "BOTTOMLEFT"
+            and math.abs(point[4] - 2696) < 0.01 and math.abs(point[5] - 304) < 0.01
+    end
+    SetCursor(2000, 600)
+    local spilled = menuFrame()
+    assert(addon.PopupBounds:Constrain(spilled, nil, true) and Moved(spilled),
+        "a menu across the inner edge opened from the game monitor was not pulled in")
+    SetCursor(500, 600)
+    local fromWorkspace = menuFrame()
+    assert(not addon.PopupBounds:Constrain(fromWorkspace, nil, true) and #fromWorkspace.points == 0,
+        "a menu opened from the workspace monitor was pulled onto the game monitor")
+    assert(addon.PopupBounds:Constrain(fromWorkspace) and Moved(fromWorkspace),
+        "without the spill-only flag a menu must still be moved inside as before")
+    SetCursor(nil)
+    local noPointer = menuFrame()
+    assert(not addon.PopupBounds:Constrain(noPointer, nil, true) and #noPointer.points == 0,
+        "a spill-only menu moved without a pointer position")
+    SetCursor(2000, 600)
+    local onWorkspace = menuFrame()
+    onWorkspace.left, onWorkspace.right, onWorkspace.top, onWorkspace.bottom = 100, 400, 600, 300
+    assert(not addon.PopupBounds:Constrain(onWorkspace, nil, true) and #onWorkspace.points == 0,
+        "a menu wholly on the workspace monitor was moved")
+    local wholly = menuFrame()
+    wholly.left, wholly.right, wholly.top, wholly.bottom = 1500, 1700, 600, 400
+    assert(not addon.PopupBounds:Constrain(wholly, nil, true) and #wholly.points == 0,
+        "a menu wholly inside the game rectangle was moved")
+    local oversized = menuFrame()
+    oversized.left, oversized.right, oversized.top, oversized.bottom = 900, 3100, 600, 400
+    assert(not addon.PopupBounds:Constrain(oversized, nil, true) and #oversized.points == 0,
+        "an oversized spill-only menu was moved")
+
+    -- A non-unit dropdown is pulled in by the queued pass; a unit menu is
+    -- still moved inside wherever the pointer is.
+    local dropdown = menuFrame()
+    DropDownList1 = dropdown
+    ToggleDropDownMenu(1, nil, {})
+    assert(Moved(dropdown), "a non-unit dropdown across the edge was not pulled in")
+    SetCursor(500, 600)
+    local otherDropdown = menuFrame()
+    DropDownList1 = otherDropdown
+    ToggleDropDownMenu(1, nil, {})
+    assert(#otherDropdown.points == 0, "a non-unit dropdown opened from the workspace was moved")
+    local unitDropdown = menuFrame()
+    DropDownList1 = unitDropdown
+    ToggleDropDownMenu(1, nil, { unit = "target" })
+    assert(Moved(unitDropdown), "a unit dropdown was no longer moved inside")
+    DropDownList1 = nil
+
+    -- The menu system: the manager's open methods queue the open menu spill-only.
+    SetCursor(2000, 600)
+    local opened = menuFrame()
+    menuManager.nextMenu = opened
+    menuManager:OpenMenu()
+    assert(Moved(opened), "a menu opened through the menu manager was not pulled in")
+    local context = menuFrame()
+    menuManager.nextMenu = context
+    menuManager:OpenContextMenu()
+    assert(Moved(context), "a context menu opened through the menu manager was not pulled in")
+    SetCursor(500, 600)
+    local workspaceContext = menuFrame()
+    menuManager.nextMenu = workspaceContext
+    menuManager:OpenContextMenu()
+    assert(#workspaceContext.points == 0, "a context menu opened from the workspace was moved")
+    menuManager.nextMenu = nil
+    menuManager:OpenMenu()
+    menuManager.nextMenu = "not a frame"
+    menuManager:OpenMenu()
+    menuManager.open, menuManager.nextMenu = nil, nil
+    SetCursor(nil)
+end
+
+-- A GameTooltip-type frame created after Initialize is observed on its first
+-- SetOwner through the shared tooltip methods, and that call prepares its clamp once.
+do
+    local update, prepared = addon.PopupBounds.UpdateClassicTooltipClamp, {}
+    addon.PopupBounds.UpdateClassicTooltipClamp = function(self, frame, preparing, anchor)
+        if preparing then prepared[frame] = (prepared[frame] or 0) + 1 end
+        return update(self, frame, preparing, anchor)
+    end
+    local gameOwner = menuFrame()
+    gameOwner.left, gameOwner.right, gameOwner.top, gameOwner.bottom = 1500, 1600, 700, 600
+    local function lateTooltip()
+        local tooltip = tooltipFrame(1600, 1900, 700, 400, nil)
+        tooltip.SetOwner = nil
+        return setmetatable(tooltip, sharedTooltipMeta)
+    end
+    local late = lateTooltip()
+    late:SetOwner(gameOwner, "ANCHOR_RIGHT")
+    assert(late._OffhandBoundsObserved and late.scripts.OnHide and late.owner == gameOwner
+        and prepared[late] == 1, "a late tooltip was not observed and prepared on its first SetOwner")
+    late:SetOwner(gameOwner, "ANCHOR_RIGHT")
+    assert(prepared[late] == 2 and late.setOwnerCalls == 2,
+        "an observed late tooltip was handled twice for one SetOwner")
+    local observed = lateTooltip()
+    addon.PopupBounds:ObserveTooltip(observed)
+    observed:SetOwner(gameOwner, "ANCHOR_RIGHT")
+    assert(prepared[observed] == 1, "an already observed tooltip was handled twice")
+    local forbidden = lateTooltip()
+    forbidden.IsForbidden = function() return true end
+    forbidden:SetOwner(gameOwner, "ANCHOR_RIGHT")
+    assert(not forbidden._OffhandBoundsObserved and not prepared[forbidden],
+        "a forbidden tooltip was observed")
+    addon.PopupBounds.UpdateClassicTooltipClamp = update
+end
 
 -- A private reward tooltip can show a model above its own top edge. The
 -- attachment and its root may report their rectangles at different scales.
@@ -468,3 +601,28 @@ ellesmereWindows:Refresh()
 assert(toolbar.points[1][4] == 0 and toolbar:GetScale() == 1,
     "the Unlock Mode anchor and original scale must return to EllesmereUI on close")
 print("PASS: Forever Ellesmere windows and Unlock Mode toolbar fit physical display bounds")
+
+-- A menu manager without the open methods installs nothing and raises nothing.
+do
+    local savedMenu, savedTooltip, savedToggle = Menu, GameTooltip, ToggleDropDownMenu
+    GameTooltip, ToggleDropDownMenu = nil, nil
+    local managers = {
+        {}, { OpenMenu = "not a function", OpenContextMenu = 1 },
+        function() error("manager boom") end, function() return nil end,
+    }
+    for _, manager in ipairs(managers) do
+        local before = type(manager) == "table" and { OpenMenu = manager.OpenMenu,
+            OpenContextMenu = manager.OpenContextMenu } or nil
+        Menu = { GetManager = type(manager) == "function" and manager or function() return manager end }
+        local fresh = { modules = {}, db = { enabled = true, seamRedirect = true } }
+        assert(loadfile("Core/PopupBounds.lua"))("Offhand", fresh)
+        assert(pcall(fresh.PopupBounds.Initialize, fresh.PopupBounds),
+            "an incomplete menu manager raised an error")
+        if before then
+            assert(manager.OpenMenu == before.OpenMenu and manager.OpenContextMenu == before.OpenContextMenu
+                and secureHooks[manager] == nil, "an incomplete menu manager was hooked")
+        end
+    end
+    Menu, GameTooltip, ToggleDropDownMenu = savedMenu, savedTooltip, savedToggle
+end
+print("PASS: spill-only menus, the menu manager hook and late tooltips")

@@ -5,8 +5,12 @@
 ### Improved addon coverage on Forever
 
 - Added built-in Forever bridges for 47 more of the most popular addons, including Deadly Boss Mods, BigWigs, Auctionator, Plater, Pawn, ALL THE THINGS, HealBot, VuhDo, Decursive, Prat, WIM, Gargul, Method Raid Tools, AtlasLoot, Atlas, HandyNotes, ForeverAuras and Spoken. Windows, alerts, timer bars and anchors those addons open at the middle, top, bottom or far edge of the whole screen appear on Mainhand while they are still at the addon's own default. Anything you dragged stays where you put it. [docs/FOREVER-TOP-100.md](docs/FOREVER-TOP-100.md) lists each addon and what is not handled. Automated tests only: none of these has been checked in a live client yet.
+- Tooltips and dropdown lists that addons build with the LibQTip and LibUIDropDownMenu libraries stay on Mainhand when they would have opened across the seam.
+- MobInfo2's tooltip anchor now follows Mainhand on every character of the account, not only the one that first hovered it.
+- With Speedy AutoLoot, a loot window it places at the top-left corner of the screen follows Mainhand.
 - Windows that addons build with the Ace3 and LibWindow libraries (many options windows, and all of RCLootCouncil's) open on Mainhand instead of across the seam.
 - DungeonJournal's journal, run log, trackers and dialogs open on Mainhand.
+- Dropdown and right-click menus and addon tooltips that opened across the seam from Mainhand now stay on Mainhand.
 
 ### For addon developers
 
@@ -15,6 +19,7 @@
 - `Offhand.API.MatchesFrameRule(rule, frame)` lets a bridge ask whether another bridge's frame rule covers a window. The LibWindow bridge uses it to leave the world map and damage meter windows alone.
 - Find Addon Windows now recognises the module folders of a bridged addon suite whatever their capitalisation.
 - New shared helpers: `NewRectFitter` for frames an addon stretches over the whole screen, and `HookOnce` for post-hooks that must be installed exactly once.
+- `Offhand.API.QueuePopupBounds(frame, getAttachedFrame, spillOnly)`: with `spillOnly` a popup moves only when it was opened from Mainhand and crosses its edge.
 - A bridge's new `addons` field names the addon folders it covers, so Find Addon Windows lists its windows as covered even when the bridge id is not the folder name.
 
 ## [2.1.5-beta.45] - 2026-11-29

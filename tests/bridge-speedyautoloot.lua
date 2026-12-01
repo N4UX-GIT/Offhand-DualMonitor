@@ -1,7 +1,8 @@
 -- Bridges/SpeedyAutoLoot/Bridge.lua: inert loads, the loot display anchor moved
 -- from its default spot onto the game rectangle, an anchor placed after the
 -- bridge loaded, a dragged anchor, unspanned, the game on the right half, and
--- the Blizzard loot window left alone.
+-- the Blizzard loot window following the game at Speedy AutoLoot's own spot
+-- (also when it re-anchors it) and left alone anywhere else.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/SpeedyAutoLoot/Bridge.lua"
@@ -69,7 +70,7 @@ Client.Tick()
 Expect(anchor, "CENTER>CENTER -880.0,260.0", "the hidden anchor must move to the same spot of the game")
 Client.Tick()
 Expect(anchor, "CENTER>CENTER -880.0,260.0", "a later tick must keep the anchor where it is")
-assert(string.find(Client.Diagnostics(), "SpeedyAutoLootAnchors=1/1", 1, true), "one frame moved")
+assert(string.find(Client.Diagnostics(), "SpeedyAutoLootAnchors=1/2", 1, true), "one frame moved")
 
 -- 5. The saved point is applied after the bridge loaded: the next tick picks it up. Before that,
 -- the creation-time CENTER 0,0 is not Speedy AutoLoot's default and is left alone.
@@ -97,7 +98,7 @@ Expect(anchor, "CENTER>CENTER -880.0,260.0", "the anchor back at the default mus
 Client.spanned = false
 Client.Tick()
 Expect(anchor, "CENTER>CENTER 400.0,260.0", "unspanned must put the anchor back at the default")
-assert(string.find(Client.Diagnostics(), "SpeedyAutoLootAnchors=0/1", 1, true), "back at the default: nothing moved")
+assert(string.find(Client.Diagnostics(), "SpeedyAutoLootAnchors=0/2", 1, true), "back at the default: nothing moved")
 
 -- 7. The game on the right half: CENTER delta is +1280,0
 Active({ loaded = { [FOLDER] = true }, rect = { 2560, 0, 5120, 1440 } })
@@ -107,15 +108,44 @@ Client.Load(PATH)
 Client.Tick()
 Expect(anchor, "CENTER>CENTER 1680.0,260.0", "game on the right half: the anchor must move right")
 
--- 8. The Blizzard loot window, which Speedy AutoLoot anchors to UIParent's top left corner, is
--- not touched.
+-- 8. The Blizzard loot window. SpeedyAutoLoot.lua AutoLoot:AnchorLootFrame, without loot under the
+-- mouse and without an Edit Mode loot window, anchors it TOPLEFT -> UIParent TOPLEFT 20,-125 on
+-- every loot. With the game on the right half the TOPLEFT delta is +2560,0.
 local loot = Client.Frame("LootFrame", UIParent)
-loot:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -125)
+local function SpeedyAnchor()
+    loot:ClearAllPoints()
+    loot:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -125)
+end
+SpeedyAnchor()
 Client.Tick()
-Expect(loot, "TOPLEFT>TOPLEFT 20.0,-125.0", "the Blizzard loot window must be left alone")
+Expect(loot, "TOPLEFT>TOPLEFT 2580.0,-125.0", "the loot window at Speedy AutoLoot's spot must move onto the game")
+SpeedyAnchor()
+Expect(loot, "TOPLEFT>TOPLEFT 2580.0,-125.0", "the loot window must move again at once when Speedy AutoLoot re-anchors it")
+assert(string.find(Client.Diagnostics(), "SpeedyAutoLootAnchors=2/2", 1, true), "both frames moved")
+-- Loot under the mouse: TOPLEFT -> UIParent BOTTOMLEFT at the cursor. Left alone, also on a tick.
+loot:ClearAllPoints()
+loot:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 1460, 720)
+Client.Tick()
+Expect(loot, "TOPLEFT>BOTTOMLEFT 1460.0,720.0", "a loot window under the mouse must be left alone")
+-- Any other spot on the same points (the Edit Mode position, the player's own): left alone.
+loot:ClearAllPoints()
+loot:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 300, -200)
+Client.Tick()
+Expect(loot, "TOPLEFT>TOPLEFT 300.0,-200.0", "a loot window at another spot must be left alone")
+-- Back at Speedy AutoLoot's spot it follows the game again; unspanned it stays at that spot.
+SpeedyAnchor()
+Expect(loot, "TOPLEFT>TOPLEFT 2580.0,-125.0", "the loot window back at Speedy AutoLoot's spot must move again")
+Client.spanned = false
+Client.Tick()
+Expect(loot, "TOPLEFT>TOPLEFT 20.0,-125.0", "unspanned the loot window goes back to Speedy AutoLoot's spot")
+SpeedyAnchor()
+Expect(loot, "TOPLEFT>TOPLEFT 20.0,-125.0", "unspanned a re-anchored loot window stays at Speedy AutoLoot's spot")
+Client.spanned = true
+Client.Tick()
+Expect(loot, "TOPLEFT>TOPLEFT 2580.0,-125.0", "spanned again the loot window follows the game")
 
 -- 9. Diagnostics and errors
-assert(string.find(Client.Diagnostics(), "SpeedyAutoLootAnchors=1/1", 1, true), "diagnostics must show the token")
+assert(string.find(Client.Diagnostics(), "SpeedyAutoLootAnchors=2/2", 1, true), "diagnostics must show the token")
 assert(next(Client.Errors()) == nil, "no bridge errors expected")
 
 print("PASS: Speedy AutoLoot bridge")

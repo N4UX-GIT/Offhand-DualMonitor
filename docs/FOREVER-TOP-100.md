@@ -156,14 +156,14 @@ Status after the follow-up work on this branch:
 
 | Item | State |
 | --- | --- |
-| 3.1 Tooltip and menu sides | Open. Needs a core change; proposal only. |
+| 3.1 Tooltip and menu sides | Done, and smaller than first written: core already kept `GameTooltip` on the owner's monitor. Added in core: tooltips an addon creates after login are observed on their first `SetOwner`, and ordinary dropdown and context menus are pulled back when they spill out of the game rectangle while the pointer is on it (`spillOnly`). LibQTip tooltips and LibUIDropDownMenu lists get the same through two library bridges. Not covered: submenus, anything in combat, RareScanner's renamed LibQTip copy. |
 | 3.2 Library windows | Ace3 and LibWindow done. DetailsFramework, LibDialog, CustomTutorials and StdUi open. |
 | 3.3 Saved positions | Done in the shared helper: spot option `saved` and `fitter:KeepSaved`. Used by DBM, Attune, ALL THE THINGS, Simulationcraft and AtlasLoot. SilverDragon and LibWindow keep their own LibWindow repair. |
 | 3.4 Full-screen frames | Done: `Shared.NewRectFitter`. Used by ForeverAuras, DBM, ThreatClassic2 and WIM. Textures on `UIParent` itself (BigWigs) and WIM's container stay open. |
 | 3.5 Computed defaults, re-anchored frames | Done: spot options `default`, `delta` and `refit`. Used by ForeverAuras, GearQuest, Forever Leveling BiS and Glowing Bars. Plumber, Shortest Path Forever and Nova Instance Tracker shift a changing offset, which is a different rule, and stay hand-written. |
 | 3.6 Unnamed frames | Open (core service not built; it costs every player load time). |
 | 3.7 Absolute saved positions | Open on purpose. |
-| 3.8 Addons moving Blizzard windows | Open. Needs a core change; proposal only. |
+| 3.8 Addons moving Blizzard windows | Partly done. Core does not position the loot window, so Speedy AutoLoot's fixed spot is a spot in its bridge. Plumber's transmog window is placed from secure code and is left alone. BetterBlizzFrames' game menu needs a look in the live client. |
 | 3.9 Snapping and guides | Open, cosmetic. |
 | 3.10 Smaller points | Done: `Count()` has no side effect, `fitter:Watch` and `fitter:Add`, `bridge.addons` with `Bridges:ListForAddon` for Find Addon Windows, `Shared.HookOnce`. |
 
