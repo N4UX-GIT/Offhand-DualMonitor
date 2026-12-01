@@ -9,13 +9,20 @@ local Windows = Offhand.LearnedAddonWindows
 local Scanner = { inventoryOnly = not (Windows and Windows.supportsPlacement) }
 Offhand.AddonScanner = Scanner
 local ownFolder = addonFolder:lower()
-local MAX_RECORDS, BATCH = 128, 64
+local MAX_RECORDS, HIDDEN_RECORDS, BATCH = 128, 64, 64
+-- A toast often gets its anchor and size only when it first fires, so a hidden
+-- frame found unplaceable is looked at again after this many sweeps.
+local RECHECK_SWEEPS = 15
 local active, seen = {}, {}
 local recent, sweep = {}, 0
+-- Hidden roots found unplaceable, by the sweep that looked. A mode or profile
+-- change rechecks them at once.
+local skipped = setmetatable({}, {__mode = "k"})
 local observedProfile, children, cursor, nextSweep
 local enumerating, lastFrame
 local function RestartSweep()
     children, nextSweep, enumerating, lastFrame = nil, nil, nil, nil
+    if next(skipped) then skipped = setmetatable({}, {__mode = "k"}) end
 end
 local function Store()
     if Scanner.inventoryOnly then return end
@@ -49,12 +56,12 @@ function Scanner:SetMode(mode)
     self:Tick()
 end
 
-local function Room(records, name)
-    if records[name] then return true end
+local function Room(records, name, limit)
+    if name ~= nil and records[name] then return true end
     local count = 0
     for _ in pairs(records) do
         count = count + 1
-        if count >= MAX_RECORDS then return false end
+        if count >= (limit or MAX_RECORDS) then return false end
     end
     return true
 end
@@ -150,8 +157,10 @@ end
 local function Observe(frame, metrics, s)
     local selection = Windows:DescribeSelection(frame)
     if not selection then
-        if frame and frame.IsVisible and frame:IsVisible() and Offhand.FixedAddonWindows then
-            local info = Offhand.FixedAddonWindows:Inspect(frame)
+        local fixed = Offhand.FixedAddonWindows
+        if not frame or not fixed then return end
+        if frame.IsVisible and frame:IsVisible() then
+            local info = fixed:Inspect(frame)
             if info and Room(seen, info.name) then
                 local last = seen[info.name]
                 local row = last or {}
@@ -159,6 +168,19 @@ local function Observe(frame, metrics, s)
                 row.owner, row.file, row.status = info.owner, info.file, info.current and "FIXED" or "IDENTIFY"
                 MarkVisible(last, row, info.name)
                 seen[info.name] = row
+            end
+        -- A hidden alert is listed only when it is placeable, and it never
+        -- replaces a row or takes room kept for windows the player opened.
+        -- EnumerateFrames also yields every nested frame; only roots can be
+        -- fixed windows, and only roots are remembered.
+        elseif not (skipped[frame] and sweep - skipped[frame] < RECHECK_SWEEPS) then
+            local okParent, parent = pcall(frame.GetParent, frame)
+            if not okParent or parent ~= UIParent or not Room(seen, nil, HIDDEN_RECORDS) then return end
+            local info = fixed:Inspect(frame)
+            if not (info and info.current) then
+                skipped[frame] = sweep
+            elseif not seen[info.name] then
+                seen[info.name] = {owner=info.owner, file=info.file, status="FIXED"}
             end
         end
         return

@@ -16,6 +16,21 @@
     chat bubble replacement decision, and GetSetupNotes("before-span") the
     onboarding span step. Registered on every client, like the checks it
     replaces.
+
+    The same ticker, while Unlock Mode is open, post-hooks each mover's click
+    and its cog button's click. When either leaves the mover's cog menu open,
+    the menu's "Center on Screen" item (found by its translated label, only when
+    exactly one item has it) gets one OnClick post-hook: while Offhand is
+    enabled and spanned and outside combat, an element EllesmereUI's own action
+    left on UIParent's horizontal centre gets one further EllesmereUI nudge onto
+    the game rectangle's horizontal centre. The cog step buttons and arrow keys
+    use the same nudge function, which is never wrapped.
+
+    Refresh() (every core refresh, the Forever tick included) and a geometry
+    callback run a shared-helper anchor fitter over the DataBars bars
+    (EllesmereUIDataBarsBar<id> for the ids in DataBars' profile): a bar at the
+    vendor's no-saved-position default (UIParent CENTER 0,0) is shown at the game
+    rectangle's centre while spanned and returned to that default afterwards.
 --]]
 
 local ADDON_NAME, shared = ...
@@ -186,6 +201,129 @@ local function RefreshEllesmereUnlockToolbar(metrics)
     }
 end
 
+-- Unlock Mode's cog menu action "Center on Screen" puts an element on the
+-- horizontal centre of UIParent, the seam of a side-by-side span. EllesmereUI
+-- rebuilds the menu (an anonymous child of EllesmereUnlockMode anchored below
+-- the mover's cog button) on every open, so its item is looked up each time the
+-- menu opens. The further move goes through EllesmereUI's own nudge, which keeps
+-- its stored and pending position and its readout, and follows its rules for
+-- elements linked to another element.
+local CENTER_LABEL = "Center on Screen"
+local cogMovers = setmetatable({}, { __mode = "k" })
+local cogMenus = setmetatable({}, { __mode = "k" })
+local centerItems = setmetatable({}, { __mode = "k" })
+local unlockChildCount
+
+-- The mover is attached to its element's frame; a detached mover sits on
+-- UIParent and its registered element names the frame.
+local function ElementFrame(eui, mover)
+    local _, relative = mover:GetPoint(1)
+    if relative and relative ~= UIParent then return relative end
+    local elements = eui._unlockRegisteredElements
+    local element = type(elements) == "table" and elements[mover._barKey]
+    if type(element) == "table" and type(element.getFrame) == "function" then
+        local ok, frame = pcall(element.getFrame, mover._barKey)
+        if ok then return frame end
+    end
+end
+
+local function CenterOnGame(mover)
+    if InCombatLockdown and InCombatLockdown() then return end
+    local eui = _G.EllesmereUI
+    local nudge = eui and eui._unlockNudge
+    local pp = eui and eui.PP
+    if type(nudge) ~= "function" or type(pp) ~= "table" or type(pp.ToPixels) ~= "function"
+        or type(pp.FromPixels) ~= "function" or type(API.GetGameRect) ~= "function" then return end
+    local ok, rect = pcall(API.GetGameRect)
+    if not ok or type(rect) ~= "table" or not rect.isSpanned then return end
+    local width = UIParent:GetWidth()
+    if not PublicNumber(rect.left) or not PublicNumber(rect.right) or not PublicNumber(width)
+        or rect.right <= rect.left then return end
+    local pixels = pp.ToPixels((rect.left + rect.right) / 2 - width / 2)
+    if not PublicNumber(pixels) or pixels == 0 then return end
+    -- The vendor action stops early without a rectangle to read; move only an
+    -- element it left on UIParent's horizontal centre (within one pixel: an
+    -- odd-width element rests on a half pixel).
+    local frame = ElementFrame(eui, mover)
+    if not frame or not frame.GetLeft or not frame.GetRight or not frame.GetEffectiveScale then return end
+    local left, right = frame:GetLeft(), frame:GetRight()
+    local scale, uiScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not PublicNumber(left) or not PublicNumber(right) or not PublicNumber(scale)
+        or not PublicNumber(uiScale) or uiScale <= 0 then return end
+    local pixel = PublicNumber(pp.mult) and pp.mult > 0 and pp.mult or 1
+    if math.abs((left + right) / 2 * scale / uiScale - width / 2) > pixel + 0.01 then return end
+    nudge(pp.FromPixels(pixels), 0, mover, true)
+    if type(mover.ReanchorToBar) == "function" then mover:ReanchorToBar() end
+end
+
+local function FindCogMenu(mover, overlay)
+    local button = mover._cogBtn
+    local menu = cogMenus[mover]
+    if menu and select(2, menu:GetPoint(1)) == button then return menu end
+    for _, child in ipairs({overlay:GetChildren()}) do
+        if child ~= mover and child ~= button and child.GetNumPoints and child:GetNumPoints() == 1 then
+            local point, relative, relativePoint = child:GetPoint(1)
+            if relative == button and point == "TOPLEFT" and relativePoint == "BOTTOMLEFT" then
+                cogMenus[mover] = child
+                return child
+            end
+        end
+    end
+end
+
+local function FindCenterItem(menu)
+    local label = CENTER_LABEL
+    if type(_G.EllesmereUI.L) == "function" then
+        local ok, text = pcall(_G.EllesmereUI.L, CENTER_LABEL)
+        if ok and type(text) == "string" then label = text end
+    end
+    local found
+    for _, child in ipairs({menu:GetChildren()}) do
+        if child.GetObjectType and child:GetObjectType() == "Button" and child.GetRegions then
+            for _, region in ipairs({child:GetRegions()}) do
+                if region.GetObjectType and region:GetObjectType() == "FontString"
+                    and region:GetText() == label then
+                    if found then return end
+                    found = child
+                    break
+                end
+            end
+        end
+    end
+    return found
+end
+
+local function ObserveCogMenu(mover)
+    local overlay = _G.EllesmereUnlockMode
+    if not overlay or not _G.EllesmereUI then return end
+    local menu = FindCogMenu(mover, overlay)
+    if not menu or not menu:IsShown() then return end
+    local item = FindCenterItem(menu)
+    if item and not centerItems[item] and item.HookScript then
+        centerItems[item] = true
+        item:HookScript("OnClick", function() pcall(CenterOnGame, mover) end)
+    end
+end
+
+-- Movers are created when Unlock Mode opens; look again only when the
+-- overlay's child count changes.
+local function HookCogMenus(overlay)
+    local count = overlay.GetNumChildren and overlay:GetNumChildren()
+    if count and count == unlockChildCount then return end
+    for _, child in ipairs({overlay:GetChildren()}) do
+        local button = child._cogBtn
+        if not cogMovers[child] and type(child._barKey) == "string"
+            and type(child._openCogMenu) == "function" and child.HookScript
+            and type(button) == "table" and button.HookScript then
+            cogMovers[child] = true
+            local function observe() pcall(ObserveCogMenu, child) end
+            child:HookScript("OnClick", observe)
+            button:HookScript("OnClick", observe)
+        end
+    end
+    unlockChildCount = count
+end
+
 -- Options metrics are the viewport metrics while Offhand is enabled and spanned.
 local function GetEllesmereMetrics()
     return API.GetOptionsMetrics() or false
@@ -230,6 +368,7 @@ function Windows:Refresh()
         metrics = GetEllesmereMetrics()
         RefreshEllesmereUnlockToolbar(metrics)
     end
+    if overlay and overlay:IsVisible() then pcall(HookCogMenus, overlay) end
     for _, name in ipairs(ellesmereWindows) do
         local frame = _G[name]
         if frame and frame.IsProtected and not frame:IsProtected()
@@ -261,9 +400,72 @@ local function EllesmereOwnsChatBubbles()
     return ok and type(config) == "table" and config.enabled == true
 end
 
+-- A DataBars bar without a saved position sits at EllesmereUIDataBars' own
+-- default, CENTER of UIParent at 0,0 (ApplyBarPosition's plain branch when
+-- savedPos has no point, no full length and no valid screen edge), which is the
+-- seam of a span. Frame rule externalHUD keeps the generic popup rescue away from
+-- the bars, so this shared-helper fitter moves such a bar to the centre of the
+-- game rectangle and back when the span ends. The vendor re-applies the default
+-- on every apply; the fitter's SetPoint post-hook (refit) follows it at once.
+-- A bar with a saved point, linked in Unlock Mode, or any bar while Unlock Mode
+-- is open is never touched; the vendor's saved variables are only read.
+local Shared = API.GetBridgeNamespace("Shared")
+local dataBars = type(Shared.NewAnchorFitter) == "function" and Shared.NewAnchorFitter({}) or nil
+
+local function DataBarsProfile()
+    local lite = _G.EllesmereUI and _G.EllesmereUI.Lite
+    if type(lite) ~= "table" or type(lite.GetAddon) ~= "function" then return end
+    local ok, addon = pcall(lite.GetAddon, "EllesmereUIDataBars", true)
+    local profile = ok and type(addon) == "table" and type(addon.db) == "table" and addon.db.profile
+    if type(profile) == "table" and type(profile.bars) == "table" then return profile end
+end
+
+local function BarAtVendorDefault(id)
+    local eui = _G.EllesmereUI
+    local overlay = _G.EllesmereUnlockMode
+    if eui._unlockActive or (overlay and overlay.IsVisible and overlay:IsVisible()) then return false end
+    local profile = DataBarsProfile()
+    local cfg
+    for _, bar in ipairs(profile and profile.bars or {}) do
+        if type(bar) == "table" and bar.id == id then cfg = bar break end
+    end
+    if not cfg then return false end
+    local saved = cfg.savedPos
+    if saved and saved.point then return false end
+    if cfg.lengthMode == "full" then return false end
+    local edge = cfg.snapEdge
+    if cfg.orientation == "V" then
+        if edge == "left" or edge == "right" then return false end
+    elseif edge == "bottom" or edge == "top" then
+        return false
+    end
+    local anchored = eui.IsUnlockAnchored or eui.IsAnchored
+    if type(anchored) ~= "function" then return false end
+    local ok, linked = pcall(anchored, "EDB_" .. tostring(id))
+    return ok and not linked
+end
+
+local function RefreshDataBars()
+    if not dataBars or not API.IsForeverClient() or not _G.EllesmereUI then return end
+    local profile = DataBarsProfile()
+    for _, bar in ipairs(profile and profile.bars or {}) do
+        local id = type(bar) == "table" and bar.id
+        local name = id and "EllesmereUIDataBarsBar" .. tostring(id)
+        if name and dataBars.spots[name] == nil then
+            dataBars:Add(name, { "CENTER", "CENTER", 0, 0, refit = true,
+                default = function() if BarAtVendorDefault(id) then return 0, 0 end end })
+        end
+    end
+    dataBars:Refresh()
+end
+
 local ns = API.GetBridgeNamespace("EllesmereUI")
 local bridge = ns.bridge or { contract = API.BRIDGE_CONTRACT }
 ns.bridge = bridge
+
+function bridge:Refresh()
+    RefreshDataBars()
+end
 
 function bridge:InitializePopupWindows()
     -- Observe from Offhand's own timer. These windows can raise Forever's
@@ -288,4 +490,8 @@ end
 
 if API.RegisterBridge("EllesmereUI", bridge) then
     ns.Windows = Windows
+    ns.DataBars = dataBars
+    if dataBars and type(API.RegisterGeometryCallback) == "function" then
+        API.RegisterGeometryCallback(dataBars, function() pcall(RefreshDataBars); return true end)
+    end
 end

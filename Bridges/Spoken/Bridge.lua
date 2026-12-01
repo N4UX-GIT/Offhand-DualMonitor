@@ -15,8 +15,7 @@
 -- Left alone: the drag snapping in UI/Snap.lua (it snaps to the middle and the
 -- edges of the whole spanned screen and draws its guide lines across it), the
 -- Compendium's size cap (95% of UIParent's width), the minimap menu's
--- click catcher over all of UIParent, the DialogueUI narrator and its
--- transitions (placed from DialogueUI's own window), and the Places panel on
+-- click catcher over all of UIParent and the Places panel on
 -- the world map. The sound packs create no frames.
 -- Contributed by Kintrok (@DCtheGeek).
 
@@ -42,8 +41,64 @@ local fitter = Shared.NewAnchorFitter({
 })
 local bridge = {}
 
+-- Spoken 3.13.2 reconstructs its animation endpoints from the full canvas.
+-- Supply the real paper bounds to the two geometry queries, leaving its
+-- timing, scale, narration, and player-selected resting position to Spoken.
+local attached
+local function UpdateDialoguePlayer()
+    local env = _G.SpokenEnv
+    local skin = env and env.AddonVersion == "3.13.2" and env.DialogueUIPlayer
+    if not skin or type(skin.DialogPlace) ~= "function" or type(skin.Home) ~= "function"
+        or type(skin.PlaceDefault) ~= "function" or not env.Addon or not env.Addon.Layout
+        or not hooksecurefunc or (InCombatLockdown and InCombatLockdown()) then return end
+    if attached ~= skin then
+        local nativePlace, nativeHome = skin.DialogPlace, skin.Home
+        function skin:DialogPlace(dialog)
+            if dialog and dialog == _G.DUIQuestFrame and not dialog:IsForbidden() and not dialog:IsProtected()
+                and API.GetGameRect().isSpanned and dialog:GetNumPoints() == 1 then
+                local point, relative, relativePoint, x, y = dialog:GetPoint(1)
+                if point == "CENTER" and relativePoint == "CENTER" and relative == API.GetMainhandFrame() then
+                    local rect = API.GetGameRect()
+                    local k = dialog:GetEffectiveScale() / UIParent:GetEffectiveScale()
+                    local w, h = dialog:GetWidth() * k, dialog:GetHeight() * k
+                    if w > 0 and h > 0 then
+                        return (rect.left + rect.right) / 2 + x*k, (rect.top + rect.bottom + h) / 2 + y*k, w, h, k
+                    end
+                end
+            end
+            return nativePlace(self, dialog)
+        end
+        function skin:Home()
+            local x, y = nativeHome(self)
+            local rect = API.GetGameRect()
+            local saved = env.Addon:Layout().DialogueUI
+            if rect.isSpanned and not (type(saved) == "table" and saved.left and saved.top) then
+                local scale = UIParent:GetEffectiveScale()
+                return x + rect.left * scale, y + (rect.top - rect.screenHeight) * scale
+            end
+            return x, y
+        end
+        attached = skin
+        hooksecurefunc(skin, "PlaceDefault", UpdateDialoguePlayer)
+    end
+    local f = skin.frame
+    if not f or f:IsForbidden() or f:IsProtected() or f:GetNumPoints() ~= 1 then return end
+    local p, rel, rp, x, y = f:GetPoint(1)
+    local main = API.GetMainhandFrame()
+    -- Spoken saves manual points relative to BOTTOMLEFT. Only its default
+    -- TOPLEFT-to-TOPLEFT needs translating once the flight lands.
+    if main and p == "TOPLEFT" and rp == "TOPLEFT" and (rel == UIParent or rel == main) then
+        local anchor = API.GetGameRect().isSpanned and main or UIParent
+        if rel ~= anchor then
+            f:ClearAllPoints()
+            f:SetPoint(p, anchor, rp, x, y)
+        end
+    end
+end
+
 function bridge:Refresh(reason)
     fitter:Refresh()
+    UpdateDialoguePlayer()
 end
 
 function bridge:GetDiagnostics()

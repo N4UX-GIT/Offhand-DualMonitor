@@ -11,7 +11,11 @@ frames of their own on UIParent, so this bridge covers the family.
 
 - **Subtitles:** `SpokenSubtitleFrame` (`TOP` on UIParent `BOTTOM 0,336` at
   Subtitle Size 100%) moves under the middle of the game rectangle.
-- **Narrators:** `SpokenMinimalPlayerFrame`, `SpokenPlayerFrame` (`BOTTOM 0,200`).- **Windows:** `SpokenCompendiumWindow`, `SpokenContributeBox`,
+- **Narrators:** `SpokenMinimalPlayerFrame`, `SpokenPlayerFrame` (`BOTTOM 0,200`).
+- **DialogueUI narrator:** Spoken 3.13.2 starts its paper animation at the
+  quest panel and docks it on Mainhand by default. A player-saved narrator
+  position remains the destination.
+- **Windows:** `SpokenCompendiumWindow`, `SpokenContributeBox`,
   `SpokenGatheredLines`, `SpokenProfileTransfer` (`CENTER 0,0`),
   `SpokenWelcomeFrame`, `SpokenNarratorOffer` (`CENTER 0,40`),
   `SpokenLayoutPrompt` (`TOP 0,-135`): to the same spot of the game rectangle.
@@ -22,7 +26,7 @@ frames of their own on UIParent, so this bridge covers the family.
   drag snapping (`UI/Snap.lua`) to the middle and edges of the whole spanned
   screen, its guide lines across it, and the Compendium's 95% width cap.
 - `SpokenMinimapMenuCatcher` (a click catcher over all of UIParent), the
-  DialogueUI narrator, the Places panel on the map, the quest dialog buttons.
+  Places panel on the map, and the quest dialog buttons.
 
 ## Diagnostics
 
@@ -32,4 +36,6 @@ frames of their own on UIParent, so this bridge covers the family.
 
 - Contributed by Kintrok (@DCtheGeek).
 - Read against Spoken 3.13.2 (`Spoken.toc`, 16001), github.com/rusty-key/spoken-wow `f5d395d`.
-- Automated tests pass (tests/bridge-spoken.lua). Live Forever QA is pending.
+- The DialogueUI paper transition was exercised on Forever 71139 using the
+  native narrator animation without completing a quest. See
+  [Forever QA](../../docs/FOREVER-MAP-QA-20261130.md).

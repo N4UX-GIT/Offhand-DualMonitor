@@ -30,7 +30,9 @@ breaks.
 - **Auto-Fit** anchors the whole window in its current monitor and enables
   fitting on subsequent monitor transfers. A numeric scale cancels automatic
   transfer fitting. Both OpenMap's title and OneForAll's window mover save
-  the released point. An unmodified return to Mainhand can restore the
+  the released point. With Auto-Fit active, dropping within eight UI units
+  of a workspace edge snaps the map to it. A corner can snap on both axes.
+  An unmodified return to Mainhand can restore the
   size and scale from the outward transfer during the same session.
 - Placement yields to Move Any, ClassicUI Forever's active map layout,
   Blizzard's battleground/arena layout and OpenMap's WindowPlace skip flag.

@@ -310,21 +310,26 @@ if type(rollSlot) == "function" then
 end
 
 -- ---------------------------------------------------------------------
--- The vendor and trainer windows: Offhand's placing isn't a takeover.
+-- The windows DaylightUI holds aside: Offhand's placing isn't a takeover.
 -- ---------------------------------------------------------------------
--- DaylightUI (Windows/Follow.lua) keeps the game's vendor and trainer
--- windows shown but out of sight under a holder scaled to a thousandth, and
--- shows its own window instead. It takes an offset of 10000 or more from
--- the screen to mean another addon moved the game's window away to use it
--- itself, and then closes its own. Offhand places the game's window on the
--- game monitor in real screen terms, which under that holder is an offset
--- a thousand times larger: DaylightUI's window closed, the game's stayed
--- see-through, and no vendor window showed at all.
+-- DaylightUI (Windows/Follow.lua) keeps some game windows shown but out of
+-- sight under a holder scaled to a thousandth, and shows its own window
+-- instead: in 2.5.3 the vendor and trainer (MerchantFrame, ClassTrainerFrame),
+-- the mailbox (MailFrame), the auction house, inspect, legacy, spellbook and
+-- professions windows. It takes an offset of 10000 or more from the screen
+-- to mean another addon moved the game's window away to use it itself, and
+-- then closes its own. Offhand places the game's window (a saved workspace
+-- spot) in the frame's own units, which under that holder is an offset a
+-- thousand times larger: DaylightUI's window closed, the game's stayed
+-- see-through, and no window showed at all.
 --
 -- When the window is still under the holder, not shrunk, and its real spot
 -- is on the screen, it hasn't been taken: Away says no, and Home gives no
 -- spot (the offset isn't one DaylightUI can read), so DaylightUI's window
--- opens at its own default place or the one it was dragged to.
+-- opens at its own default place or the one it was dragged to. Away and Home
+-- are shared by every follower definition, so this covers each of them.
+-- Windows under the hidden holder (gossip, quest, letter, social, group
+-- finder) keep scale 1, where Offhand's offsets never reach 10000.
 
 local Followers = type(DUI.Win) == "table" and DUI.Win.Followers
 if type(Followers) == "table" and type(Followers.Away) == "function" and type(Followers.Home) == "function" then

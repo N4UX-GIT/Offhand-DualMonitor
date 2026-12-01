@@ -20,7 +20,13 @@
 -- minimap profile switch after SexyMap.
 -- The player aura-bar module and its unlock anchors position the public roots
 -- EllesmereUIPlayerAuraBars_Buffs and _Debuffs, so the generic popup pass treats them as
--- externally owned HUD and does not compete with it (frame rule externalHUD).
+-- externally owned HUD and does not compete with it (frame rule externalHUD). The DataBars
+-- bars (EllesmereUIDataBarsBar<id>, movable UIParent children that are never user placed)
+-- are HUD as well: DataBars re-applies each bar's saved point, screen edge or full length
+-- itself, and Unlock Mode places and links it. Without the rule the generic popup rescue
+-- moved a bar at its unsaved default point (UIParent CENTER 0,0) or one reaching above the
+-- game rectangle onto the centre of Mainhand. A bar still at the vendor's default goes to the
+-- game rectangle through the DataBars fitter of Windows.lua instead.
 -- Addon window catalog: the EllesmereUI suite (suite prefix ellesmereui, its HUD and movers
 -- stay out of the addon window picker) and the EllesmereUIBags backpack (dedicated bag
 -- handling).
@@ -210,7 +216,8 @@ API.RegisterAddonData("EllesmereUI", {
     },
     frameRules = {
         diagnosticFrame = { targetFrameName },
-        externalHUD = { "EllesmereUIPlayerAuraBars_Buffs", "EllesmereUIPlayerAuraBars_Debuffs" },
+        externalHUD = { "EllesmereUIPlayerAuraBars_Buffs", "EllesmereUIPlayerAuraBars_Debuffs",
+            { patterns = { "^EllesmereUIDataBarsBar%d+$" } } },
         selfManagedBag = { "EUI_MainBagFrame", "EUI_ReagentBagFrame", "EUI_BagsWindowFrame" },
         workspaceChrome = { "EUI_MainBagFrame" },
         bagRestorable = { "EUI_MainBagFrame" },

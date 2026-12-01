@@ -85,8 +85,14 @@ end
 -- OneForAll stores GetLeft/GetTop as integers. At a fractional monitor edge,
 -- select an in-bounds coordinate that also survives its rounded next-frame
 -- restore. Keep the player's precise offset everywhere else.
-local function FitDropOffset(value, low, high)
+local function FitDropOffset(value, low, high, snapDistance)
     value = math.max(low, math.min(value, high))
+    if snapDistance and high >= low then
+        local nearLow, nearHigh = value - low, high - value
+        if math.min(nearLow, nearHigh) <= snapDistance then
+            value = nearLow <= nearHigh and low or high
+        end
+    end
     local rounded = math.floor(value + .5)
     if rounded < low and math.ceil(low) <= high then return math.ceil(low) end
     if rounded > high and math.floor(high) >= low then return math.floor(high) end
@@ -284,8 +290,11 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
     if droppedRegion then
         local oldFactor = map:GetEffectiveScale() / parentScale
         local x, y = dropLeft * oldFactor, dropTop * oldFactor
-        local fitX = FitDropOffset(x / factor, left / factor, right / factor - w)
-        local fitY = FitDropOffset(y / factor, bottom / factor + h, top / factor)
+        -- Snap only an opted-in workspace drop. Button-driven fitting and
+        -- reopen recovery retain their existing placement policy.
+        local snap = not autoCurrent and target ~= "MAINHAND" and 8 / factor -- UIParent units
+        local fitX = FitDropOffset(x / factor, left / factor, right / factor - w, snap)
+        local fitY = FitDropOffset(y / factor, bottom / factor + h, top / factor, snap)
         if w == mapWidth and h == mapHeight and scale == localScale
             and math.abs(fitX - dropLeft) < .000001 and math.abs(fitY - dropTop) < .000001 then return {alreadyFits=true} end
         anchor = {"TOPLEFT", "BOTTOMLEFT", fitX, fitY}

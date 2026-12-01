@@ -4,6 +4,7 @@
 
 ### Improved addon coverage on Forever
 
+- Find Addon Windows can list hidden alerts once an addon creates them. This includes supported text alerts and timer bars. Choose a placement to move one.
 - Added built-in Forever bridges for 47 more of the most popular addons, including Deadly Boss Mods, BigWigs, Auctionator, Plater, Pawn, ALL THE THINGS, HealBot, VuhDo, Decursive, Prat, WIM, Gargul, Method Raid Tools, AtlasLoot, Atlas, HandyNotes, ForeverAuras and Spoken. Windows, alerts, timer bars and anchors those addons open at the middle, top, bottom or far edge of the whole screen appear on Mainhand while they are still at the addon's own default. Anything you dragged stays where you put it. [docs/FOREVER-TOP-100.md](docs/FOREVER-TOP-100.md) lists each addon and what is not handled. Automated tests only: none of these has been checked in a live client yet.
 - Tooltips and dropdown lists that addons build with the LibQTip and LibUIDropDownMenu libraries stay on Mainhand when they would have opened across the seam.
 - MobInfo2's tooltip anchor now follows Mainhand on every character of the account, not only the one that first hovered it.
@@ -11,6 +12,9 @@
 - Windows that addons build with the Ace3 and LibWindow libraries (many options windows, and all of RCLootCouncil's) open on Mainhand instead of across the seam.
 - DungeonJournal's journal, run log, trackers and dialogs open on Mainhand.
 - Dropdown and right-click menus and addon tooltips that opened across the seam from Mainhand now stay on Mainhand.
+- EllesmereUI: "Center on Screen" in Unlock Mode centres an element on Mainhand instead of on the seam, a DataBars bar is no longer pulled back to the middle of Mainhand when another window opens, and a new bar that was never placed starts at Mainhand's centre.
+- Dialogue UI: the reward tooltip, the copy-text box, the quest-complete flyout, the group-ready alert and the book's screen shading stay on Mainhand, also with monitors stacked one above the other.
+- Waypoint UI keeps the quest text readable at the edge of Mainhand while the pillar tracks its target. The off-screen arrow and the navigation overlay also stay on the game monitor when using their default placement.
 
 ### For addon developers
 

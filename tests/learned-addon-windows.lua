@@ -933,6 +933,95 @@ do
     editBox.scripts.OnTextChanged()
 end
 
+-- Alerts that exist while hidden are listed only when they are placeable.
+do
+    local fixed = addon.FixedAddonWindows
+    local previousRoots, prior = roots, addon.db
+    roots, addon.db = {}, {enabled = true}
+    local function Alert(name, kind)
+        local alert = Frame(name)
+        alert.source = "Interface/AddOns/Later/Alerts.lua:1"
+        alert.shown, alert.scale, alert.width, alert.height = false, 1, 200, 50
+        alert.points = {{"TOP", parent, "TOP", 0, -100}}
+        function alert:IsMovable() return false end
+        if kind then function alert:GetObjectType() return kind end end
+        return alert
+    end
+    local function listed(name)
+        for _, r in ipairs(scanner:WindowsFor("Later")) do if r.name == name then return r end end
+    end
+    local toast, twoAnchors, empty = Alert("LaterHiddenToast"), Alert("LaterTwoAnchors"), Alert("LaterEmptyAlert")
+    twoAnchors.points[2] = {"BOTTOM", parent, "BOTTOM", 0, 100}
+    empty.width = 0
+    local inspected, source = 0, twoAnchors.GetSourceLocation
+    function twoAnchors:GetSourceLocation() inspected = inspected + 1; return source(self) end
+    tick()
+    assert(not listed("LaterHiddenToast") and inspected == 0, "a hidden alert is not inspected with the scanner off")
+    combat = true
+    scanner:SetMode("review")
+    tick()
+    assert(not listed("LaterHiddenToast") and inspected == 0, "a hidden alert is not inspected in combat")
+    combat = false
+    tick()
+    local row = listed("LaterHiddenToast")
+    assert(row and row.status == "FIXED" and toast.writes == 0, "a placeable hidden alert is listed without moving it")
+    for _, recent in ipairs(scanner:RecentWindows()) do
+        assert(recent.name ~= "LaterHiddenToast", "a hidden discovery is not a recent appearance")
+    end
+    assert(not listed("LaterTwoAnchors") and not listed("LaterEmptyAlert"), "an unplaceable hidden frame is not listed")
+    assert(fixed:Place(row, "OFFHAND") and not toast.shown and toast.points[1][1] == "TOPLEFT",
+        "a hidden alert can be placed")
+    fixed:Reset(row)
+    assert(toast.points[1][1] == "TOP" and toast.points[1][5] == -100)
+    toast.points[2] = {"BOTTOM", parent, "BOTTOM", 0, 100}
+    tick()
+    assert(listed("LaterHiddenToast").status == "FIXED", "a hidden frame never downgrades its row")
+    toast.points[2] = nil
+    tick()
+    assert(inspected == 1, "an unplaceable hidden frame is inspected once")
+    scanner:SetMode("off")
+    scanner:SetMode("review")
+    assert(inspected == 2, "turning the scanner off and on rechecks hidden frames")
+    twoAnchors.points[2], twoAnchors.shown = nil, true
+    tick()
+    assert(listed("LaterTwoAnchors").status == "FIXED", "a skipped frame is picked up once visible and placeable")
+    assert(scanner:RecentWindows()[1].name == "LaterTwoAnchors", "the first visible appearance enters Recently seen")
+
+    -- A toast that gets its size only when it first fires is found on a later recheck.
+    empty.width = 200
+    tick()
+    assert(not listed("LaterEmptyAlert"), "a skipped hidden frame is not looked at again on the next sweep")
+    for _ = 1, 16 do tick() end
+    assert(listed("LaterEmptyAlert").status == "FIXED" and empty.writes == 0,
+        "a hidden frame that became placeable is listed after the recheck interval")
+
+    -- Hidden candidates fill at most half of the session's rows.
+    for i = 1, 61 do Alert("LaterFiller" .. i) end
+    tick(); tick()
+    assert(#scanner:WindowsFor("Later") == 64)
+    local hiddenExtra, visibleExtra = Alert("LaterHiddenExtra"), Alert("LaterVisibleExtra")
+    visibleExtra.shown = true
+    tick(); tick()
+    assert(not listed("LaterHiddenExtra") and listed("LaterVisibleExtra").status == "FIXED"
+        and hiddenExtra.writes == 0 and #scanner:WindowsFor("Later") == 65)
+
+    for _, kind in ipairs({"MessageFrame", "ScrollingMessageFrame", "StatusBar"}) do
+        Alert("Later" .. kind, kind).shown = true
+    end
+    local bar = Alert("LaterMovableBar", "StatusBar")
+    function bar:IsMovable() return true end
+    bar.shown, bar.points = true, {{"CENTER", parent, "CENTER", 0, 0}}
+    function bar:IsUserPlaced() return false end
+    tick(); tick()
+    for _, kind in ipairs({"MessageFrame", "ScrollingMessageFrame", "StatusBar"}) do
+        assert(listed("Later" .. kind).status == "FIXED", kind .. " alerts are fixed windows")
+    end
+    assert(not windows:DescribeSelection(bar) and not listed("LaterMovableBar") and bar.writes == 0,
+        "a movable status bar is not a movable window")
+    scanner:SetMode("off")
+    roots, addon.db = previousRoots, prior
+end
+
 -- Both shortcut choices use the existing tools. Reopening the scanner while
 -- already browsing must leave the inventory expanded and retain its filter.
 local chooserButtons = {}

@@ -32,7 +32,8 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
   crafting scene, campfire and sleeping-bag scene, and InfoPanel DataBar to the
   game rectangle; anchors loot rolls to Offhand's Group Loot Rolls spot unless
   placed with DaylightUI's handle; prevents Offhand's placement from hiding
-  DaylightUI's vendor/trainer windows.
+  any DaylightUI window that replaces a game window (vendor, trainer,
+  mailbox, auction house and the others listed below).
 - **World map & bags:** Stands DaylightUI's map mover aside while Offhand owns
   the compact world map, and keeps `DaylightUIBag` open on Offhand when
   pressing Escape.
@@ -40,6 +41,48 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
   Offhand's generic addon window picker, pauses selection while DaylightUI's
   Unlock Mode is active, and allows `DaylightUIOptions` (`options/panel.lua`)
   with native fade-on-Escape preserved.
+
+## Windows DaylightUI replaces or restyles
+
+DaylightUI 2.5.3 (`DaylightUI`, `DaylightUI_AuctionHouse`, `DaylightUI_Bags`,
+`DaylightUI_Skins`, `DaylightUI_Quests`). A *parked* game window is reparented
+under one of DaylightUI's holders (`Win.Followers.aside`: shown, alpha 0, scale
+0.001; `Win.Followers.hidden`: a hidden frame at scale 1) while DaylightUI shows
+its own window in its place. Two mechanisms keep these shown on Offhand:
+
+- **parked report:** `Windows.lua` `IsParkedNativePanel` answers true for any
+  frame whose parent is a `Win.Followers` holder or `DUI.Char.Follow.hidden`, so
+  Offhand's Mainhand placement, auto-open, single-screen hide, gamepad
+  placement and drag recording leave it alone (`Init.lua`'s frame rule repeats
+  this for `PlayerSpellsFrame` and `ClassTrainerFrame` on Forever).
+- **not a takeover:** `Scenes.lua` wraps `Win.Followers.Away` and `Home`, which
+  every follower definition shares, so an aside-parked window Offhand restored
+  to a saved workspace spot (an offset a thousand times larger under the
+  holder) is not read as taken by another addon. Without it, DaylightUI closed
+  its own window and no window showed at all.
+
+| Window | Game frame(s) | DaylightUI mechanism | Covered by |
+| --- | --- | --- | --- |
+| Vendor (`DaylightUINpc`, shop page) | `MerchantFrame` | `Win.Follow` key `npc`, aside | parked report, not a takeover |
+| Trainer (`DaylightUINpc`, train page) | `ClassTrainerFrame` | `Win.Follow` key `npc`, aside | parked report (+ `Init.lua` rule), not a takeover |
+| NPC talk window (`DaylightUINpc`, or `DaylightUINpcScene` in the immersive look) | `GossipFrame`, `QuestFrame` | `Win.Follow` key `npc`, hidden | parked report; hidden holder never reads as a takeover |
+| Mailbox (`DaylightUIMail`) | `MailFrame` | `Win.Follow` key `mail`, aside | parked report, not a takeover |
+| Open letter (inbox page of `DaylightUIMail`) | `OpenMailFrame` | `Win.Follow` key `mail`, hidden | parked report; hidden holder |
+| Auction house (`DaylightUIAuctionHouse`) | `AuctionHouseFrame` | `Win.Follow` key `auctionhouse`, aside | parked report, not a takeover |
+| Inspect (`DaylightUIInspect`) | `InspectFrame` | `Win.Follow` key `inspect`, aside | parked report, not a takeover |
+| Legacy (`DaylightUILegacy`) | `LegacySystemFrame` | `Win.Follow` key `legacy`, aside | parked report, not a takeover, reload persistence |
+| Spellbook and talents (`DaylightUIBook`) | `PlayerSpellsFrame` | `Win.Follow` key `book`, aside | parked report (+ `Init.lua` rule), not a takeover, reload persistence |
+| Professions (`DaylightUICraft`) | `ProfessionsFrame` | `Win.Follow` key `craft`, aside | parked report, not a takeover, reload persistence, Escape guard |
+| Social (`DaylightUISocial`) | `SocialUIFrame` | `Win.Follow` key `social`, hidden | parked report; hidden holder; reload persistence |
+| Group finder (`DaylightUILfg`) | `LFGParentFrame` | `Win.Follow` key `lfg`, hidden | parked report; hidden holder; reload persistence |
+| Character (`DaylightUICharacter`) | `CharacterFrame` | `DUI.Char.Follow.hidden` (own follower, no takeover check) | parked report, reload persistence |
+| Bags (`DaylightUIBag`) | container frames | `DaylightUI_Bags` `OpenClose.hidden` | `Bags.lua` (Escape, reload persistence) |
+| Bank (`DaylightUIBank`) | `BankFrame` | `DaylightUI_Bags` private hidden frame, or the aside holder until the first bank tab | aside case: parked report; the bank window does not follow `BankFrame`'s spot |
+| Restyled game windows (collections, macros, achievements, encounter journal, communities and others) | the game's own frames | `DaylightUI_Skins` packs restyle in place; `WindowMove` moves them | ordinary Offhand panels; `Windows.lua` forwards `WindowMove` drags and resets |
+| Quest tracker | `ObjectiveTrackerFrame` | `DaylightUI_Quests` empties it (alpha 0) and draws its own | not a window; tracker spot follows the layout half |
+
+Proven by `tests/bridge-daylightui-parked.lua` (each aside and hidden window
+above with a follower definition) and `tests/bridge-daylightui-windows.lua`.
 
 ## Commands and storage
 
@@ -57,5 +100,6 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
   `Core/DaylightMapCompatibility.lua` and `Core/BagPersistence.lua`.
 - Automated tests pass (`tests/bridges-contract.lua`,
   `tests/bridge-daylightui-layout.lua`, `tests/bridge-daylightui-map.lua`,
+  `tests/bridge-daylightui-windows.lua`, `tests/bridge-daylightui-parked.lua`,
   `tests/learned-addon-windows.lua`, `tests/baganator-persistence.lua`).
   Live Forever QA with DaylightUI 2.2.3 is pending in this packaged form.

@@ -4,10 +4,14 @@
 local function NewFrame(name)
     local frame = {name = name, points = {}, children = {}, scale = 1, width = 100, height = 100, scripts = {}}
     function frame:GetName() return self.name end
+    function frame:GetParent() return self.parent end
     function frame:GetNumPoints() return #self.points end
-    function frame:GetPoint(index) return unpack(self.points[index]) end
+    function frame:GetPoint(index)
+        local point = self.points[index]
+        if point then return unpack(point, 1, point.n) end
+    end
     function frame:ClearAllPoints() self.points = {} end
-    function frame:SetPoint(...) self.points[#self.points + 1] = {...} end
+    function frame:SetPoint(...) self.points[#self.points + 1] = {n = select("#", ...), ...} end
     function frame:GetChildren() return unpack(self.children) end
     function frame:GetScale() return self.scale end
     function frame:SetScale(value) self.scale = value end
@@ -287,6 +291,112 @@ local diagnostics = compat:GetDiagnostics()
 assert(diagnostics:find("DialogueUI=loaded", 1, true)
         and diagnostics:find("MainhandConfinement=inactive", 1, true),
     "Dialogue UI compatibility state was not diagnosable")
+
+-- Frames Dialogue UI places against the screen outside the observed roots:
+-- the LFG alert under the alert frame (TOP of UIParent), the book's screen
+-- vignette (screen TOP to BOTTOM), the parentless clipboard (UIParent CENTER)
+-- and reward tooltip, and the quest-complete flyout (a UIParent child placed
+-- no lower than half of UIParent). The layout above is stacked with the game
+-- below; the second pass is side by side.
+do
+    metrics.isSpanned = true
+    local alertFrame, lfgAlert, alertText = NewFrame(), NewFrame(), NewFrame()
+    lfgAlert:SetPoint("TOP", UIParent, "TOP", 0, -48)
+    alertText:SetPoint("TOPRIGHT", alertFrame, "TOPRIGHT", 0, 0)
+    alertFrame.children = {lfgAlert, alertText}
+    DUIQuestFrame.children = {banner, internal, protected, alertFrame}
+    local vignette = NewFrame()
+    vignette:SetPoint("TOPLEFT", nil, "TOP", -400, 1)
+    vignette:SetPoint("BOTTOMRIGHT", nil, "BOTTOM", 300, -1)
+    DUIBookFrame.ScreenVignette = vignette
+    local parentlessTooltip, clipboard = NewDialogueTooltip(), NewFrame()
+    clipboard.ShowContent = function() end
+    clipboard.CloseIfShown = function() end
+    clipboard.CloseIfFromSameSender = function() end
+    local foreign, child, broken = NewDialogueTooltip(), NewDialogueTooltip(), NewFrame()
+    function foreign:GetSourceLocation() return "Interface/AddOns/AnotherAddon/Tooltip.lua:1" end
+    child.parent = DUIQuestFrame
+    function broken:GetParent() error("inaccessible frame") end
+    local frameList, walks = {foreign, child, broken}, 0
+    for i = 4, 64 do frameList[i] = NewFrame() end
+    frameList[65], frameList[66] = parentlessTooltip, clipboard
+    local tasks = {}
+    C_Timer = {After = function(_, fn) tasks[#tasks+1] = fn end}
+    EnumerateFrames = function(previous)
+        walks = walks + 1
+        if previous == nil then return frameList[1] end
+        for index, frame in ipairs(frameList) do
+            if frame == previous then return frameList[index + 1] end
+        end
+    end
+    local flyout
+    function DUIQuestFrame:HandleQuestComplete()
+        if not flyout then
+            flyout = NewFrame()
+            for _, method in ipairs({"SetQuestData", "SetWatchedQuest", "SetQuestRewards", "DisplayErrorMessage"}) do
+                flyout[method] = function() end
+            end
+            UIParent.children = {dialogueTooltip, flyout}
+        end
+        flyout:ClearAllPoints()
+        flyout:SetPoint("TOP", UIParent, "BOTTOMLEFT", 600, 700)
+    end
+
+    local function on(frame, index, relativeTo, x, y)
+        local _, rel, _, px, py = frame:GetPoint(index)
+        return rel == relativeTo and px == x and py == y
+    end
+    compat:Refresh()
+    assert(walks == 64 and #tasks == 1 and not parentlessTooltip.scripts.OnShow,
+        "discovery yields before reaching the second batch")
+    InCombatLockdown = function() return true end
+    table.remove(tasks, 1)()
+    assert(walks == 64 and #tasks == 0, "discovery waits during combat")
+    InCombatLockdown = nil
+    compat:Refresh()
+    C_Timer = nil
+    assert(not foreign.scripts.OnShow and not child.scripts.OnShow, "ignore other addons and parented lookalikes")
+    assert(on(lfgAlert, 1, mainhand, 0, -48), "the LFG alert must follow Mainhand's top with its own offset")
+    assert(on(alertText, 1, alertFrame, 0, 0), "a grandchild anchored to its parent must stay untouched")
+    assert(on(vignette, 1, mainhand, -400, 1) and on(vignette, 2, mainhand, 300, -1),
+        "the book's screen vignette must span Mainhand, not the whole canvas")
+    assert(parentlessTooltip.scripts.OnShow and addon.PopupBounds.queued == parentlessTooltip,
+        "the parentless reward tooltip must be found before any item reward was processed")
+    assert(math.abs(clipboard:GetScale() - 0.5625) < 0.001, "the clipboard must be scaled like the roots")
+    clipboard:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    assert(on(clipboard, 1, mainhand, 0, 0), "the clipboard's first anchor must move from the seam to Mainhand")
+    local walked = walks
+    compat:Refresh()
+    assert(walks == walked, "the frame list must be walked only once")
+
+    local queued, hooks = addon.PopupBounds.queueCount, hookCount
+    DUIQuestFrame:HandleQuestComplete()
+    assert(addon.PopupBounds.queued == flyout and addon.PopupBounds.queueCount > queued,
+        "the new quest-complete flyout must be queued for popup bounds")
+    queued = addon.PopupBounds.queueCount
+    flyout.scripts.OnShow(flyout)
+    DUIQuestFrame:HandleQuestComplete()
+    assert(addon.PopupBounds.queueCount == queued + 2 and hookCount == hooks + 1,
+        "the flyout must be queued on show and on each placement, and hooked once")
+    assert(on(flyout, 1, UIParent, 600, 700), "the flyout's own anchor is left to popup bounds")
+
+    -- Side by side, Mainhand on the right: the same frames stay on Mainhand,
+    -- at Mainhand's full pixel height.
+    metrics.gameLeft, metrics.gameRight, metrics.gameTop = 683, 1366, 768
+    metrics.physicalHeight, metrics.gamePixelHeight = 1440, 1440
+    compat:Refresh()
+    assert(on(lfgAlert, 1, mainhand, 0, -48) and on(vignette, 2, mainhand, 300, -1)
+        and on(clipboard, 1, mainhand, 0, 0) and math.abs(clipboard:GetScale() - 1) < 0.001,
+        "side by side, the screen-anchored frames must stay on Mainhand")
+
+    metrics.isSpanned = false
+    compat:Refresh()
+    assert(on(lfgAlert, 1, UIParent, 0, -48) and on(vignette, 1, UIParent, -400, 1)
+        and on(vignette, 2, UIParent, 300, -1) and on(clipboard, 1, UIParent, 0, 0)
+        and clipboard:GetScale() == 1, "unspanning must give the vendor's anchors and scale back")
+    metrics.gameLeft, metrics.gameRight, metrics.gameTop = 0, 1366, 432
+    metrics.physicalHeight, metrics.gamePixelHeight = 2560, 1440
+end
 
 -- Use the real deferred popup service with the reporter's rounded UI bounds.
 -- Coordinates below are frame-local and include a model extending above the root.

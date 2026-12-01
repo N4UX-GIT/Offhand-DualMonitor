@@ -458,8 +458,16 @@ function Compatibility.FormatConflictMessage(conflict)
         return string.format(fmt, conflict.mover, conflict.owner, conflict.mover)
     elseif conflict.kind == "window-mover" then
         local fmt = L["COMPAT_CONFLICT_WINDOW_MOVER"]
-            or "Conflict: %s's Move Blizzard windows option is active alongside Offhand. Disable Move Blizzard windows in %s if windows, bags, or the World Map flicker or snap back."
-        return string.format(fmt, conflict.mover, conflict.mover)
+            or "%s's Move Blizzard windows option also controls these windows: %s. If one jumps back after a drag, check its mover settings."
+        local labels = {
+            WorldMapFrame = L["LOCK_WORKSPACE_MAP"] or "World Map",
+            ContainerFrameCombinedBags = L["LOCK_WORKSPACE_BAGS"] or "Bags",
+            SettingsPanel = _G.SETTINGS or "Settings",
+            CooldownViewerSettings = _G.COOLDOWN_VIEWER_SETTINGS or "Cooldown Viewer",
+        }
+        local names = {}
+        for target in conflict.targets:gmatch("[^,]+") do names[#names + 1] = labels[target] or target end
+        return string.format(fmt, conflict.mover, table.concat(names, ", "))
     elseif conflict.kind == "bags-conflict" then
         local fmt = L["COMPAT_CONFLICT_BAGS"]
             or "Conflict: multiple bag addons are active (%s). Keep only one bag addon enabled for reliable Offhand bag persistence."

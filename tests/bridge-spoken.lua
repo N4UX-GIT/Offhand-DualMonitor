@@ -148,4 +148,33 @@ Expect(narrator2, "BOTTOM>BOTTOM 1280.0,200.0", "right half: the minimal narrato
 Diag("SpokenAnchors=2/10", "diagnostics must count two moved frames")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
+Client.Reset({loaded={Spoken=true}, width=3840, height=3600, rect={0,0,3840,2160}})
+local addon = Client.LoadOffhand()
+local main = Client.Frame("OffhandMainhandFrame", UIParent)
+addon.API.GetMainhandFrame = function() return main end
+DUIQuestFrame = Client.Frame("DUIQuestFrame", UIParent)
+DUIQuestFrame:SetSize(480,600)
+DUIQuestFrame:SetPoint("CENTER", main, "CENTER", 300,-40)
+local layout = {}
+local skin = {
+    frame=Client.Frame("SpokenDialogueUIPlayerFrame",UIParent),
+    Home=function() return 12,3590 end, DialogPlace=function() return -1 end,
+    PlaceDefault=function(self)
+        self.frame:ClearAllPoints()
+        self.frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",12,-10)
+    end,
+}
+SpokenEnv = {AddonVersion="3.13.2", DialogueUIPlayer=skin, Addon={Layout=function() return layout end}}
+Client.Load(PATH)
+skin:PlaceDefault()
+local x, top, w, h = skin:DialogPlace(DUIQuestFrame)
+assert(x==2220 and top==1340 and w==480 and h==600)
+local _, rel = skin.frame:GetPoint(1)
+assert(rel==main and select(2,skin:Home())==2150)
+layout.DialogueUI = {left=12,top=3590}
+assert(select(2,skin:Home())==3590, "preserve the saved narrator destination")
+Client.spanned=false
+Client.Tick()
+assert(skin:DialogPlace(DUIQuestFrame)==-1 and select(2,skin.frame:GetPoint(1))==UIParent)
+SpokenEnv = nil
 print("PASS: Spoken bridge")

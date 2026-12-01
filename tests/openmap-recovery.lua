@@ -258,6 +258,12 @@ for _, mover in ipairs({"OpenMap", "OneForAll"}) do
     local fit = (700-24)/1100
     assert(math.abs(map:GetScale()-fit)<.0001 and map:GetWidth()==1100 and db.windowSize==false)
     assert(map:GetLeft()*fit>=1800-.1 and (map:GetLeft()+1100)*fit<=2500+.1)
+    VendorDrag(mover,1804,1296)
+    assert(math.abs(map:GetLeft()*fit-1800)<1 and math.abs(map:GetTop()*fit-1300)<1,
+        "an Auto-Fit drop near the workspace corner should snap and survive reopen")
+    VendorDrag(mover,1812,1275)
+    assert(math.abs(map:GetLeft()*fit-1812)<1 and math.abs(map:GetTop()*fit-1275)<1,
+        "a deliberate gap should survive reopen")
     VendorDrag(mover,0,1300)
     assert(map:GetScale()==1 and map:GetWidth()==1100 and db.windowSize==false, "unchanged round trip must restore Mainhand size")
 end

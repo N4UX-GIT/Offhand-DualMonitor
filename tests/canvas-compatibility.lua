@@ -156,7 +156,8 @@ assert(#ofaConflicts == 1 and ofaConflicts[1].kind == "window-mover"
     and ofaConflicts[1].id == "window-mover:OneForAll",
     "OneForAll moving unmitigated Offhand roots must flag window-mover:OneForAll")
 assert(compatibility.NotifyActiveConflicts() == 1 and #printed == 1
-    and printed[1]:find("Move Blizzard windows", 1, true),
+    and printed[1]:find("Move Blizzard windows", 1, true)
+    and printed[1]:find("Bags, Settings", 1, true) and not printed[1]:find("World Map", 1, true),
     "window-mover conflict must notify once per session with the actionable OneForAll setting")
 assert(compatibility.NotifyActiveConflicts() == 0 and #printed == 1,
     "window-mover conflict must not spam repeated chat notices")
@@ -164,6 +165,8 @@ local ofaDiag = compatibility.GetDiagnostics(false)
 assert(ofaDiag:find("OneForAllMover=active", 1, true)
     and ofaDiag:find("Conflicts=window-mover:OneForAll", 1, true),
     "diagnostics must report OneForAllMover=active and window-mover:OneForAll")
+local settingsOnly = compatibility.FormatConflictMessage({kind="window-mover",mover="OneForAll",targets="SettingsPanel"})
+assert(settingsOnly:find("Settings",1,true) and not settingsOnly:find("World Map",1,true))
 
 -- Disabling Move Blizzard windows in OneForAll clears the conflict even if ofaMovable
 -- remains set on frames (for example from Resize Blizzard windows or before reload).
