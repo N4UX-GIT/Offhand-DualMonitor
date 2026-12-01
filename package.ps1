@@ -8,6 +8,9 @@ param(
     [switch]$AddonOnly,
     [switch]$CompanionChanged,
     [switch]$UseExistingCompanion,
+    [ValidatePattern('\A\d+\.\d+\.\d+(?:-beta\.\d+)?\z')]
+    [string]$CompanionVersion,
+    [string]$CompanionBinaryPath,
     [string]$ExpectedCompanionSha256,
     [string]$ExpectedCompanionArchiveSha256,
     [string]$ExistingCompanionArchivePath,
@@ -96,6 +99,15 @@ Write-Host "===================================================" -ForegroundColo
 $frozenCompanionTag = "v2.1.2-beta.20"
 $frozenCompanionSha256 = "81EECE9430885CEAC178A44A42429854524279072305F9F94EE62E7CCD620CCB"
 $companionExe = Join-Path $rootDir "Companion\Offhand.exe"
+if ($CompanionVersion -and -not $CompanionChanged) {
+    throw '-CompanionVersion requires -CompanionChanged.'
+}
+if ($CompanionBinaryPath) {
+    if (-not ($CompanionChanged -and $UseExistingCompanion)) {
+        throw '-CompanionBinaryPath requires -CompanionChanged and -UseExistingCompanion.'
+    }
+    $companionExe = (Resolve-Path -LiteralPath $CompanionBinaryPath).Path
+}
 if ($CompanionChanged -and $AddonOnly) {
     throw "-CompanionChanged cannot be combined with -AddonOnly."
 }
@@ -103,7 +115,12 @@ if ($CompanionChanged -and $AddonOnly) {
 if ($CompanionChanged -and -not $UseExistingCompanion) {
     Write-Host "
 [1/$stepTotal] Companion change explicitly requested; compiling executable..." -ForegroundColor Yellow
-    & (Join-Path $rootDir "Companion\build.bat")
+    if ($CompanionVersion) {
+        # Build a paired candidate without replacing the frozen public executable.
+        New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+        $companionExe = Join-Path $tempDir 'Offhand.exe'
+    }
+    & (Join-Path $rootDir "Companion\build.bat") $companionExe
     if ($LASTEXITCODE -ne 0) {
         throw "Companion build failed. Close a running companion if it locks the executable, then retry."
     }
@@ -120,6 +137,12 @@ if ($CompanionChanged -and -not $UseExistingCompanion) {
 
 if (-not $AddonOnly -and -not (Test-Path -LiteralPath $companionExe -PathType Leaf)) {
     throw "Canonical Companion executable is missing: $companionExe"
+}
+if ($CompanionVersion) {
+    $productVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($companionExe).ProductVersion
+    if ($productVersion -cne $CompanionVersion) {
+        throw "Companion product version $productVersion does not match $CompanionVersion."
+    }
 }
 
 if (-not $AddonOnly -and -not [string]::IsNullOrWhiteSpace($ExpectedCompanionSha256)) {
@@ -194,6 +217,11 @@ if ($CandidateId) {
 
 # Copy addon directories
 Copy-Item (Join-Path $rootDir "Core") -Destination $addonStaging -Recurse
+$coverageFile = Join-Path $addonStaging 'Core/CompanionWindowCoverage.lua'
+$coverageSource = ([IO.File]::ReadAllText($coverageFile) -replace '(?m)^\s*--[^\r\n]*', '').Trim()
+if ($coverageSource -ne 'OffhandCompanionWindowCoverage = nil') {
+    throw 'The packaged window coverage file must contain only the empty measurement placeholder.'
+}
 Copy-Item (Join-Path $rootDir "Locales") -Destination $addonStaging -Recurse
 Copy-Item (Join-Path $rootDir "UI") -Destination $addonStaging -Recurse
 if (Test-Path -LiteralPath (Join-Path $rootDir "Bridges") -PathType Container) {
@@ -241,7 +269,8 @@ if ($AddonOnly) {
 # 4. Companion-only artifacts exist only for an intentional Companion update.
 # Keep the Companion version in the filename so downloads, security reports,
 # and checksums remain attributable after later addon-only releases.
-$companionArchiveName = "Offhand-Companion-v$Version.zip"
+$portableVersion = if ($CompanionVersion) { $CompanionVersion } else { $Version }
+$companionArchiveName = "Offhand-Companion-v$portableVersion.zip"
 $compZip = Join-Path $distDir $companionArchiveName
 $standaloneExe = Join-Path $distDir "Offhand.exe"
 if ($CompanionChanged) {
@@ -261,7 +290,7 @@ if ($CompanionChanged) {
         $compStaging = Join-Path $tempDir "Offhand-Companion"
         New-Item -ItemType Directory -Path $compStaging -Force | Out-Null
 
-        Copy-Item $companionExe -Destination $compStaging
+        Copy-Item -LiteralPath $companionExe -Destination (Join-Path $compStaging 'Offhand.exe')
         # Preserve the exact reviewed Companion license bytes independent of Git's
         # checkout settings: UTF-8 BOM, LF internally, and one final CRLF.
         $licenseText = (Get-Content -LiteralPath (Join-Path $rootDir "Companion\LICENSE") -Raw) -replace "`r`n", "`n"
@@ -272,7 +301,7 @@ if ($CompanionChanged) {
             (New-Object Text.UTF8Encoding($true)))
         $portableReadmeTemplate = Get-Content -LiteralPath (Join-Path $rootDir "Companion\PORTABLE-README.txt") -Raw
         $candidateCompanionHash = (Get-FileHash -LiteralPath $companionExe -Algorithm SHA256).Hash
-        $portableReadme = $portableReadmeTemplate.Replace('{{VERSION}}', $Version).Replace(
+        $portableReadme = $portableReadmeTemplate.Replace('{{VERSION}}', $portableVersion).Replace(
             '{{EXE_SHA256}}', $candidateCompanionHash)
         [IO.File]::WriteAllText(
             (Join-Path $compStaging "README.txt"),
@@ -297,7 +326,9 @@ if ($CompanionChanged) {
     } finally {
         $portableArchive.Dispose()
     }
-    Copy-Item $companionExe -Destination $standaloneExe
+    if ([IO.Path]::GetFullPath($companionExe) -ne [IO.Path]::GetFullPath($standaloneExe)) {
+        Copy-Item -LiteralPath $companionExe -Destination $standaloneExe
+    }
     Write-Host "  -> Created: $compZip" -ForegroundColor Green
     Write-Host "  -> Created standalone executable: $standaloneExe" -ForegroundColor Green
 } else {
@@ -318,6 +349,18 @@ Copy-Item (Join-Path $rootDir "SECURITY.md") -Destination $bundleStaging
 $bundleCompanionDocs = Join-Path $bundleStaging "Companion"
 New-Item -ItemType Directory -Path $bundleCompanionDocs -Force | Out-Null
 Copy-Item (Join-Path $rootDir "Companion\Linux.md") -Destination $bundleCompanionDocs
+if ($CompanionVersion) {
+    Copy-Item -LiteralPath (Join-Path $rootDir 'RELEASE_NOTES.md') -Destination $bundleStaging
+    $portableArchive = [IO.Compression.ZipFile]::OpenRead($compZip)
+    try {
+        foreach ($name in @('LICENSE', 'README.txt')) {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile(
+                $portableArchive.GetEntry($name), (Join-Path $bundleCompanionDocs $name))
+        }
+    } finally {
+        $portableArchive.Dispose()
+    }
+}
 
 $bundleZip = Join-Path $distDir "Offhand-Complete-v$Version.zip"
 New-PortableZip -SourceDirectory $bundleStaging -DestinationPath $bundleZip

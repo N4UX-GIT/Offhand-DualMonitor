@@ -28,7 +28,7 @@ local topology = { status = "READY", liveWidth = 3840, liveHeight = 1080,
     canvasWidth = 3900, canvasHeight = 1097 }
 local viewportMatches = true
 local getGraphics = addon.Viewport.GetGraphicsDiagnostics
-local graphicsReads, versionReads = 0, 0
+local graphicsReads, capReads, versionReads = 0, 0, 0
 local forbiddenCalls = 0
 local function unexpectedCall()
     forbiddenCalls = forbiddenCalls + 1
@@ -36,11 +36,19 @@ local function unexpectedCall()
 end
 local secret = "fixture-restricted-value"
 issecretvalue = function(value) return value == secret end
+local windowReads = 0
+C_VideoOptions = {GetCurrentGameWindowSize = function()
+    windowReads = windowReads + 1
+    return {x = 1920, y = 1080}
+end}
 local values = { vsync = "0", gxVSync = "1", maxFPS = "100", maxFPSBk = 30,
+    useMaxFPS = 0, useMaxFPSBk = "1",
+    gxMaximize = "1",
     gxApi = "D3D12", RenderScale = "1", ResampleQuality = "3", ResampleSharpness = "0.2",
     ffxAntiAliasingMode = "2", CMAA2Quality = "3", MSAAQuality = "0" }
 GetFramerate = function() graphicsReads = graphicsReads + 1; return 73.5 end
 GetCVar = function(name)
+    if name == "useMaxFPS" or name == "useMaxFPSBk" then capReads = capReads + 1 end
     if name == "DynamicRenderScale" then error("unavailable on this client") end
     return values[name]
 end
@@ -107,7 +115,8 @@ addon.Mainhand = { GetEditModeDiagnostics = function(_, compact)
     return compact and "Active=7 | Geometry=current" or "Active=7 | GamepadPanels=details"
 end }
 addon.ManualCanvas = { GetDiagnostics = probe("manual", {}) }
-addon.CanvasCompatibility.GetGuideAddonDiagnostics = probe("guides", {"Zygor probes: fixture"})
+-- The guide frame probe is a bridge's debug report (Bridges/Zygor).
+local guidesProbe = probe("guides", {"Zygor probes: fixture"})
 addon.modules.ChatBubbles = { GetDiagnostics = probe("bubbles", {}) }
 addon.Canvas = {
     -- The old caller discarded reports without the substring 'loaded'.
@@ -116,7 +125,18 @@ addon.Canvas = {
     GetPanelPlacementDiagnostics = probe("placement", {"CharacterFrame | parent=UIParent | rectUI=10/20/30/40"}),
     GetForeverNativeBagDiagnostics = probe("bags", "roots=ContainerFrameCombinedBags=shown"),
 }
-addon.DialogueUICompat = { GetDiagnostics = probe("dialogue", "animation") }
+-- Long per-bridge reports reach the debug mode through the bridge registry.
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/BlizzMove/Bridge.lua", "Bridges/ClassicUIForever/Bridge.lua",
+    "Bridges/Leatrix/Maps.lua", "Bridges/MapUtils/Bridge.lua", "Bridges/MapWise/Data.lua", "Bridges/MoveAny/Bridge.lua",
+    "Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua", "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua",
+    "Bridges/OpenMap/Init.lua", "Bridges/SegundaPantalla/Bridge.lua" })
+local dialogueProbe = probe("dialogue", "animation")
+addon.Bridges.GetDebugDiagnostics = function()
+    local reports = {}
+    for _, line in ipairs(guidesProbe()) do reports[#reports + 1] = { label = "Guide frame", text = line } end
+    reports[#reports + 1] = { label = "Dialogue UI", text = dialogueProbe() }
+    return reports
+end
 local media = { status = "MISSING", installed = false, reason = "NOT_INSTALLED" }
 addon.UserMedia = { GetDiagnostics = function() return media end }
 local function run(command)
@@ -126,7 +146,8 @@ local function run(command)
 end
 local compact = run("diag")
 assert(next(probes) == nil, "default diagnostics collected detailed feature probes")
-assert(graphicsReads == 0 and versionReads == 0, "compact diagnostics read graphics or addon versions")
+assert(graphicsReads == 0 and capReads == 0 and versionReads == 0, "compact diagnostics read graphics or addon versions")
+assert(windowReads == 0, "compact diagnostics read video settings")
 assert(#lines <= 12, "default support report grew beyond a compact snapshot")
 assert(compact:find("WorldMapOwner=OpenMap", 1, true), "OpenMap-only ownership was hidden")
 assert(compact:find("Forever persistence diagnostics:", 1, true), "persistence evidence lost")
@@ -148,11 +169,14 @@ assert(probes.chat == 1 and full:find("SnapToElements=yes", 1, true)
     and full:find("ChatFrame1 anchors=fixture", 1, true), "full report lost active chat evidence")
 assert(full:find("diskRevision", 1, true) and full:find("Topology diagnostics: state=READY", 1, true)
     and full:find("Geometry: Physical=3840x1080", 1, true), "full report lost core evidence")
-assert(graphicsReads == 1 and full:find("Graphics: FPS=73.5 | VSync=0 | maxFPS=100 | maxFPSBk=30 | API=D3D12", 1, true)
+assert(graphicsReads == 1 and capReads == 2
+    and full:find("Graphics: FPS=73.5 | VSync=0 | Foreground cap=off (maxFPS=100) | Background cap=on (maxFPSBk=30) | API=D3D12", 1, true)
     and full:find("RenderScale=1 | DynamicRenderScale=0 | ResampleQuality=3 | ResampleAlwaysSharpen=unavailable | ResampleSharpness=0.2", 1, true)
     and not full:find(secret, 1, true), "full diagnostics lost graphics values, fallback, or redaction")
 assert(full:find("Graphics AA settings: ffxAntiAliasingMode=2 | CMAA2Quality=3 | MSAAQuality=0 | MSAAAlphaTest=unavailable | OffhandAntiShimmer=off", 1, true),
     "full diagnostics must report configured AA values and Offhand's resampling option")
+assert(windowReads == 1 and full:find("WoWWindow=1920x1080 | gxMaximize=1 | gxWindow=unavailable", 1, true),
+    "full diagnostics must distinguish WoW's window reading from the accepted 3840x1080 layout")
 assert(versionReads == 2 and full:find("Map integrations: MapWise=2.3.98 | Leatrix_Maps=1.2.3 | MoveAny=unknown version", 1, true)
     and full:find("WorldMapOwner=MoveAny", 1, true) and not full:find("OpenMap=v0.8.9", 1, true),
     "full diagnostics missed loaded map integrations or reported a stale namespace")
@@ -164,19 +188,28 @@ for _, absent in ipairs({"GamepadPanels", "Cinematic skip-dialog", "User media",
 end
 assert(captures == 0, "snapshot armed a tooltip capture")
 local previousFPS = GetFramerate
+C_VideoOptions.GetCurrentGameWindowSize = function() return {x = secret, y = 1080} end
 GetFramerate = function() error("FPS unavailable") end
 values.vsync = nil
+values.useMaxFPS, values.useMaxFPSBk = "1", 0
 values.ffxAntiAliasingMode = "0"
 addon.db.antiShimmer = true
 loadedMapAddons = {MapWise = true, OpenMap = true}
 local fallback = run("diag full")
+assert(fallback:find("WoWWindow=unavailable", 1, true), "restricted window dimensions entered the report")
+C_VideoOptions = nil
+assert(getGraphics().gameWindow == "unavailable", "clients without a window-size API lost diagnostic fallback")
 assert(fallback:find("Graphics: FPS=unavailable | VSync=1", 1, true)
+    and fallback:find("Foreground cap=on (maxFPS=100) | Background cap=off (maxFPSBk=30)", 1, true)
     and fallback:find("Map integrations: OpenMap=v0.8.9 | MapWise=2.3.98", 1, true),
     "full diagnostics lost the legacy VSync fallback or OpenMap version")
 assert(fallback:find("ffxAntiAliasingMode=0", 1, true) and fallback:find("OffhandAntiShimmer=on", 1, true),
     "full diagnostics must reflect current settings on each invocation")
 loadedMapAddons = {MapWise = true}
+values.useMaxFPS, values.useMaxFPSBk = nil, secret
 local mapWiseOnly = run("diag full")
+assert(mapWiseOnly:find("Foreground cap=unknown (maxFPS=100) | Background cap=unknown (maxFPSBk=30)", 1, true)
+    and not mapWiseOnly:find(secret, 1, true), "unreadable FPS switches must retain slider values and report unknown states")
 assert(mapWiseOnly:find("WorldMapOwner=Offhand", 1, true) and mapWiseOnly:find("Map integrations: MapWise=2.3.98", 1, true),
     "MapWise must be listed even when Offhand owns the native frame")
 loadedMapAddons = {BlizzMove = true}
@@ -218,6 +251,14 @@ assert(usage:find("Use /offhand diag [full, chat, tooltip, panels, debug]", 1, t
     'usage separators must survive native chat escape parsing')
 assert(run("diag full capture"):find("Use /offhand diag", 1, true))
 addon.Viewport.CaptureDiagnostics = oldCapture
+local originalRisk = addon.HasCompanionWindowModeRisk
+addon.HasCompanionWindowModeRisk = function(_, current, currentTopology)
+    assert(current == metrics and currentTopology == topology, "diagnostics must use the sampled geometry")
+    return true
+end
+assert(run("diag"):find("SPAN_WINDOW_MODE_REMEDY", 1, true),
+    "the standard support report omitted the detected window-mode remedy")
+addon.HasCompanionWindowModeRisk = originalRisk
 topology.status = "MISMATCH"
 assert(run("metrics"):find("Topology diagnostics: state=MISMATCH", 1, true),
     "default report hid a topology mismatch")
@@ -237,6 +278,28 @@ assert(run('notifycapture stop'):find('Notification capture stopped',1,true) and
 assert(run('notifycapture show'):find('retained-frame-evidence',1,true))
 assert(run('diag debug'):find('Notification capture: retained-frame-evidence',1,true))
 assert(not run('diag full'):find('retained-frame-evidence',1,true),'support snapshots must not dump capture history')
+local conflict = "SECOND_MONITOR_PANELS_CONFLICT"
+assert(not compact:find(conflict, 1, true), "absent Second Monitor Panels produced a warning")
+local loadedOrLoading, finished = false, false
+local previousIsLoaded = C_AddOns.IsAddOnLoaded
+C_AddOns.IsAddOnLoaded = function(name)
+    if name == "SegundaPantalla" then return loadedOrLoading, finished end
+    return previousIsLoaded(name)
+end
+SegundaPantalla = {} -- A stale global or saved settings do not identify a running addon.
+assert(not run("diag"):find(conflict, 1, true), "disabled Second Monitor Panels produced a warning")
+loadedOrLoading = true
+assert(not run("diag"):find(conflict, 1, true), "still-loading addon reported as an active owner")
+finished = true
+for _, command in ipairs({"diag", "diag full", "diag debug"}) do
+    run(command)
+    assert(lines[2] == conflict, command .. " omitted the competing owner beside the viewport result")
+end
+viewportMatches = false
+assert(run("diag"):find(conflict, 1, true), "a failing viewport lost its conflict warning")
+loadedOrLoading, finished = false, false
+assert(not run("diag"):find(conflict, 1, true), "diagnostic retained an old loaded result")
+SegundaPantalla = nil
 addon.isForever = false
 local oldBags = probes.bags
 assert(not run('diag panels'):find('Native bag diagnostics:',1,true) and probes.bags == oldBags,
@@ -249,5 +312,7 @@ GetAddOnMetadata = function(name, field)
 end
 assert(run("diag full"):find("Map integrations: MapUtils=1.7.0", 1, true),
     "legacy clients must report loaded addon versions")
+IsAddOnLoaded = function(name) return name == "SegundaPantalla" end
+assert(run("diag"):find(conflict, 1, true), "legacy single-return load status lost the conflict")
 assert(forbiddenCalls == 0, "diagnostics called a setter, loader, map module or nameplate enumeration")
 print("PASS: full graphics and map reports, compact and focused modes, raw debug and explicit capture")

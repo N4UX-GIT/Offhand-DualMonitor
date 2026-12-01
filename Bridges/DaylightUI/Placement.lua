@@ -311,6 +311,35 @@ end
 -- The Edit Mode layout.
 -- ---------------------------------------------------------------------
 
+-- GameMovers.FillEdit writes a dragged top-anchored handle in UIParent
+-- coordinates, including half its scaled minimum height. Identify that
+-- exact write so stock anchors of the same Edit Mode system still move.
+local function savedTopBounds(entry, point, relPoint, x, y)
+    local gm = DUI.GameMovers
+    local systems = Enum and Enum.EditModeSystem
+    if point ~= "TOP" or relPoint ~= "TOP" or type(entry) ~= "table" or not systems
+        or type(gm) ~= "table" or type(gm.EDIT_FRAMES) ~= "table"
+        or type(gm.Spot) ~= "function" or type(gm.Key) ~= "function"
+        or type(Movers.Scale) ~= "function" or type(Movers.SizeOf) ~= "function" then return end
+    for _, spec in ipairs(gm.EDIT_FRAMES) do
+        if spec.top and entry.system ~= nil and entry.system == systems[spec.system] and entry.systemIndex == nil then
+            local savedX, savedY = gm.Spot(spec.name)
+            if savedX ~= x or type(savedY) ~= "number" then return end
+            local key = gm.Key(spec.name)
+            local screenHeight = UIParent:GetHeight()
+            local scale = Movers.Scale(key)
+            if type(scale) ~= "number" or scale <= 0 then return end
+            local savedTop = savedY - screenHeight / 2 + (spec.minH or 0) * scale / 2
+            if math.abs(savedTop - y) > 0.001 then return end
+            local ok, width, height = pcall(Movers.SizeOf, key)
+            if ok and type(width) == "number" and type(height) == "number" then
+                return {left = UIParent:GetWidth() / 2 + x - width / 2,
+                    bottom = screenHeight + y - height, width = width, height = height}
+            end
+        end
+    end
+end
+
 -- A part's default spot (the action bars': given against a screen edge,
 -- with no frame named). A spot dragged to in unlock mode comes as a centre
 -- offset, and the quest tracker's names UIParent: both are plain screen
@@ -320,7 +349,7 @@ if type(EditMode.Anchor) == "function" then
     function EditMode.Anchor(entry, point, relPoint, x, y, relativeTo)
         if relativeTo == nil and type(x) == "number" and type(y) == "number" and type(relPoint) == "string"
             and not (point == "CENTER" and relPoint == "CENTER") then
-            local dx, dy = pointDelta(relPoint)
+            local dx, dy = pointDelta(relPoint, savedTopBounds(entry, point, relPoint, x, y))
             x, y = x + dx, y + dy
         end
         return anchor(entry, point, relPoint, x, y, relativeTo)

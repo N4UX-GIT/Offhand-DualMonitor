@@ -127,6 +127,9 @@ assert(not input.uiFocus and input.border[1] >= .3 and input.border[1] < .5
 addon.isLegacyWrath = true
 CreateFrame = function(...)
     local legacyFrame = Frame(...)
+    legacyFrame.SetEnabled = nil
+    function legacyFrame:Enable() self.enabled = true end
+    function legacyFrame:Disable() self.enabled = false end
     function legacyFrame:CreateTexture()
         local texture = Region()
         texture.SetColorTexture = nil
@@ -135,6 +138,10 @@ CreateFrame = function(...)
     return legacyFrame
 end
 local legacy = ui.CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
+legacy:SetEnabled(false)
+assert(not legacy:IsEnabled())
+legacy:SetEnabled(true)
+assert(legacy:IsEnabled())
 assert(legacy.template == nil and legacy.backdrop,
     "legacy clients must not require BackdropTemplate")
 ui.SetChoiceSelected(legacy, true)
@@ -347,6 +354,15 @@ assert(choiceWrites == 1 and choiceLayouts == 0, "disabled checkbox labels must 
 checkbox:SetEnabled(true)
 checkbox.labelButton:Fire("OnClick")
 assert(choiceWrites == 2 and choiceLayouts == 1 and checkbox:GetChecked())
+local legacyValue
+local legacyCheck = ui.CreateNativeCheckbox(UIParent, "Wrath toggle", function() return false end,
+    function(value) legacyValue = value end)
+function legacyCheck:GetChecked() return self.checked and 1 or nil end
+legacyCheck:SetChecked(true)
+legacyCheck:Fire("OnClick")
+assert(legacyValue == true, "Wrath numeric checked state must enable a boolean setting")
+legacyCheck.labelButton:Fire("OnClick")
+assert(legacyValue == false, "Wrath unchecked state must persist as false")
 local fitHooks, layouts = 0, 0
 addon.ApplyFullLayout = function() layouts = layouts + 1 end
 hooksecurefunc = function(owner, method, callback)

@@ -77,8 +77,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyFileVersion("2.1.2.20")]
 [assembly: AssemblyInformationalVersion("2.1.2-beta.20")]
 #else
-[assembly: AssemblyFileVersion("2.1.9.4")]
-[assembly: AssemblyInformationalVersion("2.1.9-beta.4")]
+[assembly: AssemblyFileVersion("2.1.9.5")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.5")]
 #endif
 
 namespace Offhand.Companion
@@ -482,7 +482,31 @@ namespace Offhand.Companion
     {
         internal sealed class ActivePath { internal string Device, Identity, FriendlyName, Detail; }
         internal sealed class Child { internal string Identity, LegacyIdentity; }
-        internal sealed class State { internal string Identity, LegacyIdentity, FriendlyName, Detail; }
+        internal sealed class State
+        {
+            internal string Identity, LegacyIdentity, FriendlyName, Detail;
+            internal string[] Targets;
+        }
+        private const string MirrorPrefix = "Offhand-Mirror-1-";
+
+        internal static bool IsMirror(string identity)
+        {
+            return identity != null && identity.StartsWith(MirrorPrefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static string MirrorIdentity(string[] targets)
+        {
+            string[] canonical = Array.ConvertAll(targets, value => value.ToUpperInvariant());
+            Array.Sort(canonical, StringComparer.Ordinal);
+            using (var bytes = new MemoryStream())
+            using (var writer = new BinaryWriter(bytes))
+            using (var sha = SHA256.Create())
+            {
+                foreach (string target in canonical) writer.Write(target);
+                writer.Flush();
+                return MirrorPrefix + BitConverter.ToString(sha.ComputeHash(bytes.ToArray())).Replace("-", "");
+            }
+        }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         internal struct TargetName
@@ -498,7 +522,7 @@ namespace Offhand.Companion
         private static extern int GetTargetName(ref TargetName name);
 
         // Null paths mean the API is unsupported. An empty successful snapshot,
-        // missing target or cloned source must never fall back to child zero.
+        // or missing target must never fall back to child zero.
         internal static State Resolve(string device, IList<ActivePath> paths, IList<Child> children, string failure)
         {
             var state = new State();
@@ -513,16 +537,33 @@ namespace Offhand.Companion
                 return state;
             }
             ActivePath match = null;
+            var targets = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var path in paths)
             {
                 if (!string.Equals(path.Device, device, StringComparison.OrdinalIgnoreCase)) continue;
-                if (match != null) { state.Detail = "Multiple active targets share this display source"; return state; }
+                if (string.IsNullOrWhiteSpace(path.Identity))
+                { state.Detail = path.Detail ?? "Windows did not identify an active monitor target for this display"; return state; }
+                string target = path.Identity.Trim();
+                if (target.Contains("|") || !targets.Add(target))
+                { state.Detail = "Windows returned an ambiguous active monitor target"; return state; }
+                if (!string.IsNullOrWhiteSpace(path.FriendlyName)) names.Add(path.FriendlyName.Trim());
                 match = path;
             }
             if (match == null)
             { state.Detail = "Windows did not identify an active monitor target for this display"; return state; }
-            if (string.IsNullOrWhiteSpace(match.Identity))
-            { state.Detail = match.Detail ?? "Windows did not identify an active monitor target for this display"; return state; }
+            foreach (var path in paths)
+                if (!string.Equals(path.Device, device, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(path.Identity) && targets.Contains(path.Identity.Trim()))
+                { state.Detail = "Windows reported the same physical target on different desktop sources"; return state; }
+            state.Targets = new List<string>(targets).ToArray();
+            if (targets.Count > 1)
+            {
+                state.Identity = MirrorIdentity(state.Targets);
+                state.FriendlyName = string.Join(" + ", new List<string>(names).ToArray());
+                state.Detail = string.Format("Windows mirrors this desktop area to {0} active targets. Select the area once.", targets.Count);
+                return state;
+            }
             state.Identity = match.Identity.Trim();
             state.FriendlyName = string.IsNullOrWhiteSpace(match.FriendlyName) ? null : match.FriendlyName.Trim();
             int aliases = 0;
@@ -553,6 +594,7 @@ namespace Offhand.Companion
                     if (result == 50) return null;
                     if (result != 0) { failure = "Active display query failed: " + result; return null; }
                     var values = new List<ActivePath>();
+                    var sources = new Dictionary<string, DisplayColor.Header>(StringComparer.OrdinalIgnoreCase);
                     for (int i = 0; i < count; i++)
                     {
                         var source = new DisplayColor.SourceName { Header = new DisplayColor.Header { Type = 1,
@@ -560,6 +602,11 @@ namespace Offhand.Companion
                         int sourceResult = DisplayColor.GetSourceName(ref source);
                         if (sourceResult != 0 || string.IsNullOrWhiteSpace(source.Name))
                         { failure = "Windows could not identify an active display source (result " + sourceResult + ")"; return null; }
+                        DisplayColor.Header earlier;
+                        if (sources.TryGetValue(source.Name, out earlier) && (earlier.Id != source.Header.Id
+                            || earlier.Adapter.Low != source.Header.Adapter.Low || earlier.Adapter.High != source.Header.Adapter.High))
+                        { failure = "Windows reported different desktop sources with the same display name"; return null; }
+                        sources[source.Name] = source.Header;
                         var target = new TargetName { Header = new DisplayColor.Header { Type = 2,
                             Size = (uint)Marshal.SizeOf(typeof(TargetName)), Adapter = paths[i].Target.Adapter, Id = paths[i].Target.Id } };
                         int named = GetTargetName(ref target);
@@ -604,6 +651,28 @@ namespace Offhand.Companion
             var result = new Dictionary<string, State>(StringComparer.OrdinalIgnoreCase);
             foreach (string device in devices)
                 result[device] = Resolve(device, paths, ReadChildren(device), failure);
+            if (paths != null)
+            {
+                bool incomplete = false;
+                foreach (State state in result.Values) if (state.Identity == null) incomplete = true;
+                foreach (var path in paths)
+                    if (!result.ContainsKey(path.Device))
+                    {
+                        foreach (State state in result.Values)
+                        {
+                            state.Identity = state.LegacyIdentity = null;
+                            state.Detail = "Windows display enumeration changed. Wait for the displays to settle.";
+                        }
+                        break;
+                    }
+                if (incomplete)
+                    foreach (State state in result.Values)
+                        if (IsMirror(state.Identity))
+                        {
+                            state.Identity = null;
+                            state.Detail = "Windows could not verify every active target for the mirrored display. Wait for a complete display reading.";
+                        }
+            }
             return result;
         }
     }
@@ -830,10 +899,15 @@ namespace Offhand.Companion
             internal string Label { get { return Percent.HasValue ? Percent.Value + "% scale" : "Scale unavailable"; } }
         }
 
+        internal const string BlurrySpanRecovery =
+            "If the world and text look blurry, click Restore Window, apply Windowed in WoW's Graphics settings, then click Span WoW Now.";
+        internal const string FullscreenExplanation =
+            "In Fullscreen (Windowed), WoW can keep drawing a single monitor's image while the window spans several displays. Enlarging that image softens scenery and text together, even at 100% render scale.";
         internal const string Guidance =
             "The display percentages describe Windows scaling, not the monitor's physical pixel density, WoW's UI scale or its render resolution. " +
             "Different scales, or scales above 100%, are supported configurations and do not by themselves indicate a problem.\r\n\r\n" +
-            "If WoW looks blurry or its size changes unexpectedly while spanned:\r\n\r\n" +
+            FullscreenExplanation + " " + BlurrySpanRecovery + "\r\n\r\n" +
+            "If the problem continues in Windowed mode:\r\n\r\n" +
             "1. Confirm each monitor uses its recommended native resolution in Windows Display Settings. Record each display's Scale setting.\r\n\r\n" +
             "2. Compare Restore Window with the same scene after Span WoW Now. Include the copied display diagnostics and /offhand diag in your report.\r\n\r\n" +
             "3. If needed, temporarily compare both monitors at the same Windows scale, then restart WoW and span again. " +
@@ -924,6 +998,7 @@ namespace Offhand.Companion
             internal string LegacyStableId;
             internal string FriendlyName;
             internal string IdentityDetail;
+            internal string[] Targets;
             internal Rectangle Bounds;
             internal Rectangle WorkArea;
             internal bool Primary;
@@ -989,6 +1064,28 @@ namespace Offhand.Companion
             internal string Id;
             internal int DisplayIndex;
             internal Rectangle Bounds;
+        }
+
+        internal static string WindowPixelSummary(Plan plan)
+        {
+            Rectangle window = plan.Bounds, game = plan.MainhandBounds;
+            if (window.Width <= 0 || window.Height <= 0 || game.Width <= 0 || game.Height <= 0)
+                return "";
+            long pixels = (long)window.Width * window.Height;
+            double ratio = pixels / ((double)game.Width * game.Height);
+            return string.Format("Planned WoW window: {0} × {1} = {2:N0} pixels ({3:0.##}× the Mainhand pixel area).",
+                window.Width, window.Height, pixels, ratio);
+        }
+
+        internal static string CompareWindowPixels(Plan plan, Size current)
+        {
+            string summary = WindowPixelSummary(plan);
+            if (current.Width <= 0 || current.Height <= 0)
+                return summary + "\r\nCurrent WoW client dimensions unavailable.";
+            long currentPixels = (long)current.Width * current.Height;
+            long change = (long)plan.Bounds.Width * plan.Bounds.Height - currentPixels;
+            return summary + string.Format("\r\nCurrent WoW client: {0} × {1} = {2:N0} pixels.\r\nChange: {3:+#,0;-#,0;0} pixels ({4:+0.##%;-0.##%;0%}).",
+                current.Width, current.Height, currentPixels, change, change / (double)currentPixels);
         }
 
         internal static bool MultiEnabled(IDictionary<string,string> settings)
@@ -1068,17 +1165,47 @@ namespace Offhand.Companion
                 Workspaces=workspaces.ToArray(),PrimaryWorkspaceId=primary,WorkspaceProfileID=profileID,WorkspaceProfileName=profileName};
         }
 
-        internal static string AlignmentWarning(Plan plan)
+        internal static string AlignmentGuidance(Plan plan, IList<Display> displays, bool actionableOnly = false)
         {
-            if (plan == null || plan.SplitSingle) return null;
-            Rectangle game = plan.MainhandBounds;
-            Rectangle workspace = plan.WorkspaceBounds;
-            bool sideBySide = game.Right <= workspace.Left || workspace.Right <= game.Left;
-            int verticalOffset = Math.Abs(game.Top - workspace.Top);
-            if (!sideBySide || verticalOffset == 0) return null;
-            return string.Format(
-                "Windows places the selected displays {0}px apart vertically. Offhand preserves that exact arrangement, so the span contains unused corner space. If this is unintended, align their top edges in Windows Display Settings and span again.",
-                verticalOffset);
+            if (plan == null || plan.Indices == null || plan.Indices.Length != 2 || displays == null) return null;
+            int first = plan.Indices[0], second = plan.Indices[1];
+            if (first == second || first < 0 || first >= displays.Count || second < 0 || second >= displays.Count)
+                return null;
+
+            // Measure whole monitors. A custom workspace may only use a small area of either display.
+            Rectangle a = displays[first].Bounds, b = displays[second].Bounds;
+            if (a.Width <= 0 || b.Width <= 0 || a.Height <= 0 || b.Height <= 0 || a.IntersectsWith(b)) return null;
+            int overlapX = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
+            int overlapY = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
+            bool sideBySide = overlapX == 0 && overlapY > 0;
+            bool stacked = overlapY == 0 && overlapX > 0;
+            if (!sideBySide && !stacked)
+                return "These two displays share no edge in Windows. If they sit together, drag them edge to edge in Windows Display Settings.";
+
+            int startOffset = sideBySide ? Math.Abs(a.Top - b.Top) : Math.Abs(a.Left - b.Left);
+            int endOffset = sideBySide ? Math.Abs(a.Bottom - b.Bottom) : Math.Abs(a.Right - b.Right);
+            if (startOffset == 0 && endOffset == 0) return null;
+            string dimension = sideBySide ? "height" : "width";
+            string startEdge = sideBySide ? "top" : "left";
+            string endEdge = sideBySide ? "bottom" : "right";
+
+            // Any offset that keeps the shorter edge fully covered already has the minimum span.
+            int extra = sideBySide ? Math.Min(a.Height, b.Height) - overlapY : Math.Min(a.Width, b.Width) - overlapX;
+            string coverage = extra == 0 ? "The combined display " + dimension + " is already at its minimum."
+                : "The offset adds " + extra + " px to the combined display " + dimension + ".";
+            // Report tiny Windows offsets without suggesting a desktop change. All coordinates stay exact.
+            const int nearEdgePixels = 8;
+            if (extra > nearEdgePixels)
+                return coverage + " To reduce it, align the " + startEdge + " or " + endEdge + " edges in Windows Display Settings.";
+            if (actionableOnly) return null;
+            int nearest = Math.Min(startOffset, endOffset);
+            if (nearest <= nearEdgePixels)
+            {
+                string edge = startOffset <= endOffset ? startEdge : endEdge;
+                return "The " + edge + " edges " + (nearest == 0 ? "align." : "are " + nearest + " px apart.") + " " + coverage;
+            }
+            return string.Format("The {0} edges are {1} px apart and the {2} edges are {3} px apart. {4}",
+                startEdge, startOffset, endEdge, endOffset, coverage);
         }
 
         private static string[] Tokens(string value, char separator)
@@ -1126,6 +1253,7 @@ namespace Offhand.Companion
         internal static void ValidatePhysicalIdentities(IList<Display> displays,IEnumerable<int> indices)
         {
             var devices=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var selected = new List<Display>();
             foreach(int index in indices) {
                 Display display=displays[index];
                 if(display==null || string.IsNullOrWhiteSpace(display.StableId))
@@ -1134,6 +1262,11 @@ namespace Offhand.Companion
                     throw new InvalidOperationException("Windows returned the same monitor identity for multiple displays. Offhand cannot safely distinguish their roles; no span was applied.");
                 if(string.IsNullOrWhiteSpace(display.DeviceName)||!devices.Add(display.DeviceName))
                     throw new InvalidOperationException("Selected display devices are ambiguous. Review the connected monitors; no span was applied.");
+                foreach (Display other in selected)
+                    if ((DisplayIdentity.IsMirror(display.StableId) || DisplayIdentity.IsMirror(other.StableId))
+                        && display.Bounds.IntersectsWith(other.Bounds))
+                        throw new InvalidOperationException("The mirrored display and another selected area overlap. Choose distinct desktop areas before spanning.");
+                selected.Add(display);
             }
         }
 
@@ -1167,6 +1300,90 @@ namespace Offhand.Companion
                     useStableIdentities ? null : requested) < 0) return true;
             }
             return false;
+        }
+
+        internal enum SavedDisplayState { Available, Disconnected, ReviewMirror, Inconclusive }
+
+        internal static void RememberMirrorTargets(IDictionary<string,string> settings, IList<Display> displays)
+        {
+            string saved;
+            settings.TryGetValue("MonitorIdentities", out saved);
+            var active = new HashSet<string>(Tokens(saved, '|'), StringComparer.OrdinalIgnoreCase);
+            foreach (string entry in new List<string>(settings.Keys))
+                if (entry.StartsWith("MirrorMembers.", StringComparison.Ordinal) && !active.Contains(entry.Substring("MirrorMembers.".Length)))
+                    settings.Remove(entry);
+            foreach (string key in active)
+            {
+                if (!DisplayIdentity.IsMirror(key)) continue;
+                int index = FindDisplay(displays, key, null);
+                if (index >= 0 && displays[index].Targets != null)
+                    settings["MirrorMembers." + key] = string.Join("|", displays[index].Targets);
+            }
+        }
+
+        internal static SavedDisplayState InspectSavedDisplays(IDictionary<string,string> settings, IList<Display> displays)
+        {
+            string saved, devices;
+            settings.TryGetValue("MonitorDevices", out devices);
+            bool physical = HasSavedIdentitySettings(settings);
+            string version;
+            if (!physical && settings.TryGetValue("DisplayIdentityVersion", out version) && version == "2")
+                return SavedDisplayState.Inconclusive;
+            if (physical) saved = settings["MonitorIdentities"]; else saved = devices;
+            if (string.IsNullOrWhiteSpace(saved)) return SavedDisplayState.Available;
+            if (displays == null || displays.Count == 0) return SavedDisplayState.Inconclusive;
+            string[] routes = Tokens(devices, '|'), requested = Tokens(saved, '|');
+            var state = SavedDisplayState.Available;
+            for (int i = 0; i < requested.Length; i++)
+            {
+                string key = requested[i];
+                int found = FindDisplay(displays, physical ? key : null, physical ? null : key);
+                bool mirror = physical && DisplayIdentity.IsMirror(key);
+                string[] members = new[]{key};
+                if (mirror)
+                {
+                    string stored;
+                    if (!settings.TryGetValue("MirrorMembers." + key, out stored)) return SavedDisplayState.ReviewMirror;
+                    members = (stored ?? "").Split('|');
+                    if (members.Length < 2 || members.Length > 256 || Array.Exists(members, string.IsNullOrWhiteSpace)
+                        || new HashSet<string>(members, StringComparer.OrdinalIgnoreCase).Count != members.Length
+                        || !string.Equals(key, DisplayIdentity.MirrorIdentity(members), StringComparison.OrdinalIgnoreCase))
+                        return SavedDisplayState.Inconclusive;
+                }
+                if (found >= 0) continue;
+                if (found == -2) return SavedDisplayState.Inconclusive;
+                foreach (Display display in displays)
+                    if (string.IsNullOrWhiteSpace(display.StableId)) return SavedDisplayState.Inconclusive;
+                if (physical)
+                {
+                    var previous = new HashSet<string>(members, StringComparer.OrdinalIgnoreCase);
+                    foreach (Display display in displays)
+                        if (previous.Contains(display.StableId) || (display.Targets != null && previous.Overlaps(display.Targets))
+                            || ((mirror || DisplayIdentity.IsMirror(display.StableId)) && i < routes.Length
+                                && string.Equals(routes[i], display.DeviceName, StringComparison.OrdinalIgnoreCase)))
+                            return SavedDisplayState.ReviewMirror;
+                }
+                state = SavedDisplayState.Disconnected;
+            }
+            return state;
+        }
+
+        internal const string ReviewMirrorMessage = "Windows changed or could not confirm a mirrored display. In Setup, tick the affected desktop area under Span displays. If it is already ticked, untick it and tick it again. Choose the Mainhand game display, then click Span WoW Now and confirm the roles.";
+        internal const string ReviewCustomMirrorMessage = "Open Advanced > Workspace layout, reselect the current display for each affected area, and save the layout. Click Span WoW Now to apply it.";
+
+        internal sealed class DisconnectObservation
+        {
+            private WoWClientWindow previousClient;
+            private IList<Display> previousDisplays;
+
+            internal bool Settled(WoWClientWindow client, IList<Display> missingOn)
+            {
+                bool settled = client != null && client.SameWindow(previousClient) && missingOn != null
+                    && SameDisplays(previousDisplays, missingOn);
+                previousClient = client;
+                previousDisplays = missingOn;
+                return settled;
+            }
         }
 
         internal static Display RecoveryDisplay(string mainhandIdentity, string mainhandDevice,
@@ -1362,6 +1579,68 @@ namespace Offhand.Companion
             var result=new List<Rectangle>{plan.MainhandBounds};
             foreach(var workspace in plan.Workspaces)result.Add(workspace.Bounds);
             return result.ToArray();
+        }
+    }
+
+    internal static class CoACanvas
+    {
+        internal static bool Applies(string processName, MonitorSelection.Plan plan)
+        {
+            return string.Equals(processName, "Ascension", StringComparison.OrdinalIgnoreCase)
+                && plan != null && !plan.SplitSingle && plan.Indices != null && plan.Indices.Length >= 2
+                && (plan.MultiRegion || (!plan.IsCustom && plan.Indices.Length == 2));
+        }
+
+        internal static Size Resolution(string wowDir, Size fallback)
+        {
+            // CoA can keep the configured aspect even when its native window is resized.
+            string path = Path.Combine(wowDir, "WTF", "Config.wtf");
+            try
+            {
+                foreach (string line in File.ReadLines(path))
+                {
+                    Match match = Regex.Match(line, @"^\s*SET\s+gxResolution\s+""(\d+)[xX](\d+)""\s*$",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                    int width, height;
+                    if (match.Success && int.TryParse(match.Groups[1].Value, out width)
+                        && int.TryParse(match.Groups[2].Value, out height) && width > 0 && height > 0)
+                        return new Size(width, height);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return fallback;
+        }
+
+        internal static Rectangle Fit(Rectangle visible, Size aspect)
+        {
+            if (aspect.Width <= 0 || aspect.Height <= 0)
+                throw new InvalidOperationException("Could not read CoA's starting canvas size.");
+            long width = visible.Width, height = visible.Height;
+            if (width * aspect.Height < height * aspect.Width)
+                width = (height * aspect.Width + aspect.Height / 2) / aspect.Height;
+            else
+                height = (width * aspect.Height + aspect.Width / 2) / aspect.Width;
+            if (width > int.MaxValue || height > int.MaxValue || visible.X + width > int.MaxValue
+                || visible.Y + height > int.MaxValue)
+                throw new InvalidOperationException("The requested CoA canvas is too large.");
+            return new Rectangle(visible.X, visible.Y, (int)width, (int)height);
+        }
+
+        internal static bool HasPaddedBounds(Rectangle visible, Rectangle window)
+        {
+            return visible.Location == window.Location && (window.Width == visible.Width && window.Height > visible.Height
+                || window.Height == visible.Height && window.Width > visible.Width);
+        }
+
+        internal static Rectangle FitPlan(MonitorSelection.Plan plan, Size aspect)
+        {
+            Rectangle canvas = Fit(plan.Bounds, aspect);
+            if (plan.MultiRegion && (canvas.Width > WorkspaceLayoutPlanner.MaximumAxis
+                || canvas.Height > WorkspaceLayoutPlanner.MaximumAxis
+                || (long)canvas.Width * canvas.Height > (long)plan.MainhandBounds.Width * plan.MainhandBounds.Height * 4))
+                throw new InvalidOperationException("The aspect-correct CoA canvas exceeds the custom workspace size limit. Reduce the workspace area.");
+            return canvas;
         }
     }
 
@@ -2053,7 +2332,7 @@ namespace Offhand.Companion
         public sealed class Store { public int Version=1; public List<Record> Items=new List<Record>(); }
         internal static bool PlanKey(string key)
         {
-            return WorkspaceLayoutSettings.IsSetting(key) || WorkspaceLayoutSettings.IsWorkspaceRegionSetting(key)
+            return key.StartsWith("MirrorMembers.", StringComparison.Ordinal) || WorkspaceLayoutSettings.IsSetting(key) || WorkspaceLayoutSettings.IsWorkspaceRegionSetting(key)
                 || Array.IndexOf(new[]{"WorkspacePrimary","MainhandIdentity","MainhandDevice","DisplayIdentityVersion","MonitorIdentities","MonitorDevices","Monitors","SingleDisplaySplit","PartialSpanEnabled","SecondaryAreaEnabled"},key)>=0;
         }
         internal static string Name(string name)
@@ -2972,6 +3251,34 @@ namespace Offhand.Companion
 
     internal static class StandardRespanCheck
     {
+        internal const int SettleMilliseconds = 8000;
+
+        internal static bool Waiting(bool exactReset, bool canRestore, long elapsedMilliseconds)
+        {
+            return (!exactReset || !canRestore) && elapsedMilliseconds < SettleMilliseconds;
+        }
+
+        internal static string SelectedColorModes(MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays)
+        {
+            string failure;
+            var states = DisplayColor.Read(out failure);
+            var modes = new List<string>();
+            foreach (int index in plan.Indices)
+            {
+                var color = DisplayColor.Lookup(states, displays[index].DeviceName, failure);
+                if (color.Active == DisplayColor.Mode.Unknown) return null;
+                modes.Add(color.Active.ToString());
+            }
+            return string.Join(",", modes.ToArray());
+        }
+
+        internal static bool ShouldWatch(bool manual, bool remote, bool trial, bool forever,
+            MonitorSelection.Plan plan, Size previousClient)
+        {
+            return manual && !remote && !trial && forever && !plan.IsCustom && !plan.SplitSingle
+                && previousClient.Width > 0 && previousClient.Height > 0 && previousClient != plan.Bounds.Size;
+        }
+
         internal static bool MatchesReset(ClassicGraphicsRecovery.Observation current, IntPtr handle,
             Rectangle span, Size restoredClient)
         {
@@ -3287,6 +3594,333 @@ namespace Offhand.Companion
         }
     }
 
+    // This file is an observation for the next UI load. It never selects a layout.
+    internal sealed class WindowCoverageBridge
+    {
+        internal const string Marker = "-- Offhand Companion window coverage (schema 1).";
+        private const string Empty = Marker + "\r\nOffhandCompanionWindowCoverage = nil\r\n";
+        private readonly string writer = Guid.NewGuid().ToString("N");
+        private string previousPath, previousGeometry, previousRecord;
+        private long previousTime;
+        private bool stopped, testingSpan;
+
+        internal static string Geometry(Rectangle client, IList<MonitorSelection.Display> displays)
+        {
+            if (client.Width <= 0 || client.Height <= 0 || displays == null || displays.Count == 0) return null;
+            var result = new StringBuilder();
+            result.AppendFormat(CultureInfo.InvariantCulture, "width={0},height={1},displays={{", client.Width, client.Height);
+            foreach (var display in displays)
+            {
+                Rectangle monitor = display.Bounds;
+                if (monitor.Width <= 0 || monitor.Height <= 0) return null;
+                result.AppendFormat(CultureInfo.InvariantCulture, "{{x={0},y={1},width={2},height={3}}},",
+                    monitor.Left - client.Left, client.Bottom - monitor.Bottom, monitor.Width, monitor.Height);
+            }
+            return result.Append("}").ToString();
+        }
+
+        internal static string ReadGeometry(IntPtr window, IList<MonitorSelection.Display> displays)
+        {
+            NativeMethods.RECT client;
+            if (window == IntPtr.Zero || NativeMethods.IsIconic(window)
+                || !NativeMethods.IsWindowVisible(window) || !NativeMethods.GetClientRect(window, out client)) return null;
+            var origin = new Point(client.Left, client.Top);
+            var end = new Point(client.Right, client.Bottom);
+            if (!NativeMethods.ClientToScreen(window, ref origin) || !NativeMethods.ClientToScreen(window, ref end)
+                || end.X - origin.X != client.Width || end.Y - origin.Y != client.Height) return null;
+            return Geometry(Rectangle.FromLTRB(origin.X, origin.Y, end.X, end.Y), displays);
+        }
+
+        // Never create a file in an older addon. Its marked placeholder is the opt-in.
+        private static bool Replace(string target, string contents, string expected = null)
+        {
+            if (!File.Exists(target)) return false;
+            string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, contents, new UTF8Encoding(false));
+                using (var reader = File.OpenText(target))
+                {
+                    // A newer writer or an addon update owns any replacement file.
+                    if (expected != null)
+                    {
+                        if (reader.ReadToEnd() != expected) return false;
+                    }
+                    else if (reader.ReadLine() != Marker) return false;
+                }
+                File.Replace(temporary, target, null);
+                return true;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        private void Withdraw()
+        {
+            if (previousRecord != null)
+                Replace(previousPath, Empty, previousRecord);
+        }
+
+        internal void Stop()
+        {
+            stopped = true;
+            // A shutdown path may run more than once. Keep the last record so a
+            // transient sharing conflict on the first attempt can be retried.
+            Withdraw();
+        }
+
+        internal bool BeginSpanTest()
+        {
+            if (stopped || testingSpan) return false;
+            // The next UI load must not use the prior manual measurement while
+            // the trial window is on screen. Withdraw only this writer's record.
+            if (previousRecord != null && !Replace(previousPath, Empty, previousRecord))
+            {
+                try { if (File.ReadAllText(previousPath) == previousRecord) return false; }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+                catch (IOException) { return false; }
+                catch (UnauthorizedAccessException) { return false; }
+            }
+            previousRecord = previousGeometry = null;
+            previousTime = 0;
+            testingSpan = true;
+            return true;
+        }
+
+        internal void EndSpanTest()
+        {
+            // Normal polling remeasures the selected client after Keep or Undo;
+            // the saved rectangle could be stale if displays changed mid-test.
+            testingSpan = false;
+        }
+
+        internal void Update(string wowDir, string geometry, long observedAt)
+        {
+            if (stopped || testingSpan) return;
+            string target = string.IsNullOrEmpty(wowDir) ? null :
+                Path.Combine(wowDir, "Interface", "AddOns", "Offhand", "Core", "CompanionWindowCoverage.lua");
+            if (!string.Equals(target, previousPath, StringComparison.OrdinalIgnoreCase))
+            {
+                Withdraw();
+                previousPath = target;
+                previousGeometry = null;
+                previousRecord = null;
+                previousTime = 0;
+            }
+            if (target == null) return;
+            // A short heartbeat lets a fresh UI load distinguish a current measurement
+            // from a file left behind by a stopped Companion or another game session.
+            if (previousTime > 0 && observedAt >= previousTime && observedAt - previousTime < 15
+                && string.Equals(previousGeometry, geometry, StringComparison.Ordinal)) return;
+            if (geometry == null && previousRecord == null) return;
+            string record = geometry == null ? Empty : Marker + "\r\nOffhandCompanionWindowCoverage = {schema=1,observedAt="
+                + observedAt.ToString(CultureInfo.InvariantCulture) + "," + geometry + "}\r\n-- Writer " + writer + "\r\n";
+            if (Replace(target, record, geometry == null ? previousRecord : null))
+            {
+                previousGeometry = geometry;
+                previousTime = observedAt;
+                previousRecord = geometry == null ? null : record;
+            }
+        }
+    }
+
+    internal sealed class CoAWindowPublisher
+    {
+        private string first, second, identity, token;
+        private long serial;
+
+        private readonly object gate = new object();
+        private string armedToken;
+        private IntPtr lastReadWindow;
+        private bool lastReadRestored;
+        private readonly Stopwatch lastRead = new Stopwatch();
+
+        internal bool ReadBeforeReset(IntPtr window, bool restored)
+        {
+            lock (gate) return window == lastReadWindow && restored == lastReadRestored
+                && lastRead.IsRunning && lastRead.Elapsed < TimeSpan.FromSeconds(45);
+        }
+
+
+        // Only opened on Offhand's own static TOC marker. Windows signals a file
+        // lease break when the client reaches it, between the two Lua samples.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FileRequest
+        {
+            internal IntPtr status, bytes;
+            internal uint offset, offsetHigh;
+            internal IntPtr ready;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(
+            string path, uint access, uint sharing, IntPtr security, uint disposition, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file,
+            uint code, IntPtr input, uint inputSize, IntPtr output, uint outputSize, out uint bytes, IntPtr request);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CancelIoEx(Microsoft.Win32.SafeHandles.SafeFileHandle file, IntPtr request);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetOverlappedResult(Microsoft.Win32.SafeHandles.SafeFileHandle file,
+            IntPtr request, out uint bytes, bool wait);
+
+        private void WatchAddonRead(string expected, string core, int pid, IntPtr handle, string root, MonitorSelection.Plan plan, Rectangle? restoredBounds, bool graphicsOwner)
+        {
+            try
+            {
+                using (var file = CreateFileW(Path.Combine(core, "CoAWindowRequest.lua"),
+                    0x80000000, 7, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero))
+                using (var ready = new ManualResetEvent(false))
+                {
+                    if (file.IsInvalid) return;
+                    var request = new FileRequest { ready = ready.SafeWaitHandle.DangerousGetHandle() };
+                    IntPtr address = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(FileRequest)));
+                    bool pending = false;
+                    uint bytes;
+                    try
+                    {
+                        Marshal.StructureToPtr(request, address, false);
+                        // FSCTL_REQUEST_OPLOCK_LEVEL_1 is pending until another
+                        // opener needs the marker. Closing this handle releases it.
+                        if (DeviceIoControl(file, 0x00090000, IntPtr.Zero, 0, IntPtr.Zero, 0, out bytes, address)
+                            || Marshal.GetLastWin32Error() != 997) return;
+                        pending = true;
+                        while (!ready.WaitOne(200))
+                            lock (gate) { if (token != expected) return; }
+                        if (!GetOverlappedResult(file, address, out bytes, false)) return;
+                        pending = false;
+                        lock (gate)
+                        {
+                            if (token != expected) return;
+                            using (Process current = Process.GetProcessById(pid))
+                                ObserveLocked(current, handle, root, plan, restoredBounds, graphicsOwner, true);
+                        }
+                    }
+                    finally
+                    {
+                        if (pending)
+                        {
+                            CancelIoEx(file, address);
+                            GetOverlappedResult(file, address, out bytes, true);
+                        }
+                        Marshal.FreeHGlobal(address);
+                    }
+                }
+            }
+            catch (ArgumentException) { } // Selected client exited.
+            finally
+            {
+                lock (gate) { if (armedToken == expected) armedToken = null; }
+            }
+        }
+
+        private static void Replace(string path, string text)
+        {
+            string temp = path + ".tmp";
+            File.WriteAllText(temp, text, new UTF8Encoding(false));
+            File.Replace(temp, path, null);
+        }
+
+        internal void Clear()
+        {
+            lock (gate) ClearLocked();
+        }
+
+        private void ClearLocked()
+        {
+            token = identity = null;
+            if (second == null) return;
+            try
+            {
+                if (File.Exists(second)) Replace(second, "OffhandCoAWindowConfirm = nil\r\n");
+                if (File.Exists(first)) Replace(first, "OffhandCoAWindow = nil\r\n");
+                first = second = null;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        internal void Observe(Process process, IntPtr handle, string root, MonitorSelection.Plan plan, Rectangle? restoredBounds = null, bool graphicsOwner = false)
+        {
+            lock (gate) ObserveLocked(process, handle, root, plan, restoredBounds, graphicsOwner, false);
+        }
+
+        private void ObserveLocked(Process process, IntPtr handle, string root, MonitorSelection.Plan plan, Rectangle? restoredBounds, bool graphicsOwner, bool readRequest)
+        {
+            if (plan == null || plan.SplitSingle || handle == IntPtr.Zero
+                || !string.Equals(process.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase))
+            { ClearLocked(); return; }
+            try
+            {
+                string addons = Path.Combine(root, "Interface", "AddOns");
+                string core = Path.Combine(addons, "Offhand", "Core");
+                string a = Path.Combine(core, "CoAWindow.lua");
+                string b = Path.Combine(core, "CoAWindowConfirm.lua");
+                if (!File.Exists(a) || !File.Exists(b)) { ClearLocked(); return; }
+                Process[] candidates = Process.GetProcessesByName("Ascension");
+                bool unique = candidates.Length == 1;
+                foreach (Process candidate in candidates) candidate.Dispose();
+                NativeMethods.RECT outer, client;
+                Rectangle expectedBounds = restoredBounds ?? plan.Bounds;
+                uint owner;
+                if (!unique || NativeMethods.GetWindowThreadProcessId(handle, out owner) == 0 || owner != process.Id
+                    || NativeMethods.IsIconic(handle)
+                    || !NativeMethods.GetWindowRect(handle, out outer) || !NativeMethods.GetClientRect(handle, out client)
+                    || outer.Left != expectedBounds.Left || outer.Top != expectedBounds.Top
+                    || outer.Width != expectedBounds.Width || outer.Height != expectedBounds.Height
+                    || (!restoredBounds.HasValue && (client.Width != outer.Width || client.Height != outer.Height)))
+                { ClearLocked(); return; }
+                Match stamp = Regex.Match(File.ReadAllText(Path.Combine(core, "CompanionTopology.lua")),
+                    "schema = " + plan.TopologySchema + ", generatedAt = \"([0-9T:.Z-]+)\"");
+                if (!stamp.Success) { ClearLocked(); return; }
+                string layout = stamp.Groups[1].Value;
+                // A standard CoA span already matches the native canvas. Older QA9
+                // addons treat "spanned" as a request to restart graphics. Keep
+                // Restore available for settings still owned by a prior QA9 span.
+                if (!restoredBounds.HasValue && CoACanvas.Applies(process.ProcessName, plan)) graphicsOwner = false;
+                string key = a + "|" + process.Id + "|" + process.StartTime.ToUniversalTime().Ticks + "|" + handle + "|" + layout + "|" + restoredBounds + "|" + graphicsOwner;
+                if (identity != key)
+                {
+                    ClearLocked();
+                    identity = key;
+                    token = Guid.NewGuid().ToString("N");
+                    first = a; second = b; serial = 0;
+                }
+                bool responding = armedToken == token;
+                if (responding && !readRequest) return;
+                string sample = string.Format(CultureInfo.InvariantCulture,
+                    "OffhandCoAWindow = {{ token = \"{0}\", serial = {1}, layout = \"{2}\", width = {3}, height = {4}, displayMode = \"{5}\" }}\r\n",
+                    token, ++serial, layout, client.Width, client.Height, restoredBounds.HasValue ? "restored" : (graphicsOwner ? "spanned" : "observed"));
+                // A stopped writer must always leave confirmation <= the first sample.
+                Replace(first, sample);
+                Replace(second, sample.Replace("OffhandCoAWindow =", "OffhandCoAWindowConfirm ="));
+                if (readRequest && graphicsOwner)
+                {
+                    lastReadWindow = handle;
+                    lastReadRestored = restoredBounds.HasValue;
+                    lastRead.Restart();
+                }
+                if (!responding)
+                {
+                    string expected = armedToken = token;
+                    int pid = process.Id;
+                    ThreadPool.QueueUserWorkItem(delegate { WatchAddonRead(expected, core, pid, handle, root, plan, restoredBounds, graphicsOwner); });
+                }
+            }
+            catch (IOException) { ClearLocked(); }
+            catch (UnauthorizedAccessException) { ClearLocked(); }
+            catch (InvalidOperationException) { ClearLocked(); }
+            catch (System.ComponentModel.Win32Exception) { ClearLocked(); }
+        }
+    }
+
     internal static class CompanionTopologyBridge
     {
         private static string LuaString(string value)
@@ -3438,27 +4072,28 @@ namespace Offhand.Companion
             return TryWrite(wowDir, plan, displays, out message, out written);
         }
 
+        internal static string ValidateTarget(string wowDir, MonitorSelection.Plan plan)
+        {
+            if (string.IsNullOrEmpty(wowDir) || plan == null) return "No WoW installation or layout was selected.";
+            if(plan.MultiRegion && !AddonInstallation.SupportsTopologySchema(wowDir,plan.TopologySchema)) {
+                return plan.FlexibleLayout
+                    ? "The Offhand addon installed for this WoW client does not support Flexible Layout. " + WorkspaceEditorLayout.FlexibleAddon
+                    : "The installed addon does not support this workspace topology schema. Update it before applying this plan.";
+            }
+            if (plan.MultiRegion && plan.Workspaces.Length > 2
+                && plan.Workspaces.Length > AddonInstallation.SupportedWorkspaceCount(wowDir))
+                return "The installed addon does not support this many workspaces. Update Offhand before applying the plan.";
+            string core = Path.Combine(wowDir, "Interface", "AddOns", "Offhand", "Core");
+            return Directory.Exists(core) ? null : "The Offhand Core directory is unavailable.";
+        }
+
         internal static bool TryWrite(string wowDir, MonitorSelection.Plan plan,
             IList<MonitorSelection.Display> displays, out string message, out byte[] written)
         {
             written = null;
-            message = "Display topology was not written.";
-            if (string.IsNullOrEmpty(wowDir) || plan == null) return false;
-            if(plan.MultiRegion && !AddonInstallation.SupportsTopologySchema(wowDir,plan.TopologySchema)) {
-                message=plan.FlexibleLayout
-                    ? "The Offhand addon installed for this WoW client does not support Flexible Layout. " + WorkspaceEditorLayout.FlexibleAddon
-                    : "The installed addon does not support this workspace topology schema. Update it before applying this plan.";
-                return false;
-            }
-            if (plan.MultiRegion && plan.Workspaces.Length > 2
-                && plan.Workspaces.Length > AddonInstallation.SupportedWorkspaceCount(wowDir))
-            {
-                message = "The installed addon does not support this many workspaces. Update Offhand before applying the plan.";
-                return false;
-            }
-            string core = Path.Combine(wowDir, "Interface", "AddOns", "Offhand", "Core");
-            if (!Directory.Exists(core)) return false;
-            string target = Path.Combine(core, "CompanionTopology.lua");
+            message = ValidateTarget(wowDir, plan);
+            if (message != null) return false;
+            string target = Path.Combine(wowDir, "Interface", "AddOns", "Offhand", "Core", "CompanionTopology.lua");
             string temporary = target + ".tmp";
             string text =
                 "-- Generated by Offhand Companion. Do not edit while the Companion is running.\r\n" +
@@ -3503,6 +4138,16 @@ namespace Offhand.Companion
         }
 
         internal void RecordWrite(byte[] bytes) { written = bytes; }
+
+        internal void VerifyOriginal()
+        {
+            try
+            {
+                if (SpanRollback.SameBytes(original, File.ReadAllBytes(path))) return;
+            }
+            catch (FileNotFoundException) { if (original == null) return; }
+            throw new IOException("The addon's display file changed during the span test. Review your displays before testing again.");
+        }
 
         internal void Restore()
         {
@@ -3562,6 +4207,25 @@ namespace Offhand.Companion
         {
             if (Topology == null) throw new InvalidOperationException("This snapshot owns only native window state.");
             Topology.RecordWrite(bytes);
+        }
+
+        internal string PrepareTopology(string wowDir, MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays, bool trial)
+        {
+            if (!trial) return PublishTopology(wowDir, plan, displays);
+            string failure = CompanionTopologyBridge.ValidateTarget(wowDir, plan);
+            if (failure != null) throw new IOException(failure);
+            return null;
+        }
+
+        internal string PublishTopology(string wowDir, MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays)
+        {
+            Topology.VerifyOriginal();
+            string message;
+            byte[] written;
+            if (!CompanionTopologyBridge.TryWrite(wowDir, plan, displays, out message, out written))
+                throw new IOException(message + " Offhand could not receive the selected display geometry.");
+            TopologyWritten(written);
+            return message;
         }
         internal void Commit() { completed = true; }
 
@@ -3808,6 +4472,13 @@ namespace Offhand.Companion
             IList<MonitorSelection.Display> confirmedDisplays = null)
         {
             List<MonitorSelection.Display> current = null;
+            string identities;
+            if (settings.TryGetValue("MonitorIdentities", out identities) && Array.Exists(identities.Split('|'), DisplayIdentity.IsMirror))
+            {
+                if (confirmedDisplays == null) confirmedDisplays = readDisplays();
+                MonitorSelection.RememberMirrorTargets(settings, confirmedDisplays);
+            }
+            else MonitorSelection.RememberMirrorTargets(settings, null);
             PreferenceFile.Write(path, settings, temporary => {
                 current = readDisplays();
                 if (confirmedDisplays != null && !MonitorSelection.SameDisplays(confirmedDisplays, current))
@@ -3955,6 +4626,10 @@ namespace Offhand.Companion
     // A Windows PID and HWND may both be recycled. Never rebind a user's choice by title or by process name.
     internal sealed class WoWClientWindow
     {
+        internal static readonly string[] ProcessNames = {
+            "WowClassic", "Wow", "WowClassicEra", "WowForever", "WowT", "WowB", "WowClassicT", "WowClassicB",
+            "Ascension"
+        };
         internal readonly int Pid;
         internal readonly long StartedUtcTicks;
         internal readonly IntPtr Handle;
@@ -3986,9 +4661,62 @@ namespace Offhand.Companion
         private bool explicitChoice;
         private bool waitForChoice;
         private bool pinned;
+        private Process restoredCoAProcess;
+        private string restoredCoAPath;
+
+        internal void ForgetCoARelaunch()
+        {
+            if (restoredCoAProcess != null) restoredCoAProcess.Dispose();
+            restoredCoAProcess = null;
+            restoredCoAPath = null;
+        }
+
+        internal void WatchCoARelaunch()
+        {
+            ForgetCoARelaunch();
+            if (Current == null || !string.Equals(Current.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)) return;
+            var process = CompanionForm.OpenLiveClient(Current);
+            if (process == null) return;
+            try
+            {
+                // Retain the kernel handle so ExitTime still identifies this launch after it exits.
+                if (process.Handle == IntPtr.Zero) return;
+                string path = ProcessPathResolver.Get(process);
+                if (string.IsNullOrEmpty(path)) return;
+                restoredCoAProcess = process;
+                restoredCoAPath = path;
+                explicitChoice = true;
+            }
+            catch (System.ComponentModel.Win32Exception) { }
+            catch (InvalidOperationException) { }
+            finally { if (restoredCoAProcess != process) process.Dispose(); }
+        }
+
+        internal WoWClientWindow FollowCoARelaunch(IList<WoWClientWindow> choices, int processCount)
+        {
+            if (Current != null || restoredCoAProcess == null) return Current;
+            try
+            {
+                if (!restoredCoAProcess.HasExited) return null;
+                if (processCount > 1) { ForgetCoARelaunch(); return null; }
+                if (choices.Count != 1) return null;
+                var next = choices[0];
+                if (!string.Equals(next.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)
+                    || next.StartedUtcTicks <= restoredCoAProcess.ExitTime.ToUniversalTime().Ticks) return null;
+                using (var process = CompanionForm.OpenLiveClient(next))
+                {
+                    if (!string.Equals(ProcessPathResolver.Get(process), restoredCoAPath, StringComparison.OrdinalIgnoreCase)) return null;
+                }
+                Select(next);
+                return Current;
+            }
+            catch (System.ComponentModel.Win32Exception) { return null; }
+            catch (InvalidOperationException) { return null; }
+        }
 
         internal void Select(WoWClientWindow choice)
         {
+            ForgetCoARelaunch();
             Current = choice;
             explicitChoice = true;
             waitForChoice = choice == null;
@@ -3996,7 +4724,7 @@ namespace Offhand.Companion
         }
 
         // Continue monitoring an already spanned window if another client is subsequently opened.
-        internal void Pin() { pinned = true; }
+        internal void Pin() { ForgetCoARelaunch(); pinned = true; }
 
         internal WoWClientWindow Resolve(IList<WoWClientWindow> choices, bool anyRecognizedProcess)
         {
@@ -4024,11 +4752,11 @@ namespace Offhand.Companion
 
     internal static class CompanionTiming
     {
-        internal static double AutoSpanDelay(string processName, string wowDir, decimal configuredDelay)
+        internal static decimal AutoSpanDelay(string processName, string savedDelay)
         {
-            // Respect the user's configured delay on every supported client.
-            // Forever users who need pre-login geometry can explicitly select 0.
-            return (double)configuredDelay;
+            if (savedDelay != null) return PreferenceFile.Delay(savedDelay);
+            // CoA reads the window observation during its first addon load.
+            return string.Equals(processName, "Ascension", StringComparison.OrdinalIgnoreCase) ? 0 : 15;
         }
     }
 
@@ -4041,6 +4769,32 @@ namespace Offhand.Companion
 
     internal static class AutoSpanAttemptPolicy
     {
+        private const string TrialHoldPrefix = "UnconfirmedLayoutTrial.";
+        internal static string TrialHoldKey(MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays)
+        {
+            return TrialHoldPrefix + CustomAutoSpan.Fingerprint(plan, displays);
+        }
+
+        internal static bool SaveManualConfirmation(string path, Dictionary<string, string> settings,
+            MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays, string trialKey = null)
+        {
+            string fingerprint = CustomAutoSpan.Fingerprint(plan, displays);
+            // CoA can pad the applied game window. The hold belongs to the desk
+            // arrangement reviewed before padding, while auto-span uses the applied layout.
+            string key = trialKey ?? TrialHoldPrefix + fingerprint;
+            string previous;
+            bool recordCustom = plan.IsCustom &&
+                (!settings.TryGetValue(CustomAutoSpan.SettingKey, out previous) || previous != fingerprint);
+            if (!settings.ContainsKey(key) && !recordCustom) return false;
+            var confirmed = new Dictionary<string, string>(settings, settings.Comparer);
+            confirmed.Remove(key);
+            if (recordCustom) confirmed[CustomAutoSpan.SettingKey] = fingerprint;
+            PreferenceFile.Write(path, confirmed);
+            settings.Remove(key);
+            if (recordCustom) settings[CustomAutoSpan.SettingKey] = fingerprint;
+            return recordCustom;
+        }
+
         internal static bool ShouldAttempt(bool monitoring, bool enabled, bool addonInstalled,
             bool displayPlanReady, bool alreadySpanned, bool explicitlyRestored, bool previousFailure)
         {
@@ -4148,6 +4902,32 @@ namespace Offhand.Companion
     {
         private const int MaxSavedVariablesBytes = 16 * 1024 * 1024;
 
+        private static bool IsForeverInstallation(string wowDir)
+        {
+            bool found = false;
+            try
+            {
+                foreach (string executable in Directory.GetFiles(wowDir, "*.exe"))
+                {
+                    string name = Path.GetFileName(executable);
+                    if (!Array.Exists(WoWClientWindow.ProcessNames,
+                        known => string.Equals(known + ".exe", name, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (string.Equals(name, "Ascension.exe", StringComparison.OrdinalIgnoreCase)) return false;
+                    // Forever 1.60.1.70532 stores 160.1.7053.2 in the fixed
+                    // resource. The FileVersion string contains the game version.
+                    Version version;
+                    if (!Version.TryParse(FileVersionInfo.GetVersionInfo(executable).FileVersion, out version)
+                        || version.Major != 1 || version.Minor < 60 || version.Minor >= 70)
+                        return false;
+                    found = true;
+                }
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (System.ComponentModel.Win32Exception) { return false; }
+            return found;
+        }
+
         private static string ReadValidated(string path, string variable)
         {
             if (!File.Exists(path)) return null;
@@ -4198,6 +4978,12 @@ namespace Offhand.Companion
             if (string.IsNullOrEmpty(wowDir) || !Directory.Exists(wowDir))
             {
                 message = "Forever recovery skipped: WoW directory unavailable.";
+                return false;
+            }
+
+            if (!IsForeverInstallation(wowDir))
+            {
+                message = "Forever recovery skipped: this installation could not be identified as Forever.";
                 return false;
             }
 
@@ -4418,6 +5204,9 @@ namespace Offhand.Companion
         [DllImport("user32.dll")]
         public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetClassName(IntPtr hWnd, StringBuilder className, int capacity);
+
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
 
@@ -4479,6 +5268,9 @@ namespace Offhand.Companion
         public static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
 
         [DllImport("user32.dll")]
+        public static extern bool ClientToScreen(IntPtr hWnd, ref Point point);
+
+        [DllImport("user32.dll")]
         public static extern bool IsHungAppWindow(IntPtr hWnd);
 
         [DllImport("gdi32.dll")]
@@ -4508,6 +5300,7 @@ namespace Offhand.Companion
 
         public const int GWL_STYLE = -16;
         public const int WS_CAPTION = 0x00C00000;
+        public const int WS_POPUP = unchecked((int)0x80000000);
         public const int WS_THICKFRAME = 0x00040000;
         public const int WS_MINIMIZE = 0x20000000;
         public const int WS_MAXIMIZE = 0x01000000;
@@ -4518,21 +5311,31 @@ namespace Offhand.Companion
         public const int SW_RESTORE = 9;
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
-        public static IntPtr FindProcessWindow(int processId)
+        internal static IntPtr GameWindowHandle(Process process)
         {
+            if (!string.Equals(process.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase))
+                return process.MainWindowHandle;
+
+            // Windows can report an input overlay as the process's main window.
+            // Require one visible game-class window belonging to this client.
+            int processId = process.Id;
             IntPtr found = IntPtr.Zero;
-            EnumWindows(delegate (IntPtr h, IntPtr p)
+            var windowClass = new StringBuilder(256);
+            bool completed = EnumWindows(delegate (IntPtr h, IntPtr p)
             {
                 uint id;
                 GetWindowThreadProcessId(h, out id);
-                if (id == processId && IsWindowVisible(h))
+                if (id == processId && IsWindowVisible(h)
+                    && GetClassName(h, windowClass, windowClass.Capacity) > 0)
                 {
+                    string name = windowClass.ToString();
+                    if (name != "GxWindowClass" && name != "GxWindowClassD3d") return true;
+                    if (found != IntPtr.Zero) return false;
                     found = h;
-                    return false;
                 }
                 return true;
             }, IntPtr.Zero);
-            return found;
+            return completed ? found : IntPtr.Zero;
         }
     }
 
@@ -4667,6 +5470,185 @@ namespace Offhand.Companion
         }
     }
 
+    internal abstract class SpanTestPrompt : Form
+    {
+        private readonly TableLayoutPanel body;
+        private readonly Font headingFont;
+        private readonly Font emphasisFont;
+
+        protected SpanTestPrompt(string title, string heading, string instruction)
+        {
+            Text = title;
+            Icon = CompanionUi.AppIcon;
+            StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            AutoScaleDimensions = new SizeF(96, 96);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            MaximizeBox = MinimizeBox = false;
+            ShowInTaskbar = false;
+            Font = SystemFonts.MessageBoxFont;
+            BackColor = SystemInformation.HighContrast ? SystemColors.Window : CompanionUi.Surface;
+            ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : CompanionUi.Text;
+            headingFont = new Font(Font.FontFamily, Font.SizeInPoints + 6, FontStyle.Bold);
+            emphasisFont = new Font(Font, FontStyle.Bold);
+            AccessibleDescription = instruction;
+
+            body = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(24, 19, 24, 18) };
+            Controls.Add(body);
+            AddText(heading, headingFont, 6);
+            AddText(instruction, Font, 16);
+        }
+
+        protected Label AddDetail(string text)
+        {
+            return AddText(text, emphasisFont, 16);
+        }
+
+        private Label AddText(string text, Font font, int bottomMargin)
+        {
+            var label = new Label { Text = text, AutoSize = true, UseMnemonic = false,
+                Font = font, MaximumSize = new Size(385, 0), Margin = new Padding(0, 0, 0, bottomMargin) };
+            body.Controls.Add(label);
+            return label;
+        }
+
+        protected void AddActions(string dismissText, string dismissDescription, string proceedText,
+            string proceedDescription, Action proceed)
+        {
+            var actions = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Anchor = AnchorStyles.Right, WrapContents = false, Margin = Padding.Empty };
+            var dismiss = new Button { Text = dismissText, AutoSize = true, TabIndex = 0,
+                AccessibleDescription = dismissDescription, DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
+            var accept = new Button { Text = proceedText, AutoSize = true, TabIndex = 1,
+                AccessibleDescription = proceedDescription, Margin = new Padding(8, 0, 0, 0) };
+            foreach (Button button in new[] { dismiss, accept })
+            {
+                button.MinimumSize = new Size(96, 34);
+                if (!SystemInformation.HighContrast) CompanionUi.StyleButton(button, button == accept);
+                actions.Controls.Add(button);
+            }
+            accept.Click += (s, e) => proceed();
+            body.Controls.Add(actions);
+            CancelButton = dismiss;
+            AcceptButton = dismiss;
+            ActiveControl = dismiss;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing) { headingFont.Dispose(); emphasisFont.Dispose(); }
+        }
+    }
+
+    internal sealed class LayoutTrialReviewDialog : SpanTestPrompt
+    {
+        internal LayoutTrialReviewDialog(MonitorSelection.Plan plan, Size current)
+            : base("Test WoW Span", "Try this layout for " + LayoutTrialDialog.DurationSeconds + " seconds",
+                "WoW will return to its previous window unless you choose Keep span.")
+        {
+            AddDetail(DescribeLayout(plan, current));
+            AddActions("&Cancel", "Leave the WoW window where it is.", "&Start test",
+                "Move WoW to the selected layout and start the countdown.", () => DialogResult = DialogResult.OK);
+        }
+
+        internal static string DescribeLayout(MonitorSelection.Plan plan, Size current)
+        {
+            var workspaceDisplays = new SortedSet<int>();
+            if (plan.MultiRegion)
+                foreach (var region in plan.Workspaces) workspaceDisplays.Add(region.DisplayIndex + 1);
+            else workspaceDisplays.Add(plan.WorkspaceIndex + 1);
+            string game = "Mainhand (game) on display " + (plan.MainhandIndex + 1);
+            string panels = "Offhand (panels) on " + (workspaceDisplays.Count == 1 ? "display " : "displays ")
+                + string.Join(", ", workspaceDisplays);
+            if (plan.SplitSingle && !plan.MultiRegion)
+            {
+                game += plan.GameOnLeft ? ", left side" : ", right side";
+                panels += plan.GameOnLeft ? ", right side" : ", left side";
+            }
+            string size = string.Format("{0} × {1}", plan.Bounds.Width, plan.Bounds.Height);
+            string dimensions = current.Width > 0 && current.Height > 0 && current != plan.Bounds.Size
+                ? string.Format("WoW window   {0} × {1} now, {2} during the test", current.Width, current.Height, size)
+                : "WoW window   " + size;
+            return game + "\r\n" + panels + "\r\n\r\n" + dimensions;
+        }
+    }
+
+    internal sealed class LayoutTrialDialog : SpanTestPrompt
+    {
+        internal const int DurationSeconds = 20;
+        private readonly Func<bool> layoutCurrent;
+        private readonly Func<TimeSpan> elapsed;
+        private readonly Action<string> restore;
+        private readonly Timer timer = new Timer { Interval = 1000 };
+        private readonly Label countdown;
+        private string endReason;
+        private bool settled;
+
+        internal LayoutTrialDialog(Func<bool> layoutCurrent, Func<TimeSpan> elapsed, Action<string> restore)
+            : base("Test WoW Span", "Does the WoW window fit?",
+                "Choose Keep span to use this layout. If it's new, type /reload in WoW afterward.")
+        {
+            this.layoutCurrent = layoutCurrent;
+            this.elapsed = elapsed;
+            this.restore = restore;
+            countdown = AddDetail(CountdownText(DurationSeconds));
+            AddActions("&Undo", "Return WoW to its previous window now.", "&Keep span",
+                "Use this window layout for WoW and send it to the addon.", () => CheckLayout(true));
+            Shown += (s, e) => { CheckLayout(false); if (DialogResult == DialogResult.None) timer.Start(); };
+            timer.Tick += (s, e) => CheckLayout(false);
+        }
+
+        internal void CheckLayout(bool keep)
+        {
+            if (DialogResult != DialogResult.None) return;
+            try
+            {
+                if (!layoutCurrent()) endReason = "The display connection or selected WoW window changed.";
+            }
+            catch (Exception ex) { endReason = "Could not verify the layout: " + ex.Message; }
+            int remaining = (int)Math.Ceiling(DurationSeconds - elapsed().TotalSeconds);
+            if (remaining <= 0) endReason = "The span test timed out.";
+            if (endReason != null) Undo();
+            else if (keep) DialogResult = DialogResult.OK;
+            else countdown.Text = CountdownText(remaining);
+        }
+
+        private static string CountdownText(int remaining)
+        {
+            return string.Format("Returning to your previous window in {0} {1}.",
+                remaining, remaining == 1 ? "second" : "seconds");
+        }
+
+        internal bool Confirm(IWin32Window owner)
+        {
+            try
+            {
+                if (ShowDialog(owner) != DialogResult.OK || settled) return false;
+                settled = true;
+                return true;
+            }
+            finally { if (!settled) Undo(); }
+        }
+
+        internal void Undo()
+        {
+            if (settled) return;
+            settled = true;
+            if (!IsDisposed) DialogResult = DialogResult.Cancel;
+            restore(endReason);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { timer.Dispose(); Undo(); }
+            base.Dispose(disposing);
+        }
+    }
+
     internal sealed class RemoteDisplayDialog : Form
     {
         private readonly ComboBox mainhand = new ComboBox();
@@ -4745,10 +5727,19 @@ namespace Offhand.Companion
             internal Color Fill;           // Color.Empty: a label only (a monitor's free desktop part)
             internal string Badge;         // a monitor's number, in its corner
             internal string Title { get { return Titles == null || Titles.Length == 0 ? "" : Titles[0]; } }
+            internal bool SameDrawing(Shape other)
+            {
+                return Area == other.Area && Fill == other.Fill && Badge == other.Badge && Detail == other.Detail
+                    && (Titles == other.Titles || Titles != null && other.Titles != null
+                        && System.Linq.Enumerable.SequenceEqual(Titles, other.Titles));
+            }
         }
 
         private List<MonitorSelection.Display> displays = new List<MonitorSelection.Display>();
         private MonitorSelection.Plan plan;
+        private List<Shape> drawnShapes;
+        private RectangleF drawnSpan;
+        private Size drawingSize;
 
         internal DisplayPreview()
         {
@@ -4761,7 +5752,20 @@ namespace Offhand.Companion
         {
             displays = current ?? new List<MonitorSelection.Display>();
             plan = currentPlan;
-            Invalidate();
+            if (UpdateDrawing()) Invalidate();
+        }
+
+        private bool UpdateDrawing()
+        {
+            RectangleF span;
+            var shapes = Shapes(displays, plan, ClientSize, out span);
+            bool same = drawnShapes != null && drawnSpan == span && drawnShapes.Count == shapes.Count;
+            for (int i = 0; same && i < shapes.Count; i++)
+                same = drawnShapes[i].SameDrawing(shapes[i]);
+            drawingSize = ClientSize;
+            drawnSpan = span;
+            drawnShapes = shapes;
+            return !same;
         }
 
         // The scale and offset that fit every display (and the span) in a box, with a margin.
@@ -4872,7 +5876,8 @@ namespace Offhand.Companion
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            Draw(e.Graphics, ClientRectangle, Font, displays, plan);
+            if (drawnShapes == null || drawingSize != ClientSize) UpdateDrawing();
+            DrawShapes(e.Graphics, ClientRectangle, Font, drawnShapes, drawnSpan);
         }
 
         private static void Label(Graphics g, Shape shape, Rectangle box, Font title, Font detail, Color colour)
@@ -4901,9 +5906,14 @@ namespace Offhand.Companion
         internal static void Draw(Graphics g, Rectangle client, Font font, List<MonitorSelection.Display> displays,
             MonitorSelection.Plan plan)
         {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             RectangleF span;
             var shapes = Shapes(displays, plan, client.Size, out span);
+            DrawShapes(g, client, font, shapes, span);
+        }
+
+        private static void DrawShapes(Graphics g, Rectangle client, Font font, List<Shape> shapes, RectangleF span)
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             if (shapes.Count == 0)
             {
                 TextRenderer.DrawText(g, "No displays found.", font, client, Color.FromArgb(155, 145, 130),
@@ -4955,7 +5965,7 @@ namespace Offhand.Companion
 #elif RDP_TEST
         internal const string BaseVersion = "2.1.3";
 #else
-        internal const string BaseVersion = "2.1.9-beta.4";
+        internal const string BaseVersion = "2.1.9-beta.5";
 #endif
 #if UI_PREVIEW
         internal const string ReleaseLabel = "UI Preview 5";
@@ -5025,8 +6035,10 @@ namespace Offhand.Companion
         internal const string FullVersion = ReleaseLabel == "" ? BaseVersion : BaseVersion + " " + ReleaseLabel;
         internal const string LayoutApplyInstruction =
             "After changing Mainhand or layout, click Span WoW Now, then type /reload in WoW.";
-        internal const string ReloadLayoutInstruction =
-            "If this layout is new, changed or not loaded in WoW, type /reload once. Restore Window and Span WoW Now can reuse an already-loaded layout without another reload or calibration.";
+        private const string FirstSetupSpanInstruction =
+            "First setup? Return to the open WoW guide, click Reload UI, then check Mainhand and click Confirm and use this layout.";
+        internal const string ReloadLayoutInstruction = FirstSetupSpanInstruction +
+            " Later, /reload if new, changed or not loaded. Reuse a loaded layout without another reload or calibration.";
 
         // Warcraft Dark Interface Palette (Black / Dark Grey / Burnished Gold)
         private readonly Color cBg = Color.FromArgb(12, 12, 14);                // Obsidian black canvas (#0c0c0e)
@@ -5056,6 +6068,7 @@ namespace Offhand.Companion
         private DisplayPreview displayPreview;
         private Label lblColorWarning;
         private Label lblScaleInfo;
+        private Label lblDisplayAlignment;
         private Label lblStatusSummary;
         private Label lblHeaderVersion;
         private Label lblHeaderTitle, lblHeaderTagline, lblHeaderSubtitle;
@@ -5148,6 +6161,8 @@ namespace Offhand.Companion
         private string lastAddonDiagnostic;
         private CheckBox chkAutoSpan;
         private NumericUpDown numDelaySpan;
+        private bool refreshingSpanDelay;
+        private decimal displayedDefaultSpanDelay = 15;
         private Label lblDelay;
         private CheckedListBox clbMonitors;
         private ComboBox cmbMainhand;
@@ -5287,6 +6302,7 @@ namespace Offhand.Companion
                     LegacyStableId = identities[screens[i].DeviceName].LegacyIdentity,
                     FriendlyName = identities[screens[i].DeviceName].FriendlyName,
                     IdentityDetail = identities[screens[i].DeviceName].Detail,
+                    Targets = identities[screens[i].DeviceName].Targets,
                     Bounds = screens[i].Bounds, WorkArea = screens[i].WorkingArea, Primary = screens[i].Primary });
             return MonitorSelection.SortDisplays(result);
         }
@@ -5329,7 +6345,7 @@ namespace Offhand.Companion
         {
             Rectangle b = display.Bounds;
             return string.Format("Display {0}: {1}x{2}{3}", index + 1, b.Width, b.Height,
-                display.Primary ? " (Primary)" : "");
+                (display.Primary ? " (Primary)" : "") + (DisplayIdentity.IsMirror(display.StableId) ? " (mirrored)" : ""));
         }
 
         internal static string FormatMainhandLabel(MonitorSelection.Display display, int index)
@@ -5477,7 +6493,12 @@ namespace Offhand.Companion
 
         private MonitorSelection.Plan GetMonitorPlan(List<MonitorSelection.Display> displays)
         {
-            if (!HasStableIdentitySettings())
+            var savedState = MonitorSelection.InspectSavedDisplays(appSettings, displays);
+            if (savedState == MonitorSelection.SavedDisplayState.ReviewMirror)
+                throw new InvalidOperationException(IsCustomSelection() ? MonitorSelection.ReviewCustomMirrorMessage : MonitorSelection.ReviewMirrorMessage);
+            if (savedState == MonitorSelection.SavedDisplayState.Inconclusive)
+                throw new InvalidOperationException("Companion could not verify all selected monitor identities. Check Display Diagnostics and review the displays before spanning.");
+            if (requiresDisplayIdentityConfirmation || !HasStableIdentitySettings())
                 throw new InvalidOperationException(DisplaySelectionPrompt(appSettings, IsCustomSelection(), requiresDisplayIdentityConfirmation));
             return MonitorSelection.CreatePlan(appSettings, displays);
         }
@@ -5666,6 +6687,24 @@ namespace Offhand.Companion
                 if (!string.IsNullOrWhiteSpace(uiDisplays[i].StableId)) identities.Add(uiDisplays[i].StableId);
                 legacy.Add(i.ToString());
             }
+            string oldSelection;
+            appSettings.TryGetValue("MonitorIdentities", out oldSelection);
+            var previous = new HashSet<string>((oldSelection ?? "").Split('|'), StringComparer.OrdinalIgnoreCase);
+            var choice = cmbMainhand == null ? null : cmbMainhand.SelectedItem as DisplayChoice;
+            string oldMainhand;
+            appSettings.TryGetValue("MainhandIdentity", out oldMainhand);
+            bool changed = !previous.SetEquals(identities) || choice == null
+                || !string.Equals(oldMainhand, choice.StableId, StringComparison.OrdinalIgnoreCase);
+            var savedState = MonitorSelection.InspectSavedDisplays(appSettings, uiDisplays);
+            if (savedState == MonitorSelection.SavedDisplayState.ReviewMirror
+                || ((changed || savedState == MonitorSelection.SavedDisplayState.Inconclusive)
+                    && (new List<string>(previous).Exists(DisplayIdentity.IsMirror) || identities.Exists(DisplayIdentity.IsMirror))))
+            {
+                // Keep the confirmed settings on disk while the player chooses roles.
+                // Only the manual Span action can publish the draft after its review.
+                requiresDisplayIdentityConfirmation = true;
+                if (persist) return;
+            }
             // No valid span uses zero displays. Preserve the last known-good
             // selection while controls are rebuilt or identities temporarily
             // disappear instead of turning an empty transient state into the
@@ -5676,7 +6715,6 @@ namespace Offhand.Companion
                 appSettings["MonitorIdentities"] = string.Join("|", identities.ToArray());
             else appSettings.Remove("MonitorIdentities");
             appSettings["Monitors"] = string.Join(",", legacy.ToArray());
-            var choice = cmbMainhand == null ? null : cmbMainhand.SelectedItem as DisplayChoice;
             if (choice != null)
             {
                 appSettings["MainhandDevice"] = choice.DeviceName;
@@ -5695,6 +6733,7 @@ namespace Offhand.Companion
                     if(!requiresDisplayIdentityConfirmation)appSettings["DisplayIdentityVersion"]="2";
                 }catch(InvalidOperationException){}
             }
+            MonitorSelection.RememberMirrorTargets(appSettings, uiDisplays);
             if(persist)SaveConfig();
             if (persist && lblColorModes != null) RefreshSelectedColorStatus();
         }
@@ -5721,7 +6760,9 @@ namespace Offhand.Companion
                 }
                 proposed["DisplayIdentityVersion"]="1";
             }
-            proposed=MonitorSelection.UpgradeIdentitySettings(proposed,uiDisplays);
+            var reviewedDisplays = uiDisplays;
+            proposed=MonitorSelection.UpgradeIdentitySettings(proposed,reviewedDisplays);
+            MonitorSelection.RememberMirrorTargets(proposed, reviewedDisplays);
             var reviewed=MonitorSelection.CreatePlan(proposed,uiDisplays);
             var screens = new List<string> { DescribeDisplayRole("Mainhand (game)", reviewed.MainhandIndex, uiDisplays) };
             if (reviewed.MultiRegion)
@@ -5742,7 +6783,7 @@ namespace Offhand.Companion
                 throw new InvalidOperationException("The Windows session changed. Review the displays and click Span WoW Now again.");
             // A failed preference write must block Apply, not merely log and
             // continue with a migration that would be lost on restart.
-            PreferenceFile.Write(configPath,proposed);
+            PublishConfirmedDisplays(configPath, proposed, reviewedDisplays, ReadDisplays);
             appSettings=proposed;requiresDisplayIdentityConfirmation=false;
             if (!HasStableIdentitySettings())
                 throw new InvalidOperationException("The physical display selection could not be saved.");
@@ -5750,12 +6791,22 @@ namespace Offhand.Companion
             return true;
         }
 
+        internal static void PublishConfirmedDisplays(string path, IDictionary<string,string> proposed,
+            IList<MonitorSelection.Display> reviewed, Func<List<MonitorSelection.Display>> readDisplays)
+        {
+            PreferenceFile.Write(path, proposed, temporary => {
+                if (RemoteDesktop.Read() != RemoteDesktop.State.Local || !MonitorSelection.SameDisplays(reviewed, readDisplays()))
+                    throw new InvalidOperationException("Windows changed the displays during confirmation. Review the current arrangement and try again.");
+            });
+        }
+
         private static string DescribeDisplayRole(string role, int displayIndex, IList<MonitorSelection.Display> displays)
         {
             Rectangle bounds = displays[displayIndex].Bounds;
             string friendly = string.IsNullOrWhiteSpace(displays[displayIndex].FriendlyName)
                 ? "" : ", " + displays[displayIndex].FriendlyName.Trim();
-            return string.Format("{0} on Display {1} ({2} × {3}{4})", role, displayIndex + 1, bounds.Width, bounds.Height, friendly);
+            string mirror = DisplayIdentity.IsMirror(displays[displayIndex].StableId) ? ", mirrored outputs share this area" : "";
+            return string.Format("{0} on Display {1} ({2} × {3}{4}{5})", role, displayIndex + 1, bounds.Width, bounds.Height, friendly, mirror);
         }
 
         private static Dictionary<string, string> appSettings = new Dictionary<string, string>();
@@ -5823,6 +6874,7 @@ namespace Offhand.Companion
 
         // State
         private bool isMonitoring = true;
+        private readonly MonitorSelection.DisconnectObservation missingMonitor = new MonitorSelection.DisconnectObservation();
         private bool isExplicitExit = false;
         private bool updateCheckInProgress = false;
         private Timer storeUpdateTimer;
@@ -5841,7 +6893,10 @@ namespace Offhand.Companion
         private readonly HashSet<int> restoredPids = new HashSet<int>();
         private Timer standardRespanTimer;
         private SpanRollback pendingStandardRespan;
+        private bool spanInProgress;
+        private Action cancelLayoutTrial;
         private readonly HashSet<int> failedAutoSpanPids = new HashSet<int>();
+        private readonly CoAWindowPublisher coaWindow = new CoAWindowPublisher();
         private sealed class AppliedTopology
         {
             internal IntPtr Handle;
@@ -5854,7 +6909,79 @@ namespace Offhand.Companion
             internal Rectangle Bounds;
             internal int Style;
             internal Size ClientSize;
+            internal bool IsBorderlessOn(Screen screen)
+            {
+                return (Style & (NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME)) == 0
+                    && ClientSize == Bounds.Size && screen.Bounds == Bounds;
+            }
         }
+        private sealed class CoADisplayAction
+        {
+            internal WoWClientWindow Owner;
+            internal WindowSnapshot Original;
+            internal List<MonitorSelection.Display> Displays;
+            internal int Generation;
+            internal string Root;
+            internal MonitorSelection.Plan Plan;
+            internal Rectangle? RestoredBounds;
+            internal bool Consumed;
+        }
+        private CoADisplayAction coaDisplayAction;
+        private bool recoveringCoADisplay;
+
+        private void TrackCoASpan(string root, MonitorSelection.Plan plan, List<MonitorSelection.Display> displays, WindowSnapshot original)
+        {
+            var owner = clientSelection.Current;
+            if (recoveringCoADisplay) return;
+            coaDisplayAction = null;
+            if (owner == null || owner.Handle != original.Handle || original.Bounds == plan.Bounds
+                || !string.Equals(owner.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)
+                || (plan.TopologySchema != 1 && !CoACanvas.Applies(owner.ProcessName, plan)) || plan.SplitSingle
+                || !File.Exists(Path.Combine(root, "Interface", "AddOns", "Offhand", "Core", "CoADisplay.lua"))) return;
+            coaDisplayAction = new CoADisplayAction { Owner = owner, Original = original, Root = root,
+                Plan = plan, Displays = displays, Generation = displaySelectionGeneration };
+        }
+
+        private WoWClientWindow RecoverCoASelection(List<WoWClientWindow> clients, WoWClientWindow selected)
+        {
+            var action = coaDisplayAction;
+            if (action == null || action.Consumed || action.Owner.SameWindow(selected)
+                || (selected != null && selected.Pid != action.Owner.Pid)
+                || action.Generation != displaySelectionGeneration
+                || !coaWindow.ReadBeforeReset(action.Owner.Handle, action.RestoredBounds.HasValue)) return selected;
+            var matches = clients.FindAll(c => string.Equals(c.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase));
+            if (matches.Count != 1) return selected;
+            var next = matches[0];
+            uint owner;
+            if (next.Pid != action.Owner.Pid || next.StartedUtcTicks != action.Owner.StartedUtcTicks
+                || next.Handle == action.Owner.Handle || NativeMethods.GetWindowThreadProcessId(action.Owner.Handle, out owner) != 0
+                || RemoteDesktop.Read() != RemoteDesktop.State.Local
+                || !MonitorSelection.SameDisplays(action.Displays, ReadDisplays())) return selected;
+            action.Consumed = true;
+            action.Owner = next;
+            clientSelection.Select(next);
+            // The normal auto-span timer must wait for the queued placement,
+            // especially when this replacement belongs to a Restore.
+            restoredPids.Add(next.Pid);
+            originalWindows[next.Pid] = new WindowSnapshot { Handle = next.Handle, Bounds = action.Original.Bounds,
+                Style = action.Original.Style, ClientSize = action.Original.ClientSize };
+            BeginInvoke((Action)delegate
+            {
+                if (action != coaDisplayAction || !next.SameWindow(clientSelection.Current)
+                    || action.Generation != displaySelectionGeneration || RemoteDesktop.Read() != RemoteDesktop.State.Local
+                    || !MonitorSelection.SameDisplays(action.Displays, ReadDisplays())) return;
+                recoveringCoADisplay = true;
+                try
+                {
+                    bool ok = action.RestoredBounds.HasValue ? InvokeRestoreWindow(false, false) : InvokeSpanWindow(false);
+                    AddLog(ok ? "CoA graphics restarted. Reapplied the selected window placement."
+                        : "CoA graphics restarted. Window placement needs another attempt.");
+                }
+                finally { recoveringCoADisplay = false; }
+            });
+            return next;
+        }
+
         private readonly Dictionary<int, WindowSnapshot> originalWindows = new Dictionary<int, WindowSnapshot>();
         private readonly Dictionary<int, ClassicGraphicsRecovery> classicRecovery = new Dictionary<int, ClassicGraphicsRecovery>();
         private readonly Dictionary<int, DateTime> retryAfter = new Dictionary<int, DateTime>();
@@ -5876,16 +7003,15 @@ namespace Offhand.Companion
         }
         private string lastObservedWowDir;
         private string lastTopologyRepairFailure;
+        private readonly WindowCoverageBridge windowCoverage = new WindowCoverageBridge();
         private bool bridgeAttemptedWhileStopped;
-        private static readonly string[] wowProcessNames = new string[] {
-            "WowClassic", "Wow", "WowClassicEra", "WowForever", "WowT", "WowB", "WowClassicT", "WowClassicB"
-        };
         private bool uiInteractionPaused;
 
         private void InvalidateRemoteSpan()
         {
             remoteGeneration++;
             displaySelectionGeneration++;
+            if (cancelLayoutTrial != null) cancelLayoutTrial();
             var previous = remoteSpan;
             remoteSpan = null;
             if (previous == null) return;
@@ -5933,6 +7059,8 @@ namespace Offhand.Companion
         {
             const int WM_ENTERSIZEMOVE = 0x0231;
             const int WM_EXITSIZEMOVE = 0x0232;
+            const int WM_DISPLAYCHANGE = 0x007E;
+            if (m.Msg == WM_DISPLAYCHANGE) standardDisplayModeGeneration++;
             if (m.Msg == WM_ENTERSIZEMOVE) SuspendUiPolling();
             base.WndProc(ref m);
             if (m.Msg == WM_EXITSIZEMOVE) ResumeUiPolling();
@@ -6003,6 +7131,27 @@ namespace Offhand.Companion
             AddLog("Display identifiers shown for four seconds.");
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (monitorTimer != null)
+                {
+                    monitorTimer.Dispose();
+                    monitorTimer = null;
+                }
+                StopStandardRespanCheck();
+                if (trayIcon != null)
+                {
+                    ContextMenuStrip menu = trayIcon.ContextMenuStrip;
+                    trayIcon.Dispose();
+                    trayIcon = null;
+                    if (menu != null) menu.Dispose();
+                }
+            }
+            base.Dispose(disposing);
+        }
+
         public CompanionForm()
         {
             using (Process current = Process.GetCurrentProcess())
@@ -6030,6 +7179,7 @@ namespace Offhand.Companion
             remoteWatcher = new RemoteDesktopWatcher(InvalidateRemoteSpan);
             Disposed += (s, e) =>
             {
+                windowCoverage.Stop();
                 if (!storeUpdateStopped)
                 {
                     storeUpdateStopped = true;
@@ -6071,7 +7221,7 @@ namespace Offhand.Companion
             if (GraphicsRecoveryTestBuild)
                 AddLog(RecoveryScope + " TEST ONLY: launch auto-span disabled; test settings isolated. Click Span WoW Now, then wait for stable-span confirmation.");
             if (isStorePackage) AddLog("Updates are managed by Microsoft Store.");
-            AddLog("Monitoring active. Enable Offhand in WoW; calibrate with /offhand wizard.");
+            AddLog("Monitoring active. For first setup, enable Offhand in WoW and open /offhand guide.");
         }
 
         private void CheckForUpdates()
@@ -6492,6 +7642,9 @@ namespace Offhand.Companion
             // Ordinary display selection is kept separate from opt-in layout and launch tools.
             Panel configPanel = CreateCardPanel(16, 296, 490, 212, "Configuration");
             this.Controls.Add(configPanel);
+            lblDisplayAlignment = new Label { Font = new Font("Segoe UI", 8.5f), ForeColor = cMuted,
+                BackColor = Color.Transparent, UseMnemonic = false, AccessibleName = "Windows display alignment" };
+            configPanel.Controls.Add(lblDisplayAlignment);
             var configLayout = CreateDashboardGrid(configPanel, 1);
             var configLeft = CreateDashboardColumn(new Padding(0, 0, 6, 0));
             var configRight = CreateDashboardColumn(new Padding(6, 0, 0, 0));
@@ -6558,6 +7711,12 @@ namespace Offhand.Companion
             sideRow.Controls.Add(cmbSingleSide);
             configRight.Controls.Add(sideRow);
 
+            Button btnTrial = CreateButton("Test WoW Span", 0, 0, 220, 30, cBtnBg, cText, cBorder);
+            btnTrial.Margin = new Padding(0, 6, 0, 0);
+            btnTrial.Click += (s, e) => InvokeSpanWindow(true, false, true);
+            configRight.Controls.Add(btnTrial);
+            btnTrial.AccessibleDescription = "Review the selected displays, then try the layout for 20 seconds. Undo returns WoW to its previous window.";
+            uiToolTips.SetToolTip(btnTrial, btnTrial.AccessibleDescription);
 
             Button btnIdentifyDisplays = CreateButton("Identify Displays", 0, 0, 220, 30, cBtnBg, cText, cBorder);
             btnIdentifyDisplays.Margin = Padding.Empty;
@@ -6570,6 +7729,7 @@ namespace Offhand.Companion
             displaySettings.Font = btnIdentifyDisplays.Font;
             displaySettings.Click += (sender, args) => OpenWindowsDisplaySettings(this);
             configLeft.Controls.Add(displaySettings);
+            uiToolTips.SetToolTip(lblDisplayAlignment, "See your displays to scale in Advanced > Display Diagnostics.");
             uiToolTips.SetToolTip(displaySettings, "Identify and rearrange your monitors in Windows, then span WoW again.");
 
             advancedPanel = CreateCardPanel(16, 510, 490, 170, "Advanced Options");
@@ -6639,11 +7799,11 @@ namespace Offhand.Companion
             uiToolTips.SetToolTip(btnPartialSpan, "Edit a custom workspace or return to a standard display layout.");
 
             uiToolTips.SetToolTip(chkAutoSpan,
-                "Automatically span the selected WoW client after the delay. When several clients are open, choose one in the WoW client list. A custom layout auto-spans after you have spanned it once with Span WoW Now on the same monitors.");
+                "Select Windowed in WoW's Graphics settings before enabling automatic spanning. Companion spans the selected WoW client after the delay. When several clients are open, choose one in the WoW client list. A custom layout auto-spans after you have spanned it once with Span WoW Now on the same monitors.");
             uiToolTips.SetToolTip(lblDelay,
                 "Wait time before automatically spanning a newly detected WoW window. Use 0 for immediate pre-login spanning.");
             uiToolTips.SetToolTip(numDelaySpan,
-                "Automatic-span delay for every supported WoW client (0-60 seconds). Forever no longer overrides this value.");
+                "CoA defaults to 0 seconds for pre-login spanning. Other clients default to 15 seconds. A delay you set applies to all clients.");
             uiToolTips.SetToolTip(btnIdentifyDisplays,
                 "Temporarily label every connected screen with the same Display number and role used by Offhand.");
             uiToolTips.SetToolTip(lblMonitors,
@@ -6728,7 +7888,9 @@ namespace Offhand.Companion
             numDelaySpan.ValueChanged += (s, e) => SaveSpanDelay();
             numDelaySpan.KeyUp += (s, e) =>
             {
-                SaveSpanDelay();
+                if ((e.KeyCode >= Keys.D0 && e.KeyCode <= Keys.D9) || (e.KeyCode >= Keys.NumPad0 && e.KeyCode <= Keys.NumPad9)
+                    || e.KeyCode == Keys.Enter || e.KeyCode == Keys.Delete || e.KeyCode == Keys.Back)
+                    SaveSpanDelay();
                 if (e.KeyCode == Keys.Enter) { e.Handled = true; this.ActiveControl = null; }
             };
             // Migrate legacy numeric monitor indices only when every saved
@@ -6758,7 +7920,8 @@ namespace Offhand.Companion
             btnSpanNow = CreateButton("Span WoW Now", 16, 522, 158, DashboardActionHeight, cBtnPrimaryBg, cGoldBright, cGold);
             btnSpanNow.Click += (s, e) => { InvokeSpanWindow(true); };
             this.Controls.Add(btnSpanNow);
-            uiToolTips.SetToolTip(btnSpanNow, "Move the selected WoW client to this display layout. Then type /reload in that client to load the layout in Offhand.");
+            uiToolTips.SetToolTip(btnSpanNow, "Select Windowed in WoW's Graphics settings before spanning. " + FirstSetupSpanInstruction +
+                " After setup, type /reload once to load a new or changed layout.");
 
             Button btnRestoreNow = CreateButton("Restore Window", 182, 522, 158, DashboardActionHeight, cBtnBg, cText, cBorder);
             btnRestoreNow.FlatAppearance.BorderColor = cBorderDim;
@@ -6841,6 +8004,7 @@ namespace Offhand.Companion
 
             this.FormClosing += (s, e) =>
             {
+                if (cancelLayoutTrial != null) cancelLayoutTrial();
                 if (!isExplicitExit && e.CloseReason == CloseReason.UserClosing)
                 {
                     e.Cancel = true;
@@ -6849,8 +8013,13 @@ namespace Offhand.Companion
                     if (standardRespanTimer == null)
                         trayIcon.ShowBalloonTip(1500, "Offhand Minimized", "Running in System Tray. Right-click or double-click to control.", ToolTipIcon.Info);
                 }
-                else if (tutorialOverlay != null) EndDashboardTutorial(!isExplicitExit);
+                else if (!e.Cancel)
+                {
+                    windowCoverage.Stop();
+                    if (tutorialOverlay != null) EndDashboardTutorial(!isExplicitExit);
+                }
             };
+            this.FormClosed += (s, e) => clientSelection.ForgetCoARelaunch();
             this.ResumeLayout(false);
         }
 
@@ -6893,8 +8062,9 @@ namespace Offhand.Companion
                     ? "A custom layout is active. Use Identify Displays to match the numbers to your desk. To change the selected displays, open Advanced > Workspace layout."
                     : "Use Identify Displays to match the numbers to your desk. Check the screens you want WoW to span. For a single ultrawide, select it and use the split option on the right.", clbMonitors),
                 new TutorialStep("Choose Mainhand and check alignment", "Mainhand is where you play. If the display positions differ from your desk, open Windows Display Settings. Choose Identify, drag the numbered displays into place, and select Apply.", cmbMainhand),
-                new TutorialStep("Span WoW and reload", "Log into a character with Offhand enabled and select Windowed in WoW's Graphics settings. If several clients are open, select the window by title and PID. Click Span WoW Now, then return to the in-game guide and click Reload UI or type /reload.", btnSpanNow),
-                new TutorialStep("Finish setup in WoW", "Type /offhand guide, choose Companion, confirm placement, and finish calibration. Follow any prompts to create or select a Mainhand HUD layout. You can replay this tour from Help.", dashboardHeader)
+                new TutorialStep("Span WoW and reload", "Log into a character with Offhand enabled and select Windowed in WoW's Graphics settings. Open /offhand guide and choose Companion. If several clients are open, select the window by title and PID. Click Span WoW Now. " + FirstSetupSpanInstruction +
+                    " If the guide asks for a manual reload, type /reload in WoW chat.", btnSpanNow),
+                new TutorialStep("Finish setup in WoW", "Confirm and use this layout keeps your UI scale. For manual calibration, choose Adjust alignment and scale instead. Follow any prompts to create or select a Mainhand HUD layout. You can replay this tour from Help.", dashboardHeader)
             };
         }
 
@@ -7099,6 +8269,20 @@ namespace Offhand.Companion
 
         private void RefreshClientPicker(List<WoWClientWindow> choices, WoWClientWindow selected)
         {
+            if (numDelaySpan != null && !appSettings.ContainsKey("DelaySpan"))
+            {
+                decimal initial = CompanionTiming.AutoSpanDelay(selected == null ? null : selected.ProcessName, null);
+                if (displayedDefaultSpanDelay != initial)
+                {
+                    refreshingSpanDelay = true;
+                    try
+                    {
+                        numDelaySpan.Value = initial;
+                        displayedDefaultSpanDelay = initial;
+                    }
+                    finally { refreshingSpanDelay = false; }
+                }
+            }
             // Keep rows stable under the pointer. SelectClient validates the committed window against a new scan.
             if (cmbWowClient == null || cmbWowClient.DroppedDown) return;
             if (selected != null) lastShownClient = selected;
@@ -7187,6 +8371,11 @@ namespace Offhand.Companion
             actionRow.ColumnStyles[1].Width = 50;
             actions[0].Margin = new Padding(0,0,6,0);
             actions[1].Margin = new Padding(6,0,0,0);
+            var spanExpectation = new Label {
+                AutoSize = true, ForeColor = cText, UseMnemonic = false,
+                Text = "WoW draws login, character selection and loading screens across its full window. In the world, your character should be centered on Mainhand.\r\n" +
+                    DisplayScaling.BlurrySpanRecovery
+            };
             layoutNotice = new Panel { BackColor = cCard, Visible = false, AccessibleName = "Layout reminder" };
             lblLayoutNoticeHeading = new Label { Text = "⚠  Span failed", AccessibleName = "Span failed",
                 ForeColor = cYellow, Font = new Font("Segoe UI", 9, FontStyle.Bold), Visible = false };
@@ -7199,7 +8388,7 @@ namespace Offhand.Companion
                 btnSpanNow.Select();
             };
             layoutNotice.Controls.AddRange(new Control[] { lblLayoutNoticeHeading, lblLayoutNotice, btnDismissLayoutNotice });
-            foreach (Control item in new Control[] { header, dashboardNavigation, CreateClientPicker(), actionRow, layoutNotice, status, config, advanced, diagnostics, log })
+            foreach (Control item in new Control[] { header, dashboardNavigation, CreateClientPicker(), actionRow, layoutNotice, spanExpectation, status, config, advanced, diagnostics, log })
             {
                 item.Dock = DockStyle.Top;
                 item.Margin = new Padding(0, 0, 0, 10);
@@ -7235,7 +8424,7 @@ namespace Offhand.Companion
                 section.Panel.SizeChanged += (s, e) => { LayoutDashboardCards(); };
             }
             foreach (Label label in new[] { lblWowStatus, lblAddonStatus, lblDisplayInfo, lblAddonReason,
-                lblColorModes, lblColorWarning, lblScaleInfo, lblStoreUpdateInfo })
+                lblColorModes, lblColorWarning, lblScaleInfo, lblDisplayAlignment, lblStoreUpdateInfo })
                 label.TextChanged += (s, e) =>
                 {
                     UpdateDashboardStatusSummary();
@@ -7414,12 +8603,14 @@ namespace Offhand.Companion
             }
             table.Height=height;
             panel.Height=table.Bottom+inset;
-            if (panel == advancedPanel && lblStoreUpdateInfo != null && isStorePackage) {
+            Label note = panel == configurationPanel ? lblDisplayAlignment : isStorePackage ? lblStoreUpdateInfo : null;
+            if (note != null) note.Visible = !string.IsNullOrEmpty(note.Text);
+            if (note != null && !string.IsNullOrEmpty(note.Text)) {
                 int available = Math.Max(1, panel.Width - 2 * inset);
-                int textHeight = TextRenderer.MeasureText(lblStoreUpdateInfo.Text, lblStoreUpdateInfo.Font,
+                int textHeight = TextRenderer.MeasureText(note.Text, note.Font,
                     new Size(available, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
-                lblStoreUpdateInfo.SetBounds(inset, table.Bottom + (int)Math.Ceiling(10 * scale), available, textHeight);
-                panel.Height = lblStoreUpdateInfo.Bottom + inset;
+                note.SetBounds(inset, table.Bottom + (int)Math.Ceiling(10 * scale), available, textHeight);
+                panel.Height = note.Bottom + inset;
             }
         }
 
@@ -7655,7 +8846,7 @@ namespace Offhand.Companion
                 "2. Identify your screens. On the Setup tab, click Identify Displays. Arrange the numbered displays in Windows Display settings to match your desk, then apply. System Status also starts collapsed: click Show there to check the detected client and installed addon files. Installed files do not confirm that the addon is enabled in WoW.",
                 "3. Select your displays. Standard layout is already selected for a new setup. For two full screens, check both under Span displays and select Mainhand (game). For an equal ultrawide split, select one 32:9 or 32:10 screen, enable Single-display 32:9 split and choose Game side. Keep Workspace layout (standard); custom editors are optional.",
                 "4. Apply the span. If several WoW clients are open, select the game window by title and PID. Click Span WoW Now at the top of the dashboard. If asked to confirm saved displays, check the game and workspace screens, then choose OK. If they are wrong, cancel and correct the selection before spanning.",
-                "5. Return to the same in-game guide. Click Window is positioned, then Reload UI. When the guide returns, click Confirm placement and review the visible result. Confirm only if the intended screens or ultrawide region are covered and the game area is visible. Then click Start Calibration. You do not need to restart setup or try another method.");
+                "5. Return to the open WoW guide and click Reload UI. Type /reload in chat if the guide asks. When it returns, check that the diagram marks your game screen as Mainhand and click Confirm and use this layout, or choose Adjust alignment and scale.");
 
             AppendHelpSection(guide, sectionFont, "Calibration: finish in the same guide",
                 "Review display detection, Mainhand orientation, the physical seam and UI size in that order. Companion supplies exact geometry, so locked orientation and seam-width controls are expected. Change screens or Mainhand in Companion only if the selected arrangement is wrong, then span again and reload.",
@@ -7674,6 +8865,7 @@ namespace Offhand.Companion
                 "Workspace profiles saves named Multiple workspaces plans. Loading stages settings: Load selected, then Save changes. Apply them with the same Span and reload sequence. In-game Profiles controls addon settings, not physical display rectangles.");
 
             AppendHelpSection(guide, sectionFont, "Recovery: choose the matching symptom",
+                DisplayScaling.BlurrySpanRecovery + " " + DisplayScaling.FullscreenExplanation,
                 "Wrong window or screens: use Restore Window, Identify Displays, then review Span displays and Mainhand before spanning again. If a saved display is missing, reconnect it or review the current layout before retrying. In Remote Desktop, confirm the game and workspace screens for that connection.",
                 "Correct window but wrong addon area: reload after the corrected span and check that Offhand is enabled for that WoW client. Open Activity Log with Show for installation paths and span or file errors. Include /offhand diag if the problem remains.",
                 "Expected full monitors but got a custom area: open Workspace layout (custom) and choose Use standard display layout. Review the displays, span again and reload. Named plans stay saved. A saved custom plan is restored on launch until you switch back; Restore Window alone does not change the saved mode.",
@@ -7780,17 +8972,25 @@ namespace Offhand.Companion
             {
                 if (whatsNew)
                 {
-                    AppendHelpSection(guide, sectionFont, "What's new in 2.1.9-beta.4",
-                        "The display picker now follows Windows display device numbering, even when a secondary display is to the left of the primary display.",
-                        "The Mainhand menu shows monitor names when Windows provides them. Hover over a display to see its name, resolution, and Windows device name.");
-                    AppendHelpSection(guide, sectionFont, "Your saved setup",
-                        "Your display selections, custom areas and profiles are preserved. If everything looks right, continue playing as usual.");
-                    AppendHelpSection(guide, sectionFont, "If something looks wrong",
-                        "If WoW looks blurry, incorrectly sized or misaligned:",
-                        "1. Review displays, Mainhand and Workspace layout in the Companion.",
-                        "2. Click Span WoW Now, then type /reload in WoW.",
-                        "3. Type /offhand guide, choose Companion, and repeat the placement/calibration steps. Follow any Mainhand HUD layout and reload prompts.",
-                        "You can read this notice again from Help > What's new.");
+                    AppendHelpSection(guide, sectionFont, "New features",
+                        "Try a display layout for 20 seconds. In Configuration, choose Test WoW Span. Review which display will hold the game and which will hold your panels. Choose Start test, then Keep span if the layout fits. Type /reload in WoW after keeping a new layout.",
+                        "To undo the trial, select Undo, press Escape in the trial dialog or let the countdown finish. WoW returns to its previous window.");
+                    AppendHelpSection(guide, sectionFont, "Measure a manually positioned window",
+                        "With addon Beta 45 or later, select your WoW client and keep background monitoring on. Auto-span can stay off. Move or resize WoW, wait a few seconds, then type /reload.",
+                        "Open /offhand wizard or /offhand diag to see whether an edge of your manually positioned window clips Mainhand or a workspace, and by how many physical pixels.");
+                    AppendHelpSection(guide, sectionFont, "Improved display alignment",
+                        "The span review shows how many pixels the planned window covers compared with Mainhand. When the current WoW window can be measured, the activity log also shows the change from its current size.",
+                        "If your monitors touch on the desk but Windows shows a gap or offset, inspect the outlines in Advanced > Display Diagnostics. Arrange their edges in Windows Display Settings to match your desk.");
+                    AppendHelpSection(guide, sectionFont, "If a Forever span shrinks after a few seconds",
+                        "After a manual Span WoW Now with a standard local layout, the activity log records if WoW returns to its old size. It distinguishes an observed resize from a Restore performed by Companion. Automatic recovery requires a matching earlier Restore Window and unchanged focus and display mode.",
+                        "Before restoring manually, open Advanced > Display Diagnostics > Copy Display Diagnostics and include the result in your report.");
+                    AppendHelpSection(guide, sectionFont, "Bug fixes",
+                        "Mirrored displays are selected as one desktop. If a monitor duplicates to an HDMI receiver, select that desktop once under Span displays. If Windows changes the mirror group, reselect the affected desktop and Mainhand before spanning again.",
+                        "For a custom layout, open Advanced > Workspace layout, review the display assigned to each affected area, and save.");
+                    AppendHelpSection(guide, sectionFont, "Close the dashboard or exit Companion",
+                        "The title-bar X hides the dashboard in the Windows notification area. Background monitoring continues if it was enabled. Choose Exit Companion from the tray menu to stop monitoring. Exiting now releases the tray menu and stops pending updates that could trigger a shutdown error.");
+                    AppendHelpSection(guide, sectionFont, "Try Companion on macOS or Linux",
+                        "Companion test builds for macOS and Linux are available in the Offhand Discord. Join the Offhand channels to download a test build and share feedback.");
                 }
                 else if (displayTroubleshooting)
                 {
@@ -7808,7 +9008,7 @@ namespace Offhand.Companion
             help.Controls.Add(heading);
             help.AcceptButton = close;
             help.CancelButton = close;
-            help.ActiveControl = close;
+            help.ActiveControl = whatsNew ? (Control)guide : close;
             return help;
         }
 
@@ -7937,8 +9137,11 @@ namespace Offhand.Companion
         private void ExitApplication()
         {
             isExplicitExit = true;
+            if (cancelLayoutTrial != null) cancelLayoutTrial();
+            windowCoverage.Stop();
             StopStandardRespanCheck();
             if (monitorTimer != null) monitorTimer.Stop();
+            coaWindow.Clear();
             if (remoteSpan != null) InvokeRestoreWindow(false);
             if (trayIcon != null) trayIcon.Visible = false;
             this.Close();
@@ -7957,7 +9160,9 @@ namespace Offhand.Companion
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             }
+            if (Disposing || IsDisposed) return;
             if (logBox == null) { configWarning = message; return; }
+            if (logBox.Disposing || logBox.IsDisposed) return;
             string time = DateTime.Now.ToString("HH:mm:ss");
             activityLogEntries.Insert(0, string.Format("[{0}] {1}", time, message));
             while (activityLogEntries.Count > 100) activityLogEntries.RemoveAt(activityLogEntries.Count - 1);
@@ -7987,13 +9192,13 @@ namespace Offhand.Companion
         {
             if (tutorialOverlay != null) { uiInteractionPaused = true; return; }
             uiInteractionPaused = false;
-            if (monitorTimer == null || isExplicitExit) return;
+            if (monitorTimer == null || isExplicitExit || Disposing || IsDisposed) return;
             monitorTimer.Start();
         }
 
         private void SaveSpanDelay()
         {
-            if (RemoteDesktop.Read() != RemoteDesktop.State.Local) return;
+            if (refreshingSpanDelay || RemoteDesktop.Read() != RemoteDesktop.State.Local) return;
             appSettings["DelaySpan"] = numDelaySpan.Value.ToString();
             SaveConfig();
         }
@@ -8106,7 +9311,10 @@ namespace Offhand.Companion
             text.AppendLine("Saved monitor identities: " + (appSettings.TryGetValue("MonitorIdentities", out identities) ? identities : "<missing>"));
             text.AppendLine("Saved Mainhand identity: " + (appSettings.TryGetValue("MainhandIdentity", out mainhandIdentity) ? mainhandIdentity : "<missing>"));
             text.AppendLine("Saved identity bindings valid: " + MonitorSelection.HasSavedIdentitySettings(appSettings));
-            text.AppendLine("Saved display selection confirmed: " + HasStableIdentitySettings());
+            var savedState = MonitorSelection.InspectSavedDisplays(appSettings, displays);
+            text.AppendLine("Saved display state: " + savedState);
+            text.AppendLine("Saved display selection confirmed: " + (HasStableIdentitySettings() && !requiresDisplayIdentityConfirmation
+                && savedState == MonitorSelection.SavedDisplayState.Available && planFailure == null));
             text.AppendLine("Saved plan validation: " + (planFailure ?? "passed"));
             foreach (var display in displays)
             {
@@ -8114,6 +9322,8 @@ namespace Offhand.Companion
                     + "; bounds=" + display.Bounds + "; primary=" + display.Primary
                     + "; identity=" + (string.IsNullOrWhiteSpace(display.StableId) ? "<missing>" : display.StableId));
                 text.AppendLine("Identity lookup: " + (display.IdentityDetail ?? "<unavailable>"));
+                if (DisplayIdentity.IsMirror(display.StableId) && display.Targets != null)
+                    text.AppendLine("Mirrored target paths: " + string.Join(" | ", display.Targets));
             }
             return text.ToString();
         }
@@ -8142,6 +9352,8 @@ namespace Offhand.Companion
         {
             if (displayPreview != null) displayPreview.SetLayout(displays, plan);
             if (lblColorModes == null) return;
+            lblDisplayAlignment.Text = remoteState == RemoteDesktop.State.Local
+                ? MonitorSelection.AlignmentGuidance(plan, displays, true) ?? "" : "";
             if (plan == null)
             {
                 lblColorModes.Text = "Display layout is not confirmed. Copy Display Diagnostics includes selection and monitor identity details.";
@@ -8162,21 +9374,17 @@ namespace Offhand.Companion
             var gameScale = DisplayScaling.Read(mainhand);
             var workScale = plan.SplitSingle ? gameScale : DisplayScaling.Read(workspace);
             bool mixed = DisplayColor.IsMixed(game, work, plan.SplitSingle);
-            lblColorModes.Text = string.Format("Mainhand (Display {0}): {1}, {2}\r\nOffhand (Display {3}): {4}, {5}{6}",
+            bool unknown = game.Active == DisplayColor.Mode.Unknown || work.Active == DisplayColor.Mode.Unknown;
+            string colorSummary = string.Format("Mainhand (Display {0}): {1}, {2}\r\nOffhand (Display {3}): {4}, {5}{6}",
                 plan.MainhandIndex + 1, game.Label, gameScale.Label, plan.WorkspaceIndex + 1, work.Label,
                 workScale.Label, plan.SplitSingle ? " (same display)" : "");
-            lblColorWarning.Text = mixed ? "Mixed HDR/SDR displays: WoW may appear too bright or washed out. See Display Troubleshooting."
-                : game.Active == DisplayColor.Mode.Unknown || work.Active == DisplayColor.Mode.Unknown
-                    ? "Windows could not confirm every color mode. See Display Troubleshooting for guidance."
-                    : "Windows display modes detected. Game HDR conversion is not measured.";
-            lblColorWarning.ForeColor = mixed ? cYellow : cMuted;
-            lblScaleInfo.Text = DisplayScaling.Summary(gameScale, workScale, plan.SplitSingle);
+            string scaleSummary = DisplayScaling.Summary(gameScale, workScale, plan.SplitSingle);
             var scaleByIndex=new Dictionary<int,DisplayScaling.State>{{plan.MainhandIndex,gameScale}};
             scaleByIndex[plan.WorkspaceIndex]=workScale;
             if(plan.MultiRegion) {
                 var lines=new List<string>{string.Format("Mainhand (Display {0}): {1}, {2}",plan.MainhandIndex+1,game.Label,gameScale.Label)};
                 var scales=new List<DisplayScaling.State>{gameScale};
-                bool unknown=game.Active==DisplayColor.Mode.Unknown;var colors=new List<DisplayColor.State>{game};
+                unknown=game.Active==DisplayColor.Mode.Unknown;var colors=new List<DisplayColor.State>{game};
                 for(int i=0;i<plan.Workspaces.Length;i++) {
                     var region=plan.Workspaces[i];var display=displays[region.DisplayIndex];
                     var color=DisplayColor.Lookup(states,display.DeviceName,failure);var scale=DisplayScaling.Read(display);
@@ -8185,17 +9393,24 @@ namespace Offhand.Companion
                     lines.Add(string.Format("Workspace {0} (Display {1}): {2}, {3}",i+1,region.DisplayIndex+1,color.Label,scale.Label));
                 }
                 mixed=false;foreach(var a in colors)foreach(var b in colors)mixed|=DisplayColor.IsMixed(a,b,false);
-                lblColorModes.Text=string.Join("\r\n",lines.ToArray());
-                lblColorWarning.Text=mixed?"Mixed HDR/SDR displays: WoW may appear too bright or washed out. See Display Troubleshooting."
-                    :unknown?"Windows could not confirm every color mode. See Display Troubleshooting for guidance."
-                    :"Windows display modes detected. Game HDR conversion is not measured.";
-                lblColorWarning.ForeColor=mixed?cYellow:cMuted;lblScaleInfo.Text=DisplayScaling.Summary(scales);
+                colorSummary=string.Join("\r\n",lines.ToArray());
+                scaleSummary=DisplayScaling.Summary(scales);
             }
+            // Each TextChanged event sizes the dashboard. Publish only the final values.
+            lblColorModes.Text = colorSummary;
+            lblColorWarning.Text = mixed ? "Mixed HDR/SDR displays: WoW may appear too bright or washed out. See Display Troubleshooting."
+                : unknown ? "Windows could not confirm every color mode. See Display Troubleshooting for guidance."
+                : "Windows display modes detected. Game HDR conversion is not measured.";
+            lblColorWarning.ForeColor = mixed ? cYellow : cMuted;
+            lblScaleInfo.Text = scaleSummary;
             var detail = new StringBuilder();
             detail.Append(DisplaySelectionDiagnosticText(displays, planFailure));
             detail.AppendLine(lblColorModes.Text);
             detail.AppendLine(lblColorWarning.Text);
             detail.AppendLine(lblScaleInfo.Text);
+            detail.AppendLine(MonitorSelection.WindowPixelSummary(plan));
+            string alignment = remoteState == RemoteDesktop.State.Local ? MonitorSelection.AlignmentGuidance(plan, displays) : null;
+            if (alignment != null) detail.AppendLine(alignment);
             foreach (int index in plan.Indices)
             {
                 var display = displays.Find(item => item.Index == index);
@@ -8317,7 +9532,7 @@ namespace Offhand.Companion
 
         private void OnTimerTick()
         {
-            if (uiInteractionPaused) return;
+            if (isExplicitExit || Disposing || IsDisposed || uiInteractionPaused || spanInProgress) return;
             bool savedDisplayDisconnected = false;
             MonitorSelection.Plan currentDisplayPlan = null;
             List<MonitorSelection.Display> currentDisplays = ReadDisplays();
@@ -8333,7 +9548,7 @@ namespace Offhand.Companion
                 InvalidateRemoteSpan();
             RefreshDisplayControls(currentDisplays, changedSession);
             bool local = session == RemoteDesktop.State.Local;
-            lblDisplayInfo.ForeColor = cText;
+            Color displayStatusColor = cText;
             if (!local)
             {
                 lblDisplayInfo.Text = remoteSpan != null
@@ -8349,14 +9564,12 @@ namespace Offhand.Companion
             catch (Exception ex)
             {
                 lblDisplayInfo.Text = ex.Message;
-                lblDisplayInfo.ForeColor = cYellow;
-                string savedIdentities, savedDevices;
-                appSettings.TryGetValue("MonitorIdentities", out savedIdentities);
-                appSettings.TryGetValue("MonitorDevices", out savedDevices);
-                savedDisplayDisconnected = MonitorSelection.HasDisconnectedSavedDisplay(
-                    HasStableIdentitySettings() ? savedIdentities : null, savedDevices, currentDisplays);
+                displayStatusColor = cYellow;
+                savedDisplayDisconnected = HasStableIdentitySettings() && !requiresDisplayIdentityConfirmation
+                    && MonitorSelection.InspectSavedDisplays(appSettings, currentDisplays) == MonitorSelection.SavedDisplayState.Disconnected;
             }
 
+            lblDisplayInfo.ForeColor = displayStatusColor;
             RefreshColorStatus(currentDisplays, currentDisplayPlan);
 
             bool anyWoWProcess;
@@ -8370,6 +9583,7 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id && GetWoWWindowHandle(proc) != remoteSpan.Handle)
                     InvalidateRemoteSpan();
                 AddonStatus status = TestOffhandAddonStatus(proc);
+                ObserveWindowCoverage(proc, status, local, currentDisplays);
                 UpdateClientStatus(status, true);
                 RememberWowDirectory(status.WowDir);
                 bridgeAttemptedWhileStopped = false;
@@ -8380,19 +9594,31 @@ namespace Offhand.Companion
                     AddLog("Addon verification: " + status.Reason);
                 }
                 bool windowBoundsMatch = false;
+                bool trialOnHold = currentDisplayPlan != null && appSettings.ContainsKey(
+                    AutoSpanAttemptPolicy.TrialHoldKey(currentDisplayPlan, currentDisplays));
                 IntPtr observedHandle = IntPtr.Zero;
                 if (currentDisplayPlan != null)
                 {
                     observedHandle = GetWoWWindowHandle(proc);
-                    NativeMethods.RECT observedRect;
-                    if (observedHandle != IntPtr.Zero && NativeMethods.GetWindowRect(observedHandle, out observedRect)
+                    NativeMethods.RECT observedRect = new NativeMethods.RECT();
+                    bool hasWindow = observedHandle != IntPtr.Zero && NativeMethods.GetWindowRect(observedHandle, out observedRect);
+                    if (hasWindow && local && CoACanvas.Applies(proc.ProcessName, currentDisplayPlan))
+                    {
+                        var actual = new Rectangle(observedRect.Left, observedRect.Top, observedRect.Width, observedRect.Height);
+                        // Recognize padding after a Companion restart only when the
+                        // window still clips to the selected visible rectangles.
+                        if (CoACanvas.HasPaddedBounds(currentDisplayPlan.Bounds, actual)
+                            && SpanClipRegion.Matches(observedHandle, currentDisplayPlan, actual))
+                            currentDisplayPlan.Bounds = actual;
+                    }
+                    if (hasWindow
                         && observedRect.Left == currentDisplayPlan.Bounds.Left
                         && observedRect.Top == currentDisplayPlan.Bounds.Top
                         && observedRect.Width == currentDisplayPlan.Bounds.Width
                         && observedRect.Height == currentDisplayPlan.Bounds.Height)
                     {
                         windowBoundsMatch = true;
-                        if (!spannedPids.Contains(proc.Id) && !restoredPids.Contains(proc.Id))
+                        if (!trialOnHold && !spannedPids.Contains(proc.Id) && !restoredPids.Contains(proc.Id))
                         {
                             spannedPids.Add(proc.Id);
                             clientSelection.Pin();
@@ -8404,7 +9630,7 @@ namespace Offhand.Companion
                 // bridge with the packaged placeholder. Repair only the layout
                 // already applied to this window. Two plans can share bounds.
                 bool selectedLayoutApplied = false;
-                if (status.Installed && windowBoundsMatch && !restoredPids.Contains(proc.Id))
+                if (status.Installed && windowBoundsMatch && !restoredPids.Contains(proc.Id) && !trialOnHold)
                 {
                     string layoutKey = CompanionTopologyBridge.LayoutKey(currentDisplayPlan, currentDisplays);
                     var bridge = CompanionTopologyBridge.Inspect(status.WowDir, currentDisplayPlan, currentDisplays);
@@ -8436,14 +9662,21 @@ namespace Offhand.Companion
                         }
                     }
                 }
+                if (local && selectedLayoutApplied)
+                    coaWindow.Observe(proc, observedHandle, status.WowDir, currentDisplayPlan, null,
+                        coaDisplayAction != null && coaDisplayAction.Owner.SameWindow(clientSelection.Current));
+                else if (local && coaDisplayAction != null && coaDisplayAction.Owner.SameWindow(clientSelection.Current)
+                    && coaDisplayAction.RestoredBounds.HasValue && restoredPids.Contains(proc.Id))
+                    coaWindow.Observe(proc, GetWoWWindowHandle(proc), status.WowDir, coaDisplayAction.Plan, coaDisplayAction.RestoredBounds, true);
+                else coaWindow.Clear();
                 if (currentDisplayPlan != null)
                     lblDisplayInfo.Text = DescribeDashboardLayout(currentDisplayPlan, selectedLayoutApplied,
                         restored: restoredPids.Contains(proc.Id));
 
                 if (local) TryRecoverClassicSpan(proc, status, currentDisplayPlan, currentDisplays);
 
-                if (isMonitoring && savedDisplayDisconnected && spannedPids.Contains(proc.Id)
-                    && !restoredPids.Contains(proc.Id)
+                bool missingOnThisPoll = isMonitoring && savedDisplayDisconnected && spannedPids.Contains(proc.Id) && !restoredPids.Contains(proc.Id);
+                if (missingMonitor.Settled(clientSelection.Current, missingOnThisPoll ? currentDisplays : null)
                     && (!retryAfter.ContainsKey(proc.Id) || DateTime.Now >= retryAfter[proc.Id]))
                 {
                     retryAfter[proc.Id] = DateTime.Now.AddSeconds(10);
@@ -8460,7 +9693,9 @@ namespace Offhand.Companion
                     if (!retryAfter.ContainsKey(proc.Id) || DateTime.Now >= retryAfter[proc.Id])
                     {
                         if (!launchTimes.ContainsKey(proc.Id)) launchTimes[proc.Id] = DateTime.Now;
-                        double spanDelay = CompanionTiming.AutoSpanDelay(clientSelection.Current.ProcessName, status.WowDir, numDelaySpan.Value);
+                        string savedDelay;
+                        appSettings.TryGetValue("DelaySpan", out savedDelay);
+                        double spanDelay = (double)CompanionTiming.AutoSpanDelay(clientSelection.Current.ProcessName, savedDelay);
                         if ((DateTime.Now - launchTimes[proc.Id]).TotalSeconds < spanDelay)
                         {
                             retryAfter[proc.Id] = DateTime.Now.AddSeconds(1);
@@ -8479,6 +9714,8 @@ namespace Offhand.Companion
             }
             else
             {
+                windowCoverage.Update(null, null, 0);
+                coaWindow.Clear();
                 UpdateClientStatus(null, anyWoWProcess);
                 if (currentDisplayPlan != null)
                     lblDisplayInfo.Text = DescribeDashboardLayout(currentDisplayPlan, false, false);
@@ -8493,11 +9730,41 @@ namespace Offhand.Companion
 
         }
 
-        private List<WoWClientWindow> DiscoverClients(out bool anyRecognizedProcess)
+        private void ObserveWindowCoverage(Process process, AddonStatus status, bool local,
+            IList<MonitorSelection.Display> displays)
         {
-            anyRecognizedProcess = false;
+            string geometry = null;
+            if (local && isMonitoring && status.Installed && !string.IsNullOrEmpty(status.WowDir))
+            {
+                // Clients using the same addon folder also read the same Lua file.
+                // A selection in Companion cannot identify which one is reloading.
+                bool uniqueInstall = true;
+                foreach (var other in knownClients)
+                {
+                    if (other.Pid == process.Id) continue;
+                    using (var candidate = OpenLiveClient(other))
+                    {
+                        if (candidate == null) continue;
+                        string otherPath = ProcessPathResolver.Get(candidate);
+                        if (string.IsNullOrEmpty(otherPath)
+                            || string.Equals(Path.GetDirectoryName(otherPath), status.WowDir, StringComparison.OrdinalIgnoreCase))
+                        {
+                            uniqueInstall = false;
+                            break;
+                        }
+                    }
+                }
+                if (uniqueInstall) geometry = WindowCoverageBridge.ReadGeometry(GetWoWWindowHandle(process), displays);
+            }
+            long now = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            windowCoverage.Update(status.WowDir, geometry, now);
+        }
+
+        private List<WoWClientWindow> DiscoverClients(out int processCount)
+        {
+            processCount = 0;
             var clients = new List<WoWClientWindow>();
-            foreach (string processName in wowProcessNames)
+            foreach (string processName in WoWClientWindow.ProcessNames)
             {
                 Process[] candidates;
                 try { candidates = Process.GetProcessesByName(processName); }
@@ -8510,11 +9777,12 @@ namespace Offhand.Companion
                         {
                             if (candidate.SessionId != currentSessionId) continue;
                             // A process without a window still owns its SavedVariables.
-                            anyRecognizedProcess = true;
-                            IntPtr handle = candidate.MainWindowHandle;
+                            processCount++;
+                            IntPtr handle = NativeMethods.GameWindowHandle(candidate);
                             if (handle == IntPtr.Zero) continue;
                             var client = new WoWClientWindow(candidate.Id, candidate.StartTime.ToUniversalTime().Ticks,
-                                handle, candidate.MainWindowTitle, candidate.ProcessName);
+                                handle, handle == candidate.MainWindowHandle ? candidate.MainWindowTitle : candidate.ProcessName,
+                                candidate.ProcessName);
                             if (IsLiveClient(candidate, client)) clients.Add(client);
                         }
                         catch (InvalidOperationException) { } // exited during enumeration
@@ -8537,7 +9805,7 @@ namespace Offhand.Companion
                 if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != client.StartedUtcTicks) return false;
                 process.Refresh();
                 uint owner;
-                return process.MainWindowHandle == client.Handle && client.Handle != IntPtr.Zero &&
+                return client.Handle != IntPtr.Zero && NativeMethods.GameWindowHandle(process) == client.Handle &&
                     NativeMethods.GetWindowThreadProcessId(client.Handle, out owner) != 0 && owner == client.Pid;
             }
             catch (InvalidOperationException) { return false; }
@@ -8546,7 +9814,9 @@ namespace Offhand.Companion
 
         private List<WoWClientWindow> RefreshClientSelection(out bool anyRecognizedProcess)
         {
-            var clients = DiscoverClients(out anyRecognizedProcess);
+            int processCount;
+            var clients = DiscoverClients(out processCount);
+            anyRecognizedProcess = processCount > 0;
             var selected = clientSelection.Resolve(clients, anyRecognizedProcess);
             // All of these caches belong to one particular process AND window. A recycled PID
             // must not inherit a previous client's original bounds or a pending auto-span.
@@ -8564,6 +9834,12 @@ namespace Offhand.Companion
                 launchTimes.Remove(pid);
                 retryAfter.Remove(pid);
                 if (layoutNoticeProcessId == pid) SetLayoutNotice(0, "");
+            }
+            selected = RecoverCoASelection(clients, selected);
+            if (selected == null)
+            {
+                selected = clientSelection.FollowCoARelaunch(clients, processCount);
+                if (selected != null) AddLog("Detected a new launch of the restored CoA client: " + selected + ".");
             }
             knownClients = clients;
             RefreshClientPicker(clients, selected);
@@ -8584,6 +9860,7 @@ namespace Offhand.Companion
             }
             var live = choice == null ? null : clients.Find(choice.SameWindow);
             if (choice != null && live == null) AddLog("The chosen WoW window has closed or changed. Select a running client again.");
+            if (coaDisplayAction != null && !coaDisplayAction.Owner.SameWindow(live)) coaDisplayAction = null;
             clientSelection.Select(live);
             RefreshClientPicker(clients, live);
             if (live != null) AddLog("Selected WoW client: " + live + ".");
@@ -8763,6 +10040,7 @@ namespace Offhand.Companion
 
         private bool InvokeRestoreWindow(bool manual, bool fillConnectedMainhand)
         {
+            if (spanInProgress && !isExplicitExit) return false;
             StopStandardRespanCheck();
             Process proc = null;
             try
@@ -8771,6 +10049,7 @@ namespace Offhand.Companion
                 proc = manual ? GetWoWProcess() : OpenLiveClient(clientSelection.Current);
                 if (proc == null) throw new InvalidOperationException("Select a running WoW client in the Companion before restoring its window.");
                 classicRecovery.Remove(proc.Id);
+                coaWindow.Clear();
                 IntPtr handle = GetWoWWindowHandle(proc);
                 if (handle == IntPtr.Zero) throw new Exception("WoW window is not ready.");
                 if (activeRemoteSpan != null && (proc.Id != activeRemoteSpan.ProcessId || handle != activeRemoteSpan.Handle || proc.SessionId != currentSessionId))
@@ -8785,14 +10064,19 @@ namespace Offhand.Companion
                 int newStyle = (known ? snapshot.Style : oldStyle) | NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME;
                 Rectangle desired;
                 Rectangle workArea;
+                bool originalBorderless = false;
                 if (fillConnectedMainhand)
                 {
+                    var connected = ReadDisplays();
+                    if (RemoteDesktop.Read() != RemoteDesktop.State.Local || !HasStableIdentitySettings()
+                        || MonitorSelection.InspectSavedDisplays(appSettings, connected) != MonitorSelection.SavedDisplayState.Disconnected
+                        || !missingMonitor.Settled(clientSelection.Current, connected)) return false;
                     string mainhandIdentity, mainhandDevice;
                     appSettings.TryGetValue("MainhandIdentity", out mainhandIdentity);
                     appSettings.TryGetValue("MainhandDevice", out mainhandDevice);
                     MonitorSelection.Display recoveryDisplay = MonitorSelection.RecoveryDisplay(
                         HasStableIdentitySettings() ? mainhandIdentity : null,
-                        HasStableIdentitySettings() ? mainhandDevice : null, ReadDisplays());
+                        HasStableIdentitySettings() ? mainhandDevice : null, connected);
                     if (recoveryDisplay == null) throw new Exception("Windows reports no surviving display for recovery.");
                     workArea = recoveryDisplay.WorkArea.Width > 0 && recoveryDisplay.WorkArea.Height > 0
                         ? recoveryDisplay.WorkArea : recoveryDisplay.Bounds;
@@ -8801,13 +10085,18 @@ namespace Offhand.Companion
                 else
                 {
                     desired = known ? snapshot.Bounds : new Rectangle(Screen.PrimaryScreen.WorkingArea.Location, new Size(1920, 1080));
-                    workArea = Screen.FromRectangle(desired).WorkingArea;
+                    var screen = Screen.FromRectangle(desired);
+                    originalBorderless = known && (manual || recoveringCoADisplay) && activeRemoteSpan == null
+                        && string.Equals(proc.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)
+                        && snapshot.IsBorderlessOn(screen);
+                    workArea = originalBorderless ? screen.Bounds : screen.WorkingArea;
+                    if (originalBorderless) newStyle = snapshot.Style;
                 }
                 Rectangle target = RestoreGeometry.Fit(desired, workArea);
                 
                 if (GetWoWWindowHandle(proc) != handle)
                     throw new InvalidOperationException("The selected WoW window changed before it could be restored.");
-                if (known && manual && activeRemoteSpan == null && !fillConnectedMainhand
+                if (known && (manual || recoveringCoADisplay) && activeRemoteSpan == null && !fillConnectedMainhand
                     && RemoteDesktop.Read() == RemoteDesktop.State.Local)
                 {
                     uint restoreOwner;
@@ -8827,13 +10116,25 @@ namespace Offhand.Companion
                 }
                 else
                     WindowRestore.Apply(handle, target, newStyle);
-                SetTaskbarFullscreen(handle, false);
+                SetTaskbarFullscreen(handle, originalBorderless);
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id) InvalidateRemoteSpan();
                 
                 spannedPids.Remove(proc.Id);
                 appliedTopologies.Remove(proc.Id);
                 restoredPids.Add(proc.Id);
+                if (manual && !fillConnectedMainhand && activeRemoteSpan == null)
+                    standardRestoreOwner = clientSelection.Current;
+                if ((manual || recoveringCoADisplay) && !fillConnectedMainhand && activeRemoteSpan == null)
+                    clientSelection.WatchCoARelaunch();
                 if (layoutNoticeProcessId == proc.Id && !layoutNoticeIsFailure) SetLayoutNotice(0, "");
+                var coa = coaDisplayAction;
+                if (coa != null && coa.Owner.SameWindow(clientSelection.Current) && !fillConnectedMainhand && activeRemoteSpan == null)
+                {
+                    coa.RestoredBounds = target;
+                    if (!recoveringCoADisplay) coa.Consumed = false;
+                    coaWindow.Observe(proc, handle, coa.Root, coa.Plan, target, true);
+                }
+                if (originalBorderless) SetLayoutNotice(proc.Id, "Conquest restored. Type /reload in WoW to return the HUD to one display.");
                 if (manual && !NativeMethods.SetForegroundWindow(handle))
                     AddLog("WoW was restored, but Windows did not return keyboard focus automatically. Click the WoW window once to activate it.");
                 AddLog(fillConnectedMainhand
@@ -8859,6 +10160,8 @@ namespace Offhand.Companion
         }
 
         private const string CheckingStandardRespan = "Checking whether WoW keeps the span…";
+        private int standardDisplayModeGeneration;
+        private WoWClientWindow standardRestoreOwner;
 
         private void StopStandardRespanCheck()
         {
@@ -8871,13 +10174,20 @@ namespace Offhand.Companion
         }
 
         private void WatchStandardRespan(WoWClientWindow client, MonitorSelection.Plan plan,
-            IList<MonitorSelection.Display> displays, Size restoredClient, SpanRollback rollback)
+            IList<MonitorSelection.Display> displays, Size restoredClient, SpanRollback rollback, bool canRestore)
         {
             // WoW can reapply its windowed size after SetWindowPos succeeds.
             // Keep the pre-span window and topology available until WoW settles.
             int processId = client.Pid;
             IntPtr handle = client.Handle;
             int generation = displaySelectionGeneration;
+            int modeGeneration = standardDisplayModeGeneration;
+            IntPtr foreground = NativeMethods.GetForegroundWindow();
+            uint foregroundOwner;
+            NativeMethods.GetWindowThreadProcessId(foreground, out foregroundOwner);
+            canRestore = canRestore && (foregroundOwner == processId || foregroundOwner == currentProcessId);
+            string colorModes = canRestore ? StandardRespanCheck.SelectedColorModes(plan, displays) : null;
+            canRestore = canRestore && colorModes != null;
             var elapsed = Stopwatch.StartNew();
             standardRespanTimer = new Timer { Interval = 250 };
             pendingStandardRespan = rollback;
@@ -8896,9 +10206,11 @@ namespace Offhand.Companion
                     }
                     var window = ReadRecoveryObservation(handle);
                     bool visible = NativeMethods.IsWindowVisible(handle);
+                    if (NativeMethods.GetForegroundWindow() != foreground || standardDisplayModeGeneration != modeGeneration)
+                        canRestore = false;
                     bool reset = visible && StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient)
                         && SpanClipRegion.Matches(handle, plan, plan.Bounds);
-                    if (!reset && elapsed.ElapsedMilliseconds < 6000) return;
+                    if (StandardRespanCheck.Waiting(reset, canRestore, elapsed.ElapsedMilliseconds)) return;
                     using (Process process = OpenLiveClient(client))
                     {
                         if (process == null || process.Id != processId || GetWoWWindowHandle(process) != handle
@@ -8908,26 +10220,40 @@ namespace Offhand.Companion
                             return;
                         }
                     }
-                    if (!reset && visible && window != null && window.Usable
-                        && window.Bounds == plan.Bounds
+                    if (!visible || window == null || !window.Usable)
+                    {
+                        AddLog("Standard span check ended without a usable visible window. No window change was made.");
+                        StopStandardRespanCheck();
+                        return;
+                    }
+                    if (!reset && window.Bounds == plan.Bounds
                         && (window.Style & (NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME)) == 0
                         && window.Client == plan.Bounds.Size && SpanClipRegion.Matches(handle, plan, plan.Bounds))
                     {
                         rollback.Commit();
                         StopStandardRespanCheck();
                         ReportSpanApplied(processId, plan.Bounds, true, false, false);
+                        RememberManualSpan(processId, plan, displays);
                         return;
                     }
                     bool restored = false;
-                    if (reset)
+                    string outcome = "Skipped. The delayed change did not match the captured window reset.";
+                    if (reset && (colorModes == null || !canRestore || colorModes != StandardRespanCheck.SelectedColorModes(plan, displays)))
+                    {
+                        canRestore = false;
+                        outcome = "Observed only. Automatic restoration requires the previous Restore Window baseline and unchanged focus and display mode.";
+                    }
+                    if (reset && canRestore)
                     {
                         // Recheck after validating ownership and the selected displays.
+                        window = ReadRecoveryObservation(handle);
                         if (!NativeMethods.IsWindowVisible(handle)
-                            || !StandardRespanCheck.MatchesReset(ReadRecoveryObservation(handle), handle, plan.Bounds, restoredClient)
+                            || !StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient)
                             || !SpanClipRegion.Matches(handle, plan, plan.Bounds)) return;
                         string failure = rollback.Rollback();
                         if (failure != null) AddLog(failure);
                         restored = rollback.IsRestoredNormalWindow();
+                        outcome = failure ?? (restored ? "Restored the previous window." : "Previous window restoration could not be verified.");
                         if (restored)
                         {
                             SetTaskbarFullscreen(handle, false);
@@ -8936,6 +10262,12 @@ namespace Offhand.Companion
                             restoredPids.Add(processId);
                         }
                     }
+                    string readback = "Delayed Standard span check after " + elapsed.ElapsedMilliseconds
+                        + " ms; pre-span client=" + restoredClient + "; visible=" + visible
+                        + "; exact reset=" + reset + ". "
+                        + WindowInteropDiagnostics.SpanReadback(plan.Bounds, window.Bounds, 0, window);
+                    lastSpanBoundsFailure = WindowInteropDiagnostics.FailedSpan(DateTime.UtcNow, plan, readback, outcome);
+                    AddLog(readback + " " + outcome);
                     StopStandardRespanCheck();
                     ReportSpanFailure(processId, restored);
                 }
@@ -8969,7 +10301,7 @@ namespace Offhand.Companion
             if (remote) AddLog(string.Format("Remote Desktop span applied at {0}x{1}. {2} Keep Companion open for Restore Window.", bounds.Width, bounds.Height, ReloadLayoutInstruction));
             else AddLog(GraphicsRecoveryTestBuild
                 ? string.Format(RecoveryScope + " span request applied at {0}x{1}; stable-window verification remains separate.", bounds.Width, bounds.Height)
-                : string.Format("Spanned {0}x{1}. {2} For first-time setup, run /offhand guide after reloading.", bounds.Width, bounds.Height, ReloadLayoutInstruction));
+                : string.Format("Spanned {0}x{1}. {2}", bounds.Width, bounds.Height, ReloadLayoutInstruction));
             if (custom)
                 AddLog("Custom window bounds applied. If Offhand Window Setup prompts, choose Use Companion. Use Span WoW Now after a graphics reset.");
             trayIcon.ShowBalloonTip(6000, GraphicsRecoveryTestBuild ? RecoveryScope + " span requested" : "Span applied",
@@ -8980,6 +10312,9 @@ namespace Offhand.Companion
 
         private void PreparePhysicalSpanSelection(bool manual, List<MonitorSelection.Display> displays)
         {
+            if (!manual && (requiresDisplayIdentityConfirmation
+                || MonitorSelection.InspectSavedDisplays(appSettings, displays) != MonitorSelection.SavedDisplayState.Available))
+                throw new InvalidOperationException("Confirm the current display selection with Span WoW Now before automatic spanning.");
             Dictionary<string, string> originalSelection = null;
             if (manual)
             {
@@ -8988,8 +10323,13 @@ namespace Offhand.Companion
                     RefreshDisplayControls(displays);
                     throw new InvalidOperationException("Windows display arrangement changed. Review the selected displays and Mainhand, then click Span WoW Now again.");
                 }
+                if (IsCustomSelection() && HasStableIdentitySettings()
+                    && MonitorSelection.InspectSavedDisplays(appSettings, displays) != MonitorSelection.SavedDisplayState.Available)
+                    throw new InvalidOperationException(MonitorSelection.ReviewCustomMirrorMessage);
                 if (!IsCustomSelection())
                 {
+                    if (!displaySelectionEdited && MonitorSelection.InspectSavedDisplays(appSettings, displays) == MonitorSelection.SavedDisplayState.ReviewMirror)
+                        throw new InvalidOperationException(MonitorSelection.ReviewMirrorMessage);
                     string savedIdentities, savedDevices;
                     appSettings.TryGetValue("MonitorIdentities", out savedIdentities);
                     appSettings.TryGetValue("MonitorDevices", out savedDevices);
@@ -9016,11 +10356,13 @@ namespace Offhand.Companion
             }
         }
 
-        private bool InvokeSpanWindow(bool manual, bool graphicsRecovery)
+        private bool InvokeSpanWindow(bool manual, bool graphicsRecovery, bool trial = false)
         {
-            if (standardRespanTimer != null) return false;
+            if (standardRespanTimer != null || spanInProgress) return false;
+            spanInProgress = true;
             Process proc = null;
             SpanRollback rollback = null;
+            bool coveragePaused = false;
             MonitorSelection.Plan plan = null;
             string failedBoundsReadback = null;
             DateTime failedBoundsAt = default(DateTime);
@@ -9047,7 +10389,7 @@ namespace Offhand.Companion
                 {
                     try { PreparePhysicalSpanSelection(manual, displays); }
                     catch (OperationCanceledException ex) { AddLog(ex.Message); return false; }
-                    if (manual) classicRecovery.Remove(proc.Id);
+                    if (manual && !trial) classicRecovery.Remove(proc.Id);
                     plan = null;
                 }
 
@@ -9062,6 +10404,26 @@ namespace Offhand.Companion
                 if (handle == IntPtr.Zero) throw new Exception("WoW window is not ready. Retry after it opens.");
 
                 if (!remote) plan = MonitorSelection.CreatePlan(appSettings, displays);
+                string trialKey = remote ? null : AutoSpanAttemptPolicy.TrialHoldKey(plan, displays);
+                if (!manual && trialKey != null && appSettings.ContainsKey(trialKey))
+                    throw new InvalidOperationException("Automatic spanning is paused for this arrangement. Choose Test WoW Span or Span WoW Now to confirm it.");
+                bool paddedCoACanvas = false;
+                if (!remote && CoACanvas.Applies(proc.ProcessName, plan))
+                {
+                    WindowSnapshot originalWindow;
+                    NativeMethods.RECT client;
+                    Size baseline = Size.Empty;
+                    if (originalWindows.TryGetValue(proc.Id, out originalWindow) && originalWindow.Handle == handle)
+                        baseline = originalWindow.ClientSize;
+                    else if (NativeMethods.GetClientRect(handle, out client))
+                        baseline = new Size(client.Width, client.Height);
+                    Rectangle visible = plan.Bounds;
+                    plan.Bounds = CoACanvas.FitPlan(plan, CoACanvas.Resolution(status.WowDir, baseline));
+                    paddedCoACanvas = plan.Bounds != visible;
+                    if (paddedCoACanvas)
+                        AddLog(string.Format("CoA canvas {0} × {1}. Visible display bounds {2} × {3}.",
+                            plan.Bounds.Width, plan.Bounds.Height, visible.Width, visible.Height));
+                }
                 string recordedCustom;
                 appSettings.TryGetValue(CustomAutoSpan.SettingKey, out recordedCustom);
                 string customRefusal = CustomAutoSpan.Refusal(plan.IsCustom, manual, graphicsRecovery, recordedCustom,
@@ -9075,12 +10437,30 @@ namespace Offhand.Companion
                         || NativeMethods.IsHungAppWindow(handle) || NativeMethods.IsIconic(handle) || NativeMethods.IsZoomed(handle))
                         throw new Exception(RecoveryScope + " recovery cancelled because the window or confirmed displays changed.");
                 }
-                string alignmentWarning = MonitorSelection.AlignmentWarning(plan);
                 RefreshColorStatus(displays, plan);
-                if (alignmentWarning != null) AddLog("Display alignment warning: " + alignmentWarning);
                 Rectangle plannedBounds = plan.Bounds;
                 Rectangle bounds = plannedBounds;
                 if (bounds.Width <= 0 || bounds.Height <= 0) throw new Exception("Invalid virtual desktop dimensions.");
+                if (trial)
+                {
+                    // A dismissed review must not immediately be replaced by a queued automatic span.
+                    failedAutoSpanPids.Add(proc.Id);
+                    AppliedTopology previous;
+                    if (trialKey != null && !(spannedPids.Contains(proc.Id) && appliedTopologies.TryGetValue(proc.Id, out previous)
+                        && previous.Handle == handle && previous.LayoutKey == CompanionTopologyBridge.LayoutKey(plan, displays)))
+                    {
+                        appSettings[trialKey] = "True";
+                        PreferenceFile.Write(configPath, appSettings);
+                    }
+                    NativeMethods.RECT current;
+                    Size client = !NativeMethods.IsIconic(handle) && NativeMethods.GetClientRect(handle, out current)
+                        ? new Size(current.Width, current.Height) : Size.Empty;
+                    using (var review = new LayoutTrialReviewDialog(plan, client))
+                        if (review.ShowDialog(this) != DialogResult.OK) return false;
+                    AddLog(MonitorSelection.CompareWindowPixels(plan, client));
+                    if (confirmedGeneration != remoteGeneration || !MonitorSelection.SameDisplays(displays, ReadDisplays()))
+                        throw new InvalidOperationException("The displays changed. Review the layout and try again.");
+                }
 
                 bool canRetryDpi = SpanDpiRetry.Allowed(GraphicsRecoveryTestBuild);
 #if GRAININESS_TEST
@@ -9090,21 +10470,30 @@ namespace Offhand.Companion
                 uint spanThread = NativeMethods.GetWindowThreadProcessId(handle, out spanOwner);
                 if (spanThread == 0 || spanOwner != proc.Id)
                     throw new InvalidOperationException("The WoW window changed. Wait for the client to open and try Span WoW Now again.");
+                if (isExplicitExit || IsDisposed) throw new OperationCanceledException("Companion is closing.");
                 if (remote) ValidateRemoteConfirmation(confirmedGeneration, displays);
                 else if (RemoteDesktop.Read() != RemoteDesktop.State.Local)
                     throw new InvalidOperationException("The Windows session changed. Review the displays and click Span WoW Now again.");
-                string topologyMessage;
                 if (!confirmedClient.SameWindow(clientSelection.Current) || !IsLiveClient(proc, confirmedClient))
                     throw new InvalidOperationException("The selected WoW window changed. Select the client again.");
+                if (!remote && Array.Exists(plan.Indices, index => DisplayIdentity.IsMirror(displays[index].StableId))
+                    && !MonitorSelection.SameDisplays(displays, ReadDisplays()))
+                    throw new InvalidOperationException("Windows changed the mirrored displays. Review the current arrangement before spanning.");
                 rollback = new SpanRollback(Path.Combine(status.WowDir, "Interface", "AddOns", "Offhand", "Core", "CompanionTopology.lua"), handle);
-                byte[] writtenTopology;
-                if (!CompanionTopologyBridge.TryWrite(status.WowDir, plan, displays, out topologyMessage, out writtenTopology))
-                    throw new IOException(topologyMessage + " WoW was not spanned because Offhand cannot safely receive the selected display geometry.");
-                rollback.TopologyWritten(writtenTopology);
-                AddLog(topologyMessage);
+                string topologyUpdate = rollback.PrepareTopology(status.WowDir, plan, displays, trial);
+                if (topologyUpdate != null) AddLog(topologyUpdate);
+                if (trial)
+                {
+                    coveragePaused = windowCoverage.BeginSpanTest();
+                    if (!coveragePaused)
+                        throw new IOException("Could not clear the previous window coverage measurement. Wait for monitoring to refresh and test again.");
+                }
 
                 if (!IsLiveClient(proc, confirmedClient))
                     throw new InvalidOperationException("The selected WoW window closed before the span could be applied.");
+                bool canRestoreStandard = manual && !remote && !trial && !plan.IsCustom && !plan.SplitSingle && restoredPids.Contains(proc.Id)
+                    && confirmedClient.SameWindow(standardRestoreOwner)
+                    && rollback.IsRestoredNormalWindow();
                 rollback.WindowChanged = true;
                 if (NativeMethods.IsZoomed(handle) || NativeMethods.IsIconic(handle))
                 {
@@ -9121,6 +10510,10 @@ namespace Offhand.Companion
 
                 int oldStyle = NativeMethods.GetWindowLong(handle, NativeMethods.GWL_STYLE);
                 int newStyle = oldStyle & ~(NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME);
+                // An overlapped CoA window can be limited to the virtual desktop's
+                // maximum tracking width. Restore retains the original style.
+                if (paddedCoACanvas)
+                    newStyle |= NativeMethods.WS_POPUP;
 #if GRAININESS_TEST
                 AddLog(SpanPresentationTest.Describe(handle, "Before span"));
                 if (SpanPresentationTest.KeepBorders)
@@ -9286,10 +10679,29 @@ namespace Offhand.Companion
                 }
 
                 if (remote) ValidateRemoteConfirmation(confirmedGeneration, displays);
+                if (trial)
+                {
+                    Func<bool> layoutCurrent = () =>
+                    {
+                        NativeMethods.RECT current;
+                        return !isExplicitExit && !IsDisposed && confirmedGeneration == remoteGeneration
+                            && RemoteDesktop.Read() == session && confirmedClient.SameWindow(clientSelection.Current)
+                            && IsLiveClient(proc, confirmedClient) && MonitorSelection.SameDisplays(displays, ReadDisplays())
+                            && NativeMethods.GetWindowRect(handle, out current)
+                            && current.Left == bounds.Left && current.Top == bounds.Top
+                            && current.Width == bounds.Width && current.Height == bounds.Height;
+                    };
+                    if (!ConfirmLayoutTrial(rollback, layoutCurrent)) return false;
+                    AddLog(rollback.PublishTopology(status.WowDir, plan, displays));
+                    classicRecovery.Remove(proc.Id);
+                }
                 WindowSnapshot original;
                 if (!originalWindows.TryGetValue(proc.Id, out original) || original.Handle != handle)
-                    originalWindows[proc.Id] = new WindowSnapshot { Handle = handle, Style = oldStyle, ClientSize = oldClientSize,
+                {
+                    original = new WindowSnapshot { Handle = handle, Style = oldStyle, ClientSize = oldClientSize,
                         Bounds = new Rectangle(oldRect.Left, oldRect.Top, oldRect.Width, oldRect.Height) };
+                    originalWindows[proc.Id] = original;
+                }
                 if (!remote && !plan.IsCustom && !graphicsRecovery && IsRecoveryClient(status.WowDir))
                 {
                     WindowSnapshot first = originalWindows[proc.Id];
@@ -9301,10 +10713,8 @@ namespace Offhand.Companion
                     }
                     else AddLog(RecoveryScope + " recovery not armed: monitoring is paused or no distinct pre-span client size was recorded. Resume monitoring, Restore Window, then span again.");
                 }
-                bool checkStandardRespan = manual && !remote && !plan.IsCustom && !plan.SplitSingle
-                    && restoredPids.Contains(proc.Id) && original != null && original.Handle == handle
-                    && oldClientSize.Width > 0 && oldClientSize.Height > 0 && oldClientSize != plannedBounds.Size
-                    && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever);
+                bool checkStandardRespan = StandardRespanCheck.ShouldWatch(manual, remote, trial,
+                    ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever), plan, oldClientSize);
 #if GRAININESS_TEST
                 checkStandardRespan = checkStandardRespan && SpanPresentationTest.Mode == SpanTestMode.Baseline;
 #endif
@@ -9332,6 +10742,11 @@ namespace Offhand.Companion
                 appliedTopologies[proc.Id] = new AppliedTopology {
                     Handle = handle, LayoutKey = CompanionTopologyBridge.LayoutKey(plan, displays)
                 };
+                if (!remote && status.Installed)
+                {
+                    TrackCoASpan(status.WowDir, plan, displays, original);
+                    coaWindow.Observe(proc, handle, status.WowDir, plan, null, coaDisplayAction != null);
+                }
                 if (remote)
                     remoteSpan = new RemoteSpan { ProcessId = proc.Id, Handle = handle, Displays = displays, Topology = rollback.Topology };
                 SetTaskbarFullscreen(handle, true);
@@ -9339,24 +10754,19 @@ namespace Offhand.Companion
                 {
                     if (!layoutNoticeIsFailure || layoutNoticeProcessId != proc.Id)
                         SetLayoutNotice(proc.Id, CheckingStandardRespan);
-                    WatchStandardRespan(confirmedClient, plan, displays, oldClientSize, rollback);
+                    WatchStandardRespan(confirmedClient, plan, displays, oldClientSize, rollback, canRestoreStandard);
                     rollback = null;
                 }
                 else
                 {
                     rollback.Commit();
-                    if (plan.IsCustom && manual && !remote && !graphicsRecovery)
-                    {
-                        string fingerprint = CustomAutoSpan.Fingerprint(plan, displays);
-                        string recorded;
-                        if (!appSettings.TryGetValue(CustomAutoSpan.SettingKey, out recorded) || recorded != fingerprint)
-                        {
-                            appSettings[CustomAutoSpan.SettingKey] = fingerprint;
-                            SaveConfig();
-                            if (chkAutoSpan.Checked) AddLog("Auto-span will use this custom layout on later WoW launches.");
-                        }
-                    }
                     ReportSpanApplied(proc.Id, bounds, manual, remote, plan.IsCustom);
+                    if (manual && !remote && !graphicsRecovery) RememberManualSpan(proc.Id, plan, displays, trialKey);
+                    if (manual && !remote && string.Equals(proc.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)
+                        && !File.Exists(Path.Combine(status.WowDir, "Interface", "AddOns", "Offhand", "Core", "CoAWindowConfirm.lua"))
+                        && plan.TopologySchema == 1 && !plan.SplitSingle
+                        && original.IsBorderlessOn(Screen.FromRectangle(original.Bounds)))
+                        SetLayoutNotice(proc.Id, "Type /reload in WoW. If the world still stretches across both displays, type /offhand coaspan.");
                 }
                 return true;
             }
@@ -9376,7 +10786,46 @@ namespace Offhand.Companion
             finally
             {
                 if (rollback != null) rollback.Dispose();
+                if (coveragePaused) windowCoverage.EndSpanTest();
                 if (proc != null) proc.Dispose();
+                spanInProgress = false;
+            }
+        }
+
+        private void RememberManualSpan(int processId, MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays,
+            string trialKey = null)
+        {
+            string failure;
+            try
+            {
+                if (AutoSpanAttemptPolicy.SaveManualConfirmation(configPath, appSettings, plan, displays, trialKey) && chkAutoSpan.Checked)
+                    AddLog("Auto-span will use this custom layout on later WoW launches.");
+                return;
+            }
+            catch (IOException ex) { failure = ex.Message; }
+            catch (UnauthorizedAccessException ex) { failure = ex.Message; }
+            string notice = "WoW kept this window layout, but Companion could not save confirmation for later launches. Use Span WoW Now again after settings are writable.";
+            AddLog(notice + " " + failure);
+            SetLayoutNotice(processId, notice);
+        }
+
+        private bool ConfirmLayoutTrial(SpanRollback rollback, Func<bool> layoutCurrent)
+        {
+            var elapsed = Stopwatch.StartNew();
+            Action<string> restore = reason =>
+            {
+                string failure = rollback.Rollback();
+                if (!IsDisposed && !Disposing)
+                {
+                    if (reason != null) AddLog(reason);
+                    AddLog(failure ?? "Span test ended. WoW returned to its previous window.");
+                }
+            };
+            using (var dialog = new LayoutTrialDialog(layoutCurrent, () => elapsed.Elapsed, restore))
+            {
+                cancelLayoutTrial = dialog.Undo;
+                try { return dialog.Confirm(this); }
+                finally { cancelLayoutTrial = null; }
             }
         }
 

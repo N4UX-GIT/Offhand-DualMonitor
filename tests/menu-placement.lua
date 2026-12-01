@@ -72,3 +72,38 @@ metrics.gameLeft=0/0
 writes=panel.writes
 assert(not menus:Center(panel) and panel.writes==writes,"invalid geometry must not reach native setters")
 print("PASS: menu restore/spanning transitions, effective scale, ownership, idempotence and protected/input boundaries")
+
+EscapeMenu=Frame()
+function EscapeMenu:HookScript(event, callback)
+    assert(event=="OnShow" and not self.onShow)
+    self.onShow=callback
+end
+EscapeMenu:SetPoint("CENTER",UIParent,"CENTER",0,0)
+metrics.gameLeft=1440
+menus:Refresh()
+assert(not EscapeMenu.onShow)
+addon.isLegacyWrath,addon.clientBuild=true,"12340"
+EscapeMenu.shown=false
+menus:Refresh()
+EscapeMenu.shown=true
+EscapeMenu.onShow()
+assert(select(4,EscapeMenu:GetPoint(1))>0)
+addon.db.enabled=false
+EscapeMenu.shown=false
+menus:Refresh()
+assert(select(4,EscapeMenu:GetPoint(1))==0,"disable must release the hidden Escape menu")
+addon.db.enabled=true
+EscapeMenu.shown=true
+EscapeMenu.onShow()
+assert(select(4,EscapeMenu:GetPoint(1))>0)
+metrics.isSpanned=false
+menus:Refresh()
+assert(select(4,EscapeMenu:GetPoint(1))==0)
+metrics.isSpanned=true
+EscapeMenu:SetPoint("CENTER",UIParent,"CENTER",34,0)
+EscapeMenu.onShow()
+assert(select(4,EscapeMenu:GetPoint(1))==34,"respect a custom anchor on reopen")
+EscapeMenu:SetPoint("CENTER",UIParent,"CENTER",0,0)
+combat=true
+EscapeMenu.onShow()
+assert(select(4,EscapeMenu:GetPoint(1))==0)

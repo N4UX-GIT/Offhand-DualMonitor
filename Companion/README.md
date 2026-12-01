@@ -7,14 +7,32 @@ Native Windows desktop companion application for the Offhand World of Warcraft a
 Use only one window-placement method: Companion (recommended on Windows),
 FancyZones, or manual placement. These are alternatives. This document covers
 Companion; the other methods do not require it. Keep the same choice in
-`/offhand guide`, place the window, then return to that guide to reload, confirm
-placement and finish calibration. Custom workspaces, named plans, themes and
+`/offhand guide`, place the window, then return to that guide and click
+**Reload UI**. Check Mainhand and choose **Confirm and use this layout** or
+**Adjust alignment and scale**. Custom workspaces, named plans, themes and
 backgrounds are optional after the standard setup works.
+
+### Checking a manually positioned window (development source)
+
+On Windows, Companion can measure which parts of the WoW client area land on
+physical monitors while you position the window yourself or use FancyZones.
+Use matching addon and Companion builds with manual window coverage support.
+Leave **Auto-span** off, keep Companion's background monitoring active and
+select the WoW client you are testing. Place the window, wait for two seconds
+after Companion recognizes the client, then use `/reload` in WoW. Open the
+wizard or `/offhand diag` to see coverage for that placement, including any
+clipped edge and its depth in physical pixels. Repeat after moving the window,
+even if you kept the same size. The addon reads a snapshot when its UI loads.
+
+Companion uses the drawable area inside the window frame. It updates the
+measurement on the next polling tick when the window or displays change.
+Minimizing the game, pausing background monitoring or opening two WoW windows
+from the same installation makes the measurement unavailable.
 
 ## Dashboard and setup order
 
 Span WoW Now and Restore Window are at the top. Configuration contains display
-selection. System Status, Display Diagnostics and Activity Log are collapsed by
+selection and **Test WoW Span**. System Status, Display Diagnostics and Activity Log are collapsed by
 default; use Show when you need their details. Installed addon files do not
 prove that Offhand is enabled for the active WoW client.
 
@@ -22,12 +40,38 @@ Follow the five first-time steps in Help, finish calibration in the same in-game
 guide, arrange panels and verify a normal relaunch. Daily automation and custom
 areas come afterward. The tray menu contains Pause/Resume background monitoring.
 
+WoW draws login, character selection and loading screens across its full
+window. In the world, your character should be centered on Mainhand. If
+scenery and text both look blurry, click **Restore Window**, select
+**Windowed** in WoW's Graphics settings, then click **Span WoW Now** again.
+
 ## Start with standard layout
 
 **Standard layout is already selected for a new setup.** For two full monitors,
 check both under **Span displays**, choose **Mainhand (game)** and click
 **Span WoW Now** at the placement step. No custom workspace editor is needed.
 The optional equal single-display split also belongs to standard layout.
+
+Choose **Configuration → Test WoW Span** to check a new arrangement.
+Check which display holds Mainhand (the game) and which holds Offhand
+(your panels), then choose **Start test** to try the window for 20 seconds.
+**Cancel** leaves the WoW window in place. If the span fits, choose
+**Keep span** to send the layout to the addon. If it's new, type `/reload` in WoW afterward.
+During the countdown, Companion pauses manual window coverage. After either
+choice, active monitoring measures the settled WoW window on its next poll.
+Choose **Undo**, press Escape or let the countdown expire to return WoW
+to its previous window. Companion also attempts to undo the span if the
+window or displays change, or if you exit Companion normally.
+If Companion is forcibly terminated during the countdown, the previous addon
+topology stays on disk. The live WoW window may remain spanned. Reopen
+Companion and use **Restore Window** to return to a bordered window.
+Companion remembers an unconfirmed local arrangement across launches. To
+allow automatic spanning with it, choose **Keep span** or **Span WoW Now**.
+Your selected settings remain available to adjust and try again.
+
+Choose **Copy Display Diagnostics** to include the planned window's pixel area in a report.
+After you start a test, **Activity Log** also shows how the planned size
+compares with your current window. Both include gaps between the displays.
 
 Custom workspaces are for an unequal split, a workspace covering only part of a
 second monitor, or additional workspace areas. In the layout chooser, keep

@@ -78,6 +78,10 @@ function CreateFrame(kind, name, parent, template)
     function f:SetTextColor() end
     function f:SetTextInsets() end
     function f:SetFrameStrata(strata) self.strata = strata end
+    function f:SetToplevel(value) self.toplevel = value end
+    function f:Raise() self.raised = true end
+    function f:EnableKeyboard(enabled) self.keyboardEnabled = enabled end
+    function f:SetPropagateKeyboardInput(enabled) self.propagateKeyboard = enabled end
     function f:EnableMouse() end
     function f:SetMovable() end
     function f:SetClampedToScreen() end
@@ -133,7 +137,15 @@ function CreateFrame(kind, name, parent, template)
     function f:SetBackdropBorderColor() end
     function f:SetThumbTexture() end
     function f:CreateTexture()
-        local t = { Hide=function()end, Show=function()end, ClearAllPoints=function()end, SetAllPoints = function() end, SetColorTexture = function() end, SetTexture = function() end, SetVertexColor = function() end, SetSize = function() end, SetPoint = function() end }
+        local t = { Hide=function()end, Show=function()end, ClearAllPoints=function()end,
+            SetAllPoints=function()end, SetColorTexture=function()end, SetTexture=function()end,
+            SetVertexColor=function()end,
+            SetSize=function(s, width, height) s.width, s.height = width, height end,
+            SetPoint=function(s, anchor, relative, relativeAnchor, x, y)
+                s.point = {anchor, relative, relativeAnchor, x, y}
+            end }
+        self.textures = self.textures or {}
+        table.insert(self.textures, t)
         return t
     end
     function f:CreateFontString(layer, sublayer, template)
@@ -273,6 +285,8 @@ assert(loadfile("Core/HUDRecovery.lua"))("Offhand", addon)
 assert(loadfile("Core/HUDTransientFrames.lua"))("Offhand", addon)
 assert(loadfile("Core/SeamRedirect.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasCompatibility.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/Chattynator/Bridge.lua", "Bridges/EllesmereUI/Bridge.lua",
+    "Bridges/EllesmereUI/Windows.lua" })
 assert(loadfile("Core/CanvasFrameState.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelRegistry.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPersistence.lua"))("Offhand", addon)
@@ -293,10 +307,12 @@ assert(loadfile("Core/WorkspaceScale.lua"))("Offhand", addon)
 assert(loadfile("UI/WorkspaceScaleControls.lua"))("Offhand", addon)
 assert(loadfile("Core/TopologyDetection.lua"))("Offhand", addon)
 assert(loadfile("UI/OptionsActions.lua"))("Offhand", addon)
+assert(loadfile("Core/ZoneMap.lua"))("Offhand", addon)
 assert(loadfile("Core/MapScale.lua"))("Offhand", addon)
 assert(loadfile("UI/Options.lua"))("Offhand", addon)
 assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
 assert(loadfile("UI/SetupVisuals.lua"))("Offhand", addon)
+assert(loadfile("UI/DisplayCheck.lua"))("Offhand", addon)
 assert(loadfile("UI/Onboarding.lua"))("Offhand", addon)
 assert(loadfile("UI/Wizard.lua"))("Offhand", addon)
 
@@ -393,13 +409,76 @@ do
     local restored = viewport:GetMetrics()
     assert(not restored.isSpanned and restored.topologyStatus == "MISMATCH"
         and addon:GetCompanionNoticeKind(restored) == "TOPOLOGY",
-        "Restore Window must retain the normal mismatch path and full-window viewport")
+        "a stale span without a native Restore observation must still warn")
+    viewport.observedWrathRestore = companion
+    for _, preference in ipairs({"AUTO", "EXACT"}) do
+        assert(manual:SetGeometryPreference(preference))
+        local confirmed = viewport:GetMetrics()
+        assert(confirmed.topologyStatus == "RESTORED" and not confirmed.isSpanned)
+        assert(not addon:GetCompanionNoticeKind(confirmed) and not confirmed.manualCanvasState)
+        assert(not addon.TopologyDetection.Detect().isSpanned)
+    end
+    viewport.observedWrathRestore = nil
+    assert(manual:SetGeometryPreference("AUTO"))
     GetPhysicalScreenSize = function() return 3640, 1920 end
     UIParent:SetSize(1456, 768)
     local respanned = viewport:GetMetrics()
     assert(respanned.isSpanned and respanned.companionTopology and respanned.gamePixelWidth == 2560
         and not addon:GetCompanionNoticeKind(respanned),
         "valid Companion topology must resume without changing configuration")
+
+    do
+        local oldGet, oldCVar, oldForever = GetCVar, C_CVar, addon.isForever
+        local oldShow, oldShown = addon.ShowPopup, addon._companionNoticesShown
+        local fullscreen = "1"
+        C_CVar = nil
+        GetCVar = function(name) if name == "gxMaximize" then return fullscreen end end
+        addon.isForever = true
+        assert(not addon:HasCompanionWindowModeRisk(respanned),
+            "a full-size native span must not raise a low-resolution warning")
+        GetPhysicalScreenSize = function() return 2560, 1440 end
+        local accepted = viewport:GetMetrics()
+        assert(accepted.isSpanned and addon:GetCompanionNoticeKind(accepted) == "WINDOW_MODE",
+            "accepted UI geometry can coexist with a single-monitor native size in Fullscreen (Windowed)")
+        local shown = {}
+        addon.ShowPopup = function(_, key) shown[#shown+1] = key end
+        addon._companionNoticesShown = {}
+        addon:ShowCompanionNotice("WINDOW_MODE", accepted)
+        addon:ShowCompanionNotice("WINDOW_MODE", accepted)
+        assert(#shown == 1 and shown[1] == "OFFHAND_COMPANION_WINDOW_MODE_WARNING",
+            "an unchanged fullscreen span must warn once")
+        StaticPopupDialogs.OFFHAND_COMPANION_WINDOW_MODE_WARNING.OnAccept()
+        addon:HideCompanionNotices()
+        addon:ShowCompanionNotice("WINDOW_MODE", accepted)
+        assert(#shown == 1, "a display transition must not reopen a dismissed fullscreen warning")
+        assert(not addon:RefreshCompanionNoticeState(accepted),
+            "a dismissed fullscreen advisory must leave character setup available")
+        addon._windowModeWarningDismissed = nil
+        for _, mode in ipairs({"0", "unsupported"}) do
+            fullscreen = mode
+            assert(not addon:GetCompanionNoticeKind(accepted),
+                "a single-monitor reading alone must not warn in a working or unknown mode")
+        end
+        fullscreen = "1"
+        companion.mode = "SPLIT_ULTRAWIDE"
+        assert(not addon:HasCompanionWindowModeRisk(viewport:GetMetrics()),
+            "a single-display split must not receive two-monitor instructions")
+        companion.mode = "DUAL_DISPLAY"
+        UIParent:SetSize(1365.333333, 768)
+        local recovery = viewport:GetMetrics()
+        assert(not recovery.isSpanned and addon:HasCompanionWindowModeRisk(recovery)
+            and not addon:GetCompanionNoticeKind(recovery),
+            "Forever's single-screen HUD recovery must retain ownership of its prompt")
+        addon:ShowForeverLayoutRecoveryPrompt("fallback", "My HUD", "Modern", recovery)
+        local card = StaticPopupDialogs.OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT
+        assert(card.text:find(addon.L["SPAN_WINDOW_MODE_REMEDY"], 1, true) and not card.button3,
+            "wrong-mode HUD recovery should explain how to re-span instead of offering a reload")
+        assert(manual:SetGeometryPreference("MANUAL"))
+        assert(not addon:HasCompanionWindowModeRisk(viewport:GetMetrics()),
+            "a stale Companion plan must not deliver Companion instructions during manual placement")
+        addon.ShowPopup, addon._companionNoticesShown = oldShow, oldShown
+        GetCVar, C_CVar, addon.isForever = oldGet, oldCVar, oldForever
+    end
 
     OffhandDB, OffhandCompanionTopology = savedAccount, savedTopology
     GetPhysicalScreenSize, WorldFrame = savedScreenSize, savedWorldFrame
@@ -1010,6 +1089,196 @@ for _, text in ipairs({wizardFrame.welcomeText,wizardFrame.topoText,wizardFrame.
     assert(text.wordWrap == true, "Wizard guidance must wrap instead of truncating native text")
 end
 assert(wizardFrame:IsShown() == true, "Wizard frame must be shown after Wizard:Open()")
+do
+    local originalCheck = addon.HasViewportConflict
+    local intro = wizardFrame.welcomeText
+    local originalIntro, originalHeight = intro:GetText(), intro:GetHeight()
+    local warning = addon.L.SECOND_MONITOR_PANELS_CONFLICT
+    addon.HasViewportConflict = function() return true end
+
+    SlashCmdList.OFFHAND("wizard")
+    assert(intro:GetText():find(originalIntro, 1, true) and intro:GetText():find(warning, 1, true)
+        and wizardFrame.recommendedButton == wizardFrame.autoBtn and wizardFrame.autoBtn:IsEnabled(),
+        "direct calibration must explain the viewport conflict and keep the usual next action")
+    assert(intro:GetHeight() > originalHeight
+        and -wizardFrame.progressText.points.TOPLEFT.y >= 54 + intro:GetHeight() + 12,
+        "the progress controls must clear the wrapped warning")
+    wizardFrame:SetStep(2)
+    wizardFrame:UpdateState()
+    assert(intro:GetText():find(warning, 1, true), "refreshing geometry must retain the warning")
+    wizardFrame:ShowRecovery("span")
+    assert(intro:GetText():find(addon.L.WIZARD_RECOVERY_INTRO, 1, true)
+        and intro:GetText():find(warning, 1, true), "placement recovery must preserve both messages")
+
+    addon.HasViewportConflict = originalCheck
+    addon.Wizard:Open(1)
+    assert(intro:GetText() == originalIntro and intro:GetHeight() == originalHeight,
+        "ordinary calibration should reserve no room for an absent addon")
+end
+do
+    local step, hudScale = wizardFrame.step, addon.db.hudScale
+    local setCVar, cvars, setRootScale, updateWindow = SetCVar, C_CVar, UIParent.SetScale, UpdateWindow
+    local writes = 0
+    local function trackWrite() writes = writes + 1 end
+    SetCVar, UIParent.SetScale, UpdateWindow = trackWrite, trackWrite, trackWrite
+    C_CVar = {GetCVar = cvars and cvars.GetCVar, SetCVar = trackWrite}
+    assert(wizardFrame.displayCheckButton:GetParent() == (wizardFrame.header or wizardFrame),
+        "the display check must remain reachable when switching calibration pages")
+    wizardFrame.displayCheckButton.scripts.OnClick()
+    local check = addon.DisplayCheck
+    assert(check.frame:IsShown() and not check.result, "calibration must open a fresh visual check")
+    local frame = check.frame
+    assert(not frame.windowedButton:IsShown() and not frame.supportButton:IsShown()
+        and not frame.supportText:IsShown(), "wait for a visual issue before offering recovery")
+    local vertical, horizontal = {}, {}
+    for _, texture in ipairs(frame.pattern.stripes.textures) do
+        if texture.width == 1 and texture.height == 48 then table.insert(vertical, texture.point[4]) end
+        if texture.width == 48 and texture.height == 1 then table.insert(horizontal, -texture.point[5]) end
+    end
+    assert(frame.pattern:GetWidth() == 128 and frame.pattern:GetHeight() == 128)
+    for _, stripes in ipairs({vertical, horizontal}) do
+        table.sort(stripes)
+        assert(#stripes == 24 and stripes[1] >= 0 and stripes[#stripes] < 128)
+        for i = 2, #stripes do assert(stripes[i] - stripes[i - 1] == 2, "each line needs a one-pixel gap") end
+    end
+    check.frame.passButton.scripts.OnClick()
+    assert(check.result == "PASS" and frame.outcomeText:GetText() == addon.L.DISPLAY_CHECK_GOOD_RESULT)
+    check.frame.closeButton.scripts.OnClick()
+    assert(not check.frame:IsShown() and not check.result and wizardFrame:IsShown()
+            and wizardFrame.step == step and addon.db.hudScale == hudScale,
+        "return to the same calibration step and HUD scale after the optional check")
+
+    -- A smaller Mainhand makes the dialog shrink. The test pattern must keep
+    -- its own pixel pitch and align its edges with whole target pixels.
+    local measure = addon.Viewport.GetDisplayCheckMeasurements
+    local m = {layout = "COMPANION", windowModeRisk = true, windowWidth = 1920, windowHeight = 1080,
+        planWidth = 3840, planHeight = 1080, mainWidth = 350, mainHeight = 450,
+        mainCenterX = 682.75, mainCenterY = 384, unitPerPixel = 768 / 1080}
+    addon.Viewport.GetDisplayCheckMeasurements = function()
+        local snapshot = {}
+        for k, v in pairs(m) do snapshot[k] = v end
+        return snapshot
+    end
+    local frameCount = #frames
+    assert(check:Open() and #frames == frameCount)
+    local scale = frame:GetScale()
+    assert(scale < 1 and math.abs(frame.pattern:GetScale() * scale - m.unitPerPixel) < .0001)
+    local edge, root, origin, x, y = frame.pattern:GetPoint(1)
+    assert(edge == "TOPLEFT" and root == UIParent and origin == "BOTTOMLEFT" and x % 1 == 0 and y % 1 == 0,
+        "fractional target coordinates can blur a healthy reference")
+    assert(math.abs(frame.points.CENTER.x * scale - m.mainCenterX) < .001)
+    assert(frame.dimensions:GetText():find("1920×1080", 1, true)
+            and frame.dimensions:GetText():find("3840×1080", 1, true))
+    frame.passButton.scripts.OnClick()
+    assert(check.result == "PASS" and frame.modeWarning:GetText() == addon.L.SPAN_WINDOW_MODE_REMEDY,
+        "the player's visual result must not suppress an independent display-mode warning")
+    frame.issueButton.scripts.OnClick()
+    assert(check.result == "ISSUE" and frame.modeWarning:IsShown() and frame.windowedButton:IsShown()
+        and frame.supportButton:IsShown() and not frame.supportText:IsShown())
+    frame.supportButton.scripts.OnClick()
+    local evidence = frame.supportText:GetText()
+    assert(frame.supportText:IsShown() and evidence:find("WoW screenshot", 1, true)
+        and evidence:find("full desktop screenshot", 1, true) and evidence:find("/offhand diag full", 1, true)
+        and evidence:find("Copy Display Diagnostics", 1, true),
+        "the Companion checklist must identify both screenshots and both diagnostic reports")
+    assert(frame:GetHeight() * frame:GetScale() <= m.mainHeight
+        and math.abs(frame.pattern:GetScale() * frame:GetScale() - m.unitPerPixel) < .0001,
+        "expanded instructions must fit the small Mainhand without rescaling the reference pixels")
+    m.windowModeRisk, m.layout, m.windowWidth = false, "SINGLE", 1904
+    frame.scripts.OnEvent(frame, "DISPLAY_SIZE_CHANGED")
+    frame.scripts.OnUpdate(frame, 0)
+    assert(not check.result and not frame.modeWarning:IsShown() and not frame.scripts.OnUpdate,
+        "a changed measurement invalidates the answer and ends the one-frame refresh")
+    assert(frame.supportText:IsShown() and frame.supportText:GetText():find("Copy Display Diagnostics", 1, true)
+        and frame.windowedButton:IsShown() and frame.supportButton:IsShown(),
+        "after Restore Window, keep the checklist and the action needed for the next step")
+    frame.supportButton.scripts.OnClick()
+    assert(not frame.supportText:IsShown(), "players can collapse support after collecting their captures")
+    m.layout = "COMPANION"
+    check:Refresh()
+    frame.issueButton.scripts.OnClick()
+    assert(frame.outcomeText:GetText() == addon.L.DISPLAY_CHECK_ISSUE_RESULT)
+    m.layout, m.planWidth, m.planHeight = "MANUAL", nil, nil
+    frame.passButton.scripts.OnClick()
+    assert(not check.result, "discard a click if geometry changed before the player answered")
+    check:Close()
+    assert(check:Open() and not frame.supportButton:IsShown() and not frame.supportText:IsShown(),
+        "a new check must start without the previous report's recovery actions")
+    frame.issueButton.scripts.OnClick()
+    assert(frame.outcomeText:GetText() == addon.L.DISPLAY_CHECK_MANUAL_RESULT
+        and not frame.dimensions:GetText():find("3840", 1, true))
+    frame.supportButton.scripts.OnClick()
+    assert(frame.supportText:IsShown() and frame.supportText:GetText():find("/offhand diag full", 1, true)
+        and not frame.supportText:GetText():find("Copy Display Diagnostics", 1, true),
+        "a manual span must offer evidence gathering that the player can do without Companion")
+    frame.passButton.scripts.OnClick()
+    assert(not frame.supportText:IsShown() and not frame.windowedButton:IsShown()
+        and not frame.supportButton:IsShown(), "a clear result should dismiss recovery")
+    local previousYes, previousNo = YES, NO
+    YES, NO = "Yes", "No"
+    m.unitPerPixel = nil
+    assert(check:Refresh() and not check.result and not frame.pattern.stripes:IsShown())
+    assert(frame.instructions:GetText() == addon.L.DISPLAY_CHECK_SHAPE_ONLY
+            and frame.passButton:GetText() == YES and frame.issueButton:GetText() == NO,
+        "unreadable pixel size permits judging the outline only")
+    frame.passButton.scripts.OnClick()
+    assert(check.result == "PASS" and frame.outcomeText:GetText() == YES)
+    YES, NO = previousYes, previousNo
+    frame.scripts.OnKeyDown(frame, "ESCAPE")
+    assert(not frame:IsShown() and not check.result and wizardFrame:IsShown() and wizardFrame.step == step)
+    assert(check:Open())
+    frame.scripts.OnEvent(frame, "PLAYER_REGEN_DISABLED")
+    local outOfCombat = InCombatLockdown
+    InCombatLockdown = function() return true end
+    assert(not frame:IsShown() and not check:Open(), "combat must end the test and prevent a new check")
+    InCombatLockdown, addon.Viewport.GetDisplayCheckMeasurements = outOfCombat, measure
+    SetCVar, C_CVar, UIParent.SetScale, UpdateWindow = setCVar, cvars, setRootScale, updateWindow
+    assert(writes == 0 and addon.db.hudScale == hudScale, "display verification must preserve graphics and HUD settings")
+end
+-- Standalone recovery uses the same guarded mode request as the first-run guide.
+-- There is no guide frame to surface its feedback or advance setup in this path.
+do
+    local check = addon.DisplayCheck
+    local frame = check.frame
+    local oldCVar, oldUpdate, oldPanel = C_CVar, UpdateWindow, SettingsPanel
+    local savedScale, wizardStep = addon.db.hudScale, wizardFrame.step
+    local maximize, writes, applies = "1", 0, 0
+    C_CVar = {
+        GetCVar = function(name) if name == "gxMaximize" then return maximize end end,
+        SetCVar = function(name, value)
+            assert(name == "gxMaximize" and value == "0", "only the supported mode flag may change")
+            maximize, writes = value, writes + 1
+        end,
+    }
+    UpdateWindow = function() applies = applies + 1 end
+    assert(check:Open())
+    frame.issueButton.scripts.OnClick()
+    assert(frame.windowedButton:IsShown() and frame.windowedButton:IsEnabled()
+        and frame.windowedButton:GetText() == addon.L.ONBOARD_SET_WINDOWED and writes == 0 and applies == 0)
+    SettingsPanel = {IsShown = function() return true end}
+    frame.windowedButton.scripts.OnClick()
+    assert(frame.modeFeedback:IsShown() and frame.modeFeedback:GetText() == addon.L.ONBOARD_WINDOWED_CLOSE_SETTINGS
+        and writes == 0 and applies == 0, "respect an open native settings panel and explain how to proceed")
+    SettingsPanel = nil
+    frame.windowedButton.scripts.OnClick()
+    assert(writes == 1 and applies == 1 and maximize == "0" and frame:IsShown()
+        and frame.modeFeedback:IsShown() and frame.modeFeedback:GetText() == addon.L.ONBOARD_WINDOWED_REQUESTED,
+        "a deliberate click must apply the supported setting once and leave visible feedback")
+    assert(not check.result and frame.supportButton:IsShown(),
+        "a changed display mode needs a fresh verdict while preserving a way to report continued blur")
+    assert(not frame.windowedButton:IsEnabled() and frame.windowedButton:GetText() == addon.L.ONBOARD_MODE_ALREADY_BUTTON,
+        "a verified Windowed mode must be represented as already selected")
+    check:Close()
+    maximize = nil
+    assert(check:Open() and not frame.modeFeedback:IsShown() and not frame.windowedButton:IsShown())
+    frame.issueButton.scripts.OnClick()
+    frame.windowedButton.scripts.OnClick()
+    assert(frame.modeFeedback:IsShown() and frame.modeFeedback:GetText() == addon.L.ONBOARD_WINDOWED_UNAVAILABLE
+        and writes == 1 and applies == 1, "unreadable mode must offer manual Graphics instructions")
+    assert(addon.db.hudScale == savedScale and wizardFrame.step == wizardStep and wizardFrame:IsShown())
+    check:Close()
+    C_CVar, UpdateWindow, SettingsPanel = oldCVar, oldUpdate, oldPanel
+end
 assert(wizardFrame.topoText:GetText():find("4000x2560"), "Wizard topoText must show detected resolution")
 assert(wizardFrame.recomText:GetText():find("36.0%%"), "Wizard recomText must show recommended 36% seam")
 assert(wizardFrame.aspectLabel ~= nil and wizardFrame.aspectButtons ~= nil,
@@ -1036,6 +1305,19 @@ assert(not wizardFrame.seamSlider:IsShown() and not wizardFrame.seamTitle:IsShow
         and wizardFrame.seamHelp:GetText()==addon.L.WIZARD_COMPANION_SEAM,
     "Companion seam review must hide width controls and retain physical alignment")
 addon.Viewport.GetMetrics = initialWizardMetrics
+do
+    local apply, ratio = addon.ApplyFullLayout, addon.db.deckWidthRatio
+    local layouts = 0
+    addon.ApplyFullLayout = function() layouts = layouts + 1 end
+    addon.db.deckWidthRatio = 0.41125
+    wizardFrame:UpdateState()
+    assert(layouts == 0 and addon.db.deckWidthRatio == 0.41125,
+        "displaying the saved seam must not round it or reapply the layout")
+    wizardFrame.seamSlider:SetValue(0.45)
+    assert(layouts == 1 and math.abs(addon.db.deckWidthRatio - 0.45) < 0.00001,
+        "a manual seam change must still apply the player's layout")
+    addon.ApplyFullLayout, addon.db.deckWidthRatio = apply, ratio
+end
 wizardFrame:UpdateState()
 wizardFrame:SetStep(2)
 assert(wizardFrame.aspectButtons[1]:IsShown() and wizardFrame.aspectButtons[1]:IsEnabled() == true
@@ -1453,6 +1735,12 @@ local wizardOpened = false
 local originalWizardOpen = addon.Wizard.Open
 addon.Wizard.Open = function() wizardOpened = true end
 
+SlashCmdList["Offhand"]("verify")
+assert(addon.DisplayCheck.frame:IsShown() and not wizardOpened, "verify opens independently of calibration")
+addon.DisplayCheck.frame.issueButton.scripts.OnClick()
+assert(addon.DisplayCheck.result == "ISSUE")
+addon.DisplayCheck:Close()
+
 SlashCmdList["Offhand"]("wizard")
 assert(wizardOpened == true, "/Offhand wizard must call Offhand.Wizard:Open()")
 
@@ -1702,6 +1990,25 @@ do
         GetCVarInfo = function(name) return values[name], "0", false, false, false, false, false end,
     }
     UpdateWindow = function() applies = applies + 1 end
+    do
+        local wrath, build, realmAPI = addon.isLegacyWrath, addon.clientBuild, C_Realm
+        local method = addon.GetOnboardingSetupMethod
+        addon.isLegacyWrath, addon.clientBuild, C_Realm = true, "12340", {}
+        addon.GetOnboardingSetupMethod = function() return "COMPANION" end
+        values.gxWindow = "1"
+        onboardingFrame:SetPage(3)
+        assert(onboardingFrame.nextButton:IsEnabled() and addon.Onboarding:SetWindowedMode())
+        assert(#writes == 0 and applies == 0 and values.gxMaximize == "1")
+        values.gxWindow = "0"
+        onboardingFrame:SetPage(3)
+        assert(not onboardingFrame.nextButton:IsEnabled(), "CoA exclusive fullscreen must still be rejected")
+        values.gxWindow = "1"
+        addon.GetOnboardingSetupMethod = function() return "MANUAL" end
+        onboardingFrame:SetPage(3)
+        assert(not onboardingFrame.nextButton:IsEnabled(), "borderless acceptance is specific to Companion")
+        addon.isLegacyWrath, addon.clientBuild, C_Realm = wrath, build, realmAPI
+        addon.GetOnboardingSetupMethod, values.gxWindow = method, nil
+    end
     onboardingFrame:SetPage(3)
     assert(onboardingFrame.statusText:GetText() == addon.L["ONBOARD_STATE_MODE_OTHER"])
     onboardingFrame.nextButton.scripts.OnClick()
@@ -2014,7 +2321,8 @@ do
     local stage, signature = addon.SetupPlacement:GetStage()
     assert(stage == "RELOAD" and protectedReloadCalls == 0
         and not onboardingFrame.actionButton:IsShown() and not onboardingFrame.nextButton.enabled
-        and onboardingFrame.pageBody:GetText() == addon.L.SETUP_MANUAL_RELOAD
+        and onboardingFrame.pageBody:GetText():find(addon.L.SETUP_MANUAL_RELOAD, 1, true)
+        and onboardingFrame.tertiaryActionButton:IsShown()
         and addon:GetOnboardingResumeStep() == 4,
         "Forever must save its manual reload handoff without invoking either reload API")
     assert(not addon.SetupPlacement:Confirm(signature),
@@ -2310,9 +2618,12 @@ for _, method in ipairs({"FANCYZONES", "COMPANION", "MANUAL"}) do
     addon.SetupPlacement:Reset()
     for _, page in ipairs({3, 4}) do
         onboardingFrame:SetPage(page)
-        local expectedBody = page == 3 and addon.L["ONBOARD_MODE_READY_BODY"]
+        local checkLabel = "|cffffd100" .. addon.L.DISPLAY_CHECK_TITLE .. "|r"
+        local expectedBody = page == 3 and (addon.L.ONBOARD_MODE_READY_BODY .. "\n\n" ..
+                string.format(addon.L.ONBOARD_CLARITY_TIMING, checkLabel))
             or (method == "COMPANION" and "" or addon.L.ONBOARD_WINDOWS_DISPLAY_PLACEMENT .. "\n\n") ..
-                string.format(addon.L["ONBOARD_SPAN_" .. method], "|cffffd100" .. addon.L[method == "COMPANION" and "ONBOARD_RELOAD_UI" or "ONBOARD_SPAN_ACK"] .. "|r")
+                string.format(addon.L["ONBOARD_SPAN_" .. method], checkLabel,
+                    "|cffffd100" .. addon.L[method == "COMPANION" and "ONBOARD_RELOAD_UI" or "ONBOARD_SPAN_ACK"] .. "|r")
         assert(onboardingFrame.pageBody:GetText() == expectedBody,
             "preparation must be one task and placement must describe only the selected method")
         onboardingFrame.helpButton.scripts.OnClick()
@@ -2321,8 +2632,11 @@ for _, method in ipairs({"FANCYZONES", "COMPANION", "MANUAL"}) do
             "troubleshooting must reveal only the selected method's detailed instructions")
         onboardingFrame.helpButton.scripts.OnClick()
     end
-    assert(onboardingFrame.actionButton.points.BOTTOM.x == -101,
-        "visible placement actions must be centered without a hidden reload action")
+    assert(onboardingFrame.tertiaryActionButton:IsShown()
+        and onboardingFrame.tertiaryActionButton.points.BOTTOM.x == -202
+        and onboardingFrame.actionButton.points.BOTTOM.x == 0
+        and onboardingFrame.secondaryActionButton.points.BOTTOM.x == 202,
+        "all methods should show the optional clarity check alongside the existing placement actions")
 end
 -- Migrate older welcome-dismissed/incomplete records without a resume marker.
 OffhandDB.onboarding.resumeStep = nil
@@ -2353,8 +2667,12 @@ GetCVar = originalGuideCvar
 assert(loadfile("Core/WorkspaceProfiles.lua"))("Offhand", addon)
 assert(loadfile("Core/WorkspaceRouting.lua"))("Offhand", addon)
 assert(loadfile("UI/WorkspaceOptions.lua"))("Offhand", addon)
-assert(loadfile("Core/ProcDocCompatibility.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/ProcDoc/Data.lua", "Bridges/ProcDoc/Bridge.lua" })
 local optPanel = addon.Options:CreateFloatingPanel()
+optPanel.displayCheckButton.scripts.OnClick()
+assert(addon.DisplayCheck.frame:IsShown() and not addon.DisplayCheck.result,
+    "the Display & HUD settings button must start a fresh test")
+addon.DisplayCheck:Close()
 optPanel.identifyDisplaysButton.scripts.OnClick()
 assert(identifyCalls == 2, "settings must expose the same identification action")
 assert(addon.fullVersion == "2.1.2-beta.18" and addon.releaseDisplay == "Beta 18",
@@ -2433,8 +2751,8 @@ assert(optPanel.scrollFrame:GetVerticalScroll() == 0 and optPanel.tabButtons[2].
 optPanel.tabButtons[1].scripts.OnClick()
 assert(optPanel.scrollFrame:GetVerticalScroll() == 400,
     "returning to a page must restore that page's session scroll position")
-local lastSection = optPanel.sectionButtons[9]
-assert(lastSection and lastSection:IsShown(), "Display must expose all nine section shortcuts")
+local lastSection = optPanel.sectionButtons[(addon.isForever or addon.isRetail) and 10 or 9]
+assert(lastSection and lastSection:IsShown(), "Display must expose every section shortcut")
 assert(-lastSection.points.TOPLEFT.y + lastSection:GetHeight() < optPanel:GetHeight() - 52,
     "section shortcuts must not overlap the fixed footer")
 lastSection.scripts.OnClick()
@@ -2455,6 +2773,42 @@ do
         return cards
     end
     local display, monitor, appearance = Sections(optPanel.tab1), Sections(optPanel.tab2), Sections(optPanel.tab3)
+    if addon.isForever or addon.isRetail then
+        local card = display[7]
+        assert(card.sectionLabel == addon.L.LEADER_TOOLS)
+        local move, reset
+        for _, child in ipairs(card.children) do
+            if child:GetText() == addon.L.GROUP_LOOT_MOVE then move = child end
+            if child:GetText() == addon.L.GROUP_LOOT_RESET then reset = child end
+        end
+        local previous, register = addon.Mainhand, addon.API.RegisterGeometryCallback
+        local x, y, cleared
+        addon.Mainhand = {
+            GetLeaderToolsPlacement = function() return {left=800, top=900, x=200, y=100} end,
+            PlaceLeaderTools = function(_, left, top) x, y = left, top return true end,
+            ResetLeaderTools = function() cleared = true end,
+        }
+        addon.API.RegisterGeometryCallback = function() end
+        move.scripts.OnClick()
+        local handle
+        for _, frame in ipairs(frames) do
+            if frame:GetText() == addon.L.LEADER_TOOLS .. "\n" .. addon.L.GROUP_LOOT_MOVER_DRAG then handle = frame end
+        end
+        assert(handle:IsShown() and handle:GetLeft() == 1000)
+        handle.StartMoving = function(self) self.moving = true end
+        handle.StopMovingOrSizing = function(self) self.moving = false end
+        handle.GetTop = function() return 700 end
+        handle.scripts.OnDragStart(handle)
+        assert(handle.moving)
+        handle.scripts.OnDragStop(handle)
+        assert(x == 1000 and y == 700 and not handle:IsShown())
+        move.scripts.OnClick()
+        handle.scripts.OnEvent(handle, "PLAYER_REGEN_DISABLED")
+        assert(not handle:IsShown())
+        reset.scripts.OnClick()
+        assert(cleared)
+        addon.Mainhand, addon.API.RegisterGeometryCallback = previous, register
+    end
     assert(display[1].sectionLabel == addon.L.CARD_LAYOUT_PRESETS
         and display[2].sectionLabel == addon.L.CARD_VIEWPORT_AR
         and display[3].sectionLabel == addon.L.CARD_SCALE_ALIGNMENT,
@@ -2464,6 +2818,27 @@ do
         and monitor[3].sectionLabel == addon.L[addon.isForever
             and "CARD_CHARACTER_WINDOW" or "CARD_WORKSPACE_WINDOW_CONTROL"],
         "map and everyday window controls must lead the Offhand page")
+    do
+        local nativeLabel = string.format(addon.L.ZONEMAP_DESTINATION, addon.L.ZONEMAP_NATIVE)
+        local button
+        for _, child in ipairs(monitor[1].children) do
+            if child:GetText() == nativeLabel then button = child; break end
+        end
+        assert(button, "Zone Map destination must be discoverable in the map card")
+        local savedMetrics = addon.Viewport.GetMetrics
+        addon.Viewport.GetMetrics = function() return {primaryWorkspaceRegion="left", workspaceRegions={{id="left"},{id="right"}}} end
+        button.scripts.OnClick()
+        assert(addon.db.zoneMapDestination == true and button:GetText()
+            == string.format(addon.L.ZONEMAP_DESTINATION, addon.L.ZONEMAP_DEFAULT))
+        button.scripts.OnClick()
+        assert(addon.db.zoneMapDestination == "@mainhand" and button:GetText()
+            == string.format(addon.L.ZONEMAP_DESTINATION, addon.L.WORKSPACE_ROUTE_MAINHAND))
+        button.scripts.OnClick()
+        assert(addon.db.zoneMapDestination == "right")
+        button.scripts.OnClick()
+        assert(addon.db.zoneMapDestination == nil and button:GetText() == nativeLabel)
+        addon.Viewport.GetMetrics = savedMetrics
+    end
     if addon.isForever then
         assert(monitor[3]:GetHeight() == 100, "Forever must use a compact Character scale card")
         for _, child in ipairs(monitor[3].children) do
@@ -3254,7 +3629,9 @@ do
     local generated, reopen, reloads
     local characterOwned = false
     local ellesmereReview, importReload, importPrompts, previewGamepad
-    addon.EllesmereLayout = {
+    addon.HUDTransfer = {
+        id = "EllesmereUI", addon = "EllesmereUI", copyDirection = "ellesmere",
+        text = addon.API.GetBridgeNamespace("EllesmereUI").transferText,
         IsAvailable = function() return true end,
         ShowPreview = function(_, direction, callback)
             assert(direction == ((previewGamepad or ellesmereReview) and "ellesmere" or "fit")
@@ -3270,7 +3647,7 @@ do
             importPrompts = (importPrompts or 0) + 1
         end,
     }
-    addon.Mainhand.GetEllesmereLayoutSource = function()
+    addon.Mainhand.GetHUDTransferSource = function()
         return {generated = generated, generatedActive = true, characterOwned = characterOwned,
             controller = previewGamepad}
     end
@@ -3351,19 +3728,19 @@ do
     wizardFrame.finishBtn.scripts.OnClick()
     assert(wizardFrame.step == 6 and createMainhandLayoutCount == creates + 1 and reloads == 1,
         "a matching existing layout must advance without being recreated or reloaded")
-    addon.Mainhand.GetEllesmereLayoutSource = function() return {generated = generated, generatedActive = false} end
+    addon.Mainhand.GetHUDTransferSource = function() return {generated = generated, generatedActive = false} end
     keepButton.scripts.OnClick()
     assert(wizardFrame:IsShown() and wizardFrame.step == 5,
         "Finish Setup must recheck that Blizzard still has the matching layout active")
-    addon.Mainhand.GetEllesmereLayoutSource = function() return {generated = generated, generatedActive = true} end
+    addon.Mainhand.GetHUDTransferSource = function() return {generated = generated, generatedActive = true} end
     wizardFrame.finishBtn.scripts.OnClick()
     keepButton.scripts.OnClick()
     assert(not wizardFrame:IsShown() and not OffhandCharDB.wizardProgressStep
         and not OffhandCharDB.wizardRecoveryStep, "Finish Setup must be available without an import")
 
     ellesmereReview = true
-    addon.Mainhand.GetEllesmereLayoutSource = function()
-        return {generated = generated, generatedActive = true, characterOwned = true, ellesmereReview = true}
+    addon.Mainhand.GetHUDTransferSource = function()
+        return {generated = generated, generatedActive = true, characterOwned = true, transferReview = true}
     end
     addon.Wizard:OpenHUDSetup(true)
     assert(wizardFrame.step == 6 and createMainhandLayoutCount == creates + 1 and reloads == 1,
@@ -3382,7 +3759,7 @@ do
     importReload, ellesmereReview = nil, nil
 
     local selectPrompt
-    addon.Mainhand.GetEllesmereLayoutSource = function() return {generated = generated, generatedActive = false} end
+    addon.Mainhand.GetHUDTransferSource = function() return {generated = generated, generatedActive = false} end
     addon.Mainhand.GetLayoutStatus = function() return {generatedName = "Other mode"} end
     addon.Mainhand.UseExistingEditModeLayout = function(_, name)
         assert(name == "Offhand", "wizard activation must target the current mode's matching layout")
@@ -3441,6 +3818,16 @@ do
         addon.SetupPlacement:Reset()
         onboardingFrame:SetPage(4)
         onboardingFrame:Show()
+        local refresh, refreshes = onboardingFrame.RefreshPlacementState, 0
+        onboardingFrame.RefreshPlacementState = function(self)
+            refreshes = refreshes + 1
+            refresh(self)
+        end
+        for i = 1, 100 do onboardingFrame.scripts.OnEvent(onboardingFrame, "CVAR_UPDATE", "Sound_MusicVolume") end
+        assert(refreshes == 0, "unrelated CVar updates must not rebuild the placement page")
+        onboardingFrame.scripts.OnEvent(onboardingFrame, "CVAR_UPDATE", "gxMaximize")
+        assert(refreshes == 1, "window mode changes must still update placement readiness")
+        onboardingFrame.RefreshPlacementState = refresh
         if deferred then
             onboardingFrame.scripts.OnEvent(onboardingFrame, "DISPLAY_SIZE_CHANGED")
             coreFrame.scripts.OnEvent(coreFrame, "DISPLAY_SIZE_CHANGED")
@@ -3455,6 +3842,8 @@ do
         end
         assert(not onboardingFrame.actionButton.enabled and onboardingFrame.statusText:GetText():find(
             addon.L.ONBOARD_STATUS_GEOMETRY_SETTLING, 1, true), "fixture must reproduce the disabled settling guide")
+        assert(onboardingFrame.tertiaryActionButton:IsShown() and not onboardingFrame.tertiaryActionButton:IsEnabled(),
+            "wait for the measured window to settle before running the guide's clarity check")
         if deferred then
             locked = true
             settle()
@@ -3519,13 +3908,48 @@ do
         physicalWidth=4000, physicalHeight=2560,
     }
     addon.Viewport.GetMetrics = function() return metrics end
+    local getCVar, cvar, enabled = GetCVar, C_CVar, addon.db.enabled
+    local maximize = "0"
+    C_CVar = nil
+    GetCVar = function(name)
+        if name == "gxWindow" then return "1" end
+        if name == "gxMaximize" then return maximize end
+        return getCVar and getCVar(name)
+    end
+    addon.db.enabled = false
     _G.OffhandCompanionTopology = nil
     C_AddOns.LoadAddOn = function() error("Companion setup must not load a second addon") end
     C_UI = {Reload=function() reloads=reloads+1 end}
     addon:SetOnboardingSetupMethod("COMPANION")
     addon.SetupPlacement:Reset()
     onboardingFrame:SetPage(3)
+    onboardingFrame:Show()
+    local verify, check = onboardingFrame.tertiaryActionButton, addon.DisplayCheck
+    assert(not verify:IsShown(), "ordinary single-window setup should introduce the test without asking for a result yet")
+    maximize = "1"
+    onboardingFrame.scripts.OnEvent(onboardingFrame, "CVAR_UPDATE", "gxMaximize")
+    assert(verify:IsShown() and verify:IsEnabled() and verify:GetText() == addon.L.DISPLAY_CHECK_TITLE,
+        "offer a diagnostic on the Windowed step when a fullscreen window may already have been stretched")
+    local checkpoint = addon:GetPlacementCheckpoint()
+    verify.scripts.OnClick()
+    assert(check.frame:IsShown() and onboardingFrame.page == 3 and not onboardingFrame.nextButton.enabled)
+    check.frame.issueButton.scripts.OnClick()
+    assert(check.frame.outcomeText:GetText() == addon.L.DISPLAY_CHECK_ISSUE_RESULT,
+        "an unrecognized Companion span should still offer its Restore Window instructions")
+    check.frame.supportButton.scripts.OnClick()
+    assert(check.frame.supportText:IsShown() and check.frame.supportText:GetText():find("Copy Display Diagnostics", 1, true)
+        and maximize == "1" and onboardingFrame.page == 3,
+        "first-span support must recognize the guide's Companion choice before layout detection")
+    check:Close()
+    assert(onboardingFrame:IsShown() and addon:GetPlacementCheckpoint() == checkpoint and not addon.db.enabled,
+        "reporting blur must leave the display-mode gate, saved checkpoint and viewport unchanged")
+    maximize = "0"
+    onboardingFrame.scripts.OnEvent(onboardingFrame, "CVAR_UPDATE", "gxMaximize")
     onboardingFrame:SetPage(4)
+    assert(verify:IsShown() and verify:IsEnabled(), "players can check clarity before reloading the first Companion span")
+    verify.scripts.OnClick()
+    assert(check.frame:IsShown() and check.measurements.layout == "SINGLE", "a fresh install has no confirmed plan before reloading")
+    check:Close()
     assert(onboardingFrame:GetDialogBounds(metrics) == metrics, "never assume a Mainhand before topology is loaded")
     assert(onboardingFrame.actionButton.enabled and not onboardingFrame.nextButton.enabled,
         "a first span must offer Reload UI without claiming that its topology is known")
@@ -3554,6 +3978,7 @@ do
     addon:SetOnboardingSetupMethod(method)
     addon:SetPlacementCheckpoint(oldCheckpoint)
     assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
+    GetCVar, C_CVar, addon.db.enabled = getCVar, cvar, enabled
 end
 
 -- Unconfirmed independent placement uses the proposed game area only for the guide.
@@ -3616,6 +4041,20 @@ do
         assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
         onboardingFrame:SetPage(4)
         assert(onboardingFrame.nextButton.enabled and onboardingFrame.nextButton:GetText() == addon.L.QUICK_CONFIRM)
+        if choice == "use" then
+            local checkpoint, resume = addon:GetPlacementCheckpoint(), addon:GetOnboardingResumeStep()
+            local verify = onboardingFrame.tertiaryActionButton
+            assert(verify:IsShown() and verify:IsEnabled() and verify:GetText() == addon.L.DISPLAY_CHECK_TITLE,
+                "offer the test again after reload while the first span is ready for visual confirmation")
+            verify.scripts.OnClick()
+            assert(addon.DisplayCheck.frame:IsShown())
+            addon.DisplayCheck.frame.passButton.scripts.OnClick()
+            addon.DisplayCheck:Close()
+            assert(onboardingFrame:IsShown() and onboardingFrame.page == 4 and not addon.db.enabled
+                and checkpoint == addon:GetPlacementCheckpoint() and resume == addon:GetOnboardingResumeStep()
+                and not addon:IsSetupComplete() and reloads == before + 1,
+                "a visual result must leave confirmation, reload and saved guide progress to their existing controls")
+        end
         if choice == "changed" then
             geometry.workspacePixelHeight = geometry.workspacePixelHeight - 128
             onboardingFrame.nextButton.scripts.OnClick()

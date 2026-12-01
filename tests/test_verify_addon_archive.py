@@ -19,6 +19,7 @@ class VerifyAddonArchiveTests(unittest.TestCase):
         cls.addClassCleanup(fixture.cleanup)
         cls.root = Path(fixture.name)
         cls.files = {name: b"fixture\n" for name in verifier["ROOT_FILES"]}
+        cls.files.update({name: b"## Title: Offhand\n" for name in cls.files if name.endswith(".toc")})
         cls.files.update({
             "Core/Config.lua": b"return {}\n",
             "Bridges/DaylightUI/Core.lua": b"return {}\n",
@@ -56,6 +57,18 @@ class VerifyAddonArchiveTests(unittest.TestCase):
         self.assertEqual(record["sha256"], digest)
         self.assertEqual(record["files"], len(self.files))
         self.assertEqual(record["revision"], verifier["git"](self.root, "rev-parse", "HEAD").decode().strip())
+
+    def test_private_candidate_requires_the_exact_manifest_transformation(self):
+        files = {name: content.replace(b"## Title: Offhand\n", b"## Title: Offhand [QA rc1]\n## X-Offhand-Candidate: rc1\n")
+                 if name.endswith(".toc") else content for name, content in self.files.items()}
+        archive = self.write_archive(files)
+        verifier["verify"](self.root, archive, "HEAD", candidate_id="rc1")
+        for label in (None, "rc2"):
+            with self.assertRaisesRegex(ValueError, "Archive content differs"):
+                verifier["verify"](self.root, archive, "HEAD", candidate_id=label)
+        files["Offhand.toc"] += b"## Notes: changed\n"
+        with self.assertRaisesRegex(ValueError, "Archive content differs"):
+            verifier["verify"](self.root, self.write_archive(files), "HEAD", candidate_id="rc1")
 
     def test_rejects_changed_text_and_binary(self):
         for path, contents in {"Core/Config.lua": b"return nil\n", "Media/icon.blp": b"\x00\n"}.items():

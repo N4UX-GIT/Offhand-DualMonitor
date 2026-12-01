@@ -6,8 +6,12 @@ Offhand.WhatsNew = WhatsNew
 
 -- The paired Companion and the version published in Microsoft Store can differ.
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
-local storeVersion = "2.1.9-beta.1"
+local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.46"] = { pages = {"ADDONS", "ALERTS", "LEADER", "FIXES"},
+        coaPage = "COA", prefix = "WHATS_NEW_46_" },
+    ["2.1.5-beta.45"] = { pages = {"ADDONS", "MAPS", "PANELS", "INTEGRATIONS",
+        "COMPANION", "SETUP", "CHAT_BAGS", "ADDON_FIXES"}, prefix = "WHATS_NEW_45_" },
     ["2.1.5-beta.44"] = { highlights = "WHATS_NEW_BETA44",
         notes = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.44-r2" },
     ["2.1.5-beta.43"] = { highlights = "WHATS_NEW_BETA43" },
@@ -33,17 +37,23 @@ local function Compare(actual, expected)
     return Offhand.Viewport:CompareReleaseVersions(actual, expected)
 end
 
+local function CoAPage(release)
+    if release and release.coaPage and Offhand.API and Offhand.API.IsCoAClient
+        and Offhand.API.IsCoAClient() then return release.coaPage end
+end
+
 function WhatsNew:HasUnseenRelease()
     local current = Offhand.fullVersion
     if type(OffhandDB) ~= "table" or type(current) ~= "string" or current == "" then return false end
     local seen = OffhandDB.lastSeenRelease
-    if seen == current then return false end
+    if seen == current then
+        return OffhandDB.lastSeenCoARelease ~= current and CoAPage(releases[current]) ~= nil
+    end
     local order = Compare(current, seen)
     return order == nil or order > 0
 end
 
-local function ReleaseMessage()
-    local release = releases[Offhand.fullVersion]
+local function LegacyMessage(release)
     local lines = { L[release and release.highlights or "WHATS_NEW_FALLBACK"] }
     if release and not release.highlightsOnly then
         lines[#lines + 1] = release.companion
@@ -51,20 +61,62 @@ local function ReleaseMessage()
             or L["WHATS_NEW_COMPANION_UNCHANGED"]
     end
 
-    -- The bridge identifies the writer of the last span, even when its old
-    -- geometry no longer matches. It is not a probe of the installed desktop app.
+    return table.concat(lines, "\n\n")
+end
+
+local function SuggestStore()
+    -- Only the last span writer is known, independently of the paired beta.
     local bridge = _G.OffhandCompanionTopology
     local lastUsed = type(bridge) == "table" and bridge.companionVersion
     local order = Compare(lastUsed, storeVersion)
-    local suggestStore = order ~= nil and order < 0
-    if suggestStore and not (release and release.highlightsOnly) then
-        lines[#lines + 1] = L["WHATS_NEW_COMPANION_CHECK"]
-    end
-    return table.concat(lines, "\n\n"), suggestStore
+    return order ~= nil and order < 0
 end
 
 local function Fit(f, metrics)
-    f:SetHeight(110 + f.body:GetHeight() + (f.link:IsShown() and f.copyHint:GetHeight() + 38 or 0))
+    local paged = f.pages
+    local width = paged and math.max(340, math.min(580, (metrics and metrics.gameWidth or UIParent:GetWidth()) - 32)) or 560
+    local inner = width - 48
+    f:SetWidth(width)
+    local top = 20 + Controls.FitCompactParagraph(f.title, f.title:GetText(), inner - 28) + 12
+    if paged then
+        f.heading:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -top)
+        top = top + Controls.FitCompactParagraph(f.heading, f.heading:GetText(), inner) + 8
+    end
+    local textWidth = inner - 22
+    f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -top)
+    local textHeight = Controls.FitCompactParagraph(f.body, f.body:GetText(), textWidth)
+    f.scrollChild:SetSize(textWidth, textHeight)
+    f.link:SetWidth(inner)
+    local footer = 56
+    if paged then
+        local navWidth = math.floor(inner * .30)
+        f.previous:SetWidth(navWidth)
+        f.next:SetWidth(navWidth)
+        f.progress:SetWidth(inner - 2 * navWidth - 8)
+        f.storeButton:SetWidth(math.floor((inner - 8) / 2))
+        f.notesButton:SetWidth(math.floor((inner - 8) / 2))
+        footer = footer + 38
+    else
+        f.storeButton:SetWidth(160)
+        f.notesButton:SetWidth(160)
+    end
+    if f.link:IsShown() then
+        f.link:SetPoint("BOTTOM", f, "BOTTOM", 0, footer - 4)
+        footer = footer + 34 + Controls.FitCompactParagraph(f.copyHint, L["WHATS_NEW_COPY_HINT"], inner)
+    end
+    local limit = (metrics and metrics.gameHeight or UIParent:GetHeight()) - 32
+    -- Keep the topic controls under the pointer while the reader changes pages.
+    -- FitDialog scales the whole guide below its minimum readable layout.
+    local dialogHeight = paged and math.max(300, math.min(400, limit))
+    local height = paged and math.max(1, dialogHeight - top - footer)
+        or math.min(textHeight, math.max(60, limit - top - footer))
+    f.scroll:SetSize(textWidth, height)
+    f:SetHeight(dialogHeight or top + height + footer)
+    Controls.SetScrollOffset(f.scroll, f.scroll:GetVerticalScroll())
+    local bar = f.scroll.ScrollBar or _G.OffhandWhatsNewScrollScrollBar
+    if bar then
+        if textHeight > height then bar:Show() else bar:Hide() end
+    end
     local scale = Controls.FitDialog(f, metrics)
     f:ClearAllPoints()
     if metrics and metrics.isSpanned and metrics.gameLeft and metrics.gameRight
@@ -92,9 +144,94 @@ local function ShowLink(f, url)
     end
 end
 
+local function Focus(f, button)
+    if f.focused then
+        f.focused.uiFocus = nil
+        Controls.StyleSurface(f.focused, "button")
+    end
+    f.focused = button
+    if button then
+        button.uiFocus = true
+        Controls.StyleSurface(button, "button")
+    end
+end
+
+local function SetPage(f, page, metrics)
+    local release = f.release
+    local pages = f.pages
+    f.page = page
+    local message
+    if pages then
+        local key = release.prefix .. pages[page]
+        f.heading:SetText(L[key .. "_TITLE"])
+        f.progress:SetText(L.WHATS_NEW_PAGE_COUNT:format(page, #pages))
+        f.previous:SetEnabled(page > 1)
+        f.next:SetText(page == #pages and L.WHATS_NEW_DONE or L.WHATS_NEW_NEXT)
+        message = L[key .. "_BODY"]
+    else
+        message = LegacyMessage(release)
+    end
+    if f.suggestStore and (pages and pages[page] == "COMPANION" or not pages and not (release and release.highlightsOnly)) then
+        message = message .. "\n\n" .. L.WHATS_NEW_COMPANION_CHECK
+    end
+    f.body:SetText(message)
+    f.link:ClearFocus()
+    f.link:Hide()
+    f.copyHint:Hide()
+    Controls.SetScrollOffset(f.scroll, 0)
+    Fit(f, metrics)
+    if f.focused == f.previous and page == 1 then Focus(f, f.next) end
+end
+
+local function Turn(f, delta)
+    local dest = f.page + delta
+    if dest >= 1 and dest <= #f.pages then SetPage(f, dest, Metrics()) end
+end
+
+local function CycleFocus(f, delta)
+    local order = {f.previous, f.next, f.storeButton, f.notesButton}
+    local index = delta > 0 and 0 or 1
+    for i, button in ipairs(order) do if button == f.focused then index = i; break end end
+    repeat index = (index - 1 + delta) % #order + 1 until index ~= 1 or f.page > 1
+    Focus(f, order[index])
+end
+
+local function ScrollPage(f, direction)
+    local amount = math.max(36, f.scroll:GetHeight() - 20)
+    Controls.SetScrollOffset(f.scroll, f.scroll:GetVerticalScroll() + direction * amount)
+end
+
+local function Activate(f)
+    (f.focused or f.next):Click()
+end
+
+local function CloseGuide()
+    WhatsNew:Dismiss()
+end
+
+local function NavigationAction(f, key)
+    if not f:IsShown() or not f.pages or Offhand:IsBlizzardInputReserved()
+        or GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() or f.link.HasFocus and f.link:HasFocus()
+        or IsControlKeyDown and IsControlKeyDown() or IsAltKeyDown and IsAltKeyDown()
+        or key:sub(1, 3) == "PAD" and not Offhand:IsGamepadUIEnabled() then return end
+    if key == "TAB" then return CycleFocus, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1 end
+    if key == "PADDLEFT" or key == "PADDRIGHT" then return CycleFocus, key == "PADDLEFT" and -1 or 1 end
+    if key == "PADLSHOULDER" or (key == "LEFT" and f.focused) then return Turn, -1 end
+    if key == "PADRSHOULDER" or (key == "RIGHT" and f.focused) then return Turn, 1 end
+    if key == "PAGEUP" or key == "PADDUP" then return ScrollPage, -1 end
+    if key == "PAGEDOWN" or key == "PADDDOWN" then return ScrollPage, 1 end
+    if key == "PAD1" or ((key == "SPACE" or key == "ENTER") and f.focused) then return Activate end
+    if key == "PAD2" or key == "ESCAPE" then return CloseGuide end
+end
+
 function WhatsNew:Dismiss()
     if not dialog or not dialog:IsShown() then return end
-    if self:HasUnseenRelease() then OffhandDB.lastSeenRelease = Offhand.fullVersion end
+    if self:HasUnseenRelease() then
+        OffhandDB.lastSeenRelease = Offhand.fullVersion
+        if dialog.release and dialog.pages and dialog.pages[1] == dialog.release.coaPage then
+            OffhandDB.lastSeenCoARelease = Offhand.fullVersion
+        end
+    end
     local afterDismiss = self.afterDismiss
     self:Interrupt()
     if afterDismiss then C_Timer.After(0, afterDismiss) end
@@ -109,6 +246,42 @@ function WhatsNew:Interrupt()
     if self:IsShown() then dialog:Hide() end
 end
 
+local recoveryChoices = { OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT = true, OFFHAND_FOREVER_RESTORE_LAYOUT = true }
+local nativeRecovery
+local function RecoveryChoiceVisible()
+    local card = Offhand._gamepadSafePopup
+    return nativeRecovery and nativeRecovery:IsShown()
+        or card and recoveryChoices[card.popupKey] and card:IsShown()
+end
+
+function WhatsNew:RefreshForeverRecovery()
+    local pending = Offhand.HUD and Offhand.HUD.foreverMismatchConfirmationPending
+    if RecoveryChoiceVisible() or (pending and self.afterDismiss) then
+        self.afterRecovery = self.afterDismiss or self.afterRecovery
+        self:Interrupt()
+    elseif not pending and self.afterRecovery then
+        local resume = self.afterRecovery
+        self.afterRecovery = nil
+        -- The native popup can hide before its hardware-click callback finishes.
+        -- Re-enter the normal login checks on the next frame with fresh state.
+        C_Timer.After(0, resume)
+    end
+end
+
+for key in pairs(recoveryChoices) do
+    local choice = StaticPopupDialogs and StaticPopupDialogs[key]
+    if choice then
+        choice.OnShow = function(frame)
+            nativeRecovery = frame
+            WhatsNew:RefreshForeverRecovery()
+        end
+        choice.OnHide = function(frame)
+            if nativeRecovery == frame then nativeRecovery = nil end
+            WhatsNew:RefreshForeverRecovery()
+        end
+    end
+end
+
 local function CreateDialog()
     local f = CreateFrame("Frame", "OffhandWhatsNewFrame", UIParent,
         not Offhand.isLegacyWrath and "BackdropTemplate" or nil)
@@ -117,7 +290,6 @@ local function CreateDialog()
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f.uiSetupSurface = true
-    Controls.StyleSurface(f, "window")
     Controls.RegisterDialog(f)
 
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
@@ -130,8 +302,18 @@ local function CreateDialog()
     title:SetJustifyH("LEFT")
     f.title = title
 
-    local body = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    body:SetPoint("TOPLEFT", 24, -52)
+    local heading = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    heading:SetJustifyH("LEFT")
+    f.heading = heading
+    local scroll = CreateFrame("ScrollFrame", "OffhandWhatsNewScroll", f, "UIPanelScrollFrameTemplate")
+    scroll:SetSize(490, 1)
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(490, 1)
+    scroll:SetScrollChild(child)
+    Controls.EnableWheelScroll(scroll)
+    f.scroll, f.scrollChild = scroll, child
+    local body = child:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    body:SetPoint("TOPLEFT", child, "TOPLEFT")
     body:SetJustifyH("LEFT")
     body:SetJustifyV("TOP")
     if body.SetWordWrap then body:SetWordWrap(true) end
@@ -149,17 +331,28 @@ local function CreateDialog()
     f.storeButton = Button(L["WHATS_NEW_STORE_LINK"], "BOTTOMLEFT", 24, function()
         ShowLink(f, Offhand.companionStoreUrl)
     end)
-    Button(L["WHATS_NEW_NOTES_LINK"], "BOTTOM", 0, function()
+    f.notesButton = Button(L["WHATS_NEW_NOTES_LINK"], "BOTTOM", 0, function()
         local release = releases[Offhand.fullVersion]
         ShowLink(f, release and release.notes or releasesUrl .. Offhand.fullVersion)
     end)
-    Button(L["BTN_CLOSE"], "BOTTOMRIGHT", -24, function() WhatsNew:Dismiss() end)
+    f.close = Button(L["BTN_CLOSE"], "BOTTOMRIGHT", -24, function() WhatsNew:Dismiss() end)
+    f.previous = Button(L.WHATS_NEW_PREVIOUS, "BOTTOMLEFT", 24, function() Turn(f, -1) end)
+    f.next = Button(L.WHATS_NEW_NEXT, "BOTTOMRIGHT", -24, function()
+        if f.page == #f.pages then WhatsNew:Dismiss() else Turn(f, 1) end
+    end)
+    local progress = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    progress:SetPoint("BOTTOM", f, "BOTTOM", 0, 22)
+    f.progress = progress
 
     local link = Controls.CreateFrame("EditBox", nil, f, "InputBoxTemplate")
     link:SetSize(512, 24)
     link:SetPoint("BOTTOM", 0, 52)
     link:SetScript("OnEscapePressed", link.ClearFocus)
     link:SetScript("OnEnterPressed", link.ClearFocus)
+    link:SetScript("OnTabPressed", function(self)
+        self:ClearFocus()
+        if f.pages then CycleFocus(f, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1) end
+    end)
     f.link = link
     local hint = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     hint:SetPoint("BOTTOMLEFT", link, "TOPLEFT", 0, 4)
@@ -167,29 +360,84 @@ local function CreateDialog()
     hint:SetText(L["WHATS_NEW_COPY_HINT"])
     Controls.FitCompactParagraph(hint, L["WHATS_NEW_COPY_HINT"], 512)
     f.copyHint = hint
-    f:SetScript("OnHide", function() link:ClearFocus() end)
+    f:SetScript("OnHide", function()
+        link:ClearFocus()
+        Focus(f, nil)
+    end)
+    if f.SetPropagateKeyboardInput then
+        local function Dispatch(self, key)
+            if InCombatLockdown() then return end
+            local action, direction = NavigationAction(self, key)
+            self:SetPropagateKeyboardInput(action == nil)
+            if action then action(self, direction) end
+        end
+        f:SetScript("OnKeyDown", Dispatch)
+        if f.EnableGamePadButton then f:SetScript("OnGamePadButtonDown", Dispatch) end
+    end
+    f:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    f:RegisterEvent("UI_SCALE_CHANGED")
+    f:RegisterEvent("PLAYER_REGEN_DISABLED")
+    f:SetScript("OnEvent", function(self, event)
+        if not self:IsShown() then return end
+        if event == "PLAYER_REGEN_DISABLED" then
+            if not self.pages then return end
+            local resume = WhatsNew.afterDismiss
+            WhatsNew:Interrupt()
+            if resume then Offhand:RunOrQueueCombat(resume) end
+        else
+            Fit(self, Metrics())
+        end
+    end)
     f:Hide()
     return f
 end
 
 function WhatsNew:Open(metrics)
-    if Offhand:IsBlizzardInputReserved() then return false end
+    local release = releases[Offhand.fullVersion]
+    if RecoveryChoiceVisible() or Offhand:IsBlizzardInputReserved()
+        or release and release.pages and InCombatLockdown() then return false end
     if dialog and dialog:IsShown() then return true end
     dialog = dialog or CreateDialog()
-    local message, prompt = ReleaseMessage()
+    Controls.StyleSurface(dialog, "window")
+    dialog.release = release
+    dialog.pages = release and release.pages
+    local coaPage = CoAPage(release)
+    if coaPage then dialog.pages = {coaPage, unpack(release.pages)} end
+    local paged = dialog.pages
+    dialog.suggestStore = SuggestStore()
     dialog.title:SetText(L["WHATS_NEW_TITLE"]:format(Offhand.fullVersion))
-    dialog.body:SetText(message)
-    Controls.FitCompactParagraph(dialog.body, message, 512)
-    Controls.SetRecommendedButton(dialog.storeButton, prompt)
-    dialog.link:Hide()
-    dialog.copyHint:Hide()
-    Fit(dialog, metrics or Metrics())
+    Controls.SetRecommendedButton(dialog.storeButton, dialog.suggestStore)
+    for _, control in ipairs({dialog.heading, dialog.previous, dialog.next, dialog.progress}) do
+        if paged then control:Show() else control:Hide() end
+    end
+    dialog.storeButton:ClearAllPoints()
+    dialog.notesButton:ClearAllPoints()
+    if paged then
+        dialog.close:Hide()
+        dialog.storeButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 24, 52)
+        dialog.notesButton:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -24, 52)
+    else
+        dialog.close:Show()
+        dialog.storeButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 24, 14)
+        dialog.notesButton:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 14)
+    end
+    if dialog.SetPropagateKeyboardInput then
+        dialog:SetPropagateKeyboardInput(true)
+        dialog:EnableKeyboard(paged ~= nil)
+        if dialog.EnableGamePadButton then dialog:EnableGamePadButton(paged ~= nil) end
+    end
+    SetPage(dialog, 1, metrics or Metrics())
     dialog:Show()
     return true
 end
 
 function WhatsNew:MaybeShow(metrics, afterDismiss)
     if not self:HasUnseenRelease() then return false end
+    if RecoveryChoiceVisible() or Offhand.HUD and Offhand.HUD.foreverMismatchConfirmationPending then
+        self.afterRecovery = afterDismiss
+        return true
+    end
+    self.afterRecovery = nil
     if InCombatLockdown() then
         if not self.queued then
             self.queued = true

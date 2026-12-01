@@ -54,8 +54,9 @@ local metrics = { workspaceLeft = 0, workspaceRight = 640,
     workspaceBottom = 0, workspaceTop = 1440 }
 local x, y = persistence.ClampWorkspacePoint(metrics, 100, 1000, 900, 1600, false)
 assert(x == 12 and x + 900 > metrics.workspaceRight)
-assert(y - 1600 >= metrics.workspaceBottom and y > metrics.workspaceTop)
-print("CHARACTERIZED GAP: generic position clamp does not contain oversized panels")
+assert(y == metrics.workspaceTop - 12 and y - 1600 < metrics.workspaceBottom,
+    "A window taller than the workspace must retain a reachable title")
+print("PASS: a window exceeding the workspace keeps its title reachable at native size")
 
 -- Custom regions keep native spell/talent size until a readable scale has live
 -- acceptance. The legacy schema 1 fit above remains intentionally unchanged.

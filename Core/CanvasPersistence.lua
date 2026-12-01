@@ -8,10 +8,12 @@ local _, Offhand = ...
 local Persistence = {}
 Offhand.CanvasPersistence = Persistence
 
-local function HasNativeBaganatorEscape(frame, name)
+-- A self-anchored bag root (Offhand.BagPersistence.IsSelfAnchoredRoot) owns
+-- its native Escape registration on Forever.
+local function HasNativeBagEscape(frame, name)
     local bags = Offhand.BagPersistence
-    return Offhand.isForever and bags and bags.IsBaganatorBackpackRoot
-        and bags.IsBaganatorBackpackRoot(frame, name)
+    return Offhand.isForever and bags and bags.IsSelfAnchoredRoot
+        and bags.IsSelfAnchoredRoot(frame, name)
 end
 
 local function IsVendorGameplayFrame(frame, name)
@@ -176,9 +178,26 @@ function Persistence.SideTabWidth(frame)
     return width or 0
 end
 
+-- Only these two native Forever panels share the workspace spacing rule.
+local function OverlappingWorkspacePeer(frame, m, x, y, width, height)
+    if not Offhand.isForever or not Offhand.WorkspaceRegions then return end
+    local peer
+    if frame == _G.CharacterFrame then peer = _G.SocialUIFrame
+    elseif frame == _G.SocialUIFrame then peer = _G.CharacterFrame end
+    if not peer or (peer.IsForbidden and peer:IsForbidden()) or not peer:IsShown()
+        or peer._OffhandDragging or not Offhand.db.savedWorkspacePositions[peer:GetName()] then return end
+    local px, py, pw, ph = Offhand.WorkspaceRegions:FrameRect(peer)
+    if not px then return end
+    pw = pw + Persistence.SideTabWidth(peer) * peer:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if px >= m.workspaceRight or px + pw <= m.workspaceLeft
+        or py <= m.workspaceBottom or py - ph >= m.workspaceTop
+        or x >= px + pw or x + width <= px or y <= py - ph or y - height >= py then return end
+    return peer, px, py, pw, ph
+end
+
 function Persistence.InstallDrag(Canvas, services)
-    local ShouldYieldFrameToClassicUIForever = services.ShouldYieldFrameToClassicUIForever
-    local ShouldYieldWorldMapToMoveAny = services.ShouldYieldWorldMapToMoveAny
+    local ShouldYieldFrameToExternalOwner = services.ShouldYieldFrameToExternalOwner
+    local ShouldYieldWorldMap = services.ShouldYieldWorldMap
     local IsForeverProfessionsPanel = services.IsForeverProfessionsPanel
     local IsExperimentalForeverProfessionsMovementEnabled = services.IsExperimentalForeverProfessionsMovementEnabled
     local IsPersistentForeverProfessionsPanelName = services.IsPersistentForeverProfessionsPanelName
@@ -209,18 +228,18 @@ function Persistence.InstallDrag(Canvas, services)
         -- End a gesture we started before any policy early return. A native
         -- panel can change protection/ownership during the gesture; skipping
         -- StopMoving in that case leaves it following the cursor indefinitely.
-        if frame._OffhandDragging and not InCombatLockdown() and frame.StopMovingOrSizing then
-            pcall(frame.StopMovingOrSizing, frame)
+        if not alreadyStopped and frame._OffhandDragging and not InCombatLockdown() and frame.StopMovingOrSizing then
+            alreadyStopped = pcall(frame.StopMovingOrSizing, frame)
         end
         if IsWorldMapMaximized(frame) then
             SetPanelDragging(frame, false)
             return
         end
-        if ShouldYieldFrameToClassicUIForever(frame) then
+        if ShouldYieldFrameToExternalOwner(frame) then
             SetPanelDragging(frame, false)
             return
         end
-        if ShouldYieldWorldMapToMoveAny(frame) then
+        if ShouldYieldWorldMap(frame) then
             SetPanelDragging(frame, false)
             return
         end
@@ -311,9 +330,18 @@ function Persistence.InstallDrag(Canvas, services)
 
         if onDeck then
             local previousMainPosition=Offhand.db.savedMainPositions[name]
+            local mapDestination
             if frame == WorldMapFrame then
                 Offhand.db.savedMainPositions.WorldMapFrame = nil
-                Canvas:ConfigureWorldMap()
+                -- Preserve the region under the released map before its scale
+                -- changes. The saved position can belong to another monitor.
+                mapDestination = m
+                if m.workspaceRegions and Offhand.WorkspaceRegions then
+                    local id = Offhand.WorkspaceRegions:Destination(m, dragLeftInParent, dragTopInParent,
+                        frame:GetWidth() * dragScaleFactor, frame:GetHeight() * dragScaleFactor)
+                    mapDestination = Offhand.WorkspaceRegions:ForRegion(m, id)
+                end
+                Canvas:ConfigureWorldMap("WORKSPACE", mapDestination)
             end
             if m.workspaceRegions then Persistence.FitPlayerSpellsToWorkspace(frame,m,false) end
 
@@ -329,8 +357,8 @@ function Persistence.InstallDrag(Canvas, services)
                 frameHeight=(frame:GetHeight() or 0)*scaleFactor
             end
             local fallbackHeight = (UIParent.GetHeight and UIParent:GetHeight()) or 1080
-            local destination=m
-            if m.workspaceRegions and Offhand.WorkspaceRegions then
+            local destination=mapDestination or m
+            if not mapDestination and m.workspaceRegions and Offhand.WorkspaceRegions then
                 local id=Offhand.WorkspaceRegions:Destination(m,xInParent,yInParent,frameWidth,frameHeight)
                 destination=Offhand.WorkspaceRegions:ForRegion(m,id~='MAINHAND' and id or nil)
             end
@@ -360,7 +388,13 @@ function Persistence.InstallDrag(Canvas, services)
                 string.match(name, "^ChatFrame") ~= nil, fallbackHeight
             )
             local clampedX, clampedY = position.x, position.y
-
+            local peer = OverlappingWorkspacePeer(frame, destination, clampedX, clampedY, frameWidth, frameHeight)
+            if peer then
+                local anchor = Offhand.db.savedWorkspacePositions[peer:GetName()]
+                if Persistence.IsPosition(anchor) and not anchor.autoRoute then
+                    position.overlapPeerAnchor = {x=anchor.x, y=anchor.y, regionId=anchor.regionId}
+                end
+            end
             Offhand.db.savedWorkspacePositions[name] = position
             if IsBackpackRoot(name) then
                 Offhand.db.nativeBackpackWorkspacePosition = Offhand.db.savedWorkspacePositions[name]
@@ -422,9 +456,9 @@ function Persistence.InstallDrag(Canvas, services)
                 end
             end
 
-            -- Baganator owns its native Escape registration. Its workspace
-            -- visibility is handled by the bag observer after Escape.
-            if Offhand.db.persistentWorkspacePanels ~= false and not HasNativeBaganatorEscape(frame, name) then
+            -- A self-anchored bag root owns its native Escape registration. Its
+            -- workspace visibility is handled by the bag observer after Escape.
+            if Offhand.db.persistentWorkspacePanels ~= false and not HasNativeBagEscape(frame, name) then
                 UnregisterSpecialFrame(name)
             end
             if restrictedProfessionsMovement then
@@ -449,19 +483,22 @@ function Persistence.InstallDrag(Canvas, services)
                 Offhand.db.nativeBackpackWorkspaceOpen = nil
             end
             if frame == WorldMapFrame then
-                frame:SetScale(1.0)
+                Canvas:ConfigureWorldMap("MAINHAND", m)
                 DemodalizePanel(frame)
             end
 
             local frameScale = (frame.GetEffectiveScale and frame:GetEffectiveScale()) or 1
             local parentScale = (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
             local scaleFactor = frameScale / parentScale
-            -- World Map resets to scale 1 on Mainhand; retain its pre-reset anchor
-            -- units to preserve the established map drag behavior.
-            local xInParent = frame == WorldMapFrame and dragLeftRaw or dragLeftInParent
-            local yInParent = frame == WorldMapFrame and dragTopRaw or dragTopInParent
-            local frameWidth = (frame:GetWidth() or 0) * (frame.GetScale and frame:GetScale() or 1)
-            local frameHeight = (frame:GetHeight() or 0) * (frame.GetScale and frame:GetScale() or 1)
+            local xInParent, yInParent = dragLeftInParent, dragTopInParent
+            -- The older native title-button route restores its unscaled
+            -- Mainhand offsets. Forever uses our independently scaled handle.
+            if frame == WorldMapFrame and not Offhand.isForever and scaleFactor == 1 then
+                xInParent, yInParent = dragLeftRaw, dragTopRaw
+            end
+            local sizeFactor = frame == WorldMapFrame and scaleFactor or (frame.GetScale and frame:GetScale() or 1)
+            local frameWidth = (frame:GetWidth() or 0) * sizeFactor
+            local frameHeight = (frame:GetHeight() or 0) * sizeFactor
             if frameWidth <= 0 then frameWidth = 192 end
             if frameHeight <= 0 then frameHeight = 192 end
 
@@ -481,6 +518,7 @@ function Persistence.InstallDrag(Canvas, services)
                 local w, h = frame:GetWidth(), frame:GetHeight()
                 frame:ClearAllPoints()
                 frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", clampedX * factor, clampedY * factor)
+                if Offhand.isLegacyWrath then Canvas:RefreshWrathQuestArea(frame) end
                         elseif string.match(name, "^PartyMemberFrame") or string.match(name, "^CompactPartyFrame") or name == "CompactRaidFrameContainer" then
                 if EditModeManagerFrame then
                     -- Retail Edit Mode manages these. Do not taint!
@@ -573,19 +611,21 @@ end
 -- Character and Social can each have a valid solo position on the same
 -- workspace. Use the peer's rendered rectangle while both are open, keeping
 -- their saved solo positions intact.
+local function ChoseOverlap(position, peerPosition)
+    local anchor = type(position) == "table" and position.overlapPeerAnchor
+    return Persistence.IsPosition(anchor) and Persistence.IsPosition(peerPosition)
+        and not peerPosition.autoRoute and anchor.regionId == peerPosition.regionId
+        and math.abs(anchor.x - peerPosition.x) < 0.01 and math.abs(anchor.y - peerPosition.y) < 0.01
+end
+
 function Persistence.AvoidWorkspacePeer(frame, m, x, y, width, height)
-    local peer
-    if Offhand.isForever and frame == _G.CharacterFrame then peer = _G.SocialUIFrame
-    elseif Offhand.isForever and frame == _G.SocialUIFrame then peer = _G.CharacterFrame end
-    if not peer or not Offhand.WorkspaceRegions or (peer.IsForbidden and peer:IsForbidden())
-        or not peer:IsShown() or peer._OffhandDragging
-        or not Offhand.db.savedWorkspacePositions[peer:GetName()] then return x, y end
-    local px, py, pw, ph = Offhand.WorkspaceRegions:FrameRect(peer)
-    if not px then return x, y end
-    pw = pw + Persistence.SideTabWidth(peer) * peer:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    if px >= m.workspaceRight or px + pw <= m.workspaceLeft
-        or py <= m.workspaceBottom or py - ph >= m.workspaceTop
-        or x >= px + pw or x + width <= px or y <= py - ph or y - height >= py then return x, y end
+    local peer, px, py, pw, ph = OverlappingWorkspacePeer(frame, m, x, y, width, height)
+    if not peer then return x, y end
+    local saved = Offhand.db.savedWorkspacePositions
+    local position, peerPosition = saved[frame:GetName()], saved[peer:GetName()]
+    if not InCombatLockdown() and (ChoseOverlap(position, peerPosition) or ChoseOverlap(peerPosition, position)) then
+        return x, y
+    end
 
     local left, right = m.workspaceLeft + 12, m.workspaceRight - 12
     local before, after = px - width - 8, px + pw + 8
@@ -601,13 +641,13 @@ function Persistence.AvoidWorkspacePeer(frame, m, x, y, width, height)
     return x, y
 end
 
-local function HasReachableNativeBaganatorAnchor(frame, name, metrics)
+local function HasReachableNativeBagAnchor(frame, name, metrics)
     local bags = Offhand.BagPersistence
-    if not bags or not bags.IsBaganatorBackpackRoot
-        or not bags.IsBaganatorBackpackRoot(frame, name) or not frame.GetPoint then return false end
+    if not bags or not bags.IsSelfAnchoredRoot
+        or not bags.IsSelfAnchoredRoot(frame, name) or not frame.GetPoint then return false end
     local point, relative, relativePoint = frame:GetPoint(1)
-    -- Baganator saves its title drag against a matching UIParent point.
-    -- An Offhand recovery instead uses TOPLEFT relative to BOTTOMLEFT.
+    -- A self-anchored bag saves its title drag against a matching UIParent
+    -- point. An Offhand recovery instead uses TOPLEFT relative to BOTTOMLEFT.
     if not point or point ~= relativePoint or (relative and relative ~= UIParent) then return false end
     local left, top = frame:GetLeft(), frame:GetTop()
     if not left or not top then return false end
@@ -619,8 +659,8 @@ local function HasReachableNativeBaganatorAnchor(frame, name, metrics)
 end
 
 function Persistence.InstallRestore(Canvas, services)
-    local ShouldYieldFrameToClassicUIForever = services.ShouldYieldFrameToClassicUIForever
-    local ShouldYieldWorldMapToMoveAny = services.ShouldYieldWorldMapToMoveAny
+    local ShouldYieldFrameToExternalOwner = services.ShouldYieldFrameToExternalOwner
+    local ShouldYieldWorldMap = services.ShouldYieldWorldMap
     local IsForeverProfessionsPanel = services.IsForeverProfessionsPanel
     local IsExperimentalForeverProfessionsMovementEnabled = services.IsExperimentalForeverProfessionsMovementEnabled
     local IsForeverEditModeFrame = services.IsForeverEditModeFrame
@@ -648,10 +688,10 @@ function Persistence.InstallRestore(Canvas, services)
         local name = frame:GetName()
         if not name or IsVendorGameplayFrame(frame, name) then return end
         if frame._OffhandDragging then return end
-        if ShouldYieldFrameToClassicUIForever(frame, name) then return end
+        if ShouldYieldFrameToExternalOwner(frame, name) then return end
         if Offhand.CanvasCompatibility and Offhand.CanvasCompatibility.ShouldYieldNativeContainer
             and Offhand.CanvasCompatibility.ShouldYieldNativeContainer(frame, name) then return end
-        if ShouldYieldWorldMapToMoveAny(name) then return end
+        if ShouldYieldWorldMap(name) then return end
         if name:match("^ChatFrame%d+$") and HasCustomChatAddon() then
             ClearTrackedChatState(name)
             return
@@ -712,13 +752,8 @@ function Persistence.InstallRestore(Canvas, services)
                 return
             end
             Persistence.RememberFitFallback(frame,nil)
-            local fallbackHeight = (UIParent.GetHeight and UIParent:GetHeight()) or 1080
-            local clampedX, clampedY = Persistence.ResolveWorkspacePosition(
-                m, wPos, frameWidth, frameHeight,
-                string.match(name, "^ChatFrame") ~= nil, fallbackHeight
-            )
-            local peer
-            clampedX, clampedY, peer = Persistence.AvoidWorkspacePeer(frame, m, clampedX, clampedY, frameWidth, frameHeight)
+            local clampedX, clampedY, peer = Persistence.ResolvePanelWorkspaceTarget(
+                frame, name, m, wPos, frameWidth, frameHeight)
 
             local factor = parentScale / frameScale
             local frameState = Offhand.CanvasFrameState
@@ -768,7 +803,7 @@ function Persistence.InstallRestore(Canvas, services)
                     Offhand.HUD:RepairChatButtons(frame)
                 end
             end
-            if Offhand.db.persistentWorkspacePanels ~= false and not HasNativeBaganatorEscape(frame, name) then
+            if Offhand.db.persistentWorkspacePanels ~= false and not HasNativeBagEscape(frame, name) then
                 UnregisterSpecialFrame(name)
             end
             return
@@ -778,7 +813,7 @@ function Persistence.InstallRestore(Canvas, services)
         if type(mPos)=="table" and mPos.autoRoute and not m.workspaceRegions then mPos=nil end
         if type(mPos) == "table" and (mPos.autoRoute or mPos.x and mPos.y) then
             -- A native title drag on Mainhand supersedes an earlier Gather.
-            if HasReachableNativeBaganatorAnchor(frame, name, m) then
+            if HasReachableNativeBagAnchor(frame, name, m) then
                 Offhand.db.savedMainPositions[name] = nil
                 return
             end
@@ -850,8 +885,10 @@ function Persistence.ClampWorkspacePoint(metrics, x, y, frameWidth, frameHeight,
     local inset = isChat and 48 or 12
     local minX = metrics.workspaceLeft + inset
     local maxX = math.max(minX, metrics.workspaceRight - frameWidth - 12)
-    local minY = metrics.workspaceBottom + frameHeight + 12
-    local maxY = math.max(minY, metrics.workspaceTop - 12)
+    local maxY = metrics.workspaceTop - 12
+    -- After the owning adapter has chosen its size, a tall window on a
+    -- standard span can still overflow. Keep its title on the display.
+    local minY = math.min(maxY, metrics.workspaceBottom + frameHeight + 12)
     return math.max(minX, math.min(x, maxX)),
         math.max(minY, math.min(y, maxY))
 end
@@ -877,6 +914,13 @@ function Persistence.CreateWorkspacePosition(metrics, x, y, frameWidth, frameHei
         canvasBottom = metrics.workspaceBottom,
     }
     return Offhand.WorkspaceRegions and Offhand.WorkspaceRegions:SavePosition(position,metrics) or position
+end
+
+function Persistence.ResolvePanelWorkspaceTarget(frame, name, metrics, position, width, height)
+    local fallbackHeight = (UIParent.GetHeight and UIParent:GetHeight()) or 1080
+    local x, y = Persistence.ResolveWorkspacePosition(metrics, position, width, height,
+        string.match(name, "^ChatFrame") ~= nil, fallbackHeight)
+    return Persistence.AvoidWorkspacePeer(frame, metrics, x, y, width, height)
 end
 
 function Persistence.ResolveWorkspacePosition(metrics, position, frameWidth, frameHeight, isChat,

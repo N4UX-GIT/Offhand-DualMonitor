@@ -42,7 +42,7 @@ function Recovery.Inspect(frame, metrics)
     return ok and status or "unavailable"
 end
 
-function Recovery:Run()
+function Recovery:Run(previewNames, selectedNames)
     if InCombatLockdown() then return false, "combat" end
     if not Offhand.db or not Offhand.db.enabled then return false, "disabled" end
     local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
@@ -53,7 +53,7 @@ function Recovery:Run()
     end
     local canvas = Offhand.Canvas
     if not canvas or not canvas.GatherSafeUIToMainhand then return false, "unavailable" end
-    local ok, why, moved, skipped = canvas:GatherSafeUIToMainhand(true)
+    local ok, why, moved, skipped = canvas:GatherSafeUIToMainhand(true, nil, previewNames, selectedNames)
     if not ok then return false, why end
     local requests = {}
     local compatibility = Offhand.HUDCompatibility
@@ -63,10 +63,10 @@ function Recovery:Run()
     local actions = Enum and Enum.EditModeActionBarSystemIndices
     -- Native controller and replacement HUDs retain ownership of their systems.
     if systems and mainhand and mainhand.CreateOrUpdateEditModeLayout
-        and not _G.ConsolePort and not _G.ElvUI and not _G.Tukui
-        and not (mainhand.IsControllerLayout and mainhand:IsControllerLayout())
-        and not (_G.MoveAny or _G.MoveAnything) then
+        and not (Offhand.Bridges and Offhand.Bridges:HasRole("hud.editModeBlocker"))
+        and not (mainhand.IsControllerLayout and mainhand:IsControllerLayout()) then
         local function Add(name, system, index, needsIndex, x, y, expected)
+            if selectedNames and not selectedNames[name] then return end
             if system == nil or (needsIndex and index == nil) then return end
             if compatibility and compatibility.IsExternallyOwnedEditModeSystem
                 and compatibility.IsExternallyOwnedEditModeSystem({system=system, systemIndex=index}) then return end
@@ -85,6 +85,7 @@ function Recovery:Run()
             requests[#requests + 1] = {system=system, systemIndex=index,
                 anchorInfo={point="BOTTOM", relativeTo="UIParent", relativePoint="BOTTOMLEFT",
                     offsetX=x/factor, offsetY=y/factor}}
+            if previewNames then previewNames[#previewNames+1]=name end
         end
         local center = (metrics.gameLeft + metrics.gameRight) / 2
         local height = metrics.gameTop - metrics.gameBottom
@@ -101,7 +102,7 @@ function Recovery:Run()
             metrics.gameRight - 180, metrics.gameBottom + 80)
         Add("PlayerFrame", systems.UnitFrame, units and units.Player, true,
             metrics.gameLeft + 180, metrics.gameTop - 180)
-        if not (compatibility and compatibility.HasEllesmerePartyFrames and compatibility.HasEllesmerePartyFrames()) then
+        if not (compatibility and compatibility.HasCustomPartyFrames and compatibility.HasCustomPartyFrames()) then
             Add("PartyFrame", systems.UnitFrame, units and units.Party, true,
                 metrics.gameLeft + 180, metrics.gameTop - 500)
             Add("CompactRaidFrameContainer", systems.UnitFrame, units and units.Raid, true,
@@ -111,6 +112,10 @@ function Recovery:Run()
             Add("MainActionBar", systems.ActionBar, actions and actions.MainBar, true,
                 center, metrics.gameBottom + 32)
         end
+    end
+    if previewNames then
+        table.sort(previewNames)
+        return true, nil, moved, skipped, #requests
     end
     if #requests > 0 then
         local saved, value, count, activation = mainhand:CreateOrUpdateEditModeLayout({repairSystems=requests})

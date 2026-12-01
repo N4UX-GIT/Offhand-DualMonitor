@@ -2,6 +2,16 @@ local _, Offhand = ...
 local Windows = {}
 Offhand.LearnedAddonWindows = Windows
 
+-- Probe the ordinary frame API without reading or moving a player's windows.
+-- Older clients can still browse their addon list without these capabilities.
+Windows.supportsPlacement = not Offhand.isLegacyWrath and C_AddOns ~= nil
+    and type(C_AddOns.GetNumAddOns) == "function" and type(C_AddOns.GetAddOnInfo) == "function"
+    and type(C_AddOns.IsAddOnLoaded) == "function" and type(InCombatLockdown) == "function"
+    and C_Timer ~= nil and type(C_Timer.NewTicker) == "function" and UIParent ~= nil
+    and type(UIParent.GetSourceLocation) == "function" and type(UIParent.IsForbidden) == "function"
+    and type(UIParent.IsProtected) == "function" and type(UIParent.GetChildren) == "function"
+    and type(UIParent.GetNumChildren) == "function" and type(UIParent.GetHighestFrameLevel) == "function"
+
 local MAX_WINDOWS, MAX_CHILDREN = 32, 256
 local regions = Offhand.WorkspaceRegions
 local active = {}
@@ -22,7 +32,8 @@ local function ValidName(name)
 end
 
 local function CanInspect()
-    return Offhand.isForever and not ConsolePort and not Offhand._displayGeometryTransitionActive
+    return Windows.supportsPlacement and not (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
+        and not Offhand._displayGeometryTransitionActive
         and not (InCombatLockdown and InCombatLockdown())
         and not (Offhand.IsGamepadUIEnabled and Offhand:IsGamepadUIEnabled())
         and not (EditModeManagerFrame and EditModeManagerFrame:IsShown())
@@ -37,8 +48,19 @@ end
 
 local function Unsafe(frame)
     if not Plain(frame) or not frame or not frame.IsForbidden or not frame.IsProtected then return true end
-    local forbidden, protected = frame:IsForbidden(), frame:IsProtected()
-    return not Plain(forbidden) or not Plain(protected) or forbidden or protected
+    local forbidden = frame:IsForbidden()
+    if not Plain(forbidden) or forbidden then return true end
+    local protected = frame:IsProtected()
+    if not Plain(protected) or protected then return true end
+    if frame.IsAnchoringRestricted then
+        local restricted = frame:IsAnchoringRestricted()
+        if not Plain(restricted) or restricted then return true end
+    end
+    if frame.IsAnchoringSecret then
+        local secret = frame:IsAnchoringSecret()
+        if not Plain(secret) or secret then return true end
+    end
+    return false
 end
 
 local function OrdinaryTree(frame)
@@ -59,12 +81,16 @@ local function OrdinaryTree(frame)
     return true
 end
 
-local function Identity(frame)
-    if Unsafe(frame) or frame:GetParent() ~= UIParent or frame:GetObjectType() ~= "Frame"
-        or not frame:IsMovable() or not frame.GetSourceLocation then return end
+local function Identity(frame, fixed)
+    if Unsafe(frame) or frame:GetParent() ~= UIParent or not frame.GetSourceLocation then return end
+    local kind = frame:GetObjectType()
+    if fixed then
+        if (kind ~= "Frame" and kind ~= "Button") or frame:IsMovable() then return end
+    elseif kind ~= "Frame" or not frame:IsMovable() then return end
     local name = frame:GetName()
     if not ValidName(name) or _G[name] ~= frame or (UIPanelWindows and UIPanelWindows[name])
-        or (Offhand.HUDCompatibility and Offhand.HUDCompatibility.ShouldPreservePopupPosition(frame, name, true))
+        or Offhand.HUDCompatibility.IsBlizzardEditModeOwnedFrame(frame, name)
+        or (not fixed and Offhand.HUDCompatibility and Offhand.HUDCompatibility.ShouldPreservePopupPosition(frame, name, true))
         or (Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name])
         or (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]) then return end
     if frame.GetAttribute then
@@ -179,12 +205,12 @@ local function Move(frame, record, metrics, state)
 end
 
 local function Release(state)
-    if not state.applied or Unsafe(state.frame) then return end
-    if state.frame:GetParent() ~= UIParent then return end
+    if not state.applied then return true end
+    if Unsafe(state.frame) then return false end
+    if state.frame:GetParent() ~= UIParent then return true end
     local current = Anchor(state.frame)
-    if SameAnchor(current, state.applied) and OrdinaryTree(state.frame) then
-        SetAnchor(state.frame, state.original, current)
-    end
+    if not SameAnchor(current, state.applied) then return true end
+    return OrdinaryTree(state.frame) and SetAnchor(state.frame, state.original, current)
 end
 
 -- The generic popup recovery already knows the frame and can cheaply yield to
@@ -202,9 +228,11 @@ function Windows:Refresh()
     if not CanInspect() then return end
     local metrics = Metrics()
     for name, state in pairs(active) do
-        if not metrics or type(records) ~= "table" or records[name] ~= state.record or _G[name] ~= state.frame then
-            pcall(Release, state)
+        if _G[name] ~= state.frame then
             active[name] = nil
+        elseif not metrics or type(records) ~= "table" or records[name] ~= state.record then
+            local ok, released = pcall(Release, state)
+            if ok and released then active[name] = nil end
         end
     end
     if not metrics or type(records) ~= "table" then return end
@@ -213,14 +241,11 @@ function Windows:Refresh()
         count = count + 1
         if count > MAX_WINDOWS then break end
         if ValidName(name) and ValidRecord(record) and not CatalogAllowsRecord(record.owner, record.file) then
-            if active[name] then
-                pcall(Release, active[name])
-                active[name] = nil
-            end
             records[name] = nil
         elseif ValidName(name) and ValidRecord(record) then
             pcall(function()
                 local frame, state = _G[name], active[name]
+                if state and state.record ~= record then return end
                 if Unsafe(frame) or not frame:IsVisible() then
                     if state then state.visible = false end
                     return
@@ -232,6 +257,7 @@ function Windows:Refresh()
                 state.visible = true
                 active[name] = state
                 state.placed = Move(frame, record, metrics, state)
+                if not state.placed then state.visible = false end
             end)
         end
     end
@@ -262,6 +288,89 @@ end
 function Windows:DescribeSelection(frame)
     local ok, selection = pcall(DescribeSelection, frame)
     if ok then return selection end
+end
+
+-- The scanner uses the picker's identity, subtree and rollback checks. A
+-- scanner rule may only acquire a stock center or update its own last write.
+function Windows:CanScan()
+    return CanInspect()
+end
+
+-- Inspect a hidden alert without showing it. Buttons require a source-matched
+-- bridge declaration. Arbitrary buttons and composite roots are inventory only.
+function Windows:InspectFixedRoot(frame)
+    if not CanInspect() then return end
+    local name, owner, file = Identity(frame, true)
+    if not name then return end
+    local info = {name=name, owner=owner, file=file, frame=frame}
+    local bridge = Offhand.Bridges:Get(owner)
+    local declared = bridge and bridge.placementFiles and bridge.placementFiles[name] == file
+    if frame:GetObjectType() == "Button" and not declared then return info end
+    if (Offhand.AddonScanner:HasPlacementOwner(owner, name) and not declared)
+        or Offhand.HUDCompatibility.ShouldPreservePopupPosition(frame, name, true)
+        or Offhand.HUDCompatibility.IsExternallyOwnedHUDFrame(frame, name)
+        or not selectableStrata[frame:GetFrameStrata()] or not OrdinaryTree(frame) then return info end
+    local anchor = Anchor(frame)
+    if not anchor then return info end
+    local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local width, height = frame:GetWidth() * scale, frame:GetHeight() * scale
+    if not Finite(width) or not Finite(height) or width <= 0 or height <= 0 then return info end
+    info.current, info.width, info.height, info.scale = anchor, width, height, scale
+    if declared and bridge.GetDefaultPlacement and bridge:GetDefaultPlacement(name) then
+        local spot = bridge.defaultAnchors[name]
+        info.default = {spot[1], UIParent, spot[2], spot[3], spot[4]}
+    end
+    return info
+end
+
+Windows.SamePlacementAnchor = SameAnchor
+function Windows.SetPlacementAnchor(frame, target, rollback)
+    if not SetAnchor(frame, target, rollback) then return false end
+    local ok, result = pcall(Anchor, frame)
+    return ok and SameAnchor(result, target)
+end
+
+-- The ticker can skip walking an unchanged window's children. All writes
+-- still go through a fresh identity, anchor and subtree check.
+function Windows.FixedAnchorUnchanged(frame, state)
+    if Unsafe(frame) or frame:GetParent() ~= UIParent then return false end
+    return frame:GetWidth() == state.width and frame:GetHeight() == state.height
+        and frame:GetEffectiveScale() / UIParent:GetEffectiveScale() == state.scale
+        and SameAnchor(Anchor(frame), state.applied)
+end
+
+function Windows:ScanPosition(selection, metrics, state, apply)
+    local frame = selection.frame
+    local point = Anchor(frame)
+    local placed = frame.IsUserPlaced and frame:IsUserPlaced()
+    if not point or not Plain(placed) or placed ~= false then return end
+    local centered = point[1] == "CENTER" and point[3] == "CENTER"
+        and point[4] == 0 and point[5] == 0
+    if not centered and not (state and SameAnchor(point, state.applied)) then return end
+    if not apply or not metrics or not metrics.isSpanned then return true end
+    local l, b, r, t = metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop
+    if not Finite(l) or not Finite(b) or not Finite(r) or not Finite(t)
+        or selection.width > r-l or selection.height > t-b then return end
+    local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not Finite(scale) or scale <= 0 or not Finite(parentScale) or parentScale <= 0 then return end
+    local factor = parentScale / scale
+    if not Finite(factor) or factor <= 0 then return end
+    local target = {"CENTER", UIParent, "BOTTOMLEFT", (l+r)*factor/2, (b+t)*factor/2}
+    if state and SameAnchor(point, target) then return true, state end
+    if not SetAnchor(frame, target, point) then return end
+    if not SameAnchor(Anchor(frame), target) then
+        SetAnchor(frame, point, point)
+        return
+    end
+    return true, {frame = frame, original = centered and point or state.original, applied = target}
+end
+
+function Windows:ReleaseScanPosition(state)
+    if Unsafe(state.frame) then return false end
+    local placed = state.frame.IsUserPlaced and state.frame:IsUserPlaced()
+    if not Plain(placed) then return false end
+    if placed or state.frame:GetParent() ~= UIParent or not SameAnchor(Anchor(state.frame), state.applied) then return true end
+    return OrdinaryTree(state.frame) and SetAnchor(state.frame, state.original, state.applied)
 end
 
 function Windows:FindSelections(saved)

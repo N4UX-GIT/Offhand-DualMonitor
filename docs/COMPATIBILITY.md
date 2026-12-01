@@ -1,10 +1,396 @@
 # Compatibility regression baseline
 
+## December 1 Beta 46 release checks
+
+On Forever build 71139 at 4000 × 2560, physical Escape dismissed the trainer greeting, course list and both Inspect windows before clearing their targets. A separate targetless press opened the Game Menu. Ordinary Inspect showed 15 equipped slots. A second player's Inspect appeared 0.320 seconds before the matching server response and showed 16 equipped slots outside the five native panel slots and special-window list. The separate Blizzard backpack stayed visible and stationary on Offhand throughout all 13,236 frame samples. The five qualifying watches recorded zero hidden, moved or unreadable samples, Lua errors, blocked actions or forbidden actions. A preliminary Inspect watch without a selected player was excluded. [Escape receipt](../tests/compatibility/forever-native-real-escape.json)
+
+Windows Companion Beta 5 restored OpenMap v0.8.15, Character and the separate backpack to their baseline coordinates on the left portrait display. With the span applied after world entry, the panels were back within 1.53 seconds of the first observed span. With the span applied at character selection, they were back within 2.76 seconds of world entry. Collections stayed closed. Both detached Prat 3.9.117 tabs retained their visibility, size and position on opposite displays. Both launches used identical saved settings and received no in-world panel input. All three qualifying sessions recorded zero Lua errors, blocked actions, forbidden actions or dropped samples. [Restart receipt](../tests/compatibility/forever-workspace-restart.json)
+
+## Post-Beta 45 backpack and Leader Tools checks
+
+On November 30, the default separate backpack on Forever 1.60.1.71139 showed a grey layer over the search box, item slots and currency. Offhand was enabled in a single-window layout. Both the root and its background reported unprotected, the root was user-placed, and Offhand reported no replacement bag owner. MoveMyBags and DaylightUI Bags reported unloaded. The root, background and border levels were 1, 10000 and 499 respectively. Opening the bag and lowering only the background to the root level immediately restored the artwork. The bag was returned to its original closed state. On the post-release candidate, the test raised the closed backpack background to 10000 and opened it through the native backpack API. It remained at 10000 immediately after opening and automatically returned to the root level of 1 within 0.55 seconds. The bag remained visible. The original sequence involving reload, combat or disabling DaylightUI remains unknown.
+
+The Leader Tools setting targets Blizzard’s native party and raid drawer on Forever and Retail. In **Display & HUD > Leader Tools**, **Move position** opens a draggable preview on Mainhand. **Reset position** restores the previous default for that client. Regression tests cover drag and reset, scale, left Offhand, folding, role-dependent drawer height, combat deferral, restore and custom anchors. The [earlier Forever drawer test](FOREVER-PARTY-FLYOUT-QA-20261120.md) covers the default dock. On Forever with the portrait Offhand to the left of Mainhand, a physical drag moved the preview 472 pixels right and 279 pixels down. Reopening **Move position** showed it at the drop point. The native drawer clip moved from (1097.14, 1101.71) to (1456.76, 889.14) in UI coordinates and retained that position through the Escape checks. Live group controls, folding, reload persistence of the custom position, combat and Retail remain unverified.
+
+Forever 71139, 4000 x 2560, physical Escape. Ordinary Inspect showed 10 equipped slots. A different player’s early Inspect appeared 0.262 seconds before the matching response and showed 16 equipped slots. Across five qualifying watches, 9,733 rendered-frame samples found the separate backpack visible on Offhand at (637.62, 142.38), size 178 x 305, with zero hidden, moved or unreadable samples. Each watch recorded zero errors and zero new blocked or forbidden actions. One preliminary early Inspect attempt without an eligible target was excluded. The targetless control opened Game Menu. [Post-release Escape receipt](../tests/compatibility/forever-native-real-escape.json)
+
+Two fresh Forever processes also exercised the post-release candidate with Windows Companion Beta 5, Prat and OpenMap. With a span applied after world entry, the panels returned 1.53 seconds after the first observed span. With a span at character selection, they returned 3.87 seconds after world entry. Both matched the fresh baseline for the map, character pane, separate backpack, closed Collections window and both detached chat tabs. [Post-release restart receipt](../tests/compatibility/forever-workspace-restart.json)
+
+The [November 30 Forever map investigation](FOREVER-MAP-QA-20261130.md) covers the Blizzard World Map and Zone Map, OpenMap, OneForAll, Leatrix Maps, Mapster and the reported Dialogue UI overlap.
+
+## November 30 Beta 45 native Escape check
+
+The public-labelled Offhand 2.1.5-beta.45 ZIP and Windows Companion 2.1.9-beta.5 ran on Forever 1.60.1.71139 at 4000 × 2560. The separate native backpack stayed open inside Offhand at (637.62, 142.38), size 178 × 305. Across eight qualifying watches, 22,906 rendered-frame samples recorded zero hidden, moved or unreadable backpack frames. Baganator and MoveMyBags were unloaded.
+
+| Native window | Result of physical Escape |
+| --- | --- |
+| Eldrun Stormbreaker’s greeting in Ironforge | The first press closed the greeting and kept the trainer selected. The second cleared the target. The third opened the Game Menu. A separate watch of the trainer’s course list repeated all three results. |
+| Ordinary Inspect | The server returned equipment for the selected player. Inspect occupied the native left slot with 16 equipped slots visible. The first press closed Inspect while retaining the same player, and the second cleared the target. |
+| Early Inspect on a second player | The visible frame preceded the first matching server response by 0.280 seconds. Ten equipped slots were visible with Inspect outside all five panel slots and the special-window list. The first press closed Inspect and the second cleared the target. |
+| No target or interaction window | A separate physical Escape opened the Game Menu with the backpack in place. |
+
+A new observer session swapped the two players and repeated both inspections and the targetless Game Menu check. Ordinary Inspect showed 10 equipped slots in the left slot. Early Inspect appeared 0.275 seconds before the new matching response and showed 16 equipped slots outside the native slots and special-window list. The same Escape order held for both players.
+
+Each qualifying watch recorded zero new blocked or forbidden addon actions. An earlier trainer setup attempt generated one forbidden call from the private QA helper. It was excluded. Both qualifying trainer watches and the final Inspect and menu repeats recorded zero session errors, blocked actions or forbidden actions. Flight paths, combat Escape and equipped bags 1–4 remain outside this check.
+
 Compatibility is a set of tested behaviors, not a promise that every version of
 an addon will work. Keep versions, client builds, topology, mode and remaining
 gaps attached to each result. Unit tests protect modeled behavior; actual game
 interactions and a final package test protect the parts those models cannot
 exercise.
+
+## In-game display verification on the earlier development build
+
+On November 29, 2026, the local Forever 1.60.1.71139 client and Companion 2.1.9-beta.4 ran the visual check on a 2560×1440 landscape monitor and a 1440×2560 portrait monitor. The 128×128 outline and both patches of 24 single-pixel lines survived intact in the restored 2544×993 window and the 4000×2560 Windowed span. The dialog cleared the player's answer when the window changed.
+
+Fullscreen (Windowed) produced two visible failure cases. In single-window recovery the desktop enlarged the native square to about 200×228 pixels. The calibration wizard's header button opened the check in the visible Mainhand area. After a reload in the same fullscreen span, WoW accepted the two-display layout while its screenshot was still 2560×1440. The desktop outline looked square, but both sets of fine lines collapsed into thick bands. The dialog showed the window-mode warning. [Cropped reference patterns](../Website/assets/offhand-display-check-comparison.png)
+
+The player judges the final monitor output. The addon's readings give supporting measurements. The reporter's two 1920×1080 displays and other WoW clients have not received this live check.
+
+The first-time guide was also exercised from fresh Forever settings on the same hardware. After the first Companion span, **Check display clarity** opened on the landscape Mainhand while Offhand was still disabled. The preview and game window both measured 4000×2560. Escape returned to **Place WoW**. **Window fits · Reload UI** then opened placement review, where the check could be run again before confirming the layout. [First-span guide capture](../Website/assets/offhand-guide-first-span-clarity-forever.png)
+
+That development build could read a separate placement helper before reload. The single-folder candidate can show the clarity check before reload and uses the confirmed Companion layout once WoW loads it. The new pre-reload path still needs a live check.
+
+The Lua regression suite exercises the **Set to Windowed** and **Still blurry?** actions from the clarity check. It covers a successful mode request, an open Graphics panel, unavailable display settings, and keeping the screenshot checklist visible after Restore Window. A live click through these two new controls on Forever remains pending.
+
+## Addon Tools client support in the development candidate
+
+Retail, Classic Era, progression Classic, and Forever can use **Addon Tools**
+when the client exposes addon inventory, frame source, and protection checks.
+Choose **Find Addon Windows → Review windows**, then open the addon's window.
+Review leaves it in place. With WoW spanned, **Remember a Window** saves an
+eligible movable window on Offhand. **Center default windows on Mainhand**
+applies to eligible windows that open at the center of the combined displays.
+CoA's legacy client and modern clients missing the placement APIs open the
+installed-addon browser directly.
+
+In **Addon Tools → Find Addon Windows**, select an addon to see which of its
+windows Offhand can place. For an eligible fixed window, choose **Place on
+Mainhand** or **Place on Offhand**. **Move position** shows an outline you can drag to a
+specific spot even while a known alert is hidden. Dropping saves the position
+in the current profile. Right-clicking the outline cancels. **Reset position** clears
+the override. If another addon has since moved the window, its position takes
+precedence.
+
+On Forever the Beast Training Tracker learned-ability alert is available as soon as the
+tracker loads and creates the alert. Other fixed windows can be discovered
+while visible. A scan alone leaves their positions alone. Placement requires
+a named standalone window with a verifiable addon source and an ordinary,
+single anchor. Unknown standalone buttons are listed for identification only.
+The hidden alert, drag, reset, competing anchors, and span/restore checks in
+`tests/learned-addon-windows.lua` are simulations. A real Hunter learning
+an ability remains an in-game check.
+
+The automated client cases use Retail interface 120105, Era 11509, Burning
+Crusade Anniversary 20506, and Mists Classic 50504. They exercise the chooser,
+finding and remembering a window, reopening it, placing a fixed window on either monitor, reset, and
+inventory-only fallback. A separate Canvas initialization regression checks
+that the placement timer actually runs outside Forever. Mists Classic
+still needs native client verification.
+
+**Burning Crusade Anniversary live check, December 1, 2026.** On 2.5.6 build
+70577, the candidate used a 2530 × 1353 game window split 50/50 with Offhand
+on the left. **Find Addon Windows** listed two windows from a temporary test
+addon. **Place on Mainhand** moved its fixed alert to the right and **Move
+position** let the tester drag it to a custom spot on the left. The probe
+also verified both placement buttons' underlying actions and reset to the
+original anchor. Out of combat at the inn, **Remember a Window → Update**
+confirmed the movable window was saved. After a UI reload both windows
+reopened at their saved positions and the probe measured both fully inside
+the left workspace. The test used a logical split in one game window.
+
+**Retail live check, December 1, 2026.** On 12.1.5 build 70961 at the Stormwind
+Embassy, the candidate ran out of combat in a 2114 × 1353 game window split
+50/50 with Offhand on the left. In **Find Addon Windows**, filtering for the
+temporary test addon returned two windows. **Place on Mainhand** moved the
+fixed alert to the right. **Move position** let the tester drag it across
+the seam to a custom spot on the left. **Remember a Window → Update** saved
+the movable window on Offhand.
+
+The live probe also placed the fixed alert on either side, reset its original
+anchor, and reopened the movable window on Offhand. After a UI reload the
+probe showed both windows again and measured both fully inside Offhand.
+The movable window retained its saved anchor and the fixed alert reappeared
+at its dragged position.
+
+**Classic Era live check, December 1, 2026.** On 1.15.9 build 70576 in
+Stormwind, the candidate ran in a 2114 × 1353 game window with a temporary
+50/50 layout and Offhand on the left. **Settings → Addon Tools → Find Addon
+Windows** listed both named windows from a temporary addon. The live probe
+verified Mainhand and Offhand placement of the fixed alert, reset to its
+original center anchor, and reopening the movable window on Offhand.
+
+Using **Move position**, the tester dragged the fixed alert from Mainhand to
+a custom spot on the left. **Remember a Window → Update** saved the movable
+window. After a UI reload both windows were shown again without changing
+their anchors. Their left/bottom/width/height were (346.06, 513.57, 165, 70)
+and (784.98, 1415.92, 165, 70) for the movable window and fixed alert
+respectively, both inside the left workspace (right edge 1571.43 UI units).
+This was an out-of-combat test using a logical split in one game window.
+
+## Forever addon scanner development history
+
+The scanner builds on the bridge candidate below. The learned-window Lua
+fixture exercises inventory with a disabled addon, a load-on-demand window,
+review and placement modes, custom and manual positions, bridge precedence,
+source changes, a protected descendant, profile changes, bounded enumeration
+and the inventory controls. These are simulations.
+
+On November 28, 2026, Moonweaver entered Forever 1.60.1.71139 with the
+packaged `scanner-dev4` build from `347d8e8`. In English at 70% UI scale,
+the shortcut beside Search opened a centered, divided dialog. Both labels and
+descriptions fit. **Find Addon Windows** opened Panel layout and listed 81
+installed addons while the scanner was off.
+
+A temporary addon supplied one named, movable window in a separate Offhand
+profile. With a 2560×1440 Mainhand and a 1440×2560 workspace, the live
+inventory showed **Detected (eligible for Mainhand)** at the original center.
+**Auto-centers on Mainhand** coincided with an anchor at (2072.38, 553.14)
+in UIParent units, matching the measured Mainhand center. Returning to review
+restored the original anchor and displayed **Saved Mainhand rule**. The native
+**Remember a Window** chooser action exposed the **+ Add** tag. Activating the
+tag displayed **Position remembered**. Popup recovery was disabled in this
+profile for these four status checks.
+
+On `scanner-dev4`, popup recovery moved the stock-centered window during review.
+Switching on scanner placement afterward left that open window at the recovered
+position with a review status.
+
+With automatic placement and popup recovery both enabled before opening the
+windows, the scanner identified the fixture and BugSack v12.1.9's
+`BugSackFrame`. Both inventory rows read **Auto-centers on Mainhand**, and
+both window centers matched (2072.38, 553.14). After each pass, the test
+restored the original profile. Companion restored the original window before
+the client closed.
+
+The `scanner-dev5` Lua regression exercises that same transition with popup
+recovery enabled. A window at the recorded recovery anchor becomes active on
+Mainhand and returns to its original zero-offset center on release. A window
+with an independently assigned identical offset, a subsequent custom move,
+or a recovery record from another profile stays in review. Turning scanning
+off also discards the recovery record. These results come from the fixture.
+
+On November 29, Moonweaver ran the packaged `scanner-dev5` (`7695c66`)
+on Forever 1.60.1.71139 with Store Companion 2.1.9-beta.4. In a temporary
+profile with popup recovery enabled, the native test window stayed eligible
+in review at the recovered CENTER offset (548.57, −422.10). Enabling
+automatic placement while it was open changed the row to **Auto-centers on
+Mainhand** at (2072.38, 553.14) relative to UIParent BOTTOMLEFT. Excluding
+the window produced **Excluded from automatic placement**. Allowing discovery and reopening it at the
+vendor default restored active placement. After switching back to review,
+the test helper changed the recovered offset by (+10, −10). The window kept
+the new offset and remained in review. This last move was programmatic.
+The helper restored the original profile. BugGrabber session 1172 had zero
+errors.
+
+In a stationary session with 83 installed addons, a temporary observer timed
+the existing half-second scanner ticker for 12 seconds per mode. Each mode
+had a median frame time of 33 ms and a 95th percentile of 34 ms. The tick
+times below include discovery passes and idle ticks. The sample describes
+this client at about 30 FPS.
+
+| Scanner mode | Ticks | Median tick | 95th percentile tick |
+| --- | ---: | ---: | ---: |
+| Off | 24 | 0.006 ms | 0.008 ms |
+| Review | 25 | 0.328 ms | 0.493 ms |
+| Mainhand | 24 | 0.362 ms | 0.543 ms |
+
+After a full exit and Battle.net relaunch, the saved rule appeared inactive
+in one window with its original CENTER anchor at (0, 0). Spanning again
+activated placement at (2072.38, 553.14). A separate fixture window with a
+protected button child never appeared in the scanner inventory. The test
+restored the original profile.
+
+In a separate pointer-input run, the native drag-start and drag-stop handlers
+fired. The fixture changed from the default center to the user-placed offset
+(−500, 224) in one window. The last single-window sample retained that offset.
+That drag was performed after the final unspan, so retention across a later
+span remains unverified. With automatic scanning enabled and the OpenMap
+bridge registered, the map retained its recorded Offhand bounds and the
+scanner created no rule for the map. Escape with no target opened the Game
+Menu and the native backpack stayed at (637.6, 142.4). Protected gameplay
+actions were outside the scanner test.
+
+**Native backpack Escape passed on the same ZIP.** On November 29, a level-1
+Shaman tested the 4000 × 2560 span in Ironforge on Forever 1.60.1.71139.
+The first Escape closed Eldrun Stormbreaker's greeting and kept him selected.
+The second cleared the target. The third opened the Game Menu. Ordinary
+Inspect on a nearby player returned 19 equipped items in the native left
+panel slot. For a second player, the QA observer opened Inspect before the
+equipment arrived. The matching response returned 15 equipped items while
+Inspect was outside all five panel slots and the special-window list.
+In both inspections the first Escape closed the frame and the second cleared
+the player target. Through all three interactions the separate backpack
+stayed open at (637.62, 142.38), size 178 × 305, inside Offhand. Baganator
+and MoveMyBags were unloaded. The observer recorded zero blocked or
+forbidden addon actions.
+
+**Workspace restart passed on the same ZIP.** With OpenMap 0.8.13 and the
+native separate backpack, Moonweaver exited with OpenMap, Character and the
+backpack open on Offhand and Collections closed. A fresh single-window
+login showed all four closed. Spanning after login reopened the three at
+the baseline bounds in the table below. A second full relaunch with the
+span applied at character selection produced the same result. The observer
+read panel state every two seconds. Both relaunches ran without panel input
+or UI reloads and recorded zero bridge registry errors. Baganator and
+MoveMyBags were disabled for these measurements.
+
+| Panel | Settled x, y, width, height (UIParent units) |
+| --- | --- |
+| OpenMap | 19.0, 1313.0, 1064.0, 603.0 |
+| Separate backpack | 637.6, 142.4, 178.0, 305.0 |
+| Character | 33.5, 885.5, 631.0, 484.0 |
+| Collections | Closed with saved position (99.81, 1614.29) |
+
+**Scanner controls and dialog borders.** On November 29, 2026, Moonweaver
+ran the packaged `scanner-dev6` (`d3a7303`) on Forever 1.60.1.71139 in
+English at 70% UI scale. In a 2544×993 game window, **Addon Tools** opened
+from Settings and **Find Addon Windows** led directly to the scanner. All
+three mode labels and their adjacent explanations fit. Selecting each mode
+moved the checkmark. Review prompted the player to open an addon window and
+leave it visible for a few seconds. The inventory listed 81 addons. Searching
+for `Daylight` narrowed it to 13 and explained how to discover windows for
+the disabled DaylightUI entry.
+
+Addon Tools, the setup guide (Placement), and the calibration wizard
+(Detection) matched the Settings outer border in Classic Warcraft with Gold
+trim. Switching to Blizzard Slate and reopening all three produced silver
+borders. The guide and wizard title bars also picked up the silver trim.
+The step indicators and primary actions still used gold emphasis in Slate.
+This run exercised the controls and their copy in one window. The live
+placement measurements above belong to their respective earlier builds.
+
+## Forever bridge development candidate, November 28, 2026
+
+The combined candidate uses Beta 44 revision 2 as its runtime baseline. The
+reconciliation commit preserves that source tree and brings the historical
+`addon/develop` branch into its ancestry. Review the runtime changes against
+`ef2c8cf`. Kintrok's three source heads are ancestors of this candidate.
+
+| Contribution | Included behavior | Check on Forever 1.60.1.71139 |
+| --- | --- | --- |
+| [145](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/145), `baa3ee9` | Seven Forever addon bridges, vendor integrations moved behind the bridge API, isolated frame matching and late map-fade providers | See the measured versions and cases below. Remaining checks include the Questie tracker, organic gameplay alerts, in-combat positioning, user drag and profile workflows, and swapping the designated Mainhand display. |
+| [156](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/156), `2561a51` | Additional stock roots in the shared popup stack follow Mainhand | Open an Add Friend dialog and a real group invite. Check stacking with a second popup and native Escape dismissal. |
+| [157](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/157), `b6149dd` | Stock centered windows outside the popup stack follow Mainhand and recover their previous anchor after a rejected write | Exercise an eligible unprotected root, change monitor and scale while open, then unspan. Quick Keybind is protected on this build. |
+
+**Live dialog checks on build 71139.** With the packaged `bridges-dev1` candidate
+at `ebfc5ee`, Store Companion 2.1.9-beta.4 spanned a left portrait workspace
+and right landscape Mainhand. A temporary local observer sampled UIParent-unit
+bounds. A test helper opened the actual Blizzard Add Friend root, Quick Keybind,
+and the QuestieTrace consent prompt. These checks did not send a friend request,
+change a binding, or choose a consent response.
+
+| Observed frame | Measured behavior |
+| --- | --- |
+| Questie 12.14.0 and QuestieTrace 1.14.0 | The Questie bridge registered. The open consent prompt measured 420 units wide. Its horizontal center moved from 2072.4 on Mainhand to 937.5 in the single window and back to 2072.4 on re-span. The bridge registry recorded zero errors during the sequence. |
+| Add Friend | The native stack root measured one unit wide and centered at 2072.4 on Mainhand. This measures the root anchor only. Native dismissal, child layout and stacked invites need separate checks. |
+| Quick Keybind | In two live sessions the 450-unit window centered at 1523.8 on the full canvas while Mainhand centered at 2072.4. The frame reported one stock CENTER anchor, offset (0, 150), protected, and not user-placed. The protected-frame guard correctly yielded. Quick Keybind redirection remains unsupported on this build. |
+| Basic Message Dialog | Blizzard's unprotected `BasicMessageDialog` was opened by a local test helper. While visible, its CENTER point changed from UIParent BOTTOMLEFT at (816.0, 217.8) in frame units to its original CENTER point with no explicit relative frame and zero offsets in the single window. Re-spanning reapplied the same Mainhand anchor while the dialog remained visible. |
+
+**Full client restart on the same package.** The test used OpenMap 0.8.13 and
+Blizzard's separate backpack with Baganator and MoveMyBags disabled. A local
+helper could open the backpack during baseline preparation. Only the read-only
+observer was loaded for the two relaunches. Neither used a reload or panel
+input. Process 4936 entered the world in a single window with all four panels
+closed, then applied the span. Process 17876 applied the span at character
+selection. Both restored the following in-world bounds, matching baseline
+process 8808 to the observer's 0.1 UIParent-unit precision.
+
+| Panel | Settled x, y, width, height |
+| --- | --- |
+| OpenMap | 19.0, 1313.0, 1064.0, 603.0 |
+| Separate backpack | 637.6, 142.4, 178.0, 305.0 |
+| Character | 33.5, 885.5, 631.0, 484.0 |
+| Collections | Closed, with saved x, y of 99.81, 1614.29 throughout |
+
+In all three processes the backpack reported x, y of 2835.6, 70.0 during
+`PLAYER_LOGOUT`. Both fresh logins recovered the in-world workspace position.
+The observer recorded zero bridge registry errors. This run refreshes the
+workspace-restart receipt.
+
+**Native separate-backpack Escape on the same package.** Two live sessions
+used Baganator and MoveMyBags disabled. In Ironforge, the first Escape
+closed the trainer greeting and kept the trainer selected. The second
+cleared the target, and the third opened the Game Menu. Ordinary Inspect
+then received 12 equipped items for a nearby player in Blizzard's left panel
+slot. A second request showed Inspect early, before the equipment response,
+with all five native panel slots empty and Inspect absent from the special
+window list. That request also received 12 items and held Offhand's window
+Escape binding. In both Inspect cases, the first Escape dismissed the frame
+and the second cleared the player target. The visible backpack stayed at
+(637.6, 142.4) in every recorded spanned sample of the three sequences.
+The observer sampled every 0.25 seconds and on target or equipment events
+during the Inspect run. It recorded no blocked or forbidden addon actions in
+that session. Combat, flight paths and equipped bags 1 through 4 remain open.
+
+**Viewport measurements.** On the same 4000 × 2560 span, a post-hook counted
+calls to `Viewport:GetMetrics()` and an independent OnUpdate counted rendered
+frames. The map stayed closed. The main panel, bag and map visibility were
+sampled four times per second. Only complete stationary windows with the
+recorded visibility were included. An earlier attempt to close the panels
+programmatically was superseded by workspace restoration and excluded from
+the closed-panel result.
+
+| Observed state | Seconds | Frames | Calls | Calls per frame |
+| --- | ---: | ---: | ---: | ---: |
+| Map, Character and backpack closed | 36.347 | 2,717 | 6,328 | 2.33 |
+| Backpack open, map and Character closed | 24.188 | 1,767 | 9,431 | 5.34 |
+| Character and backpack open, map closed | 24.264 | 1,875 | 9,978 | 5.32 |
+
+One separate batch of 32 consecutive metrics reads took 1.338 ms. The call
+counts include every caller. Individual caller cost, steady-state allocation,
+and the effect of caching or throttling still need controlled comparisons.
+
+The combined Lua suite exercises loss and regain of bag control, bounded bag
+reopen attempts, stable open-state persistence, combat drag release, cleanup
+after errors, deferred Edit Mode loading, scaled Social panel placement, and a
+large UIParent child count. The mock performance fixture observes 600 metric
+reads and zero bag anchor or proxy layout writes over 600 steady frames.
+These are operation counts. Client CPU time and allocation rates still need
+measurement.
+
+Before promoting the candidate, exercise equipped bags, a flight path and
+in-combat Escape. Release a map drag across combat entry, then confirm its
+saved monitor after a full client restart. Record reporter acceptance separately.
+
+For the remaining performance leads, collect idle, bag-open, panel-open and
+addon-load traces with the actual bridge mix. Compare metric calls and
+allocation, Edit Mode preset copies, duplicate panel repairs, drag setup per
+addon load, chat bubble discovery and child-scan cost. Trial local metric
+reuse and a bag throttle first if the traces justify them. Check native
+panel, container, map and Edit Mode callbacks on this build before replacing
+polling. Measure third-party bags separately because their transitions can
+bypass Blizzard callbacks.
+
+### Six additional addon bridges on Forever 71139
+
+The packaged `bridges-dev1` runtime at `ebfc5ee` ran with these six public
+addon builds loaded together. Companion 2.1.9-beta.4 alternated a single window
+and a 4000 × 2560 span with Mainhand on the right. A temporary observer recorded
+visible bounds in UIParent units and sampled each bridge's error state. All six
+registered and reported zero registry errors across 15 settled layout samples
+in four in-world sessions. BugGrabber recorded no errors for those sessions.
+
+| Tested addon | Live observation | Remaining gameplay or input check |
+| --- | --- | --- |
+| [Beastfinder 2.3.0](https://www.curseforge.com/wow/addons/beastfinder/files/9775459) | The vendor's sample beast card appeared 170 units below the top of Mainhand, centered at x = 2072.4. Reopening the sample in a single window restored its native top-center anchor. | An actual discovery and a player-dragged card. |
+| [EasyFishing 2.9.6](https://www.curseforge.com/wow/addons/easy-fishing/files/9804083) | Settings followed Mainhand. Passing a localized skill-up message to the vendor and bridge listeners displayed the vendor's unnamed 300 × 40 popup. Its center moved from (937.5, 1010.0) to (2072.4, 911.7), then back on unspan. | A server-issued skill increase and the secure cast button in combat. |
+| [Forever Ledger 0.30.0](https://www.curseforge.com/wow/addons/forever-ledger/files/9813335) | The open 620 × 330 Customers window kept its top-right offset of (−260, −160) relative to Mainhand. Unspanning restored the same offset against the single window. | Dragging and reopening Customers with an existing player profile. |
+| [Gathercraft 0.2.4](https://www.curseforge.com/wow/addons/gathercraft/files/9868925) | The 780 × 640 main window followed Mainhand. In one settled spanned sample, 1,511 of 1,515 registered Gathercraft world-map pins were parented to the bridge holder and zero directly to UIParent. | Displayed pin interaction and a farm-run summary. |
+| [MobInfo2 12.1.10](https://www.curseforge.com/wow/addons/mobinfo2/files/9854767) | Invoking the actual MI anchor's mouse-leave handler saved the spanned offsets in MobInfo2 and Offhand. A fresh login recovered (−4, −200) in the single window and (−4, −1048.8) against the spanned UIParent. | Physical hover and a player-moved anchor with a populated mob tooltip. |
+| [RareScanner Forever 1.60.1.13](https://www.curseforge.com/wow/addons/rarescanner/files/9825582) | The vendor test alert centered on Mainhand. Reset saved (920.0, 130.3) in button units. A fresh process recovered (650.0, 128.0) in its single window and the saved spanned position on re-span without another reset. | A real rare detection, combat deferral and an independently dragged profile position. |
+
+**Custom window positions.** A controlled placement at (−77, 53) relative to
+the windows' original anchor points put their tops above Mainhand in the
+unusable part of this mixed-height layout. A live `SetPoint` trace identified
+the generic void rescue at `Core/SeamRedirect.lua:869` as the code that
+recentered EasyFishing Settings, Gathercraft Main and Forever Ledger Customers.
+Customers then had a CENTER anchor instead of its vendor TOPRIGHT anchor.
+In a separate run the observer assigned visible BOTTOMLEFT anchors to
+Gathercraft Main (144, 224), EasyFishing Settings (168, 248) and Customers
+(192, 272). Each retained its measured bounds across single window, span and
+return. A Gathercraft title-bar drag reached the vendor's drag-stop handler
+but ended at its default position. Physical drag persistence remains open.
 
 ## Checks used for every addon change
 
@@ -24,14 +410,15 @@ These checks catch the duplicate-file TOC warning reported earlier, known
 ownership regressions covered by the Lua tests, and stale live evidence. They
 do not launch WoW or manufacture a live pass.
 
-Before a live run:
+Before a live run, compare the installed addon with the checkout. For an addon ZIP built with `-CandidateId`, pass its ID with `--candidate-id`. The comparison covers the manifests, their load order, and the implicit key bindings.
 
 ```powershell
 python scripts/check-compatibility.py --skip-lua-tests --installed 'C:/Games/World of Warcraft/_forever_/Interface/AddOns/Offhand'
 ```
 
-Only the known Companion-generated ForeverState and CompanionTopology files
-are excluded from the installed-source comparison. A mismatch exits with a
+The installed-source comparison allows generated ForeverState, CompanionTopology
+and window coverage data. The window coverage file must exist because its
+packaged placeholder opts the addon into measurements. A mismatch exits with a
 failure so a mixed local install cannot be silently described as this branch.
 Reconcile the intended build before testing. Preserve deliberate changes from
 other branches; do not overwrite the entire installed addon as a shortcut.
@@ -48,6 +435,13 @@ Ordinary CI reports that separately from automated failures; the explicit
 freshness check fails until the affected cases are rerun. Updating fingerprints
 without a new matching live run does not renew evidence. Deferred cases remain
 deferred even when the fingerprints match.
+
+For feature investigations, exercise the affected behavior in the live client.
+The Beta 45 reporter archive already has recorded trainer, separate-backpack,
+workspace-restart and Second Monitor Panels results. Adding a diagnostic line
+to the shared slash-command file changes that file's fingerprint. The resulting
+release reminder alone does not expand a manual window coverage test into
+another walkthrough of those interactions.
 
 On November 25 the release owner confirmed the two Forever live gates on
 Offhand 2.1.5-beta.42 and Companion 2.1.9-beta.4. The native separate-backpack
@@ -66,6 +460,183 @@ multi-page book turning also have separate Nov 24 live runs on Forever `1.60.1.7
 ([MAP-ZONE-FOLLOW-QA.md](MAP-ZONE-FOLLOW-QA.md) and the book section below).
 Reporter-side live confirmation on vertically stacked DaylightUI setups and Retail
 Barbershop remains separate from this Forever release pass.
+
+## Beta 45 closed-panel placement
+
+On Forever 1.60.1.71139, the packaged addon and Windows Companion
+2.1.9-beta.5 ran on a 4000 × 2560 span. With Character and Collections
+closed, two physical drags moved the blue Character preview by the full
+pointer displacement, first 23 pixels right and 63 down, then 26 right
+and 84 down. Clicking alone left the preview in place. The Collections
+outline stayed at its saved position. Cancel restored the initial position.
+After Apply, opening Character with its native binding placed its top-left
+corner within 0.001 UI units of the saved point. The run recorded zero
+BugGrabber errors and zero blocked or forbidden actions.
+
+## Beta 45 manual workspace height reporter test
+
+A separate Linux report on Beta 44 r2 shows the bottom of a quest tooltip
+cut off on a top-aligned, shorter left workspace. The settings panel shows a
+4472×1368 remembered window. Beta 44 r2 used its full height for the workspace.
+The Forever quest-row fixture in `tests/forever-tooltip-clamp-native-baseline.lua`
+models a 316-pixel gap underneath the workspace. It checks the native clamp
+through tooltip show and hide and tests resizing, UI scale, and side changes.
+On November 29 the Windows Forever client ran the packaged
+`workspace-height-1` candidate. Only the WoW window was repositioned.
+The Win32 intersection of its 2880×1900 client area with the right display
+gave visible workspace bounds of x=1440..2880 and y=370..1810. The operator
+hovered the same real quest row at the same cursor position (2345, 398).
+Before calibration its tooltip extended 49.65 px below the monitor.
+**Measure Offhand height** recorded y=371..1809, and the next hover cleared
+the bottom edge by 12.00 px. After a UI reload the two edges persisted and
+the tooltip remained visible. Escape cancelled a new measurement, and the
+full-height reset removed the crop. The original WoW window style and bounds,
+addon and WTF were restored. BugGrabber counters were unchanged, and the
+taint and FrameXML logs had no new writes during this run. This was a
+right-hand workspace on Windows.
+The reporter's shorter left-hand Linux monitor still needs a field check.
+If a tooltip still clips there, run `/offhand diag tooltip capture` and
+hover the same row. [Live quest tooltip before, after and after reload](evidence/forever-manual-quest-tooltip-physical-edge.png)
+
+## Beta 45 Second Monitor Panels reporter test
+
+The second reporter screenshot shows “SegundaPantalla: 1.1.3 loaded” in
+the right-hand chat pane, immediately below Offhand's startup
+message. This is the addon's internal name. The reported 3640×1920
+WorldFrame also explains the horizontal displacement. Its center is at
+x=1820, 540 physical pixels to the right of the intended Mainhand center
+at x=1280. The bounds report by itself cannot identify which addon changed it.
+
+On Forever 1.60.1.71139, the development build showed the warning in the
+wizard and `/offhand diag` with Second Monitor Panels 1.1.3 loaded. Both
+warnings cleared after disabling it and reloading. On the local 4000×2560
+span, the bounds check changed from MISMATCH to PASS with the same Companion
+layout. The regular calibration intro and the window-placement recovery page
+were both exercised.
+
+The packaged Beta 45 `workspace-height-1` archive repeated the enabled and
+disabled test on the same Forever build. With Second Monitor Panels 1.1.3
+loaded, the visible wizard warned and `/offhand diag` printed one warning.
+After disabling only that addon and reloading, the wizard cleared the
+warning, diagnostics printed no warning, and WorldFrame matched the planned
+`(1440, 6, 2560, 1440)` Mainhand rectangle. The enabled run was in window
+placement recovery. Reproducing the original reporter's precise right-hand
+portrait layout and post-reload timing remains a field check.
+
+## Interpreting Windows display alignment
+
+On the local test PC, Windows reported a 2560×1440 primary display at
+(0, 0) and a 1440×2560 display to its left at (−1440, −1114), in desktop
+coordinates with Y increasing downward. Along their common edge, the top
+edges differ by 1114 px and the bottom edges by 6 px. The shorter monitor
+fits entirely within the taller one's vertical range. Aligning either edge
+would relocate the unused corner space without reducing the 4000×2560 span.
+The same distinction applies to left and right edges in a stacked layout.
+Windows exposes the monitor rectangle and its work area separately.
+[Windows monitor coordinates](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-monitorinfo)
+
+In Windows Companion 2.1.9-beta.4 the alignment message checked only the
+top edges of the planned Mainhand and workspace. Companion source candidate
+`654d263` compares the physical displays before spanning and reports its
+result in Setup and Display Diagnostics. Its DPI-aware display reader on
+this PC reported the 6-pixel bottom difference and that the combined height
+was already at its minimum. The advisory covers two selected monitors,
+including partial workspaces. A layout with no shared edge, or a stagger
+adding more than 8 pixels of avoidable height or width, suggests checking
+Windows Display Settings. The 8-pixel threshold controls advice, not window
+placement. The addon test ZIP uses the existing Companion.
+
+The Windows screen capture used the candidate's real Setup form with game
+polling disabled and isolated preferences. The local display pair produced
+the six-pixel message. For a second capture the preview supplied a 120-pixel
+stagger in memory and the form offered edge alignment. Both messages fit
+under **Windows Display Settings** and matched **Copy Display Diagnostics**.
+An early offscreen screenshot helper briefly opened a .NET error dialog
+before exiting. The two images came from the subsequent visible
+form, which exited normally. [Local hardware](evidence/windows-companion-alignment-local.png) · [120-pixel stagger](evidence/windows-companion-alignment-120px.png)
+
+For a manually positioned window, compare its drawable client rectangle in
+desktop coordinates with each actual monitor. Intersect first, then express
+the intersections relative to the client using Offhand's bottom-left origin.
+Compare the result with the configured Mainhand and workspace rectangles.
+This can detect a window moved at the same size and avoids counting title
+bars or deliberate partial workspaces as bad Windows alignment. A manual
+window-size match alone cannot establish physical coverage. For an addon-only
+setup with clipped content, use **Measure Offhand height**. WoW's window-size
+query supplies dimensions; it does not give this query a desktop origin.
+[Forever video API](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_APIDocumentationGenerated/VideoDocumentation.lua)
+
+### Manual window coverage
+
+Leave the Windows Companion running with background monitoring enabled and
+select the local WoW client. Auto-span can stay off. Move or resize the window
+manually, let Companion observe the new position, then type `/reload` in WoW.
+Open `/offhand wizard` or `/offhand diag` to see the measurement from that
+UI load. Repeat the reload after moving a window, even if its size stays the same.
+
+Companion uses the drawable client rectangle, excluding title bars and borders,
+and supplies the physical monitor rectangles in coordinates relative to that
+window. Offhand checks the union of the monitors. For a remembered layout it
+can identify a clipped Mainhand or workspace and report the affected edges in
+physical pixels. The comparison is read-only. Existing placement, calibration,
+and viewport ownership continue to govern where Offhand puts content.
+[Win32 window coordinate conversion](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clienttoscreen)
+
+The `window-coverage-1` addon and Companion candidate `e977906` ran on
+Windows Forever 1.60.1.71139. The 2880×1200 drawable area kept its window
+decorations. Mainhand occupied the left 1440 pixels and the workspace the
+right 1440. The operator moved the same window and independently measured
+its intersections with both monitors. The visible wizard and the ordinary
+`/offhand diag` command agreed in all three positions after a reload.
+
+| Window origin in desktop pixels | Mainhand | Workspace | Whole window in diagnostics |
+| --- | --- | --- | --- |
+| (−1440, 390) | Bottom 144 px | Bottom 150 px | Bottom 150 px |
+| (−1440, 80) | Fully visible | Fully visible | Fully visible |
+| (−1440, −80) | Fully visible | Top 80 px | Top 80 px |
+
+Before a reload, Offhand retained the explicitly labeled last-load result.
+An expired measurement requested a fresh reading. An initial preview left
+its observation on disk after exit. The corrected candidate withdrew it on
+normal exit, including when WoW was still running. Early measurements of
+diagnostic output were repeated after correcting a temporary observer error.
+On the next UI load following a clean exit, diagnostics reported that
+Companion had supplied no measurement and the wizard dropped the old
+warning. The final paired run recorded no new BugGrabber errors, FrameXML
+log writes or taint log writes. The game window was restored before exit.
+The user's installed addon, WTF files and Companion settings matched their
+pre-test checksums, and the Store Companion was restored.
+[In-game wizard](evidence/forever-manual-window-coverage.png) · [Measured results and diagnostic text](evidence/forever-manual-window-coverage.json)
+
+#### Production beta packages
+
+On November 29 the public-form Offhand 2.1.5-beta.45 ZIP and ordinary Windows
+Companion 2.1.9-beta.5 executable repeated the three positions above on Forever
+1.60.1.71139. With auto-span off, the wizard and `/offhand diag` agreed on
+all three readings. After moving the same-size window, the display retained
+its last-load reading until `/reload`. Exiting the portable Companion cleared
+the measurement, and diagnostics reported its absence on the next UI load.
+The observer recorded no new BugGrabber errors, FrameXML writes or taint writes.
+
+| Tested artifact | SHA-256 |
+| --- | --- |
+| Addon ZIP, 111 files | `af3a694fed121c24e735e77a557de8824a7dc76eba8a6431a19e9ace6b5627e0` |
+| Windows executable, file version 2.1.9.5 | `9789d67a14d9154efc0c080d232900113c1f44ca64f50111ec19645b3f0aa787` |
+
+The Windows portable ZIP and unsigned Store submission package 2.1.904.0
+contain that same executable. The live run used the portable copy. At the time of that run,
+the historical Escape and workspace-restart receipts flagged `Core/Init.lua`.
+The four-line window coverage print in the diagnostics command was its only
+difference from the build those receipts covered.
+
+The 111-file Beta 45 archive had an issue with panels taller than their workspace.
+A Lua replay of `CanvasPersistence.ClampWorkspacePoint` with a
+workspace from y=316 to y=1368 placed a 900-unit panel at y=1356, leaving
+the intended margin. For a 1200-unit panel the same call returned y=1528,
+putting the panel's top edge 160 units above the workspace. In the integrated
+Beta 45 source, the narrow-workspace fixture verifies that an oversized
+panel keeps its top edge 12 UI units below the top of the workspace.
+Which native panels reach this size in game remains an open question.
 
 ## Beta 43 reporter checks
 
@@ -122,6 +693,29 @@ Shaman talent tree on Mainhand. Escape closed it, and the same menu action
 reopened it with the same allocation. The reported failure remains unreproduced.
 
 ### Native separate-backpack Escape on Forever 71139
+
+On November 29, the 112-file production Beta 45 ZIP ran with portable
+Companion 2.1.9-beta.5 on a 4000 × 2560 span. Ordinary Inspect in the
+left slot and early-shown Inspect outside the native slots both received
+equipment. The first physical Escape closed Inspect, and the second
+cleared the player target. With no target, Escape opened the Game Menu.
+The separate backpack stayed on Offhand at (637.62, 142.38), size
+178 × 305, across 3,558 ordinary Inspect samples, 2,913 early Inspect
+samples and 842 menu samples. Those observations recorded zero BugGrabber
+errors or blocked or forbidden actions. The trainer was out of interaction
+range and the greeting never opened. That sequence still needs a qualifying
+run on this build, so the full Escape receipt retains its earlier fingerprints.
+
+On November 29, the packaged Beta 45 `workspace-height-1` candidate ran
+with Store Companion 2.1.9-beta.4 and the native separate backpack.
+Escape closed the real trainer gossip and retained the NPC target. The next
+Escape cleared it. Both ordinary Inspect in the left slot and early-shown
+Inspect outside the native slots returned player equipment and passed the
+same two-key sequence. With no target, Escape opened the Game Menu. The
+backpack remained visible at its original workspace bounds in all 9,532
+qualifying samples. The observer dropped no rows and recorded no blocked
+or forbidden events or BugGrabber errors. Baganator and MoveMyBags were
+unloaded. An initial attempt outside trainer interaction range was excluded.
 
 On November 27, the installed Beta 43 candidate matched the checkout. The
 test used a 4000 × 2560 mixed-height span with Store Companion 2.1.9-beta.4,
@@ -233,6 +827,46 @@ Bounds are frame left, bottom, width and height in UI units, measured to two dec
 
 The manual/FancyZones guide-placement candidate repeated both cold relaunches on Noggaholic Naux. The baseline process (29764) exited with the three panels open. Process 6640 entered the world in a single window with all four panels closed, then spanned. Process 35184 spanned at character selection before entering the world. Both read-only sessions reproduced every bound in the table, preserved the saved Collections position and left Collections closed. Neither relaunch used a UI reload or panel input. The isolated BugGrabber log recorded zero errors in the three sessions. This rerun refreshes the workspace-restart receipt only.
 
+### Both restart timings on the Beta 45 reporter archive, November 29
+
+The `workspace-height-1` archive ran on Forever build 71139 with Store
+Companion 2.1.9-beta.4. The test marked the settled panel bounds, then
+exited the client normally (PID 38004). The next client (PID 10760)
+entered the world at 2114×1353 with all four panels closed. Spanning to
+4000×2560 restored the three open panels. A third client (PID 18644)
+spanned at character selection and restored the same panels on entering
+the world. Neither relaunch used a UI reload or panel input.
+
+| Panel | Settled bounds on the original span and both relaunches (left, bottom, width, height in UI units) |
+| --- | --- |
+| OpenMap 0.8.13 | `19.05, 1313.00, 1064, 603` |
+| Native separate backpack | `637.62, 142.38, 178, 305` |
+| Character | `33.45, 885.48, 631, 484` |
+| Collections | Closed with the same saved position on both relaunches |
+
+The backpack briefly moved to its default anchor during exit teardown.
+Both cold restarts recovered the settled pre-exit position to 0.01 UI units.
+The observer dropped no rows and recorded no blocked or forbidden events
+or BugGrabber errors during the relaunches. After testing, the original
+addon and settings files matched their pre-test hashes.
+
+### Both restart timings on the production workspace package, November 29
+
+The 112-file addon ZIP (`31d94002d981fb09372bd51fcd0291f65a1b62e3b6450047619dc760e09938e6`)
+ran on Windows Forever 1.60.1.71139 with portable Companion 2.1.9-beta.5,
+file version 2.1.9.5. Process 53280 exited with the settled OpenMap 0.8.13,
+separate backpack and Character bounds shown in the preceding table.
+Process 40060 entered the world at 2114 × 1353 with all four panels closed.
+Spanning to 4000 × 2560 restored the three open panels. Process 29164
+spanned at character selection and restored the same three after world entry.
+
+Both relaunches matched the baseline bounds to 0.01 UI units without
+a UI reload or panel input. Collections stayed closed and retained its
+saved position (99.81, 1614.29). The backpack moved briefly during exit
+teardown. All three sessions recorded zero dropped observations, BugGrabber
+errors, blocked actions and forbidden actions. The restart receipt matches
+the package source. The trainer Escape case remains open on this build.
+
 ## Forever bag scope recorded through November 18, 2026
 
 The rows below describe the local candidates reviewed in Offhand PR #129.
@@ -341,3 +975,161 @@ The [Discord book report](https://discord.com/channels/1491522138371391691/15739
 The player reloaded with the note open. At 04:20:04 the observer found the reader hidden, its open flag clear and its saved position intact at (705.52, 980.38) in workspace coordinates. After the player interacted with the note again, the 04:20:13 sample showed page one visible on Offhand with the same saved position. BugSack recorded zero entries in session 1015. The installed addon matched the checkout with runtime commit `8f7cef2`. The note was left open.
 
 An earlier Forever check with Store Companion 2.1.9-beta.2 also exercised migration of a stale open flag. A local observer supplied the flag and a workspace position to the reload routine. The routine cleared the flag, kept the reader hidden and retained the position, with zero current-session BugSack errors.
+
+## Combined Beta 45 Windows testing package
+
+The candidate starts at Beta 44 revision 2 (`0512f58`). It brings together the paired workspace and window coverage work (`29f5550`), the Forever bridge and scanner integration (`833e9c7`), and the CoA 3.3.5a build 12340 addon and Windows Companion changes (`1c94e9d`). It also includes the display clarity guide, workspace geometry callbacks and diagnostics from the local development checkout. The macOS and Linux companions have independent versions and test packages.
+
+To build the complete ZIP from this branch on Windows, run the following from the repository root.
+
+```powershell
+.\package.ps1 -Version 2.1.5-beta.45 -CompanionChanged -CompanionVersion 2.1.9-beta.5
+python scripts/verify-addon-archive.py dist/Offhand-v2.1.5-beta.45.zip --revision HEAD --checksums dist/checksums-sha256.txt
+```
+
+Use `dist/Offhand-Complete-v2.1.5-beta.45.zip` for paired testing. Record its SHA-256 when reporting results, since earlier partial candidates display the same version numbers. Before in-game QA, run the compatibility checker with `--installed` pointing to the installed Offhand folder. Both full-restart paths passed on Forever 1.60.1.71139 with the `d48ef3c` package. Native backpack Escape still has a prior-build receipt.
+
+### DaylightUI breath bar and addon inventory
+
+Kintrok reported a saved breath bar half off Mainhand on scanner-dev6 with two 2560×1440 displays. Kintrok's local bridge change restored the bar after a DaylightUI layout write and reload. In a Lua fixture using the installed DaylightUI 2.2.6 `GameMovers.lua` and `EditMode.lua` with a simulated client, the original combined build (`b2fe343`) wrote TOP/TOP at X = −1950.4 and DaylightUI still considered the layout stale. The revised bridge wrote X = −975.2 from the same saved handle and DaylightUI accepted it as current. The placement regression also covers stock anchors, seam crossings, scaled handles, Mainhand on the right, vertically stacked displays and single-screen mode.
+
+The inventory fixture checks the eight base DaylightUI windows, two Bags windows and one AuctionHouse window while scanning is off. It also checks exact folder exclusion for Offhand and precedence for a manually remembered window. The 11 global names were checked against installed DaylightUI 2.2.6 source. Live confirmation on the revised package is pending for the underwater bar and inventory on the reporter's profile.
+
+#### Moonweaver live check, November 29, 2026
+
+Moonweaver ran Forever 1.60.1.71139 with Offhand Beta 45 (`d48ef3c`), DaylightUI 2.2.6 and Windows Companion 2.1.9-beta.5. The installed-source comparison returned zero differences. The complete testing ZIP had SHA-256 `fa334b84871eeb9d4cd00f57de762415097362393f9dd38e0d9f27dcbaaf5e46`. The 4000×2560 span used a 1440×2560 portrait workspace on the left and a 2560×1440 landscape Mainhand on the right, with their bottom edges six pixels apart.
+
+After the DaylightUI layout write and reload, Moonweaver swam underwater under player control. The saved breath-handle X was +548.57 UI units. The active native timer retained that TOP/TOP offset, and both its labelled bar and the visible DaylightUI skin fit inside Mainhand. With scanning off, Find Addon Windows listed 82 of WoW’s 83 addon folders and omitted exactly `Offhand`. The browser showed eight base DaylightUI windows, two under `DaylightUI_Bags` and one under `DaylightUI_AuctionHouse`. The same counts by owner persisted after loading DaylightUI, when the inventory listed 84 of 85 folders.
+
+The underwater and inventory captures recorded zero Lua errors. A truncated QA cleanup slash command produced one syntax error after the captures. Cleanup restored the original active Edit Mode layout at index 5 and the three original custom layouts, and removed the temporary test layout. Earlier live runs had already exercised trainer gossip, ordinary Inspect and early-shown Inspect with the native backpack open, so this session skipped repeating Escape. The backpack and full-restart receipts remain unchanged by these two checks.
+
+### Full client restart with portable Companion Beta 5
+
+On November 29, Moonweaver tested both full-exit and Battle.net relaunch paths with the same `d48ef3c` package and portable Companion executable (SHA-256 `dfcc8f5c1133d70739c798cc574fd09d712c542c685a77f0f7ab28c21362a5d0`). With OpenMap 0.8.13 and the separate Blizzard backpack, the settled bounds below matched in the baseline process (PID 52684) and after both relaunches. Baganator and MoveMyBags were unloaded.
+
+| Window | Left | Bottom | Width | Height |
+| --- | ---: | ---: | ---: | ---: |
+| OpenMap | 19.05 | 1313.00 | 1064.00 | 603.00 |
+| Backpack | 637.62 | 142.38 | 178.00 | 305.00 |
+| Character | 33.45 | 885.48 | 631.00 | 484.00 |
+
+The measurements are in UIParent units. Collections stayed closed with its saved position at (99.81, 1614.29). Baseline session 4 recorded the spanned positions at row 11. The first relaunch (PID 24060) entered the world in a 2114×1353 window with all four panels closed (session 5, row 3). After spanning, row 6 recorded the restored positions before logout. That was a passive sample because the slash marker did not register. The second relaunch (PID 24680) spanned at character selection and restored the same positions on world entry (session 6, row 5). Neither relaunch involved panel input or a UI reload. Windows measured the same 4000×2560 client and visible monitor bounds for all three spanned checks.
+
+The qualifying observations recorded zero Lua errors, blocked actions or forbidden actions, and the three sessions dropped zero rows. In an excluded setup, MoveMyBags placed the backpack on Mainhand. A QA helper also triggered an unrelated Blizzard UI error during setup. OpenMap was present throughout. These observations refresh the [workspace restart receipt](../tests/compatibility/forever-workspace-restart.json). The separate backpack Escape receipt retains its earlier test date and source fingerprints.
+
+### November 30 paired Beta 45 and Companion Beta 5 restart test
+
+Both full exits and Battle.net relaunches passed on Forever 1.60.1.71139 using the November 30 Windows candidate and portable Companion 2.1.9-beta.5. The baseline had OpenMap 0.8.13, Character and the separate Blizzard backpack open on the portrait workspace. Collections was closed with its position saved. The test used an isolated copy of the account settings with MoveMyBags and Baganator disabled.
+
+| Companion span timing | Observed result |
+| --- | --- |
+| After world entry | PID 17200 entered the world at 2114 × 1353 with all four panels closed. Companion spanned at 29.786 seconds after login. The three panels matched the baseline by 31.301 seconds. |
+| At character selection | PID 50160 reported 4000 × 2560 at login and world entry. The three panels matched the baseline by 2.964 seconds after login. |
+
+The restored rectangles in UIParent units were OpenMap (19.05, 1313.00, 1064.00, 603.00), backpack (637.62, 142.38, 178.00, 305.00) and Character (33.45, 885.48, 631.00, 484.00). Collections stayed closed at saved position (99.81, 1614.29). The observer captured 40 state samples across the baseline and both relaunches, with zero dropped samples, Lua errors, blocked actions or forbidden actions. Neither relaunch used panel input or a UI reload. An earlier setup launch returned to Reconnect before world entry and was excluded.
+
+The separate native backpack Escape test still needs a class trainer and an inspectable player in range on this build. The next run refreshed the [workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
+
+### November 30 map candidate cold restart and Prat
+
+On Forever 1.60.1.71139, addon candidate `db221ab` and portable Companion 2.1.9-beta.5 restored OpenMap 0.8.13, Character and the separate Blizzard backpack after two full Battle.net relaunches. The baseline, late-span and early-span processes recorded 25, 8 and 6 panel observations respectively, with zero Lua errors, blocked actions, forbidden actions or dropped observations.
+
+| Span timing | Four-panel result |
+| --- | --- |
+| After world entry | PID 17176 entered at 2114 × 1353, with OpenMap, Character, backpack and Collections closed. The 4000 × 2560 span appeared at 13.699 seconds after login. The three open panels matched the baseline by 14.725 seconds. |
+| At character selection | PID 45392 was already spanned at login and world entry. The three open panels matched the baseline by 1.850 seconds. |
+
+The restored UIParent rectangles were OpenMap (11.90, 1307.06, 1064, 603), Character (33.45, 885.48, 631, 484) and backpack (637.62, 142.38, 178, 305). Collections remained closed with its saved position (99.81, 1614.29). The backpack moved during exit teardown on all three runs. [Workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
+
+Prat 3.9.117 loaded during both relaunches. Before exit, native ChatFrame4 was visible and undocked on the portrait monitor at (295.70, 679.30, 430, 120). Offhand saved its top-left at (295.70, 799.30). At the following single-monitor login, the window was still visible and undocked, but its Offhand save had disappeared. Applying the span left it at (181.93, 417.93, 430, 120). The character-selection restart inherited that state. A second temporary tab remained docked. The reporter’s two-detached-tab arrangement still needs independent acceptance.
+
+### Paired Forever restart with preserved detached chat on 404feb4
+
+The previous Default profile contained an undocked Prat window at (295.70, 679.30, 430, 120). On 404feb4, the client retained its saved Offhand position through equal-revision Companion recovery, Blizzard’s startup chat reconstruction and a later span. The four values give the lower-left corner, width and height in UIParent units.
+
+Two independent full launches then used identical copies of the newly saved account settings, character settings and native chat cache. Prat 3.9.117 was loaded on both. Native slot 4 stayed visible and undocked on Offhand at (219.51, 1157.01, 430.00, 120.00), with the saved top-left rectangle (219.51, 1277.01, 430.00, 120.00). The second tab was detached on Mainhand at (2268.28, 522.35, 430.00, 120.00), with saved position (2268.28, 642.35).
+
+| Span timing | Observed result |
+| --- | --- |
+| After world entry | PID 25664 entered at 2114 × 1353 with the four workspace panels closed. Companion spanned at 12.500 seconds after login. OpenMap, Character and the backpack matched the baseline by 14.083 seconds, and the chat measurements matched after the span. |
+| At character selection | PID 48400 reported 4000 × 2560 at login and world entry. The three open panels matched the baseline by 2.835 seconds. The chat measurements matched on the same baseline. |
+
+After the early-span observations, physically dragging the Mainhand test tab back to the native General dock removed its Mainhand position and preserved the detached Offhand tab. The Character panel covered the latter tab. An identity-checked native `FCF_Close` closed that disposable slot, removed only its Offhand position and left the Mainhand tab docked.
+
+Collections stayed closed with its saved position. The 41 panel observations recorded zero Lua errors, blocked actions, forbidden actions or dropped samples. [Workspace restart receipt](../tests/compatibility/forever-workspace-restart.json).
+
+## Questie and Hunter target checks on Forever, November 30, 2026
+
+On build 1.60.1.71139 with Questie 12.15.0 and
+QuestieDB 1.1.6, an old Offhand Mainhand position moved the Ctrl-dragged
+tracker back when Character or Spellbook opened. Escape then hid it. The
+Beta 45 follow-up gives Questie ownership of its tracker root. On the same
+profile the tracker kept its Questie anchor through Character, Spellbook,
+backpack, the Game Menu, Return to Game and a UI reload.
+
+On Zephras Isle, a stock tracked quest opened details and pinged its pin
+with the map already open, with Offhand enabled and disabled. Disabling
+Blizzard quest POIs hid the pin even though selection, details and ping
+still updated. Questie’s title selected the quest and opened its zone.
+Its round focus button changed the supertracked quest.
+
+With EllesmereUI Unit Frames 9.9.6, `/offhand diag panels` reported the
+target frame hidden with no target and visible when the test Druid targeted
+self. The affected Hunter and vendor profile still need a live capture.
+
+## CurseForge follow-up, November 30, 2026
+
+| Report | Beta 45 candidate regression | Live evidence still needed |
+|---|---|---|
+| Error on leaving the world | The transition callback skips unrelated frames before reading visibility. An unreadable value retains the previous panel or bag state. The regression reaches the final save with restricted, throwing, visible and hidden controls in the same transition. | Reload and exit on the client that recorded five secret-boolean errors. The report did not identify its build. |
+| Equipped bags vanish on a new character | A stale workspace record can no longer hide the native BagsBar on Restore or move it when spanning again. Offhand also yields separately positioned MoveMyBags containers during recovery. | Compare the two character layouts on Edit Mode exit and respan. Separately verify the reagent bag's independent position on reload and relog. `/offhand diag panels` includes native bag-control visibility, alpha, parent and bounds. |
+| Controller buttons operate an open panel | The Forever workspace Back override now requires the native SmartNavigation Back binding. The regression preserves competing bindings and checks the secure release on combat entry. `/offhand diag debug` includes base and effective button bindings at combat entry, pointer position and reticle position. | Verify the player's binding and ability with an open panel. Stacked native unit hover requires a hardware test. |
+| Setup slowdown | An unrelated CVar event no longer rebuilds the placement page. Displaying the saved seam value no longer rounds it or applies the full layout. Window-mode events and manual edits still update the UI. | Measure frame times during the reported calibration loop and after closing setup. The separate 9 FPS report needs the name and units of its resource counter. |
+| Curator screens disappear | Generic popup and registered-panel recovery preserve frames sized by multiple anchors. A full-canvas overlay modeled on Curator retains both corners on a mixed-height layout. Single-anchor windows still recover. | Open the affected Curator screens on a spanned Forever client and confirm they retain native size. |
+| Angler's Journal book opens partly outside a display | Versions 1.5.0 and 1.5.1 use the same fixed-size book and allow it to open in a gap between displays. The bridge checks the book on open and layout changes, preserves custom positions and returns its original anchor when that corner is usable again. | Open the journal on the affected display layout, check that the entire window is readable, then Restore and check its position and Escape behavior. The reporter's version and client are unknown. |
+| A map jumps on a mixed-height span | `/offhand diag panels` records the World Map window, displayed map ID, native zoom, player map ID and both the Zone Map and its drag tab where the client exposes them. A Lua regression covers restricted values and older clients with missing methods. | With the affected map open, compare the output immediately before and after the first jump. Record the triggering action and whether the border, the displayed map, or the view inside it moved. |
+
+The November 30 CurseForge tests used simulated frames and input. The source
+fingerprints for earlier Forever Escape and full-restart evidence changed.
+
+### Live OpenMap 0.8.15 cold restore with an oversized vendor window
+
+On Forever 1.60.1.71139, the private Beta 45 candidate `cf-live-qa3` and
+Windows Companion 2.1.9-beta.5 passed both cold restart timings with
+OpenMap Auto-Fit enabled. Two earlier launches restored the vendor's
+1202 × 720 window at full scale. Its right edge extended 152.35 physical
+pixels beyond the 1440-pixel portrait monitor. The earlier 1064 × 603
+vendor preset fit and had masked the failure.
+
+With the same oversized vendor settings, the repaired baseline and both
+relaunches used scale 0.892798. On a 4000 × 2560 physical canvas, the
+map's left edge was 14.72 pixels from the portrait edge and its width
+was 1408.50 pixels. The post-login span restored the panels 1.07 seconds
+after the first spanned observation. With Companion already spanned at
+character selection, the panels returned by 2.96 seconds after login.
+Character, the separate backpack and the two visible undocked Prat
+3.9.117 tabs returned to their measured positions. Collections stayed
+closed with its saved position. The 22 panel samples across three full
+launches recorded zero Lua errors, blocked actions, forbidden actions or
+dropped observations. [Fresh paired restart receipt](../tests/compatibility/forever-workspace-restart.json).
+
+In a separate timed delivery test on this build, native General and a detached
+Prat tab both handled six private time-played replies at five-minute intervals
+through minute 25. Both tabs appended all twelve system lines and remained
+visible at the bottom of the chat history. In the Offhand-disabled control
+they handled all five replies through minute 20 before a realm disconnect at
+21 minutes 23 seconds. Delivery on the reporter's channel remains unverified.
+
+All four equipped bags opened and closed separately. A clean Edit Mode
+enter/exit, a Companion Restore and a respan kept the native bag bar,
+backpack and equipped-slot controls visible on Mainhand. This was an existing
+character with a deliberately stale Offhand bag-bar record. A new character
+on the reporter's native layout and the independently moved reagent bag
+still need testing.
+
+With the calibration wizard on step 3, the saved seam remained at 0.36
+after a display refresh, and the 95th-percentile frame interval was at most
+16 ms both in the wizard and after closing it. An isolated preview of
+Curator 1.15.0's crate retained both native corners and full-canvas size
+through Offhand's scan. Angler's Journal 1.5.1 loaded, but the selected
+character lacked Fishing, which the vendor requires to open the book.

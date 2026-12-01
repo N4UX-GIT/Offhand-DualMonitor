@@ -14,8 +14,10 @@ https://github.com/N4UX-GIT/Offhand-DualMonitor/releases
 
 Do not bypass a browser, antivirus, or SmartScreen warning for an executable
 obtained from another source. Official releases provide the source code,
-and `checksums-sha256.txt`. A release built by GitHub Actions may additionally
+and a SHA-256 checksum file. A release built by GitHub Actions may additionally
 provide a build-provenance attestation when its release notes explicitly say so.
+
+For addon Beta 46, the paired portable Windows build is **2.1.9-beta.5**. Verify the ZIP or executable with `checksums-companion-v2.1.9-beta.5-sha256.txt` from the same release. The portable build is unsigned. [Companion Beta 5 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.5)
 
 ## Verify a release
 
@@ -25,14 +27,14 @@ In PowerShell, calculate the downloaded executable's SHA-256 digest:
 Get-FileHash -Algorithm SHA256 -LiteralPath .\Offhand.exe
 ```
 
-Compare the complete digest with the `Offhand.exe` entry in the release's
-`checksums-sha256.txt`. A mismatch means the file must not be run.
+Compare the complete digest with the `Offhand.exe` entry in the checksum file
+on the same release page. A mismatch means the file must not be run.
 
 The executable stored in a source checkout is a convenience build and may have
 a different hash because .NET Framework compiler metadata changes between
 builds. The executable attached to the GitHub release is canonical. Release
 packaging builds it once, reuses those exact bytes in every archive, and records
-that hash in `checksums-sha256.txt`.
+that hash in the release checksum file.
 
 If the release notes identify the artifact as a GitHub Actions build, use GitHub
 CLI to verify its attestation:
@@ -45,10 +47,13 @@ An attestation proves build provenance and integrity; it is not an antivirus
 verdict or an Authenticode publisher signature. A locally compiled release may
 have an official checksum without an attestation.
 
-## Current Beta 20 security status
+## Historical Beta 20 security review
 
-The canonical portable release is **Offhand Companion v2.1.2 Beta 20**. Use the
-ZIP as the primary download:
+The following review covers the **Offhand Companion v2.1.2 Beta 20** ZIP.
+The [Windows Companion 2.1.9-beta.4 release](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.4)
+provides the portable build and checksums paired with addon Beta 44 r2.
+
+Archived Beta 20 ZIP:
 
 https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/v2.1.2-beta.20/Offhand-Companion.zip
 

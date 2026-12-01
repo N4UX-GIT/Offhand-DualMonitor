@@ -16,6 +16,21 @@ local metrics = {
     workspacePixelWidth = 1439, workspacePixelHeight = 2480,
 }
 
+-- A display check can be the first reader of older account settings.
+assert(loadfile("Core/Config.lua"))("Offhand", addon)
+assert(loadfile("Core/Viewport.lua"))("Offhand", addon)
+addon.db.enabled = true
+UIParent = {GetWidth = function() return metrics.screenWidth end,
+    GetHeight = function() return metrics.screenHeight end}
+GetPhysicalScreenSize = function() return metrics.physicalWidth, metrics.physicalHeight end
+local oldCanvases = {previous = {}}
+OffhandDB = {manualCanvasSchema = 0, manualCanvases = oldCanvases}
+local check = addon.Viewport:GetDisplayCheckMeasurements()
+assert(check.layout == "SINGLE" and OffhandDB.manualCanvasSchema == 0
+    and OffhandDB.manualCanvases == oldCanvases and not OffhandDB.preferredGeometrySource
+    and not OffhandDB.onboarding and not manager.lastMatch and not manager.storageStatus,
+    "checking the display must not migrate or initialize settings or replace the last manual match")
+
 local ok, id, record = manager:RememberFromMetrics(metrics, "FancyZones desk", "FANCYZONES")
 assert(ok and id == "manual-1" and record.source == "FANCYZONES")
 assert(OffhandDB.manualCanvasSchema == 1 and OffhandDB.preferredGeometrySource == "MANUAL",

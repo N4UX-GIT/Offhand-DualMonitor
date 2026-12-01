@@ -455,6 +455,8 @@ GetAddOnInfo = function(name)
 end
 assert(addon:HasBlizzardEditMode(),
     "legacy addon discovery must detect Blizzard Edit Mode before its API is loaded")
+GetAddOnInfo = function(name) return name, nil, nil, nil, nil, "MISSING", "INSECURE" end
+assert(not addon:HasBlizzardEditMode(), "Wrath echoes the names of missing addons")
 GetAddOnInfo = nil
 assert(loadfile("Core/Config.lua"))("Offhand", addon)
 local messages = {}
@@ -485,6 +487,21 @@ assert(calls == 0, "layout ran during combat")
 combat = false
 events.OnEvent(nil, "PLAYER_REGEN_ENABLED")
 assert(calls == 1, "combat requests were not coalesced")
+do
+    local original, forever = addon.Canvas, addon.isForever
+    local released, drained = false, false
+    addon.isForever = true
+    addon.Canvas = {
+        ResetForeverMapZone = function() error("map reset failed") end,
+        ReleaseCombatPanelClamps = function() released = true; error("clamp release failed") end,
+    }
+    combat = true
+    addon:RunOrQueueCombat(function() drained = true end)
+    combat = false
+    events.OnEvent(nil, "PLAYER_REGEN_ENABLED")
+    assert(released and drained, "independent cleanup errors must not strand queued actions")
+    addon.Canvas, addon.isForever = original, forever
+end
 addon.UpdateCanvas = function() error("injected layout failure") end
 addon:ApplyFullLayout()
 assert(messages[#messages] == "MSG_LAYOUT_ERROR", "failure was hidden")
@@ -886,6 +903,62 @@ do
     addon.db.savedWorkspacePositions.PlayerSpellsFrame = nil
     WorldMapFrame, PlayerSpellsFrame = priorMap, priorSpells
     addon.isForever = priorForever
+end
+
+-- A restricted return from IsShown succeeds at pcall. Lua 5.1 cannot create
+-- a native secret boolean, so mark an opaque value and check that it never
+-- becomes open/closed intent or prevents the rest of the real handler running.
+do
+    local priorBridges, priorSecret = addon.Bridges, issecretvalue
+    local priorMap, priorSpells = WorldMapFrame, PlayerSpellsFrame
+    local priorWorkspace = addon.Canvas.IsFrameOnWorkspace
+    local secret, unrelatedReads, childReads, forbiddenReads = {}, 0, 0, 0
+    issecretvalue = function(value) return rawequal(value, secret) end
+    local function root(shown, parent)
+        return {[0]=io.stdout, IsShown=function() return shown end,
+            GetParent=function() return parent end}
+    end
+    addon.Bridges = {PrepareTransition=function() end,
+        MatchName=function(_, rule, key) return rule=="bagNamespace.logoutScan" and key:match("^TestTransitionBag") end}
+    TestTransitionUnrelated = root(true, UIParent)
+    TestTransitionUnrelated.IsShown = function() unrelatedReads=unrelatedReads+1; return secret end
+    TestTransitionBagChild = root(true, {})
+    TestTransitionBagChild.IsShown = function() childReads=childReads+1; return true end
+    TestTransitionBagShown = root(true, UIParent)
+    TestTransitionBagSecret = root(secret, UIParent)
+    TestTransitionBagHidden = root(false, UIParent)
+    TestTransitionBagGeometry = root(true, UIParent)
+    TestTransitionBagForbidden = root(true, UIParent)
+    TestTransitionBagForbidden.IsForbidden = function() return true end
+    TestTransitionBagForbidden.IsShown = function() forbiddenReads=forbiddenReads+1; return true end
+    TestTransitionSaved = {IsVisible=function() return secret end}
+    TestTransitionUnreadable = {IsVisible=function() error("unreadable") end}
+    WorldMapFrame = {IsShown=function() return secret end}
+    PlayerSpellsFrame = {IsShown=function() error("unreadable") end}
+    addon.Canvas.IsFrameOnWorkspace = function(frame)
+        if frame == TestTransitionBagGeometry then return secret end
+        return true
+    end
+    addon.db.savedWorkspacePositions = {WorldMapFrame={}, PlayerSpellsFrame={},
+        TestTransitionSaved={}, TestTransitionUnreadable={}}
+    addon.db.openWorkspacePanels = {WorldMapFrame=true, PlayerSpellsFrame=true}
+    addon._openPanelsCapturedForTransition = false
+    initOnEvent(nil, "PLAYER_LEAVING_WORLD")
+    assert(unrelatedReads==0 and childReads==0 and forbiddenReads==0,
+        "logout must not query visibility for unrelated, nested or forbidden frames")
+    assert(capturedProfileOpenPanels.WorldMapFrame==true and capturedProfileOpenPanels.PlayerSpellsFrame==true,
+        "unknown root visibility must preserve the last explicit intent through the profile save")
+    assert(capturedOpenPanels.TestTransitionBagShown and addon.db.savedWorkspacePositions.TestTransitionBagShown)
+    for _,name in ipairs({"TestTransitionBagSecret","TestTransitionBagHidden","TestTransitionBagChild",
+        "TestTransitionBagGeometry","TestTransitionBagForbidden","TestTransitionSaved","TestTransitionUnreadable"}) do
+        assert(not capturedOpenPanels[name] and not capturedProfileOpenPanels[name],name.." was spuriously opened")
+    end
+    addon.Bridges, issecretvalue, addon.Canvas.IsFrameOnWorkspace = priorBridges, priorSecret, priorWorkspace
+    WorldMapFrame, PlayerSpellsFrame = priorMap, priorSpells
+    for _,name in ipairs({"TestTransitionUnrelated","TestTransitionBagChild","TestTransitionBagShown",
+        "TestTransitionBagSecret","TestTransitionBagHidden","TestTransitionBagGeometry","TestTransitionBagForbidden",
+        "TestTransitionSaved","TestTransitionUnreadable"}) do _G[name]=nil end
+    addon.db.savedWorkspacePositions = {TestWorkspaceFrame={x=10,y=20}}
 end
 
 -- Restore Window can leave Forever without any loaded exact topology. Do not

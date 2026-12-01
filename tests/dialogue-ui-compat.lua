@@ -1,4 +1,6 @@
 -- Dialogue UI confinement must translate only its UIParent-relative anchors.
+-- The handling is the built-in bridge Bridges/DialogueUI/Bridge.lua, loaded
+-- through the real Core/MainhandGeometry.lua and Core/Bridges.lua.
 local function NewFrame(name)
     local frame = {name = name, points = {}, children = {}, scale = 1, width = 100, height = 100, scripts = {}}
     function frame:GetName() return self.name end
@@ -21,34 +23,55 @@ local function NewFrame(name)
     return frame
 end
 
+local function ReadSource(path)
+    local handle = assert(io.open(path, "rb"), "missing " .. path)
+    local text = handle:read("*a")
+    handle:close()
+    return text
+end
+
 UIParent = NewFrame("UIParent")
+UIParent.width = 1366
 UIParent.height = 768
 WorldFrame = NewFrame("WorldFrame")
 WorldFrame.height = 432
 DialogueUI_DB = {FrameSize = 3}
-local mainhand = NewFrame("OffhandMainhandFrame")
-local metrics = {isSpanned = true, physicalHeight = 2560, gamePixelHeight = 1440}
+local metrics = {isSpanned = true, physicalHeight = 2560, gamePixelHeight = 1440,
+    gameLeft = 0, gameBottom = 0, gameRight = 1366, gameTop = 432}
 local addon = {
-    db = {enabled = true},
+    db = {enabled = true, seamRedirect = true},
     Viewport = {GetMetrics = function() return metrics end},
-    Mainhand = {CreateAnchor = function() return mainhand end},
-    PopupBounds = {Queue = function(self, frame)
+    PopupBounds = {Queue = function(self, frame, getAttachedFrame, fitScale)
         self.queued = frame
+        self.getAttachedFrame = getAttachedFrame
+        self.fitScale = fitScale
         self.queueCount = (self.queueCount or 0) + 1
     end},
 }
 
 local loader
-CreateFrame = function()
+local createdFrames = 0
+CreateFrame = function(_, name)
+    createdFrames = createdFrames + 1
+    if name == "OffhandMainhandFrame" then
+        local anchor = NewFrame(name)
+        function anchor:SetFrameStrata() end
+        function anchor:SetFrameLevel() end
+        function anchor:SetAllPoints() end
+        return anchor
+    end
     loader = {
         RegisterEvent = function() end,
         SetScript = function(self, _, callback) self.callback = callback end,
     }
     return loader
 end
-C_AddOns = {IsAddOnLoaded = function(name) return name == "DialogueUI" end}
+local loaded = false
+C_AddOns = {IsAddOnLoaded = function(name) return loaded and name == "DialogueUI" end}
 
+local hookCount = 0
 hooksecurefunc = function(target, method, callback)
+    hookCount = hookCount + 1
     local original = target[method]
     target[method] = function(self, ...)
         local results = {original(self, ...)}
@@ -57,6 +80,27 @@ hooksecurefunc = function(target, method, callback)
     end
 end
 
+assert(loadfile("Core/MainhandGeometry.lua"))("Offhand", addon)
+assert(loadfile("Core/Bridges.lua"))("Offhand", addon)
+
+-- Without the bridge contract the file does nothing.
+assert(loadfile("Bridges/DialogueUI/Bridge.lua"))("Offhand", {})
+
+-- Dialogue UI absent at load: the bridge registers and only waits for it, as
+-- the core module did (its loader always existed, so a vendor that loads
+-- after Offhand is still attached). It hooks nothing until then.
+do
+    local early = {}
+    assert(loadfile("Core/Bridges.lua"))("Offhand", early)
+    early.API.GetMainhandFrame = function() end
+    assert(loadfile("Bridges/DialogueUI/Bridge.lua"))("Offhand", early)
+    assert(early.Bridges:Get("DialogueUI") ~= nil and createdFrames == 1 and loader ~= nil and hookCount == 0,
+        "without Dialogue UI the bridge must only register and wait for it to load")
+    assert(early.Bridges:GetDiagnostics() == nil, "a waiting bridge adds nothing to compact diagnostics")
+    loader = nil
+end
+
+loaded = true
 DUIQuestFrame = NewFrame("DUIQuestFrame")
 DUIQuestFrame.visible = true
 DUIQuestFrame.frameWidth = 504
@@ -88,16 +132,27 @@ DUIBookFrame:SetPoint("LEFT", UIParent, "CENTER", -336, 0)
 DUIDialogSettings = NewFrame("DUIDialogSettings")
 DUIDialogSettings:SetPoint("CENTER", UIParent, "CENTER", -240, 0)
 
-local dialogueTooltip = NewFrame()
-dialogueTooltip.ProcessInfo = function() end
-dialogueTooltip.ProcessItemExternal = function() end
-dialogueTooltip.ToggleAlternateInfo = function() end
-dialogueTooltip.ReprocessInfo = function() end
-dialogueTooltip.Layout = function() end
+local function NewDialogueTooltip()
+    local tooltip = NewFrame()
+    tooltip.ProcessInfo = function() end
+    tooltip.ProcessItemExternal = function() end
+    tooltip.ToggleAlternateInfo = function() end
+    tooltip.ReprocessInfo = function() end
+    tooltip.Layout = function() end
+    return tooltip
+end
+local dialogueTooltip = NewDialogueTooltip()
 UIParent.children = {dialogueTooltip}
 
-assert(loadfile("Core/DialogueUICompat.lua"))("Offhand", addon)
-local compat = addon.DialogueUICompat
+assert(loadfile("Bridges/DialogueUI/Bridge.lua"))("Offhand", addon)
+local ids = addon.Bridges:List()
+assert(#ids == 1 and ids[1] == "DialogueUI" and addon.Bridges:Get("DialogueUI") ~= nil,
+    "the bridge must register as DialogueUI")
+assert(addon.Bridges:GetDiagnostics() == nil,
+    "the bridge must not add to the compact diagnostics line")
+local compat = addon.API.GetBridgeNamespace("DialogueUI").Compat
+local mainhand = addon.API.GetMainhandFrame()
+assert(compat and mainhand, "the bridge must expose its handler and use the Mainhand frame")
 assert(DUIQuestFrame:GetPoint(1) == "CENTER"
         and select(2, DUIQuestFrame:GetPoint(1)) == mainhand,
     "Dialogue root was not translated to Mainhand")
@@ -127,6 +182,63 @@ dialogueTooltip:SetPoint("BOTTOMLEFT", banner, "TOPRIGHT", 0, 2)
 dialogueTooltip:Layout()
 assert(addon.PopupBounds.queueCount >= queuedBefore + 2,
     "Dialogue tooltip anchor and layout did not queue physical confinement")
+
+-- The current vendor creates its private reward tooltip without an explicit
+-- parent and supplies it to item processors after processing the reward.
+-- Its processor return value decides whether the vendor forces another Show.
+local registrations, itemProcessor = 0, nil
+DialogueUIAPI = {AddItemTooltipProcessorExternal = function(callback)
+    registrations = registrations + 1
+    itemProcessor = callback
+end}
+loader.callback(loader, "ADDON_LOADED", "DialogueUI")
+compat:Refresh()
+assert(registrations == 1 and type(itemProcessor) == "function",
+    "a late item processor API must be registered once")
+local private = NewDialogueTooltip()
+local hooksBefore = hookCount
+assert(not itemProcessor(private, 123, "fixture-reward") and not itemProcessor(private, 456, "fixture-reward"),
+    "the Offhand processor must not request Show or a vendor content refresh")
+assert(hookCount == hooksBefore + 2 and private.scripts.OnShow and addon.PopupBounds.queued == private,
+    "two item events must attach one observer to the private tooltip")
+queuedBefore = addon.PopupBounds.queueCount
+private:SetPoint("BOTTOMLEFT", banner, "TOPRIGHT", 0, 2)
+private:Layout()
+assert(addon.PopupBounds.queueCount == queuedBefore + 2,
+    "the private tooltip must be queued after the vendor's anchor and size writes")
+local preview = {IsVisible = function() return true end}
+local scene = {IsVisible = function() return true end}
+private.PreviewModel = {Model1 = preview, ModelScene = scene}
+private.usePreviewModel = true
+DialogueUI_DB.TooltipShowItemComparison = false
+assert(addon.PopupBounds.getAttachedFrame(private) == preview,
+    "a dressable item preview can extend above the root even with comparison off")
+preview.IsVisible = function() return false end
+assert(addon.PopupBounds.getAttachedFrame(private) == scene, "include an active vendor ModelScene")
+private.usePreviewModel = false
+assert(not addon.PopupBounds.getAttachedFrame(private), "the closed preview must not reserve space")
+-- Reporter: a 4K game below a 1440p workspace. A short hover follows the
+-- game-height ratio, while a long comparison may need additional reduction.
+metrics.physicalHeight, metrics.gamePixelHeight = 3600, 2160
+local fit = addon.PopupBounds.fitScale
+assert(fit(private, 0.48) and math.abs(private:GetScale() - 0.48) < 0.001)
+assert(not fit(private, 0.48), "a second layout must not compound the fit")
+assert(fit(private, 1.2) and math.abs(private:GetScale() - 0.6) < 0.001,
+    "shrinking comparison content must recover the selected Mainhand scale")
+private.scripts.OnHide(private)
+assert(private:GetScale() == 1, "the vendor scale must return on hide")
+fit(private, 0.45)
+private:SetScale(0.8)
+private.scripts.OnHide(private)
+assert(private:GetScale() == 0.8, "a later external scale must survive release")
+metrics.physicalHeight, metrics.gamePixelHeight = 2560, 1440
+local protectedTooltip, forbiddenTooltip = NewDialogueTooltip(), NewDialogueTooltip()
+protectedTooltip.protected, forbiddenTooltip.forbidden = true, true
+for _, frame in ipairs({NewFrame(), protectedTooltip, forbiddenTooltip}) do
+    queuedBefore, hooksBefore = addon.PopupBounds.queueCount, hookCount
+    assert(not itemProcessor(frame) and addon.PopupBounds.queueCount == queuedBefore and hookCount == hooksBefore,
+        "unrelated, protected and forbidden frames must stay under vendor control")
+end
 
 -- Dialogue UI's intro animation repeatedly resets the root against UIParent.
 -- The SetPoint observer must translate each new native point without changing
@@ -175,5 +287,129 @@ local diagnostics = compat:GetDiagnostics()
 assert(diagnostics:find("DialogueUI=loaded", 1, true)
         and diagnostics:find("MainhandConfinement=inactive", 1, true),
     "Dialogue UI compatibility state was not diagnosable")
+
+-- Use the real deferred popup service with the reporter's rounded UI bounds.
+-- Coordinates below are frame-local and include a model extending above the root.
+do
+    addon.modules, addon.db.seamRedirect = {}, true
+    metrics.isSpanned, metrics.physicalHeight, metrics.gamePixelHeight = true, 3600, 2160
+    metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop = 0, 0, 2101, 1182
+    UIParent.GetEffectiveScale = function() return 0.390 end
+    assert(loadfile("Core/PopupBounds.lua"))("Offhand", addon)
+    local tasks = {}
+    C_Timer = {After = function(_, fn) tasks[#tasks+1] = fn end}
+    local function settle()
+        for i = 1, 12 do
+            if #tasks == 0 then return end
+            table.remove(tasks, 1)()
+        end
+        error("tooltip placement failed to settle")
+    end
+    local t, model = NewDialogueTooltip(), NewFrame()
+    local x, y, height = 450, 350, 200
+    t.visible, model.visible = true, true
+    t.GetEffectiveScale = t.GetScale
+    t.GetLeft = function() return x / t.scale end
+    t.GetRight = function() return t:GetLeft() + 300 end
+    t.GetTop = function() return y / t.scale end
+    t.GetBottom = function() return t:GetTop() - height end
+    t.SetPoint = function(_, _, _, _, left, top) x, y = left*t.scale, top*t.scale end
+    model.GetEffectiveScale = function() return t.scale end
+    model.GetTop = function() return t:GetTop() + 80 end
+    model.GetBottom = function() return t:GetTop() - 20 end
+    model.GetLeft, model.GetRight = t.GetLeft, t.GetRight
+    t.PreviewModel, t.usePreviewModel = {Model1 = model}, true
+    itemProcessor(t, 123)
+    settle()
+    assert(math.abs(t.scale - 0.6) < 0.001)
+    height = 1100
+    t:Layout()
+    settle()
+    local toUI = t.scale / UIParent:GetEffectiveScale()
+    assert(t.scale < 0.6 and model:GetTop()*toUI <= metrics.gameTop - 4 + 0.01
+        and t:GetBottom()*toUI >= 4 - 0.01, "model and final comparison row must both fit")
+    height = 200
+    t:Layout()
+    settle()
+    assert(math.abs(t.scale - 0.6) < 0.001, "short content must grow back")
+    addon.db.seamRedirect = false
+    addon.Bridges:Refresh("layout")
+    assert(t.scale == 1, "turning off popup redirection must release the visible tooltip")
+    addon.db.seamRedirect = true
+    t:Layout()
+    settle()
+    metrics.isSpanned = false
+    compat:Refresh()
+    assert(t.scale == 1, "unspanning with the reward still visible must restore its original scale")
+end
+
+-- The panel and reward have separate owners and dimensions.
+do
+    local quest = DUIQuestFrame
+    -- The native dialog, like its private tooltip, can have a different
+    -- effective scale from UIParent. An intro also offsets its center.
+    metrics.physicalHeight, metrics.gamePixelHeight = 3600, 2160
+    metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop = 0, 0, 2101, 1182
+    UIParent.GetEffectiveScale = function() return 0.39 end
+    quest.GetEffectiveScale = function() return quest.scale end
+    quest:SetSize(600, 550)
+    quest.frameHeight = 550
+    metrics.isSpanned = true
+    quest:ClearAllPoints()
+    quest:SetPoint("CENTER", UIParent, "CENTER", 700, 200)
+    local function fits()
+        local _, parent, _, x, y = quest:GetPoint(1)
+        local factor = quest:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        return parent == mainhand and (math.abs(x) + quest.width / 2) * factor <= 2101/2 + 0.001
+            and (math.abs(y) + quest.frameHeight / 2) * factor <= 1182/2 + 0.001
+    end
+    assert(fits() and quest.scale == 0.6, "an offset quest panel should fit without shrinking when possible")
+    metrics.gameRight = 4202
+    compat:Refresh()
+    assert(select(4, quest:GetPoint(1)) == 700, "a wider Mainhand must recover the vendor offset")
+    metrics.gameRight = 2101
+    quest:SetSize(840, 1000)
+    quest.frameHeight = 1000
+    compat:Refresh()
+    assert(fits() and math.abs(quest.scale - 1182 * 0.39 / 1000) < 0.001,
+        "a panel taller than Mainhand must fit at its complete intro height")
+    compat:Refresh()
+    assert(fits(), "repeated panel refresh must not accumulate a scale or offset")
+    quest:ClearAllPoints()
+    quest:SetPoint("CENTER", UIParent, "CENTER", -715, 0)
+    assert(fits(), "a fresh native animation offset must be confined on the other side")
+    metrics.isSpanned = false
+    compat:Refresh()
+    local _, parent, _, x, y = quest:GetPoint(1)
+    assert(parent == UIParent and x == -715 and y == 0 and quest:GetScale() == 1,
+        "unspanning must return the latest native center offset and scale")
+end
+
+-- The bridge reaches Offhand through Offhand.API only.
+local source = ReadSource("Bridges/DialogueUI/Bridge.lua")
+for _, needle in ipairs({"Offhand.db", "Offhand.Viewport", "Offhand.Canvas", "Offhand.isForever",
+    "Offhand.Mainhand", "Offhand.PopupBounds", "Offhand.DialogueUICompat"}) do
+    assert(not source:find(needle, 1, true), "the DialogueUI bridge must not reach " .. needle)
+end
+
+-- The core stays free of Dialogue UI specifics. Core/Init.lua keeps a guarded
+-- debug print of the retired module, which is now inert. Every Core file is
+-- listed in at least one manifest.
+assert(io.open("Core/DialogueUICompat.lua", "rb") == nil,
+    "Core/DialogueUICompat.lua must remain retired into Bridges/DialogueUI/Bridge.lua")
+local coreFiles = {}
+for _, manifest in ipairs({"Offhand.toc", "Offhand_Classic.toc", "Offhand_Forever.toc",
+    "Offhand_Mainline.toc", "Offhand_Vanilla.toc", "Offhand_Wrath335a.toc"}) do
+    for line in ReadSource(manifest):gmatch("[^\r\n]+") do
+        local file = line:match("^Core\\([^\\]+%.lua)$")
+        if file then coreFiles["Core/" .. file] = true end
+    end
+end
+assert(coreFiles["Core/Bridges.lua"] and coreFiles["Core/Init.lua"], "manifest Core files were not read")
+for file in pairs(coreFiles) do
+    if file ~= "Core/Init.lua" then
+        assert(not ReadSource(file):find("DialogueUI", 1, true), "core module must not name DialogueUI: " .. file)
+    end
+end
 
 print("PASS: Dialogue UI Mainhand confinement, animation repair, restore, and safety boundary")

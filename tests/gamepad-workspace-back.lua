@@ -34,14 +34,24 @@ SetOverrideBinding = function(owner, priority, key, action)
     overrides[owner] = action; overrideWrites = overrideWrites + 1
 end
 ClearOverrideBindings = function(owner) overrides[owner] = nil end
-GetBindingAction = function()
+local closeClick = "CLICK InputFunctionBindingButton_PAD2:LeftButton"
+local nativeAction, competingAction = closeClick, nil
+local navSet = {name = "SmartNavigationBindings_12"}
+local activeBack = {type = "InputFunctionBinding", set = navSet, isActive = true}
+SmartNavigation = {navigationBindings = {name = navSet.name}}
+GamepadSharedUtility = {InputBindingManager = {activeBindings = {PAD2 = activeBack}}}
+GetBindingAction = function(key, overridesEnabled)
+    if key ~= "PAD2" then return "" end
+    if not overridesEnabled then return "ACTIONBUTTON2" end
+    if competingAction then return competingAction end
     for _, action in pairs(overrides) do return action end
-    return "CLICK NativeCloseButton:LeftButton"
+    return nativeAction
 end
 SaveBindings = function() error("contextual Back must not change saved bindings") end
 RunBinding = function() error("addon Lua must not execute protected focus work") end
 local focusedPanel, otherPanel = frame(), frame()
 focusedPanel.shown, otherPanel.shown = true, true
+focusedPanel.GetName = function() return "WorldMapFrame" end
 focusedPanel.Show = function() error("must never reopen a workspace panel") end
 focusedPanel.Hide = function() error("must never hide a workspace panel") end
 otherPanel.Show, otherPanel.Hide = focusedPanel.Show, focusedPanel.Hide
@@ -65,6 +75,30 @@ assert(overrides[owner] == "TOGGLEUIFOCUS",
     "focused workspace Back must dispatch directly to Blizzard's focus binding")
 behavior:RefreshGamepadWorkspaceBack()
 assert(overrideWrites == 1, "unchanged refresh must be idempotent")
+-- Blizzard uses the same physical click button for every group's PAD2
+-- function. Only SmartNavigation's own AttemptClose can stand in for Back.
+activeBack.set = {name = "PanelAbilityBindings_18"}
+behavior:RefreshGamepadWorkspaceBack()
+assert(not overrides[owner], "a different native function using the same click must get its key back")
+activeBack.set = navSet
+for _, action in ipairs({"ACTIONBUTTON2", "JUMP", "CLICK UserButton:LeftButton", "", "TOGGLEUIFOCUS"}) do
+    nativeAction = action
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(not overrides[owner], "an effective player or external binding must be left alone: " .. action)
+end
+nativeAction = closeClick
+behavior:RefreshGamepadWorkspaceBack()
+competingAction = "ACTIONBUTTON4"
+local writesBeforeConflict = overrideWrites
+behavior:RefreshGamepadWorkspaceBack()
+assert(not overrides[owner] and overrideWrites == writesBeforeConflict,
+    "a new higher-priority action must not be overwritten or shadowed by a dormant Offhand binding")
+competingAction = nil
+GamepadSharedUtility.InputBindingManager.activeBindings.PAD2 = nil
+behavior:RefreshGamepadWorkspaceBack()
+assert(not overrides[owner], "unknown native routing must leave bindings alone")
+GamepadSharedUtility.InputBindingManager.activeBindings.PAD2 = activeBack
+behavior:RefreshGamepadWorkspaceBack()
 assert(focusedPanel.shown and otherPanel.shown and focusManager.focusedFrame == focusedPanel)
 GameMenuFrame.shown = true
 behavior:RefreshGamepadWorkspaceBack()
@@ -103,10 +137,31 @@ local combatBody = assert(loadstring(owner:GetAttribute("_onstate-combat")))
 setfenv(combatBody, { self = owner, newstate = "combat" })
 combatBody()
 assert(not overrides[owner], "secure combat transition must clear the override")
+nativeAction = "ACTIONBUTTON2"
+assert(not behavior:RefreshGamepadWorkspaceBack() and GetBindingAction("PAD2", true) == "ACTIONBUTTON2",
+    "polling in combat must preserve the restored gameplay binding with a panel still open")
+local diagnostics = behavior:GetGamepadWorkspaceBackDiagnostics()
+assert(diagnostics:find("back:native", 1, true) and diagnostics:find("focus:UI,frame:WorldMapFrame,combat:yes", 1, true)
+        and diagnostics:find("PAD2=ACTIONBUTTON2/ACTIONBUTTON2", 1, true),
+    "combat diagnostics must show the effective route after the secure clear even before normal polling resumes")
+behavior:CaptureGamepadCombatBindings()
+combat = false
+focusManager.isUIFocused = false
+assert(behavior:GetGamepadWorkspaceBackDiagnostics():find("LastCombatEntry=" .. diagnostics, 1, true),
+    "opening chat or leaving combat must not erase the captured native routing")
+focusManager.isUIFocused = true
+behavior:RefreshGamepadWorkspaceBack()
+assert(not overrides[owner], "combat exit cannot replace a gameplay binding while focus is still present")
+nativeAction = closeClick
 combat, gamepad = false, false
 assert(not behavior:RefreshGamepadWorkspaceBack() and not overrides[owner],
     "keyboard mode must neither retain Back nor register an Escape callback")
 gamepad = true
+behavior:RefreshGamepadWorkspaceBack()
+addon.Bridges = {HasRole = function(_, role) return role == "hud.controller" end}
+assert(not behavior:RefreshGamepadWorkspaceBack() and not overrides[owner],
+    "an external controller must own every physical key")
+addon.Bridges = nil
 behavior:RefreshGamepadWorkspaceBack()
 reserved = true
 assert(not behavior:RefreshGamepadWorkspaceBack() and not overrides[owner])

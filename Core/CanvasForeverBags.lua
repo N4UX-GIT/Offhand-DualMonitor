@@ -350,19 +350,13 @@ function Adapter.Install(Canvas, services)
             math.max(minY, math.min(targetY, maxY)), frameScale, parentScale, fitFallback
     end
 
-    -- StartMoving sets WoW's user-placed flag, which persists ContainerFrame1
-    -- into layout-local.txt with FrameLevel: 1 on reload/logout and leaves its
-    -- FlatPanelBackgroundTemplate (Bg) drawn over the bag slots on the next
-    -- session. Clear the cache flag out of combat and heal any stale Bg level.
-    local function RepairForeverNativeBagLayering(frame)
-        if not frame or IsCombatRestricted() then return end
-        if HasFlag(frame, "IsForbidden", false) and frame.SetUserPlaced
-            and (not frame.IsUserPlaced or HasFlag(frame, "IsUserPlaced", true)) then
-            pcall(frame.SetUserPlaced, frame, false)
-        end
+    -- Blizzard's flat background belongs below the slots. Its cached level can
+    -- instead reach 10000 while the native backpack itself sits at level 1.
+    local function RepairBagBackground(frame)
+        if not HasFlag(frame, "IsForbidden", false) or not HasFlag(frame, "IsProtected", false) then return end
         local bg = frame.Bg
-        if bg and HasFlag(frame, "IsForbidden", false) and HasFlag(frame, "IsProtected", false)
-            and HasFlag(bg, "IsForbidden", false) and HasFlag(bg, "IsProtected", false)
+        if bg and HasFlag(bg, "IsForbidden", false) and HasFlag(bg, "IsProtected", false)
+            and bg.GetParent and bg:GetParent() == frame
             and type(frame.GetFrameLevel) == "function"
             and type(bg.GetFrameLevel) == "function" and type(bg.SetFrameLevel) == "function" then
             local okF, frameLevel = pcall(frame.GetFrameLevel, frame)
@@ -373,6 +367,37 @@ function Adapter.Install(Canvas, services)
                 pcall(bg.SetFrameLevel, bg, frameLevel)
             end
         end
+    end
+
+    -- A background left above the item slots survives restoring a single window.
+    -- Observe Blizzard's opens independently of the workspace and Gamepad movers.
+    -- Single-screen recovery changes artwork only, preserving the player's bag position.
+    local layerCheckPending = false
+    local function RepairVisibleBackpack()
+        layerCheckPending = false
+        if Offhand._loggingOut or IsCombatRestricted() or not Offhand.db or not Offhand.db.enabled
+            or (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon()) then return end
+        local frame = _G.ContainerFrame1
+        if not frame or not HasFlag(frame, "IsForbidden", false) or not frame:IsShown() then return end
+        local parent = frame:GetParent()
+        if parent and (parent == UIParent or parent == _G.ContainerFrameContainer) then
+            RepairBagBackground(frame)
+        end
+    end
+
+    function Canvas:QueueBackpackLayerCheck()
+        if not Offhand.isForever or layerCheckPending or IsCombatRestricted() then return end
+        local frame = _G.ContainerFrame1
+        if not frame or not HasFlag(frame, "IsForbidden", false) or not frame:IsShown() then return end
+        layerCheckPending = true
+        C_Timer.After(0, RepairVisibleBackpack)
+    end
+
+    if Offhand.isForever and EventRegistry and EventRegistry.RegisterCallback then
+        -- Blizzard emits this from ContainerFrame_OnShow, including direct OpenBackpack calls.
+        EventRegistry:RegisterCallback("ContainerFrame.OpenBag", function(_, frame)
+            if frame == _G.ContainerFrame1 then Canvas:QueueBackpackLayerCheck() end
+        end, Canvas)
     end
 
     -- This restore deliberately bypasses the generic panel lifecycle. It does not
@@ -386,7 +411,13 @@ function Adapter.Install(Canvas, services)
             or not frame.IsShown or not frame:IsShown() then return false end
         local inCombat = IsCombatRestricted()
         if inCombat and not CanRepairCombatAnchor(frame, state, Offhand.db.keepBagToggleOpen) then return false end
-        if not inCombat then RepairForeverNativeBagLayering(frame) end
+        if not inCombat then
+            if HasFlag(frame, "IsForbidden", false) and frame.SetUserPlaced
+                and (not frame.IsUserPlaced or HasFlag(frame, "IsUserPlaced", true)) then
+                pcall(frame.SetUserPlaced, frame, false)
+            end
+            RepairBagBackground(frame)
+        end
         local position, onWorkspace = GetForeverNativeBagSavedPosition(frame)
         if inCombat then
             -- Never invent or capture placement during combat. Read geometry
@@ -782,7 +813,7 @@ function Adapter.Install(Canvas, services)
     local function IsForeverNativeBagPreservingPanelShown()
         for _, name in ipairs(foreverNativeBagPreservingPanelNames) do
             local panel = _G[name]
-            if panel and panel.IsShown and panel:IsShown() then return true end
+            if panel and panel.IsShown and panel:IsShown() then return true, panel end
         end
         if IsOptionFrameOpen then
             local ok, shown = pcall(IsOptionFrameOpen)
@@ -797,7 +828,7 @@ function Adapter.Install(Canvas, services)
                 local panel = _G[name]
                 if panel and IsForeverProfessionsPanel(panel, name)
                     and panel.IsShown and panel:IsShown() then
-                    return true
+                    return true, panel
                 end
             end
         end
@@ -927,7 +958,18 @@ function Adapter.Install(Canvas, services)
     -- receive PLAYER_LEAVING_WORLD/PLAYER_LOGOUT.
     function Canvas:FinalizeForeverNativeBagStateForTransition()
         if not Offhand.isForever or not Offhand.db then return false end
-        local shownRoot = GetShownNativeBackpackRoot()
+        local shownName, unreadable
+        -- Both forms can exist during a mode change. Prefer the combined
+        -- window when both are shown, as in the native backpack root lookup.
+        for i = #backpackRootNames, 1, -1 do
+            local name = backpackRootNames[i]
+            local frame = _G[name]
+            if frame then
+                local shown = Offhand.CanvasFrameState.ReadForTransition(frame, "IsShown")
+                if shown then shownName = name; break end
+                if shown == nil then unreadable = true end
+            end
+        end
         local explicitClose = Canvas._foreverNativeBagExplicitCloseObserved == true
         for frame, state in pairs(foreverNativeBagState) do
             state.pendingOpenRestore = nil
@@ -938,14 +980,14 @@ function Adapter.Install(Canvas, services)
         -- The lifecycle handler persists the complete panel snapshot immediately
         -- after this reconciliation. Do not write a partial snapshot here, because
         -- single-screen recovery deliberately preserves the last spanned state.
+        if not shownName and unreadable and not explicitClose then return true end
         Offhand.db.openWorkspacePanels = Offhand.db.openWorkspacePanels or {}
         for _, rootName in ipairs(backpackRootNames) do
             Offhand.db.openWorkspacePanels[rootName] = nil
         end
-        if shownRoot and GetNativeBackpackWorkspacePosition() then
-            local name = shownRoot.GetName and shownRoot:GetName()
+        if shownName and GetNativeBackpackWorkspacePosition() then
             Offhand.db.nativeBackpackWorkspaceOpen = true
-            if name then Offhand.db.openWorkspacePanels[name] = true end
+            Offhand.db.openWorkspacePanels[shownName] = true
         elseif explicitClose then
             Offhand.db.nativeBackpackWorkspaceOpen = nil
         end
@@ -961,7 +1003,7 @@ function Adapter.Install(Canvas, services)
         if not foreverNativeBagController or not foreverNativeBagController.SetScript then return false end
         local lastGameMenuShown = GameMenuFrame and GameMenuFrame.IsShown
             and GameMenuFrame:IsShown() or false
-        local lastPreservingPanelShown = IsForeverNativeBagPreservingPanelShown()
+        local lastPreservingPanelShown, lastPreservingPanel = IsForeverNativeBagPreservingPanelShown()
         foreverNativeBagController:SetScript("OnUpdate", function(_, elapsed)
             Canvas:RefreshForeverNativeBagTargetEscape()
             local enabled = Offhand.db and Offhand.db.enabled
@@ -994,8 +1036,9 @@ function Adapter.Install(Canvas, services)
             local optionsOpeningObserved = Canvas._foreverOptionsOpeningObserved == true
             local inputReserved = Offhand.IsBlizzardInputReserved
                 and Offhand:IsBlizzardInputReserved() or false
-            local preservingPanelShown = IsForeverNativeBagPreservingPanelShown()
+            local preservingPanelShown, preservingPanel = IsForeverNativeBagPreservingPanelShown()
             local preservingPanelChanged = preservingPanelShown ~= lastPreservingPanelShown
+                or preservingPanel ~= lastPreservingPanel
             if preservingPanelShown and preservingPanelChanged
                 and Canvas.PlaceShownSystemPanelsOnMainhand then
                 Canvas:PlaceShownSystemPanelsOnMainhand()
@@ -1042,10 +1085,12 @@ function Adapter.Install(Canvas, services)
                         trackedWorkspaceBag = false
                     end
 
-                    if not shown and trackedWorkspaceBag and Offhand.db.persistentWorkspacePanels ~= false
+                    if not shown and not state.pendingOpenRestore and trackedWorkspaceBag
+                        and Offhand.db.persistentWorkspacePanels ~= false
                         and ((state.wasShown and closeObserved and not explicitCloseObserved)
                             or (state.wasShown and gameMenuChanged)
-                            or panelTransitionActive) then
+                            or preservingPanelChanged or optionsOpeningObserved or leavingGameMenuForPanel
+                            or (preservingPanelShown and state.wasShown)) then
                         state.pendingOpenRestore = true
                         state.pendingOpenAttempts = 0
                         if gameMenuToggleObserved and not gameMenuChanged then
@@ -1097,7 +1142,8 @@ function Adapter.Install(Canvas, services)
                         if not state.dragging then RestoreForeverNativeBagRoot(frame) end
                         PositionForeverNativeBagHandle(frame, state)
                         if handle and handle.Show then handle:Show() end
-                        if not state.wasShown or not IsNativeBackpackTrackedOpen() then
+                        if not state.wasShown or (GetNativeBackpackWorkspacePosition()
+                            and not IsNativeBackpackTrackedOpen()) then
                             Canvas:SetWorkspacePanelOpen(frame, true)
                         end
                         local okWorkspace, onWorkspace = pcall(IsFrameOnWorkspace, frame)
@@ -1142,7 +1188,7 @@ function Adapter.Install(Canvas, services)
             Canvas._foreverNativeGameMenuToggleObserved = nil
             Canvas._foreverOptionsOpeningObserved = nil
             lastGameMenuShown = gameMenuShown
-            lastPreservingPanelShown = preservingPanelShown
+            lastPreservingPanelShown, lastPreservingPanel = preservingPanelShown, preservingPanel
         end)
         return true
     end

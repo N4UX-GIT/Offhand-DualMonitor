@@ -76,7 +76,39 @@ local function Arrangement(db)
 end
 
 local function CopyRect(rect)
-    return { x = rect.x, y = rect.y, width = rect.width, height = rect.height }
+    return { x = tonumber(rect.x), y = tonumber(rect.y),
+        width = tonumber(rect.width), height = tonumber(rect.height) }
+end
+
+local function StoredWorkspaceSide(record)
+    if record.arrangement ~= "SIDE_BY_SIDE" then return nil end
+    -- An exact layout remembered before switching to manual positioning can
+    -- place Mainhand on the opposite side from the profile's manual preset.
+    if tonumber(record.workspace.x) < tonumber(record.game.x) then return "LEFT" end
+    if tonumber(record.workspace.x) > tonumber(record.game.x) then return "RIGHT" end
+end
+
+-- Side-by-side canvases can have a different visible height on each display.
+-- Keep the calibration with the physical side when profiles swap Mainhand.
+local function WorkspaceEdges(record, side)
+    local bySide = record.workspaceVerticalBounds
+    local edges = type(bySide) == "table" and bySide[side]
+    if type(edges) == "table" then
+        local bottom, top = Unit(edges.bottom), Unit(edges.top)
+        if bottom and top and bottom < top then return bottom, top end
+    end
+    if StoredWorkspaceSide(record) == side then
+        local rect = record.workspace
+        return rect.y, math.min(1, rect.y + rect.height)
+    end
+    return 0, 1
+end
+
+function ManualCanvas:WorkspaceVerticalPixels(record, primaryPosition, height)
+    local bottom, top = WorkspaceEdges(record, primaryPosition == "LEFT" and "RIGHT" or "LEFT")
+    local first = math.min(height - 1, math.floor(bottom * height + 0.5))
+    local last = math.max(first + 1, math.floor(top * height + 0.5))
+    return first, last - first
 end
 
 function ManualCanvas:Validate(record)
@@ -110,11 +142,17 @@ function ManualCanvas:Validate(record)
         primaryPosition = position,
         game = CopyRect(record.game),
         workspace = CopyRect(record.workspace),
+        workspaceVerticalBounds = record.workspaceVerticalBounds,
         confirmed = true,
         lastConfirmedBuild = record.lastConfirmedBuild,
     }
 end
-function ManualCanvas:EnsureStorage()
+function ManualCanvas:EnsureStorage(readOnly)
+    if readOnly then
+        if type(OffhandDB) == "table" and tonumber(OffhandDB.manualCanvasSchema) == SCHEMA
+            and type(OffhandDB.manualCanvases) == "table" then return OffhandDB.manualCanvases end
+        return {}
+    end
     if type(OffhandDB) ~= "table" then OffhandDB = {} end
     local storedSchema = tonumber(OffhandDB.manualCanvasSchema)
     if storedSchema and storedSchema > SCHEMA then
@@ -135,7 +173,11 @@ function ManualCanvas:EnsureStorage()
     return OffhandDB.manualCanvases
 end
 
-function ManualCanvas:GetGeometryPreference()
+function ManualCanvas:GetGeometryPreference(readOnly)
+    if readOnly then
+        local preference = type(OffhandDB) == "table" and OffhandDB.preferredGeometrySource
+        return (preference == "EXACT" or preference == "MANUAL") and preference or "AUTO"
+    end
     self:EnsureStorage()
     return OffhandDB.preferredGeometrySource
 end
@@ -186,9 +228,9 @@ function ManualCanvas:Score(record, width, height, uiAspect, db)
     }
 end
 
-function ManualCanvas:Match(width, height, uiAspect, db)
+function ManualCanvas:Match(width, height, uiAspect, db, readOnly)
     local candidates = {}
-    for id, raw in pairs(self:EnsureStorage()) do
+    for id, raw in pairs(self:EnsureStorage(readOnly)) do
         local candidate = self:Score(raw, width, height, uiAspect, db)
         if candidate and candidate.state ~= "MISMATCH" then
             candidate.id = id
@@ -258,6 +300,21 @@ function ManualCanvas:RememberFromMetrics(metrics, name, source)
         lastConfirmedBuild = build,
     }
     if not self:Validate(record) then return false, "invalid" end
+    if current.id and current.record then
+        -- Preserve the other side across a profile switch and re-remember.
+        -- The active side always takes its bounds from this fresh measurement.
+        local bySide = {}
+        local storedSide = StoredWorkspaceSide(record)
+        for _, side in ipairs({"LEFT", "RIGHT"}) do
+            if side ~= storedSide then
+                local bottom, top = WorkspaceEdges(current.record, side)
+                if bottom > 0 or top < 1 then
+                    bySide[side] = {bottom = bottom, top = top}
+                end
+            end
+        end
+        if next(bySide) then record.workspaceVerticalBounds = bySide end
+    end
     canvases[id] = record
     -- Remembering the current window explicitly hands geometry ownership from
     -- any loaded Companion bridge to the confirmed manual canvas. Keep that
@@ -266,6 +323,34 @@ function ManualCanvas:RememberFromMetrics(metrics, name, source)
     OffhandDB.preferredGeometrySource = "MANUAL"
     self.lastMatch = nil
     return true, id, record
+end
+
+function ManualCanvas:SetWorkspaceVerticalBounds(metrics, bottomUI, topUI)
+    if not metrics or not metrics.manualCanvasID then return false end
+    local live = Offhand.Viewport:GetMetrics()
+    if not live.manualCanvas or live.manualCanvasID ~= metrics.manualCanvasID
+        or live.manualCanvasArrangement ~= "SIDE_BY_SIDE" or Arrangement(Offhand.db) ~= "SIDE_BY_SIDE"
+        or live.physicalWidth ~= metrics.physicalWidth or live.physicalHeight ~= metrics.physicalHeight
+        or live.screenWidth ~= metrics.screenWidth or live.screenHeight ~= metrics.screenHeight
+        or live.workspaceLeft ~= metrics.workspaceLeft or live.workspaceRight ~= metrics.workspaceRight
+        or live.workspaceBottom ~= metrics.workspaceBottom or live.workspaceTop ~= metrics.workspaceTop then
+        return false
+    end
+    bottomUI, topUI = Finite(bottomUI), Finite(topUI)
+    if not bottomUI or not topUI or bottomUI < 0 or topUI > live.screenHeight
+        or (topUI - bottomUI) * live.physicalHeight < live.screenHeight then return false end
+    local record = self:EnsureStorage()[live.manualCanvasID]
+    if not record then return false end
+    local side = Offhand.db.primaryPosition == "LEFT" and "RIGHT" or "LEFT"
+    local bottom, top = bottomUI / live.screenHeight, topUI / live.screenHeight
+    if StoredWorkspaceSide(record) == side then
+        record.workspace.y, record.workspace.height = bottom, top - bottom
+        if type(record.workspaceVerticalBounds) == "table" then record.workspaceVerticalBounds[side] = nil end
+    else
+        if type(record.workspaceVerticalBounds) ~= "table" then record.workspaceVerticalBounds = {} end
+        record.workspaceVerticalBounds[side] = {bottom = bottom, top = top}
+    end
+    return true
 end
 
 function ManualCanvas:Forget(id)

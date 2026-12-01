@@ -350,9 +350,9 @@ do
             IsContextBoundPanel = function() return false end,
         },
         CanvasCompatibility = {
-            IsForeverEllesmereBag = function() return false end,
-            HasMoveAny = function() return false end,
-            HasClassicUIForever = function() return false end,
+            IsForeverSelfManagedBag = function() return false end,
+            HasPanelSlotRepairOwner = function() return false end,
+            HasPanelManagementOwner = function() return false end,
             IsPersistentForeverProfessionsPanelName = function() return false end,
         },
         CanvasFrameState = { IsDragging = function() return false end },
@@ -380,8 +380,8 @@ do
     end
     local services = {
         RemodalizePanel = function() end,
-        ShouldYieldFrameToClassicUIForever = function() return false end,
-        ShouldYieldWorldMapToMoveAny = function() return false end,
+        ShouldYieldFrameToExternalOwner = function() return false end,
+        ShouldYieldWorldMap = function() return false end,
         IsForeverProfessionsPanel = function() return false end,
         IsForeverEditModeFrame = function() return false end,
         IsWorldMapMaximized = function() return false end,
@@ -406,6 +406,14 @@ do
         "RescuePanelFromVoid mutated full-screen BarberShopFrame")
     assert(barber:GetNumPoints() == 2 and barber:GetPoint(1) == "TOPLEFT",
         "full-screen BarberShopFrame anchors were collapsed")
+    local tall = NewFrame()
+    function tall:GetName() return "AchievementFrame" end
+    function tall:GetWidth() return 320 end
+    function tall:GetHeight() return 2000 end
+    assert(fakeCanvas:PlacePanelOnMainhand(tall, metrics, {x=1400,y=800}))
+    local uiTop = select(5,tall:GetPoint(1)) * tall:GetEffectiveScale()/UIParent:GetEffectiveScale()
+    assert(math.abs(uiTop-(metrics.gameTop-12))<0.001,
+        "An oversized standard-span panel must retain its reachable Mainhand title")
     UIPanelWindows = nil
 end
 

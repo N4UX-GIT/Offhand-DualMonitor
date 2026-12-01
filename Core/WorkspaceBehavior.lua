@@ -30,22 +30,20 @@ local function IsSpanned()
     return metrics and metrics.isSpanned == true
 end
 
-local function IsAddonLoadedCompat(name)
-    local checker = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    if checker then
-        local ok, loaded = pcall(checker, name)
-        if ok then return loaded == true end
-    end
-    return _G[name] ~= nil
+-- A replacement bag root whose open state lives in the custom bag workspace
+-- record (rule customBagRoot).
+local function IsCustomBagRoot(name)
+    return Offhand.Bridges ~= nil and Offhand.Bridges:MatchName("customBagRoot", name)
 end
 
 local function WindowType(name)
     if name == "WorldMapFrame" then return "map" end
-    if name == "CharacterFrame" then return "character" end
-    if name == "EUI_MainBagFrame"
-        or (type(name) == "string" and name:match("^ContainerFrame%d+$"))
+    if name == "CharacterFrame" or (Offhand.isLegacyWrath and name == "AscensionCharacterFrame") then
+        return "character"
+    end
+    if (type(name) == "string" and name:match("^ContainerFrame%d+$"))
         or name == "ContainerFrameCombinedBags"
-        or (type(name) == "string" and name:match("^Baganator_.*BackpackViewFrame")) then
+        or IsCustomBagRoot(name) then
         return "bags"
     end
 end
@@ -130,7 +128,8 @@ function Behavior:SetCharacterScale(value)
 end
 
 function Behavior:RefreshCharacterScale(metrics, onWorkspace)
-    local frame = _G.CharacterFrame
+    local name = Offhand.isLegacyWrath and _G.AscensionCharacterFrame and "AscensionCharacterFrame" or "CharacterFrame"
+    local frame = _G[name]
     if not frame or not frame.GetScale or not frame.SetScale or InCombat() then return false end
     local state = self.characterState[frame]
     if not state then
@@ -140,11 +139,12 @@ function Behavior:RefreshCharacterScale(metrics, onWorkspace)
 
     local db = Offhand.db
     if onWorkspace == nil then
-        onWorkspace = db and db.savedWorkspacePositions and db.savedWorkspacePositions.CharacterFrame ~= nil
+        onWorkspace = db and db.savedWorkspacePositions and db.savedWorkspacePositions[name] ~= nil
     end
     metrics = metrics or (Offhand.Viewport and Offhand.Viewport:GetMetrics())
     local owned = db and db.enabled and metrics and metrics.isSpanned and onWorkspace
-        and not IsAddonLoadedCompat("ClassicUIForever")
+        and not (Offhand.CanvasCompatibility
+            and Offhand.CanvasCompatibility.ShouldYieldFrameToExternalOwner("CharacterFrame"))
     local multiplier = self:GetCharacterScale()
 
     if owned then
@@ -193,8 +193,9 @@ function Behavior:RestoreLockedWindows()
             if kind == "bags" then
                 if name == "ContainerFrameCombinedBags" or name:match("^ContainerFrame%d+$") then
                     Offhand.db.nativeBackpackWorkspaceOpen = true
-                elseif name == "EUI_MainBagFrame" or name:match("^Baganator_.*BackpackViewFrame") then
-                    Offhand.db.baganatorWorkspacePanels = { [name] = position }
+                elseif IsCustomBagRoot(name) then
+                    local recordKey = Offhand.Bridges:GetSettingKey("customBagWorkspacePanels")
+                    if recordKey then Offhand.db[recordKey] = { [name] = position } end
                 end
             end
             if not IsVisible(frame) then needsRestore = true end
@@ -249,13 +250,25 @@ local function EnsureGamepadBackOwner(self)
     return owner
 end
 
+-- Forever reuses one click button per physical key for every native function.
+-- Both the active group and the effective action must still belong to native
+-- SmartNavigation Back before we substitute the hardware focus action.
+local function NativeNavigationOwnsBack(key)
+    local manager = GamepadSharedUtility and GamepadSharedUtility.InputBindingManager
+    local binding = manager and manager.activeBindings and manager.activeBindings[key]
+    local group = SmartNavigation and SmartNavigation.navigationBindings
+    return group and group.name and binding and binding.isActive
+        and binding.type == "InputFunctionBinding" and binding.set and binding.set.name == group.name
+end
+
 function Behavior:RefreshGamepadWorkspaceBack()
     if not Offhand.isForever then return false end
     if InCombat() then return false end
     local mainhand = Offhand.Mainhand
     local active = Offhand.db and Offhand.db.enabled
         and Offhand.db.persistentWorkspacePanels ~= false
-        and not _G.ConsolePort and mainhand and mainhand:IsNativeGamepadInterface()
+        and not (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
+        and mainhand and mainhand:IsNativeGamepadInterface()
         and mainhand:GetRect().isSpanned
         and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
     local panels = active and mainhand:GetShownForeverGamepadWorkspacePanels() or {}
@@ -279,11 +292,14 @@ function Behavior:RefreshGamepadWorkspaceBack()
             end
         end
     end
+    local key = GAMEPAD_FACE_RIGHT or "PAD2"
+    local current = bindBack and GetBindingAction and GetBindingAction(key, true)
+    bindBack = bindBack and not (issecretvalue and issecretvalue(current)) and NativeNavigationOwnsBack(key)
+        and (current == "CLICK InputFunctionBindingButton_" .. key .. ":LeftButton"
+            or (self.gamepadBackBound and current == "TOGGLEUIFOCUS"))
     local owner = self.gamepadBackOwner or (bindBack and EnsureGamepadBackOwner(self))
     if not owner or not SetOverrideBinding or not ClearOverrideBindings then return active end
-    local key = GAMEPAD_FACE_RIGHT or "PAD2"
     if bindBack then
-        local current = GetBindingAction and GetBindingAction(key, true)
         if not self.gamepadBackBound or current ~= "TOGGLEUIFOCUS" then
             -- Dispatch the original hardware input straight to Blizzard's
             -- binding. Do not run a native focus method from addon Lua.
@@ -297,9 +313,43 @@ function Behavior:RefreshGamepadWorkspaceBack()
     return active
 end
 
+local function ReadGamepadRoutes(self)
+    local focused = GamepadMode and GamepadMode.FrameControlsManager
+    if not focused then return "escape:native,back:native,menu:native" end
+    local function ReadString(fn, ...)
+        if type(fn) ~= "function" then return "?" end
+        local ok, value = pcall(fn, ...)
+        if not ok or (issecretvalue and issecretvalue(value)) or type(value) ~= "string" then return "?" end
+        return value ~= "" and value or "-"
+    end
+    local panel, uiFocus = focused.focusedFrame, focused.isUIFocused
+    local focusText = issecretvalue and issecretvalue(uiFocus) and "?" or (uiFocus and "UI" or "world")
+    local frameName = "?"
+    if not (issecretvalue and issecretvalue(panel)) then
+        frameName = panel and ReadString(panel.GetName, panel) or "-"
+    end
+    local routes = {}
+    for index = 1, 4 do
+        local key = "PAD" .. index
+        routes[index] = key .. "=" .. ReadString(GetBindingAction, key, false)
+            .. "/" .. ReadString(GetBindingAction, key, true)
+    end
+    return string.format("escape:native,back:%s,menu:native,focus:%s,frame:%s,combat:%s,base/effective:%s",
+        self.gamepadBackBound and not InCombat() and "focus" or "native",
+        focusText, frameName,
+        InCombat() and "yes" or "no", table.concat(routes, ","))
+end
+
+function Behavior:CaptureGamepadCombatBindings()
+    -- Opening chat to request diagnostics can itself change UI focus.
+    -- Keep one read-only snapshot of the native routes at combat entry.
+    self.combatEntryRoutes = ReadGamepadRoutes(self)
+end
+
 function Behavior:GetGamepadWorkspaceBackDiagnostics()
-    return string.format("escape:native,back:%s,menu:native",
-        self.gamepadBackBound and "focus" or "native")
+    local routes = ReadGamepadRoutes(self)
+    if self.combatEntryRoutes then return routes .. " | LastCombatEntry=" .. self.combatEntryRoutes end
+    return routes
 end
 
 -- A normal Blizzard binding allows keyboard and PAD assignments without

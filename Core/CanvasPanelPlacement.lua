@@ -3,12 +3,23 @@ local _, Offhand = ...
 local Placement = {}
 Offhand.CanvasPanelPlacement = Placement
 
+local mainhandInset = 12
+local function MainhandBounds(metrics, width, height)
+    local inset = mainhandInset
+    local minX = metrics.gameLeft + inset
+    local maxX = math.max(minX, metrics.gameRight - width - inset)
+    -- An oversized panel keeps its title on-screen. Use the same limit when
+    -- comparing a saved position so the repair pass can settle.
+    local maxY = metrics.gameTop - inset
+    local minY = math.min(maxY, metrics.gameBottom + height + inset)
+    return minX, maxX, minY, maxY
+end
+
 local diagnosticPanelNames = {
     "CharacterFrame", "SkillFrame", "PlayerSpellsFrame", "SpellBookFrame",
-    "DaylightUIBook", "ClassTrainerFrame", "DaylightUINpc",
+    "ClassTrainerFrame",
     "ProfessionsFrame", "ProfessionsBookFrame", "TradeSkillFrame", "CraftFrame",
-    "WorldMapFrame", "ForeverXPBarMainFrame", "GameMenuFrame", "GamepadReticle",
-    "ConsolePortCrosshair",
+    "WorldMapFrame", "GameMenuFrame", "GamepadReticle",
 }
 
 local function IsPublic(value)
@@ -17,6 +28,27 @@ end
 
 local function IsPublicNumber(value)
     return IsPublic(value) and type(value) == "number" and value > -math.huge and value < math.huge
+end
+
+local function ReadMapNumber(getter, arg)
+    if type(getter) ~= "function" then return end
+    local ok, value = pcall(getter, arg)
+    if ok and IsPublicNumber(value) then return value end
+end
+
+local function ShownWorldMapValue(method)
+    local frame = _G.WorldMapFrame
+    if not IsPublic(frame) or not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
+    local shown = frame:IsShown()
+    if IsPublic(shown) and shown and type(frame[method]) == "function" then return frame[method](frame) end
+end
+
+local function DescribeWorldMapView()
+    local id = ReadMapNumber(ShownWorldMapValue, "GetMapID")
+    local zoom = ReadMapNumber(ShownWorldMapValue, "GetCanvasZoomPercent")
+    local player = C_Map and ReadMapNumber(C_Map.GetBestMapForUnit, "player")
+    return string.format("World Map view | mapID=%s | nativeZoom=%s | playerMapID=%s",
+        id or "unavailable", zoom and string.format("%.1f%%", zoom * 100) or "unavailable", player or "unavailable")
 end
 
 local function DiagnosticFrameName(frame)
@@ -28,14 +60,23 @@ local function DiagnosticFrameName(frame)
     return IsPublic(name) and type(name) == "string" and name or "unnamed"
 end
 
-local function DescribePanelPlacement(frame, parentScale)
+local function DescribePanelPlacement(frame, parentScale, includeVisibility)
     if frame.IsForbidden and frame:IsForbidden() then return "forbidden" end
-    if not frame:IsShown() or (frame.IsVisible and not frame:IsVisible()) then return end
+    local visibility = ""
+    if includeVisibility then
+        local shown = frame:IsShown()
+        local visible = frame.IsVisible and frame:IsVisible()
+        local alpha = frame.GetEffectiveAlpha and frame:GetEffectiveAlpha()
+        visibility = string.format(" | shown=%s | visible=%s | effAlpha=%s",
+            IsPublic(shown) and type(shown) == "boolean" and tostring(shown) or "unavailable",
+            IsPublic(visible) and type(visible) == "boolean" and tostring(visible) or "unavailable",
+            IsPublicNumber(alpha) and string.format("%.2f", alpha) or "unavailable")
+    elseif not frame:IsShown() or (frame.IsVisible and not frame:IsVisible()) then return end
     local parent = DiagnosticFrameName(frame:GetParent())
     local rect, anchor = "unavailable", "unavailable"
     local scale = frame:GetEffectiveScale()
-    local x, y, width, height = frame:GetRect()
-    if IsPublicNumber(scale) and scale > 0 and IsPublicNumber(parentScale) and parentScale > 0
+    local readRect, x, y, width, height = pcall(frame.GetRect, frame)
+    if readRect and IsPublicNumber(scale) and scale > 0 and IsPublicNumber(parentScale) and parentScale > 0
         and IsPublicNumber(x) and IsPublicNumber(y) and IsPublicNumber(width) and IsPublicNumber(height) then
         local factor = scale / parentScale
         rect = string.format("%.1f/%.1f/%.1f/%.1f", x * factor, y * factor, width * factor, height * factor)
@@ -48,18 +89,20 @@ local function DescribePanelPlacement(frame, parentScale)
         end
     end
     return string.format("parent=%s | rectUI=%s | anchor=%s | effScale=%s", parent, rect, anchor,
-        IsPublicNumber(scale) and string.format("%.3f", scale) or "unavailable")
+        IsPublicNumber(scale) and string.format("%.3f", scale) or "unavailable") .. visibility
 end
 
-local function DescribeForeverXPBarSave()
-    local db = _G.ForeverXPBarDB
-    if type(db) ~= "table" then return "unavailable" end
-    local point, relativePoint, x, y = db.point, db.relPoint, db.x, db.y
-    if not IsPublic(point) or not IsPublic(relativePoint) or type(point) ~= "string"
-        or type(relativePoint) ~= "string" or not IsPublicNumber(x) or not IsPublicNumber(y) then
-        return "unavailable"
+-- Owner-saved anchors the bridges report beside a diagnostic root (slot
+-- panelPlacement, segments naming that root's frame): " | label=value".
+local function DescribeOwnerAnchors(name)
+    local text = ""
+    for _, segment in ipairs(Offhand.Bridges and Offhand.Bridges:GetDiagnosticSegments("panelPlacement") or {}) do
+        if segment.frame == name and type(segment.value) == "function" then
+            local ok, value = pcall(segment.value)
+            text = text .. " | " .. segment.label .. "=" .. (ok and type(value) == "string" and value or "unavailable")
+        end
     end
-    return string.format("%s/%s/%.1f/%.1f", point, relativePoint, x, y)
+    return text
 end
 
 -- Keep the native panel manager's secure placement path in combat. These
@@ -156,14 +199,15 @@ function Placement.InstallSingleScreen(Canvas, services)
             -- NPC and other interaction panels can end the session on Hide.
             -- Their native panel manager owns visibility and placement here.
             if not IsContextBoundPanel(name) and not tostring(name):match("^ChatFrame%d+$")
-                and not (Offhand.isForever and Offhand.CanvasCompatibility.IsForeverEllesmereBag(name))
+                and not (Offhand.isForever and Offhand.CanvasCompatibility.IsForeverSelfManagedBag(name))
+                and not Offhand.CanvasCompatibility.ShouldYieldNativeContainer(_G[name], name)
                 and not IsForeverEditModeFrame(_G[name], name)
                 and not IsForeverProfessionsPanel(_G[name], name) then
                 local frame = _G[name]
                 local addonEscape = Offhand.CanvasAddonEscape
                 local vendorGameplay = addonEscape and addonEscape:IsVendorGameplayFrame(frame, name)
                 if frame and not vendorGameplay and frame.IsShown and frame:IsShown() and frame.Hide
-                    and not (Offhand.IsDaylightParkedPanel and Offhand.IsDaylightParkedPanel(frame)) then
+                    and not (Offhand.IsBridgeParkedPanel and Offhand.IsBridgeParkedPanel(frame)) then
                     pcall(frame.Hide, frame)
                 end
             end
@@ -194,8 +238,7 @@ function Placement.InstallSingleScreen(Canvas, services)
                 if name == "CharacterFrame" then
                     frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 24, -80)
                 elseif name == "ContainerFrameCombinedBags" or tostring(name):match("^ContainerFrame%d+$")
-                    or tostring(name):match("Baganator") or tostring(name):match("Baginator")
-                    or tostring(name):match("Bagnon") or tostring(name):match("BetterBags") then
+                    or (Offhand.Bridges and Offhand.Bridges:MatchName("bagNamespace.recoveryAnchor", tostring(name))) then
                     frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -32, 140)
                 else
                     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
@@ -207,8 +250,8 @@ function Placement.InstallSingleScreen(Canvas, services)
 end
 
 function Placement.InstallMainhand(Canvas, services)
-    local ShouldYieldFrameToClassicUIForever = services.ShouldYieldFrameToClassicUIForever
-    local ShouldYieldWorldMapToMoveAny = services.ShouldYieldWorldMapToMoveAny
+    local ShouldYieldFrameToExternalOwner = services.ShouldYieldFrameToExternalOwner
+    local ShouldYieldWorldMap = services.ShouldYieldWorldMap
     local IsForeverProfessionsPanel = services.IsForeverProfessionsPanel
     local IsForeverEditModeFrame = services.IsForeverEditModeFrame
     local IsWorldMapMaximized = services.IsWorldMapMaximized
@@ -228,7 +271,6 @@ function Placement.InstallMainhand(Canvas, services)
         CollectionsJournalFrame = true,
         PlayerSpellsFrame = true,
     }
-    local mainhandInset = 12
     local settledCharacterAnchors = setmetatable({}, { __mode = "k" })
     local function HasUserPlacedPanelAnchor(frame, name)
         if not frame.IsUserPlaced or not frame:IsUserPlaced() then return false end
@@ -246,33 +288,51 @@ function Placement.InstallMainhand(Canvas, services)
         end
         return true
     end
-    local function GetRestedXPGuideFrame()
+    -- An addon root that is anonymous but reachable through a named widget,
+    -- and that widget's name.
+    local function GetPreservedAnonymousRoot()
         local compatibility = Offhand.HUDCompatibility
-        if compatibility and compatibility.GetRestedXPGuideFrame then
-            return compatibility.GetRestedXPGuideFrame()
+        if compatibility and compatibility.GetPreservedAnonymousRoot then
+            return compatibility.GetPreservedAnonymousRoot()
         end
     end
 
-    -- Support snapshots read only these known roots. Protected anchors may
-    -- become secret in combat, even when the frame is still shown.
+    -- Support snapshots read only these known roots, then the addon frames
+    -- bridges name for diagnostics. Protected anchors may become secret in
+    -- combat, even when the frame is still shown.
     function Canvas:GetPanelPlacementDiagnostics()
         local reports = {}
         local readScale, parentScale = pcall(UIParent.GetEffectiveScale, UIParent)
         if not readScale then parentScale = nil end
         local db = Offhand.db or {}
-        for _, name in ipairs(diagnosticPanelNames) do
+        local function Report(name, includeVisibility, reportMissing)
             local frame = _G[name]
-            if frame then
-                local ok, detail = pcall(DescribePanelPlacement, frame, parentScale)
+            if not IsPublic(frame) then
+                reports[#reports + 1] = name .. " | unavailable"
+            elseif frame then
+                local ok, detail = pcall(DescribePanelPlacement, frame, parentScale, includeVisibility)
                 if not ok then detail = "unavailable" end
                 if detail then
                     local saved = db.savedWorkspacePositions and db.savedWorkspacePositions[name] and "workspace"
                         or db.savedMainPositions and db.savedMainPositions[name] and "mainhand" or "none"
-                    local ownerAnchor = name == "ForeverXPBarMainFrame"
-                        and " | ForeverXPBarSave=" .. DescribeForeverXPBarSave() or ""
-                    reports[#reports + 1] = name .. " | " .. detail .. " | saved=" .. saved .. ownerAnchor
+                    reports[#reports + 1] = name .. " | " .. detail .. " | saved=" .. saved
+                        .. DescribeOwnerAnchors(name)
                 end
+            elseif reportMissing then
+                reports[#reports + 1] = name .. " | not loaded"
             end
+        end
+        for _, name in ipairs(diagnosticPanelNames) do Report(name) end
+        reports[#reports + 1] = DescribeWorldMapView()
+        -- Shift+M uses a separate native panel dragged by its tab. Sampling
+        -- both distinguishes a moved handle from a relaid-out map.
+        Report("BattlefieldMapFrame", true, true)
+        Report("BattlefieldMapTab", true, true)
+        for _, name in ipairs(Offhand.Bridges and Offhand.Bridges:GetRuleNames("diagnosticFrame") or {}) do Report(name) end
+        -- Keep hidden controls in the report to distinguish a hidden root,
+        -- hidden children and a visible bar faded by a HUD provider.
+        for _, name in ipairs({"BagsBar", "MainMenuBarBackpackButton", "BagSlotCluster", "GamepadBagBar"}) do
+            Report(name, true)
         end
         return reports
     end
@@ -282,7 +342,7 @@ function Placement.InstallMainhand(Canvas, services)
     -- Professions or Collections panel can open on the wrong monitor. Mainhand
     -- placements use physical UIParent coordinates and are clamped on every
     -- restore so display changes cannot strand a panel off screen.
-    function Canvas:PlacePanelOnMainhand(frame, metrics, position, preserveContained, recoveryAction, anchorOnly)
+    function Canvas:PlacePanelOnMainhand(frame, metrics, position, preserveContained, recoveryAction, anchorOnly, previewOnly)
         local nonMovableSystemPanels = services.GetNonMovablePanels()
         if not frame or (InCombatLockdown and InCombatLockdown()) or not Offhand.db
             or not Offhand.db.enabled then return false end
@@ -290,13 +350,13 @@ function Placement.InstallMainhand(Canvas, services)
         if registry and registry.GetPositionRoot(frame) ~= frame then return false end
         -- Recovery can override the usual protected-panel guard. A parked
         -- native frame must keep its anchor even during explicit recovery.
-        if Offhand.IsDaylightParkedPanel and Offhand.IsDaylightParkedPanel(frame) then return false end
+        if Offhand.IsBridgeParkedPanel and Offhand.IsBridgeParkedPanel(frame) then return false end
         if IsWorldMapMaximized(frame) then return false end
         local foreverMap = Offhand.isForever and frame == _G.WorldMapFrame
         if foreverMap and ((self.CanManagePanelsFromAddon and not self.CanManagePanelsFromAddon())
             or (Offhand.CanvasFrameState and Offhand.CanvasFrameState.IsDragging(frame))) then return false end
         local name = frame.GetName and frame:GetName()
-        local recoverRestedXP = recoveryAction and not name and frame == GetRestedXPGuideFrame()
+        local recoverAnonymousRoot = recoveryAction and not name and frame == GetPreservedAnonymousRoot()
         local addonEscape = Offhand.CanvasAddonEscape
         local vendorGameplay = addonEscape and addonEscape:IsVendorGameplayFrame(frame, name)
         if vendorGameplay then
@@ -307,10 +367,10 @@ function Placement.InstallMainhand(Canvas, services)
             end
             anchorOnly = true
         end
-        if Offhand.isForever and Offhand.CanvasCompatibility.IsForeverEllesmereBag(name) then return false end
-        if ShouldYieldFrameToClassicUIForever(frame, name) then return false end
-        if ShouldYieldWorldMapToMoveAny(name or frame) then return false end
-        if recoveryAction and name and not vendorGameplay and services.RemodalizePanel
+        if Offhand.isForever and Offhand.CanvasCompatibility.IsForeverSelfManagedBag(name) then return false end
+        if ShouldYieldFrameToExternalOwner(frame, name) then return false end
+        if ShouldYieldWorldMap(name or frame) then return false end
+        if recoveryAction and not previewOnly and name and not vendorGameplay and services.RemodalizePanel
             and not (frame.IsForbidden and frame:IsForbidden())
             and not IsForeverEditModeFrame(frame, name) then
             -- A workspace menu may have been detached from UIPanelWindows.
@@ -320,10 +380,11 @@ function Placement.InstallMainhand(Canvas, services)
         end
         local recoverySafePanel = recoveryAction and name and (
             vendorGameplay or IsBackpackRoot(name) or (UIPanelWindows and UIPanelWindows[name])
+                or (previewOnly and self.HasDetachedPanelRegistration and self:HasDetachedPanelRegistration(name))
                 or IsForeverSocialPositionRoot(frame, name)
         )
         local isFullScreen = services.IsFullScreenUIPanel and services.IsFullScreenUIPanel(frame, name)
-        if not (name or recoverRestedXP) or isFullScreen
+        if not (name or recoverAnonymousRoot) or isFullScreen
             or (nonMovableSystemPanels and nonMovableSystemPanels[name])
             or IsForeverEditModeFrame(frame, name)
             or (IsUnsafeForPanelMutation(frame, name) and not recoverySafePanel) then return false end
@@ -331,6 +392,7 @@ function Placement.InstallMainhand(Canvas, services)
         metrics = metrics or (Offhand.Viewport and Offhand.Viewport.GetMetrics
             and WithWorkspace(Offhand.Viewport:GetMetrics()))
         if not metrics or not metrics.isSpanned then return false end
+        if previewOnly then return true end
         if not anchorOnly and Offhand.WorkspaceScale
             and not Offhand.WorkspaceScale:Apply(frame, false, metrics) then return false end
 
@@ -344,15 +406,7 @@ function Placement.InstallMainhand(Canvas, services)
         if height <= 0 then height = 192 * scaleFactor end
 
         local inset = mainhandInset
-        local minX = metrics.gameLeft + inset
-        local maxX = math.max(minX, metrics.gameRight - width - inset)
-        local minY = metrics.gameBottom + height + inset
-        local maxY = math.max(minY, metrics.gameTop - inset)
-        if (anchorOnly or metrics.workspaceRegions or foreverMap) and height > metrics.gameTop-metrics.gameBottom-2*inset then
-            -- An oversized fallback cannot be fully contained. Keep its title
-            -- reachable instead of placing it above the physical game monitor.
-            minY,maxY=metrics.gameTop-inset,metrics.gameTop-inset
-        end
+        local minX, maxX, minY, maxY = MainhandBounds(metrics, width, height)
 
         if preserveContained and not position then
             local left = frame.GetLeft and frame:GetLeft()
@@ -406,7 +460,7 @@ function Placement.InstallMainhand(Canvas, services)
         local db, compatibility = Offhand.db, Offhand.CanvasCompatibility
         if not Offhand.isForever or not db or not db.enabled or not GetUIPanel
             or not self.CanManagePanelsFromAddon or not self.CanManagePanelsFromAddon()
-            or InCombatLockdown() or compatibility.HasMoveAny()
+            or InCombatLockdown() or compatibility.HasPanelSlotRepairOwner()
             or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved()) then return end
         local metrics = Offhand.Viewport and WithWorkspace(Offhand.Viewport:GetMetrics())
         if not metrics or not metrics.isSpanned then return end
@@ -465,7 +519,7 @@ function Placement.InstallMainhand(Canvas, services)
     -- Recovery is an explicit out-of-combat hardware action. Unlike a generic
     -- re-anchor, it must also retire Offhand's workspace ownership or the next
     -- OnShow/restore pass will put the panel back on the secondary display.
-    function Canvas:GatherSafeUIToMainhand(missingOnly, onlyFrame)
+    function Canvas:GatherSafeUIToMainhand(missingOnly, onlyFrame, previewNames, selectedNames)
         local playerInCombat = InCombatLockdown and InCombatLockdown() or false
         if not playerInCombat and UnitAffectingCombat then
             local ok, active = pcall(UnitAffectingCombat, "player")
@@ -476,9 +530,11 @@ function Placement.InstallMainhand(Canvas, services)
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
             and WithWorkspace(Offhand.Viewport:GetMetrics())
         if not metrics or not metrics.isSpanned then return false, "span", 0, 0 end
-        Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
-        Offhand.db.openWorkspacePanels = Offhand.db.openWorkspacePanels or {}
-        Offhand.db.savedMainPositions = Offhand.db.savedMainPositions or {}
+        if not previewNames then
+            Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
+            Offhand.db.openWorkspacePanels = Offhand.db.openWorkspacePanels or {}
+            Offhand.db.savedMainPositions = Offhand.db.savedMainPositions or {}
+        end
 
         local candidates = {}
         local function Add(frame)
@@ -488,7 +544,8 @@ function Placement.InstallMainhand(Canvas, services)
                 candidates[frame] = true
             end
         end
-        local restedXPGuide = missingOnly and GetRestedXPGuideFrame()
+        local anonymousRoot, anonymousRootName
+        if missingOnly then anonymousRoot, anonymousRootName = GetPreservedAnonymousRoot() end
         if onlyFrame then
             Add(onlyFrame)
         else
@@ -509,11 +566,12 @@ function Placement.InstallMainhand(Canvas, services)
             Add(_G.CharacterFrame)
             Add(_G.ContainerFrameCombinedBags)
             Add(_G.ContainerFrame1)
-            Add(restedXPGuide)
+            Add(anonymousRoot)
         end
 
         local moved, skipped = 0, 0
-        self.lastGatherReport = {}
+        local report = {}
+        if not previewNames then self.lastGatherReport = report end
         for frame in pairs(candidates) do
             -- A registered Blizzard panel can become forbidden after it enters a
             -- restricted state. Never call even basic frame methods until the
@@ -522,17 +580,17 @@ function Placement.InstallMainhand(Canvas, services)
                 if frame.IsForbidden and frame:IsForbidden() then return nil, false, false, false end
                 local frameName = frame.GetName and frame:GetName()
                 local frameShown = frame.IsShown and frame:IsShown() or false
-                local frameTracked = frameName and Offhand.db.savedWorkspacePositions[frameName]
+                local frameTracked = frameName and (Offhand.db.savedWorkspacePositions or {})[frameName]
                 local frameOnWorkspace = frameShown and IsFrameOnWorkspace(frame) or false
                 return frameName, frameShown, frameTracked, frameOnWorkspace
             end)
-            local isRestedXPGuide = frame == restedXPGuide
+            local isAnonymousRoot = frame == anonymousRoot
             local recover = shown and (tracked or onWorkspace)
             local reopen = false
-            if missingOnly and inspected and (name or isRestedXPGuide) and Offhand.Recovery then
+            if missingOnly and inspected and (name or isAnonymousRoot) and Offhand.Recovery then
                 local state = Offhand.Recovery.Inspect(frame, metrics)
                 local registry = Offhand.CanvasPanelRegistry
-                reopen = not onlyFrame and state == "hidden" and tracked and Offhand.db.openWorkspacePanels[name] == true
+                reopen = not onlyFrame and state == "hidden" and tracked and (Offhand.db.openWorkspacePanels or {})[name] == true
                     and registry and registry.IsBasePersistentCandidate(name)
                     and not IsBackpackRoot(name) and UIPanelWindows and UIPanelWindows[name]
                     and type(ShowUIPanel) == "function"
@@ -546,34 +604,37 @@ function Placement.InstallMainhand(Canvas, services)
                 end
                 recover = state == "missing" or reopen
             end
-            local reportName = name or (isRestedXPGuide and "RXPV2GuideWindow")
+            local reportName = name or (isAnonymousRoot and anonymousRootName)
+            if selectedNames and not selectedNames[reportName] then recover = false end
             if inspected and recover and reportName
                 and frame ~= UIParent and frame ~= WorldFrame and frame ~= Offhand.canvas
                 and not IsForeverEditModeFrame(frame, name)
-                and not ShouldYieldFrameToClassicUIForever(frame, name)
-                and not ShouldYieldWorldMapToMoveAny(name or frame) then
+                and not ShouldYieldFrameToExternalOwner(frame, name)
+                and not ShouldYieldWorldMap(name or frame) then
                 local foreverMap = Offhand.isForever and frame == _G.WorldMapFrame
-                if frame == _G.WorldMapFrame and frame.SetScale and not foreverMap then
+                if not previewNames and frame == _G.WorldMapFrame and frame.SetScale and not foreverMap then
                     pcall(frame.SetScale, frame, 1)
                 end
                 local called, placed = pcall(self.PlacePanelOnMainhand,
-                    self, frame, metrics, nil, false, true)
+                    self, frame, metrics, nil, false, true, false, previewNames ~= nil)
                 placed = called and placed
-                if placed and missingOnly and foreverMap and Offhand.Recovery then
+                if previewNames and placed then previewNames[#previewNames+1] = reportName end
+                if placed and not previewNames and missingOnly and foreverMap and Offhand.Recovery then
                     placed = Offhand.Recovery.Inspect(frame, metrics) == "visible"
                 end
                 if placed then
-                    self.lastGatherReport[#self.lastGatherReport + 1] = reportName .. "=moved"
+                    report[#report + 1] = reportName .. "=moved"
                     moved = moved + 1
                 end
-                -- RestedXP saves its own anchor on logout/reload. Don's guide
-                -- and arrow also keep their own anchors and drag handlers.
+                -- Vendor gameplay windows (guides, arrows) save their own anchors
+                -- on logout/reload and keep their own drag handlers.
                 local addonEscape = Offhand.CanvasAddonEscape
-                if placed and name and not (addonEscape and addonEscape:IsVendorGameplayFrame(frame, name)) then
+                if placed and name and not previewNames and not (addonEscape and addonEscape:IsVendorGameplayFrame(frame, name)) then
                     Offhand.db.savedWorkspacePositions[name] = nil
                     Offhand.db.openWorkspacePanels[name] = nil
-                    if Offhand.db.baganatorWorkspacePanels then
-                        Offhand.db.baganatorWorkspacePanels[name] = nil
+                    local bagRecordKey = Offhand.Bridges and Offhand.Bridges:GetSettingKey("customBagWorkspacePanels")
+                    if bagRecordKey and Offhand.db[bagRecordKey] then
+                        Offhand.db[bagRecordKey][name] = nil
                     end
 
                     if IsBackpackRoot(name) then
@@ -604,18 +665,19 @@ function Placement.InstallMainhand(Canvas, services)
                             reason = "protected-unregistered"
                         elseif IsWorldMapMaximized(frame) then reason = "native-maximized-map" end
                     end)
-                    self.lastGatherReport[#self.lastGatherReport + 1] = reportName .. "=" .. reason
+                    report[#report + 1] = reportName .. "=" .. reason
                 end
             elseif not inspected then
                 skipped = skipped + 1
-                self.lastGatherReport[#self.lastGatherReport + 1] = "uninspectable=skipped"
+                report[#report + 1] = "uninspectable=skipped"
             elseif recover then
                 skipped = skipped + 1
                 local reason = IsForeverEditModeFrame(frame, name) and "native-HUD-or-EditMode" or "external-or-geometry-owner"
-                self.lastGatherReport[#self.lastGatherReport + 1] = tostring(reportName or name) .. "=" .. reason
+                report[#report + 1] = tostring(reportName or name) .. "=" .. reason
             end
         end
 
+        if previewNames then return true, nil, moved, skipped end
         if not onlyFrame or moved > 0 then SaveOpenWorkspacePanels() end
         if Offhand.BagPersistence and not missingOnly then
             if Offhand.BagPersistence.ForgetOpenSnapshot then
@@ -691,6 +753,7 @@ function Placement.InstallVoid(Canvas, services)
                 and bottom >= area.bottom + inset and top <= area.top - inset
         end
         for _,area in ipairs(areas) do if IsContained(area) then return false end end
+        if Offhand.HUDCompatibility.HasDependentPopupAnchors(frame) then return false end
 
         local function Overlap(area)
             local overlapWidth = math.max(0, math.min(right, area.right) - math.max(left, area.left))
@@ -762,6 +825,7 @@ function Placement.Install(Canvas, services)
                 width = width,
                 height = height,
                 factor = factor,
+                metrics = metrics,
                 regionId = metrics.workspaceRegionID,
                 onWorkspace = centerX >= metrics.workspaceLeft
                     and centerX <= metrics.workspaceRight
@@ -876,8 +940,7 @@ function Placement.Install(Canvas, services)
     function Canvas:PrepareCombatPanelClamps()
         local db = Offhand.db
         if not Offhand.isForever or not db or not db.enabled or InCombatLockdown() or not UIPanelWindows
-            or not self.CanManagePanelsFromAddon() or Offhand.CanvasCompatibility.HasMoveAny()
-            or Offhand.CanvasCompatibility.HasClassicUIForever()
+            or not self.CanManagePanelsFromAddon() or Offhand.CanvasCompatibility.HasPanelManagementOwner()
             or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved()) then return end
         local metrics = WithWorkspace(Offhand.Viewport:GetMetrics())
         if not metrics or not metrics.isSpanned then return end
@@ -927,8 +990,7 @@ function Placement.Install(Canvas, services)
         if not Offhand.isForever or not db or not db.savedWorkspacePositions then return end
         local function RefitVisiblePair()
             if db ~= Offhand.db or not db.enabled or Offhand._loggingOut or InCombatLockdown()
-                or not self.CanManagePanelsFromAddon() or Offhand.CanvasCompatibility.HasMoveAny()
-                or Offhand.CanvasCompatibility.HasClassicUIForever()
+                or not self.CanManagePanelsFromAddon() or Offhand.CanvasCompatibility.HasPanelManagementOwner()
                 or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved()) then return end
             local metrics = WithWorkspace(Offhand.Viewport:GetMetrics())
             if not metrics or not metrics.isSpanned then return end
@@ -965,8 +1027,7 @@ function Placement.Install(Canvas, services)
         if combatAnchorRepairing[frame] or type(position) ~= "table" or position.autoRoute
             or not IsPublicNumber(position.x) or not IsPublicNumber(position.y)
             or not Canvas.CanManagePanelsFromAddon()
-            or Offhand.CanvasCompatibility.HasMoveAny()
-            or Offhand.CanvasCompatibility.HasClassicUIForever()
+            or Offhand.CanvasCompatibility.HasPanelManagementOwner()
             or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved()) then return false end
         local ok, restored = pcall(function()
             if not frame.IsForbidden or not IsPublic(frame:IsForbidden()) or frame:IsForbidden()
@@ -1033,7 +1094,7 @@ function Placement.Install(Canvas, services)
             or map ~= _G.WorldMapFrame or not InCombatLockdown() or IsPanelDragging(map)
             or not map:IsShown() or map:IsMaximized()
             or Offhand.CanvasCompatibility.ShouldYieldWorldMap(map)
-            or Offhand.CanvasCompatibility.IsAddonLoaded("MapWise") then return false end
+            or (Offhand.Bridges and Offhand.Bridges:HasRole("map.blocksCombatAnchorRepair")) then return false end
         local saved = db.savedWorkspacePositions and db.savedWorkspacePositions.WorldMapFrame
         return RestoreCombatSavedAnchor(map, true, saved)
     end
@@ -1056,31 +1117,7 @@ function Placement.Install(Canvas, services)
         end
     end
 
-    local function RepairShownSocialPanel(frame, suppliedName)
-        if not frame or not frame.IsShown or not frame:IsShown()
-            or IsPanelDragging(frame) or not Offhand.db or not Offhand.db.enabled then return false end
-        if InCombatLockdown() then
-            if frame ~= _G.SocialUIFrame then return false end
-            local db = Offhand.db
-            local workspace = db.savedWorkspacePositions and db.savedWorkspacePositions.SocialUIFrame
-            return RestoreCombatSavedAnchor(frame, workspace,
-                workspace or db.savedMainPositions and db.savedMainPositions.SocialUIFrame)
-        end
-        if Canvas:ShouldDeferCombatSocialAnchor(frame) then return true end
-        if Offhand.CanvasPanelRegistry.GetPositionRoot(frame) ~= frame then return false end
-        local name = (frame.GetName and frame:GetName()) or suppliedName
-        if not name then return false end
-        local positionOnlyRoot = IsForeverSocialPositionRoot(frame, name)
-            or IsForeverSocialPositionRoot(frame, suppliedName)
-        if not positionOnlyRoot and IsUnsafeForPanelMutation(frame, name) then return false end
-
-        local state = socialAnchorRepairState[frame]
-        if not state then
-            state = {}
-            socialAnchorRepairState[frame] = state
-        end
-        if state.repairing then return false end
-
+    local function ApplySocialPanelPosition(frame, suppliedName, name)
         local workspacePosition = Offhand.db.savedWorkspacePositions
             and (Offhand.db.savedWorkspacePositions[name]
                 or (suppliedName and Offhand.db.savedWorkspacePositions[suppliedName]))
@@ -1088,10 +1125,25 @@ function Placement.Install(Canvas, services)
             and (Offhand.db.savedMainPositions[name]
                 or (suppliedName and Offhand.db.savedMainPositions[suppliedName]))
         local placement = GetPanelPhysicalPlacement(frame)
-        state.repairing = true
         if workspacePosition or mainPosition then
             local savedPosition = workspacePosition or mainPosition
-            if not PlacementMatchesPosition(placement, savedPosition) then
+            local target = savedPosition
+            if placement and placement.metrics then
+                local metrics, persistence = placement.metrics, Offhand.CanvasPersistence
+                if workspacePosition and persistence.IsPosition(savedPosition) then
+                    if Offhand.WorkspaceRegions then metrics = Offhand.WorkspaceRegions:ForFrame(metrics, frame, savedPosition) end
+                    local width = placement.width + persistence.SideTabWidth(frame) * placement.factor
+                    if persistence.FitsWorkspace(metrics, width, placement.height) then
+                        local x, y = persistence.ResolvePanelWorkspaceTarget(frame, name, metrics, savedPosition, width, placement.height)
+                        target = {x = x, y = y}
+                    end
+                elseif mainPosition and tonumber(mainPosition.x) and tonumber(mainPosition.y) then
+                    local minX, maxX, minY, maxY = MainhandBounds(metrics, placement.width, placement.height)
+                    target = {x = math.max(minX, math.min(mainPosition.x, maxX)),
+                        y = math.max(minY, math.min(mainPosition.y, maxY))}
+                end
+            end
+            if not PlacementMatchesPosition(placement, target) then
                 NotePanelControllerActivity(name, "forever-social-community", "saved-repair")
                 RestoreWorkspacePosition(frame)
             end
@@ -1126,7 +1178,37 @@ function Placement.Install(Canvas, services)
                 end
             end
         end
+    end
+
+    local function RepairShownSocialPanel(frame, suppliedName)
+        if not frame or not frame.IsShown or not frame:IsShown()
+            or IsPanelDragging(frame) or not Offhand.db or not Offhand.db.enabled then return false end
+        if InCombatLockdown() then
+            if frame ~= _G.SocialUIFrame then return false end
+            local db = Offhand.db
+            local workspace = db.savedWorkspacePositions and db.savedWorkspacePositions.SocialUIFrame
+            return RestoreCombatSavedAnchor(frame, workspace,
+                workspace or db.savedMainPositions and db.savedMainPositions.SocialUIFrame)
+        end
+        if Canvas:ShouldDeferCombatSocialAnchor(frame) then return true end
+        if Offhand.CanvasPanelRegistry.GetPositionRoot(frame) ~= frame then return false end
+        local name = (frame.GetName and frame:GetName()) or suppliedName
+        if not name then return false end
+        local positionOnlyRoot = IsForeverSocialPositionRoot(frame, name)
+            or IsForeverSocialPositionRoot(frame, suppliedName)
+        if not positionOnlyRoot and IsUnsafeForPanelMutation(frame, name) then return false end
+
+        local state = socialAnchorRepairState[frame]
+        if not state then
+            state = {}
+            socialAnchorRepairState[frame] = state
+        end
+        if state.repairing then return false end
+
+        state.repairing = true
+        local ok, err = pcall(ApplySocialPanelPosition, frame, suppliedName, name)
         state.repairing = nil
+        if not ok then error(err, 0) end
         return true
     end
 

@@ -33,8 +33,73 @@ local function NewAddon(isForever, accountDB, characterDB, recoveryVersion, disk
     _G.OffhandForeverCharacterRecovery = characterRecovery
     assert(loadfile("Core/Config.lua"))("Offhand", addon)
     assert(loadfile("Core/CanvasAddonEscape.lua"))("Offhand", addon)
+    dofile("tests/support/core-bridges.lua").Load(addon, {"Bridges/RestedXP/Bridge.lua"})
     addon:InitializeConfig()
     return addon
+end
+
+-- On a real Forever 71139 restart the disk character selected Default and the
+-- full disk profile owned ChatFrame4. An earlier bridge had the same revision
+-- but neither its detached placement nor its open bit.
+do
+    local function account(placed, revision)
+        local position = placed and {x=295.70, y=799.30, width=430, height=120} or nil
+        return {foreverPersistenceRevision=revision, profiles={Default={
+            enabled=true, savedWorkspacePositions={ChatFrame4=position},
+            savedMainPositions={}, openWorkspacePanels={ChatFrame4=placed or nil},
+        }}}
+    end
+    local function cold(disk, bridge, tag, character)
+        cvars = {}
+        local bridgeCharacter = {activeProfile="Default", characterGUID=UnitGUID("player")}
+        return NewAddon(true, bridge, bridgeCharacter, tag, {account=disk, character=character})
+    end
+    local character = {activeProfile="Default", characterGUID=UnitGUID("player")}
+    local disk = account(true, 468)
+    local loaded = cold(disk, account(false, 468), "equal-detached", character)
+    assert(loaded.db == disk.profiles.Default and loaded.db.savedWorkspacePositions.ChatFrame4.x == 295.70
+            and loaded.db.openWorkspacePanels.ChatFrame4,
+        "A complete equal-revision disk profile must retain its detached tab across a stale bridge")
+    assert(loaded.foreverPersistenceDiagnostics.source == "savedvariables"
+            and loaded.foreverPersistenceDiagnostics.bridge == "present-equal")
+
+    local redocked = account(false, 468)
+    loaded = cold(redocked, account(true, 468), "equal-redocked", character)
+    assert(loaded.db == redocked.profiles.Default and not loaded.db.savedWorkspacePositions.ChatFrame4
+            and not loaded.db.openWorkspacePanels.ChatFrame4,
+        "A stale equal-revision bridge must not resurrect a tab deliberately removed from the workspace")
+    local partial = account(false, 468)
+    partial.profiles.Default.savedMainPositions = nil
+    for _, case in ipairs({
+        {partial, character, 468, "partial-profile"}, {account(false, 468), {}, 468, "missing-selection"},
+        {account(false, 468), {activeProfile="missing"}, 468, "missing-profile"},
+        {account(false, 468), {activeProfile="Default",characterGUID="Player-Other"}, 468, "different-character"},
+        {{foreverPersistenceRevision=468,profiles={Default=false}}, character, 468, "invalid-profile"},
+        {account(false, 0), character, 0, "unversioned"}, {account(false, 468), character, 469, "newer-bridge"},
+    }) do
+        loaded = cold(case[1], account(true, case[3]), case[4], case[2])
+        assert(loaded.db.savedWorkspacePositions.ChatFrame4 and loaded.foreverPersistenceDiagnostics.bridge == "used",
+            "A complete bridge must still recover this disk case: " .. case[4])
+    end
+
+    cvars = {}
+    local current = account(false, 467)
+    loaded = NewAddon(true, current, character)
+    assert(loaded.ForeverPersistence:SaveProfileSnapshot(true) and current.foreverPersistenceRevision == 468)
+    local oldManifest = cvars.offhandForeverProfileManifest
+    local oldChunk = cvars.offhandForeverProfileChunk_1
+    local position = {x=295.70, y=799.30, width=430, height=120}
+    loaded.db.savedWorkspacePositions.ChatFrame4 = position
+    loaded.db.openWorkspacePanels.ChatFrame4 = true
+    -- A large character is valid SavedVariables but exceeds the bounded CVar encoder.
+    for i=1,5100 do character[i] = i end
+    assert(not loaded.ForeverPersistence:SaveProfileSnapshot(true) and current.foreverPersistenceRevision == 469,
+        "A valid disk mutation needs a newer revision even when the CVar fallback cannot encode it")
+    assert(cvars.offhandForeverProfileManifest == oldManifest and cvars.offhandForeverProfileChunk_1 == oldChunk,
+        "An oversized fallback must leave the prior complete CVar snapshot readable at its own revision")
+    assert(not loaded.ForeverPersistence:SaveProfileSnapshot(false) and current.foreverPersistenceRevision == 469,
+        "Seeding fallbacks is not a disk mutation")
+    cvars = {}
 end
 
 local first = NewAddon(true)
@@ -587,6 +652,14 @@ assert(cvars.offhandForeverPosition_CharacterFrame:match('^W5|'))
 local reloadedRegions=NewAddon(true)
 local regionPosition=reloadedRegions.db.savedWorkspacePositions.CharacterFrame
 assert(regionPosition.regionId=='workspace-b' and regionPosition.x==4200 and regionPosition.canvasBottom==360)
+regionPosition.overlapPeerAnchor = {x=4230, y=920, regionId="workspace-b"}
+reloadedRegions.ForeverPersistence:RestorePositions()
+assert(reloadedRegions.db.savedWorkspacePositions.CharacterFrame.overlapPeerAnchor.x == 4230,
+    "the coordinate-only CVar must retain the matching disk position's explicit overlap")
+reloadedRegions.db.savedWorkspacePositions.CharacterFrame.y = 800
+reloadedRegions.ForeverPersistence:RestorePositions()
+assert(not reloadedRegions.db.savedWorkspacePositions.CharacterFrame.overlapPeerAnchor,
+    "a different CVar position must not inherit a stale overlap")
 local beforeRegion=cvars.offhandForeverPosition_CharacterFrame
 regionAddon.ForeverPersistence:SaveWorkspacePosition('CharacterFrame',{x=1,y=2,regionId='bad|id'},3,4)
 assert(cvars.offhandForeverPosition_CharacterFrame==beforeRegion,'Invalid region overwrote the last CVar')

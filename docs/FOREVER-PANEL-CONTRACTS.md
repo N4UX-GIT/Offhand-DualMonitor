@@ -25,6 +25,23 @@ The implementation source of truth is `Canvas:GetPanelController`. The
 `/offhand diag` report includes the assigned controller and its most recent
 position repair for World Map, Social, Communities, and Professions roots.
 
+## Friends on a portrait Offhand
+
+On Forever 1.60.1.71139, the public Beta 45 addon kept Friends at both upper and
+lower placements when Character was closed. With both panels parked at the same
+upper anchor, opening the Game Menu with Escape moved Friends from Y 1996.1 to
+1504.1 UI units. Its saved Y remained 1996.1. Closing Character returned Friends
+to that anchor. The live test used the reported 4000×2679 client and a logical
+right-hand 1440×2560 workspace with a 119-pixel vertical offset. The reporter
+confirmed that Character was open when Friends jumped on their setup.
+
+With the repair applied to Beta 45, dragging the Friends title over the open
+Character panel produced a saved anchor of (2064.6, 1906.4). Both panels
+reopened after a UI reload, and Friends held that anchor through Escape opening
+and closing the Game Menu both before and after the reload. To verify a report
+with Character closed, capture `/offhand diag panels` immediately before and
+after Escape with the same windows open.
+
 ## Escape contract
 
 - Blizzard owns ordinary close behavior.

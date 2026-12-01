@@ -4,7 +4,7 @@ if (-not (Test-Path -LiteralPath $compiler)) { throw 'C# compiler unavailable' }
 $testExe = Join-Path ([IO.Path]::GetTempPath()) ('Offhand-preferences-' + [guid]::NewGuid().ToString() + '.exe')
 $layoutTestExe = Join-Path ([IO.Path]::GetTempPath()) ('Offhand-layout-' + [guid]::NewGuid().ToString() + '.exe')
 try {
-    & $compiler /nologo /target:exe /main:Offhand.Companion.PreferencesTest "/out:$testExe" /r:System.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll (Join-Path $PSScriptRoot '..\Companion\Source\Program.cs') (Join-Path $PSScriptRoot '..\Companion\Source\LayoutDocument.cs') (Join-Path $PSScriptRoot '..\Companion\Source\WorkspaceLayoutService.cs') (Join-Path $PSScriptRoot 'CompanionPreferences.cs') (Join-Path $PSScriptRoot '..\Companion\Source\FlexibleWorkspaceEditor.cs')
+    & $compiler /nologo /target:exe /main:Offhand.Companion.PreferencesTest "/out:$testExe" /r:System.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll (Join-Path $PSScriptRoot '..\Companion\Source\Program.cs') (Join-Path $PSScriptRoot '..\Companion\Source\LayoutDocument.cs') (Join-Path $PSScriptRoot '..\Companion\Source\WorkspaceLayoutService.cs') (Join-Path $PSScriptRoot 'CompanionPreferences.cs') (Join-Path $PSScriptRoot 'CompanionClientExecutableFixture.cs') (Join-Path $PSScriptRoot '..\Companion\Source\FlexibleWorkspaceEditor.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Companion test compilation failed' }
     & $testExe
     if ($LASTEXITCODE -ne 0) { throw 'Companion preference test failed' }
@@ -30,12 +30,12 @@ try {
         $source -notmatch 'CompanionUpdatePolicy\.SelectLatest') {
         throw 'Companion update checks must use the official repository release list and channel policy.'
     }
-    if ($source -notmatch 'AssemblyInformationalVersion\("2\.1\.9-beta\.4"\)' -or
-        $source -notmatch 'AssemblyFileVersion\("2\.1\.9\.4"\)') {
+    if ($source -notmatch 'AssemblyInformationalVersion\("2\.1\.9-beta\.5"\)' -or
+        $source -notmatch 'AssemblyFileVersion\("2\.1\.9\.5"\)') {
         throw 'Companion binary metadata must identify the exact release build.'
     }
     $appManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Companion\Source\app.manifest') -Raw
-    if ($appManifest -notmatch '<assemblyIdentity version="2\.1\.9\.4" name="Offhand\.Companion\.App"/>') {
+    if ($appManifest -notmatch '<assemblyIdentity version="2\.1\.9\.5" name="Offhand\.Companion\.App"/>') {
         throw 'Companion application manifest must identify the exact release build.'
     }
     $candidateBuilder = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\scripts\New-CompanionReleaseCandidate.ps1') -Raw
@@ -43,7 +43,7 @@ try {
         throw 'Candidate packaging must accept the current reviewed file version.'
     }
     if ($source -match 'Process\.GetProcesses\(\)' -or
-        $source -notmatch 'foreach \(string processName in wowProcessNames\)(?s:.*?)Process\.GetProcessesByName\(processName\)') {
+        $source -notmatch 'foreach \(string processName in WoWClientWindow\.ProcessNames\)(?s:.*?)Process\.GetProcessesByName\(processName\)') {
         throw 'Companion polling must query only the allowlisted WoW process names, not enumerate the full process table.'
     }
     if ($source -notmatch 'monitorTimer\.Interval = proc == null \? 5000 : 2000' -or
@@ -66,7 +66,10 @@ try {
         $source -notmatch 'InvokeRestoreWindow\(false, true\)') {
         throw 'Manual restore must use remembered pre-span bounds while missing-display recovery fills the surviving Mainhand.'
     }
-    if ($source -match 'Microsoft\.Win32|Registry\.(CurrentUser|LocalMachine)|OpenProcessToken|GetTokenInformation|TokenIntegrityLevel|advapi32\.dll|--minimized') {
+    # SafeFileHandle owns the lifetime of the addon's file-read notification.
+    # Keep all other Microsoft.Win32 references subject to the original check.
+    $withoutFileHandle = $source -creplace '\bMicrosoft\.Win32\.SafeHandles\.SafeFileHandle\b', ''
+    if ($withoutFileHandle -match 'Microsoft\.Win32|Registry\.(CurrentUser|LocalMachine)|OpenProcessToken|GetTokenInformation|TokenIntegrityLevel|advapi32\.dll|--minimized') {
         throw 'Companion must not configure startup persistence or inspect process security tokens.'
     }
     if ($source -notmatch 'TryRunAsOnlyInstance\(@"Local\\OffhandCompanion", @"Local\\OffhandCompanionDashboardPreview"' -or
@@ -162,26 +165,31 @@ try {
         throw 'Release automation must validate and attach exact frozen Beta 20 assets without rebuilding the candidate executable.'
     }
     $packager = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\package.ps1') -Raw
-    if ($packager -notmatch '\$companionArchiveName = "Offhand-Companion-v\$Version\.zip"') {
+    if ($packager -notmatch '\$portableVersion = if \(\$CompanionVersion\) \{ \$CompanionVersion \} else \{ \$Version \}' -or
+        $packager -notmatch '\$companionArchiveName = "Offhand-Companion-v\$portableVersion\.zip"') {
         throw 'Companion release archives must include their exact version in the filename.'
     }
     $releaseBase = 'https://github.com/N4UX-GIT/Offhand-DualMonitor/releases'
     $publicPortable = '2.1.9-beta.5'
-    $documentedVersions = @{ 'README.md' = '2.1.5'; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable }
+    $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Offhand.toc') -Raw
+    $baseVersion = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Version:\s*(\S+)').Groups[1].Value
+    $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
+    if (-not $baseVersion -or -not $channel) { throw 'Missing paired Companion version in Offhand.toc.' }
+    $preparedVersion = "$baseVersion-$channel"
+    $documentedVersions = @{ 'README.md' = $preparedVersion; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable }
     foreach ($relativePath in $documentedVersions.Keys) {
-        $version = $documentedVersions[$relativePath]
-        $pinnedCompanionUrl = "$releaseBase/download/v$version/Offhand-Companion-v$version.zip"
         $publicSurface = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\$relativePath") -Raw
-        if (-not $publicSurface.Contains($pinnedCompanionUrl) -or
+        $version = $documentedVersions[$relativePath]
+        if (-not $publicSurface.Contains("$releaseBase/download/v$version/Offhand-Companion-v$version.zip") -or
             $publicSurface -match 'releases/latest/download/Offhand-Companion\.zip') {
-            throw "$relativePath must point directly to the reviewed Companion $version archive."
+            throw "$relativePath must link the versioned Companion $version archive."
         }
     }
     $curseForgeDescription = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\CURSEFORGE_DESCRIPTION.md') -Raw
     if (-not $curseForgeDescription.Contains('https://apps.microsoft.com/detail/9PL4PW84Q90W') -or
-        -not $curseForgeDescription.Contains("$releaseBase/tag/v$publicPortable") -or
+        -not $curseForgeDescription.Contains("$releaseBase/tag/v$preparedVersion") -or
         $curseForgeDescription -match 'releases/latest/download/Offhand-Companion\.zip') {
-        throw 'CurseForge must recommend the Store and identify the paired portable release without using an unversioned latest-download URL.'
+        throw 'The prepared CurseForge description must recommend the Store and identify the paired Companion release.'
     }
     $addonInit = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Core\Init.lua') -Raw
     if ($addonInit -notmatch 'companionArchiveName = Offhand\.companionFullVersion == "2\.1\.2-beta\.20"' -or
@@ -218,7 +226,7 @@ try {
     Write-Output 'PASS: hotkeyless display identification and multi-monitor selection remain separated at enlarged DPI'
     Write-Output 'PASS: Linux compatibility documentation is included by the release packager'
     Write-Output 'PASS: addon-only releases attach the frozen Beta 20 Companion assets by exact hash'
-    Write-Output "PASS: website and CurseForge copy point to Companion $publicPortable while the addon derives its version-matched URL"
+    Write-Output "PASS: prepared release docs pin Companion $preparedVersion and the live website points to $publicPortable"
     Write-Output 'PASS: release ZIPs are portable and Linux guidance covers prefix/runner matching'
     Write-Output 'PASS: all shipped Companion executables use the consistent Offhand.exe name'
     Write-Output 'PASS: release packaging preserves and verifies one canonical Companion executable'

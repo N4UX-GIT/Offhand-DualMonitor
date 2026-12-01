@@ -1,5 +1,6 @@
 -- Read-only diagnostics must be bounded, opt-in, isolated and stoppable.
-local frames, messages, values = {}, {}, {vsync="1", gxWindow="1", gxMaximize="0"}
+local frames, messages, values = {}, {}, {vsync="1", gxWindow="1", gxMaximize="0",
+    useMaxFPS="0", maxFPS="144", useMaxFPSBk="1", maxFPSBk="30"}
 CreateFrame = function()
     local f = {scripts={}, events={}}
     function f:SetScript(key, fn) self.scripts[key] = fn end
@@ -35,6 +36,8 @@ assert(not frame.scripts.OnUpdate and next(frame.events) == nil and not OffhandD
     "loading the helper must not start capture or create SavedVariables")
 SlashCmdList.OFFHANDDISPLAYPROBE("start")
 local capture = OffhandDisplayProbeDB.captures[1]
+local cvars = capture.records[1].cvars
+assert(cvars.useMaxFPS == "0" and cvars.maxFPS == "144" and cvars.useMaxFPSBk == "1" and cvars.maxFPSBk == "30")
 assert(#capture.records == 1 and capture.records[1].cvars.vsync == "1" and frame.scripts.OnUpdate)
 frame.scripts.OnUpdate(frame,0.25)
 assert(#capture.records == 1, "unchanged samples must be coalesced")

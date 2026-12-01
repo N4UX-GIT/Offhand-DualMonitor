@@ -46,7 +46,7 @@ placement.RefreshNativeMainhandOrigin({isSpanned=false}, true)
 assert(offsets.LEFT_OFFSET == 16 and offsets.TOP_OFFSET == -116 and offsets.RIGHT_OFFSET_BUFFER == 80)
 
 addon.CanvasFrameState = {IsDragging=function() return false end}
-addon.CanvasCompatibility = {HasMoveAny=function() return false end, HasClassicUIForever=function() return false end}
+addon.CanvasCompatibility = {HasPanelSlotRepairOwner=function() return false end, HasPanelManagementOwner=function() return false end}
 addon.CanvasPanelRegistry = {
     GetPositionRoot=function(frame) return frame end,
     IsContextBoundPanel=function(name) return name == "MerchantFrame" end,
@@ -54,6 +54,7 @@ addon.CanvasPanelRegistry = {
 local slots = {}
 GetUIPanel = function(slot) return slots[slot] end
 local restores, defaultRepairs = 0, 0
+local injectedRestore
 local canvas = {
     CanManagePanelsFromAddon=function() return true end,
     GetPanelController=function() return "generic" end,
@@ -61,7 +62,10 @@ local canvas = {
 }
 placement.Install(canvas, {
     WithWorkspace=function(m) return m end,
-    RestoreWorkspacePosition=function()
+    IsForeverSocialPositionRoot=function() return true end,
+    NotePanelControllerActivity=function() end,
+    RestoreWorkspacePosition=function(frame)
+        if injectedRestore then return injectedRestore(frame) end
         assert(not combat, "must not run generic workspace restoration during combat")
         restores = restores + 1
     end,
@@ -84,6 +88,38 @@ function social:GetHeight() return self.height or 675 end
 function social:GetEffectiveScale() return 1 end
 function social:ClearAllPoints() end
 function social:SetPoint(_, _, _, x, y) self.x, self.y = x, y; self.moves = self.moves + 1 end
+do
+    local originalX, originalY = social.x, social.y
+    metrics.workspaceWidth = 1097
+    addon.db.savedWorkspacePositions.SocialUIFrame = {x=100, y=1300, canvasWidth=548.5}
+    injectedRestore = function() error("injected social repair failure") end
+    local ok, err = pcall(canvas.RepairShownSocialCommunityPanels, canvas)
+    assert(not ok and tostring(err):find("injected social repair failure"))
+    local applied = 0
+    injectedRestore = function(frame)
+        applied = applied + 1
+        frame.x, frame.y = 200, 1300
+    end
+    canvas:RepairShownSocialCommunityPanels()
+    canvas:RepairShownSocialCommunityPanels()
+    assert(applied == 1, "repair must retry after failure and settle at the rescaled target")
+    addon.db.savedWorkspacePositions.SocialUIFrame = nil
+
+    -- Mainhand placement clamps a tall Social panel to its visible title.
+    -- Comparing against the original saved height would re-anchor it every tick.
+    social.height = metrics.gameTop - metrics.gameBottom + 100
+    addon.db.savedMainPositions.SocialUIFrame = {x=1476, y=1800}
+    applied = 0
+    injectedRestore = function(frame)
+        applied = applied + 1
+        frame.x, frame.y = 1476, metrics.gameTop - 12
+    end
+    canvas:RepairShownSocialCommunityPanels()
+    canvas:RepairShownSocialCommunityPanels()
+    assert(applied == 1, "an oversized Mainhand panel must settle with its title in view")
+    addon.db.savedMainPositions.SocialUIFrame, social.height, injectedRestore = nil, nil, nil
+    social.x, social.y = originalX, originalY
+end
 combat = true
 canvas:RepairShownSocialCommunityPanels()
 assert(social.moves == 0, "leave the unsaved native Mainhand position alone")
@@ -166,6 +202,32 @@ canvas:RepairShownSocialCommunityPanels()
 assert(social.x == 721 and social.y == 445 and character.moves == 1,
     "place Social beside Character's tab strip without moving the protected peer")
 assert(addon.db.savedWorkspacePositions.SocialUIFrame.x == 530, "keep the saved solo anchor")
+do
+    local saved = addon.db.savedWorkspacePositions
+    local originalSocial, originalCharacter = saved.SocialUIFrame, saved.CharacterFrame
+    local originalX, originalY = character.x, character.y
+    local rightPortrait = {workspaceLeft=1950.5, workspaceRight=3047.6,
+        workspaceBottom=90.7, workspaceTop=2041.1}
+    character.x, character.y = 1975.5, 1996.1
+    saved.CharacterFrame = {x=1975.5, y=1996.1}
+    saved.SocialUIFrame = {x=1975.5, y=1996.1}
+    local function FriendsTop()
+        local _, top = addon.CanvasPersistence.AvoidWorkspacePeer(social, rightPortrait,
+            1975.5, 1996.1, 490, 675)
+        return top
+    end
+    combat = false
+    assert(FriendsTop() < 1996, "space separately opened panels on a narrow portrait workspace")
+    saved.SocialUIFrame.overlapPeerAnchor = {x=1975.5, y=1996.1000001}
+    assert(FriendsTop() == 1996.1, "respect an overlapping drop after a SavedVariables round trip")
+    saved.CharacterFrame.y = 1900
+    assert(FriendsTop() < 1996, "moving the peer supersedes the old overlap choice")
+    saved.CharacterFrame.y = 1996.1
+    combat = true
+    assert(FriendsTop() < 1996, "preserve native combat panel spacing")
+    saved.SocialUIFrame, saved.CharacterFrame = originalSocial, originalCharacter
+    character.x, character.y = originalX, originalY
+end
 metrics.workspaceTop = 1950
 character.protected = false
 MerchantFrame = character

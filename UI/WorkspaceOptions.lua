@@ -2,6 +2,240 @@ local _,Offhand=...
 local UI={}
 Offhand.WorkspaceOptions=UI
 
+local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, options)
+    local routing, L, C = Offhand.WorkspaceRouting, Offhand.L, Offhand.UIControls
+    local box = C.CreateFrame("Frame", nil, parent)
+    local plan, group, expanded, ghost, drag, ratio, priorError
+    local function Metrics() return Offhand.Viewport and Offhand.Viewport:GetMetrics() end
+    local function DestinationLabel(id, metrics)
+        if id == "MAINHAND" then return L.WORKSPACE_ROUTE_MAINHAND end
+        for i, region in ipairs(metrics.workspaceRegions or {}) do
+            if region.id == id then return string.format(L.WORKSPACE_PLAN_REGION, i) end
+        end
+        return L.WORKSPACE_PLAN_OFFHAND
+    end
+    local source = Text(box, "", 12, 0, 628)
+    local function Stop()
+        if not drag then return end
+        drag = nil
+        ghost:SetScript("OnUpdate", nil)
+    end
+    local function Reset()
+        Stop()
+        plan, priorError, expanded = nil, nil, false
+    end
+    local toggle = Button(box, L.WORKSPACE_PLAN_EDIT, 12, 0, 304, function()
+        if expanded then Reset() else expanded = true end
+        UI:Refresh()
+    end)
+    local starter = Button(box, "", 328, 0, 310, function(self)
+        local db = Offhand.db
+        local profile = type(db.workspaceProfiles) == "table" and db.workspaceProfiles.active
+        local metrics = Metrics()
+        local rules = routing:StarterRules(metrics)
+        local name = routing:StarterName(rules)
+        if not name then Report(false, "WORKSPACE_PLAN_UNAVAILABLE"); return end
+        if name ~= self:GetText() then Report(false, "WORKSPACE_PLAN_CHANGED"); return end
+        local lines = {L.WORKSPACE_PLAN_STARTER_HELP, ""}
+        for _, group in ipairs(routing:GetGroups()) do
+            if rules[group.id] then
+                lines[#lines+1] = string.format(L.WORKSPACE_PLAN_ASSIGNMENT, L[group.label], DestinationLabel(rules[group.id], metrics))
+            end
+        end
+        lines[#lines+1] = ""
+        lines[#lines+1] = L.WORKSPACE_PLAN_PRESET
+        options:Confirm(table.concat(lines, "\n"), function()
+            if db ~= Offhand.db or profile ~= (type(db.workspaceProfiles) == "table" and db.workspaceProfiles.active) then
+                Report(false, "WORKSPACE_PLAN_CHANGED")
+            else
+                local ok, result = routing:ApplyStarter(Metrics(), rules)
+                if ok and Offhand.Print then Offhand:Print(L.WORKSPACE_PROFILE_ACTIVE, result) end
+                Report(ok, result)
+            end
+        end)
+    end)
+    local body = C.CreateFrame("Frame", nil, box)
+    local help = Text(body, "", 12, 0, 628)
+    local board = C.CreateFrame("Frame", nil, body)
+    local function Fill(widget, layer, r, g, b)
+        local texture = widget:CreateTexture(nil, layer)
+        texture:SetPoint("TOPLEFT", widget, "TOPLEFT")
+        texture:SetPoint("BOTTOMRIGHT", widget, "BOTTOMRIGHT")
+        texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+        texture:SetVertexColor(r, g, b, 1)
+    end
+    local function Visible(widget, show)
+        if show then widget:Show() else widget:Hide() end
+    end
+    Fill(board, "BACKGROUND", 0.12, 0.16, 0.21)
+    local outlines = {}
+    local function Outline()
+        local frame = C.CreateFrame("Frame", nil, board)
+        frame:EnableMouse(false)
+        for index, side in ipairs({{"TOPLEFT","TOPRIGHT"}, {"BOTTOMLEFT","BOTTOMRIGHT"},
+            {"TOPLEFT","BOTTOMLEFT"}, {"TOPRIGHT","BOTTOMRIGHT"}}) do
+            local line = frame:CreateTexture(nil, "ARTWORK")
+            line:SetTexture("Interface\\Buttons\\WHITE8X8")
+            line:SetVertexColor(0.65, 0.78, 0.82, 1)
+            line:SetPoint(side[1], frame, side[1])
+            line:SetPoint(side[2], frame, side[2])
+            if index <= 2 then line:SetHeight(1) else line:SetWidth(1) end
+        end
+        frame.label = Text(frame, "", 3, -3, 1)
+        frame.label:SetWordWrap(false)
+        return frame
+    end
+    local function DrawPeers(peers)
+        for index, peer in ipairs(peers) do
+            local frame = outlines[index] or Outline()
+            outlines[index] = frame
+            frame:SetPoint("TOPLEFT", board, "TOPLEFT", (peer.x-plan.left)*ratio, (peer.y-plan.top)*ratio)
+            frame:SetSize(peer.width*ratio, peer.height*ratio)
+            frame.label:SetWidth(math.max(1, peer.width*ratio-6))
+            frame.label:SetText(L[peer.label])
+            frame:Show()
+        end
+        for i = #peers+1, #outlines do outlines[i]:Hide() end
+    end
+    ghost = C.CreateFrame("Button", nil, board)
+    Fill(ghost, "ARTWORK", 0.16, 0.57, 0.71)
+    ghost:RegisterForDrag("LeftButton")
+    local function Draw()
+        ghost:ClearAllPoints()
+        ghost:SetPoint("TOPLEFT", board, "TOPLEFT", (plan.x-plan.left)*ratio, (plan.y-plan.top)*ratio)
+        -- An oversized window is clipped to this thumbnail. Canvas chooses
+        -- the actual fit and destination when the player next opens it.
+        ghost:SetSize(math.max(3, math.min(plan.width, plan.right-plan.x)*ratio),
+            math.max(3, math.min(plan.height, plan.y-plan.bottom)*ratio))
+    end
+    local function Track()
+        if not drag or not drag.active then return end
+        local db = Offhand.db
+        if drag.plan ~= plan or plan.db ~= db or not db
+            or plan.profile ~= (type(db.workspaceProfiles) == "table" and db.workspaceProfiles.active)
+            or (InCombatLockdown and InCombatLockdown()) then
+            Stop()
+            return
+        end
+        local x, y = GetCursorPosition()
+        local divisor = board:GetEffectiveScale()*ratio
+        routing:MovePlan(plan, drag.left+(x-drag.x)/divisor, drag.top+(y-drag.y)/divisor)
+        Draw()
+    end
+    ghost:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        Stop()
+        if not plan or (InCombatLockdown and InCombatLockdown()) then return end
+        -- WoW waits for pointer travel before OnDragStart. Keep the original grab point.
+        local x, y = GetCursorPosition()
+        drag = {plan=plan, x=x, y=y, left=plan.x, top=plan.y}
+    end)
+    ghost:SetScript("OnDragStart", function()
+        if not drag then return end
+        drag.active = true
+        ghost:SetScript("OnUpdate", Track)
+        Track()
+    end)
+    local function Release()
+        Track()
+        Stop()
+    end
+    ghost:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then Release() end end)
+    ghost:SetScript("OnDragStop", Release)
+    ghost:SetScript("OnHide", Stop)
+    local target = Button(body, "", 12, 0, 304, function()
+        if not plan then return end
+        local m = Metrics()
+        local values = {"MAINHAND"}
+        for _, region in ipairs(m and m.workspaceRegions or {}) do values[#values+1] = region.id end
+        if #values == 1 then values[2] = "WORKSPACE" end
+        for i, id in ipairs(values) do
+            if id == plan.target then
+                plan, priorError = routing:BeginPlan(group, m, values[i%#values+1])
+                break
+            end
+        end
+        Stop()
+        UI:Refresh()
+    end)
+    local apply = Button(body, L.WORKSPACE_PLAN_APPLY, 328, 0, 144, function()
+        local ok, err = routing:ApplyPlan(plan, Metrics())
+        Reset()
+        Report(ok, err)
+    end)
+    local cancel = Button(body, CANCEL or L.REGION_SCALE_CANCEL, 480, 0, 158, function()
+        Reset()
+        UI:Refresh()
+    end)
+    box:SetScript("OnHide", Reset)
+    box:SetScript("OnShow", function() UI:Refresh() end)
+    function box:Layout(metrics, y)
+        self:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
+        if group ~= getGroup() then Reset(); group = getGroup() end
+        local current = routing:GetPlacement(group, metrics)
+        local summary = current and L[current.source] or L.WORKSPACE_PLAN_UNAVAILABLE
+        if current and current.source == "WORKSPACE_PLAN_MANUAL" and not current.rule then summary = L.WORKSPACE_PLAN_SAVED end
+        if current and current.source ~= "WORKSPACE_PLAN_AUTO" then
+            summary = string.format(summary, DestinationLabel(current.target, metrics))
+            if current.missing then summary = summary.." ("..string.format(L.WORKSPACE_MISSING_REGION, current.missing)..")" end
+        end
+        source:SetText(summary)
+        local offset = C.FitCompactParagraph(source, summary, 628)+6
+        toggle:SetText(expanded and (CLOSE or L.REGION_SCALE_CANCEL) or L.WORKSPACE_PLAN_EDIT)
+        toggle:SetPoint("TOPLEFT", self, "TOPLEFT", 12, -offset)
+        starter:SetPoint("TOPLEFT", self, "TOPLEFT", 328, -offset)
+        local starterName = routing:StarterName(routing:StarterRules(metrics))
+        starter:SetText(starterName or "")
+        Visible(starter, starterName ~= nil)
+        local rowHeight = math.max(26, C.MeasureWrappedText(toggle:GetFontString(), L.WORKSPACE_PLAN_EDIT, 286, 14)+8,
+            starterName and C.MeasureWrappedText(starter:GetFontString(), starterName, 292, 14)+8 or 0)
+        toggle:SetHeight(rowHeight); starter:SetHeight(rowHeight)
+        offset = offset+rowHeight+6
+        if expanded then
+            if not plan then plan, priorError = routing:BeginPlan(group, metrics) end
+            local message = plan and L.WORKSPACE_PLAN_HELP or L[priorError]
+            local peers = plan and routing:GetPlanPeers(plan, metrics)
+            if peers and #peers > 0 then
+                local names = {}
+                for _, peer in ipairs(peers) do names[#names+1] = L[peer.label] end
+                message = message.." "..string.format(L.WORKSPACE_PLAN_PEERS, table.concat(names,", "))
+            end
+            if plan and plan.fallback then message = message.." "..L.WORKSPACE_PLAN_FIT
+            elseif plan and plan.overflow then message = message.." "..L.WORKSPACE_PLAN_OVERFLOW end
+            help:SetText(message)
+            local bodyY = C.FitCompactParagraph(help, message, 628)+8
+            Visible(board, plan)
+            Visible(target, plan); Visible(apply, plan)
+            if plan then
+                ratio = math.min(600/(plan.right-plan.left), 144/(plan.top-plan.bottom))
+                board:SetSize((plan.right-plan.left)*ratio, (plan.top-plan.bottom)*ratio)
+                board:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -bodyY)
+                DrawPeers(peers)
+                Draw()
+                bodyY = bodyY + (plan.top-plan.bottom)*ratio + 8
+                target:SetText(DestinationLabel(plan.target, metrics).."  >")
+                target:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -bodyY)
+                apply:SetPoint("TOPLEFT", body, "TOPLEFT", 328, -bodyY)
+            end
+            cancel:SetPoint("TOPLEFT", body, "TOPLEFT", 480, -bodyY)
+            local actionsHeight = math.max(26, C.MeasureWrappedText(cancel:GetFontString(), cancel:GetText(), 140, 14)+8)
+            if plan then
+                actionsHeight = math.max(actionsHeight, C.MeasureWrappedText(apply:GetFontString(), apply:GetText(), 126, 14)+8,
+                    C.MeasureWrappedText(target:GetFontString(), target:GetText(), 286, 14)+8)
+                target:SetHeight(actionsHeight); apply:SetHeight(actionsHeight)
+            end
+            cancel:SetHeight(actionsHeight)
+            body:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -offset)
+            body:SetSize(650, bodyY+actionsHeight+4)
+            offset = offset+bodyY+actionsHeight+4
+        end
+        Visible(body, expanded)
+        self:SetSize(650, offset)
+        return offset
+    end
+    return box
+end
+
 function UI.Build(tabs,card,options)
     local L=Offhand.L
     local Controls=Offhand.UIControls
@@ -46,7 +280,7 @@ function UI.Build(tabs,card,options)
     end
 
     local learning
-    if Offhand.isForever and Offhand.AddonWindowSelection then
+    if Offhand.LearnedAddonWindows and Offhand.LearnedAddonWindows.supportsPlacement and Offhand.AddonWindowSelection then
         learning = card(tabs.panels, L.LEARN_WINDOW_MODE_TITLE, 128,
             L.LEARN_WINDOW_HELP_OVERVIEW, L.LEARN_WINDOW_HELP_STEPS, L.LEARN_WINDOW_HELP_ELIGIBLE)
         local learnDesc = Text(learning, L.LEARN_WINDOW_CARD_DESC, 12, -34, 628)
@@ -73,6 +307,9 @@ function UI.Build(tabs,card,options)
             if learning.onSizingChanged then learning.onSizingChanged() end
         end
     end
+
+    local scanner = Offhand.AddonScanner and Offhand.AddonScanner:BuildOptions(tabs.panels, card, Text, Button)
+    if scanner then refreshers[#refreshers + 1] = function() scanner:Refresh() end end
 
     local profiles=card(tabs.profiles,L.WORKSPACE_PROFILES_TITLE,140,
         L.WORKSPACE_PROFILES_HELP,L.WORKSPACE_PRESETS_WORKFLOW)
@@ -135,7 +372,7 @@ function UI.Build(tabs,card,options)
     end)
 
     local routing=card(tabs.panels,L.WORKSPACE_ROUTING_TITLE,144,
-        L.WORKSPACE_ROUTING_HELP,L.WORKSPACE_ROUTING_SCOPE)
+        L.WORKSPACE_ROUTING_HELP,L.WORKSPACE_ROUTING_SCOPE,L.WORKSPACE_PLAN_EDIT,L.WORKSPACE_PLAN_STARTER)
     local routingHelp=Text(routing,L.WORKSPACE_ROUTING_HELP,12,-34,628)
     local routeBody=CreateFrame("Frame",nil,routing)
     local function Destinations()
@@ -205,11 +442,17 @@ function UI.Build(tabs,card,options)
             Report(Offhand.WorkspaceRouting:ResetManual(id))
         end)
     end)
+    local planner
+    if Offhand.WorkspaceRegions and Offhand.CanvasPersistence and Offhand.WorkspaceRouting.BeginPlan then
+        planner=BuildPlacementPreview(routeBody,function() return panel end,Text,Button,Report,options)
+    end
     local routingHeight
     refreshers[#refreshers+1]=function()
         local metrics=Offhand.Viewport and Offhand.Viewport:GetMetrics()
-        local available=panel and metrics and metrics.isSpanned and #(metrics.workspaceRegions or {})>0
-        local description=L[available and "WORKSPACE_ROUTING_HELP" or "WORKSPACE_CUSTOM_REQUIRED"]
+        local custom=metrics and #(metrics.workspaceRegions or {})>0
+        local standard=planner and metrics and not metrics.workspaceRegions and (metrics.workspaceWidth or 0)>0
+        local available=panel and metrics and metrics.isSpanned and (custom or standard)
+        local description=L[available and (custom and "WORKSPACE_ROUTING_HELP" or "WORKSPACE_PLAN_STANDARD") or "WORKSPACE_CUSTOM_REQUIRED"]
         routingHelp:SetText(description)
         local height=34+Controls.FitCompactParagraph(routingHelp,description,628)+14
         if available then
@@ -232,7 +475,13 @@ function UI.Build(tabs,card,options)
             destinationChoice:SetPoint("TOPLEFT",routeBody,"TOPLEFT",218,-rowTop)
             resetRoute:SetPoint("TOPLEFT",routeBody,"TOPLEFT",488,-rowTop)
             panelChoice:SetHeight(rowHeight);destinationChoice:SetHeight(rowHeight);resetRoute:SetHeight(rowHeight)
+            if custom then
+                destinationTitle:Show();destinationChoice:Show();resetRoute:Show()
+            else
+                destinationTitle:Hide();destinationChoice:Hide();resetRoute:Hide()
+            end
             local bodyHeight=rowTop+rowHeight
+            if planner then bodyHeight=bodyHeight+10+planner:Layout(metrics,bodyHeight+10) end
             routeBody:SetPoint("TOPLEFT",routing,"TOPLEFT",0,-height)
             routeBody:SetSize(662,bodyHeight)
             routeBody:Show()
@@ -373,7 +622,7 @@ function UI.Build(tabs,card,options)
     UI.refreshers=refreshers
     -- Resolve profile selection before its choice label is first rendered.
     local _,current=Offhand.WorkspaceProfiles:List();selected=current
-    UI.controls={learning=learning,sizing=sizing,profiles=profiles,picker=picker,name=input,
+    UI.controls={learning=learning,scanner=scanner,sizing=sizing,profiles=profiles,picker=picker,name=input,
         routing=routing,themes=themeCard,regions=regionRows}
     UI:Refresh()
     return UI.controls

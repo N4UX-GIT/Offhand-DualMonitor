@@ -28,6 +28,7 @@ local defaultSettings = {
     userMediaFitMode = "PACKAGE",  -- "PACKAGE", "FILL", "FIT", or "STRETCH"
     workspaceMapScale = "AUTO",     -- Fits the workspace unless an explicit scale is selected
     mainMapScale = 1.0,             -- Map scale when placed on the main gaming monitor
+    externalMapAutoFitOwner = false, -- Map provider selected for Auto-Fit on transfer
     showMinimapIcon = true,
     rawMouseInput = true,           -- Prevent hidden cursor exhaustion during camera look across shaped spans
     debugMode = false,
@@ -39,6 +40,7 @@ local defaultSettings = {
     speechBubbleCompensation = true, -- Replace enlarged bubbles only on affected mixed-height spans
     speechBubbleScale = 1.00,       -- Fine tuning for Offhand's replacement bubble
     groupLootPosition = {},         -- Optional normalized Mainhand position for the first group-loot roll
+    leaderToolsPosition = {},       -- Expanded drawer's top-left within the available Mainhand area
     groupLootStackDirection = "UP", -- Preserve Blizzard's upward stack unless the user selects downward
     antiShimmer = false,            -- Stabilize ground textures by disabling FSR edge sharpening and using bicubic resampling
     chatPosition = "GAME",          -- "GAME" (bottom-left of 3D curved monitor) or "DECK" (bottom bay of vertical monitor)
@@ -46,9 +48,7 @@ local defaultSettings = {
 
     -- Feature toggles
     seamRedirect = true,            -- Redirect popups and errors away from center bezel
-    centerProcDocOnMainhand = false, -- Optional reversible ProcDoc center adapter
     preventMapCloseOnMove = true,   -- Keep WorldMap open while running/walking
-    followPlayerWithOpenMap = false, -- Opt in to moving the stitched OpenMap camera on Offhand
     independentWorkspacePanels = true, -- Panels placed on the secondary workspace stay open independently
     persistentWorkspacePanels = true,  -- Keep workspace panels and maps open when pressing Escape
     hideWorkspaceCloseButtons = false, -- Hide supported X buttons only while their windows are on the workspace
@@ -74,6 +74,17 @@ local function CopyDefaults(src, dst)
         end
     end
     return dst
+end
+
+-- Profile settings that bridges declare (data.settings) join the defaults
+-- under their stored key, so profiles keep holding them as before. Bridges
+-- register at file load, before the configuration is initialized.
+local function MergeBridgeDefaults()
+    local bridges = Offhand.Bridges
+    if not bridges or type(bridges.GetSettingDefaults) ~= "function" then return end
+    for key, value in pairs(bridges:GetSettingDefaults()) do
+        if defaultSettings[key] == nil then defaultSettings[key] = value end
+    end
 end
 
 local FOREVER_EDIT_MODE_MIGRATION_VERSION = 1
@@ -447,9 +458,11 @@ local function SnapshotChecksum(value)
 end
 
 function ForeverPersistence:SaveProfileSnapshot(incrementRevision)
-    if not self:IsAvailable() or not Offhand.db then return false end
-    if type(OffhandDB) ~= "table" then return false end
+    if not Offhand.isForever or not Offhand.db or type(OffhandDB) ~= "table" then return false end
     local revision = (tonumber(OffhandDB.foreverPersistenceRevision) or 0) + (incrementRevision and 1 or 0)
+    -- The disk profile changed even if its bounded CVar backup cannot fit.
+    if incrementRevision then OffhandDB.foreverPersistenceRevision = revision end
+    if not self:IsAvailable() then return false end
     local account = SnapshotAccountState(OffhandDB)
     local character = SnapshotCopy(OffhandCharDB, 0, { entries = 0, tables = {} }, false)
     if account == SNAPSHOT_INVALID or character == SNAPSHOT_INVALID then return false end
@@ -461,8 +474,6 @@ function ForeverPersistence:SaveProfileSnapshot(incrementRevision)
         characterKey = CurrentCharacterSnapshotKey(),
     })
     if not encoded or #encoded > FOREVER_PROFILE_MAX_BYTES then return false end
-
-    OffhandDB.foreverPersistenceRevision = revision
 
     local count = math.max(1, math.ceil(#encoded / FOREVER_PROFILE_CHUNK_BYTES))
     local oldCount = tonumber(tostring(ReadPersistentCVar(FOREVER_PROFILE_MANIFEST_CVAR) or ""):match(
@@ -525,10 +536,12 @@ function ForeverPersistence:RestoreProfileSnapshot(accountDB, characterDB)
     return "fallback"
 end
 
+-- Frames whose addon saves its own placement (frame rule unsavedPosition)
+-- never get a Forever position record.
 local function IsSafeFrameName(name)
-    local adapter = Offhand.CanvasAddonEscape
+    local bridges = Offhand.Bridges
     return type(name) == "string" and name ~= "" and name:match("^[%w_]+$") ~= nil
-        and not (adapter and adapter.restedXPFrames[name])
+        and not (bridges and bridges:MatchName("unsavedPosition", name))
 end
 
 local function PositionCVar(name)
@@ -626,7 +639,17 @@ function ForeverPersistence:RestorePositions()
             -- exclusive owner and must not be combined with a stale W* value.
             Offhand.db.savedWorkspacePositions[name] = nil
         elseif (kind == "W" or kind == "W2" or kind == "W3" or kind == "W4" or kind=="W5") and x and y then
+            -- The legacy CVar stores coordinates only. Retain an intentional
+            -- Social/Character overlap when it restores the same disk anchor.
+            local existing = Offhand.db.savedWorkspacePositions[name]
+            local overlapPeerAnchor
+            if (name == "SocialUIFrame" or name == "CharacterFrame") and type(existing) == "table"
+                and existing.regionId == regionId and tonumber(existing.x) and tonumber(existing.y)
+                and math.abs(existing.x - x) < 0.01 and math.abs(existing.y - y) < 0.01 then
+                overlapPeerAnchor = existing.overlapPeerAnchor
+            end
             Offhand.db.savedWorkspacePositions[name] = {
+                overlapPeerAnchor = overlapPeerAnchor,
                 regionId=kind=="W5" and regionId or nil,
                 x = x,
                 y = y,
@@ -893,8 +916,10 @@ function Offhand:MarkSetupComplete()
     SaveOnboarding()
 end
 
-function Offhand:GetOnboardingSetupMethod()
-    local method = EnsureOnboarding().setupMethod
+function Offhand:GetOnboardingSetupMethod(readOnly)
+    local onboarding = type(OffhandDB) == "table" and OffhandDB.onboarding
+    if not readOnly then onboarding = EnsureOnboarding() end
+    local method = type(onboarding) == "table" and onboarding.setupMethod
     if method == "COMPANION" or method == "FANCYZONES" or method == "MANUAL" then
         return method
     end
@@ -976,8 +1001,11 @@ function Offhand:EnsureCharacterIdentity()
             "mainhandWindowedManualLayout", "foreverEditModeLayoutName", "foreverEditModeLayoutID",
             "foreverEditModeLayoutNameGamepad", "foreverEditModeLayoutIDGamepad",
             "foreverEditModeLegacyRecovery", "foreverEditModeRecovery", "mainhandLayoutDeferred",
-            "hudSetupReminderDeclined", "hudSpanNoticeDismissed", "characterSetup",
-            "kerzoQuestLogOpen"}) do OffhandCharDB[key] = nil end
+            "hudSetupReminderDeclined", "hudSpanNoticeDismissed", "characterSetup"}) do OffhandCharDB[key] = nil end
+        -- Character settings bridges declare with resetOnCharacterChange.
+        for _, key in ipairs(Offhand.Bridges and Offhand.Bridges:GetCharacterResetKeys() or {}) do
+            OffhandCharDB[key] = nil
+        end
     end
     OffhandCharDB.characterGUID = guid
     if not self.isLegacyWrath and (stale or (not previous and not OffhandCharDB.mainhandLayout)) then
@@ -1030,10 +1058,21 @@ local function BridgeRecoveryCharacter()
     if IsCurrentRecoveryCharacter(OffhandCharDB) then return OffhandCharDB end
 end
 
+local function HasCompleteDiskPlacementProfile(account, character)
+    if not IsCurrentRecoveryCharacter(character) or type(character.activeProfile) ~= "string" then return false end
+    local profile = account.profiles[character.activeProfile]
+    return type(profile) == "table" and type(profile.enabled) == "boolean"
+        and type(profile.savedWorkspacePositions) == "table"
+        and type(profile.savedMainPositions) == "table" and type(profile.openWorkspacePanels) == "table"
+end
+
 function Offhand:InitializeConfig()
+    MergeBridgeDefaults()
     -- ForeverState.lua loads before this module. A fresh bridge can recover
-    -- missing or older SavedVariables, but a strictly newer disk revision
-    -- already contains the state we would otherwise be trying to recover.
+    -- missing or older SavedVariables. Earlier clients could leave the disk
+    -- revision unchanged when the CVar snapshot was too large. In that tie,
+    -- prefer the current character's complete, natively loaded placement
+    -- profile, including empty tables from a deliberate redock or deletion.
     local bridgeVersion = type(_G.OffhandForeverStateBridgeVersion) == "string"
         and _G.OffhandForeverStateBridgeVersion or ""
     local freshForeverBridge = ForeverPersistence:BeginRecoverySnapshot()
@@ -1045,9 +1084,11 @@ function Offhand:InitializeConfig()
     local diskRevision = type(initialAccount) == "table"
         and tonumber(initialAccount.foreverPersistenceRevision) or nil
     local bridgeRevision = type(OffhandDB) == "table" and tonumber(OffhandDB.foreverPersistenceRevision) or 0
-    local staleForeverBridge = freshForeverBridge and diskRevision and diskRevision > bridgeRevision
-        and HasSavedProfiles(initialAccount)
-    local useForeverBridge = freshForeverBridge and not staleForeverBridge
+    local validDisk = freshForeverBridge and hasDiskCapture and diskRevision and HasSavedProfiles(initialAccount)
+    local staleForeverBridge = validDisk and diskRevision > bridgeRevision
+    local equalDisk = validDisk and diskRevision > 0 and diskRevision == bridgeRevision
+        and HasCompleteDiskPlacementProfile(initialAccount, diskState.character)
+    local useForeverBridge = freshForeverBridge and not staleForeverBridge and not equalDisk
     if hasDiskCapture and not useForeverBridge then
         if type(diskState.account) == "table" then OffhandDB = diskState.account end
         if type(diskState.character) == "table" or staleForeverBridge or bridgeVersion ~= "" then
@@ -1078,7 +1119,8 @@ function Offhand:InitializeConfig()
         OffhandDB.profiles = {}
         OffhandDB.profiles["Default"] = {}
         for k, v in pairs(OffhandDB) do
-            if k ~= "profiles" and k ~= "onboarding" and k ~= "compatibility" and k ~= "lastSeenRelease" and k ~= "bridges" then
+            if k ~= "profiles" and k ~= "onboarding" and k ~= "compatibility" and k ~= "lastSeenRelease"
+                and k ~= "lastSeenCoARelease" and k ~= "bridges" then
                 OffhandDB.profiles["Default"][k] = v
                 OffhandDB[k] = nil
             end
@@ -1127,7 +1169,7 @@ function Offhand:InitializeConfig()
         end
         Offhand.foreverPersistenceDiagnostics = {
             source = source,
-            bridge = staleForeverBridge and "present-stale" or useForeverBridge and "used"
+            bridge = staleForeverBridge and "present-stale" or equalDisk and "present-equal" or useForeverBridge and "used"
                 or (bridgeVersion ~= "" and "present-consumed" or "absent"),
             sessionFallback = profileSnapshotState,
             diskRevision = diskRevision,
@@ -1139,8 +1181,8 @@ function Offhand:InitializeConfig()
     -- Earlier Gather passes recorded guide coordinates in the active profile.
     -- Scrub inactive profiles as well, after selecting the disk or bridge snapshot.
     for profileName, profileData in pairs(OffhandDB.profiles) do
-        if Offhand.CanvasAddonEscape then
-            for name in pairs(Offhand.CanvasAddonEscape.restedXPFrames) do
+        if Offhand.Bridges then
+            for _, name in ipairs(Offhand.Bridges:GetRuleNames("unsavedPosition")) do
                 if type(profileData.savedWorkspacePositions) == "table" then profileData.savedWorkspacePositions[name] = nil end
                 if type(profileData.savedMainPositions) == "table" then profileData.savedMainPositions[name] = nil end
                 if type(profileData.openWorkspacePanels) == "table" then profileData.openWorkspacePanels[name] = nil end

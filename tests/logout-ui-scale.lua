@@ -43,6 +43,7 @@ local function setup()
     end
     local addon = {}
     assert(loadfile("Core/Init.lua"))("Offhand", addon)
+    assert(loadfile("Core/CanvasFrameState.lua"))("Offhand", addon)
     assert(loadfile("Core/Viewport.lua"))("Offhand", addon)
     assert(mainEvent and logout, "production event handlers were not captured")
     local metrics = {
@@ -143,6 +144,24 @@ viewport:ApplyGlobalScale()
 assert(scale == 0.8 and addon.db.enabled, "unspan did not restore the native baseline")
 assert(viewport.originalScale == nil and viewport.appliedScale == nil,
     "unspan retained stale scale ownership")
+
+-- The root can already match on the first span pass. A subsequent native
+-- display update sets a new baseline before Offhand makes its first write.
+local writesBeforeSpan = scaleWrites
+metrics.physicalHeight = 1080
+metrics.isSpanned = true
+scale = 0.7
+viewport:ApplyGlobalScale()
+assert(scaleWrites == writesBeforeSpan, "matching the native scale should not write it")
+scale = 0.95
+viewport:ApplyGlobalScale()
+assert(scale == 0.7, "span did not apply the profile after the native display update")
+addon.db.hudScale = 0.8
+viewport:ApplyGlobalScale()
+assert(scale == 0.8, "profile adjustment did not apply while spanned")
+metrics.isSpanned = false
+viewport:ApplyGlobalScale()
+assert(scale == 0.95, "unspan must restore the native value preceding the first actual write")
 
 addon = setup()
 viewport = addon.Viewport

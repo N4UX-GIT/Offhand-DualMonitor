@@ -181,6 +181,7 @@ assert(loadfile("Core/CanvasChat.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasProfessions.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelMotion.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasMapPresentation.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/MoveMyBags/Bridge.lua" })
 assert(loadfile("Core/CanvasPanelLifecycle.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelPlacement.lua"))("Offhand", addon)
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
@@ -225,6 +226,9 @@ local reagentUserPlacedWrites = ContainerFrame6.setUserPlacedCalls
 
 -- Even with stale Offhand workspace snapshots in savedWorkspacePositions / openWorkspacePanels,
 -- Offhand must not pull ContainerFrame6 back to Offhand or call OpenAllBags.
+addon.Canvas:PrepareSingleScreenRecovery({isSpanned = false, topologyStatus = "MISMATCH"})
+assert(ContainerFrame6:IsShown() and ContainerFrameCombinedBags:IsShown(),
+    "single-window recovery must leave visible MoveMyBags containers under vendor control")
 addon.HUD:LayoutBags()
 addon.Canvas:RestoreWorkspacePosition(ContainerFrame6)
 addon.Canvas:RestoreWorkspacePosition(ContainerFrameCombinedBags)

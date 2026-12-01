@@ -139,6 +139,11 @@ local function makeMockFrame(name, w, h)
 end
 
 FCF_SavePositionAndDimensions = function() end
+-- A native update can restore its last anchor without calling Save or Show.
+FCF_RestorePositionAndDimensions = function(frame)
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 2210, 570)
+end
 FCF_StopDragging = function(cf)
     if cf then cf:StopMovingOrSizing() end
     MOVING_CHATFRAME = nil
@@ -149,9 +154,15 @@ end
 FCF_DockFrame = function(cf)
     cf.isDocked = 1
 end
+FCF_Close = function(cf, fallback)
+    cf = fallback or cf
+    cf:Hide()
+    local tab = _G[cf:GetName().."Tab"]
+    if tab then tab:Hide() end
+end
 FCF_PopInWindow = function(cf, fallback)
     cf = fallback or cf
-    if cf then cf:Hide() end
+    if cf then FCF_Close(cf) end
 end
 local undockRefreshes = 0
 FCF_UnDockFrame = function(cf)
@@ -167,6 +178,19 @@ local chatWindowPresentation = {
     [2] = {name="Combat Log", r=0.08, g=0.09, b=0.10, alpha=0.35},
     [3] = {name="1", r=0.08, g=0.09, b=0.10, alpha=0.35},
 }
+local nextChatSlot
+FCF_OpenNewWindow = function(title)
+    if not nextChatSlot then return end
+    local id = nextChatSlot
+    local cf = _G["ChatFrame"..id]
+    chatWindowPresentation[id] = {name=title, shown=true, docked=true}
+    cf:Show()
+    local members = GeneralDockManager.DOCKED_CHAT_FRAMES
+    members[#members+1] = cf
+    GeneralDockManager.selected = cf
+    FCF_DockFrame(cf, #members, true)
+    return cf, id
+end
 OffhandDB = { compatibility = {} }
 FCF_GetChatWindowInfo = function(id)
     local info = chatWindowPresentation[id] or chatWindowPresentation[2]
@@ -256,6 +280,7 @@ assert(loadfile("Core/CanvasChat.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasProfessions.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelMotion.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasMapPresentation.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/Chattynator/Bridge.lua", "Bridges/EllesmereUI/Bridge.lua" })
 assert(loadfile("Core/CanvasPanelLifecycle.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelPlacement.lua"))("Offhand", addon)
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
@@ -562,6 +587,109 @@ assert(addon.db.savedMainPositions.ChatFrame3 == nil
         and addon.db.openWorkspacePanels.ChatFrame3 == nil,
     "Closing a custom detached chat must relinquish its Offhand snapshot")
 
+-- Forever calls FCF_Close twice for unpopulated slots, before receiving the
+-- server's chat-window state. Slot 4 then becomes visible before PLAYER_LOGIN.
+do
+    local live = makeMockFrame("ChatFrame4", 430, 120)
+    local late = makeMockFrame("ChatFrame5", 400, 100)
+    local retired = makeMockFrame("ChatFrame8", 400, 100)
+    local redocked = makeMockFrame("ChatFrame6", 400, 100)
+    local unreported = makeMockFrame("ChatFrame7", 400, 100)
+    chatWindowPresentation[4] = {name="", shown=false, docked=false}
+    chatWindowPresentation[5] = {name="", shown=false, docked=false}
+    chatWindowPresentation[8] = {name="", shown=false, docked=false}
+    chatWindowPresentation[6] = {name="", shown=false, docked=false}
+    local saved = {x=295.7, y=799.3, width=430, height=120}
+    addon.db.savedWorkspacePositions.ChatFrame4 = saved
+    addon.db.openWorkspacePanels.ChatFrame4 = true
+    addon.db.savedMainPositions.ChatFrame5 = {x=1600, y=820}
+    addon.db.savedMainPositions.ChatFrame8 = {x=1601, y=820}
+    addon.db.savedWorkspacePositions.ChatFrame6 = saved
+    addon.db.savedWorkspacePositions.ChatFrame7 = saved
+    addon.db.openWorkspacePanels.ChatFrame7 = true
+    local loader = {events={}}
+    function loader:RegisterEvent(event) self.events[event] = true end
+    function loader:SetScript(_, handler) self.handler = handler end
+    function loader:fire(event)
+        assert(self.events[event], "native chat update must reach the production listener")
+        self.handler(self,event)
+    end
+    local savedCreateFrame, savedMethods = CreateFrame, {}
+    CreateFrame = function() return loader end
+    for _,method in ipairs({"CreateFrames","UpdateMapMovementBehavior","UpdatePersistenceBehavior","ConfigureWorldMap"}) do
+        savedMethods[method] = addon.Canvas[method]
+        addon.Canvas[method] = function() end
+    end
+    addon:InitializeCanvas()
+    CreateFrame = savedCreateFrame
+    for method,fn in pairs(savedMethods) do addon.Canvas[method] = fn end
+    FCF_Close(live)
+    FCF_Close(live)
+    FCF_Close(late)
+    FCF_Close(retired)
+    FCF_Close(redocked)
+    FCF_Close(unreported)
+    assert(addon.db.savedWorkspacePositions.ChatFrame4 == saved and addon.db.openWorkspacePanels.ChatFrame4,
+        "Blizzard's pre-login close of an unpopulated native slot must preserve its saved workspace record")
+    assert(addon.db.savedMainPositions.ChatFrame5,
+        "A possible Mainhand owner also waits until native chat initialization")
+    chatWindowPresentation[4].name, chatWindowPresentation[4].shown = "Restored window", true
+    chatWindowPresentation[6].name = "Docked window"
+    chatWindowPresentation[6].shown, chatWindowPresentation[6].docked = true, true
+    local oldMembers, oldSelected = GeneralDockManager.DOCKED_CHAT_FRAMES, GeneralDockManager.selected
+    GeneralDockManager.DOCKED_CHAT_FRAMES = {ChatFrame1, redocked}
+    live:Show()
+    local readWindow = FCF_GetChatWindowInfo
+    FCF_GetChatWindowInfo = function(id)
+        if id ~= 7 then return readWindow(id) end
+    end
+    loader:fire("PLAYER_LOGIN")
+    FCF_GetChatWindowInfo = readWindow
+    assert(addon.db.savedWorkspacePositions.ChatFrame4 == saved and addon.db.openWorkspacePanels.ChatFrame4)
+    assert(addon.db.savedMainPositions.ChatFrame5 and not late:IsShown(),
+        "A blank slot at PLAYER_LOGIN must retain its detached position while awaiting native chat data")
+    FCF_Close(late)
+    loader:fire("UPDATE_CHAT_WINDOWS")
+    assert(addon.db.savedMainPositions.ChatFrame5 and not late:IsShown(),
+        "Another blank native Close after world entry cannot establish that the saved tab was deleted")
+    chatWindowPresentation[5].name, chatWindowPresentation[5].shown = "Late second tab", true
+    late:Show()
+    loader:fire("UPDATE_FLOATING_CHAT_WINDOWS")
+    assert(addon.db.savedMainPositions.ChatFrame5.x == 1600 and addon.db.savedWorkspacePositions.ChatFrame4 == saved,
+        "Two different slots must retain their assigned sides when their native data arrives independently")
+    FCF_RestorePositionAndDimensions(live)
+    FCF_RestorePositionAndDimensions(late)
+    assert(math.abs(live:GetLeft()-295.7)<0.01 and math.abs(late:GetLeft()-1600)<0.01,
+        "The actual detached workspace and Mainhand positions must recover after independent native updates")
+    assert(addon.db.savedMainPositions.ChatFrame8 and not retired:IsShown(),
+        "A dormant position cannot reopen an unused native slot")
+    FCF_OpenNewWindow("Unavailable")
+    assert(addon.db.savedMainPositions.ChatFrame8, "A failed native open cannot retire a pending slot")
+    nextChatSlot = 8
+    FCF_OpenNewWindow("Reused slot")
+    nextChatSlot = nil
+    assert(not addon.db.savedMainPositions.ChatFrame8 and addon.db.savedMainPositions.ChatFrame5,
+        "Reusing the exact slot for a new window must discard its prior position without affecting its neighbor")
+    assert(not addon.db.savedWorkspacePositions.ChatFrame6 and not redocked:IsShown(),
+        "A tab that returns docked must keep Blizzard's visibility and relinquish the old workspace anchor")
+    assert(addon.db.savedWorkspacePositions.ChatFrame7 == saved,
+        "Unknown native state must not be treated as confirmation that a saved window is closed")
+    addon.Canvas:RestorePersistentFrames()
+    assert(not unreported:IsShown(), "Generic restoration must not reopen a blank slot with stale open-panel ownership")
+    GeneralDockManager.DOCKED_CHAT_FRAMES, GeneralDockManager.selected = oldMembers, oldSelected
+    FCF_PopInWindow(late)
+    assert(not addon.db.savedMainPositions.ChatFrame5,
+        "A genuine menu Close following UPDATE_FLOATING_CHAT_WINDOWS must immediately retire its saved Mainhand location")
+    chatWindowPresentation[4].shown = false
+    FCF_Close(nil, live)
+    assert(not addon.db.savedWorkspacePositions.ChatFrame4 and not addon.db.openWorkspacePanels.ChatFrame4,
+        "A direct native close after login must retire the detached placement immediately")
+    ChatFrame4, ChatFrame5, chatWindowPresentation[4], chatWindowPresentation[5] = nil, nil, nil, nil
+    ChatFrame6, chatWindowPresentation[6] = nil, nil
+    ChatFrame7, addon.db.savedWorkspacePositions.ChatFrame7, addon.db.openWorkspacePanels.ChatFrame7 = nil, nil, nil
+    ChatFrame8, chatWindowPresentation[8] = nil, nil
+end
+
 ChatFrame1:SetSize(800, 257)
 FCF_SavePositionAndDimensions(ChatFrame1)
 assert(addon.db.savedWorkspacePositions.ChatFrame1.width == 800
@@ -653,6 +781,78 @@ table.remove(GeneralDockManager.DOCKED_CHAT_FRAMES)
 ChatFrame2Tab.GetParent = function() return ChatFrame2 end
 chatWindowPresentation[2].docked = false
 addon.db.savedMainPositions.ChatFrame2 = originalCombatPosition
+
+-- A detached custom tab can receive native saves before Companion spans or
+-- after Blizzard puts it on Mainhand during login. Only a user drag changes
+-- its saved monitor. Use the same native save, drag and dock hooks as the UI.
+do
+    addon.Canvas:EnableFreeDragging()
+    local saved = {point="TOPLEFT", x=160, y=1000, width=440, height=230}
+    addon.db.savedWorkspacePositions.ChatFrame3 = saved
+    addon.db.savedMainPositions.ChatFrame3 = nil
+    addon.db.openWorkspacePanels.ChatFrame3 = true
+    ChatFrame3Tab.GetParent = function() return ChatFrame3 end
+    chatWindowPresentation[3].shown, chatWindowPresentation[3].docked = true, false
+    ChatFrame3:Show()
+    ChatFrame3Tab:Show()
+    metrics.isSpanned = false
+    ChatFrame3:ClearAllPoints()
+    ChatFrame3:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 80, 600)
+    FCF_SavePositionAndDimensions(ChatFrame3)
+    assert(addon.db.savedWorkspacePositions.ChatFrame3 == saved and ChatFrame3:GetLeft() == 80,
+        "A single-window login must retain the workspace record and leave the native tab in place")
+    FCF_RestorePositionAndDimensions(ChatFrame3)
+    assert(ChatFrame3:GetLeft() == 2210 and addon.db.savedWorkspacePositions.ChatFrame3 == saved,
+        "Native floating-chat restores must retain ownership in a single window")
+
+    metrics.isSpanned = true
+    FCF_RestorePositionAndDimensions(ChatFrame3)
+    assert(ChatFrame3:GetLeft() == 160 and addon.db.savedWorkspacePositions.ChatFrame3 == saved,
+        "An already visible tab must return to Offhand after a native restore with no Save or Show")
+    ChatFrame3:ClearAllPoints()
+    ChatFrame3:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 2300, 730)
+    FCF_SavePositionAndDimensions(ChatFrame3)
+    assert(addon.db.savedWorkspacePositions.ChatFrame3 == saved and ChatFrame3:GetLeft() == 160,
+        "A late native save on Mainhand must restore the explicit workspace tab after the span")
+    ChatFrame3:SetSize(475, 240)
+    FCF_SavePositionAndDimensions(ChatFrame3)
+    local resized = addon.db.savedWorkspacePositions.ChatFrame3
+    assert(resized.width == 475 and resized.height == 240,
+        "Resizing the detached tab on its workspace must still save its new dimensions")
+    ChatFrame3:Hide()
+    FCF_RestorePositionAndDimensions(ChatFrame3)
+    assert(not ChatFrame3:IsShown() and ChatFrame3:GetLeft() == 2210,
+        "A native restore must not reopen a hidden detached tab")
+    ChatFrame3:Show()
+
+    -- Blizzard puts the frame back on Mainhand, then the player drags it
+    -- before Offhand's queued check can run. The late replay must yield.
+    local after = C_Timer.After
+    local timers = {}
+    C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+    ChatFrame3:ClearAllPoints()
+    ChatFrame3:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 2300, 730)
+    FCF_SavePositionAndDimensions(ChatFrame3)
+    assert(#timers > 0, "Late native save must wait for dock settlement")
+    ChatFrame3:ClearAllPoints()
+    ChatFrame3:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 2350, 690)
+    ChatFrame3._OffhandDragging, MOVING_CHATFRAME = true, ChatFrame3
+    FCF_StopDragging(ChatFrame3)
+    ChatFrame3._OffhandDragging, MOVING_CHATFRAME = nil, nil
+    for _, fn in ipairs(timers) do fn() end
+    C_Timer.After = after
+    assert(not addon.db.savedWorkspacePositions.ChatFrame3
+        and addon.db.savedMainPositions.ChatFrame3.x == 2350 and ChatFrame3:GetLeft() == 2350,
+        "An explicit tab drag to Mainhand must supersede a pending workspace replay")
+    ChatFrame3._OffhandDragging, MOVING_CHATFRAME = true, ChatFrame3
+    table.insert(GeneralDockManager.DOCKED_CHAT_FRAMES, ChatFrame3)
+    FCF_DockFrame(ChatFrame3)
+    ChatFrame3._OffhandDragging, MOVING_CHATFRAME = nil, nil
+    assert(not addon.db.savedWorkspacePositions.ChatFrame3 and not addon.db.savedMainPositions.ChatFrame3,
+        "Explicitly redocking the custom tab must retire its monitor placement")
+    table.remove(GeneralDockManager.DOCKED_CHAT_FRAMES)
+    addon.db.openWorkspacePanels.ChatFrame3 = nil
+end
 
 -- Simulate Forever's late native chat rebuild after the first Offhand pass.
 -- Its save callback must reassert the committed Mainhand placement rather than

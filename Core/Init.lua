@@ -240,6 +240,12 @@ function Offhand:RunOrQueueCombat(action, ...)
     end
 end
 
+local function RunCombatCleanup(method, ...)
+    if not method then return end
+    local ok, err = pcall(method, ...)
+    if not ok then Offhand:Print("|cffff3333Combat cleanup error:|r %s", tostring(err)) end
+end
+
 local function ProcessCombatQueue()
     if #combatQueue == 0 then return end
     Offhand:Debug("Processing %d combat-queued actions...", #combatQueue)
@@ -262,6 +268,7 @@ end
 -- installation with stale locale files never exposes localization identifiers
 -- such as POPUP_COMPANION_VERSION_TEXT to the player.
 local companionPopupFallbacks = {
+    SPAN_WINDOW_MODE_REMEDY = "In fullscreen modes such as Fullscreen (Windowed), WoW can stretch one monitor’s image across both screens, blurring the world and text. Click Restore Window in Companion. In WoW’s Graphics settings, select Windowed and apply it. Then click Span WoW Now in Companion.",
     POPUP_COMPANION_HANDOFF_TEXT = "Your addon and Companion versions may already be correct. Offhand has not loaded matching display geometry. In Companion, check your displays and Mainhand, then click Span WoW Now.",
     POPUP_COMPANION_TOPOLOGY_TEXT = "The loaded layout does not match this WoW window. Restore the intended span in Companion, or select your new displays and Mainhand and click Span WoW Now.",
     POPUP_COMPANION_VERSION_TEXT = "|cffffd100Companion version mismatch|r\n\nThis display layout was created by Companion %s, but this addon requires %s. Update Companion, span WoW again, and type /reload.\n\nCopy the official download address below:",
@@ -291,6 +298,21 @@ StaticPopupDialogs["OFFHAND_COMPANION_HANDOFF_NOTICE"] = {
 StaticPopupDialogs["OFFHAND_COMPANION_TOPOLOGY_WARNING"] = {
     text = CompanionPopupLocale("POPUP_COMPANION_TOPOLOGY_TEXT"),
     button1 = CompanionPopupLocale("POPUP_BTN_GOT_IT"),
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
+local function DismissWindowModeWarning()
+    Offhand._windowModeWarningDismissed = true
+end
+
+StaticPopupDialogs["OFFHAND_COMPANION_WINDOW_MODE_WARNING"] = {
+    text = CompanionPopupLocale("SPAN_WINDOW_MODE_REMEDY"),
+    button1 = CompanionPopupLocale("POPUP_BTN_GOT_IT"),
+    OnAccept = DismissWindowModeWarning,
+    OnCancel = DismissWindowModeWarning,
     timeout = 0,
     whileDead = true,
     hideOnEscape = true,
@@ -483,7 +505,7 @@ StaticPopupDialogs["OFFHAND_MAINHAND_LAYOUT_ATTENTION"] = {
             end
             if activation == "select" and Offhand.Mainhand.PromptManualLayoutSelection then
                 Offhand.Mainhand:PromptManualLayoutSelection(value)
-            elseif Offhand.Mainhand.PromptReload then
+            elseif activation ~= "applied" and Offhand.Mainhand.PromptReload then
                 Offhand.Mainhand:PromptReload()
             end
         elseif value == "maximum" then
@@ -676,7 +698,8 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         or popupKey == "OFFHAND_MAINHAND_LAYOUT_SELECT"
         or popupKey == "OFFHAND_HUD_SETUP_REMINDER"
         or popupKey == "OFFHAND_CHARACTER_SETUP"
-        or popupKey == "OFFHAND_ELLESMERE_HUD_RELOAD" or readyPopup
+        or (popupKey ~= nil and Offhand.HUDTransfer and Offhand.HUDTransfer.reloadPopup == popupKey)
+        or readyPopup
         or (definition and definition.offhandAltBeforeHide)
     if not self:IsGamepadUIEnabled() and not setupPopup and not recoveryPopup and not helpPopup then
         if StaticPopup_Show then return StaticPopup_Show(popupKey, textArg1, textArg2, data) end
@@ -786,6 +809,9 @@ end
 
 
 function Offhand:InitializePopups()
+    local windowMode = StaticPopupDialogs["OFFHAND_COMPANION_WINDOW_MODE_WARNING"]
+    windowMode.text = CompanionPopupLocale("SPAN_WINDOW_MODE_REMEDY")
+    windowMode.button1 = CompanionPopupLocale("POPUP_BTN_GOT_IT")
     local handoff = StaticPopupDialogs["OFFHAND_COMPANION_HANDOFF_NOTICE"]
     handoff.text = CompanionPopupLocale("POPUP_COMPANION_HANDOFF_TEXT")
     handoff.button1 = CompanionPopupLocale("POPUP_BTN_GOT_IT")
@@ -842,6 +868,7 @@ function Offhand:InitializePopups()
 end
 
 local companionNoticePopups = {
+    WINDOW_MODE = "OFFHAND_COMPANION_WINDOW_MODE_WARNING",
     HANDOFF = "OFFHAND_COMPANION_HANDOFF_NOTICE",
     TOPOLOGY = "OFFHAND_COMPANION_TOPOLOGY_WARNING",
     VERSION = "OFFHAND_COMPANION_VERSION_WARNING",
@@ -1011,6 +1038,17 @@ function Offhand:HideResolvedSpanPrompts(metrics)
     return true
 end
 
+function Offhand:HasCompanionWindowModeRisk(metrics, topology, readOnly)
+    if not metrics or metrics.manualCanvas or not self.Onboarding or not self.Onboarding.GetWindowedState
+        or self.Onboarding:GetWindowedState() ~= "OTHER" then return false end
+    if not metrics.companionTopology and metrics.topologyStatus ~= "MISMATCH" then return false end
+    local method = self.GetOnboardingSetupMethod and self:GetOnboardingSetupMethod(readOnly)
+    if method and method ~= "COMPANION" then return false end
+    if self.ManualCanvas and self.ManualCanvas:GetGeometryPreference(readOnly) == "MANUAL" then return false end
+    topology = topology or (self.Viewport and self.Viewport.GetTopologyDiagnostics and self.Viewport:GetTopologyDiagnostics())
+    return topology and topology.monitorSizeReported == true or false
+end
+
 function Offhand:GetCompanionNoticeKind(metrics, recoveryPromptActive)
     if recoveryPromptActive or Offhand._displayGeometryTransitionActive or not metrics then
         return nil
@@ -1020,17 +1058,20 @@ function Offhand:GetCompanionNoticeKind(metrics, recoveryPromptActive)
         if metrics.companionVersionStatus == "MISMATCH" then
             return "VERSION"
         end
+        if metrics.isSpanned and self:HasCompanionWindowModeRisk(metrics) then return "WINDOW_MODE" end
         return nil
     end
 
     if metrics.manualCanvas then return nil end
 
-    if metrics.manualCanvasState == "EXACT_REQUIRED" then return "HANDOFF" end
+    if metrics.manualCanvasState == "EXACT_REQUIRED" then
+        return self:HasCompanionWindowModeRisk(metrics) and "WINDOW_MODE" or "HANDOFF"
+    end
 
     -- Forever has its own single-screen recovery prompt for a stale snapshot.
     if metrics.topologyStatus == "MISMATCH" then
         if Offhand.isForever then return nil end
-        return "TOPOLOGY"
+        return self:HasCompanionWindowModeRisk(metrics) and "WINDOW_MODE" or "TOPOLOGY"
     end
 
     return nil
@@ -1072,7 +1113,9 @@ function Offhand:ShowCompanionNotice(kind, metrics)
     if Offhand._companionNoticesShown[kind] then return end
     Offhand._companionNoticesShown[kind] = true
 
-    if kind == "VERSION" then
+    if kind == "WINDOW_MODE" then
+        if not Offhand._windowModeWarningDismissed then Offhand:ShowPopup(companionNoticePopups[kind]) end
+    elseif kind == "VERSION" then
         local dialog = StaticPopupDialogs["OFFHAND_COMPANION_VERSION_WARNING"]
         local actual = metrics and metrics.companionVersion or "unknown"
         local expected = metrics and metrics.expectedCompanionVersion
@@ -1139,6 +1182,8 @@ function Offhand:RefreshCompanionNoticeState(metrics)
     elseif metrics and metrics.isSpanned then
         Offhand._manualCanvasNoticeKey = nil
     end
+    -- Once acknowledged, this advisory should leave character setup available.
+    if kind == "WINDOW_MODE" and self._windowModeWarningDismissed then return nil end
     return kind
 end
 
@@ -1161,7 +1206,9 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
             or "FOREVER_SINGLE_SCREEN_LAYOUT_TEXT"]
         local method = Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod()
         local preference = Offhand.ManualCanvas and Offhand.ManualCanvas:GetGeometryPreference()
-        if (metrics and metrics.manualCanvasState == "EXACT_REQUIRED")
+        if self:HasCompanionWindowModeRisk(metrics) then
+            text = CompanionPopupLocale("SPAN_WINDOW_MODE_REMEDY") .. "\n\n" .. text
+        elseif (metrics and metrics.manualCanvasState == "EXACT_REQUIRED")
             or (method == "COMPANION" and preference ~= "MANUAL") then
             local mac = Offhand.IsMacClient and Offhand:IsMacClient() and not (metrics and metrics.companionTopology)
             local hint = mac and Offhand.L["ONBOARD_MAC_CHOOSE_BRIEF"] .. "\n\n|cffffd100/offhand guide|r"
@@ -1433,6 +1480,10 @@ local function EvaluateEntryNotices(attempt)
     end
 end
 
+local function GetBagWindowParent(frame)
+    if type(rawget(frame, 0)) == "userdata" then return frame:GetParent() end
+end
+
 local function BeginLogout()
     if Offhand._loggingOut then return end
     -- Stop runtime layout before either logout handler reaches native code.
@@ -1465,6 +1516,10 @@ eventFrame:RegisterEvent("PLAYER_CONTROL_LOST")
 eventFrame:RegisterEvent("PLAYER_CONTROL_GAINED")
 
 eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
+    if Offhand.isForever and (event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED")
+        and Offhand.Canvas and Offhand.Canvas.QueueBackpackLayerCheck then
+        Offhand.Canvas:QueueBackpackLayerCheck()
+    end
     if event == "ADDON_LOADED" and arg1 == addonName then
         Offhand:InitializePopups()
         Offhand:InitializeConfig()
@@ -1482,6 +1537,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 module:Initialize()
             end
         end
+
+        if Offhand.Viewport and Offhand.Viewport.CheckWrathWindow then Offhand.Viewport:CheckWrathWindow() end
 
     elseif event == "ADDON_LOADED" and arg1 == "Offhand_UserMedia" then
         if Offhand.UserMedia and Offhand.UserMedia.Refresh then
@@ -1550,7 +1607,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if event == "PLAYER_LOGOUT" then BeginLogout() end
         if Offhand._openPanelsCapturedForTransition then return end
         Offhand._openPanelsCapturedForTransition = true
-        if Offhand.CanvasKerzoQuestLog then Offhand.CanvasKerzoQuestLog:PauseForTransition() end
+        if Offhand.Bridges then Offhand.Bridges:PrepareTransition() end
         local transitionMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
         local preserveWorkspaceSnapshot = Offhand.Viewport and Offhand.Viewport.IsSingleScreenRecovery
             and Offhand.Viewport:IsSingleScreenRecovery(transitionMetrics)
@@ -1573,6 +1630,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             -- Forever, Blizzard can hide CharacterFrame and the Combined
             -- Backpack before the first teardown event reaches addons.
             Offhand.db.openWorkspacePanels = Offhand.db.openWorkspacePanels or {}
+            local read = Offhand.CanvasFrameState.ReadForTransition
             for name, _ in pairs(Offhand.db.savedWorkspacePositions) do
                 local frame = _G[name]
                 local foreverNativeBackpack = Offhand.isForever
@@ -1584,8 +1642,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                     -- These native panels can close without going through a
                     -- tracked toggle. Sample the root's own shown flag, even
                     -- when its parent is hidden during the transition.
-                    Offhand.db.openWorkspacePanels[name] = frame and frame:IsShown() or nil
-                elseif frame and frame:IsVisible() and not foreverNativeBackpack then
+                    local shown = read(frame, "IsShown")
+                    if shown ~= nil then Offhand.db.openWorkspacePanels[name] = shown or nil end
+                elseif not foreverNativeBackpack and read(frame, "IsVisible") then
                     Offhand.db.openWorkspacePanels[name] = true
                 end
             end
@@ -1593,24 +1652,16 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             if Offhand.CanvasPanelLifecycle and Offhand.CanvasPanelLifecycle.CaptureTBCPanelOpenState then
                 Offhand.CanvasPanelLifecycle.CaptureTBCPanelOpenState(Offhand.Canvas)
             end
-            for key, val in pairs(_G) do
-                if type(key) == "string" and type(val) == "table" and type(rawget(val, 0)) == "userdata" and val.IsShown then
-                    local okShow, isShown = pcall(function() return val:IsShown() end)
-                    if okShow and isShown then
-                        if key:match("^Baganator") or key:match("^Baginator") or key:match("^Bagnon") or key:match("^AdiBags") or key:match("^BetterBags") or key:match("^ArkInventory") or key:match("^ElvUI_ContainerFrame") then
-                            -- Replacement bag addons commonly derive every child
-                            -- widget name from the root. Persist only top-level
-                            -- windows; saving title text/buttons makes a new
-                            -- character inherit phantom Escape-owned panels.
-                            local isTopLevel = val.GetParent and val:GetParent() == UIParent
-                            if isTopLevel and Offhand.Canvas and Offhand.Canvas.IsFrameOnWorkspace then
-                                local okWs, onWs = pcall(Offhand.Canvas.IsFrameOnWorkspace, val)
-                                if okWs and onWs then
-                                    Offhand.db.openWorkspacePanels[key] = true
-                                    Offhand.db.savedWorkspacePositions[key] = Offhand.db.savedWorkspacePositions[key] or {}
-                                end
-                            end
-                        end
+            if UIParent and Offhand.Bridges and Offhand.Canvas and Offhand.Canvas.IsFrameOnWorkspace then
+                for name, frame in pairs(_G) do
+                    -- Match the vendor name and top-level parent before sampling
+                    -- visibility. Child controls can share the window's prefix.
+                    if type(name) == "string" and type(frame) == "table"
+                        and Offhand.Bridges:MatchName("bagNamespace.logoutScan", name)
+                        and read(frame, GetBagWindowParent) == UIParent
+                        and read(frame, "IsShown") and read(frame, Offhand.Canvas.IsFrameOnWorkspace) then
+                        Offhand.db.openWorkspacePanels[name] = true
+                        Offhand.db.savedWorkspacePositions[name] = Offhand.db.savedWorkspacePositions[name] or {}
                     end
                 end
             end
@@ -1636,7 +1687,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             Offhand.Canvas:ResetForeverMapZone(true)
         end
         Offhand._openPanelsCapturedForTransition = false
-        if Offhand.CanvasKerzoQuestLog then Offhand.CanvasKerzoQuestLog:BeginSession() end
+        if Offhand.Bridges then Offhand.Bridges:BeginSession() end
         local shouldEvaluateNotices = not Offhand._hasEnteredWorld
         -- Both a fresh login and a UI reload start a workspace session. The
         -- first usable span consumes the request, even if it arrives later.
@@ -1762,11 +1813,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "PLAYER_REGEN_ENABLED" then
         if Offhand._loggingOut then return end
-        if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
-            Offhand.Canvas:ResetForeverMapZone(true)
-        end
-        if Offhand.Canvas and Offhand.Canvas.ReleaseCombatPanelClamps then
-            Offhand.Canvas:ReleaseCombatPanelClamps()
+        if Offhand.Canvas then
+            if Offhand.isForever then RunCombatCleanup(Offhand.Canvas.ResetForeverMapZone, Offhand.Canvas, true) end
+            RunCombatCleanup(Offhand.Canvas.ReleaseCombatPanelClamps, Offhand.Canvas)
         end
         ProcessCombatQueue()
         if Offhand.Wizard and Offhand.Wizard.ShowPendingWorkspaceReady
@@ -1803,8 +1852,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 if (not displayMetrics or displayMetrics.isSpanned) and Offhand.Canvas and Offhand.Canvas.RestorePersistentFrames then
                     Offhand.Canvas:RestorePersistentFrames()
                 end
-                if Offhand.Canvas and Offhand.Canvas.RefreshLeatrixMapCoordinateFonts then
-                    Offhand.Canvas:RefreshLeatrixMapCoordinateFonts()
+                if Offhand.Canvas and Offhand.Canvas.RefreshExternalMapCoordinateFonts then
+                    Offhand.Canvas:RefreshExternalMapCoordinateFonts()
                 end
                 if generation == Offhand._displayGeometryGeneration then
                     Offhand._displayGeometryTransitionActive = false
@@ -1851,13 +1900,14 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         if preserveGlobalScale ~= true and Offhand.Viewport and Offhand.Viewport.ApplyGlobalScale then
             Offhand.Viewport:ApplyGlobalScale()
         end
-        if Offhand.EllesmereScaleCompatibility then Offhand.EllesmereScaleCompatibility:Refresh() end
+        if Offhand.Bridges then Offhand.Bridges:RefreshScale() end
         if Offhand.WorkspaceToggleKeys then Offhand.WorkspaceToggleKeys:Refresh() end
         if Offhand.UpdateViewport then
             Offhand:UpdateViewport()
         end
         if Offhand.Mainhand and Offhand.Mainhand.Update then
             Offhand.Mainhand:Update("layout")
+            if Offhand.Mainhand.RefreshLeaderTools then Offhand.Mainhand:RefreshLeaderTools() end
         end
         if Offhand.RetailFullscreen and Offhand.RetailFullscreen.Apply then
             Offhand.RetailFullscreen:Apply()
@@ -1866,6 +1916,7 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
             Offhand:UpdateCanvas()
         end
         if Offhand.WorkspaceScale then Offhand.WorkspaceScale:Refresh() end
+        if Offhand.ZoneMap then Offhand.ZoneMap:Refresh() end
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
         if Offhand.CanvasChat and Offhand.CanvasChat.UpdateMainhandBounds then
             Offhand.CanvasChat.UpdateMainhandBounds(metrics)
@@ -1927,12 +1978,23 @@ SlashCmdList["OFFHAND"] = function(msg)
     msg = input:lower()
     local cmd, arg = strsplit(" ", msg, 2)
 
-    if cmd == "window" and Offhand.LearnedAddonWindows then
+    if msg == "coaspan" and Offhand.isLegacyWrath and Offhand.clientBuild == "12340" then
+        local viewport = Offhand.Viewport
+        viewport.confirmedWrathTopology = _G.OffhandCompanionTopology
+        local m = viewport:GetMetrics()
+        if not m.companionTopology then
+            viewport.confirmedWrathTopology = nil
+            Offhand:Print(L["COA_SPAN_SETUP"])
+            return
+        end
+        Offhand:SetEnabled(true)
+        Offhand:ApplyFullLayout()
+    elseif cmd == "window" and Offhand.LearnedAddonWindows then
         Offhand.LearnedAddonWindows:Run(input:match("^%S+%s*(.*)$"))
-    elseif cmd == "recovermap" and Offhand.OpenMapRecovery then
-        Offhand.OpenMapRecovery:RunAndReport(strtrim(arg or "") == "offhand")
-    elseif cmd == "ellesmere" and Offhand.EllesmereLayout then
-        Offhand.EllesmereLayout:Run(strtrim(arg or ""))
+    elseif cmd == "preset" and Offhand.WorkspaceProfiles then
+        Offhand.WorkspaceProfiles:RunCommand(input:match("^%S+%s*(.*)$"))
+    elseif Offhand.Bridges and Offhand.Bridges:RunSlashCommand(cmd, arg) then
+        -- A built-in bridge's own command (Bridges:RunSlashCommand ran it).
     elseif cmd == "centerline" or cmd == "centre" or cmd == "center" then
         if Offhand.CenterGuide and not Offhand.CenterGuide:Toggle() then
             Offhand:Print(L["MSG_CENTER_GUIDE_REQUIRES_SPAN"])
@@ -1974,7 +2036,14 @@ SlashCmdList["OFFHAND"] = function(msg)
         local snapshot = Offhand.Viewport:CaptureDiagnostics(false)
         local vpStatus = snapshot.viewportMatches and L["MSG_DIAG_PASS"] or L["MSG_DIAG_MISMATCH"]
         Offhand:Print(L["MSG_DIAG_VIEWPORT"], vpStatus)
+        if Offhand:HasViewportConflict() then
+            Offhand:Print(L["SECOND_MONITOR_PANELS_CONFLICT"])
+        end
         local m = snapshot.metrics or (Offhand.Viewport and Offhand.Viewport:GetMetrics()) or {}
+        if Offhand.WindowCoverage then
+            local coverage = Offhand.WindowCoverage:GetMessage(m, true)
+            if coverage then Offhand:Print(coverage) end
+        end
         local versions = Offhand:GetVersionDiagnostics(m)
         Offhand:Print("Versions: WoW=%s | Build=%s | Interface=%s | Client=%s | Offhand=%s.",
             versions.clientVersion, versions.clientBuild, versions.interfaceVersion,
@@ -2021,13 +2090,17 @@ SlashCmdList["OFFHAND"] = function(msg)
             physW, physH, screenW, screenH, effScale, m.gameWidth or 0, m.gameHeight or 0)
         if fullDiagnostics then
             local graphics = Offhand.Viewport:GetGraphicsDiagnostics()
-            Offhand:Print("Graphics: FPS=%s | VSync=%s | maxFPS=%s | maxFPSBk=%s | API=%s"
+            local capState = { ["1"] = "on", ["0"] = "off" }
+            Offhand:Print("Graphics: FPS=%s | VSync=%s | Foreground cap=%s (maxFPS=%s) | Background cap=%s (maxFPSBk=%s) | API=%s"
                 .. " | RenderScale=%s | DynamicRenderScale=%s | ResampleQuality=%s"
-                .. " | ResampleAlwaysSharpen=%s | ResampleSharpness=%s.",
+                .. " | ResampleAlwaysSharpen=%s | ResampleSharpness=%s"
+                .. " | WoWWindow=%s | gxMaximize=%s | gxWindow=%s.",
                 graphics.fps and string.format("%.1f", graphics.fps) or "unavailable",
-                graphics.gxVSync, graphics.maxFPS, graphics.maxFPSBk, graphics.gxApi,
+                graphics.gxVSync, capState[graphics.useMaxFPS] or "unknown", graphics.maxFPS,
+                capState[graphics.useMaxFPSBk] or "unknown", graphics.maxFPSBk, graphics.gxApi,
                 graphics.renderScale, graphics.dynamicRenderScale, graphics.resampleQuality,
-                graphics.resampleAlwaysSharpen, graphics.resampleSharpness)
+                graphics.resampleAlwaysSharpen, graphics.resampleSharpness,
+                graphics.gameWindow, graphics.gxMaximize, graphics.gxWindow)
             Offhand:Print("Graphics AA settings: ffxAntiAliasingMode=%s | CMAA2Quality=%s | MSAAQuality=%s | MSAAAlphaTest=%s | OffhandAntiShimmer=%s.",
                 graphics.antiAliasingMode, graphics.cmaa2Quality, graphics.msaaQuality, graphics.msaaAlphaTest,
                 Offhand.db and Offhand.db.antiShimmer == true and "on" or "off")
@@ -2043,6 +2116,9 @@ SlashCmdList["OFFHAND"] = function(msg)
                 tostring(Offhand.legacyPhysicalSizeSource or "unavailable"))
         end
         local topologyDiag = Offhand.Viewport:GetTopologyDiagnostics()
+        if Offhand:HasCompanionWindowModeRisk(m, topologyDiag) then
+            Offhand:Print(L["SPAN_WINDOW_MODE_REMEDY"])
+        end
         if fullDiagnostics or topologyDiag.status ~= "READY" then
             Offhand:Print("Topology diagnostics: state=%s | loaded=%s | schema=%s | expected=%sx%s | live=%dx%d | canvas=%.0fx%.0f.",
                 tostring(topologyDiag.status or "UNKNOWN"),
@@ -2102,11 +2178,6 @@ SlashCmdList["OFFHAND"] = function(msg)
                 type(characterSetup) == "table" and characterSetup.complete == true and "saved" or "pending")
         end
         if debugDiagnostics then
-            if Offhand.CanvasCompatibility and Offhand.CanvasCompatibility.GetGuideAddonDiagnostics then
-                for _, report in ipairs(Offhand.CanvasCompatibility.GetGuideAddonDiagnostics() or {}) do
-                    Offhand:Print("Guide frame diagnostics: %s.", report)
-                end
-            end
             if Offhand.HUD and Offhand.HUD.GetNotificationCaptureReports then
                 for _, report in ipairs(Offhand.HUD:GetNotificationCaptureReports() or {}) do
                     Offhand:Print("Notification capture: %s.", report)
@@ -2231,13 +2302,15 @@ SlashCmdList["OFFHAND"] = function(msg)
             local bags = Offhand.Canvas:GetForeverNativeBagDiagnostics()
             if bags then Offhand:Print("Native bag diagnostics: %s.", bags) end
         end
-        if panelDiagnostics and Offhand.isForever and Offhand.BagPersistence and Offhand.BagPersistence.GetBaganatorDiagnostics then
-            local bags = Offhand.BagPersistence:GetBaganatorDiagnostics()
-            if bags then Offhand:Print("Baganator diagnostics: %s.", bags) end
+        if panelDiagnostics and Offhand.isForever and Offhand.BagPersistence and Offhand.BagPersistence.GetPanelDiagnostics then
+            for _, report in ipairs(Offhand.BagPersistence:GetPanelDiagnostics()) do
+                Offhand:Print("%s diagnostics: %s.", report.label, report.text)
+            end
         end
-        if debugDiagnostics and Offhand.DialogueUICompat and Offhand.DialogueUICompat.GetDiagnostics then
-            Offhand:Print("Dialogue UI diagnostics: %s.",
-                Offhand.DialogueUICompat:GetDiagnostics())
+        if debugDiagnostics and Offhand.Bridges and Offhand.Bridges.GetDebugDiagnostics then
+            for _, report in ipairs(Offhand.Bridges:GetDebugDiagnostics()) do
+                Offhand:Print("%s diagnostics: %s.", report.label, report.text)
+            end
         end
         if Offhand.UserMedia and Offhand.UserMedia.GetDiagnostics then
             local media = Offhand.UserMedia:GetDiagnostics()
@@ -2303,6 +2376,8 @@ SlashCmdList["OFFHAND"] = function(msg)
         Offhand:Print(L["MSG_DEBUG_TOGGLED"], Offhand.db.debugMode and L["MSG_DEBUG_ON"] or L["MSG_DEBUG_OFF"])
     elseif cmd == "whatsnew" and Offhand.WhatsNew then
         Offhand.WhatsNew:Open()
+    elseif cmd == "verify" then
+        Offhand.DisplayCheck:Open()
     elseif cmd == "guide" or cmd == "setup" then
         if Offhand.Onboarding and Offhand.Onboarding.Open then
             Offhand.Onboarding:Open()

@@ -8,6 +8,20 @@ local _, Offhand = ...
 local FrameState = {}
 Offhand.CanvasFrameState = FrameState
 
+local function ReadFrameValue(frame, method)
+    if frame.IsForbidden and frame:IsForbidden() then return end
+    if type(method) == "string" then method = frame[method] end
+    return method(frame)
+end
+
+-- A visibility getter can succeed and return a secret boolean. Preserve nil
+-- as "unknown" so teardown never overwrites the last known state with it.
+function FrameState.ReadForTransition(frame, method)
+    if (issecretvalue and issecretvalue(frame)) or not frame then return end
+    local ok, value = pcall(ReadFrameValue, frame, method)
+    if ok and not (issecretvalue and issecretvalue(value)) then return value end
+end
+
 -- Never store Offhand bookkeeping on Forever's native World Map object. The
 -- shareable user-waypoint pin enters restricted Blizzard code on Shift-click;
 -- fields or handlers anywhere in that native map tree can taint the protected

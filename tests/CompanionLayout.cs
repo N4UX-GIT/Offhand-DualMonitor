@@ -94,6 +94,9 @@ namespace Offhand.Companion
                 ComboBox mainhand = combos.Single(control => control.AccessibleName == "Mainhand game display");
                 ComboBox gameSide = combos.Single(control => control.AccessibleName == "Game side on single display");
                 Button identify = One<Button>(config, control => control.Text == "Identify Displays");
+                Button testSpan = One<Button>(config, control => control.Text == "Test WoW Span");
+                if (!testSpan.TabStop || !testSpan.AccessibleDescription.Contains("20 seconds"))
+                    throw new Exception("Test WoW Span must expose its timing to keyboard and screen reader users.");
                 if (enlargedChildren)
                 {
                     form.Font = new Font("Segoe UI", 9f * factor);
@@ -104,7 +107,7 @@ namespace Offhand.Companion
 
                 Button custom = One<Button>(advanced, control => control.Text.StartsWith("Workspace layout ("));
                 Button profiles = One<Button>(advanced, control => control.Text == "Workspace profiles...");
-                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, custom, profiles })
+                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, testSpan, custom, profiles })
                 {
                     Panel owner = advanced.Contains(control) ? advanced : config;
                     Rectangle bounds = BoundsInside(control, owner);
@@ -159,6 +162,13 @@ namespace Offhand.Companion
                     BoundsInside(span, form).Top >= BoundsInside(status, form).Top ||
                     span.Height < 44 * factor - 1 || Descendants(form).OfType<Button>().Any(button => button.Text == "Pause Monitor"))
                     throw new Exception("Primary actions must be prominent and precede System Status.");
+                var expectation = One<Label>(form, label => label.Text.StartsWith("WoW draws login, character selection and loading screens"));
+                if (!expectation.Text.Contains("click Restore Window, apply Windowed in WoW's Graphics settings, then click Span WoW Now"))
+                    throw new Exception("The dashboard must show how to recover a blurry span beside the span controls.");
+                Rectangle note = BoundsInside(expectation, form);
+                if (note.Top < BoundsInside(span, form).Bottom || note.Bottom > BoundsInside(status, form).Top ||
+                    expectation.GetPreferredSize(new Size(expectation.Width, 0)).Height > expectation.Height)
+                    throw new Exception("The spanned-screen explanation must fit beneath the primary actions at " + factor + "x.");
                 CheckActionGuidance(form);
                 CheckLayoutReminder(form, span);
                 form.UpdateClientStatus(null, false);
@@ -677,6 +687,8 @@ namespace Offhand.Companion
                     dialog.Size = dialog.MinimumSize;
                     LayoutAll(dialog);
                     var guide = One<RichTextBox>(dialog, control => true);
+                    if (!guide.Text.Contains(DisplayScaling.BlurrySpanRecovery) || !guide.Text.Contains("Fullscreen (Windowed)"))
+                        throw new Exception("Both help views must explain fullscreen blur and the Windowed recovery steps.");
                     var close = One<Button>(dialog, button => button.Text == "Close");
                     if (!troubleshooting && !Descendants(dialog).OfType<Button>().Any(button=>button.Text=="Start Companion tutorial"))
                         throw new Exception("Help must offer tutorial replay.");
@@ -698,7 +710,7 @@ namespace Offhand.Companion
                         throw new Exception("Help body text must use the regular guide style.");
                     if (!troubleshooting)
                     {
-                        string[] orderedSections = { "First-time setup:", "Click Window is positioned", "then Reload UI", "click Confirm placement", "Then click Start Calibration", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
+                        string[] orderedSections = { "First-time setup:", "click Reload UI", "click Confirm and use this layout", "Adjust alignment and scale", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
                         int previous = -1;
                         foreach (string expected in orderedSections)
                         {
@@ -721,12 +733,29 @@ namespace Offhand.Companion
                 var guide=One<RichTextBox>(dialog, control=>true);
                 var close=One<Button>(dialog, button=>button.Text=="Got it");
                 var heading=One<Label>(dialog, label=>true);
-                if (!guide.Text.Contains("2.1.9-beta.4") || !guide.Text.Contains("Windows display device numbering")
-                    || !guide.Text.Contains("The Mainhand menu shows monitor names")
-                    || !guide.Text.Contains("If something looks wrong")
-                    || !guide.Text.Contains("/reload") || !guide.Text.Contains("/offhand guide")
-                    || !guide.Text.Contains("placement/calibration") || !guide.Text.Contains("preserved"))
-                    throw new Exception("Update notes must explain display picker changes and conditional setup recovery.");
+                if (!heading.Text.Contains(CompanionForm.BaseVersion) || !guide.Text.Contains("manually positioned")
+                    || !guide.Text.Contains("Auto-span can stay off") || !guide.Text.Contains("/reload")
+                    || !guide.Text.Contains("/offhand wizard") || !guide.Text.Contains("/offhand diag")
+                    || !guide.Text.Contains("Display Diagnostics"))
+                    throw new Exception("Update notes must explain manual window checks and display alignment.");
+                string[] sections = { "New features", "Measure a manually positioned window", "Improved display alignment",
+                    "If a Forever span shrinks", "Bug fixes", "Close the dashboard or exit Companion", "Try Companion on macOS or Linux" };
+                if (guide.Text.Contains("Conquest of Azeroth")) throw new Exception("Release guide must keep the platform test-build notice separate from client support documentation.");
+                int previousHeading = -1;
+                foreach (string section in sections) {
+                    int index = guide.Text.IndexOf(section, StringComparison.Ordinal);
+                    if (index <= previousHeading) throw new Exception("Update notes missing section: " + section);
+                    guide.Select(index, section.Length);
+                    if (!guide.SelectionFont.Bold) throw new Exception("Update notes must distinguish the heading: " + section);
+                    previousHeading = index;
+                }
+                if (!guide.ReadOnly || !guide.TabStop || dialog.ActiveControl != guide || !guide.WordWrap ||
+                    guide.ScrollBars != RichTextBoxScrollBars.Vertical || string.IsNullOrEmpty(guide.AccessibleName))
+                    throw new Exception("Update notes must allow keyboard reading and vertical scrolling on opening.");
+                foreach (string action in new[] { "Keep span", "Undo", "Span displays", "Workspace layout", "physical pixels",
+                    "Copy Display Diagnostics", "matching earlier Restore Window", "macOS and Linux", "Offhand Discord",
+                    "title-bar X hides", "Exit Companion from the tray menu to stop monitoring", "Exiting now releases the tray menu" })
+                    if (!guide.Text.Contains(action)) throw new Exception("Update notes missing the player action: " + action);
                 if (BoundsInside(guide,dialog).Top<=heading.Bottom || BoundsInside(guide,dialog).Bottom>=BoundsInside(close,dialog).Top
                     || dialog.AcceptButton!=close || dialog.CancelButton!=close)
                     throw new Exception("Update notes must fit between title and pinned dismissal.");
@@ -843,8 +872,133 @@ namespace Offhand.Companion
             Console.WriteLine("PASS: dashboard grows in Setup and Advanced; span failure warning fits and survives status updates");
         }
 
+        private static void CheckIdlePolling()
+        {
+            using (var form = new CompanionForm())
+            {
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var type = typeof(CompanionForm);
+                var timer = (Timer)type.GetField("monitorTimer", flags).GetValue(form);
+                timer.Dispose();
+                type.GetField("monitorTimer", flags).SetValue(form, null);
+                form.ShowInTaskbar = false;
+                form.Show();
+                var diagnostics = (Panel)type.GetField("diagnosticsPanel", flags).GetValue(form);
+                var scale = (Label)type.GetField("lblScaleInfo", flags).GetValue(form);
+                var edges = (Label)type.GetField("lblDisplayAlignment", flags).GetValue(form);
+                var preview = (Control)type.GetField("displayPreview", flags).GetValue(form);
+                var refresh = type.GetMethod("RefreshColorStatus", flags);
+                var game = new Rectangle(0, 0, 2560, 1440);
+                var work = new Rectangle(-1440, -1114, 1440, 2560);
+                var displays = new List<MonitorSelection.Display> {
+                    new MonitorSelection.Display { Index = 0, DeviceName = "FixtureGame", Bounds = game, Primary = true },
+                    new MonitorSelection.Display { Index = 1, DeviceName = "FixtureWork", Bounds = work }
+                };
+                var plan = new MonitorSelection.Plan { MainhandIndex = 0, WorkspaceIndex = 1, Indices = new[] {0, 1},
+                    Bounds = Rectangle.Union(game, work), MainhandBounds = game, WorkspaceBounds = work };
+                var client = new AddonStatus { Installed = true, WowDir = "_forever_", Version = "2.1.5", ReleaseTag = "beta.45" };
+                Action poll = () => {
+                    refresh.Invoke(form, new object[] { displays, plan, null });
+                    form.UpdateClientStatus(client, true);
+                    Application.DoEvents();
+                };
+                int layouts = 0, paints = 0, textChanges = 0, previewInvalidations = 0;
+                foreach (Control control in Descendants(form))
+                {
+                    control.Layout += (s, e) => layouts++;
+                    control.Paint += (s, e) => paints++;
+                    if (control is Label) control.TextChanged += (s, e) => textChanges++;
+                }
+                preview.Invalidated += (s, e) => previewInvalidations++;
+                bool quiet = true;
+                foreach (bool custom in new[] {false,true})
+                {
+                    if (custom)
+                        plan.Workspaces = new[] { new MonitorSelection.WorkspaceRegion { Id = "left", DisplayIndex = 1, Bounds = work } };
+                    foreach (bool advanced in new[] {false,true})
+                    {
+                        form.SelectDashboardPage(advanced);
+                        form.SetDashboardSectionExpanded(diagnostics, true, false);
+                        poll();
+                        Application.DoEvents();
+                        layouts = paints = textChanges = previewInvalidations = 0;
+                        for (int i = 0; i < 6; i++) poll();
+                        Console.WriteLine("Idle {0} {1}: {2} layouts, {3} paints, {4} label changes, {5} preview invalidations in 6 polls.",
+                            advanced ? "Advanced" : "Setup", custom ? "multi-region" : "standard",
+                            layouts, paints, textChanges, previewInvalidations);
+                        quiet &= layouts == 0 && textChanges == 0 && previewInvalidations == 0;
+                    }
+                }
+                if (!quiet) throw new Exception("Unchanged display snapshots caused dashboard updates.");
+                string detail = (string)type.GetField("colorDiagnostics", flags).GetValue(form);
+                if (edges.Text.Length != 0 || scale.Text.Contains("pixel area")
+                    || !detail.Contains("6 px apart") || !detail.Contains("pixel area"))
+                    throw new Exception("Minor alignment and pixel details should be available in copied diagnostics only.");
+                displays[1].Bounds = new Rectangle(-1440, 240, 1440, 2560);
+                plan.Workspaces[0].Bounds = displays[1].Bounds;
+                plan.Bounds = Rectangle.Union(game, displays[1].Bounds);
+                layouts = paints = textChanges = previewInvalidations = 0;
+                poll();
+                if (!edges.Text.Contains("Windows Display Settings") || previewInvalidations == 0 || paints == 0)
+                    throw new Exception("Changed geometry must refresh the preview and actionable guidance.");
+                Console.WriteLine("Changed layout refreshed guidance and preview ({0} layouts, {1} paints).", layouts, paints);
+                plan = null;
+                client.Installed = false;
+                client.SetupHint = "Install the addon for this test client.";
+                poll();
+                if (scale.Text.Length != 0 || edges.Text.Length != 0 ||
+                    !Descendants(form).OfType<Label>().Any(label => label.Text == client.SetupHint))
+                    throw new Exception("Losing the plan and addon must clear the display status and refresh client guidance.");
+            }
+        }
+
+        private static void CheckDashboardTrayMenuDisposal()
+        {
+            using (var form = new CompanionForm())
+            {
+                var tray = (NotifyIcon)typeof(CompanionForm).GetField("trayIcon",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(form);
+                ContextMenuStrip menu = tray.ContextMenuStrip;
+                IntPtr popupWindow = menu.Handle;
+                if (popupWindow == IntPtr.Zero) throw new Exception("The tray menu fixture requires a native handle.");
+                form.Dispose();
+                if (!menu.IsDisposed || menu.IsHandleCreated)
+                    throw new Exception("The dashboard left its tray menu or its native window alive after disposal.");
+            }
+            Console.WriteLine("PASS: disposing the dashboard releases its tray menu and native window");
+        }
+
+        private static void CheckDisposedPolling()
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            using (var form = new CompanionForm())
+            {
+                var timer = (Timer)typeof(CompanionForm).GetField("monitorTimer", flags).GetValue(form);
+                var log = (RichTextBox)typeof(CompanionForm).GetField("logBox", flags).GetValue(form);
+                if (!timer.Enabled || log.Handle == IntPtr.Zero) throw new Exception("Expected a running monitor and live log window.");
+                form.Dispose();
+                if (timer.Enabled || !log.IsDisposed) throw new Exception("Dashboard disposal left its monitor or log active.");
+                typeof(CompanionForm).GetMethod("ResumeUiPolling", flags).Invoke(form, null);
+                typeof(CompanionForm).GetMethod("OnTimerTick", flags).Invoke(form, null);
+                typeof(CompanionForm).GetMethod("AddLog", flags).Invoke(form, new object[]{"late dashboard callback"});
+                if (timer.Enabled || log.IsHandleCreated) throw new Exception("Late dashboard work reactivated a disposed control.");
+            }
+            Console.WriteLine("PASS: disposing an active dashboard stops polling and ignores late ticks, resume requests and Activity Log updates");
+        }
+
         [STAThread]
-        internal static void Main(string[] options)
+        internal static int Main(string[] options)
+        {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (sender, args) => {
+                Console.Error.WriteLine(args.Exception);
+                Environment.Exit(1);
+            };
+            try { Run(options); return 0; }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+
+        private static void Run(string[] options)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -854,8 +1008,13 @@ namespace Offhand.Companion
                 typeof(CompanionForm).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
                     .SetValue(null, isolated);
             AppDomain.CurrentDomain.ProcessExit += (sender, args) => { if (System.IO.File.Exists(isolated)) System.IO.File.Delete(isolated); };
+            CheckDashboardTrayMenuDisposal();
+            CheckDisposedPolling();
+            if (options.Length == 1 && options[0] == "--disposed-polling") return;
+            if (options.Length == 1 && options[0] == "--idle-polling") { CheckIdlePolling(); return; }
             CheckSpanNotice();
             if (options.Length == 1 && options[0] == "--span-notice") return;
+            CheckIdlePolling();
             CheckHostWorkingArea();
             CheckScale(1f);
             CheckScale(1.25f);

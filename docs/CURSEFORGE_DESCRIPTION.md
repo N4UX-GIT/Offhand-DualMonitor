@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are **Offhand 2.1.5 Beta 45** and the optional **Windows Companion 2.1.9 Beta 5**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are **Offhand 2.1.5 Beta 46** and the optional **Windows Companion 2.1.9 Beta 5**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
@@ -124,7 +124,7 @@ These design choices, Store availability, and security reviews do not constitute
 ## Main features
 
 - **Accessible UI workspace:** places supported maps, bags, Character panels, chat, and meters beside the game. Remembers eligible panel positions and open state, subject to native closing behavior and combat restrictions.
-- **Panel placement in Beta 45:** preview a closed panel in **Panel layout → Where panels open**, drag it into place and choose **Apply position**. On Forever, **Addon Tools → Find Addon Windows** helps identify a window that opens across the bezel. Type `/offhand whatsnew` for the in-game tour. [Panel placement guide](https://www.offhandwow.com/in-game-setup.html#beta45-panels)
+- **Panel placement:** preview a closed panel in **Panel layout → Where panels open**, drag it into place and choose **Apply position**. On Forever and supported Retail and Classic clients, **Addon Tools → Find Addon Windows** helps identify a window that opens across the bezel. Type `/offhand whatsnew` for the in-game tour. [Panel placement guide](https://www.offhandwow.com/in-game-setup.html#beta45-panels)
 - **World Map controls:** adjust the supported map's scale and keep it open while moving. External map addons retain their own placement and scale controls.
 - **Flexible arrangements:** portrait/landscape pairs, stacked displays, unequal resolutions, and offsets through exact Companion topology. The single-display 32:9/32:10 mode provides an equal game/workspace split.
 - **Profiles and appearance:** saved profiles, themes, accents, custom backgrounds, and adjustments for supported world text, speech bubbles, and group-loot placement.

@@ -28,8 +28,36 @@ local function CanvasAspect(width, height)
     return width / height
 end
 
-function Viewport:GetCompanionTopology(pw, ph, sw, sh, topology)
-    topology = topology or _G.OffhandCompanionTopology
+function Viewport:CheckWrathWindow()
+    if not Offhand.isLegacyWrath or Offhand.clientBuild ~= "12340" or GetCVar("gxWindow") ~= "1" then return end
+    local layout = _G.OffhandCompanionTopology
+    local first, second = _G.OffhandCoAWindow, _G.OffhandCoAWindowConfirm
+    if type(layout) ~= "table" then return end
+    local standard = layout.schema == 1 and layout.mode == "DUAL_DISPLAY"
+    local regions = (layout.schema == 2 or layout.schema == 3) and layout.mode == "CUSTOM_REGIONS"
+    if not (standard or regions)
+        or type(first) ~= "table" or type(second) ~= "table"
+        or type(first.token) ~= "string" or first.token == "" or second.token ~= first.token
+        or type(first.layout) ~= "string" or first.layout ~= layout.generatedAt or second.layout ~= first.layout
+        or second.width ~= first.width or second.height ~= first.height
+        or type(first.serial) ~= "number" or type(second.serial) ~= "number" or second.serial <= first.serial then return end
+    if second.displayMode ~= first.displayMode then return end
+    if first.displayMode == "restored" then
+        self.observedWrathRestore = layout
+        if Offhand.ApplyCoADisplay then Offhand:ApplyCoADisplay("restored") end
+        return
+    end
+    if first.width ~= layout.physicalWidth or first.height ~= layout.physicalHeight then return end
+    self.observedWrathTopology = layout
+    if first.displayMode == "spanned" and Offhand.ApplyCoADisplay then
+        Offhand:ApplyCoADisplay("spanned", first.width, first.height)
+    end
+    if Offhand.db and Offhand.db.enabled then
+        Offhand:RunOrQueueCombat(function() Offhand:ApplyFullLayout() end)
+    end
+end
+
+local function ValidateCompanionPlan(topology)
     if type(topology) ~= "table" then return nil, "ABSENT" end
     if tonumber(topology.schema) == 3 then
         topology = Offhand.WorkspaceRegions and Offhand.WorkspaceRegions:ValidateFlexibleTopology(topology)
@@ -40,21 +68,52 @@ function Viewport:GetCompanionTopology(pw, ph, sw, sh, topology)
     elseif tonumber(topology.schema) ~= 1 then return nil, "ABSENT" end
     local topologyWidth = tonumber(topology.physicalWidth)
     local topologyHeight = tonumber(topology.physicalHeight)
-    if not topologyWidth or not topologyHeight or topologyWidth <= 0 or topologyHeight <= 0
+    if not CanvasAspect(topologyWidth, topologyHeight)
         or not ValidRect(topology.game, topologyWidth, topologyHeight)
         or not ValidRect(topology.workspace, topologyWidth, topologyHeight) then
         return nil, "MISMATCH"
     end
+    return topology
+end
 
+function Viewport:GetCompanionTopology(pw, ph, sw, sh, topology)
+    local rawTopology = topology or _G.OffhandCompanionTopology
+    local plan, failure = ValidateCompanionPlan(rawTopology)
+    if not plan then return nil, failure end
+    -- Restore observations refer to the original bridge object before validation.
+    if self.observedWrathRestore == rawTopology then return nil, "RESTORED" end
+    topology = plan
+    local topologyWidth, topologyHeight = tonumber(plan.physicalWidth), tonumber(plan.physicalHeight)
     -- Either native API can lag an external resize. Even an exact physical
     -- report must agree with the current UI canvas before applying the span.
     local canvasAspect = CanvasAspect(sw, sh)
     local topologyAspect = topologyWidth / topologyHeight
-    if not canvasAspect or math.abs(canvasAspect - topologyAspect) > 0.01 then
+    local canvasMatches = canvasAspect and math.abs(canvasAspect - topologyAspect) <= 0.01
+    -- Region validation returns a copy. Match the observed bridge by identity
+    -- and check the backing canvas aspect, including any Companion padding.
+    if (topology.schema == 2 or topology.schema == 3) and self.observedWrathTopology == rawTopology
+        and GetCVar("gxWindow") == "1"
+        and canvasAspect and math.abs(canvasAspect - topologyAspect) <= 0.01 then
+        return topology, "READY"
+    end
+    -- Build 12340 can stretch its unchanged 4:3 UI over the whole window.
+    -- The native window observation distinguishes identical in-game readings.
+    if canvasAspect
+        and Offhand.isLegacyWrath and Offhand.clientBuild == "12340"
+        and topology.schema == 1 and topology.mode == "DUAL_DISPLAY"
+        and GetCVar("gxWindow") == "1" and (self.observedWrathTopology == topology
+            or (self.confirmedWrathTopology == topology and GetCVar("gxMaximize") == "1")) then
+        return topology, "READY"
+    end
+    -- A resolution set for the span can still match the old layout on disk
+    -- after the native window has been restored or its observer has stopped.
+    if Offhand.isLegacyWrath and Offhand.clientBuild == "12340"
+        and OffhandDB and OffhandDB.coaDisplayResolution and topology.mode == "DUAL_DISPLAY" then
         return nil, "MISMATCH"
     end
     if Near(topologyWidth, pw) and Near(topologyHeight, ph) then
-        return topology, "READY"
+        if canvasMatches then return topology, "READY" end
+        return nil, "MISMATCH"
     end
 
     -- Classic Era, Anniversary and Forever clients can keep reporting the native size
@@ -70,20 +129,26 @@ function Viewport:GetCompanionTopology(pw, ph, sw, sh, topology)
             reportedDisplay=reportedDisplay or (Near(r.width,pw) and Near(r.height,ph))
         end
     end
+    -- Schema 3 can put several regions on one monitor. Only a full physical
+    -- monitor in a multi-monitor plan is evidence for the display-mode hint.
+    local monitorSizeReported = reportedDisplay and (topology.mode == "DUAL_DISPLAY" or topology.schema == 2)
     if topology.schema == 3 then
         for _,display in ipairs(topology.displays) do
-            reportedDisplay=reportedDisplay or (Near(display.width,pw) and Near(display.height,ph))
+            if Near(display.width, pw) and Near(display.height, ph) then
+                reportedDisplay = true
+                monitorSizeReported = #topology.displays > 1
+            end
         end
     end
     -- Some offset arrangements share one display's aspect. In that case the
     -- canvas cannot distinguish a span from a restored window; require the
     -- exact physical bounds instead of accepting ambiguous stale dimensions.
     local reportedAspect = CanvasAspect(pw, ph)
-    if reportedDisplay and reportedAspect
+    if canvasMatches and reportedDisplay and reportedAspect
         and math.abs(reportedAspect - topologyAspect) > 0.01 then
-        return topology, "READY"
+        return topology, "READY", monitorSizeReported
     end
-    return nil, "MISMATCH"
+    return nil, "MISMATCH", monitorSizeReported
 end
 
 local function ReadCVarNumber(name, allowZero)
@@ -225,7 +290,7 @@ end
 
 function Viewport:IsSingleScreenRecovery(metrics)
     return metrics and not metrics.isSpanned
-        and (self:IsRecoveryTopologyStatus(metrics.topologyStatus)
+        and (self:IsRecoveryTopologyStatus(metrics.topologyStatus) or metrics.topologyStatus == "RESTORED"
             or metrics.manualCanvasState == "MISMATCH"
             or metrics.manualCanvasState == "AMBIGUOUS"
             or metrics.manualCanvasState == "UNVERIFIED"
@@ -458,20 +523,24 @@ local function SafeSingleScreenMetrics(sw, sh, pw, ph, preset, topologyStatus, m
     }
 end
 
-function Viewport:GetMetrics(allowUnconfirmedManual)
-    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
-    local pw, ph = GetPhysicalScreenSize()
+local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, check)
     if not pw or pw <= 0 or not ph or ph <= 0 then pw, ph = sw, sh end
     local db = Offhand.db
     local preset = db.layoutPreset or "PORTRAIT_LEFT_LANDSCAPE_RIGHT"
-    local topology, topologyStatus = self:GetCompanionTopology(pw, ph, sw, sh)
+    local topology, topologyStatus, monitorSizeReported = self:GetCompanionTopology(pw, ph, sw, sh)
+    if check then check.monitorSizeReported = monitorSizeReported == true end
     local manual = Offhand.ManualCanvas
-    local geometryPreference = manual and manual:GetGeometryPreference() or "AUTO"
+    local readOnly = check ~= nil
+    local geometryPreference = manual and manual:GetGeometryPreference(readOnly) or "AUTO"
+    if topologyStatus == "RESTORED" and geometryPreference ~= "MANUAL" and not allowUnconfirmedManual then
+        return SafeSingleScreenMetrics(sw, sh, pw, ph, preset, topologyStatus)
+    end
     if geometryPreference == "MANUAL" then topology = nil end
     if topology then
         local companionVersionStatus, companionVersion, expectedCompanionVersion = CompanionVersionStatus(topology)
         pw, ph = tonumber(topology.physicalWidth), tonumber(topology.physicalHeight)
         local ux, uy = sw / pw, sh / ph
+        local gameUx = (self.confirmedWrathTopology == topology or self.observedWrathTopology == topology) and ux or uy
         local game, workspace = topology.game, topology.workspace
         local width = math.floor(tonumber(game.width) + 0.5)
         local height = math.floor(tonumber(game.height) + 0.5)
@@ -490,9 +559,9 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
             workspaceTop = (workspaceBottom + workspaceHeight) * uy,
             workspacePixelLeft = workspaceLeft, workspacePixelBottom = workspaceBottom,
             workspacePixelWidth = workspaceWidth, workspacePixelHeight = workspaceHeight,
-            gameWidth = width * uy, gameHeight = height * uy,
-            gameLeft = left * uy, gameBottom = bottom * uy,
-            gameRight = (left + width) * uy, gameTop = (bottom + height) * uy,
+            gameWidth = width * gameUx, gameHeight = height * uy,
+            gameLeft = left * gameUx, gameBottom = bottom * uy,
+            gameRight = (left + width) * gameUx, gameTop = (bottom + height) * uy,
             gamePixelLeft = left, gamePixelBottom = bottom,
             gamePixelWidth = width, gamePixelHeight = height,
             hudScale = 1, bezel = 0, preset = preset,
@@ -511,7 +580,7 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
     -- replaces the generated bridge. A saved manual canvas with the same
     -- window size can describe a different Mainhand rectangle.
     local needsExact = geometryPreference == "EXACT" or (geometryPreference == "AUTO"
-        and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION")
+        and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod(readOnly) == "COMPANION")
     local raw = _G.OffhandCompanionTopology
     local rejectedRegions = geometryPreference ~= "MANUAL" and type(raw) == "table"
         and (tonumber(raw.schema) or 0) >= 2
@@ -527,8 +596,8 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
 
     local manualMatch, acceptedManual
     if manual and not needsExact then
-        manualMatch = manual:Match(pw, ph, sw / math.max(sh, 1), db)
-        manual.lastMatch = manualMatch
+        manualMatch = manual:Match(pw, ph, sw / math.max(sh, 1), db, readOnly)
+        if not check then manual.lastMatch = manualMatch end
         if manualMatch.state == "MATCH" or manualMatch.state == "CLOSE" then
             acceptedManual = manualMatch
         end
@@ -587,6 +656,10 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
     else
         workspaceLeft = db.primaryPosition == "LEFT" and (left + width + bezel) or 0
         workspaceBottom, workspaceWidth, workspaceHeight = 0, deck, ph
+        if acceptedManual then
+            workspaceBottom, workspaceHeight = manual:WorkspaceVerticalPixels(
+                acceptedManual.record, db.primaryPosition, ph)
+        end
     end
     local hudScale = 1
     return {
@@ -616,6 +689,11 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
     }
 end
 
+function Viewport:GetMetrics(allowUnconfirmedManual)
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    local pw, ph = GetPhysicalScreenSize()
+    return CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph)
+end
 
 function Viewport:GetManualPreviewMetrics()
     return self:GetMetrics(true)
@@ -687,9 +765,6 @@ function Viewport:ApplyGlobalScale()
     local m=metrics or self:GetMetrics()
     local desired=DesiredHUDScale(m)
     
-    if not self.originalScale then
-        self.originalScale = UIParent:GetScale()
-    end
     if WorldFrame and WorldFrame.GetScale and not self.originalWorldScale then
         self.originalWorldScale = WorldFrame:GetScale()
     end
@@ -716,13 +791,8 @@ function Viewport:ApplyGlobalScale()
     -- them smaller than accessible enemy plates. Forever 1.60 also proved that
     -- its engine-rendered damage/XP text ignores WorldFrame scale, so mutating
     -- the root there adds risk without correcting the reported text.
-    local uiNeedsWrite = math.abs(UIParent:GetScale()-desired) >= 0.00001
-    if uiNeedsWrite and self.appliedScale
-        and math.abs(UIParent:GetScale() - self.appliedScale) >= 0.00001 then
-        -- An explicit layout can reclaim the root after another owner's change.
-        -- Release back to that newer baseline, rather than the login-time value.
-        self.originalScale = UIParent:GetScale()
-    end
+    local currentScale = UIParent:GetScale()
+    local uiNeedsWrite = math.abs(currentScale - desired) >= 0.00001
     -- Damage numbers and other engine-owned world text are rendered against
     -- the complete spanned window rather than the bounded WorldFrame. Live
     -- comparison shows equal-height spans already render at the native size;
@@ -743,6 +813,11 @@ function Viewport:ApplyGlobalScale()
         -- every display notification to write it again.
         if uiNeedsWrite then
             UIParent:SetScale(desired)
+            -- Keep the value we actually replaced. WoW can resize the root
+            -- after a span pass that already matched the requested scale.
+            if not self.appliedScale or math.abs(currentScale - self.appliedScale) >= 0.00001 then
+                self.originalScale = currentScale
+            end
             self.appliedScale = desired
         end
         if worldTextNeedsWrite then
@@ -768,8 +843,9 @@ end
 function Viewport:GetTopologyDiagnostics()
     local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
     local pw, ph = GetPhysicalScreenSize()
-    if not pw or pw <= 0 or not ph or ph <= 0 then pw, ph = sw, sh end
-    local topology, status = self:GetCompanionTopology(pw, ph, sw, sh)
+    local physicalSizeKnown = pw and pw > 0 and ph and ph > 0
+    if not physicalSizeKnown then pw, ph = sw, sh end
+    local topology, status, monitorSizeReported = self:GetCompanionTopology(pw, ph, sw, sh)
     local raw = _G.OffhandCompanionTopology
     local loaded = type(raw) == "table"
     return {
@@ -785,6 +861,7 @@ function Viewport:GetTopologyDiagnostics()
         canvasWidth = tonumber(sw) or 0,
         canvasHeight = tonumber(sh) or 0,
         accepted = topology ~= nil,
+        monitorSizeReported = physicalSizeKnown and monitorSizeReported == true or false,
     }
 end
 
@@ -807,8 +884,113 @@ local function DiagnosticCVarFallback(primary, fallback)
     return value
 end
 
+local function ReadDisplayDimensions(getter)
+    if type(getter) ~= "function" then return end
+    local ok, w, h = pcall(getter)
+    if not ok or (issecretvalue and (issecretvalue(w) or issecretvalue(h))) then return end
+    if type(w) == "number" and type(h) == "number"
+        and w > 0 and w < math.huge and h > 0 and h < math.huge then return w, h end
+end
+
+local function GameWindowDimensions()
+    if not C_VideoOptions or type(C_VideoOptions.GetCurrentGameWindowSize) ~= "function" then return end
+    local window = C_VideoOptions.GetCurrentGameWindowSize()
+    if (issecretvalue and issecretvalue(window)) or not window then return end
+    return window.x, window.y
+end
+
+local function CanvasDimensions()
+    return UIParent:GetWidth(), UIParent:GetHeight()
+end
+
+local function PixelHeightForCanvas(aspect, width, height)
+    if aspect and width and math.abs(width / height - aspect) <= 0.01 then return height end
+end
+
+local function PositionDisplayCheck(check, width, height, x, y, gameWidth, gameHeight)
+    local ux, uy = check.canvasWidth / width, check.canvasHeight / height
+    check.mainWidth, check.mainHeight = gameWidth * ux, gameHeight * uy
+    check.mainCenterX = x * ux + check.mainWidth / 2
+    check.mainCenterY = y * uy + check.mainHeight / 2
+end
+
+local function ManualPlacementChanged(guide, pw, ph, aspect)
+    if (guide.placementPhase or 1) > 1 then return true end
+    local w, h, startAspect = guide.placementWindowWidth, guide.placementWindowHeight, guide.placementWindowAspect
+    if issecretvalue and (issecretvalue(w) or issecretvalue(h) or issecretvalue(startAspect)) then return false end
+    if type(w) ~= "number" or type(h) ~= "number" then return false end
+    -- A client can retain both physical dimensions across a real span.
+    return pw > w or ph > h or (pw == w and ph == h and aspect and type(startAspect) == "number"
+        and math.abs(startAspect - aspect) > 0.01)
+end
+
+-- All positions and lengths are in UIParent units. The target uses the same
+-- unit on both axes so an anisotropic presentation stays visible to the player.
+function Viewport:GetDisplayCheckMeasurements(guide)
+    local sw, sh = ReadDisplayDimensions(CanvasDimensions)
+    local pw, ph = ReadDisplayDimensions(GetPhysicalScreenSize)
+    local ww, wh = ReadDisplayDimensions(GameWindowDimensions)
+    local check = {
+        layout = "SINGLE", windowModeRisk = false,
+        canvasWidth = sw, canvasHeight = sh, windowWidth = ww, windowHeight = wh,
+        mainWidth = sw, mainHeight = sh,
+        mainCenterX = sw and sw / 2, mainCenterY = sh and sh / 2,
+    }
+    -- The Wrath shim can synthesize a size from saved CVars or UI units.
+    -- Keep it out of the native readout, even when layout uses it.
+    if not Offhand.legacyPhysicalSizeSource then
+        check.reportedWidth, check.reportedHeight = pw, ph
+    end
+    local aspect = CanvasAspect(sw, sh)
+    local reportedPixelHeight = PixelHeightForCanvas(aspect, check.reportedWidth, check.reportedHeight)
+    local pixelHeight = PixelHeightForCanvas(aspect, ww, wh) or reportedPixelHeight
+    local guidePage = guide and guide.page
+    local inGuide = guidePage == 3 or guidePage == 4
+    local method = inGuide and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod(true)
+    if method == "COMPANION" then check.companionSetup = true end
+    if sw and pw and Offhand.db and (Offhand.db.enabled or inGuide) then
+        local manual = method == "MANUAL" or method == "FANCYZONES"
+        -- A first-time manual split can position this dialog before the player
+        -- confirms placement. Growth or acknowledgement gives us a reason to
+        -- use the proposal; looking at it does not establish a physical span.
+        local proposeManual = guidePage == 4 and manual and ManualPlacementChanged(guide, pw, ph, aspect)
+        local m = CalculateMetrics(self, proposeManual, sw, sh, pw, ph, check)
+        if m.isSpanned then
+            if m.companionTopology then
+                check.layout = "COMPANION"
+                check.planWidth, check.planHeight = m.physicalWidth, m.physicalHeight
+            elseif m.manualCanvas then
+                check.layout = "MANUAL"
+            end
+            PositionDisplayCheck(check, m.physicalWidth, m.physicalHeight, m.gamePixelLeft,
+                m.gamePixelBottom, m.gamePixelWidth, m.gamePixelHeight)
+            -- An accepted plan agrees with the live canvas aspect even when
+            -- native getters still describe one monitor. Preserve the intended
+            -- line spacing so a low-resolution surface remains detectable.
+            pixelHeight = check.planHeight or reportedPixelHeight or pixelHeight
+        end
+        if check.reportedWidth and Offhand.HasCompanionWindowModeRisk then
+            check.windowModeRisk = Offhand:HasCompanionWindowModeRisk(m, check, true)
+        end
+        if check.windowModeRisk and not m.isSpanned and m.topologyStatus == "MISMATCH" then
+            -- Fullscreen can stretch one monitor's game image into a clipped
+            -- multi-monitor window. Position only the check inside the plan's
+            -- Mainhand fraction; retain single-window metrics and pixel pitch.
+            local plan = ValidateCompanionPlan(_G.OffhandCompanionTopology)
+            if plan then
+                local game = plan.game
+                PositionDisplayCheck(check, plan.physicalWidth, plan.physicalHeight,
+                    game.x, game.y, game.width, game.height)
+            end
+        end
+    end
+    if sh and pixelHeight then check.unitPerPixel = sh / pixelHeight end
+    return check
+end
+
 -- Sample graphics settings without enumerating frames or measuring a render buffer.
 function Viewport:GetGraphicsDiagnostics()
+    local ww, wh = ReadDisplayDimensions(GameWindowDimensions)
     local fps
     if type(GetFramerate) == "function" then
         local ok, value = pcall(GetFramerate)
@@ -819,10 +1001,15 @@ function Viewport:GetGraphicsDiagnostics()
     end
     return {
         fps = fps,
+        gameWindow = ww and string.format("%.0fx%.0f", ww, wh) or "unavailable",
+        gxMaximize = DiagnosticCVar("gxMaximize"),
+        gxWindow = DiagnosticCVar("gxWindow"),
         gxApi = DiagnosticCVar("gxApi"),
         gxVSync = DiagnosticCVarFallback("vsync", "gxVSync"),
         maxFPS = DiagnosticCVar("maxFPS"),
+        useMaxFPS = DiagnosticCVar("useMaxFPS"),
         maxFPSBk = DiagnosticCVar("maxFPSBk"),
+        useMaxFPSBk = DiagnosticCVar("useMaxFPSBk"),
         renderScale = DiagnosticCVar("RenderScale"),
         dynamicRenderScale = DiagnosticCVar("DynamicRenderScale"),
         resampleQuality = DiagnosticCVar("ResampleQuality"),
@@ -948,8 +1135,14 @@ function Viewport:CaptureDiagnostics(remember)
                 or not (value > -math.huge and value < math.huge) then return end
         end
         if scale <= 0 then return end
-        local factor = scale * m.physicalHeight / 768
-        return {x=x*factor, y=y*factor, width=w*factor, height=h*factor, scale=scale}
+        local factorY = scale * m.physicalHeight / 768
+        local factorX = factorY
+        if (self.confirmedWrathTopology or self.observedWrathTopology) and m.companionTopology then
+            local factor = scale / UIParent:GetEffectiveScale()
+            factorX = factor * m.physicalWidth / m.screenWidth
+            factorY = factor * m.physicalHeight / m.screenHeight
+        end
+        return {x=x*factorX, y=y*factorY, width=w*factorX, height=h*factorY, scale=scale}
     end)
     if not ok then world = nil end
     snapshot.frames.WorldFrame = world
@@ -973,6 +1166,7 @@ function Viewport:Apply()
     WorldFrame:ClearAllPoints()
     self:SetPoint(WorldFrame, "BOTTOMLEFT", "BOTTOMLEFT", m.gameLeft, m.gameBottom)
     self:SetPoint(WorldFrame, "TOPRIGHT", "BOTTOMLEFT", m.gameRight, m.gameTop)
+    if Offhand.HUD and Offhand.HUD.PositionCoABuffAnchor then Offhand.HUD:PositionCoABuffAnchor(true) end
     if Offhand.CenterGuide then Offhand.CenterGuide:Refresh(m) end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply(m) end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar(m) end
@@ -991,6 +1185,7 @@ function Viewport:Reset()
     end
     WorldFrame:ClearAllPoints()
     WorldFrame:SetAllPoints(UIParent)
+    if Offhand.HUD and Offhand.HUD.PositionCoABuffAnchor then Offhand.HUD:PositionCoABuffAnchor(false) end
     if Offhand.CenterGuide then Offhand.CenterGuide:Refresh() end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply() end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar() end

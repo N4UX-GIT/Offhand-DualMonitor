@@ -188,6 +188,8 @@ assert(loadfile("UI/Controls.lua"))("Offhand", addon)
 assert(loadfile("Core/TopologyDetection.lua"))("Offhand", addon)
 assert(loadfile("UI/OptionsActions.lua"))("Offhand", addon)
 assert(loadfile("Core/MapScale.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua",
+    "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua", "Bridges/OpenMap/Init.lua" })
 assert(loadfile("UI/Options.lua"))("Offhand", addon)
 assert(loadfile("UI/SetupVisuals.lua"))("Offhand", addon)
 assert(loadfile("UI/Wizard.lua"))("Offhand", addon)
@@ -668,10 +670,10 @@ do
     layoutAppliedCount=0
     addon.UIControls.SetSliderEnabled(mapSlider,true)
     auto.scripts.OnClick()
-    assert(addon.db.workspaceMapScale=="AUTO" and mapSlider:GetValue()==1,
+    assert(addon.db.workspaceMapScale=="AUTO" and auto.selected and mapSlider:GetValue()==1,
         "Auto Fit display synchronization invoked the numeric setter")
     preset.scripts.OnClick()
-    assert(addon.db.workspaceMapScale==1, "same-value preset failed to leave AUTO mode")
+    assert(addon.db.workspaceMapScale==1 and not auto.selected, "same-value preset failed to leave AUTO mode")
     mapSlider:SetValue(1.25)
     assert(addon.db.workspaceMapScale==1.25 and map.scale==1.25)
     mapSlider.btnPlus.scripts.OnClick()

@@ -65,9 +65,31 @@ assert(layoutCalls==0 and a.db.workspaceRegionScales==nil,'A preview checkbox co
 click(c.cancel)
 click(c.auto);click(c.apply)
 assert(S:GetMultiplier(m,'a')==.5 and S:GetMultiplier(m,'b')==1,'Apply leaked into another region')
+click(c.large)
+assert(c.sample.scale==1.5 and S:GetMultiplier(m,'a')==.5 and c.large:GetText()==a.L.REGION_SCALE_RESTORE)
+click(c.cancel)
+assert(c.sample.scale==.5 and c.large:GetText()==a.L.REGION_SCALE_LARGE)
+click(c.large);click(c.apply)
+assert(S:GetMultiplier(m,'a')==1.5 and S:GetMultiplier(m,'b')==1)
+local reopened=a.WorkspaceScaleControls:Build(parent,600).controls
+assert(reopened.large:GetText()==a.L.REGION_SCALE_RESTORE)
+click(reopened.large);click(reopened.apply)
+assert(S:GetSetting(m,'a')=='AUTO' and S:GetMultiplier(m,'a')==.5,'Restore lost the prior automatic size')
 click(c.picker);assert(c.sample.scale==1)
 c.slider:SetValue(.8);assert(S:GetMultiplier(m,'b')==1,'Manual preview saved before Apply')
 click(c.apply);assert(S:GetMultiplier(m,'b')==.8)
+click(c.large);click(c.chat.labelButton);click(c.apply)
+local size,chat,previous=S:GetSetting(m,'b')
+assert(size==1.5 and chat and previous==.8 and S:GetSetting(m,'a')=='AUTO',
+    'The enlarged workspace must keep its previous manual size and its own chat setting')
+local manual=a.WorkspaceScaleControls:Build(parent,600).controls
+click(manual.picker)
+click(manual.large)
+assert(manual.sample.scale==.8 and S:GetMultiplier(m,'b')==1.5)
+click(manual.apply)
+size,chat,previous=S:GetSetting(m,'b')
+assert(size==.8 and chat and previous==nil,'Restoring the manual size must retain the chat setting')
+control:Refresh()
 click(c.reset);assert(S:GetMultiplier(m,'b')==.8 and c.sample.scale==1)
 click(c.cancel);assert(c.sample.scale==.8)
 -- A second surface reconciles applied changes without invoking its setter.
@@ -77,6 +99,12 @@ assert(S:SetSetting(m,'a',.9));other:Refresh();assert(other.controls.sample.scal
 c.slider:SetValue(.7);m.workspaceScaleLayout='different';control:Refresh()
 assert(c.sample.scale==1 and S:GetMultiplier(m,'b')==1)
 m.isSpanned=false;control:Refresh();assert(c.apply.enabled==false and c.auto.enabled==false)
+m.isSpanned=true
+click(c.large)
+m.workspaceScaleLayout='changed-before-apply'
+click(c.apply)
+assert(S:GetSetting(m,'b')==1 and not a.db.workspaceRegionScales.layouts['changed-before-apply'],
+    'A stale large-size preview wrote to a different display layout')
 -- The same disclosure is used by the settings page and calibration.
 m.isSpanned=true
 m.workspaceScaleLayout='desktop'

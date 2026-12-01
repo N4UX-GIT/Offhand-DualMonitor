@@ -7,10 +7,21 @@ function map:GetWidth() return 1000 end
 function map:GetHeight() return 800 end
 function map:IsMaximized() return self.maximized end
 function map:IsForbidden() return self.forbidden end
+function map:IsShown() return true end
+function map:IsVisible() return true end
+function map:GetLeft() return self.point and self.point[4] or (self.workspace and 0 or 1100) / self.scale end
+function map:GetTop() return self.point and self.point[5] or 900 / self.scale end
+function map:GetPoint() return "TOPLEFT",UIParent,"BOTTOMLEFT",self:GetLeft(),self:GetTop() end
+function map:GetNumPoints() return 1 end
+function map:ClearAllPoints() self.point=nil end
+function map:SetPoint(...) self.point={...} end
+function map:SetScale(value) self.scale=value end
 WorldMapFrame = map
-UIParent = {GetEffectiveScale=function() return .8 end}
+UIParent = {GetEffectiveScale=function() return .8 end,GetWidth=function() return 3048 end,GetHeight=function() return 1800 end}
 InCombatLockdown = function() return combat end
-local metrics = {isSpanned=true,workspaceWidth=1024,workspaceHeight=1000,gameWidth=2024,gameHeight=1800}
+local metrics = {isSpanned=true,workspaceLeft=0,workspaceRight=1024,workspaceBottom=0,workspaceTop=1000,
+    workspaceWidth=1024,workspaceHeight=1000,gameLeft=1024,gameRight=3048,gameBottom=0,
+    gameTop=1800,gameWidth=2024,gameHeight=1800}
 local addon = {isForever=true, db={enabled=true,workspaceMapScale=1,mainMapScale=1},
     CanvasCompatibility={GetWorldMapExternalOwner=function() return owner end},
     IsGamepadUIEnabled=function() return gamepad end,
@@ -18,6 +29,7 @@ local addon = {isForever=true, db={enabled=true,workspaceMapScale=1,mainMapScale
     Canvas={IsFrameOnWorkspace=function() return map.workspace end}}
 local applies = 0
 assert(loadfile("Core/CanvasCompatibility.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, {"Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua", "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua", "Bridges/OpenMap/Init.lua"})
 addon.CanvasCompatibility.GetWorldMapExternalOwner = function() return owner end
 function addon.Canvas:ConfigureWorldMap()
     applies = applies + 1
@@ -56,6 +68,11 @@ assert(map.scale==1.5 and ownerDB.windowScale==1.5 and applies==2)
 assert(ownerDB.window==anchor and ownerDB.windowSize==size)
 assert(scale:Set(2.5) and ownerDB.windowScale==1.6)
 assert(scale:Set("AUTO") and math.abs(ownerDB.windowScale-1)<.0001 and math.abs(map.scale-1)<.0001)
+assert(scale:GetState().autoFit and addon.API.AutoFitsMapOnTransfer("OpenMap"))
+assert(not addon.API.AutoFitsMapOnTransfer("Mapster"))
+map.workspace=false
+assert(scale:GetState().autoFit, "OpenMap transfer mode should cover both displays")
+map.workspace=true
 assert(addon.db.workspaceMapScale==.75 and addon.db.mainMapScale==1.25,
     "OpenMap action changed an inactive native preference")
 
@@ -83,10 +100,13 @@ OpenMapDB.worldmap={}; Refuses(); OpenMapDB.worldmap=ownerDB
 -- Future patch & additive API version within major 1 continue working
 OpenMap.version="v0.8.14"; OpenMapAPI.version=5
 assert(scale:Set(1.1) and ownerDB.windowScale==1.1)
+assert(not scale:GetState().autoFit and not addon.API.AutoFitsMapOnTransfer("OpenMap"),
+    "choosing a numeric scale must cancel OpenMap transfer fitting")
 OpenMap.version="v0.7.5-beta"; OpenMapAPI.version=4
 for _, name in ipairs({"MoveAny","LeatrixMaps","ClassicUIForever"}) do owner=name; Refuses() end
 owner="OpenMap"
 map.workspace=false
+map.point=nil
 OpenMap.version="v0.8.6"
 assert(scale:Set(1.2) and ownerDB.windowScale==1.2)
 OpenMap.version="v0.8.7"

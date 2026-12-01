@@ -92,6 +92,33 @@ class CompatibilityChecks(unittest.TestCase):
         (target / "Core/Test.lua").write_text("different")
         self.assertEqual(check.installed_differences(self.root, target, {source, generated}), ["Core/Test.lua"])
 
+    def test_window_coverage_bridge_must_exist_but_may_hold_a_measurement(self):
+        target = self.root / "installed"
+        (target / "Core").mkdir(parents=True)
+        bridge = self.root / "Core/CompanionWindowCoverage.lua"
+        bridge.write_text("OffhandCompanionWindowCoverage = nil\n")
+        self.assertEqual(check.installed_differences(self.root, target, {bridge}), ["Core/CompanionWindowCoverage.lua"])
+        (target / "Core/CompanionWindowCoverage.lua").write_text("OffhandCompanionWindowCoverage = {schema=1}\n")
+        self.assertEqual(check.installed_differences(self.root, target, {bridge}), [])
+
+    def test_private_candidate_preserves_manifest_order_and_bindings(self):
+        target = self.root / "AddOns/Offhand"
+        target.mkdir(parents=True)
+        manifest = "## Title: Offhand\nCore/Test.lua\nCore/ZoneMap.lua\n"
+        self.toc.write_text(manifest)
+        bindings = self.root / "Bindings.xml"
+        bindings.write_text('<Bindings><Binding name="OFFHAND_NEXT_PANEL_PRESET"/></Bindings>\n')
+        files = {self.toc, bindings}
+        tagged = manifest.replace("## Title: Offhand\n", "## Title: Offhand [QA workspace]\n## X-Offhand-Candidate: workspace\n")
+        installed_toc = target / self.toc.name
+        installed_toc.write_text(tagged)
+        (target / bindings.name).write_bytes(bindings.read_bytes())
+        self.assertEqual(check.installed_differences(self.root, target, files, "workspace"), [])
+        self.assertEqual(check.installed_differences(self.root, target, files, "other"), [self.toc.name])
+        installed_toc.write_text(tagged.replace("Core/Test.lua\nCore/ZoneMap.lua", "Core/ZoneMap.lua\nCore/Test.lua"))
+        (target / bindings.name).write_text("<Bindings/>")
+        self.assertEqual(check.installed_differences(self.root, target, files, "workspace"), [bindings.name, self.toc.name])
+
 
 if __name__ == "__main__":
     unittest.main()

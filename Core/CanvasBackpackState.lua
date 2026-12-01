@@ -19,16 +19,24 @@ function BackpackState.CaptureSeparateBagsForReload(canvas)
     if not BackpackState.UsesForeverSeparateBags() or not OffhandCharDB
         or not canvas.CanManagePanelsFromAddon() then return end
     local ids = {}
+    local read = Offhand.CanvasFrameState.ReadForTransition
     local family = BackpackState.GetWorkspacePosition(Offhand.db)
-    local backpackShown = _G.ContainerFrame1 and _G.ContainerFrame1:IsShown()
+    local backpackShown = read(_G.ContainerFrame1, "IsShown")
     for i = 1, NUM_CONTAINER_FRAMES or 13 do
         local frame = _G["ContainerFrame" .. i]
-        if frame and frame.GetID and frame:IsShown() and not (frame.IsForbidden and frame:IsForbidden()) then
-            local id = frame:GetID()
-            if type(id) == "number" and not (issecretvalue and issecretvalue(id))
-                and id >= 0 and id <= (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5)
-                and ((family and backpackShown) or canvas.IsFrameOnWorkspace(frame)) then
-                ids[#ids + 1] = id
+        if frame then
+            local shown = read(frame, "IsShown")
+            -- One unreadable pool slot can own any equipped bag. Keep the
+            -- previous complete list until we can observe the whole set.
+            if shown == nil then return end
+            if shown then
+                local id = read(frame, "GetID")
+                if type(id) ~= "number" then return end
+                if id >= 0 and id <= (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5) then
+                    local onWorkspace = (family and backpackShown) or read(frame, canvas.IsFrameOnWorkspace)
+                    if onWorkspace == nil then return end
+                    if onWorkspace then ids[#ids + 1] = id end
+                end
             end
         end
     end
@@ -225,19 +233,13 @@ function BackpackState.IsRoot(name)
     return name == "ContainerFrame1" or name == "ContainerFrameCombinedBags"
 end
 
+-- The native roots, the replacement bag roots bridges name (rule
+-- bagRestorable) and the generic custom restorer.
 function BackpackState.IsRestorableRootName(name)
     if type(name) ~= "string" then return false end
     return name:match("^ContainerFrame%d+$") ~= nil
         or name == "ContainerFrameCombinedBags"
-        or name == "EUI_MainBagFrame"
-        or name:match("^Baganator_SingleViewBackpackViewFrame") ~= nil
-        or name:match("^Baganator_CategoryViewBackpackViewFrame") ~= nil
-        or name:match("^Baginator") ~= nil
-        or name:match("^BGR") ~= nil
-        or name:match("^Bagnon") ~= nil
-        or name:match("^AdiBags") ~= nil
-        or name:match("^BetterBags") ~= nil
-        or name:match("^ArkInventory") ~= nil
+        or (Offhand.Bridges ~= nil and Offhand.Bridges:MatchName("bagRestorable", name))
         or name == "CustomBagRestorer"
 end
 

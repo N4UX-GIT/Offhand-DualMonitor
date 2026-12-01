@@ -37,6 +37,28 @@ assert(width == 4480 and height == 1440,
 assert(addon.legacyTimerShim and addon.legacyPhysicalSizeSource == "gxWindowedResolution",
     "legacy diagnostics must identify the compatibility services in use")
 
+local canvasWidth = 3072
+UIParent.GetWidth = function() return canvasWidth end
+UIParent.GetHeight = function() return 864 end
+GetCVar = function(name)
+    if name == "gxWindowedResolution" then error("unsupported CVar") end
+    return "1920x1080"
+end
+GetScreenResolutions = function() return "1920x1080", "3840x1080" end
+GetCurrentResolution = function() return 2 end
+width, height = GetPhysicalScreenSize()
+assert(width == 3840 and height == 1080 and addon.legacyPhysicalSizeSource == "selected-video-mode")
+GetCurrentResolution = function() return 1 end
+assert(loadfile("Core/Viewport.lua"))("Offhand", addon)
+OffhandCompanionTopology = { schema = 1, physicalWidth = 3840, physicalHeight = 1080,
+    game = { x = 0, y = 0, width = 1920, height = 1080 },
+    workspace = { x = 1920, y = 0, width = 1920, height = 1080 } }
+local topology = addon.Viewport:GetTopologyDiagnostics()
+assert(topology.liveWidth == 1920 and topology.accepted and topology.status == "READY")
+canvasWidth = 1536
+assert(addon.Viewport:GetTopologyDiagnostics().status == "MISMATCH",
+    "restoring a single display must reject the previous span")
+
 local afterCalls, timerCalls, tickerCalls = 0, 0, 0
 C_Timer.After(0, function() afterCalls = afterCalls + 1 end)
 local cancelled = C_Timer.NewTimer(0, function() timerCalls = timerCalls + 1 end)

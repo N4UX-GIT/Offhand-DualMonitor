@@ -1,19 +1,21 @@
 param([string]$SourceDirectory = (Join-Path $PSScriptRoot '../Companion/Source'), [string]$OutputPath)
 $ErrorActionPreference='Stop'
 $allowed=@(
+ # Overlapped read notification on the CoA addon's own static TOC marker.
+ 'kernel32.dll!CreateFileW','kernel32.dll!DeviceIoControl','kernel32.dll!CancelIoEx','kernel32.dll!GetOverlappedResult',
  'uxtheme.dll!SetWindowTheme',
- 'user32.dll!GetSystemMetricsForDpi',
+ 'user32.dll!GetSystemMetricsForDpi','user32.dll!GetDpiForWindow',
  'kernel32.dll!GetCurrentPackageFullName','kernel32.dll!GetCurrentPackageFamilyName',
  'kernel32.dll!MoveFileEx','user32.dll!GetDisplayConfigBufferSizes','user32.dll!QueryDisplayConfig',
  'user32.dll!GetSourceName','user32.dll!GetTargetName','user32.dll!GetColorInfo','user32.dll!MonitorFromRect','user32.dll!GetMonitorInfo',
  'shcore.dll!GetScaleFactorForMonitor','user32.dll!GetWindowPlacement','user32.dll!SetWindowPlacement',
- 'user32.dll!EnumWindows','user32.dll!GetWindowThreadProcessId','user32.dll!IsWindowVisible','user32.dll!IsZoomed',
+ 'user32.dll!EnumWindows','user32.dll!GetWindowThreadProcessId','user32.dll!GetClassName','user32.dll!IsWindowVisible','user32.dll!IsZoomed',
  'user32.dll!IsIconic','user32.dll!ShowWindow','user32.dll!SetForegroundWindow','user32.dll!GetWindowLong',
  # Read foreground ownership only to decide whether to show a Windows notification.
  'user32.dll!GetForegroundWindow',
  'user32.dll!SetWindowLong','kernel32.dll!SetLastError','kernel32.dll!OpenProcess',
  'kernel32.dll!QueryFullProcessImageName','kernel32.dll!CloseHandle','user32.dll!SetWindowPos',
- 'user32.dll!SetWindowRgn','user32.dll!GetWindowRgn','user32.dll!GetClientRect','user32.dll!IsHungAppWindow',
+ 'user32.dll!SetWindowRgn','user32.dll!GetWindowRgn','user32.dll!GetClientRect','user32.dll!ClientToScreen','user32.dll!IsHungAppWindow',
  'gdi32.dll!GetRgnBox','gdi32.dll!CreateRectRgn','gdi32.dll!CombineRgn','gdi32.dll!DeleteObject',
  'user32.dll!GetWindowRect','user32.dll!GetSystemMetrics','user32.dll!EnumDisplayDevices',
  'user32.dll!SetThreadDpiAwarenessContext',

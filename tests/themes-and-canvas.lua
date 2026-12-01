@@ -277,16 +277,36 @@ do
     local r, g, b = addon.UIControls.GetAccent(true)
     assert(r > .7 and g > .7 and b > .7, "Pitch Black controls must stay legible")
 end
+local dialogs = {}
+for _, name in ipairs({"OffhandAddonToolsDialog", "OffhandFirstLaunchFrame", "OffhandSetupWizardFrame", "OffhandWhatsNewFrame"}) do
+    local window = makeMockFrame(name, 580, 360)
+    addon.UIControls.StyleSurface(window, "window")
+    dialogs[#dialogs + 1] = {window = window, header = addon.Themes:CreateBayHeader(window, "Title")}
+end
 for _, themeKey in ipairs(addon.Themes:GetThemeList()) do
     addon.Themes:SetThemePreset(addon.db, themeKey)
     addon.Options:UpdateCardThemes()
     local theme = addon.Themes:GetThemeInfo(themeKey)
     assert(configFrame.backdrop.edgeFile == theme.edgeFile and configFrame.backdrop.edgeSize == theme.edgeSize,
         themeKey .. " must apply its border artwork to the settings window after controls refresh")
+    for _, dialogParts in ipairs(dialogs) do
+        local backdrop = dialogParts.window.backdrop
+        assert(backdrop.edgeFile == theme.edgeFile and backdrop.edgeSize == theme.edgeSize and backdrop.insets == theme.insets)
+        assertTrim(dialogParts.window, addon.db.trimColor)
+        assertTrim(dialogParts.header, addon.db.trimColor, themeKey == "CLASSIC" and .47 or 1)
+    end
     local trim = pals[addon.db.trimColor]
     local border = configFrame.borderColor
     assert(border.r == trim.r and border.g == trim.g and border.b == trim.b)
 end
+-- A player can keep the preset's border artwork while choosing a custom trim.
+local guideWindow = dialogs[#dialogs].window
+addon.db.trimColor = "CUSTOM"
+addon.db.customTrimColor = {r=.18, g=.67, b=.83}
+addon.Options:UpdateCardThemes()
+local guideTheme = addon.Themes:GetThemeInfo(addon.db.theme)
+assert(guideWindow.backdrop.edgeFile == guideTheme.edgeFile and guideWindow.backdrop.edgeSize == guideTheme.edgeSize)
+assertTrim(guideWindow, "CUSTOM")
 assert(addon.WorkspaceOptions.controls.sizing,"Workspace settings omitted region sizing")
 assert(configFrame:GetHeight() == 732, "Options floating panel height must be 732px")
 local workspace = addon.WorkspaceOptions.controls

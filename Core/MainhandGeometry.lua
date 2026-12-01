@@ -17,6 +17,7 @@ local geometrySignature
 local geometryRevision = 0
 local geometryCallbacks = {}
 local updatePending = false
+local layoutPass = 0
 
 function Geometry.Number(value)
     value = tonumber(value)
@@ -56,14 +57,14 @@ function Geometry.GetCurrentRect()
             height = metrics.gameTop - metrics.gameBottom,
             screenWidth = width, screenHeight = height,
             isSpanned = true,
-        }
+        }, metrics
     end
     return {
         left = 0, bottom = 0, right = width, top = height,
         width = width, height = height,
         screenWidth = width, screenHeight = height,
         isSpanned = false,
-    }
+    }, metrics
 end
 
 function Geometry.Signature(rect)
@@ -109,11 +110,12 @@ function Mainhand:Update(reason)
     if Offhand._loggingOut then return false end
     local region = self:CreateAnchor()
     if not region then return false end
-    local rect = Geometry.GetCurrentRect()
+    local rect, metrics = Geometry.GetCurrentRect()
     local signature = Geometry.Signature(rect)
-    if signature == geometrySignature then return false end
 
     if InCombatLockdown and InCombatLockdown() then
+        if signature == geometrySignature and not (Offhand.Bridges and Offhand.Bridges.WorkspaceGeometryChanged
+            and Offhand.Bridges:WorkspaceGeometryChanged(metrics)) then return false end
         if not updatePending then
             updatePending = true
             local apply = function()
@@ -125,15 +127,25 @@ function Mainhand:Update(reason)
         return false
     end
     updatePending = false
+    layoutPass = layoutPass + 1
+    local pass = layoutPass
 
-    region:ClearAllPoints()
-    region:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", rect.left, rect.bottom)
-    region:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", rect.right, rect.top)
-    geometrySignature = signature
-    geometryRevision = geometryRevision + 1
-    self.rect = rect
-    NotifyGeometry(rect, reason)
-    return true
+    local changed = signature ~= geometrySignature
+    if changed then
+        region:ClearAllPoints()
+        region:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", rect.left, rect.bottom)
+        region:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", rect.right, rect.top)
+        geometrySignature = signature
+        geometryRevision = geometryRevision + 1
+        self.rect = rect
+        NotifyGeometry(rect, reason)
+    end
+    -- A Mainhand listener may synchronously apply another layout, even one
+    -- with identical Mainhand bounds. Only the latest pass owns the workspaces.
+    if pass == layoutPass and Offhand.Bridges and Offhand.Bridges.UpdateWorkspaceGeometry then
+        Offhand.Bridges:UpdateWorkspaceGeometry(metrics, reason)
+    end
+    return changed
 end
 
 function Mainhand:GetRect()

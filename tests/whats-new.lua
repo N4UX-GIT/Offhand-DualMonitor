@@ -20,7 +20,7 @@ strtrim = function(s) return s:match("^%s*(.-)%s*$") end
 strsplit = function(_, s) return s:match("^(%S+)%s*(.*)$") end
 
 local function Widget(_, name, parent)
-    local f = { shown = true, scripts = {}, children = {}, scale = 1 }
+    local f = { shown = true, enabled = true, scripts = {}, children = {}, scale = 1, offset = 0 }
     function f:RegisterEvent() end
     function f:SetScript(event, fn) self.scripts[event] = fn end
     function f:CreateFontString() return Widget() end
@@ -35,6 +35,18 @@ local function Widget(_, name, parent)
     function f:ClearAllPoints() self.point = nil end
     function f:SetPoint(...) self.point = {...} end
     function f:SetText(text) self.text = text end
+    function f:GetText() return self.text end
+    function f:SetEnabled(enabled) self.enabled = enabled end
+    function f:IsEnabled() return self.enabled end
+    function f:Click() if self.shown and self.enabled then self.scripts.OnClick(self) end end
+    function f:SetScrollChild(child) self.scrollChild = child end
+    function f:GetScrollChild() return self.scrollChild end
+    function f:SetVerticalScroll(offset) self.offset = offset end
+    function f:GetVerticalScroll() return self.offset end
+    function f:EnableMouseWheel() end
+    function f:EnableKeyboard(value) self.keyboard = value end
+    function f:EnableGamePadButton(value) self.gamepad = value end
+    function f:SetPropagateKeyboardInput(value) self.propagate = value end
     function f:SetTextColor() end
     function f:SetFrameStrata() end
     function f:SetClampedToScreen() end
@@ -51,6 +63,7 @@ local function Widget(_, name, parent)
     end
     function f:ClearFocus() self.focus = false end
     function f:SetFocus() self.focus = true end
+    function f:HasFocus() return self.focus end
     function f:HighlightText() self.highlight = true end
     if name then frames[name] = f end
     if parent then parent.children[#parent.children + 1] = f end
@@ -115,16 +128,38 @@ assert(dialog.storeButton.uiPrimary, "an earlier Companion beta should highlight
 assert(not dialog.link:IsShown() and not dialog.link.focus, "login must not take keyboard focus")
 dialog.storeButton.scripts.OnClick()
 assert(dialog.link.text == addon.companionStoreUrl and dialog.link.focus and dialog.link.highlight)
-dialog.children[3].scripts.OnClick() -- Release notes link.
-local releaseNotes = firstRelease == "2.1.5-beta.44"
-    and "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.44-r2"
-    or "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. firstRelease
+dialog.notesButton:Click()
+local notesOverrides = {
+    ["2.1.5-beta.44"] = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.44-r2",
+}
+local releaseNotes = notesOverrides[firstRelease] or "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. firstRelease
 assert(dialog.link.text == releaseNotes,
     "the current beta must link to its matching release notes")
-local currentHighlights = addon.L["WHATS_NEW_BETA" .. assert(firstRelease:match("beta%.(%d+)$"))]
-assert(dialog.body.text:find(currentHighlights, 1, true), "the current beta should show its localized highlights")
+local pageIds = {"ADDONS", "ALERTS", "LEADER", "FIXES"}
+assert(firstRelease == "2.1.5-beta.46")
+local function CheckPage(i)
+    local key = "WHATS_NEW_46_" .. pageIds[i]
+    assert(dialog.heading.text == assert(addon.L[key.."_TITLE"]) and dialog.body.text:find(assert(addon.L[key.."_BODY"]), 1, true))
+    assert(dialog.page == i and dialog.progress.text == addon.L.WHATS_NEW_PAGE_COUNT:format(i, #pageIds))
+    assert(dialog.previous:IsEnabled() == (i > 1))
+end
+CheckPage(1)
+local guideHeight, nextAnchor = dialog:GetHeight(), table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/")
 assert(not dialog.body.text:find("2.1.7-beta.9", 1, true), "span history is not release news")
-assert(dialog:GetHeight() - 44 > 52 + dialog.body:GetHeight(), "footer overlaps release notes")
+for i = 2, #pageIds do
+    dialog.next:Click()
+    CheckPage(i)
+    assert(dialog:GetHeight() == guideHeight and nextAnchor == table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/"),
+        "successive clicks on Next must hit the same place on every page and after dismissing a copy field")
+    assert(not dialog.link:IsShown() and not dialog.link:HasFocus())
+    assert(OffhandDB.lastSeenRelease == nil, "reading a page must not acknowledge the release")
+end
+assert(dialog.next.text == addon.L.WHATS_NEW_DONE)
+for i = #pageIds - 1, 1, -1 do
+    dialog.previous:Click()
+    CheckPage(i)
+end
+assert(not dialog.body.text:find(addon.L.WHATS_NEW_COMPANION_CHECK, 1, true))
 
 cinematic = true
 Event("PLAYER_CONTROL_LOST")
@@ -133,6 +168,7 @@ cinematic = false
 Event("PLAYER_CONTROL_GAINED")
 Flush()
 assert(dialog:IsShown() and not dialog.link:IsShown(), "interrupted notice must return unread")
+CheckPage(1)
 dialog.children[1].scripts.OnClick() -- Title-bar close button.
 Flush()
 assert(addon.guideOpened == 1 and OffhandDB.lastSeenRelease == firstRelease,
@@ -150,6 +186,21 @@ gamepad = true
 SlashCmdList.OFFHAND("whatsnew")
 dialog = assert(frames.OffhandWhatsNewFrame)
 assert(dialog:IsShown() and not dialog.storeButton.uiPrimary, "newer Companion must not get an update prompt")
+CheckPage(1)
+-- Dynamic key propagation leaves chat, gameplay keys and hidden dialogs alone.
+local function key(k) dialog.scripts.OnKeyDown(dialog,k) end
+local function pad(k) dialog.scripts.OnGamePadButtonDown(dialog,k) end
+key("W"); assert(dialog.propagate and not dialog.focused)
+GetCurrentKeyBoardFocus = function() return {} end
+key("TAB"); assert(dialog.propagate and not dialog.focused)
+GetCurrentKeyBoardFocus = nil
+key("TAB"); assert(not dialog.propagate and dialog.focused == dialog.next)
+key("ENTER"); CheckPage(2)
+pad("PADRSHOULDER"); CheckPage(3)
+pad("PADLSHOULDER"); CheckPage(2)
+pad("PADDLEFT"); assert(dialog.focused == dialog.previous)
+pad("PAD1"); CheckPage(1)
+pad("PADDRIGHT"); assert(dialog.focused == dialog.storeButton)
 dialog.storeButton.scripts.OnClick()
 assert(dialog.link.text == addon.companionStoreUrl and not dialog.link.focus,
     "controller mode should not force keyboard focus")
@@ -157,27 +208,91 @@ addon.WhatsNew:Dismiss()
 gamepad = false
 metrics = { isSpanned = true, gameLeft = 0, gameRight = 560,
     gameBottom = 0, gameTop = 340, gameWidth = 560, gameHeight = 340 }
-for _,version in ipairs({"2.1.9-beta.1", "2.1.9-beta.2", "2.1.9-beta.3", "invalid"}) do
+-- The Beta 45 guide includes the dedicated Companion update page.
+addon.fullVersion = "2.1.5-beta.45"
+for _,version in ipairs({"2.1.9-beta.1", "2.1.9-beta.2", "2.1.9-beta.3", "2.1.9-beta.4", "2.1.9-beta.5", "invalid"}) do
     OffhandCompanionTopology = { companionVersion = version }
     SlashCmdList.OFFHAND("whatsnew")
-    assert(not dialog.storeButton.uiPrimary and not dialog.body.text:find(addon.L.WHATS_NEW_COMPANION_CHECK, 1, true))
-    dialog.children[3].scripts.OnClick()
+    local shouldSuggest = version:match("beta%.[123]$") ~= nil
+    assert(not not dialog.storeButton.uiPrimary == shouldSuggest)
+    for _ = 2, 5 do dialog.next:Click() end
+    assert((dialog.body.text:find(addon.L.WHATS_NEW_COMPANION_CHECK, 1, true) ~= nil) == shouldSuggest)
+    dialog.notesButton:Click()
     assert(dialog:GetHeight() * dialog:GetScale() <= metrics.gameHeight - 31,
         "wrapped highlights and the copyable release link must fit on a short Mainhand")
     addon.WhatsNew:Dismiss()
 end
 metrics = normalMetrics
+addon.fullVersion = firstRelease
+
+-- Read every line on a short Mainhand even with a long translation or a copy field open.
+local savedBody = addon.L.WHATS_NEW_46_ALERTS_BODY
+addon.L.WHATS_NEW_46_ALERTS_BODY = string.rep("Long localized paragraph about choosing the display. ", 80)
+metrics = {isSpanned=true, gameLeft=20, gameRight=400, gameBottom=0, gameTop=304, gameWidth=380, gameHeight=304}
+SlashCmdList.OFFHAND("whatsnew")
+local shortPageHeight, shortPageScale = dialog:GetHeight(), dialog:GetScale()
+dialog.next:Click()
+dialog.notesButton:Click()
+assert(dialog:GetHeight()==shortPageHeight and dialog:GetScale()==shortPageScale,
+    "short Mainhand must keep the same footer position on a long page with a copy field")
+assert(dialog.body:GetHeight() > dialog.scroll:GetHeight() and dialog.link:IsShown())
+assert(dialog:GetWidth()*dialog:GetScale() <= metrics.gameWidth-31 and dialog:GetHeight()*dialog:GetScale() <= metrics.gameHeight-31)
+key("PAGEDOWN"); assert(dialog.propagate and dialog.scroll:GetVerticalScroll()==0, "copy box owns keyboard focus")
+dialog.link:ClearFocus()
+for _=1,200 do key("PAGEDOWN") end
+assert(dialog.scroll:GetVerticalScroll() == dialog.body:GetHeight()-dialog.scroll:GetHeight(), "last line reachable")
+dialog.scripts.OnKeyDown(dialog,"PAGEUP")
+assert(dialog.scroll:GetVerticalScroll()<dialog.body:GetHeight()-dialog.scroll:GetHeight())
+dialog.next:Click()
+assert(dialog.scroll:GetVerticalScroll()==0 and not dialog.link:IsShown())
+for _=4,#pageIds do dialog.next:Click() end
+dialog.next:Click()
+assert(not dialog:IsShown() and OffhandDB.lastSeenRelease==firstRelease)
+addon.L.WHATS_NEW_46_ALERTS_BODY = savedBody
+metrics=normalMetrics
 
 for _, release in ipairs({
+    {version="2.1.5-beta.44", text=addon.L.WHATS_NEW_BETA44},
     {version="2.1.5-beta.42", text=addon.L.WHATS_NEW_COMPANION_PAIRED:format("2.1.9-beta.4")},
     {version="2.1.5-beta.43", text=addon.L.WHATS_NEW_COMPANION_UNCHANGED},
 }) do
     addon.fullVersion = release.version
     addon.WhatsNew:Open(metrics)
     assert(dialog.body.text:find(release.text, 1, true), "Companion announcement mismatch for " .. release.version)
+    assert(not dialog.next:IsShown() and dialog.close:IsShown() and not dialog.gamepad)
     addon.WhatsNew:Interrupt()
 end
 addon.fullVersion = firstRelease
+
+-- An account can have dismissed the published guide before the CoA page existed.
+do
+    local coa = true
+    addon.API = {IsCoAClient = function() return coa end}
+    assert(OffhandDB.lastSeenRelease == firstRelease and addon.WhatsNew:HasUnseenRelease())
+    assert(addon.WhatsNew:MaybeShow(metrics, function() end))
+    assert(dialog.heading.text == addon.L.WHATS_NEW_46_COA_TITLE
+        and dialog.body.text == addon.L.WHATS_NEW_46_COA_BODY
+        and dialog.progress.text == addon.L.WHATS_NEW_PAGE_COUNT:format(1, #pageIds + 1))
+    addon.WhatsNew:Interrupt()
+    assert(addon.WhatsNew:HasUnseenRelease() and not OffhandDB.lastSeenCoARelease)
+    SlashCmdList.OFFHAND("whatsnew")
+    for i, id in ipairs(pageIds) do
+        dialog.next:Click()
+        assert(dialog.heading.text == addon.L["WHATS_NEW_46_" .. id .. "_TITLE"]
+            and dialog.progress.text == addon.L.WHATS_NEW_PAGE_COUNT:format(i + 1, #pageIds + 1))
+    end
+    assert(dialog.next.text == addon.L.WHATS_NEW_DONE)
+    dialog.next:Click()
+    assert(OffhandDB.lastSeenCoARelease == firstRelease and not addon.WhatsNew:HasUnseenRelease())
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(dialog.heading.text == addon.L.WHATS_NEW_46_COA_TITLE)
+    addon.WhatsNew:Dismiss()
+    coa = false
+    SlashCmdList.OFFHAND("whatsnew")
+    CheckPage(1)
+    addon.WhatsNew:Dismiss()
+    assert(not addon.WhatsNew:HasUnseenRelease())
+end
 
 local account = OffhandDB
 metadata["X-Offhand-Release"] = ""
@@ -259,4 +374,106 @@ addon:SetOnboardingSetupMethod("COMPANION")
 Login()
 assert(addon.guideOpened == 1 and not frames.OffhandWhatsNewFrame
     and addon.WhatsNew:HasUnseenRelease(), "unfinished Companion setup must wait for placement before release notes")
+-- A learned Forever layout gets an eight-second chance to return. A prepared
+-- Companion handoff is not required for this recovery to own the next click.
+do
+    local mismatch = {topologyStatus = "MISMATCH", isSpanned = false}
+    local ready = {topologyStatus = "READY", companionTopology = true, isSpanned = true}
+    local fallback, restore = "OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT", "OFFHAND_FOREVER_RESTORE_LAYOUT"
+    local function Setup()
+        cvars, metrics = {}, mismatch
+        addon = Load()
+        addon.isForever = true
+        addon:SetEnabled(true)
+        addon:MarkSetupComplete()
+        addon.HUD = {}
+        for _, name in ipairs({"MainhandCompatibility","HUDCompatibility","HUDRecovery"}) do
+            assert(loadfile("Core/" .. name .. ".lua"))("Offhand", addon)
+        end
+        addon.HUDRecovery.Install(addon.HUD)
+        OffhandCharDB.foreverEditModeLayoutID = 4
+        OffhandCharDB.foreverEditModeLayoutName = "Saved Offhand"
+        local layout = {activeLayout = 4, layouts = {{layoutName = "Saved Offhand"}}}
+        C_EditMode = {GetLayouts = function() return layout end,
+            SetActiveLayout = function(id) layout.activeLayout = id end}
+        local visible, native = {}, Widget()
+        StaticPopup_Show = function(key)
+            if key ~= fallback and key ~= restore then return end
+            native:Show()
+            visible[key] = native
+            StaticPopupDialogs[key].OnShow(native)
+        end
+        StaticPopup_Hide = function(key)
+            if visible[key] then
+                native:Hide()
+                visible[key] = nil
+                StaticPopupDialogs[key].OnHide(native)
+            end
+        end
+        return visible
+    end
+    local evaluations = 0
+    local function Entry()
+        evaluations = evaluations + 1
+        return addon.WhatsNew:MaybeShow(metrics, Entry)
+    end
+    local function Update() addon.HUD:UpdateForeverRecoveryLayout(metrics) end
+
+    local visible = Setup()
+    assert(Entry() and addon.WhatsNew:IsShown())
+    Update()
+    assert(addon.HUD.foreverMismatchConfirmationPending and not addon.WhatsNew:IsShown())
+    assert(Entry() and #timers == 1, "repeated entry must wait on the existing recovery timer")
+    Flush()
+    assert(visible[fallback] and not addon.WhatsNew:Open(metrics) and #timers == 0,
+        "the real fallback choice blocks manual and automatic news without polling")
+    StaticPopup_Hide(fallback)
+    StaticPopupDialogs[fallback].OnCancel()
+    Flush()
+    assert(evaluations == 3 and addon.WhatsNew:IsShown() and addon.WhatsNew:HasUnseenRelease(),
+        "declining fallback must resume the interrupted unread guide once")
+
+    visible = Setup()
+    evaluations = 0
+    Update()
+    assert(Entry() and not addon.WhatsNew:IsShown())
+    metrics = ready
+    Flush()
+    assert(evaluations == 2 and not visible[fallback] and addon.WhatsNew:IsShown(),
+        "a span returning during confirmation must resume the guide without a popup")
+
+    visible = Setup()
+    Update()
+    assert(addon.WhatsNew:Open(metrics), "a manual reader may start during the grace period")
+    Flush()
+    assert(visible[fallback] and not addon.WhatsNew:IsShown() and addon.WhatsNew:HasUnseenRelease(),
+        "a late fallback must interrupt manual reading without acknowledging it")
+    StaticPopup_Hide(fallback)
+    StaticPopupDialogs[fallback].OnAccept()
+    Flush()
+    assert(not addon.WhatsNew:IsShown() and addon.WhatsNew:Open(metrics),
+        "manual readers can reopen after choosing a layout")
+    metrics = ready
+    Update()
+    assert(visible[restore] and not addon.WhatsNew:IsShown() and not addon.WhatsNew:Open(metrics))
+    assert(Entry())
+    StaticPopup_Hide(restore)
+    StaticPopupDialogs[restore].OnAccept()
+    Flush()
+    assert(addon.WhatsNew:IsShown() and addon.WhatsNew:HasUnseenRelease(),
+        "restoring the custom layout must release the waiting automatic guide")
+
+    -- The addon-owned pooled card invokes its definition's OnHide after
+    -- clearing popupKey. It does not invoke Blizzard's native OnShow.
+    local card = Widget()
+    addon._gamepadSafePopup = card
+    card.popupKey = fallback
+    addon.WhatsNew:RefreshForeverRecovery()
+    assert(not addon.WhatsNew:IsShown() and not addon.WhatsNew:Open(metrics))
+    card:Hide()
+    card.popupKey = nil
+    StaticPopupDialogs[fallback].OnHide(card)
+    Flush()
+    assert(addon.WhatsNew:IsShown() and addon.WhatsNew:HasUnseenRelease())
+end
 print("PASS: release login, acknowledgement, replay, Store handoff and deferrals")

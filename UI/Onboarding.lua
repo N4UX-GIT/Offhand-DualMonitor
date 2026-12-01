@@ -34,15 +34,38 @@ local function SetTextureColor(texture, r, g, b, a)
     else texture:SetTexture(r, g, b, a) end
 end
 
+local function IsCoACompanionSetup()
+    return Offhand.isLegacyWrath and Offhand.clientBuild == "12340" and type(C_Realm) == "table"
+        and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
+end
+
+local modeCVars = {{"gxWindow", "1"}, {"gxMaximize", "0"}}
+
+local function IsSecret(value)
+    return issecretvalue and issecretvalue(value)
+end
+
+local function ReadModeCVar(getter, name)
+    local ok, value = pcall(getter, name)
+    if not ok or IsSecret(value) then return false end
+    return true, value
+end
+
 local function WindowedState()
     local getter = C_CVar and C_CVar.GetCVar or GetCVar
     if type(getter) ~= "function" then return "UNKNOWN" end
     local known, uncertain = false, false
-    for _, entry in ipairs({{"gxWindow", "1"}, {"gxMaximize", "0"}}) do
-        local ok, value = pcall(getter, entry[1])
+    for _, entry in ipairs(modeCVars) do
+        local ok, value = ReadModeCVar(getter, entry[1])
         if ok and (value == "0" or value == "1") then
             known = true
-            if value ~= entry[2] then return "OTHER" end
+            if value ~= entry[2] then
+                if entry[1] == "gxMaximize" and IsCoACompanionSetup() then
+                    local read, windowed = pcall(getter, "gxWindow")
+                    if read and windowed == "1" then return "WINDOWED" end
+                end
+                return "OTHER"
+            end
         elseif not ok or (value ~= nil and value ~= "") then
             uncertain = true
         end
@@ -50,11 +73,17 @@ local function WindowedState()
     return known and not uncertain and "WINDOWED" or "UNKNOWN"
 end
 
+Onboarding.GetWindowedState = WindowedState
+
+local function ClarityHint()
+    return string.format(L["ONBOARD_CLARITY_TIMING"], "|cffffd100" .. L["DISPLAY_CHECK_TITLE"] .. "|r")
+end
+
 local function ModeBody(mode, method, expanded)
     local key = mode == "WINDOWED" and "ONBOARD_MODE_READY_BODY"
         or (mode == "UNKNOWN" and "ONBOARD_MODE_UNKNOWN_BODY" or "ONBOARD_MODE_TASK_BODY")
-    local text = L[key]
-    if expanded and method then
+    local text = L[key] .. "\n\n" .. ClarityHint()
+    if expanded and method and not (mode == "WINDOWED" and IsCoACompanionSetup()) then
         local helpKey = method == "MANUAL" and Offhand.IsMacClient and Offhand:IsMacClient()
             and "ONBOARD_MAC_WINDOWED_HELP"
             or ("ONBOARD_PATH_" .. method .. "_3")
@@ -70,27 +99,19 @@ function Onboarding:SaveProgress(page)
     end
 end
 
-function Onboarding:SetWindowedMode()
-    local f = guideFrame
-    if not f then return false end
-    local function Status(key)
-        f.modeRequestInProgress = nil
-        if f.page == 3 and (key == "ONBOARD_WINDOWED_UNAVAILABLE" or key == "ONBOARD_WINDOWED_CLOSE_SETTINGS") then
-            f.helpExpanded = true
-            f:SetPage(3)
-        end
-        if f.RefreshModeState then f:RefreshModeState(false) end
-        f:SetStatusText(L[key])
-    end
+-- Called directly by the guide and clarity check buttons. The caller owns
+-- feedback and rechecks placement after the player spans the window.
+function Onboarding:RequestWindowedMode()
     if InCombatLockdown and InCombatLockdown() then
-        Status("ONBOARD_DISPLAY_COMBAT")
-        return false
+        return false, "ONBOARD_DISPLAY_COMBAT"
+    end
+    if IsCoACompanionSetup() and WindowedState() == "WINDOWED" then
+        return true, "ONBOARD_WINDOWED_ALREADY"
     end
     -- Do not apply or discard somebody else's pending Graphics changes.
     for _, panel in ipairs({SettingsPanel or false, VideoOptionsFrame or false}) do
         if panel and panel.IsShown and panel:IsShown() then
-            Status("ONBOARD_WINDOWED_CLOSE_SETTINGS")
-            return false
+            return false, "ONBOARD_WINDOWED_CLOSE_SETTINGS"
         end
     end
     local getter = C_CVar and C_CVar.GetCVar or GetCVar
@@ -98,71 +119,76 @@ function Onboarding:SetWindowedMode()
     local info = C_CVar and C_CVar.GetCVarInfo or GetCVarInfo
     local apply = type(UpdateWindow) == "function" and UpdateWindow
         or (type(RestartGx) == "function" and RestartGx)
-    if type(getter) ~= "function" or type(setter) ~= "function" then
-        Status("ONBOARD_WINDOWED_UNAVAILABLE")
-        return false
+    if type(getter) ~= "function" then
+        return false, "ONBOARD_WINDOWED_UNAVAILABLE"
     end
     local changes, known = {}, 0
     -- gxWindow is present on older clients with exclusive fullscreen. Modern
     -- clients may expose only gxMaximize. Never create an absent CVar.
-    for _, entry in ipairs({{"gxWindow", "1"}, {"gxMaximize", "0"}}) do
-        local ok, value = pcall(getter, entry[1])
+    for _, entry in ipairs(modeCVars) do
+        local ok, value = ReadModeCVar(getter, entry[1])
         if ok and (value == "0" or value == "1") then
             known = known + 1
             if value ~= entry[2] then
                 if type(info) == "function" then
                     local readable, _, _, _, _, locked, secure, readOnly = pcall(info, entry[1])
-                    if not readable or locked or secure or readOnly then
-                        Status("ONBOARD_WINDOWED_UNAVAILABLE")
-                        return false
+                    if not readable or IsSecret(locked) or IsSecret(secure) or IsSecret(readOnly)
+                        or locked or secure or readOnly then
+                        return false, "ONBOARD_WINDOWED_UNAVAILABLE"
                     end
                 end
                 changes[#changes + 1] = {name = entry[1], old = value, value = entry[2]}
             end
         elseif not ok or (value ~= nil and value ~= "") then
-            Status("ONBOARD_WINDOWED_UNAVAILABLE")
-            return false
+            return false, "ONBOARD_WINDOWED_UNAVAILABLE"
         end
     end
-    if known == 0 or (#changes > 0 and not apply) then
-        Status("ONBOARD_WINDOWED_UNAVAILABLE")
-        return false
+    if known == 0 then
+        return false, "ONBOARD_WINDOWED_UNAVAILABLE"
     end
     if #changes == 0 then
-        if WindowedState() ~= "WINDOWED" then
-            Status("ONBOARD_WINDOWED_UNAVAILABLE")
-            return false
-        end
-        Status("ONBOARD_WINDOWED_ALREADY")
-        return true
+        return true, "ONBOARD_WINDOWED_ALREADY"
     end
+    if type(setter) ~= "function" or not apply then return false, "ONBOARD_WINDOWED_UNAVAILABLE" end
     local changed = {}
-    f.modeRequestInProgress = true
     local function Restore()
         for index = #changed, 1, -1 do
             local entry = changed[index]
             pcall(setter, entry.name, entry.old)
         end
-        Status("ONBOARD_WINDOWED_UNAVAILABLE")
-        return false
+        return false, "ONBOARD_WINDOWED_UNAVAILABLE"
     end
     for _, entry in ipairs(changes) do
         -- Include a rejected write in rollback in case the API changed state
         -- before returning an error. Never use securecall to bypass restrictions.
         changed[#changed + 1] = entry
         local ok, accepted = pcall(setter, entry.name, entry.value)
-        local readable, value = pcall(getter, entry.name)
-        if not ok or accepted == false or not readable or value ~= entry.value then
+        local readable, value = ReadModeCVar(getter, entry.name)
+        if not ok or IsSecret(accepted) or accepted == false or not readable or value ~= entry.value then
             return Restore()
         end
     end
     if Offhand.DisplayIdentify then Offhand.DisplayIdentify:Hide() end
     local ok, accepted = pcall(apply)
-    if not ok or accepted == false then return Restore() end
+    if not ok or IsSecret(accepted) or accepted == false then return Restore() end
     -- CVar readback is not proof of native window placement or a valid span.
     -- Keep the guide here and let the existing span verification run later.
-    Status("ONBOARD_WINDOWED_REQUESTED")
-    return true
+    return true, "ONBOARD_WINDOWED_REQUESTED"
+end
+
+function Onboarding:SetWindowedMode()
+    local f = guideFrame
+    if not f then return false end
+    f.modeRequestInProgress = true
+    local success, key = self:RequestWindowedMode()
+    f.modeRequestInProgress = nil
+    if f.page == 3 and (key == "ONBOARD_WINDOWED_UNAVAILABLE" or key == "ONBOARD_WINDOWED_CLOSE_SETTINGS") then
+        f.helpExpanded = true
+        f:SetPage(3)
+    end
+    if f.RefreshModeState then f:RefreshModeState(false) end
+    f:SetStatusText(L[key])
+    return success
 end
 
 function Onboarding:OpenDisplaySettings()
@@ -291,9 +317,30 @@ local function Metrics()
         and Offhand.Viewport:GetMetrics() or nil
 end
 
+-- Before the first reload Wrath still reports its single-screen canvas.
+-- A previously loaded Companion plan can fit the guide while waiting for
+-- Span. It never authorizes the world, HUD, or placement confirmation.
+local function PlacementGuideMetrics(page)
+    local m = Metrics()
+    if page ~= 4 or not m or m.isSpanned or not IsCoACompanionSetup() then return m end
+    local plan = _G.OffhandCompanionTopology
+    if type(plan) ~= "table" or plan.schema ~= 1 or plan.mode ~= "DUAL_DISPLAY"
+        or type(plan.game) ~= "table" then return m end
+    local game = plan.game
+    local w, h = plan.physicalWidth, plan.physicalHeight
+    if type(w) ~= "number" or type(h) ~= "number" or type(game.x) ~= "number"
+        or type(game.y) ~= "number" or game.width ~= m.physicalWidth or game.height ~= m.physicalHeight
+        or not (w > 0 and h > 0 and game.x >= 0 and game.y >= 0
+            and game.x + game.width <= w and game.y + game.height <= h) then return m end
+    local ux, uy = m.screenWidth / w, m.screenHeight / h
+    return {isSpanned = true, gameLeft = game.x * ux, gameBottom = game.y * uy,
+        gameRight = (game.x + game.width) * ux, gameTop = (game.y + game.height) * uy,
+        gameWidth = game.width * ux, gameHeight = game.height * uy}
+end
+
 local function SupportsGeneratedMainhandLayout()
-    return type(Offhand.HasBlizzardEditMode) == "function"
-        and Offhand:HasBlizzardEditMode()
+    return (Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider())
+        or (type(Offhand.HasBlizzardEditMode) == "function" and Offhand:HasBlizzardEditMode())
 end
 
 local function SetupStatus()
@@ -450,6 +497,11 @@ function Onboarding:CreateFrame()
     tertiaryAction:SetPoint("LEFT", secondaryAction, "RIGHT", 12, 0)
     f.tertiaryActionButton = tertiaryAction
 
+    local function OpenDisplayCheck()
+        if Offhand._displayGeometryTransitionActive then return end
+        Offhand.DisplayCheck:Open(f)
+    end
+
     local back = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     back:SetSize(110, 28)
     back:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 24, 24)
@@ -602,6 +654,7 @@ function Onboarding:CreateFrame()
 
     function f:RefreshPlacementState()
         if self.page ~= 4 then return end
+        if IsCoACompanionSetup() then Offhand.SetupPlacement:AwaitCoAWindow() end
         local stage, signature = Offhand.SetupPlacement:GetStage()
         local method = Offhand:GetOnboardingSetupMethod()
         local companion = method == "COMPANION"
@@ -622,25 +675,39 @@ function Onboarding:CreateFrame()
         local buttonKey = needsSpan and (companion and "ONBOARD_RELOAD_UI" or "ONBOARD_SPAN_ACK")
             or stage == "RELOAD" and "ONBOARD_RELOAD_UI" or "ONBOARD_CONFIRM_PLACEMENT"
         if companion and phase == 3 then buttonKey = "QUICK_CONFIRM" end
-        local text = string.format(L[key], "|cffffd100" .. L[buttonKey] .. "|r")
+        local nextLabel = "|cffffd100" .. L[buttonKey] .. "|r"
+        local text
         if needsSpan then
+            text = string.format(L[key], "|cffffd100" .. L["DISPLAY_CHECK_TITLE"] .. "|r", nextLabel)
+            if IsCoACompanionSetup() then
+                local preview = PlacementGuideMetrics(self.page)
+                if not preview or not preview.isSpanned then text = L["ONBOARD_COA_FIRST_SPAN"] end
+            end
             local mac = Offhand.IsMacClient and Offhand:IsMacClient()
             if mac and method == "MANUAL" then
                 text = L["ONBOARD_MAC_DISPLAY_PLACEMENT"] .. "\n\n" .. text
             elseif not mac and not companion then
                 text = L["ONBOARD_WINDOWS_DISPLAY_PLACEMENT"] .. "\n\n" .. text
             end
+        else
+            text = ClarityHint() .. "\n\n" .. string.format(L[key], nextLabel)
         end
         if retryPlacement then text = L["ONBOARD_RELOAD_COMPLETE_PLACE"] .. "\n\n" .. text end
         if self.helpExpanded and method then text = text .. "\n\n" .. L["ONBOARD_PATH_" .. method .. "_4"] end
-        if needsSpan and Offhand.isForever and EllesmereUI
-            and type(EllesmereUI.ExportProfile) == "function" then
-            text = text .. "\n\n" .. L["ELLESMERE_HUD_BACKUP_BEFORE_SPAN"]
+        if needsSpan then
+            -- Bridges may add advice for this step (such as a profile backup).
+            local bridges = Offhand.Bridges
+            local note = bridges and bridges.GetSetupNotes and bridges:GetSetupNotes("before-span")
+            if note then text = text .. "\n\n" .. note end
         end
         self.pageBody:SetText(text)
         self.nextButton:SetText(L[companion and "QUICK_CONFIRM" or "ONBOARD_CONFIRM_PLACEMENT"])
         SetShown(self.nextButton, not companion or phase == 3)
         self.nextButton:SetEnabled(phase == 3 and ready and not combat)
+        -- A fullscreen span can still look like one monitor to WoW. The
+        -- visual check stays available even when placement cannot advance.
+        self.tertiaryActionButton:Show()
+        self.tertiaryActionButton:SetEnabled(not combat and not Offhand._displayGeometryTransitionActive)
         local adjust = companion and phase == 3 and ready
         self.secondaryActionButton:SetText(L[adjust and "QUICK_ADJUST" or "IDENTIFY_DISPLAYS"])
         self.secondaryActionButton:SetEnabled(not adjust or not combat)
@@ -712,7 +779,9 @@ function Onboarding:CreateFrame()
         elseif kind then self.modeIllustration:Update(kind,Metrics()) end
         SetShown(self.modeIllustration,kind~=nil)
         local actionHeight = 0
-        for _, button in ipairs({ self.actionButton, self.secondaryActionButton, self.tertiaryActionButton }) do
+        local actions = self.page == 4 and { self.tertiaryActionButton, self.actionButton, self.secondaryActionButton }
+            or { self.actionButton, self.secondaryActionButton, self.tertiaryActionButton }
+        for _, button in ipairs(actions) do
             if button:IsShown() then
                 actionHeight = math.max(actionHeight, 26,
                     Controls.MeasureWrappedText(button:GetFontString(), button:GetText(), 180, 14) + 8)
@@ -743,13 +812,13 @@ function Onboarding:CreateFrame()
             + (self.secondaryActionButton:IsShown() and 1 or 0)
             + (self.tertiaryActionButton:IsShown() and 1 or 0)
         local actionX = -101 * math.max(0, actionCount - 1)
-        for _, button in ipairs({ self.actionButton, self.secondaryActionButton, self.tertiaryActionButton }) do
+        for _, button in ipairs(actions) do
             button:ClearAllPoints()
             button:SetPoint("BOTTOM", self, "BOTTOM", actionX, layout.actionBottom)
             button:SetHeight(math.max(26, layout.actionHeight))
             if button:IsShown() then actionX = actionX + 202 end
         end
-        Controls.FitDialog(self, Metrics())
+        Controls.FitDialog(self, PlacementGuideMetrics(self.page))
     end
 
     function f:RefreshModeState(updateStatus)
@@ -765,6 +834,9 @@ function Onboarding:CreateFrame()
         self.nextButton:SetEnabled(mode ~= "OTHER" and not combat)
         self.pageBody:SetText(ModeBody(mode, method, self.helpExpanded))
         SetShown(self.secondaryActionButton, self.helpExpanded == true or mode == "UNKNOWN")
+        local m = mode ~= "OTHER" and Metrics()
+        SetShown(self.tertiaryActionButton, mode == "OTHER" or (m and m.isSpanned))
+        self.tertiaryActionButton:SetEnabled(not combat and not Offhand._displayGeometryTransitionActive)
         if updateStatus then
             local key = combat and "ONBOARD_DISPLAY_COMBAT" or (mode == "WINDOWED" and "ONBOARD_STATE_MODE_READY"
                 or (mode == "OTHER" and "ONBOARD_STATE_MODE_OTHER" or "ONBOARD_STATE_MODE_UNKNOWN"))
@@ -858,11 +930,12 @@ function Onboarding:CreateFrame()
         elseif self.page == 4 then self.nextButton:SetText(L["ONBOARD_CONFIRM_PLACEMENT"])
         end
         if self.page == 6 then
-            local transfer = Offhand.EllesmereLayout
-            local ellesmereHelp = transfer and transfer.ShowPreview and transfer:IsAvailable()
-                and ("\n\n" .. L["ELLESMERE_HUD_SETUP_DESC"]) or ""
+            local transfer = Offhand.HUDTransfer
+            local transferKey = transfer and type(transfer.text) == "table" and transfer.text.setupDesc
+            local transferHelp = transfer and transfer.ShowPreview and transfer:IsAvailable()
+                and ("\n\n" .. (transferKey and L[transferKey] or "")) or ""
             self.pageBody:SetText(string.format(L[bodyKey], "|cffffd100" .. self.nextButton:GetText() .. "|r")
-                .. ellesmereHelp .. "\n\n" .. L["SETUP_FIRST_PANEL"])
+                .. transferHelp .. "\n\n" .. L["SETUP_FIRST_PANEL"])
         end
         local stateKey
         if self.page == 3 then
@@ -879,7 +952,12 @@ function Onboarding:CreateFrame()
         self.secondaryActionButton:Hide()
         self.tertiaryActionButton:Hide()
         self.actionButton:SetEnabled(true)
+        self.tertiaryActionButton:SetEnabled(true)
         self.actionButton:SetScript("OnClick", nil)
+        if self.page == 3 or self.page == 4 then
+            self.tertiaryActionButton:SetText(L["DISPLAY_CHECK_TITLE"])
+            self.tertiaryActionButton:SetScript("OnClick", OpenDisplayCheck)
+        end
         if self.page == 3 then
             self.actionButton:SetText(L["ONBOARD_SET_WINDOWED"])
             self.actionButton:SetScript("OnClick", function()
@@ -926,7 +1004,7 @@ function Onboarding:CreateFrame()
         if self.page == 3 then self:RefreshModeState(true)
         elseif self.page == 4 then self:RefreshPlacementState()
         else self:LayoutPage() end
-        if pageChanged and self:IsShown() then self:CenterInMainhand() end
+        if self:IsShown() and (pageChanged or (self.page == 4 and IsCoACompanionSetup())) then self:CenterInMainhand() end
     end
 
     -- Read-only, event-driven refresh. Hidden guides do no work, and applying
@@ -947,7 +1025,7 @@ function Onboarding:CreateFrame()
     function f:CenterInMainhand()
         if not self:IsShown() then return end
         self:LayoutPage()
-        local m = Metrics()
+        local m = PlacementGuideMetrics(self.page)
         local scale = Controls.FitDialog(self, m)
         m = self:GetDialogBounds(m)
         self:ClearAllPoints()
@@ -963,6 +1041,10 @@ function Onboarding:CreateFrame()
     end
     f:SetScript("OnEvent", function(self, event, name)
         if not self:IsShown() then return end
+        if event == "CVAR_UPDATE" then
+            name = type(name) == "string" and string.lower(name) or ""
+            if name ~= "gxwindow" and name ~= "gxmaximize" then return end
+        end
         if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
             self:CenterInMainhand()
             -- Viewport listeners may settle after this event. Two bounded
@@ -983,10 +1065,6 @@ function Onboarding:CreateFrame()
         if self.page == 4 and event == "PLAYER_REGEN_ENABLED" then self:CenterInMainhand() end
         if self.page == 4 then self:RefreshPlacementState(); return end
         if self.page ~= 3 then return end
-        if event == "CVAR_UPDATE" then
-            name = type(name) == "string" and string.lower(name) or ""
-            if name ~= "gxwindow" and name ~= "gxmaximize" then return end
-        end
         self:RefreshModeState(true)
     end)
     f:SetScript("OnShow", function(self) self:RefreshModeState(true); self:RefreshPlacementState(); self:CenterInMainhand() end)

@@ -1,8 +1,9 @@
 # Addon window compatibility catalog
 
-The [runtime catalog](../Core/AddonWindowCatalog.lua) starts with 23 providers
-on Forever (including full UI and bag suites whose HUD/mover modules stay under
-their own Edit Mode or dedicated Offhand adapters). Each entry describes a
+The [runtime catalog](../Core/AddonWindowCatalog.lua) is filled by the built-in
+[bridges](BRIDGES.md) and starts with 23 providers on Forever (including full UI
+and bag suites whose HUD/mover modules stay under their own Edit Mode or
+dedicated Offhand adapters). Each entry describes a
 specific window role under the addon's folder ID. Offhand's
 [settings and journal adapter](../Core/CanvasAddonEscape.lua) uses the catalog
 to select the existing opener observers and to check close policy after it
@@ -50,10 +51,69 @@ provider, mode, and build. [Settings and journal](ADDON-WINDOW-TIMING-20261107.m
 
 ## Remember a window
 
-On Forever with a spanned workspace, open **Offhand → Panel layout → Addon
-windows → Select addon windows**. Eligible addon windows get an outline.
-Click each window you want to add, then click **Done**. You can open more
-addon windows during the session. The **Select addon windows** keybinding
+### Automatic discovery on Forever
+
+In Forever Settings, click **Addon Tools** beside the search box.
+Choose **Remember a Window** to start the workspace picker, or **Find Addon Windows**
+to open the installed-addon inventory. You can also open **Panel
+layout > Find Addon Windows > Browse installed addons**. Browsing works with scanning off. Search by
+addon folder and use the upper arrow buttons to browse addons. The lower
+buttons browse windows for the selected addon. The inventory includes
+disabled and load-on-demand addons. Offhand's own folder is hidden. A built-in
+integration can list known windows before the addon creates them. For DaylightUI,
+choose the base folder for Character, Book, NPC and Options, `DaylightUI_Bags`
+for Bag or Bank, and `DaylightUI_AuctionHouse` for the auction window. These
+entries are available with scanning off. The addon keeps control of their
+placement, and a manually remembered window still shows its saved rule.
+
+Choose one of the three modes directly. A check mark identifies the active mode
+for this Offhand profile. Hiding the addon list leaves that mode active.
+
+- **Scanner off** is the default. Saved rules remain available to inspect.
+- **Review windows** records eligible windows seen during this session. Open
+  the windows you use normally. This mode makes no placement requests.
+- **Center default windows on Mainhand** also creates a local rule for an
+  eligible named window with one explicit, zero-offset CENTER anchor on
+  UIParent and a clear user-placed flag. When spanned, the window follows
+  the center of Mainhand if it fits. Returning to one window or disabling
+  automatic placement restores the original anchor if the scanner still owns it.
+
+If Offhand's popup recovery moves a default-centered window during review,
+you can enable Mainhand placement while that window is still open. The
+scanner recognizes the position popup recovery wrote in the current profile.
+Moving the window elsewhere leaves it at your chosen position.
+
+The window status shows what Offhand has done. **Detected** means the scanner
+has seen the window. **Position remembered** marks a position saved through
+the picker. **Auto-centers on Mainhand** marks active automatic placement.
+An inactive automatic rule is labeled **Saved Mainhand rule**.
+
+**Ignore this window** removes automatic placement for the selected window and
+remembers its exclusion. **Allow discovery again** clears the exclusion.
+Use the manual picker below to set a workspace position. Manual placements
+and existing integrations take priority. Windows attributed to a supported
+addon are reserved for its integration. The inventory identifies specific
+windows where a bridge declares its default anchors.
+
+The scanner checks frame name, owner and source file against the saved rule.
+A changed identity needs review. Discovery pauses in combat, Edit Mode,
+controller-owned UI and display transitions. It processes up to 64 frames
+per discovery tick. Each profile holds up to 128 automatic rules and
+exclusions combined. Reviewing a profile also keeps up to 128 observed
+window identities in memory. Anonymous alerts and protected frame trees
+still need addon-specific investigation.
+
+Inventory comes from WoW's addon API. Discovery inspects frames in the UI
+as addons create them. The persisted rules are data in Offhand's profile.
+Companion source-file scanning, generated Lua files, gameplay input and
+network reporting are outside this implementation.
+
+### Manual selection
+
+On Forever with a spanned workspace, open **Panel layout** and choose
+**Remember a Window**. Eligible addon windows get an outline.
+Drag a window into place on Offhand and click its **+ Add** tag. Click **Done**
+when finished. You can open more addon windows during the session. The **Remember a Window** keybinding
 and `/offhand window` command also toggle the mode.
 
 **Next** cycles through eligible windows and **Add** saves the focused

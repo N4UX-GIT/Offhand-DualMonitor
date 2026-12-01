@@ -106,6 +106,9 @@ TooltipComparisonManager = {
 }
 
 assert(loadfile("Core/PopupBounds.lua"))("Offhand", addon)
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/TinyTooltip/Bridge.lua", "Bridges/TinyTooltipReforged/Bridge.lua", "Bridges/TipTac/Bridge.lua",
+    "Bridges/EllesmereUI/Windows.lua" })
+local ellesmereWindows = assert(addon.API.GetBridgeNamespace("EllesmereUI").Windows)
 addon.PopupBounds:Initialize()
 
 -- SetOwner occurs before Retail shows and sizes an item tooltip. Direction
@@ -247,6 +250,41 @@ inside.left, inside.right, inside.top, inside.bottom = 1500, 1700, 600, 400
 assert(not addon.PopupBounds:Constrain(inside) and #inside.points == 0,
     "already visible context menu was unnecessarily reanchored")
 
+-- A private reward tooltip can show a model above its own top edge. The
+-- attachment and its root may report their rectangles at different scales.
+do
+    local root, model = menuFrame(), menuFrame()
+    root.GetEffectiveScale = function() return 0.75 end
+    model.GetEffectiveScale = function() return 1 end
+    root.left, root.right, root.top, root.bottom = 1000, 1200, 720, 250
+    model.left, model.right, model.top, model.bottom = 760, 810, 570, 465
+    assert(not addon.PopupBounds:Constrain(root), "the root alone already fits Mainhand")
+    local after, queued = C_Timer.After
+    C_Timer.After = function(_, callback) queued = callback end
+    local displayed
+    addon.PopupBounds:Queue(root, function() return displayed end)
+    displayed = model
+    queued()
+    C_Timer.After = after
+    local top = root.points[1][5] * 1.5
+    -- Root top = 1080 and visual top = 1140 in UIParent units. Move by -44.
+    assert(math.abs(top - 1036) < 0.001 and #model.points == 0,
+        "resolve the visible preview after layout and translate its parent only")
+    root.bottom = -300
+    addon.PopupBounds:Constrain(root, model)
+    assert(math.abs(root.points[1][5] * 1.5 - 1036) < 0.001 and root.bottom == -300,
+        "an oversized comparison must keep its visual top visible and retain its size")
+    local fitLimit
+    root.GetScale = function() return 1 end
+    addon.PopupBounds:Constrain(root, model, function(_, limit) fitLimit = limit end)
+    assert(math.abs(fitLimit - 992 / (1140 + 450)) < 0.00001,
+        "an opt-in tooltip must fit both the comparison text and the model within the margins")
+    model.shown = false
+    root.bottom = 250
+    assert(not addon.PopupBounds:Constrain(root, model),
+        "a hidden model must not displace a tooltip that fits on its own")
+end
+
 -- External tooltip addons own the point as well as the clamp, even when
 -- the completed default-anchor helper runs after their SetOwner hook.
 do
@@ -352,10 +390,10 @@ EUIConfirmPopup = ellesmereWindow(1650, 2350, 1690, 1490)
 EUIInfoPopup = ellesmereWindow(1650, 2350, 1690, 1490)
 EUIInfoPopup.protected = true
 InCombatLockdown = function() return true end
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(EllesmereUIFrame.points[1][1] == "CENTER", "Ellesmere windows must defer during combat")
 InCombatLockdown = function() return false end
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 local settingsPoint = EllesmereUIFrame.points[1]
 local fittedScale = EllesmereUIFrame:GetScale()
 assert(settingsPoint[1] == "TOPLEFT" and settingsPoint[2] == UIParent
@@ -367,22 +405,22 @@ assert(EUIFirstInstallPopup.points[1][1] == "CENTER" and EUIInfoPopup.points[1][
     "visible workspace and protected popup anchors must be preserved")
 assert(EUIConfirmPopup.points[1][1] == "TOPLEFT" and EUIConfirmPopup:GetScale() == 1,
     "modal in the physical void must be recovered without shrinking it")
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(EllesmereUIFrame.points[1] == settingsPoint, "refresh must not repeat an active placement")
 
 EllesmereUIFrame:ClearAllPoints()
 EllesmereUIFrame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 1600, 1200)
 EUIConfirmPopup.shown = false
 span.isSpanned = false
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(EllesmereUIFrame.points[1][4] == 1600, "Offhand must yield to a later Ellesmere placement")
 assert(EUIConfirmPopup.points[1][1] == "CENTER", "hidden modal must recover its original anchor")
 
 EllesmereUIFrame = ellesmereWindow(830, 3170, 2130, 430)
 span.isSpanned = true
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 span.isSpanned = false
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(EllesmereUIFrame.points[1][1] == "CENTER" and EllesmereUIFrame:GetScale() == 1,
     "span restore must release an unchanged settings anchor and temporary scale")
 
@@ -412,26 +450,26 @@ function toolbar:GetBottom() return self:GetTop() - self:GetHeight() end
 toolbar:ClearAllPoints()
 toolbar:SetPoint("TOP", UIParent, "TOP", 0, 20)
 span.isSpanned = true
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(toolbar.points[1][5] == 20, "Unlock Mode's native entrance animation must settle first")
 toolbar:ClearAllPoints()
 toolbar:SetPoint("TOP", UIParent, "TOP", 0, 0)
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(toolbar.points[1][4] == -1280 and toolbar.points[1][5] == 0 and toolbar:GetScale() == 1,
     "the toolbar must fit the portrait display while preserving the physical hover edge")
 UIParent.GetWidth = function() return 4040 end
 span.workspaceRight, span.gameLeft, span.gameRight = 700, 700, 4040
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(toolbar:GetLeft() * toolbar:GetScale() >= 0
     and toolbar:GetRight() * toolbar:GetScale() <= 700,
     "an owned toolbar must refit when span geometry settles or resizes")
 local settledPoint, settledScale = toolbar.points[1], toolbar:GetScale()
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(toolbar.points[1] == settledPoint and toolbar:GetScale() == settledScale,
     "stable toolbar geometry must not rewrite anchors or accumulate scale")
 EllesmereUnlockMode.visible = false
 toolbar.shown = false
-addon.PopupBounds:RefreshEllesmereWindows()
+ellesmereWindows:Refresh()
 assert(toolbar.points[1][4] == 0 and toolbar:GetScale() == 1,
     "the Unlock Mode anchor and original scale must return to EllesmereUI on close")
 print("PASS: Forever Ellesmere windows and Unlock Mode toolbar fit physical display bounds")

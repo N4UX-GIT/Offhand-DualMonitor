@@ -23,4 +23,9 @@
             Offhand.AddonWindowSelection:AddFocused()
         end
     </Binding>
+    <Binding name="OFFHAND_NEXT_PANEL_PRESET">
+        if Offhand and Offhand.WorkspaceProfiles then
+            Offhand.WorkspaceProfiles:RunCommand("next")
+        end
+    </Binding>
 </Bindings>

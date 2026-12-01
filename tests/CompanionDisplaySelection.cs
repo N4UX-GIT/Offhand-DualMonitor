@@ -291,11 +291,30 @@ namespace Offhand.Companion
                     using (var modes = new System.Windows.Forms.Label())
                     using (var warning = new System.Windows.Forms.Label())
                     using (var scale = new System.Windows.Forms.Label())
+                    using (var alignment = new System.Windows.Forms.Label())
                     {
                         typeof(CompanionForm).GetField("lblColorModes", fields).SetValue(form, modes);
                         typeof(CompanionForm).GetField("lblColorWarning", fields).SetValue(form, warning);
                         typeof(CompanionForm).GetField("lblScaleInfo", fields).SetValue(form, scale);
-                        typeof(CompanionForm).GetMethod("RefreshColorStatus", fields).Invoke(form, new object[] { pair, null, "fixture plan rejection" });
+                        typeof(CompanionForm).GetField("lblDisplayAlignment", fields).SetValue(form, alignment);
+                        var refresh = typeof(CompanionForm).GetMethod("RefreshColorStatus", fields);
+                        if (expectedError == null)
+                        {
+                            var plan = Plan(pair, "INTERFACE-A|INTERFACE-B", "INTERFACE-A", false);
+                            refresh.Invoke(form, new object[] { pair, plan, null });
+                            string confirmed = (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
+                            Check(alignment.Text == "" && confirmed.Contains("top edges align"),
+                                "Copied diagnostics describe an aligned pair without prompting a display change");
+                            var offsetPair = Pair();
+                            offsetPair[1].Bounds = new Rectangle(-1440, 50, 1440, 2560);
+                            var offsetPlan = Plan(offsetPair, "INTERFACE-A|INTERFACE-B", "INTERFACE-A", false);
+                            refresh.Invoke(form, new object[] { offsetPair, offsetPlan, null });
+                            confirmed = (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
+                            Check(alignment.Text.Contains("adds 50 px") && confirmed.Contains(alignment.Text),
+                                "Setup and copied diagnostics explain the extra height of an offset pair");
+                        }
+                        refresh.Invoke(form, new object[] { pair, null, "fixture plan rejection" });
+                        Check(alignment.Text == "", "Discard guidance when there is no confirmed display pair");
                         string copied = (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
                         Check(copied.Contains("Selection status: " + code) && copied.Contains("fixture plan rejection")
                             && modes.Text.Contains("Copy Display Diagnostics"), "Unconfirmed layout still exposes actionable copy diagnostics");
@@ -310,7 +329,27 @@ namespace Offhand.Companion
                         text = (string)report.Invoke(form, new object[] { pair, "remote fixture rejection" });
                         Check(text.Contains("Session state: Active") && !text.Contains("Selection status: NO_CHECKED_DISPLAYS"), "Remote diagnostics must not blame inactive standard controls");
                     }
-                    Check(System.IO.File.ReadAllText(sentinel) == "selection feedback sentinel", "Copy diagnostics must not write preferences");
+                    if (expectedError == null)
+                    {
+                        var targets = new[]{"INTERFACE-B","RECEIVER"};
+                        pair[1].Targets = targets;
+                        pair[1].StableId = DisplayIdentity.MirrorIdentity(targets);
+                        typeof(CompanionForm).GetField("displaySelectionEdited", fields).SetValue(form, true);
+                        var save = typeof(CompanionForm).GetMethod("SaveDisplaySettingsFromControls", fields);
+                        save.Invoke(form, new object[]{true});
+                        Same(before, settings, "Selecting a newly mirrored role leaves the confirmed preferences intact before review");
+                        var prepare = typeof(CompanionForm).GetMethod("PreparePhysicalSpanSelection", fields);
+                        try { prepare.Invoke(form, new object[]{false,pair}); throw new Exception("Unreviewed mirror auto-spanned"); }
+                        catch (System.Reflection.TargetInvocationException ex)
+                        { Check(ex.InnerException is InvalidOperationException, "Automatic placement waits for mirror confirmation"); }
+                        text = (string)report.Invoke(form, new object[] {pair,null});
+                        Check(text.Contains("Saved display selection confirmed: False") && text.Contains("Saved display state: ReviewMirror"),
+                            "UI diagnostics expose changed membership and pending review");
+                        save.Invoke(form, new object[]{false});
+                        Check(!MonitorSelection.HasStableIdentitySettings(settings) && settings["MonitorIdentities"].Contains(pair[1].StableId),
+                            "Manual span prepares a draft and requires the normal display confirmation");
+                    }
+                    Check(System.IO.File.ReadAllText(sentinel) == "selection feedback sentinel", "Copy diagnostics and unconfirmed selections must not write preferences");
                 }
             }
             finally
@@ -351,11 +390,13 @@ namespace Offhand.Companion
                 new DisplayIdentity.Child { Identity="interface-b", LegacyIdentity="OTHER" }},null);
             Check(b.Identity=="INTERFACE-B" && b.LegacyIdentity==null,"Repeated matching children cannot select an arbitrary alias");
             paths.Add(new DisplayIdentity.ActivePath {Device="DISPLAY1",Identity="CLONE"});
-            Check(DisplayIdentity.Resolve("DISPLAY1",paths,new List<DisplayIdentity.Child>{stale},null).Identity==null,
-                "Cloned active source must not select its first target");
+            var mirror = DisplayIdentity.Resolve("DISPLAY1",paths,new List<DisplayIdentity.Child>{stale},null);
+            Check(DisplayIdentity.IsMirror(mirror.Identity) && mirror.Targets.Length == 2 && mirror.LegacyIdentity == null,
+                "Cloned active source binds both targets as one desktop area without a child alias");
+            MirrorCases();
             paths.RemoveAt(2);paths[1].Identity="INTERFACE-A";
             pair[1].StableId=DisplayIdentity.Resolve("DISPLAY2",paths,new List<DisplayIdentity.Child>(),null).Identity;
-            Reject(()=>Plan(pair,"INTERFACE-A|INTERFACE-A","INTERFACE-A",false),"same monitor identity");
+            Check(pair[1].StableId == null, "Same target on distinct logical outputs remains ambiguous");
             paths[1].Identity=null;
             Check(DisplayIdentity.Resolve("DISPLAY2",paths,new List<DisplayIdentity.Child>{stale},null).Identity==null,
                 "Unnamed active target cannot fall back to child zero");
@@ -378,6 +419,87 @@ namespace Offhand.Companion
                 Check(native.ContainsKey(device)&&!string.IsNullOrEmpty(native[device].Detail),"Native enumeration must explain every source");
                 Console.WriteLine("Native identity: "+device+"; "+native[device].Identity+"; "+native[device].Detail);
             }
+        }
+
+        private static void MirrorCases()
+        {
+            var paths = new List<DisplayIdentity.ActivePath> {
+                new DisplayIdentity.ActivePath { Device="DISPLAY1", Identity="INTERFACE-A", FriendlyName="Game" },
+                new DisplayIdentity.ActivePath { Device="DISPLAY2", Identity="INTERFACE-B", FriendlyName="Workspace" },
+                new DisplayIdentity.ActivePath { Device="DISPLAY2", Identity="AVR", FriendlyName="Receiver" }
+            };
+            var children = new List<DisplayIdentity.Child>();
+            var group = DisplayIdentity.Resolve("DISPLAY2", paths, children, null);
+            paths.Reverse();
+            paths[0].Identity = "avr";
+            var reversed = DisplayIdentity.Resolve("display2", paths, children, null);
+            Check(group.Identity == reversed.Identity && group.Identity.Length <= 512 && !group.Identity.Contains("|"),
+                "Complete mirror identity survives path order and casing and fits saved layouts");
+            Check(group.FriendlyName.Contains("Receiver") && group.FriendlyName.Contains("Workspace"), "Review lists both mirrored models");
+            var displays = Pair();
+            var workspace = displays[1];
+            workspace.StableId = group.Identity; workspace.Targets = group.Targets;
+            workspace.Bounds = new Rectangle(0,-1440,3440,1440);
+            displays[0].Bounds = new Rectangle(0,0,3440,1440);
+            var original = new Dictionary<string,string> {
+                {"DisplayIdentityVersion","2"}, {"MonitorIdentities","INTERFACE-A|INTERFACE-B"},
+                {"MonitorDevices","DISPLAY1|DISPLAY2"}, {"MainhandIdentity","INTERFACE-A"}
+            };
+            Check(MonitorSelection.InspectSavedDisplays(original,displays) == MonitorSelection.SavedDisplayState.ReviewMirror,
+                "Adding the receiver to a saved singleton requires review, including when its route is unchanged");
+            Reject(() => MonitorSelection.CreatePlan(original,displays), "disconnected");
+            var confirmed = new Dictionary<string,string>(original);
+            confirmed["MonitorIdentities"] = "INTERFACE-A|" + group.Identity;
+            confirmed["MirrorMembers.stale"] = "OLD";
+            Check(MonitorSelection.InspectSavedDisplays(confirmed,displays) == MonitorSelection.SavedDisplayState.ReviewMirror,
+                "Group without stored confirmation cannot authorize automatic placement");
+            MonitorSelection.RememberMirrorTargets(confirmed,displays);
+            Check(!confirmed.ContainsKey("MirrorMembers.stale"), "Stale member records are pruned on confirmation");
+            string file = System.IO.Path.GetTempFileName();
+            try
+            {
+                CompanionForm.PublishConfirmedDisplays(file,confirmed,displays,() => displays);
+                var reopened = PreferenceFile.Read(file);
+                Check(MonitorSelection.InspectSavedDisplays(reopened,displays) == MonitorSelection.SavedDisplayState.Available
+                    && MonitorSelection.CreatePlan(reopened,displays).Bounds == new Rectangle(0,-1440,3440,2880),
+                    "Actual saved settings reopen the two logical displays at their bounds");
+                workspace.Bounds = displays[0].Bounds;
+                Reject(() => MonitorSelection.CreatePlan(reopened,displays), "overlap");
+                workspace.Bounds = new Rectangle(0,-1440,3440,1440);
+                var before = System.IO.File.ReadAllBytes(file);
+                Reject(() => CompanionForm.PublishConfirmedDisplays(file,original,displays,Pair), "changed");
+                Check(SpanRollback.SameBytes(before,System.IO.File.ReadAllBytes(file)), "Hotplug during publication preserves the previous saved bytes");
+                var unmirrored = Pair();
+                unmirrored[1].DeviceName = "DISPLAY99";
+                Check(MonitorSelection.InspectSavedDisplays(reopened,unmirrored) == MonitorSelection.SavedDisplayState.ReviewMirror,
+                    "Receiver removal with renumbered workspace does not trigger disconnected restore");
+                unmirrored[1].StableId = "AVR";
+                Check(MonitorSelection.InspectSavedDisplays(reopened,unmirrored) == MonitorSelection.SavedDisplayState.ReviewMirror,
+                    "Receiver alone cannot inherit the workspace role");
+                unmirrored[1].StableId = null;
+                Check(MonitorSelection.InspectSavedDisplays(reopened,unmirrored) == MonitorSelection.SavedDisplayState.Inconclusive,
+                    "Missing Windows identity is inconclusive");
+                unmirrored.RemoveAt(1);
+                Check(MonitorSelection.InspectSavedDisplays(reopened,unmirrored) == MonitorSelection.SavedDisplayState.Disconnected,
+                    "A complete census with neither physical member can report a disconnected workspace");
+                reopened["MirrorMembers." + group.Identity] = "AVR|avr";
+                Check(MonitorSelection.InspectSavedDisplays(reopened,displays) == MonitorSelection.SavedDisplayState.Inconclusive,
+                    "Duplicated persisted members invalidate confirmation even when the digest is visible");
+                reopened["MirrorMembers." + group.Identity] = "AVR|OTHER";
+                Check(MonitorSelection.InspectSavedDisplays(reopened,displays) == MonitorSelection.SavedDisplayState.Inconclusive,
+                    "Stale or altered member metadata cannot authorize a group");
+            }
+            finally { System.IO.File.Delete(file); }
+            var monitor = new MonitorSelection.DisconnectObservation();
+            var client = new WoWClientWindow(12,100,new IntPtr(10),"test","Wow");
+            Check(!monitor.Settled(client,displays) && !monitor.Settled(client,null) && !monitor.Settled(client,displays)
+                && monitor.Settled(client,displays), "Transient incomplete poll interrupts disconnect debounce");
+            Check(!monitor.Settled(new WoWClientWindow(12,101,new IntPtr(10),"test","Wow"),displays),
+                "A new process cannot inherit a disconnect observation");
+            paths[0].Identity = "INTERFACE-B";
+            Check(DisplayIdentity.Resolve("DISPLAY2",paths,children,null).Identity == null, "Duplicate target within a group is ambiguous");
+            paths[0].Identity = null;
+            Check(DisplayIdentity.Resolve("DISPLAY2",paths,children,null).Identity == null, "An incomplete group cannot collapse to a singleton");
         }
 
         private static Dictionary<string,string> Legacy()

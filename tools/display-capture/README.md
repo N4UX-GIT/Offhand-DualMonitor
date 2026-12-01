@@ -50,3 +50,39 @@ map/world/UIParent rectangles only during an active capture. These callbacks are
 removed when recording stops. Retain `Logs/gx.log` before another launch replaces
 it. See `docs/MAP-SPAN-RESET-20261028.md` for the established device-recovery
 evidence and the remaining trigger question.
+
+## NVIDIA memory capture for a freeze
+
+`capture-gpu-memory.py` runs on Windows and Linux with Python 3 and
+`nvidia-smi` on PATH. It records total device memory use and GPU activity
+once per second. Supply the game and Companion process IDs with separate
+`--pid` options to also collect their resident memory and, on Windows,
+private committed memory. A process exit or unresponsive GPU query is
+recorded as a gap. Each capture gets a new directory. The files are flushed
+to disk after each sample.
+
+```sh
+python3 capture-gpu-memory.py --seconds 900 --pid 1234 --pid 5678
+```
+
+Replace the example IDs with the ones for the current run. On Windows use
+`python` if that is the installed command. The sampler stops after the
+specified duration or when you press Ctrl+C. It prints the location of
+`gpu.csv` and `processes.csv`. After a reboot, use the same directory
+to inspect the last records. An abrupt power loss may lose the final sample.
+
+Start before spanning and record the clock times of Span, the first FPS
+drop or freeze, and Restore or normal game exit if reached. For the
+five-second Windows rollback, also capture **Copy Display Diagnostics**
+and the Companion Activity Log immediately after the event. For a
+dual-4K freeze, keep WoW’s `Logs/gx.log` before relaunch and check the
+Windows System event log around the same time for a display driver reset.
+For Linux, keep the kernel journal from the affected boot. After a reboot
+`journalctl -k -b -1` reads that boot if persistent journaling is available.
+
+Compare the same scene and graphics settings before and after spanning.
+A rise when backbuffers grow is expected. Continued growth at fixed
+resolution, its owner, and what happens after restoring or exiting are
+the discriminating observations. NVIDIA's device memory counter includes
+other applications. The per-process RAM readings measure a separate resource.
+[NVIDIA System Management Interface](https://docs.nvidia.com/deploy/nvidia-smi/)

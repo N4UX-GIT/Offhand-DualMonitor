@@ -61,8 +61,32 @@ namespace Offhand.Companion
                     "OffhandCharDB = { characterGUID = \"Player-Other\", marker = \"OTHER_CHARACTER\" }");
 
                 string message;
-                Check(refresh(wow, out message), message);
                 string bridgePath = Path.Combine(core, "ForeverState.lua");
+                Write(bridgePath, "-- packaged placeholder");
+                Write(Path.Combine(Path.GetDirectoryName(core), "Offhand_Forever.toc"), "## Interface: 16001");
+                foreach (string candidate in new[] { null, "Ascension.exe", "Wow.exe", "WowClassic.exe", "WowB.exe1" })
+                {
+                    if (candidate != null)
+                    {
+                        Version version = new Version(12, 1, 5, 1234);
+                        if (candidate == "Ascension.exe") version = new Version(3, 3, 5, 12340);
+                        if (candidate == "WowClassic.exe") version = new Version(1, 15, 8, 1234);
+                        if (candidate == "WowB.exe1") version = new Version(1, 60, 1, 1234);
+                        ClientExecutableFixture.Write(wow, candidate, version);
+                    }
+                    Check(!refresh(wow, out message) && message.Contains("identified as Forever"), "Accepted " + candidate);
+                    Check(File.ReadAllText(bridgePath) == "-- packaged placeholder" && !File.Exists(bridgePath + ".bak"),
+                        "Modified a non-Forever installation");
+                    if (candidate != null) File.Delete(Path.Combine(wow, candidate));
+                }
+                ClientExecutableFixture.Write(wow, "WowB.exe", new Version(160, 1, 7053, 2), "1.60.1.70532");
+                var resource = FileVersionInfo.GetVersionInfo(Path.Combine(wow, "WowB.exe"));
+                Check(resource.FileVersion == "1.60.1.70532" && resource.FileMajorPart == 160,
+                    "Fixture did not reproduce the differing Forever version fields");
+                ClientExecutableFixture.Write(wow, "Wow.exe", new Version(3, 3, 5, 12340));
+                Check(!refresh(wow, out message), "Accepted conflicting client versions");
+                File.Delete(Path.Combine(wow, "Wow.exe"));
+                Check(refresh(wow, out message), message);
                 string bridge = File.ReadAllText(bridgePath);
                 Check(bridge.Contains("schema = 1") && bridge.Contains("local OffhandCharDB"), "Missing scoped payload");
                 Check(bridge.Contains("Player-Moon") && bridge.Contains("Player-Naux"), "Lost a character record");
