@@ -253,7 +253,7 @@ fills `Offhand.API.GetBridgeNamespace("Shared")`:
 | `IsForever()`, `IsLoaded(addonName)` | The two tests behind `Available` |
 | `GameRect()` | `left, bottom, right, top, screenWidth, screenHeight` from `Offhand.API.GetGameRect()`; the whole screen when not spanned |
 | `IsSpanned()`, `PointDelta(point)`, `Near(a, b)` | Geometry helpers. `PointDelta` is how far a point of the game rectangle is from the same point of the screen |
-| `NewAnchorFitter(spots)` | `spots` maps a frame's global name to the addon's own default anchor `{ point, relativePoint, x, y }`. Returns a fitter with `Refresh()`, `Fit(name)`, `Holds(name)`, `Count()` and `moves` |
+| `NewAnchorFitter(spots)` | `spots` maps a frame's global name to the addon's own default anchor `{ point, relativePoint, x, y }`. Returns a fitter with `Refresh()`, `Fit(name)`, `Holds(name)`, `Count()` and `moves`. A spot may carry `get = function()` returning a frame that has no global name (the key is then only a label; `get` runs in `pcall` and may return nil) and `when = function(frame)`: a frame still at the addon's own spot is moved only while it returns literal `true`, and a frame the fitter already holds keeps following the layout. `fitter.spots` is read on every refresh, so a bridge may add spots at run time |
 | `NewParentHolder(name)` | A named 1x1 frame with `Adopt(frame)`: an adopted frame that is sent back to `UIParent` goes under the holder instead |
 | `Register(id, bridge)` | `RegisterBridge` plus a geometry callback that calls `bridge:Refresh("geometry")` |
 | `Describe(label, fitter)` | `"<label>=<moved>/<total>"` for `GetDiagnostics` |
@@ -285,6 +285,56 @@ Built-in default-anchor bridges (each has a README beside it):
 
 They were written against the Forever builds of those addons, so `Available`
 limits them to the Forever client, where core's 0.5 s `"tick"` refresh exists.
+
+### Bridges for popular Forever addons
+
+Default-anchor bridges of the same kind cover the addons of CurseForge's Forever
+top 100 that open windows, alerts or anchors on the seam or the far display.
+[FOREVER-TOP-100.md](FOREVER-TOP-100.md) lists every addon of that list with its
+status and what the bridges had to leave alone. Each has a README beside it and
+a `tests/bridge-<name>.lua` suite, and none has been checked in a live client:
+`AllTheThings`, `Atlas`, `AtlasLoot` (AtlasLoot Classic Forever and
+AtlasLootClassic Continued), `Attune`, `Auctionator`, `BetterBlizzFrames`,
+`BetterBlizzPlates`, `BigWigs`, `BtWQuests`, `CooldownManagerCentered`, `DBM`,
+`Decursive`, `EnhanceQoL`, `FojjiCore`, `ForeverAuras`, `ForeverCore`,
+`ForeverLevelingBiS`, `Gargul`, `GatherLite`, `GearQuest`, `GlowingBars`,
+`HandyNotes`, `HealBot`, `LFGForever`, `MRT`, `MaxDps`, `MiniAuras`,
+`MinimapButtonButton`, `NorthernSkyRaidTools`, `NovaInstanceTracker`, `Pawn`,
+`Plater`, `Plumber`, `Polestar`, `Prat`, `ShortestPathForever`, `SilverDragon`,
+`Simulationcraft`, `SkillUpForever`, `SpeedyAutoLoot`, `Spoken`,
+`ThreatClassic2`, `ThreatPlates`, `VuhDo`, `WIM` and `WhatsTraining`.
+`Bridges/ForeverDungeonJournal/Anchors.lua` (id `ForeverDungeonJournalAnchors`)
+adds the same handling for DungeonJournal's windows beside its existing bridge.
+
+Several of them go beyond a table of spots, each inside `pcall` and described
+in its README: a full-screen parent or flash fitted to the game rectangle
+(`ForeverAuras`, `WIM`, `DBM`, `ThreatClassic2`), a post-hook that keeps the
+addon from saving the fitted spot as the player's own (`DBM`, `Attune`,
+`AllTheThings`, `SilverDragon`), a post-hook on the addon's own placement
+function where a tick would be too late (`GearQuest`, `Gargul`, `MaxDps`,
+`EnhanceQoL`, `Plumber`, `NovaInstanceTracker`, `GlowingBars`,
+`ShortestPathForever`), world-map pins kept off `UIParent` (`GatherLite`), and
+one-time searches for unnamed frames that never run from a tick (`BigWigs`,
+`MiniAuras`, `ThreatPlates`).
+
+### Library bridges
+
+Two bridges adapt a shared library instead of one addon, so they have no target
+folder: they register on every Forever client, look their library up through
+`LibStub` until it exists, and only post-hook it (re-installing the hook when a
+newer copy of the library replaces its functions).
+
+- `Bridges/Ace3`: AceGUI `Frame` and `Window` containers and AceConfigDialog's
+  windows and confirm popup are unnamed and open at `CENTER` of `UIParent`.
+  Each one gets a `get` spot when AceGUI registers it. A window the player
+  dragged or resized has other anchors and is left alone
+  (`tests/bridge-ace3.lua`).
+- `Bridges/LibWindow`: LibWindow-1.1 restores a window against the whole of
+  `UIParent` and saves it the same way on drags, clicks and hides. A window
+  lying across the seam is moved onto Mainhand; one wholly on Mainhand or wholly
+  on another display is left alone. While the bridge holds a window, a save that
+  was not a drag is undone so the addon's stored spot stays its own
+  (`tests/bridge-libwindow.lua`).
 
 `Bridges/ForeverPlus` is not a default-anchor bridge: it is the former
 `Core/ForeverPlusWarnings.lua`, moved behind the contract with unchanged
@@ -435,6 +485,7 @@ Offhand or other bridges.
 
 Regression suites:
 - `tests/bridge-shared-anchors.lua`: the shared helper's fit rule, holder, registration and inert load.
+- `tests/bridge-<name>.lua` for each bridge of the popular Forever addons and the two library bridges, with the same cases; `tests/bridge-builtin-load.lua` loads every manifest bridge together, with no addon, off Forever, and with every addon present.
 - `tests/bridge-beastfinder.lua`, `bridge-easyfishing.lua`, `bridge-foreverledger.lua`, `bridge-gathercraft.lua`, `bridge-mobinfo2.lua`, `bridge-questie.lua`, `bridge-rarescanner.lua`: each bridge's inert load, default spots, dragged frames, unspanned release and addon-specific parts, on the mock client in `tests/support/bridge-client.lua`.
 - `tests/bridges-contract.lua`: registry, storage, dispatch, isolation, public API, and core purity.
 - `tests/bridge-daylightui-layout.lua`: built-in DaylightUI bridge inert load, layout, Edit Mode (`Replace` 2.2.3+ and `ImportLayout` 2.2.1), scenes, rolls, and legacy `DaylightOffhand` stand-down.

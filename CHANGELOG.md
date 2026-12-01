@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Improved addon coverage on Forever
+
+- Added built-in Forever bridges for 47 more of the most popular addons, including Deadly Boss Mods, BigWigs, Auctionator, Plater, Pawn, ALL THE THINGS, HealBot, VuhDo, Decursive, Prat, WIM, Gargul, Method Raid Tools, AtlasLoot, Atlas, HandyNotes, ForeverAuras and Spoken. Windows, alerts, timer bars and anchors those addons open at the middle, top, bottom or far edge of the whole screen appear on Mainhand while they are still at the addon's own default. Anything you dragged stays where you put it. [docs/FOREVER-TOP-100.md](docs/FOREVER-TOP-100.md) lists each addon and what is not handled. Automated tests only: none of these has been checked in a live client yet.
+- Windows that addons build with the Ace3 and LibWindow libraries (many options windows, and all of RCLootCouncil's) open on Mainhand instead of across the seam.
+- DungeonJournal's journal, run log, trackers and dialogs open on Mainhand.
+
+### For addon developers
+
+- The shared default-anchor helper accepts a `get` function for frames without a global name and a `when` condition per spot.
+
 ## [2.1.5-beta.45] - 2026-11-29
 
 Paired with **Windows Companion 2.1.9-beta.5**.

@@ -202,6 +202,7 @@ end
 -- ahead of the DaylightUI block.
 local expectedAnchorBridges = {
     "Bridges/Shared/DefaultAnchors.lua",
+    "Bridges/Ace3/Bridge.lua",
     "Bridges/AdiBags/Bridge.lua",
     "Bridges/AllTheThings/Bridge.lua",
     "Bridges/AnglersJournal/Bridge.lua",
@@ -257,6 +258,7 @@ local expectedAnchorBridges = {
     "Bridges/ForeverAuras/Bridge.lua",
     "Bridges/ForeverCore/Bridge.lua",
     "Bridges/ForeverDungeonJournal/Bridge.lua",
+    "Bridges/ForeverDungeonJournal/Anchors.lua",
     "Bridges/ForeverLedger/Bridge.lua",
     "Bridges/ForeverLevelingBiS/Bridge.lua",
     "Bridges/ForeverPlus/Bridge.lua",
@@ -274,6 +276,7 @@ local expectedAnchorBridges = {
     "Bridges/Leatrix/Maps.lua",
     "Bridges/Leatrix/Settings.lua",
     "Bridges/LFGForever/Bridge.lua",
+    "Bridges/LibWindow/Bridge.lua",
     "Bridges/MapUtils/Bridge.lua",
     "Bridges/MapWise/Data.lua",
     "Bridges/MapWise/Bridge.lua",
@@ -341,7 +344,7 @@ local foreverText = assert(io.open("Offhand_Forever.toc", "rb")):read("*a")
 assert(foreverText:match("## OptionalDeps:%s*DaylightUI"), "Forever manifest should declare OptionalDeps: DaylightUI for load order")
 local foreverOptionalDeps = "," .. (assert(foreverText:match("## OptionalDeps:([^\r\n]*)")):gsub("%s", "")) .. ","
 for _, target in ipairs({ "AnglersJournal", "Beastfinder", "DialogueUI", "EasyFishing", "ForeverLedger", "ForeverPlus", "Gathercraft",
-    "MobInfo2", "Questie", "QuestieTrace", "RareScanner",
+    "MobInfo2", "Questie", "QuestieTrace", "RareScanner", "ForeverDungeonJournal",
     "AllTheThings", "Atlas", "AtlasLootClassic", "AtlasLootContinued", "Attune", "Auctionator",
     "BetterBlizzFrames", "BetterBlizzPlates", "BigWigs", "BtWQuests", "CooldownManagerCentered", "DBM-Core",
     "Decursive", "EnhanceQoL", "FojjiCore", "ForeverAuras", "ForeverCore", "ForeverLevelingBiS",

@@ -118,6 +118,7 @@ UI\WhatsNew.lua
 UI\Wizard.lua
 # Built-in Bridges
 Bridges\Shared\DefaultAnchors.lua
+Bridges\Ace3\Bridge.lua
 Bridges\AdiBags\Bridge.lua
 Bridges\AllTheThings\Bridge.lua
 Bridges\AnglersJournal\Bridge.lua
@@ -173,6 +174,7 @@ Bridges\FojjiCore\Bridge.lua
 Bridges\ForeverAuras\Bridge.lua
 Bridges\ForeverCore\Bridge.lua
 Bridges\ForeverDungeonJournal\Bridge.lua
+Bridges\ForeverDungeonJournal\Anchors.lua
 Bridges\ForeverLedger\Bridge.lua
 Bridges\ForeverLevelingBiS\Bridge.lua
 Bridges\ForeverPlus\Bridge.lua
@@ -190,6 +192,7 @@ Bridges\KerzoQuestLog\Bridge.lua
 Bridges\Leatrix\Maps.lua
 Bridges\Leatrix\Settings.lua
 Bridges\LFGForever\Bridge.lua
+Bridges\LibWindow\Bridge.lua
 Bridges\MapUtils\Bridge.lua
 Bridges\MapWise\Data.lua
 Bridges\MapWise\Bridge.lua
