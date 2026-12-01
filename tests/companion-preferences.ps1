@@ -170,13 +170,13 @@ try {
         throw 'Companion release archives must include their exact version in the filename.'
     }
     $releaseBase = 'https://github.com/N4UX-GIT/Offhand-DualMonitor/releases'
-    $publicPortable = '2.1.9-beta.4'
+    $publicPortable = '2.1.9-beta.5'
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Offhand.toc') -Raw
     $baseVersion = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Version:\s*(\S+)').Groups[1].Value
     $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
     if (-not $baseVersion -or -not $channel) { throw 'Missing paired Companion version in Offhand.toc.' }
     $preparedVersion = "$baseVersion-$channel"
-    $documentedVersions = @{ 'README.md' = $preparedVersion; 'Website\index.html' = $publicPortable }
+    $documentedVersions = @{ 'README.md' = $preparedVersion; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable }
     foreach ($relativePath in $documentedVersions.Keys) {
         $publicSurface = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\$relativePath") -Raw
         $version = $documentedVersions[$relativePath]
