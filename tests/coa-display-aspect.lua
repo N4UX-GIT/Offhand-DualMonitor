@@ -37,3 +37,12 @@ current = "1920x1080"
 addon:ApplyCoADisplay("restored")
 assert(current == "1920x1080" and not OffhandDB.coaDisplayResolution)
 print("PASS: CoA resolution ownership, delayed scale, graphics restart and restore")
+
+addon.db.enabled = true
+OffhandCoAWindow.token = "new-span"
+addon:ApplyCoADisplay("spanned", 3000, 1920)
+assert(current == "3000x1920" and OffhandDB.coaDisplayResolution.original == "1920x1080")
+OffhandCoAWindow.token = "new-restore"
+addon.db.enabled = false
+addon:ApplyCoADisplay("restored")
+assert(current == "1920x1080")

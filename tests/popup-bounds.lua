@@ -274,6 +274,11 @@ do
     addon.PopupBounds:Constrain(root, model)
     assert(math.abs(root.points[1][5] * 1.5 - 1036) < 0.001 and root.bottom == -300,
         "an oversized comparison must keep its visual top visible and retain its size")
+    local fitLimit
+    root.GetScale = function() return 1 end
+    addon.PopupBounds:Constrain(root, model, function(_, limit) fitLimit = limit end)
+    assert(math.abs(fitLimit - 992 / (1140 + 450)) < 0.00001,
+        "an opt-in tooltip must fit both the comparison text and the model within the margins")
     model.shown = false
     root.bottom = 250
     assert(not addon.PopupBounds:Constrain(root, model),

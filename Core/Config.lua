@@ -40,6 +40,7 @@ local defaultSettings = {
     speechBubbleCompensation = true, -- Replace enlarged bubbles only on affected mixed-height spans
     speechBubbleScale = 1.00,       -- Fine tuning for Offhand's replacement bubble
     groupLootPosition = {},         -- Optional normalized Mainhand position for the first group-loot roll
+    leaderToolsPosition = {},       -- Expanded drawer's top-left within the available Mainhand area
     groupLootStackDirection = "UP", -- Preserve Blizzard's upward stack unless the user selects downward
     antiShimmer = false,            -- Stabilize ground textures by disabling FSR edge sharpening and using bicubic resampling
     chatPosition = "GAME",          -- "GAME" (bottom-left of 3D curved monitor) or "DECK" (bottom bay of vertical monitor)
@@ -638,7 +639,17 @@ function ForeverPersistence:RestorePositions()
             -- exclusive owner and must not be combined with a stale W* value.
             Offhand.db.savedWorkspacePositions[name] = nil
         elseif (kind == "W" or kind == "W2" or kind == "W3" or kind == "W4" or kind=="W5") and x and y then
+            -- The legacy CVar stores coordinates only. Retain an intentional
+            -- Social/Character overlap when it restores the same disk anchor.
+            local existing = Offhand.db.savedWorkspacePositions[name]
+            local overlapPeerAnchor
+            if (name == "SocialUIFrame" or name == "CharacterFrame") and type(existing) == "table"
+                and existing.regionId == regionId and tonumber(existing.x) and tonumber(existing.y)
+                and math.abs(existing.x - x) < 0.01 and math.abs(existing.y - y) < 0.01 then
+                overlapPeerAnchor = existing.overlapPeerAnchor
+            end
             Offhand.db.savedWorkspacePositions[name] = {
+                overlapPeerAnchor = overlapPeerAnchor,
                 regionId=kind=="W5" and regionId or nil,
                 x = x,
                 y = y,
@@ -1108,7 +1119,8 @@ function Offhand:InitializeConfig()
         OffhandDB.profiles = {}
         OffhandDB.profiles["Default"] = {}
         for k, v in pairs(OffhandDB) do
-            if k ~= "profiles" and k ~= "onboarding" and k ~= "compatibility" and k ~= "lastSeenRelease" and k ~= "bridges" then
+            if k ~= "profiles" and k ~= "onboarding" and k ~= "compatibility" and k ~= "lastSeenRelease"
+                and k ~= "lastSeenCoARelease" and k ~= "bridges" then
                 OffhandDB.profiles["Default"][k] = v
                 OffhandDB[k] = nil
             end

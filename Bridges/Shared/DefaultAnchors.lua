@@ -108,7 +108,8 @@ local function fit(self, name)
     if not (atDefault or atOurs) then return false end
     local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return false end
-    local dx, dy = Shared.PointDelta(spot[2])
+    local dx, dy = 0, 0
+    if not self.enabled or self.enabled() then dx, dy = Shared.PointDelta(spot[2]) end
     local k = base / scale                           -- SetPoint offsets are in the frame's own units
     local nx, ny = spot[3] + dx * k, spot[4] + dy * k
     if Shared.Near(x, nx) and Shared.Near(y, ny) then return false end   -- already there, or nothing to shift
@@ -154,8 +155,8 @@ local function holds(self, name)
     return false
 end
 
-function Shared.NewAnchorFitter(spots)
-    local fitter = { spots = spots, moves = 0, moved = WeakKeys(), watched = WeakKeys() }
+function Shared.NewAnchorFitter(spots, enabled)
+    local fitter = { spots = spots, enabled = enabled, moves = 0, moved = WeakKeys(), watched = WeakKeys() }
 
     function fitter:Fit(name)
         local ok, did = pcall(fit, self, name)

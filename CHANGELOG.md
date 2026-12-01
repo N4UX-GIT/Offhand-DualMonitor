@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## [2.1.5-beta.46] - 2026-12-01
+
+Paired with the published Windows Companion **2.1.9-beta.5**.
+
+### Addon windows and alerts
+
+- Find and remember eligible addon windows on Retail and Classic as well as Forever. Place fixed alerts on either monitor or drag an outline to save a custom spot. Reset restores their original anchor.
+- On Forever, Beast Training Tracker’s alert can follow Mainhand or use a custom location even while hidden.
+- On Retail and Forever, position Blizzard’s Leader Tools drawer on Mainhand under **Display & HUD > Leader Tools**, even while solo.
+
+### Forever fixes
+
+- The default backpack repairs a background layer that could obscure its items. The Friends list retains its upper portrait-workspace position when Escape opens the menu with Character open.
+- Dialogue UI fits its quest panel and tall reward comparisons to Mainhand. Waypoint UI clips its quest beam at the game screen edge.
+
+### Conquest of Azeroth
+
+- Adjust cursor size after Span or Restore, center the game menu on Mainhand, and open the installed-addon browser from Addon Tools. DragonUI users can reach its Modules settings from the browser. CoA has a dedicated in-game guide page.
+
 ## [2.1.5-beta.45] - 2026-11-29
 
 Paired with **Windows Companion 2.1.9-beta.5**.

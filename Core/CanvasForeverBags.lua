@@ -350,19 +350,13 @@ function Adapter.Install(Canvas, services)
             math.max(minY, math.min(targetY, maxY)), frameScale, parentScale, fitFallback
     end
 
-    -- StartMoving sets WoW's user-placed flag, which persists ContainerFrame1
-    -- into layout-local.txt with FrameLevel: 1 on reload/logout and leaves its
-    -- FlatPanelBackgroundTemplate (Bg) drawn over the bag slots on the next
-    -- session. Clear the cache flag out of combat and heal any stale Bg level.
-    local function RepairForeverNativeBagLayering(frame)
-        if not frame or IsCombatRestricted() then return end
-        if HasFlag(frame, "IsForbidden", false) and frame.SetUserPlaced
-            and (not frame.IsUserPlaced or HasFlag(frame, "IsUserPlaced", true)) then
-            pcall(frame.SetUserPlaced, frame, false)
-        end
+    -- Blizzard's flat background belongs below the slots. Its cached level can
+    -- instead reach 10000 while the native backpack itself sits at level 1.
+    local function RepairBagBackground(frame)
+        if not HasFlag(frame, "IsForbidden", false) or not HasFlag(frame, "IsProtected", false) then return end
         local bg = frame.Bg
-        if bg and HasFlag(frame, "IsForbidden", false) and HasFlag(frame, "IsProtected", false)
-            and HasFlag(bg, "IsForbidden", false) and HasFlag(bg, "IsProtected", false)
+        if bg and HasFlag(bg, "IsForbidden", false) and HasFlag(bg, "IsProtected", false)
+            and bg.GetParent and bg:GetParent() == frame
             and type(frame.GetFrameLevel) == "function"
             and type(bg.GetFrameLevel) == "function" and type(bg.SetFrameLevel) == "function" then
             local okF, frameLevel = pcall(frame.GetFrameLevel, frame)
@@ -373,6 +367,37 @@ function Adapter.Install(Canvas, services)
                 pcall(bg.SetFrameLevel, bg, frameLevel)
             end
         end
+    end
+
+    -- A background left above the item slots survives restoring a single window.
+    -- Observe Blizzard's opens independently of the workspace and Gamepad movers.
+    -- Single-screen recovery changes artwork only, preserving the player's bag position.
+    local layerCheckPending = false
+    local function RepairVisibleBackpack()
+        layerCheckPending = false
+        if Offhand._loggingOut or IsCombatRestricted() or not Offhand.db or not Offhand.db.enabled
+            or (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon()) then return end
+        local frame = _G.ContainerFrame1
+        if not frame or not HasFlag(frame, "IsForbidden", false) or not frame:IsShown() then return end
+        local parent = frame:GetParent()
+        if parent and (parent == UIParent or parent == _G.ContainerFrameContainer) then
+            RepairBagBackground(frame)
+        end
+    end
+
+    function Canvas:QueueBackpackLayerCheck()
+        if not Offhand.isForever or layerCheckPending or IsCombatRestricted() then return end
+        local frame = _G.ContainerFrame1
+        if not frame or not HasFlag(frame, "IsForbidden", false) or not frame:IsShown() then return end
+        layerCheckPending = true
+        C_Timer.After(0, RepairVisibleBackpack)
+    end
+
+    if Offhand.isForever and EventRegistry and EventRegistry.RegisterCallback then
+        -- Blizzard emits this from ContainerFrame_OnShow, including direct OpenBackpack calls.
+        EventRegistry:RegisterCallback("ContainerFrame.OpenBag", function(_, frame)
+            if frame == _G.ContainerFrame1 then Canvas:QueueBackpackLayerCheck() end
+        end, Canvas)
     end
 
     -- This restore deliberately bypasses the generic panel lifecycle. It does not
@@ -386,7 +411,13 @@ function Adapter.Install(Canvas, services)
             or not frame.IsShown or not frame:IsShown() then return false end
         local inCombat = IsCombatRestricted()
         if inCombat and not CanRepairCombatAnchor(frame, state, Offhand.db.keepBagToggleOpen) then return false end
-        if not inCombat then RepairForeverNativeBagLayering(frame) end
+        if not inCombat then
+            if HasFlag(frame, "IsForbidden", false) and frame.SetUserPlaced
+                and (not frame.IsUserPlaced or HasFlag(frame, "IsUserPlaced", true)) then
+                pcall(frame.SetUserPlaced, frame, false)
+            end
+            RepairBagBackground(frame)
+        end
         local position, onWorkspace = GetForeverNativeBagSavedPosition(frame)
         if inCombat then
             -- Never invent or capture placement during combat. Read geometry

@@ -6,6 +6,10 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
+Beta 46 has four shared pages covering addon discovery, fixed alerts, Leader
+Tools and Forever fixes. A fifth page opens first on Conquest of Azeroth
+and explains cursor sizing and the DragonUI modules shortcut.
+
 Before packaging an addon release:
 
 Lead with the change most players can use. Group features and improvements

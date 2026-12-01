@@ -3,8 +3,8 @@
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.45
-## X-Offhand-Addon-Release: beta.45
+## X-Offhand-Release: beta.46
+## X-Offhand-Addon-Release: beta.46
 ## X-Offhand-Companion-Version: 2.1.9
 ## X-Offhand-Companion-Release: beta.5
 ## X-Offhand-Companion-Protocol: 1
@@ -16,7 +16,7 @@
 ## IconTexture: Interface\AddOns\Offhand\Media\OffhandLogo64x64.blp
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: OffhandDB
-## OptionalDeps: AnglersJournal
+## OptionalDeps: AnglersJournal, WaypointUI
 ## SavedVariablesPerCharacter: OffhandCharDB
 
 # Core Subsystems
@@ -76,6 +76,7 @@ Core\CanvasPanelLifecycle.lua
 Core\CanvasPanelPlacement.lua
 Core\Canvas.lua
 Core\LearnedAddonWindows.lua
+Core\FixedAddonWindows.lua
 Core\AddonScanner.lua
 Core\WorkspaceBehavior.lua
 Core\WorkspaceToggleKeys.lua
@@ -132,6 +133,7 @@ Bridges\BagSmith\Bridge.lua
 Bridges\BagSmith\Bags.lua
 Bridges\Bartender4\Bridge.lua
 Bridges\Beastfinder\Bridge.lua
+Bridges\BeastTrainingTracker\Bridge.lua
 Bridges\BetterBags\Data.lua
 Bridges\BetterBags\Bags.lua
 Bridges\BlizzMove\Bridge.lua
@@ -198,6 +200,7 @@ Bridges\TinyTooltipReforged\Bridge.lua
 Bridges\TipTac\Bridge.lua
 Bridges\Titan\Bridge.lua
 Bridges\Tukui\Bridge.lua
+Bridges\WaypointUI\Bridge.lua
 Bridges\XPerl\Bridge.lua
 Bridges\ZPerl\Bridge.lua
 Bridges\Zygor\Bridge.lua

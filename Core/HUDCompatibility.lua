@@ -216,6 +216,7 @@ function Compatibility.ShouldPreservePopupPosition(frame, name, allowUserPlaced)
     if type(name) == "string" and linkedChatPopupRoots[name] then return true end
     if Compatibility.HasDependentPopupAnchors(frame) then return true end
     if allowUserPlaced then return false end
+    if Offhand.FixedAddonWindows and Offhand.FixedAddonWindows:OwnsPosition(frame, name) then return true end
     local learned = Offhand.LearnedAddonWindows
     if learned and learned:OwnsPosition(frame, name) then return true end
     if type(frame.IsUserPlaced) == "function" then

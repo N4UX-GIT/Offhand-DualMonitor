@@ -8,6 +8,8 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.46"] = { pages = {"ADDONS", "ALERTS", "LEADER", "FIXES"},
+        coaPage = "COA", prefix = "WHATS_NEW_46_" },
     ["2.1.5-beta.45"] = { pages = {"ADDONS", "MAPS", "PANELS", "INTEGRATIONS",
         "COMPANION", "SETUP", "CHAT_BAGS", "ADDON_FIXES"}, prefix = "WHATS_NEW_45_" },
     ["2.1.5-beta.44"] = { highlights = "WHATS_NEW_BETA44",
@@ -35,11 +37,18 @@ local function Compare(actual, expected)
     return Offhand.Viewport:CompareReleaseVersions(actual, expected)
 end
 
+local function CoAPage(release)
+    if release and release.coaPage and Offhand.API and Offhand.API.IsCoAClient
+        and Offhand.API.IsCoAClient() then return release.coaPage end
+end
+
 function WhatsNew:HasUnseenRelease()
     local current = Offhand.fullVersion
     if type(OffhandDB) ~= "table" or type(current) ~= "string" or current == "" then return false end
     local seen = OffhandDB.lastSeenRelease
-    if seen == current then return false end
+    if seen == current then
+        return OffhandDB.lastSeenCoARelease ~= current and CoAPage(releases[current]) ~= nil
+    end
     local order = Compare(current, seen)
     return order == nil or order > 0
 end
@@ -64,7 +73,7 @@ local function SuggestStore()
 end
 
 local function Fit(f, metrics)
-    local paged = f.release and f.release.pages
+    local paged = f.pages
     local width = paged and math.max(340, math.min(580, (metrics and metrics.gameWidth or UIParent:GetWidth()) - 32)) or 560
     local inner = width - 48
     f:SetWidth(width)
@@ -149,7 +158,7 @@ end
 
 local function SetPage(f, page, metrics)
     local release = f.release
-    local pages = release and release.pages
+    local pages = f.pages
     f.page = page
     local message
     if pages then
@@ -176,7 +185,7 @@ end
 
 local function Turn(f, delta)
     local dest = f.page + delta
-    if dest >= 1 and dest <= #f.release.pages then SetPage(f, dest, Metrics()) end
+    if dest >= 1 and dest <= #f.pages then SetPage(f, dest, Metrics()) end
 end
 
 local function CycleFocus(f, delta)
@@ -201,7 +210,7 @@ local function CloseGuide()
 end
 
 local function NavigationAction(f, key)
-    if not f:IsShown() or not (f.release and f.release.pages) or Offhand:IsBlizzardInputReserved()
+    if not f:IsShown() or not f.pages or Offhand:IsBlizzardInputReserved()
         or GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() or f.link.HasFocus and f.link:HasFocus()
         or IsControlKeyDown and IsControlKeyDown() or IsAltKeyDown and IsAltKeyDown()
         or key:sub(1, 3) == "PAD" and not Offhand:IsGamepadUIEnabled() then return end
@@ -217,7 +226,12 @@ end
 
 function WhatsNew:Dismiss()
     if not dialog or not dialog:IsShown() then return end
-    if self:HasUnseenRelease() then OffhandDB.lastSeenRelease = Offhand.fullVersion end
+    if self:HasUnseenRelease() then
+        OffhandDB.lastSeenRelease = Offhand.fullVersion
+        if dialog.release and dialog.pages and dialog.pages[1] == dialog.release.coaPage then
+            OffhandDB.lastSeenCoARelease = Offhand.fullVersion
+        end
+    end
     local afterDismiss = self.afterDismiss
     self:Interrupt()
     if afterDismiss then C_Timer.After(0, afterDismiss) end
@@ -324,7 +338,7 @@ local function CreateDialog()
     f.close = Button(L["BTN_CLOSE"], "BOTTOMRIGHT", -24, function() WhatsNew:Dismiss() end)
     f.previous = Button(L.WHATS_NEW_PREVIOUS, "BOTTOMLEFT", 24, function() Turn(f, -1) end)
     f.next = Button(L.WHATS_NEW_NEXT, "BOTTOMRIGHT", -24, function()
-        if f.page == #f.release.pages then WhatsNew:Dismiss() else Turn(f, 1) end
+        if f.page == #f.pages then WhatsNew:Dismiss() else Turn(f, 1) end
     end)
     local progress = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     progress:SetPoint("BOTTOM", f, "BOTTOM", 0, 22)
@@ -337,7 +351,7 @@ local function CreateDialog()
     link:SetScript("OnEnterPressed", link.ClearFocus)
     link:SetScript("OnTabPressed", function(self)
         self:ClearFocus()
-        if f.release and f.release.pages then CycleFocus(f, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1) end
+        if f.pages then CycleFocus(f, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1) end
     end)
     f.link = link
     local hint = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -366,7 +380,7 @@ local function CreateDialog()
     f:SetScript("OnEvent", function(self, event)
         if not self:IsShown() then return end
         if event == "PLAYER_REGEN_DISABLED" then
-            if not (self.release and self.release.pages) then return end
+            if not self.pages then return end
             local resume = WhatsNew.afterDismiss
             WhatsNew:Interrupt()
             if resume then Offhand:RunOrQueueCombat(resume) end
@@ -386,7 +400,10 @@ function WhatsNew:Open(metrics)
     dialog = dialog or CreateDialog()
     Controls.StyleSurface(dialog, "window")
     dialog.release = release
-    local paged = dialog.release and dialog.release.pages
+    dialog.pages = release and release.pages
+    local coaPage = CoAPage(release)
+    if coaPage then dialog.pages = {coaPage, unpack(release.pages)} end
+    local paged = dialog.pages
     dialog.suggestStore = SuggestStore()
     dialog.title:SetText(L["WHATS_NEW_TITLE"]:format(Offhand.fullVersion))
     Controls.SetRecommendedButton(dialog.storeButton, dialog.suggestStore)

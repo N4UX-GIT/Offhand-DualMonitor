@@ -1,10 +1,14 @@
 local addonFolder, Offhand = ...
-if not Offhand.isForever then return end
+local legacyInventory = Offhand.isLegacyWrath and type(GetNumAddOns) == "function"
+    and type(GetAddOnInfo) == "function"
+local modernInventory = C_AddOns and type(C_AddOns.GetNumAddOns) == "function"
+    and type(C_AddOns.GetAddOnInfo) == "function"
+if not (modernInventory or legacyInventory) then return end
 
-local Scanner = {}
+local Windows = Offhand.LearnedAddonWindows
+local Scanner = { inventoryOnly = not (Windows and Windows.supportsPlacement) }
 Offhand.AddonScanner = Scanner
 local ownFolder = addonFolder:lower()
-local Windows = Offhand.LearnedAddonWindows
 local MAX_RECORDS, BATCH = 128, 64
 local active, seen = {}, {}
 local observedProfile, children, cursor, nextSweep
@@ -13,6 +17,7 @@ local function RestartSweep()
     children, nextSweep, enumerating, lastFrame = nil, nil, nil, nil
 end
 local function Store()
+    if Scanner.inventoryOnly then return end
     local db = Offhand.db
     return db and type(db.addonScanner) == "table" and db.addonScanner or nil
 end
@@ -32,7 +37,7 @@ function Scanner:Mode()
 end
 
 function Scanner:SetMode(mode)
-    if not Offhand.db or (mode ~= "off" and mode ~= "review" and mode ~= "mainhand") then return end
+    if self.inventoryOnly or not Offhand.db or (mode ~= "off" and mode ~= "review" and mode ~= "mainhand") then return end
     local s = Store() or {}
     Offhand.db.addonScanner = s
     s.mode = mode
@@ -60,9 +65,13 @@ end
 
 local function HasBridge(owner, name)
     local registry = Offhand.Bridges
+    local bridge = registry and registry:Get(owner)
+    if name and bridge and bridge.defaultAnchorsOnly then
+        return bridge.defaultAnchors[name] ~= nil
+    end
     local shared = Offhand.API.GetBridgeNamespace("Shared")
     if shared.defaultBridgeOwners and shared.defaultBridgeOwners[owner] then return true end
-    if registry and registry:Get(owner) then return true end
+    if bridge then return true end
     local declared = registry and registry:GetInventoryWindows(owner)
     if declared and (not name or declared[name]) then return true end
     for id, spec in pairs(Offhand.AddonWindowCatalog or {}) do
@@ -71,6 +80,10 @@ local function HasBridge(owner, name)
         end
     end
     return false
+end
+
+function Scanner:HasPlacementOwner(owner, name)
+    return HasBridge(owner, name)
 end
 
 local function Save(s, name, selection, policy)
@@ -95,7 +108,15 @@ end
 
 local function Observe(frame, metrics, s)
     local selection = Windows:DescribeSelection(frame)
-    if not selection then return end
+    if not selection then
+        if frame and frame.IsVisible and frame:IsVisible() and Offhand.FixedAddonWindows then
+            local info = Offhand.FixedAddonWindows:Inspect(frame)
+            if info and Room(seen, info.name) then
+                seen[info.name] = {owner=info.owner, file=info.file, status=info.current and "FIXED" or "IDENTIFY"}
+            end
+        end
+        return
+    end
     local name, owner = selection.name, selection.owner
     local rule = type(s.rules) == "table" and s.rules[name]
     local status
@@ -174,6 +195,7 @@ end
 
 function Scanner:Tick()
     SyncProfile()
+    if Offhand.FixedAddonWindows then Offhand.FixedAddonWindows:Refresh() end
     local s = Store()
     local enabled = Offhand.db and Offhand.db.enabled and self:Mode() ~= "off"
     if not enabled and not next(active) then return end
@@ -227,8 +249,10 @@ end
 
 function Scanner:Inventory()
     local names = {}
-    for index = 1, C_AddOns.GetNumAddOns() do
-        local name = C_AddOns.GetAddOnInfo(index)
+    local count = legacyInventory and GetNumAddOns or C_AddOns.GetNumAddOns
+    local info = legacyInventory and GetAddOnInfo or C_AddOns.GetAddOnInfo
+    for index = 1, count() do
+        local name = info(index)
         if type(name) == "string" and name:lower() ~= ownFolder then names[#names + 1] = name end
     end
     table.sort(names)
@@ -237,8 +261,14 @@ end
 
 function Scanner:AddonStatus(name)
     if Offhand.CanvasCompatibility.IsAddonLoaded(name) then return "LOADED", HasBridge(name) end
-    if C_AddOns.GetAddOnEnableState(name, UnitGUID("player")) == 0 then return "DISABLED", HasBridge(name) end
-    return "UNLOADED", HasBridge(name)
+    local disabled
+    if legacyInventory then
+        local _, _, _, enabled = GetAddOnInfo(name)
+        disabled = not enabled or enabled == 0
+    elseif type(C_AddOns.GetAddOnEnableState) == "function" then
+        disabled = C_AddOns.GetAddOnEnableState(name, UnitGUID("player")) == 0
+    end
+    return disabled and "DISABLED" or "UNLOADED", HasBridge(name)
 end
 
 function Scanner:WindowsFor(owner)
@@ -262,8 +292,18 @@ function Scanner:WindowsFor(owner)
     for name in pairs(bridge and type(bridge.defaultAnchors) == "table" and bridge.defaultAnchors or {}) do
         byName[name] = {name = name, owner = owner, status = "COVERED"}
     end
-    local manual = Offhand.db and Offhand.db.learnedAddonWindows
+    local manual = not self.inventoryOnly and Offhand.db and Offhand.db.learnedAddonWindows
     for name, record in pairs(type(manual) == "table" and manual or {}) do Add(name, record, "MANUAL") end
+    if not self.inventoryOnly then
+        for name, record in pairs(s and type(s.placements) == "table" and s.placements or {}) do
+            Add(name, record, Offhand.FixedAddonWindows:HasYielded(name) and "YIELDED" or "PLACED")
+        end
+        for name, file in pairs(bridge and bridge.placementFiles or {}) do
+            if byName[name] and byName[name].status == "COVERED" then
+                byName[name].file, byName[name].profile = file, Offhand.db
+            end
+        end
+    end
     for name, row in pairs(byName) do
         local state = active[name]
         if row.status == "RULE" and state and state.store == s and s.mode == "mainhand"

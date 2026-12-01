@@ -202,6 +202,32 @@ canvas:RepairShownSocialCommunityPanels()
 assert(social.x == 721 and social.y == 445 and character.moves == 1,
     "place Social beside Character's tab strip without moving the protected peer")
 assert(addon.db.savedWorkspacePositions.SocialUIFrame.x == 530, "keep the saved solo anchor")
+do
+    local saved = addon.db.savedWorkspacePositions
+    local originalSocial, originalCharacter = saved.SocialUIFrame, saved.CharacterFrame
+    local originalX, originalY = character.x, character.y
+    local rightPortrait = {workspaceLeft=1950.5, workspaceRight=3047.6,
+        workspaceBottom=90.7, workspaceTop=2041.1}
+    character.x, character.y = 1975.5, 1996.1
+    saved.CharacterFrame = {x=1975.5, y=1996.1}
+    saved.SocialUIFrame = {x=1975.5, y=1996.1}
+    local function FriendsTop()
+        local _, top = addon.CanvasPersistence.AvoidWorkspacePeer(social, rightPortrait,
+            1975.5, 1996.1, 490, 675)
+        return top
+    end
+    combat = false
+    assert(FriendsTop() < 1996, "space separately opened panels on a narrow portrait workspace")
+    saved.SocialUIFrame.overlapPeerAnchor = {x=1975.5, y=1996.1000001}
+    assert(FriendsTop() == 1996.1, "respect an overlapping drop after a SavedVariables round trip")
+    saved.CharacterFrame.y = 1900
+    assert(FriendsTop() < 1996, "moving the peer supersedes the old overlap choice")
+    saved.CharacterFrame.y = 1996.1
+    combat = true
+    assert(FriendsTop() < 1996, "preserve native combat panel spacing")
+    saved.SocialUIFrame, saved.CharacterFrame = originalSocial, originalCharacter
+    character.x, character.y = originalX, originalY
+end
 metrics.workspaceTop = 1950
 character.protected = false
 MerchantFrame = character

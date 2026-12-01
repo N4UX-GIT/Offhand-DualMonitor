@@ -47,13 +47,47 @@ function Menus:Center(frame, metrics)
     end)
     return ok and centered == true
 end
+-- CoA's Escape binding opens a standalone frame. Leave its buttons, bindings
+-- and panel registration to the client, and move only its native center anchor.
+local nativeCenter = {x = 0, y = 0}
+local coaMenu
+local function RefreshCoAMenu()
+    local frame = _G.EscapeMenu
+    if not Offhand.isLegacyWrath or Offhand.clientBuild ~= "12340" or not frame
+        or not Offhand.db or (InCombatLockdown and InCombatLockdown())
+        or (frame.IsForbidden and frame:IsForbidden()) or (frame.IsProtected and frame:IsProtected()) then return end
+    if coaMenu ~= frame then
+        frame:HookScript("OnShow", RefreshCoAMenu)
+        coaMenu = frame
+    end
+    local last = owned[frame]
+    if last and not Matches(frame, last) then owned[frame], last = nil, nil end
+    local db = Offhand.db
+    if frame._OffhandDragging or (frame.IsUserPlaced and frame:IsUserPlaced())
+        or (db.savedWorkspacePositions and db.savedWorkspacePositions.EscapeMenu)
+        or (db.savedMainPositions and db.savedMainPositions.EscapeMenu) then
+        owned[frame] = nil
+        return
+    end
+    local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
+    if not db.enabled or db.seamRedirect == false or (metrics and not metrics.isSpanned) then
+        if last then
+            frame:ClearAllPoints()
+            frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+            owned[frame] = nil
+        end
+    elseif metrics and frame:IsShown() and (last or Matches(frame, nativeCenter)) then
+        Menus:Center(frame, metrics)
+    end
+end
 function Menus:Refresh()
+    RefreshCoAMenu()
     self:RecoverForeverTrade()
     if not Offhand.db or not Offhand.db.enabled or (InCombatLockdown and InCombatLockdown()) then return end
     for frame, anchor in pairs(owned) do
         local ok, stillOwned = pcall(Matches, frame, anchor)
         if not ok or not stillOwned then owned[frame] = nil
-        else self:Center(frame) end
+        elseif frame ~= coaMenu then self:Center(frame) end
     end
 end
 

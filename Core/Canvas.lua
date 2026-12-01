@@ -3024,13 +3024,15 @@ function Offhand:InitializeCanvas()
     Canvas:UpdatePersistenceBehavior()
     Canvas:ConfigureWorldMap()
 
-    if Offhand.isForever and C_Timer and C_Timer.NewTicker and not Canvas.foreverPositionTicker then
-        Canvas.foreverPositionTicker = C_Timer.NewTicker(0.5, function()
-            if Offhand.Bridges then Offhand.Bridges:Refresh("tick") end
+    local placement = Offhand.LearnedAddonWindows and Offhand.LearnedAddonWindows.supportsPlacement
+    if (Offhand.isForever or placement) and C_Timer and C_Timer.NewTicker and not Canvas.positionTicker then
+        Canvas.positionTicker = C_Timer.NewTicker(0.5, function()
+            if Offhand.isForever and Offhand.Bridges then Offhand.Bridges:Refresh("tick") end
             if Offhand._displayGeometryTransitionActive then return end
-            if Offhand.CanvasAddonEscape then Offhand.CanvasAddonEscape:Refresh() end
+            if Offhand.isForever and Offhand.CanvasAddonEscape then Offhand.CanvasAddonEscape:Refresh() end
             if Offhand.LearnedAddonWindows then Offhand.LearnedAddonWindows:Refresh() end
             if Offhand.AddonScanner then Offhand.AddonScanner:Tick() end
+            if not Offhand.isForever then return end
             Canvas:RetryMissingExperimentalForeverProfessionsMovement()
             Canvas:MonitorDetachedChatSettingsPresentation()
             local editModeShown = EditModeManagerFrame and EditModeManagerFrame.IsShown

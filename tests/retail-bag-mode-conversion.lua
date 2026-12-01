@@ -59,6 +59,15 @@ assert(C_Container.CloseAllBags() == "container-native" and containerCloseCalls 
 -- unrelated saved visibility (especially WorldMapFrame).
 local timers = {}
 C_Timer = { After = function(_, callback) table.insert(timers, callback) end }
+local placementTick
+C_Timer.NewTicker = function(_, callback)
+    assert(not placementTick, "initialize only one placement timer")
+    placementTick = callback
+    return {}
+end
+local remembers, scans = 0, 0
+addon.LearnedAddonWindows = {supportsPlacement = true, Refresh = function() remembers = remembers + 1 end}
+addon.AddonScanner = {Tick = function() scans = scans + 1 end}
 local rescans, restores = 0, 0
 addon.Canvas.EnableFreeDragging = function() rescans = rescans + 1 end
 addon.Canvas.UpdateMapMovementBehavior = function() end
@@ -72,6 +81,13 @@ CreateFrame = function()
     return { RegisterEvent = function() end, SetScript = function() end }
 end
 addon:InitializeCanvas()
+addon:InitializeCanvas()
+addon._displayGeometryTransitionActive = true
+placementTick()
+assert(remembers == 0 and scans == 0)
+addon._displayGeometryTransitionActive = false
+placementTick()
+assert(remembers == 1 and scans == 1, "official clients must refresh both placement paths")
 addon.Canvas:RefreshAfterAddonLoaded()
 for _, callback in ipairs(timers) do callback() end
 assert(rescans >= 2 and restores == 0,

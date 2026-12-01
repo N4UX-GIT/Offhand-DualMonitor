@@ -934,7 +934,7 @@ function PopupBounds:ObserveTooltip(tooltip)
     return true
 end
 
-function PopupBounds:Constrain(frame, attachedFrame)
+function PopupBounds:Constrain(frame, attachedFrame, fitScale)
     if InCombatLockdown and InCombatLockdown() then return false end
     local metrics = Active()
     if not metrics or not Accessible(frame) then return false end
@@ -955,6 +955,19 @@ function PopupBounds:Constrain(frame, attachedFrame)
     local margin = 4 * (tonumber(metrics.hudScale) or 1)
     local minLeft, maxRight = metrics.gameLeft + margin, metrics.gameRight - margin
     local minBottom, maxTop = metrics.gameBottom + margin, metrics.gameTop - margin
+    if fitScale and frame.GetScale and maxRight > minLeft and maxTop > minBottom then
+        local scale = frame:GetScale()
+        if PublicNumber(scale) and scale > 0 then
+            local limit = scale * math.min((maxRight - minLeft) / width, (maxTop - minBottom) / height)
+            local ok, changed = pcall(fitScale, frame, limit)
+            if ok and changed then
+                -- Scaling changes both the root and its attached preview. Read
+                -- their new bounds before deciding where to put the root.
+                self:Constrain(frame, attachedFrame)
+                return true
+            end
+        end
+    end
     -- Move only the root. If the complete visual exceeds Mainhand, retain its
     -- scale and keep its top-left visible just as for an oversized root.
     local newLeft = left + (math.max(minLeft, math.min(visualLeft, maxRight - width)) - visualLeft)
@@ -969,7 +982,7 @@ function PopupBounds:Constrain(frame, attachedFrame)
     return ok
 end
 
-function PopupBounds:Queue(frame, getAttachedFrame)
+function PopupBounds:Queue(frame, getAttachedFrame, fitScale)
     if not frame then return end
     local function constrain()
         if frame.IsShown and not frame:IsShown() then return end
@@ -978,7 +991,7 @@ function PopupBounds:Queue(frame, getAttachedFrame)
             local ok, result = pcall(getAttachedFrame, frame)
             if ok then attached = result end
         end
-        PopupBounds:Constrain(frame, attached)
+        PopupBounds:Constrain(frame, attached, fitScale)
     end
     if C_Timer and C_Timer.After then C_Timer.After(0, constrain) else constrain() end
 end

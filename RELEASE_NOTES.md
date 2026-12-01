@@ -1,67 +1,27 @@
-<!-- offhand-companion-version: 2.1.9-beta.5 -->
+# Offhand 2.1.5 Beta 46
 
-# Offhand 2.1.5 Beta 45 and Windows Companion 2.1.9 Beta 5
+## Find and move addon windows
 
-Find the addon window that opens over your seam, center it on Mainhand, or save a custom place on Offhand. Beta 45 also adds new ways to plan panels before opening them and improves maps, detached chat and bags. Open `/offhand whatsnew` to browse eight in-game pages grouped under **Features & improvements** and **Bug fixes**. The guide uses your Settings border and waits for a login recovery prompt to finish before appearing automatically.
+Open **Addon Tools > Find Addon Windows**, choose **Review windows**, then open the addon window you want to move. Search by the addon's folder name. The placement tools now work on supported Retail and Classic clients as well as Forever. Clients without the necessary frame information can still browse installed addons. Protected or unidentified windows keep their existing placement.
 
-## Find Addon Windows on Forever
+- **Movable windows.** Drag the window to your Offhand screen. Choose **Remember a Window** and click **+ Add**. Use **Update** after moving a window you already saved.
+- **Fixed alerts.** Select an eligible alert and choose **Place on Mainhand** or **Place on Offhand**. For a custom spot, choose **Move position** and drag the outline. Right-click cancels the drag. **Reset position** restores the original anchor.
+- **Beast Training Tracker on Forever.** Select the tracker to place its learned-ability alert even while it is hidden. With popup redirection enabled, its default alert follows Mainhand. A real Hunter learning an ability remains a player test.
 
-Suppose an addon's options window opens over the seam. You can see whether Offhand recognizes it, then choose where it opens next time.
+## Place Leader Tools on your game screen
 
-1. Open **Addon Tools > Find Addon Windows** in Offhand Settings and select **Review windows**.
-2. Open the addon's options window normally and leave it visible for a few seconds. In the finder, search for the addon's folder name. The top **Previous** and **Next** buttons browse addons. The lower pair browse windows belonging to the selected addon. DaylightUI lists eleven known windows, including Bags and Auction House, even before you open them.
-3. To move eligible default windows from the middle of the span to your game screen, select **Center default windows on Mainhand**. You can exclude individual windows in the active profile. **Review windows** leaves their positions alone.
-4. To save a specific workspace position, choose **Addon Tools > Remember a Window**. Open the window, drag it to the spot you want on Offhand, click **+ Add** on its border, then **Done**. Close and reopen the addon window to check the placement.
+On Retail and Forever, span WoW and open **Display & HUD > Leader Tools**. Outside combat, choose **Move position** and drag the preview to the spot where you want Blizzard’s party and raid drawer to open. You can set it up while solo, including with Offhand to your left.
 
-Offhand leaves protected windows and windows controlled by a dedicated mover to their respective controls.
+## Forever fixes
 
-## New panel tools
+- **Backpack.** Offhand repairs the Blizzard backpack background when it rises over the items and makes the bag look grey.
+- **Friends list.** Friends keeps its saved position near the top of a portrait Offhand when you press Escape with the Character window open.
+- **Dialogue UI.** The quest panel fits within Mainhand, and tall reward comparisons scale together with their item previews. **Waypoint UI** keeps its waypoint attached to the tracked objective and clips the quest beam at the edge of Mainhand. The reported stacked-monitor quest and reward still need player confirmation.
 
-- **Place a closed panel** in **Panel layout > Where panels open**. Drag its preview and choose **Apply position**. The **Offhand map, Mainhand character** starter preset saves that combination for the eligible panels. Outside combat, use the **Cycle Offhand panel presets** binding, `/offhand preset next`, or `/offhand preset load <exact name>`. `/offhand preset` shows the current preset.
-- For a small display, open **Panel layout > In-game window scale > Show advanced options**, select its workspace, try **Preview 150%**, then **Apply size**. Use **Preview previous size** and apply it to return. **Recover Missing UI** lists which elements it can return to Mainhand and rechecks them when you confirm.
+## Conquest of Azeroth
 
-## Improved maps and navigation
+Use **Display & HUD > Cursor size** to adjust the pointer after Span or Restore. With Hardware Cursor off, clicking the selected size again reapplies it. The game menu follows Mainhand while spanned. **Addon Tools** opens the installed-addon browser on this client. If DragonUI reports an Addon Manager error, use **DragonUI modules** to open its settings and turn off that module under **Interface**. The in-game guide shows the CoA page only on CoA.
 
-- On Forever, drag the windowed World Map by its title to use the destination display's scale. With OpenMap, choose **Auto-Fit** to keep all four edges inside the display on later drags, reopens and spans after login. A reopened map that already fits keeps its placement. Use a fixed percentage for a particular size, **Move OpenMap to Offhand** to send it to a workspace, or **Recover OpenMap title** to bring its title back to Mainhand.
-- Mapster keeps its own map mover and scale. OneForAll's move and resize settings work independently, and you can finish dragging its map before Offhand handles Escape. To keep Leatrix Maps in charge, use its mover and scale controls. On Forever with Leatrix Maps, enable **Use Offhand map controls** under **Offhand Monitor > World Map Scaling & Navigation**. Open `/ltm`, turn off **Unlock map frame** and **Scale the map**, then type `/reload`. Use **Move world map to Mainhand** or **Move world map to Offhand**. The small Zone Map keeps its separate Leatrix controls.
-- The small Blizzard Zone Map has its own destination. Open it with the usual binding (Shift-M by default), then choose **Offhand Monitor > World Map Scaling & Navigation > Zone Map location**. Choose Mainhand or a workspace. **Let WoW place it** restores the former Blizzard position.
+## Installing the beta
 
-## Improved addon coverage on Forever
-
-- Supported windows, prompts, buttons and alerts from Beastfinder, EasyFishing, ForeverLedger, Gathercraft, MobInfo2, Questie/QuestieTrace and RareScanner can appear on Mainhand. Their custom anchors still take priority. Thanks to Kintrok for these integrations and the additional Blizzard popup handling.
-- Questie sizes its tracker and places quest-item tooltips relative to Mainhand. RareScanner's **Reset position** remembers its Mainhand spot. More Blizzard dialogs, including Add Friend, can follow Mainhand. Protected windows such as Quick Keybind keep their Blizzard placement on Forever build 71139.
-
-## Improved setup for uneven displays
-
-- Opening the calibration wizard keeps the saved seam. **Check display clarity** in the first-span guide puts a pattern on your game display, offers standard Windowed mode, and explains which screenshots help diagnose a blurry picture.
-- For a remembered side-by-side arrangement, use **Display & HUD > Remembered Window** to mark the workspace's visible top and bottom. Quest tooltips and workspace panels stay on the shorter display.
-- If you place WoW manually, keep Companion monitoring with auto-span off. Let it measure a change, type `/reload`, then open the wizard or `/offhand diag` to see which edge is clipped and by how many physical pixels. Both flag Second Monitor Panels (SegundaPantalla) when its viewport setting could move the camera after calibration.
-
-## Bug fixes on Forever
-
-- Detached chat windows keep their Mainhand or Offhand positions after restarting WoW. Two floating Prat tabs with a large saved profile stayed in place whether WoW was spanned at character selection or after entering the world. Docking or closing a tab still releases its placement.
-- Restore respects Blizzard's equipped-bag bar after Edit Mode and custom bag positions from Move My Bags. If WoW restricts a bag visibility read during reload or exit, Offhand can finish saving the other open panels. Separate Blizzard bags can stay open while Escape closes Trainer or Inspect. Bag tracking resumes when control returns after travel or crowd control.
-- Questie's tracker holds its position when other panels open and close. Dialogue UI's reward tooltip includes a raised 3D preview when fitting to Mainhand. Curator keeps both anchors that size a panel, and Offhand can bring a clipped Angler's Journal book onto a screen that fits its original size.
-- DaylightUI keeps a breath timer that you placed fully on Mainhand when it saves the spanned layout. Thanks to Kintrok for reproducing this and contributing the fix. On a controller, leaving a workspace panel open preserves an action already bound to Back.
-
-## Windows Companion Beta 5
-
-**New features.** Under **Configuration > Test WoW Span**, check which screen will hold the game and select **Start test**. **Keep span** saves it. **Undo**, Escape in the trial dialog, or the 20-second timeout returns to your previous window. Type `/reload` after keeping a new layout. If you place WoW manually, background monitoring can now measure which edges clip the intended displays.
-
-**Improvements.** The span review shows the planned pixel area compared with Mainhand. When WoW is measurable, the activity log also gives the pixel change from the current client. Check **Advanced > Display Diagnostics** for gaps or offsets that add unused pixels. If a Forever window shrinks after a manual span, **Copy Display Diagnostics** distinguishes an observed resize from a Restore performed by Companion.
-
-**Bug fixes.** Windows duplicate displays, such as a monitor mirrored to an HDMI receiver, are selected as one desktop. Reselect the affected desktop and Mainhand if Windows changes its group. The dashboard's **X** hides it in the notification area. **Exit Companion** stops monitoring, releases the tray menu and avoids a shutdown error from pending updates. Reopen **Help > What's new** for the Windows guide.
-
-## macOS and Linux test builds
-
-Companion test builds for **macOS and Linux** are available in the project Discord. Join the Offhand channels for the builds and feedback. [Offhand Discord](https://discord.gg/J2P3SM6pAY)
-
-## Install or update
-
-Close WoW and exit Companion. For the addon, extract the single `Offhand` folder into your WoW client’s `Interface/AddOns`. On a manual upgrade, back up your existing `Offhand/Core/CompanionTopology.lua` and `Offhand/Core/ForeverState.lua` if Companion generated them, then restore those two files after extraction. Keep this release’s `Core/CompanionWindowCoverage.lua`. If you still have the separate `Offhand_Placement` folder from the original Beta 44, remove that obsolete folder while WoW is closed.
-
-Extract the portable Companion ZIP outside the WoW installation, then open **Offhand.exe** and select the same client. The addon Settings header reads **Beta 45** and the Windows Companion version reads **2.1.9-beta.5**. Microsoft Store updates follow their own schedule. [Official releases and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases) · [Microsoft Store](https://apps.microsoft.com/detail/9PL4PW84Q90W)
-
-## Reports still open
-
-The affected setups still need confirmation for an RTX 5070 dual-4K freeze, a laptop disconnect, a spontaneous span shrink and physical HDMI receiver reattachment. The reports of missing incoming chat messages and a Hunter's blank EllesmereUI target also remain open. For a repeat Windows issue, include display sizes/scaling, the time of the failure and **Copy Display Diagnostics**. For an addon issue, include its version, the affected window and the action that triggered it. [Report an issue](https://github.com/N4UX-GIT/Offhand-DualMonitor/issues)
+Use the addon ZIP for CurseForge or a manual addon update. The complete Windows ZIP also includes the published portable Companion **2.1.9 Beta 5**. If you already use that version, only the addon needs updating. Type `/offhand whatsnew` to reopen the guide.

@@ -276,6 +276,7 @@ Built-in default-anchor bridges (each has a README beside it):
 | Bridge | Also handles |
 | --- | --- |
 | `Bridges/Beastfinder` | |
+| `Bridges/BeastTrainingTracker` | Learned abilities, special tames, milestones and Hunter Rank share one notification button. It follows Mainhand when popup redirection is enabled. |
 | `Bridges/EasyFishing` | The unnamed skill-up popup |
 | `Bridges/ForeverLedger` | |
 | `Bridges/Gathercraft` | World-map pins kept off `UIParent` |
