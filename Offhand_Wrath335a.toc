@@ -125,6 +125,7 @@ Bridges\ArkInventory\Bags.lua
 Bridges\Atlas\Bridge.lua
 Bridges\AtlasLoot\Bridge.lua
 Bridges\Attune\Bridge.lua
+Bridges\Auctionator\Bridge.lua
 Bridges\Baganator\Data.lua
 Bridges\Baganator\Bags.lua
 Bridges\Bagnaros\Bridge.lua

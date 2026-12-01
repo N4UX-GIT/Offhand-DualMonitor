@@ -12,6 +12,7 @@ local POPULAR = {
     { id = "Atlas", folders = { "Atlas" } },
     { id = "AtlasLoot", folders = { "AtlasLootClassic", "AtlasLootContinued" } },
     { id = "Attune", folders = { "Attune" } },
+    { id = "Auctionator", folders = { "Auctionator" } },
     { id = "BetterBlizzFrames", folders = { "BetterBlizzFrames" } },
     { id = "BetterBlizzPlates", folders = { "BetterBlizzPlates" } },
     { id = "BigWigs", folders = { "BigWigs" } },

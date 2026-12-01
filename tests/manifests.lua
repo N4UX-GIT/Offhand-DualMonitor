@@ -210,6 +210,7 @@ local expectedAnchorBridges = {
     "Bridges/Atlas/Bridge.lua",
     "Bridges/AtlasLoot/Bridge.lua",
     "Bridges/Attune/Bridge.lua",
+    "Bridges/Auctionator/Bridge.lua",
     "Bridges/Baganator/Data.lua",
     "Bridges/Baganator/Bags.lua",
     "Bridges/Bagnaros/Bridge.lua",
@@ -341,6 +342,7 @@ assert(foreverText:match("## OptionalDeps:%s*DaylightUI"), "Forever manifest sho
 local foreverOptionalDeps = "," .. (assert(foreverText:match("## OptionalDeps:([^\r\n]*)")):gsub("%s", "")) .. ","
 for _, target in ipairs({ "AnglersJournal", "Beastfinder", "DialogueUI", "EasyFishing", "ForeverLedger", "ForeverPlus", "Gathercraft",
     "MobInfo2", "Questie", "QuestieTrace", "RareScanner",
+    "AllTheThings", "Atlas", "AtlasLootClassic", "AtlasLootContinued", "Attune", "Auctionator",
     "BetterBlizzFrames", "BetterBlizzPlates", "BigWigs", "BtWQuests", "CooldownManagerCentered", "DBM-Core",
     "Decursive", "EnhanceQoL", "FojjiCore", "ForeverAuras", "ForeverCore", "ForeverLevelingBiS",
     "Gargul", "GatherLite", "GearQuestForever", "GlowingBars", "HandyNotes", "HealBot",
