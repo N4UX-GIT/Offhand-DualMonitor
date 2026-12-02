@@ -42,16 +42,14 @@ When used under Wine, the Companion must be launched as the same user, in WoW's 
 and with the same Wine/Proton runner version as Battle.net/WoW. The Linux guide
 includes a Lutris pre-launch example and addon extraction troubleshooting.
 
-### Experimental WotLK 3.3.5a support
+### Conquest of Azeroth (3.3.5a)
 
-The addon now declares the original Wrath `30300` interface and includes a
-legacy-only compatibility layer for APIs introduced after 3.3.5a. Use manual
-window spanning for the initial test cycle. This target has passed static and
-simulated compatibility tests, but it is not considered fully supported until
-login, `/reload`, configuration, viewport, bag, map, and combat-lockdown tests
-have been completed on a genuine 3.3.5a client. Please include the complete Lua
-error and `/offhand diag` output with any report. See the
-[3.3.5a test matrix](docs/WOTLK-335A-TESTING.md) for the required validation.
+Offhand supports Conquest of Azeroth (CoA) as its only 3.3.5a client.
+In Windows Companion, select the CoA process (`Ascension.exe`), choose
+Mainhand, and click **Span WoW Now**. Follow **Window Setup** in game.
+For a support report, include the client build, the output of `/offhand diag`,
+and the first complete Lua error if one appeared. See the
+[CoA test matrix](docs/WOTLK-335A-TESTING.md) for verified configurations.
 
 > [!IMPORTANT]
 > **Verify the Companion before running it.** Official GitHub releases include SHA-256 checksums. Releases built by GitHub Actions may additionally provide a build-provenance attestation; check the individual release notes rather than assuming one exists. Prefer `Offhand-Companion.zip`. An unsigned EXE may still produce a Windows SmartScreen reputation warning; never bypass any warning for a file obtained from an unofficial source. Follow the verification steps and warning guide in [SECURITY.md](SECURITY.md).
