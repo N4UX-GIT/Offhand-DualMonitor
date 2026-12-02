@@ -2043,10 +2043,14 @@ SlashCmdList["OFFHAND"] = function(msg)
     elseif cmd == "diag" or cmd == "metrics" or cmd == "info" then
         local reportMode, reportAction = strsplit(" ", strtrim(arg or ""), 2)
         reportMode, reportAction = reportMode or "", strtrim(reportAction or "")
+        if reportMode == "gamepad" then
+            Offhand:RunGamepadDiagnostics(reportAction)
+            return
+        end
         if (reportMode ~= "" and reportMode ~= "full" and reportMode ~= "chat"
             and reportMode ~= "tooltip" and reportMode ~= "panels" and reportMode ~= "debug")
             or (reportAction ~= "" and not (reportMode == "tooltip" and reportAction == "capture")) then
-            Offhand:Print("Use /offhand diag [full, chat, tooltip, panels, debug]. To capture a hover: /offhand diag tooltip capture.")
+            Offhand:Print("Use /offhand diag [full, chat, tooltip, panels, gamepad, debug]. To capture a hover: /offhand diag tooltip capture.")
             return
         end
         local debugDiagnostics = reportMode == "debug"
@@ -2358,7 +2362,7 @@ SlashCmdList["OFFHAND"] = function(msg)
             end
         end
         if reportMode == "" then Offhand:Print("More detail: /offhand diag full.")
-        elseif fullDiagnostics then Offhand:Print("Focused reports: /offhand diag chat | tooltip | panels | debug. Hover capture: /offhand diag tooltip capture.") end
+        elseif fullDiagnostics then Offhand:Print("Focused reports: /offhand diag chat | tooltip | panels | gamepad | debug. Hover capture: /offhand diag tooltip capture.") end
     elseif cmd == "remember" then
         local preview = Offhand.Viewport and Offhand.Viewport.GetManualPreviewMetrics
             and Offhand.Viewport:GetManualPreviewMetrics() or nil

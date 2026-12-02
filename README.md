@@ -168,7 +168,7 @@ Type `/offhand` (or `/oh`) to open settings. Drag the bottom-right corner to sca
 
 *   Use **Display setup** to choose your Mainhand monitor, adjust aspect ratio and seam alignment, and set the global UI scale.
 *   Use **Window placement** to choose where a panel opens or remember an addon window. **Map & windows** controls map size and which windows stay open through Escape or a reload.
-*   Use **Game HUD** for pop-ups, speech bubbles, group loot and other on-screen controls. Forever also has a **Controller controls** section.
+*   Use **Game HUD** for pop-ups, speech bubbles, group loot and other on-screen controls. Forever also has a **Controller controls** section: in Forever's native Gamepad UI, use **Controller controls > Assign Focus Button** to give an unused button or chord to **Focus/Unfocus Interface** so you can return to gameplay while the map or bags stay visible and press it again to navigate an open window.
 *   Use **Appearance** to set your overall theme, border accents, and background. With a custom display plan active, you can also set a theme and background for each workspace. Background Studio packages support their recommended fit or a Fill, Fit, or Stretch override.
 *   Use **Profiles** for general addon settings across characters. The **Panel presets** card shows which set of in-game positions, opening rules, scale, and workspace appearance is active. Open **Show advanced options** to manage presets manually. A single display layout works with your current panel settings.
 *   To switch saved display plans, open **Advanced > Workspace profiles** in Companion. Select the plan, click **Load selected**, then **Save changes**. Click **Span WoW Now** and type `/reload` in WoW. The first use of a plan copies your current panel settings. Later switches restore each plan's own settings and keep changes to the preset you left. A preset you load manually stays active until you switch to another saved display plan. To go back, load the previous display plan, span, and reload.
@@ -207,6 +207,8 @@ Offhand leaves the Edit Mode manager and protected HUD frames entirely under Bli
 | /offhand diag tooltip | Adds tooltip and backdrop geometry without starting a capture. |
 | /offhand diag tooltip capture | Starts a 30-second hover capture outside combat. Hover the affected item after running it. |
 | /offhand diag panels | Adds interaction-frame visibility, panel controllers, native bag state where supported, and detailed compatibility ownership. |
+| /offhand diag gamepad capture | Records up to 30 seconds of changes to visible panels, controller focus, stick bindings and tooltip state. Close chat and repeat the interaction. |
+| /offhand diag gamepad | Stops and prints the last controller capture. Read it before reloading. |
 | /offhand diag debug | Includes the raw feature probes and retained notification evidence for a deeper investigation. Does not start a capture or enable debug mode. |
 
 ---

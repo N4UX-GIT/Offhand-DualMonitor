@@ -30,6 +30,7 @@ Core\CoAWindowConfirm.lua
 Core\CoADisplay.lua
 Core\Init.lua
 Core\ClientRuntime.lua
+Core\GamepadDiagnostics.lua
 Core\ForeverState.lua
 Core\Config.lua
 Core\UserMedia.lua

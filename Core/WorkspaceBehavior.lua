@@ -250,15 +250,40 @@ local function EnsureGamepadBackOwner(self)
     return owner
 end
 
--- Forever reuses one click button per physical key for every native function.
--- Both the active group and the effective action must still belong to native
--- SmartNavigation Back before we substitute the hardware focus action.
-local function NativeNavigationOwnsBack(key)
+local function FooterOwnsBack(panel, footer, groupName)
+    return footer and footer.parentFrame == panel and footer.isShown
+        and footer.bindings and footer.bindings.name == groupName
+end
+
+local function ReadsFalse(query, ...)
+    if type(query) ~= "function" then return false end
+    local ok, value = pcall(query, ...)
+    return ok and not (issecretvalue and issecretvalue(value)) and value == false
+end
+
+-- Forever reuses a single click button per key. Match the active binding
+-- group, including the map and bag footers that replace SmartNavigation Back.
+local function NativeNavigationOwnsBack(key, panel)
     local manager = GamepadSharedUtility and GamepadSharedUtility.InputBindingManager
     local binding = manager and manager.activeBindings and manager.activeBindings[key]
+    if not binding or not binding.isActive or binding.type ~= "InputFunctionBinding"
+        or not binding.set or not binding.set.name then return false end
+    local groupName = binding.set.name
+    if panel == WorldMapFrame then
+        if FooterOwnsBack(panel, panel.worldMapFooter, groupName) then
+            -- Map Back returns from quest details before closing the window.
+            local details = QuestMapFrame and QuestMapFrame.DetailsFrame
+            return details and ReadsFalse(details.IsShown, details)
+        elseif FooterOwnsBack(panel, panel.questLogFooter, groupName) then
+            local search = QuestScrollFrame and QuestScrollFrame.SearchBox
+            return search and ReadsFalse(search.HasFocus, search)
+        end
+    elseif panel == ContainerFrameCombinedBags and FooterOwnsBack(panel, panel.gamepadFooter, groupName) then
+        -- A held item's Back action is ClearCursor.
+        return ReadsFalse(CursorHasItem)
+    end
     local group = SmartNavigation and SmartNavigation.navigationBindings
-    return group and group.name and binding and binding.isActive
-        and binding.type == "InputFunctionBinding" and binding.set and binding.set.name == group.name
+    return group and group.name == groupName
 end
 
 function Behavior:RefreshGamepadWorkspaceBack()
@@ -294,7 +319,7 @@ function Behavior:RefreshGamepadWorkspaceBack()
     end
     local key = GAMEPAD_FACE_RIGHT or "PAD2"
     local current = bindBack and GetBindingAction and GetBindingAction(key, true)
-    bindBack = bindBack and not (issecretvalue and issecretvalue(current)) and NativeNavigationOwnsBack(key)
+    bindBack = bindBack and not (issecretvalue and issecretvalue(current)) and NativeNavigationOwnsBack(key, focusedFrame)
         and (current == "CLICK InputFunctionBindingButton_" .. key .. ":LeftButton"
             or (self.gamepadBackBound and current == "TOGGLEUIFOCUS"))
     local owner = self.gamepadBackOwner or (bindBack and EnsureGamepadBackOwner(self))
@@ -313,27 +338,41 @@ function Behavior:RefreshGamepadWorkspaceBack()
     return active
 end
 
+local function ReadDiagnosticString(fn, ...)
+    if type(fn) ~= "function" then return "?" end
+    local ok, value = pcall(fn, ...)
+    if not ok or (issecretvalue and issecretvalue(value)) or type(value) ~= "string" then return "?" end
+    return value ~= "" and value or "-"
+end
+
+function Behavior:GetGamepadStickDiagnostics()
+    local key = GAMEPAD_STICK_LEFT_PRESS or "PADLSTICK"
+    -- The gameplay assignment lives in the native controller context. Read
+    -- the effective action separately while the panel's bindings are active.
+    local ok, context = pcall(self.GetGamepadFocusBindingContext, self)
+    local base = "?"
+    if ok and not (issecretvalue and issecretvalue(context)) and context ~= nil then
+        base = ReadDiagnosticString(GetBindingAction, key, false, context)
+    end
+    return key .. "=" .. base .. "/" .. ReadDiagnosticString(GetBindingAction, key, true)
+end
+
 local function ReadGamepadRoutes(self)
     local focused = GamepadMode and GamepadMode.FrameControlsManager
     if not focused then return "escape:native,back:native,menu:native" end
-    local function ReadString(fn, ...)
-        if type(fn) ~= "function" then return "?" end
-        local ok, value = pcall(fn, ...)
-        if not ok or (issecretvalue and issecretvalue(value)) or type(value) ~= "string" then return "?" end
-        return value ~= "" and value or "-"
-    end
     local panel, uiFocus = focused.focusedFrame, focused.isUIFocused
     local focusText = issecretvalue and issecretvalue(uiFocus) and "?" or (uiFocus and "UI" or "world")
     local frameName = "?"
     if not (issecretvalue and issecretvalue(panel)) then
-        frameName = panel and ReadString(panel.GetName, panel) or "-"
+        frameName = panel and ReadDiagnosticString(panel.GetName, panel) or "-"
     end
     local routes = {}
     for index = 1, 4 do
         local key = "PAD" .. index
-        routes[index] = key .. "=" .. ReadString(GetBindingAction, key, false)
-            .. "/" .. ReadString(GetBindingAction, key, true)
+        routes[index] = key .. "=" .. ReadDiagnosticString(GetBindingAction, key, false)
+            .. "/" .. ReadDiagnosticString(GetBindingAction, key, true)
     end
+    routes[#routes + 1] = self:GetGamepadStickDiagnostics()
     return string.format("escape:native,back:%s,menu:native,focus:%s,frame:%s,combat:%s,base/effective:%s",
         self.gamepadBackBound and not InCombat() and "focus" or "native",
         focusText, frameName,
