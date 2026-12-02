@@ -24,6 +24,12 @@ local function Widget(_, name, parent)
     function f:RegisterEvent() end
     function f:SetScript(event, fn) self.scripts[event] = fn end
     function f:CreateFontString() return Widget() end
+    function f:SetFontString(label) self.label = label end
+    function f:GetFontString() return self.label end
+    function f:SetNormalFontObject(font) self.normalFont = font end
+    function f:SetHighlightFontObject(font) self.highlightFont = font end
+    function f:SetDisabledFontObject(font) self.disabledFont = font end
+    function f:SetWordWrap() end
     function f:SetSize(w, h) self.width, self.height = w, h end
     function f:SetWidth(w) self.width = w end
     function f:SetHeight(h) self.height = h end
@@ -124,10 +130,24 @@ assert(dialog:IsShown() and addon.guideOpened == 0 and OffhandDB.lastSeenRelease
 assert(dialog.title.text:find(firstRelease, 1, true) and dialog.point[4] == 1560)
 assert(not dialog.body.text:find(addon.L.WHATS_NEW_FALLBACK, 1, true),
     "publish concise in-game highlights for the version in the TOC")
-assert(dialog.storeButton.uiPrimary, "an earlier Companion beta should highlight the Store button")
+assert(dialog.updateButton.uiPrimary, "an earlier Companion beta should highlight the updates button")
+for _, button in ipairs({dialog.updateButton, dialog.notesButton, dialog.next, dialog.previous}) do
+    assert(button.normalFont == "GameFontHighlightSmall" and button.highlightFont == button.normalFont
+        and button.disabledFont == "GameFontDisableSmall", "release actions must use consistent typography")
+end
 assert(not dialog.link:IsShown() and not dialog.link.focus, "login must not take keyboard focus")
-dialog.storeButton.scripts.OnClick()
-assert(dialog.link.text == addon.companionStoreUrl and dialog.link.focus and dialog.link.highlight)
+dialog.updateButton.scripts.OnClick()
+local chooser = dialog.chooser
+assert(chooser:IsShown() and chooser.title.text == addon.L.WHATS_NEW_UPDATES)
+assert(chooser.hint.text == addon.L.WHATS_NEW_PLATFORM_HINT and not chooser.link:IsShown())
+assert(#chooser.platforms == 2 and chooser.platforms[1].text == "Windows · Microsoft Store"
+    and chooser.platforms[2].text == "Linux · GitHub")
+for i, url in ipairs({addon.companionStoreUrl, "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"}) do
+    chooser.platforms[i]:Click()
+    assert(chooser.link.text == url and chooser.link.focus and chooser.link.highlight)
+end
+chooser.back:Click()
+assert(not chooser:IsShown() and not chooser.link.focus and dialog.page == 1 and not OffhandDB.lastSeenRelease)
 dialog.notesButton:Click()
 local notesOverrides = {
     ["2.1.5-beta.44"] = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.44-r2",
@@ -185,7 +205,8 @@ assert(not frames.OffhandWhatsNewFrame, "reload/character swap must not repeat t
 gamepad = true
 SlashCmdList.OFFHAND("whatsnew")
 dialog = assert(frames.OffhandWhatsNewFrame)
-assert(dialog:IsShown() and not dialog.storeButton.uiPrimary, "newer Companion must not get an update prompt")
+chooser = dialog.chooser
+assert(dialog:IsShown() and not dialog.updateButton.uiPrimary, "newer Companion must not get an update prompt")
 CheckPage(1)
 -- Dynamic key propagation leaves chat, gameplay keys and hidden dialogs alone.
 local function key(k) dialog.scripts.OnKeyDown(dialog,k) end
@@ -200,10 +221,14 @@ pad("PADRSHOULDER"); CheckPage(3)
 pad("PADLSHOULDER"); CheckPage(2)
 pad("PADDLEFT"); assert(dialog.focused == dialog.previous)
 pad("PAD1"); CheckPage(1)
-pad("PADDRIGHT"); assert(dialog.focused == dialog.storeButton)
-dialog.storeButton.scripts.OnClick()
-assert(dialog.link.text == addon.companionStoreUrl and not dialog.link.focus,
+pad("PADDRIGHT"); assert(dialog.focused == dialog.updateButton)
+dialog.updateButton.scripts.OnClick()
+pad("PADRSHOULDER"); assert(dialog.page == 1)
+pad("PADDDOWN"); pad("PAD1")
+assert(chooser.link.text == "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases" and not chooser.link.focus,
     "controller mode should not force keyboard focus")
+pad("PAD2")
+assert(not chooser:IsShown() and dialog.focused == dialog.updateButton and dialog:IsShown())
 addon.WhatsNew:Dismiss()
 gamepad = false
 metrics = { isSpanned = true, gameLeft = 0, gameRight = 560,
@@ -214,7 +239,7 @@ for _,version in ipairs({"2.1.9-beta.1", "2.1.9-beta.2", "2.1.9-beta.3", "2.1.9-
     OffhandCompanionTopology = { companionVersion = version }
     SlashCmdList.OFFHAND("whatsnew")
     local shouldSuggest = version:match("beta%.[123]$") ~= nil
-    assert(not not dialog.storeButton.uiPrimary == shouldSuggest)
+    assert(not not dialog.updateButton.uiPrimary == shouldSuggest)
     for _ = 2, 5 do dialog.next:Click() end
     assert((dialog.body.text:find(addon.L.WHATS_NEW_COMPANION_CHECK, 1, true) ~= nil) == shouldSuggest)
     dialog.notesButton:Click()
@@ -232,6 +257,10 @@ metrics = {isSpanned=true, gameLeft=20, gameRight=400, gameBottom=0, gameTop=304
 SlashCmdList.OFFHAND("whatsnew")
 local shortPageHeight, shortPageScale = dialog:GetHeight(), dialog:GetScale()
 dialog.next:Click()
+dialog.updateButton:Click()
+assert(chooser:IsShown() and not chooser.link:IsShown() and dialog:GetHeight()*dialog:GetScale() <= metrics.gameHeight - 31)
+dialog.scripts.OnKeyDown(dialog,"ESCAPE")
+assert(dialog.page == 2 and not chooser:IsShown() and dialog:GetHeight() == shortPageHeight)
 dialog.notesButton:Click()
 assert(dialog:GetHeight()==shortPageHeight and dialog:GetScale()==shortPageScale,
     "short Mainhand must keep the same footer position on a long page with a copy field")
@@ -307,7 +336,7 @@ Event("PLAYER_REGEN_ENABLED")
 Flush()
 dialog = assert(frames.OffhandWhatsNewFrame)
 assert(dialog:IsShown() and dialog.body.text:find(addon.L.WHATS_NEW_FALLBACK, 1, true)
-    and not dialog.storeButton.uiPrimary and not dialog.body.text:find("last used", 1, true),
+    and not dialog.updateButton.uiPrimary and not dialog.body.text:find("last used", 1, true),
     "a new stable release should show a link and avoid guessing an absent Companion version")
 addon.WhatsNew:Dismiss()
 Flush()
