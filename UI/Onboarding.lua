@@ -526,7 +526,7 @@ function Onboarding:CreateFrame()
     f.helpButton = help
 
     local nextButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    nextButton:SetSize(150, 28)
+    nextButton:SetSize(200, 28)
     nextButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 24)
     local function UseCompanionLayout(adjust)
         local ready = SetupStatus()
@@ -754,7 +754,7 @@ function Onboarding:CreateFrame()
         self:LayoutPage()
     end
 
-    function f:LayoutPage()
+    function f:LayoutPage(reserveExtraLines)
         self:UpdateRecommendedAction()
         self.progressRail:Update(math.min(self.page or 1,5),{
             L.SETUP_STAGE_START,L.SETUP_STAGE_METHOD,L.SETUP_STAGE_WINDOW,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE})
@@ -787,7 +787,8 @@ function Onboarding:CreateFrame()
                     Controls.MeasureWrappedText(button:GetFontString(), button:GetText(), 180, 14) + 8)
             end
         end
-        local bodyHeight = Controls.FitParagraphText(self.pageBody, self.pageBody:GetText(), 612)
+        local fitBody = reserveExtraLines and Controls.FitParagraphText or Controls.FitCompactParagraph
+        local bodyHeight = fitBody(self.pageBody, self.pageBody:GetText(), 612)
         local illustrated = self.modeIllustration:IsShown()
         local layout = Controls.GetGuideLayout(
             Controls.MeasureWrappedText(self.pageTitle, self.pageTitle:GetText(), 612),
@@ -819,6 +820,10 @@ function Onboarding:CreateFrame()
             if button:IsShown() then actionX = actionX + 202 end
         end
         Controls.FitDialog(self, PlacementGuideMetrics(self.page))
+        -- Fitting the entire guide changes the font scale and can rewrap the last line.
+        if not reserveExtraLines and self.pageBody.IsTruncated and self.pageBody:IsTruncated() then
+            self:LayoutPage(true)
+        end
     end
 
     function f:RefreshModeState(updateStatus)
@@ -904,15 +909,8 @@ function Onboarding:CreateFrame()
             bodyKey = mac and "ONBOARD_MAC_CHOOSE_BRIEF" or "ONBOARD_CHOOSE_BRIEF"
         end
         if self.page == 3 then bodyKey = "ONBOARD_MODE_TASK_BODY" end
-        if self.page == 4 and method then
-            bodyKey = "ONBOARD_PLACE_" .. method
-            self.pageTitle:SetText(L["ONBOARD_PLACE_TITLE"])
-        end
-        local bodyText = L[bodyKey]
-        if self.page == 4 and method == "COMPANION" then
-            bodyText = bodyText .. "\n\n" .. L["ONBOARD_SPAN_NOT_MAXIMIZE"]
-        end
-        self.pageBody:SetText(bodyText)
+        -- RefreshPlacementState supplies the title and instructions for the current phase.
+        if self.page ~= 4 then self.pageBody:SetText(L[bodyKey]) end
         SetShown(self.modeIllustration, self.page == 3)
         SetShown(self.helpButton, self.page == 3 or self.page == 4)
         self.helpButton:SetText(L[self.helpExpanded and "ONBOARD_HIDE_HELP" or "ONBOARD_SHOW_HELP"])
@@ -979,11 +977,13 @@ function Onboarding:CreateFrame()
             elseif self.methodDetails then
                 local selected = self.methodDetails
                 self.pageTitle:SetText(L[selected == "FANCYZONES" and "ONBOARD_SOFTWARE_FANCYZONES_TITLE" or "ONBOARD_SOFTWARE_COMPANION_TITLE"])
-                self.pageBody:SetText(L["ONBOARD_SOFTWARE_BRIEF"])
+                local installed = L["ONBOARD_ALREADY_INSTALLED"]
+                local download = L[selected == "FANCYZONES" and "ONBOARD_GET_POWERTOYS" or "ONBOARD_GET_COMPANION"]
+                self.pageBody:SetText(string.format(L["ONBOARD_SOFTWARE_BRIEF"], installed, download))
                 self.statusText:SetText(L["ONBOARD_SOFTWARE_NOT_DETECTED"])
-                self.actionButton:SetText(L["ONBOARD_ALREADY_INSTALLED"])
+                self.actionButton:SetText(installed)
                 self.actionButton:SetScript("OnClick", function() self:SetPage(3) end)
-                self.secondaryActionButton:SetText(L[selected == "FANCYZONES" and "ONBOARD_GET_POWERTOYS" or "ONBOARD_GET_COMPANION"])
+                self.secondaryActionButton:SetText(download)
                 self.secondaryActionButton:SetScript("OnClick", function() self:OpenSoftwareDownload(selected) end)
                 self.actionButton:Show()
                 self.secondaryActionButton:Show()

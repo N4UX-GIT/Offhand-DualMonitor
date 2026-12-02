@@ -367,7 +367,7 @@ local currentTab = 1
 -- Topology Detection
 -- ============================================================================
 function Options:DetectTopology()
-    return TopologyDetection.Detect()
+    return TopologyDetection.Detect(Offhand.L)
 end
 
 
@@ -453,7 +453,7 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
         end
         panel.OpenAddonBrowser = OpenAddonBrowser
         shortcut = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        shortcut:SetSize(128, 22)
+        shortcut:SetSize(156, 22)
         shortcut:SetPoint("RIGHT", panel.companionAppBtn, "LEFT", -8, 0)
         shortcut:SetText(L.ADDON_TOOLS_TITLE)
         shortcut:SetScript("OnClick", function()
@@ -1407,10 +1407,10 @@ function Options:CreateFloatingPanel()
     -- This action applies through the map owner; a full UI layout can move
     -- unrelated windows and is not needed for a scale preference.
     mapScaleSlider:SetPoint("TOPLEFT", 12, -54)
-    mapScaleSlider:SetWidth(290)
+    mapScaleSlider:SetWidth(270)
 
     local autoFitBtn = CreateFrame("Button", nil, card2_1, "UIPanelButtonTemplate")
-    autoFitBtn:SetSize(72, 22)
+    autoFitBtn:SetSize(140, 22)
     autoFitBtn:SetPoint("LEFT", mapScaleSlider, "RIGHT", 12, -6)
     autoFitBtn:SetText(L["BTN_MAP_AUTOFIT"])
     autoFitBtn:SetScript("OnClick", function()
@@ -3281,10 +3281,7 @@ function Options:CreateFloatingPanel()
         local info = Options:DetectTopology()
         local bannerText
         if info.exactTopology then
-            bannerText = string.format(L["COMPANION_TOPOLOGY_SUMMARY"],
-                info.gamePixelWidth, info.gamePixelHeight,
-                info.workspacePixelWidth, info.workspacePixelHeight)
-                .. "\n|cffaaaaaa" .. L["EXACT_TOPOLOGY_LOCKED"] .. "|r"
+            bannerText = info.description .. "\n|cffaaaaaa" .. L["EXACT_TOPOLOGY_LOCKED"] .. "|r"
             if info.workspaceRegions then
                 local parts={string.format(L["COMPANION_WORKSPACES_SUMMARY"],info.gamePixelWidth,info.gamePixelHeight,#info.workspaceRegions)}
                 for i,r in ipairs(info.workspaceRegions) do

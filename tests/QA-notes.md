@@ -1,3 +1,110 @@
+# Settings and large-scale localization check, 2026-12-02
+
+On Forever 1.60.1.71139 at 2114 × 1353, the harness temporarily selected
+each of the ten Offhand dictionaries on the English client. The run recorded
+the effective scale of UIParent and of each displayed dialog. The client
+kept its saved UI scale settings throughout.
+
+## Settings at 0.640 and 1.000
+
+- Opened all six Settings tabs at each scale and scrolled from top to bottom
+  in overlapping steps. Checked section shortcuts, search results for the
+  translated Recovery card, the Addon Tools chooser and the expanded profile
+  and window-sizing controls. The run opened those controls without applying
+  a profile, scale preview or recovery operation.
+- The World Map auto-fit button clipped German and Spanish at both scales.
+  The map row now reserves enough room for the translated action alongside
+  all four percentage presets. Both Spanish variants also needed a wider
+  Addon Tools button. [Native-size crops at both scales](../docs/evidence/localized-settings-scales-20261202.png).
+- Shortened the German Settings header where its final word ran behind
+  Discord. Shortened the French relaunch shortcut and the clipped Simplified
+  and Traditional Chinese section titles. Gave the window-sizing description
+  enough height after changing scale and simplified its Italian wording.
+
+The final client run recorded 249 Settings checks at each scale, including
+scroll positions and the header check. No sampled visible label reported
+truncation or exceeded its checked dialog bounds. The measured header gap
+kept the tagline clear of the Discord button in all ten translations.
+
+## Setup and recovery at 1.000
+
+- Opened the same 16 setup and recovery views as the normal-scale pass in
+  each translation. All 160 larger-scale views had readable text within
+  their dialogs. The addon can still scale individual dialogs to fit the
+  available play area. [Russian recovery at the larger scale](../docs/evidence/localized-recovery-large-ruRU-20261202.png).
+
+The compatibility checker passed all 231 Lua suites and six manifests, and
+all 13 checker tests passed. The 17 temporarily staged addon files matched
+their originals byte for byte. These results cover the English client’s font
+configuration and the tested display.
+
+# In-game localization check, 2026-12-02
+
+The WoW harness displayed 16 setup and recovery views for each of Offhand’s
+ten translations in the open Forever 1.60.1.71139 client, at 2114 × 1353 and
+effective UI scale 0.640. A temporary preview selected each Offhand dictionary
+on the English client and opened the addon’s real frames. WoW retained its
+English labels for game-owned strings such as Accept and Cancel. Recovery
+states were selected for display. No recovery action was accepted.
+
+## Setup
+
+- The welcome screen cut off “Iniciar configuración” in both Spanish
+  locales and “Avvia configurazione” in Italian. Widening the forward button
+  from 150 to 200 UI units kept the full labels and the arrow visible.
+  [Before and after](../docs/evidence/localized-setup-buttons-20261202.png).
+- The expanded Russian placement instructions left a large gap above the
+  illustration. The guide now uses the rendered paragraph height and reserves
+  extra lines if fitting the dialog changes the wrapping. At the same 571-pixel
+  height the Russian dialog grew from 395 to 559 pixels wide, with larger text.
+  [Placement guide at the same screen scale](../docs/evidence/localized-placement-ruRU-20261202.png).
+- The placement overlay button now names the regions inside WoW. Both
+  Spanish catalogs use “Mostrar zonas de WoW”. German uses the shorter
+  “Anzeigeeinstellungen” on the button that opens display settings.
+- The pass also covered method selection, the Companion and PowerToys
+  prompts, windowed mode with help collapsed and expanded, manual placement
+  with help expanded, the calibration handoff and both confirmation dialogs.
+  The manual-placement confirmation now asks once about screen coverage, then
+  tells the player to check that the play area is visible after reloading.
+
+## Recovery
+
+- Checked Companion, manual and FancyZones placement recovery, the full
+  Edit Mode layout list, the Recovery settings card and the missing-UI
+  confirmation. French now uses “Interface” in the progress bar and “Revenir
+  au réglage de l’interface” on the corresponding return button.
+  [French recovery screen](../docs/evidence/localized-recovery-frFR-20261202.png).
+- The German recovery card now says “Aktuelles Layout verwenden”. The three
+  instructions that quote the action use the same wording.
+
+Across the 160 final views, the client reported zero truncated strings or
+strings extending above or below their dialog. The French “Récupérer
+l’interface manquante” button wrapped onto two visible lines. All 231 Lua
+suites and 13 compatibility-checker tests passed. The 16 temporarily staged
+addon files matched their originals byte for byte after the session. This
+covers the tested display and font configuration. Native-language client
+fonts, other UI scales and the reporter’s original screen remain unverified.
+
+# Addon localization review, 2026-12-02
+
+Reviewed the shared in-game catalogs on `codex/localization-proofreading`
+against beta.47 checkout `5e9771be`. The reporter's language and screen were
+unknown. Across the ten translated locales, 2,450 displayed entries changed
+or were added. Each catalog now supplies all 1,317 English keys.
+
+- The optional offline Lingua 2.1.1 audit flagged 1,812 lines in the original
+  catalogs and zero in the revised catalogs. This measures likely English
+  passages. Native speakers have yet to assess the revised wording in game.
+- `tests/locales.lua` checks independent catalogs, duplicate definitions,
+  approved identical spellings, format arguments and quoted recovery buttons.
+  The wizard simulation checks both download choices and Spanish monitor
+  estimates. All 231 Lua suites, 13 compatibility-checker tests and six
+  manifest validations passed.
+- The shared knowledge project's `check-locales` reported zero errors and
+  warnings across Core, UI, Modules and Bridges. Its separate provenance check
+  still flags the imported Offhand engineering reference. No native client or
+  package was tested in this pass.
+
 # Discord visual evidence audit, 2026-11-10
 
 - Reviewed all 88 forum image attachment IDs and sampled all seven videos in
