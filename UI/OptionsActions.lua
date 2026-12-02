@@ -104,12 +104,12 @@ function Actions.Install(Options, services)
             local accept = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
             accept:SetSize(210, 24)
             accept:SetPoint("BOTTOMLEFT", 32, 28)
-            accept:SetText(ACCEPT or L["BTN_CONFIRM"])
+            accept:SetText(ACCEPT or L["BTN_APPLY_SHORT"])
             frame.accept = accept
             local cancel = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
             cancel:SetSize(210, 24)
             cancel:SetPoint("BOTTOMRIGHT", -32, 28)
-            cancel:SetText(CANCEL or L["BTN_CANCEL"])
+            cancel:SetText(CANCEL or L["BTN_CLOSE"])
             cancel:SetScript("OnClick", function() frame:Hide() end)
             local function ConfirmAssignment()
                 if not frame.key then return end
@@ -223,10 +223,7 @@ function Actions.Install(Options, services)
             if Offhand.Print then
                 Offhand:Print(L["MSG_AUTOCONFIG_APPLIED"], info.description)
                 local presetLabel = L[Offhand.TopologyDetection.LayoutLabelKey(info.recommendedPreset, info.recommendedPosition)]
-                local arKey = info.recommendedAR or "16_9"
-                local localeKey = "AR_" .. arKey
-                local arLabel = L[localeKey]
-                if not arLabel or arLabel == localeKey then arLabel = arKey == "32_9" and "32:9" or arKey end
+                local arLabel = Offhand.TopologyDetection.AspectLabel(L, info.recommendedAR)
                 Offhand:Print(L["MSG_AUTOCONFIG_DETAILS"], presetLabel, info.recommendedDeckRatio * 100, arLabel)
             end
             local configFrame = services.GetConfigFrame()

@@ -847,6 +847,24 @@ assert(math.abs(infoMixed.recommendedDeckRatio - 0.36) < 0.001, "Mixed setup mus
 assert(infoMixed.recommendedPosition == "RIGHT", "Mixed setup must recommend game monitor on RIGHT")
 assert(infoMixed.recommendedAR == "16_9", "Mixed setup must recommend 16:9 AR")
 
+do
+    local originalLocale, originalDictionary, originalMetrics = GetLocale, addon.L, addon.Viewport.GetMetrics
+    local spanish = {L = {}}
+    GetLocale = function() return "esES" end
+    assert(loadfile("Locales/esES.lua"))("Offhand", spanish)
+    addon.L = spanish.L
+    local mixed = addon.Options:DetectTopology()
+    assert(mixed.description:find(spanish.L.WIZARD_DETECTED_PREFIX, 1, true)
+        and mixed.description:find(string.format(spanish.L.TOPOLOGY_MIXED_PAIR, "1440×2560", "2560×1440"), 1, true)
+        and mixed.recommendedAR == "16_9", "localize the suggested monitors without changing the aspect setting")
+    assert(addon.TopologyDetection.AspectLabel(spanish.L, mixed.recommendedAR) == spanish.L.AR_16_9)
+    assert(addon.TopologyDetection.AspectLabel(spanish.L, "32_9") == "32:9")
+    addon.Viewport.GetMetrics = function() return {manualCanvas = true} end
+    assert(addon.Options:DetectTopology().description == spanish.L.CARD_MANUAL_CANVAS,
+        "a remembered window must keep its localized manual label instead of a guessed monitor count")
+    addon.L, GetLocale, addon.Viewport.GetMetrics = originalDictionary, originalLocale, originalMetrics
+end
+
 -- Exact Companion geometry must classify the monitor rectangles themselves.
 -- Treating every side-by-side exact plan as dual landscape corrupts the saved
 -- manual fallback and misleads the wizard for portrait + landscape users.
@@ -864,6 +882,19 @@ addon.Viewport.GetMetrics = function()
     }
 end
 local infoExactMixed = addon.Options:DetectTopology()
+assert(infoExactMixed.description:find(addon.L.TOPOLOGY_SIDE_BY_SIDE, 1, true)
+        and infoExactMixed.description:find("1440x2560", 1, true),
+    "the exact layout summary must include the workspace dimensions and arrangement")
+do
+    local metrics = addon.Viewport:GetMetrics()
+    metrics.topologyMode = "SPLIT_ULTRAWIDE"
+    local restoreMetrics = addon.Viewport.GetMetrics
+    addon.Viewport.GetMetrics = function() return metrics end
+    assert(addon.Options:DetectTopology().description:find(addon.L.TOPOLOGY_ULTRAWIDE_SPLIT, 1, true))
+    assert(addon.TopologyDetection.Detect().description:find("single-display split", 1, true),
+        "standalone simulation must retain its English diagnostic")
+    addon.Viewport.GetMetrics = restoreMetrics
+end
 assert(infoExactMixed.exactTopology and infoExactMixed.recommendedPreset == "PORTRAIT_LEFT_LANDSCAPE_RIGHT",
     "Exact portrait workspace plus landscape game must not be reported as dual landscape")
 assert(infoExactMixed.recommendedPosition == "RIGHT" and math.abs(infoExactMixed.recommendedDeckRatio - 0.36) < 0.001,
@@ -886,6 +917,7 @@ addon.Viewport.GetMetrics = function()
     }
 end
 local stalePhysicalStacked = addon.Options:DetectTopology()
+assert(stalePhysicalStacked.description:find(addon.L.STACKED_LAYOUT, 1, true))
 assert(stalePhysicalStacked.recommendedPreset == "STACKED_VERTICAL"
         and stalePhysicalStacked.recommendedPosition == "BOTTOM"
         and stalePhysicalStacked.physHeight == 2520
@@ -921,7 +953,7 @@ end
 local infoPendingExact = addon.Options:DetectTopology()
 assert(not infoPendingExact.isSpanned and infoPendingExact.topologyStatus == "MISMATCH",
     "a mismatched exact topology must not fall through to aspect-ratio guesses")
-assert(infoPendingExact.description == "Companion topology does not match the current WoW window",
+assert(infoPendingExact.description == addon.L.TOPOLOGY_MISMATCH,
     "the wizard must explain the exact-topology mismatch")
 assert(addon.Options:GetMainhandLayoutFailureText("span")
         == addon.L["MAINHAND_LAYOUT_SPAN_MISMATCH"],
@@ -1281,6 +1313,8 @@ do
 end
 assert(wizardFrame.topoText:GetText():find("4000x2560"), "Wizard topoText must show detected resolution")
 assert(wizardFrame.recomText:GetText():find("36.0%%"), "Wizard recomText must show recommended 36% seam")
+assert(wizardFrame.recomText:GetText():find(addon.L.AR_16_9, 1, true),
+    "the wizard recommendation must use the same aspect label as its control")
 assert(wizardFrame.aspectLabel ~= nil and wizardFrame.aspectButtons ~= nil,
     "Wizard step 2 must expose its aspect-ratio label and controls")
 local aspectLabelPoint = wizardFrame.aspectLabel.points["TOPLEFT"]
@@ -2154,6 +2188,22 @@ do
         assert(onboardingFrame.modeIllustration:IsShown()==(page>=3),
             "non-illustrated guide tasks exposed the native-default visible pool")
     end
+    do
+        local body = onboardingFrame.pageBody
+        local text, measure, truncated = body:GetText(), body.GetStringHeight, body.IsTruncated
+        body:SetText(string.rep("Проверьте положение окна. ", 12))
+        body.GetStringHeight = function() return 48 end
+        body.IsTruncated = function() return false end
+        onboardingFrame:LayoutPage()
+        assert(body:GetHeight() >= 48 and body:GetHeight() <= 52,
+            "a fully rendered guide paragraph should use its measured height")
+        body.IsTruncated = function(self) return self:GetHeight() > 0 end
+        onboardingFrame:LayoutPage()
+        assert(body:GetHeight() > 52, "a clipped guide paragraph still needs the conservative fallback")
+        body.GetStringHeight, body.IsTruncated = measure, truncated
+        body:SetText(text)
+        onboardingFrame:LayoutPage()
+    end
     local frameCount,height=#frames,onboardingFrame:GetHeight()
     for _=1,50 do onboardingFrame:LayoutPage();CheckGuideBounds() end
     assert(#frames==frameCount and onboardingFrame:GetHeight()==height,
@@ -2251,6 +2301,9 @@ onboardingFrame.secondaryActionButton.scripts.OnClick()
 assert(onboardingFrame:IsShown() and onboardingFrame.methodDetails == "FANCYZONES"
         and not onboardingFrame.nextButton:IsShown() and guidePopupCalls == 0,
     "choosing FancyZones must show Already installed / Get, without opening a download")
+assert(onboardingFrame.pageBody:GetText():find(onboardingFrame.actionButton:GetText(), 1, true)
+        and onboardingFrame.pageBody:GetText():find(addon.L["ONBOARD_GET_POWERTOYS"], 1, true),
+    "FancyZones instructions must name the installed and PowerToys download buttons")
 onboardingFrame.secondaryActionButton.scripts.OnClick()
 downloadDialog = addon._gamepadSafePopup or downloadDialog
 assert(downloadDialog.popupKey == "OFFHAND_POWERTOYS_LINK", "setup must use the owned download card")
@@ -2275,6 +2328,8 @@ end
 onboardingFrame.actionButton.scripts.OnClick()
 assert(onboardingFrame:IsShown() and onboardingFrame.methodDetails == "COMPANION" and guidePopupCalls == 1,
     "choosing Companion must not automatically open its download")
+assert(onboardingFrame.pageBody:GetText():find(addon.L["ONBOARD_GET_COMPANION"], 1, true),
+    "Companion instructions must name its own download button")
 onboardingFrame.secondaryActionButton.scripts.OnClick()
 assert(addon:GetOnboardingSetupMethod() == "COMPANION",
     "choosing Companion must persist the setup method across reload")
