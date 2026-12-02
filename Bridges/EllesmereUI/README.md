@@ -2,8 +2,8 @@
 
 Built-in Offhand bridge for the **EllesmereUI** suite. `Bridge.lua` supplies
 facts only (ownership roles, guidance, diagnostics segments and the aura-bar
-frame rule, the EllesmereUIBags bag facts and the locale key names of the HUD
-layout transfer texts; its header lists them).
+and DataBars frame rule, the EllesmereUIBags bag facts and the locale key names
+of the HUD layout transfer texts; its header lists them).
 `Scale.lua` is the former `Core/EllesmereScaleCompatibility.lua` moved behind
 the bridge contract, with unchanged behaviour. `Bags.lua` is the former
 EllesmereUI bag Escape adapter and persistent-root branches of
@@ -17,6 +17,40 @@ same way. `Layout.lua` and `Preview.lua` are the former
 layout transfer, moved the same way. `Layout.lua`, `Scale.lua` and `Windows.lua`
 share one bridge object (registered as `EllesmereUI`) through the bridge
 namespace.
+
+## DataBars bars
+
+EllesmereUIDataBars creates each bar as `EllesmereUIDataBarsBar<id>`, a movable
+child of `UIParent` it places with `SetPoint` only (so it is never user
+placed): its saved point, a screen edge or full length, and Unlock Mode moves
+and links. A bar without a saved position sits at `UIParent` `CENTER` 0,0,
+re-applied on every `ApplyBar`. Offhand's generic popup rescue
+(`Core/SeamRedirect.lua`, the 2 s pass) moved any such root at `CENTER` 0,0, or
+one reaching above the game rectangle on the game side, onto the centre of
+Mainhand, including a bar the player had placed over the minimap. The bars are
+now in the frame rule `externalHUD` (pattern `^EllesmereUIDataBarsBar%d+$`),
+like the player aura bars, so the rescue, Canvas panel movement and learned
+windows leave them to EllesmereUI.
+
+A bar EllesmereUI keeps at its own default goes to the game rectangle instead
+(`Windows.lua`, a `Shared.NewAnchorFitter` from
+`Bridges/Shared/DefaultAnchors.lua`). On every core refresh (the Forever 0.5 s
+tick included) and on geometry changes, on Forever, it takes the bar ids from
+DataBars' profile (read through `EllesmereUI.Lite.GetAddon`) and keeps one spot
+per `EllesmereUIDataBarsBar<id>`: `CENTER`/`CENTER` at 0,0 with `refit`, so the
+vendor's re-apply is followed at once from the bar's own `SetPoint`. The
+spot's `default` answers only while the bar is at the vendor default by the
+vendor's own test in `ApplyBarPosition`: its `savedPos` has no `point`, it is
+not full length and has no valid screen edge for its orientation; it must also
+not be linked (`EllesmereUI.IsUnlockAnchored("EDB_<id>")`), and Unlock Mode
+must be closed. While Offhand is enabled and spanned such a bar sits at the
+game rectangle's centre; when the span ends it goes back to `CENTER` 0,0. A
+bar with a saved point or a link, a bar no longer in the profile, and every bar
+while Unlock Mode is open are never touched, even when they sit exactly where
+the fitter would put them. A protected bar is not moved in combat and gets no
+hooks; the next refresh moves it. Nothing is written to EllesmereUI's saved
+variables. The fitter and the `externalHUD` rule do not compete: the rule only
+keeps core's generic rescue off the bars, and the fitter is their one mover.
 
 ## What Scale.lua does
 
@@ -87,6 +121,27 @@ on every client before EllesmereUI exists.
 - The Unlock Mode toolbar is kept flush with the top of a display that reaches
   the real UIParent top (its hover handler uses that edge), refitted when the
   span geometry settles, and handed back when Unlock Mode closes.
+- Unlock Mode "Center on Screen": EllesmereUI's cog menu action centres an
+  element horizontally on `UIParent`, the seam of a side-by-side span. While
+  Unlock Mode is open the ticker post-hooks each mover's click and its cog
+  button's click (movers are found as children of `EllesmereUnlockMode` with
+  `_barKey`, `_cogBtn` and `_openCogMenu`; looked for again only when the
+  overlay's child count changes). When a click leaves the cog menu open (the
+  child anchored `TOPLEFT` to the cog button's `BOTTOMLEFT`), its one item
+  labelled `EllesmereUI.L("Center on Screen")` gets an `OnClick` post-hook;
+  EllesmereUI rebuilds the items on every open, so each open is looked at.
+  After EllesmereUI's own action, while Offhand is enabled and spanned and
+  outside combat, an element it left on `UIParent`'s horizontal centre (within
+  one pixel) gets one further `EllesmereUI._unlockNudge` of the game
+  rectangle's centre minus `UIParent`'s, converted with `PP.ToPixels` and
+  `PP.FromPixels`, then `ReanchorToBar`. The nudge keeps EllesmereUI's stored
+  and pending position, its readout and its rule for elements linked to
+  another element. Vertical position is untouched (the vendor action is
+  horizontal only). Nothing happens when the centres are equal (stacked
+  displays), when the menu has no such item or more than one, or without the
+  nudge function or pixel helpers. The cog step buttons and the arrow keys
+  call the same nudge function, which is never wrapped, so steps are never
+  changed. Forever only, like the ticker.
 - Chat bubbles: while EllesmereUI's profile enables its bubble styling, the
   Offhand bubble replacement yields (`replacementConflict=EllesmereUI`).
 
@@ -95,8 +150,9 @@ on every client before EllesmereUI exists.
 
 Core reaches it through `InitializePopupWindows()`, called once where
 `PopupBounds` created the ticker (the ticker starts only on Forever when
-EllesmereUI exists at that moment, as before), `OwnsFeature("chatBubbles")` and
-`GetSetupNotes(context)`. It reads `Offhand.API.GetOptionsMetrics()`,
+EllesmereUI exists at that moment, as before), `OwnsFeature("chatBubbles")`,
+`GetSetupNotes(context)`, and `Refresh(reason)` plus a geometry callback for
+the DataBars fitter (see "DataBars bars"). It reads `Offhand.API.GetOptionsMetrics()`,
 `IsForeverClient()` and `GetText(key)`.
 
 ## What Layout.lua and Preview.lua do
@@ -138,5 +194,10 @@ tests/popup-bounds.lua, tests/chat-bubble-scale.lua,
 tests/forever-bubble-font-ownership.lua, tests/forever-ellesmere-layout.lua,
 tests/forever-ellesmere-blockers.lua, tests/forever-ellesmere-expanded.lua,
 tests/mainhand-placement.lua, tests/wizard-autoconfig.lua,
-tests/character-setup.lua, tests/bridges-contract.lua). The moves themselves have not been run in a live
-client.
+tests/character-setup.lua, tests/bridges-contract.lua,
+tests/ellesmere-unlock-center.lua, tests/ellesmere-databars-hud.lua,
+tests/ellesmere-databars-default.lua). The moves
+themselves have not been run in a live client. The Unlock Mode test models
+EllesmereUI 9.4's cog menu and nudge; a later EllesmereUI that renames the
+action, changes the menu's anchor or stops exposing `_unlockNudge` falls back
+to its own behaviour.

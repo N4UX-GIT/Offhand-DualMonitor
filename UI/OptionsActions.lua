@@ -13,20 +13,25 @@ function Actions.AddCoACursorSize(card)
     local L, choices = Offhand.L, {}
     local label = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     label:SetPoint("TOPLEFT", 14, -245)
-    label:SetText(L.COA_CURSOR_SIZE)
+    label:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -245)
+    label:SetJustifyH("LEFT")
     local function refresh()
+        local hardware = GetCVar("gxCursor") == "1"
+        label:SetText(hardware and L.COA_CURSOR_HARDWARE or L.COA_CURSOR_SIZE)
         local current = tonumber(GetCVar(key))
         for index, button in ipairs(choices) do
+            button:SetEnabled(not hardware)
             Offhand.UIControls.SetChoiceSelected(button, current == index - 2)
         end
     end
     for index, name in ipairs({"COA_CURSOR_AUTO", "COA_CURSOR_SMALL", "COA_CURSOR_MEDIUM", "COA_CURSOR_LARGE"}) do
         local size = index - 2
         local button = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
-        button:SetPoint("TOPLEFT", 12 + (index - 1) * 154, -266)
+        button:SetPoint("TOPLEFT", label, "BOTTOMLEFT", -2 + (index - 1) * 154, -6)
         button:SetSize(148, 25)
         button:SetText(L[name])
         button:SetScript("OnClick", function()
+            if GetCVar("gxCursor") == "1" then return refresh() end
             -- A resized software cursor can keep its old bitmap scale. CoA
             -- rebuilds it on a preference change, even between Auto and Small.
             if tonumber(GetCVar(key)) == size and GetCVar("gxCursor") == "0" then
@@ -38,8 +43,13 @@ function Actions.AddCoACursorSize(card)
         Offhand:SetTooltip(button, L.COA_CURSOR_SIZE, L.COA_CURSOR_HELP)
         choices[index] = button
     end
-    card:SetHeight(304)
+    card:SetHeight(322)
     card:HookScript("OnShow", refresh)
+    card:RegisterEvent("CVAR_UPDATE")
+    card:HookScript("OnEvent", function(_, _, name)
+        name = tostring(name):lower()
+        if name == "gxcursor" or name == "cursorsizepreferred" then refresh() end
+    end)
     refresh()
 end
 

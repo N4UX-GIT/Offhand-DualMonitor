@@ -33,3 +33,23 @@ It registers on every client and reads the addon when asked.
 Automated tests pass (tests/forever-addon-settings-escape.lua,
 tests/learned-addon-windows.lua, tests/bridges-contract.lua). The move itself
 has not been run in a live client.
+
+## Default anchors (Anchors.lua)
+
+`Bridges/ForeverDungeonJournal/Anchors.lua` is a separate default-anchor bridge
+(id `ForeverDungeonJournalAnchors`, no catalog), inert unless the addon is
+loaded on the Forever client. While a window is still at the addon's own
+default it moves it to the same spot of the game rectangle: the journal root
+(CENTER 0,10), the update notice (CENTER 0,120), settings (CENTER 0,40),
+favourites (CENTER -260,20), run log (CENTER 0,20), mode chooser (CENTER 0,60),
+unlock toast (CENTER 0,170), the export, import, progress and copy boxes and
+the RPG confirm and done boxes and the tracker-closed notice when they sit on
+UIParent (CENTER 0,0), the two reset boxes (TOP 0,-135), the Onyxia popup
+(TOP 0,-100), the waypoint arrow (TOP 0,-150), the run tracker (TOPRIGHT
+-260,-220) and the first quest tracker (TOPRIGHT -330,-230). Dragged windows,
+saved spots and boxes the addon centres on the journal or the tracker are left
+alone. A journal placed with Addon windows is anchored TOPLEFT to BOTTOMLEFT,
+so the two never act on the same anchor. Diagnostics:
+`ForeverDungeonJournalAnchors=<moved>/<total>`. Read against DungeonJournal
+2.1.9 (Forever zip). Contributed by Kintrok (@DCtheGeek).
+Automated tests pass (tests/bridge-foreverdungeonjournal-anchors.lua). Live Forever QA is pending.

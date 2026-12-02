@@ -73,25 +73,41 @@ function Wizard:ShowPendingWorkspaceReady()
     if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
         body = body .. "\n\n" .. L.WORKSPACE_READY_EDIT_MODE
     end
-    body = body .. "\n\n" .. L.WORKSPACE_READY_ADDON
+    local scanner = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
+        and Offhand.Options and Offhand.Options.ShowAddonBrowser and Offhand.AddonScanner
+    if scanner then
+        body = body .. "\n\n" .. L.SCAN_KNOWN_HELP
+        if not scanner.inventoryOnly then
+            body = body .. " " .. string.format(L.WORKSPACE_READY_DISCOVERY, L.SCAN_OBSERVE)
+        end
+    else
+        body = body .. "\n\n" .. L.WORKSPACE_READY_ADDON
+    end
     if OffhandCharDB.hudSetupReminder then
         body = body .. "\n\n" .. L.WIZARD_SKIP_HUD_COMPLETE
     end
-    StaticPopupDialogs.OFFHAND_WORKSPACE_READY = {
+    local dialog = {
         text = "|cffffd100%s|r\n\n%s",
-        button1 = L.POPUP_BTN_GOT_IT,
-        button2 = Offhand.WorkspaceRouting and Offhand.Options and L.TAB_PANEL_LAYOUT or nil,
-        button3 = Offhand.Options and L.MAP_SETTINGS or nil,
-        OnCancel = function(_, _, reason)
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+    if scanner then
+        dialog.button1 = scanner.inventoryOnly and L.SCAN_BROWSE or L.SCAN_TITLE
+        dialog.button2 = L.WHATS_NEW_DONE
+        dialog.OnAccept = function() Offhand.Options:ShowAddonBrowser() end
+    else
+        dialog.button1 = L.POPUP_BTN_GOT_IT
+        dialog.button2 = Offhand.WorkspaceRouting and Offhand.Options and L.TAB_PANEL_LAYOUT or nil
+        dialog.button3 = Offhand.Options and L.MAP_SETTINGS or nil
+        dialog.OnCancel = function(_, _, reason)
             if reason == "clicked" and Offhand.Options and Offhand.Options.ShowPanelLayout then
                 Offhand.Options:ShowPanelLayout()
             end
-        end,
-        OnAlt = function()
+        end
+        dialog.OnAlt = function()
             if Offhand.Options and Offhand.Options.ShowMapSettings then Offhand.Options:ShowMapSettings() end
-        end,
-        timeout = 0, whileDead = true, hideOnEscape = true,
-    }
+        end
+    end
+    StaticPopupDialogs.OFFHAND_WORKSPACE_READY = dialog
     if not Offhand:ShowPopup("OFFHAND_WORKSPACE_READY", L.WORKSPACE_READY_TITLE, body) then return false end
     OffhandCharDB.wizardWorkspaceReadyPending = nil
     if Offhand.SetupVisuals then
@@ -1064,7 +1080,13 @@ function Wizard:CreateFrame()
         if type(OffhandCharDB) == "table" then
             OffhandCharDB.wizardRecoveryStep = nil
             OffhandCharDB.wizardProgressStep = nil
-            OffhandCharDB.wizardWorkspaceReadyPending = true
+            -- Keep the first-run offer through a required HUD reload. Older
+            -- boolean markers and later recalibrations use the regular guidance.
+            if Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
+                OffhandCharDB.wizardWorkspaceReadyPending = "firstCalibration"
+            else
+                OffhandCharDB.wizardWorkspaceReadyPending = OffhandCharDB.wizardWorkspaceReadyPending or true
+            end
             OffhandCharDB.hudSetupReminder = deferMainhandLayout == true or nil
             OffhandCharDB.hudSetupReminderDeclined = nil
         end

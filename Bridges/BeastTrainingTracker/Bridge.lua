@@ -5,7 +5,11 @@ if not Shared or not Shared.Available or not Shared.Available("BeastTrainingTrac
 
 -- Alerts.lua reuses this button for learned ranks, special tames and journal awards.
 local fitter = Shared.NewAnchorFitter({
-    BeastTrainingTrackerToast = { "TOP", "TOP", 0, -170 },
+    BeastTrainingTrackerToast = { "TOP", "TOP", 0, -170, onShow = function(frame)
+        if Offhand.AddonScanner then
+            Offhand.AddonScanner:AlertShown("BeastTrainingTracker", "BeastTrainingTrackerToast", frame)
+        end
+    end },
 }, API.IsPopupRedirectEnabled)
 
 local bridge = { defaultAnchorsOnly = true, placementFiles = {BeastTrainingTrackerToast = "alerts.lua"} }

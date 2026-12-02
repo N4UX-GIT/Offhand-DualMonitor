@@ -94,10 +94,10 @@ end
 function bridge:Refresh()
     if InCombatLockdown and InCombatLockdown() then return end
     if not hooked and hooksecurefunc then
-        hooksecurefunc(vendor.UI, "Open", Recover)
+        hooksecurefunc(vendor.UI, "Open", function() pcall(Recover) end)
         hooked = true
     end
-    Recover()
+    pcall(Recover)
 end
 
 if API.RegisterBridge("AnglersJournal", bridge) then

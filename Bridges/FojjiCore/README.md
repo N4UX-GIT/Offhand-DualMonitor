@@ -1,0 +1,35 @@
+# Built-in FojjiCore Bridge
+
+Built-in Offhand bridge (`Bridges/FojjiCore/Bridge.lua`) that keeps FojjiCore's
+windows, notices and bars on the game monitor instead of the seam or another
+monitor of the spanned UIParent. It is inert (no frame, hook, timer or global)
+unless FojjiCore is loaded on the Forever client.
+
+## What it does
+
+Each frame below moves to the same spot of the game rectangle while at its default.
+
+- **FojjiCore:** `FojjiCoreOptionsFrame` (`CENTER`), `FojjiCoreLookPicker` (`CENTER 0,40`),
+  `FojjiCoreLootNotice` (`TOP 0,-150`), `FojjiCoreFishingLog` (`RIGHT -260,60`),
+  `FojjiCorePartyHelper` (`CENTER 0,-180`), `FojjiCoreVersionCheck` (`CENTER 0,40`),
+  `FojjiCoreCopyBox` (`CENTER 0,60`), `FojjiCoreNewsBox` (`CENTER 0,120`), `FojjiCoreMoversBar` (`TOP 0,-90`).
+- **Modules, when loaded:** `FojjiCoreBattlegroundLog` (`CENTER 0,40`), `FojjiCoreAssignments` (`CENTER`),
+  `FojjiCoreAssignImport` (`CENTER 0,80`), `FojjiCoreAssignToast` (`TOP 0,-120`), `FojjiCoreGroupRename`
+  (`CENTER 0,120`), `FojjiCoreLayoutBar` (`TOPLEFT 24,-24`), `FojjiCoreChessChallenge` (`TOP 0,-150`),
+  `FojjiCoreProfessionsWindow` (`CENTER`).
+
+## What it leaves alone
+
+- Dragged frames and saved spots; `/fc position reset` (centres every window on UIParent and saves it).
+- Mover grid, guides and click catchers (fill UIParent); mover spots saved from
+  UIParent's centre; the cursor colour picker; unlisted module windows (not audited).
+
+## Diagnostics
+
+`/offhand diag` shows `FojjiCoreAnchors=<moved>/<total>`.
+
+## Origin and evidence
+
+- Contributed by Kintrok (@DCtheGeek).
+- Read against FojjiCore 4.0.82 (`FojjiCore_4.0.82-classic.zip`, github.com/curseforge-mirror/fojjicore, `FojjiCore_Camelot.toc`).
+- Automated tests pass (tests/bridge-fojjicore.lua). Live Forever QA is pending.

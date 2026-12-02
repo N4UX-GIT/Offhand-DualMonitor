@@ -71,7 +71,9 @@ for this Offhand profile. Hiding the addon list leaves that mode active.
 
 - **Scanner off** is the default. Saved rules remain available to inspect.
 - **Review windows** records eligible windows seen during this session. Open
-  the windows you use normally. This mode makes no placement requests.
+  the windows you use normally. A fixed alert that already exists while hidden,
+  with one anchor on UIParent and a size, is listed too. This mode makes no
+  placement requests.
 - **Center default windows on Mainhand** also creates a local rule for an
   eligible named window with one explicit, zero-offset CENTER anchor on
   UIParent and a clear user-placed flag. When spanned, the window follows
@@ -100,7 +102,7 @@ A changed identity needs review. Discovery pauses in combat, Edit Mode,
 controller-owned UI and display transitions. It processes up to 64 frames
 per discovery tick. Each profile holds up to 128 automatic rules and
 exclusions combined. Reviewing a profile also keeps up to 128 observed
-window identities in memory. Anonymous alerts and protected frame trees
+window identities in memory, and hidden alerts fill at most 64 of them. Anonymous alerts and protected frame trees
 still need addon-specific investigation.
 
 Inventory comes from WoW's addon API. Discovery inspects frames in the UI

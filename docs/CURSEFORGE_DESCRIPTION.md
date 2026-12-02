@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are **Offhand 2.1.5 Beta 46** and the optional **Windows Companion 2.1.9 Beta 5**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are **Offhand 2.1.5 Beta 47** and the optional **Windows Companion 2.1.9 Beta 6**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
@@ -101,7 +101,7 @@ Exit WoW normally, relaunch, restore the intended span, and verify that your wor
 
 [![Get Offhand Companion from Microsoft Store](https://img.shields.io/badge/Get_it_from-Microsoft_Store-0078D4?style=for-the-badge&logo=microsoft)](https://apps.microsoft.com/detail/9PL4PW84Q90W)
 
-Microsoft Store provides a signed installation and managed updates on its own schedule. For the unsigned portable Beta 5 ZIP, use the [official Companion 2.1.9 Beta 5 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.5). The addon and Companion have independent version numbers.
+Microsoft Store provides a signed installation and managed updates on its own schedule. For the unsigned portable Beta 6 ZIP, use the [official Companion 2.1.9 Beta 6 release and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.6). The addon and Companion have independent version numbers.
 
 ![Offhand Companion application](https://i.imgur.com/i2CdATA.png)
 
@@ -109,7 +109,7 @@ Companion removes the title bar when it applies a borderless span. Once **Span W
 
 The addon controls the in-game viewport and supported panels. Companion handles the desktop window, including exact monitor geometry, **Restore Window**, and recovery when a display disconnects.
 
-In Beta 5, choose **Configuration → Test WoW Span**, then **Start test** to try a layout for 20 seconds. **Keep span** saves it. **Undo**, Escape in the trial dialog, or letting the timer expire restores the previous window. [Companion trial guide](https://www.offhandwow.com/companion.html#test-span)
+In Beta 6, choose **Configuration → Test WoW Span**, then **Start test** to try a layout for 20 seconds. **Keep span** saves it. **Undo**, Escape in the trial dialog, or letting the timer expire restores the previous window. [Companion trial guide](https://www.offhandwow.com/companion.html#test-span)
 
 [Read the Companion installation, Linux/Wine, and recovery guide](https://www.offhandwow.com/companion.html).
 

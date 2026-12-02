@@ -156,12 +156,15 @@ function Fixed:Refresh()
     end
 end
 
-function Fixed:Preview(row, side)
+local function InspectRow(row)
     if not row or row.profile ~= Offhand.db then return end
     local m = Windows:GetSelectionMetrics()
     if not m then return end
-    local info = self:Inspect(_G[row.name])
-    if not Matches(info, row) then return end
+    local info = Fixed:Inspect(_G[row.name])
+    if Matches(info, row) then return info, m end
+end
+
+local function Preview(info, m, row, side)
     local rules = Records()
     local saved = rules and rules[row.name]
     if type(saved) ~= "table" then saved = nil end
@@ -175,6 +178,18 @@ function Fixed:Preview(row, side)
     if not side and saved then rule.x, rule.y, rule.region = saved.x, saved.y, saved.region end
     local x,y = Layout(info, rule, m)
     if x then return info, rule, m, x,y end
+end
+
+function Fixed:Preview(row, side)
+    local info, m = InspectRow(row)
+    if info then return Preview(info, m, row, side) end
+end
+
+function Fixed:PlacementOptions(row)
+    local info, m = InspectRow(row)
+    if not info then return {} end
+    return {Preview(info, m, row, "MAINHAND") ~= nil, Preview(info, m, row, "OFFHAND") ~= nil,
+        Preview(info, m, row) ~= nil}
 end
 
 function Fixed:Place(row, side, left, top, preview)

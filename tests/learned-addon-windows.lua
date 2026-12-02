@@ -441,7 +441,12 @@ GetTime = function() return clock end
 UnitGUID = function() return "Player-test" end
 local inventoryFolders = {"ExampleAddon", "Offhand", "Dormant", "Later", "OffhandHelper"}
 C_AddOns.GetNumAddOns = function() return #inventoryFolders end
-C_AddOns.GetAddOnInfo = function(i) return inventoryFolders[i] end
+C_AddOns.GetAddOnInfo = function(i)
+    local name = inventoryFolders[i]
+    if name == "BugSack" then return name, "BugSack" end
+    if name == "DBM-Core" then return name, "|cffff8000Deadly Boss Mods|r" end
+    return name
+end
 C_AddOns.GetAddOnEnableState = function(name, who)
     assert(who == "Player-test")
     return name == "Dormant" and 0 or 2
@@ -613,6 +618,44 @@ tick()
 assert(row("ExampleToast").status == "COVERED", "list the transient alert even when hidden")
 assert(row("ScannerSettings").status == "ACTIVE", "keep scanning other windows from a toast-only bridge")
 
+-- A bridge registered under another id covers the folders its addons field lists.
+assert(not select(2, scanner:AddonStatus("CoveredFolder")), "an uncovered folder has no bridge")
+local covering = {contract=1, addons={"CoveredFolder"}, defaultAnchors={CoveredWindow={"CENTER","CENTER",0,0}}}
+assert(addon.Bridges:Register("CoveringBridge", covering))
+local coveredRows = scanner:WindowsFor("CoveredFolder")
+assert(#coveredRows == 1 and coveredRows[1].name == "CoveredWindow" and coveredRows[1].status == "COVERED"
+    and coveredRows[1].owner == "CoveredFolder", "a covering bridge's default anchors are COVERED under the folder")
+assert(select(2, scanner:AddonStatus("CoveredFolder")) == true, "a covered folder has a bridge")
+
+-- Placement ownership is decided per window across every bridge covering a folder.
+do
+    -- An alias bridge that only places its listed alert owns that alert, not the folder's other windows.
+    local aliasOnly = {contract=1, addons={"AliasFolder"}, defaultAnchorsOnly=true,
+        defaultAnchors={AliasToast={"TOP","TOP",0,-170}}}
+    assert(addon.Bridges:Register("AliasAlertBridge", aliasOnly))
+    assert(scanner:HasPlacementOwner("AliasFolder", "AliasToast") == true, "the alias bridge owns its listed alert")
+    assert(scanner:HasPlacementOwner("AliasFolder", "AliasSettings") == false,
+        "an anchor-only alias bridge must not claim an unrelated settings window")
+    assert(select(2, scanner:AddonStatus("AliasFolder")) == true, "folder-level coverage is still reported")
+
+    -- A directly registered anchor-only bridge plus a second alias bridge: either one's alert is owned.
+    local direct = {contract=1, defaultAnchorsOnly=true, defaultAnchors={PairFirstToast={"TOP","TOP",0,-170}}}
+    local second = {contract=1, addons={"PairFolder"}, defaultAnchorsOnly=true,
+        defaultAnchors={PairSecondToast={"TOP","TOP",0,-220}}}
+    assert(addon.Bridges:Register("PairFolder", direct) and addon.Bridges:Register("PairSecondBridge", second))
+    assert(scanner:HasPlacementOwner("PairFolder", "PairFirstToast") == true, "the direct bridge's alert is owned")
+    assert(scanner:HasPlacementOwner("PairFolder", "PairSecondToast") == true,
+        "the second covering bridge's alert must be owned too")
+    assert(scanner:HasPlacementOwner("PairFolder", "PairSettings") == false,
+        "two anchor-only bridges leave the folder's other windows to the scanner")
+
+    -- One covering bridge that is not anchor-only owns every window of the folder.
+    local whole = {contract=1, addons={"PairFolder"}}
+    assert(addon.Bridges:Register("PairWholeBridge", whole))
+    assert(scanner:HasPlacementOwner("PairFolder", "PairSettings") == true,
+        "a full covering bridge owns the folder's windows")
+end
+
 -- A large root list uses bounded frame enumeration and still finds a later window.
 local large = Frame("LargeAddonSettings")
 large.source = "Interface/AddOns/Later/Options.lua:1"
@@ -657,11 +700,15 @@ local function Widget()
     function widget:GetText() return rawget(self, "value") or "" end
     function widget:SetText(value) self.value = value end
     function widget:SetEnabled(value) self.enabled = value end
+    function widget:GetThumbTexture() return self:CreateTexture() end
+    function widget:SetValue(value)
+        if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value) end
+    end
     return widget
 end
 local function BrowserButton(_, text, _, _, _, action)
     local widget = Widget()
-    buttons[text] = widget
+    if text == "" then table.insert(buttons, widget) else buttons[text] = widget end
     widget.click = action
     return widget
 end
@@ -690,12 +737,42 @@ local L = addon.L
 assert(buttons[L.SCAN_OFF].selected and Displays(L.SCAN_OFF_HELP) and Displays(L.SCAN_OBSERVE_HELP) and Displays(L.SCAN_AUTO_HELP))
 inventoryFolders[#inventoryFolders + 1] = "DaylightUI"
 inventoryFolders[#inventoryFolders + 1] = "DaylightUI_Bags"
+inventoryFolders[#inventoryFolders + 1] = "DBM-Core"
+inventoryFolders[#inventoryFolders + 1] = "BugSack"
+assert(loadfile("Bridges/BugSack/Bridge.lua"))("Offhand", addon)
 buttons[L.SCAN_BROWSE].click()
-assert(Displays("DaylightUIBook") and Displays(L.SCAN_DECLARED))
+editBox.value = "BugSack"
+editBox.scripts.OnTextChanged()
+assert(buttons[5].value == "BugSack" and Displays(L.SCAN_DECLARED),
+    "an integrated menu is identifiable before the player opens it")
+editBox.value = "DaylightUI"
+editBox.scripts.OnTextChanged()
+assert(Displays("Book") and Displays(L.SCAN_DECLARED) and not Displays("DaylightUIBook"))
+buttons[L.SCAN_DETAILS].click()
+assert(Displays("DaylightUIBook"))
+buttons[L.SCAN_DETAILS].click()
+local firstWindow = buttons[5].value
+buttons[5].scripts.OnMouseWheel(buttons[5], -1)
+assert(buttons[5].value ~= firstWindow, "the window column scrolls independently")
+buttons[5].click()
+scannerCard:Refresh()
+assert(buttons[5].selected and Displays(buttons[5].value), "refresh keeps the selected window")
 assert(not buttons[L.SCAN_FORGET]:IsShown(), "a declared window should have no scanner placement controls")
 editBox.value = "DaylightUI_Bags"
 editBox.scripts.OnTextChanged()
-assert(Displays("DaylightUIBag") and Displays(L.SCAN_UNLOADED) and Displays(L.SCAN_DECLARED))
+assert(Displays("Bag") and Displays(L.SCAN_UNLOADED) and Displays(L.SCAN_DECLARED))
+for _, query in ipairs({"deadly boss", "DBM"}) do
+    editBox.value = query
+    editBox.scripts.OnTextChanged()
+    assert(Displays("Deadly Boss Mods") and not Displays("|cffff8000"))
+end
+editBox.value = ""
+editBox.scripts.OnTextChanged()
+local firstLabel = buttons[1].value
+buttons[1].scripts.OnMouseWheel(buttons[1], -1)
+assert(buttons[1].value ~= firstLabel)
+buttons[1].click()
+assert(buttons[1].selected)
 editBox.value = "Dormant"
 editBox.scripts.OnTextChanged()
 assert(Displays("Dormant") and Displays(L.SCAN_DISABLED) and Displays(L.SCAN_EMPTY_DISABLED))
@@ -703,7 +780,7 @@ buttons[L.SCAN_OBSERVE].click()
 assert(scanner:Mode() == "review" and buttons[L.SCAN_OBSERVE].selected and Displays(L.SCAN_EMPTY_DISABLED))
 editBox.value = "LATER"
 editBox.scripts.OnTextChanged()
-assert(Displays("Later") and Displays(large:GetName()))
+assert(Displays("Later") and Displays("Large Addon Settings"))
 buttons[L.SCAN_AUTO].click()
 assert(scanner:Mode() == "mainhand" and buttons[L.SCAN_AUTO].selected and not buttons[L.SCAN_OBSERVE].selected)
 assert(Displays(L.SCAN_FORGET_HELP))
@@ -728,6 +805,7 @@ do
     toast.source = "Interface/AddOns/BeastTrainingTracker/Alerts.lua:127"
     toast.scale, toast.width, toast.height, toast.shown = 1, 360, 64, false
     function toast:GetObjectType() return "Button" end
+    function toast:HookScript(key, handler) self[key] = handler end
     function toast:IsMovable() return false end
     toast.points = {{"TOP", parent, "TOP", 0, -170}}
     UIParent.GetWidth = function() return 1000 end
@@ -745,13 +823,24 @@ do
         assert(a[1]==p and a[4]==x and a[5]==y, table.concat({a[1],a[4],a[5]},","))
     end
     buttons[L.SCAN_BROWSE].click()
+    buttons[L.SCAN_OBSERVE].click()
+    combat = true
+    toast.shown = true
+    toast:OnShow()
+    toast.shown = false
     scannerCard:OpenInventory()
-    editBox.value = "BeastTrainingTracker"
+    editBox.value = ""
     editBox.scripts.OnTextChanged()
-    assert(Displays(L.SCAN_COVERED) and buttons[L.FIXED_OFF]:IsShown())
+    buttons[L.SCAN_RECENT].click()
+    assert(Displays(L.SCAN_LEARNED_ALERT) and Displays(L.SCAN_COVERED) and Displays(L.SCAN_ON_MAIN))
+    assert(not buttons[L.FIXED_OFF].enabled, "discovery during combat must not enable placement")
+    combat = false
+    scannerCard:Refresh()
+    assert(buttons[L.FIXED_OFF]:IsShown() and buttons[L.FIXED_OFF].enabled and not buttons[L.GROUP_LOOT_RESET].enabled)
     buttons[L.FIXED_OFF].click()
     check("TOPLEFT",70,430)
-    assert(not toast.shown and Displays(L.SCAN_PLACED))
+    assert(not toast.shown and Displays(L.SCAN_PLACED) and Displays(L.SCAN_SAVED_OFF))
+    assert(not Displays(L.SCAN_ON_MAIN), "a saved override replaces the default destination")
     toast.shown = true
     tick()
     check("TOPLEFT",70,430)
@@ -779,6 +868,7 @@ do
     check("TOPLEFT",530,310)
     buttons[L.GROUP_LOOT_RESET].click()
     check("TOP",250,-170)
+    assert(Displays(L.SCAN_ON_MAIN) and not buttons[L.GROUP_LOOT_RESET].enabled)
     buttons[L.FIXED_MAIN].click()
     check("TOPLEFT",570,430)
     toast.points = {{"CENTER",parent,"CENTER",18,25}}
@@ -833,11 +923,103 @@ do
     tick()
     assert(fixedRow().status=="IDENTIFY" and not fixed:Place(savedRow,"OFFHAND"))
     scanner:SetMode("off")
+    local previous = scanner:RecentWindows()[1]
+    toast:OnShow()
+    assert(scanner:RecentWindows()[1] == previous, "discovery stays paused when off")
     GetBuildInfo = oldBuild
     metrics.gameRight = oldRight
     table.remove(inventoryFolders)
     editBox.value = "no addon matches"
     editBox.scripts.OnTextChanged()
+end
+
+-- Alerts that exist while hidden are listed only when they are placeable.
+do
+    local fixed = addon.FixedAddonWindows
+    local previousRoots, prior = roots, addon.db
+    roots, addon.db = {}, {enabled = true}
+    local function Alert(name, kind)
+        local alert = Frame(name)
+        alert.source = "Interface/AddOns/Later/Alerts.lua:1"
+        alert.shown, alert.scale, alert.width, alert.height = false, 1, 200, 50
+        alert.points = {{"TOP", parent, "TOP", 0, -100}}
+        function alert:IsMovable() return false end
+        if kind then function alert:GetObjectType() return kind end end
+        return alert
+    end
+    local function listed(name)
+        for _, r in ipairs(scanner:WindowsFor("Later")) do if r.name == name then return r end end
+    end
+    local toast, twoAnchors, empty = Alert("LaterHiddenToast"), Alert("LaterTwoAnchors"), Alert("LaterEmptyAlert")
+    twoAnchors.points[2] = {"BOTTOM", parent, "BOTTOM", 0, 100}
+    empty.width = 0
+    local inspected, source = 0, twoAnchors.GetSourceLocation
+    function twoAnchors:GetSourceLocation() inspected = inspected + 1; return source(self) end
+    tick()
+    assert(not listed("LaterHiddenToast") and inspected == 0, "a hidden alert is not inspected with the scanner off")
+    combat = true
+    scanner:SetMode("review")
+    tick()
+    assert(not listed("LaterHiddenToast") and inspected == 0, "a hidden alert is not inspected in combat")
+    combat = false
+    tick()
+    local row = listed("LaterHiddenToast")
+    assert(row and row.status == "FIXED" and toast.writes == 0, "a placeable hidden alert is listed without moving it")
+    for _, recent in ipairs(scanner:RecentWindows()) do
+        assert(recent.name ~= "LaterHiddenToast", "a hidden discovery is not a recent appearance")
+    end
+    assert(not listed("LaterTwoAnchors") and not listed("LaterEmptyAlert"), "an unplaceable hidden frame is not listed")
+    assert(fixed:Place(row, "OFFHAND") and not toast.shown and toast.points[1][1] == "TOPLEFT",
+        "a hidden alert can be placed")
+    fixed:Reset(row)
+    assert(toast.points[1][1] == "TOP" and toast.points[1][5] == -100)
+    toast.points[2] = {"BOTTOM", parent, "BOTTOM", 0, 100}
+    tick()
+    assert(listed("LaterHiddenToast").status == "FIXED", "a hidden frame never downgrades its row")
+    toast.points[2] = nil
+    tick()
+    assert(inspected == 1, "an unplaceable hidden frame is inspected once")
+    scanner:SetMode("off")
+    scanner:SetMode("review")
+    assert(inspected == 2, "turning the scanner off and on rechecks hidden frames")
+    twoAnchors.points[2], twoAnchors.shown = nil, true
+    tick()
+    assert(listed("LaterTwoAnchors").status == "FIXED", "a skipped frame is picked up once visible and placeable")
+    assert(scanner:RecentWindows()[1].name == "LaterTwoAnchors", "the first visible appearance enters Recently seen")
+
+    -- A toast that gets its size only when it first fires is found on a later recheck.
+    empty.width = 200
+    tick()
+    assert(not listed("LaterEmptyAlert"), "a skipped hidden frame is not looked at again on the next sweep")
+    for _ = 1, 16 do tick() end
+    assert(listed("LaterEmptyAlert").status == "FIXED" and empty.writes == 0,
+        "a hidden frame that became placeable is listed after the recheck interval")
+
+    -- Hidden candidates fill at most half of the session's rows.
+    for i = 1, 61 do Alert("LaterFiller" .. i) end
+    tick(); tick()
+    assert(#scanner:WindowsFor("Later") == 64)
+    local hiddenExtra, visibleExtra = Alert("LaterHiddenExtra"), Alert("LaterVisibleExtra")
+    visibleExtra.shown = true
+    tick(); tick()
+    assert(not listed("LaterHiddenExtra") and listed("LaterVisibleExtra").status == "FIXED"
+        and hiddenExtra.writes == 0 and #scanner:WindowsFor("Later") == 65)
+
+    for _, kind in ipairs({"MessageFrame", "ScrollingMessageFrame", "StatusBar"}) do
+        Alert("Later" .. kind, kind).shown = true
+    end
+    local bar = Alert("LaterMovableBar", "StatusBar")
+    function bar:IsMovable() return true end
+    bar.shown, bar.points = true, {{"CENTER", parent, "CENTER", 0, 0}}
+    function bar:IsUserPlaced() return false end
+    tick(); tick()
+    for _, kind in ipairs({"MessageFrame", "ScrollingMessageFrame", "StatusBar"}) do
+        assert(listed("Later" .. kind).status == "FIXED", kind .. " alerts are fixed windows")
+    end
+    assert(not windows:DescribeSelection(bar) and not listed("LaterMovableBar") and bar.writes == 0,
+        "a movable status bar is not a movable window")
+    scanner:SetMode("off")
+    roots, addon.db = previousRoots, prior
 end
 
 -- Both shortcut choices use the existing tools. Reopening the scanner while
@@ -867,6 +1049,9 @@ for i = 1, 2 do
     assert(not chooser:IsShown() and buttons[addon.L.SCAN_BROWSE].value == addon.L.SCAN_CLOSE)
     assert(scanner:Mode() == "off" and editBox.value == "no addon matches")
 end
+scannerCard:OpenInventory(true)
+assert(scanner:Mode() == "review" and editBox.value == "no addon matches",
+    "the calibration action starts review even if the inventory was already open")
 -- Reuse the native picker fixture for its toolbar and Settings return path.
 addon.UIControls.CreateFrame = nil
 CreateFrame = oldCreate
@@ -1031,10 +1216,32 @@ local card = browser:BuildOptions(Widget(), Widget, function(_, text)
     labels[#labels+1] = label
     return label
 end, BrowserButton)
-card:OpenInventory()
+card:OpenInventory(true)
+assert(browser:Mode() == "off" and legacy.db.addonScanner.mode == "mainhand",
+    "browsing after calibration on CoA must preserve the saved placement preference")
 assert(Displays(L.SCAN_EMPTY_KNOWN) and not buttons[L.SCAN_OBSERVE] and not buttons[L.SCAN_AUTO])
 editBox.value = "dragonui_options"
 editBox.scripts.OnTextChanged()
-assert(Displays("DragonUIOptionsPanel") and Displays(L.SCAN_DECLARED))
+assert(Displays("Dragon UI Options Panel") and Displays(L.SCAN_DECLARED) and not buttons[L.SCAN_RECENT])
+
+local priorProfile = addon.db
+addon.db = {enabled=true, addonScanner={mode="review"}}
+assert(#scanner:RecentWindows() == 0, "recent discoveries belong to the observed profile")
+addon.db = priorProfile
+do
+    local actions = {}
+    legacy.UIControls.CreateFrame = function(kind)
+        local widget = Widget()
+        if kind == "Button" then actions[#actions+1] = widget end
+        return widget
+    end
+    local opened = false
+    local chooser = browser:CreateToolChooser(Widget(), function() opened = true end)
+    chooser:Show()
+    assert(actions[2].value == L.ADDON_TOOLS_PICK and actions[2].enabled == false)
+    assert(actions[2].scripts.OnClick == nil and actions[3].value == L.SCAN_BROWSE)
+    actions[3].scripts.OnClick()
+    assert(opened and not chooser:IsShown())
+end
 
 print("PASS: learned windows confirm identity, restore only placement, yield, and release safely")

@@ -9,12 +9,20 @@ local Windows = Offhand.LearnedAddonWindows
 local Scanner = { inventoryOnly = not (Windows and Windows.supportsPlacement) }
 Offhand.AddonScanner = Scanner
 local ownFolder = addonFolder:lower()
-local MAX_RECORDS, BATCH = 128, 64
+local MAX_RECORDS, HIDDEN_RECORDS, BATCH = 128, 64, 64
+-- A toast often gets its anchor and size only when it first fires, so a hidden
+-- frame found unplaceable is looked at again after this many sweeps.
+local RECHECK_SWEEPS = 15
 local active, seen = {}, {}
+local recent, sweep = {}, 0
+-- Hidden roots found unplaceable, by the sweep that looked. A mode or profile
+-- change rechecks them at once.
+local skipped = setmetatable({}, {__mode = "k"})
 local observedProfile, children, cursor, nextSweep
 local enumerating, lastFrame
 local function RestartSweep()
     children, nextSweep, enumerating, lastFrame = nil, nil, nil, nil
+    if next(skipped) then skipped = setmetatable({}, {__mode = "k"}) end
 end
 local function Store()
     if Scanner.inventoryOnly then return end
@@ -24,7 +32,7 @@ end
 
 local function SyncProfile()
     if observedProfile ~= Offhand.db then
-        seen = {}
+        seen, recent = {}, {}
         RestartSweep()
         observedProfile = Offhand.db
     end
@@ -48,12 +56,12 @@ function Scanner:SetMode(mode)
     self:Tick()
 end
 
-local function Room(records, name)
-    if records[name] then return true end
+local function Room(records, name, limit)
+    if name ~= nil and records[name] then return true end
     local count = 0
     for _ in pairs(records) do
         count = count + 1
-        if count >= MAX_RECORDS then return false end
+        if count >= (limit or MAX_RECORDS) then return false end
     end
     return true
 end
@@ -65,17 +73,25 @@ end
 
 local function HasBridge(owner, name)
     local registry = Offhand.Bridges
-    local bridge = registry and registry:Get(owner)
-    if name and bridge and bridge.defaultAnchorsOnly then
-        return bridge.defaultAnchors[name] ~= nil
+    -- Every bridge covering the folder: the one registered under its name and
+    -- those listing it in addons.
+    local covering = registry and registry:ListForAddon(owner) or {}
+    if name and #covering > 0 then
+        -- Each bridge answers for a named window. One that only places its
+        -- listed alerts owns those alone; any other owns the folder's windows.
+        for _, bridge in ipairs(covering) do
+            if not bridge.defaultAnchorsOnly then return true end
+            if type(bridge.defaultAnchors) == "table" and bridge.defaultAnchors[name] ~= nil then return true end
+        end
+        return false
     end
     local shared = Offhand.API.GetBridgeNamespace("Shared")
     if shared.defaultBridgeOwners and shared.defaultBridgeOwners[owner] then return true end
-    if bridge then return true end
+    if #covering > 0 then return true end
     local declared = registry and registry:GetInventoryWindows(owner)
     if declared and (not name or declared[name]) then return true end
     for id, spec in pairs(Offhand.AddonWindowCatalog or {}) do
-        if id == owner or (type(spec) == "table" and spec.suitePrefix and owner:sub(1, #spec.suitePrefix) == spec.suitePrefix) then
+        if id == owner or (type(spec) == "table" and spec.suitePrefix and owner:lower():sub(1, #spec.suitePrefix) == spec.suitePrefix) then
             return true
         end
     end
@@ -106,13 +122,65 @@ local function Release(name)
     return true
 end
 
+-- Keep the last distinct appearances in memory. Sweeping a window that stays
+-- open must not push a short-lived alert down the list every four seconds.
+local function RememberAppearance(owner, name)
+    for i, entry in ipairs(recent) do
+        if entry.owner == owner and entry.name == name then table.remove(recent, i); break end
+    end
+    table.insert(recent, 1, {owner = owner, name = name})
+    recent[25] = nil
+end
+
+function Scanner:RecentWindows()
+    SyncProfile()
+    return recent
+end
+
+-- A declared alert can appear between sweeps, even in combat. Record its
+-- registered name only. The placement action separately inspects the frame.
+function Scanner:AlertShown(owner, name, frame)
+    if self:Mode() == "off" or not Offhand.db.enabled or frame ~= _G[name] then return end
+    local bridge = Offhand.Bridges:Get(owner)
+    if not (bridge and bridge.placementFiles and bridge.placementFiles[name]) then return end
+    SyncProfile()
+    RememberAppearance(owner, name)
+end
+
+local function MarkVisible(last, row, name)
+    if not last or not last.sweep or last.sweep < sweep - 1 or last.owner ~= row.owner or last.file ~= row.file then
+        RememberAppearance(row.owner, name)
+    end
+    row.sweep = sweep
+end
+
 local function Observe(frame, metrics, s)
     local selection = Windows:DescribeSelection(frame)
     if not selection then
-        if frame and frame.IsVisible and frame:IsVisible() and Offhand.FixedAddonWindows then
-            local info = Offhand.FixedAddonWindows:Inspect(frame)
+        local fixed = Offhand.FixedAddonWindows
+        if not frame or not fixed then return end
+        if frame.IsVisible and frame:IsVisible() then
+            local info = fixed:Inspect(frame)
             if info and Room(seen, info.name) then
-                seen[info.name] = {owner=info.owner, file=info.file, status=info.current and "FIXED" or "IDENTIFY"}
+                local last = seen[info.name]
+                local row = last or {}
+                if last and (last.owner ~= info.owner or last.file ~= info.file) then row = {} end
+                row.owner, row.file, row.status = info.owner, info.file, info.current and "FIXED" or "IDENTIFY"
+                MarkVisible(last, row, info.name)
+                seen[info.name] = row
+            end
+        -- A hidden alert is listed only when it is placeable, and it never
+        -- replaces a row or takes room kept for windows the player opened.
+        -- EnumerateFrames also yields every nested frame; only roots can be
+        -- fixed windows, and only roots are remembered.
+        elseif not (skipped[frame] and sweep - skipped[frame] < RECHECK_SWEEPS) then
+            local okParent, parent = pcall(frame.GetParent, frame)
+            if not okParent or parent ~= UIParent or not Room(seen, nil, HIDDEN_RECORDS) then return end
+            local info = fixed:Inspect(frame)
+            if not (info and info.current) then
+                skipped[frame] = sweep
+            elseif not seen[info.name] then
+                seen[info.name] = {owner=info.owner, file=info.file, status="FIXED"}
             end
         end
         return
@@ -158,6 +226,7 @@ local function Observe(frame, metrics, s)
     end
     local row = seen[name]
     if row then
+        MarkVisible(last, row, name)
         if s.mode == "review" and (status == "CENTER" or status == "RULE") then
             row.recovery = recovery
             return false, row
@@ -216,6 +285,7 @@ function Scanner:Tick()
         local now = GetTime()
         if nextSweep and now < nextSweep then return end
         nextSweep = now + 4
+        sweep = sweep + 1
         local ok, roots = pcall(function()
             if UIParent:GetNumChildren() <= 4096 then return {UIParent:GetChildren()} end
         end)
@@ -247,13 +317,20 @@ function Scanner:Tick()
     if cursor > #children then children = nil end
 end
 
-function Scanner:Inventory()
+function Scanner:Inventory(titles)
     local names = {}
     local count = legacyInventory and GetNumAddOns or C_AddOns.GetNumAddOns
     local info = legacyInventory and GetAddOnInfo or C_AddOns.GetAddOnInfo
     for index = 1, count() do
-        local name = info(index)
-        if type(name) == "string" and name:lower() ~= ownFolder then names[#names + 1] = name end
+        local name, title = info(index)
+        if type(name) == "string" and name:lower() ~= ownFolder then
+            names[#names + 1] = name
+            if titles and type(title) == "string" then
+                title = title:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+                title = title:match("^%s*(.-)%s*$")
+                if title ~= "" then titles[name] = title end
+            end
+        end
     end
     table.sort(names)
     return names
@@ -288,19 +365,26 @@ function Scanner:WindowsFor(owner)
     for name in pairs(Offhand.Bridges:GetInventoryWindows(owner) or {}) do
         byName[name] = {name = name, owner = owner, status = "DECLARED"}
     end
-    local bridge = Offhand.Bridges:Get(owner)
-    for name in pairs(bridge and type(bridge.defaultAnchors) == "table" and bridge.defaultAnchors or {}) do
-        byName[name] = {name = name, owner = owner, status = "COVERED"}
+    local covering = Offhand.Bridges:ListForAddon(owner)
+    for _, bridge in ipairs(covering) do
+        for name in pairs(type(bridge.defaultAnchors) == "table" and bridge.defaultAnchors or {}) do
+            byName[name] = {name = name, owner = owner, status = "COVERED", bridge = bridge}
+        end
     end
     local manual = not self.inventoryOnly and Offhand.db and Offhand.db.learnedAddonWindows
     for name, record in pairs(type(manual) == "table" and manual or {}) do Add(name, record, "MANUAL") end
     if not self.inventoryOnly then
         for name, record in pairs(s and type(s.placements) == "table" and s.placements or {}) do
             Add(name, record, Offhand.FixedAddonWindows:HasYielded(name) and "YIELDED" or "PLACED")
+            if type(record) == "table" and record.owner == owner and byName[name] then
+                byName[name].side = record.side
+            end
         end
-        for name, file in pairs(bridge and bridge.placementFiles or {}) do
-            if byName[name] and byName[name].status == "COVERED" then
-                byName[name].file, byName[name].profile = file, Offhand.db
+        for _, bridge in ipairs(covering) do
+            for name, file in pairs(bridge.placementFiles or {}) do
+                if byName[name] and byName[name].status == "COVERED" then
+                    byName[name].file, byName[name].profile = file, Offhand.db
+                end
             end
         end
     end

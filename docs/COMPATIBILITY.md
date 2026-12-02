@@ -1,5 +1,25 @@
 # Compatibility regression baseline
 
+## December 2 combined Addon Tools and bridge checks
+
+The local candidate combines [PR 169](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/169) at `489e00e8` and [PR 170](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/170) at `4b462e88` with the existing quest-card and Addon Tools changes. Lua tests cover hidden alerts entering Recently seen on first appearance, Dialogue UI discovery yielding between batches and across combat, and Waypoint UI retaining a replacement navigator’s anchor. EllesmereUI and DaylightUI placement checks use simulated frames.
+
+Beta 47 passed 231 Lua suites and 13 checker tests. The Forever workspace restart recording still matches. The release owner waived a new Forever backpack Escape run for Beta 47 on December 2. Its existing recording predates the Dialogue UI changes and the freshness checker continues to report that difference. The quest and map results below apply to the earlier candidate.
+
+## December 1 PR 168 Addon Tools checks
+
+The combined candidate incorporates Kintrok's revision `ae052f76` for Decursive, LibWindow and per-window scanner ownership. All 226 native Lua 5.1 suites and 13 checker tests passed. The extracted addon also passed the focused Decursive and Addon Tools scenarios. The LibWindow suite passed with BetterBags' bundled LibWindow-1.1 revision 18 running against simulated frames.
+
+On Forever build 71139, Decursive 2.9.0-RC5 switched between two disposable AceDB profiles while the game was spanned. Both new profiles placed the main bar and micro-unit frames at the expected Mainhand coordinates. After setting custom positions in the second profile and switching away and back, each retained its own values.
+
+With LibWindow-1.1 revision 18 operating a test window in the live client, a 1.25 scale survived refresh and applied on restore. Switching storage tables preserved each table’s offsets. One timing limitation reproduced on a window that Offhand had repositioned. An external edit changed the stored horizontal offset from 10 to 42, then the library saved the window in the same Lua call before the next bridge refresh. The resulting offset was 10. The library had already overwritten the edit when Offhand received the save callback. [Contributor review](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/168)
+
+On Forever 1.60.1 build 71139, the Settings button opened Addon Tools. Find Addon Windows found OpenMap by title and folder and distinguished a disabled addon from a loaded integration. With Review windows enabled, opening BugSack and then closing it left the window in Recently seen. Technical details identified `BugSackFrame`. After correcting its bridge inventory and display name, a fresh client listed **BugSack** under its built-in integration before the window opened, without offering a second placement rule. RedIsFriend's equivalent registration and Beast Training Tracker's alert have automated coverage. A Hunter learning an ability remains a live check.
+
+The quest and map candidate passed both Forever regression checks. The separate backpack stayed visible and stationary for 15,083 samples across the trainer greeting, course list, ordinary Inspect, early Inspect and targetless Game Menu checks. The early Inspect window opened 0.174 seconds before its matching server response. [Escape evidence](../tests/compatibility/forever-native-real-escape.json)
+
+OpenMap, Character and the backpack returned to their baseline positions on the left portrait workspace within 1.58 seconds of spanning in world and 3.27 seconds of world entry when spanned at character selection. Two detached Prat chats retained their positions on opposite displays and Collections stayed closed. The qualifying sessions recorded zero Lua errors, blocked or forbidden actions, or dropped samples. The staged manifests and archive differed in the display title and QA label. Their load lists and tested runtime sources matched. [Restart evidence](../tests/compatibility/forever-workspace-restart.json)
+
 ## December 1 Beta 46 release checks
 
 On Forever build 71139 at 4000 × 2560, physical Escape dismissed the trainer greeting, course list and both Inspect windows before clearing their targets. A separate targetless press opened the Game Menu. Ordinary Inspect showed 15 equipped slots. A second player's Inspect appeared 0.320 seconds before the matching server response and showed 16 equipped slots outside the five native panel slots and special-window list. The separate Blizzard backpack stayed visible and stationary on Offhand throughout all 13,236 frame samples. The five qualifying watches recorded zero hidden, moved or unreadable samples, Lua errors, blocked actions or forbidden actions. A preliminary Inspect watch without a selected player was excluded. [Escape receipt](../tests/compatibility/forever-native-real-escape.json)
@@ -64,16 +84,21 @@ applies to eligible windows that open at the center of the combined displays.
 CoA's legacy client and modern clients missing the placement APIs open the
 installed-addon browser directly.
 
-In **Addon Tools → Find Addon Windows**, select an addon to see which of its
-windows Offhand can place. For an eligible fixed window, choose **Place on
+In **Addon Tools → Find Addon Windows**, search by addon title or folder and
+select a window. **Recently seen** lists the last 24 distinct windows observed
+for the current profile during this session. It keeps alerts in the list after
+they close. **Technical details** shows the folder and frame names for troubleshooting.
+For an eligible fixed window, choose **Place on
 Mainhand** or **Place on Offhand**. **Move position** shows an outline you can drag to a
 specific spot even while a known alert is hidden. Dropping saves the position
 in the current profile. Right-clicking the outline cancels. **Reset position** clears
 the override. If another addon has since moved the window, its position takes
 precedence.
 
-On Forever the Beast Training Tracker learned-ability alert is available as soon as the
-tracker loads and creates the alert. Other fixed windows can be discovered
+On Forever, enable **Review windows** and trigger Beast Training Tracker's
+alert. Open **Recently seen** and select **Learned ability alert** to check its
+destination, change it, or reset it. The same placement controls are available
+in the full list as soon as the tracker creates the alert. Other fixed windows can be discovered
 while visible. A scan alone leaves their positions alone. Placement requires
 a named standalone window with a verifiable addon source and an ordinary,
 single anchor. Unknown standalone buttons are listed for identification only.

@@ -14,9 +14,11 @@ client.
   While it sits at that default (or where the bridge last put it), the bridge
   moves it to the top right corner of the game rectangle. When Offhand is not
   spanned, it goes back to MobInfo2's own default.
-- When MobInfo2 saves the anchor on mouse leave, Offhand remembers whether it
-  placed that anchor for this character. At the next login a matching anchor
-  follows the current Mainhand monitor. Player-saved custom positions stay put.
+- When MobInfo2 saves the anchor on mouse leave, Offhand remembers in its
+  profile whether it placed that anchor (MobInfo2 saves the anchor for the
+  whole account, so the note is not kept per character). At the next login,
+  on any character, a matching anchor follows the current Mainhand monitor.
+  Player-saved custom positions stay put.
 
 ## What it leaves alone
 

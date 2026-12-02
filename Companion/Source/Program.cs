@@ -77,8 +77,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyFileVersion("2.1.2.20")]
 [assembly: AssemblyInformationalVersion("2.1.2-beta.20")]
 #else
-[assembly: AssemblyFileVersion("2.1.9.5")]
-[assembly: AssemblyInformationalVersion("2.1.9-beta.5")]
+[assembly: AssemblyFileVersion("2.1.9.6")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.6")]
 #endif
 
 namespace Offhand.Companion
@@ -191,6 +191,7 @@ namespace Offhand.Companion
     internal static class CompanionDistribution
     {
         internal const string WebsiteUrl = "https://offhandwow.com/";
+        internal const string SupportUrl = "https://www.offhandwow.com/support.html";
         internal const string DiscordUrl = "https://discord.gg/J2P3SM6pAY";
         internal const string CurseForgeUrl = "https://www.curseforge.com/wow/addons/offhand";
 
@@ -4644,9 +4645,14 @@ namespace Offhand.Companion
             ProcessName = processName;
         }
 
+        internal bool SameProcess(WoWClientWindow other)
+        {
+            return other != null && other.Pid == Pid && other.StartedUtcTicks == StartedUtcTicks;
+        }
+
         internal bool SameWindow(WoWClientWindow other)
         {
-            return other != null && other.Pid == Pid && other.StartedUtcTicks == StartedUtcTicks && other.Handle == Handle;
+            return SameProcess(other) && other.Handle == Handle;
         }
 
         public override string ToString()
@@ -5965,7 +5971,7 @@ namespace Offhand.Companion
 #elif RDP_TEST
         internal const string BaseVersion = "2.1.3";
 #else
-        internal const string BaseVersion = "2.1.9-beta.5";
+        internal const string BaseVersion = "2.1.9-beta.6";
 #endif
 #if UI_PREVIEW
         internal const string ReleaseLabel = "UI Preview 5";
@@ -6036,9 +6042,9 @@ namespace Offhand.Companion
         internal const string LayoutApplyInstruction =
             "After changing Mainhand or layout, click Span WoW Now, then type /reload in WoW.";
         private const string FirstSetupSpanInstruction =
-            "First setup? Return to the open WoW guide, click Reload UI, then check Mainhand and click Confirm and use this layout.";
+            "In the WoW setup guide, click Reload UI, check Mainhand, then click Confirm and use this layout.";
         internal const string ReloadLayoutInstruction = FirstSetupSpanInstruction +
-            " Later, /reload if new, changed or not loaded. Reuse a loaded layout without another reload or calibration.";
+            " Later, use /reload only for a new, changed or unloaded layout.";
 
         // Warcraft Dark Interface Palette (Black / Dark Grey / Burnished Gold)
         private readonly Color cBg = Color.FromArgb(12, 12, 14);                // Obsidian black canvas (#0c0c0e)
@@ -6072,7 +6078,8 @@ namespace Offhand.Companion
         private Label lblStatusSummary;
         private Label lblHeaderVersion;
         private Label lblHeaderTitle, lblHeaderTagline, lblHeaderSubtitle;
-        private Panel layoutNotice;
+        private Panel spanGuidance, layoutNotice;
+        private Label spanExpectation;
         private Label lblLayoutNotice, lblLayoutNoticeHeading;
         private Button btnDismissLayoutNotice;
         private int layoutNoticeProcessId;
@@ -6150,7 +6157,6 @@ namespace Offhand.Companion
         private TableLayoutPanel dashboardStack;
         private Panel dashboardScroll;
         private bool dashboardFitQueued;
-        private bool dashboardShrinkRequested;
         private TableLayoutPanel dashboardFooter;
         private Panel dashboardHeader;
         private bool layingOutDashboard;
@@ -6489,6 +6495,7 @@ namespace Offhand.Companion
                 displaySelectionGeneration++;
             }
             AddLog("Windows display topology changed; refreshed the display controls.");
+            QueueDashboardFit();
         }
 
         private MonitorSelection.Plan GetMonitorPlan(List<MonitorSelection.Display> displays)
@@ -7396,29 +7403,26 @@ namespace Offhand.Companion
             LayoutDashboardCards();
         }
 
-        private void QueueDashboardFit(bool allowShrink = false)
+        private void QueueDashboardFit()
         {
             if (!IsHandleCreated || !Visible || WindowState != FormWindowState.Normal) return;
-            dashboardShrinkRequested |= allowShrink;
             if (dashboardFitQueued) return;
             dashboardFitQueued = true;
             BeginInvoke(new Action(() =>
             {
                 dashboardFitQueued = false;
-                bool shrink = dashboardShrinkRequested;
-                dashboardShrinkRequested = false;
                 if (!IsDisposed && !Disposing && Visible && tutorialOverlay == null)
-                    ResizeDashboardToWorkingArea(Screen.FromControl(this).WorkingArea, shrink);
+                    ResizeDashboardToWorkingArea(Screen.FromControl(this).WorkingArea);
             }));
         }
 
-        internal void ResizeDashboardToWorkingArea(Rectangle workArea, bool allowShrink = false)
+        internal void ResizeDashboardToWorkingArea(Rectangle workArea)
         {
             if (WindowState != FormWindowState.Normal) return;
             LayoutDashboardCards();
             int required = SizeFromClientSize(new Size(ClientSize.Width, DashboardRequiredClientHeight())).Height;
             int fitted = Math.Min(required, workArea.Height);
-            if (fitted == Height || (!allowShrink && fitted < Height)) return;
+            if (fitted == Height) return;
             int top = Math.Max(workArea.Top, Math.Min(Top, workArea.Bottom - fitted));
             SetBounds(Left, top, Width, fitted, BoundsSpecified.Y | BoundsSpecified.Height);
             LayoutDashboardCards();
@@ -7652,13 +7656,7 @@ namespace Offhand.Companion
             configLayout.Controls.Add(configRight, 1, 0);
             Label lblMonitors = new Label { Text = "Span displays", AutoSize = true, Margin = new Padding(0, 0, 0, 6), ForeColor = cText, BackColor = Color.Transparent };
             configLeft.Controls.Add(lblMonitors);
-            // Keep the checklist at a fixed logical height. CheckedListBox uses
-            // IntegralHeight by default and can silently grow to the next whole
-            // row; with three or more connected displays that growth overlaps
-            // Mainhand controls. Four rows fit at 96 DPI and additional
-            // displays scroll; the flow column positions Identify Displays
-            // below the checklist using its actual scaled height.
-            clbMonitors = new CheckedListBox { Size = new Size(220, 74), Margin = new Padding(0, 0, 0, 10), IntegralHeight = false, BackColor = cBtnBg, ForeColor = cText, BorderStyle = BorderStyle.FixedSingle };
+            clbMonitors = new CheckedListBox { Width = 220, IntegralHeight = false, BackColor = cBtnBg, ForeColor = cText, BorderStyle = BorderStyle.FixedSingle };
             clbMonitors.CheckOnClick = true;
             clbMonitors.MouseMove += (s, e) => UpdateMonitorListTooltip(clbMonitors.IndexFromPoint(e.Location));
             clbMonitors.MouseLeave += (s, e) => UpdateMonitorListTooltip(-1);
@@ -8287,7 +8285,9 @@ namespace Offhand.Companion
             if (cmbWowClient == null || cmbWowClient.DroppedDown) return;
             if (selected != null) lastShownClient = selected;
             bool lost = lastShownClient != null && !choices.Exists(window => window.SameWindow(lastShownClient));
+            bool replaced = lost && choices.Exists(window => window.SameProcess(lastShownClient));
             string prompt = selected != null ? "No client selected"
+                : replaced ? "Window replaced · select PID " + lastShownClient.Pid + " to span again"
                 : lost ? "PID " + lastShownClient.Pid + " closed · choose a client"
                 : choices.Count == 0 ? "Waiting for a WoW window…"
                 : "Choose a WoW client (" + choices.Count + " available)";
@@ -8371,10 +8371,11 @@ namespace Offhand.Companion
             actionRow.ColumnStyles[1].Width = 50;
             actions[0].Margin = new Padding(0,0,6,0);
             actions[1].Margin = new Padding(6,0,0,0);
-            var spanExpectation = new Label {
-                AutoSize = true, ForeColor = cText, UseMnemonic = false,
-                Text = "WoW draws login, character selection and loading screens across its full window. In the world, your character should be centered on Mainhand.\r\n" +
-                    DisplayScaling.BlurrySpanRecovery
+            spanGuidance = CreateCardPanel(0, 0, 490, 108, "Span guidance");
+            spanExpectation = new Label {
+                ForeColor = cText, UseMnemonic = false, AccessibleName = "Span guidance instructions",
+                Text = "Login, character selection and loading screens fill the WoW window. In game, your character is centered on Mainhand.\r\n" +
+                    "Blurry image? Restore Window, set WoW graphics to Windowed, then click Span WoW Now."
             };
             layoutNotice = new Panel { BackColor = cCard, Visible = false, AccessibleName = "Layout reminder" };
             lblLayoutNoticeHeading = new Label { Text = "⚠  Span failed", AccessibleName = "Span failed",
@@ -8388,7 +8389,8 @@ namespace Offhand.Companion
                 btnSpanNow.Select();
             };
             layoutNotice.Controls.AddRange(new Control[] { lblLayoutNoticeHeading, lblLayoutNotice, btnDismissLayoutNotice });
-            foreach (Control item in new Control[] { header, dashboardNavigation, CreateClientPicker(), actionRow, layoutNotice, spanExpectation, status, config, advanced, diagnostics, log })
+            spanGuidance.Controls.AddRange(new Control[] { layoutNotice, spanExpectation });
+            foreach (Control item in new Control[] { header, dashboardNavigation, CreateClientPicker(), actionRow, spanGuidance, status, config, advanced, diagnostics, log })
             {
                 item.Dock = DockStyle.Top;
                 item.Margin = new Padding(0, 0, 0, 10);
@@ -8416,7 +8418,7 @@ namespace Offhand.Companion
                     section.Expanded = true;
                     section.Toggle.Visible = false;
                 }
-                bool collapsed = section.Panel != config;
+                bool collapsed = section.Panel != config && section.Panel != spanGuidance;
                 string saved;
                 bool parsed;
                 if (appSettings.TryGetValue(section.Key, out saved) && bool.TryParse(saved, out parsed)) collapsed = parsed;
@@ -8456,7 +8458,7 @@ namespace Offhand.Companion
                 dashboardScroll.ResumeLayout(true);
             }
             LayoutDashboardCards();
-            QueueDashboardFit(allowShrink: true);
+            QueueDashboardFit();
         }
 
         private void UpdateDashboardNavigation()
@@ -8485,7 +8487,7 @@ namespace Offhand.Companion
             lblLayoutNotice.ForeColor = layoutNoticeIsFailure ? cText : cGold;
             btnDismissLayoutNotice.AccessibleName = layoutNoticeIsFailure ? "Dismiss span failure warning" : "Dismiss layout reminder";
             lblLayoutNotice.Text = message;
-            layoutNotice.Visible = processId != 0;
+            layoutNotice.Visible = processId != 0 && dashboardSections[spanGuidance].Expanded;
             LayoutDashboardCards();
             QueueDashboardFit();
         }
@@ -8504,6 +8506,7 @@ namespace Offhand.Companion
                 section.Toggle.AccessibleName = (expanded ? "Collapse " : "Expand ") + section.Heading.Text.Trim();
                 foreach (Control child in panel.Controls)
                     if (child == lblStatusSummary) child.Visible = !expanded;
+                    else if (child == layoutNotice) child.Visible = expanded && layoutNoticeProcessId != 0;
                     else if (child == lblStoreUpdateInfo) child.Visible = expanded && isStorePackage;
                     else if (child != section.Heading && child != section.Toggle) child.Visible = expanded;
                 LayoutDashboardCards();
@@ -8517,7 +8520,7 @@ namespace Offhand.Companion
             {
                 appSettings[section.Key] = (!expanded).ToString();
                 SaveConfig();
-                QueueDashboardFit(allowShrink: !expanded);
+                QueueDashboardFit();
             }
         }
 
@@ -8591,6 +8594,12 @@ namespace Offhand.Companion
                 displayCaption.AutoSize=false;
                 displayCaption.Height=gameCaption.Height=(int)Math.Ceiling(22*scale);
                 gameCaption.Margin=new Padding(0,0,0,(int)Math.Ceiling(6*scale));
+                displayCaption.Margin = gameCaption.Margin;
+                // Measure native rows after font/DPI scaling. Additional displays scroll.
+                int rows = Math.Max(1, Math.Min(4, clbMonitors.Items.Count));
+                int border = clbMonitors.Height - clbMonitors.ClientSize.Height;
+                clbMonitors.Height = rows * clbMonitors.ItemHeight + border;
+                clbMonitors.Margin = new Padding(0, 0, 0, (int)Math.Ceiling(10 * scale));
             }
             int height=0;
             for (int row=0; row<table.RowCount; row++)
@@ -8632,8 +8641,9 @@ namespace Offhand.Companion
                 dashboardStack.PerformLayout();
                 dashboardStack.SuspendLayout();
                 int inset = (int)Math.Ceiling(14 * scale);
-                if (layoutNoticeProcessId != 0)
+                if (layoutNoticeProcessId != 0 && dashboardSections[spanGuidance].Expanded)
                 {
+                    layoutNotice.SetBounds(1, (int)Math.Ceiling(34 * scale), Math.Max(1, spanGuidance.Width - 2), layoutNotice.Height);
                     int padding = (int)Math.Ceiling(8 * scale);
                     int textWidth = Math.Max(1, layoutNotice.Width - 2 * inset - padding - btnDismissLayoutNotice.Width);
                     int textHeight = TextRenderer.MeasureText(lblLayoutNotice.Text, lblLayoutNotice.Font,
@@ -8689,7 +8699,12 @@ namespace Offhand.Companion
                             Math.Max(1, section.Toggle.Left - inset - left), section.Heading.Height);
                     }
                     if (!section.Expanded) { panel.Height = (int)Math.Ceiling(34 * scale); continue; }
-                    if (panel.Controls.Contains(lblWowStatus))
+                    if (panel == spanGuidance)
+                    {
+                        int below = layoutNoticeProcessId != 0 ? layoutNotice.Height : 0;
+                        panel.Height = LayoutDashboardLabels(panel, new[] { spanExpectation }, scale, below) + inset;
+                    }
+                    else if (panel.Controls.Contains(lblWowStatus))
                     {
                         int bottom = LayoutDashboardLabels(panel, new[] { lblWowStatus, lblAddonStatus, lblDisplayInfo, lblAddonReason }, scale);
                         panel.Height = bottom + inset;
@@ -8946,7 +8961,7 @@ namespace Offhand.Companion
                 Button tutorial = CreateButton("Start Companion tutorial",0,0,220,32,cBtnBg,cText,cBorderDim);
                 tutorial.Click += (s,e) => { help.DialogResult = DialogResult.Retry; help.Close(); };
                 Button support = CreateButton("Support Offhand", 0, 0, 0, 32, cBtnBg, cText, cBorderDim);
-                support.Click += (s, e) => OpenCommunityLink(CompanionDistribution.WebsiteUrl + "#support", "the Offhand support page");
+                support.Click += (s, e) => OpenCommunityLink(CompanionDistribution.SupportUrl, "the Offhand support page");
                 Button news = CreateButton("What's new",0,0,130,32,cBtnBg,cText,cBorderDim);
                 news.Click += (s,e) => { help.DialogResult = DialogResult.Yes; help.Close(); };
                 var buttons = DashboardButtonRow(new Control[] { tutorial, news, support, close }, 32);

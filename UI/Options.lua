@@ -447,17 +447,17 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
         input:SetPoint("TOPRIGHT", right, "TOPLEFT", -6, 0)
     end
     if scannerCard then
-        local function OpenAddonBrowser()
-            scannerCard:OpenInventory()
+        local function OpenAddonBrowser(startReview)
+            scannerCard:OpenInventory(startReview)
             openCard(tabByFrame[scannerCard.settingsTab].id, scannerCard)
         end
+        panel.OpenAddonBrowser = OpenAddonBrowser
         shortcut = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         shortcut:SetSize(128, 22)
         shortcut:SetPoint("RIGHT", panel.companionAppBtn, "LEFT", -8, 0)
         shortcut:SetText(L.ADDON_TOOLS_TITLE)
         shortcut:SetScript("OnClick", function()
             input:ClearFocus()
-            if Offhand.AddonScanner.inventoryOnly then return OpenAddonBrowser() end
             if not panel.addonToolsDialog then
                 panel.addonToolsDialog = Offhand.AddonScanner:CreateToolChooser(panel, OpenAddonBrowser)
             end
@@ -3515,6 +3515,14 @@ end
 function Options:ShowMapSettings()
     self:CreateFloatingPanel()
     self:OpenMapSettings()
+end
+
+function Options:ShowAddonBrowser()
+    local panel = self:CreateFloatingPanel()
+    if not panel.OpenAddonBrowser then return end
+    if not panel:IsShown() then self:Open() end
+    if panel.addonToolsDialog then panel.addonToolsDialog:Hide() end
+    panel.OpenAddonBrowser(true)
 end
 
 function Options:Open(showSeamGuide)

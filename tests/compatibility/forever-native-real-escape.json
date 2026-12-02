@@ -12,8 +12,8 @@
     "Separate targetless Escape opened Game Menu. The Blizzard backpack stayed visible inside Offhand with unchanged bounds through every qualifying watch."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.46, packaged addon",
-    "Companion": "Windows portable 2.1.9-beta.5",
+    "Offhand": "2.1.5-beta.46, private quest and map candidate forever-quest-map-20261201-qa",
+    "Companion": "Windows Store 2.1.9-beta.5",
     "Bags": "Blizzard separate backpack; Baganator and MoveMyBags unloaded"
   },
   "deferred": [
@@ -29,7 +29,7 @@
     "Core/HUDCompatibility.lua": "e27278c2528fb65f1a145eafc1a1d9f3667ef1e32fa03ff4ed2e7963dee90a83",
     "Core/Canvas.lua": "c5e05b6a5e7bf680df370315d5a6c573d8156192a1e625281a2525b5504e11ab",
     "Core/CanvasBackpackState.lua": "351fe4fde8807e866595842ceac3385b04bd81d1fd2a256d88dbdb626103060c",
-    "Core/CanvasCompatibility.lua": "73714d7abe59dd9b1e64caca4ebd6d7a62fea1c51747f0f076497e847d440894",
+    "Core/CanvasCompatibility.lua": "cd104b660ffe85024433f1401b4aebd65837acf27a68d2f2fd7505ff42786011",
     "Core/CanvasPanelLifecycle.lua": "a9872a84893ea0eca34e970f3a5df2066e4457dead019f94bce45b22ec639621",
     "Core/CanvasPanelPlacement.lua": "777a1f7b9b808fdf15d5d57d3a1f3367fda53b09d39dd7a3dddf60f1dcbc3b17",
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
@@ -41,12 +41,12 @@
     "Bridges/DaylightUI/Bags.lua": "f272ab42437501ca408c24c33e9932f884bfd80b24760fe85f5ce0d58002fc6d",
     "Bridges/DaylightUI/Windows.lua": "158e313a9920436b92ea06291b7e7000feb70986563dd1c2e2991bc19b06ec9e",
     "Bridges/DialogueUI/Bridge.lua": "5d4065ad32c315fb67c81c71036a29f8df39fbf0620ba0dc6de74465b46ff4e6",
-    "Core/Bridges.lua": "2df0d494b84ebf20c8e5ee9b3d49f4b56002d18a851770e9c56a0ee7740a5884",
+    "Core/Bridges.lua": "c2b02cbee8fb00075cf3548049a62d4c9b62113f683b8e0e7b6f16fb3c1b5734",
     "Core/CanvasFrameState.lua": "4f4823bf327ec3b3d7e33acd220f3d8a6cb177159bbdbc4710b9db3e778c6f2a",
     "Core/CanvasPanelMotion.lua": "e39411d0089d0233241b10aab95126ba94711324b0d94e1e3c65cf695f6db2a3",
     "Core/Viewport.lua": "359cec6ec9cf4ae8022986abbebda6fe24f6e95d43e88d306b58344d036737f0"
   },
-  "integration_note": "On Forever build 71139 at 4000 × 2560, physical Escape dismissed the trainer greeting, course list and both Inspect windows before clearing their targets. A separate targetless press opened the Game Menu. Ordinary Inspect showed 15 equipped slots. A second player's Inspect appeared 0.320 seconds before the matching server response and showed 16 equipped slots outside the five native panel slots and special-window list. The separate Blizzard backpack stayed visible and stationary on Offhand throughout all 13,236 frame samples. The five qualifying watches recorded zero hidden, moved or unreadable samples, Lua errors, blocked actions or forbidden actions. A preliminary Inspect watch without a selected player was excluded.",
-  "addon_zip_sha256": "0c5ce3531666b65a2c11bee3dbc218dd911cff40cccf38ad3cbbf15f4ecb65dd",
-  "observer_capture_sha256": "eeec5f0fc2baa225ecd114b69698852c90eadf14b721af2add70ad261ccb612f"
+  "integration_note": "On Forever build 71139 the first physical Escape closed the trainer greeting, course list, ordinary Inspect and early Inspect while retaining the target. The second cleared it. Targetless Escape opened Game Menu. The early Inspect frame appeared 0.174 seconds before the first matching reply. Ordinary Inspect showed 15 equipped slots and early Inspect showed 11. The separate backpack stayed visible and stationary on Offhand in all 15,083 samples. No Lua errors, forbidden actions or blocked actions were recorded during the five watches.",
+  "addon_zip_sha256": "ffb59f9826f3f68f1d7647b28a223e506d7730cca9a19a850adbf4c7d10fee4a",
+  "observer_capture_sha256": "c98ab1182baedece13f2b8179c3fbee7d6b3fd81d47667d56eee1ff3d0a9a592"
 }

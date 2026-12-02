@@ -1,6 +1,34 @@
 # Changelog
 
-## Unreleased
+## 2.1.5-beta.47
+
+- After first-time calibration, you can open Find Addon Windows immediately. Recently seen lists windows you have actually opened.
+- Windows Companion 2.1.9 Beta 6 groups setup and loading-screen tips in the collapsible Span guidance panel. If WoW replaces its window after a graphics change, Companion identifies the process to reselect.
+- On CoA, Addon Tools opens the tool chooser, DragonUI settings fit on Mainhand, and cursor settings explain when to turn Hardware Cursor off. Classic Stone retains its dark workspace background after reload.
+
+### Improved addon coverage on Forever
+
+- Find Addon Windows can list hidden alerts once an addon creates them. This includes supported text alerts and timer bars. Choose a placement to move one.
+- Added built-in Forever bridges for 47 more of the most popular addons, including Deadly Boss Mods, BigWigs, Auctionator, Plater, Pawn, ALL THE THINGS, HealBot, VuhDo, Decursive, Prat, WIM, Gargul, Method Raid Tools, AtlasLoot, Atlas, HandyNotes, ForeverAuras and Spoken. Windows, alerts, timer bars and anchors those addons open at the middle, top, bottom or far edge of the whole screen appear on Mainhand while they are still at the addon's own default. Anything you dragged stays where you put it. [docs/FOREVER-TOP-100.md](docs/FOREVER-TOP-100.md) lists each addon and what is not handled. See the compatibility notes for the individual live checks and remaining scenarios.
+- Tooltips and dropdown lists that addons build with the LibQTip and LibUIDropDownMenu libraries stay on Mainhand when they would have opened across the seam.
+- MobInfo2's tooltip anchor now follows Mainhand on every character of the account, not only the one that first hovered it.
+- With Speedy AutoLoot, a loot window it places at the top-left corner of the screen follows Mainhand.
+- Windows that addons build with the Ace3 and LibWindow libraries (many options windows, and all of RCLootCouncil's) open on Mainhand instead of across the seam.
+- DungeonJournal's journal, run log, trackers and dialogs open on Mainhand.
+- Dropdown and right-click menus and addon tooltips that opened across the seam from Mainhand now stay on Mainhand.
+- EllesmereUI: "Center on Screen" in Unlock Mode centres an element on Mainhand instead of on the seam, a DataBars bar is no longer pulled back to the middle of Mainhand when another window opens, and a new bar that was never placed starts at Mainhand's centre.
+- Dialogue UI: the reward tooltip, the copy-text box, the quest-complete flyout, the group-ready alert and the book's screen shading stay on Mainhand, also with monitors stacked one above the other.
+- Waypoint UI keeps the quest text readable at the edge of Mainhand while the pillar tracks its target. The off-screen arrow and the navigation overlay also stay on the game monitor when using their default placement.
+
+### For addon developers
+
+- The shared default-anchor helper accepts a `get` function for frames without a global name and a `when` condition per spot.
+- Spots may also compute their default offsets (`default`), name the point whose shift applies (`delta`), re-fit a frame the addon re-anchors on every update (`refit`) and keep the addon's saved position at its default while Offhand holds the window (`saved` and `fitter:KeepSaved`). Fitters gain `Watch` and `Add`, and `Count()` no longer forgets anything.
+- `Offhand.API.MatchesFrameRule(rule, frame)` lets a bridge ask whether another bridge's frame rule covers a window. The LibWindow bridge uses it to leave the world map and damage meter windows alone.
+- Find Addon Windows now recognises the module folders of a bridged addon suite whatever their capitalisation.
+- New shared helpers: `NewRectFitter` for frames an addon stretches over the whole screen, and `HookOnce` for post-hooks that must be installed exactly once.
+- `Offhand.API.QueuePopupBounds(frame, getAttachedFrame, fitScale, spillOnly)`: with the new fourth argument `spillOnly` a popup moves only when it was opened from Mainhand and crosses its edge.
+- A bridge's new `addons` field names the addon folders it covers, so Find Addon Windows lists its windows as covered even when the bridge id is not the folder name.
 
 ## [2.1.5-beta.46] - 2026-12-01
 

@@ -8,6 +8,8 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.47"] = { pages = {"ADDONS", "ALERTS", "FIXES", "COMPANION"},
+        coaPage = "COA", prefix = "WHATS_NEW_47_" },
     ["2.1.5-beta.46"] = { pages = {"ADDONS", "ALERTS", "LEADER", "FIXES"},
         coaPage = "COA", prefix = "WHATS_NEW_46_" },
     ["2.1.5-beta.45"] = { pages = {"ADDONS", "MAPS", "PANELS", "INTEGRATIONS",
@@ -93,12 +95,14 @@ local function Fit(f, metrics)
         f.previous:SetWidth(navWidth)
         f.next:SetWidth(navWidth)
         f.progress:SetWidth(inner - 2 * navWidth - 8)
-        f.storeButton:SetWidth(math.floor((inner - 8) / 2))
-        f.notesButton:SetWidth(math.floor((inner - 8) / 2))
-        footer = footer + 38
+        local updateWidth = math.floor((inner - 8) * .60)
+        local actionHeight = inner < 430 and 40 or 30
+        f.updateButton:SetSize(updateWidth, actionHeight)
+        f.notesButton:SetSize(inner - 8 - updateWidth, actionHeight)
+        footer = footer + actionHeight + 8
     else
-        f.storeButton:SetWidth(160)
-        f.notesButton:SetWidth(160)
+        f.updateButton:SetSize(160, 30)
+        f.notesButton:SetSize(160, 30)
     end
     if f.link:IsShown() then
         f.link:SetPoint("BOTTOM", f, "BOTTOM", 0, footer - 4)
@@ -117,6 +121,20 @@ local function Fit(f, metrics)
     if bar then
         if textHeight > height then bar:Show() else bar:Hide() end
     end
+    local chooser = f.chooser
+    if chooser and chooser:IsShown() then
+        local y = 20 + Controls.FitCompactParagraph(chooser.title, L.WHATS_NEW_UPDATES, inner) + 12
+        for _, button in ipairs(chooser.platforms) do
+            button:SetWidth(inner)
+            button:SetPoint("TOP", chooser, "TOP", 0, -y)
+            y = y + button:GetHeight() + 6
+        end
+        chooser.hint:SetPoint("TOPLEFT", chooser, "TOPLEFT", 24, -y)
+        y = y + Controls.FitCompactParagraph(chooser.hint, L.WHATS_NEW_PLATFORM_HINT, inner) + 6
+        chooser.link:SetWidth(inner)
+        chooser.link:SetPoint("TOP", chooser, "TOP", 0, -y)
+        f:SetHeight(math.max(f:GetHeight(), y + chooser.link:GetHeight() + 60))
+    end
     local scale = Controls.FitDialog(f, metrics)
     f:ClearAllPoints()
     if metrics and metrics.isSpanned and metrics.gameLeft and metrics.gameRight
@@ -133,14 +151,12 @@ local function Metrics()
     return Offhand.Viewport:GetMetrics()
 end
 
-local function ShowLink(f, url)
-    f.link:SetText(url)
-    f.link:Show()
-    f.copyHint:Show()
-    Fit(f, Metrics())
+local function SelectLink(link, url)
+    link:SetText(url)
+    link:Show()
     if not Offhand:IsGamepadUIEnabled() then
-        f.link:SetFocus()
-        f.link:HighlightText()
+        link:SetFocus()
+        link:HighlightText()
     end
 end
 
@@ -189,10 +205,11 @@ local function Turn(f, delta)
 end
 
 local function CycleFocus(f, delta)
-    local order = {f.previous, f.next, f.storeButton, f.notesButton}
+    local choosing = f.chooser:IsShown()
+    local order = choosing and f.chooser.order or {f.previous, f.next, f.updateButton, f.notesButton}
     local index = delta > 0 and 0 or 1
     for i, button in ipairs(order) do if button == f.focused then index = i; break end end
-    repeat index = (index - 1 + delta) % #order + 1 until index ~= 1 or f.page > 1
+    repeat index = (index - 1 + delta) % #order + 1 until choosing or index ~= 1 or f.page > 1
     Focus(f, order[index])
 end
 
@@ -209,13 +226,32 @@ local function CloseGuide()
     WhatsNew:Dismiss()
 end
 
+local function CloseChooser(f)
+    f.chooser.link:ClearFocus()
+    f.chooser:Hide()
+    Focus(f, f.updateButton)
+    if f.SetPropagateKeyboardInput then
+        f:EnableKeyboard(f.pages ~= nil)
+        if f.EnableGamePadButton then f:EnableGamePadButton(f.pages ~= nil) end
+    end
+    Fit(f, Metrics())
+end
+
 local function NavigationAction(f, key)
-    if not f:IsShown() or not f.pages or Offhand:IsBlizzardInputReserved()
+    local choosing = f.chooser:IsShown()
+    if not f:IsShown() or not (f.pages or choosing) or Offhand:IsBlizzardInputReserved()
         or GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() or f.link.HasFocus and f.link:HasFocus()
+        or choosing and f.chooser.link.HasFocus and f.chooser.link:HasFocus()
         or IsControlKeyDown and IsControlKeyDown() or IsAltKeyDown and IsAltKeyDown()
         or key:sub(1, 3) == "PAD" and not Offhand:IsGamepadUIEnabled() then return end
     if key == "TAB" then return CycleFocus, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1 end
     if key == "PADDLEFT" or key == "PADDRIGHT" then return CycleFocus, key == "PADDLEFT" and -1 or 1 end
+    if choosing then
+        if key == "ESCAPE" or key == "PAD2" then return CloseChooser end
+        if key == "PADDUP" or key == "PADDDOWN" then return CycleFocus, key == "PADDUP" and -1 or 1 end
+        if key == "PAD1" or key == "SPACE" or key == "ENTER" then return Activate end
+        return
+    end
     if key == "PADLSHOULDER" or (key == "LEFT" and f.focused) then return Turn, -1 end
     if key == "PADRSHOULDER" or (key == "RIGHT" and f.focused) then return Turn, 1 end
     if key == "PAGEUP" or key == "PADDUP" then return ScrollPage, -1 end
@@ -320,20 +356,70 @@ local function CreateDialog()
     if body.SetNonSpaceWrap then body:SetNonSpaceWrap(true) end
     f.body = body
 
-    local function Button(label, point, x, action)
-        local button = Controls.CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    local function Button(label, point, x, action, parent)
+        parent = parent or f
+        local button = Controls.CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
         button:SetSize(160, 30)
-        button:SetPoint(point, f, point, x, 14)
+        button:SetPoint(point, parent, point, x, 14)
         button:SetText(label)
         button:SetScript("OnClick", action)
         return button
     end
-    f.storeButton = Button(L["WHATS_NEW_STORE_LINK"], "BOTTOMLEFT", 24, function()
-        ShowLink(f, Offhand.companionStoreUrl)
+    local chooser = CreateFrame("Frame", nil, f, not Offhand.isLegacyWrath and "BackdropTemplate" or nil)
+    f.chooser = chooser
+    chooser.uiSetupSurface = true
+    chooser:SetPoint("TOPLEFT", f, "TOPLEFT")
+    chooser:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT")
+    if chooser.SetFrameLevel then chooser:SetFrameLevel(f:GetFrameLevel() + 10) end
+    chooser:EnableMouse(true)
+    chooser.title = chooser:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    chooser.title:SetPoint("TOPLEFT", 24, -20)
+    chooser.title:SetJustifyH("LEFT")
+    chooser.title:SetText(L.WHATS_NEW_UPDATES)
+    chooser.hint = chooser:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    chooser.hint:SetJustifyH("LEFT")
+    chooser.hint:SetText(L.WHATS_NEW_PLATFORM_HINT)
+    chooser.link = Controls.CreateFrame("EditBox", nil, chooser, "InputBoxTemplate")
+    chooser.link:SetHeight(24)
+    chooser.link:SetScript("OnEscapePressed", chooser.link.ClearFocus)
+    chooser.link:SetScript("OnEnterPressed", chooser.link.ClearFocus)
+    chooser.link:SetScript("OnTabPressed", function(self)
+        self:ClearFocus()
+        CycleFocus(f, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1)
+    end)
+    chooser.platforms, chooser.order = {}, {}
+    for _, platform in ipairs({
+        {"Windows · Microsoft Store", Offhand.companionStoreUrl},
+        {"Linux · GitHub", "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"},
+    }) do
+        local button = Button(platform[1], "TOP", 0, function(self)
+            Focus(f, self)
+            SelectLink(chooser.link, platform[2])
+        end, chooser)
+        chooser.platforms[#chooser.platforms + 1] = button
+        chooser.order[#chooser.order + 1] = button
+    end
+    chooser.back = Button(L.BTN_BACK, "BOTTOM", 0, function() CloseChooser(f) end, chooser)
+    table.insert(chooser.order, chooser.back)
+    chooser:Hide()
+    f.updateButton = Button(L.WHATS_NEW_UPDATES, "BOTTOMLEFT", 24, function()
+        f.link:ClearFocus()
+        chooser.link:ClearFocus()
+        chooser.link:Hide()
+        Controls.StyleSurface(chooser, "window")
+        chooser:Show()
+        Fit(f, Metrics())
+        Focus(f, chooser.platforms[1])
+        if f.SetPropagateKeyboardInput then
+            f:EnableKeyboard(true)
+            if f.EnableGamePadButton then f:EnableGamePadButton(true) end
+        end
     end)
     f.notesButton = Button(L["WHATS_NEW_NOTES_LINK"], "BOTTOM", 0, function()
         local release = releases[Offhand.fullVersion]
-        ShowLink(f, release and release.notes or releasesUrl .. Offhand.fullVersion)
+        SelectLink(f.link, release and release.notes or releasesUrl .. Offhand.fullVersion)
+        f.copyHint:Show()
+        Fit(f, Metrics())
     end)
     f.close = Button(L["BTN_CLOSE"], "BOTTOMRIGHT", -24, function() WhatsNew:Dismiss() end)
     f.previous = Button(L.WHATS_NEW_PREVIOUS, "BOTTOMLEFT", 24, function() Turn(f, -1) end)
@@ -362,6 +448,8 @@ local function CreateDialog()
     f.copyHint = hint
     f:SetScript("OnHide", function()
         link:ClearFocus()
+        chooser.link:ClearFocus()
+        chooser:Hide()
         Focus(f, nil)
     end)
     if f.SetPropagateKeyboardInput then
@@ -380,7 +468,7 @@ local function CreateDialog()
     f:SetScript("OnEvent", function(self, event)
         if not self:IsShown() then return end
         if event == "PLAYER_REGEN_DISABLED" then
-            if not self.pages then return end
+            if not self.pages and not self.chooser:IsShown() then return end
             local resume = WhatsNew.afterDismiss
             WhatsNew:Interrupt()
             if resume then Offhand:RunOrQueueCombat(resume) end
@@ -406,19 +494,20 @@ function WhatsNew:Open(metrics)
     local paged = dialog.pages
     dialog.suggestStore = SuggestStore()
     dialog.title:SetText(L["WHATS_NEW_TITLE"]:format(Offhand.fullVersion))
-    Controls.SetRecommendedButton(dialog.storeButton, dialog.suggestStore)
+    dialog.updateButton.uiPrimary = dialog.suggestStore or nil
+    Controls.StyleSurface(dialog.updateButton, "button")
     for _, control in ipairs({dialog.heading, dialog.previous, dialog.next, dialog.progress}) do
         if paged then control:Show() else control:Hide() end
     end
-    dialog.storeButton:ClearAllPoints()
+    dialog.updateButton:ClearAllPoints()
     dialog.notesButton:ClearAllPoints()
     if paged then
         dialog.close:Hide()
-        dialog.storeButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 24, 52)
+        dialog.updateButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 24, 52)
         dialog.notesButton:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -24, 52)
     else
         dialog.close:Show()
-        dialog.storeButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 24, 14)
+        dialog.updateButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 24, 14)
         dialog.notesButton:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 14)
     end
     if dialog.SetPropagateKeyboardInput then

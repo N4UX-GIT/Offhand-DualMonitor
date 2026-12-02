@@ -6,9 +6,9 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
-Beta 46 has four shared pages covering addon discovery, fixed alerts, Leader
-Tools and Forever fixes. A fifth page opens first on Conquest of Azeroth
-and explains cursor sizing and the DragonUI modules shortcut.
+Beta 47 has four shared pages for addon discovery, alert placement, Forever
+fixes and Windows Companion guidance. CoA players see an additional page first
+for cursor and DragonUI fixes.
 
 Before packaging an addon release:
 
@@ -18,6 +18,18 @@ existing feature in terms of what now works better. For a fixes-only release,
 use **Bug fixes** and name the symptoms players will recognize. Keep the full
 change history in the changelog. Present the dialog text for review before
 final packaging.
+
+Use the release version as the dialog title and **Category · Topic** as each
+localized page heading. Use **Features & improvements** for player actions,
+**Bug fixes** for corrected symptoms, and the platform name for Companion
+changes (for example, **Windows Companion · Span guidance**). Name the client
+when the advice is specific to it. Give the benefit first, followed by where
+to find the control. Credit contributors on the page about their work.
+
+Keep Previous, page count and Next (Done on the last page) in the same
+positions. Use the standard small button font for navigation and both footer
+actions. Indicate a suggested action with the theme styling. Give longer
+translations space to wrap.
 
 Write menu paths with words or an ASCII greater-than sign, as in
 `Key Bindings > Offhand`. Use words for directions. WoW fonts can leave a
@@ -32,7 +44,7 @@ blank where a Unicode arrow appears. Apply this convention in every locale.
    single `highlights` entry. Link to the full notes on the matching release.
 2. For a paired release with several pages, put the Companion version,
    changes and download options in the guide. The `COMPANION` page also shows
-   the Store suggestion when the player's last span qualifies. For a paired
+   the Windows Store suggestion when the player's last span qualifies. For a paired
    single-page notice, use `companion` and a localized `companionNote`.
 3. Update `storeVersion` only after verifying public Microsoft Store
    availability. A paired release, portable ZIP, Store submission, or private
@@ -49,7 +61,8 @@ blank where a Unicode arrow appears. Apply this convention in every locale.
 
 The dialog compares the published Store version with the Companion that last
 wrote the display handoff. Only a known older handoff adds a suggestion to
-check the Store. Without version evidence the Store link stays neutral. Store availability
-is packaged release information; WoW does not query the Store or inspect the
-installed desktop app. The Store and release notes buttons provide copyable
-addresses.
+check the Store. The addon uses packaged version information. **Check for
+Companion Updates** opens a platform chooser with copyable addresses for the
+Windows Microsoft Store listing and the public Linux GitHub releases. Verify
+each destination while signed out before adding a platform. Back returns to
+the current page. **Release notes** provides the matching release URL.

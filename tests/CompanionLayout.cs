@@ -64,6 +64,41 @@ namespace Offhand.Companion
             }
         }
 
+        private static void CheckDisplayListHeight(CompanionForm form, Panel config)
+        {
+            var list = One<CheckedListBox>(config, control => true);
+            var identify = One<Button>(config, button => button.Text == "Identify Displays");
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var refresh = typeof(CompanionForm).GetMethod("RefreshDisplayControls", flags);
+            var original = typeof(CompanionForm).GetField("uiDisplays", flags).GetValue(form);
+            var viewport = form.Controls.OfType<Panel>().Single(panel => panel.AutoScroll);
+            var stack = viewport.Controls.OfType<TableLayoutPanel>().Single();
+            int compactCard = 0;
+            foreach (int count in new[] { 1, 2, 4, 7, 1 })
+            {
+                var displays = Enumerable.Range(0, count).Select(i => new MonitorSelection.Display {
+                    Index = i, Primary = i == 0, DeviceName = "DISPLAY" + i, StableId = "TEST" + i,
+                    Bounds = new Rectangle(i * 2496, 0, 2496, 1664)
+                }).ToList();
+                refresh.Invoke(form, new object[] { displays, true });
+                if (form.Visible) Application.DoEvents(); // Allow the queued topology refit to run.
+                else form.ResizeDashboardToWorkingArea(new Rectangle(0, 0, 2496, 1600));
+                int expected = list.ItemHeight * Math.Min(4, count);
+                if (list.ClientSize.Height != expected || identify.Top != list.Bottom + list.Margin.Bottom)
+                    throw new Exception("Display picker reserved excess space for " + count + " display(s): "
+                        + list.ClientSize.Height + "px, expected " + expected + "px.");
+                if (compactCard == 0) compactCard = config.Height;
+                else if ((count == 1 && config.Height != compactCard) || (count >= 4 && config.Height <= compactCard))
+                    throw new Exception("Configuration height did not follow the connected display count.");
+                if (form.Visible && viewport.ClientSize.Height > stack.Height + viewport.Padding.Vertical + 1)
+                    throw new Exception("Display change left unused height between Setup and the footer.");
+                if (form.Visible && count == 1)
+                    Console.WriteLine("Single-display Setup: list " + list.Height + "px, one native row "
+                        + list.ItemHeight + "px, dashboard " + form.Width + "x" + form.Height + "px.");
+            }
+            refresh.Invoke(form, new object[] { original, true });
+        }
+
         private static void CheckScale(float factor, bool enlargedChildren = false)
         {
             // Synthetic work areas still obey WinForms' host MaxWindowTrackSize.
@@ -139,6 +174,7 @@ namespace Offhand.Companion
                     throw new Exception("Game side overlaps Mainhand at " + factor + "x.");
                 form.SelectDashboardPage(false);
                 LayoutAll(form);
+                CheckDisplayListHeight(form, config);
                 foreach (Control field in new Control[] { delay, gameSide, mainhand })
                     if (!field.Parent.ClientRectangle.Contains(field.Bounds))
                         throw new Exception(field.AccessibleName + " is clipped by its own row at " + factor + "x.");
@@ -162,8 +198,9 @@ namespace Offhand.Companion
                     BoundsInside(span, form).Top >= BoundsInside(status, form).Top ||
                     span.Height < 44 * factor - 1 || Descendants(form).OfType<Button>().Any(button => button.Text == "Pause Monitor"))
                     throw new Exception("Primary actions must be prominent and precede System Status.");
-                var expectation = One<Label>(form, label => label.Text.StartsWith("WoW draws login, character selection and loading screens"));
-                if (!expectation.Text.Contains("click Restore Window, apply Windowed in WoW's Graphics settings, then click Span WoW Now"))
+                var expectation = One<Label>(form, label => label.AccessibleName == "Span guidance instructions");
+                if (!expectation.Parent.Controls.OfType<Button>().Any(button => button.Text == "Hide") ||
+                    !expectation.Text.Contains("Restore Window, set WoW graphics to Windowed, then click Span WoW Now"))
                     throw new Exception("The dashboard must show how to recover a blurry span beside the span controls.");
                 Rectangle note = BoundsInside(expectation, form);
                 if (note.Top < BoundsInside(span, form).Bottom || note.Bottom > BoundsInside(status, form).Top ||
@@ -414,11 +451,12 @@ namespace Offhand.Companion
         private static void CheckLayoutReminder(CompanionForm form, Button span)
         {
             var notice = One<Panel>(form, panel => panel.AccessibleName == "Layout reminder");
-            var stack = (TableLayoutPanel)notice.Parent;
-            int row = stack.GetRow(notice);
+            var guidance = (Panel)notice.Parent;
+            var stack = (TableLayoutPanel)guidance.Parent;
             var windowBounds = form.Bounds;
             int defaultWidth = stack.Width;
-            if (stack.GetRowHeights()[row] != 0)
+            int defaultHeight = guidance.Height;
+            if (notice.Visible)
                 throw new Exception("The layout reminder must take no space before a layout action.");
 
             string[] messages = {
@@ -438,14 +476,22 @@ namespace Offhand.Companion
                 if (message.Text != messages[i] || !message.Text.Contains("/reload") ||
                     message.Height < textHeight || message.Right >= dismiss.Left ||
                     !notice.ClientRectangle.Contains(message.Bounds) || !notice.ClientRectangle.Contains(dismiss.Bounds) ||
-                    stack.GetRowHeights()[row] == 0 || notice.Top < span.Parent.Bottom ||
+                    guidance.Top < span.Parent.Bottom || guidance.Height <= defaultHeight ||
                     form.Bounds != windowBounds || stack.Width != defaultWidth)
                     throw new Exception("Layout reminder is clipped, hidden or changes the window geometry.");
             }
+            form.SetDashboardSectionExpanded(guidance, false, false);
+            int collapsedHeight = guidance.Height;
+            form.SetLayoutNotice(123, "Latest span failure", spanFailed: true);
+            if (notice.Visible || guidance.Height >= defaultHeight || guidance.Height != collapsedHeight)
+                throw new Exception("Hidden guidance must stay collapsed when a new message arrives.");
+            form.SetDashboardSectionExpanded(guidance, true, false);
+            if (guidance.Height <= defaultHeight || !notice.Controls.OfType<Label>().Any(label => label.Text == "Latest span failure"))
+                throw new Exception("Reopening guidance must show the latest notice.");
             form.SetLayoutNotice(0, "");
             form.SelectDashboardPage(false);
             LayoutAll(form);
-            if (stack.GetRowHeights()[row] != 0 || form.Bounds != windowBounds)
+            if (notice.Visible || guidance.Height != defaultHeight || form.Bounds != windowBounds)
                 throw new Exception("Clearing the layout reminder left a gap or resized the window.");
         }
 
@@ -792,8 +838,7 @@ namespace Offhand.Companion
 
         private static void CheckSpanNotice()
         {
-            if (!CompanionForm.ReloadLayoutInstruction.Contains("new, changed or not loaded")
-                || !CompanionForm.ReloadLayoutInstruction.Contains("without another reload or calibration"))
+            if (!CompanionForm.ReloadLayoutInstruction.Contains("/reload only for a new, changed or unloaded layout"))
                 throw new Exception("Span guidance must distinguish layout loading from an unchanged re-span.");
             using (var form = new CompanionForm())
             {
@@ -812,8 +857,8 @@ namespace Offhand.Companion
                 var grown = form.Bounds;
                 form.UpdateClientStatus(null, false);
                 form.ResizeDashboardToWorkingArea(roomyDesktop);
-                if (form.Bounds != grown)
-                    throw new Exception("Setup must keep its height when WoW closes.");
+                if (form.Height > grown.Height || form.Width != grown.Width || form.Left != grown.Left)
+                    throw new Exception("Setup must refit vertically when WoW closes.");
 
                 form.SelectDashboardPage(true);
                 // Setup may already have reached the host's maximum track height.
@@ -837,7 +882,23 @@ namespace Offhand.Companion
                 if (!warning.Visible || warningHeading.Bottom > message.Top || message.Right >= dismiss.Left
                     || !warning.ClientRectangle.Contains(message.Bounds))
                     throw new Exception("The span failure warning must remain visible and fit across dashboard updates.");
+                var guidance = (Panel)warning.Parent;
+                var toggle = One<Button>(guidance, button => button.Text == "Hide");
+                int expandedHeight = guidance.Height;
+                toggle.PerformClick();
                 form.SetLayoutNotice(123, CompanionForm.ReloadLayoutInstruction);
+                form.SelectDashboardPage(false);
+                if (toggle.Text != "Show" || warning.Visible || guidance.Height >= expandedHeight)
+                    throw new Exception("A new notice or changing tabs reopened hidden span guidance.");
+                using (var reopened = new CompanionForm())
+                {
+                    var body = One<Label>(reopened, label => label.AccessibleName == "Span guidance instructions");
+                    if (!body.Parent.Controls.OfType<Button>().Any(button => button.Text == "Show"))
+                        throw new Exception("A reopened dashboard lost its span guidance preference.");
+                }
+                toggle.PerformClick();
+                if (!warning.Visible || toggle.Text != "Hide")
+                    throw new Exception("Showing guidance must reveal the current notice.");
                 if (warning.AccessibleName != "Layout reminder" || message.Text != CompanionForm.ReloadLayoutInstruction)
                     throw new Exception("A successful span must replace the warning with the normal reminder.");
                 form.SetLayoutNotice(0, "");
@@ -849,7 +910,7 @@ namespace Offhand.Companion
                 Application.DoEvents();
                 // On short desktops both tabs can reach the same working-area limit.
                 // Compare navigation against the fitted height of compact Setup.
-                form.ResizeDashboardToWorkingArea(Screen.FromControl(form).WorkingArea, true);
+                form.ResizeDashboardToWorkingArea(Screen.FromControl(form).WorkingArea);
                 int setupHeight = form.Height;
                 var activity = One<Panel>(form, panel => panel.Controls.OfType<Label>().Any(label => label.Text.Trim() == "ACTIVITY LOG"));
                 form.SelectDashboardPage(true);
@@ -867,6 +928,9 @@ namespace Offhand.Companion
                     throw new Exception("Returning to expanded Advanced must restore its content height.");
                 form.SelectDashboardPage(false);
                 form.SetDashboardSectionExpanded(status, false, true);
+                form.SetDashboardSectionExpanded(guidance, false, false);
+                CheckDisplayListHeight(form, One<Panel>(form, panel =>
+                    panel.Controls.OfType<Label>().Any(label => label.Text == "CONFIGURATION")));
                 form.Hide();
             }
             Console.WriteLine("PASS: dashboard grows in Setup and Advanced; span failure warning fits and survives status updates");

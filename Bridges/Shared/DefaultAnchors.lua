@@ -95,28 +95,65 @@ end
 -- the other addon's own default single anchor on UIParent.
 -- ---------------------------------------------------------------------
 
+-- A spot may carry get = function() return frame end for a frame that has no
+-- global name (the addon keeps it in one of its own tables). The spot's key is
+-- then only a label; get runs inside pcall and may return nil.
+local function frameOf(self, name)
+    local spot = self.spots[name]
+    if type(spot) == "table" and type(spot.get) == "function" then
+        local ok, frame = pcall(spot.get)
+        return ok and frame or nil
+    end
+    return _G[name]
+end
+
+-- The addon's own default offsets: spot.default(frame) for an addon that works
+-- them out (from the screen size, say), else spot[3], spot[4]. Runs inside the
+-- caller's pcall; nil unless they are two numbers.
+local function offsetsOf(spot, f)
+    local x, y
+    if type(spot.default) == "function" then
+        x, y = spot.default(f)
+    else
+        x, y = spot[3], spot[4]
+    end
+    if type(x) ~= "number" or type(y) ~= "number" then return nil end
+    return x, y
+end
+
 local function fit(self, name)
-    local f, spot = _G[name], self.spots[name]
+    local f, spot = frameOf(self, name), self.spots[name]
     if type(spot) ~= "table" or type(f) ~= "table" or type(f.GetPoint) ~= "function" then return false end
     if f.IsForbidden and f:IsForbidden() then return false end
     if f:GetNumPoints() ~= 1 then return false end
     local point, rel, relPoint, x, y = f:GetPoint(1)
     if point ~= spot[1] or relPoint ~= spot[2] or (rel ~= nil and rel ~= UIParent) then return false end
+    local x0, y0 = offsetsOf(spot, f)
+    if x0 == nil then return false end
     local last = self.moved[f]
-    local atDefault = Shared.Near(x, spot[3]) and Shared.Near(y, spot[4])
+    local atDefault = Shared.Near(x, x0) and Shared.Near(y, y0)
     local atOurs = last ~= nil and Shared.Near(x, last[1]) and Shared.Near(y, last[2])
     if not (atDefault or atOurs) then return false end
+    -- A spot may carry when = function(frame): a frame still at the addon's own
+    -- spot is only moved while it returns true (it runs inside this pcall). A
+    -- frame this fitter already holds is always kept up to date.
+    if not atOurs and type(spot.when) == "function" and spot.when(f) ~= true then return false end
     local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return false end
+    -- A spot may carry delta = "TOP" and so on: the point whose shift applies
+    -- when the anchor's relative point is not the spot it stands for (TOP on
+    -- UIParent's BOTTOMLEFT at half the screen width is the top centre).
     local dx, dy = 0, 0
-    if not self.enabled or self.enabled() then dx, dy = Shared.PointDelta(spot[2]) end
+    if not self.enabled or self.enabled() then
+        dx, dy = Shared.PointDelta(type(spot.delta) == "string" and spot.delta or spot[2])
+    end
     local k = base / scale                           -- SetPoint offsets are in the frame's own units
-    local nx, ny = spot[3] + dx * k, spot[4] + dy * k
+    local nx, ny = x0 + dx * k, y0 + dy * k
     if Shared.Near(x, nx) and Shared.Near(y, ny) then return false end   -- already there, or nothing to shift
     if f.IsProtected and f:IsProtected() and InCombatLockdown() then return false end   -- the next Refresh tries again
     f:ClearAllPoints()
     f:SetPoint(spot[1], UIParent, spot[2], nx, ny)
-    if Shared.Near(nx, spot[3]) and Shared.Near(ny, spot[4]) then
+    if Shared.Near(nx, x0) and Shared.Near(ny, y0) then
         self.moved[f] = nil                          -- back at the addon's own default
     else
         self.moved[f] = { nx, ny }
@@ -126,47 +163,107 @@ local function fit(self, name)
 end
 
 -- Hooks OnShow once so a frame the addon re-anchors as it opens is fitted at
--- once and again on the next frame. Protected frames get no hook.
+-- once and again on the next frame. Protected frames get no hook. A spot with
+-- refit = true is for a frame the addon re-anchors on every update: its own
+-- SetPoint is post-hooked too, so the fitter fits it again at once.
 local function watch(self, name)
-    local f = _G[name]
+    local f, spot = frameOf(self, name), self.spots[name]
     if type(f) ~= "table" or type(f.HookScript) ~= "function" or self.watched[f] then return end
     self.watched[f] = true
     if f.IsProtected and f:IsProtected() then return end
     f:HookScript("OnShow", function()
         self:Fit(name)
+        if type(spot) == "table" and spot.onShow then pcall(spot.onShow, f) end
         if C_Timer and C_Timer.After then C_Timer.After(0, function() self:Fit(name) end) end
     end)
+    if type(spot) == "table" and spot.refit == true and type(hooksecurefunc) == "function" then
+        hooksecurefunc(f, "SetPoint", function()
+            if self.fitting then return end   -- the fitter's own SetPoint
+            if self:Fit(name) then self.refits = self.refits + 1 end
+        end)
+    end
 end
 
--- True while the frame still sits where this fitter last put it. A frame the
--- player (or its addon) has moved since is forgotten.
-local function holds(self, name)
-    local f, spot = _G[name], self.spots[name]
+-- True while the frame still sits where this fitter last put it. Only
+-- answers; the frame is returned second.
+local function stillHeld(self, name)
+    local f, spot = frameOf(self, name), self.spots[name]
     local last = type(f) == "table" and self.moved[f]
-    if not last or type(spot) ~= "table" then return false end
+    if not last or type(spot) ~= "table" then return false, f end
     local ok, still = pcall(function()
         if f:GetNumPoints() ~= 1 then return false end
         local point, rel, relPoint, x, y = f:GetPoint(1)
         return point == spot[1] and relPoint == spot[2] and (rel == nil or rel == UIParent)
             and Shared.Near(x, last[1]) and Shared.Near(y, last[2])
     end)
-    if ok and still then return true end
-    self.moved[f] = nil
+    return (ok and still == true) or false, f
+end
+
+-- stillHeld, and a frame the player (or its addon) has moved since is forgotten.
+local function holds(self, name)
+    local held, f = stillHeld(self, name)
+    if held then return true end
+    if type(f) == "table" then self.moved[f] = nil end
     return false
 end
 
 function Shared.NewAnchorFitter(spots, enabled)
-    local fitter = { spots = spots, enabled = enabled, moves = 0, moved = WeakKeys(), watched = WeakKeys() }
+    local fitter = { spots = spots, enabled = enabled, moves = 0, refits = 0, saves = 0,
+        moved = WeakKeys(), watched = WeakKeys() }
 
     function fitter:Fit(name)
+        local outer = self.fitting
+        self.fitting = true
         local ok, did = pcall(fit, self, name)
+        self.fitting = outer
         return ok and did == true
     end
 
+    -- Hooks the spot's frame (once) and fits it.
+    function fitter:Watch(name)
+        pcall(watch, self, name)
+        return self:Fit(name)
+    end
+
+    -- For a bridge that learns a spot at run time. False when the name is
+    -- already there or the spot is not { point, relativePoint, ... }.
+    function fitter:Add(name, spot)
+        if name == nil or self.spots[name] ~= nil or type(spot) ~= "table"
+            or type(spot[1]) ~= "string" or type(spot[2]) ~= "string" then return false end
+        self.spots[name] = spot
+        self:Watch(name)
+        return true
+    end
+
+    -- A spot may carry saved = { read = function(frame), write = function(x, y, frame) }
+    -- for an addon that saves the window's current anchor (on mouse-up, hide or
+    -- logout): after the fitter moved it, that would record the moved offsets as
+    -- the player's choice. While the fitter holds the frame and read gives the
+    -- offsets the fitter last wrote, write puts the addon's own default back.
+    -- Refresh runs this; a bridge may also call it from a post-hook of the
+    -- addon's save function (an addon that saves at logout).
+    function fitter:KeepSaved(name)
+        local spot = self.spots[name]
+        local saved = type(spot) == "table" and spot.saved
+        if type(saved) ~= "table" or type(saved.read) ~= "function" or type(saved.write) ~= "function" then
+            return false
+        end
+        local held, f = stillHeld(self, name)
+        if not held then return false end
+        local last = self.moved[f]
+        local ok, x, y = pcall(saved.read, f)
+        if not ok or not (Shared.Near(x, last[1]) and Shared.Near(y, last[2])) then return false end
+        local found, x0, y0 = pcall(offsetsOf, spot, f)
+        if not found or x0 == nil then return false end
+        if not pcall(saved.write, x0, y0, f) then return false end
+        self.saves = self.saves + 1
+        return true
+    end
+
     function fitter:Refresh()
-        for name in pairs(self.spots) do
-            pcall(watch, self, name)
-            self:Fit(name)
+        for name, spot in pairs(self.spots) do
+            self:Watch(name)
+            if type(spot) == "table" and spot.saved ~= nil then self:KeepSaved(name) end
         end
     end
 
@@ -175,20 +272,187 @@ function Shared.NewAnchorFitter(spots, enabled)
         return holds(self, name)
     end
 
+    -- For diagnostics: forgets nothing.
     function fitter:Count()
         local moved, seen, total = 0, 0, 0
         for name in pairs(self.spots) do
             total = total + 1
-            local f = _G[name]
+            local f = frameOf(self, name)
             if type(f) == "table" then
                 seen = seen + 1
-                if holds(self, name) then moved = moved + 1 end
+                if stillHeld(self, name) then moved = moved + 1 end
             end
         end
         return moved, seen, total
     end
 
     return fitter
+end
+
+-- ---------------------------------------------------------------------
+-- Rect fitter: frames the addon fills UIParent with (SetAllPoints).
+-- frames = { [label] = "GlobalName" or { name = "GlobalName" or get = function,
+-- regions = { "key", ... } } }. While spanned such a frame is anchored to the
+-- game rectangle instead; when not spanned it gets SetAllPoints(UIParent) back.
+-- ---------------------------------------------------------------------
+
+local OWN_TOPLEFT = { "TOPLEFT", "TOPLEFT", 0, 0 }
+local OWN_BOTTOMRIGHT = { "BOTTOMRIGHT", "BOTTOMRIGHT", 0, 0 }
+
+local function pointIs(frame, i, spot)
+    local point, rel, relPoint, x, y = frame:GetPoint(i)
+    return point == spot[1] and relPoint == spot[2] and (rel == nil or rel == UIParent)
+        and Shared.Near(x, spot[3]) and Shared.Near(y, spot[4])
+end
+
+local function hasPoints(frame, a, b)
+    if frame:GetNumPoints() ~= 2 then return false end
+    return (pointIs(frame, 1, a) and pointIs(frame, 2, b)) or (pointIs(frame, 1, b) and pointIs(frame, 2, a))
+end
+
+-- True while the region holds exactly the two anchors of SetAllPoints(target).
+local function fills(region, target)
+    if region:GetNumPoints() ~= 2 then return false end
+    for i = 1, 2 do
+        local point, rel, relPoint, x, y = region:GetPoint(i)
+        if (point ~= "TOPLEFT" and point ~= "BOTTOMRIGHT") or relPoint ~= point or rel ~= target
+            or not Shared.Near(x, 0) or not Shared.Near(y, 0) then return false end
+    end
+    return true
+end
+
+local function rectFrameOf(entry)
+    if type(entry) == "string" then return _G[entry] end
+    if type(entry) ~= "table" then return nil end
+    if type(entry.get) == "function" then
+        local ok, frame = pcall(entry.get)
+        return ok and frame or nil
+    end
+    return type(entry.name) == "string" and _G[entry.name] or nil
+end
+
+local function eachRegion(frame, entry, fn)
+    local keys = type(entry) == "table" and entry.regions
+    if type(keys) ~= "table" then return end
+    for _, key in ipairs(keys) do
+        local region = frame[key]
+        if type(region) == "table" and type(region.GetPoint) == "function"
+            and type(region.SetAllPoints) == "function" then fn(region) end
+    end
+end
+
+-- A region (the frame's texture) that fills UIParent itself would still cover
+-- every monitor: it fills the frame instead while the frame is on the game.
+local function regionsToGame(self, frame, entry)
+    eachRegion(frame, entry, function(region)
+        if fills(region, UIParent) then
+            region:ClearAllPoints()
+            region:SetAllPoints(frame)
+            self.regionsMoved[region] = true
+        end
+    end)
+end
+
+local function regionsToScreen(self, frame, entry)
+    eachRegion(frame, entry, function(region)
+        if not self.regionsMoved[region] then return end
+        self.regionsMoved[region] = nil
+        if fills(region, frame) then
+            region:ClearAllPoints()
+            region:SetAllPoints(UIParent)
+        end
+    end)
+end
+
+-- Returns the frame's state: "game", "screen", "other" (re-anchored by
+-- someone else, so forgotten and left alone), "wait" (protected in combat) or
+-- "-" (not there).
+local function fitRect(self, label)
+    local entry = self.entries[label]
+    local frame = rectFrameOf(entry)
+    if type(frame) ~= "table" or type(frame.GetPoint) ~= "function" then return "-" end
+    if frame.IsForbidden and frame:IsForbidden() then return "-" end
+    -- A frame made late and fitted as it shows is right on its first frame.
+    if not self.watched[frame] and type(frame.HookScript) == "function" then
+        self.watched[frame] = true
+        if not (frame.IsProtected and frame:IsProtected()) then
+            frame:HookScript("OnShow", function() self:Fit(label) end)
+        end
+    end
+    local last = self.given[frame]
+    local own = hasPoints(frame, OWN_TOPLEFT, OWN_BOTTOMRIGHT)
+    local ours = last ~= nil and hasPoints(frame, { "BOTTOMLEFT", "BOTTOMLEFT", last[1], last[2] },
+        { "TOPRIGHT", "BOTTOMLEFT", last[3], last[4] })
+    if not (own or ours) then
+        self.given[frame] = nil
+        return "other"
+    end
+    local want
+    if Shared.IsSpanned() then
+        local scale, base = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return "-" end
+        local l, b, r, t = Shared.GameRect()
+        local k = base / scale
+        want = { l * k, b * k, r * k, t * k }
+        if ours and Shared.Near(last[1], want[1]) and Shared.Near(last[2], want[2])
+            and Shared.Near(last[3], want[3]) and Shared.Near(last[4], want[4]) then
+            regionsToGame(self, frame, entry)
+            return "game"
+        end
+    elseif own then
+        regionsToScreen(self, frame, entry)
+        return "screen"
+    end
+    if frame.IsProtected and frame:IsProtected() and InCombatLockdown() then return "wait" end
+    frame:ClearAllPoints()
+    self.fits = self.fits + 1
+    if not want then
+        frame:SetAllPoints(UIParent)
+        self.given[frame] = nil
+        regionsToScreen(self, frame, entry)
+        return "screen"
+    end
+    frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", want[1], want[2])
+    frame:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", want[3], want[4])
+    self.given[frame] = want
+    regionsToGame(self, frame, entry)
+    return "game"
+end
+
+function Shared.NewRectFitter(frames)
+    local rect = { entries = type(frames) == "table" and frames or {}, fits = 0, states = {},
+        given = WeakKeys(), regionsMoved = WeakKeys(), watched = WeakKeys() }
+
+    -- Returns the state, "error" when the fit threw.
+    function rect:Fit(label)
+        if label == nil then return "-" end
+        local ok, state = pcall(fitRect, self, label)
+        state = ok and state or "error"
+        self.states[label] = state
+        return state
+    end
+
+    function rect:Refresh()
+        for label in pairs(self.entries) do self:Fit(label) end
+    end
+
+    -- The state from the last fit, "-" before any.
+    function rect:State(label)
+        return self.states[label] or "-"
+    end
+
+    -- "<prefix>Label=game ... <prefix>Fills=<fits>", labels sorted.
+    function rect:Describe(prefix)
+        prefix = tostring(prefix or "")
+        local labels, parts = {}, {}
+        for label in pairs(self.entries) do labels[#labels + 1] = label end
+        table.sort(labels, function(a, b) return tostring(a) < tostring(b) end)
+        for _, label in ipairs(labels) do parts[#parts + 1] = prefix .. tostring(label) .. "=" .. self:State(label) end
+        parts[#parts + 1] = prefix .. "Fills=" .. tostring(self.fits)
+        return table.concat(parts, " ")
+    end
+
+    return rect
 end
 
 -- ---------------------------------------------------------------------
@@ -218,13 +482,61 @@ function Shared.NewParentHolder(name)
 end
 
 -- ---------------------------------------------------------------------
+-- Hooks
+-- ---------------------------------------------------------------------
+
+-- owner -> { [method .. "\0" .. key] = true }; _G stands for global functions.
+local hooked = WeakKeys()
+
+-- Post-hooks owner[method] (a global function when owner is nil) at most once
+-- per owner, method and key. key names the caller; one that must hook again
+-- after a library upgrade puts the library's version in it ("LibWindow:" .. minor).
+-- It never compares owner[method] with a remembered function: two bridges doing
+-- that on the same function re-hook each other forever, since each hook
+-- replaces the function the other remembered. fn gets the hooked function's
+-- arguments and runs inside pcall. False while owner or method is not there yet.
+function Shared.HookOnce(owner, method, key, fn)
+    if type(method) ~= "string" or method == "" or type(key) ~= "string" or key == ""
+        or type(fn) ~= "function" or type(hooksecurefunc) ~= "function" then return false end
+    local target = owner == nil and _G or owner
+    if type(target) ~= "table" or type(target[method]) ~= "function" then return false end
+    local done = hooked[target]
+    if not done then
+        done = {}
+        hooked[target] = done
+    end
+    local slot = method .. "\0" .. key
+    if done[slot] then return true end
+    local hook = function(...) pcall(fn, ...) end
+    local ok
+    if owner == nil then
+        ok = pcall(hooksecurefunc, method, hook)
+    else
+        ok = pcall(hooksecurefunc, target, method, hook)
+    end
+    if not ok then return false end
+    done[slot] = true
+    return true
+end
+
+-- ---------------------------------------------------------------------
 -- Registration and diagnostics
 -- ---------------------------------------------------------------------
 
-function Shared.Register(id, bridge, fitter)
+-- addons: the addon folders the bridge covers besides its id (bridge.addons),
+-- so Find Addon Windows lists its default anchors under those folders.
+function Shared.Register(id, bridge, fitter, addons)
     if type(bridge) ~= "table" then return false, "bridge" end
+    if type(addons) == "table" and bridge.addons == nil then bridge.addons = addons end
     bridge.contract = API.BRIDGE_CONTRACT
-    if fitter then bridge.defaultAnchors = fitter.spots end
+    if fitter then
+        bridge.defaultAnchors = fitter.spots
+        -- Read the current anchor for the browser without changing ownership.
+        function bridge:IsDefaultOnMainhand(name)
+            local ok, held = pcall(stillHeld, fitter, name)
+            return ok and held == true
+        end
+    end
     local ok, why = API.RegisterBridge(id, bridge)
     if ok and type(API.RegisterGeometryCallback) == "function" and type(bridge.Refresh) == "function" then
         API.RegisterGeometryCallback(bridge, function() pcall(bridge.Refresh, bridge, "geometry"); return true end)

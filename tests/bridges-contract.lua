@@ -34,6 +34,24 @@ assert(#ids == 2 and ids[1] == "Alpha" and ids[2] == "Beta", "List must keep reg
 ids[1] = "changed"
 assert(Bridges:List()[1] == "Alpha", "List must return a copy")
 
+-- bridge.addons and ListForAddon: the bridge under the folder's id first, then the bridges covering it.
+do
+    local _, registry = Load()
+    local own, cover, mixed = {contract = 1}, {contract = 1, addons = {"Folder", "Other"}}, {contract = 1, addons = {"", 5, "Folder"}}
+    local twice, malformed = {contract = 1, addons = {"Folder", "Folder"}}, {contract = 1, addons = "Folder"}
+    assert(registry:Register("Cover", cover) and registry:Register("Malformed", malformed)
+        and registry:Register("Folder", own) and registry:Register("Mixed", mixed) and registry:Register("Twice", twice),
+        "a malformed addons field must never fail a registration")
+    local list = registry:ListForAddon("Folder")
+    assert(#list == 4 and list[1] == own and list[2] == cover and list[3] == mixed and list[4] == twice,
+        "ListForAddon must return the folder's own bridge, then the covering bridges in registration order, each once")
+    list = registry:ListForAddon("Other")
+    assert(#list == 1 and list[1] == cover, "ListForAddon must find a bridge by any folder it lists")
+    assert(#registry:ListForAddon("Nobody") == 0 and #registry:ListForAddon("") == 0 and #registry:ListForAddon(nil) == 0
+        and #registry:ListForAddon(5) == 0, "ListForAddon must be empty for an uncovered or malformed folder")
+    assert(#registry:ListForAddon("Malformed") == 1, "a bridge with a malformed addons field still covers its own id")
+end
+
 do
     local core, registry = Load()
     local data = {ownership = {{role = "example", name = "absent"}},
@@ -516,10 +534,17 @@ addon = Load()
 local queuedFrame = {}
 assert(addon.API.QueuePopupBounds(queuedFrame) == false, "missing popup bounds must not queue")
 local queued = {}
-addon.PopupBounds = {Queue = function(self, frame) queued[#queued + 1] = frame end}
+local queuedSpillOnly = {}
+addon.PopupBounds = {Queue = function(self, frame, _, _, spillOnly)
+    queued[#queued + 1] = frame
+    queuedSpillOnly[#queued] = spillOnly
+end}
 assert(addon.API.QueuePopupBounds(nil) == false and #queued == 0, "a missing frame must not queue")
 assert(addon.API.QueuePopupBounds(queuedFrame) == true and queued[1] == queuedFrame,
     "QueuePopupBounds must hand the frame to the popup bounds pass")
+assert(addon.API.QueuePopupBounds(queuedFrame, nil, nil, true) == true and queued[2] == queuedFrame
+    and queuedSpillOnly[1] == nil and queuedSpillOnly[2] == true,
+    "QueuePopupBounds must pass the spill-only flag to the popup bounds pass")
 addon.PopupBounds = {Queue = function() error("queue boom") end}
 assert(addon.API.QueuePopupBounds(queuedFrame) == false, "a throwing popup bounds pass must not escape")
 
@@ -1166,6 +1191,10 @@ do
         "only the Ellesmere aura bar roots must count as externally owned HUD")
     assert(table.concat(registry:GetRuleNames("menuFrame"), ",") == "BugSackFrame,RedIsFriendFrame",
         "addon menus must keep the legacy order after the Blizzard names")
+    for _, folder in ipairs({"BugSack", "RedIsFriend"}) do
+        assert(registry:GetInventoryWindows(folder)[folder .. "Frame"] == folder,
+            "the scanner must recognize menus already positioned by Offhand")
+    end
     assert(registry:FirstRoleOwner("tooltip.owner") == nil, "no tooltip owner without a tooltip addon")
     _G.TinyTooltipReforged = {}
     assert(registry:FirstRoleOwner("tooltip.owner") == "TinyTooltipReforged", "TinyTooltipReforged alone owns tooltips")

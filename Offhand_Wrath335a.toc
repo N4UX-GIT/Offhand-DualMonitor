@@ -4,10 +4,10 @@
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another. Experimental original Wrath 3.3.5a compatibility test build.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.46
-## X-Offhand-Addon-Release: beta.46
+## X-Offhand-Release: beta.47
+## X-Offhand-Addon-Release: beta.47
 ## X-Offhand-Companion-Version: 2.1.9
-## X-Offhand-Companion-Release: beta.5
+## X-Offhand-Companion-Release: beta.6
 ## X-Offhand-Companion-Protocol: 1
 ## X-Offhand-Topology-Schemas: 1,2,3
 ## X-Offhand-Max-Workspaces: 3
@@ -119,10 +119,16 @@ UI\WhatsNew.lua
 UI\Wizard.lua
 # Built-in Bridges
 Bridges\Shared\DefaultAnchors.lua
+Bridges\Ace3\Bridge.lua
 Bridges\AdiBags\Bridge.lua
+Bridges\AllTheThings\Bridge.lua
 Bridges\AnglersJournal\Bridge.lua
 Bridges\ArkInventory\Bridge.lua
 Bridges\ArkInventory\Bags.lua
+Bridges\Atlas\Bridge.lua
+Bridges\AtlasLoot\Bridge.lua
+Bridges\Attune\Bridge.lua
+Bridges\Auctionator\Bridge.lua
 Bridges\Baganator\Data.lua
 Bridges\Baganator\Bags.lua
 Bridges\Bagnaros\Bridge.lua
@@ -136,13 +142,20 @@ Bridges\Beastfinder\Bridge.lua
 Bridges\BeastTrainingTracker\Bridge.lua
 Bridges\BetterBags\Data.lua
 Bridges\BetterBags\Bags.lua
+Bridges\BetterBlizzFrames\Bridge.lua
+Bridges\BetterBlizzPlates\Bridge.lua
+Bridges\BigWigs\Bridge.lua
 Bridges\BlizzMove\Bridge.lua
+Bridges\BtWQuests\Bridge.lua
 Bridges\BugSack\Bridge.lua
 Bridges\Carbonite\Bridge.lua
 Bridges\Cell\Bridge.lua
 Bridges\Chattynator\Bridge.lua
 Bridges\ClassicUIForever\Bridge.lua
 Bridges\ConsolePort\Bridge.lua
+Bridges\CooldownManagerCentered\Bridge.lua
+Bridges\DBM\Bridge.lua
+Bridges\Decursive\Bridge.lua
 Bridges\Details\Bridge.lua
 Bridges\DialogueUI\Bridge.lua
 Bridges\Dominos\Bridge.lua
@@ -157,24 +170,46 @@ Bridges\EllesmereUI\Scale.lua
 Bridges\EllesmereUI\Windows.lua
 Bridges\ElvUI\Bridge.lua
 Bridges\ElvUI\Bags.lua
+Bridges\EnhanceQoL\Bridge.lua
 Bridges\FlareUI\Bridge.lua
+Bridges\FojjiCore\Bridge.lua
+Bridges\ForeverAuras\Bridge.lua
+Bridges\ForeverCore\Bridge.lua
 Bridges\ForeverDungeonJournal\Bridge.lua
+Bridges\ForeverDungeonJournal\Anchors.lua
 Bridges\ForeverLedger\Bridge.lua
+Bridges\ForeverLevelingBiS\Bridge.lua
 Bridges\ForeverPlus\Bridge.lua
 Bridges\ForeverXPBar\Bridge.lua
+Bridges\Gargul\Bridge.lua
 Bridges\Gathercraft\Bridge.lua
+Bridges\GatherLite\Bridge.lua
+Bridges\GearQuest\Bridge.lua
+Bridges\GlowingBars\Bridge.lua
+Bridges\HandyNotes\Bridge.lua
+Bridges\HealBot\Bridge.lua
 Bridges\Inventorian\Bridge.lua
 Bridges\ItemRack\Bridge.lua
 Bridges\KerzoQuestLog\Bridge.lua
 Bridges\Leatrix\Maps.lua
 Bridges\Leatrix\Settings.lua
+Bridges\LFGForever\Bridge.lua
+Bridges\LibQTip\Bridge.lua
+Bridges\LibUIDropDownMenu\Bridge.lua
+Bridges\LibWindow\Bridge.lua
 Bridges\MapUtils\Bridge.lua
 Bridges\MapWise\Data.lua
 Bridges\MapWise\Bridge.lua
+Bridges\MaxDps\Bridge.lua
+Bridges\MiniAuras\Bridge.lua
+Bridges\MinimapButtonButton\Bridge.lua
 Bridges\MobInfo2\Bridge.lua
 Bridges\Mapster\Bridge.lua
 Bridges\MoveAny\Bridge.lua
 Bridges\MoveMyBags\Bridge.lua
+Bridges\MRT\Bridge.lua
+Bridges\NorthernSkyRaidTools\Bridge.lua
+Bridges\NovaInstanceTracker\Bridge.lua
 Bridges\OneForAll\Data.lua
 Bridges\OneForAll\Bridge.lua
 Bridges\OpenMap\Data.lua
@@ -182,8 +217,13 @@ Bridges\OpenMap\Contract.lua
 Bridges\OpenMap\Recovery.lua
 Bridges\OpenMap\Map.lua
 Bridges\OpenMap\Init.lua
+Bridges\Pawn\Bridge.lua
 Bridges\PitBull4\Bridge.lua
+Bridges\Plater\Bridge.lua
 Bridges\Platynator\Bridge.lua
+Bridges\Plumber\Bridge.lua
+Bridges\Polestar\Bridge.lua
+Bridges\Prat\Bridge.lua
 Bridges\ProcDoc\Data.lua
 Bridges\ProcDoc\Bridge.lua
 Bridges\Questie\Bridge.lua
@@ -195,12 +235,23 @@ Bridges\RestedXP\Bridge.lua
 Bridges\SegundaPantalla\Bridge.lua
 Bridges\SexyMap\Bridge.lua
 Bridges\ShadowedUnitFrames\Bridge.lua
+Bridges\ShortestPathForever\Bridge.lua
+Bridges\SilverDragon\Bridge.lua
+Bridges\Simulationcraft\Bridge.lua
+Bridges\SkillUpForever\Bridge.lua
+Bridges\SpeedyAutoLoot\Bridge.lua
+Bridges\Spoken\Bridge.lua
+Bridges\ThreatClassic2\Bridge.lua
+Bridges\ThreatPlates\Bridge.lua
 Bridges\TinyTooltip\Bridge.lua
 Bridges\TinyTooltipReforged\Bridge.lua
 Bridges\TipTac\Bridge.lua
 Bridges\Titan\Bridge.lua
 Bridges\Tukui\Bridge.lua
+Bridges\VuhDo\Bridge.lua
 Bridges\WaypointUI\Bridge.lua
+Bridges\WhatsTraining\Bridge.lua
+Bridges\WIM\Bridge.lua
 Bridges\XPerl\Bridge.lua
 Bridges\ZPerl\Bridge.lua
 Bridges\Zygor\Bridge.lua

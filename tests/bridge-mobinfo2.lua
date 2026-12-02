@@ -51,11 +51,14 @@ Inert({}, "MobInfo2 not loaded")
 -- 3. Inert on a non-Forever client
 Inert({ loaded = { MobInfo2 = true }, toc = 120107 }, "retail client")
 
-OffhandCharDB = {}
+-- Offhand's profile outlives a relog: the bridge keeps its marker there (MobInfo2 saves the anchor
+-- account-wide, so a per-character marker would not be found on a second character).
+local profile = {}
 
 -- 4. Active: the anchor moves to the game rectangle's top right corner (left half: TOPRIGHT delta -2560,0)
 Client.Reset({ loaded = { MobInfo2 = true } })
 Client.LoadOffhand()
+Client.addon.db = profile
 local anchor = Anchor()
 Client.Load(PATH)
 assert(Registered(), "the bridge must register when MobInfo2 is loaded on Forever")
@@ -65,7 +68,7 @@ Client.Tick()
 Expect(anchor, "TOPRIGHT>TOPRIGHT -2564.0,-200.0", "a later tick must keep the anchor where it is")
 
 -- MI2_TooltipAnchorOnLeave saves the current point; MobInfo2.lua restores it at the next login with
--- SetPoint(point, nil, point, x, y). Its OnLeave hook records which saved spot Offhand owns.
+-- SetPoint(point, nil, point, x, y). Its OnLeave hook records which saved spot Offhand owns, in the profile.
 local a, _, _, x, y = anchor:GetPoint()
 local saved = { a, x, y }
 for _, hook in ipairs(anchor.hooks.OnLeave) do hook(anchor) end
@@ -73,6 +76,7 @@ assert(saved[1] == "TOPRIGHT" and saved[2] == -2564 and saved[3] == -200,
     "MobInfo2 must read the bridged spot as the anchor's current point")
 Client.Reset({ loaded = { MobInfo2 = true } })
 Client.LoadOffhand()
+Client.addon.db = profile
 anchor = Anchor()
 anchor:SetPoint(saved[1], nil, saved[1], saved[2], saved[3])
 Client.Load(PATH)
@@ -81,6 +85,8 @@ Expect(anchor, "TOPRIGHT>TOPRIGHT -2564.0,-200.0", "the restored saved spot must
 Client.spanned = false
 Client.Tick()
 Expect(anchor, "TOPRIGHT>TOPRIGHT -4.0,-200.0", "unspanning releases a saved bridge-owned spot after relog")
+assert(profile.mobInfoTooltipSavedAnchor ~= nil and (OffhandCharDB == nil or OffhandCharDB.mobInfoTooltipSavedAnchor == nil),
+    "the marker must live in the profile, not in the character data")
 Client.spanned = true
 
 -- /mi2 resetpos puts the anchor back at the default; the next tick moves it again.
@@ -91,6 +97,7 @@ Expect(anchor, "TOPRIGHT>TOPRIGHT -2564.0,-200.0", "the anchor must move again a
 -- 5. An anchor created after the bridge loaded is picked up by the next tick
 Client.Reset({ loaded = { MobInfo2 = true } })
 Client.LoadOffhand()
+Client.addon.db = profile
 Client.Load(PATH)
 assert(Client.Diagnostics():find("MobInfo2Anchors=0/1", 1, true), "no anchor yet: nothing moved")
 anchor = Anchor()

@@ -5,6 +5,61 @@ local Client = dofile("tests/support/bridge-client.lua")
 
 local TARGETS = { "Beastfinder", "BeastTrainingTracker", "EasyFishing", "ForeverLedger", "Gathercraft", "MobInfo2", "Questie", "RareScanner" }
 
+-- The bridges for popular Forever addons: bridge id and the addon folder(s) whose
+-- presence activates it (some ids differ from the folder name).
+local POPULAR = {
+    { id = "AllTheThings", folders = { "AllTheThings" } },
+    { id = "Atlas", folders = { "Atlas" } },
+    { id = "AtlasLoot", folders = { "AtlasLootClassic", "AtlasLootContinued" } },
+    { id = "Attune", folders = { "Attune" } },
+    { id = "Auctionator", folders = { "Auctionator" } },
+    { id = "BetterBlizzFrames", folders = { "BetterBlizzFrames" } },
+    { id = "BetterBlizzPlates", folders = { "BetterBlizzPlates" } },
+    { id = "BigWigs", folders = { "BigWigs" } },
+    { id = "BtWQuests", folders = { "BtWQuests" } },
+    { id = "CooldownManagerCentered", folders = { "CooldownManagerCentered" } },
+    { id = "DBM", folders = { "DBM-Core" } },
+    { id = "Decursive", folders = { "Decursive" } },
+    { id = "EnhanceQoL", folders = { "EnhanceQoL" } },
+    { id = "FojjiCore", folders = { "FojjiCore" } },
+    { id = "ForeverAuras", folders = { "ForeverAuras" } },
+    { id = "ForeverCore", folders = { "ForeverCore" } },
+    { id = "ForeverLevelingBiS", folders = { "ForeverLevelingBiS" } },
+    { id = "Gargul", folders = { "Gargul" } },
+    { id = "GatherLite", folders = { "GatherLite" } },
+    { id = "GearQuest", folders = { "GearQuestForever" } },
+    { id = "GlowingBars", folders = { "GlowingBars" } },
+    { id = "HandyNotes", folders = { "HandyNotes" } },
+    { id = "HealBot", folders = { "HealBot" } },
+    { id = "LFGForever", folders = { "LFGForever" } },
+    { id = "MRT", folders = { "MRT" } },
+    { id = "MaxDps", folders = { "MaxDps" } },
+    { id = "MiniAuras", folders = { "MiniAuras" } },
+    { id = "MinimapButtonButton", folders = { "MinimapButtonButton" } },
+    { id = "NorthernSkyRaidTools", folders = { "NorthernSkyRaidTools" } },
+    { id = "NovaInstanceTracker", folders = { "NovaInstanceTracker" } },
+    { id = "Pawn", folders = { "Pawn" } },
+    { id = "Plater", folders = { "Plater" } },
+    { id = "Plumber", folders = { "Plumber" } },
+    { id = "Polestar", folders = { "Polestar" } },
+    { id = "Prat", folders = { "Prat-3.0" } },
+    { id = "ShortestPathForever", folders = { "ShortestPathForever" } },
+    { id = "SilverDragon", folders = { "SilverDragon" } },
+    { id = "Simulationcraft", folders = { "Simulationcraft" } },
+    { id = "SkillUpForever", folders = { "SkillUpForever" } },
+    { id = "SpeedyAutoLoot", folders = { "SpeedyAutoLoot" } },
+    { id = "Spoken", folders = { "Spoken" } },
+    { id = "ThreatClassic2", folders = { "ThreatClassic2" } },
+    { id = "ThreatPlates", folders = { "TidyPlates_ThreatPlates" } },
+    { id = "VuhDo", folders = { "VuhDo" } },
+    { id = "WIM", folders = { "WIM" } },
+    { id = "WhatsTraining", folders = { "WhatsTraining" } },
+}
+
+-- Library bridges: no target folder; they register on every Forever client and
+-- create nothing until LibStub has their library.
+local LIBRARIES = { "Ace3", "LibQTip", "LibUIDropDownMenu", "LibWindow" }
+
 -- The bridge files of the generic manifest, in order, without the DaylightUI
 -- block (it has its own suites and needs its own mock).
 local files = {}
@@ -19,6 +74,20 @@ for _, target in ipairs(TARGETS) do
         if file == "Bridges/" .. target .. "/Bridge.lua" then listed = true end
     end
     assert(listed, "manifest is missing the " .. target .. " bridge")
+end
+for _, entry in ipairs(POPULAR) do
+    local listed = false
+    for _, file in ipairs(files) do
+        if file == "Bridges/" .. entry.id .. "/Bridge.lua" then listed = true end
+    end
+    assert(listed, "manifest is missing the " .. entry.id .. " bridge")
+end
+for _, id in ipairs(LIBRARIES) do
+    local listed = false
+    for _, file in ipairs(files) do
+        if file == "Bridges/" .. id .. "/Bridge.lua" then listed = true end
+    end
+    assert(listed, "manifest is missing the " .. id .. " library bridge")
 end
 
 -- Former core modules that keep an event frame from file load on every
@@ -49,12 +118,21 @@ assert(frames == 0 and timers == 0 and tickers == 0 and slashes == 0,
 for _, target in ipairs(TARGETS) do
     assert(not Registered()[target], target .. " bridge must not register without its addon")
 end
+for _, entry in ipairs(POPULAR) do
+    assert(not Registered()[entry.id], entry.id .. " bridge must not register without its addon")
+end
+for _, id in ipairs(LIBRARIES) do
+    assert(Registered()[id], id .. " library bridge must register on Forever before its library exists")
+end
 Client.Tick()
 assert(next(Client.Errors()) == nil, "an empty client must refresh without bridge errors")
 
 -- Every target addon loaded, but not the Forever client: still nothing.
 local loaded = {}
 for _, target in ipairs(TARGETS) do loaded[target] = true end
+for _, entry in ipairs(POPULAR) do
+    for _, folder in ipairs(entry.folders) do loaded[folder] = true end
+end
 Client.Reset({ loaded = loaded, toc = 120107 })
 LoadAll()
 frames, timers, tickers, slashes = Client.Counts()
@@ -62,6 +140,12 @@ assert(frames == 0 and timers == 0 and tickers == 0 and slashes == 0,
     "bridges must create nothing off the Forever client")
 for _, target in ipairs(TARGETS) do
     assert(not Registered()[target], target .. " bridge must not register off the Forever client")
+end
+for _, entry in ipairs(POPULAR) do
+    assert(not Registered()[entry.id], entry.id .. " bridge must not register off the Forever client")
+end
+for _, id in ipairs(LIBRARIES) do
+    assert(not Registered()[id], id .. " library bridge must not register off the Forever client")
 end
 
 -- Every target addon loaded on Forever: all register, and every refresh reason
@@ -72,6 +156,11 @@ for _, target in ipairs(TARGETS) do
     assert(Registered()[target], target .. " bridge must register when its addon is loaded")
     assert(Client.addon.Bridges:Get(target).catalog == nil,
         target .. " bridge must not change the learned-window catalog")
+end
+for _, entry in ipairs(POPULAR) do
+    assert(Registered()[entry.id], entry.id .. " bridge must register when its addon is loaded")
+    assert(Client.addon.Bridges:Get(entry.id).catalog == nil,
+        entry.id .. " bridge must not change the learned-window catalog")
 end
 for _, reason in ipairs({ "tick", "layout", "map", "persistence", "something-new" }) do Client.Tick(reason) end
 Client.Geometry()
@@ -87,6 +176,12 @@ local diagnostics = Client.Diagnostics()
 for _, target in ipairs(TARGETS) do
     assert(type(diagnostics) == "string" and diagnostics:find(target .. "Anchors=0/", 1, true),
         target .. " bridge must report its anchors in diagnostics")
+end
+for _, entry in ipairs(POPULAR) do
+    assert(diagnostics:find(entry.id, 1, true), entry.id .. " bridge must report in diagnostics")
+end
+for _, id in ipairs(LIBRARIES) do
+    assert(diagnostics:find(id, 1, true), id .. " library bridge must report in diagnostics")
 end
 _, _, _, slashes = Client.Counts()
 assert(slashes == 0, "bridges must not add slash commands")
