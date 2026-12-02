@@ -6157,7 +6157,6 @@ namespace Offhand.Companion
         private TableLayoutPanel dashboardStack;
         private Panel dashboardScroll;
         private bool dashboardFitQueued;
-        private bool dashboardShrinkRequested;
         private TableLayoutPanel dashboardFooter;
         private Panel dashboardHeader;
         private bool layingOutDashboard;
@@ -6496,6 +6495,7 @@ namespace Offhand.Companion
                 displaySelectionGeneration++;
             }
             AddLog("Windows display topology changed; refreshed the display controls.");
+            QueueDashboardFit();
         }
 
         private MonitorSelection.Plan GetMonitorPlan(List<MonitorSelection.Display> displays)
@@ -7403,29 +7403,26 @@ namespace Offhand.Companion
             LayoutDashboardCards();
         }
 
-        private void QueueDashboardFit(bool allowShrink = false)
+        private void QueueDashboardFit()
         {
             if (!IsHandleCreated || !Visible || WindowState != FormWindowState.Normal) return;
-            dashboardShrinkRequested |= allowShrink;
             if (dashboardFitQueued) return;
             dashboardFitQueued = true;
             BeginInvoke(new Action(() =>
             {
                 dashboardFitQueued = false;
-                bool shrink = dashboardShrinkRequested;
-                dashboardShrinkRequested = false;
                 if (!IsDisposed && !Disposing && Visible && tutorialOverlay == null)
-                    ResizeDashboardToWorkingArea(Screen.FromControl(this).WorkingArea, shrink);
+                    ResizeDashboardToWorkingArea(Screen.FromControl(this).WorkingArea);
             }));
         }
 
-        internal void ResizeDashboardToWorkingArea(Rectangle workArea, bool allowShrink = false)
+        internal void ResizeDashboardToWorkingArea(Rectangle workArea)
         {
             if (WindowState != FormWindowState.Normal) return;
             LayoutDashboardCards();
             int required = SizeFromClientSize(new Size(ClientSize.Width, DashboardRequiredClientHeight())).Height;
             int fitted = Math.Min(required, workArea.Height);
-            if (fitted == Height || (!allowShrink && fitted < Height)) return;
+            if (fitted == Height) return;
             int top = Math.Max(workArea.Top, Math.Min(Top, workArea.Bottom - fitted));
             SetBounds(Left, top, Width, fitted, BoundsSpecified.Y | BoundsSpecified.Height);
             LayoutDashboardCards();
@@ -7659,13 +7656,7 @@ namespace Offhand.Companion
             configLayout.Controls.Add(configRight, 1, 0);
             Label lblMonitors = new Label { Text = "Span displays", AutoSize = true, Margin = new Padding(0, 0, 0, 6), ForeColor = cText, BackColor = Color.Transparent };
             configLeft.Controls.Add(lblMonitors);
-            // Keep the checklist at a fixed logical height. CheckedListBox uses
-            // IntegralHeight by default and can silently grow to the next whole
-            // row; with three or more connected displays that growth overlaps
-            // Mainhand controls. Four rows fit at 96 DPI and additional
-            // displays scroll; the flow column positions Identify Displays
-            // below the checklist using its actual scaled height.
-            clbMonitors = new CheckedListBox { Size = new Size(220, 74), Margin = new Padding(0, 0, 0, 10), IntegralHeight = false, BackColor = cBtnBg, ForeColor = cText, BorderStyle = BorderStyle.FixedSingle };
+            clbMonitors = new CheckedListBox { Width = 220, IntegralHeight = false, BackColor = cBtnBg, ForeColor = cText, BorderStyle = BorderStyle.FixedSingle };
             clbMonitors.CheckOnClick = true;
             clbMonitors.MouseMove += (s, e) => UpdateMonitorListTooltip(clbMonitors.IndexFromPoint(e.Location));
             clbMonitors.MouseLeave += (s, e) => UpdateMonitorListTooltip(-1);
@@ -8467,7 +8458,7 @@ namespace Offhand.Companion
                 dashboardScroll.ResumeLayout(true);
             }
             LayoutDashboardCards();
-            QueueDashboardFit(allowShrink: true);
+            QueueDashboardFit();
         }
 
         private void UpdateDashboardNavigation()
@@ -8529,7 +8520,7 @@ namespace Offhand.Companion
             {
                 appSettings[section.Key] = (!expanded).ToString();
                 SaveConfig();
-                QueueDashboardFit(allowShrink: !expanded);
+                QueueDashboardFit();
             }
         }
 
@@ -8603,6 +8594,12 @@ namespace Offhand.Companion
                 displayCaption.AutoSize=false;
                 displayCaption.Height=gameCaption.Height=(int)Math.Ceiling(22*scale);
                 gameCaption.Margin=new Padding(0,0,0,(int)Math.Ceiling(6*scale));
+                displayCaption.Margin = gameCaption.Margin;
+                // Measure native rows after font/DPI scaling. Additional displays scroll.
+                int rows = Math.Max(1, Math.Min(4, clbMonitors.Items.Count));
+                int border = clbMonitors.Height - clbMonitors.ClientSize.Height;
+                clbMonitors.Height = rows * clbMonitors.ItemHeight + border;
+                clbMonitors.Margin = new Padding(0, 0, 0, (int)Math.Ceiling(10 * scale));
             }
             int height=0;
             for (int row=0; row<table.RowCount; row++)

@@ -64,6 +64,41 @@ namespace Offhand.Companion
             }
         }
 
+        private static void CheckDisplayListHeight(CompanionForm form, Panel config)
+        {
+            var list = One<CheckedListBox>(config, control => true);
+            var identify = One<Button>(config, button => button.Text == "Identify Displays");
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var refresh = typeof(CompanionForm).GetMethod("RefreshDisplayControls", flags);
+            var original = typeof(CompanionForm).GetField("uiDisplays", flags).GetValue(form);
+            var viewport = form.Controls.OfType<Panel>().Single(panel => panel.AutoScroll);
+            var stack = viewport.Controls.OfType<TableLayoutPanel>().Single();
+            int compactCard = 0;
+            foreach (int count in new[] { 1, 2, 4, 7, 1 })
+            {
+                var displays = Enumerable.Range(0, count).Select(i => new MonitorSelection.Display {
+                    Index = i, Primary = i == 0, DeviceName = "DISPLAY" + i, StableId = "TEST" + i,
+                    Bounds = new Rectangle(i * 2496, 0, 2496, 1664)
+                }).ToList();
+                refresh.Invoke(form, new object[] { displays, true });
+                if (form.Visible) Application.DoEvents(); // Allow the queued topology refit to run.
+                else form.ResizeDashboardToWorkingArea(new Rectangle(0, 0, 2496, 1600));
+                int expected = list.ItemHeight * Math.Min(4, count);
+                if (list.ClientSize.Height != expected || identify.Top != list.Bottom + list.Margin.Bottom)
+                    throw new Exception("Display picker reserved excess space for " + count + " display(s): "
+                        + list.ClientSize.Height + "px, expected " + expected + "px.");
+                if (compactCard == 0) compactCard = config.Height;
+                else if ((count == 1 && config.Height != compactCard) || (count >= 4 && config.Height <= compactCard))
+                    throw new Exception("Configuration height did not follow the connected display count.");
+                if (form.Visible && viewport.ClientSize.Height > stack.Height + viewport.Padding.Vertical + 1)
+                    throw new Exception("Display change left unused height between Setup and the footer.");
+                if (form.Visible && count == 1)
+                    Console.WriteLine("Single-display Setup: list " + list.Height + "px, one native row "
+                        + list.ItemHeight + "px, dashboard " + form.Width + "x" + form.Height + "px.");
+            }
+            refresh.Invoke(form, new object[] { original, true });
+        }
+
         private static void CheckScale(float factor, bool enlargedChildren = false)
         {
             // Synthetic work areas still obey WinForms' host MaxWindowTrackSize.
@@ -139,6 +174,7 @@ namespace Offhand.Companion
                     throw new Exception("Game side overlaps Mainhand at " + factor + "x.");
                 form.SelectDashboardPage(false);
                 LayoutAll(form);
+                CheckDisplayListHeight(form, config);
                 foreach (Control field in new Control[] { delay, gameSide, mainhand })
                     if (!field.Parent.ClientRectangle.Contains(field.Bounds))
                         throw new Exception(field.AccessibleName + " is clipped by its own row at " + factor + "x.");
@@ -821,8 +857,8 @@ namespace Offhand.Companion
                 var grown = form.Bounds;
                 form.UpdateClientStatus(null, false);
                 form.ResizeDashboardToWorkingArea(roomyDesktop);
-                if (form.Bounds != grown)
-                    throw new Exception("Setup must keep its height when WoW closes.");
+                if (form.Height > grown.Height || form.Width != grown.Width || form.Left != grown.Left)
+                    throw new Exception("Setup must refit vertically when WoW closes.");
 
                 form.SelectDashboardPage(true);
                 // Setup may already have reached the host's maximum track height.
@@ -874,7 +910,7 @@ namespace Offhand.Companion
                 Application.DoEvents();
                 // On short desktops both tabs can reach the same working-area limit.
                 // Compare navigation against the fitted height of compact Setup.
-                form.ResizeDashboardToWorkingArea(Screen.FromControl(form).WorkingArea, true);
+                form.ResizeDashboardToWorkingArea(Screen.FromControl(form).WorkingArea);
                 int setupHeight = form.Height;
                 var activity = One<Panel>(form, panel => panel.Controls.OfType<Label>().Any(label => label.Text.Trim() == "ACTIVITY LOG"));
                 form.SelectDashboardPage(true);
@@ -892,6 +928,9 @@ namespace Offhand.Companion
                     throw new Exception("Returning to expanded Advanced must restore its content height.");
                 form.SelectDashboardPage(false);
                 form.SetDashboardSectionExpanded(status, false, true);
+                form.SetDashboardSectionExpanded(guidance, false, false);
+                CheckDisplayListHeight(form, One<Panel>(form, panel =>
+                    panel.Controls.OfType<Label>().Any(label => label.Text == "CONFIGURATION")));
                 form.Hide();
             }
             Console.WriteLine("PASS: dashboard grows in Setup and Advanced; span failure warning fits and survives status updates");
