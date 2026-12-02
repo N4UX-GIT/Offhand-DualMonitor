@@ -191,6 +191,7 @@ namespace Offhand.Companion
     internal static class CompanionDistribution
     {
         internal const string WebsiteUrl = "https://offhandwow.com/";
+        internal const string SupportUrl = "https://www.offhandwow.com/support.html";
         internal const string DiscordUrl = "https://discord.gg/J2P3SM6pAY";
         internal const string CurseForgeUrl = "https://www.curseforge.com/wow/addons/offhand";
 
@@ -8963,7 +8964,7 @@ namespace Offhand.Companion
                 Button tutorial = CreateButton("Start Companion tutorial",0,0,220,32,cBtnBg,cText,cBorderDim);
                 tutorial.Click += (s,e) => { help.DialogResult = DialogResult.Retry; help.Close(); };
                 Button support = CreateButton("Support Offhand", 0, 0, 0, 32, cBtnBg, cText, cBorderDim);
-                support.Click += (s, e) => OpenCommunityLink(CompanionDistribution.WebsiteUrl + "#support", "the Offhand support page");
+                support.Click += (s, e) => OpenCommunityLink(CompanionDistribution.SupportUrl, "the Offhand support page");
                 Button news = CreateButton("What's new",0,0,130,32,cBtnBg,cText,cBorderDim);
                 news.Click += (s,e) => { help.DialogResult = DialogResult.Yes; help.Close(); };
                 var buttons = DashboardButtonRow(new Control[] { tutorial, news, support, close }, 32);
