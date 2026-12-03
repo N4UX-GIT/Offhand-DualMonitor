@@ -112,6 +112,27 @@ local function GetVisibleBaganatorBackpack(roots)
     end
 end
 
+local function OpenNativeHandoff(services)
+    if not IsBaganatorLoaded() or not IsVendorGlobal() then return end
+    local roots = services.GetRoots()
+    local visible = GetVisibleBaganatorBackpack(roots)
+    if visible then return visible end
+    local registry = type(_G.Baganator) == "table" and _G.Baganator.CallbackRegistry
+    local api = _G.Syndicator and _G.Syndicator.API
+    if not registry or not registry.TriggerEvent or not api or not api.GetCurrentCharacter
+        or not api.GetCurrentCharacter() then return "wait" end
+    for name, frame in pairs(roots) do
+        if _G[name] == frame and not (frame.IsForbidden and frame:IsForbidden())
+            and IsBaganatorBackpackRoot(name, frame) then
+            -- The vendor selects the active view and refreshes its inventory.
+            -- Sending BagShow cannot close a backpack the player already opened.
+            registry:TriggerEvent("BagShow")
+            return GetVisibleBaganatorBackpack(roots)
+        end
+    end
+    return "wait"
+end
+
 -- The Forever panels diagnostics line, printed as "Baganator diagnostics: <text>.".
 local function GetBaganatorDiagnostics(services)
     if not IsBaganatorLoaded() or InCombatLockdown() then return end
@@ -154,6 +175,7 @@ API.RegisterBridge("Baganator", {
         panelTransitions = "options",
         -- Baganator replaces the shared bag toggle global.
         ClaimsSharedToggle = IsBaganatorLoaded,
+        OpenNativeHandoff = OpenNativeHandoff,
         -- The vendor can briefly clear its anchors during a bag rebuild.
         rebuildsAnchors = true,
         -- Forever Baganator reports its root's actual hide.

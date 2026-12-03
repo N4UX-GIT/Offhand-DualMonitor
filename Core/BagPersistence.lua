@@ -467,6 +467,11 @@ function Bags:RegisterRoot(name, frame)
         if Offhand.WorkspaceToggleKeys then Offhand.WorkspaceToggleKeys:Update(frame) end
     end
     local function Changed()
+        if Bags.nativeBagHandoff and owner.provider.OpenNativeHandoff and not frame:IsShown() then
+            -- The new owner already showed and closed its bag while login was
+            -- waiting for a span, input, or vendor data. Respect that close.
+            Bags.nativeBagHandoff = nil
+        end
         -- A registered backpack can be hidden during the native Escape stack.
         -- A locally hidden, excluded backpack has no such native close route.
         -- Mark that close for the current turn and defer any SavedVariables
@@ -1053,6 +1058,15 @@ function Bags:GetPanelDiagnostics()
     return reports
 end
 
+local function GetNativeHandoffReceiver()
+    local compat = Offhand.CanvasCompatibility
+    local owners = compat and compat.GetActiveBagOwners and compat.GetActiveBagOwners()
+    if not owners or #owners ~= 1 then return end
+    for _, entry in ipairs(Providers()) do
+        if entry.id == owners[1] and entry.provider.OpenNativeHandoff then return entry end
+    end
+end
+
 function Bags:Resume()
     self.generation = self.generation + 1
     local generation = self.generation
@@ -1061,7 +1075,12 @@ function Bags:Resume()
     local attempts, toggled = 0, false
     local function Restore()
         if generation ~= Bags.generation then return end
-        if not ReloadEnabled() then Bags.paused = false; Bags:Capture(); return end
+        if not ReloadEnabled() then
+            Bags.nativeBagHandoff = nil
+            Bags.paused = false
+            Bags:Capture()
+            return
+        end
         if InCombatLockdown() then
             Bags.waitingForCombat = true
             return
@@ -1083,8 +1102,15 @@ function Bags:Resume()
         end
         Bags.waitingForInput = false
         local savedName, position = Bags:GetSavedPosition()
+        local handoff = Bags.nativeBagHandoff
+        local receiver = handoff and GetNativeHandoffReceiver()
+        if receiver then
+            position = handoff
+        else
+            Bags.nativeBagHandoff = nil
+        end
         if position and type(position) == "table" and position.x and position.y then
-            if ExplicitlyClosed(savedName) then
+            if not receiver and ExplicitlyClosed(savedName) then
                 Bags:ForgetOpenSnapshot(savedName)
                 Bags.paused = false
                 Bags:Capture()
@@ -1096,7 +1122,7 @@ function Bags:Resume()
                 Bags.waitingForWorkspace = true
                 return
             end
-            local managed = ManagedEntry(savedName)
+            local managed = not receiver and ManagedEntry(savedName)
             if managed then
                 -- The provider reopens its own root; "wait" retries while
                 -- the root is not ready for that yet.
@@ -1110,18 +1136,29 @@ function Bags:Resume()
                 Bags:Capture()
                 return
             end
-            local exact = HasSharedToggleConflict() and savedName or nil
-            local visible = Bags:GetVisibleFrame(exact)
-            if not visible and not CanOpenBagsFromAddon() then
-                -- Keep the reload-open snapshot. A later player-driven open
-                -- applies its saved workspace position through the normal hook.
-                Bags.paused = false
-                return
-            end
-            if not visible and next(Bags.frames) and not toggled then
-                toggled = true
-                Bags:OpenSavedRoot(savedName)
+            local visible
+            if receiver then
+                local ok, root = CallProvider(receiver, "OpenNativeHandoff", bridgeBagServices)
+                if ok and root == "wait" then
+                    attempts = attempts + 1
+                    if attempts < 20 then C_Timer.After(0.25, Restore); return end
+                elseif ok then
+                    visible = root
+                end
+                Bags.nativeBagHandoff = nil
+            else
+                local exact = HasSharedToggleConflict() and savedName or nil
                 visible = Bags:GetVisibleFrame(exact)
+                if not visible and not CanOpenBagsFromAddon() then
+                    -- Keep the reload-open snapshot for a later player-driven open.
+                    Bags.paused = false
+                    return
+                end
+                if not visible and next(Bags.frames) and not toggled then
+                    toggled = true
+                    Bags:OpenSavedRoot(savedName)
+                    visible = Bags:GetVisibleFrame(exact)
+                end
             end
             if visible then
                 position = Bags:NormalizePosition(position, visible)
@@ -1129,7 +1166,7 @@ function Bags:Resume()
                 SetRecord(Offhand.db, { [visible:GetName()] = position })
                 Offhand.db.savedWorkspacePositions[visible:GetName()] = position
                 Offhand.Canvas:RestoreWorkspacePosition(visible)
-            else
+            elseif not receiver then
                 attempts = attempts + 1
                 if attempts < 20 then C_Timer.After(0.25, Restore); return end
             end
@@ -1196,6 +1233,10 @@ events:SetScript("OnEvent", function(_, event, addonName)
             end
         end
     elseif event == "PLAYER_LOGIN" then
+        if Offhand.isForever and OffhandCharDB then
+            Bags.nativeBagHandoff = OffhandCharDB.nativeBagHandoff
+            OffhandCharDB.nativeBagHandoff = nil
+        end
         for _, entry in ipairs(Providers()) do InstallProviderCallbacks(entry) end
         Bags:Discover(false)
         -- Run after every PLAYER_LOGIN handler so a provider's initial frame

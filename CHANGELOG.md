@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On Forever, re-enabling Baganator while the Blizzard backpack is open on Offhand carries the open backpack across the reload.
 - Fixed a false Baganator conflict warning for DaylightUI bag users. If DaylightUI's plugin interface is present while you use the Blizzard backpack, Offhand now recognizes the stock bags.
 
 ## 2.1.5-beta.47

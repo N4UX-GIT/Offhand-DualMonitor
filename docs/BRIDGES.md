@@ -197,6 +197,8 @@ Every callback is optional and runs inside `pcall`:
 | `addons` | `Bridges:ListForAddon(folder)`: the bridge registered under the folder's id, then every bridge whose `addons` lists it, in registration order. Find Addon Windows (`AddonScanner`) lists every such bridge's `defaultAnchors` as COVERED under that folder and counts the folder as bridged, for a bridge whose id is not its addon's folder | Array of addon folder names; entries that are not non-empty strings are dropped, and a malformed field is ignored (never a registration failure) |
 | `catalog` | Registered into `Offhand.AddonWindowCatalog[id]` | Catalog table (supports `suitePrefix` and role entries) |
 
+On Forever, a bag provider can implement `OpenNativeHandoff(services)` to reopen a Blizzard backpack that was open on Offhand before the reload. Offhand calls this when the provider is the sole replacement bag owner. Return the visible backpack frame so Offhand can restore its position, `"wait"` if the provider is still initializing, or `nil` to end the request. The provider's open operation must leave an already open backpack visible.
+
 ## 5. Public services (`Offhand.API`)
 
 Added by `Core/Bridges.lua`:

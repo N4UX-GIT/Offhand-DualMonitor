@@ -1,5 +1,15 @@
 # Compatibility regression baseline
 
+## December 3 Forever player results for Beta 48
+
+Moonweaver tested the combined `beta48-daylightui-bags-1` candidate on Forever (Offhand commit `501ef91b`). The player confirmed the map and backpack checks, the dungeon checks (party speech bubble size, party buff icons and combat bag tooltips), the DaylightUI cooldown editor, and DaylightUI bag ownership.
+
+Moonweaver confirmed that Blizzard's backpack was visibly open on Offhand immediately before re-enabling Baganator and reloading. Baganator's backpack stayed closed. The outdoor NPC bubble height still awaits a measurement with the [two bubble commands](#measuring-the-two-bubble-bodies-on-the-installed-candidate). Combat-login layout and the release checks for native Escape and workspace restart also await their own evidence.
+
+The Lua persistence fixture reproduced the reported sequence at `501ef91b`. With Blizzard's backpack saved open on Offhand and no open Baganator record, the reload made zero requests to open Baganator. The character's saved profile also contained a native open flag and an empty Baganator open record. Saved coordinates for both backpacks existed independently of their visibility. [Bag persistence](../Core/BagPersistence.lua)
+
+For the in-game retest on `beta48-baganator-handoff-1`, start with Baganator disabled and reload so the follow-up is running. Open Blizzard's backpack on Offhand, enable Baganator and reload again. Its backpack should open once on Offhand. Close it and reload with Baganator still enabled. It should stay closed. [Restart regression](../tests/forever-workspace-restart.lua)
+
 ## December 3 Forever candidate with OpenMap follow and workspace recovery
 
 The private addon `beta48-openmap-workspace-1` includes the previous combined gameplay and DaylightUI changes. Moonweaver reported that restoring the window and spanning again moved the open backpack to Mainhand. B and the map key also closed their windows with both keep-open options checked, out of combat and with both windows visibly on Offhand. The saved character setup uses Baganator 871. The OpenMap install is 0.8.15 on Forever 1.60.1 build 71139.

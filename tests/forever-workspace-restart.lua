@@ -17,8 +17,14 @@ local function panel(name)
     function frame:GetHeight() return 180 end
     frame.ClearAllPoints = noop
     function frame:SetPoint(_, _, _, x, y) self.x, self.y = x, y end
-    function frame:Show() self.shown = true; self.opens = self.opens + 1 end
-    function frame:Hide() self.shown = false end
+    function frame:Show()
+        self.shown = true; self.opens = self.opens + 1
+        if self.OnShow then self:OnShow() end
+    end
+    function frame:Hide()
+        self.shown = false
+        if self.OnHide then self:OnHide() end
+    end
     return frame
 end
 
@@ -73,7 +79,7 @@ local function startSession(spanned)
     addon.ApplyFullLayout = noop
     addon.RefreshCompanionNoticeState = noop
     addon.RefreshMainhandLayoutAttention = noop
-    return function(event, ...) dispatch(nil, event, ...) end, settle, metrics
+    return function(event, ...) dispatch(nil, event, ...) end, settle, metrics, addon
 end
 
 local function restartWith(spanAtLogin, mapOpen, bagOpen, characterOpen)
@@ -115,4 +121,139 @@ for _, spanned in ipairs({ false, true }) do
     restartWith(spanned, true, false, true)
     restartWith(spanned, false, true, false)
 end
+
+-- A reload after changing the enabled addons creates fresh vendor frames.
+-- Use the actual native logout capture and the bag provider's login events.
+local vendorRoot = "Baganator_CategoryViewBackpackViewFrameTest"
+local function startBagSession(owner, spanned)
+    local realBaganator = owner == "Baganator" or owner == "conflict"
+    C_AddOns = {IsAddOnLoaded = function(name)
+        return (realBaganator and name == "Baganator") or (owner == "conflict" and name == "BetterBags")
+    end}
+    local callbacks = {}
+    Baganator = owner == "shim" and {DaylightUI = true} or nil
+    _G[vendorRoot] = nil
+    local vendorShows = 0
+    if realBaganator then
+        local bag = panel(vendorRoot)
+        bag.x, bag.y = 1860, 600
+        function bag:GetParent() return UIParent end
+        function bag:GetLeft() return self.x end
+        function bag:GetTop() return self.y end
+        function bag:HookScript(script, fn) self[script] = fn end
+        bag.GetEffectiveScale = UIParent.GetEffectiveScale
+        _G[vendorRoot] = bag
+        Baganator = {CallbackRegistry = {
+            RegisterCallback = function(_, event, fn) callbacks[event] = fn end,
+            TriggerEvent = function(_, event)
+                if event == "BagShow" then
+                    vendorShows = vendorShows + 1
+                    bag:Show()
+                    if callbacks.BagShow then callbacks.BagShow() end
+                end
+            end,
+        }}
+    end
+    Syndicator = realBaganator and {API = {GetCurrentCharacter = function() return "TestCharacter" end}} or nil
+    local initEvent, settle, metrics, addon = startSession(spanned)
+    local bagEvent
+    local originalCreateFrame = CreateFrame
+    CreateFrame = function()
+        return {RegisterEvent = noop, SetScript = function(_, _, fn) bagEvent = fn end}
+    end
+    assert(loadfile("Core/BagPersistence.lua"))("Offhand", addon)
+    CreateFrame = originalCreateFrame
+    assert(loadfile("Core/HUDCompatibility.lua"))("Offhand", addon)
+    dofile("tests/support/core-bridges.lua").Load(addon, {
+        "Bridges/Baganator/Data.lua", "Bridges/Baganator/Bags.lua", "Bridges/BetterBags/Data.lua"})
+    -- Position calculations and frame hooks have dedicated bag persistence tests.
+    addon.Canvas.IsFrameOnWorkspace = function(frame) return frame.x and frame.x < metrics.gameLeft end
+    function addon.Canvas:RestoreWorkspacePosition(frame)
+        local pos = addon.db.savedWorkspacePositions[frame:GetName()]
+        if pos then frame.x, frame.y = pos.x, pos.y end
+    end
+    C_Timer.NewTicker = noop
+    bagEvent(nil, "PLAYER_LOGIN")
+    local function event(name, ...)
+        initEvent(name, ...)
+        bagEvent(nil, name, ...)
+    end
+    return event, settle, metrics, function() return vendorShows end
+end
+
+local function reloadWithBaganator(nativeState, newOwner, previousOwner)
+    OffhandDB = {enabled = true, firstRunComplete = true, savedMainPositions = {}, savedWorkspacePositions = {},
+        openWorkspacePanels = {}}
+    OffhandCharDB = {}
+    local logout = startBagSession(previousOwner or "stock", true)
+    local native = ContainerFrameCombinedBags
+    local position = {x = 300, y = 500}
+    native.x, native.y = position.x, position.y
+    if nativeState == "stale" then
+        -- A closed Baganator must stay closed even if the old stock bag
+        -- still has an open marker from an earlier session.
+        OffhandDB.nativeBackpackWorkspaceOpen = true
+        OffhandDB.nativeBackpackWorkspacePosition = position
+        OffhandDB.savedWorkspacePositions[native:GetName()] = position
+        OffhandDB.openWorkspacePanels[native:GetName()] = true
+    elseif nativeState == "mainhand" then
+        native.x = 1740
+        OffhandDB.savedMainPositions[native:GetName()] = {x = native.x, y = native.y}
+        native:Show()
+    else
+        OffhandDB.savedWorkspacePositions[native:GetName()] = position
+        native:Show()
+        Offhand.Canvas:SetWorkspacePanelOpen(native, true)
+        if nativeState == "closed" then
+            native:Hide()
+            Offhand.Canvas:SetWorkspacePanelOpen(native, false)
+        end
+    end
+    logout("PLAYER_LOGOUT")
+    local event, settle, metrics, shows = startBagSession(newOwner, false)
+    event("PLAYER_ENTERING_WORLD", false, true)
+    settle()
+    assert(shows() == 0, "bag handoff must wait until the Offhand display is available")
+    if nativeState == "closedWhileWaiting" then
+        local bag = _G[vendorRoot]
+        bag:Show()
+        bag:Hide()
+        settle()
+    end
+    local expected = nativeState == "open" and newOwner == "Baganator"
+    local waitedForCharacter = false
+    if expected then
+        Syndicator.API.GetCurrentCharacter = function() waitedForCharacter = true end
+        C_Timer.After(2, function()
+            assert(shows() == 0, "wait for Syndicator's character before opening Baganator")
+            Syndicator.API.GetCurrentCharacter = function() return "TestCharacter" end
+        end)
+    end
+    metrics.isSpanned = true
+    event("DISPLAY_SIZE_CHANGED")
+    event("UI_SCALE_CHANGED")
+    settle()
+    assert(shows() == (expected and 1 or 0), "native " .. nativeState .. " to " .. newOwner .. " reopened incorrectly")
+    if expected then
+        local bag = _G[vendorRoot]
+        assert(waitedForCharacter, "exercise restoration while Syndicator is still initializing")
+        assert(bag:IsShown() and bag.x == position.x and bag.y == position.y,
+            "the first Baganator bag must open at the native workspace position")
+        bag:Hide()
+        Offhand.BagPersistence:Capture()
+        event("PLAYER_ENTERING_WORLD", false, false)
+        settle()
+        assert(shows() == 1 and not bag:IsShown(), "a later world entry must not replay the consumed native handoff")
+    elseif newOwner == "shim" then
+        assert(ContainerFrameCombinedBags:IsShown(), "the DaylightUI plugin shim must leave native reopen intact")
+    end
+end
+
+reloadWithBaganator("open", "Baganator")
+reloadWithBaganator("closedWhileWaiting", "Baganator")
+reloadWithBaganator("closed", "Baganator")
+reloadWithBaganator("mainhand", "Baganator")
+reloadWithBaganator("stale", "Baganator", "Baganator")
+reloadWithBaganator("open", "shim")
+reloadWithBaganator("open", "conflict")
 print("PASS: Forever workspace visibility across logout, fresh login and span")
