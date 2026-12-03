@@ -11,8 +11,9 @@ breaks.
 
 ## What it does
 
-- Camera follow: a centered OpenMap camera follows the player while the map is
-  on the workspace; browsing away pauses it until the player centers it again.
+- Enabling camera follow centers the outdoor map on the player at its current
+  zoom the next time the stitched window is on the workspace and combat has
+  ended. Panning away pauses tracking. Middle-click the map to resume.
   It is an opt-in (Beta 43, off by default): the Forever World Map card shows
   its checkbox while `OpenMapAPI` supports follow, and the profile setting
   keeps its stored key `followPlayerWithOpenMap` (`data.settings`).

@@ -75,7 +75,7 @@ function bridge:GetSettingsContributions(slot)
             { id = "openmap.follow", kind = "check", owner = "OpenMap", addon = "OpenMap",
                 text = API.GetText("OPENMAP_FOLLOW_PLAYER"), tooltip = API.GetText("OPENMAP_FOLLOW_PLAYER_TIP"),
                 shown = namespace.SupportsFollow, get = namespace.FollowsPlayer,
-                set = function(value) API.SetBridgeSetting("OpenMap", "followPlayerWithOpenMap", value == true) end },
+                set = namespace.SetFollow },
         }
     end
 end

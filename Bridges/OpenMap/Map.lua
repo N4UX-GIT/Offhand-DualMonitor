@@ -60,6 +60,14 @@ function namespace.FollowsPlayer()
     return API.GetBridgeSetting("OpenMap", "followPlayerWithOpenMap") == true
 end
 
+local centerOnEnable = false
+function namespace.SetFollow(enabled)
+    enabled = enabled == true
+    if enabled ~= namespace.FollowsPlayer() and API.SetBridgeSetting("OpenMap", "followPlayerWithOpenMap", enabled) then
+        centerOnEnable = enabled
+    end
+end
+
 function namespace.SupportsFollow()
     local api = _G.OpenMapAPI
     return type(api) == "table" and api.major == 1
@@ -72,34 +80,47 @@ end
 -- Returns true once it has handled the follow state.
 function Provider:UpdateFollow(map, state)
     local api = _G.OpenMapAPI
-    if not namespace.FollowsPlayer()
-        or not namespace.SupportsFollow() or not api.IsStitched()
-        or API.GetExternalMapOwner() ~= "OpenMap"
-        or InCombatLockdown() or IsInInstance()
-        or not IsSpanned() or not API.IsFrameOnWorkspace(map) then
+    if not namespace.FollowsPlayer() then
+        centerOnEnable, state.u = false, nil
+        return true
+    end
+    if not namespace.SupportsFollow() or API.GetExternalMapOwner() ~= "OpenMap" then
+        state.u = nil
+        return true
+    end
+    -- Keep the last requested view while combat suspends camera updates. On
+    -- return, the normal pan check can tell if the player browsed elsewhere.
+    if InCombatLockdown() then
+        state.combatPaused = state.u ~= nil
+        return true
+    end
+    if IsInInstance() or not api.IsStitched() or not IsSpanned() or not API.IsFrameOnWorkspace(map) then
         state.u = nil
         return true
     end
     local id = C_Map.GetBestMapForUnit("player")
-    if not Finite(id) then state.u = nil; return true end
+    if not Finite(id) then return true end
     local position = C_Map.GetPlayerMapPosition(id, "player")
-    if (issecretvalue and issecretvalue(position)) or not position then state.u = nil; return true end
+    if (issecretvalue and issecretvalue(position)) or not position then return true end
     local x, y = position:GetXY()
-    if not Finite(x) or not Finite(y) then state.u = nil; return true end
+    if not Finite(x) or not Finite(y) or (x == 0 and y == 0) then return true end
     local u, v = api.WorldFromMap(id, x, y)
     local cu, cv, zoom = api.GetView()
     if not Finite(u) or not Finite(v) or not Finite(cu) or not Finite(cv)
         or not Finite(zoom) or zoom <= 0 then state.u = nil; return true end
     if map:IsMouseOver() and IsMouseButtonDown("LeftButton") then state.u = nil; return true end
     local offset = math.max(math.abs(cu-u), math.abs(cv-v)) * zoom
-    if state.u and math.abs(state.zoom-zoom) > 0.00001 then
+    if centerOnEnable then state.u = nil end
+    if state.u and not state.combatPaused and math.abs(state.zoom-zoom) > 0.00001 then
         state.u, state.v, state.zoom = cu, cv, zoom
         return true
     end
+    state.combatPaused = nil
     if state.u and math.max(math.abs(cu-state.u), math.abs(cv-state.v)) * zoom > 0.015 then
         state.u = nil
     end
-    if not state.u and offset > 0.015 then return true end
+    if not state.u and not centerOnEnable and offset > 0.015 then return true end
+    centerOnEnable = false
     if offset > 0.0005 then
         if not api.ShowWorld(u, v) then state.u = nil; return true end
         cu, cv = u, v
