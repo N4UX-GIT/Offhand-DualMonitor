@@ -393,6 +393,24 @@ local cdmEditorWrapped, cdmTetherWrapped, cdmMoversWrapped = false, false, false
 local cdmChooserHooked = {}
 local cdmChooserClamping = false
 
+-- DaylightUI uses TrayAt for both placement and the start of a tray drag.
+-- Its own clamp measures UIParent, even when the editor covers only Mainhand.
+local function fitTrayOffset(editor, x, y)
+    local overlay = _G.DaylightUICdmEditor
+    local tray = editor.Tray()
+    if not overlay or not tray or tray:GetParent() ~= overlay
+        or type(x) ~= "number" or type(y) ~= "number" then return x, y end
+    local _, relativeTo = overlay:GetPoint(1)
+    if relativeTo ~= area then return x, y end
+    local width, height = overlay:GetWidth(), overlay:GetHeight()
+    local trayWidth, trayHeight = tray:GetWidth(), tray:GetHeight()
+    if width <= 0 or height <= 0 or trayWidth <= 0 or trayHeight <= 0
+        or (width >= UIParent:GetWidth() and height >= UIParent:GetHeight()) then return x, y end
+    local maxX = math.max(0, (width - trayWidth) / 2)
+    local maxY = math.max(0, height - trayHeight)
+    return math.max(-maxX, math.min(x, maxX)), math.max(0, math.min(y, maxY))
+end
+
 local function clampChooser(chooser)
     if cdmChooserClamping or InCombatLockdown() then return end
     local point, rel, relPoint, x, y = chooser:GetPoint(1)
@@ -421,6 +439,12 @@ function ns.CdmRefresh()
     local Ed, Tether = cdmModules()
     if type(Ed) == "table" and not cdmEditorWrapped then
         cdmEditorWrapped = true
+        if type(Ed.TrayAt) == "function" and type(Ed.Tray) == "function" then
+            local trayAt = Ed.TrayAt
+            Ed.TrayAt = function(...)
+                return fitTrayOffset(Ed, trayAt(...))
+            end
+        end
         if type(Ed.Cursor) == "function" then
             local cursor = Ed.Cursor
             Ed.Cursor = function(...)
