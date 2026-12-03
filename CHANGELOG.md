@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- With Daylight UI's bags, Offhand no longer reports a conflict with Baganator when Baganator is not installed. Daylight UI leaves a stand-in for Baganator's plugin interface, which Offhand took for Baganator itself. If you use Daylight UI with its bag module switched off, the Blizzard backpack is also treated as the Blizzard backpack again.
+
 ## 2.1.5-beta.47
 
 - After first-time calibration, you can open Find Addon Windows immediately. Recently seen lists windows you have actually opened.
