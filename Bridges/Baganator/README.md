@@ -43,6 +43,15 @@ bridge contract with unchanged behaviour.
   (`GetPanelDiagnostics`). Its callbacks discover roots while the Forever bag
   key option is on even without Escape persistence (`DiscoverEnabled`).
 
+## Stand-in globals
+
+While Baganator is off, DaylightUI_Bags sets `_G.Baganator` to a stand-in table
+(`DaylightUI = true`, plus an `API` table) so Baganator plugins draw on its own
+bags. That table is not Baganator. `Data.lua` shares `IsVendorGlobal()` in the
+bridge namespace, and every test of the global uses it: the `hud.bags`,
+`report.bags` and `bags.selfRestoring` roles and `RoutesInventoryBindings`. A
+loaded Baganator and the `Baginator` global count as before.
+
 ## How core reaches it
 
 `bagProvider` (docs/BRIDGES.md, section 4), each call in `pcall` from the bag

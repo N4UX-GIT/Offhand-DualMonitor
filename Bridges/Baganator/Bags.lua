@@ -159,7 +159,12 @@ API.RegisterBridge("Baganator", {
         reportsRootHide = true,
         -- Baganator routes the stock inventory bindings through its backpack,
         -- including the numbered keys. Its hidden Blizzard roots are not targets.
-        RoutesInventoryBindings = function() return _G.Baganator ~= nil end,
+        -- Another addon's stand-in for the Baganator global routes nothing (Data.lua).
+        RoutesInventoryBindings = function()
+            local isVendorGlobal = API.GetBridgeNamespace("Baganator").IsVendorGlobal
+            if type(isVendorGlobal) == "function" then return isVendorGlobal() end
+            return _G.Baganator ~= nil
+        end,
         GetPanelDiagnostics = GetBaganatorDiagnostics,
     },
 })
