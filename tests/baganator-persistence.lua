@@ -750,8 +750,55 @@ tracker:ResumeWhenWorkspaceReady(); tracker:ResumeWhenWorkspaceReady(); flush()
 assert(coldOpens == 1 and bag.shown and bag.x == shutdownPosition.x and bag.y == shutdownPosition.y,
     "a late workspace span must reopen the bag once at its saved position")
 
-bag:Hide()
-flush()
+-- A restored window can clamp an open backpack to Mainhand. Its rectangle
+-- is still there when the span returns, before the display debounce restores
+-- saved workspace panels. The bag ticker runs several times in that interval.
+local beforeResize = addon.db.savedWorkspacePositions[name]
+local openBeforeResize = addon.db.baganatorWorkspacePanels[name]
+assert(loadfile("Core/CanvasPanelPlacement.lua"))("Offhand", addon)
+assert(loadfile("Core/CanvasCompatibility.lua"))("Offhand", addon)
+assert(loadfile("Core/CanvasBackpackState.lua"))("Offhand", addon)
+local function no() return false end
+addon.CanvasPanelPlacement.InstallSingleScreen(addon.Canvas, {
+    IsContextBoundPanel = no, IsForeverEditModeFrame = no, IsForeverProfessionsPanel = no, IsUnsafeForPanelMutation = no,
+})
+function bag:IsClampedToScreen() return self.clamped end
+function bag:SetClampedToScreen(value) self.clamped = value end
+function bag:ClearAllPoints() self.recoveryPoint = nil end
+function bag:SetPoint(point) self.recoveryPoint = point end
+addon.Canvas:PrepareSingleScreenRecovery({isSpanned = true})
+spanned, bag.x, addon._displayGeometryTransitionActive = false, 2000, true
+tick()
+local singleWindow = {isSpanned = false, topologyStatus = "MISMATCH"}
+addon.Canvas:PrepareSingleScreenRecovery(singleWindow)
+assert(bag.shown and bag.clamped and bag.recoveryPoint == "BOTTOMRIGHT",
+    "single-window recovery must keep an open backpack reachable when its previous clamp was released")
+bag.recoveryPoint = "CENTER"
+addon.Canvas:PrepareSingleScreenRecovery(singleWindow)
+assert(bag.shown and bag.recoveryPoint == "CENTER",
+    "a clamped backpack must keep its native placement through subsequent recovery passes")
+addon._displayGeometryTransitionActive = false
+tick()
+spanned, addon._displayGeometryTransitionActive = true, true
+tick(); tick()
+assert(addon.db.savedWorkspacePositions[name] == beforeResize
+    and addon.db.baganatorWorkspacePanels[name] == openBeforeResize,
+    "transient Mainhand coordinates during re-span must preserve the open backpack's Offhand position")
+addon.Canvas:RestoreWorkspacePosition(bag)
+addon._displayGeometryTransitionActive = false
+tick()
+assert(bag.shown and bag.x == beforeResize.x and bag.y == beforeResize.y and coldOpens == 1,
+    "the settled display restore must reposition the still-open backpack without toggling it")
+
+spanned, addon._displayGeometryTransitionActive = false, true
+addon.Canvas:PrepareSingleScreenRecovery(singleWindow)
+addon._displayGeometryTransitionActive = false
+bag:Hide(); flush()
+spanned, addon._displayGeometryTransitionActive = true, true
+tick(); tracker:ResumeWhenWorkspaceReady(); flush()
+addon._displayGeometryTransitionActive = false
+tick()
+assert(not bag.shown and coldOpens == 1, "closing the backpack in the restored window must survive re-span")
 ToggleAllBags = function() end
 baganatorLoaded, bagnonLoaded = false, true
 local bagnonName = bagnon:GetName()

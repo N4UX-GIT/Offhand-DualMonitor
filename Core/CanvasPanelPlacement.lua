@@ -208,7 +208,14 @@ function Placement.InstallSingleScreen(Canvas, services)
                 local vendorGameplay = addonEscape and addonEscape:IsVendorGameplayFrame(frame, name)
                 if frame and not vendorGameplay and frame.IsShown and frame:IsShown() and frame.Hide
                     and not (Offhand.IsBridgeParkedPanel and Offhand.IsBridgeParkedPanel(frame)) then
-                    pcall(frame.Hide, frame)
+                    local bags = Offhand.isForever and Offhand.BagPersistence
+                    if bags and bags.IsSelfAnchoredRoot and bags.IsSelfAnchoredRoot(frame, name) then
+                        -- Keep the backpack usable in the restored window. An
+                        -- earlier workspace restore may have released its clamp.
+                        if not frame:IsClampedToScreen() then self:PlaceForSingleScreenRecovery(frame, metrics) end
+                    else
+                        pcall(frame.Hide, frame)
+                    end
                 end
             end
         end

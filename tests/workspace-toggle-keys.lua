@@ -47,11 +47,16 @@ local function press(key)
     if binding~="CLICK OffhandWorkspaceToggleKey:LeftButton" then RunBinding(binding) end
     if observer.scripts.OnUpdate then observer.scripts.OnUpdate(observer,0.06) end
 end
+local stateDriver = RegisterStateDriver
+RegisterStateDriver = nil
 assert(loadfile("Core/WorkspaceToggleKeys.lua"))("Offhand",addon)
+assert(not observer, "early module load must wait for the binding API")
+RegisterStateDriver = stateDriver
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/ArkInventory/Bags.lua", "Bridges/Bagnon/Bags.lua",
     "Bridges/BetterBags/Bags.lua" })
 local module=addon.WorkspaceToggleKeys
 module:Refresh(); assert(not owner and not next(overrides))
+assert(observer, "layout refresh must start the key observer once the binding API is available")
 addon.db.keepMapToggleOpen=true; module:Refresh()
 assert(not overrides.M,"opening uses the original binding")
 press("M"); press("CTRL-M")
@@ -161,5 +166,25 @@ vendorBag.GetRect = vendorRect
 vendorBag.workspace = false
 module:Update()
 assert(not overrides.B and not overrides.F6, "the settled Mainhand rectangle must release the Baganator keys")
+
+-- Both visible frames keep their own rectangles when the viewport changes
+-- around them. The settled geometry is published after the settings refresh.
+local onWorkspace, geometryRevision, classifications = false, 0, 0
+addon.API.GetWorkspaceGeometryRevision = function() return geometryRevision end
+addon.Canvas.IsFrameOnWorkspace = function()
+    classifications = classifications + 1
+    return onWorkspace
+end
+module:Refresh()
+assert(not overrides.M and not overrides.B)
+onWorkspace, geometryRevision = true, 1
+observer.scripts.OnUpdate(observer,0.06)
+assert(overrides.M and overrides.B, "a settled workspace beneath stationary windows must mask both keys")
+local settled = classifications
+observer.scripts.OnUpdate(observer,0.06)
+assert(classifications == settled, "an unchanged layout must reuse the cached frame locations")
+onWorkspace, geometryRevision = false, 2
+observer.scripts.OnUpdate(observer,0.06)
+assert(not overrides.M and not overrides.B, "returning both windows to Mainhand must release both keys")
 
 print("PASS: map, backpack and individual bag keys, window ownership, rebinding and combat cleanup")

@@ -667,7 +667,9 @@ function Bags:Capture()
     -- The bag providers' Escape adapters, then the bridges' own (one fixed
     -- sequence, so UISpecialFrames registrations keep their order).
     if Offhand.isForever and Offhand.Bridges then Offhand.Bridges:RefreshBags(bridgeBagServices) end
-    if self.paused or self.restoring or self.escapePending or not Offhand.db
+    -- A re-span makes the workspace visible before the layout restores open
+    -- windows. A vendor's temporary Mainhand anchor cannot establish a move.
+    if Offhand._displayGeometryTransitionActive or self.paused or self.restoring or self.escapePending or not Offhand.db
         or not CanOpenBagsFromAddon() then return end
     if self.optionsPanel then
         if self.optionsPanel:IsShown() and not self:GetVisibleFrame() then return end

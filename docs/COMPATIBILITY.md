@@ -1,5 +1,34 @@
 # Compatibility regression baseline
 
+## December 3 Forever candidate with OpenMap follow and workspace recovery
+
+The private addon `beta48-openmap-workspace-1` includes the previous combined gameplay and DaylightUI changes. Moonweaver reported that restoring the window and spanning again moved the open backpack to Mainhand. B and the map key also closed their windows with both keep-open options checked, out of combat and with both windows visibly on Offhand. The saved character setup uses Baganator 871. The OpenMap install is 0.8.15 on Forever 1.60.1 build 71139.
+
+| Case | Reproduced in Lua | In-game check on this candidate |
+| --- | --- | --- |
+| OpenMap follow | Enabling follow on an already panned view did not start tracking. Enabling it now requests a glide to the player at the current zoom. | Outdoors, pan away, enable follow, and walk. Pan away again and middle-click to resume. |
+| Open Baganator backpack | When the span returned, the bag sampler could discard the stored workspace position during the delay before layout restoration. Single-window recovery could also hide the open backpack. | Leave the bag open on Offhand, restore the window, then span again. The bag should return open at the same Offhand position. |
+| B and map key | Changing the workspace bounds while both window rectangles stayed still left their keys assigned to the original toggles. | With both windows on Offhand and combat over, press B and the map key. Both windows should stay open. Close them using their X buttons and check that the same keys open them again. |
+
+These simulations reproduce failure modes consistent with the report. The reporting session's effective key bindings and the native results for this candidate remain unverified.
+
+## December 3 outdoor NPC bubble height in Westfall
+
+In the 4000 × 2560 capture, the two-line speech bubble ends around y=1364 measured from the top of the image. The selected Defias Trapper's name begins around y=1488 and its health bar around y=1506. The gap to the name is about 124 pixels. The bubble and selected Trapper line up horizontally. Chat identifies the speaker as a Defias Trapper, and another unit of that name is visible farther right.
+
+On the installed `beta48-gameplay-cdm-1`, Offhand draws its outdoor replacement centered on Blizzard's outer bubble frame. The stock visual child wraps its own text with 16-unit insets. When the two centers coincide, shrinking the visible body raises its lower edge by half the height difference. The native child's bounds and its center relative to the outer frame were unavailable in this capture. Offhand also scales the visible nameplate contents around their own center. Neither the bubble API nor this screenshot ties a specific bubble to a nameplate. The last saved character configuration makes Offhand the likely renderer. The earlier player-speech check and the separate dungeon font test cover different situations. [Outdoor replacement](../Core/ChatBubbles.lua) · [Nameplate scaling](../Core/Viewport.lua) · [Forever 71139 native template](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_ChatBubble/ChatBubbleTemplates.xml#L3-L22)
+
+### Measuring the two bubble bodies on the installed candidate
+
+The following two chat commands compare the lower border of Offhand's outdoor replacement with the lower border of its hidden Blizzard visual child in the same frame. They use the Forever viewport's physical-pixel conversion. Enter the first command once per reload. The second can be placed on a macro and pressed while a single NPC bubble is visible.
+
+```text
+/run function OHBubbleY(f) if not f or f:IsForbidden() then return end local y,s=f:GetBottom(),f:GetEffectiveScale() if not hasanysecretvalues(y,s) and y and s then return y*s*select(2,GetPhysicalScreenSize())/768 end end
+/run for _,f in ipairs({UIParent:GetChildren()}) do pcall(function() if not f:IsForbidden() and f.inUse and f.nativeState and f:IsShown() then print("Offhand bubble lift (px)",math.floor(OHBubbleY(f)-OHBubbleY(f.nativeChild)+0.5)) end end) end
+```
+
+A positive number is the upward displacement in pixels added by the replacement. A value near zero means the visible and native bodies end at the same height. Silence means there was no readable Offhand replacement to measure. The pixel value excludes the tail, and the commands do not identify the speaking unit or change any frames or settings.
+
 ## December 3 combined Forever gameplay and DaylightUI candidate
 
 The private addon `beta48-gameplay-cdm-1` combines the dungeon gameplay changes from `061665c6` with the DaylightUI spell tray correction from `3b414e11`. The installed DaylightUI ActionBars 2.6 still uses the editor's tray offset for placement and drag start. On Forever, open `/cdm` out of combat, find **Search** and **Add by ID** on Mainhand, add a spell, then choose **Done** and reopen the editor. The original reporter's layout has Mainhand above the workspace.
