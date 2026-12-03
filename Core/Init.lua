@@ -2591,6 +2591,9 @@ frame:SetScript("OnEvent", function()
 
     local function EnforceTooltipScale(self)
         if not Offhand.isRetail and not Offhand.isForever then return end
+        -- PopupBounds owns the Forever party aura panel's reversible scale,
+        -- including when a skin refreshes its backdrop after taking ownership.
+        if Offhand.isForever and self == _G.PartyMemberBuffTooltip then return end
         if (InCombatLockdown and InCombatLockdown()) or not UIParent or not HasActiveSpannedLayout() then return end
         -- The native size callback can run inside the fit's SetScale call,
         -- before its final ownership record exists. Preserve that transaction
