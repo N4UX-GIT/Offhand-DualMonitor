@@ -45,12 +45,11 @@ bridge contract with unchanged behaviour.
 
 ## Stand-in globals
 
-While Baganator is off, DaylightUI_Bags sets `_G.Baganator` to a stand-in table
-(`DaylightUI = true`, plus an `API` table) so Baganator plugins draw on its own
-bags. That table is not Baganator. `Data.lua` shares `IsVendorGlobal()` in the
-bridge namespace, and every test of the global uses it: the `hud.bags`,
-`report.bags` and `bags.selfRestoring` roles and `RoutesInventoryBindings`. A
-loaded Baganator and the `Baginator` global count as before.
+DaylightUI_Bags can publish `_G.Baganator` for plugins before it creates a bag
+window. Offhand recognizes this table by its own `DaylightUI = true` field.
+The same check covers bag ownership, inventory keys and the fallback on clients
+without an addon-load query. A loaded Baganator counts in the compatibility
+report. The legacy `Baginator` global still counts as a HUD bag replacement.
 
 ## How core reaches it
 

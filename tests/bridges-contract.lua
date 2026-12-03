@@ -2695,6 +2695,22 @@ do
     assert(provider.RoutesInventoryBindings(), "Baganator routes the stock inventory bindings")
     Baganator = {DaylightUI = true}
     assert(not provider.RoutesInventoryBindings(), "a stand-in Baganator global routes no bindings")
+    do
+        local modern, legacy, combined = C_AddOns, IsAddOnLoaded, ContainerFrameCombinedBags
+        C_AddOns, IsAddOnLoaded = nil, nil
+        ContainerFrameCombinedBags = {GetParent = function() return UIParent end}
+        local closes = 0
+        local services = {CloseParkedNativeBags = function() closes = closes + 1 end}
+        provider.CloseParkedBags(services)
+        assert(not provider.ClaimsSharedToggle() and closes == 0,
+            "without a load query the DaylightUI stand-in must leave Blizzard's shared toggle and bags alone")
+        Baganator = {}
+        provider.CloseParkedBags(services)
+        assert(provider.ClaimsSharedToggle() and closes == 1, "a genuine Baganator global still supplies the fallback")
+        IsAddOnLoaded = function() return false end
+        assert(not provider.ClaimsSharedToggle(), "an available legacy load query takes precedence over the global")
+        C_AddOns, IsAddOnLoaded, ContainerFrameCombinedBags = modern, legacy, combined
+    end
     Baganator = {}
     local backpack = {IsVisible = function() return true end, GetParent = function() return UIParent end,
         GetName = function() return "Baganator_SingleViewBackpackViewFrameX" end}

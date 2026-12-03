@@ -24,8 +24,9 @@ local Offhand = type(shared) == "table" and (shared.Offhand or (shared.API and s
 local API = type(Offhand) == "table" and Offhand.API
 if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterBridge) ~= "function"
     or type(API.GetBridgeNamespace) ~= "function" then return end
-local BACKPACK_ROOTS = API.GetBridgeNamespace("Baganator").backpackRoots
-if type(BACKPACK_ROOTS) ~= "table" then return end
+local namespace = API.GetBridgeNamespace("Baganator")
+local BACKPACK_ROOTS, IsVendorGlobal = namespace.backpackRoots, namespace.IsVendorGlobal
+if type(BACKPACK_ROOTS) ~= "table" or type(IsVendorGlobal) ~= "function" then return end
 
 -- Baganator derives the names of every child region from the backpack root,
 -- so this name test alone also catches title text, textures and buttons.
@@ -43,10 +44,10 @@ local function IsBaganatorBackpackRoot(name, frame)
         and frame:GetParent() == UIParent and true or false
 end
 
-local function IsAddOnLoadedCompat(name)
+local function IsBaganatorLoaded()
     local checker = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    if not checker then return _G[name] ~= nil end
-    local ok, loaded = pcall(checker, name)
+    if not checker then return IsVendorGlobal() end
+    local ok, loaded = pcall(checker, "Baganator")
     return ok and loaded == true
 end
 
@@ -64,7 +65,7 @@ local function DiscoverBaganatorRoots(register, deep, services)
             end
         end
     end
-    if not deep or not IsAddOnLoadedCompat("Baganator") then
+    if not deep or not IsBaganatorLoaded() then
         return discovered
     end
 
@@ -82,7 +83,7 @@ end
 local callbacksInstalled
 
 local function InstallBaganatorCallbacks(services)
-    if callbacksInstalled or not IsAddOnLoadedCompat("Baganator") then return callbacksInstalled end
+    if callbacksInstalled or not IsBaganatorLoaded() then return callbacksInstalled end
     local vendor = _G.Baganator
     local registry = type(vendor) == "table" and vendor.CallbackRegistry
     if not registry or not registry.RegisterCallback then return nil end
@@ -113,7 +114,7 @@ end
 
 -- The Forever panels diagnostics line, printed as "Baganator diagnostics: <text>.".
 local function GetBaganatorDiagnostics(services)
-    if not IsAddOnLoadedCompat("Baganator") or InCombatLockdown() then return end
+    if not IsBaganatorLoaded() or InCombatLockdown() then return end
     local frame = GetVisibleBaganatorBackpack(services.GetRoots())
     local name = frame and frame:GetName()
     local action = GetBindingAction or function() end
@@ -126,7 +127,7 @@ local function GetBaganatorDiagnostics(services)
 end
 
 local function CloseBaganatorParkedBags(services)
-    if not IsAddOnLoadedCompat("Baganator") then return end
+    if not IsBaganatorLoaded() then return end
     local combined = _G.ContainerFrameCombinedBags
     if combined and not (combined.IsForbidden and combined:IsForbidden()) then
         services.CloseParkedNativeBags(combined:GetParent(), 6)
@@ -152,19 +153,14 @@ API.RegisterBridge("Baganator", {
         CloseParkedBags = CloseBaganatorParkedBags,
         panelTransitions = "options",
         -- Baganator replaces the shared bag toggle global.
-        ClaimsSharedToggle = function() return IsAddOnLoadedCompat("Baganator") end,
+        ClaimsSharedToggle = IsBaganatorLoaded,
         -- The vendor can briefly clear its anchors during a bag rebuild.
         rebuildsAnchors = true,
         -- Forever Baganator reports its root's actual hide.
         reportsRootHide = true,
         -- Baganator routes the stock inventory bindings through its backpack,
         -- including the numbered keys. Its hidden Blizzard roots are not targets.
-        -- Another addon's stand-in for the Baganator global routes nothing (Data.lua).
-        RoutesInventoryBindings = function()
-            local isVendorGlobal = API.GetBridgeNamespace("Baganator").IsVendorGlobal
-            if type(isVendorGlobal) == "function" then return isVendorGlobal() end
-            return _G.Baganator ~= nil
-        end,
+        RoutesInventoryBindings = IsVendorGlobal,
         GetPanelDiagnostics = GetBaganatorDiagnostics,
     },
 })

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- With Daylight UI's bags, Offhand no longer reports a conflict with Baganator when Baganator is not installed. Daylight UI leaves a stand-in for Baganator's plugin interface, which Offhand took for Baganator itself. If you use Daylight UI with its bag module switched off, the Blizzard backpack is also treated as the Blizzard backpack again.
+- Fixed a false Baganator conflict warning for DaylightUI bag users. If DaylightUI's plugin interface is present while you use the Blizzard backpack, Offhand now recognizes the stock bags.
 
 ## 2.1.5-beta.47
 

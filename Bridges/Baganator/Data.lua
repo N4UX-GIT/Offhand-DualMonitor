@@ -45,21 +45,15 @@ if type(API.GetBridgeNamespace) == "function" then
     namespace.IsVendorGlobal = IsVendorGlobal
 end
 
--- A loaded Baganator always counts; its global alone counts unless it is a stand-in.
-local function IsPresent()
-    local query = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    if type(query) == "function" and query("Baganator") then return true end
-    return IsVendorGlobal()
-end
+local vendorGlobal = { global = "Baganator", active = IsVendorGlobal }
 
 API.RegisterAddonData("Baganator", {
     ownership = {
         { role = "hud.bags", name = "Baganator", order = 30,
-            detect = { anyOf = { { global = "Baganator", active = IsVendorGlobal }, { global = "Baginator" } } } },
+            detect = { anyOf = { vendorGlobal, { global = "Baginator" } } } },
         { role = "report.bags", name = "Baganator", order = 30,
-            detect = { present = "Baganator", active = IsPresent } },
-        { role = "bags.selfRestoring", name = "Baganator",
-            detect = { global = "Baganator", active = IsVendorGlobal } },
+            detect = { anyOf = { { loaded = "Baganator" }, vendorGlobal } } },
+        { role = "bags.selfRestoring", name = "Baganator", detect = vendorGlobal },
     },
     frameRules = {
         preservePopup = {

@@ -1238,5 +1238,23 @@ ToggleAllBags()
 FlushTimers()
 assert(not duiBag:IsShown(), "Pressing B immediately after closing Options must close DaylightUIBag")
 
+-- DaylightUI_Bags exposes a Baganator-compatible plugin API even when its bag
+-- window is disabled. Exercise the owner list and warning shown to players.
+LoadChunk("Bridges/Baganator/Data.lua", "Offhand", Offhand)
+LoadChunk("Core/HUDCompatibility.lua", "Offhand", Offhand)
+LoadChunk("Core/CanvasCompatibility.lua", "Offhand", Offhand)
+local compat = Offhand.CanvasCompatibility
+Baganator = {DaylightUI = true, API = {}}
+assert(table.concat(compat.GetActiveBagOwners(), ",") == "DaylightUI"
+    and #compat.GetOwnershipConflicts() == 0, "only DaylightUI owns its bag window beside its plugin shim")
+_G.DaylightUIBag = nil
+assert(#compat.GetActiveBagOwners() == 0 and not Offhand.HasCustomBagAddon(),
+    "without the DaylightUI bag window, the shim must leave the Blizzard backpack active")
+_G.DaylightUIBag = duiBag
+loadedAddons.Baganator, Baganator = true, {}
+local conflicts = compat.GetOwnershipConflicts()
+assert(#conflicts == 1 and conflicts[1].id == "bags-conflict:Baganator+DaylightUI",
+    "an actual Baganator alongside DaylightUI must still produce the two-owner warning")
+
 assert(next(Offhand.Bridges.errors) == nil, "DaylightUI bridge must produce zero errors")
 print("bridge-daylightui-windows tests passed")
