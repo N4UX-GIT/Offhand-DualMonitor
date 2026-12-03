@@ -1,5 +1,24 @@
 # Compatibility regression baseline
 
+## December 3 Beta 48 candidate, DaylightUI cooldown editor
+
+On Forever 1.60.1 build 71139 with Beta 47, a player could import a cooldown layout but could not find the spell tray. The panel report showed a 2101 × 1772 UI with a 2101 × 1182 Mainhand above the workspace. The viewport check passed and the Companion protocol matched. The report omitted the DaylightUI version and both editor and tray bounds. The later BugSack error came from a separate support command calling `Offhand.RunGamepadDiagnostics`, which Beta 47 does not export.
+
+DaylightUI anchors its anonymous tray to the bottom center of the editor. Its saved offsets and drag origin are clamped to the full UIParent. Beta 47 fits the editor overlay to Mainhand. Those two rectangles differ on a span. The candidate fits the offset to the measured editor and tray when DaylightUI lays it out or begins a drag. DaylightUI retains its account-wide saved position. [DaylightUI placement and drag source](https://github.com/dayightt/DaylightUI/blob/082b64fc950f1f144ad57d2f69236af2c00d24f2/DaylightUI_ActionBars/CdmEditor.lua#L678-L733)
+
+A Lua 5.1 simulation used the installed DaylightUI ActionBars 2.5.6 placement and drag functions with the reported dimensions. A synthetic saved Y of 1500 placed the 88-unit-high tray at screen Y 2090–2178 on Beta 47, above the screen top of 1772. On the candidate it occupied Y 1684–1772, the saved Y remained 1500 until a drag, and dragging it down 10 units moved it exactly 10. The default bottom offset of 16 worked in both runs. The automated regression also covers tray growth, a narrower Mainhand and return to a single screen. [Regression test](../tests/bridge-daylightui-layout.lua)
+
+For reporter confirmation, open the affected editor out of combat on Beta 47 and run each line separately. The first line prints the module version, editor anchor and editor bounds. The second prints tray visibility, effective alpha and bounds. Bounds are left, bottom, width and height in UI units. If the tray is absent or already within the editor bounds, capture the first BugSack error raised **while opening the editor**.
+
+```text
+/run local f=DaylightUICdmEditor if f then local _,r=f:GetPoint(1) print("Editor",C_AddOns.GetAddOnMetadata("DaylightUI_ActionBars","Version"),r and r:GetName(),f:GetRect()) else print("No editor") end
+/run local d=DaylightUI local m=d and d.GetModule and d:GetModule("ActionBars") local e=m and m.ns and m.ns.CdmEditor local t=e and e.Tray and e.Tray() if t then print("Tray",t:IsVisible(),t:GetEffectiveAlpha(),t:GetRect()) else print("No tray") end
+```
+
+The candidate passed 231 Lua suites and 13 checker tests. The private addon ZIP labelled `beta48-cdm-tray-1` matched the checkout in the installed-source comparison, and the tray regression passed against its extracted runtime. Its SHA-256 is `3b4a30b00161a55b3ba5e0e0128906ca8200e9e096ef61a42717e1ba8bec8649`.
+
+The candidate still needs a Forever run with the tray visible, a spell added, and the editor closed and reopened on the stacked layout. The release freshness checker also requires new native backpack Escape and workspace restart runs against the combined candidate.
+
 ## December 2 combined Addon Tools and bridge checks
 
 The local candidate combines [PR 169](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/169) at `489e00e8` and [PR 170](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/170) at `4b462e88` with the existing quest-card and Addon Tools changes. Lua tests cover hidden alerts entering Recently seen on first appearance, Dialogue UI discovery yielding between batches and across combat, and Waypoint UI retaining a replacement navigator’s anchor. EllesmereUI and DaylightUI placement checks use simulated frames.

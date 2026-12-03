@@ -706,4 +706,108 @@ do
     checkSaved(0, -1, 0, 0, "single-screen positions do not move")
 end
 
+-- DaylightUI_ActionBars reads the saved bottom-center offset for both layout
+-- and drag start. Its own clamp uses UIParent, even when its overlay is smaller.
+do
+    W, H = 2101, 1772
+    local rect = { left = 0, bottom = 590, right = 2101, top = 1772,
+        screenWidth = W, screenHeight = H, isSpanned = true }
+    local saved, overlay, tray
+    local ed = {
+        TrayAt = function()
+            if saved then return saved.x, saved.y end
+            return 0, 16
+        end,
+        Overlay = function() return overlay end,
+        Tray = function() return tray end,
+        IsOpen = function() return overlay ~= nil end,
+    }
+    local function vendorOffset()
+        local mx = math.max(0, (UIParent:GetWidth() - tray:GetWidth()) / 2)
+        local my = math.max(0, UIParent:GetHeight() - tray:GetHeight())
+        local x, y = ed.TrayAt()
+        return math.max(-mx, math.min(mx, x)), math.max(0, math.min(my, y))
+    end
+    ed.Draw = function()
+        if not tray then return end
+        local x, y = vendorOffset()
+        tray:ClearAllPoints()
+        tray:SetPoint("BOTTOM", overlay, "BOTTOM", x, y)
+    end
+    local function registerEditor()
+        local getModule = DaylightUI.GetModule
+        DaylightUI.GetModule = function(self, name)
+            if name == "ActionBars" then return { ns = { CdmEditor = ed } } end
+            return getModule(self, name)
+        end
+    end
+    _G.DaylightUICdmEditor = nil
+    local bridge = Setup({ gameRect = rect, before = { registerEditor } })
+    bridge.RefreshLayout()
+    saved = { x = 40, y = 1500 }
+    local x, y = ed.TrayAt()
+    assert(x == 40 and y == 1500, "the getter must work before DaylightUI builds its tray")
+    overlay = CreateFrame("Frame", "DaylightUICdmEditor", UIParent)
+    overlay:SetAllPoints(UIParent)
+    tray = CreateFrame("Frame", nil, overlay)
+    -- SetAllPoints inherits the size of its target in the real client.
+    overlay.GetWidth = function(self)
+        local _, _, _, left = PointOf(self.all, 1)
+        local _, _, _, right = PointOf(self.all, 2)
+        return right - left
+    end
+    overlay.GetHeight = function(self)
+        local _, _, _, _, bottom = PointOf(self.all, 1)
+        local _, _, _, _, top = PointOf(self.all, 2)
+        return top - bottom
+    end
+    bridge.RefreshLayout()
+    x, y = ed.TrayAt()
+    assert(x == 40 and y == 1500, "defer correction until the tray has measurable dimensions")
+    tray.width, tray.height = 632, 88  -- one line of 18 ordinary spells
+
+    local function drawAndCheck()
+        ed.Draw()
+        local point, relative, relativePoint, x, y = PointOf(tray)
+        assert(point == "BOTTOM" and relative == overlay and relativePoint == "BOTTOM" and overlay.all == bridge.area)
+        local _, _, _, left, bottom = PointOf(bridge.area, 1)
+        local _, _, _, right, top = PointOf(bridge.area, 2)
+        local trayLeft = (left + right - tray:GetWidth()) / 2 + x
+        local trayBottom = bottom + y
+        assert(trayLeft >= left and trayLeft + tray:GetWidth() <= right
+            and trayBottom >= bottom and trayBottom + tray:GetHeight() <= top,
+            "the CDM spell tray's rendered rectangle must fit inside the editor")
+        local dragX, dragY = vendorOffset()
+        assert(dragX == x and dragY == y, "the vendor drag must start where the tray was rendered")
+        return x, y
+    end
+    drawAndCheck()
+    assert(saved.x == 40 and saved.y == 1500, "rendering the tray must preserve DaylightUI's saved offset")
+    saved = nil
+    x, y = drawAndCheck()
+    assert(x == 0 and y == 16 and saved == nil, "the untouched vendor default stays in place")
+    saved = { x = 700, y = 1090 }
+    x, y = drawAndCheck()
+    assert(x == 700 and y == 1090, "valid saved offsets stay in place")
+    tray.width, tray.height = 776, 180  -- three lines with enlarged spell cells
+    drawAndCheck()
+    assert(saved.x == 700 and saved.y == 1090, "tray growth must preserve the saved origin")
+    rect.left, rect.bottom = 900, 0  -- narrower, right-hand Mainhand
+    bridge.RefreshLayout()
+    drawAndCheck()
+    env.spanned = false
+    bridge.RefreshLayout()
+    x, y = drawAndCheck()
+    local vendorMaxX = (W - tray.width) / 2
+    assert(x == vendorMaxX and y == 1090, "unspanned mode restores the vendor's full-screen clamp")
+
+    -- Older or partially loaded ActionBars versions can lack the tray accessor.
+    _G.DaylightUICdmEditor = nil
+    ed = { TrayAt = function() return 40, 1500 end }
+    bridge = Setup({ gameRect = rect, before = { registerEditor } })
+    bridge.RefreshLayout()
+    x, y = ed.TrayAt()
+    assert(x == 40 and y == 1500, "a missing vendor accessor preserves the original getter")
+end
+
 print("PASS: built-in DaylightUI bridge inert load, contract purity, 2.2.3/2.2.6 unlock bar & CDM editor, HUD actions, game area, movers, redirects, rolls, staleness, stacked scenes, whisper drawer, persistent dismiss, and legacy stand-down")
