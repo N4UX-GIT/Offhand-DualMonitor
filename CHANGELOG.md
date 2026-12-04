@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Daylight UI 2.6 on Forever: its new Last Light death scene stays on Mainhand instead of spreading across both monitors, and its new Guild window is listed with Daylight UI's other windows. The Guild window is not reopened after a reload, because Daylight UI only lets your own key or button open the game's guild window.
+
 ## 2.1.5-beta.47
 
 - After first-time calibration, you can open Find Addon Windows immediately. Recently seen lists windows you have actually opened.

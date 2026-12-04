@@ -18,14 +18,22 @@ local SETTLE = { 3, 2 }              -- seconds in the world before, then betwee
 -- Movers: a default hung from the screen hangs from the area instead.
 -- ---------------------------------------------------------------------
 
--- Defaults kept as centre offsets from the screen's centre.
+-- Defaults kept as centre offsets from the screen's centre: { x, y } for the
+-- frame's centre, or (DaylightUI 2.6) { at = point, ax = x, ay = y } for that
+-- point of the frame. Any other shape is handed back as it is.
 if type(Movers.DEFAULTS) == "table" then
     local centreDefaults = Movers.DEFAULTS
     Movers.DEFAULTS = setmetatable({}, { __index = function(_, key)
         local d = centreDefaults[key]
         if type(d) ~= "table" then return d end
         local dx, dy = pointDelta("CENTER")
-        return { d[1] + dx, d[2] + dy }
+        if type(d.ax) == "number" and type(d.ay) == "number" then
+            return { at = d.at, ax = d.ax + dx, ay = d.ay + dy }
+        end
+        if type(d[1]) == "number" and type(d[2]) == "number" then
+            return { d[1] + dx, d[2] + dy }
+        end
+        return d
     end })
 end
 
@@ -185,6 +193,11 @@ local function adopt(name, frame)
     if BANNERS[name] and type(frame) == "table" then banners[frame] = true end
     watch(frame)
     if COVERS[name] and type(frame) == "table" and frame.SetAllPoints then cover(frame) end
+    -- The Last Light scene sets its OnUpdate after CreateFrame returns, which
+    -- would drop a hook made now: Scenes.lua fits it on the next frame.
+    if name == "DaylightUILastLight" and C_Timer and C_Timer.After then
+        C_Timer.After(0, function() if ns.LightRefresh then ns.LightRefresh() end end)
+    end
 end
 
 if type(hooksecurefunc) == "function" then
