@@ -188,6 +188,129 @@ function ns.FireRefresh()
 end
 
 -- ---------------------------------------------------------------------
+-- The Last Light death scene: on the game rectangle.
+-- ---------------------------------------------------------------------
+-- DaylightUI_QoL (LastLight.lua, 2.6) shades the screen around your
+-- character when you die: its frame, DaylightUILastLight, covers UIParent
+-- with SetAllPoints, and its OnUpdate paints the round shade, the plain fills
+-- around it, the pool of light, the return ring and the rising motes every
+-- frame from UIParent's size, so with Offhand it sat on the seam and shaded
+-- the other monitor too. A hook after that OnUpdate puts the frame over the
+-- game rectangle and paints the same pieces again at the same shares of the
+-- rectangle. The vendor reads f.w, f.h and f.below back on the next frame,
+-- so those stay as it wrote them.
+
+local function lastLight()
+    if type(DUI.GetModule) ~= "function" then return nil end
+    local mod = DUI:GetModule("QoL")
+    local light = type(mod) == "table" and type(mod.ns) == "table" and mod.ns.LastLight
+    return type(light) == "table" and light or nil
+end
+
+local function numberOr(v, fallback)
+    return type(v) == "number" and v or fallback
+end
+
+local lightHooked, lightOn = false, nil
+
+local function fitLight()
+    local f = _G.DaylightUILastLight
+    if type(f) ~= "table" or not f.SetAllPoints then return end
+    if not lightHooked and f.HookScript then
+        lightHooked = true
+        f:HookScript("OnUpdate", function() pcall(fitLight) end)
+    end
+    local l, b, r, t, sw, sh = gameRect()
+    local on = (l > 0 or r < sw or b > 0 or t < sh) and area or UIParent
+    if lightOn ~= on then
+        lightOn = on
+        f:ClearAllPoints()
+        f:SetAllPoints(on)
+    end
+    local W, H = on:GetWidth(), on:GetHeight()
+    local uw, uh = f.w, f.h                                                  -- what the vendor just painted with
+    if not (type(W) == "number" and W > 0 and type(H) == "number" and H > 0
+        and type(uw) == "number" and uw > 0 and type(uh) == "number" and uh > 0) then return end
+    if math.abs(uw - W) < 0.5 and math.abs(uh - H) < 0.5 then return end      -- painted for this size already
+    local L = lastLight() or {}
+    local light, vignette = L.light, f.vignette
+    if type(light) ~= "table" or type(light.level) ~= "number" or type(light.dark) ~= "number"
+        or type(vignette) ~= "table" then return end                            -- a later version: covered only
+    local open = numberOr(L.OPEN, 0.90)
+    local tight = numberOr(L.TIGHT, 0.42)
+    local share = numberOr(L.BELOW, 0.08)
+    local pool = numberOr(L.POOL_SIZE, 0.22)
+    local sway = numberOr(L.SWAY, 10)
+    local level, dark = light.level, light.dark
+    -- The same pieces, the same shares as DaylightUI's paint: the shade's
+    -- radius is a share of the width (less as the light closes in) plus the
+    -- breathing edge, read back from the vignette it just sized.
+    local breath = vignette:GetWidth() / 2 - uw * (open - (open - tight) * level)
+    local rad = W * (open - (open - tight) * level) + breath
+    local below = H * share
+    vignette:ClearAllPoints()
+    vignette:SetPoint("CENTER", f, "CENTER", 0, -below)
+    vignette:SetSize(rad * 2, rad * 2)
+    -- The fills where the round art doesn't reach: top and bottom the full
+    -- width, left and right between them.
+    local s = f.sides
+    if type(s) == "table" and s.top and s.bottom and s.left and s.right then
+        local topH = math.max(0, H / 2 + below - rad)
+        local botH = math.max(0, H / 2 - below - rad)
+        local sideW = math.max(0, W / 2 - rad)
+        local midH = math.max(0, H - topH - botH)
+        s.top:ClearAllPoints()
+        s.top:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+        s.top:SetSize(W, topH)
+        s.bottom:ClearAllPoints()
+        s.bottom:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+        s.bottom:SetSize(W, botH)
+        s.left:ClearAllPoints()
+        s.left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -topH)
+        s.left:SetSize(sideW, midH)
+        s.right:ClearAllPoints()
+        s.right:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -topH)
+        s.right:SetSize(sideW, midH)
+        s.top:SetShown(topH >= 1 and dark > 0)
+        s.bottom:SetShown(botH >= 1 and dark > 0)
+        s.left:SetShown(sideW >= 1 and midH >= 1 and dark > 0)
+        s.right:SetShown(sideW >= 1 and midH >= 1 and dark > 0)
+        for _, x in pairs(s) do x:SetAlpha(dark) end
+    end
+    if type(f.pool) == "table" then
+        f.pool:ClearAllPoints()
+        f.pool:SetPoint("CENTER", f, "CENTER", 0, -below)
+        f.pool:SetSize(W * pool * 2, W * pool * 2)
+    end
+    local ring = f.ring
+    if type(ring) == "table" and ring:IsShown() then
+        local side = ring:GetWidth() * W / uw
+        ring:ClearAllPoints()
+        ring:SetPoint("CENTER", f, "CENTER", 0, -below)
+        ring:SetSize(side, side)
+    end
+    -- Motes keep the spot, rise and sway they were born with, in shares of
+    -- the frame: x and rise scale with it, the sway stays in pixels.
+    if type(f.motes) == "table" then
+        for _, m in ipairs(f.motes) do
+            if type(m) == "table" and type(m.tex) == "table" and m.tex:IsShown()
+                and type(m.x) == "number" and type(m.y) == "number" and type(m.rise) == "number"
+                and type(m.age) == "number" and type(m.life) == "number" and m.life > 0
+                and type(m.sway) == "number" and type(m.phase) == "number" then
+                m.tex:ClearAllPoints()
+                m.tex:SetPoint("CENTER", f, "BOTTOMLEFT",
+                    m.x * W / uw + math.sin(m.age * m.sway + m.phase) * sway,
+                    (m.y + m.rise * m.age / m.life) * H / uh)
+            end
+        end
+    end
+end
+
+function ns.LightRefresh()
+    pcall(fitLight)
+end
+
+-- ---------------------------------------------------------------------
 -- The data bar: its width a share of the game rectangle's.
 -- ---------------------------------------------------------------------
 -- DaylightUI_InfoPanel (DataBar.lua) sizes the bar along the bottom as a
@@ -328,8 +451,8 @@ end
 -- spot (the offset isn't one DaylightUI can read), so DaylightUI's window
 -- opens at its own default place or the one it was dragged to. Away and Home
 -- are shared by every follower definition, so this covers each of them.
--- Windows under the hidden holder (gossip, quest, letter, social, group
--- finder) keep scale 1, where Offhand's offsets never reach 10000.
+-- Windows under the hidden holder (gossip, quest, letter, social, guild,
+-- group finder) keep scale 1, where Offhand's offsets never reach 10000.
 
 local Followers = type(DUI.Win) == "table" and DUI.Win.Followers
 if type(Followers) == "table" and type(Followers.Away) == "function" and type(Followers.Home) == "function" then

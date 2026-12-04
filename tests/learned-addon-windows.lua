@@ -483,7 +483,7 @@ do
         assert(named.status == "DECLARED" and not named.file)
         scanner:ToggleIgnore(named)
     end
-    assert(table.concat(names, ",") == "DaylightUIBook,DaylightUICharacter,DaylightUICraft,DaylightUILegacy,DaylightUILfg,DaylightUINpc,DaylightUIOptions,DaylightUISocial")
+    assert(table.concat(names, ",") == "DaylightUIBook,DaylightUICharacter,DaylightUICraft,DaylightUIGuild,DaylightUILegacy,DaylightUILfg,DaylightUINpc,DaylightUIOptions,DaylightUISocial")
     assert(not addon.db.addonScanner and not _G.DaylightUIBook, "browsing declarations must not create frames or rules")
     assert(not loaded.DaylightUI_Bags and select(2,scanner:AddonStatus("DaylightUI_Bags")))
     local bags = scanner:WindowsFor("DaylightUI_Bags")
@@ -500,7 +500,7 @@ do
     assert(#scanner:WindowsFor("DaylightUI") == #owned and scanner:WindowsFor("DaylightUI")[1].status == "DECLARED")
     assert(not (addon.db.addonScanner.rules or {}).DaylightUIBook)
     addon.db.learnedAddonWindows.DaylightUIOptions = {owner="DaylightUI", file="options/panel.lua"}
-    assert(scanner:WindowsFor("DaylightUI")[7].status == "MANUAL", "a real manual rule takes precedence over the inventory label")
+    assert(scanner:WindowsFor("DaylightUI")[8].status == "MANUAL", "a real manual rule takes precedence over the inventory label")
     addon.db.learnedAddonWindows.DaylightUIOptions = nil
     scanner:SetMode("off")
     addon.db.addonScanner = nil

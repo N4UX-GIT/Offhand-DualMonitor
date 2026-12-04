@@ -5,7 +5,8 @@
 --    Escape protection kept active + single-screen recovery pause.
 -- 3. DaylightUI replacement windows (Character, Social, Book, Craft, LFG, Legacy)
 --    parked native panel reporting, reload/restart persistence, and hidden
---    UIPanel slot eviction so multiple restored windows coexist.
+--    UIPanel slot eviction so multiple restored windows coexist. Guild (2.6) is
+--    reported parked and closed, but never opened, loaded or re-shown.
 -- 4. DaylightUI_Skins WindowMove drag forwarding and Forget reset sync.
 
 local function LoadChunk(path, ...)
@@ -195,6 +196,38 @@ local duiLegacy = MakeWindow("DaylightUILegacy", 140, 1100, 780, 580)
 local duiBook = MakeWindow("DaylightUIBook", 160, 1200, 600, 600)
 local duiCraft = MakeWindow("DaylightUICraft", 200, 1100, 720, 560)
 
+-- Guild (DaylightUI 2.6): CommunitiesFrame parked under the followers' hidden
+-- holder. Only the player's key may show it; every other show, ToggleGuildFrame,
+-- the vendor's Window.Open and any Blizzard_Communities load are counted.
+local guildGame = MakeWindow("CommunitiesFrame", 16, 1000, 384, 512, followersHidden)
+local duiGuild = MakeWindow("DaylightUIGuild", 90, 950, 796, 600)
+local guildCalls = { shows = 0, toggles = 0, opens = 0 }
+local addonLoads = {}
+local playerGuildKey = false
+local guildGameShow = guildGame.Show
+function guildGame:Show()
+    if not playerGuildKey then guildCalls.shows = guildCalls.shows + 1 end
+    guildGameShow(self)
+end
+ToggleGuildFrame = function() guildCalls.toggles = guildCalls.toggles + 1 end
+LoadAddOn = function(name) addonLoads[#addonLoads + 1] = name; return true end
+-- The player's guild key: the game shows its parked window, DaylightUI's follower opens its own.
+local function PlayerGuildKey()
+    playerGuildKey = true
+    ShowUIPanel(guildGame)
+    playerGuildKey = false
+    Feel.Open(duiGuild)
+end
+local function AssertGuildUntouched(when)
+    local loadedCommunities = false
+    for _, name in ipairs(addonLoads) do
+        if name == "Blizzard_Communities" then loadedCommunities = true end
+    end
+    assert(guildCalls.shows == 0 and guildCalls.toggles == 0 and guildCalls.opens == 0 and not loadedCommunities,
+        when .. ": the bridge must never show CommunitiesFrame, call ToggleGuildFrame or Window.Open, or load Blizzard_Communities"
+            .. " (shows=" .. guildCalls.shows .. " toggles=" .. guildCalls.toggles .. " opens=" .. guildCalls.opens .. ")")
+end
+
 -- Simulated Blizzard UIPanel slot manager (only 2 slots: left + center) + UISpecialFrames
 UISpecialFrames = {}
 local slots = { left = nil, center = nil }
@@ -298,7 +331,7 @@ local WindowMove = {
 local loadedAddons = { DaylightUI = true, DaylightUI_Bags = true, DaylightUI_Skins = true }
 C_AddOns = {
     IsAddOnLoaded = function(name) return loadedAddons[name] == true end,
-    LoadAddOn = function(name) loadedAddons[name] = true; return true end,
+    LoadAddOn = function(name) addonLoads[#addonLoads + 1] = name; loadedAddons[name] = true; return true end,
 }
 
 _G.DaylightUI = {
@@ -345,6 +378,20 @@ _G.DaylightUI = {
             Covers = function() return true end,
             ShowTab = function(page) duiLegacy.current = page end,
             Close = function() HideUIPanel(legacyGame); Feel.Close(duiLegacy) end,
+        },
+    },
+    Guild = {
+        Window = {
+            page = "roster",
+            Covers = function() return true end,
+            Game = function() return guildGame end,
+            ShowTab = function(id) _G.DaylightUI.Guild.Window.page = id end,
+            Open = function() guildCalls.opens = guildCalls.opens + 1; Feel.Open(duiGuild) end,
+            -- As DaylightUI's: its own window shuts, the game's closes with HideUIPanel.
+            Close = function()
+                Feel.Close(duiGuild)
+                if guildGame:IsShown() then HideUIPanel(guildGame) end
+            end,
         },
     },
     GetModule = function(_, name)
@@ -504,22 +551,28 @@ assert(Offhand.Bridges:IsParkedNativePanel(socialGame) == true, "SocialUIFrame u
 assert(Offhand.Bridges:IsParkedNativePanel(bookGame) == true, "PlayerSpellsFrame under Followers.aside must report parked")
 assert(Offhand.Bridges:IsParkedNativePanel(trainerGame) == true, "ClassTrainerFrame under Followers.veil must report parked")
 assert(Offhand.Bridges:IsParkedNativePanel(collections) == false, "Unparked Blizzard frame must not report parked")
+assert(Offhand.Bridges:IsParkedNativePanel(guildGame) == true, "CommunitiesFrame under Followers.hidden must report parked")
 
 duiChar.left, duiChar.top = 120, 1200; duiChar:Show()
 duiSocial.left, duiSocial.top = 80, 900; duiSocial:Show()
 duiBook.left, duiBook.top, duiBook.current = 160, 1200, "talents"; duiBook:Show()
 duiCraft.left, duiCraft.top = 200, 1100; duiCraft:Show()
+PlayerGuildKey()
+FlushTimers()
+assert(duiGuild:IsShown() and guildGame:IsShown())
 Offhand.Bridges:CaptureWorkspaceState()
 
 local savedWins = _G.OffhandDB.bridges.DaylightUI.openWindows
 assert(savedWins and savedWins.character and savedWins.social and savedWins.book == "talents" and savedWins.craft,
     "All 4 open Offhand DaylightUI windows (including Book talents tab) must be captured")
+assert(savedWins.guild == "roster", "An open Offhand DaylightUIGuild is recorded like the others (its page)")
 
 -- Simulate fresh reload: every frame starts closed and slots empty
 duiChar:Hide(); charGame:Hide()
 duiSocial:Hide(); socialGame:Hide()
 duiBook:Hide(); bookGame:Hide(); duiBook.current = nil
 duiCraft:Hide(); craftGame:Hide()
+duiGuild:Hide(); guildGame:Hide()
 slots.left, slots.center = nil, nil
 
 Offhand.Bridges:RestoreWorkspaceState("reload")
@@ -528,10 +581,34 @@ assert(duiChar:IsShown() and charGame:IsShown(), "DaylightUICharacter must reope
 assert(duiSocial:IsShown() and socialGame:IsShown(), "DaylightUISocial must reopen after reload without evicting Character")
 assert(duiBook:IsShown() and bookGame:IsShown() and duiBook.current == "talents", "DaylightUIBook must reopen on saved talents tab")
 assert(duiCraft:IsShown() and craftGame:IsShown(), "DaylightUICraft must reopen alongside all other windows")
+assert(not duiGuild:IsShown() and not guildGame:IsShown(), "DaylightUIGuild must NOT be reopened after a reload")
+AssertGuildUntouched("reload restore")
 
 -- Explicit close clears that window from openWindows (after sessionReady)
 Feel.Close(duiSocial)
 assert(savedWins.social == nil, "Explicit close must clear saved window state")
+
+-- Guild explicit close (DaylightUI's Window.Close: HideUIPanel on the game's) clears it too
+PlayerGuildKey()
+FlushTimers()
+assert(savedWins.guild == "roster", "Opening DaylightUIGuild on Offhand records it")
+_G.DaylightUI.Guild.Window.Close()
+assert(not duiGuild:IsShown() and not guildGame:IsShown() and savedWins.guild == nil,
+    "Explicit Guild close must close both windows and clear its saved state")
+
+-- Single-screen recovery closes an Offhand Guild window through the vendor's Close
+-- and the span restore that follows reopens the others but never Guild.
+PlayerGuildKey()
+FlushTimers()
+Offhand.Bridges:PrepareSingleScreenRecovery({ isSpanned = false })
+assert(not duiGuild:IsShown() and not guildGame:IsShown(), "Single-screen recovery must close Offhand DaylightUIGuild")
+assert(not duiChar:IsShown(), "Single-screen recovery closes the other Offhand windows too")
+Offhand.Bridges:RestoreWorkspaceState("span")
+FlushTimers()
+assert(duiChar:IsShown() and duiBook:IsShown() and duiCraft:IsShown(),
+    "The other windows must come back after single-screen recovery")
+assert(not duiGuild:IsShown() and not guildGame:IsShown(), "DaylightUIGuild must NOT be reopened after single-screen recovery")
+AssertGuildUntouched("single-screen recovery")
 
 -- =====================================================================
 -- TEST 3b (Live reload startup race): Refresh("layout") / Refresh("tick") /
@@ -546,6 +623,7 @@ duiLfg:Hide(); lfgGame:Hide()
 duiLegacy:Hide(); legacyGame:Hide()
 duiBook:Hide(); bookGame:Hide(); duiBook.current = nil
 duiCraft:Hide(); craftGame:Hide()
+duiGuild:Hide(); guildGame:Hide()
 slots.left, slots.center = nil, nil
 duiBag.hooked = {}
 for _, b in pairs(wmBars) do b.hooked = {} end
@@ -586,6 +664,7 @@ _G.OffhandDB.bridges.DaylightUI.openWindows = {
     social = "friends",
     book = "talents",
     craft = true,
+    guild = "chat",
 }
 
 LoadChunk("Bridges/DaylightUI/Bags.lua", "Offhand", Offhand)
@@ -611,6 +690,8 @@ FlushTimers()
 assert(bagOpenClose.holdCalls == 1 and duiBag:IsShown(), "DaylightUIBag must reopen after pre-restore startup passes")
 assert(duiChar:IsShown() and duiSocial:IsShown() and duiBook:IsShown() and duiCraft:IsShown(),
     "All 4 DaylightUI replacement windows must reopen after pre-restore startup passes")
+assert(not duiGuild:IsShown() and not guildGame:IsShown(), "A saved Guild window must NOT be reopened on a fresh /reload")
+AssertGuildUntouched("fresh reload restore")
 
 -- Once restore settles (sessionReady == true), explicit closes must clear state again
 duiBag:Hide()
@@ -696,6 +777,7 @@ local function SyncFollowers()
     if not legacyGame:IsShown() and duiLegacy:IsShown() then Feel.Close(duiLegacy) end
     if not bookGame:IsShown() and duiBook:IsShown() then Feel.Close(duiBook) end
     if not craftGame:IsShown() and duiCraft:IsShown() then Feel.Close(duiCraft) end
+    if not guildGame:IsShown() and duiGuild:IsShown() then Feel.Close(duiGuild) end
 end
 
 -- Reset all windows cleanly; verify Escape protection works even with restoreWorkspaceOnReload = false!
@@ -789,6 +871,20 @@ assert(duiChar:IsShown() and slots.left == nil)
 ToggleCharacter()
 SyncFollowers()
 assert(not duiChar:IsShown() and not charGame:IsShown(), "Hotkey toggle (C) must still close Offhand DaylightUICharacter")
+
+-- Guild gets no Escape protection: vacate-slot would hide CommunitiesFrame and show
+-- it again from addon code. It keeps its UIPanel slot, so Escape closes it, and no
+-- Refresh or Escape pass ever shows, opens or loads anything for it.
+duiGuild.left, duiGuild.top = 90, 950
+PlayerGuildKey()
+FlushTimers()
+Offhand.Bridges:Refresh("tick")
+FlushTimers()
+assert(duiGuild:IsShown() and slots.left == guildGame, "CommunitiesFrame must keep its UIPanel slot (no vacate-slot)")
+assert(SimulateBlizzardEscape(SyncFollowers) == "closed-window" and not duiGuild:IsShown() and not guildGame:IsShown(),
+    "Escape closes the Offhand Guild window like any unprotected panel")
+FlushTimers()
+AssertGuildUntouched("Escape")
 
 -- 5b. DaylightUICraft (ProfessionsFrame, aside-parked): live CraftingPage session survives Escape!
 duiCraft.left, duiCraft.top = 200, 1100
