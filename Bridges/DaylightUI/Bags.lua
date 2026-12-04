@@ -21,6 +21,9 @@ local optionsPaused, optionsOpeningAt, lastWorkspaceHideAt, wasVisibleOnWorkspac
 local wasOptionsOpen, optionsHooksInstalled = false, false
 local toggleHooksInstalled = {}
 local pendingToggleClose, pendingToggleFn, pendingToggleSeq = nil, nil, 0
+local openerHooksInstalled = {}
+local openAllMark, keepThroughOpener, keepNextDrop = nil, nil, nil
+local visitOpener, openerOpening = nil, nil
 local OPTIONS_PANEL_NAMES = {
     SettingsPanel = true,
     InterfaceOptionsFrame = true,
@@ -191,6 +194,131 @@ local function InstallToggleObservers()
     end
 end
 
+local function OpenerName(opener)
+    if type(opener) ~= "table" or type(opener.GetName) ~= "function" then return nil end
+    local ok, name = pcall(opener.GetName, opener)
+    if not ok or type(name) ~= "string" or name == "" then return nil end
+    return name
+end
+
+-- The game remembers which window opened the bags (OpenAllBags(frame) while
+-- none is open) and closes them again with CloseAllBags(frame) from that
+-- window. In held mode its parked bags are closed, so an auction house,
+-- mailbox or merchant records itself as the opener of a bag the player had
+-- already open on the workspace, and closing it would close that bag. Note
+-- such an opener while the bridge holds the bag, and hold the bag again in
+-- the same frame as that window's close, before DaylightUI's deferred Follow
+-- checks whether it is still wanted. The note lasts until that window closes,
+-- so the player can close and reopen the bag meanwhile; a bag that is closed
+-- when the window closes stays closed.
+local function InstallOpenerObservers()
+    if type(hooksecurefunc) ~= "function" then return end
+    if not openerHooksInstalled.OpenAllBags and type(_G.OpenAllBags) == "function" then
+        openerHooksInstalled.OpenAllBags = true
+        hooksecurefunc("OpenAllBags", function(opener)
+            local mark = openAllMark
+            openAllMark = nil
+            local name = OpenerName(opener)
+            if not name then return end
+            local frame, openClose = GetBagContext()
+            -- The same window opening a closed bag owns that bag: an older
+            -- record of it (from a visit where the bag was open first) ends.
+            if name == keepThroughOpener and not IsBagVisiblyOpen(frame) then
+                keepThroughOpener = nil
+            end
+            -- The visit, for a bag the player opens during it (the bag's
+            -- OnShow below). A bag this call opens shows on the next frame
+            -- and is the window's own, not the player's.
+            visitOpener = name
+            if frame and not IsBagVisiblyOpen(frame) then
+                local token = {}
+                openerOpening = token
+                if C_Timer and C_Timer.After then
+                    C_Timer.After(0.5, function()
+                        if openerOpening == token then openerOpening = nil end
+                    end)
+                end
+            end
+            if transitioning or singleScreenPaused or restoring then return end
+            if not IsSpanned() or not EscapeProtectionEnabled() then return end
+            if not frame or not openClose then return end
+            if not (held == openClose or mark == openClose) then return end
+            if not IsBagVisiblyOpen(frame) or not IsOnWorkspace(frame) then return end
+            keepThroughOpener = name
+            -- The open handed the bag to the game. Take it back now, as
+            -- Bags.Refresh would at its next run, so Escape protection holds
+            -- while that window is open.
+            if mark ~= openClose or openClose.held or InCombatLockdown() then return end
+            if type(openClose.AnyOpen) ~= "function" or type(openClose.GameWindows) ~= "function"
+                or type(openClose.CloseGame) ~= "function" or not openClose.AnyOpen() then return end
+            local parked = openClose.hidden
+            for _, container in ipairs(openClose.GameWindows()) do
+                if container:IsShown() and container:GetParent() ~= parked then return end
+            end
+            held = openClose
+            openClose.held = true
+            openClose.CloseGame()
+        end)
+    end
+    if not openerHooksInstalled.CloseAllBags and type(_G.CloseAllBags) == "function" then
+        openerHooksInstalled.CloseAllBags = true
+        hooksecurefunc("CloseAllBags", function(opener)
+            local name = OpenerName(opener)
+            if visitOpener and not keepThroughOpener then
+                -- A visit with nothing to keep ends with its window.
+                if name == visitOpener then
+                    visitOpener = nil
+                elseif not name then
+                    local window = _G[visitOpener]
+                    local ok, shown = pcall(function() return window:IsShown() end)
+                    if not ok or not shown then visitOpener = nil end
+                end
+            end
+            if not keepThroughOpener then return end
+            local visitOver = true
+            if name then
+                if name ~= keepThroughOpener then return end
+            else
+                -- A close that names no window. The bag key's is the
+                -- player's. Once the opener no longer shows it is that
+                -- window's own (the mailbox closes the bags this way, a
+                -- frame or more after Escape). While it still shows it is
+                -- Escape or the game menu closing everything: the bag is
+                -- kept, and the visit goes on until the window is gone.
+                local stack = type(debugstack) == "function" and debugstack(2, 24, 0) or ""
+                if FindOuterToggleFunction(stack) then return end
+                local window = _G[keepThroughOpener]
+                if type(window) ~= "table" or type(window.IsShown) ~= "function" then return end
+                local ok, shown = pcall(window.IsShown, window)
+                if not ok then return end
+                visitOver = not shown
+            end
+            if visitOver then keepThroughOpener, visitOpener = nil, nil end
+            if InCombatLockdown() or transitioning or singleScreenPaused or restoring then return end
+            if not IsSpanned() or not EscapeProtectionEnabled() then return end
+            local frame, openClose = GetBagContext()
+            if not frame or not openClose then return end
+            if not IsBagVisiblyOpen(frame) or not IsOnWorkspace(frame) then return end
+            if type(openClose.AnyOpen) ~= "function" or type(openClose.Follow) ~= "function" then return end
+            if openClose.AnyOpen() then return end
+            if openClose.held and held ~= openClose then return end
+            -- DaylightUI's own hook on this call may run after this one and
+            -- release the hold then (it does for a close that names no
+            -- window). Keep the hold through that release, for this frame.
+            keepNextDrop = openClose
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, function()
+                    if keepNextDrop == openClose then keepNextDrop = nil end
+                end)
+            end
+            if openClose.held then return end
+            held = openClose
+            openClose.held = true
+            pcall(openClose.Follow)
+        end)
+    end
+end
+
 local function WrapOpenCloseFollow(frame, openClose, proxy)
     if not openClose or type(openClose.Follow) ~= "function" or hookedOpenClose == openClose then return end
     hookedOpenClose = openClose
@@ -201,13 +329,18 @@ local function WrapOpenCloseFollow(frame, openClose, proxy)
             local curProxy = (curFrame and curFrame.__duiEsc) or proxy
             local stack = type(debugstack) == "function" and debugstack(2, 24, 0) or ""
             local outerToggle = FindOuterToggleFunction(stack)
+            if not outerToggle and FindFunctionPos(stack, "OpenAllBags") then
+                openAllMark = openClose
+            end
             -- In individual-bags mode, OpenAllBags() / OpenBackpack() call
             -- ToggleBackpack() -> ToggleBag(0), whose DaylightUI toggle hook
             -- clears openClose.held and hides bag 0. Keep the bag held open so
             -- opening a vendor/bank/mailbox never closes an already-open bag.
             local nestedOpenCall = not outerToggle and not openClose.AnyOpen()
                 and (FindFunctionPos(stack, "OpenAllBags") or FindFunctionPos(stack, "OpenBackpack"))
-            local suppress = nestedOpenCall
+            local keepDrop = keepNextDrop == openClose and not outerToggle
+            keepNextDrop = nil
+            local suppress = nestedOpenCall or keepDrop
                 or (latest and latest.CanSuppressVendorClose(curFrame, curProxy)
                     and (latest.IsGameMenuBagClose(stack)
                         or (type(latest.IsSettingsBagClose) == "function" and latest.IsSettingsBagClose(stack))
@@ -271,9 +404,23 @@ local function HookBagVisibility(frame)
     hookedBagFrames[frame] = true
     frame:HookScript("OnShow", function(self)
         lastWorkspaceHideAt = nil
+        -- A bag the player opens on the workspace while a window that opens
+        -- the bags is showing is the player's: it outlasts that window.
+        local byOpener = openerOpening ~= nil
+        openerOpening = nil
+        if visitOpener and not byOpener and not keepThroughOpener
+            and not transitioning and not singleScreenPaused and not restoring
+            and IsSpanned() and EscapeProtectionEnabled() and IsOnWorkspace(self) then
+            local window = _G[visitOpener]
+            local ok, shown = pcall(function() return window:IsShown() end)
+            if ok and shown then keepThroughOpener = visitOpener else visitOpener = nil end
+        end
         SyncOpenState(self)
     end)
     frame:HookScript("OnHide", function(self)
+        -- keepThroughOpener stays: a bag the player closes and reopens while
+        -- that window is open is still the player's bag when it closes.
+        openAllMark, keepNextDrop = nil, nil
         local wasWorkspace = wasVisibleOnWorkspace or IsOnWorkspace(self)
         wasVisibleOnWorkspace = false
         if wasWorkspace then
@@ -302,6 +449,7 @@ end
 function Bags.Tick()
     InstallOptionsObservers()
     InstallToggleObservers()
+    InstallOpenerObservers()
     local optionsOpen = IsOptionsOpen()
     if optionsOpen and not wasOptionsOpen then
         ObserveOptionsOpening()
@@ -331,6 +479,8 @@ end
 function Bags.PrepareSingleScreenRecovery()
     optionsPaused, optionsOpeningAt, wasOptionsOpen = false, nil, false
     pendingToggleClose, pendingToggleFn = nil, nil
+    keepThroughOpener, openAllMark, keepNextDrop = nil, nil, nil
+    visitOpener, openerOpening = nil, nil
     local frame, openClose = GetBagContext()
     if not frame or not openClose then return end
     local db = ns.DB and ns.DB()
@@ -351,6 +501,7 @@ function Bags.RestoreWorkspaceState()
     optionsPaused, optionsOpeningAt, wasOptionsOpen = false, nil, false
     pendingToggleClose, pendingToggleFn = nil, nil
     InstallToggleObservers()
+    InstallOpenerObservers()
     if restoring then return end
     if InCombatLockdown() or not IsSpanned() then return end
     if not PersistenceEnabled() then
@@ -386,6 +537,7 @@ function Bags.RestoreWorkspaceState()
             return
         end
         InstallToggleObservers()
+        InstallOpenerObservers()
         WrapOpenCloseFollow(frame, openClose, frame.__duiEsc)
         HookBagVisibility(frame)
         if not IsBagVisiblyOpen(frame) then
@@ -425,6 +577,7 @@ function Bags.Refresh(services)
     latest = services
     InstallOptionsObservers()
     InstallToggleObservers()
+    InstallOpenerObservers()
     if not IsOptionsOpen() and optionsPaused then
         RestoreBagAfterOptions()
     end
