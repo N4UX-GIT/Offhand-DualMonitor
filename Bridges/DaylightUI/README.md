@@ -36,7 +36,10 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
   mailbox, auction house and the others listed below).
 - **World map & bags:** Stands DaylightUI's map mover aside while Offhand owns
   the compact world map, and keeps `DaylightUIBag` open on Offhand when
-  pressing Escape.
+  pressing Escape. A bag already open on Offhand stays open when the auction
+  house, mailbox or a merchant closes, including by Escape, and so does a bag
+  the player opens on Offhand during the visit. A bag one of those windows
+  opened itself still closes with it.
 - **Learned addon windows:** Excludes `DaylightUI_*` HUD/mover modules from
   Offhand's generic addon window picker, pauses selection while DaylightUI's
   Unlock Mode is active, and allows `DaylightUIOptions` (`options/panel.lua`)

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- With Daylight UI's bags on Forever, a bag you have open on Offhand stays open when you close the auction house, the mailbox or a merchant, including with Escape. A bag one of those windows opened for you still closes with it, unless you close and reopen it on Offhand during the visit.
+
 ## 2.1.5-beta.47
 
 - After first-time calibration, you can open Find Addon Windows immediately. Recently seen lists windows you have actually opened.
