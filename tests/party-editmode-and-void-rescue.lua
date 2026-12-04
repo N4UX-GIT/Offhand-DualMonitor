@@ -1848,6 +1848,28 @@ addon.HUD:UpdateForeverRecoveryLayout(metrics)
 assert(recoveryPrompt == nil and layoutData.activeLayout == 6,
     "Exact topology must preserve the manual setup's active Offhand layout")
 
+-- Manual re-span (companionTopology = false, isSpanned = true) while a single-screen
+-- recovery handoff is open must clear the recovery prompt when the saved layout is active.
+layoutData.activeLayout = 6
+selectedLayout = nil
+recoveryPrompt = nil
+metrics.topologyStatus = "MISMATCH"
+metrics.companionTopology = false
+metrics.isSpanned = false
+OffhandCharDB.foreverEditModeRecovery = {
+    restoreLayoutID = 6,
+    restoreLayoutName = "Offhand",
+    fallbackLayoutID = 1,
+    fallbackLayoutName = "Modern",
+}
+addon.HUD.foreverRecoveryPromptShown = "fallback"
+metrics.topologyStatus = "ABSENT"
+metrics.isSpanned = true
+addon.HUD:UpdateForeverRecoveryLayout(metrics)
+assert(OffhandCharDB.foreverEditModeRecovery == nil and addon.HUD.foreverRecoveryPromptShown == nil
+    and recoveryPrompt == nil,
+    "Manual re-spanning back to the Offhand HUD layout must dismiss the single-screen warning")
+
 -- Layout names are case-insensitive, and a recovery snapshot must follow the
 -- named layout if its custom slot differs from the ID remembered at disconnect.
 layoutData.layouts[3].layoutName = "OFFHAND"

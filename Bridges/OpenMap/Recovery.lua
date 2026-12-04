@@ -34,6 +34,60 @@ local lastDrop
 local panelShowHooked
 local restoreAttempts = 3
 
+local function IsValidSize(size)
+    return type(size) == "table" and Number(size[1]) ~= nil and Number(size[2]) ~= nil
+        and size[1] >= 1 and size[2] >= 1
+end
+
+function namespace.GetWorkspaceSnapshot()
+    if type(API.GetBridgeStorage) ~= "function" then return nil end
+    local storage = API.GetBridgeStorage("OpenMap")
+    local snap = type(storage) == "table" and storage.workspaceSnapshot
+    if type(snap) ~= "table" or not Number(snap.x) or not Number(snap.y) then return nil end
+    return snap
+end
+
+function namespace.ClearWorkspaceSnapshot()
+    if type(API.GetBridgeStorage) ~= "function" then return end
+    local storage = API.GetBridgeStorage("OpenMap")
+    if type(storage) == "table" then storage.workspaceSnapshot = nil end
+end
+
+function namespace.SaveWorkspaceSnapshot(map, db, region)
+    if not map or type(db) ~= "table" or type(region) ~= "table"
+        or region.id == "MAINHAND" or type(API.GetBridgeStorage) ~= "function" then return end
+    local storage = API.GetBridgeStorage("OpenMap")
+    if type(storage) ~= "table" then return end
+    local scale = map.GetEffectiveScale and Number(map:GetEffectiveScale())
+    local parentScale = UIParent and UIParent.GetEffectiveScale and Number(UIParent:GetEffectiveScale())
+    local left, top = map.GetLeft and Number(map:GetLeft()), map.GetTop and Number(map:GetTop())
+    local w, h = map.GetWidth and Number(map:GetWidth()), map.GetHeight and Number(map:GetHeight())
+    local savedScale = Number(db.windowScale)
+    local rLeft, rRight = Number(region.left), Number(region.right)
+    local rBottom, rTop = Number(region.bottom), Number(region.top)
+    if not scale or not parentScale or scale <= 0 or parentScale <= 0
+        or not left or not top or not w or not h or w <= 0 or h <= 0
+        or not savedScale or savedScale < .5 or savedScale > 1.6
+        or not rLeft or not rRight or not rBottom or not rTop then return end
+    local rw, rh = rRight - rLeft, rTop - rBottom
+    if rw <= 0 or rh <= 0 then return end
+    local factor = scale / parentScale
+    storage.workspaceSnapshot = {
+        x = left * factor,
+        y = top * factor,
+        width = w * factor,
+        height = h * factor,
+        canvasLeft = rLeft,
+        canvasBottom = rBottom,
+        canvasWidth = rw,
+        canvasHeight = rh,
+        regionId = region.id ~= "WORKSPACE" and region.id or nil,
+        windowScale = savedScale,
+        windowSize = IsValidSize(db.windowSize) and { db.windowSize[1], db.windowSize[2] } or false,
+        version = _G.OpenMap and _G.OpenMap.version or nil,
+    }
+end
+
 local function ScreenRegions(metrics)
     local regions = API.GetWorkspaceRects()
     table.insert(regions, 1, {id="MAINHAND", left=metrics.gameLeft, right=metrics.gameRight,
@@ -79,7 +133,8 @@ local function GetDraggableOpenMapDB(map)
     local module, db = Contract.GetOpenMapWindowModule()
     if not module then return end
     local scale, savedScale = Number(map:GetScale()), Number(db.windowScale)
-    if scale and savedScale and savedScale > 0 and math.abs(scale - savedScale) < .001 then return db end
+    if scale and savedScale and savedScale > 0 and math.abs(scale - savedScale) < .001
+        and Contract.GetWindowSidebarWidth(map, db) ~= nil then return db end
 end
 
 -- OneForAll stores GetLeft/GetTop as integers. At a fractional monitor edge,
@@ -114,6 +169,7 @@ function Recovery:ObserveUserDrag(map)
         panelShowHooked = true
     end
     hooksecurefunc(map, "StartMoving", function()
+        if namespace.Provider then namespace.Provider:CancelWorkspaceReopen() end
         observer.pendingRestore = nil
         observer.drag = nil
         local ok, db, left, top = pcall(function()
@@ -151,6 +207,11 @@ function Recovery:ObserveUserDrag(map)
                         -- StopMovingOrSizing returns. Fit before those saves.
                         Place(true, rect, left, top, completed.source, target)
                     end
+                    if target == "MAINHAND" then
+                        namespace.ClearWorkspaceSnapshot()
+                    else
+                        namespace.SaveWorkspaceSnapshot(map, db, rect)
+                    end
                     lastDrop = {db=db, target=target, point={unpack(db.window)}}
                 end
             end
@@ -182,8 +243,8 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
         or not mapWidth or not mapHeight or mapWidth <= 0 or mapHeight <= 0 then
         return nil, restoring and "settling" or nil
     end
-    local size = db.windowSize
-    if size and (math.abs(size[1] - mapWidth) > .5 or math.abs(size[2] - mapHeight) > .5) then
+    local sidebarWidth = Contract.GetWindowSidebarWidth(map, db)
+    if sidebarWidth == nil then
         return nil, restoring and "settling" or nil
     end
     local scale, parentScale = Number(map:GetEffectiveScale()), Number(UIParent:GetEffectiveScale())
@@ -253,7 +314,8 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
     local areaWidth, areaHeight = right - left, top - bottom
     local scale, w, h = localScale, mapWidth, mapHeight
     local inherited = factor / localScale
-    if mainhandSize and (mainhandSize.db ~= db or math.abs(mainhandSize.fittedScale - localScale) > .001
+    if mainhandSize and (mainhandSize.db ~= db or mainhandSize.sidebarWidth ~= sidebarWidth
+        or math.abs(mainhandSize.fittedScale - localScale) > .001
         or math.abs(mainhandSize.fittedW - w) > .5 or math.abs(mainhandSize.fittedH - h) > .5) then
         mainhandSize = nil
     end
@@ -278,13 +340,21 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
         -- OpenMap's own corner grips bottom out at 480 x 320. Preserve its
         -- text scale where possible; reduce it only if the minimum frame
         -- cannot fit. A smaller, existing native frame need never grow.
-        local minW, minH = math.min(w, 480), math.min(h, 320)
+        local minW, minH = math.min(w, 480 + sidebarWidth), math.min(h, 320)
+        local keepNativeSize = not db.windowSize and map.QuestLog and map.QuestLog:IsShown()
+        if keepNativeSize then
+            -- No saved/live pair establishes the encoding of a first custom
+            -- width. Keep the native dimensions and fit by scale alone.
+            minW, minH = w, h
+        end
         local fitFactor = math.min(factor, areaWidth / minW, areaHeight / minH)
         if scaleOwner and fitFactor < factor then return nil, "owner" end
         scale = fitFactor / inherited
         if scale < .5 - .000001 then return nil, "workspace-fit" end
         factor = fitFactor
-        w, h = math.min(w, math.floor(areaWidth / factor + .000001)), math.min(h, math.floor(areaHeight / factor + .000001))
+        if not keepNativeSize then
+            w, h = math.min(w, math.floor(areaWidth / factor + .000001)), math.min(h, math.floor(areaHeight / factor + .000001))
+        end
     end
     local anchor
     if droppedRegion then
@@ -303,7 +373,7 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
         anchor = {"TOP", "BOTTOMLEFT", (left + right) / 2 / factor, (top - inset) / factor}
     end
     return {map=map, db=db, points=points, factor=factor, anchor=anchor, scale=scale, w=w, h=h,
-        source=source, target=target, restore=restore,
+        source=source, target=target, restore=restore, sidebarWidth=sidebarWidth,
         oldScale=localScale, oldW=mapWidth, oldH=mapHeight, left=left, right=right, bottom=bottom, top=top}
 end
 
@@ -322,7 +392,7 @@ Place = function(workspace, droppedRegion, dropLeft, dropTop, source, target, au
         if state.restore and state.w == state.restore.w and state.h == state.restore.h then
             db.windowSize = state.restore.savedSize
         elseif state.w ~= state.oldW or state.h ~= state.oldH then
-            db.windowSize = {state.w, state.h}
+            db.windowSize = {state.w - state.sidebarWidth, state.h}
         end
         map:ClearAllPoints()
         map:SetPoint(anchor[1], UIParent, anchor[2], anchor[3], anchor[4])
@@ -364,8 +434,19 @@ Place = function(workspace, droppedRegion, dropLeft, dropTop, source, target, au
     end
     if state.target == "MAINHAND" then
         mainhandSize = nil
-    elseif state.source == "MAINHAND" and (state.scale ~= state.oldScale or state.w ~= state.oldW or state.h ~= state.oldH) then
-        mainhandSize = {db=db, scale=state.oldScale, w=state.oldW, h=state.oldH, savedSize=previousSize}
+        namespace.ClearWorkspaceSnapshot()
+    else
+        if state.source == "MAINHAND" and (state.scale ~= state.oldScale or state.w ~= state.oldW or state.h ~= state.oldH) then
+            mainhandSize = {db=db, scale=state.oldScale, w=state.oldW, h=state.oldH, savedSize=previousSize,
+                sidebarWidth=state.sidebarWidth}
+        end
+        namespace.SaveWorkspaceSnapshot(map, db, {
+            id = state.target,
+            left = state.left,
+            right = state.right,
+            bottom = state.bottom,
+            top = state.top,
+        })
     end
     if mainhandSize then mainhandSize.fittedScale, mainhandSize.fittedW, mainhandSize.fittedH = state.scale, state.w, state.h end
     return true
@@ -375,14 +456,58 @@ function Recovery:Run(workspace)
     return Place(workspace)
 end
 
+function Recovery:IsDragging(map)
+    local observer = map and dragObservers[map]
+    return observer ~= nil and observer.drag ~= nil
+end
+
 function Recovery:FitCurrentWindow()
     local fitted, reason = Place(true, nil, nil, nil, nil, nil, true)
     if fitted then self:ObserveUserDrag(_G.WorldMapFrame) end
     return fitted, reason
 end
 
+local function CaptureSettledWorkspaceSnapshot(map)
+    if not map or not API.IsEnabled() or not API.IsForeverClient() or API.IsLoggingOut()
+        or (InCombatLockdown and InCombatLockdown()) or API.IsGamepadUIEnabled()
+        or API.IsGeometryTransitionActive() or API.GetMapScaleOwner()
+        or API.HasOtherMapPositionOwner("OpenMap")
+        or (dragObservers[map] and dragObservers[map].drag)
+        or (namespace.Provider and namespace.Provider:IsResizing())
+        or (map.IsForbidden and map:IsForbidden())
+        or not (map.IsShown and map:IsShown()) or (map.IsVisible and not map:IsVisible())
+        or (map.IsMaximized and map:IsMaximized()) then return end
+    local metrics = API.GetViewportMetrics()
+    if not metrics or not metrics.isSpanned then return end
+    local _, db = Contract.GetOpenMapWindowModule()
+    if type(db) ~= "table" or type(db.window) ~= "table" or map:GetNumPoints() ~= 1 then return end
+    local p, rel, rp, x, y = map:GetPoint(1)
+    if rel ~= UIParent or p ~= db.window[1] or rp ~= db.window[2]
+        or not Number(x) or not Number(y)
+        or math.abs(x - db.window[3]) > .5 or math.abs(y - db.window[4]) > .5 then return end
+    local localScale = map.GetScale and Number(map:GetScale())
+    if not localScale or math.abs(localScale - db.windowScale) > .001 then return end
+    local left, top = map.GetLeft and Number(map:GetLeft()), map.GetTop and Number(map:GetTop())
+    if not left or not top then return end
+    local target, rect = DragDestination(map, left, top)
+    if target and target ~= "MAINHAND" and rect then
+        namespace.SaveWorkspaceSnapshot(map, db, rect)
+    end
+end
+
 function Recovery:RestoreDragObservation(reason)
     local map = _G.WorldMapFrame
+    if reason == "tick" and API.IsEnabled() and API.IsForeverClient() and _G.OpenMap
+        and Contract.NeedsSizingObservation() then
+        local module, db
+        if map and map.IsShown and map:IsShown() and not InCombatLockdown() and not API.IsLoggingOut()
+            and not API.IsGamepadUIEnabled() and not API.IsGeometryTransitionActive()
+            and not (dragObservers[map] and dragObservers[map].drag) then
+            module, db = Contract.GetOpenMapWindowModule()
+        end
+        if db then Contract.GetWindowSidebarWidth(map, db, true) else Contract.ClearSizingObservation() end
+    end
+    if reason == "tick" then CaptureSettledWorkspaceSnapshot(map) end
     if not map or not API.IsForeverClient() or not API.AutoFitsMapOnTransfer("OpenMap") then return end
     if not dragObservers[map] then self:ObserveUserDrag(map) end
     local observer = dragObservers[map]

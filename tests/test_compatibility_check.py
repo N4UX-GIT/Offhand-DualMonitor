@@ -1,5 +1,6 @@
 import importlib.util
 import json
+from argparse import Namespace
 from pathlib import Path
 import tempfile
 import unittest
@@ -65,6 +66,43 @@ class CompatibilityChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.live_status(self.root, {"schema": 1, "hash_mode": "utf8-lf", "source_fingerprints": {}})
 
+    def test_release_pass_tracks_backpack_outcomes_and_ignores_historical_receipts(self):
+        directory = self.root / "tests/compatibility"
+        directory.mkdir(parents=True)
+        restart = {"schema": 1, "hash_mode": "utf8-lf", "id": "forever-workspace-restart", "client": "Forever",
+                   "scope": "restart", "cases": ["Restored"], "evidence": "Evidence.md",
+                   "source_fingerprints": {"Core/Test.lua": check.source_hash(b"return true\n")}}
+        (directory / "forever-workspace-restart.json").write_text(json.dumps(restart))
+        (directory / "forever-native-real-escape.json").write_text("archived independently")
+        backpack_file = directory / "forever-backpack-release.json"
+        backpack = {**restart, "id": "forever-backpack-release", "cases": {}, "package_sha256": None}
+        backpack_file.write_text(json.dumps(backpack))
+        status, restart_status = check.release_live_evidence(self.root)
+        self.assertTrue(status["retest_required"])
+        self.assertEqual(set(status["pending_cases"]), set(check.BACKPACK_RELEASE_CASES))
+        self.assertFalse(restart_status["retest_required"])
+
+        backpack["cases"]["native-to-baganator"] = "Baganator reopened on Offhand"
+        backpack_file.write_text(json.dumps(backpack))
+        with self.assertRaisesRegex(ValueError, "ZIP SHA-256"):
+            check.release_live_evidence(self.root)
+        backpack["package_sha256"] = "a" * 64
+        for name in check.BACKPACK_RELEASE_SOURCES:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("return true\n")
+            backpack["source_fingerprints"][name] = check.source_hash(path.read_bytes())
+        backpack_file.write_text(json.dumps(backpack))
+        self.assertEqual(check.release_live_evidence(self.root)[0]["pending_cases"],
+                         ["bag-key-keep-open", "closed-reload-and-reopen"])
+        backpack["cases"].update({"bag-key-keep-open": "B retained the open bag",
+                                   "closed-reload-and-reopen": "Closed on reload, B reopened on Offhand"})
+        backpack_file.write_text(json.dumps(backpack))
+        self.assertFalse(check.release_live_evidence(self.root, "a" * 64)[0]["retest_required"])
+        self.assertTrue(check.release_live_evidence(self.root, "b" * 64)[0]["package_mismatch"])
+        (self.root / "Core/BagPersistence.lua").write_text("return false\n")
+        self.assertTrue(check.release_live_evidence(self.root, "a" * 64)[0]["retest_required"])
+
     def test_workspace_restart_receipt_tracks_logout_login_and_panel_restore(self):
         path = check.ROOT / "tests/compatibility/forever-workspace-restart.json"
         receipt = json.loads(path.read_text(encoding="utf-8"))
@@ -73,6 +111,66 @@ class CompatibilityChecks(unittest.TestCase):
                      "Core/CanvasPanelPlacement.lua", "Core/CanvasPersistence.lua",
                      "Core/CanvasBackpackState.lua", "Core/CanvasForeverBags.lua", "Core/CanvasForeverMap.lua"}
         self.assertFalse(essential.difference(receipt["source_fingerprints"]))
+        self.assertEqual(set(receipt["openmap_provider"]["source_fingerprints"]), set(check.OPENMAP_SOURCES))
+
+    def test_vendor_update_invalidates_restart_evidence_with_unchanged_offhand(self):
+        installed = self.root / "_forever_/Interface/AddOns/Offhand"
+        installed.mkdir(parents=True)
+        provider = installed.parent / "openmap"
+        (provider / "map").mkdir(parents=True)
+        hashes = {}
+        for name in check.OPENMAP_SOURCES:
+            data = b"## Version: v0.8.16\n" if name.endswith(".toc") else b"return true\n"
+            (provider / name.lower()).write_bytes(data.replace(b"\n", b"\r\n"))
+            hashes[name] = check.source_hash(data)
+        restart = {"schema": 1, "hash_mode": "utf8-lf", "id": "forever-workspace-restart", "client": "Forever",
+                   "scope": "restart", "cases": ["Restored"], "evidence": "Evidence.md",
+                   "source_fingerprints": {"Core/Test.lua": check.source_hash(b"return true\n")},
+                   "openmap_provider": {"version": "v0.8.16", "source_fingerprints": hashes}}
+        directory = self.root / "tests/compatibility"
+        directory.mkdir(parents=True)
+        (directory / "forever-workspace-restart.json").write_text(json.dumps(restart))
+        backpack = {**restart, "id": "forever-backpack-release", "cases": {}, "package_sha256": None}
+        (directory / "forever-backpack-release.json").write_text(json.dumps(backpack))
+        bags, workspace = check.release_live_evidence(self.root, installed=installed)
+        self.assertFalse(workspace["retest_required"])
+        self.assertEqual(workspace["openmap_provider"]["state"], "matches")
+
+        # A same-version vendor hotfix must also require a new workspace check.
+        (provider / "map/window.lua").write_text("return false\n")
+        unchanged_bags, workspace = check.release_live_evidence(self.root, installed=installed)
+        self.assertEqual(bags, unchanged_bags)
+        self.assertTrue(workspace["retest_required"])
+        self.assertEqual(workspace["changed_files"], [])  # Offhand's own bytes still match.
+        self.assertEqual(workspace["openmap_provider"]["changed_files"], ["Map/Window.lua"])
+
+        (provider / "openmap.toc").write_text("## Version: v0.8.17\n")
+        (provider / "map/window.lua").unlink()
+        status = check.openmap_status(installed, restart)
+        self.assertEqual(status["installed_version"], "v0.8.17")
+        self.assertEqual(status["changed_files"], ["OpenMap.toc", "Map/Window.lua (missing)"])
+
+    def test_openmap_comparison_distinguishes_absence_from_uninspected_installs(self):
+        self.assertEqual(check.openmap_status(None, {})["state"], "not-compared")
+        staged = self.root / "staging/Offhand"
+        self.assertEqual(check.openmap_status(staged, {})["state"], "not-compared")
+        forever = self.root / "_forever_/Interface/AddOns/Offhand"
+        self.assertEqual(check.openmap_status(forever, {})["state"], "different")
+        retail = self.root / "_retail_/Interface/AddOns/Offhand"
+        (retail.parent / "OpenMap").mkdir(parents=True)
+        self.assertEqual(check.openmap_status(retail, {})["state"], "not-applicable")
+        (staged.parent / "OpenMap").mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "Incomplete OpenMap"):
+            check.openmap_status(staged, {})
+
+    def test_ci_cannot_silently_skip_a_missing_map_escape_suite(self):
+        self.toc.write_text("Core/Test.lua\n")
+        (self.root / "Bindings.xml").write_text("<Bindings/>")
+        suites = self.root / "tests"
+        suites.mkdir()
+        (suites / "forever-workspace-restart.lua").touch()
+        with self.assertRaisesRegex(ValueError, r"Missing required regression suite: tests/forever-map-escape\.lua"):
+            check.run_checks(self.root, Namespace(skip_lua_tests=True))
 
     def test_missing_evidence_cannot_claim_live_coverage(self):
         receipt = {"schema": 1, "hash_mode": "utf8-lf", "id": "test", "client": "Forever 70959", "scope": "test",

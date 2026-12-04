@@ -20,20 +20,27 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         button:SetHeight(height)
         top = top + height + 6
     end
+    local policyTop = top + 38
+    local policy = CreateFrame("Frame", nil, panel)
+    policy:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -policyTop)
+    policy:SetWidth(650)
+    policy:Hide()
+    local policyHeight = 0
     local modes = inventoryOnly and {} or {
         {id = "off", label = L.SCAN_OFF, help = L.SCAN_OFF_HELP},
         {id = "review", label = L.SCAN_OBSERVE, help = L.SCAN_OBSERVE_HELP},
         {id = "mainhand", label = L.SCAN_AUTO, help = L.SCAN_AUTO_HELP},
     }
     for _, mode in ipairs(modes) do
-        mode.button = Button(panel, mode.label, 12, -top, 213, function()
+        mode.button = Button(policy, mode.label, 12, -policyHeight, 213, function()
             if self:Mode() ~= mode.id then self:SetMode(mode.id) end
             panel:Refresh()
         end)
-        local height = math.max(32, Paragraph(panel, mode.help, 237, top + 4, 403) + 8)
+        local height = math.max(32, Paragraph(policy, mode.help, 237, policyHeight + 4, 403) + 8)
         mode.button:SetHeight(height)
-        top = top + height + 6
+        policyHeight = policyHeight + height + 6
     end
+    policy:SetHeight(math.max(1, policyHeight))
 
     local browser = CreateFrame("Frame", nil, panel)
     local closedHeight = top + 40
@@ -50,6 +57,7 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
     filter:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
     local inventory, titles = {}, {}
     local chosenAddon, chosenWindow, selected, ignore
+    local review, remember
     local showDetails, recentOnly = false, false
     local Draw
     local function Words(name)
@@ -67,8 +75,16 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
     local listTop = filterTop + (inventoryOnly and 36 or 66)
     -- Reuse four row buttons per column even for a large installation.
     local function List(x, heading, choose)
-        Text(browser, heading, x, -listTop, 300)
+        local title = Text(browser, heading, x, -listTop, 300)
+        if title.SetMaxLines then title:SetMaxLines(1) end
         local rows, offset, items, current = {}, 0, {}, nil
+        local updating
+        local function SelectionVisible()
+            for i = 1, #rows do
+                if items[offset+i] and items[offset+i].id == current then return true end
+            end
+            return false
+        end
         local bar = controls.CreateFrame("Slider", nil, browser)
         bar:SetSize(14, 100)
         bar:SetPoint("TOPLEFT", browser, "TOPLEFT", x + 291, -listTop - 24)
@@ -106,25 +122,31 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         bar:EnableMouseWheel(true)
         bar:SetScript("OnMouseWheel", Wheel)
         bar:SetScript("OnValueChanged", function(_, value)
+            local wasVisible = SelectionVisible()
             offset = math.floor(value + 0.5)
             Paint()
+            if not updating and wasVisible ~= SelectionVisible() then Draw() end
         end)
         return function(values, selection, reset)
             items, current = values, selection
             local limit = math.max(0, #items - 4)
             local nextOffset = reset and 0 or math.min(offset, limit)
+            updating = true
             bar:SetMinMaxValues(0, limit)
             bar:SetValue(nextOffset)
+            updating = false
             offset = nextOffset
             if limit > 0 then bar:Show() else bar:Hide() end
             Paint()
-        end
+            return SelectionVisible()
+        end, title
     end
     local resetAddons, resetWindows = true, true
     local addons = List(12, L.SCAN_ADDONS, function(id)
         chosenAddon, chosenWindow, resetWindows = id, nil, true
     end)
-    local windows = List(330, L.SCAN_WINDOWS, function(id) chosenWindow = id end)
+    local windows, windowsTitle = List(330, L.SCAN_WINDOWS, function(id) chosenWindow = id end)
+    local noWindows = Text(browser, "", 330, -listTop - 24, 286)
     local function ResetLists()
         chosenAddon, chosenWindow, resetAddons, resetWindows = nil, nil, true, true
     end
@@ -198,28 +220,33 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         if not included[chosenAddon] then
             chosenAddon, chosenWindow, resetWindows = matches[1] and matches[1].id, nil, true
         end
-        addons(matches, chosenAddon, resetAddons)
+        local addon = addons(matches, chosenAddon, resetAddons) and chosenAddon
         local entries, visible = {}, {}
-        for _, row in ipairs(chosenAddon and self:WindowsFor(chosenAddon) or {}) do
+        for _, row in ipairs(addon and self:WindowsFor(addon) or {}) do
             if not recentOnly or recentNames[row.name] then
                 entries[#entries+1] = {id=row.name, label=WindowLabel(row)}
                 visible[row.name] = row
             end
         end
         if recentOnly then table.sort(entries, function(a,b) return recentNames[a.id] < recentNames[b.id] end) end
-        selected = visible[chosenWindow] or (entries[1] and visible[entries[1].id])
-        chosenWindow = selected and selected.name
-        windows(entries, chosenWindow, resetWindows)
+        if addon and not visible[chosenWindow] then chosenWindow = entries[1] and entries[1].id end
+        selected = windows(entries, chosenWindow, resetWindows) and visible[chosenWindow]
         resetAddons, resetWindows = false, false
         local status, integrated
-        if chosenAddon then status, integrated = self:AddonStatus(chosenAddon) end
+        if addon then status, integrated = self:AddonStatus(addon) end
+        local canRemember = remember and selected and Offhand.AddonWindowSelection:BrowserSelection(selected)
+        windowsTitle:SetText(addon and string.format(L.SCAN_WINDOWS_FOR, titles[addon] or Words(addon)) or L.SCAN_WINDOWS)
         local lines = {}
         if status then
-            lines[1] = (titles[chosenAddon] or Words(chosenAddon)) .. "  ·  " .. L["SCAN_" .. status]
+            lines[1] = (titles[addon] or Words(addon)) .. "  ·  " .. L["SCAN_" .. status]
                 .. (integrated and "  ·  " .. L.SCAN_HAS_BRIDGE or "")
         end
         if selected then
-            lines[#lines+1] = WindowLabel(selected) .. "  ·  " .. L["SCAN_" .. selected.status]
+            local label = WindowLabel(selected)
+            if not (canRemember and (selected.status == "DECLARED" or selected.status == "REVIEW")) then
+                label = label .. "  ·  " .. L["SCAN_" .. selected.status]
+            end
+            lines[#lines+1] = label
             if selected.bridge and selected.bridge.IsDefaultOnMainhand
                 and selected.bridge:IsDefaultOnMainhand(selected.name) then
                 lines[#lines+1] = L.SCAN_ON_MAIN
@@ -228,10 +255,26 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
             end
         elseif not chosenAddon then
             lines[1] = recentOnly and query == "" and L.SCAN_RECENT_EMPTY or L.SCAN_NO_ADDONS
-        elseif inventoryOnly then lines[#lines+1] = L.SCAN_EMPTY_KNOWN
-        elseif status == "DISABLED" then lines[#lines+1] = L.SCAN_EMPTY_DISABLED
-        elseif mode == "off" then lines[#lines+1] = L.SCAN_EMPTY_OFF
-        else lines[#lines+1] = L.SCAN_NO_WINDOWS end
+        elseif not addon or #entries > 0 then
+            lines[#lines+1] = L.SCAN_BROWSE_HELP
+        end
+        local empty, canDiscover
+        if addon and #entries == 0 then
+            if inventoryOnly and status == "DISABLED" then empty = L.SCAN_EMPTY_KNOWN
+            elseif status == "DISABLED" then empty = L.SCAN_EMPTY_DISABLED
+            elseif integrated then
+                empty = L.SCAN_EMPTY_INTEGRATED
+                for _, bridge in ipairs(Offhand.Bridges:ListForAddon(addon)) do
+                    if bridge.bagProvider and bridge.bagProvider.selfAnchored then empty = L.SCAN_EMPTY_BAG; break end
+                end
+            elseif inventoryOnly then empty = L.SCAN_EMPTY_KNOWN
+            else
+                canDiscover = mode == "off"
+                empty = canDiscover and L.SCAN_EMPTY_OFF or L.SCAN_NO_WINDOWS
+            end
+        end
+        noWindows:SetText(empty or "")
+        local emptyHeight = empty and controls.FitCompactParagraph(noWindows, empty, 286) or 0
         local action
         local hasPlacement = selected and (selected.status == "PLACED" or selected.status == "YIELDED")
         local placement = fixed and selected and (selected.status == "FIXED" or hasPlacement
@@ -252,15 +295,29 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
             end
             if not (enabledActions[1] or enabledActions[2]) then lines[#lines+1] = L.SCAN_PLACE_HINT end
         end
-        if showDetails and chosenAddon then
-            lines[#lines+1] = string.format(L.SCAN_FOLDER_ID, chosenAddon)
+        if showDetails and addon then
+            lines[#lines+1] = string.format(L.SCAN_FOLDER_ID, addon)
             if selected then lines[#lines+1] = string.format(L.SCAN_FRAME_ID, selected.name) end
         end
-        local bottom = listTop + 132
+        local bottom = listTop + math.max(132, 30 + emptyHeight)
         local detail = table.concat(lines, "\n")
         Position(kindText, 12, bottom)
         kindText:SetText(detail)
         bottom = bottom + controls.FitCompactParagraph(kindText, detail, 628) + 6
+        if review then
+            if canDiscover then
+                Position(review, 12, bottom)
+                review:Show()
+                bottom = bottom + 32
+            else review:Hide() end
+        end
+        if remember then
+            if canRemember then
+                Position(remember, 12, bottom)
+                remember:Show()
+                bottom = bottom + 32
+            else remember:Hide() end
+        end
         if action then
             Position(ignore, 12, bottom)
             ignore:SetText(action)
@@ -275,7 +332,7 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
             else button:Hide() end
         end
         if placement then bottom = bottom + 64 end
-        if chosenAddon then
+        if addon then
             Position(details, 12, bottom)
             controls.SetChoiceSelected(details, showDetails)
             details:Show()
@@ -292,6 +349,18 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         self:ToggleIgnore(selected)
         Draw()
     end)
+    if not inventoryOnly then
+        review = Button(browser, L.SCAN_ENABLE_REVIEW, 12, 0, 286, function()
+            if self:Mode() == "off" then self:SetMode("review") end
+            panel:Refresh()
+        end)
+        if Offhand.AddonWindowSelection then
+            remember = Button(browser, L.SCAN_PICK_POSITION, 12, 0, 286, function()
+                if selected then Offhand.AddonWindowSelection:PickBrowserWindow(selected) end
+                Draw()
+            end)
+        end
+    end
     if fixed then
         local function Failed(row) Offhand:Print(L.FIXED_FAILED, WindowLabel(row)) end
         local function Adjust(row)
@@ -361,6 +430,17 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
         if browser:IsShown() then Draw() end
     end
     local browse
+    if not inventoryOnly then
+        local settings = Button(panel, L.SCAN_SETTINGS, 328, -top, 310, function(button)
+            if policy:IsShown() then policy:Hide() else policy:Show() end
+            controls.SetChoiceSelected(button, policy:IsShown())
+            closedHeight = policyTop + (policy:IsShown() and policyHeight or 0) + 2
+            browser:ClearAllPoints()
+            browser:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, -closedHeight)
+            if browser:IsShown() then Draw() else Resize(closedHeight) end
+        end)
+        settings:SetHeight(32)
+    end
     panel.OpenInventory = function(_, startReview)
         if startReview and not inventoryOnly and self:Mode() ~= "review" then
             self:SetMode("review")
@@ -379,7 +459,10 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
             browser:Hide()
             browse:SetText(L.SCAN_BROWSE)
             Resize(closedHeight)
-        else panel:OpenInventory() end
+        else
+            panel:OpenInventory()
+            if panel.onInventoryOpened then panel.onInventoryOpened(closedHeight) end
+        end
     end)
     panel:SetHeight(closedHeight)
     panel:Refresh()
@@ -412,7 +495,7 @@ function Offhand.AddonScanner:CreateToolChooser(settings, openScanner)
     dialog:SetWidth(580)
     local title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOP", 0, -18)
-    title:SetText(L.ADDON_TOOLS_TITLE)
+    title:SetText(self.inventoryOnly and L.SCAN_BROWSE or L.ADDON_TOOLS_TITLE)
     dialog.title = title
     controls.StyleSurface(dialog, "window")
     local close = create("Button", nil, dialog, "UIPanelCloseButton")

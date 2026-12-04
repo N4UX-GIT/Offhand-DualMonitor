@@ -277,7 +277,7 @@ function Wizard:CreateFrame()
     displayCheck:SetSize(184, 24)
     displayCheck:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
     displayCheck:SetText(L["DISPLAY_CHECK_TITLE"])
-    displayCheck:SetScript("OnClick", function() Offhand.DisplayCheck:Open() end)
+    displayCheck:SetScript("OnClick", function() Offhand.DisplayCheck:Open(f) end)
     f.displayCheckButton = displayCheck
 
     f:SetScript("OnHide", function(self)

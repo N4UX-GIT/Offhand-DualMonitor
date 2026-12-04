@@ -321,7 +321,7 @@ local function FindNativeParts(outer)
         if type(outer.GetChildren) ~= "function" then return end
         local children = { outer:GetChildren() }
         for _, child in ipairs(children) do
-            if child and type(child.GetRegions) == "function" then
+            if Accessible(child) and type(child.GetRegions) == "function" then
                 local regions = { child:GetRegions() }
                 local fontString = SafeValue(child, "GetObjectType") == "FontString" and child or nil
                 for _, region in ipairs(regions) do
@@ -374,6 +374,7 @@ end
 
 local function RestoreNativeChild(child, state)
     if not child or not state then return true end
+    if not Accessible(child) then return false end
     local current = SafeValue(child, "GetAlpha")
     if type(current) ~= "number" then return false end
     -- Another addon changing alpha after our claim takes ownership from us.
@@ -553,7 +554,9 @@ local function ClaimOrRefresh(outer, child, nativeFont, text)
     frame:Show()
     LayoutReplacement(frame, text, nativeFont)
     frame:ClearAllPoints()
-    local anchored = pcall(frame.SetPoint, frame, "CENTER", outer, "CENTER", 0, 0)
+    -- Keep the speaker-facing edge in place as either body changes height.
+    -- A relative point follows Blizzard's visual child at its own scale.
+    local anchored = pcall(frame.SetPoint, frame, "BOTTOM", child, "BOTTOM", 0, 0)
     if not anchored or not SetNativeAlpha(child, 0) then
         ReleaseOuter(outer)
         return false
@@ -582,11 +585,10 @@ local function UpdateReplacements()
     for _, outer in pairs(list) do
         pcall(function()
             if not Accessible(outer) or not outer:IsShown() then return end
-            visible[outer] = true
             HookOuter(outer)
             local child, nativeFont = FindNativeParts(outer)
             local text = ReadNativeText(nativeFont)
-            if child and text then ClaimOrRefresh(outer, child, nativeFont, text) end
+            if child and text then visible[outer] = ClaimOrRefresh(outer, child, nativeFont, text) end
         end)
     end
     for outer in pairs(replacementByOuter) do

@@ -4,8 +4,8 @@
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another. Experimental original Wrath 3.3.5a compatibility test build.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.47
-## X-Offhand-Addon-Release: beta.47
+## X-Offhand-Release: beta.48
+## X-Offhand-Addon-Release: beta.48
 ## X-Offhand-Companion-Version: 2.1.9
 ## X-Offhand-Companion-Release: beta.6
 ## X-Offhand-Companion-Protocol: 1
@@ -33,6 +33,7 @@ Core\ForeverState.lua
 Core\Config.lua
 Core\UserMedia.lua
 Core\ManualCanvas.lua
+Core\ManualWindowLayout.lua
 Core\WindowCoverage.lua
 Core\WorkspaceRegions.lua
 Core\WorkspaceScale.lua
@@ -112,6 +113,7 @@ UI\AddonWindowSelection.lua
 UI\Options.lua
 UI\SetupVisuals.lua
 UI\DisplayIdentify.lua
+UI\ManualDragGuide.lua
 UI\DisplayCheck.lua
 UI\Minimap.lua
 UI\Onboarding.lua

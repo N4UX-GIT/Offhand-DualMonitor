@@ -120,6 +120,32 @@ local function Login()
 end
 
 local normalMetrics = metrics
+-- Show the notice for the real manifest version to an account upgrading from Beta 47.
+do
+    local current = Load({lastSeenRelease = "2.1.5-beta.47"})
+    assert(current.fullVersion == "2.1.5-beta.48")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.title.text:find(current.fullVersion, 1, true))
+    assert(notice.heading.text == current.L.WHATS_NEW_48_FOREVER_TITLE)
+    assert(notice.body.text == current.L.WHATS_NEW_48_FOREVER_BODY
+        and notice.body.text:find("OpenMap", 1, true) and notice.body.text:find("DaylightUI", 1, true)
+        and notice.body.text:find("Kintrok", 1, true) and not notice.body.text:find("David", 1, true))
+    assert(#notice.pages == 3, "Beta 48 release guide must cover Forever, Manual/HUD, and Settings changes")
+    notice.notesButton:Click()
+    assert(notice.link.text == "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. current.fullVersion)
+    notice.next:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_48_MANUAL_TITLE)
+    notice.next:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_48_SETTINGS_TITLE)
+    notice.next:Click()
+    assert(not notice:IsShown() and OffhandDB.lastSeenRelease == current.fullVersion)
+end
+
+-- Keep the multi-page Beta 47 controller, scrolling and client-specific coverage.
+cvars = {}
+metadata["X-Offhand-Release"] = "beta.47"
+metadata["X-Offhand-Addon-Release"] = "beta.47"
 local addon = Load()
 local firstRelease = addon.fullVersion
 assert(not frames.OffhandWhatsNewFrame, "login dialog must be created lazily")
@@ -131,6 +157,9 @@ assert(dialog.title.text:find(firstRelease, 1, true) and dialog.point[4] == 1560
 assert(not dialog.body.text:find(addon.L.WHATS_NEW_FALLBACK, 1, true),
     "publish concise in-game highlights for the version in the TOC")
 assert(dialog.updateButton.uiPrimary, "an earlier Companion beta should highlight the updates button")
+assert(dialog.updateButton:GetWidth() == dialog.notesButton:GetWidth()
+    and dialog.updateButton:GetHeight() == dialog.notesButton:GetHeight(),
+    "What's New action buttons must stay symmetric")
 for _, button in ipairs({dialog.updateButton, dialog.notesButton, dialog.next, dialog.previous}) do
     assert(button.normalFont == "GameFontHighlightSmall" and button.highlightFont == button.normalFont
         and button.disabledFont == "GameFontDisableSmall", "release actions must use consistent typography")
@@ -256,6 +285,9 @@ addon.L.WHATS_NEW_47_ALERTS_BODY = string.rep("Long localized paragraph about ch
 metrics = {isSpanned=true, gameLeft=20, gameRight=400, gameBottom=0, gameTop=304, gameWidth=380, gameHeight=304}
 SlashCmdList.OFFHAND("whatsnew")
 local shortPageHeight, shortPageScale = dialog:GetHeight(), dialog:GetScale()
+assert(dialog.updateButton:GetWidth() == dialog.notesButton:GetWidth()
+    and dialog.updateButton:GetHeight() >= 40,
+    "narrow What's New action buttons must stay symmetric and tall enough to wrap")
 dialog.next:Click()
 dialog.updateButton:Click()
 assert(chooser:IsShown() and not chooser.link:IsShown() and dialog:GetHeight()*dialog:GetScale() <= metrics.gameHeight - 31)

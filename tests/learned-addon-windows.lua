@@ -166,6 +166,116 @@ assert(not FindToolbar(), "Done exits the selection mode")
 windows:Run("forget AnotherConfigFrame")
 second.shown = false
 
+-- DingXP 1.3.2 starts a move on the same tracker from its body and its XP
+-- bar. Its resize grip only calls StopMovingOrSizing; a locked click does
+-- neither. Model that protocol without loading or altering the vendor addon.
+do
+    local hooks, mouseDown = 0, false
+    local previousHook, previousMouse = hooksecurefunc, IsMouseButtonDown
+    hooksecurefunc = function(root, method, observe)
+        local native = root[method]
+        root[method] = function(...) native(...); observe(...) end
+        hooks = hooks + 1
+    end
+    local limitedInput
+    IsMouseButtonDown = function()
+        if limitedInput then error("mouse query restricted in this hook") end
+        return mouseDown
+    end
+    loaded.DingXP = true
+    local tracker = Frame("DingXPTrackerFrame")
+    tracker.source = "Interface/AddOns/DingXP/Tracker.lua:152"
+    tracker.StartMoving = function() end
+    tracker.StopMovingOrSizing = function() end
+    local function Drag(x, y)
+        mouseDown = true
+        tracker:StartMoving()
+        tracker.points[1][4], tracker.points[1][5] = x, y
+        mouseDown = false
+        tracker:StopMovingOrSizing()
+    end
+    local function Reopen()
+        tracker.shown = false
+        windows:Refresh()
+        tracker.shown = true
+        tracker.points[1][4], tracker.points[1][5] = 1200, 950
+        windows:Refresh()
+    end
+    assert(windows:RememberSelection(assert(windows:DescribeSelection(tracker))))
+    local record = addon.db.learnedAddonWindows.DingXPTrackerFrame
+    Drag(200, 800)
+    Reopen()
+    assert(tracker:GetLeft() == 200 and tracker:GetTop() == 800,
+        "reopening must preserve the last actual drag within Offhand")
+    limitedInput = true
+    Drag(1400, 850)
+    limitedInput = false
+    Reopen()
+    assert(record.side == "MAINHAND" and tracker:GetLeft() == 1400 and tracker:GetTop() == 850,
+        "reopening must preserve a drag wholly inside Mainhand")
+    tracker.points[1][4] = 80
+    tracker:StopMovingOrSizing()
+    tracker:StartMoving() -- addon call outside a mouse gesture
+    tracker.points[1][4] = 180
+    tracker:StopMovingOrSizing()
+    Drag(900, 850) -- straddles the seam after applying the frame's scale
+    Reopen()
+    assert(tracker:GetLeft() == 1400 and tracker:GetTop() == 850,
+        "a resize, unpaired stop or ambiguous drop must keep the last completed placement")
+    windows:Run("")
+    Drag(1500, 800)
+    assert(record.x == 0.4, "in picker mode a drag stays provisional until Update")
+    assert(windows:RememberSelection(assert(windows:DescribeSelection(tracker))))
+    windows:Run("done")
+    assert(tracker:GetLeft() == 350 and not addon.db.learnedAddonWindows.DingXPTrackerFrame.side,
+        "Update from Mainhand still explicitly returns the window to Offhand")
+    metrics.workspaceRegions = {{id="left", x=0, y=0, width=500, height=600},
+        {id="upper", x=160, y=600, width=300, height=600}}
+    metrics.primaryWorkspaceRegion = "left"
+    Drag(480, 1800)
+    Reopen()
+    assert(addon.db.learnedAddonWindows.DingXPTrackerFrame.region == "upper"
+        and tracker:GetLeft() == 480 and tracker:GetTop() == 1800,
+        "a completed drag must remember the chosen workspace in a multi-region layout")
+    metrics.workspaceRegions, metrics.primaryWorkspaceRegion = nil, nil
+    Drag(1500, 800)
+    local restarted = {isForever=true, db=addon.db, Viewport=addon.Viewport, WorkspaceRegions=addon.WorkspaceRegions,
+        HUDCompatibility=addon.HUDCompatibility, CanvasCompatibility=addon.CanvasCompatibility}
+    assert(loadfile("Core/LearnedAddonWindows.lua"))("Offhand", restarted)
+    tracker.points[1][4], tracker.points[1][5] = 350, 700
+    restarted.LearnedAddonWindows:Refresh()
+    assert(tracker:GetLeft() == 1500 and tracker:GetTop() == 800,
+        "a fresh session must restore the learned Mainhand drop from the saved record")
+    assert(hooks == 4, "each session installs one observer pair per learned root")
+    windows:Run("forget DingXPTrackerFrame")
+    tracker.shown = false
+
+    local manager = Frame("DingXPManagerFrame")
+    manager.source = "Interface/AddOns/DingXP/Manager.lua:995"
+    manager.StartMoving = function() end
+    manager.StopMovingOrSizing = function() end
+    local scripts = {OnDragStart=manager.StartMoving, OnDragStop=manager.StopMovingOrSizing}
+    function manager:GetScript(key) return scripts[key] end
+    function manager:HookScript(key, after)
+        local before = scripts[key]
+        scripts[key] = function(...) before(...); after(...) end
+    end
+    assert(windows:RememberSelection(assert(windows:DescribeSelection(manager))))
+    scripts.OnDragStart(manager)
+    manager.points[1][4] = 1480
+    scripts.OnDragStop(manager)
+    manager.shown = false
+    windows:Refresh()
+    manager.shown = true
+    manager.points[1][4] = 350
+    windows:Refresh()
+    assert(manager:GetLeft() == 1480,
+        "direct native drag scripts cached before method hooks must also save the drop")
+    windows:Run("forget DingXPManagerFrame")
+    manager.shown = false
+    hooksecurefunc, IsMouseButtonDown = previousHook, previousMouse
+end
+
 -- Initial catalog roles use their reviewed root, source and shape.
 local journal = Frame("ForeverDungeonJournalFrame")
 journal.source = "Interface/AddOns/ForeverDungeonJournal/Core/Journal.lua:8997"
@@ -361,9 +471,11 @@ assert(dlInfo.writes == 0 and dlMover.writes == 0, "retired suite HUD frames mus
 dlInfo.shown, dlMover.shown, euiChat.shown, dlOpts.shown = false, false, false, false
 
 -- Verify Panel layout > Addon windows card description and multi-paragraph ? help
-local cardCalls, createdTexts = {}, {}
+local cardCalls, createdTexts, settingsButtons = {}, {}, {}
 local function MockWidget()
-    local w = {}
+    local w = {scripts = {}}
+    function w:SetText(value) self.text = value; settingsButtons[value] = self end
+    function w:SetScript(event, script) self.scripts[event] = script end
     local function Noop() end
     function w:CreateFontString()
         local fs = {SetPoint = Noop, SetJustifyH = Noop, SetWidth = Noop, SetHeight = Noop,
@@ -394,7 +506,12 @@ local function MockCard(_, title, _, ...)
     cardCalls[title] = {...}
     return MockWidget()
 end
-local built = mockWorkspace.WorkspaceOptions.Build({panels = MockWidget(), appearance = MockWidget(), profiles = MockWidget()}, MockCard, {})
+local confirmForget
+local built = mockWorkspace.WorkspaceOptions.Build({panels = MockWidget(), appearance = MockWidget(), profiles = MockWidget()}, MockCard,
+    {Confirm = function(_, text, callback)
+        assert(text:find("ExampleConfigFrame", 1, true))
+        confirmForget = callback
+    end})
 assert(built.learning ~= nil, "Forever WorkspaceOptions must build the Addon windows card")
 local helpParas = cardCalls[addon.L.LEARN_WINDOW_MODE_TITLE]
 assert(helpParas and #helpParas == 3
@@ -407,6 +524,36 @@ for _, t in ipairs(createdTexts) do
     if t == addon.L.LEARN_WINDOW_CARD_DESC then sawDesc = true end
 end
 assert(sawDesc, "Addon windows card must render an inline description")
+do
+    replacement.shown = true
+    local current = assert(windows:DescribeSelection(replacement))
+    assert(windows:RememberSelection(current))
+    replacement.shown = false
+    local forgetButton = settingsButtons[addon.L.LEARN_WINDOW_FORGET_SAVED]
+    local choose
+    MenuUtil = {CreateContextMenu = function(owner, populate)
+        assert(owner == forgetButton)
+        populate(owner, {CreateButton = function(_, name, action)
+            if name == current.name then choose = action end
+        end})
+    end}
+    mockWorkspace.Print = function() end
+    mockWorkspace.WorkspaceOptions:Refresh()
+    forgetButton.scripts.OnClick(forgetButton)
+    assert(choose, "the saved rule for a closed window must be selectable")
+    choose()
+    assert(confirmForget and addon.db.learnedAddonWindows[current.name], "choosing a rule only opens its confirmation")
+    local db = mockWorkspace.db
+    mockWorkspace.db = {}
+    confirmForget()
+    assert(db.learnedAddonWindows[current.name], "ignore old confirmations after switching profiles")
+    mockWorkspace.db = db
+    forgetButton.scripts.OnClick(forgetButton)
+    choose()
+    confirmForget()
+    assert(not addon.db.learnedAddonWindows[current.name], "forget a closed window through its settings action")
+    MenuUtil = nil
+end
 
 -- Done re-opens Offhand Settings only when launched from Settings (and never on auto-exit/combat)
 local optionsOpened, optionsClosed = 0, 0
@@ -483,7 +630,7 @@ do
         assert(named.status == "DECLARED" and not named.file)
         scanner:ToggleIgnore(named)
     end
-    assert(table.concat(names, ",") == "DaylightUIBook,DaylightUICharacter,DaylightUICraft,DaylightUILegacy,DaylightUILfg,DaylightUINpc,DaylightUIOptions,DaylightUISocial")
+    assert(table.concat(names, ",") == "DaylightUIBook,DaylightUICharacter,DaylightUICraft,DaylightUIGuild,DaylightUILegacy,DaylightUILfg,DaylightUINpc,DaylightUIOptions,DaylightUISocial")
     assert(not addon.db.addonScanner and not _G.DaylightUIBook, "browsing declarations must not create frames or rules")
     assert(not loaded.DaylightUI_Bags and select(2,scanner:AddonStatus("DaylightUI_Bags")))
     local bags = scanner:WindowsFor("DaylightUI_Bags")
@@ -500,7 +647,7 @@ do
     assert(#scanner:WindowsFor("DaylightUI") == #owned and scanner:WindowsFor("DaylightUI")[1].status == "DECLARED")
     assert(not (addon.db.addonScanner.rules or {}).DaylightUIBook)
     addon.db.learnedAddonWindows.DaylightUIOptions = {owner="DaylightUI", file="options/panel.lua"}
-    assert(scanner:WindowsFor("DaylightUI")[7].status == "MANUAL", "a real manual rule takes precedence over the inventory label")
+    assert(scanner:WindowsFor("DaylightUI")[8].status == "MANUAL", "a real manual rule takes precedence over the inventory label")
     addon.db.learnedAddonWindows.DaylightUIOptions = nil
     scanner:SetMode("off")
     addon.db.addonScanner = nil
@@ -734,13 +881,29 @@ local function Displays(text)
     end
 end
 local L = addon.L
+local browserReveals = 0
+scannerCard.onInventoryOpened = function(inset)
+    assert(inset > 0, "the browser must reveal the results section after restacking the full card")
+    browserReveals = browserReveals+1
+end
 assert(buttons[L.SCAN_OFF].selected and Displays(L.SCAN_OFF_HELP) and Displays(L.SCAN_OBSERVE_HELP) and Displays(L.SCAN_AUTO_HELP))
+buttons[L.SCAN_SETTINGS].click(buttons[L.SCAN_SETTINGS])
+assert(buttons[L.SCAN_SETTINGS].selected and scanner:Mode() == "off", "viewing discovery settings must not start automatic placement")
 inventoryFolders[#inventoryFolders + 1] = "DaylightUI"
 inventoryFolders[#inventoryFolders + 1] = "DaylightUI_Bags"
 inventoryFolders[#inventoryFolders + 1] = "DBM-Core"
 inventoryFolders[#inventoryFolders + 1] = "BugSack"
+inventoryFolders[#inventoryFolders + 1] = "Baganator"
+loaded.Baganator = true
+assert(loadfile("Bridges/Baganator/Data.lua"))("Offhand", addon)
+assert(loadfile("Bridges/Baganator/Bags.lua"))("Offhand", addon)
 assert(loadfile("Bridges/BugSack/Bridge.lua"))("Offhand", addon)
 buttons[L.SCAN_BROWSE].click()
+editBox.value = "Baganator"
+editBox.scripts.OnTextChanged()
+assert(Displays(L.SCAN_EMPTY_BAG) and not buttons[L.SCAN_ENABLE_REVIEW]:IsShown(),
+    "an integrated self-anchored backpack should explain where to move it even with an empty list")
+assert(browserReveals == 1, "expansion reveals the browser once and filtering leaves scrolling alone")
 editBox.value = "BugSack"
 editBox.scripts.OnTextChanged()
 assert(buttons[5].value == "BugSack" and Displays(L.SCAN_DECLARED),
@@ -754,6 +917,8 @@ buttons[L.SCAN_DETAILS].click()
 local firstWindow = buttons[5].value
 buttons[5].scripts.OnMouseWheel(buttons[5], -1)
 assert(buttons[5].value ~= firstWindow, "the window column scrolls independently")
+assert(not Displays(L.SCAN_DECLARED) and not buttons[L.SCAN_PICK_POSITION]:IsShown(),
+    "a window scrolled out of view cannot retain its instructions or actions")
 buttons[5].click()
 scannerCard:Refresh()
 assert(buttons[5].selected and Displays(buttons[5].value), "refresh keeps the selected window")
@@ -771,13 +936,20 @@ editBox.scripts.OnTextChanged()
 local firstLabel = buttons[1].value
 buttons[1].scripts.OnMouseWheel(buttons[1], -1)
 assert(buttons[1].value ~= firstLabel)
+assert(not Displays(string.format(L.SCAN_WINDOWS_FOR, firstLabel)) and not buttons[L.SCAN_DETAILS]:IsShown(),
+    "scrolling past the selected addon clears its results until a visible row is selected")
 buttons[1].click()
 assert(buttons[1].selected)
 editBox.value = "Dormant"
 editBox.scripts.OnTextChanged()
 assert(Displays("Dormant") and Displays(L.SCAN_DISABLED) and Displays(L.SCAN_EMPTY_DISABLED))
-buttons[L.SCAN_OBSERVE].click()
-assert(scanner:Mode() == "review" and buttons[L.SCAN_OBSERVE].selected and Displays(L.SCAN_EMPTY_DISABLED))
+assert(not buttons[L.SCAN_ENABLE_REVIEW]:IsShown())
+editBox.value = "OffhandHelper"
+editBox.scripts.OnTextChanged()
+assert(Displays(string.format(L.SCAN_WINDOWS_FOR, "Offhand Helper")) and buttons[L.SCAN_ENABLE_REVIEW]:IsShown())
+buttons[L.SCAN_ENABLE_REVIEW].click()
+assert(scanner:Mode() == "review" and buttons[L.SCAN_OBSERVE].selected and Displays(L.SCAN_NO_WINDOWS)
+    and editBox.value == "OffhandHelper" and not buttons[L.SCAN_ENABLE_REVIEW]:IsShown())
 editBox.value = "LATER"
 editBox.scripts.OnTextChanged()
 assert(Displays("Later") and Displays("Large Addon Settings"))
@@ -788,6 +960,34 @@ buttons[L.SCAN_FORGET].click()
 assert(Displays(L.SCAN_IGNORED) and Displays(L.SCAN_ALLOW_HELP) and large.points[1][3] == "CENTER")
 buttons[L.SCAN_FORGET].click()
 assert(Displays(L.SCAN_ACTIVE))
+do
+    assert(not selection:BrowserSelection(nil) and not selection:BrowserSelection({})
+        and not selection:BrowserSelection({name="MissingWindow",owner="Unknown"}))
+    local selectedBeforeSwitch = assert(scanner:WindowsFor("Later")[1])
+    local profile = addon.db
+    addon.db = {enabled=true}
+    assert(not selection:BrowserSelection(selectedBeforeSwitch), "stale results must never start a new profile's picker")
+    addon.db = profile
+    assert(buttons[L.SCAN_PICK_POSITION]:IsShown())
+    local browserCreate = CreateFrame
+    addon.Options = {Close = function() end, Open = function() optionsOpened = optionsOpened + 1 end}
+    CreateFrame = oldCreate
+    buttons[L.SCAN_PICK_POSITION].click()
+    local bar = assert(FindToolbar())
+    assert(FindButton(large:GetName()) and not FindButton("ExampleConfigFrame"), "the result opens the picker for that window alone")
+    large.shown = false
+    selection:Refresh()
+    assert(not FindButton(large:GetName()) and not FindButton("ExampleConfigFrame"), "a hidden selected window must never substitute another frame")
+    large.shown = true
+    selection:Refresh()
+    local opened = optionsOpened
+    bar.add.scripts.OnClick()
+    assert(not FindToolbar() and optionsOpened == opened + 1 and addon.db.learnedAddonWindows[large:GetName()],
+        "explicitly saving the selected window returns to settings")
+    assert(windows:ForgetName(large:GetName()))
+    CreateFrame = browserCreate
+    addon.Options = nil
+end
 editBox.value = "no addon matches"
 editBox.scripts.OnTextChanged()
 assert(Displays(L.SCAN_NO_ADDONS) and not buttons[L.SCAN_FORGET]:IsShown())
@@ -823,6 +1023,7 @@ do
         assert(a[1]==p and a[4]==x and a[5]==y, table.concat({a[1],a[4],a[5]},","))
     end
     buttons[L.SCAN_BROWSE].click()
+    assert(browserReveals == 1, "collapsing the browser does not scroll the settings page")
     buttons[L.SCAN_OBSERVE].click()
     combat = true
     toast.shown = true

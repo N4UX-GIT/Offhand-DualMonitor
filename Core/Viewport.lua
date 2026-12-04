@@ -523,9 +523,31 @@ local function SafeSingleScreenMetrics(sw, sh, pw, ph, preset, topologyStatus, m
     }
 end
 
-local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, check)
+-- Bordered Windows titlebars and taskbars trim a manual mixed-height span vertically while
+-- shifting the client bottom above the shorter monitor's physical bottom. Cap manual aspect/seed
+-- heights to the remaining visible height on that shorter monitor so WorldFrame and generated HUD
+-- top edges stay below the physical top bezel instead of extending into the void.
+local function BorderedMixedHeightMaxHeight(self, pw, ph, width)
+    if type(self.GetSetupDisplaySizes) ~= "function" then return nil end
+    local _, _, displays = self:GetSetupDisplaySizes()
+    if type(displays) ~= "table" or #displays ~= 2 then return nil end
+    local a, b = displays[1], displays[2]
+    if not a or not b or a.height == b.height then return nil end
+    local planWidth = a.width + b.width
+    local planHeight = math.max(a.height, b.height)
+    local shorter = a.height < b.height and a or b
+    local chromeY = planHeight - ph
+    if math.abs(pw - planWidth) > planWidth * 0.05 then return nil end
+    if chromeY < 16 or chromeY > math.floor(planHeight * 0.12) then return nil end
+    if math.abs(width - shorter.width) > shorter.width * 0.10 then return nil end
+    local bottomChrome = math.floor(chromeY * 0.625 + 0.5)
+    return math.max(1, shorter.height - bottomChrome)
+end
+
+local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, check, seed)
     if not pw or pw <= 0 or not ph or ph <= 0 then pw, ph = sw, sh end
-    local db = Offhand.db
+    local db = seed or Offhand.db
+    if not db then return SafeSingleScreenMetrics(sw, sh, pw, ph) end
     local preset = db.layoutPreset or "PORTRAIT_LEFT_LANDSCAPE_RIGHT"
     local topology, topologyStatus, monitorSizeReported = self:GetCompanionTopology(pw, ph, sw, sh)
     if check then check.monitorSizeReported = monitorSizeReported == true end
@@ -636,6 +658,11 @@ local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, ch
                 or Number(db.customAspectRatio, 16 / 9, 0.25, 8)
             height = width / ar
         end
+        local cappedManualHeight = (mode ~= "FILL" or (db.aspectRatioMode and Number(db.gameHeightRatio, 0.5625, 0.05, 1) < 0.999))
+            and BorderedMixedHeightMaxHeight(self, pw, ph, width) or nil
+        if cappedManualHeight then
+            height = math.min(height, math.max(1, cappedManualHeight - bottom))
+        end
         height = math.max(1, math.min(math.floor(height + 0.5), ph - bottom))
     end
     
@@ -649,14 +676,33 @@ local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, ch
     
     local gameHeight = height * uy
     local workspaceLeft, workspaceBottom, workspaceWidth, workspaceHeight
+    local swappedStart, swappedExtent
+    if acceptedManual and manual.GetEstimatedWorkspacePixels then
+        swappedStart, swappedExtent = manual:GetEstimatedWorkspacePixels(acceptedManual.id, isVertical and pw or ph)
+    end
     if isVertical then
         workspaceLeft, workspaceWidth = 0, pw
+        if seed then
+            workspaceWidth = math.floor(pw * seed.workspaceFraction + 0.5)
+            workspaceLeft = pw - workspaceWidth
+        elseif swappedStart then
+            workspaceLeft, workspaceWidth = swappedStart, swappedExtent
+        elseif acceptedManual and acceptedManual.record.estimatedStackedWidths then
+            local record = acceptedManual.record
+            local rect = record.primaryPosition == db.primaryPosition and record.workspace or record.game
+            workspaceWidth = math.floor(pw * rect.width + 0.5)
+            workspaceLeft = math.floor(pw * rect.x + 0.5)
+        end
         workspaceBottom = db.primaryPosition == "TOP" and 0 or (bottom + height + bezel)
         workspaceHeight = deck
     else
         workspaceLeft = db.primaryPosition == "LEFT" and (left + width + bezel) or 0
         workspaceBottom, workspaceWidth, workspaceHeight = 0, deck, ph
-        if acceptedManual then
+        if seed then
+            workspaceHeight = math.floor(ph * seed.workspaceFraction + 0.5)
+        elseif swappedStart then
+            workspaceBottom, workspaceHeight = swappedStart, swappedExtent
+        elseif acceptedManual then
             workspaceBottom, workspaceHeight = manual:WorkspaceVerticalPixels(
                 acceptedManual.record, db.primaryPosition, ph)
         end
@@ -686,6 +732,7 @@ local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, ch
             acceptedManual.record.referenceWidth, acceptedManual.record.referenceHeight) or nil,
         manualCanvasName = acceptedManual and acceptedManual.record.name or nil,
         manualCanvasSource = acceptedManual and acceptedManual.record.source or nil,
+        manualWindowLayout = seed,
     }
 end
 
@@ -695,8 +742,18 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
     return CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph)
 end
 
-function Viewport:GetManualPreviewMetrics()
-    return self:GetMetrics(true)
+function Viewport:GetManualPreviewMetrics(useWindowEstimate)
+    local preview = self:GetMetrics(true)
+    local manual = Offhand.ManualCanvas
+    if useWindowEstimate and preview.isSpanned and not preview.companionTopology and not preview.manualCanvas
+        and manual and manual.GetWindowLayoutSeed then
+        local seed = manual:GetWindowLayoutSeed(preview.physicalWidth, preview.physicalHeight)
+        if seed then
+            return CalculateMetrics(self, true, preview.screenWidth, preview.screenHeight,
+                preview.physicalWidth, preview.physicalHeight, nil, seed)
+        end
+    end
+    return preview
 end
 
 -- This is the sole scale owner. Never call it from HUD/frame-position hooks.
@@ -884,23 +941,57 @@ local function DiagnosticCVarFallback(primary, fallback)
     return value
 end
 
-local function ReadDisplayDimensions(getter)
+local function ReadDisplayDimensions(getter, ...)
     if type(getter) ~= "function" then return end
-    local ok, w, h = pcall(getter)
+    local ok, w, h = pcall(getter, ...)
     if not ok or (issecretvalue and (issecretvalue(w) or issecretvalue(h))) then return end
     if type(w) == "number" and type(h) == "number"
         and w > 0 and w < math.huge and h > 0 and h < math.huge then return w, h end
 end
 
-local function GameWindowDimensions()
-    if not C_VideoOptions or type(C_VideoOptions.GetCurrentGameWindowSize) ~= "function" then return end
-    local window = C_VideoOptions.GetCurrentGameWindowSize()
+local function VideoDimensions(getter, ...)
+    if type(getter) ~= "function" then return end
+    local window = getter(...)
     if (issecretvalue and issecretvalue(window)) or not window then return end
     return window.x, window.y
 end
 
+local function GameWindowDimensions()
+    return VideoDimensions(C_VideoOptions and C_VideoOptions.GetCurrentGameWindowSize)
+end
+
+function Viewport:GetGameWindowSize()
+    return ReadDisplayDimensions(GameWindowDimensions)
+end
+
+function Viewport:GetSetupDisplaySizes()
+    local w, h = self:GetGameWindowSize()
+    local displays = {}
+    local displayCount
+    if C_VideoOptions and C_VideoOptions.GetDefaultGameWindowSize and type(GetMonitorCount) == "function" then
+        local ok, count = pcall(GetMonitorCount)
+        if ok and not (issecretvalue and issecretvalue(count)) and type(count) == "number"
+            and count >= 2 and count <= 65 then
+            -- Blizzard Graphics reserves the first entry for "use primary".
+            displayCount = count - 1
+            for index = 1, displayCount do
+                local width, height = ReadDisplayDimensions(VideoDimensions, C_VideoOptions.GetDefaultGameWindowSize, index)
+                if width then displays[#displays + 1] = {index = index, width = width, height = height} end
+            end
+        end
+    end
+    return w, h, displays, displayCount
+end
+
 local function CanvasDimensions()
     return UIParent:GetWidth(), UIParent:GetHeight()
+end
+
+function Viewport:GraphicsSettingsOpen()
+    for _, panel in ipairs({SettingsPanel or false, VideoOptionsFrame or false}) do
+        if panel and panel.IsShown and panel:IsShown() then return true end
+    end
+    return false
 end
 
 local function PixelHeightForCanvas(aspect, width, height)
@@ -1120,12 +1211,16 @@ function Viewport:GetPerformanceDiagnostics(metrics)
     return diagnostics
 end
 
-function Viewport:CaptureDiagnostics(remember)
+function Viewport:CaptureDiagnostics(remember, includeCanvas)
     local m = self:GetMetrics()
     local snapshot = { metrics = m, frames = {} }
-    local ok, world = pcall(function()
-        local frame = _G.WorldFrame
+    local function ReadPhysicalBounds(frame, onlyShown)
         if not frame or FrameIsForbidden(frame) then return end
+        if onlyShown then
+            local shown = frame:IsShown()
+            if issecretvalue and issecretvalue(shown) then return end
+            if not shown then return nil, "hidden" end
+        end
         local x, y, w, h = frame:GetRect()
         local scale = frame:GetEffectiveScale()
         local values = {x, y, w, h, scale}
@@ -1143,9 +1238,17 @@ function Viewport:CaptureDiagnostics(remember)
             factorY = factor * m.physicalHeight / m.screenHeight
         end
         return {x=x*factorX, y=y*factorY, width=w*factorX, height=h*factorY, scale=scale}
-    end)
+    end
+    local ok, world = pcall(ReadPhysicalBounds, _G.WorldFrame)
     if not ok then world = nil end
     snapshot.frames.WorldFrame = world
+    if includeCanvas then
+        local readable, bounds, status = pcall(ReadPhysicalBounds, Offhand.canvas, true)
+        if readable then
+            snapshot.frames.OffhandCanvasFrame = bounds
+            snapshot.canvasStatus = status
+        end
+    end
     snapshot.viewportMatches = world and math.abs(world.x - m.gamePixelLeft) < 1
         and math.abs(world.y - m.gamePixelBottom) < 1
         and math.abs(world.width - m.gamePixelWidth) < 1

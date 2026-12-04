@@ -122,6 +122,85 @@ for _, spanned in ipairs({ false, true }) do
     restartWith(spanned, false, true, false)
 end
 
+-- On restored-window login, OpenMap 0.8.15 can reset an unreachable saved
+-- title. Exercise the actual login, display debounce, reopen and vendor apply.
+local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosition, docked)
+    local saved = lastPosition and {x=122, y=396, canvasWidth=1440, canvasHeight=600}
+    OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
+        savedWorkspacePositions={WorldMapFrame=saved}, openWorkspacePanels={WorldMapFrame=savedOpen},
+        externalMapAutoFitOwner=false}
+    OffhandCharDB = {}
+    local event, settle, metrics, addon = startSession(false)
+    local expectedX, expectedY = 122, 396
+    if lastPosition == "secondary" then
+        assert(loadfile("Core/WorkspaceRegions.lua"))("Offhand", addon)
+        saved.regionId, saved.regionX, saved.regionY = "upper", .25, .75
+        metrics.primaryWorkspaceRegion = "lower"
+        metrics.workspaceRegions = {{id="lower",x=0,y=0,width=1440,height=600},
+            {id="upper",x=200,y=600,width=1200,height=800}}
+        expectedX, expectedY = 500, 1200
+    end
+    C_AddOns = {IsAddOnLoaded=function(name) return name=="OpenMap" end}
+    dofile("tests/support/core-bridges.lua").Load(addon, {"Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua",
+        "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua", "Bridges/OpenMap/Init.lua"})
+    local map = WorldMapFrame
+    local db = {enabled=true, window=vendorPoint or false, windowSize=false, windowScale=.8}
+    local applies = 0
+    local function Apply()
+        applies = applies + 1
+        map.x = db.window and db.window[3] * db.windowScale or 1600
+        map.y = db.window and db.window[4] * db.windowScale or 500
+    end
+    local module = {enabled=true, db=db}
+    function module:WindowOptions(opts, get, set, off)
+        opts.windowScale = {min=.5,max=1.6,step=.05,disabled=off,
+            set=function(info, v) set(info, v); Apply() end}
+    end
+    OpenMapDB, OpenMapAPI = {worldmap=db}, {major=1,version=4}
+    if docked then OpenMapAPI.IsWindowHeld=function() return docked end end
+    OpenMap = {version="v0.8.15", GetModule=function() return module end}
+    map.IsForbidden, map.IsMaximized = function() return false end, function() return false end
+    map.GetScale, map.GetEffectiveScale = function() return .8 end, function() return .8 end
+    map.OnShow = Apply
+    addon.Canvas.IsFrameOnWorkspace = function(frame) return frame.x and frame.x < metrics.gameLeft end
+    if alreadyShown then map:Show() end
+    event("PLAYER_ENTERING_WORLD", true, false)
+    settle()
+    assert(db.window==(vendorPoint or false) and map.opens==(alreadyShown and 1 or 0))
+    metrics.isSpanned = true
+    event("DISPLAY_SIZE_CHANGED")
+    event("UI_SCALE_CHANGED")
+    settle()
+    assert(not next(addon.Bridges.errors), next(addon.Bridges.errors))
+    if docked then
+        assert(map.opens==0 and db.window==false, "late span opened the map while an external dock held it closed")
+        docked=false
+        addon.Canvas:RestorePersistentFrames("reload")
+    end
+    assert(map.opens==((alreadyShown or savedOpen) and 1 or 0))
+    if vendorPoint then
+        assert(db.window==vendorPoint and map.x==1600, "a valid OpenMap Mainhand save wins")
+    elseif savedOpen and saved then
+        assert(map.x==expectedX and map.y==expectedY and db.windowScale==.8 and db.windowSize==false,
+            "restore the saved Offhand point at the owner's scale on the first span")
+        db.window={"TOPLEFT","BOTTOMLEFT",2000,625}
+        Apply()
+        local count=applies
+        addon.Canvas:RestorePersistentFrames()
+        assert(applies==count and map.x==1600, "a later repair must respect a new vendor move")
+    else
+        assert(db.window==false, "a missing position or closed workspace map cannot seed vendor geometry")
+    end
+end
+restartWithOpenMap(false,true,nil,true)
+restartWithOpenMap(true,true,nil,true)
+restartWithOpenMap(false,true,nil,"secondary")
+restartWithOpenMap(false,true,{"TOPLEFT","BOTTOMLEFT",2000,625},true)
+restartWithOpenMap(false,true,nil,false)
+restartWithOpenMap(false,false,nil,true)
+restartWithOpenMap(false,true,nil,true,true)
+C_AddOns, OpenMap, OpenMapAPI, OpenMapDB = nil, nil, nil, nil
+
 -- A reload after changing the enabled addons creates fresh vendor frames.
 -- Use the actual native logout capture and the bag provider's login events.
 local vendorRoot = "Baganator_CategoryViewBackpackViewFrameTest"

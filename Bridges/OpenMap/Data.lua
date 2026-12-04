@@ -24,7 +24,8 @@ local LOADED = { loaded = "OpenMap" }
 API.RegisterAddonData("OpenMap", {
     ownership = {
         { role = "map.owner", name = "OpenMap", order = 30, detect = LOADED,
-            positionsMap = true, escapeProtection = true, gamepadNative = true },
+            positionsMap = true, escapeProtection = true, gamepadNative = true,
+            placementHelpKey = "WORKSPACE_PLAN_OPENMAP" },
         { role = "map.cameraOwner", name = "OpenMap", order = 10, detect = { global = "OpenMapAPI" } },
         { role = "map.integration", name = "OpenMap", order = 10, versionNamespace = "OpenMap" },
     },

@@ -49,6 +49,28 @@ local function RemoveButton(frame)
     spare[#spare + 1] = button
 end
 
+function Selection:IsActive()
+    return session ~= nil
+end
+
+-- Inventory entries survive a window closing, a profile switch, and addon updates.
+-- Offer the picker only for the same live window the user selected in the browser.
+function Selection:BrowserSelection(row)
+    if type(row) ~= "table" or type(row.name) ~= "string" or (row.profile and row.profile ~= Offhand.db)
+        or row.status == "BRIDGE" or row.status == "COVERED" or row.status == "CHANGED" then return end
+    local frame = _G[row.name]
+    if not frame or not Windows:GetSelectionMetrics() then return end
+    local current = Windows:DescribeSelection(frame)
+    if current and current.name == row.name and current.owner == row.owner
+        and (not row.file or row.file == current.file) then return current end
+end
+
+function Selection:PickBrowserWindow(row)
+    local current = self:BrowserSelection(row)
+    if not current or session then return end
+    self:Toggle(true, current)
+end
+
 function Selection:Stop(reopenOptions)
     if not session then return end
     local shouldReopen = reopenOptions == true and session.openedFromOptions == true
@@ -82,6 +104,8 @@ local function SaveWindow(button)
         HideOutlineTooltip()
         RemoveButton(window.frame)
         Offhand:Print(Offhand.L["LEARN_WINDOW_SAVED"], window.name)
+        if session.target then Selection:Stop(true); return end
+        session.lastSaved = window.name
         Selection:Refresh()
     else
         Offhand:Print(Offhand.L["LEARN_WINDOW_CANNOT_SAVE"], window.name)
@@ -200,6 +224,7 @@ local function SetFocus(index)
     end
     toolbar.next:SetEnabled(#session.windows > 1)
     toolbar.add:SetEnabled(window ~= nil)
+    toolbar.add:SetText(Offhand.L[window and window.remembered and "LEARN_WINDOW_PILL_UPDATE" or "LEARN_WINDOW_PILL_ADD"])
     if toolbar.forget then toolbar.forget:SetEnabled(window ~= nil and window.remembered == true) end
     if window then
         if toolbar.focusText.SetTextColor then
@@ -241,7 +266,15 @@ function Selection:Refresh()
         self:Stop()
         return
     end
-    local windows = Windows:FindSelections(session.saved)
+    local windows
+    if session.target then
+        local current = Windows:DescribeSelection(session.target.frame)
+        windows = {}
+        if current and current.name == session.target.name and current.owner == session.target.owner
+            and current.file == session.target.file then windows[1] = current end
+    else
+        windows = Windows:FindSelections(session.saved)
+    end
     table.sort(windows, function(a, b)
         if a.owner == b.owner then return a.name < b.name end
         return a.owner < b.owner
@@ -255,6 +288,10 @@ function Selection:Refresh()
     session.windows = windows
     SetFocus(visible[session.focused] or math.max(1, math.min(session.index, #windows)))
     local hintText = Offhand.L[#windows > 0 and "LEARN_WINDOW_MODE_HELP" or "LEARN_WINDOW_NO_TARGET"]
+    if #windows == 0 and (session.target or session.lastSaved) then
+        hintText = session.target and string.format(Offhand.L.LEARN_WINDOW_CANNOT_SAVE, session.target.name)
+            or string.format(Offhand.L.LEARN_WINDOW_SAVED, session.lastSaved)
+    end
     toolbar.hintText = hintText
     toolbar.hint:SetText(hintText)
     FitToolbar()
@@ -285,7 +322,7 @@ local function CreateToolbar()
     end
     bar.next = Button(L["BTN_NEXT"], function() Selection:Cycle(1) end)
     bar.next:SetPoint("BOTTOMLEFT", 12, 12)
-    bar.add = Button(ADD or L["BTN_REAPPLY"], function() Selection:AddFocused() end)
+    bar.add = Button(L["LEARN_WINDOW_PILL_ADD"], function() Selection:AddFocused() end)
     bar.add:SetPoint("LEFT", bar.next, "RIGHT", 6, 0)
     bar.forget = Button(L["LEARN_WINDOW_BTN_FORGET"], function() Selection:ForgetFocused() end)
     bar.forget:SetPoint("LEFT", bar.add, "RIGHT", 6, 0)
@@ -306,7 +343,7 @@ local function CreateToolbar()
     return bar
 end
 
-function Selection:Toggle(fromOptions)
+function Selection:Toggle(fromOptions, target)
     if session then
         self:Stop()
         return
@@ -332,7 +369,7 @@ function Selection:Toggle(fromOptions)
     toolbar:ClearAllPoints()
     toolbar:SetPoint("TOP", UIParent, "BOTTOMLEFT",
         (metrics.gameLeft + metrics.gameRight) / 2, metrics.gameTop - 12)
-    session = {db = Offhand.db, saved = {}, windows = {}, index = 1, openedFromOptions = fromOptions == true}
+    session = {db = Offhand.db, saved = {}, windows = {}, index = 1, target = target, openedFromOptions = fromOptions == true}
     toolbar:Show()
     self:Refresh()
 end

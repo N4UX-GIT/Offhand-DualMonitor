@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-backpack-release",
+  "client": "Forever 1.60.1.71139",
+  "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
+  "cases": {
+    "native-to-baganator": "On Moonweaver, BagHide closed the Baganator backpack. After disabling Baganator for this character and reloading, physical B closed then opened the native combined backpack. It was visible on Offhand at left 739.538. Re-enabling Baganator 871 and reloading restored its backpack on Offhand at left 733.539 with its open record before any bag input.",
+    "bag-key-keep-open": "With keepBagToggleOpen enabled outside combat, the B binding reported CLICK OffhandWorkspaceToggleKey:LeftButton. A physical B press kept the Baganator backpack visible at left 733.539.",
+    "closed-reload-and-reopen": "BagHide closed the backpack and cleared the saved-open record. It was still hidden with no saved-open record after reload. Physical B reopened it on Offhand at left 706.974. The original keepBagToggleOpen=false preference and enabled Baganator state were restored."
+  },
+  "package_sha256": "1ee26962c98acb5e9bdb5353c2aeadaa72a93e487fffeab549b362bf0c47d0b1",
+  "evidence": "docs/COMPATIBILITY.md",
+  "source_fingerprints": {
+    "Bridges/Baganator/Bags.lua": "4948416bfb88f77cd1e22f1607510574b0f4f392b9fef2ecd297d70d7bf9d91c",
+    "Bridges/DaylightUI/Bags.lua": "f272ab42437501ca408c24c33e9932f884bfd80b24760fe85f5ce0d58002fc6d",
+    "Core/BagPersistence.lua": "4825c7e640d9464106241addb32cbedac586507f7fca3bbc3870583c5bdd4815",
+    "Core/Canvas.lua": "4b617b139b51ef505ad75334912f76384cafd3a41799abeb818eb0df8cab937c",
+    "Core/CanvasBackpackState.lua": "3799804bcdc32e7c90fee3d0c2b0abaa4982a8148d704dfbad4222bf3256020b",
+    "Core/CanvasForeverBags.lua": "7fba36c5608b9e782708d520577921c7b06cbfebfec8a03638002826f0957566",
+    "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
+    "Core/Init.lua": "0ce2ce4e26a31a6d54c61e32afc9c32289901415ce258d2f3b9b0b1b1245341d",
+    "Core/WorkspaceBehavior.lua": "2ab2e8660965e52641a883a4821bf1ebf2fd38bce77dcaa65b9175133f893eac"
+  },
+  "recorded_at": "2026-12-04",
+  "candidate": "beta48-release-pass-6",
+  "providers": {
+    "Offhand": "2.1.5-beta.48",
+    "Companion": "2.1.9-beta.6",
+    "Bags": "Blizzard combined bags and Baganator 871 (single view, Blizzard skin)"
+  }
+}

@@ -18,7 +18,11 @@ Use `docs/COMPATIBILITY.md` for supported scenarios and remaining live checks.
 Before live QA, compare the installed addon with the intended checkout using
 `--installed <Offhand-folder>`. Record deliberate differences from other
 candidate branches rather than overwriting them. Before release, test the
-combined candidate and check `--require-fresh-live`. A source fingerprint
+combined candidate using the [Forever release pass](docs/COMPATIBILITY.md#forever-release-pass)
+and check `--require-fresh-live --package <tested-addon.zip>` with the actual
+Forever `--installed` path. For OpenMap bridge changes, run the
+[reviewed provider replays](docs/COMPATIBILITY.md#openmap-update-checks). Historical
+receipts outside the active release scopes are reference material. A source fingerprint
 mismatch requires a new live run for that scope, not an edited hash alone.
 Keep simulations, real interactions, reporter acceptance and release evidence
 distinct. Do not call an untested addon version or deferred scenario verified.

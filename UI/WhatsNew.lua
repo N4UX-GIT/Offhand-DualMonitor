@@ -8,6 +8,7 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.48"] = { pages = {"FOREVER", "MANUAL", "SETTINGS"}, prefix = "WHATS_NEW_48_" },
     ["2.1.5-beta.47"] = { pages = {"ADDONS", "ALERTS", "FIXES", "COMPANION"},
         coaPage = "COA", prefix = "WHATS_NEW_47_" },
     ["2.1.5-beta.46"] = { pages = {"ADDONS", "ALERTS", "LEADER", "FIXES"},
@@ -95,10 +96,17 @@ local function Fit(f, metrics)
         f.previous:SetWidth(navWidth)
         f.next:SetWidth(navWidth)
         f.progress:SetWidth(inner - 2 * navWidth - 8)
-        local updateWidth = math.floor((inner - 8) * .60)
-        local actionHeight = inner < 430 and 40 or 30
-        f.updateButton:SetSize(updateWidth, actionHeight)
-        f.notesButton:SetSize(inner - 8 - updateWidth, actionHeight)
+        local actionWidth = math.floor((inner - 8) / 2)
+        local buttonTextWidth = math.max(1, actionWidth - 10)
+        f.updateButton:SetSize(actionWidth, 30)
+        f.notesButton:SetSize(actionWidth, 30)
+        local wrappedHeight = math.max(
+            Controls.MeasureWrappedText(f.updateButton.GetFontString and f.updateButton:GetFontString(), L.WHATS_NEW_UPDATES, buttonTextWidth, 14),
+            Controls.MeasureWrappedText(f.notesButton.GetFontString and f.notesButton:GetFontString(), L.WHATS_NEW_NOTES_LINK, buttonTextWidth, 14)
+        )
+        local actionHeight = (inner < 430 or wrappedHeight > 18) and math.max(40, wrappedHeight + 12) or 30
+        f.updateButton:SetSize(actionWidth, actionHeight)
+        f.notesButton:SetSize(actionWidth, actionHeight)
         footer = footer + actionHeight + 8
     else
         f.updateButton:SetSize(160, 30)
@@ -388,13 +396,14 @@ local function CreateDialog()
         CycleFocus(f, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1)
     end)
     chooser.platforms, chooser.order = {}, {}
-    for _, platform in ipairs({
-        {"Windows · Microsoft Store", Offhand.companionStoreUrl},
-        {"Linux · GitHub", "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"},
-    }) do
-        local button = Button(platform[1], "TOP", 0, function(self)
+    local platforms = Offhand.companionPlatforms or {
+        {label = "Windows · Microsoft Store", url = Offhand.companionStoreUrl},
+        {label = "Linux · GitHub", url = "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"},
+    }
+    for _, platform in ipairs(platforms) do
+        local button = Button(platform.label, "TOP", 0, function(self)
             Focus(f, self)
-            SelectLink(chooser.link, platform[2])
+            SelectLink(chooser.link, platform.url)
         end, chooser)
         chooser.platforms[#chooser.platforms + 1] = button
         chooser.order[#chooser.order + 1] = button

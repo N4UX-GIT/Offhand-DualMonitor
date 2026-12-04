@@ -51,6 +51,7 @@ local bridge = {
 -- Reattach the saved Auto-Fit preference when its map becomes available.
 function bridge:Refresh(reason)
     Recovery:RestoreDragObservation(reason)
+    if reason == "tick" then Provider:RetryWorkspaceReopen() end
 end
 
 function bridge:GetSettingsContributions(slot)

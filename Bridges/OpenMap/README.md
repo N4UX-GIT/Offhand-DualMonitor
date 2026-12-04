@@ -28,9 +28,17 @@ breaks.
   second fits the whole window on the primary workspace. OpenMap’s saved
   anchor and dimensions are updated before its frame hooks reapply them.
   The equivalent commands are `/offhand recovermap` and `/offhand recovermap offhand`.
-- **Auto-Fit** anchors the whole window in its current monitor and enables
-  fitting on subsequent monitor transfers. A numeric scale cancels automatic
-  transfer fitting. Both OpenMap's title and OneForAll's window mover save
+- Before changing a custom layout, the bridge compares OpenMap's saved width
+  and height with the visible window. The saved width may cover the whole
+  window or just the map body. For a body-only width, the difference must match
+  the quest pane's measured width or the space OpenMap reserves for it. An
+  unfamiliar rule needs two matching observations. If neither convention
+  explains the size, OpenMap keeps its placement, dimensions and scale. A
+  hidden map with a custom size can finish opening before a late-span restore.
+- **Auto-Fit** is enabled by default for new profiles (`externalMapAutoFitOwner = "AUTO"`).
+  It anchors the whole window in its current monitor and enables fitting on
+  subsequent monitor transfers. A numeric scale cancels automatic
+  transfer fitting (`false`). Both OpenMap's title and OneForAll's window mover save
   the released point. With Auto-Fit active, dropping within eight UI units
   of a workspace edge snaps the map to it. A corner can snap on both axes.
   An unmodified return to Mainhand can restore the
@@ -67,4 +75,7 @@ OpenMap that loads after Offhand is still handled.
 Automated coverage includes the observed Forever 1.60.1.71139 mixed-height
 monitor layout, ordinary and stitched windows, rejected owner writes, both
 vendor release orders, and reopening after Auto-Fit. See
-`tests/openmap-recovery.lua` and `tests/map-scale-settings.lua`.
+`tests/openmap-recovery.lua` and `tests/map-scale-settings.lua`. The
+[OpenMap update checks](../../docs/COMPATIBILITY.md#openmap-update-checks)
+also replay the actual vendor window handlers and compare the installed
+Forever provider with the one used for the last live restart.

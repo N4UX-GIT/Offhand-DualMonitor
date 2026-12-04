@@ -137,6 +137,10 @@ module.enabled = true
 module.RefreshExtras = function() refreshes=refreshes+1 end
 for _, version in ipairs({"v0.8.8", "v0.8.9", "v0.8.10", "v0.8.13", "v0.8.14", "v0.8.15", "v0.9.0"}) do
     OpenMap.version = version
+    if version=="v0.9.0" then
+        map.QuestLog = {IsShown=function() return true end, GetWidth=function() return 333 end}
+        for i=1,2 do addon.Bridges:Refresh("tick") end
+    end
     assert(recovery:Run(true), "compatible OpenMap version cannot move to Offhand: "..version)
     map:SetPoint("CENTER",UIParent,"CENTER",0,0)
     assert(map.point[4]==4200 and map.point[5]==2552
@@ -161,6 +165,7 @@ workspace = true
 mapAdapter.UpdateMovementFade(map, true)
 assert(db.moveFade==.5, "a breaking OpenMap major version must keep its movement fade")
 OpenMapAPI.major, OpenMapAPI.version = 1, 4
+map.QuestLog = nil
 
 -- Native movement can be driven by another title surface, bypassing OpenMap's
 -- Save callback. The next vendor panel pass must retain the released point.
@@ -189,7 +194,12 @@ local function Drag(drop)
     map:StopMovingOrSizing()
 end
 local oldWrites = writes
-Drag({"TOPLEFT", UIParent, "BOTTOMLEFT", 8, 779})
+assert(not recovery:IsDragging(map), "map must not report dragging before StartMoving")
+map:StartMoving()
+assert(recovery:IsDragging(map), "StartMoving must record active OpenMap drag")
+map.drop = {"TOPLEFT", UIParent, "BOTTOMLEFT", 8, 779}
+map:StopMovingOrSizing()
+assert(not recovery:IsDragging(map), "StopMovingOrSizing must clear active OpenMap drag")
 assert(db.window[1]=="TOPLEFT" and db.window[2]=="BOTTOMLEFT" and db.window[3]==8 and db.window[4]==779,
     "OpenMap v0.8.13 drag observation must sync third-party StartMoving/StopMoving drops into db.window")
 assert(writes==oldWrites, "saving a drag must not reposition the native map")
@@ -346,6 +356,391 @@ addon.db.externalMapAutoFitOwner=false
 WorldMapFrame = FreshMap()
 assert(provider:FitCurrentWindow() and installedHooks==beforeHooks+4, "the Auto-Fit action must install drag observation")
 
+-- OpenMap 0.8.16 reuses the old save key for the map body. Its Hold/OnShow
+-- adds the displayed quest log, even when the save was written by 0.8.15.
+do
+    local oldMetrics, oldMap, oldVersion = metrics, WorldMapFrame, OpenMap.version
+    local oldWindow, oldSize, oldScale = db.window, db.windowSize, db.windowScale
+    local m = FreshMap()
+    WorldMapFrame, OpenMap.version = m, "v0.8.16"
+    metrics = {isSpanned=true, gameLeft=1181.5, gameRight=3000, gameBottom=0, gameTop=1181.5,
+        workspaceLeft=0, workspaceRight=1181.5, workspaceBottom=0, workspaceTop=2101}
+    m.QuestLog = {shown=true, IsShown=function(self) return self.shown end, GetWidth=function() return 333 end}
+    m.questLogWidth = 333
+    m.width, m.height, m.scale = 1485, 1547, 1
+    db.windowScale, db.windowSize = 1, {1152,1547}
+    db.window = {"TOPLEFT","BOTTOMLEFT",15.179,2078.872}
+    function m:SetPoint(...)
+        map.SetPoint(self, ...)
+        local pane = OpenMap.version=="v0.8.16" and self.QuestLog.shown and 333 or 0
+        self:SetSize(db.windowSize[1] + pane, db.windowSize[2])
+    end
+    m:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",15.179,2078.872)
+    addon.Bridges:Refresh("tick")
+    assert(m.width==1485 and db.windowSize[1]==1152, "keep the owner's fixed custom width until an explicit move")
+    assert(recovery:Run(true), "move the 0.8.16 window to Offhand with its quest log open")
+    assert(m.scale==1 and m.width==1181 and m.height==1547 and db.windowSize[1]==848 and db.windowSize[2]==1547)
+    local function VendorReapply()
+        m:SetPoint("CENTER",UIParent,"CENTER",0,0)
+        return m.width
+    end
+    assert(VendorReapply()==1181 and m:GetLeft()>=0 and m:GetLeft()+m.width<=metrics.workspaceRight)
+    m.QuestLog.shown=false
+    assert(VendorReapply()==848)
+    m.QuestLog.shown=true
+    assert(VendorReapply()==1181, "toggling the quest log must add its width exactly once")
+
+    -- Late span can precede OnShow. Use the same full dimensions when
+    -- resolving Offhand's saved position, including at a fixed owner scale.
+    local readOption, previousMouse=provider.ReadScaleOption, IsMouseButtonDown
+    provider.ReadScaleOption=function() return {set=VendorReapply},db,1 end
+    IsMouseButtonDown=function() return false end
+    local function ReopenWidth()
+        m.shown, db.window = false, false
+        local outerWidth
+        provider:PrepareWorkspaceReopen(m, {}, function(_,_,w,h)
+            assert(h==1547)
+            outerWidth=w
+            return 15,2078
+        end)
+        assert(not outerWidth and db.window==false, "a hidden custom size must wait for the owner's OnShow")
+        m.shown=true
+        m:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",1350,1100)
+        for i=1,3 do addon.Bridges:Refresh("tick") end
+        return outerWidth
+    end
+    m.questLogWidth=0
+    assert(ReopenWidth()==1181, "read the log's actual width when its cached width is empty")
+    m.QuestLog.shown=false
+    assert(ReopenWidth()==848)
+    m.QuestLog.shown=true
+    OpenMap.version="v0.8.15"
+    assert(ReopenWidth()==848, "old vendor saves already include the open log")
+    provider.ReadScaleOption, IsMouseButtonDown=readOption, previousMouse
+    metrics, WorldMapFrame, OpenMap.version = oldMetrics, oldMap, oldVersion
+    db.window, db.windowSize, db.windowScale = oldWindow, oldSize, oldScale
+end
+
+-- Simulated providers keep the same API and saved-field types while changing
+-- what windowSize[1] means. SetPoint replays the vendor's rule so a bad save
+-- also surfaces when the player reopens the map or toggles the quest pane.
+do
+    local previousMetrics, previousMap, previousVersion = metrics, WorldMapFrame, OpenMap.version
+    local oldWindow, oldSize, oldScale = db.window, db.windowSize, db.windowScale
+    local oldOption, oldAuto, oldMouse = module.WindowOptions, addon.db.externalMapAutoFitOwner, IsMouseButtonDown
+    metrics = {isSpanned=true, gameLeft=1000, gameRight=3000, gameBottom=0, gameTop=1200,
+        workspaceLeft=0, workspaceRight=1000, workspaceBottom=0, workspaceTop=1700}
+    addon.db.externalMapAutoFitOwner=false
+    IsMouseButtonDown=function() return false end
+    function module:WindowOptions(options, get, set, off)
+        options.windowScale = {min=.5, max=1.6, step=.05, disabled=off,
+            set=function(info, value)
+                set(info, value)
+                WorldMapFrame:SetScale(value)
+                WorldMapFrame:ApplySavedWindow()
+            end}
+    end
+    local function ProviderWindow(version, paneFraction)
+        local m = FreshMap()
+        WorldMapFrame, OpenMap.version = m, version
+        db.window, db.windowSize, db.windowScale = {"TOPLEFT","BOTTOMLEFT",1100,1000}, {1400,800}, 1
+        m.shown, m.scale, m.paneFraction, m.questLogWidth = true, 1, paneFraction, 333
+        m.QuestLog = {shown=true, width=300, IsShown=function(log) return log.shown end,
+            GetWidth=function(log) return log.width end}
+        function m:ApplySavedWindow()
+            local pane = self.QuestLog.shown and (self.QuestLog.width + (self.panePadding or 0)) or 0
+            self:SetSize(db.windowSize[1] + pane*self.paneFraction, db.windowSize[2])
+            local anchor = db.window
+            if anchor then self.point = {anchor[1],UIParent,anchor[2],anchor[3],anchor[4]} end
+        end
+        function m:SetPoint(...)
+            map.SetPoint(self, ...)
+            self:ApplySavedWindow()
+        end
+        m:ApplySavedWindow()
+        return m
+    end
+    local function SettleSizing()
+        for i=1,2 do
+            addon.Bridges:Refresh("tick")
+            assert(not next(addon.Bridges.errors), next(addon.Bridges.errors))
+        end
+    end
+    local function CheckFit(m, savedWidth)
+        SettleSizing()
+        assert(provider:Recover(true), "recovery rejected the observed width rule for "..OpenMap.version)
+        assert(db.windowSize[1]==savedWidth and db.windowSize[2]==800 and db.windowScale==1,
+            "Offhand saved the wrong units for the provider")
+        m:ApplySavedWindow()
+        assert(m:GetWidth()==1000 and m:GetLeft()>=0 and m:GetLeft()+m:GetWidth()<=1000,
+            "the provider's reopened map must fit the selected monitor")
+    end
+    -- A repacked build can still report the reviewed tag. Its idle hidden
+    -- frame even retains the old body-plus-pane width from before login.
+    local cold = ProviderWindow("v0.8.16", 0)
+    db.windowSize, db.window = {600,800}, false
+    cold.shown, cold.width = false, 933
+    local footprint
+    provider:PrepareWorkspaceReopen(cold, {}, function(_, _, width)
+        footprint=width
+        return 50,1600
+    end)
+    assert(db.window==false and not footprint, "a release number cannot confirm a hidden custom width")
+    cold.shown=true
+    cold:ApplySavedWindow()
+    for i=1,4 do addon.Bridges:Refresh("tick") end
+    assert(footprint==600 and db.window and db.window[3]==50,
+        "a same-tag repack must restore against its observed inclusive width")
+    for _, version in ipairs({"v0.8.16","v0.9.0-test"}) do
+        local m = ProviderWindow(version, 0)
+        local before, count=db.window, writes
+        assert(not provider:Recover(true) and db.window==before and writes==count,
+            "an unfamiliar or contradictory width must wait for settled observations")
+        CheckFit(m, 1000)
+        m.QuestLog.shown=false; m:ApplySavedWindow()
+        assert(m:GetWidth()==1000, "an inclusive-width provider keeps its size with the pane closed")
+        m.QuestLog.shown=true; m:ApplySavedWindow()
+        SettleSizing()
+        m.shown=false
+        db.window=false
+        provider:PrepareWorkspaceReopen(m, {}, function(_, _, width)
+            assert(width==1000, "a hidden reopen must not revert to a version-based pane width")
+            return 0, 1500
+        end)
+    end
+    local m = ProviderWindow("v0.9.0-test", 1)
+    -- OpenMap's own pane toggle may apply its new outer size on the next
+    -- frame. The first reading alone looks exactly like an inclusive save.
+    m.QuestLog.shown=false; m:ApplySavedWindow()
+    local oldAnchor, oldDimensions, oldWrites = db.window, db.windowSize, writes
+    SettleSizing()
+    assert(not provider:Recover(true) and not provider:ReadScaleOption()
+        and db.window==oldAnchor and db.windowSize==oldDimensions and db.windowScale==1 and writes==oldWrites,
+        "identical widths with the pane closed cannot establish a new provider's convention")
+    local pane=m.QuestLog
+    m.QuestLog=nil
+    SettleSizing()
+    assert(not provider:Recover(true) and db.window==oldAnchor and db.windowSize==oldDimensions and writes==oldWrites,
+        "a missing quest pane cannot establish the width convention either")
+    m.QuestLog=pane
+    m.QuestLog.shown=true
+    addon.Bridges:Refresh("tick")
+    assert(not provider:Recover(true) and db.window==oldAnchor and db.windowSize==oldDimensions,
+        "recovery guessed an inclusive width before the owner's pending pane reflow")
+    m:ApplySavedWindow()
+    CheckFit(m, 700)
+    -- The owner changes the actual pane from 300 to 375 while its old
+    -- questLogWidth hint still says 333. A previous measurement is now stale.
+    m.QuestLog.width=375; m:ApplySavedWindow()
+    CheckFit(m, 625)
+    m.QuestLog.shown=false; m:ApplySavedWindow()
+    assert(m:GetWidth()==625)
+    m.QuestLog.shown=true; m:ApplySavedWindow()
+    assert(m:GetWidth()==1000)
+
+    -- A future provider can retain the Forever layout allowance or stop
+    -- using it. The visible width delta decides which measurement applies.
+    m = ProviderWindow("v0.9.0-test", 1)
+    m.QuestLog.width, m.panePadding = 330,3
+    m:ApplySavedWindow()
+    CheckFit(m, 667) -- 333 units reserved for a 330-unit pane
+    db.windowSize={1400,800}
+    m.panePadding=0
+    m:ApplySavedWindow()
+    CheckFit(m, 670) -- plain 330-unit pane despite the unchanged 333 hint
+    local previousSave = db.windowSize
+    local previousPoint, writeCount = db.window, writes
+    m.panePadding=1.5
+    m:ApplySavedWindow()
+    SettleSizing()
+    assert(not provider:Recover(true) and not provider:ReadScaleOption(),
+        "a 331.5-unit delta matches neither the 330-unit pane nor the 333-unit layout allowance")
+    assert(db.windowSize==previousSave and previousSave[1]==670 and db.window==previousPoint
+        and db.windowScale==1 and writes==writeCount, "a conflicting measurement overwrote the previous layout")
+
+    m = ProviderWindow("v0.9.0-test", 1)
+    CheckFit(m, 700)
+    -- At the same fitted dimensions the owner now saves the OUTER width.
+    -- Returning to Mainhand must never replay the earlier 1400-unit body
+    -- save as if it still described the same width.
+    m.paneFraction=0
+    db.windowSize={1000,800}
+    m:ApplySavedWindow()
+    SettleSizing()
+    assert(provider:Recover(false), "a changed supported sizing rule should still permit Mainhand recovery")
+    local returnedWidth=m:GetWidth()
+    m:ApplySavedWindow()
+    assert(m:GetWidth()==returnedWidth and m:GetWidth()==db.windowSize[1],
+        "returning to Mainhand revived a save in units the provider no longer uses")
+
+    m = ProviderWindow("v0.9.0-test", .5)
+    local anchor, size, count = db.window, db.windowSize, writes
+    SettleSizing()
+    assert(not provider:Recover(true) and not provider:FitCurrentWindow(),
+        "a provider adding half a quest pane must retain placement ownership")
+    assert(db.window==anchor and db.windowSize==size and size[1]==1400 and db.windowScale==1
+        and writes==count and m:GetLeft()==1100 and m:GetWidth()==1550,
+        "an unexplained width changed the saved or visible layout")
+
+    -- Begin a valid third-party drag, then let the vendor change its sizing
+    -- before mouse-up. The drop hook must recheck before writing the anchor.
+    m.paneFraction=1; m:ApplySavedWindow()
+    SettleSizing()
+    function m:StartMoving() end
+    function m:StopMovingOrSizing() self.point={"TOPLEFT",UIParent,"BOTTOMLEFT",30,1450} end
+    provider:ObserveUserDrag(m)
+    m:StartMoving()
+    m.paneFraction=.5; m:ApplySavedWindow()
+    m:StopMovingOrSizing()
+    assert(db.window==anchor and anchor[3]==1100 and db.windowSize==size and db.windowScale==1,
+        "a drag completed with unknown sizing must leave the vendor save alone")
+
+    m = ProviderWindow("v0.9.0-test", 1)
+    db.windowSize={600,800}
+    m:ApplySavedWindow()
+    m.shown=false
+    db.window=false
+    local resolved = 0
+    provider:PrepareWorkspaceReopen(m, {}, function(_, _, width)
+        resolved=resolved+1
+        assert(m.shown and width==900, "reopened footprint must use settled visible dimensions")
+        return 50,1600
+    end)
+    assert(resolved==0 and db.window==false, "late span seeded a cold hidden future provider")
+    m.shown=true
+    for i=1,3 do addon.Bridges:Refresh("tick") end
+    assert(resolved==1 and db.window[3]==50 and db.window[4]==1600 and m:GetLeft()==50,
+        "after opening and settling, late span must use the pending workspace position")
+    for i=1,3 do addon.Bridges:Refresh("tick") end
+    assert(resolved==1, "a pending restore must complete only once")
+    db.window=false
+    db.windowSize=false
+    assert(not provider:Recover(true) and db.window==false and db.windowSize==false and db.windowScale==1,
+        "a future provider without a saved size has supplied no sizing evidence")
+    m = ProviderWindow("v0.9.0-test", 1)
+    m.shown, db.window = false, false
+    provider:PrepareWorkspaceReopen(m, {}, function()
+        error("a newer vendor anchor must cancel a deferred workspace restore")
+    end)
+    local vendorAnchor={"TOPLEFT","BOTTOMLEFT",1220,1010}
+    m.shown, db.window = true,vendorAnchor
+    m:ApplySavedWindow()
+    SettleSizing()
+    assert(db.window==vendorAnchor and m:GetLeft()==1220)
+    module.WindowOptions, addon.db.externalMapAutoFitOwner, IsMouseButtonDown = oldOption, oldAuto, oldMouse
+    metrics, WorldMapFrame, OpenMap.version = previousMetrics, previousMap, previousVersion
+    db.window, db.windowSize, db.windowScale = oldWindow, oldSize, oldScale
+end
+
+-- Portrait Offhand geometry, scale, and custom size must survive OpenMap's
+-- unspanned OffScreen() ResetWindow() as well as taller-to-shorter span shifts.
+do
+    local namespace = addon.API.GetBridgeNamespace("OpenMap")
+    local provider = namespace.Provider
+    local oldMetrics, oldMap, oldVersion = metrics, WorldMapFrame, OpenMap.version
+    local oldWindow, oldSize, oldScale = db.window, db.windowSize, db.windowScale
+    local oldOption, oldAuto, oldMouse = module.WindowOptions, addon.db.externalMapAutoFitOwner, IsMouseButtonDown
+    local oldUiHeight = UIParent.GetHeight
+    assert(loadfile("Core/CanvasPersistence.lua"))("Offhand", addon)
+    local resolve = assert(addon.CanvasPersistence.ResolveWorkspacePosition)
+
+    UIParent.GetHeight = function() return 2101 end
+    metrics = {isSpanned=true, gameLeft=1181.5, gameRight=3282, gameBottom=0, gameTop=1181.5,
+        workspaceLeft=0, workspaceRight=1181.5, workspaceBottom=0, workspaceTop=2101,
+        workspaceWidth=1181.5, workspaceHeight=2101}
+    OpenMap.version = "v0.8.16"
+    addon.db.externalMapAutoFitOwner = false
+    IsMouseButtonDown = function() return false end
+
+    local m = FreshMap()
+    WorldMapFrame = m
+    m.shown, m.scale, m.width, m.height = true, .85, 1133, 1200
+    m.QuestLog = {shown=true, width=330, IsShown=function(self) return self.shown end,
+        GetWidth=function(self) return self.width end}
+    m.questLogWidth = 333
+    db.windowSize, db.windowScale = {800, 1200}, .85
+    db.window = {"TOPLEFT", "BOTTOMLEFT", 20 / .85, 1950 / .85}
+    function m:ApplySaved()
+        local pane = self.QuestLog.shown and 333 or 0
+        if db.windowSize then self:SetSize(db.windowSize[1] + pane, db.windowSize[2]) end
+        self:SetScale(db.windowScale)
+        if db.window then self.point = {db.window[1], UIParent, db.window[2], db.window[3], db.window[4]} end
+    end
+    function m:SetPoint(...) map.SetPoint(self, ...); self:ApplySaved() end
+    function m:GetTop()
+        local p = self.point
+        return p[3] == "BOTTOMLEFT" and p[5] or (UIParent:GetHeight() / self.scale + p[5])
+    end
+    function module:WindowOptions(options, get, set, off)
+        options.windowScale = {min=.5, max=1.6, step=.05, disabled=off,
+            set=function(info, value) set(info, value); m:ApplySaved() end}
+    end
+    m:ApplySaved()
+
+    -- Tick captures the settled Offhand position, scale, and custom size even when Auto-Fit is off.
+    addon.Bridges:Refresh("tick")
+    local snap = assert(namespace.GetWorkspaceSnapshot())
+    assert(math.abs(snap.x - 20) < .01 and math.abs(snap.y - 1950) < .01)
+    assert(snap.windowScale == .85 and snap.windowSize[1] == 800 and snap.windowSize[2] == 1200)
+
+    -- Unspanned launch triggers OpenMap ResetWindow(); stale Core saved entry sits at mid-height.
+    UIParent.GetHeight = function() return 1181.5 end
+    metrics.isSpanned = false
+    db.window, db.windowScale, db.windowSize = false, 1, false
+    m.scale, m.width, m.height = 1, 1202, 720
+    m.point = {"TOPLEFT", UIParent, "BOTTOMLEFT", 1400, 900}
+    local staleSaved = {x=12, y=1046, width=702, height=534, canvasLeft=0, canvasBottom=0,
+        canvasWidth=1097.14, canvasHeight=1950.48}
+
+    -- Re-applying Companion span with map hidden and saved=nil restores snapshot geometry.
+    UIParent.GetHeight = function() return 2101 end
+    metrics.isSpanned = true
+    m.shown = false
+    provider:PrepareWorkspaceReopen(m, nil, resolve)
+    assert(db.windowScale == .85 and type(db.windowSize) == "table"
+        and db.windowSize[1] == 800 and db.windowSize[2] == 1200,
+        "hidden PrepareWorkspaceReopen must restore saved OpenMap scale and custom size")
+    assert(type(db.window) == "table" and math.abs(db.window[4] * .85 - 1950) < .5,
+        "hidden PrepareWorkspaceReopen must restore the snapshot y position")
+
+    -- Reset again, then re-apply span while map is already shown on Mainhand with stale Core saved.
+    db.window, db.windowScale, db.windowSize = false, 1, false
+    m.shown, m.scale, m.width, m.height = true, 1, 1202, 720
+    m.point = {"TOPLEFT", UIParent, "BOTTOMLEFT", 1400, 900}
+    provider:PrepareWorkspaceReopen(m, staleSaved, resolve)
+    assert(db.windowScale == .85 and type(db.windowSize) == "table"
+        and db.windowSize[1] == 800 and db.windowSize[2] == 1200,
+        "shown PrepareWorkspaceReopen must restore saved OpenMap scale and custom size")
+    assert(math.abs(m:GetTop() * m:GetScale() - 1950) < .5 and math.abs(m:GetLeft() * m:GetScale() - 20) < .5,
+        "shown PrepareWorkspaceReopen must prefer the OpenMap snapshot over stale Core workspace positions")
+
+    -- Explicit move back to Mainhand clears the workspace snapshot.
+    assert(recovery:Run(false))
+    assert(namespace.GetWorkspaceSnapshot() == nil, "explicit move to Mainhand must clear the OpenMap snapshot")
+
+    -- Taller Companion span (2078) followed by shorter Manual span (1950) before ResetWindow() fires
+    -- must re-clamp db.window inside the shorter workspace while keeping non-default scale and size.
+    UIParent.GetHeight = function() return 1950 end
+    metrics.workspaceTop, metrics.workspaceHeight = 1950, 1950
+    local customSize = {800, 1200}
+    db.windowSize, db.windowScale = customSize, .85
+    db.window = {"TOPLEFT", "BOTTOMLEFT", 20 / .85, 2078 / .85}
+    namespace.SaveWorkspaceSnapshot(m, db, {id="WORKSPACE", left=0, right=1181.5, bottom=0, top=2101})
+    m.shown, m.scale, m.width, m.height = true, .85, 1133, 1200
+    m.point = {"TOPLEFT", UIParent, "BOTTOMLEFT", 20 / .85, 2078 / .85}
+    provider:PrepareWorkspaceReopen(m, nil, resolve)
+    assert(db.windowScale == .85 and db.windowSize == customSize,
+        "offscreen re-clamp must preserve existing OpenMap scale and size")
+    assert(m:GetTop() * m:GetScale() <= 1950 - 12 + .5 and m:GetLeft() * m:GetScale() < 1181.5,
+        "taller-to-shorter span shift must pull OpenMap below the shorter workspace top")
+
+    namespace.ClearWorkspaceSnapshot()
+    UIParent.GetHeight = oldUiHeight
+    module.WindowOptions, addon.db.externalMapAutoFitOwner, IsMouseButtonDown = oldOption, oldAuto, oldMouse
+    metrics, WorldMapFrame, OpenMap.version = oldMetrics, oldMap, oldVersion
+    db.window, db.windowSize, db.windowScale = oldWindow, oldSize, oldScale
+end
+
 -- Fresh 71139 session, OpenMap 0.8.15. Vendor OnShow restored a 1202x720
 -- map at scale 1 into the 1097.14-unit portrait. No drag or button occurred.
 do
@@ -412,6 +807,10 @@ do
     VendorRestore(1202)
     Tick()
     assert(m.scale==1,"numeric or unselected Auto-Fit must leave the vendor window unchanged")
+    addon.db.externalMapAutoFitOwner="AUTO"
+    VendorRestore(1202)
+    Tick()
+    assert(m.scale<.9,"default AUTO transfer fitting must refit OpenMap across displays")
     addon.db.externalMapAutoFitOwner="OpenMap"
     VendorRestore(1202)
     m.point={"TOPLEFT",UIParent,"TOPLEFT",66,-133}

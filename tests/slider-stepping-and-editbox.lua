@@ -657,6 +657,8 @@ do
     local previousConfigure, previousRestore = addon.Canvas.ConfigureWorldMap, addon.Canvas.RestoreWorkspacePosition
     local previousSide = addon.Canvas.IsFrameOnWorkspace
     local map = {scale=1}
+    function map:IsShown() return true end
+    function map:IsMaximized() return false end
     function map:GetScale() return self.scale end
     function map:GetEffectiveScale() return self.scale end
     function map:GetWidth() return 1000 end

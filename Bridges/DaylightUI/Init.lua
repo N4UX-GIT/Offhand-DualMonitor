@@ -28,8 +28,8 @@ if type(shared) == "table" and type(shared.API) == "table" and type(shared.API.R
         parkedReason = "daylight-parked",
         windows = { inventory = {
             DaylightUI = {
-                "DaylightUIBook", "DaylightUICharacter", "DaylightUICraft", "DaylightUILegacy",
-                "DaylightUILfg", "DaylightUINpc", "DaylightUIOptions", "DaylightUISocial",
+                "DaylightUIBook", "DaylightUICharacter", "DaylightUICraft", "DaylightUIGuild",
+                "DaylightUILegacy", "DaylightUILfg", "DaylightUINpc", "DaylightUIOptions", "DaylightUISocial",
             },
             DaylightUI_Bags = { "DaylightUIBag", "DaylightUIBank" },
             DaylightUI_AuctionHouse = { "DaylightUIAuctionHouse" },
@@ -58,6 +58,7 @@ function ns.RefreshLayout()
     ns.Refresh()
     if ns.SceneRefresh then ns.SceneRefresh() end
     if ns.FireRefresh then ns.FireRefresh() end
+    if ns.LightRefresh then ns.LightRefresh() end
     if ns.BarRefresh then ns.BarRefresh() end
     if ns.CdmRefresh then ns.CdmRefresh() end
 end

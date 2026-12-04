@@ -40,7 +40,19 @@ jobs:
             --checksums dist/checksums-addon-vci-sha256.txt
           if ($LASTEXITCODE -ne 0) { throw 'Addon ZIP verification failed.' }
 
-      - name: Require current workspace restart evidence for promotion to main
+      - name: Replay reviewed OpenMap versions with the Offhand bridge
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p test_openmap_providers.py
+          if ($LASTEXITCODE -ne 0) { throw 'OpenMap release checker tests failed.' }
+          if ($env:GITHUB_BASE_REF -eq 'main' -and $env:GITHUB_HEAD_REF -like 'addon/rc/*') {
+            python scripts/test-openmap-providers.py --check-latest
+          } else {
+            python scripts/test-openmap-providers.py
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'OpenMap compatibility check failed.' }
+
+      - name: Check Forever live evidence for promotion to main
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         shell: pwsh
         run: |
@@ -48,6 +60,12 @@ jobs:
           $restart = @($report.live_evidence | Where-Object id -eq 'forever-workspace-restart')
           if ($restart.Count -ne 1 -or $restart[0].retest_required) {
             throw 'Rerun the Forever quit, login and span check on the candidate before promotion.'
+          }
+          if ($env:GITHUB_HEAD_REF -like 'addon/rc/*') {
+            $pending = @($report.live_evidence | Where-Object retest_required)
+            if ($pending.Count) {
+              throw "Pending Forever release checks: $($pending.id -join ', ')"
+            }
           }
 
       - name: Run Unit Tests

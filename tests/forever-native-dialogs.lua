@@ -8,10 +8,27 @@ UIParent = {
     GetEffectiveScale = function() return 0.7 end,
     GetWidth = function() return 3000 end,
     GetHeight = function() return 1920 end,
+    GetTop = function() return 1920 end,
+    GetRight = function() return 3900 end,
 }
 local metrics = { isSpanned = true, gameLeft = 1950, gameRight = 3900,
     gameBottom = 0, gameTop = 1097, hudScale = 1 }
 addon.Viewport = { GetMetrics = function() return metrics end }
+local layout = { CanChangeProtectedState = function() return true end }
+local offsets = { LEFT_OFFSET = 16, TOP_OFFSET = -116, RIGHT_OFFSET_BUFFER = 80 }
+local centerPanel
+GetUIPanelLayoutFrame = function() return layout end
+GetUIPanelLayoutAttribute = function(key) return offsets[key] end
+SetUIPanelLayoutAttribute = function(key, value) offsets[key] = value end
+GetUIPanel = function(slot) return slot == "center" and centerPanel or nil end
+-- The target build applies the center panel's bottom clamp in UIParent units,
+-- then converts the result to the frame's scale.
+ClampUIPanelY = function(dialog, offset, minimum, bottomClamp)
+    return math.min(minimum or -10, math.max(offset,
+        (bottomClamp or 140) - UIParent:GetTop() + 605 * dialog:GetScale()))
+end
+assert(loadfile("Core/CanvasPanelPlacement.lua"))("Offhand", addon)
+addon.CanvasPanelPlacement.RefreshNativeMainhandOrigin(metrics, true)
 local queued = {}
 C_Timer = { After = function(_, callback) queued[#queued + 1] = callback end }
 local function flush()
@@ -54,6 +71,11 @@ local function frame()
         if self.points[index] then return unpack(self.points[index]) end
     end
     function value:GetEffectiveScale() return self.scale end
+    function value:GetScale() return self.scale / UIParent:GetEffectiveScale() end
+    function value:GetAttribute(key)
+        assert(key:find("^UIPanelLayout%-"), "read native panel attributes only")
+        return self[key]
+    end
     function value:ClearAllPoints()
         local allowed = self:CanChangeProtectedState() and not (self:IsProtected() or self:IsAnchoringRestricted())
         if combat and not allowed then combatWriteAttempts = combatWriteAttempts + 1 end
@@ -116,17 +138,32 @@ end
 local function nativeTradeReflow()
     if TradeFrame and TradeFrame.shown then TradeFrame.points = nativeTradeAnchor() end
 end
+local function nativeChatReflow()
+    if centerPanel == ChatConfigFrame then
+        ChatConfigFrame.points = {{"TOP", UIParent, "TOP", 0,
+            ClampUIPanelY(ChatConfigFrame, offsets.TOP_OFFSET) / ChatConfigFrame:GetScale()}}
+    end
+end
 ShowUIPanel = function(dialog)
-    dialog.points = dialog == TradeFrame and nativeTradeAnchor() or {{"TOP", UIParent, "TOP", 0, -16}}
+    if dialog == ChatConfigFrame then
+        centerPanel = dialog
+        nativeChatReflow()
+    else
+        dialog.points = dialog == TradeFrame and nativeTradeAnchor() or {{"TOP", UIParent, "TOP", 0, -16}}
+    end
     dialog.shown = true
     if dialog ~= TradeFrame then nativeTradeReflow() end
     return "native-panel"
 end
 HideUIPanel = function(dialog)
     dialog.shown = false
+    if centerPanel == dialog then centerPanel = nil end
     if dialog ~= TradeFrame then nativeTradeReflow() end
 end
-UpdateUIPanelPositions = nativeTradeReflow
+UpdateUIPanelPositions = function()
+    nativeTradeReflow()
+    nativeChatReflow()
+end
 local hookCount = 0
 hooksecurefunc = function(name, callback)
     local native = _G[name]
@@ -167,7 +204,28 @@ flush()
 assert(GuildInviteFrame.points[1][4] == 2925 and GuildInviteFrame.points[1][5] == 962)
 assert(ShowUIPanel(ChatConfigFrame) == "native-panel")
 flush()
-assert(ChatConfigFrame.points[1][4] == 2925 and ChatConfigFrame.points[1][5] == 1081)
+assert(GetUIPanelAttribute == nil, "the Forever panel manager's attribute reader is private")
+assert(ChatConfigFrame.points[1][4] == 2925 and ChatConfigFrame.points[1][5] == 981,
+    "chat settings must apply the native Mainhand top inset exactly once")
+UpdateUIPanelPositions()
+flush()
+assert(ChatConfigFrame.points[1][3] == "BOTTOMLEFT" and ChatConfigFrame.points[1][5] == 981,
+    "panel manager reflows retain the chat settings position")
+ChatConfigFrame.scale = 1.4
+UpdateUIPanelPositions()
+flush()
+assert(ChatConfigFrame.points[1][4] == 1462.5 and ChatConfigFrame.points[1][5] == 675,
+    "a scaled chat window must keep the native bottom clamp")
+ChatConfigFrame.scale = 0.7
+UpdateUIPanelPositions()
+flush()
+-- A static popup anchored near the top uses its own margin even if an addon
+-- opens the same dialog through the popup stack while it owns the center slot.
+StaticPopupSpecial_Show(ChatConfigFrame)
+flush()
+assert(ChatConfigFrame.points[1][5] == 962, "a shared-stack margin is already Mainhand-relative")
+UpdateUIPanelPositions()
+flush()
 local writes = GuildInviteFrame.writes + ChatConfigFrame.writes
 hud:PositionMainhandTransientFrames()
 assert(writes == GuildInviteFrame.writes + ChatConfigFrame.writes, "stable placement must be a no-op")

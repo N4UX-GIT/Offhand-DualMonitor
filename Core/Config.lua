@@ -28,7 +28,7 @@ local defaultSettings = {
     userMediaFitMode = "PACKAGE",  -- "PACKAGE", "FILL", "FIT", or "STRETCH"
     workspaceMapScale = "AUTO",     -- Fits the workspace unless an explicit scale is selected
     mainMapScale = 1.0,             -- Map scale when placed on the main gaming monitor
-    externalMapAutoFitOwner = false, -- Map provider selected for Auto-Fit on transfer
+    externalMapAutoFitOwner = "AUTO", -- Map provider Auto-Fit on transfer ("AUTO" by default, or false when fixed)
     showMinimapIcon = true,
     rawMouseInput = true,           -- Prevent hidden cursor exhaustion during camera look across shaped spans
     debugMode = false,
@@ -74,6 +74,16 @@ local function CopyDefaults(src, dst)
         end
     end
     return dst
+end
+
+function Offhand:HasDefaultManualCalibration()
+    local db = self.db
+    if not db or db.enabled or db.manualLayoutSize then return false end
+    for _, key in ipairs({"layoutPreset", "primaryPosition", "deckWidthRatio", "gameHeightRatio",
+        "bezelGap", "gameBottomPixels", "gameLeftPixels", "aspectRatioMode", "primaryWidthMode"}) do
+        if db[key] ~= nil and db[key] ~= defaultSettings[key] then return false end
+    end
+    return true
 end
 
 -- Profile settings that bridges declare (data.settings) join the defaults

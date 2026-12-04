@@ -27,6 +27,8 @@ end
 local navArrows = {"←", "↑", "→", "↓", "↔", "⇒", "➜"}
 -- Players must be able to find the controls named in these instructions.
 local referencedButtons = {
+    ONBOARD_PATH_MANUAL_3 = {"ONBOARD_SET_WINDOWED"},
+    ONBOARD_PATH_MANUAL_4 = {"ONBOARD_SPAN_ACK", "ONBOARD_RELOAD_UI", "ONBOARD_CONFIRM_PLACEMENT", "BTN_REMEMBER_CURRENT_WINDOW"},
     POPUP_CONFIRM_EXISTING_WINDOW_TEXT = {"BTN_REMEMBER_CURRENT_WINDOW", "FOREVER_EDIT_MODE_NOT_NOW"},
     HELP_RECOVERY_BODY = {"RECOVERY_MISSING", "GATHER_MAINHAND_UI"},
     WIZARD_RECOVERY_MAX_BODY = {"WIZARD_RECOVERY_OPEN_EDITMODE", "MAINHAND_LAYOUT_CREATE"},
@@ -37,7 +39,9 @@ local invariant = {BINDING_HEADER_OFFHAND=true, BTN_DISCORD=true, BTN_SEAM_MINUS
     WORKSPACE_ROUTE_MAINHAND=true, WINDOW_COVERAGE_EDGE=true}
 local sameSpelling = {
     frFR = {WORKSPACE_ROUTE_COLLECTIONS=true}, -- Collections
+    itIT = {MANUAL_DRAG_SIDE_ULTRAWIDE=true}, -- Ultrawide
     koKR = {SETUP_STAGE_HUD=true}, -- HUD
+    ptBR = {MANUAL_DRAG_SIDE_ULTRAWIDE=true}, -- Ultrawide
 }
 for _,locale in ipairs(locales) do
     local values=dictionary(locale)

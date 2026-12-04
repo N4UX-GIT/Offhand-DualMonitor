@@ -46,6 +46,23 @@ assert(report:find("ObjectiveTrackerFrame=shown,alpha=1.00,rect=900/200/200/200,
 assert(report:find("ZoneAbilityFrame=forbidden", 1, true))
 assert(report:find("WatchFrame=shown,alpha=1.00,bounds=unresolved", 1, true))
 assert(not report:find("RetailExtra", 1, true), "Retail probes ran on another client")
+
+-- Forever reporter's workspace is directly above Mainhand. An NPC interaction
+-- can be open on the other display while its alternative flight root is unloaded.
+addon.isForever = true
+local stacked = { gameLeft = 0, gameBottom = 0, gameRight = 2101, gameTop = 1182,
+    workspaceLeft = 0, workspaceBottom = 1182, workspaceRight = 2101, workspaceTop = 2363 }
+ChatConfigFrame = root(100, 70, 300, 200)
+MerchantFrame = root(100, 700, 300, 200)
+TaxiFrame = root(100, 70, 300, 200)
+TaxiFrame.IsShown = function() return false end
+local stackedReport = table.concat(hud:GetInteractionVisibilityDiagnostics(stacked), "\n")
+assert(stackedReport:find("ChatConfigFrame=shown,alpha=1.00,rect=200/140/600/400,overlap=mainhand", 1, true))
+assert(stackedReport:find("MerchantFrame=shown,alpha=1.00,rect=200/1400/600/400,overlap=workspace", 1, true))
+assert(stackedReport:find("TaxiFrame=hidden", 1, true))
+assert(stackedReport:find("FlightMapFrame=absent", 1, true))
+addon.isForever = false
+
 addon.isRetail = true
 local groupReport = table.concat(hud:GetInteractionVisibilityDiagnostics(metrics), "\n")
 assert(groupReport:find("LFGListApplicationDialog=shown",1,true)

@@ -23,6 +23,21 @@ OffhandCompanionTopology = {schema = 1, mode = "DUAL_DISPLAY", physicalWidth = 3
     game = {x = 0, y = 0, width = 1920, height = 1080},
     workspace = {x = 1920, y = 0, width = 1920, height = 1080}}
 local function read() return addon.Viewport:GetDisplayCheckMeasurements() end
+do
+    GetMonitorCount = function() return 4 end
+    C_VideoOptions.GetDefaultGameWindowSize = function(index)
+        if index == 1 then return {x = 2560, y = 1440} end
+        if index == 3 then return {x = 1440, y = 2560} end
+        error("display unavailable")
+    end
+    local w, h, displays = addon.Viewport:GetSetupDisplaySizes()
+    assert(w == 1920 and h == 1080 and #displays == 2)
+    assert(displays[1].index == 1 and displays[1].width == 2560 and displays[1].height == 1440)
+    assert(displays[2].index == 3 and displays[2].height == 2560)
+    GetMonitorCount, C_VideoOptions.GetDefaultGameWindowSize = nil, nil
+    w, h, displays = addon.Viewport:GetSetupDisplaySizes()
+    assert(w == 1920 and h == 1080 and #displays == 0, "no fabricated monitor inventory")
+end
 local function near(observed, expected)
     assert(type(observed) == "number" and math.abs(observed - expected) < .001,
         string.format("Expected %.4f, got %s", expected, tostring(observed)))

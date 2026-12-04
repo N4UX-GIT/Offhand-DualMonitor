@@ -98,8 +98,11 @@ function Placement:AwaitCoAWindow()
     Offhand:SetPlacementCheckpoint(issued)
 end
 
-function Placement:Reset()
+function Placement:Reset(keepWindowEstimate)
     acknowledged, issued = nil, nil
+    if not keepWindowEstimate and Offhand.ManualCanvas and Offhand.ManualCanvas.StageWindowLayout then
+        Offhand.ManualCanvas:StageWindowLayout(nil)
+    end
     Offhand:SetPlacementCheckpoint("")
 end
 
@@ -108,7 +111,7 @@ function Placement:AcknowledgeSpan()
     local signature = self:Signature()
     if not signature then return false end
     -- Restarting this step invalidates any earlier completed checkpoint.
-    self:Reset()
+    self:Reset(true)
     acknowledged = signature
     return true
 end
@@ -119,7 +122,11 @@ function Placement:RequestReload()
     if (stage ~= "RELOAD" and stage ~= "CONFIRM" and stage ~= "READY") or not signature then return false end
     issued = "V1|" .. signature .. "|R"
     Offhand:SetPlacementCheckpoint(issued)
-    return Offhand:GetPlacementCheckpoint() == issued
+    if Offhand:GetPlacementCheckpoint() ~= issued then return false end
+    if Offhand.ManualCanvas and Offhand.ManualCanvas.SaveWindowLayoutDraft then
+        Offhand.ManualCanvas:SaveWindowLayoutDraft(issued)
+    end
+    return true
 end
 
 function Placement:Confirm(signature)

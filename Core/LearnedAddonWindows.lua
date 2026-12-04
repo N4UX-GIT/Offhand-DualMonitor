@@ -152,7 +152,11 @@ local function Rect(frame)
     end
 end
 
-local function Destination(metrics, id)
+local function Destination(metrics, id, side)
+    if side == "MAINHAND" then
+        return metrics.gameLeft, metrics.gameBottom,
+            metrics.gameRight - metrics.gameLeft, metrics.gameTop - metrics.gameBottom
+    end
     if id and not regions:Get(metrics, id) then return end
     local bounds = regions:ForRegion(metrics, id)
     local left, bottom, width, height = bounds.workspaceLeft, bounds.workspaceBottom,
@@ -182,6 +186,7 @@ end
 
 local function ValidRecord(record)
     return type(record) == "table" and type(record.owner) == "string" and type(record.file) == "string"
+        and (record.side == nil or (record.side == "MAINHAND" and record.region == nil))
         and (record.region == nil or type(record.region) == "string")
         and Finite(record.x) and record.x >= 0 and record.x <= 1
         and Finite(record.y) and record.y >= 0 and record.y <= 1
@@ -189,7 +194,7 @@ end
 
 local function Move(frame, record, metrics, state)
     local oldX, oldY, width, height = Rect(frame)
-    local left, bottom, availableWidth, availableHeight = Destination(metrics, record.region)
+    local left, bottom, availableWidth, availableHeight = Destination(metrics, record.region, record.side)
     if not width or not left or width > availableWidth or height > availableHeight then return false end
     local current = Anchor(frame)
     if not current or not OrdinaryTree(frame) then return false end
@@ -223,6 +228,65 @@ function Windows:OwnsPosition(frame, name)
     local records = Offhand.db and Offhand.db.enabled and Offhand.db.learnedAddonWindows
     return state ~= nil and state.frame == frame and state.placed
         and type(records) == "table" and records[name] == state.record
+end
+
+-- An addon may start the root moving from a child (DingXP's XP bar does
+-- this). Observe the native move, without replacing either drag handler.
+local watched = setmetatable({}, {__mode = "k"})
+local function WatchMoves(frame, name)
+    if watched[frame] or not hooksecurefunc
+        or not frame.StartMoving or not frame.StopMovingOrSizing then return end
+    watched[frame] = true
+    -- Some addons bind the original native methods directly as scripts before
+    -- we observe the root. Those calls bypass method post-hooks.
+    local directStart = frame.GetScript and frame:GetScript("OnDragStart") == frame.StartMoving
+    local directStop = frame.GetScript and frame:GetScript("OnDragStop") == frame.StopMovingOrSizing
+    local function CanTrack()
+        local picker = Offhand.AddonWindowSelection
+        return Windows:OwnsPosition(frame, name) and CanInspect()
+            and not (picker and picker:IsActive()) and not Unsafe(frame) and frame:IsVisible()
+    end
+    local dragging, startX, startY
+    local function Start(fromDragScript)
+        dragging = nil
+        if not CanTrack() then return end
+        if not fromDragScript and IsMouseButtonDown then
+            -- Forever can restrict input reads from a native method hook.
+            -- In that case use the paired move and measured displacement.
+            local ok, down = pcall(IsMouseButtonDown)
+            if ok and Plain(down) and down == false then return end
+        end
+        local ok, x, y = pcall(Rect, frame)
+        if ok and x then dragging, startX, startY = active[name], x, y end
+    end
+    local function SaveDrop(state)
+        if active[name] ~= state or not CanTrack() then return end
+        local metrics, record = Metrics(), state.record
+        if not metrics then return end
+        local actual, owner, file = Identity(frame)
+        if actual ~= name or owner ~= record.owner or file ~= record.file or not OrdinaryTree(frame) then return end
+        local x, y, w, h = Rect(frame)
+        if not x or (math.abs(x-startX) < 0.01 and math.abs(y-startY) < 0.01) then return end
+        local side
+        if x >= metrics.gameLeft and x+w <= metrics.gameRight and y-h >= metrics.gameBottom and y <= metrics.gameTop then
+            side = "MAINHAND"
+        end
+        local region = not side and regions:Destination(metrics, x, y, w, h) or nil
+        local left, bottom, width, height, id = Destination(metrics, region, side)
+        if not left or x < left or x+w > left+width or y-h < bottom or y > bottom+height then return end
+        record.side, record.region = side, id
+        record.x, record.y = (x-left)/width, (y-bottom)/height
+        state.applied, state.original = nil, nil
+    end
+    local function Stop()
+        local state = dragging
+        dragging = nil
+        if state then pcall(SaveDrop, state) end
+    end
+    hooksecurefunc(frame, "StartMoving", function() Start(false) end)
+    hooksecurefunc(frame, "StopMovingOrSizing", Stop)
+    if directStart then frame:HookScript("OnDragStart", function() Start(true) end) end
+    if directStop then frame:HookScript("OnDragStop", Stop) end
 end
 
 function Windows:Refresh()
@@ -260,7 +324,7 @@ function Windows:Refresh()
                 state.visible = true
                 active[name] = state
                 state.placed = Move(frame, record, metrics, state)
-                if not state.placed then state.visible = false end
+                if state.placed then WatchMoves(frame, name) else state.visible = false end
             end)
         end
     end
@@ -432,6 +496,7 @@ local function Remember(selection)
     if not Move(frame, record, metrics, state) then return false end
     records[name], active[name] = record, state
     Offhand.db.learnedAddonWindows = records
+    WatchMoves(frame, name)
     return true
 end
 

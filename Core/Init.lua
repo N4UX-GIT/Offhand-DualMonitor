@@ -50,6 +50,10 @@ Offhand.companionPortableDownloadUrl = "https://github.com/N4UX-GIT/Offhand-Dual
 -- Player-facing setup actions recommend the signed, managed Store package.
 -- Keep the versioned GitHub URL above for portable and Linux/Wine guidance.
 Offhand.companionDownloadUrl = Offhand.companionStoreUrl
+Offhand.companionPlatforms = {
+    { label = "Windows · Microsoft Store", url = Offhand.companionStoreUrl },
+    { label = "Linux · GitHub", url = "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases" },
+}
 -- The addon only links to Microsoft's documentation. It does not inspect or
 -- depend on PowerToys; FancyZones is one optional way to place the WoW window.
 Offhand.powerToysDownloadUrl = "https://aka.ms/getPowerToys"
@@ -999,8 +1003,13 @@ function Offhand:RefreshMainhandLayoutAttention()
     -- Gamepad recovery and automatic setup share one popup card. Let the
     -- player finish the layout recovery choice before offering setup.
     local popup = self._gamepadSafePopup
-    if popup and (popup.popupKey == "OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT"
-        or popup.popupKey == "OFFHAND_FOREVER_RESTORE_LAYOUT") then
+    local foreverRecoveryActive = (self.HUD and self.HUD.foreverRecoveryPromptShown)
+        or (popup and (popup.popupKey == "OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT"
+            or popup.popupKey == "OFFHAND_FOREVER_RESTORE_LAYOUT"))
+        or (StaticPopup_Visible and (StaticPopup_Visible("OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT")
+            or StaticPopup_Visible("OFFHAND_FOREVER_RESTORE_LAYOUT")))
+    if foreverRecoveryActive then
+        if self.CharacterSetup and self.CharacterSetup.shown then self.CharacterSetup:Hide() end
         return true
     end
     if self.CharacterSetup and self.CharacterSetup:Refresh() then return true end
@@ -1194,6 +1203,7 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
     end
     Offhand:HideCompanionNotices()
     Offhand:HidePopup("OFFHAND_CONFIRM_EXISTING_WINDOW")
+    if Offhand.CharacterSetup then Offhand.CharacterSetup:Hide() end
     local key = kind == "restore" and "OFFHAND_FOREVER_RESTORE_LAYOUT"
         or "OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT"
     local definition = StaticPopupDialogs[key]
@@ -1233,6 +1243,14 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
         definition.text = text
     else
         definition.button2 = Offhand.L[gamepad and "FOREVER_KEEP_CURRENT_LAYOUT" or "FOREVER_KEEP_MODERN"]
+        definition.text = Offhand.L["FOREVER_RESTORE_LAYOUT_TEXT"]
+    end
+    local profile = type(OffhandCharDB) == "table" and type(OffhandCharDB.activeProfile) == "string"
+        and OffhandCharDB.activeProfile ~= "" and OffhandCharDB.activeProfile or "Default"
+    local profileLabel = Offhand.L["POPUP_ACTIVE_PROFILE"]
+    if type(profileLabel) == "string" and profileLabel:find("%s", 1, true) and type(definition.text) == "string" then
+        local escaped = string.format(profileLabel, profile):gsub("%%", "%%%%")
+        definition.text = definition.text .. "\n\n" .. escaped
     end
     Offhand:ShowPopup(key, layoutName or "Offhand")
 end
@@ -2036,7 +2054,7 @@ SlashCmdList["OFFHAND"] = function(msg)
         local chatDiagnostics = fullDiagnostics or reportMode == "chat"
         local tooltipDiagnostics = debugDiagnostics or reportMode == "tooltip"
         local panelDiagnostics = debugDiagnostics or reportMode == "panels"
-        local snapshot = Offhand.Viewport:CaptureDiagnostics(false)
+        local snapshot = Offhand.Viewport:CaptureDiagnostics(false, fullDiagnostics)
         local vpStatus = snapshot.viewportMatches and L["MSG_DIAG_PASS"] or L["MSG_DIAG_MISMATCH"]
         Offhand:Print(L["MSG_DIAG_VIEWPORT"], vpStatus)
         if Offhand:HasViewportConflict() then
@@ -2079,11 +2097,19 @@ SlashCmdList["OFFHAND"] = function(msg)
                 sizing.scaled,sizing.released,tostring(sizing.lastFailure or "none"))
         end
         if fullDiagnostics or not snapshot.viewportMatches then
-            local world = snapshot.frames and snapshot.frames.WorldFrame
-            local actual = world and string.format("(%.1f,%.1f %.1fx%.1f)",
-                world.x, world.y, world.width, world.height) or "unavailable"
-            Offhand:Print("WorldFrame bounds (physical pixels): actual=%s | planned=(%d,%d %dx%d).", actual,
+            local function FormatBounds(bounds, status)
+                if not bounds then return status or "unavailable" end
+                return string.format("(%.1f,%.1f %.1fx%.1f)", bounds.x, bounds.y, bounds.width, bounds.height)
+            end
+            local frames = snapshot.frames or {}
+            Offhand:Print("WorldFrame bounds (physical pixels): actual=%s | planned=(%d,%d %dx%d).",
+                FormatBounds(frames.WorldFrame),
                 operating.mainhandLeft, operating.mainhandBottom, operating.mainhandWidth, operating.mainhandHeight)
+            if fullDiagnostics then
+                Offhand:Print("Offhand canvas bounds (physical pixels): actual=%s | planned=(%d,%d %dx%d).",
+                    FormatBounds(frames.OffhandCanvasFrame, snapshot.canvasStatus),
+                    operating.workspaceLeft, operating.workspaceBottom, operating.workspaceWidth, operating.workspaceHeight)
+            end
         end
         local physW, physH = m.physicalWidth or 0, m.physicalHeight or 0
         local screenW = GetScreenWidth()
@@ -2297,7 +2323,7 @@ SlashCmdList["OFFHAND"] = function(msg)
                 Offhand.Canvas:GetPanelControllerDiagnostics())
         end
         if panelDiagnostics and Offhand.Canvas and Offhand.Canvas.GetPanelPlacementDiagnostics then
-            for _, report in ipairs(Offhand.Canvas:GetPanelPlacementDiagnostics()) do
+            for _, report in ipairs(Offhand.Canvas:GetPanelPlacementDiagnostics(reportMode == "panels")) do
                 Offhand:Print("Panel placement: %s.", report)
             end
         end

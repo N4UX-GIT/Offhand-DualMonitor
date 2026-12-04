@@ -19,7 +19,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 LOCALES = sorted(path.stem for path in (ROOT / "Locales").glob("*.lua") if path.stem != "enUS")
 SETUP_PREFIXES = (
-    "ONBOARD_", "WIZARD_", "SETUP_", "QUICK_", "STEP_", "CHARACTER_SETUP_", "IDENTIFY_", "RECOVERY_", "HUD_FAILURE_",
+    "ONBOARD_", "WIZARD_", "SETUP_", "MANUAL_DRAG_", "QUICK_", "STEP_", "CHARACTER_SETUP_", "IDENTIFY_", "RECOVERY_", "HUD_FAILURE_",
 )
 SETUP_HELP = {
     "HELP_WELCOME_BODY", "HELP_SETUP_BODY", "HELP_COMPANION_BODY", "HELP_RECOVERY_BODY", "HELP_EDIT_MODE_BODY",
