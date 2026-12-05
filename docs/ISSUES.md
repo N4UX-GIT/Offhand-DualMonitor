@@ -2,6 +2,12 @@
 
 Stable IDs for reports that require follow-up across test sessions.
 
+## Retail housing décor right-click blocked
+
+CurseForge comment 100065537 reports that right-clicking a housing décor item in a bag prompts WoW to disable Offhand or ignore a blocked action. Ignoring the prompt leaves the item in the bag and unlearned. The reporter could learn it after disabling Offhand. The item ID, bag provider and mode, client and addon builds, and first taint stack are unknown. [CurseForge comment](https://www.curseforge.com/wow/addons/offhand/comments#c100065537)
+
+**Open.** Offhand does not call `C_Container.UseContainerItem` directly. Its container show and bag-open layout hooks in `Core/SeamRedirect.lua` are candidates for a trace. The related Retail bag-reopen regression below covers slot initialization and click dispatch but cannot reproduce the game's secure execution checks. To isolate the cause, capture the first Offhand taint entry and blocked-action stack from a physical right-click with the same item and bag provider, including whether the failure starts before or after closing and reopening a bag.
+
 ## December 4 review of CurseForge comments since Beta 47
 
 Beta 47 was uploaded on December 2 at 00:47 UTC. The December 4 review checked all 17 public comment pages, including replies to older threads and edits. One new report and one reply fell within that period. [Beta 47 file metadata](https://www.curseforge.com/api/v1/mods/1696140/files/9959761) · [Public comments containing both entries](https://www.curseforge.com/api/v1/mods/1696140/comments?page=0)
