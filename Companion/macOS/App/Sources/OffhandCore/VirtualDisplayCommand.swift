@@ -41,8 +41,7 @@ public enum VirtualDisplayCommand {
         guard task.terminationStatus == 0 else {
             func readSnippet(_ file: FileHandle) -> String {
                 try? file.seek(toOffset: 0)
-                guard let maybeData = try? file.read(upToCount: 4096),
-                      let data = maybeData,
+                guard let data = try? file.read(upToCount: 4096),
                       let text = String(data: data, encoding: .utf8) else { return "" }
                 return text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
             }
