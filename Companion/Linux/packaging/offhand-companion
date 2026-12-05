@@ -1,0 +1,3 @@
+#!/bin/sh
+# Offhand Companion for Linux (Offhand is designed and made by N4UX)
+exec /usr/bin/python3 -I -c 'import sys; sys.path.insert(0, "/usr/lib/offhand-companion"); from offhand_companion.cli import main; sys.exit(main(sys.argv[1:]))' "$@"
