@@ -167,18 +167,28 @@ local function DestinationRect(metrics, target)
     return metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop
 end
 
+function Routing:GetPreviewMapOwner(group)
+    local compatibility = Offhand.CanvasCompatibility
+    if group == "map" and compatibility and compatibility.GetWorldMapExternalOwner then
+        return compatibility.GetWorldMapExternalOwner()
+    end
+end
+
 -- All coordinates here are UIParent units. Measurements are advisory because
 -- supported panels can change dimensions or scale on their next native open.
 function Routing:BeginPlan(group, metrics, target)
     if not Editable() then return nil, "WORKSPACE_COMBAT" end
     local current = self:GetPlacement(group, metrics)
     if not current or not Offhand.db.enabled then return nil, "WORKSPACE_PLAN_UNAVAILABLE" end
+    local owner = self:GetPreviewMapOwner(group)
+    if owner then return nil, "WORKSPACE_PLAN_MAP_OWNER", owner end
     local frame = _G[current.name]
     if not frame then return nil, "WORKSPACE_PLAN_UNLOADED" end
+    if frame.IsForbidden and frame:IsForbidden() then return nil, "WORKSPACE_PLAN_UNAVAILABLE" end
+    if frame:IsShown() then return nil, "WORKSPACE_PLAN_CLOSE" end
     if not Offhand.Canvas or not Offhand.Canvas.CanPreviewPanel or not Offhand.Canvas:CanPreviewPanel(frame, current.name) then
         return nil, "WORKSPACE_PLAN_UNAVAILABLE"
     end
-    if frame:IsShown() then return nil, "WORKSPACE_PLAN_CLOSE" end
     local width, height = frame:GetWidth(), frame:GetHeight()
     local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if not Number(width) or not Number(height) or not Number(scale) or not Number(parentScale)
@@ -260,8 +270,8 @@ end
 
 function Routing:ApplyPlan(plan, metrics)
     if type(plan) ~= "table" then return false, "WORKSPACE_PLAN_UNAVAILABLE" end
-    local fresh, err = self:BeginPlan(plan.group, metrics, plan.target)
-    if not fresh then return false, err end
+    local fresh, err, owner = self:BeginPlan(plan.group, metrics, plan.target)
+    if not fresh then return false, err, owner end
     for _, field in ipairs({"db", "profile", "left", "bottom", "right", "top", "width", "height"}) do
         if fresh[field] ~= plan[field] then return false, "WORKSPACE_PLAN_CHANGED" end
     end

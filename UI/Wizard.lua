@@ -195,7 +195,7 @@ function Wizard:DetectTopology()
         recommendedDeckRatio = 0.36,
         recommendedPosition = "RIGHT",
         recommendedAR = "16_9",
-        description = "Standard Display",
+        description = L.TOPOLOGY_SINGLE,
     }
 end
 
@@ -277,7 +277,7 @@ function Wizard:CreateFrame()
     displayCheck:SetSize(184, 24)
     displayCheck:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
     displayCheck:SetText(L["DISPLAY_CHECK_TITLE"])
-    displayCheck:SetScript("OnClick", function() Offhand.DisplayCheck:Open() end)
+    displayCheck:SetScript("OnClick", function() Offhand.DisplayCheck:Open(f) end)
     f.displayCheckButton = displayCheck
 
     f:SetScript("OnHide", function(self)
@@ -1915,15 +1915,15 @@ function Wizard:Open(resumeStep)
         f.topoText:SetText(string.format("|cffffd100%s|r · %d × %d",
             info.description, info.physWidth, info.physHeight))
     else
-        f.topoText:SetText(string.format("|cffffd100%s|r %s  |cff888888%dx%d|r",
-            L["WIZARD_DETECTED_PREFIX"], info.description, info.physWidth, info.physHeight))
+        f.topoText:SetText(string.format("%s  |cff888888%dx%d|r",
+            info.description, info.physWidth, info.physHeight))
     end
 
     f.recomText:SetText(string.format("|cffffd100%s|r %s | %.1f%% | %s",
         L["WIZARD_RECOM_PREFIX"],
         L[Offhand.TopologyDetection.LayoutLabelKey(info.recommendedPreset, info.recommendedPosition)],
         info.recommendedDeckRatio * 100,
-        info.recommendedAR == "FILL" and L["AR_FILL"] or info.recommendedAR or "16:9"))
+        Offhand.TopologyDetection.AspectLabel(L, info.recommendedAR)))
 
     if info.exactRequired or info.topologyStatus == "MISMATCH" then
         f.statusText:SetText("|cffff5555" ..

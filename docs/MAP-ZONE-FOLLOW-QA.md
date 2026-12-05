@@ -45,6 +45,12 @@ On Forever 1.60.1.71037 with Companion 2.1.9-beta.2 and stock OpenMap 0.8.13, th
 
 For this version, the windowed outdoor map on Offhand follows when centered on the player. Panning away leaves the map available for browsing. Middle-click to center and resume. The compatibility suite models browsing, zoom, combat and monitor ownership. The live result covers the gate crossing and wheel zoom.
 
+## Enabling follow on an off-center map, 3 December
+
+On the installed Forever 1.60.1.71139 candidate with OpenMap 0.8.15, the checkbox saves the preference. The next camera update requires the view to be close to the player before it starts tracking. In a Lua simulation an already panned map stayed still through eight movement samples after enabling the option. Centering once allowed the following movement sample to request a glide. The corresponding workaround on the installed candidate is to middle-click the outdoor map on Offhand while out of combat.
+
+The revised bridge requests a single glide at the current zoom after the checkbox is enabled and the outdoor workspace map becomes eligible. The simulation covers an off-center start, a canceled toggle, unavailable coordinates, manual browsing, and movement or browsing during a combat pause. The remaining live check on OpenMap 0.8.15 is to enable the option while panned away, walk, then pan away and middle-click to resume. The November 24 result above began with a centered map. [OpenMap camera API](https://github.com/openmap-world/openmap/blob/0c8c81273e454ae2a0079c9cdbe444fcf054d9c0/OpenMap/API.lua#L85-L97)
+
 ## Blizzard event trial on 24 November
 
 With Offhand loaded and OpenMap unloaded, Noggaholic started in Ironforge with the native map displaying 1455 and BugSack empty. On entering Dun Morogh, the one-shot QA driver observed the old map still visible on Offhand. It requested `C_Map.OpenWorldMap(1426)` out of combat. The player saw the artwork change, and the settled and final samples both showed player and map at 1426. BugSack reported zero entries and zero occurrences. There were no blocked or forbidden actions in the recorder.

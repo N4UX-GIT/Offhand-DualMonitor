@@ -19,6 +19,10 @@
 -- (customBagRoot). That record keeps its stored key baganatorWorkspacePanels (setting
 -- customBagWorkspacePanels), which the EllesmereUI bag shares.
 -- Registered on every client, like the check it replaces.
+-- A Baganator global is not always Baganator: while Baganator is off, DaylightUI_Bags puts a
+-- stand-in table there (marked DaylightUI = true) so Baganator plugins draw on its own bags.
+-- Every global test here and in Bags.lua skips that stand-in (IsVendorGlobal, shared in the
+-- bridge namespace), so DaylightUI's bags are not reported as Baganator.
 
 local ADDON_NAME, shared = ...
 local Offhand = type(shared) == "table" and (shared.Offhand or (shared.API and shared)) or _G.Offhand
@@ -26,14 +30,30 @@ local API = type(Offhand) == "table" and Offhand.API
 if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterAddonData) ~= "function" then return end
 
 local BACKPACK_ROOTS = { "^Baganator_SingleViewBackpackViewFrame", "^Baganator_CategoryViewBackpackViewFrame" }
-if type(API.GetBridgeNamespace) == "function" then API.GetBridgeNamespace("Baganator").backpackRoots = BACKPACK_ROOTS end
+
+-- True while the Baganator global is Baganator's own, not another addon's stand-in for its
+-- plugin API. Returns exactly true or false (a detector's active test).
+local function IsVendorGlobal()
+    local vendor = _G.Baganator
+    if vendor == nil then return false end
+    return not (type(vendor) == "table" and rawget(vendor, "DaylightUI") == true)
+end
+
+if type(API.GetBridgeNamespace) == "function" then
+    local namespace = API.GetBridgeNamespace("Baganator")
+    namespace.backpackRoots = BACKPACK_ROOTS
+    namespace.IsVendorGlobal = IsVendorGlobal
+end
+
+local vendorGlobal = { global = "Baganator", active = IsVendorGlobal }
 
 API.RegisterAddonData("Baganator", {
     ownership = {
         { role = "hud.bags", name = "Baganator", order = 30,
-            detect = { anyOf = { { global = "Baganator" }, { global = "Baginator" } } } },
-        { role = "report.bags", name = "Baganator", order = 30, detect = { present = "Baganator" } },
-        { role = "bags.selfRestoring", name = "Baganator", detect = { global = "Baganator" } },
+            detect = { anyOf = { vendorGlobal, { global = "Baginator" } } } },
+        { role = "report.bags", name = "Baganator", order = 30,
+            detect = { anyOf = { { loaded = "Baganator" }, vendorGlobal } } },
+        { role = "bags.selfRestoring", name = "Baganator", detect = vendorGlobal },
     },
     frameRules = {
         preservePopup = {

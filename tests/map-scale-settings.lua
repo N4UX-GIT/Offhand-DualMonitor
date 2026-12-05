@@ -97,10 +97,25 @@ OpenMapAPI.major=2; Refuses(); OpenMapAPI.major=1
 module.MoveAnyOn=function() return true end; Refuses(); module.MoveAnyOn=nil
 OpenMapAPI.version=3; Refuses(); OpenMapAPI.version=4
 OpenMapDB.worldmap={}; Refuses(); OpenMapDB.worldmap=ownerDB
+-- An unknown provider uses a partial-width quest pane. Even a numeric
+-- setting invokes the owner's Apply, so it must pass the sizing guard.
+OpenMap.version="v0.9.0-test"
+ownerDB.windowSize={840,800}
+map.QuestLog={IsShown=function() return true end, GetWidth=function() return 320 end}
+local savedAnchor, savedSize = ownerDB.window, ownerDB.windowSize
+for i=1,2 do addon.Bridges:Refresh("tick") end
+Refuses()
+assert(ownerDB.window==savedAnchor and ownerDB.windowSize==savedSize
+    and savedSize[1]==840 and savedSize[2]==800)
+map.QuestLog, ownerDB.windowSize = nil, size
 -- Future patch & additive API version within major 1 continue working
 OpenMap.version="v0.8.14"; OpenMapAPI.version=5
+addon.db.externalMapAutoFitOwner = "AUTO"
+assert(scale:GetState().autoFit and addon.API.AutoFitsMapOnTransfer("OpenMap"),
+    "default AUTO transfer fitting must apply to the active external map owner")
+assert(not addon.API.AutoFitsMapOnTransfer("Mapster"))
 assert(scale:Set(1.1) and ownerDB.windowScale==1.1)
-assert(not scale:GetState().autoFit and not addon.API.AutoFitsMapOnTransfer("OpenMap"),
+assert(addon.db.externalMapAutoFitOwner == false and not scale:GetState().autoFit and not addon.API.AutoFitsMapOnTransfer("OpenMap"),
     "choosing a numeric scale must cancel OpenMap transfer fitting")
 OpenMap.version="v0.7.5-beta"; OpenMapAPI.version=4
 for _, name in ipairs({"MoveAny","LeatrixMaps","ClassicUIForever"}) do owner=name; Refuses() end

@@ -145,7 +145,7 @@ function Visuals:ShowWorkspaceReady(metrics)
 end
 
 -- One coordinate space, including negative origins and the physical void.
-function Visuals:Plan(metrics, width, height)
+function Visuals:Plan(metrics, width, height, manualSide)
     local m = metrics or {}
     local function Rect(prefix)
         local x, y = Number(m[prefix .. "Left"]), Number(m[prefix .. "Bottom"])
@@ -165,7 +165,19 @@ function Visuals:Plan(metrics, width, height)
         local overlapY = math.min(game.y + game.h, work.y + work.h) - math.max(game.y, work.y)
         example = overlapX > 0.001 and overlapY > 0.001
     end
-    if example then game,work={x=700,y=0,w=1600,h=900},{x=0,y=0,w=700,h=1200} end
+    if example then
+        if manualSide == "RIGHT" then
+            game, work = {x=0,y=0,w=1600,h=900}, {x=1600,y=0,w=700,h=1200}
+        elseif manualSide == "TOP" then
+            game, work = {x=0,y=0,w=1600,h=900}, {x=0,y=900,w=1600,h=900}
+        elseif manualSide == "BOTTOM" then
+            game, work = {x=0,y=900,w=1600,h=900}, {x=0,y=0,w=1600,h=900}
+        elseif manualSide == "ULTRAWIDE" then
+            game, work = {x=0,y=0,w=1600,h=900}, {x=1600,y=0,w=900,h=900}
+        else
+            game, work = {x=700,y=0,w=1600,h=900}, {x=0,y=0,w=700,h=1200}
+        end
+    end
     local left, bottom = math.min(game.x,work.x), math.min(game.y,work.y)
     local right, top = math.max(game.x+game.w,work.x+work.w), math.max(game.y+game.h,work.y+work.h)
     local factor = math.min(width/(right-left), height/(top-bottom))
@@ -200,7 +212,7 @@ function Visuals:CreateIllustration(parent, width)
     art.placement:SetPoint("CENTER", art, "CENTER", 0, -2)
     art.placement:Hide()
     art:Hide()
-    function art:Update(kind, metrics, phase)
+    function art:Update(kind, metrics, phase, manualSide)
         self.kind = kind
         for _, f in ipairs(self.boxes) do f:Hide();f.chrome:SetText("") end
         for _, f in ipairs(self.bars) do f:Hide() end
@@ -268,7 +280,7 @@ function Visuals:CreateIllustration(parent, width)
             end
             self.legend:SetText(L.SETUP_VISUAL_EXAMPLE .. "  >  " .. L.SETUP_VISUAL_HUD)
         else
-            local plan=Visuals:Plan(metrics,self:GetWidth()-24,90)
+            local plan=Visuals:Plan(metrics,self:GetWidth()-24,90,manualSide)
             self.plan=plan
             local g,w=plan.game,plan.workspace
             local main=Box(1,g.x+12,g.y+baseY,g.w,g.h,1,.741,.04)

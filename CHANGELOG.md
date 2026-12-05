@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.1.5-beta.48] - 2026-12-05
+
+Paired with Windows Companion **2.1.9-beta.6**.
+
+### Features & improvements
+
+- Manual window setup: added an inline Offhand side picker, a pulsing golden corner drag arrow, and a far-edge alignment arrow on the first-time placement guide, along with clearer calibration and reload instructions, Windows titlebar/taskbar ready tolerance, and Mainhand top clamping for bordered mixed-height spans.
+- HUD layout profiles: separate Companion (`Offhand Main - <Player>`) and Manual (`Offhand Manual - <Player>`) Edit Mode layouts can coexist per character, single-screen recovery clears automatically after a manual re-span, and Forever recovery and character setup prompts are deduplicated and name the active Offhand profile and available HUD layout.
+- OpenMap on Forever: enabled Auto-Fit by default (`AUTO`) for new profiles so dragged or transferred maps automatically fit the destination monitor until a fixed percentage is chosen, and added camera-follow centering when tracking is enabled.
+- Settings & What's New: moved **Panel layouts** under **Window placement** so **Profiles** stays focused on full account-wide Offhand setups; hid Companion-disabled manual geometry cards while Companion manages your layout; added Windows (Microsoft Store) and Linux (GitHub) Companion download options to the setup guide; and compacted the What's New dialog with centered symmetric footer actions (**Companion updates** and **Release notes**).
+- Client support & localization: updated Retail/Mainline TOCs and Background Studio metadata for `12.2.0` (`120200`), clarified CoA-only 3.3.5a support across manifests and docs, and proofread/fitted all ten non-English translations across setup and settings.
+
+### Bug fixes
+
+- OpenMap workspace persistence on Forever: saved OpenMap's settled Offhand position, scale, and custom size so the map returns to its previous Offhand placement and size after OpenMap's unspanned `ResetWindow()` or across taller-to-shorter span shifts; detached all five Forever panel slots and preserved Escape handling for OpenMap out of combat; and respected external resize grips and `HoldWindow` docks.
+- Forever Gamepad UI: restored contextual controller Back handling for map and bag footers so pressing B/Back returns to gameplay instead of closing panels or resetting bindings, and added `/offhand diag gamepad` transition capture diagnostics.
+- DaylightUI 2.6.2 on Forever (thanks to Kintrok): kept the new Last Light death scene on Mainhand instead of spanning both monitors, added the new Guild window to DaylightUI's covered windows list, kept the cooldown spell tray anchored on Mainhand, kept DaylightUI bags open on Offhand when closing the auction house, mailbox, or merchant (including with Escape), and fixed a false Baganator conflict warning when DaylightUI's plugin shim is present alongside the Blizzard backpack.
+- Forever bags & gameplay: carried open Blizzard backpacks across reloads when re-enabling Baganator, preserved open workspace backpacks and toggle-key state across re-spans and reloads, kept Forever Chat Settings on Mainhand, and properly scaled Forever dungeon party speech bubbles, outdoor bubble anchoring, party buff frames, and combat bag tooltips.
+
 ## 2.1.5-beta.47
 
 - After first-time calibration, you can open Find Addon Windows immediately. Recently seen lists windows you have actually opened.

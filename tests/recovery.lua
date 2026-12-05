@@ -84,6 +84,23 @@ do
         return f
     end
     local function report() return table.concat(canvas:GetPanelPlacementDiagnostics(),"\n") end
+    do
+        local previousSlot, previousFocus = GetUIPanel, GetMouseFoci
+        InspectFrame = frame("InspectFrame", 80, 100)
+        InspectFrame.CloseButton = {
+            GetName = function() return "InspectFrameCloseButton" end,
+            IsVisible = function() return true end,
+            IsEnabled = function() return true end,
+            IsMouseClickEnabled = function() return false end,
+        }
+        GetUIPanel = function(area) if area == "left" then return InspectFrame end end
+        GetMouseFoci = function() return {InspectFrame.CloseButton} end
+        local snapshot = report()
+        assert(snapshot:find("left=InspectFrame | center=none | closeVisible=true | closeEnabled=true | closeMouse=false | mouseFocus=InspectFrameCloseButton", 1, true))
+        InspectFrame.shown = false
+        assert(not report():find("Inspect interaction", 1, true), "omit Inspect interaction fields when closed")
+        GetUIPanel, GetMouseFoci, InspectFrame = previousSlot, previousFocus, nil
+    end
     issecretvalue = function(value) return rawequal(value,sentinel) end
     WorldMapFrame = mapFrame("WorldMapFrame",10,20,400,200)
     WorldMapFrame.GetMapID = function() return 37 end
@@ -95,6 +112,28 @@ do
     assert(text:find("BattlefieldMapFrame | parent=UIParent | rectUI=55.0/60.0/320.0/160.0",1,true)
         and text:find("BattlefieldMapTab | parent=UIParent | rectUI=65.0/220.0/80.0/20.0",1,true))
     assert(text:find("World Map view | mapID=37 | nativeZoom=37.5% | playerMapID=84",1,true))
+    do
+        local oldClient, oldSlot, oldSpecial, oldBinding = addon.isForever, GetUIPanel, UISpecialFrames, GetBindingAction
+        addon.isForever = true
+        WorldMapFrame.IsMaximized = function() return false end
+        GetUIPanel = function(area) if area == "fullscreen" then return WorldMapFrame end end
+        UISpecialFrames = {"WorldMapFrame"}
+        GetBindingAction = function(key, overrides)
+            assert(key == "ESCAPE" and overrides == true)
+            return "TOGGLEGAMEMENU"
+        end
+        local function mapEscape() return table.concat(canvas:GetPanelPlacementDiagnostics(true), "\n") end
+        assert(not report():find("World Map Escape", 1, true))
+        assert(mapEscape():find("shown=yes | onOffhand=yes | maximized=no | persistence=yes | slot=fullscreen | specialFrame=yes | binding=TOGGLEGAMEMENU", 1, true))
+        GetUIPanel = function() return sentinel end
+        UISpecialFrames = {sentinel}
+        GetBindingAction = function() return sentinel end
+        assert(mapEscape():find("slot=unavailable | specialFrame=unavailable | binding=unavailable", 1, true))
+        combat = true
+        assert(mapEscape():find("World Map Escape | deferred in combat", 1, true))
+        combat = false
+        addon.isForever, GetUIPanel, UISpecialFrames, GetBindingAction = oldClient, oldSlot, oldSpecial, oldBinding
+    end
     BattlefieldMapFrame.shown=false
     BattlefieldMapTab.GetRect=function() error("restricted") end
     WorldMapFrame.GetMapID = function() return sentinel end

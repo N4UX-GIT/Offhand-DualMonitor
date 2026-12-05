@@ -2,6 +2,26 @@
 
 Stable IDs for reports that require follow-up across test sessions.
 
+## December 4 review of CurseForge comments since Beta 47
+
+Beta 47 was uploaded on December 2 at 00:47 UTC. The December 4 review checked all 17 public comment pages, including replies to older threads and edits. One new report and one reply fell within that period. [Beta 47 file metadata](https://www.curseforge.com/api/v1/mods/1696140/files/9959761) · [Public comments containing both entries](https://www.curseforge.com/api/v1/mods/1696140/comments?page=0)
+
+- **Retail bag item use, comment 100060647.** On December 3, karell007 reported that right-clicking potions and oils stopped working with Offhand enabled, including after a reload. BugSack captured an error. The comment omits the stack, bag provider, exact game build and whether a workspace window had previously closed. The Beta 48 investigation reproduced a related defect in Beta 47's window cleanup. It directly showed a hidden Retail bag frame, bypassing the game's selection of the current frame and initialization of its item buttons. The candidate now records the bag ID before cleanup and reopens that bag through Blizzard's API. The regression exercises a combined bag, an individual bag whose frame was recycled, and a refused native open. A physical right-click on the reporter's setup or a matching stack is still needed to establish the cause of the consumable failure. [Blizzard's Retail 12.1.7.71263 bag generation](https://github.com/Gethe/wow-ui-source/blob/7e9910727304619bf239e9ef67f8099200880a78/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua#L1288-L1315) · [Retail regression](../tests/retail-bag-mode-conversion.lua)
+- **Inspect, party invites and warnings, thread 100046951.** The original report was posted December 1. Reply 100059015 on December 3 suggested a window mover and used the loot-roll window as an example. Beta 48 has coverage for party-invite placement and the native warning presenter on Forever. The original reporter's client and warning presenter remain unknown. [Party-invite regression](../tests/forever-native-dialogs.lua) · [Forever warning checks](COMPATIBILITY.md#december-4-moonweaver-hud-formwise-and-native-raid-warnings-on-forever)
+
+Retail registers Inspect and Character for the same panel slot. Blizzard decides which panel moves or closes based on the other open panels. Offhand already preserves Inspect's native registration and excludes it from automatic reopening. In the stock Retail template the draggable title ends one UI unit before the close button starts. The dead X remains unconfirmed. While Inspect is open, the candidate's `/offhand diag panels` reports the Character panel's visibility, native left and center slots, Inspect close-button state and the frame under the pointer. Hover the X when collecting the report. [Inspect registration](https://github.com/Gethe/wow-ui-source/blob/7e9910727304619bf239e9ef67f8099200880a78/Interface/AddOns/Blizzard_InspectUI/Mainline/Blizzard_InspectUI.lua#L27) · [Character registration](https://github.com/Gethe/wow-ui-source/blob/7e9910727304619bf239e9ef67f8099200880a78/Interface/AddOns/Blizzard_UIParentPanelManager/Mainline/UIPanelWindows.lua#L9)
+
+### Retail bag right-click replay
+
+On December 4, a Lua 5.1 replay loaded the Offhand modules installed with the Forever candidate in Retail mode. It paired them with 34 unmodified functions from Blizzard's 12.1.7.71263 UI source, matching the local Retail executable's build. Blizzard's slot initialization rebuilt each button. The replay then followed the button's XML click handler through normal right-click dispatch. A recorder captured the arguments passed to `C_Container.UseContainerItem`. [Native button scripts](https://github.com/Gethe/wow-ui-source/blob/7e9910727304619bf239e9ef67f8099200880a78/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/ContainerFrame.xml#L160-L171) · [Blizzard item click](https://github.com/Gethe/wow-ui-source/blob/7e9910727304619bf239e9ef67f8099200880a78/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua#L1496-L1617)
+
+| Presentation | Before cleanup | After candidate recovery |
+| --- | --- | --- |
+| Individual bags | Right-click dispatched bag 2, slot 5 on the original frame. | The recovered bag dispatched 2/5 on a different frame. The original frame and button, recycled for bag 3, dispatched 3/5. |
+| Combined bags | Right-clicks dispatched backpack 0/7 and equipped bag 2/5. | Both dispatched the same respective bag and slot after Blizzard regenerated the pooled buttons. |
+
+Each click reached the recorder once. Replacing only the close policy with the Beta 47 version failed both controls. The individual bag had no replacement frame, and the reopened combined frame had no button for the backpack slot. This replay used fixture inventory and simulated UI frames. A physical click, WoW's taint checks, actual item use and the reporter's bag provider still require live evidence.
+
 ## Forever 71139 game view expands after reload with Second Monitor Panels loaded (2026-11-29)
 
 The player manually positioned the Windowed client, calibrated it and saw the
@@ -240,19 +260,21 @@ Baseline: **Offhand `2.1.5-beta.39`** (`origin/main` `1463937`) paired with **Co
 | DaylightUI 2.2.3 trainer resize error | Forever `1.60.1.71037`, DaylightUI `2.2.3` | Resizing/spanning with a trainer list open triggers a DaylightUI `Npc/Window.lua:380` Lua error (`choices`). Reproduces with Offhand disabled (upstream DaylightUI issue); placement itself is resolved. | [COMPATIBILITY.md](COMPATIBILITY.md) |
 | Forever `71037` gamepad bag focus taint | Forever `1.60.1.71037` (upstream Blizzard) | `Blizzard_GamepadSharedUtility/FrameControlsManager.lua` notifies `FrameShown`/`FrameHidden` for `ContainerFrameCombinedBags` even when Gamepad UI is disabled. Upstream patch reference retained in-repo. | [forever-71037-gamepad-bag-focus.patch](patches/forever-71037-gamepad-bag-focus.patch) |
 
-### Open Live QA, Stale Receipts, and Hardware Gates (Before Beta 40 / Promotion)
+### Historical Beta 40 live QA, stale receipts and hardware checks
+
+Current release checks are in the [Forever release pass](COMPATIBILITY.md#forever-release-pass).
 
 Automated checks pass on `codex/offhand-beta40-candidate` (11/11 compatibility-checker tests, 6 manifests, 90 runtime Lua files, 143 Lua suites). Live client, hardware, and reporter evidence remain separate:
 
 | Gate | Scope | What Remains Unchecked |
 | --- | --- | --- |
-| Beta 40 stale compatibility receipts | Forever `1.60.1.71037` | Re-run live QA against the Beta 40 candidate runtime and refresh `tests/compatibility/forever-native-real-escape.json` (`Canvas.lua`, `CanvasAddonEscape.lua`, `HUDCompatibility.lua`, `Init.lua`) and `tests/compatibility/forever-workspace-restart.json` (`Canvas.lua`, `CanvasForeverMap.lua`, `CanvasMapPresentation.lua`, `Init.lua`) so `python scripts/check-compatibility.py --require-fresh-live` passes. |
+| Beta 40 compatibility receipts | Forever `1.60.1.71037` | The source changes at the time invalidated the Beta 40 backpack Escape and workspace restart recordings. The original build and findings are preserved in [Beta 40 QA](FOREVER-BETA40-RELEASE-QA.md). |
 | Learned Addon Windows + Catalog | Forever (new in Beta 40 candidate) | Live mouse picking, keyboard focus cycling (`Next`/`Add`), saving/forgetting, reload restoration, frame strata/level ordering, and coexistence with cataloged providers (Leatrix, Platynator, ForeverDungeonJournal, Baganator). |
 | Deferred Forever native bag & restart cases | Forever `1.60.1.71037` | Flight paths, in-combat Escape, live character with equipped bags 1–4 (B + numbered bag keys), and full cold restart with span already active at login. |
 | Deferred Forever panels & third-party addons | Forever | Talents (awaiting tester confirmation), Achievements & Group Finder (post-release follow-up), Encounter Journal (untested entry point), shared-slot peers (`PVEFrame`, `PVPUIFrame`, `RaidParentFrame`, `GuildControlUI`, `ChatConfigFrame`), AdiBags (no compatible Forever build verified), BetterBags Next full Escape, EllesmereUI detached reagent window, Forever Bag Mover real NPC/Inspect with modifier enabled. |
 | PR & hardware acceptance follow-ups | Cross-client / Windows / Linux | PR #18 (packaged Forever Gamepad ↔ Keyboard HUD switching, targeting & taint), PR #19 (reporter Wine/XWayland), PR #45 (Retail mixed-height Action Bar 1 + XP/rep chain), PR #131 (Companion multi-client running-window picker with 2+ clients), mixed-refresh monitor desk & physical monitor hotplug, `OH-FONTS-AFTER-REMOVAL` (post-release reporter confirmation), `OH-COMP-003` (duplicate display identity native migration/dock/reconnect). |
 | Native macOS Companion | macOS (`companion/macos-native-probe`) | Compile and run real-hardware macOS Accessibility span/restore verification (physical pair, Retina+external, Spaces, Sidecar) and align with contributor SwiftUI Companion work. |
-| WotLK 3.3.5a (private servers) | Experimental. Conquest QA 1 on `codex/conquest-wrath-qa1` targets `Ascension.exe` file version `3.3.5.12340`. | Confirm discovery, span, render size, Restore Window and addon lifecycle on Conquest. Track unmodified Wrath separately in the [Wrath test matrix](WOTLK-335A-TESTING.md). |
+| Conquest of Azeroth (3.3.5a) | CoA is the supported 3.3.5a client (`Ascension.exe`, build `12340`). | See the [CoA test matrix](WOTLK-335A-TESTING.md) for setup, calibration, span and restore results. Confirm the client identity when triaging a report labeled only “Wrath”. |
 
 ### Recently Resolved (Beta 37–39 + Post-Beta 39 Candidate)
 

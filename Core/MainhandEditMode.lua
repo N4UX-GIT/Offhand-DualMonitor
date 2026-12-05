@@ -7,6 +7,13 @@ local NativeGamepadInterface = Compatibility.IsNativeGamepadInterface
 local ControllerMode = Compatibility.IsControllerMode
 local fallbackBase = "Offhand HUD - Blizzard"
 
+local function GeometrySignaturesMatch(saved, current)
+    if Geometry and Geometry.SignaturesMatch then
+        return Geometry.SignaturesMatch(saved, current)
+    end
+    return saved == current
+end
+
 local function IsTransferFallbackName(name)
     return name == fallbackBase or name:match("^Offhand HUD %- Blizzard %(%d+%)$") ~= nil
 end
@@ -1209,7 +1216,10 @@ local function IsSharedLayoutName(name, controllerLayout)
     return LayoutNameMatches(name, GeneratedLayoutBaseName(controllerLayout))
 end
 
-local function CharacterLayoutBaseName(player, controllerLayout)
+local function CharacterLayoutBaseName(player, controllerLayout, manual)
+    if manual then
+        return player and ((controllerLayout and "Offhand Manual Pad - " or "Offhand Manual - ") .. player)
+    end
     return player and ((controllerLayout and "Offhand Pad - " or "Offhand Main - ") .. player)
 end
 
@@ -1222,11 +1232,25 @@ local function IsCharacterLayoutName(name)
     local lower = name:lower()
     return lower:match("^offhand %- mainhand %- ")
         or lower:match("^offhand main %- ") or lower:match("^offhand pad %- ")
+        or lower:match("^offhand manual %- ") or lower:match("^offhand manual pad %- ")
+end
+
+local function IsManualLayoutName(name)
+    if type(name) ~= "string" then return false end
+    local lower = name:lower()
+    return lower:match("^offhand manual %- ") ~= nil or lower:match("^offhand manual pad %- ") ~= nil
 end
 
 local function IsNamedForPlayer(name, player, controllerLayout)
-    return LayoutNameMatches(name, CharacterLayoutBaseName(player, controllerLayout))
+    return LayoutNameMatches(name, CharacterLayoutBaseName(player, controllerLayout, false))
+        or LayoutNameMatches(name, CharacterLayoutBaseName(player, controllerLayout, true))
         or LayoutNameMatches(name, LegacyCharacterLayoutName(player, controllerLayout))
+end
+
+local function IsManualSpannedGeometry()
+    local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+    return metrics ~= nil and metrics.isSpanned == true
+        and not metrics.companionTopology and metrics.manualCanvas == true
 end
 
 function Mainhand:IsCharacterEditModeLayoutAllowed(name)
@@ -1308,7 +1332,7 @@ end
 local function SharedLayoutRecord(name, controllerLayout, geometrySignature)
     local record = RegisteredSharedLayout(name, controllerLayout)
     if record and record.ownershipSignature == LayoutOwnershipSignature()
-        and record.geometrySignature == (geometrySignature or Mainhand:GetGeometrySignature()) then return record end
+        and GeometrySignaturesMatch(record.geometrySignature, geometrySignature or Mainhand:GetGeometrySignature()) then return record end
 end
 
 local function IsCurrentCharacterLayoutName(name, controllerLayout, geometrySignature)
@@ -1334,17 +1358,38 @@ local function ForeverCharacterLayoutType()
     return Offhand.isForever and types and types.Character or nil
 end
 
-local function LayoutModeKey(controllerLayout)
-    return controllerLayout and "gamepad" or "standard"
+local function LayoutModeKey(controllerLayout, manual)
+    local base = controllerLayout and "gamepad" or "standard"
+    return manual and (base .. "_manual") or base
+end
+
+local function RecordManualMode(record)
+    if type(record) == "table" and IsManualLayoutName(record.generatedName) then return true end
+    if type(record) == "table" and type(record.generatedName) == "string"
+        and IsCharacterLayoutName(record.generatedName) then
+        return false
+    end
+    return IsManualSpannedGeometry()
 end
 
 local function CharacterModeRecord(controllerLayout)
     local character = type(OffhandCharDB) == "table" and OffhandCharDB
     if not character then return end
+    local manual = IsManualSpannedGeometry()
     local records = character.mainhandLayoutsByMode
-    local record = ForeverCharacterLayoutType() and type(records) == "table"
-        and records[LayoutModeKey(controllerLayout)] or character.mainhandLayout
-    if type(record) == "table" and (record.controllerLayout == true) == controllerLayout then return record end
+    local exact = ForeverCharacterLayoutType() and type(records) == "table"
+        and records[LayoutModeKey(controllerLayout, manual)] or nil
+    if type(exact) == "table" and (exact.controllerLayout == true) == controllerLayout then
+        return exact
+    end
+    local fallback = ForeverCharacterLayoutType() and type(records) == "table"
+        and records[LayoutModeKey(controllerLayout, false)] or character.mainhandLayout
+    if type(fallback) ~= "table" or (fallback.controllerLayout == true) ~= controllerLayout then return nil end
+    if manual then
+        local current = Mainhand.GetGeometrySignature and Mainhand:GetGeometrySignature()
+        if not current or not GeometrySignaturesMatch(fallback.geometrySignature, current) then return nil end
+    end
+    return fallback
 end
 
 local function LayoutInsertIndex(layouts, layoutType, precedingType, maximum)
@@ -1365,10 +1410,11 @@ local function InsertNativeLayout(data, index, id, layout)
     if active and active >= id then data.activeLayout = active + 1 end
 end
 
-local function RememberCharacterLayout(controllerLayout, record)
+local function RememberCharacterLayout(controllerLayout, record, manual)
     local records = OffhandCharDB.mainhandLayoutsByMode
     if type(records) ~= "table" then records = {}; OffhandCharDB.mainhandLayoutsByMode = records end
-    records[LayoutModeKey(controllerLayout)] = record
+    if manual == nil then manual = RecordManualMode(record) end
+    records[LayoutModeKey(controllerLayout, manual)] = record
 end
 
 
@@ -1467,7 +1513,7 @@ function Mainhand:UpdateWindowModeLayout(metrics)
             OffhandCharDB.mainhandWindowedLayout = nil
             return true, "manual"
         end
-        if record.geometrySignature ~= self:GetGeometrySignature() then return true, "stale" end
+        if not GeometrySignaturesMatch(record.geometrySignature, self:GetGeometrySignature()) then return true, "stale" end
         target, targetID, _, targetPreset = FindNamedLayout(data, presets, record.generatedName)
         if not target or targetPreset then return true, "generated-missing" end
     end
@@ -1685,7 +1731,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     local generated, _, generatedIndex = FindNamedLayout(data, presets, generatedName)
     local legacyLayout, previousAccountLayout
     if characterType and (not generated or generated.layoutType ~= characterType) then
-        if generated and matchingRecord.geometrySignature == self:GetGeometrySignature() then
+        if generated and GeometrySignaturesMatch(matchingRecord.geometrySignature, self:GetGeometrySignature()) then
             previousAccountLayout = generated
             if not repairFrameName and not repairSystems
                 and SharedLayoutRecord(generatedName, controllerLayout) then
@@ -1791,7 +1837,8 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
         end
     end
     if not generatedName then
-        local base = characterType and CharacterLayoutBaseName(playerName, controllerLayout)
+        local manual = IsManualSpannedGeometry()
+        local base = characterType and CharacterLayoutBaseName(playerName, controllerLayout, manual)
             or GeneratedLayoutBaseName(controllerLayout)
         generatedName = UniqueLayoutName(data, base)
     end
@@ -2023,7 +2070,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     generatedRecord.generatedID = targetID
     generatedRecord.activationPending = activationPending and true or nil
     OffhandCharDB.mainhandLayout = generatedRecord
-    if characterType then RememberCharacterLayout(controllerLayout, generatedRecord) end
+    if characterType then RememberCharacterLayout(controllerLayout, generatedRecord, IsManualLayoutName(generatedName)) end
     OffhandCharDB.mainhandLayoutDeferred = nil
     OffhandCharDB.hudSetupReminder = nil
     OffhandCharDB.hudSetupReminderDeclined = nil
@@ -2085,7 +2132,7 @@ function Mainhand:GetLayoutStatus(geometrySignature, layoutRecord)
         controllerLayout = record.controllerLayout == true,
         activationPending = record.activationPending == true,
         presetApplied = record.presetApplied == true,
-        currentGeometry = record.geometrySignature == (geometrySignature or self:GetGeometrySignature()),
+        currentGeometry = GeometrySignaturesMatch(record.geometrySignature, geometrySignature or self:GetGeometrySignature()),
         currentOwnership = ownership == nil or ownership == currentOwnership,
         suiteGainedOwnership = OnlySuiteGainedOwnership(ownership, currentOwnership),
     }
@@ -2362,11 +2409,17 @@ local function CharacterSetupLayoutContext(mainhand, expectedName, choices)
             Add(row, index, record, shared, review)
         end
     end
-    -- The selected shared HUD and the personal HUD for this input mode can coexist.
+    -- The selected shared HUD and the personal HUDs (Companion / Manual) can coexist.
     AddRecord(OffhandCharDB.mainhandLayout)
     local records = OffhandCharDB.mainhandLayoutsByMode
-    local personal = type(records) == "table" and records[LayoutModeKey(controller)]
-    if personal and personal ~= OffhandCharDB.mainhandLayout then AddRecord(personal) end
+    if type(records) == "table" then
+        local manual = IsManualSpannedGeometry()
+        local personal = records[LayoutModeKey(controller, manual)]
+        if personal and personal ~= OffhandCharDB.mainhandLayout then AddRecord(personal) end
+        for _, entry in pairs(records) do
+            if entry ~= OffhandCharDB.mainhandLayout and entry ~= personal then AddRecord(entry) end
+        end
+    end
     for index, row in ipairs(data.layouts) do
         if not accountType or row.layoutType == accountType then
             local shared = SharedLayoutRecord(LayoutName(row, ""), controller)

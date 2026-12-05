@@ -44,11 +44,39 @@ local function TransferReviewKey()
     return transfer and type(transfer.text) == "table" and transfer.text.characterReview or nil
 end
 
-function Setup:InitializePopups(statusKey)
+local function ActiveProfileName()
+    local profile = type(OffhandCharDB) == "table" and OffhandCharDB.activeProfile
+    if type(profile) == "string" and profile ~= "" then return profile end
+    return "Default"
+end
+
+local function EscapeFormat(text)
+    return text:gsub("%%", "%%%%")
+end
+
+local function BuildContextLines(statusKey, layoutName)
     local L = Offhand.L
+    local lines = {}
+    if type(L.POPUP_ACTIVE_PROFILE) == "string" and L.POPUP_ACTIVE_PROFILE:find("%s", 1, true) then
+        lines[#lines + 1] = string.format(L.POPUP_ACTIVE_PROFILE, ActiveProfileName())
+    end
+    if type(layoutName) == "string" and layoutName ~= "" then
+        local key = statusKey == "CHARACTER_SETUP_READY"
+            and "CHARACTER_SETUP_AVAILABLE_HUD" or "CHARACTER_SETUP_CURRENT_HUD"
+        if type(L[key]) == "string" and L[key]:find("%s", 1, true) then
+            lines[#lines + 1] = string.format(L[key], layoutName)
+        end
+    end
+    if #lines == 0 then return nil end
+    return EscapeFormat(table.concat(lines, "\n"))
+end
+
+function Setup:InitializePopups(statusKey, layoutName)
+    local L = Offhand.L
+    local contextLines = BuildContextLines(statusKey, layoutName)
     if statusKey == "CHARACTER_SETUP_WAITING_FOR_SPAN" then
         StaticPopupDialogs.OFFHAND_CHARACTER_SETUP = {
-            text = "%s",
+            text = contextLines and ("%s\n\n" .. contextLines) or "%s",
             button1 = L.POPUP_BTN_GOT_IT,
             button2 = L.CHARACTER_SETUP_HIDE_SPAN_NOTICE,
             OnAccept = function() Setup.spanNoticeDismissed = true end,
@@ -78,8 +106,9 @@ function Setup:InitializePopups(statusKey)
             Setup:Show("CHARACTER_SETUP_RETRY")
         end
     end
+    local baseText = review and L[statusKey] or L.CHARACTER_SETUP_TEXT
     StaticPopupDialogs.OFFHAND_CHARACTER_SETUP = {
-        text = review and L[statusKey] or L.CHARACTER_SETUP_TEXT,
+        text = contextLines and (baseText .. "\n\n" .. contextLines) or baseText,
         button1 = review and L.CHARACTER_SETUP_REVIEW or refresh and L.CHARACTER_SETUP_REFRESH_BUTTON
             or offerReuse and L.CHARACTER_SETUP_USE or L.CHARACTER_SETUP_CUSTOMIZE,
         button2 = L.CHARACTER_SETUP_LATER,
@@ -94,7 +123,7 @@ function Setup:InitializePopups(statusKey)
     }
 end
 
-function Setup:Show(statusKey)
+function Setup:Show(statusKey, layoutName)
     if Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved() then
         Offhand:DeferAutomaticUIForCinematic()
         return false
@@ -103,7 +132,7 @@ function Setup:Show(statusKey)
         self.pendingCombat, self.offeredContext = true, nil
         return false
     end
-    self:InitializePopups(statusKey)
+    self:InitializePopups(statusKey, layoutName)
     self.shown = Offhand:ShowPopup("OFFHAND_CHARACTER_SETUP", Offhand.L[statusKey]) and statusKey or nil
     return self.shown ~= nil
 end
@@ -126,8 +155,11 @@ function Setup:ReviewExisting(anchor)
         return self:Show(reviewKey)
     end
     if not status.available then
+        local hudStatus = Offhand.HUD and Offhand.HUD.GetForeverEditModeLayoutStatus and Offhand.HUD:GetForeverEditModeLayoutStatus()
+        local activeHUD = hudStatus and (hudStatus.activeName or hudStatus.preferredName)
         return self:Show(status.reason == "span" and "CHARACTER_SETUP_WAITING_FOR_SPAN"
-            or status.reason == "ownership" and "CHARACTER_SETUP_REFRESH" or "CHARACTER_SETUP_NO_LAYOUT")
+            or status.reason == "ownership" and "CHARACTER_SETUP_REFRESH" or "CHARACTER_SETUP_NO_LAYOUT",
+            activeHUD)
     end
     local function Confirm(name)
         Offhand.Options:Confirm(string.format(Offhand.L.PROFILE_REUSE_HUD_CONFIRM, name), function()
@@ -190,15 +222,24 @@ function Setup:Refresh()
     local mainhand = Offhand.Mainhand
     if not mainhand or not mainhand.GetCharacterSetupLayoutStatus then return false end
     local wizard = Offhand.Wizard
-    local recovery = Offhand.HUD and Offhand.HUD.foreverRecoveryPromptShown
+    local recovery = (Offhand.HUD and Offhand.HUD.foreverRecoveryPromptShown)
+        or (StaticPopup_Visible and (StaticPopup_Visible("OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT")
+            or StaticPopup_Visible("OFFHAND_FOREVER_RESTORE_LAYOUT")))
     local guide = Offhand.Onboarding
-    if recovery or (guide and guide.IsOpen and guide:IsOpen())
+    if recovery then
+        if self.shown then self:Hide() end
+        return true
+    end
+    if (guide and guide.IsOpen and guide:IsOpen())
         or (wizard and wizard.IsOpen and wizard:IsOpen()) then return true end
     local geometry, gamepad = Context()
     if not geometry then return false end
     local record = OffhandCharDB.characterSetup
     if type(record) ~= "table" or record.version ~= 1 then record = nil end
-    local sameContext = record and record.geometrySignature == geometry and record.gamepad == gamepad
+    local geometryMatch = record and (Offhand.MainhandGeometry and Offhand.MainhandGeometry.SignaturesMatch
+        and Offhand.MainhandGeometry.SignaturesMatch(record.geometrySignature, geometry)
+        or record.geometrySignature == geometry)
+    local sameContext = geometryMatch and record.gamepad == gamepad
     if sameContext and record.choice == "later" then return true end
     if not record and OffhandCharDB.hudSetupReminderDeclined then return true end
     local pending = record ~= nil or OffhandCharDB.hudSetupReminder or OffhandCharDB.mainhandLayoutDeferred
@@ -212,11 +253,13 @@ function Setup:Refresh()
         Offhand:DeferAutomaticUIForCinematic()
         return true
     end
+    local hudStatus = Offhand.HUD and Offhand.HUD.GetForeverEditModeLayoutStatus and Offhand.HUD:GetForeverEditModeLayoutStatus()
+    local fallbackHUD = hudStatus and (hudStatus.activeName or hudStatus.preferredName)
     if not metrics.isSpanned then
         if not record and OffhandCharDB.hudSetupReminder and not OffhandCharDB.hudSpanNoticeDismissed
             and not self.spanNoticeDismissed
             and self.shown ~= "CHARACTER_SETUP_WAITING_FOR_SPAN" then
-            self:Show("CHARACTER_SETUP_WAITING_FOR_SPAN")
+            self:Show("CHARACTER_SETUP_WAITING_FOR_SPAN", fallbackHUD)
         end
         return pending and true or false
     end
@@ -235,5 +278,6 @@ function Setup:Refresh()
     self.offeredContext = identity
     return self:Show(review and TransferReviewKey()
         or (status.reason == "ownership" or status.transferReview) and "CHARACTER_SETUP_REFRESH"
-        or status.available and "CHARACTER_SETUP_READY" or "CHARACTER_SETUP_NO_LAYOUT")
+        or status.available and "CHARACTER_SETUP_READY" or "CHARACTER_SETUP_NO_LAYOUT",
+        status.name or fallbackHUD)
 end

@@ -22,11 +22,13 @@ end
 local metrics = {
     isSpanned = true, companionTopology = true, physicalWidth = 3840, physicalHeight = 1080,
     gamePixelWidth = 1920, gamePixelHeight = 1080, workspacePixelWidth = 1920,
-    workspacePixelHeight = 1080, gameWidth = 1950, gameHeight = 1097,
+    workspacePixelLeft = 1920, workspacePixelHeight = 1080, gameWidth = 1950, gameHeight = 1097,
 }
 local topology = { status = "READY", liveWidth = 3840, liveHeight = 1080,
     canvasWidth = 3900, canvasHeight = 1097 }
 local viewportMatches = true
+local canvasBounds = {x=1843.2, y=0, width=1843.2, height=1036.8, scale=0.672}
+local canvasStatus, canvasCaptures = nil, 0
 local getGraphics = addon.Viewport.GetGraphicsDiagnostics
 local graphicsReads, capReads, versionReads = 0, 0, 0
 local forbiddenCalls = 0
@@ -76,10 +78,15 @@ C_AddOns = {
 OpenMap = {version = "v0.8.9", GetModule = unexpectedCall}
 MapWiseAPI = {version = "2.3.98"}
 addon.Viewport = {
-    CaptureDiagnostics = function(_, remember)
+    CaptureDiagnostics = function(_, remember, includeCanvas)
         assert(remember == false, "support diagnostics must not persist a geometry snapshot")
-        return {viewportMatches = viewportMatches, metrics = metrics,
+        local snapshot = {viewportMatches = viewportMatches, metrics = metrics,
             frames = {WorldFrame = {x=0,y=2,width=1920,height=1080}}}
+        if includeCanvas then
+            canvasCaptures = canvasCaptures + 1
+            snapshot.frames.OffhandCanvasFrame, snapshot.canvasStatus = canvasBounds, canvasStatus
+        end
+        return snapshot
     end,
     GetMetrics = function() error("do not recapture the same geometry") end,
     GetTopologyDiagnostics = function() return topology end,
@@ -148,6 +155,8 @@ local compact = run("diag")
 assert(next(probes) == nil, "default diagnostics collected detailed feature probes")
 assert(graphicsReads == 0 and capReads == 0 and versionReads == 0, "compact diagnostics read graphics or addon versions")
 assert(windowReads == 0, "compact diagnostics read video settings")
+assert(canvasCaptures == 0 and not compact:find("Offhand canvas bounds", 1, true),
+    "compact diagnostics collected or printed the workspace frame")
 assert(#lines <= 12, "default support report grew beyond a compact snapshot")
 assert(compact:find("WorldMapOwner=OpenMap", 1, true), "OpenMap-only ownership was hidden")
 assert(compact:find("Forever persistence diagnostics:", 1, true), "persistence evidence lost")
@@ -165,6 +174,9 @@ assert(not compact:find("Setup state:", 1, true)
         and full:find("Setup state: Account=complete | Guide=paused | Resume=4 | Character=later | Decision=saved", 1, true),
     "full diagnostics must expose setup intent and character decision without bloating compact reports")
 assert(#lines <= 20, "full support snapshot exceeded fixture budget")
+assert(canvasCaptures == 1
+    and full:find("Offhand canvas bounds (physical pixels): actual=(1843.2,0.0 1843.2x1036.8) | planned=(1920,0 1920x1080)", 1, true),
+    "full diagnostics must distinguish the measured canvas from the planned workspace")
 assert(probes.chat == 1 and full:find("SnapToElements=yes", 1, true)
     and full:find("ChatFrame1 anchors=fixture", 1, true), "full report lost active chat evidence")
 assert(full:find("diskRevision", 1, true) and full:find("Topology diagnostics: state=READY", 1, true)
@@ -195,7 +207,10 @@ values.useMaxFPS, values.useMaxFPSBk = "1", 0
 values.ffxAntiAliasingMode = "0"
 addon.db.antiShimmer = true
 loadedMapAddons = {MapWise = true, OpenMap = true}
+canvasBounds, canvasStatus = nil, "hidden"
 local fallback = run("diag full")
+assert(fallback:find("Offhand canvas bounds (physical pixels): actual=hidden", 1, true),
+    "reporters must be able to identify a hidden canvas")
 assert(fallback:find("WoWWindow=unavailable", 1, true), "restricted window dimensions entered the report")
 C_VideoOptions = nil
 assert(getGraphics().gameWindow == "unavailable", "clients without a window-size API lost diagnostic fallback")
@@ -206,8 +221,11 @@ assert(fallback:find("Graphics: FPS=unavailable | VSync=1", 1, true)
 assert(fallback:find("ffxAntiAliasingMode=0", 1, true) and fallback:find("OffhandAntiShimmer=on", 1, true),
     "full diagnostics must reflect current settings on each invocation")
 loadedMapAddons = {MapWise = true}
+canvasStatus = nil
 values.useMaxFPS, values.useMaxFPSBk = nil, secret
 local mapWiseOnly = run("diag full")
+assert(mapWiseOnly:find("Offhand canvas bounds (physical pixels): actual=unavailable", 1, true),
+    "unavailable canvas geometry must be explicit")
 assert(mapWiseOnly:find("Foreground cap=unknown (maxFPS=100) | Background cap=unknown (maxFPSBk=30)", 1, true)
     and not mapWiseOnly:find(secret, 1, true), "unreadable FPS switches must retain slider values and report unknown states")
 assert(mapWiseOnly:find("WorldMapOwner=Offhand", 1, true) and mapWiseOnly:find("Map integrations: MapWise=2.3.98", 1, true),
@@ -219,6 +237,7 @@ assert(blizzMove:find("WorldMapOwner=Offhand", 1, true) and blizzMove:find("Map 
 loadedMapAddons = {}
 assert(run("diag full"):find("Map integrations: none detected", 1, true), "empty map integration state missing")
 GetFramerate = previousFPS
+local beforeFocused = canvasCaptures
 local chat = run("diag chat")
 assert(chat:find("ChatFrame10 shown=no", 1, true), "focused chat report omitted inactive windows")
 assert(graphicsReads == 1 and versionReads == 3, "focused chat diagnostics sampled graphics or map integration versions")
@@ -235,7 +254,10 @@ assert(panels:find("Interaction visibility: ProfessionsFrame=hidden", 1, true)
     and panels:find("1 unloaded roots omitted", 1, true)
     and not panels:find("PVEFrame=absent", 1, true)
     and panels:find("Native bag diagnostics:", 1, true), "focused panel evidence lost")
+assert(canvasCaptures == beforeFocused, "focused diagnostics unexpectedly sampled canvas geometry")
 local debugReport = run("diag debug")
+assert(canvasCaptures == beforeFocused + 1 and debugReport:find("Offhand canvas bounds", 1, true),
+    "debug diagnostics lost the full report's workspace measurement")
 for _, name in ipairs({"tooltip", "interaction", "text", "loot", "pets", "groups", "protected", "manual", "bubbles", "panels", "dialogue", "guides", "bags"}) do
     assert((probes[name] or 0) >= 1, "debug report lost deep evidence: " .. name)
 end
@@ -247,7 +269,7 @@ assert(captures == 2, "debug snapshot must not start capture")
 local oldCapture = addon.Viewport.CaptureDiagnostics
 addon.Viewport.CaptureDiagnostics = function() error("invalid mode collected state") end
 local usage = run("diag nonsense")
-assert(usage:find("Use /offhand diag [full, chat, tooltip, panels, debug]", 1, true),
+assert(usage:find("Use /offhand diag [full, chat, tooltip, panels, gamepad, debug]", 1, true),
     'usage separators must survive native chat escape parsing')
 assert(run("diag full capture"):find("Use /offhand diag", 1, true))
 addon.Viewport.CaptureDiagnostics = oldCapture

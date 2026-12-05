@@ -110,10 +110,9 @@ The installed addon contains other candidate changes: eight Core files differ
 by bytes from this bag branch after excluding generated files and the observer.
 Seven differ after normalizing line endings.
 Three of those differences are among the dependencies recorded in
-tests/compatibility/forever-native-real-escape.json. The new freshness check
-therefore requires a matching integration run before that branch or a final
-merged package is described as verified. Receipt hashes record the tested
-installation and were not rewritten to hide those differences.
+tests/compatibility/forever-native-real-escape.json. At the time, this invalidated
+the standalone branch's release evidence. The historical receipt retains its tested
+fingerprints. Current release checks use the [Forever release pass](COMPATIBILITY.md#forever-release-pass).
 
 Cleanup removed the temporary observer and its saved trace from three saved
 copies, restored three addon-selection snapshots and the original bag setting,

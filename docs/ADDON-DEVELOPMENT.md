@@ -80,3 +80,24 @@ Every durable issue row must identify:
 Update the summary matrix in `docs/ISSUES.md` when evidence or release state
 changes. The detailed issue section remains the authority for reproduction,
 safety boundaries, and test procedure.
+
+## Proofreading translations
+
+Run `lua tests/locales.lua` from the checkout. It loads each locale on its own
+and checks keys, format arguments and the button names quoted in recovery
+instructions. To find older English paragraphs left in a translation, install
+the optional Python package `lingua-language-detector` in a development
+environment and run [the local proofreading tool](../scripts/check-locale-language.py).
+
+```powershell
+python scripts/check-locale-language.py --setup-only
+python scripts/check-locale-language.py --locale ptBR
+```
+
+Read each flagged passage beside the screen that displays it. In setup,
+Mainhand means the area where the character and game world appear. Offhand
+means the workspace for windows such as bags and the map. Keep the name of an
+external button such as **Span WoW Now** exactly as it appears in Companion.
+Use the translated label of an in-game button when the guide tells the player
+to click it. A native speaker can check whether the instruction sounds natural
+and whether it fits on the button or in the dialog.

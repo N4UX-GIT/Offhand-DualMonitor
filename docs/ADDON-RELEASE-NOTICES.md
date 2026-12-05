@@ -61,8 +61,7 @@ blank where a Unicode arrow appears. Apply this convention in every locale.
 
 The dialog compares the published Store version with the Companion that last
 wrote the display handoff. Only a known older handoff adds a suggestion to
-check the Store. The addon uses packaged version information. **Check for
-Companion Updates** opens a platform chooser with copyable addresses for the
+check the Store. The addon uses packaged version information. **Companion updates** opens a platform chooser with copyable addresses for the
 Windows Microsoft Store listing and the public Linux GitHub releases. Verify
 each destination while signed out before adding a platform. Back returns to
 the current page. **Release notes** provides the matching release URL.

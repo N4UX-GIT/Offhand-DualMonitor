@@ -21,22 +21,35 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
 
 - **Anchor area and mover defaults:** Creates `OffhandDaylightUIArea` over
   Offhand's game rectangle so DaylightUI default movers, windows, pop-ups, top
-  banners (`DaylightUIZoneTitle`, `DaylightUILevelUp`, `DaylightUIRepBanner`),
-  AFK screen, "Welcome back" text, and Unlock Mode's Lock button stay on the
-  game monitor. Positions dragged manually by the player are preserved.
+  banners, AFK screen, "Welcome back" text, and Unlock Mode's Lock button stay
+  on the game monitor. Since DaylightUI 2.6.1 the zone title, level-up and
+  reputation banners and the welcome line each sit in a holder registered as a
+  mover (`DaylightUIZoneTitleHolder`, `DaylightUILevelUpHolder`,
+  `DaylightUIRepBannerHolder`, `DaylightUIWelcomeHolder`), so they are placed
+  through the mover defaults; the per-banner redirect (`DaylightUIZoneTitle`,
+  `DaylightUILevelUp`, `DaylightUIRepBanner`) and the "Welcome back" redirect
+  remain only for older versions. Mover defaults in both of DaylightUI's
+  `Movers.DEFAULTS` forms (`{ x, y }` and 2.6's `{ at, ax, ay }`) are shifted
+  onto the game rectangle. Positions dragged manually by the player are
+  preserved.
 - **Edit Mode layout:** Shifts DaylightUI's Edit Mode layout anchors onto the
   game rectangle when rebuilt. Prompts first with **"Apply and reload"** (or
   `/ohdaylight apply`) and supports both DaylightUI 2.2.3+ (`EditMode.Replace`)
   and 2.2.1 (`EditMode.ImportLayout`).
 - **Scenes, DataBar, loot rolls, and followers:** Fits DaylightUI's fishing and
-  crafting scene, campfire and sleeping-bag scene, and InfoPanel DataBar to the
-  game rectangle; anchors loot rolls to Offhand's Group Loot Rolls spot unless
+  crafting scene, campfire and sleeping-bag scene, Last Light death scene
+  (`DaylightUILastLight`: the shade, its fills, the pool of light, the return
+  ring and the motes, repainted for the game rectangle after each of
+  DaylightUI's frames), and InfoPanel DataBar to the game rectangle; anchors loot rolls to Offhand's Group Loot Rolls spot unless
   placed with DaylightUI's handle; prevents Offhand's placement from hiding
   any DaylightUI window that replaces a game window (vendor, trainer,
   mailbox, auction house and the others listed below).
 - **World map & bags:** Stands DaylightUI's map mover aside while Offhand owns
   the compact world map, and keeps `DaylightUIBag` open on Offhand when
-  pressing Escape.
+  pressing Escape. A bag already open on Offhand stays open when the auction
+  house, mailbox or a merchant closes, including by Escape, and so does a bag
+  the player opens on Offhand during the visit. A bag one of those windows
+  opened itself still closes with it.
 - **Learned addon windows:** Excludes `DaylightUI_*` HUD/mover modules from
   Offhand's generic addon window picker, pauses selection while DaylightUI's
   Unlock Mode is active, and allows `DaylightUIOptions` (`options/panel.lua`)
@@ -44,7 +57,8 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
 
 ## Windows DaylightUI replaces or restyles
 
-DaylightUI 2.5.3 (`DaylightUI`, `DaylightUI_AuctionHouse`, `DaylightUI_Bags`,
+Written against DaylightUI 2.5.3 and checked against DaylightUI 2.6.2
+(`DaylightUI`, `DaylightUI_AuctionHouse`, `DaylightUI_Bags`,
 `DaylightUI_Skins`, `DaylightUI_Quests`). A *parked* game window is reparented
 under one of DaylightUI's holders (`Win.Followers.aside`: shown, alpha 0, scale
 0.001; `Win.Followers.hidden`: a hidden frame at scale 1) while DaylightUI shows
@@ -74,11 +88,12 @@ its own window in its place. Two mechanisms keep these shown on Offhand:
 | Spellbook and talents (`DaylightUIBook`) | `PlayerSpellsFrame` | `Win.Follow` key `book`, aside | parked report (+ `Init.lua` rule), not a takeover, reload persistence |
 | Professions (`DaylightUICraft`) | `ProfessionsFrame` | `Win.Follow` key `craft`, aside | parked report, not a takeover, reload persistence, Escape guard |
 | Social (`DaylightUISocial`) | `SocialUIFrame` | `Win.Follow` key `social`, hidden | parked report; hidden holder; reload persistence |
+| Guild (`DaylightUIGuild`, 2.6) | `CommunitiesFrame` | `Win.Follow` key `guild`, hidden | parked report; hidden holder; closed on single-screen recovery; no Escape protection and not reopened after a reload: DaylightUI never opens the game's guild window from addon code (opened or loaded that way, Guild Control runs tainted), and the bridge neither loads `Blizzard_Communities` nor shows `CommunitiesFrame` |
 | Group finder (`DaylightUILfg`) | `LFGParentFrame` | `Win.Follow` key `lfg`, hidden | parked report; hidden holder; reload persistence |
 | Character (`DaylightUICharacter`) | `CharacterFrame` | `DUI.Char.Follow.hidden` (own follower, no takeover check) | parked report, reload persistence |
 | Bags (`DaylightUIBag`) | container frames | `DaylightUI_Bags` `OpenClose.hidden` | `Bags.lua` (Escape, reload persistence) |
 | Bank (`DaylightUIBank`) | `BankFrame` | `DaylightUI_Bags` private hidden frame, or the aside holder until the first bank tab | aside case: parked report; the bank window does not follow `BankFrame`'s spot |
-| Restyled game windows (collections, macros, achievements, encounter journal, communities and others) | the game's own frames | `DaylightUI_Skins` packs restyle in place; `WindowMove` moves them | ordinary Offhand panels; `Windows.lua` forwards `WindowMove` drags and resets |
+| Restyled game windows (collections, macros, achievements, encounter journal, and others; `CommunitiesFrame` is excluded from `WindowMove` forwarding to avoid Guild Control taint) | the game's own frames | `DaylightUI_Skins` packs restyle in place; `WindowMove` moves them | ordinary Offhand panels; `Windows.lua` forwards `WindowMove` drags and resets (except excluded frames) |
 | Quest tracker | `ObjectiveTrackerFrame` | `DaylightUI_Quests` empties it (alpha 0) and draws its own | not a window; tracker spot follows the layout half |
 
 Proven by `tests/bridge-daylightui-parked.lua` (each aside and hidden window

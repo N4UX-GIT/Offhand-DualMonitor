@@ -1,29 +1,21 @@
-# Offhand 2.1.5 Beta 47
+# Offhand 2.1.5 Beta 48
 
-## Find and place addon windows
+## Maps, bags and DaylightUI on Forever
 
-After first-time calibration, choose to scan for addons, or open **Addon Tools > Find Addon Windows** later. Search by addon name or folder. Use **Recently seen** to find a window you just opened. Supported alerts and timer bars can appear in the addon list as soon as the addon creates them, even before you see them in game.
+- **OpenMap** turns on Auto-Fit by default for new profiles so dragging or moving the map between monitors scales it to fit automatically. When camera tracking is enabled, OpenMap centers on your character. Out of combat, your map stays open on Offhand across Escape and reloads, and returns to its previous Offhand position, scale and custom size after re-spanning or switching window layouts.
+- **DaylightUI 2.6.2 and bags** (thanks to **Kintrok**): keeps DaylightUI's Last Light death scene on Mainhand instead of stretching across both screens, adds its new Guild window to DaylightUI's supported windows, keeps the cooldown editor spell tray anchored on Mainhand, keeps DaylightUI bags open on Offhand when closing the auction house, mailbox or merchant, fixes a false Baganator conflict warning when using stock bags with DaylightUI, and carries an open Blizzard backpack into Baganator across a reload.
+- **Forever dungeon, dialog and controller fixes**: dungeon party speech bubbles, party buffs, combat bag tooltips and Forever's Chat Settings window stay properly sized and anchored inside Mainhand. In Forever's Gamepad UI, pressing Back returns to gameplay without closing open map or bag panels on Offhand.
 
-Select an eligible fixed alert to place it on Mainhand or Offhand. **Move position** lets you drag a preview to a custom spot. **Reset position** returns the alert to its original anchor.
+## Manual window setup and HUD layouts
 
-## More addon support on Forever
+- Manual window placement now includes an inline Offhand side picker, a pulsing golden corner drag arrow and a far-edge alignment arrow, along with clearer calibration and reload instructions and top clamping on Mainhand for bordered mixed-height spans.
+- Companion and Manual Edit Mode HUD layouts are stored separately per character so switching between Companion and Manual setup keeps each layout intact. Single-screen recovery prompts clear automatically after a manual re-span, and HUD setup prompts display your active Offhand profile and available layout without stacking duplicate popups.
 
-For addons including DBM, BigWigs, Auctionator, Decursive, Prat and WIM, more windows, bars and menus follow Mainhand when they are at their default positions. In EllesmereUI Unlock Mode, **Center on Screen** uses Mainhand’s horizontal center. Custom DataBars placements are preserved.
+## Settings, What's New and client support
 
-## Quest and map fixes
+- Moved **Panel layouts** under **Window placement** so **Profiles** focuses on full account-wide setups. Manual display geometry cards now hide while Companion manages your layout.
+- Added both Windows and Linux Companion download options in the setup guide chooser, made the What's New dialog more compact with symmetric footer buttons (**Companion updates** and **Release notes**), updated manifests for Retail **12.2.0**, clarified CoA-only 3.3.5a support, and proofread all ten non-English translations.
 
-- **Waypoint UI** keeps the quest text readable at the edge of the game screen while the pillar tracks the objective. Its off-screen arrow and default navigation overlay stay on Mainhand, including on stacked displays.
-- **Dialogue UI** fits more quest and reward elements to Mainhand, including the copy-text box and quest-completion flyout.
-- **OpenMap** can sit against the edge of the workspace. The map integration and OneForAll guidance help you identify which addon controls placement.
+## Installing the beta
 
-## Windows Companion 2.1.9 Beta 6
-
-The complete Windows package includes the updated Companion. **Span guidance** groups the first-setup notice with tips about loading screens and blurry graphics. Choose **Hide** or **Show** beside the heading. If applying video settings replaces the WoW window, reselect the indicated process in Companion to span it again.
-
-## Conquest of Azeroth
-
-Addon Tools opens a chooser and explains the placement options available on this client. DragonUI settings open on Mainhand. For a manual cursor size, turn Hardware Cursor off before spanning, then use **Display & HUD > Cursor size**. Classic Stone retains its dark workspace background after a reload.
-
-## Installation
-
-For the addon only, use the Offhand addon ZIP. For both components, extract the Offhand folder from the complete ZIP into WoW’s Interface/AddOns folder and keep the Windows executable outside that folder. Exit any running Companion before starting the new copy. Type `/offhand whatsnew` to reopen the in-game guide.
+Use the Offhand addon ZIP for CurseForge or a manual addon update. The complete Windows ZIP also includes the published portable Companion **2.1.9 Beta 6**. If you already use that version, only the addon needs updating. Type `/offhand whatsnew` to reopen the in-game guide.

@@ -109,11 +109,7 @@ function Onboarding:RequestWindowedMode()
         return true, "ONBOARD_WINDOWED_ALREADY"
     end
     -- Do not apply or discard somebody else's pending Graphics changes.
-    for _, panel in ipairs({SettingsPanel or false, VideoOptionsFrame or false}) do
-        if panel and panel.IsShown and panel:IsShown() then
-            return false, "ONBOARD_WINDOWED_CLOSE_SETTINGS"
-        end
-    end
+    if Offhand.Viewport:GraphicsSettingsOpen() then return false, "ONBOARD_WINDOWED_CLOSE_SETTINGS" end
     local getter = C_CVar and C_CVar.GetCVar or GetCVar
     local setter = C_CVar and C_CVar.SetCVar or SetCVar
     local info = C_CVar and C_CVar.GetCVarInfo or GetCVarInfo
@@ -317,6 +313,96 @@ local function Metrics()
         and Offhand.Viewport:GetMetrics() or nil
 end
 
+local function FinitePositive(value)
+    return not IsSecret(value) and type(value) == "number" and value == value
+        and value > 0 and value < math.huge
+end
+
+local function FiniteNumber(value)
+    return not IsSecret(value) and type(value) == "number" and value == value
+        and value > -math.huge and value < math.huge
+end
+
+local function ActiveWorldFrameBounds()
+    local wf = _G.WorldFrame
+    if not wf or type(wf.GetRect) ~= "function" or type(wf.GetEffectiveScale) ~= "function"
+        or not UIParent or type(UIParent.GetWidth) ~= "function"
+        or type(UIParent.GetHeight) ~= "function"
+        or type(UIParent.GetEffectiveScale) ~= "function" then
+        return nil
+    end
+    local okRect, x, y, w, h = pcall(wf.GetRect, wf)
+    local okWfScale, wfScale = pcall(wf.GetEffectiveScale, wf)
+    local okUiScale, uiScale = pcall(UIParent.GetEffectiveScale, UIParent)
+    local okSw, sw = pcall(UIParent.GetWidth, UIParent)
+    local okSh, sh = pcall(UIParent.GetHeight, UIParent)
+    if not (okRect and okWfScale and okUiScale and okSw and okSh) then return nil end
+    if not (FiniteNumber(x) and FiniteNumber(y) and FinitePositive(w) and FinitePositive(h)
+        and FinitePositive(wfScale) and FinitePositive(uiScale)
+        and FinitePositive(sw) and FinitePositive(sh)) then
+        return nil
+    end
+    local factor = wfScale / uiScale
+    local left, bottom, width, height = x * factor, y * factor, w * factor, h * factor
+    if width < 200 or height < 150 or left < -2 or bottom < -2
+        or left + width > sw + 2 or bottom + height > sh + 2 then
+        return nil
+    end
+    if width >= sw - 4 and height >= sh - 4 then return nil end
+    return {
+        isSpanned = true,
+        gameLeft = left,
+        gameBottom = bottom,
+        gameRight = left + width,
+        gameTop = bottom + height,
+        gameWidth = width,
+        gameHeight = height,
+    }
+end
+
+local function ActiveCompanionDialogBounds(m)
+    local viewport = Offhand.Viewport
+    if not viewport or type(viewport.GetCompanionTopology) ~= "function" or not m then return nil end
+    local pw, ph, sw, sh = m.physicalWidth, m.physicalHeight, m.screenWidth, m.screenHeight
+    if not (FinitePositive(pw) and FinitePositive(ph) and FinitePositive(sw) and FinitePositive(sh)) then
+        return nil
+    end
+    local topology, status = viewport:GetCompanionTopology(pw, ph, sw, sh)
+    if not topology or status ~= "READY" or type(topology.game) ~= "table" then return nil end
+    local game = topology.game
+    local gx, gy, gw, gh = tonumber(game.x), tonumber(game.y), tonumber(game.width), tonumber(game.height)
+    if not (FiniteNumber(gx) and FiniteNumber(gy) and FinitePositive(gw) and FinitePositive(gh)) then
+        return nil
+    end
+    local uy = sh / ph
+    return {
+        isSpanned = true,
+        gameLeft = gx * uy,
+        gameBottom = gy * uy,
+        gameRight = (gx + gw) * uy,
+        gameTop = (gy + gh) * uy,
+        gameWidth = gw * uy,
+        gameHeight = gh * uy,
+    }
+end
+
+local function DisplaySpanState(pw, ph)
+    local viewport = Offhand.Viewport
+    if not (FinitePositive(pw) and FinitePositive(ph))
+        or not viewport or type(viewport.GetSetupDisplaySizes) ~= "function" then
+        return "UNKNOWN"
+    end
+    local _, _, displays = viewport:GetSetupDisplaySizes()
+    if type(displays) ~= "table" or #displays == 0 then return "UNKNOWN" end
+    for _, display in ipairs(displays) do
+        local dw, dh = display and display.width, display and display.height
+        if FinitePositive(dw) and FinitePositive(dh) and pw <= dw + 2 and ph <= dh + 2 then
+            return "FITS_ONE"
+        end
+    end
+    return "EXCEEDS_ONE"
+end
+
 -- Before the first reload Wrath still reports its single-screen canvas.
 -- A previously loaded Companion plan can fit the guide while waiting for
 -- Span. It never authorizes the world, HUD, or placement confirmation.
@@ -362,8 +448,8 @@ local function SetupStatus()
     if method == "COMPANION" and m.topologyStatus == "MISMATCH" then
         return false, L["ONBOARD_STATUS_TOPOLOGY_MISMATCH"]
     end
-    -- WoW exposes the complete render canvas, but not the number or rectangles
-    -- of the physical displays beneath a manually resized window. Therefore an
+    -- Reported display modes do not tell us which physical screens the window
+    -- actually covers or where their edges meet. Therefore an
     -- absent Companion topology cannot honestly distinguish a dual-display
     -- span, an intentional single-ultrawide split, and an ordinary window.
     -- Require the player to acknowledge the manual logical split instead of
@@ -373,7 +459,7 @@ local function SetupStatus()
     end
     if method == "MANUAL" or method == "FANCYZONES" then
         local preview = Offhand.Viewport and Offhand.Viewport.GetManualPreviewMetrics
-            and Offhand.Viewport:GetManualPreviewMetrics() or nil
+            and Offhand.Viewport:GetManualPreviewMetrics(method == "MANUAL") or nil
         if not preview or not preview.physicalWidth or preview.physicalWidth <= 0
             or not preview.physicalHeight or preview.physicalHeight <= 0 then
             return false, L["ONBOARD_STATUS_NOT_SPANNED"]
@@ -473,6 +559,43 @@ function Onboarding:CreateFrame()
     local illustration = Offhand.SetupVisuals:CreateIllustration(taskCard,588)
     f.modeIllustration=illustration
 
+    local dragBar = CreateFrame("Frame", nil, taskCard)
+    dragBar:SetSize(588, 52)
+    dragBar:Hide()
+    local dragPrompt = dragBar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    dragPrompt:SetPoint("TOPLEFT", dragBar, "TOPLEFT", 0, 0)
+    dragPrompt:SetPoint("TOPRIGHT", dragBar, "TOPRIGHT", 0, 0)
+    dragPrompt:SetJustifyH("LEFT")
+    if dragPrompt.SetWordWrap then dragPrompt:SetWordWrap(true) end
+    dragBar.prompt = dragPrompt
+    dragBar.buttons = {}
+    local dragOptions = {
+        { id = "LEFT", key = "MANUAL_DRAG_SIDE_LEFT" },
+        { id = "RIGHT", key = "MANUAL_DRAG_SIDE_RIGHT" },
+        { id = "TOP", key = "MANUAL_DRAG_SIDE_TOP" },
+        { id = "BOTTOM", key = "MANUAL_DRAG_SIDE_BOTTOM" },
+        { id = "ULTRAWIDE", key = "MANUAL_DRAG_SIDE_ULTRAWIDE" },
+    }
+    local dragGap = 6
+    local dragBtnW = math.floor((588 - dragGap * (#dragOptions - 1)) / #dragOptions)
+    for index, option in ipairs(dragOptions) do
+        local btn = CreateFrame("Button", nil, dragBar, "UIPanelButtonTemplate")
+        btn:SetSize(dragBtnW, 24)
+        btn:SetPoint("BOTTOMLEFT", dragBar, "BOTTOMLEFT", (index - 1) * (dragBtnW + dragGap), 0)
+        btn:SetText(L[option.key])
+        btn.sideId = option.id
+        btn.labelKey = option.key
+        btn:SetScript("OnClick", function()
+            f.manualOffhandSide = option.id
+            if option.id == "ULTRAWIDE" and Offhand.ManualCanvas and Offhand.ManualCanvas.StageWindowLayout then
+                Offhand.ManualCanvas:StageWindowLayout(nil)
+            end
+            f:RefreshPlacementState()
+        end)
+        dragBar.buttons[index] = btn
+    end
+    f.dragDirectionBar = dragBar
+
     local status = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     status:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 24, 74)
     status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 74)
@@ -526,7 +649,7 @@ function Onboarding:CreateFrame()
     f.helpButton = help
 
     local nextButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    nextButton:SetSize(150, 28)
+    nextButton:SetSize(200, 28)
     nextButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 24)
     local function UseCompanionLayout(adjust)
         local ready = SetupStatus()
@@ -603,6 +726,9 @@ function Onboarding:CreateFrame()
                     if not ok then f:SetStatusText(L["ONBOARD_STATUS_NOT_SPANNED"]); return end
                 end
                 if not Offhand.SetupPlacement:Confirm(signature) then f:RefreshPlacementState(); return end
+                if confirmManual and Offhand.Canvas and Offhand.isForever then
+                    Offhand.Canvas.workspaceRestorePending = true
+                end
                 if confirmManual and Offhand.ApplyFullLayout then Offhand:ApplyFullLayout() end
                 f:SetPage(6)
             end, f:GetDialogBounds(Metrics()))
@@ -628,6 +754,23 @@ function Onboarding:CreateFrame()
         if Offhand.Wizard and Offhand.Wizard.Open then Offhand.Wizard:Open() end
     end)
     f.nextButton = nextButton
+
+    local manualSideMap = {
+        LEFT = { mainSide = "RIGHT", arrangement = "SIDE_BY_SIDE" },
+        RIGHT = { mainSide = "LEFT", arrangement = "SIDE_BY_SIDE" },
+        TOP = { mainSide = "BOTTOM", arrangement = "STACKED" },
+        BOTTOM = { mainSide = "TOP", arrangement = "STACKED" },
+        ULTRAWIDE = { mainSide = nil, arrangement = "SIDE_BY_SIDE" },
+    }
+
+    local function DefaultOffhandSide()
+        local pos = Offhand.db and Offhand.db.primaryPosition
+        if pos == "LEFT" then return "RIGHT"
+        elseif pos == "RIGHT" then return "LEFT"
+        elseif pos == "BOTTOM" then return "TOP"
+        elseif pos == "TOP" then return "BOTTOM" end
+        return "LEFT"
+    end
 
     function f:UpdateRecommendedAction()
         local recommended = self.nextButton
@@ -676,9 +819,10 @@ function Onboarding:CreateFrame()
             or stage == "RELOAD" and "ONBOARD_RELOAD_UI" or "ONBOARD_CONFIRM_PLACEMENT"
         if companion and phase == 3 then buttonKey = "QUICK_CONFIRM" end
         local nextLabel = "|cffffd100" .. L[buttonKey] .. "|r"
+        local checkLabel = "|cffffd100" .. L["DISPLAY_CHECK_TITLE"] .. "|r"
         local text
         if needsSpan then
-            text = string.format(L[key], "|cffffd100" .. L["DISPLAY_CHECK_TITLE"] .. "|r", nextLabel)
+            text = string.format(L[key], checkLabel, nextLabel)
             if IsCoACompanionSetup() then
                 local preview = PlacementGuideMetrics(self.page)
                 if not preview or not preview.isSpanned then text = L["ONBOARD_COA_FIRST_SPAN"] end
@@ -686,11 +830,53 @@ function Onboarding:CreateFrame()
             local mac = Offhand.IsMacClient and Offhand:IsMacClient()
             if mac and method == "MANUAL" then
                 text = L["ONBOARD_MAC_DISPLAY_PLACEMENT"] .. "\n\n" .. text
-            elseif not mac and not companion then
+            elseif not mac and (method == "FANCYZONES" or (method == "MANUAL" and self.helpExpanded)) then
                 text = L["ONBOARD_WINDOWS_DISPLAY_PLACEMENT"] .. "\n\n" .. text
             end
         else
             text = ClarityHint() .. "\n\n" .. string.format(L[key], nextLabel)
+        end
+        if needsSpan and method == "MANUAL" then
+            local side = self.manualOffhandSide
+            if not manualSideMap[side] then
+                side = DefaultOffhandSide()
+                self.manualOffhandSide = side
+            end
+            local map = manualSideMap[side]
+            self.dragDirectionBar.prompt:SetText(L["MANUAL_DRAG_PICK_PROMPT"])
+            for _, btn in ipairs(self.dragDirectionBar.buttons) do
+                if btn.labelKey then btn:SetText(L[btn.labelKey]) end
+                Controls.SetChoiceSelected(btn, btn.sideId == side)
+            end
+            self.dragDirectionBar:Show()
+            local estimate
+            if side ~= "ULTRAWIDE" then
+                estimate = Offhand.ManualCanvas and Offhand.ManualCanvas.GetWindowEstimate
+                    and Offhand.ManualCanvas:GetWindowEstimate(map.arrangement) or nil
+                if estimate and estimate.canSeedLayout and estimate.guessWidth and Offhand.ManualCanvas.StageWindowLayout then
+                    Offhand.ManualCanvas:StageWindowLayout(estimate, map.mainSide)
+                elseif Offhand.ManualCanvas and Offhand.ManualCanvas.StageWindowLayout then
+                    Offhand.ManualCanvas:StageWindowLayout(nil)
+                end
+                local identify = Offhand.DisplayIdentify
+                local sizes = identify and identify.GetSetupSizeText and identify:GetSetupSizeText(estimate)
+                if sizes then text = text .. "\n\n" .. sizes end
+            else
+                if Offhand.ManualCanvas and Offhand.ManualCanvas.StageWindowLayout then
+                    Offhand.ManualCanvas:StageWindowLayout(nil)
+                end
+                text = text .. "\n\n" .. L["MANUAL_DRAG_ULTRAWIDE_HINT"]
+            end
+            if Offhand.ManualDragGuide then
+                if self:IsShown() then
+                    Offhand.ManualDragGuide:Show(self, side, estimate)
+                else
+                    Offhand.ManualDragGuide:Hide()
+                end
+            end
+        else
+            self.dragDirectionBar:Hide()
+            if Offhand.ManualDragGuide then Offhand.ManualDragGuide:Hide() end
         end
         if retryPlacement then text = L["ONBOARD_RELOAD_COMPLETE_PLACE"] .. "\n\n" .. text end
         if self.helpExpanded and method then text = text .. "\n\n" .. L["ONBOARD_PATH_" .. method .. "_4"] end
@@ -754,7 +940,7 @@ function Onboarding:CreateFrame()
         self:LayoutPage()
     end
 
-    function f:LayoutPage()
+    function f:LayoutPage(reserveExtraLines)
         self:UpdateRecommendedAction()
         self.progressRail:Update(math.min(self.page or 1,5),{
             L.SETUP_STAGE_START,L.SETUP_STAGE_METHOD,L.SETUP_STAGE_WINDOW,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE})
@@ -772,26 +958,45 @@ function Onboarding:CreateFrame()
         local kind=self.page==3 and "WINDOW" or self.page==4 and "POSITION" or self.page==6 and "HUD" or nil
         if self.page==4 then
             local phase=self.placementPhase or 1
+            local manualSide = (Offhand:GetOnboardingSetupMethod() == "MANUAL" and phase == 1) and self.manualOffhandSide or nil
             if phase > 1 and Offhand:GetOnboardingSetupMethod() ~= "COMPANION" then
                 kind="RELOAD"
                 self.modeIllustration:Update(kind,Metrics(),phase)
-            else self.modeIllustration:Update(kind,Metrics()) end
+            else self.modeIllustration:Update(kind,Metrics(),phase,manualSide) end
         elseif kind then self.modeIllustration:Update(kind,Metrics()) end
         SetShown(self.modeIllustration,kind~=nil)
         local actionHeight = 0
-        local actions = self.page == 4 and { self.tertiaryActionButton, self.actionButton, self.secondaryActionButton }
-            or { self.actionButton, self.secondaryActionButton, self.tertiaryActionButton }
+        local actions = { self.actionButton, self.secondaryActionButton, self.tertiaryActionButton }
+        if self.page == 4 then
+            actions = {self.tertiaryActionButton, self.actionButton, self.secondaryActionButton}
+        end
         for _, button in ipairs(actions) do
             if button:IsShown() then
                 actionHeight = math.max(actionHeight, 26,
                     Controls.MeasureWrappedText(button:GetFontString(), button:GetText(), 180, 14) + 8)
             end
         end
-        local bodyHeight = Controls.FitParagraphText(self.pageBody, self.pageBody:GetText(), 612)
+        local fitBody = reserveExtraLines and Controls.FitParagraphText or Controls.FitCompactParagraph
+        local bodyHeight = fitBody(self.pageBody, self.pageBody:GetText(), 612)
+        local dragShown = self.page == 4 and self.dragDirectionBar and self.dragDirectionBar:IsShown()
+        local dragHeight = 0
+        if dragShown then
+            local bar = self.dragDirectionBar
+            local promptHeight = Controls.MeasureWrappedText(bar.prompt, bar.prompt:GetText(), 588)
+            local btnHeight = 24
+            for _, btn in ipairs(bar.buttons) do
+                btnHeight = math.max(btnHeight, Controls.MeasureWrappedText(btn:GetFontString(), btn:GetText(), btn:GetWidth() - 10, 14) + 8)
+            end
+            for _, btn in ipairs(bar.buttons) do btn:SetHeight(btnHeight) end
+            dragHeight = promptHeight + 6 + btnHeight
+            bar:SetHeight(dragHeight)
+        end
         local illustrated = self.modeIllustration:IsShown()
+        local extraBody = (dragShown and (dragHeight + 12) or 0)
+            + (illustrated and (self.modeIllustration:GetHeight() + 12) or 0)
         local layout = Controls.GetGuideLayout(
             Controls.MeasureWrappedText(self.pageTitle, self.pageTitle:GetText(), 612),
-            bodyHeight + (illustrated and self.modeIllustration:GetHeight()+12 or 0),
+            bodyHeight + extraBody,
             Controls.FitParagraphText(self.statusText, self.statusText:GetText(), 612),
             actionHeight,footerHeight,titleTop)
         self:SetHeight(layout.height)
@@ -799,11 +1004,17 @@ function Onboarding:CreateFrame()
         self.pageBody:SetPoint("TOPLEFT", self, "TOPLEFT", 24, -layout.bodyTop)
         self.pageBody:SetPoint("TOPRIGHT", self, "TOPRIGHT", -24, -layout.bodyTop)
         self.pageBody:SetHeight(math.max(15, bodyHeight))
+        local nextTop = layout.bodyTop + bodyHeight
+        if dragShown then
+            self.dragDirectionBar:ClearAllPoints()
+            self.dragDirectionBar:SetPoint("TOPLEFT", self, "TOPLEFT", 36, -nextTop - 12)
+            nextTop = nextTop + 12 + dragHeight
+        end
         self.modeIllustration:ClearAllPoints()
-        self.modeIllustration:SetPoint("TOPLEFT", self, "TOPLEFT", 36, -layout.bodyTop - bodyHeight - 12)
+        self.modeIllustration:SetPoint("TOPLEFT", self, "TOPLEFT", 36, -nextTop - 12)
         self.taskCard:ClearAllPoints()
         self.taskCard:SetPoint("TOPLEFT",self,"TOPLEFT",12,-titleTop+10)
-        self.taskCard:SetSize(636,layout.bodyTop-titleTop+bodyHeight+(illustrated and self.modeIllustration:GetHeight()+12 or 0)+24)
+        self.taskCard:SetSize(636,nextTop-titleTop+(illustrated and self.modeIllustration:GetHeight()+12 or 0)+24)
         self.statusText:ClearAllPoints()
         self.statusText:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 24, layout.statusBottom)
         self.statusText:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -24, layout.statusBottom)
@@ -819,6 +1030,10 @@ function Onboarding:CreateFrame()
             if button:IsShown() then actionX = actionX + 202 end
         end
         Controls.FitDialog(self, PlacementGuideMetrics(self.page))
+        -- Fitting the entire guide changes the font scale and can rewrap the last line.
+        if not reserveExtraLines and self.pageBody.IsTruncated and self.pageBody:IsTruncated() then
+            self:LayoutPage(true)
+        end
     end
 
     function f:RefreshModeState(updateStatus)
@@ -851,11 +1066,15 @@ function Onboarding:CreateFrame()
     end
 
     function f:SelectMethod(method)
-        local previous = Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod()
-        if previous ~= method then Offhand.SetupPlacement:Reset() end
-        if previous ~= method and type(OffhandCharDB) == "table" then
-            -- A different placement workflow needs a fresh calibration review,
-            -- not a jump to the previous method's final task. Keep all values.
+        Offhand.SetupPlacement:Reset()
+        self.manualOffhandSide = nil
+        if Offhand.ManualDragGuide then
+            Offhand.ManualDragGuide:ResetSession()
+            Offhand.ManualDragGuide:Hide()
+        end
+        if type(OffhandCharDB) == "table" then
+            -- Selecting a placement workflow from Step 2 starts a fresh review
+            -- rather than jumping to an earlier session's final task. Keep all values.
             OffhandCharDB.wizardProgressStep = nil
             OffhandCharDB.wizardRecoveryStep = nil
         end
@@ -870,8 +1089,17 @@ function Onboarding:CreateFrame()
     function f:OpenSoftwareDownload(method)
         resumeAfterDownload = 2
         self:Hide()
-        local dialog = Offhand:ShowPopup(method == "FANCYZONES" and "OFFHAND_POWERTOYS_LINK" or "OFFHAND_DOWNLOAD_LINK")
-        BringPopupForward(dialog)
+        local dialog
+        if method ~= "FANCYZONES" and Offhand.OpenCompanionDownloadDialog then
+            dialog = Offhand:OpenCompanionDownloadDialog(function()
+                if Offhand.Onboarding and Offhand.Onboarding.ResumeAfterDownload then
+                    Offhand.Onboarding:ResumeAfterDownload()
+                end
+            end)
+        else
+            dialog = Offhand:ShowPopup(method == "FANCYZONES" and "OFFHAND_POWERTOYS_LINK" or "OFFHAND_DOWNLOAD_LINK")
+            BringPopupForward(dialog)
+        end
         if not dialog then
             resumeAfterDownload = nil
             self:Show()
@@ -904,15 +1132,12 @@ function Onboarding:CreateFrame()
             bodyKey = mac and "ONBOARD_MAC_CHOOSE_BRIEF" or "ONBOARD_CHOOSE_BRIEF"
         end
         if self.page == 3 then bodyKey = "ONBOARD_MODE_TASK_BODY" end
-        if self.page == 4 and method then
-            bodyKey = "ONBOARD_PLACE_" .. method
-            self.pageTitle:SetText(L["ONBOARD_PLACE_TITLE"])
+        -- RefreshPlacementState supplies the title and instructions for the current phase.
+        if self.page ~= 4 then
+            self.pageBody:SetText(L[bodyKey])
+            if self.dragDirectionBar then self.dragDirectionBar:Hide() end
+            if Offhand.ManualDragGuide then Offhand.ManualDragGuide:Hide() end
         end
-        local bodyText = L[bodyKey]
-        if self.page == 4 and method == "COMPANION" then
-            bodyText = bodyText .. "\n\n" .. L["ONBOARD_SPAN_NOT_MAXIMIZE"]
-        end
-        self.pageBody:SetText(bodyText)
         SetShown(self.modeIllustration, self.page == 3)
         SetShown(self.helpButton, self.page == 3 or self.page == 4)
         self.helpButton:SetText(L[self.helpExpanded and "ONBOARD_HIDE_HELP" or "ONBOARD_SHOW_HELP"])
@@ -979,11 +1204,13 @@ function Onboarding:CreateFrame()
             elseif self.methodDetails then
                 local selected = self.methodDetails
                 self.pageTitle:SetText(L[selected == "FANCYZONES" and "ONBOARD_SOFTWARE_FANCYZONES_TITLE" or "ONBOARD_SOFTWARE_COMPANION_TITLE"])
-                self.pageBody:SetText(L["ONBOARD_SOFTWARE_BRIEF"])
+                local installed = L["ONBOARD_ALREADY_INSTALLED"]
+                local download = L[selected == "FANCYZONES" and "ONBOARD_GET_POWERTOYS" or "ONBOARD_GET_COMPANION"]
+                self.pageBody:SetText(string.format(L["ONBOARD_SOFTWARE_BRIEF"], installed, download))
                 self.statusText:SetText(L["ONBOARD_SOFTWARE_NOT_DETECTED"])
-                self.actionButton:SetText(L["ONBOARD_ALREADY_INSTALLED"])
+                self.actionButton:SetText(installed)
                 self.actionButton:SetScript("OnClick", function() self:SetPage(3) end)
-                self.secondaryActionButton:SetText(L[selected == "FANCYZONES" and "ONBOARD_GET_POWERTOYS" or "ONBOARD_GET_COMPANION"])
+                self.secondaryActionButton:SetText(download)
                 self.secondaryActionButton:SetScript("OnClick", function() self:OpenSoftwareDownload(selected) end)
                 self.actionButton:Show()
                 self.secondaryActionButton:Show()
@@ -1010,13 +1237,20 @@ function Onboarding:CreateFrame()
     -- Read-only, event-driven refresh. Hidden guides do no work, and applying
     -- a request suppresses intermediate CVar events until rollback/apply ends.
     function f:GetDialogBounds(m)
-        if self.page ~= 4 or not m or m.companionTopology then return m end
+        if not m or m.companionTopology or m.isSpanned then return m end
+        local worldBounds = ActiveWorldFrameBounds()
+        if worldBounds then return worldBounds end
         local method = Offhand:GetOnboardingSetupMethod()
         if method == "MANUAL" or method == "FANCYZONES" then
-            -- The window can already be spanned while gameplay still uses the
-            -- full, safe canvas. Use the proposed split only to place the UI.
-            if m.isSpanned then return m end
-            return Offhand.Viewport:GetManualPreviewMetrics() or m
+            if (self.page or 1) >= 2 then
+                local exactBounds = ActiveCompanionDialogBounds(m)
+                if exactBounds then return exactBounds end
+            end
+            local spanState = DisplaySpanState(m.physicalWidth, m.physicalHeight)
+            if (self.page == 4 and spanState ~= "FITS_ONE")
+                or (self.page == 3 and spanState == "EXCEEDS_ONE") then
+                return Offhand.Viewport:GetManualPreviewMetrics(method == "MANUAL") or m
+            end
         end
         return m
     end
@@ -1068,7 +1302,14 @@ function Onboarding:CreateFrame()
         self:RefreshModeState(true)
     end)
     f:SetScript("OnShow", function(self) self:RefreshModeState(true); self:RefreshPlacementState(); self:CenterInMainhand() end)
-    f:SetScript("OnHide", function(self) self.recenterGeneration = (self.recenterGeneration or 0) + 1 end)
+    f:SetScript("OnHide", function(self)
+        self.recenterGeneration = (self.recenterGeneration or 0) + 1
+        if self.dragDirectionBar then self.dragDirectionBar:Hide() end
+        if Offhand.ManualDragGuide then
+            Offhand.ManualDragGuide:ResetSession()
+            Offhand.ManualDragGuide:Hide()
+        end
+    end)
 
     guideFrame = f
     return f
@@ -1115,6 +1356,7 @@ function Onboarding:Open()
         Offhand:SetOnboardingSetupMethod("COMPANION")
         method = "COMPANION"
     end
+    m = f:GetDialogBounds(m)
     f:ClearAllPoints()
     if m and m.isSpanned and m.gameWidth and m.gameWidth > 0 then
         f:SetPoint("CENTER", UIParent, "BOTTOMLEFT",
@@ -1155,5 +1397,6 @@ end
 function Onboarding:Close()
     resumeAfterDownload = nil
     if settingsReturnWatcher then settingsReturnWatcher:SetScript("OnUpdate", nil) end
+    if Offhand.ManualDragGuide then Offhand.ManualDragGuide:Hide() end
     if guideFrame then guideFrame:Hide() end
 end

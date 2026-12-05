@@ -333,6 +333,45 @@ assert(ui.FitDialog(dialog, { gameWidth = 2560, gameHeight = 1440 }) == 1,
     "fitting must reset a previous reduction and never enlarge a dialog")
 assert(dialog.scale == 1, "resetting fit must write the full scale back to the dialog")
 assert(ui.FitDialog(dialog, nil) == 1, "single-screen recovery must use UIParent dimensions")
+do
+    local settings = Frame("Frame", nil, UIParent)
+    settings:SetSize(922, 732)
+    settings.GetLeft = function(self) return 100 / self:GetScale() end
+    settings.GetTop = function(self) return 1000 / self:GetScale() end
+    UIParent.GetEffectiveScale = function() return 0.5 end
+    local x, y = 600, 300
+    GetCursorPosition = function() return x, y end
+    ui.AddSettingsResizeGrip(settings)
+    local grip = settings.resizeGrip
+    grip:Fire("OnMouseDown", "LeftButton")
+    x, y = x + 922 * 0.1, y - 732 * 0.1
+    grip:Fire("OnUpdate")
+    assert(math.abs(settings:GetScale() - 1.2) < .0001 and settings.point[1] == "TOPLEFT"
+        and math.abs(settings.point[4] * settings:GetScale() - 100) < .001
+        and math.abs(settings.point[5] * settings:GetScale() - 1000) < .001,
+        "drag must follow physical cursor movement with the top-left held fixed")
+    assert(addon.db.settingsDialogScale == nil, "a live preview must not write on every frame")
+    grip:Fire("OnMouseUp", "LeftButton")
+    local saved = addon.db.settingsDialogScale
+    assert(math.abs(saved - 1.2) < .0001 and not grip.scripts.OnUpdate, "release must save scale and stop polling")
+    assert(ui.FitDialog(settings, { gameWidth = 800, gameHeight = 600 }) < 1
+        and addon.db.settingsDialogScale == saved and ui.FitDialog(settings, nil) == saved,
+        "a smaller display must temporarily fit the dialog and recover the preferred scale on return")
+    grip:Fire("OnMouseDown", "LeftButton")
+    x, y = x - 5000, y + 5000
+    grip:Fire("OnUpdate")
+    grip:Fire("OnHide")
+    assert(addon.db.settingsDialogScale == .65 and not grip.scripts.OnUpdate,
+        "hiding during a drag must stop it and preserve the readable minimum")
+    grip:Fire("OnMouseDown", "LeftButton")
+    x, y = x + 5000, y - 5000
+    grip:Fire("OnMouseUp", "LeftButton")
+    assert(math.abs(settings:GetScale() - 1000 / 732) < .001, "drag cannot extend below the visible edge")
+    grip:Fire("OnMouseDown", "RightButton")
+    assert(not addon.db.settingsDialogScale and settings:GetScale() == 1,
+        "right-click restores the original automatic fit")
+    UIParent.GetEffectiveScale, GetCursorPosition = nil, nil
+end
 local choiceWrites, choiceLayouts, choiceRefreshes = 0, 0, 0
 addon.ApplyFullLayout = function() choiceLayouts = choiceLayouts + 1 end
 addon.Options = { RefreshPanel = function() choiceRefreshes = choiceRefreshes + 1 end }

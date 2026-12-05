@@ -14,6 +14,14 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 OPTIONAL_GENERATED = {"Core/ForeverState.lua", "Core/CompanionTopology.lua", "Core/CoAWindow.lua", "Core/CoAWindowConfirm.lua"}
 COVERAGE_BRIDGE = "Core/CompanionWindowCoverage.lua"
+BACKPACK_RELEASE_CASES = ("native-to-baganator", "bag-key-keep-open", "closed-reload-and-reopen")
+BACKPACK_RELEASE_SOURCES = {
+    "Bridges/Baganator/Bags.lua", "Bridges/DaylightUI/Bags.lua", "Core/BagPersistence.lua",
+    "Core/Canvas.lua", "Core/CanvasBackpackState.lua", "Core/CanvasForeverBags.lua",
+    "Core/CanvasPanelLifecycle.lua", "Core/Init.lua", "Core/WorkspaceBehavior.lua",
+}
+OPENMAP_SOURCES = ("OpenMap.toc", "API.lua", "Core.lua", "Init.lua", "Map/Window.lua", "Map/WorldMap.lua")
+OTHER_WOW_EDITIONS = {"_retail_", "_classic_", "_classic_era_", "_anniversary_", "_ptr_", "_classic_ptr_", "_beta_", "_classic_beta_"}
 
 
 def source_hash(data: bytes) -> str:
@@ -79,6 +87,97 @@ def live_status(root: Path, receipt: dict) -> dict:
     }
 
 
+def addon_child(directory: Path, name: str) -> Path:
+    """Compare Windows addon paths the same way in a Linux checkout or staging folder."""
+    path = directory / name
+    if path.exists() or not directory.is_dir():
+        return path
+    matches = [p for p in directory.iterdir() if p.name.casefold() == name.casefold()]
+    if len(matches) > 1:
+        raise ValueError(f"Ambiguous addon path: {path}")
+    return matches[0] if matches else path
+
+
+def openmap_status(installed: Path | None, receipt: dict) -> dict:
+    if installed is None:
+        return {"state": "not-compared", "reason": "pass --installed to compare the Forever installation"}
+
+    addons = installed.absolute().parent
+    edition = ""
+    if addons.name.casefold() == "addons" and addons.parent.name.casefold() == "interface":
+        edition = addons.parent.parent.name.casefold()
+    if edition in OTHER_WOW_EDITIONS:
+        return {"state": "not-applicable", "reason": f"{edition} is outside the Forever workspace check"}
+    provider = addon_child(addons, "OpenMap")
+    if not provider.is_dir():
+        if edition == "_forever_":
+            return {"state": "different", "reason": "OpenMap is missing from the Forever installation"}
+        return {"state": "not-compared", "reason": "no OpenMap beside this staged or unidentified installation"}
+
+    expected = receipt.get("openmap_provider")
+    if not isinstance(expected, dict):
+        raise ValueError("Incomplete OpenMap provider record in the workspace restart receipt")
+    version = expected.get("version")
+    hashes = expected.get("source_fingerprints")
+    if not isinstance(version, str) or not version or not isinstance(hashes, dict) or set(hashes) != set(OPENMAP_SOURCES):
+        raise ValueError("Incomplete OpenMap version or source fingerprints in the workspace restart receipt")
+    changed = []
+    current_version = None
+    for name in OPENMAP_SOURCES:
+        if not isinstance(hashes[name], str) or not re.fullmatch(r"[a-f0-9]{64}", hashes[name]):
+            raise ValueError(f"Invalid OpenMap source fingerprint: {name}")
+        path = provider
+        for part in Path(name).parts:
+            path = addon_child(path, part)
+        if not path.is_file():
+            changed.append(name + " (missing)")
+            continue
+        data = path.read_bytes()
+        if source_hash(data) != hashes[name]:
+            changed.append(name)
+        if name == "OpenMap.toc":
+            match = re.search(r"^##[ \t]*Version[ \t]*:[ \t]*([^\r\n]+)", data.decode("utf-8-sig"), re.I | re.M)
+            if match:
+                current_version = match[1].strip()
+    return {"state": "different" if changed or current_version != version else "matches",
+            "expected_version": version, "installed_version": current_version, "changed_files": changed}
+
+
+def release_live_evidence(root: Path, package_sha256: str | None = None, installed: Path | None = None) -> list[dict]:
+    # Older receipts are historical evidence. Only these scopes gate promotion.
+    directory = root / "tests/compatibility"
+    restart = json.loads(local_file(root, directory, "forever-workspace-restart.json").read_text(encoding="utf-8"))
+    backpack = json.loads(local_file(root, directory, "forever-backpack-release.json").read_text(encoding="utf-8"))
+    if restart.get("id") != "forever-workspace-restart" or backpack.get("id") != "forever-backpack-release":
+        raise ValueError("Unexpected live release evidence ID")
+    cases = backpack.get("cases")
+    if not isinstance(cases, dict) or set(cases).difference(BACKPACK_RELEASE_CASES):
+        raise ValueError("Invalid backpack release cases")
+    pending = [name for name in BACKPACK_RELEASE_CASES if name not in cases]
+    if cases:
+        digest = backpack.get("package_sha256")
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("Backpack release observations require the tested ZIP SHA-256")
+        status = live_status(root, {**backpack, "cases": list(cases.values())})
+        if BACKPACK_RELEASE_SOURCES.difference(backpack["source_fingerprints"]):
+            raise ValueError("Backpack release observations lack source fingerprints for the tested bag paths")
+        if package_sha256 is not None and digest != package_sha256:
+            status["package_mismatch"] = True
+            status["retest_required"] = True
+    else:
+        status = {"id": backpack["id"], "client": backpack["client"], "scope": backpack["scope"],
+                  "retest_required": True, "changed_files": [], "deferred": []}
+    status["pending_cases"] = pending
+    if pending:
+        status["retest_required"] = True
+    restart_status = live_status(root, restart)
+    provider = openmap_status(installed, restart)
+    restart_status["openmap_provider"] = provider
+    if provider["state"] == "different":
+        restart_status["retest_required"] = True
+    return [status, restart_status]
+
+
 def installed_differences(root: Path, installed: Path, files: set[Path], candidate_id: str | None = None) -> list[str]:
     changed = []
     for path in sorted(files):
@@ -110,6 +209,10 @@ def run_checks(root: Path, args: argparse.Namespace) -> dict:
     files = set(manifests) | {local_file(root, root, "Bindings.xml")}
     for toc in manifests:
         files.update(manifest_files(root, toc))
+    suites = sorted((root / "tests").glob("*.lua"))
+    for name in ("forever-workspace-restart.lua", "forever-map-escape.lua"):
+        if root / "tests" / name not in suites:
+            raise ValueError(f"Missing required regression suite: tests/{name}")
     compiler = args.luac or shutil.which("luac") or shutil.which("luac.exe")
     if not compiler:
         raise ValueError("Lua 5.1 compiler required; pass --luac")
@@ -119,9 +222,6 @@ def run_checks(root: Path, args: argparse.Namespace) -> dict:
     lua_files = sorted(p for p in files if p.suffix.lower() == ".lua")
     for path in lua_files:
         subprocess.run([compiler, "-p", str(path)], check=True)
-    suites = sorted((root / "tests").glob("*.lua"))
-    if root / "tests/forever-workspace-restart.lua" not in suites:
-        raise ValueError("Missing the workspace restart regression suite")
     if not args.skip_lua_tests:
         runtime = args.lua or shutil.which("lua") or shutil.which("lua.exe")
         if not runtime:
@@ -131,10 +231,8 @@ def run_checks(root: Path, args: argparse.Namespace) -> dict:
             raise ValueError("Use the supported Lua 5.1 runtime")
         for suite in suites:
             subprocess.run([runtime, str(suite)], cwd=root, check=True, stdout=subprocess.DEVNULL)
-    receipts = sorted((root / "tests" / "compatibility").glob("*.json"))
-    if root / "tests/compatibility/forever-workspace-restart.json" not in receipts:
-        raise ValueError("Missing the workspace restart live evidence receipt")
-    status = [live_status(root, json.loads(p.read_text(encoding="utf-8"))) for p in receipts]
+    package_sha256 = hashlib.sha256(args.package.read_bytes()).hexdigest() if args.package else None
+    status = release_live_evidence(root, package_sha256, Path(args.installed) if args.installed else None)
     installed = installed_differences(root, Path(args.installed).resolve(), files, args.candidate_id) if args.installed else []
     return {
         "manifests": len(manifests), "runtime_lua_files": len(lua_files),
@@ -150,6 +248,7 @@ def main() -> int:
     parser.add_argument("--skip-lua-tests", action="store_true", help="CI already runs every Lua suite separately")
     parser.add_argument("--installed", help="Optional installed Offhand folder to compare before live QA")
     parser.add_argument("--candidate-id", help="Expected private QA tag from package.ps1 -CandidateId")
+    parser.add_argument("--package", type=Path, help="Compare the release backpack pass with the exact addon ZIP tested")
     parser.add_argument("--require-fresh-live", action="store_true",
                         help="Fail if recorded live evidence predates the relevant source; does not certify deferred cases")
     parser.add_argument("--report", help="Optional JSON report output path")
@@ -167,6 +266,20 @@ def main() -> int:
         for status in result["live_evidence"]:
             state = "RETEST REQUIRED" if status["retest_required"] else "RECORDED SOURCE MATCHES"
             print(f"{state}: {status['id']} ({status['client']})")
+            if status.get("pending_cases"):
+                print("  Awaiting live results: " + ", ".join(status["pending_cases"]))
+            if status.get("package_mismatch"):
+                print("  Tested addon ZIP SHA-256 differs from --package")
+            if provider := status.get("openmap_provider"):
+                print(f"  OpenMap: {provider['state']}", end="")
+                if "reason" in provider:
+                    print(f" ({provider['reason']})")
+                else:
+                    print(f" (installed {provider['installed_version'] or 'unknown'}, tested {provider['expected_version']})")
+                for name in provider.get("changed_files", []):
+                    print(f"    OpenMap/{name}")
+                if provider["state"] == "different":
+                    print("    Recheck OpenMap size, quest pane and placement through the Forever workspace restarts.")
             for name in status["changed_files"]:
                 print(f"  {name}")
             if status["deferred"]:

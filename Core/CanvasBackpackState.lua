@@ -307,6 +307,31 @@ function BackpackState.ClearOpenState(db)
     return changed
 end
 
+-- Only a native backpack left open on the workspace in the outgoing session
+-- may hand its position to a replacement enabled for the next login.
+function BackpackState.CaptureNativeBagHandoff(canvas, metrics)
+    if not Offhand.isForever or not OffhandCharDB then return end
+    OffhandCharDB.nativeBagHandoff = nil
+    local db = Offhand.db
+    if not db or not db.enabled or db.persistentWorkspacePanels == false or db.restoreWorkspaceOnReload == false
+        or not metrics or not metrics.isSpanned or not canvas.CanManagePanelsFromAddon()
+        or not BackpackState.IsTrackedOpen(db) then return end
+    local main = db.savedMainPositions
+    if main and (main.ContainerFrame1 or main.ContainerFrameCombinedBags) then return end
+    local position = CopyPosition(BackpackState.GetWorkspacePosition(db))
+    local compat = Offhand.CanvasCompatibility
+    if not position or not compat or #compat.GetActiveBagOwners() ~= 0 then return end
+    local read = Offhand.CanvasFrameState.ReadForTransition
+    for _, name in ipairs(BackpackState.RootNames) do
+        local frame = _G[name]
+        if frame and read(frame, "IsShown") and not read(frame, canvas.IsFrameOnWorkspace) then return end
+    end
+    -- Canvas already measures the top edge. Custom bag snapshots before
+    -- coordinate version 2 used the bottom edge.
+    position.coordinateVersion = 2
+    OffhandCharDB.nativeBagHandoff = position
+end
+
 function BackpackState.GetShownRoot()
     local combined = _G.ContainerFrameCombinedBags
     if combined and combined.IsShown and combined:IsShown() then return combined end

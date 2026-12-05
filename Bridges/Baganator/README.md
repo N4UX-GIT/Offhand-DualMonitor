@@ -43,6 +43,14 @@ bridge contract with unchanged behaviour.
   (`GetPanelDiagnostics`). Its callbacks discover roots while the Forever bag
   key option is on even without Escape persistence (`DiscoverEnabled`).
 
+## Stand-in globals
+
+DaylightUI_Bags can publish `_G.Baganator` for plugins before it creates a bag
+window. Offhand recognizes this table by its own `DaylightUI = true` field.
+The same check covers bag ownership, inventory keys and the fallback on clients
+without an addon-load query. A loaded Baganator counts in the compatibility
+report. The legacy `Baginator` global still counts as a HUD bag replacement.
+
 ## How core reaches it
 
 `bagProvider` (docs/BRIDGES.md, section 4), each call in `pcall` from the bag

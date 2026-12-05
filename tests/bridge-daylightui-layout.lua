@@ -123,7 +123,8 @@ local function Setup(options)
             GetModule = function(_, name) if name == "Skins" then return skins end end,
             Movers = {
                 unlocked = false,
-                DEFAULTS = { box = { 100, 50 }, named = "x" },
+                DEFAULTS = { box = { 100, 50 }, named = "x", pinned = { at = "TOPLEFT", ax = 10, ay = -20 },
+                    odd = { at = "TOP", ax = "left" }, bad = { "left", 2 } },
                 Register = function(frame, key, label, default, opts)
                     env.registered[key] = { frame = frame, default = default, opts = opts, proxy = opts and opts.proxy }
                 end,
@@ -248,6 +249,13 @@ assert(#env.early.points == 1 and env.early.points[1][2] == area, "the sweep mus
 local Movers = DaylightUI.Movers
 assert(Movers.DEFAULTS.box[1] == 100 - 1280 and Movers.DEFAULTS.box[2] == 50)
 assert(Movers.DEFAULTS.named == "x")
+local pinned = Movers.DEFAULTS.pinned
+assert(pinned.at == "TOPLEFT" and pinned.ax == 10 - 1280 and pinned.ay == -20 and pinned[1] == nil,
+    "a 2.6 { at, ax, ay } default shifts its offset from the screen's centre")
+local odd = Movers.DEFAULTS.odd
+assert(odd.at == "TOP" and odd.ax == "left", "a default of neither form is handed back unchanged")
+local bad = Movers.DEFAULTS.bad
+assert(bad[1] == "left" and bad[2] == 2, "an array default without two numbers is handed back unchanged")
 Movers.Register(CreateFrame("Frame"), "screen", "Screen", { "BOTTOM", nil, "BOTTOM", 0, 10 })
 local d = env.registered.screen.default
 assert(d[1] == "BOTTOM" and d[2] == "OffhandDaylightUIArea" and d[3] == "BOTTOM" and d[5] == 10)
@@ -345,6 +353,7 @@ assert(x == W and y == H, "unspanned must cover the whole screen")
 rx, ry = GameMovers.RollSlot()
 assert(rx == 5 and ry == 6)
 assert(Movers.DEFAULTS.box[1] == 100)
+assert(Movers.DEFAULTS.pinned.ax == 10 and Movers.DEFAULTS.pinned.ay == -20)
 
 -- DaylightUI 2.2.1 EditMode.ImportLayout fallback
 ns = Setup({ legacyImportLayout = true })
@@ -600,6 +609,153 @@ for _, bottom in ipairs({ 0, H / 3 }) do
         "vertical-stack campfire scene must anchor to game area and refit height")
 end
 
+-- DaylightUI 2.6 Last Light death scene (DaylightUI_QoL LastLight.lua): its
+-- OnUpdate paints from UIParent's size every frame; the bridge's hook after it
+-- repaints the same pieces for the game rectangle. The mock paint below is
+-- written for this test from what the vendor's paint computes.
+do
+    local function Tex()
+        local t = { points = {}, w = 0, h = 0, shown = true, alpha = 1 }
+        function t:ClearAllPoints() self.points = {} end
+        function t:SetPoint(...) self.points[#self.points + 1] = { ... } end
+        function t:SetSize(w, h) self.w, self.h = w, h end
+        function t:GetWidth() return self.w end
+        function t:SetShown(on) self.shown = on and true or false end
+        function t:IsShown() return self.shown end
+        function t:SetAlpha(a) self.alpha = a end
+        return t
+    end
+    local K = { OPEN = 0.90, TIGHT = 0.42, BELOW = 0.08, POOL_SIZE = 0.22, SWAY = 10 }
+    -- The vendor's paint for a width and height, as numbers to compare against.
+    local function expected(w, h, level, breath)
+        local r = w * (K.OPEN - (K.OPEN - K.TIGHT) * level) + breath
+        local below = h * K.BELOW
+        local topH = math.max(0, h / 2 + below - r)
+        local botH = math.max(0, h / 2 - below - r)
+        local sideW = math.max(0, w / 2 - r)
+        return { r = r, below = below, topH = topH, botH = botH, sideW = sideW,
+            midH = math.max(0, h - topH - botH), pool = w * K.POOL_SIZE * 2 }
+    end
+    local MOTE = { age = 1.5, life = 4, sway = 0.9, phase = 1.2 }
+
+    -- spanned: { left, bottom, right, top } of the game rectangle, or nil for one screen.
+    local function Scene(sw, sh, rect, opts)
+        opts = opts or {}
+        W, H = sw, sh
+        _G.DaylightUILastLight = nil   -- each case is a fresh client: the scene isn't built yet
+        local L = { OPEN = K.OPEN, TIGHT = K.TIGHT, BELOW = K.BELOW, POOL_SIZE = K.POOL_SIZE, SWAY = K.SWAY,
+            light = { level = 1, dark = 0.6 } }
+        if opts.noLight then L.light = nil end
+        local nsL = Setup({ gameRect = rect and { left = rect[1], bottom = rect[2], right = rect[3], top = rect[4],
+            screenWidth = sw, screenHeight = sh, isSpanned = true } or nil })
+        if not rect then env.spanned = false end
+        local origMod = DaylightUI.GetModule
+        DaylightUI.GetModule = function(self, name)
+            if name == "QoL" then return { ns = { LastLight = L } } end
+            return origMod(self, name)
+        end
+        local areaL = _G.OffhandDaylightUIArea
+        if rect then
+            areaL.GetWidth = function() return rect[3] - rect[1] end
+            areaL.GetHeight = function() return rect[4] - rect[2] end
+        end
+        env.addon.Bridges:Refresh("layout")
+        -- Built the vendor's way: CreateFrame, SetAllPoints, the pieces, then SetScript.
+        local f = CreateFrame("Frame", "DaylightUILastLight", UIParent)
+        f:SetAllPoints(UIParent)
+        if not opts.noVignette then f.vignette = Tex() end
+        f.sides = { top = Tex(), bottom = Tex(), left = Tex(), right = Tex() }
+        f.pool, f.ring = Tex(), Tex()
+        f.motes = { { tex = Tex() } }
+        f:SetScript("OnUpdate", function()
+            local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+            local e = expected(w, h, L.light and L.light.level or 0, 1.5)
+            if f.vignette then
+                f.vignette:ClearAllPoints()
+                f.vignette:SetPoint("CENTER", f, "CENTER", 0, -e.below)
+                f.vignette:SetSize(e.r * 2, e.r * 2)
+            end
+            local s = f.sides
+            s.top:ClearAllPoints(); s.top:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0); s.top:SetSize(w, e.topH)
+            s.bottom:ClearAllPoints(); s.bottom:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0); s.bottom:SetSize(w, e.botH)
+            s.left:ClearAllPoints(); s.left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -e.topH); s.left:SetSize(e.sideW, e.midH)
+            s.right:ClearAllPoints(); s.right:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -e.topH); s.right:SetSize(e.sideW, e.midH)
+            s.top:SetShown(e.topH >= 1); s.bottom:SetShown(e.botH >= 1)
+            s.left:SetShown(e.sideW >= 1 and e.midH >= 1); s.right:SetShown(e.sideW >= 1 and e.midH >= 1)
+            f.w, f.h, f.below = w, h, e.below
+            local m = f.motes[1]
+            m.x, m.y, m.rise = w / 2 + 40, h / 2 - e.below - h * 0.05, h * 0.2
+            m.age, m.life, m.sway, m.phase = MOTE.age, MOTE.life, MOTE.sway, MOTE.phase
+            m.tex:ClearAllPoints()
+            m.tex:SetPoint("CENTER", f, "BOTTOMLEFT", m.x + math.sin(m.age * m.sway + m.phase) * K.SWAY,
+                m.y + m.rise * m.age / m.life)
+            f.ring:ClearAllPoints(); f.ring:SetPoint("CENTER", f, "CENTER", 0, -e.below); f.ring:SetSize(w * 0.1, w * 0.1)
+            f.pool:ClearAllPoints(); f.pool:SetPoint("CENTER", f, "CENTER", 0, -e.below); f.pool:SetSize(e.pool, e.pool)
+        end)
+        assert(f.hooked.OnUpdate == nil, "the hook must wait until the vendor's own OnUpdate is set")
+        for _, fn in ipairs(env.timers) do fn() end
+        assert(type(f.hooked.OnUpdate) == "function", "the deferred fit must hook the scene's OnUpdate")
+        f.scripts.OnUpdate(f, 0.016)
+        f.hooked.OnUpdate(f, 0.016)
+        return f, nsL, areaL
+    end
+
+    local function near(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 0.001 end
+    local function checkFitted(f, rect, sw, sh, label)
+        local gw, gh = rect[3] - rect[1], rect[4] - rect[2]
+        local e = expected(gw, gh, 1, 1.5)
+        assert(f.all == _G.OffhandDaylightUIArea, label .. ": the scene must cover the game area")
+        local v = f.vignette
+        assert(near(v.w, e.r * 2) and near(v.h, e.r * 2) and v.points[1][1] == "CENTER" and v.points[1][2] == f
+            and near(v.points[1][5], -e.below), label .. ": the shade must be sized and placed for the game rectangle")
+        local s = f.sides
+        assert(near(s.top.w, gw) and near(s.top.h, e.topH) and near(s.bottom.w, gw) and near(s.bottom.h, e.botH)
+            and near(s.left.w, e.sideW) and near(s.left.h, e.midH) and near(s.right.w, e.sideW) and near(s.right.h, e.midH)
+            and near(s.left.points[1][5], -e.topH), label .. ": the fills must be sized for the game rectangle")
+        assert(s.top.shown == (e.topH >= 1) and s.bottom.shown == (e.botH >= 1)
+            and s.left.shown == (e.sideW >= 1 and e.midH >= 1) and s.right.shown == s.left.shown
+            and s.top.alpha == 0.6, label .. ": the fills show where the shade's art doesn't reach")
+        assert(near(f.pool.w, e.pool) and near(f.pool.points[1][5], -e.below), label .. ": the pool must fit the game rectangle")
+        assert(near(f.ring.w, gw * 0.1) and near(f.ring.points[1][5], -e.below), label .. ": the ring must scale with the width")
+        local mp = f.motes[1].tex.points[1]
+        local mx = (sw / 2 + 40) * gw / sw + math.sin(MOTE.age * MOTE.sway + MOTE.phase) * K.SWAY
+        local my = (sh / 2 - sh * K.BELOW - sh * 0.05 + sh * 0.2 * MOTE.age / MOTE.life) * gh / sh
+        assert(mp[1] == "CENTER" and mp[2] == f and mp[3] == "BOTTOMLEFT" and near(mp[4], mx) and near(mp[5], my),
+            label .. ": a mote must keep its share of the game rectangle")
+        assert(f.w == sw and f.h == sh and near(f.below, sh * K.BELOW),
+            label .. ": f.w, f.h and f.below must stay as the vendor wrote them")
+        assert(near(f.motes[1].x, sw / 2 + 40), label .. ": the mote's own numbers must not be rewritten")
+    end
+
+    for _, case in ipairs({
+        { 5120, 1440, { 0, 0, 2560, 1440 }, "game on the left half" },
+        { 5120, 1440, { 2560, 0, 5120, 1440 }, "game on the right half" },
+        { 2560, 2880, { 0, 0, 2560, 1440 }, "stacked, game below" },
+    }) do
+        local f = Scene(case[1], case[2], case[3])
+        checkFitted(f, case[3], case[1], case[2], case[4])
+        -- The next vendor frame paints from UIParent again; the hook fits it again.
+        f.scripts.OnUpdate(f, 0.016)
+        f.hooked.OnUpdate(f, 0.016)
+        checkFitted(f, case[3], case[1], case[2], case[4] .. " (next frame)")
+    end
+
+    -- Unspanned: nothing to correct; every piece stays as the vendor painted it.
+    local f = Scene(2560, 1440, nil)
+    local e = expected(2560, 1440, 1, 1.5)
+    assert(f.all == UIParent and near(f.vignette.w, e.r * 2) and near(f.vignette.points[1][5], -e.below)
+        and near(f.sides.top.h, e.topH) and near(f.pool.w, e.pool) and near(f.ring.w, 256)
+        and f.w == 2560 and f.h == 1440, "unspanned, the Last Light scene must be left as DaylightUI painted it")
+
+    -- A later version without light or vignette: covered, nothing else, no error.
+    for _, opts in ipairs({ { noLight = true }, { noVignette = true } }) do
+        local g = Scene(5120, 1440, { 0, 0, 2560, 1440 }, opts)
+        assert(g.all == _G.OffhandDaylightUIArea and near(g.pool.w, 5120 * K.POOL_SIZE * 2),
+            "without the light or the shade the scene is only moved onto the game area")
+        assert(next(env.addon.Bridges.errors) == nil)
+    end
+end
+
 -- DaylightUIChatDrawer (pop-out whisper card) saves UIParent-center offsets;
 -- Placement redirect must never rebase it onto area or it climbs on each save/layout.
 do
@@ -704,6 +860,110 @@ do
     checkSaved(0, height / 4, 0, 0, "the saved timer stays on the upper monitor")
     env.spanned = false
     checkSaved(0, -1, 0, 0, "single-screen positions do not move")
+end
+
+-- DaylightUI_ActionBars reads the saved bottom-center offset for both layout
+-- and drag start. Its own clamp uses UIParent, even when its overlay is smaller.
+do
+    W, H = 2101, 1772
+    local rect = { left = 0, bottom = 590, right = 2101, top = 1772,
+        screenWidth = W, screenHeight = H, isSpanned = true }
+    local saved, overlay, tray
+    local ed = {
+        TrayAt = function()
+            if saved then return saved.x, saved.y end
+            return 0, 16
+        end,
+        Overlay = function() return overlay end,
+        Tray = function() return tray end,
+        IsOpen = function() return overlay ~= nil end,
+    }
+    local function vendorOffset()
+        local mx = math.max(0, (UIParent:GetWidth() - tray:GetWidth()) / 2)
+        local my = math.max(0, UIParent:GetHeight() - tray:GetHeight())
+        local x, y = ed.TrayAt()
+        return math.max(-mx, math.min(mx, x)), math.max(0, math.min(my, y))
+    end
+    ed.Draw = function()
+        if not tray then return end
+        local x, y = vendorOffset()
+        tray:ClearAllPoints()
+        tray:SetPoint("BOTTOM", overlay, "BOTTOM", x, y)
+    end
+    local function registerEditor()
+        local getModule = DaylightUI.GetModule
+        DaylightUI.GetModule = function(self, name)
+            if name == "ActionBars" then return { ns = { CdmEditor = ed } } end
+            return getModule(self, name)
+        end
+    end
+    _G.DaylightUICdmEditor = nil
+    local bridge = Setup({ gameRect = rect, before = { registerEditor } })
+    bridge.RefreshLayout()
+    saved = { x = 40, y = 1500 }
+    local x, y = ed.TrayAt()
+    assert(x == 40 and y == 1500, "the getter must work before DaylightUI builds its tray")
+    overlay = CreateFrame("Frame", "DaylightUICdmEditor", UIParent)
+    overlay:SetAllPoints(UIParent)
+    tray = CreateFrame("Frame", nil, overlay)
+    -- SetAllPoints inherits the size of its target in the real client.
+    overlay.GetWidth = function(self)
+        local _, _, _, left = PointOf(self.all, 1)
+        local _, _, _, right = PointOf(self.all, 2)
+        return right - left
+    end
+    overlay.GetHeight = function(self)
+        local _, _, _, _, bottom = PointOf(self.all, 1)
+        local _, _, _, _, top = PointOf(self.all, 2)
+        return top - bottom
+    end
+    bridge.RefreshLayout()
+    x, y = ed.TrayAt()
+    assert(x == 40 and y == 1500, "defer correction until the tray has measurable dimensions")
+    tray.width, tray.height = 632, 88  -- one line of 18 ordinary spells
+
+    local function drawAndCheck()
+        ed.Draw()
+        local point, relative, relativePoint, x, y = PointOf(tray)
+        assert(point == "BOTTOM" and relative == overlay and relativePoint == "BOTTOM" and overlay.all == bridge.area)
+        local _, _, _, left, bottom = PointOf(bridge.area, 1)
+        local _, _, _, right, top = PointOf(bridge.area, 2)
+        local trayLeft = (left + right - tray:GetWidth()) / 2 + x
+        local trayBottom = bottom + y
+        assert(trayLeft >= left and trayLeft + tray:GetWidth() <= right
+            and trayBottom >= bottom and trayBottom + tray:GetHeight() <= top,
+            "the CDM spell tray's rendered rectangle must fit inside the editor")
+        local dragX, dragY = vendorOffset()
+        assert(dragX == x and dragY == y, "the vendor drag must start where the tray was rendered")
+        return x, y
+    end
+    drawAndCheck()
+    assert(saved.x == 40 and saved.y == 1500, "rendering the tray must preserve DaylightUI's saved offset")
+    saved = nil
+    x, y = drawAndCheck()
+    assert(x == 0 and y == 16 and saved == nil, "the untouched vendor default stays in place")
+    saved = { x = 700, y = 1090 }
+    x, y = drawAndCheck()
+    assert(x == 700 and y == 1090, "valid saved offsets stay in place")
+    tray.width, tray.height = 776, 180  -- three lines with enlarged spell cells
+    drawAndCheck()
+    assert(saved.x == 700 and saved.y == 1090, "tray growth must preserve the saved origin")
+    rect.left, rect.bottom = 900, 0  -- narrower, right-hand Mainhand
+    bridge.RefreshLayout()
+    drawAndCheck()
+    env.spanned = false
+    bridge.RefreshLayout()
+    x, y = drawAndCheck()
+    local vendorMaxX = (W - tray.width) / 2
+    assert(x == vendorMaxX and y == 1090, "unspanned mode restores the vendor's full-screen clamp")
+
+    -- Older or partially loaded ActionBars versions can lack the tray accessor.
+    _G.DaylightUICdmEditor = nil
+    ed = { TrayAt = function() return 40, 1500 end }
+    bridge = Setup({ gameRect = rect, before = { registerEditor } })
+    bridge.RefreshLayout()
+    x, y = ed.TrayAt()
+    assert(x == 40 and y == 1500, "a missing vendor accessor preserves the original getter")
 end
 
 print("PASS: built-in DaylightUI bridge inert load, contract purity, 2.2.3/2.2.6 unlock bar & CDM editor, HUD actions, game area, movers, redirects, rolls, staleness, stacked scenes, whisper drawer, persistent dismiss, and legacy stand-down")

@@ -1,7 +1,8 @@
-# WotLK 3.3.5a Compatibility Test Plan
+# Conquest of Azeroth 3.3.5a compatibility tests
 
-Offhand's original-Wrath target is experimental until this matrix passes on an
-unmodified 3.3.5a client reporting build `12340` and interface `30300`.
+Conquest of Azeroth (CoA) is the only supported 3.3.5a client. Record the
+client name as well as the build. Other clients can also report build `12340`
+and interface `30300`.
 
 ## Install
 
@@ -11,8 +12,21 @@ unmodified 3.3.5a client reporting build `12340` and interface `30300`.
    **Load out of date AddOns**.
 4. Enable Lua errors with `/console scriptErrors 1`, then restart or `/reload`.
 
-Use manual Windowed-mode spanning for the unmodified client. Record the
-customized Conquest of AzerothCore client separately using the steps below.
+## Beta 47 setup and calibration, December 2, 2026
+
+On CoA build `12340` with DragonUI 3.0, the published Beta 47 addon detected
+that the saved span did not match the single-monitor window. **Window Setup**
+opened the guide. **Start setup**, **Use Companion**, **Already installed** and
+**Place WoW** advanced to the placement page.
+
+Windows Companion 2.1.9-beta.6 spanned the selected CoA window across a
+2560×1440 Mainhand on the right and a 1440×2560 workspace on the left.
+After **Reload UI**, the guide confirmed the span and Companion version.
+**Adjust alignment and scale** opened seam calibration. Advancing with zero
+bottom offset and 70% UI scale, then choosing **Create Mainhand HUD Layout**,
+produced the “Offhand Mainhand” preset. Offhand reported 35 HUD systems moved
+and confirmed that it saved the configuration. Companion subsequently confirmed
+**Restore Window**. This run used a copy of an existing profile.
 
 ## Conquest of AzerothCore, Windows QA14
 
@@ -254,6 +268,5 @@ Include the first complete Lua error, the full `/offhand diag` output, window
 pixel dimensions, Mainhand dimensions and side, UI scale, and whether the error
 occurred on login, `/reload`, opening settings, or opening a specific panel.
 
-Do not treat a successful load alone as full compatibility. The original Wrath
-container, map, secure-frame, and rendering behavior must all pass the checks
-above before this target is promoted from experimental.
+Record which checks passed on CoA and which still need a live run. For a
+portrait-display report, also record the display connection and orientation.

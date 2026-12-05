@@ -72,6 +72,36 @@ ReloadUI = function() reloadCalls = reloadCalls + 1 end
 RELOADUI, LATER = "Reload", "Later"
 UnitName = function() return "Tester" end
 
+-- External addons can ask for Mainhand during file loading, before Offhand's
+-- own ADDON_LOADED handler has selected a profile.
+do
+    local early = {}
+    local physicalSize, topology = GetPhysicalScreenSize, OffhandCompanionTopology
+    GetPhysicalScreenSize = function() return 4000, 2560 end
+    OffhandCompanionTopology = {
+        schema = 1, physicalWidth = 4000, physicalHeight = 2560,
+        game = { x = 1440, y = 6, width = 2560, height = 1440 },
+        workspace = { x = 0, y = 0, width = 1440, height = 2560 },
+    }
+    assert(loadfile("Core/Viewport.lua"))("Offhand", early)
+    assert(loadfile("Core/MainhandGeometry.lua"))("Offhand", early)
+    local calls = 0
+    early.API.RegisterGeometryCallback("consumer", function() calls = calls + 1 end)
+    local region = early.API.GetMainhandFrame()
+    local rect = early.API.GetMainhandRect()
+    assert(not rect.isSpanned and rect.width == 4000 and rect.height == 2560)
+    assert(not early.Viewport:GetMetrics().isSpanned and not early.Viewport:GetManualPreviewMetrics().isSpanned)
+    assert(not early.Mainhand:Update("ADDON_LOADED") and region.allPoints == UIParent and calls == 0)
+    assert(early.API.GetGeometryRevision() == 0 and not early.db and not OffhandDB and not OffhandCharDB)
+
+    early.db = { enabled = true }
+    rect = early.API.GetMainhandRect()
+    assert(rect.isSpanned and rect.left == 1440 and rect.bottom == 6 and rect.width == 2560)
+    assert(early.API.GetMainhandFrame() == region and calls == 1)
+    assert(not early.Mainhand:Update("PLAYER_LOGIN") and calls == 1)
+    GetPhysicalScreenSize, OffhandCompanionTopology = physicalSize, topology
+end
+
 local metrics = {
     gameLeft = 1440, gameBottom = 0, gameRight = 4000, gameTop = 1440,
     isSpanned = true,
@@ -734,6 +764,24 @@ assert(map.points[1][1] == "TOPLEFT" and map.points[1][4] == 120 and map.points[
         and map:GetWidth() == 880 and map:GetHeight() == 610
         and map.BlackoutFrame.points[1][2] == UIParent,
     "minimizing OpenMap must recover its prior Offhand layout when the native transaction leaves it on Mainhand")
+-- OpenMap 0.8.16 can give the window to a dock while the map is maximized.
+-- The maximized layout is still Mainhand's; on minimize the dock places it.
+gamepadObserver:OnUpdate(0.20)
+OpenMapAPI.IsWindowHeld = function() return true end
+map.maximized = true
+map:SetSize(2831, 1950)
+map:ClearAllPoints()
+map:SetPoint("TOP", UIParent, "TOP", 0, 0)
+gamepadObserver:OnUpdate(0.01)
+assert(map.points[1][2]==anchor, "a windowed docking hold changed the maximized Mainhand route")
+map.maximized = false
+map:ClearAllPoints()
+map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 780, 1200)
+map:SetSize(860, 540)
+gamepadObserver:OnUpdate(0.01)
+assert(map.points[1][4]==780 and map.points[1][5]==1200 and map:GetWidth()==860 and map:GetHeight()==540
+    and map.BlackoutFrame.points[1][2]==UIParent, "minimize overwrote the dock's placement")
+OpenMapAPI.IsWindowHeld = nil
 map.maximized = true
 map:SetSize(2831, 1950)
 map:ClearAllPoints()
@@ -753,6 +801,18 @@ map.shown = false
 gamepadObserver:OnUpdate(0.20)
 assert(map.points[1][2] == UIParent and map.BlackoutFrame.points[1][2] == UIParent,
     "closing the standard fullscreen map must release both fitted anchors")
+externalMapOwner = "OpenMap"
+OpenMapAPI.IsWindowHeld = function() return true end
+currentInterfaceStyle = Enum.InputDeviceInterfaceType.Gamepad
+map.shown, map.maximized = true, false
+map:ClearAllPoints()
+map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 780, 1200)
+addon.Mainhand:CenterForeverGamepadDestinationPanels()
+assert(addon.Mainhand:GetForeverGamepadDestinationPanelDiagnostics():find("WorldMapFrame:replacement-owned",1,true)
+    and map.points[1][1]=="TOPLEFT" and map.points[1][4]==780,
+    "Gamepad centered the native map while an external dock held the window")
+map.shown = false
+externalMapOwner = nil
 addon.CanvasCompatibility = nil
 addon.Canvas = openMapCanvas
 OpenMapAPI = nil

@@ -51,6 +51,7 @@ local bridge = {
 -- Reattach the saved Auto-Fit preference when its map becomes available.
 function bridge:Refresh(reason)
     Recovery:RestoreDragObservation(reason)
+    if reason == "tick" then Provider:RetryWorkspaceReopen() end
 end
 
 function bridge:GetSettingsContributions(slot)
@@ -75,7 +76,7 @@ function bridge:GetSettingsContributions(slot)
             { id = "openmap.follow", kind = "check", owner = "OpenMap", addon = "OpenMap",
                 text = API.GetText("OPENMAP_FOLLOW_PLAYER"), tooltip = API.GetText("OPENMAP_FOLLOW_PLAYER_TIP"),
                 shown = namespace.SupportsFollow, get = namespace.FollowsPlayer,
-                set = function(value) API.SetBridgeSetting("OpenMap", "followPlayerWithOpenMap", value == true) end },
+                set = namespace.SetFollow },
         }
     end
 end

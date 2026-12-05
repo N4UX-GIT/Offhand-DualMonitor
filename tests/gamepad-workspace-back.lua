@@ -40,7 +40,17 @@ local navSet = {name = "SmartNavigationBindings_12"}
 local activeBack = {type = "InputFunctionBinding", set = navSet, isActive = true}
 SmartNavigation = {navigationBindings = {name = navSet.name}}
 GamepadSharedUtility = {InputBindingManager = {activeBindings = {PAD2 = activeBack}}}
-GetBindingAction = function(key, overridesEnabled)
+local stickAction = "CLICK InputFunctionBindingButton_PADLSTICK:LeftButton"
+C_KeyBindings = {GetBindingContextForAction = function(action)
+    assert(action == "TOGGLEUIFOCUS")
+    return 9
+end}
+GetBindingAction = function(key, overridesEnabled, context)
+    if key == "PADLSTICK" then
+        if overridesEnabled then return stickAction end
+        assert(context == 9, "read the controller binding context for the underlying stick assignment")
+        return "TOGGLEAUTORUN"
+    end
     if key ~= "PAD2" then return "" end
     if not overridesEnabled then return "ACTIONBUTTON2" end
     if competingAction then return competingAction end
@@ -80,6 +90,59 @@ assert(overrideWrites == 1, "unchanged refresh must be idempotent")
 activeBack.set = {name = "PanelAbilityBindings_18"}
 behavior:RefreshGamepadWorkspaceBack()
 assert(not overrides[owner], "a different native function using the same click must get its key back")
+activeBack.set = navSet
+-- On Forever the map and combined bags install their own Back binding groups
+-- above (or instead of) SmartNavigation. The same click also handles nested UI.
+local function footer(panel, name)
+    return {parentFrame = panel, isShown = true, bindings = {name = name}}
+end
+WorldMapFrame = focusedPanel
+WorldMapFrame.worldMapFooter = footer(focusedPanel, "WorldMapFooter_40")
+WorldMapFrame.questLogFooter = footer(focusedPanel, "QuestLogFooter_41")
+WorldMapFrame.questDetailsFooter = footer(focusedPanel, "QuestDetailsFooter_42")
+QuestMapFrame = {DetailsFrame = frame()}
+local searching, carrying = false, false
+QuestScrollFrame = {SearchBox = {HasFocus = function() return searching end}}
+CursorHasItem = function() return carrying end
+local function expectBack(group, expected, message)
+    activeBack.set = {name = group.name}
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(overrides[owner] == (expected and "TOGGLEUIFOCUS" or nil), message)
+end
+expectBack(focusedPanel.worldMapFooter.bindings, true, "map footer Back must release workspace focus")
+competingAction = closeClick -- Blizzard reinstalled its click when the footer refreshed.
+local previousGroup = focusedPanel.worldMapFooter.bindings
+focusedPanel.worldMapFooter.bindings = {name = "WorldMapFooter_52"}
+expectBack(previousGroup, false, "the previous footer generation must release the override")
+expectBack(focusedPanel.worldMapFooter.bindings, true, "the refreshed top-level route must resume")
+competingAction = nil
+QuestMapFrame.DetailsFrame.shown = true
+expectBack(focusedPanel.worldMapFooter.bindings, false, "map Back must first close quest details")
+QuestMapFrame.DetailsFrame.shown = false
+focusedPanel.worldMapFooter.isShown = false
+expectBack(focusedPanel.worldMapFooter.bindings, false, "a stale hidden footer cannot authorize Back")
+focusedPanel.worldMapFooter.isShown = true
+expectBack(focusedPanel.questDetailsFooter.bindings, false, "details footer must keep its page Back")
+expectBack(focusedPanel.questLogFooter.bindings, true, "top-level quest list Back must release focus")
+searching = true
+expectBack(focusedPanel.questLogFooter.bindings, false, "quest search must retain native Back")
+searching = false
+ContainerFrameCombinedBags = otherPanel
+otherPanel.gamepadFooter = footer(otherPanel, "ContainerFrameCombinedBagsFooter_50")
+focusManager.focusedFrame = otherPanel
+expectBack(otherPanel.gamepadFooter.bindings, true, "bag footer Back must release workspace focus")
+carrying = true
+expectBack(otherPanel.gamepadFooter.bindings, false, "Back must cancel the held item first")
+carrying = false
+local cursorQuery = CursorHasItem
+CursorHasItem = nil
+expectBack(otherPanel.gamepadFooter.bindings, false, "unknown cursor state must keep native Back")
+CursorHasItem = function() error("restricted query") end
+expectBack(otherPanel.gamepadFooter.bindings, false, "an unreadable cursor state must keep native Back")
+CursorHasItem = cursorQuery
+expectBack({name = "ContainerFrameBagItemSearchBoxFooter_51"}, false, "bag search must keep native Back")
+focusManager.focusedFrame = focusedPanel
+expectBack(otherPanel.gamepadFooter.bindings, false, "a different panel's footer cannot authorize an override")
 activeBack.set = navSet
 for _, action in ipairs({"ACTIONBUTTON2", "JUMP", "CLICK UserButton:LeftButton", "", "TOGGLEUIFOCUS"}) do
     nativeAction = action
@@ -141,6 +204,12 @@ nativeAction = "ACTIONBUTTON2"
 assert(not behavior:RefreshGamepadWorkspaceBack() and GetBindingAction("PAD2", true) == "ACTIONBUTTON2",
     "polling in combat must preserve the restored gameplay binding with a panel still open")
 local diagnostics = behavior:GetGamepadWorkspaceBackDiagnostics()
+assert(diagnostics:find("PADLSTICK=TOGGLEAUTORUN/" .. stickAction, 1, true))
+issecretvalue = function(value) return value == "restricted stick action" end
+stickAction = "restricted stick action"
+assert(behavior:GetGamepadStickDiagnostics() == "PADLSTICK=TOGGLEAUTORUN/?")
+issecretvalue = nil
+stickAction = "CLICK InputFunctionBindingButton_PADLSTICK:LeftButton"
 assert(diagnostics:find("back:native", 1, true) and diagnostics:find("focus:UI,frame:WorldMapFrame,combat:yes", 1, true)
         and diagnostics:find("PAD2=ACTIONBUTTON2/ACTIONBUTTON2", 1, true),
     "combat diagnostics must show the effective route after the secure clear even before normal polling resumes")

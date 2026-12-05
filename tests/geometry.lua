@@ -235,6 +235,49 @@ do
         "the reported landscape and portrait arrangement must fit the expected viewport")
     local world = report.frames.WorldFrame
     near(world.x, 0); near(world.y, 354); near(world.width, 2560); near(world.height, 1440)
+
+    -- A loading-screen scale change can shift the actual workspace while
+    -- WorldFrame and the Companion's planned display rectangles still agree.
+    local canvas = frame(UIParent)
+    addon.canvas = canvas
+    canvas.scale = 0.8
+    local placedFactor = canvas:GetEffectiveScale() * ph / 768
+    local rectReads = 0
+    function canvas:GetRect()
+        rectReads = rectReads + 1
+        return 2560 / placedFactor, 0, 1080 / placedFactor, 1920 / placedFactor
+    end
+    canvas.scale = 0.8 * 0.96
+    addon.Viewport:CaptureDiagnostics(false)
+    assert(rectReads == 0, "compact diagnostics sampled the workspace frame")
+    local shifted = addon.Viewport:CaptureDiagnostics(false, true)
+    local actual = assert(shifted.frames.OffhandCanvasFrame, "full diagnostics missed the primary canvas")
+    assert(shifted.viewportMatches and shifted.metrics.workspacePixelLeft == 2560)
+    near(actual.x, 2457.6); near(actual.y, 0); near(actual.width, 1036.8); near(actual.height, 1843.2)
+    near(actual.scale, canvas:GetEffectiveScale())
+    canvas.scale = 0.8
+    local aligned = addon.Viewport:CaptureDiagnostics(false, true).frames.OffhandCanvasFrame
+    near(aligned.x, 2560); near(aligned.width, 1080); near(aligned.height, 1920)
+    assert(rectReads == 2 and addon.db.lastGeometryCheck == snapshot,
+        "support snapshots must sample the current scale and preserve the saved check")
+
+    canvas.IsShown = function() return false end
+    local hidden = addon.Viewport:CaptureDiagnostics(false, true)
+    assert(hidden.canvasStatus == "hidden" and not hidden.frames.OffhandCanvasFrame and rectReads == 2,
+        "hidden canvas bounds were reported as visible")
+    canvas.IsShown = function() return true end
+    canvas.IsForbidden = function() return true end
+    assert(not addon.Viewport:CaptureDiagnostics(false, true).frames.OffhandCanvasFrame and rectReads == 2,
+        "diagnostics read a forbidden canvas")
+    canvas.IsForbidden = nil
+    canvas.GetRect = function() return 0, secret, 100, 200 end
+    issecretvalue = function(value) return value == secret end
+    local unreadable = addon.Viewport:CaptureDiagnostics(false, true)
+    assert(unreadable.viewportMatches and not unreadable.frames.OffhandCanvasFrame,
+        "restricted canvas input must not invalidate the WorldFrame reading")
+    addon.canvas, issecretvalue = nil, nil
+    assert(not addon.Viewport:CaptureDiagnostics(false, true).frames.OffhandCanvasFrame,
+        "an absent canvas must not inherit planned bounds")
     uiScale = previousScale
 end
 

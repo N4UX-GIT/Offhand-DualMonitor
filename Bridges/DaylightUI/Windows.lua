@@ -272,7 +272,8 @@ end
 
 -- Restorable DaylightUI replacement windows. Slot-vacating windows restore
 -- before Craft so Blizzard's UIPanel manager never closes earlier Offhand
--- windows before Craft opens, and Escape protection covers all six windows.
+-- windows before Craft opens, and Escape protection covers every window but
+-- Guild, which is never reopened either (see its entry).
 local MANAGED_WINDOWS = {
     {
         key = "character",
@@ -466,8 +467,35 @@ local MANAGED_WINDOWS = {
         end,
     },
     {
-        key = "craft",
+        -- DaylightUI (Guild/Window.lua) never opens the game's guild window
+        -- (CommunitiesFrame) from addon code and never loads
+        -- Blizzard_Communities: opened or loaded that way, Guild Control runs
+        -- tainted for the rest of the session. So no addon to load and no
+        -- open: RestoreWorkspaceState skips an entry without one, and the
+        -- window is not reopened after a reload or a span change. No
+        -- escapeMode either: vacate-slot hides the game frame with
+        -- HideUIPanel and shows it again from here, the same taint.
+        key = "guild",
         order = 6,
+        hidden = true,
+        frame = function() return _G.DaylightUIGuild end,
+        game = function() return _G.CommunitiesFrame end,
+        covers = function()
+            local mod = DUI and DUI.Guild and DUI.Guild.Window
+            return type(mod) == "table" and type(mod.Covers) == "function" and mod.Covers() == true
+        end,
+        page = function(f)
+            local mod = DUI and DUI.Guild and DUI.Guild.Window
+            return type(mod) == "table" and mod.page or f and f.current or "roster"
+        end,
+        close = function()
+            local mod = DUI and DUI.Guild and DUI.Guild.Window
+            if type(mod) == "table" and type(mod.Close) == "function" then pcall(mod.Close) end
+        end,
+    },
+    {
+        key = "craft",
+        order = 7,
         hidden = false,
         escapeMode = "craft-escape",
         addon = "Blizzard_Professions",
@@ -905,6 +933,9 @@ end
 local EXCLUDED_WINDOW_MOVE = {
     GameMenuFrame = true,
     AddonList = true,
+    -- Forwarding drags would let core HideUIPanel/re-show CommunitiesFrame when
+    -- the player disables DaylightUI's Guild replacement, tainting Guild Control.
+    CommunitiesFrame = true,
 }
 
 local hookedMoveBars = setmetatable({}, { __mode = "k" })
@@ -1075,7 +1106,7 @@ function Windows.RestoreWorkspaceState()
     end
     local queue = {}
     for _, desc in ipairs(MANAGED_WINDOWS) do
-        if store[desc.key] ~= nil then
+        if desc.open and store[desc.key] ~= nil then
             queue[#queue + 1] = { desc = desc, page = store[desc.key] }
         end
     end

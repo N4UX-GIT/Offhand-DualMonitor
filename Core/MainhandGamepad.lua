@@ -728,7 +728,7 @@ local function ReadOwnerWindowedLayout(map)
     return ok and layout or nil
 end
 
-local function UpdateFullscreenMap(map, maximized, active, inCombat, ownerHandlesFullscreen)
+local function UpdateFullscreenMap(map, maximized, active, inCombat, ownerHandlesFullscreen, windowHeld)
     if inCombat then return "combat" end
     local state = fullscreenMapState
     local ok, status = pcall(function()
@@ -739,7 +739,7 @@ local function UpdateFullscreenMap(map, maximized, active, inCombat, ownerHandle
             end
             local ownsBox = OwnsFullscreenBox(state.map, state.region, state.x, state.y)
             local windowed = state.windowedLayout
-            if windowed and active and ownerHandlesFullscreen and not maximized and state.map == map
+            if not windowHeld and windowed and active and ownerHandlesFullscreen and not maximized and state.map == map
                 and map:IsShown() and (ownsBox or not IsMapOnWorkspace(map)) then
                 -- Such an owner may only reapply a position it saved itself.
                 -- Return a workspace map to its visible pre-maximize layout
@@ -749,7 +749,7 @@ local function UpdateFullscreenMap(map, maximized, active, inCombat, ownerHandle
                     or math.abs(map:GetHeight() - windowed.height) > 0.5 then
                     map:SetSize(windowed.width, windowed.height)
                 end
-            elseif ownsBox then
+            elseif not windowHeld and ownsBox then
                 RestoreFullscreenBox(state.map, state.mapAnchors)
             end
             fullscreenMapState, state = nil, nil
@@ -994,7 +994,8 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
             and mapCompatibility.GetWorldMapExternalOwner()
         local bridges = Offhand.Bridges
         local ownerFacts = externalMap and bridges and bridges:GetRoleEntry("map.owner", externalMap)
-        if gamepad and ownerFacts and ownerFacts.gamepadNative == true and WorldMapMixin
+        local windowHeld = externalMap and not maximized and bridges and bridges:CallMap(externalMap, "IsWindowHeld")
+        if not windowHeld and gamepad and ownerFacts and ownerFacts.gamepadNative == true and WorldMapMixin
             and frame.Maximize == WorldMapMixin.Maximize then
             -- This owner's Gamepad fallback leaves Blizzard's map unmodified.
             externalMap = nil
@@ -1005,10 +1006,10 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
         local fullscreenStatus
         if isWorldMap and (maximized or fullscreenMapState) then
             fullscreenStatus = UpdateFullscreenMap(frame, maximized,
-                spanned and (not externalMap or ownerFullscreen), inCombat, ownerFullscreen)
+                spanned and (not externalMap or ownerFullscreen), inCombat, ownerFullscreen, windowHeld)
         end
         if isWorldMap and not inCombat then
-            if not spanned or not ownerFullscreen then
+            if not spanned or not ownerFullscreen or windowHeld then
                 ownerWindowedLayout = nil
             elseif not maximized then
                 ownerWindowedLayout = ReadOwnerWindowedLayout(frame)

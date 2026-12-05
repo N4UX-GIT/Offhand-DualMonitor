@@ -27,6 +27,6 @@ Positions are in UIParent units. The portrait display was 1440 × 2560 and the l
 
 The isolated candidate passed 140 Lua suites, all six manifests and ten checker tests. Installed-source comparison returned zero differences. The new regression suite also covers late module load, scaled fractional offsets, protected combat deferral, forbidden frames and relinquishing a custom position. Combat coverage in that suite is simulated.
 
-Actual party and raid membership, role-specific actions, join/leave and in-combat toggling still require participants. Physical controller input and reporter acceptance are also outstanding. The existing native bag Escape release check belongs to a different scope.
+Actual party and raid membership, role-specific actions, join/leave and in-combat toggling still require participants. Physical controller input and reporter acceptance are also outstanding.
 
 The addon-only QA archive replaces `Offhand/Core/Mainhand.lua` in the original Discord addon ZIP. All other entries match. SHA-256 is `c6f3e5ed04e1e9b16b63186e5e11c08c929066433a97a5a88a5de5070dea8a5d`.

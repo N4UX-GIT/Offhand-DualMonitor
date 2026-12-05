@@ -1138,15 +1138,20 @@ function Canvas:RestorePersistentFrames(mode)
         if frame and ShouldYieldWorldMap(name) then
             if canOpenPanels and name == "WorldMapFrame" and IsExternallyPositionedWorldMap(name)
                 and openPanels[name] and not IsContextBoundPanel(name) then
-                if not frame:IsShown() then
-                    if not Offhand.isForever then
-                        if ToggleWorldMap then ToggleWorldMap() else frame:Show() end
-                    elseif restoreMap and C_Map and C_Map.OpenWorldMap
-                        and PanelRegistry.CanAutoOpen(frame, name)
-                        and not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]) then
-                        -- Request visibility only. The external map addon owns its geometry.
+                if Offhand.isForever and restoreMap and C_Map and C_Map.OpenWorldMap
+                    and PanelRegistry.CanAutoOpen(frame, name)
+                    and not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]) then
+                    local saved = Offhand.db.savedWorkspacePositions[name]
+                    if Offhand.Bridges then
+                        Offhand.Bridges:CallMap(Compatibility.GetWorldMapExternalOwner(), "PrepareWorkspaceReopen",
+                            frame, Persistence.IsPosition(saved) and saved or nil, Persistence.ResolveWorkspacePosition)
+                    end
+                    if not frame:IsShown() and not (Offhand.Bridges and not (frame.IsMaximized and frame:IsMaximized())
+                        and Offhand.Bridges:CallMap(Compatibility.GetWorldMapExternalOwner(), "IsWindowHeld")) then
                         C_Map.OpenWorldMap()
                     end
+                elseif not Offhand.isForever and not frame:IsShown() then
+                    if ToggleWorldMap then ToggleWorldMap() else frame:Show() end
                 end
                 if frame:IsShown() then self:PreserveExternalWorldMapOpenState(frame) end
             elseif canOpenPanels and name == "WorldMapFrame" and not Offhand.isForever and openPanels[name]

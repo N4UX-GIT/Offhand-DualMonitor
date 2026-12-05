@@ -51,6 +51,45 @@ local function DescribeWorldMapView()
         id or "unavailable", zoom and string.format("%.1f%%", zoom * 100) or "unavailable", player or "unavailable")
 end
 
+-- Sample the live Escape paths only when the player requests panel diagnostics.
+local function DescribeWorldMapEscape(isOnWorkspace)
+    local map = _G.WorldMapFrame
+    if InCombatLockdown() then return "deferred in combat" end
+    if not IsPublic(map) then return "unavailable" end
+    if not map then return "not loaded" end
+    if map.IsForbidden and map:IsForbidden() then return "forbidden" end
+
+    local slot = "unavailable"
+    if GetUIPanel then
+        slot = "none"
+        for _, area in ipairs({"left", "center", "right", "doublewide", "fullscreen"}) do
+            local frame = GetUIPanel(area)
+            if not IsPublic(frame) then slot = "unavailable"
+            elseif frame == map then slot = area; break end
+        end
+    end
+    local special = "unavailable"
+    if UISpecialFrames then
+        special = "no"
+        for _, name in pairs(UISpecialFrames) do
+            if not IsPublic(name) then special = "unavailable"
+            elseif name == "WorldMapFrame" then special = "yes"; break end
+        end
+    end
+    local function YesNo(value)
+        if IsPublic(value) and type(value) == "boolean" then return value and "yes" or "no" end
+        return "unavailable"
+    end
+    local shown = map:IsShown()
+    local workspace = IsPublic(shown) and shown and isOnWorkspace and YesNo(isOnWorkspace(map)) or "unavailable"
+    local binding = GetBindingAction and GetBindingAction("ESCAPE", true)
+    if not IsPublic(binding) or type(binding) ~= "string" then binding = "unavailable"
+    elseif binding == "" then binding = "unbound" end
+    return string.format("shown=%s | onOffhand=%s | maximized=%s | persistence=%s | slot=%s | specialFrame=%s | binding=%s",
+        YesNo(shown), workspace, YesNo(map.IsMaximized and map:IsMaximized()),
+        YesNo(Offhand.db and Offhand.db.persistentWorkspacePanels ~= false), slot, special, binding)
+end
+
 local function DiagnosticFrameName(frame)
     if not IsPublic(frame) then return "unavailable" end
     if not frame then return "none" end
@@ -58,6 +97,31 @@ local function DiagnosticFrameName(frame)
     if frame.IsForbidden and frame:IsForbidden() then return "forbidden" end
     local name = frame.GetName and frame:GetName()
     return IsPublic(name) and type(name) == "string" and name or "unnamed"
+end
+
+local function DescribeInspectInteraction()
+    local inspect = _G.InspectFrame
+    if not IsPublic(inspect) or not inspect or (inspect.IsForbidden and inspect:IsForbidden()) then return end
+    local shown = inspect:IsShown()
+    if not IsPublic(shown) or not shown then return end
+    local function Flag(frame, key)
+        if not IsPublic(frame) or not frame or (frame.IsForbidden and frame:IsForbidden())
+            or type(frame[key]) ~= "function" then return "unavailable" end
+        local ok, value = pcall(frame[key], frame)
+        return ok and IsPublic(value) and type(value) == "boolean" and tostring(value) or "unavailable"
+    end
+    local close = inspect.CloseButton or _G.InspectFrameCloseButton
+    local focus
+    if GetMouseFoci then
+        local foci = GetMouseFoci()
+        if IsPublic(foci) and type(foci) == "table" then focus = foci[1] end
+    elseif GetMouseFocus then
+        focus = GetMouseFocus()
+    end
+    return string.format("Inspect interaction | characterShown=%s | left=%s | center=%s | closeVisible=%s | closeEnabled=%s | closeMouse=%s | mouseFocus=%s",
+        Flag(_G.CharacterFrame, "IsShown"), GetUIPanel and DiagnosticFrameName(GetUIPanel("left")) or "unavailable",
+        GetUIPanel and DiagnosticFrameName(GetUIPanel("center")) or "unavailable", Flag(close, "IsVisible"),
+        Flag(close, "IsEnabled"), Flag(close, "IsMouseClickEnabled"), DiagnosticFrameName(focus))
 end
 
 local function DescribePanelPlacement(frame, parentScale, includeVisibility)
@@ -109,6 +173,30 @@ end
 -- are Blizzard's layout offsets, not attributes on the protected panels.
 local stockPanelOffsets = { LEFT_OFFSET = 16, TOP_OFFSET = -116, RIGHT_OFFSET_BUFFER = 80 }
 local nativeOffsetOwner, appliedPanelOffsets
+
+-- The center slot keeps UIParent as its horizontal anchor, even when our
+-- TOP_OFFSET has already placed its top edge on Mainhand. Only undo that
+-- translation for a point actually produced by the native panel manager.
+function Placement.GetCenterPanelMainhandInset(frame, nativeY)
+    if not appliedPanelOffsets or not GetUIPanel or GetUIPanel("center") ~= frame
+        or not ClampUIPanelY or not frame.GetAttribute or not frame.GetScale
+        or nativeOffsetOwner ~= GetUIPanelLayoutFrame() then return end
+    local top = GetUIPanelLayoutAttribute("TOP_OFFSET")
+    local scale = frame:GetScale()
+    if not IsPublicNumber(top) or top ~= appliedPanelOffsets.TOP_OFFSET
+        or not IsPublicNumber(scale) or scale <= 0 then return end
+    -- The native center-slot transaction has populated the frame attributes.
+    -- Its GetUIPanelAttribute helper is private on Forever build 71139.
+    local yOffset = frame:GetAttribute("UIPanelLayout-yoffset")
+    local minimum = frame:GetAttribute("UIPanelLayout-minYOffset")
+    local bottomClamp = frame:GetAttribute("UIPanelLayout-bottomClampOverride")
+    if not (IsPublic(yOffset) and IsPublic(minimum) and IsPublic(bottomClamp)) then return end
+    if (yOffset ~= nil and not IsPublicNumber(yOffset)) or (minimum ~= nil and not IsPublicNumber(minimum))
+        or (bottomClamp ~= nil and not IsPublicNumber(bottomClamp)) then return end
+    local expected = ClampUIPanelY(frame, top + (yOffset or 0), minimum, bottomClamp)
+    if not IsPublicNumber(expected) or math.abs(nativeY - expected / scale) > 0.01 then return end
+    return nativeY + (stockPanelOffsets.TOP_OFFSET - top) / scale
+end
 
 function Placement.RefreshNativeMainhandOrigin(metrics, enabled)
     if not Offhand.isForever or InCombatLockdown() or not GetUIPanelLayoutFrame
@@ -208,7 +296,14 @@ function Placement.InstallSingleScreen(Canvas, services)
                 local vendorGameplay = addonEscape and addonEscape:IsVendorGameplayFrame(frame, name)
                 if frame and not vendorGameplay and frame.IsShown and frame:IsShown() and frame.Hide
                     and not (Offhand.IsBridgeParkedPanel and Offhand.IsBridgeParkedPanel(frame)) then
-                    pcall(frame.Hide, frame)
+                    local bags = Offhand.isForever and Offhand.BagPersistence
+                    if bags and bags.IsSelfAnchoredRoot and bags.IsSelfAnchoredRoot(frame, name) then
+                        -- Keep the backpack usable in the restored window. An
+                        -- earlier workspace restore may have released its clamp.
+                        if not frame:IsClampedToScreen() then self:PlaceForSingleScreenRecovery(frame, metrics) end
+                    else
+                        pcall(frame.Hide, frame)
+                    end
                 end
             end
         end
@@ -300,7 +395,7 @@ function Placement.InstallMainhand(Canvas, services)
     -- Support snapshots read only these known roots, then the addon frames
     -- bridges name for diagnostics. Protected anchors may become secret in
     -- combat, even when the frame is still shown.
-    function Canvas:GetPanelPlacementDiagnostics()
+    function Canvas:GetPanelPlacementDiagnostics(includeMapEscape)
         local reports = {}
         local readScale, parentScale = pcall(UIParent.GetEffectiveScale, UIParent)
         if not readScale then parentScale = nil end
@@ -323,7 +418,16 @@ function Placement.InstallMainhand(Canvas, services)
             end
         end
         for _, name in ipairs(diagnosticPanelNames) do Report(name) end
+        if IsPublic(_G.InspectFrame) and _G.InspectFrame then
+            Report("InspectFrame")
+            local ok, detail = pcall(DescribeInspectInteraction)
+            if ok and detail then reports[#reports + 1] = detail end
+        end
         reports[#reports + 1] = DescribeWorldMapView()
+        if includeMapEscape and Offhand.isForever then
+            local ok, detail = pcall(DescribeWorldMapEscape, IsFrameOnWorkspace)
+            reports[#reports + 1] = "World Map Escape | " .. (ok and detail or "unavailable")
+        end
         -- Shift+M uses a separate native panel dragged by its tab. Sampling
         -- both distinguishes a moved handle from a relaid-out map.
         Report("BattlefieldMapFrame", true, true)

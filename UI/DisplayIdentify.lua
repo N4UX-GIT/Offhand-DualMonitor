@@ -15,6 +15,28 @@ local function Positive(value)
     return type(value) == "number" and value == value and value > 0 and value < math.huge
 end
 
+function Identify:GetSetupSizeText(estimate)
+    local w, h, displays
+    if estimate then
+        w, h, displays = estimate.width, estimate.height, estimate.displays
+    elseif Offhand.Viewport and Offhand.Viewport.GetSetupDisplaySizes then
+        w, h, displays = Offhand.Viewport:GetSetupDisplaySizes()
+    else
+        return
+    end
+    local lines, sizes = {}, {}
+    if w then lines[1] = string.format(L["DISPLAY_CHECK_WINDOW_SIZE"], string.format("%d×%d", w, h)) end
+    for _, display in ipairs(displays or {}) do
+        sizes[#sizes + 1] = string.format("#%d %d×%d", display.index, display.width, display.height)
+    end
+    if #sizes > 0 then lines[#lines + 1] = string.format(L["SETUP_DISPLAY_DEFAULTS"], table.concat(sizes, "   ")) end
+    if estimate and estimate.guessWidth then
+        local key = estimate.arrangement == "STACKED" and "SETUP_SPAN_STACKED" or "SETUP_SPAN_SIDE_BY_SIDE"
+        lines[#lines + 1] = string.format(L[key], estimate.mainIndex, estimate.offIndex, estimate.guessWidth, estimate.guessHeight)
+    end
+    if #lines > 0 then return table.concat(lines, "\n") end
+end
+
 -- Use physical rectangles for both axes, including unequal display heights.
 function Identify:GetRegions(m)
     local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
@@ -38,7 +60,8 @@ function Identify:GetRegions(m)
             result[#result + 1] = {x = x * sw / m.physicalWidth,
                 y = y * sh / m.physicalHeight, width = w * sw / m.physicalWidth,
                 height = h * sh / m.physicalHeight, title = L[entry[2]],
-                detail = L[m.companionTopology and "IDENTIFY_EXACT" or "IDENTIFY_CONFIGURED"]}
+                detail = L[m.companionTopology and "IDENTIFY_EXACT" or "IDENTIFY_CONFIGURED"],
+                pixelWidth = w, pixelHeight = h}
         end
     end
     if #result ~= 2 then
@@ -87,12 +110,15 @@ function Identify:Show()
     for index, region in ipairs(regions) do
         local card = Card(index)
         card.title:SetText(region.title)
-        card.detail:SetText(region.detail)
+        local size = region.unspanned and self:GetSetupSizeText()
+        if region.pixelWidth then size = string.format("%d×%d px", region.pixelWidth, region.pixelHeight) end
+        local detail = size and (size .. "\n\n" .. region.detail) or region.detail
+        card.detail:SetText(detail)
         card.closeButton:SetText(L[region.unspanned and "IDENTIFY_BACK_TO_SETUP" or "IDENTIFY_CLOSE"])
         local height = 180
         if Offhand.UIControls.MeasurePopupText then
             if card.detail.SetHeight then card.detail:SetHeight(0) end
-            local detailHeight = Offhand.UIControls.MeasurePopupText(card.detail, region.detail, 328)
+            local detailHeight = Offhand.UIControls.MeasurePopupText(card.detail, detail, 328)
             if card.detail.SetHeight then card.detail:SetHeight(detailHeight) end
             height = math.max(height, 52 + detailHeight + 56)
         end

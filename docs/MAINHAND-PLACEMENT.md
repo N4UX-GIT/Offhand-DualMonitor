@@ -154,8 +154,8 @@ an error is also removed so repeated display events cannot flood the client.
   layout is written. Offhand uses its established direct compatibility anchors;
   XP/reputation stays above the main bar and stance/form buttons align over its
   left edge. Custom action-bar addons remain authoritative.
-- **Legacy Wrath 3.3.5a:** the direct path is syntax/simulation compatible but
-  remains experimental until the documented genuine-client matrix passes.
+- **Conquest of Azeroth (3.3.5a):** with DragonUI, the setup wizard can create
+  a Mainhand HUD preset. See the [CoA test results](WOTLK-335A-TESTING.md).
 
 ## Required live validation
 

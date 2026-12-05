@@ -1391,6 +1391,67 @@ do
     assert(math.abs(chat:GetLeft() - 1930) < 0.01 and math.abs(chat:GetBottom() - 20) < 0.01,
         "right-side Offhand chat drop must not bounce back to Mainhand")
 
+    -- Bottom-aligned 1440p Mainhand with a 1080p Offhand starting two pixels up.
+    -- The center of the message area is on Offhand, but its tab starts at 1131.
+    local shortRight = {
+        isSpanned = true, screenWidth = 4480, screenHeight = 1440,
+        gameLeft = 0, gameBottom = 0, gameRight = 2560, gameTop = 1440,
+        workspaceLeft = 2560, workspaceBottom = 2, workspaceRight = 4480, workspaceTop = 1082,
+    }
+    addon.Viewport.GetMetrics = function() return shortRight end
+    editShown = true
+    place(2700, 1000)
+    assert(ChatFrame1Tab:GetBottom() == 1131, "chat must remain draggable while choosing its placement")
+    editShown = false
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 2700 and ChatFrame1Tab:GetTop() == 1082,
+        "lower the entirely stranded tab just onto the same Offhand without moving it sideways")
+    local correctedAnchor = chat.points[1]
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat.points[1] == correctedAnchor, "repeated layout must leave the recovered anchor in place")
+    addon.CanvasChat.UpdateMainhandBounds(nil)
+    assert(chat:GetLeft() == 2700 and chat:GetBottom() == 1000,
+        "restoring the game window must release the temporary tab correction")
+
+    place(2700, 1000)
+    assert(ChatFrame1Tab:GetTop() == 1082)
+    shortRight.workspaceBottom, shortRight.workspaceTop = 360, 1440
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 2700 and chat:GetBottom() == 1000,
+        "raising Offhand while spanned must release the correction when the original tab is reachable")
+    shortRight.workspaceBottom, shortRight.workspaceTop = 2, 1082
+
+    place(2700, 1000)
+    place(2800, 940) -- The lower 11 pixels of the tab are accessible.
+    addon.CanvasChat.UpdateMainhandBounds(nil)
+    assert(chat:GetLeft() == 2800 and chat:GetBottom() == 940,
+        "a newer reachable placement must supersede the correction, including on unspan")
+
+    place(2520, 1000) -- The message center is on Offhand; 40 pixels of the tab are on Mainhand.
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 2520 and chat:GetBottom() == 1000,
+        "a tab reachable across the seam must retain its native placement")
+
+    shortRight.primaryWorkspaceRegion = "right"
+    shortRight.workspaceRegions = {
+        {id="right", x=2560, y=2, width=1920, height=1080},
+        {id="above", x=2560, y=1082, width=1920, height=358},
+    }
+    place(2700, 1000)
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 2700 and chat:GetBottom() == 1000,
+        "a tab reachable on another workspace above the chat must retain its native placement")
+    shortRight.primaryWorkspaceRegion, shortRight.workspaceRegions = nil, nil
+
+    -- The workspace is in UIParent units while SetPoint uses the chat frame's scale.
+    for _, part in ipairs({chat, ChatFrame1Tab, box, chat.buttonFrame}) do part.effectiveScale = 0.8 end
+    place(3375, 1250)
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 3375 and math.abs(ChatFrame1Tab:GetTop() * 0.8 - 1082) < 0.01,
+        "scaled chat must land on the physical workspace edge")
+    addon.CanvasChat.UpdateMainhandBounds(nil)
+    for _, part in ipairs({chat, ChatFrame1Tab, box, chat.buttonFrame}) do part.effectiveScale = 1 end
+
     -- Short Offhand bottom-edge drop stays on Offhand while deep dead void still rescues.
     addon.Viewport.GetMetrics = function() return span end
     chat:SetSize(400, 100)

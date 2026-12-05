@@ -31,6 +31,7 @@ local settingsWindows = {
     OffhandFloatingConfigFrame = true,
     OffhandFirstLaunchFrame = true,
     OffhandSetupWizardFrame = true,
+    OffhandDisplayCheckFrame = true,
     OffhandAddonToolsDialog = true,
     OffhandWhatsNewFrame = true,
 }
@@ -242,8 +243,17 @@ function Controls.FitDialog(frame, metrics)
     local height = metrics and metrics.gameHeight or (UIParent.GetHeight and UIParent:GetHeight())
     width, height = tonumber(width) or 1920, tonumber(height) or 1080
     if width <= 0 or height <= 0 then return 1 end
-    local scale = math.min(1, math.max(1, width - 32) / frame:GetWidth(),
+    local preferred = frame.GetPreferredDialogScale and frame:GetPreferredDialogScale() or 1
+    local scale = math.min(preferred, math.max(1, width - 32) / frame:GetWidth(),
         math.max(1, height - 32) / frame:GetHeight())
+    local origin = frame.settingsResizeOrigin
+    if origin then
+        local right = metrics and metrics.gameRight or UIParent:GetWidth()
+        local bottom = metrics and metrics.gameBottom or 0
+        -- Keep the opposite corner still when dragging up against an edge.
+        scale = math.min(scale, math.max(origin.scale, (right - origin.left) / frame:GetWidth()),
+            math.max(origin.scale, (origin.top - bottom) / frame:GetHeight()))
+    end
     if frame.fitOnMainhand and metrics and metrics.isSpanned then
         scale = math.min(scale, height * 0.75 / frame:GetHeight(), width * 0.9 / frame:GetWidth())
     end
@@ -254,7 +264,10 @@ function Controls.FitDialog(frame, metrics)
         frame:SetScale(scale)
         -- GetCenter is in frame-local units. Keep its UIParent-space center
         -- stable when changing only this dialog's local scale.
-        if cx and cy then
+        if origin then
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", origin.left / scale, origin.top / scale)
+        elseif cx and cy then
             frame:ClearAllPoints()
             frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * previous / scale, cy * previous / scale)
         end
@@ -294,6 +307,75 @@ function Controls.FitDialog(frame, metrics)
         end
     end
     return scale
+end
+
+-- The settings cards use a fixed two-column layout. Scale that canvas as a
+-- unit so translated labels, hit regions and scroll shortcuts stay together.
+function Controls.AddSettingsResizeGrip(frame)
+    local grip = CreateFrame("Button", nil, frame)
+    grip:SetSize(24, 24)
+    grip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -3, 3)
+    local texture = grip:CreateTexture(nil, "ARTWORK")
+    texture:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    texture:SetSize(24, 24)
+    texture:SetPoint("CENTER", grip, "CENTER")
+    frame.resizeGrip = grip
+
+    function frame:GetPreferredDialogScale()
+        local value = self.settingsResizeOrigin and self.settingsResizeOrigin.preview
+            or (Offhand.db and tonumber(Offhand.db.settingsDialogScale))
+        return value and math.max(0.65, math.min(value, 1.5)) or 1
+    end
+    local function Fit()
+        return Controls.FitDialog(frame, Offhand.Viewport and Offhand.Viewport:GetMetrics())
+    end
+    local function Drag()
+        local origin = frame.settingsResizeOrigin
+        local x, y = GetCursorPosition()
+        if x == origin.lastX and y == origin.lastY then return end
+        origin.lastX, origin.lastY = x, y
+        local width, height = frame:GetWidth(), frame:GetHeight()
+        local delta = ((x - origin.x) * width - (y - origin.y) * height)
+            / (origin.parentScale * (width * width + height * height))
+        origin.preview = origin.scale + delta
+        origin.applied = Fit()
+    end
+    local function Save(scale)
+        if not Offhand.db or Offhand.db.settingsDialogScale == scale then return end
+        Offhand.db.settingsDialogScale = scale
+        if Offhand.isForever and Offhand.ForeverPersistence then
+            Offhand.ForeverPersistence:SaveProfileSnapshot(true)
+        end
+    end
+    local function Stop()
+        local origin = frame.settingsResizeOrigin
+        if origin and origin.profile == Offhand.db and origin.applied and math.abs(origin.applied - origin.scale) > 0.001 then
+            Save(origin.applied)
+        end
+        frame.settingsResizeOrigin = nil
+        grip:SetScript("OnUpdate", nil)
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button == "RightButton" then
+            Stop()
+            Save(nil)
+            Fit()
+        elseif button == "LeftButton" and GetCursorPosition and frame:GetLeft() and frame:GetTop() then
+            local x, y = GetCursorPosition()
+            local scale = frame:GetScale()
+            frame.settingsResizeOrigin = { profile = Offhand.db, x = x, y = y, left = frame:GetLeft() * scale,
+                top = frame:GetTop() * scale, scale = scale, preview = scale, parentScale = UIParent:GetEffectiveScale() }
+            grip:SetScript("OnUpdate", Drag)
+        end
+    end)
+    grip:SetScript("OnMouseUp", function()
+        if frame.settingsResizeOrigin then Drag() end
+        Stop()
+    end)
+    grip:SetScript("OnHide", Stop)
+    if Offhand.SetTooltip then
+        Offhand:SetTooltip(grip, Offhand.L.SETTINGS_RESIZE, Offhand.L.SETTINGS_RESIZE_HINT)
+    end
 end
 
 function Controls.RefreshDialogFits()

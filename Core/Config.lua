@@ -28,7 +28,7 @@ local defaultSettings = {
     userMediaFitMode = "PACKAGE",  -- "PACKAGE", "FILL", "FIT", or "STRETCH"
     workspaceMapScale = "AUTO",     -- Fits the workspace unless an explicit scale is selected
     mainMapScale = 1.0,             -- Map scale when placed on the main gaming monitor
-    externalMapAutoFitOwner = false, -- Map provider selected for Auto-Fit on transfer
+    externalMapAutoFitOwner = "AUTO", -- Map provider Auto-Fit on transfer ("AUTO" by default, or false when fixed)
     showMinimapIcon = true,
     rawMouseInput = true,           -- Prevent hidden cursor exhaustion during camera look across shaped spans
     debugMode = false,
@@ -37,8 +37,8 @@ local defaultSettings = {
     hudScale = 0.70,                -- Global UI size multiplier relative to the game viewport (default 70%)
     worldTextCompensation = true,   -- Correct engine-owned combat/XP text on mixed-height spans
     worldTextScale = 1.00,          -- Fine tuning applied after the automatic topology correction
-    speechBubbleCompensation = true, -- Replace enlarged bubbles only on affected mixed-height spans
-    speechBubbleScale = 1.00,       -- Fine tuning for Offhand's replacement bubble
+    speechBubbleCompensation = true, -- Normalize enlarged bubbles on affected mixed-height spans
+    speechBubbleScale = 1.00,       -- Fine tuning for outdoor bubbles and native party-dungeon text
     groupLootPosition = {},         -- Optional normalized Mainhand position for the first group-loot roll
     leaderToolsPosition = {},       -- Expanded drawer's top-left within the available Mainhand area
     groupLootStackDirection = "UP", -- Preserve Blizzard's upward stack unless the user selects downward
@@ -74,6 +74,16 @@ local function CopyDefaults(src, dst)
         end
     end
     return dst
+end
+
+function Offhand:HasDefaultManualCalibration()
+    local db = self.db
+    if not db or db.enabled or db.manualLayoutSize then return false end
+    for _, key in ipairs({"layoutPreset", "primaryPosition", "deckWidthRatio", "gameHeightRatio",
+        "bezelGap", "gameBottomPixels", "gameLeftPixels", "aspectRatioMode", "primaryWidthMode"}) do
+        if db[key] ~= nil and db[key] ~= defaultSettings[key] then return false end
+    end
+    return true
 end
 
 -- Profile settings that bridges declare (data.settings) join the defaults

@@ -53,7 +53,7 @@ local function Inspect()
         if type(option) ~= "table" then return state end
         state.option, state.ownerDB, state.optionKey = option, ownerDB, key
         state.value = value
-        state.autoFit = db.externalMapAutoFitOwner == owner
+        state.autoFit = db.externalMapAutoFitOwner == owner or db.externalMapAutoFitOwner == "AUTO"
     else
         if not metrics or not metrics.isSpanned then return state end
         state.value = tonumber(db[state.key]) or Number(map:GetScale()) or 1
@@ -117,7 +117,9 @@ function Scale:Set(value)
         -- Invoke the owner's narrow Apply closure with a DB-only setter.
         -- Its existing Hold hook, reopen and reload paths now agree with it.
         state.option.set({state.optionKey}, requested)
-        if Offhand.db.externalMapAutoFitOwner == state.owner then Offhand.db.externalMapAutoFitOwner = false end
+        if Offhand.db.externalMapAutoFitOwner == state.owner or Offhand.db.externalMapAutoFitOwner == "AUTO" then
+            Offhand.db.externalMapAutoFitOwner = false
+        end
     else
         Offhand.db[state.key] = value == "AUTO" and "AUTO" or requested
         Offhand.Canvas:ConfigureWorldMap()

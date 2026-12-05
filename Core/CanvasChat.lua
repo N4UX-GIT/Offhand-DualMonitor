@@ -49,23 +49,51 @@ local function AxisShift(low, high, first, last, frameLow, frameHigh)
     return math.max(first - low, last - high)
 end
 
-local function IsOnVisibleWorkspace(metrics, frame, frameLeft, frameRight, frameBottom, frameTop)
+local function GetVisibleWorkspace(metrics, frameLeft, frameBottom, width, height)
     local regions = Offhand.WorkspaceRegions
-    local ws = regions and regions:ForFrame(metrics, frame)
+    local ws = metrics
+    if metrics.workspaceRegions then
+        local id = regions:Destination(metrics, frameLeft, frameBottom + height, width, height)
+        ws = regions:ForRegion(metrics, id)
+    end
     if not ws or not ws.workspaceLeft or not ws.workspaceRight
-        or not ws.workspaceBottom or not ws.workspaceTop then return false end
-    local cx, cy = (frameLeft + frameRight) / 2, (frameBottom + frameTop) / 2
+        or not ws.workspaceBottom or not ws.workspaceTop then return end
+    local cx, cy = frameLeft + width / 2, frameBottom + height / 2
     if cx < ws.workspaceLeft - 0.1 or cx > ws.workspaceRight + 0.1
         or cy < ws.workspaceBottom - 0.1 or cy > ws.workspaceTop + 0.1 then
-        return false
+        return
     end
     -- A short Offhand monitor can sit above a physical dead void. Still rescue
     -- an unshifted frame buried deep in that void, while respecting deliberate
     -- Edit Mode drops right down to Offhand's bottom edge.
     if ws.workspaceBottom > 1 and frameBottom < ws.workspaceBottom - 36 then
-        return false
+        return
     end
-    return true
+    return ws
+end
+
+local function WorkspaceTabShift(metrics, ws, tab, originalOffset)
+    if not tab or not tab:IsVisible() then return 0 end
+    local left, top, width, height = Offhand.WorkspaceRegions:FrameRect(tab)
+    if not left or width <= 0 or height <= 0 then return 0 end
+    -- Test the native placement. A previous correction can already have
+    -- brought the tab down, or a display change can make that correction obsolete.
+    local bottom = top + originalOffset - height
+    if bottom < ws.workspaceTop or left >= ws.workspaceRight or left + width <= ws.workspaceLeft then
+        return originalOffset
+    end
+    local function Overlaps(l, b, r, t)
+        return left < r and left + width > l and bottom < t and bottom + height > b
+    end
+    if Overlaps(metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop) then
+        return originalOffset
+    end
+    for _, region in ipairs(metrics.workspaceRegions or {}) do
+        if Overlaps(region.x, region.y, region.x + region.width, region.y + region.height) then
+            return originalOffset
+        end
+    end
+    return ws.workspaceTop - top
 end
 
 function Chat.UpdateMainhandBounds(metrics)
@@ -100,23 +128,31 @@ function Chat.UpdateMainhandBounds(metrics)
     if not left or width <= 0 or height <= 0 then return end
     local right, bottom = left + width, top - height
     local frameLeft, frameRight, frameBottom, frameTop = left, right, bottom, top
-    for _, child in pairs({ChatFrame1EditBox, ChatFrame1Tab, frame.buttonFrame}) do
-        local cx, cy, cw, ch = regions:FrameRect(child)
-        if cx then
-            left, right = math.min(left, cx), math.max(right, cx + cw)
-            bottom, top = math.min(bottom, cy - ch), math.max(top, cy)
-        end
-    end
-    if not adjustment and IsOnVisibleWorkspace(metrics, frame, frameLeft, frameRight, frameBottom, frameTop) then
-        return
-    end
-    local dx = AxisShift(left, right, metrics.gameLeft, metrics.gameRight, frameLeft, frameRight)
-    local dy = AxisShift(bottom, top, metrics.gameBottom, metrics.gameTop, frameBottom, frameTop)
-    if math.abs(dx) < 0.1 and math.abs(dy) < 0.1 then return end
     local factor = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    local workspace, originalOffset
+    if not adjustment or adjustment.workspace then
+        originalOffset = adjustment and (adjustment.original[5] - y) / factor or 0
+        workspace = GetVisibleWorkspace(metrics, left, bottom + originalOffset, width, height)
+    end
+    local dx, dy = 0, 0
+    if workspace then
+        dy = WorkspaceTabShift(metrics, workspace, ChatFrame1Tab, originalOffset)
+    else
+        for _, child in pairs({ChatFrame1EditBox, ChatFrame1Tab, frame.buttonFrame}) do
+            local cx, cy, cw, ch = regions:FrameRect(child)
+            if cx then
+                left, right = math.min(left, cx), math.max(right, cx + cw)
+                bottom, top = math.min(bottom, cy - ch), math.max(top, cy)
+            end
+        end
+        dx = AxisShift(left, right, metrics.gameLeft, metrics.gameRight, frameLeft, frameRight)
+        dy = AxisShift(bottom, top, metrics.gameBottom, metrics.gameTop, frameBottom, frameTop)
+    end
+    if math.abs(dx) < 0.1 and math.abs(dy) < 0.1 then return end
     local nextAnchor = {point, relative, relPoint, x + dx * factor, y + dy * factor}
     adjustment = {original = adjustment and adjustment.original or {point, relative, relPoint, x, y},
-        applied = nextAnchor}
+        applied = nextAnchor, workspace = workspace ~= nil}
+    if workspace and dy == originalOffset then adjustment = nil end
     SetAnchor(frame, nextAnchor)
 end
 

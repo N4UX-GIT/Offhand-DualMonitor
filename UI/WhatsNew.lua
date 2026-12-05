@@ -8,6 +8,7 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.48"] = { pages = {"FOREVER", "MANUAL", "SETTINGS"}, prefix = "WHATS_NEW_48_" },
     ["2.1.5-beta.47"] = { pages = {"ADDONS", "ALERTS", "FIXES", "COMPANION"},
         coaPage = "COA", prefix = "WHATS_NEW_47_" },
     ["2.1.5-beta.46"] = { pages = {"ADDONS", "ALERTS", "LEADER", "FIXES"},
@@ -74,77 +75,98 @@ local function SuggestStore()
     return order ~= nil and order < 0
 end
 
-local function Fit(f, metrics)
-    local paged = f.pages
-    local width = paged and math.max(340, math.min(580, (metrics and metrics.gameWidth or UIParent:GetWidth()) - 32)) or 560
-    local inner = width - 48
-    f:SetWidth(width)
-    local top = 20 + Controls.FitCompactParagraph(f.title, f.title:GetText(), inner - 28) + 12
-    if paged then
+local function FitReader(f, inner, top, limit)
+    if f.pages then
         f.heading:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -top)
         top = top + Controls.FitCompactParagraph(f.heading, f.heading:GetText(), inner) + 8
     end
-    local textWidth = inner - 22
-    f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -top)
-    local textHeight = Controls.FitCompactParagraph(f.body, f.body:GetText(), textWidth)
-    f.scrollChild:SetSize(textWidth, textHeight)
-    f.link:SetWidth(inner)
     local footer = 56
-    if paged then
+    if f.pages then
         local navWidth = math.floor(inner * .30)
         f.previous:SetWidth(navWidth)
         f.next:SetWidth(navWidth)
         f.progress:SetWidth(inner - 2 * navWidth - 8)
-        local updateWidth = math.floor((inner - 8) * .60)
-        local actionHeight = inner < 430 and 40 or 30
-        f.updateButton:SetSize(updateWidth, actionHeight)
-        f.notesButton:SetSize(inner - 8 - updateWidth, actionHeight)
+        local function LabelWidth(button)
+            return Controls.MeasureSingleLine(button.GetFontString and button:GetFontString(), button:GetText())
+        end
+        local labelWidth = math.max(LabelWidth(f.updateButton), LabelWidth(f.notesButton))
+        local actionWidth = math.min(math.floor((inner - 8) / 2), math.max(96, labelWidth + 20))
+        local actionHeight = labelWidth > actionWidth - 10 and 40 or 30
+        f.updateButton:SetSize(actionWidth, actionHeight)
+        f.notesButton:SetSize(actionWidth, actionHeight)
         footer = footer + actionHeight + 8
-    else
-        f.updateButton:SetSize(160, 30)
-        f.notesButton:SetSize(160, 30)
     end
     if f.link:IsShown() then
+        f.link:SetWidth(inner)
         f.link:SetPoint("BOTTOM", f, "BOTTOM", 0, footer - 4)
-        footer = footer + 34 + Controls.FitCompactParagraph(f.copyHint, L["WHATS_NEW_COPY_HINT"], inner)
+        footer = footer + 34 + Controls.FitCompactParagraph(f.copyHint, L.WHATS_NEW_COPY_HINT, inner)
     end
-    local limit = (metrics and metrics.gameHeight or UIParent:GetHeight()) - 32
-    -- Keep the topic controls under the pointer while the reader changes pages.
-    -- FitDialog scales the whole guide below its minimum readable layout.
-    local dialogHeight = paged and math.max(300, math.min(400, limit))
-    local height = paged and math.max(1, dialogHeight - top - footer)
-        or math.min(textHeight, math.max(60, limit - top - footer))
+    local textWidth = inner
+    local textHeight = Controls.FitCompactParagraph(f.body, f.body:GetText(), textWidth)
+    local available = math.max(60, limit - top - footer)
+    if textHeight > available then
+        textWidth = inner - 22
+        textHeight = Controls.FitCompactParagraph(f.body, f.body:GetText(), textWidth)
+    end
+    local height = math.min(textHeight, available)
+    f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -top)
     f.scroll:SetSize(textWidth, height)
-    f:SetHeight(dialogHeight or top + height + footer)
+    f.scrollChild:SetSize(textWidth, textHeight)
     Controls.SetScrollOffset(f.scroll, f.scroll:GetVerticalScroll())
     local bar = f.scroll.ScrollBar or _G.OffhandWhatsNewScrollScrollBar
     if bar then
         if textHeight > height then bar:Show() else bar:Hide() end
     end
-    local chooser = f.chooser
-    if chooser and chooser:IsShown() then
-        local y = 20 + Controls.FitCompactParagraph(chooser.title, L.WHATS_NEW_UPDATES, inner) + 12
-        for _, button in ipairs(chooser.platforms) do
-            button:SetWidth(inner)
-            button:SetPoint("TOP", chooser, "TOP", 0, -y)
-            y = y + button:GetHeight() + 6
-        end
-        chooser.hint:SetPoint("TOPLEFT", chooser, "TOPLEFT", 24, -y)
-        y = y + Controls.FitCompactParagraph(chooser.hint, L.WHATS_NEW_PLATFORM_HINT, inner) + 6
+    return top + height + footer
+end
+
+local function FitChooser(chooser, inner, top)
+    for _, button in ipairs(chooser.platforms) do
+        button:SetWidth(inner)
+        button:SetPoint("TOP", chooser, "TOP", 0, -top)
+        top = top + button:GetHeight() + 6
+    end
+    chooser.hint:SetPoint("TOPLEFT", chooser, "TOPLEFT", 24, -top)
+    top = top + Controls.FitCompactParagraph(chooser.hint, L.WHATS_NEW_PLATFORM_HINT, inner)
+    if chooser.link:IsShown() then
         chooser.link:SetWidth(inner)
-        chooser.link:SetPoint("TOP", chooser, "TOP", 0, -y)
-        f:SetHeight(math.max(f:GetHeight(), y + chooser.link:GetHeight() + 60))
+        chooser.link:SetPoint("TOP", chooser, "TOP", 0, -top - 6)
+        top = top + 6 + chooser.link:GetHeight()
+    end
+    return top + 10 + chooser.back:GetHeight() + 14
+end
+
+local function Fit(f, metrics)
+    local choosing = f.chooser:IsShown()
+    local gameWidth = metrics and metrics.gameWidth or UIParent:GetWidth()
+    local gameHeight = metrics and metrics.gameHeight or UIParent:GetHeight()
+    local width = choosing and 380 or f.pages and 580 or 560
+    if choosing or f.pages then width = math.max(340, math.min(width, gameWidth - 32)) end
+    f:SetWidth(width)
+    local inner = width - 48
+    f.title:SetText(choosing and L.WHATS_NEW_UPDATES or L.WHATS_NEW_TITLE:format(Offhand.fullVersion))
+    local top = 20 + Controls.FitCompactParagraph(f.title, f.title:GetText(), inner - 28) + 12
+    local limit = gameHeight - 32
+    if choosing then
+        f:SetHeight(FitChooser(f.chooser, inner, top))
+    else
+        f:SetHeight(FitReader(f, inner, top, limit - (f.readerInset or 0)))
     end
     local scale = Controls.FitDialog(f, metrics)
-    f:ClearAllPoints()
-    if metrics and metrics.isSpanned and metrics.gameLeft and metrics.gameRight
-        and metrics.gameBottom and metrics.gameTop then
-        f:SetPoint("CENTER", UIParent, "BOTTOMLEFT",
-            (metrics.gameLeft + metrics.gameRight) / (2 * scale),
-            (metrics.gameBottom + metrics.gameTop) / (2 * scale))
-    else
-        f:SetPoint("CENTER", UIParent, "CENTER")
+    local left, bottom = 0, 0
+    if metrics and metrics.isSpanned then
+        left, bottom = metrics.gameLeft or 0, metrics.gameBottom or 0
     end
+    local spare = math.max(0, limit - f:GetHeight() * scale)
+    local inset = spare / 2
+    if f.pages and not choosing then
+        -- Center the first page; grow upward from its footer on subsequent pages.
+        f.readerInset = f.readerInset or inset
+        inset = math.min(spare, f.readerInset)
+    end
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", (left + gameWidth / 2) / scale,
+        (bottom + 16 + inset) / scale)
 end
 
 local function Metrics()
@@ -229,6 +251,7 @@ end
 local function CloseChooser(f)
     f.chooser.link:ClearFocus()
     f.chooser:Hide()
+    f.reader:Show()
     Focus(f, f.updateButton)
     if f.SetPropagateKeyboardInput then
         f:EnableKeyboard(f.pages ~= nil)
@@ -334,14 +357,17 @@ local function CreateDialog()
 
     local title = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 24, -20)
-    title:SetPoint("TOPRIGHT", -42, -20)
     title:SetJustifyH("LEFT")
     f.title = title
 
-    local heading = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local reader = CreateFrame("Frame", nil, f)
+    reader:SetPoint("TOPLEFT", f, "TOPLEFT")
+    reader:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT")
+    f.reader = reader
+    local heading = reader:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     heading:SetJustifyH("LEFT")
     f.heading = heading
-    local scroll = CreateFrame("ScrollFrame", "OffhandWhatsNewScroll", f, "UIPanelScrollFrameTemplate")
+    local scroll = CreateFrame("ScrollFrame", "OffhandWhatsNewScroll", reader, "UIPanelScrollFrameTemplate")
     scroll:SetSize(490, 1)
     local child = CreateFrame("Frame", nil, scroll)
     child:SetSize(490, 1)
@@ -357,7 +383,7 @@ local function CreateDialog()
     f.body = body
 
     local function Button(label, point, x, action, parent)
-        parent = parent or f
+        parent = parent or reader
         local button = Controls.CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
         button:SetSize(160, 30)
         button:SetPoint(point, parent, point, x, 14)
@@ -365,17 +391,10 @@ local function CreateDialog()
         button:SetScript("OnClick", action)
         return button
     end
-    local chooser = CreateFrame("Frame", nil, f, not Offhand.isLegacyWrath and "BackdropTemplate" or nil)
+    local chooser = CreateFrame("Frame", nil, f)
     f.chooser = chooser
-    chooser.uiSetupSurface = true
     chooser:SetPoint("TOPLEFT", f, "TOPLEFT")
     chooser:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT")
-    if chooser.SetFrameLevel then chooser:SetFrameLevel(f:GetFrameLevel() + 10) end
-    chooser:EnableMouse(true)
-    chooser.title = chooser:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-    chooser.title:SetPoint("TOPLEFT", 24, -20)
-    chooser.title:SetJustifyH("LEFT")
-    chooser.title:SetText(L.WHATS_NEW_UPDATES)
     chooser.hint = chooser:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     chooser.hint:SetJustifyH("LEFT")
     chooser.hint:SetText(L.WHATS_NEW_PLATFORM_HINT)
@@ -388,13 +407,15 @@ local function CreateDialog()
         CycleFocus(f, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1)
     end)
     chooser.platforms, chooser.order = {}, {}
-    for _, platform in ipairs({
-        {"Windows · Microsoft Store", Offhand.companionStoreUrl},
-        {"Linux · GitHub", "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"},
-    }) do
-        local button = Button(platform[1], "TOP", 0, function(self)
+    local platforms = Offhand.companionPlatforms or {
+        {label = "Windows · Microsoft Store", url = Offhand.companionStoreUrl},
+        {label = "Linux · GitHub", url = "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"},
+    }
+    for _, platform in ipairs(platforms) do
+        local button = Button(platform.label, "TOP", 0, function(self)
             Focus(f, self)
-            SelectLink(chooser.link, platform[2])
+            SelectLink(chooser.link, platform.url)
+            Fit(f, Metrics())
         end, chooser)
         chooser.platforms[#chooser.platforms + 1] = button
         chooser.order[#chooser.order + 1] = button
@@ -406,7 +427,7 @@ local function CreateDialog()
         f.link:ClearFocus()
         chooser.link:ClearFocus()
         chooser.link:Hide()
-        Controls.StyleSurface(chooser, "window")
+        reader:Hide()
         chooser:Show()
         Fit(f, Metrics())
         Focus(f, chooser.platforms[1])
@@ -426,11 +447,11 @@ local function CreateDialog()
     f.next = Button(L.WHATS_NEW_NEXT, "BOTTOMRIGHT", -24, function()
         if f.page == #f.pages then WhatsNew:Dismiss() else Turn(f, 1) end
     end)
-    local progress = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local progress = reader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     progress:SetPoint("BOTTOM", f, "BOTTOM", 0, 22)
     f.progress = progress
 
-    local link = Controls.CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    local link = Controls.CreateFrame("EditBox", nil, reader, "InputBoxTemplate")
     link:SetSize(512, 24)
     link:SetPoint("BOTTOM", 0, 52)
     link:SetScript("OnEscapePressed", link.ClearFocus)
@@ -440,7 +461,7 @@ local function CreateDialog()
         if f.pages then CycleFocus(f, IsShiftKeyDown and IsShiftKeyDown() and -1 or 1) end
     end)
     f.link = link
-    local hint = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local hint = reader:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     hint:SetPoint("BOTTOMLEFT", link, "TOPLEFT", 0, 4)
     hint:SetJustifyH("LEFT")
     hint:SetText(L["WHATS_NEW_COPY_HINT"])
@@ -473,6 +494,7 @@ local function CreateDialog()
             WhatsNew:Interrupt()
             if resume then Offhand:RunOrQueueCombat(resume) end
         else
+            self.readerInset = nil
             Fit(self, Metrics())
         end
     end)
@@ -493,7 +515,8 @@ function WhatsNew:Open(metrics)
     if coaPage then dialog.pages = {coaPage, unpack(release.pages)} end
     local paged = dialog.pages
     dialog.suggestStore = SuggestStore()
-    dialog.title:SetText(L["WHATS_NEW_TITLE"]:format(Offhand.fullVersion))
+    dialog.readerInset = nil
+    dialog.reader:Show()
     dialog.updateButton.uiPrimary = dialog.suggestStore or nil
     Controls.StyleSurface(dialog.updateButton, "button")
     for _, control in ipairs({dialog.heading, dialog.previous, dialog.next, dialog.progress}) do
@@ -503,9 +526,11 @@ function WhatsNew:Open(metrics)
     dialog.notesButton:ClearAllPoints()
     if paged then
         dialog.close:Hide()
-        dialog.updateButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 24, 52)
-        dialog.notesButton:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -24, 52)
+        dialog.updateButton:SetPoint("BOTTOMRIGHT", dialog, "BOTTOM", -4, 52)
+        dialog.notesButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOM", 4, 52)
     else
+        dialog.updateButton:SetSize(160, 30)
+        dialog.notesButton:SetSize(160, 30)
         dialog.close:Show()
         dialog.updateButton:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", 24, 14)
         dialog.notesButton:SetPoint("BOTTOM", dialog, "BOTTOM", 0, 14)

@@ -64,14 +64,14 @@ function Transient.Install(HUD, services)
             and math.abs((a[5] or 0) - (b[5] or 0)) < 0.001
     end
 
-    local function MainhandPopupPoint(frame, original, m)
+    local function MainhandPopupPoint(frame, original, m, mainhandInset)
         local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
         if not OrdinaryNumber(scale) or not OrdinaryNumber(parentScale) or scale <= 0 or parentScale <= 0 then return end
         local left, right, top = m.gameLeft, m.gameRight, m.gameTop
         if not OrdinaryNumber(left) or not OrdinaryNumber(right) or not OrdinaryNumber(top) then return end
         local factor = parentScale / scale
         return { "TOP", UIParent, "BOTTOMLEFT",
-            (left + right) / 2 * factor + (original[4] or 0), top * factor + (original[5] or 0) }
+            (left + right) / 2 * factor + (original[4] or 0), top * factor + (mainhandInset or original[5] or 0) }
     end
 
     local combatInvitePlacementFailed
@@ -169,9 +169,14 @@ function Transient.Install(HUD, services)
                         and original[1] == "TOP" and original[3] == "TOP"
                         and (not Offhand.isForever or (original[4] or 0) == 0)
                         and frame.GetEffectiveScale then
-                        local desired = MainhandPopupPoint(frame, original, m)
+                        local mainhandInset = owned and state.mainhandInset or nil
+                        if not owned and Offhand.isForever and frame == _G.ChatConfigFrame
+                            and Offhand.CanvasPanelPlacement then
+                            mainhandInset = Offhand.CanvasPanelPlacement.GetCenterPanelMainhandInset(frame, original[5])
+                        end
+                        local desired = MainhandPopupPoint(frame, original, m, mainhandInset)
                         if desired then
-                            specialPopupPoints[frame] = { original = original, applied = desired }
+                            specialPopupPoints[frame] = { original = original, applied = desired, mainhandInset = mainhandInset }
                             Points(frame, desired)
                         end
                     else
@@ -247,6 +252,11 @@ function Transient.Install(HUD, services)
 
     local foreverDialogPlacementPending, foreverDialogCombatPending
     local foreverPopupPending, foreverTradePending
+    local function DialogShown(frame)
+        if not frame or not frame.IsShown then return false end
+        local ok, shown = pcall(frame.IsShown, frame)
+        return ok and IsPlainValue(shown) and shown == true
+    end
     local function SettleForeverDialogs()
         if Offhand._loggingOut then return end
         if InCombatLockdown() then
@@ -287,16 +297,15 @@ function Transient.Install(HUD, services)
                         if Offhand._loggingOut or not C_Timer or not C_Timer.After then return end
                         local trade = _G.TradeFrame
                         if updatesPanels or togglesPanel then
-                            local ok, shown
-                            if trade and trade.IsShown then ok, shown = pcall(trade.IsShown, trade) end
-                            local tradeVisible = ok and not (issecretvalue and issecretvalue(shown)) and shown == true
-                            if tradeVisible or (togglesPanel and trade and dialog == trade) then
+                            if DialogShown(trade) or (togglesPanel and trade and dialog == trade) then
                                 foreverTradePending = true
-                            elseif updatesPanels then
-                                return
                             end
                         end
-                        if not updatesPanels then foreverPopupPending = true end
+                        if not updatesPanels or DialogShown(_G.ChatConfigFrame) then
+                            foreverPopupPending = true
+                        elseif not foreverTradePending then
+                            return
+                        end
                         if foreverDialogPlacementPending or foreverDialogCombatPending then
                             return
                         end
