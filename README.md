@@ -137,11 +137,11 @@ repaired the layout, type `/reload` once.
 ### Manual Setup (No Companion App)
 
 1. In the setup guide, choose **Configure Manually**, set WoW to **Windowed** mode and continue to **Place WoW**.
-2. Open **Size WoW window**. For two monitors, choose the Mainhand and Offhand displays, select the side where Offhand sits (left, right, above or below), then click **Try estimated size**. For a custom span or a single ultrawide, enter the total **Width (px)** and **Height (px)** and click **Apply entered size**. These values cover the entire game window.
-3. Check the size WoW actually applied. Move the title bar to line the window up with your screens. WoW can limit even a previously working size to one monitor. If it does, drag the remaining edge into place. On clients without in-game resizing, drag the edges to set the full size.
+2. Under **Where is your Offhand (UI) monitor?**, choose **Left**, **Right**, **Above**, or **Below** relative to your game monitor. Align the far edge of the WoW window with Mainhand, then drag the window edge or corner indicated by the gold arrow across Offhand. If the edges won’t move, double-click WoW’s title bar to restore the window first. For a single wide display, choose **Ultrawide** and size the window to the area you want to split.
+3. The guide shows the current window size and, when it can identify both displays, an estimated combined size. Check that the window covers the intended area on both screens. You can use **Check display clarity** to inspect the square and fine lines, then choose **Back to setup** after marking them clear.
 4. Choose **Window is positioned**, then **Reload UI**. Check the placement again, choose **Confirm placement**, then **Save WoW window**. On first setup, if the confirmed window matches the estimate, calibration starts with the Mainhand side and divider calculated from your display choices. Check the divider against the bezel and adjust it as needed. On a shorter side-by-side Offhand display, use **Display setup > WoW window layout > Measure Offhand height** to mark its visible top and bottom edges.
 
-To save just the size of a window you’ve already adjusted, open **Display setup > WoW window layout > Size WoW window** and choose **Save current size**. This records the measured width and height and keeps your existing calibration. After launch, choose **Restore saved size** in the same panel. Check where the window sits and whether WoW applied the full size.
+**Save WoW window** records the dimensions used for calibration. If WoW later opens on one screen, stretch it back across your displays to use that layout again.
 
 For help aligning the displays and moving the window, see the [manual spanning guide](https://offhandwow.com/manual-spanning.html).
 
