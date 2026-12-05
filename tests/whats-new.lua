@@ -165,17 +165,25 @@ for _, button in ipairs({dialog.updateButton, dialog.notesButton, dialog.next, d
         and button.disabledFont == "GameFontDisableSmall", "release actions must use consistent typography")
 end
 assert(not dialog.link:IsShown() and not dialog.link.focus, "login must not take keyboard focus")
+local readerHeight = dialog:GetHeight()
+local footerY = dialog.point[5] * dialog:GetScale()
+assert(dialog.scroll:GetHeight() == dialog.body:GetHeight() and readerHeight < 400)
+assert(dialog.updateButton:GetWidth() == dialog.notesButton:GetWidth() and dialog.updateButton:GetWidth() < 200)
 dialog.updateButton.scripts.OnClick()
 local chooser = dialog.chooser
-assert(chooser:IsShown() and chooser.title.text == addon.L.WHATS_NEW_UPDATES)
+assert(chooser:IsShown() and dialog.title.text == addon.L.WHATS_NEW_UPDATES)
 assert(chooser.hint.text == addon.L.WHATS_NEW_PLATFORM_HINT and not chooser.link:IsShown())
 assert(#chooser.platforms == 2 and chooser.platforms[1].text == "Windows · Microsoft Store"
     and chooser.platforms[2].text == "Linux · GitHub")
+local chooserHeight = dialog:GetHeight()
+assert(chooserHeight < readerHeight and not dialog.reader:IsShown())
 for i, url in ipairs({addon.companionStoreUrl, "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"}) do
     chooser.platforms[i]:Click()
+    assert(dialog:GetHeight() == chooserHeight + chooser.link:GetHeight() + 6)
     assert(chooser.link.text == url and chooser.link.focus and chooser.link.highlight)
 end
 chooser.back:Click()
+assert(dialog.reader:IsShown() and dialog:GetHeight() == readerHeight and dialog.title.text:find(firstRelease, 1, true))
 assert(not chooser:IsShown() and not chooser.link.focus and dialog.page == 1 and not OffhandDB.lastSeenRelease)
 dialog.notesButton:Click()
 local notesOverrides = {
@@ -193,12 +201,12 @@ local function CheckPage(i)
     assert(dialog.previous:IsEnabled() == (i > 1))
 end
 CheckPage(1)
-local guideHeight, nextAnchor = dialog:GetHeight(), table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/")
+local nextAnchor = table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/")
 assert(not dialog.body.text:find("2.1.7-beta.9", 1, true), "span history is not release news")
 for i = 2, #pageIds do
     dialog.next:Click()
     CheckPage(i)
-    assert(dialog:GetHeight() == guideHeight and nextAnchor == table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/"),
+    assert(dialog.point[5] * dialog:GetScale() == footerY and nextAnchor == table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/"),
         "successive clicks on Next must hit the same place on every page and after dismissing a copy field")
     assert(not dialog.link:IsShown() and not dialog.link:HasFocus())
     assert(OffhandDB.lastSeenRelease == nil, "reading a page must not acknowledge the release")
@@ -284,18 +292,17 @@ local savedBody = addon.L.WHATS_NEW_47_ALERTS_BODY
 addon.L.WHATS_NEW_47_ALERTS_BODY = string.rep("Long localized paragraph about choosing the display. ", 80)
 metrics = {isSpanned=true, gameLeft=20, gameRight=400, gameBottom=0, gameTop=304, gameWidth=380, gameHeight=304}
 SlashCmdList.OFFHAND("whatsnew")
-local shortPageHeight, shortPageScale = dialog:GetHeight(), dialog:GetScale()
-assert(dialog.updateButton:GetWidth() == dialog.notesButton:GetWidth()
-    and dialog.updateButton:GetHeight() >= 40,
-    "narrow What's New action buttons must stay symmetric and tall enough to wrap")
 dialog.next:Click()
+local shortPageHeight = dialog:GetHeight()
+assert(dialog.updateButton:GetWidth() == dialog.notesButton:GetWidth()
+    and dialog.updateButton:GetHeight() == dialog.notesButton:GetHeight(),
+    "narrow What's New action buttons must stay symmetric")
 dialog.updateButton:Click()
 assert(chooser:IsShown() and not chooser.link:IsShown() and dialog:GetHeight()*dialog:GetScale() <= metrics.gameHeight - 31)
 dialog.scripts.OnKeyDown(dialog,"ESCAPE")
 assert(dialog.page == 2 and not chooser:IsShown() and dialog:GetHeight() == shortPageHeight)
 dialog.notesButton:Click()
-assert(dialog:GetHeight()==shortPageHeight and dialog:GetScale()==shortPageScale,
-    "short Mainhand must keep the same footer position on a long page with a copy field")
+assert(dialog.scroll:GetHeight() >= 60, "a copy field must leave readable body space")
 assert(dialog.body:GetHeight() > dialog.scroll:GetHeight() and dialog.link:IsShown())
 assert(dialog:GetWidth()*dialog:GetScale() <= metrics.gameWidth-31 and dialog:GetHeight()*dialog:GetScale() <= metrics.gameHeight-31)
 key("PAGEDOWN"); assert(dialog.propagate and dialog.scroll:GetVerticalScroll()==0, "copy box owns keyboard focus")
@@ -536,5 +543,29 @@ do
     StaticPopupDialogs[fallback].OnHide(card)
     Flush()
     assert(addon.WhatsNew:IsShown() and addon.WhatsNew:HasUnseenRelease())
+end
+-- Exercise the actual translations in the narrow layout, including the copy row.
+for _, locale in ipairs({"enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"}) do
+    GetLocale = function() return locale end
+    addon = Load()
+    assert(loadfile("Locales/" .. locale .. ".lua"))("Offhand", addon)
+    metrics = {isSpanned = true, gameLeft = 20, gameBottom = 100, gameWidth = 380, gameHeight = 340}
+    addon.WhatsNew:Open(metrics)
+    dialog = assert(frames.OffhandWhatsNewFrame)
+    local function CheckBounds()
+        local bottom = dialog.point[5] * dialog:GetScale()
+        assert(bottom >= metrics.gameBottom + 15 and
+            bottom + dialog:GetHeight() * dialog:GetScale() <= metrics.gameBottom + metrics.gameHeight - 15, locale)
+    end
+    for page = 1, #dialog.pages do
+        if page > 1 then dialog.next:Click() end
+        CheckBounds()
+    end
+    dialog.updateButton:Click()
+    CheckBounds()
+    dialog.chooser.platforms[1]:Click()
+    CheckBounds()
+    dialog.chooser.back:Click()
+    assert(dialog.page == #dialog.pages and dialog.reader:IsShown())
 end
 print("PASS: release login, acknowledgement, replay, Store handoff and deferrals")

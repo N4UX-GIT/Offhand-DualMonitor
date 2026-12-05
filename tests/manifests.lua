@@ -47,8 +47,12 @@ assert(genericText:match("120105"),
     "generic manifest must support Retail 12.1.5 interface 120105")
 assert(genericText:match("120107"),
     "generic manifest must support Retail 12.1.7 interface 120107")
-assert(mainlineText:match("## Interface:%s*120107"),
-    "Mainline manifest must lead with Retail 12.1.7 interface 120107")
+assert(genericText:match("120200"),
+    "generic manifest must support Retail 12.2.0 interface 120200")
+assert(mainlineText:match("## Interface:%s*120200"),
+    "Mainline manifest must lead with Retail 12.2.0 interface 120200")
+assert(mainlineText:match("120107"),
+    "Mainline manifest must retain Retail 12.1.7 interface 120107")
 assert(mainlineText:match("120105"),
     "Mainline manifest must retain Retail 12.1.5 interface 120105")
 assert(not genericText:match("121500") and not mainlineText:match("121500"),

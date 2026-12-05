@@ -1415,6 +1415,19 @@ On the private candidate, run `/offhand diag gamepad capture`, close chat, and p
 
 The Lua regression failed on Beta 47’s map-footer route and passed with the candidate. Nested actions, competing bindings and the secure combat clear are covered by simulation. A matched hardware run is still needed for panel displacement, autorun, visible tooltips and combat input. The existing **Offhand Monitor > Controller controls > Assign Focus Button** option provides a dedicated gameplay/window toggle on released builds.
 
+### Forever hardware results for `gamepad-focus-1`
+
+The private Beta 47 candidate at `cf4fa901` ran on Forever 1.60.1.71139 with native Gamepad UI, an XInput controller, and workspace persistence enabled. Companion 2.1.9-beta.6 spanned a portrait workspace to the left of the gameplay display. OpenMap 0.8.15 was installed.
+
+| Physical test | Observed result |
+| --- | --- |
+| Baganator 871 on the workspace | B kept the backpack open and stick-click autorun worked. The trace moved from UI focus with free-look hover disabled to world focus with hover enabled. The selected Hearthstone had an item tooltip. The tester saw no guard tooltip. |
+| Stock Combined Backpack with Baganator disabled | A selected item showed its tooltip. B kept the bag open and the tester could turn the camera without clicking. |
+| Compact map with its quest list focused and bags closed | B kept the map open, the camera turned without clicking, and stick-click started and stopped autorun. The timed trace saw the quest list setup and ended before the tester's Back press. The post-press screenshot showed the map and the gameplay input legend. |
+| Speaking to a Stormwind City Guard | The dialogue replaced the open map. The tester had to back away to dismiss the dialogue and could turn the camera afterward. Aiming at the guard with the panels closed also produced no visible unit tooltip. |
+
+With Offhand and Baganator disabled, B closed the compact map. The tester could not initiate a guard interaction with the native map open. With both panels closed, the same guard still had no visible controller-aimed unit tooltip, and B closed the guard dialogue. The candidate dialogue test began with the map open, so the cause of the dismissal difference remains unresolved. Combat input and map-pin tooltips remain untested on hardware.
+
 The compatibility checker ran all 232 Lua suites, validated six manifests and compiled 238 runtime Lua files. All 13 checker tests passed. The earlier Forever native bag Escape and workspace restart receipts require new live runs against this source before release.
 
 With the calibration wizard on step 3, the saved seam remained at 0.36
