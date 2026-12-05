@@ -1,0 +1,201 @@
+OFFHAND COMPANION FOR MAC (experimental)
+========================================
+
+Offhand and Offhand Companion are designed and made by N4UX.
+
+The Offhand Companion helps you keep the game on Mainhand and move addon panels into
+one to three workspaces. You can use another monitor or split one display. The app
+positions the WoW window and gives the Offhand addon the coordinates for your layout.
+
+These are contributor test packages. Choose the macOS 15 ZIP for Sequoia or the
+macOS 26 ZIP for Tahoe. Both packages include Apple silicon and Intel code.
+The deployment target is macOS 13. We are seeking live WoW results on physical Macs.
+
+
+WHAT'S IN THE DOWNLOAD
+----------------------
+
+  Offhand Companion.app
+      The Mac app. Keep your existing Offhand addon installed in WoW.
+      It has a main window and an icon in the menu bar (two side-by-side rectangles).
+
+  READ ME FIRST.txt
+      This file.
+
+
+WHAT THE APP DOES
+-----------------
+
+  1. Reads your displays: their size, position and Retina scale.
+  2. Lets you choose your Mainhand display (where you play) and your Workspace display
+     (where Offhand puts its panels).
+  3. Moves the selected WoW window across extended displays or uses all or part of one display.
+  4. Writes the layout file the addon reads:
+         <selected client folder>/Interface/AddOns/Offhand/Core/CompanionTopology.lua
+     Optional Forever recovery also keeps an addon snapshot as described below.
+  5. Optionally reapplies a confirmed layout for that installation and display arrangement.
+
+  Its menu and buttons:
+      Span WoW now          moves the window and writes the layout file
+      Write Layout From Window   measures a manually placed WoW window and writes its layout
+      Write Planned Layout       writes the previewed layout, even before WoW starts
+      Test WoW Span         lets you keep or undo the placement within 20 seconds
+      Restore Window        restores the previous window and the layout owned by the Companion
+      Pause Background Monitoring   suspends background actions until you choose Resume
+      Span automatically when WoW starts   on/off
+
+
+NATIVE PROJECTION TEST (macOS 14 or later)
+----------------------------------------
+
+  If WoW snaps back to one monitor, use BetterDisplay with CLI access enabled
+  in its Integration settings. Companion opens it when needed. In Setup, choose Two
+  displays and select the physical Mainhand and Workspace monitors. In Advanced,
+  click Size from Selected Monitors. Companion fills in the source size and shows
+  the split settings for those monitors. You can find them again in the Activity Log.
+  You can also enter a size manually. Click Create / Connect Source.
+  Wait for Connected, then choose the displayed Offhand source in Setup.
+  You can also use an extended virtual display you have already configured.
+  Keep a single-display layout with Mainhand and one Workspace on that source.
+  Type /reload in WoW. In Advanced, choose
+  Open Projection and allow Screen Recording. Position the Mainhand and
+  Workspace windows on your monitors and check both pictures. Native macOS
+  Full Screen is disabled on projection windows so the green button zooms
+  safely without freezing capture. Choose Enable Projection Input to forward
+  left/right clicks, drags, scroll wheel, and modifier clicks in both the
+  Mainhand and Workspace projection windows. Pressing Escape while hovering
+  over a projection window turns input off. Closing either view stops both.
+  Stop projection and restore WoW to a physical display. In Advanced, choose
+  Disconnect Source. Companion keeps its BetterDisplay definition for reuse.
+  Quitting Companion leaves the source connected. Reopen Companion to disconnect it.
+
+
+INSTALLING A TEST COPY
+----------------------
+
+  1. Download the ZIP shared by the Offhand team. In Finder, double-click it until
+     you see the "Offhand Companion for Mac" folder.
+  2. Drag Offhand Companion.app into Applications and open it there.
+  3. These test builds use an ad-hoc signature. If macOS says it cannot verify
+     the developer, confirm you have the team's build. After trying to open it,
+     go to System Settings > Privacy & Security, find Offhand Companion, choose
+     Open Anyway and confirm. If a different alert appears, report its exact text.
+
+Apple's first-launch guidance: https://support.apple.com/en-us/102445
+
+
+BUILDING IT YOURSELF INSTEAD
+----------------------------
+
+From the source code (the Companion/macOS folder), in Terminal:
+
+         xcode-select --install
+
+         sh build-app.sh
+
+The first installs Apple's free build tools (once, about 1 GB). The second checks the layout
+rules, compiles the app and puts it in ~/Applications.
+
+
+FIRST-TIME SETUP
+----------------
+
+In Setup, expand System Status to see which settings need attention.
+
+  Accessibility
+      macOS must allow the app to move WoW's window: System Settings -> Privacy & Security ->
+      Accessibility -> turn on Offhand Companion. After a new build of the app, macOS may ask
+      again. If it gets stuck, remove the old entry with the minus button and add it again,
+      or reset it in Terminal:
+
+         tccutil reset Accessibility io.github.n4ux-git.offhand.companion.macos
+
+  Displays have separate Spaces
+      For spanning across displays, turn this off in System Settings ->
+      Desktop & Dock -> Mission Control. Log out and back in after changing it.
+
+  Offhand found
+      The app looks in /Applications/World of Warcraft. If WoW is elsewhere, press the button
+      and pick the client folder containing Interface/AddOns/Offhand. With several clients
+      running, select the target installation and PID in Setup.
+
+  WoW running
+      Start WoW in Windowed mode (Options -> Graphics -> Display Mode -> Windowed).
+
+Choose a layout, press Test WoW Span, review the selected displays, then choose
+Start Test. Check that the window covers the area shown in the preview.
+Choose Keep Span within 20 seconds, then type /reload in WoW to
+load the layout. If Companion is force-quit before you keep the test, reopen it
+while the same WoW window and displays are still available. Check the Activity
+Log for the recovery result. A window you moved yourself should stay where you
+left it.
+
+In Advanced > Saved layouts, select a layout and choose Rename to change its
+name. Its monitor assignments and workspace positions stay with the saved layout.
+Choose Pause in System Status, or Pause Background Monitoring in the menu bar.
+Pause survives quitting and reopening Companion. Manual actions and the rollback
+of a timed test remain available while monitoring is paused.
+
+For two or three independent panel areas, choose Custom workspaces in Setup.
+Pick a template, set the display and area for Mainhand and each workspace,
+and choose the primary workspace. A and B can share a monitor. You can leave a
+desktop strip outside the WoW window. After Keep and /reload, check panel placement
+and clicks in each workspace. Capture both diagnostics below, then try Restore Window.
+
+
+CLIENT RECOVERY
+---------------
+
+  Forever
+      With Offhand installed in _forever_, close all WoW clients and choose
+      Advanced > Forever layout recovery > Save Snapshot Now. The Companion
+      reads the latest valid account save and that account's character saves.
+      It writes Core/ForeverState.lua in the installed Offhand addon. The
+      previous snapshot is backed up as ForeverState.lua.bak when replaced.
+      Your original files under WTF stay in place. To repeat this after exit,
+      enable the checkbox and keep the Companion open. Turning it off stops
+      future automatic snapshots. To remove an existing recovery bridge,
+      close WoW and replace ForeverState.lua with the copy from your addon ZIP.
+      On the next cold login, check a familiar panel position and character
+      profile, then /reload and verify they still match.
+
+  Retail and Anniversary
+      Enable Advanced > Graphics reset recovery and confirm a span. If WoW
+      returns to its pre-span size, use Reapply Confirmed Span in the dashboard
+      or menu bar to accept the previous layout. The Companion checks the window
+      before and after moving it. Restore Window suspends recovery for that
+      game session. Report any real reset with the client version, what you saw,
+      and the Companion's Activity Log; a matching size alone cannot identify
+      the cause.
+
+
+UNINSTALLING
+------------
+
+  1. Press Restore Window in the app, check the log, then quit it.
+  2. Move Offhand Companion from Applications to the Trash in Finder.
+  3. To clear its saved settings and Accessibility permission, run in Terminal:
+
+         defaults delete io.github.n4ux-git.offhand.companion.macos
+
+         tccutil reset Accessibility io.github.n4ux-git.offhand.companion.macos
+
+
+
+REPORTING PROBLEMS
+------------------
+
+If WoW stays on one display or snaps back during a test, open Advanced and use
+Copy Display Diagnostics while Companion is still open. Include the Activity Log
+message and the in-game /offhand diag full output from the same WoW session.
+Say which screen held the game before the test and what moved or changed size.
+For a stacked layout, say which display is above the other. Mention any third
+display and whether it was selected. Leave a failed test unconfirmed.
+
+Please include:
+  - the build shown in the Companion header, your macOS version, and Mac chip or processor
+  - your WoW client and version, each display's resolution and scaling, and your primary workspace
+  - Advanced > Copy Display Diagnostics and the output of /offhand diag full in WoW,
+    both captured before restoring the window
+  - the step that failed and any message in the Activity Log
+  - a screenshot if the window lands in the wrong place

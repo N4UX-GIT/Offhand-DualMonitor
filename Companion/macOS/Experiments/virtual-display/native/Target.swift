@@ -1,0 +1,240 @@
+import AppKit
+import ApplicationServices
+import CryptoKit
+
+private func fields(_ pattern: String, in text: String) throws -> [String] {
+    let re = try NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines])
+    let matches = re.matches(in: text, range: NSRange(text.startIndex..., in: text))
+    guard matches.count == 1, let m = matches.first else { throw ProbeError("Unsupported Companion layout.") }
+    return (1..<m.numberOfRanges).compactMap { Range(m.range(at: $0), in: text).map { String(text[$0]) } }
+}
+
+private func layoutData(_ url: URL, digest: String) throws -> Data {
+    let file = try FileHandle(forReadingFrom: url)
+    defer { try? file.close() }
+    let bytes = try file.read(upToCount: 131073) ?? Data()
+    guard bytes.count <= 131072, SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == digest
+    else { throw ProbeError("Reload the layout file written by this WoW installation.") }
+    return bytes
+}
+
+struct GameWindow {
+    let pid: pid_t, id: CGWindowID, launched: Date, frame: CGRect, bundle: URL
+
+    static func find(isGame: (String) -> Bool) throws -> GameWindow {
+        let games = NSWorkspace.shared.runningApplications.filter {
+            guard !$0.isTerminated, let path = $0.executableURL?.path else { return false }
+            return isGame(path)
+        }
+        guard games.count == 1, let app = games.first else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
+        return try readWindow(of: app)
+    }
+
+    static func readWindow(of app: NSRunningApplication, forRelease id: CGWindowID? = nil) throws -> GameWindow {
+        let options: CGWindowListOption = id == nil ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionIncludingWindow
+        guard let launch = app.launchDate, let bundle = app.bundleURL,
+              !app.isTerminated, (id != nil || !app.isHidden),
+              let entries = CGWindowListCopyWindowInfo(options, id ?? kCGNullWindowID) as? [[String:Any]]
+        else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
+        let matches = entries.filter {
+            ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier &&
+            ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
+        }
+        guard matches.count == 1, let entry = matches.first,
+              let number = entry[kCGWindowNumber as String] as? NSNumber,
+              let bounds = entry[kCGWindowBounds as String] as? [String:Any],
+              let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+        else { throw ProbeError("Cannot identify a unique visible game window.") }
+        return GameWindow(pid: app.processIdentifier, id: number.uint32Value, launched: launch, frame: rect, bundle: bundle)
+    }
+
+    func sameIdentity(_ other: GameWindow) -> Bool {
+        pid == other.pid && id == other.id && launched == other.launched && bundle == other.bundle
+    }
+}
+
+final class GameTarget {
+    static let syntheticEventTag: Int64 = 0x4F464648
+    let window: GameWindow, geometry: SourceGeometry
+    let display: CGDirectDisplayID, displayFrame: CGRect, layoutURL: URL, digest: String
+
+    private let isGame: (String) -> Bool
+
+    init(digest: String, isGame: @escaping (String) -> Bool, requestInput: Bool = true) throws {
+        self.isGame = isGame
+        guard !requestInput || CGPreflightPostEventAccess() || CGRequestPostEventAccess() else {
+            throw ProbeError("Allow the input helper in macOS Accessibility settings, then reconnect.")
+        }
+        let game = try GameWindow.find(isGame: isGame)
+        window = game
+        var folder = game.bundle.deletingLastPathComponent()
+        var url = folder.appendingPathComponent("Interface/AddOns/Offhand/Core/CompanionTopology.lua")
+        for _ in 0..<3 {
+            if FileManager.default.fileExists(atPath: folder.appendingPathComponent("Interface/AddOns").path) ||
+               folder.lastPathComponent.hasPrefix("_") { break }
+            folder.deleteLastPathComponent()
+            url = folder.appendingPathComponent("Interface/AddOns/Offhand/Core/CompanionTopology.lua")
+        }
+        layoutURL = url
+        self.digest = digest
+        let text = String(decoding: try layoutData(url, digest: digest), as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n")
+        let sizes = try fields(#"^  physicalWidth = (\d+), physicalHeight = (\d+),$"#, in: text).compactMap(Int.init)
+        let rect = try fields(#"^  workspace = \{ x = (\d+), y = (\d+), width = (\d+), height = (\d+) \},$"#, in: text).compactMap(Int.init)
+        let devices = try fields(#"^  selectedDevices = \{ "MacDisplay(\d+)" \},$"#, in: text)
+        guard let d = devices.first.flatMap(UInt32.init), d != 0, CGDisplayIsActive(d) != 0, CGDisplayIsInMirrorSet(d) == 0,
+              sizes.count == 2, sizes.allSatisfy({ (1...16384).contains($0) }),
+              rect.count == 4, rect.allSatisfy({ (0...16384).contains($0) }),
+              rect[2] > 0, rect[3] > 0, rect[0]+rect[2] <= sizes[0], rect[1]+rect[3] <= sizes[1]
+        else { throw ProbeError("Use one active extended source display and a valid workspace.") }
+        display = d
+        displayFrame = CGDisplayBounds(d)
+        guard displayFrame.contains(game.frame), let scale = Self.scale(of: d) else {
+            throw ProbeError("Place the whole game window on the selected source display.")
+        }
+        let bar = game.frame.height * scale - Double(sizes[1])
+        let normal = NSWindow.frameRect(forContentRect: CGRect(x: 0, y: 0, width: 100, height: 100), styleMask: .titled).height - 100
+        let compat = min(normal, 28.0)
+        guard abs(game.frame.width * scale - Double(sizes[0])) < 1, bar >= 0,
+              bar < 1 || abs(bar - normal * scale) < 1 || abs(bar - compat * scale) < 1 else {
+            throw ProbeError("The game frame, backing scale or title bar disagrees with the kept layout.")
+        }
+        geometry = SourceGeometry(width: sizes[0], height: sizes[1],
+            workspace: WorkspacePixels(x: rect[0], y: rect[1], width: rect[2], height: rect[3]),
+            left: game.frame.minX, top: game.frame.minY, scale: scale, titlePixels: bar)
+    }
+
+    static func scale(of id: CGDirectDisplayID) -> Double? {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        guard let screen = NSScreen.screens.first(where: {
+            ($0.deviceDescription[key] as? NSNumber)?.uint32Value == id
+        }) else { return nil }
+        return Double(screen.backingScaleFactor)
+    }
+
+    func validate() throws {
+        guard CGPreflightPostEventAccess() else { throw ProbeError("Accessibility permission changed.") }
+        try validateCapture()
+    }
+
+    func validateCapture() throws {
+        let now = try GameWindow.find(isGame: isGame)
+        guard window.sameIdentity(now), window.frame == now.frame, CGDisplayIsActive(display) != 0,
+              CGDisplayIsInMirrorSet(display) == 0, CGDisplayBounds(display) == displayFrame,
+              Self.scale(of: display) == geometry.scale
+        else { throw ProbeError("The game window, source display or input permission changed.") }
+        _ = try layoutData(layoutURL, digest: digest)
+    }
+
+    func post(_ phase: ButtonPhase, _ point: CGPoint, _ last: CGPoint?, _ number: Int64) throws {
+        let kind: CGEventType
+        switch phase { case .down: kind = .leftMouseDown; case .drag: kind = .leftMouseDragged; case .up: kind = .leftMouseUp }
+        guard let event = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: point, mouseButton: .left)
+        else { throw ProbeError("macOS could not create the mouse event.") }
+        event.flags = []
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.id))
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.id))
+        event.setIntegerValueField(.mouseEventNumber, value: number)
+        event.setIntegerValueField(.mouseEventClickState, value: 1)
+        if let last {
+            event.setIntegerValueField(.mouseEventDeltaX, value: Int64((point.x-last.x).rounded()))
+            event.setIntegerValueField(.mouseEventDeltaY, value: Int64((point.y-last.y).rounded()))
+        }
+        event.postToPid(window.pid)
+    }
+
+    func release(_ point: CGPoint, _ number: Int64) {
+        // Balance a held press only while the same game window still exists.
+        guard let app = NSRunningApplication(processIdentifier: window.pid),
+              let now = try? GameWindow.readWindow(of: app, forRelease: window.id), window.sameIdentity(now),
+              CGPreflightPostEventAccess() else { return }
+        let x = min(max(0.5, point.x - window.frame.minX), max(0.5, now.frame.width - 0.5))
+        let y = min(max(0.5, point.y - window.frame.minY), max(0.5, now.frame.height - 0.5))
+        try? post(.up, CGPoint(x: now.frame.minX + x, y: now.frame.minY + y), nil, number)
+    }
+
+    private func activateGameIfNeeded() {
+        guard let app = NSRunningApplication(processIdentifier: window.pid), !app.isActive else { return }
+        if #available(macOS 14.0, *) { NSApp?.yieldActivation(to: app) }
+        app.activate(options: [])
+    }
+
+    private func projectionSource() -> CGEventSource? {
+        let source = CGEventSource(stateID: .hidSystemState)
+        source?.localEventsSuppressionInterval = 0
+        return source
+    }
+
+    func postProjectionMouse(button: MouseButton, phase: ButtonPhase, point: CGPoint, last: CGPoint?,
+                             number: Int64, modifiers: CGEventFlags, forbiddenFrames: [CGRect]) throws {
+        guard !forbiddenFrames.contains(where: { $0.contains(point) }) else {
+            throw ProbeError("Move the projection window off the WoW source display before enabling input.")
+        }
+        activateGameIfNeeded()
+        let savedCursor = CGEvent(source: nil)?.location
+        let source = projectionSource()
+        if phase == .down,
+           let moveEvent = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                                   mouseCursorPosition: point, mouseButton: .left) {
+            moveEvent.flags = modifiers
+            moveEvent.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
+            moveEvent.post(tap: .cghidEventTap)
+        }
+        let kind: CGEventType
+        let cgButton: CGMouseButton
+        switch (button, phase) {
+        case (.left, .down): kind = .leftMouseDown; cgButton = .left
+        case (.left, .drag): kind = .leftMouseDragged; cgButton = .left
+        case (.left, .up): kind = .leftMouseUp; cgButton = .left
+        case (.right, .down): kind = .rightMouseDown; cgButton = .right
+        case (.right, .drag): kind = .rightMouseDragged; cgButton = .right
+        case (.right, .up): kind = .rightMouseUp; cgButton = .right
+        }
+        guard let event = CGEvent(mouseEventSource: source, mouseType: kind,
+                                  mouseCursorPosition: point, mouseButton: cgButton)
+        else { throw ProbeError("macOS could not create the mouse event.") }
+        event.flags = modifiers
+        event.setIntegerValueField(.mouseEventNumber, value: number)
+        event.setIntegerValueField(.mouseEventClickState, value: 1)
+        event.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
+        if let last {
+            event.setIntegerValueField(.mouseEventDeltaX, value: Int64((point.x - last.x).rounded()))
+            event.setIntegerValueField(.mouseEventDeltaY, value: Int64((point.y - last.y).rounded()))
+        }
+        event.post(tap: .cghidEventTap)
+        if let savedCursor { _ = CGWarpMouseCursorPosition(savedCursor) }
+    }
+
+    func postProjectionScroll(point: CGPoint, deltaY: Int32, deltaX: Int32,
+                              modifiers: CGEventFlags, forbiddenFrames: [CGRect]) throws {
+        guard !forbiddenFrames.contains(where: { $0.contains(point) }) else {
+            throw ProbeError("Move the projection window off the WoW source display before enabling input.")
+        }
+        activateGameIfNeeded()
+        let savedCursor = CGEvent(source: nil)?.location
+        let source = projectionSource()
+        if let moveEvent = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                                   mouseCursorPosition: point, mouseButton: .left) {
+            moveEvent.flags = modifiers
+            moveEvent.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
+            moveEvent.post(tap: .cghidEventTap)
+        }
+        guard let scroll = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2,
+                                   wheel1: deltaY, wheel2: deltaX, wheel3: 0)
+        else { throw ProbeError("macOS could not create the scroll event.") }
+        scroll.location = point
+        scroll.flags = modifiers
+        scroll.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
+        scroll.post(tap: .cghidEventTap)
+        if let savedCursor { _ = CGWarpMouseCursorPosition(savedCursor) }
+    }
+
+    func releaseProjection(button: MouseButton, point: CGPoint, number: Int64, forbiddenFrames: [CGRect]) {
+        guard let app = NSRunningApplication(processIdentifier: window.pid),
+              let now = try? GameWindow.readWindow(of: app, forRelease: window.id), window.sameIdentity(now),
+              CGPreflightPostEventAccess() else { return }
+        let x = min(max(0.5, point.x - window.frame.minX), max(0.5, now.frame.width - 0.5))
+        let y = min(max(0.5, point.y - window.frame.minY), max(0.5, now.frame.height - 0.5))
+        try? postProjectionMouse(button: button, phase: .up, point: CGPoint(x: now.frame.minX + x, y: now.frame.minY + y),
+                                 last: nil, number: number, modifiers: [], forbiddenFrames: forbiddenFrames)
+    }
+}

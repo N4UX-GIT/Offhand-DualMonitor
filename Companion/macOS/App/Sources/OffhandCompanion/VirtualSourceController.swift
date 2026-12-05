@@ -1,0 +1,191 @@
+import AppKit
+import Combine
+import Darwin
+import OffhandCore
+
+final class VirtualSourceController: ObservableObject {
+    @Published private(set) var busy = false
+    @Published private(set) var name: String?
+    @Published private(set) var status = ""
+    @Published private(set) var lastDiagnostic = ""
+
+    private let directory: URL
+    private var record: URL { directory.appendingPathComponent("source-id") }
+
+    init() {
+        directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Offhand Companion/Virtual Display", isDirectory: true)
+        if let id = try? VirtualDisplayIdentity.read(from: record) { name = "Offhand-" + id.uuidString }
+    }
+
+    @MainActor func connect(width: String, height: String, allowed: @escaping @MainActor () throws -> Void) {
+        guard let w = Int(width), let h = Int(height) else {
+            status = "Enter the source width and height in whole pixels."
+            return
+        }
+        do { run(try SourceDisplayMode(width: w, height: h), allowed: allowed) }
+        catch { status = error.localizedDescription }
+    }
+
+    @MainActor func disconnect(allowed: @escaping @MainActor () throws -> Void) { run(nil, allowed: allowed) }
+
+    @MainActor private func run(_ mode: SourceDisplayMode?, allowed: @escaping @MainActor () throws -> Void) {
+        guard !busy else { return }
+        do { try allowed() } catch { status = error.localizedDescription; return }
+        busy = true
+        status = mode == nil ? "Checking the source before disconnecting…" : "Connecting the virtual source…"
+        Task { @MainActor in
+            do {
+                let provider = try await Self.providerExecutable()
+                try allowed()
+                perform(mode, provider: provider, allowed: allowed)
+            } catch {
+                lastDiagnostic = "launch error=\(error.localizedDescription)"
+                status = error.localizedDescription
+                busy = false
+            }
+        }
+    }
+
+    private static func bundleVersion(at bundleURL: URL?) -> String {
+        guard let info = bundleURL.flatMap({ Bundle(url: $0)?.infoDictionary }) else { return "unknown" }
+        let short = info["CFBundleShortVersionString"] as? String
+        let build = info["CFBundleVersion"] as? String
+        switch (short, build) {
+        case let (s?, b?) where s != b: return "\(s) (\(b))"
+        case let (s?, _): return s
+        case let (_, b?): return b
+        default: return "unknown"
+        }
+    }
+
+    @MainActor private static func providerExecutable() async throws -> (executable: URL, justLaunched: Bool, version: String) {
+        let bundleID = "pro.betterdisplay.BetterDisplay"
+        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .first(where: { !$0.isTerminated }), let executable = running.executableURL {
+            return (executable, false, bundleVersion(at: running.bundleURL))
+        }
+        let workspace = NSWorkspace.shared
+        guard let url = workspace.urlForApplication(withBundleIdentifier: bundleID) else {
+            throw SourceDisplayError("Install BetterDisplay and enable CLI access in its Integration settings to manage a source here.")
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        let app = try await workspace.openApplication(at: url, configuration: config)
+        guard app.bundleIdentifier == bundleID, let executable = app.executableURL else {
+            throw SourceDisplayError("Cannot locate the BetterDisplay command-line executable.")
+        }
+        return (executable, true, bundleVersion(at: app.bundleURL ?? url))
+    }
+
+    @MainActor private func perform(_ mode: SourceDisplayMode?,
+                                    provider: (executable: URL, justLaunched: Bool, version: String),
+                                    allowed: @escaping @MainActor () throws -> Void) {
+        let directory = self.directory, record = self.record
+        let actionLabel = mode.map { "connect \($0.resolution)" } ?? "disconnect"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let message: String
+            var diagnostic = "BetterDisplay \(provider.version), action=\(actionLabel)"
+            do {
+                message = try Self.withLock(in: directory) {
+                    let attempts = provider.justLaunched ? 6 : 1
+                    var probed: DisplayInventory?
+                    for attempt in 0..<attempts {
+                        do {
+                            probed = try ManagedVirtualDisplay.probeInventory {
+                                try VirtualDisplayCommand.run(executable: provider.executable, arguments: $0)
+                            }
+                            break
+                        } catch let error as SourceDisplayError where attempt + 1 < attempts &&
+                                    (error.errorDescription ?? "").contains("BetterDisplay timed out") {
+                            Thread.sleep(forTimeInterval: 1.0)
+                        }
+                    }
+                    guard let inventory = probed else {
+                        throw SourceDisplayError("BetterDisplay timed out. Check the running provider and retry.")
+                    }
+                    diagnostic += ", inventory=\(inventory.structured ? "v5" : "v4") (\(inventory.names.count) entries)"
+                    let id: UUID
+                    if mode != nil { id = try VirtualDisplayIdentity.acquire(at: record) }
+                    else if let saved = try VirtualDisplayIdentity.read(from: record) { id = saved }
+                    else {
+                        diagnostic += ", result=no managed source"
+                        return "Companion has no managed virtual source."
+                    }
+                    let source = ManagedVirtualDisplay(id: id, command: {
+                        try VirtualDisplayCommand.run(executable: provider.executable, arguments: $0)
+                    }, ready: { display, mode in
+                        DispatchQueue.main.sync { Self.matches(display, mode) }
+                    }, checkRemoval: { display in
+                        let gamePIDs = try MacWoWProcesses.runningPIDs()
+                        try DispatchQueue.main.sync {
+                            try allowed()
+                            try Self.checkRemoval(display, gamePIDs: gamePIDs)
+                        }
+                    }, online: { CGDisplayIsOnline($0) != 0 })
+                    if let mode {
+                        let display = try source.connect(mode)
+                        let label = DispatchQueue.main.sync {
+                            Screens.read().first(where: { $0.id == display })?.summary ?? "display ID \(display)"
+                        }
+                        diagnostic += ", result=connected displayID \(display)"
+                        return "Connected at \(mode.resolution) (1×). In Setup select \(label) for Mainhand and one Workspace."
+                    }
+                    try source.disconnect()
+                    diagnostic += ", result=disconnected"
+                    return "Source disconnected. Create / Connect reuses the saved definition."
+                }
+            } catch {
+                diagnostic += ", error=\(error.localizedDescription)"
+                message = error.localizedDescription
+            }
+            let saved = try? VirtualDisplayIdentity.read(from: record)
+            DispatchQueue.main.async {
+                self.name = saved.map { "Offhand-" + $0.uuidString }
+                self.status = message
+                self.lastDiagnostic = diagnostic
+                self.busy = false
+            }
+        }
+    }
+
+    // Like the window trial journal, an advisory lock covers all reads, writes and provider operations.
+    // A force-quit releases the lock while leaving the stable source identity available to the next launch.
+    private static func withLock<T>(in directory: URL, _ body: () throws -> T) throws -> T {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fd = Darwin.open(directory.path, O_RDONLY)
+        guard fd >= 0 else { throw SourceDisplayError("Cannot open the virtual display record.") }
+        defer { Darwin.close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw SourceDisplayError("Another Companion is managing this source.") }
+        return try body()
+    }
+
+    @MainActor private static func matches(_ id: UInt32, _ mode: SourceDisplayMode) -> Bool {
+        guard CGDisplayIsActive(id) != 0, CGDisplayIsInMirrorSet(id) == 0 else { return false }
+        return Screens.read().contains {
+            $0.id == id && $0.scale == 1 && $0.pixelWidth == mode.width && $0.pixelHeight == mode.height
+        }
+    }
+
+    @MainActor private static func checkRemoval(_ id: UInt32, gamePIDs: Set<Int32>) throws {
+        guard CGDisplayIsOnline(id) != 0 else { throw SourceDisplayError("Waiting for macOS to identify the source. Retry Disconnect.") }
+        let games = gamePIDs.union(NSWorkspace.shared.runningApplications.filter(WowWindow.isWoW).map(\.processIdentifier))
+        var frames: [[CGRect?]] = []
+        if !games.isEmpty {
+            guard let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else {
+                throw SourceDisplayError("Cannot verify WoW's position. Restore or exit WoW before disconnecting.")
+            }
+            frames = games.map { game -> [CGRect?] in
+                windows.filter {
+                    ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == game &&
+                    ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
+                }.map { window -> CGRect? in
+                    guard let bounds = window[kCGWindowBounds as String] as? [String: Any] else { return nil }
+                    return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+                }
+            }
+        }
+        try SourceDisplayRemoval.check(bounds: CGDisplayBounds(id), isMain: CGMainDisplayID() == id,
+                                       screenCount: NSScreen.screens.count, windowsByGame: frames)
+    }
+}

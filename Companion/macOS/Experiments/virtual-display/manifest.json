@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Offhand Workspace Probe",
+  "version": "0.2.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2H6DhbKCQVswWNrz2LNLkpNELNxTU/84nmYswpd/O7xLm4/i+l/avV0Edml0Nw+oSfbhtHri9N8IqrjSo3lzhj+NBs5xWSKUr+ZwkXiaH+Bl3ClFEdW9oxDy7xIqQrC27PA2jS+CxaPjuE1cf6yspwr8c/K0U1DMrOWJvMhagERw5EF5wrz/k4hMV1axHaIpw3D7I7/Q5Ewc2t2zeNqwLb5ut7qMlevJ1Egd49waBLqMlaz7EJ99J/qVUmM5t6ZPf7hVRsWDmJUVmfDWVs94kG9mTpbcJS9OrSSecRy20Xlbq52MUa2Uy9z/y/nr5jcKep0AumlgbJSjDVHs2WfjuwIDAQAB",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_title": "Open Offhand projector"
+  },
+  "background": {
+    "service_worker": "launch.js"
+  }
+}

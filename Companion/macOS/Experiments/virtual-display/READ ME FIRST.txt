@@ -1,0 +1,52 @@
+Offhand Mac virtual display prototype
+Contributor experiment for Companion 96abf2a4 and one workspace
+
+WoW runs on one extended virtual display. Companion splits that one window into Mainhand and Workspace. The projector reads the layout file Companion wrote and shows each region in its own browser window. Keep the normal Companion test ZIP for the direct-span test.
+
+On macOS 14 or later, Companion builds containing the native projection prototype can open both outputs in Advanced. Follow NATIVE COMPANION.txt in the source checkout for that route.
+
+Try the pictures first
+
+1. Extract the entire ZIP. Open index.html in desktop Chrome. Click Open Mainhand and Open Workspace separately. Allow the two pop-ups and move one to each physical monitor.
+2. Click Test pattern. Mainhand is blue and Workspace is orange. Each has red and green top corners, blue and yellow bottom corners, and a blinking square. Double-click an output for full screen. Black bars preserve proportions on differently shaped monitors.
+3. Click either image once. The controller shows that point in the addon's bottom-left canvas coordinates. A click on a black bar reports outside the image. Stop clears both pictures. This stage works without WoW, BetterDisplay or a virtual display. For practice bag clicks and map drags, follow WORKSPACE INPUT.txt.
+
+Set up the virtual source
+
+4. With BetterDisplay already running, open Terminal in the extracted folder and run:
+
+       sh virtual-screen.sh 4500x1112
+
+   The helper asks BetterDisplay for a new 1× virtual screen, connects it and checks its reported resolution. Leave Terminal open. If your provider version cannot verify the mode, read the Terminal output and check the named definition in BetterDisplay. You can also use Settings > Displays > Overview > Create New Virtual Screen and select an extended custom mode manually. Place it adjacent to a real screen in macOS Displays. Keep the physical monitors extended.
+
+5. In Companion select Windowed WoW, choose Custom workspaces with just one workspace, and assign BOTH roles to the new virtual display. For the 4500 × 1112 source, enter these rectangles as X, Y, Width, Height in the editor:
+
+       Mainhand (game):   1920, 0, 2580, 1112
+       Workspace A:          0, 0, 1920, 1112
+
+   This example puts the workspace on Windfiery's left monitor. With a 32-point title bar and no additional window trimming, the drawable is 4500 × 1080 and both crops match the physical monitor aspect ratios. Mainhand is scaled up on the 3440 × 1440 output. A menu bar or Dock can reduce the actual drawable height. Always use the generated file for the kept layout. For stacked displays, arrange the two custom rectangles vertically on the same virtual screen. The helper requests 1×; a 2× trial needs a HiDPI mode configured separately in the provider and rectangle values in backing pixels.
+
+6. Use Test WoW Span > Start Test. BetterDisplay's preview of the virtual display can help you see where the game landed before projection starts. Keep a usable placement and type /reload in WoW. If WoW also refuses the single virtual screen, stop here and copy Companion diagnostics. The fallback depends on the game accepting that one window.
+
+Project WoW
+
+7. In index.html stop the pattern and load Core/CompanionTopology.lua from the selected WoW installation, for example _forever_/Interface/AddOns/Offhand/Core/CompanionTopology.lua. Click Watch display changes and allow the browser prompt if available. Click Choose WoW window and select the individual game window. macOS may request screen recording permission for Chrome. Window sharing and two output windows are required. Browser capture stays local to the page.
+
+8. The projector checks the capture dimensions before revealing either image. If the width matches and the captured window includes a top title bar, confirm the difference is actually that bar, enter its measured height in capture pixels, then choose WoW again. If the capture has shadows, side or bottom padding, a different width, or an unexpected size, record the reported dimensions and stop. A matching size cannot identify the chosen WoW session. Check the character and layout visually.
+
+9. For ordinary game controls, move your pointer onto the virtual display and focus WoW there. To try clicking bags and dragging the map directly on the projected Workspace, follow WORKSPACE INPUT.txt. Live projected input uses the unpacked Chrome extension and a locally compiled Mac helper. Record which window had focus during each test.
+
+Stop and restore
+
+10. Click Stop, close the outputs, and return WoW to your physical Mainhand while the virtual display is still connected. Try Companion's Restore Window in the same session. If its saved original was on the virtual display, move WoW back manually. In WoW, /reload after restoring the addon layout. Then press Return in the helper Terminal. It disconnects the named virtual screen and checks the result. You can discard that disconnected definition in BetterDisplay. If Terminal was force-quit, find the printed Offhand-Probe name in BetterDisplay and disconnect it manually. For a manually created source, disconnect it in its provider.
+
+Changing the capture dimensions, ending sharing, or closing an output clears the pictures. When Watch display changes is active, a reported screen configuration change stops projection as well. Without that permission stop before unplugging or rearranging screens. A same-size move of WoW is invisible to a window-only capture. Recheck WoW's physical location in Companion.
+
+What to report
+
+Include Mac model, macOS and WoW builds, source mode and backing scale, Companion revision, captured dimensions and title-bar trim. Send Copy Display Diagnostics and /offhand diag full. Say which part you reached: source connected, WoW accepted it, both regions visible, input worked in the game, and original displays restored. Compare in-game FPS before/after projection, sharpness and perceived input delay. The browser's Mainhand video frame rate measures presentation in the browser; WoW reports its own FPS.
+
+Provider and capture references
+BetterDisplay virtual screens: https://betterdisplay.pro/guide/interface-reference/settings/displays/overview/create-virtual-screen/
+BetterDisplay CLI: https://betterdisplay.pro/guide/integration/cli-reference/
+W3C Screen Capture: https://www.w3.org/TR/screen-capture/

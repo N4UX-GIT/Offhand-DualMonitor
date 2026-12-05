@@ -1,0 +1,87 @@
+import AppKit
+import CryptoKit
+
+/// One live window and one published Companion layout throughout capture and input.
+public final class ProjectedGame {
+    public static var syntheticEventTag: Int64 { GameTarget.syntheticEventTag }
+
+    private let target: GameTarget
+    private var gesture = InputGesture()
+    private var activeButton: MouseButton?
+    public let mainhand: ProjectionSurface
+    public let workspace: ProjectionSurface
+    public var windowID: CGWindowID { target.window.id }
+    public var pid: pid_t { target.window.pid }
+    public var frame: CGRect { target.window.frame }
+    public var scale: Double { target.geometry.scale }
+    public var bitmapWidth: Int { target.geometry.width }
+    public var bitmapHeight: Int { target.geometry.height + Int(target.geometry.titlePixels.rounded()) }
+    public var isDragging: Bool { gesture.last != nil }
+
+    public init(contents: Data, layoutURL: URL, pid: pid_t, windowID: CGWindowID, displayID: CGDirectDisplayID,
+                width: Int, height: Int, game: CGRect, work: CGRect, isGame: @escaping (String) -> Bool) throws {
+        let digest = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+        let t = try GameTarget(digest: digest, isGame: isGame, requestInput: false)
+        let g = t.geometry
+        let r = g.workspace
+        let bar = Int(g.titlePixels.rounded())
+        guard pid == t.window.pid, windowID == t.window.id, displayID == t.display,
+              layoutURL.standardizedFileURL == t.layoutURL.standardizedFileURL,
+              width == g.width, height == g.height,
+              work == CGRect(x: r.x, y: r.y, width: r.width, height: r.height),
+              work.intersection(game).isEmpty, work.width * work.height + game.width * game.height == CGFloat(width * height),
+              let main = ProjectionSurface(pixels: game, width: width, height: height, titlePixels: bar),
+              let space = ProjectionSurface(pixels: work, width: width, height: height, titlePixels: bar)
+        else { throw ProbeError("Keep a single-display layout with one Workspace for the selected WoW window.") }
+        target = t
+        mainhand = main
+        workspace = space
+    }
+
+    public func validateCapture() throws { try target.validateCapture() }
+
+    public func authorizeInput() throws {
+        guard CGPreflightPostEventAccess() || CGRequestPostEventAccess() else {
+            throw ProbeError("Allow Offhand Companion in Accessibility settings, then enable Projection input again.")
+        }
+        try target.validate()
+    }
+
+    public func send(_ phase: ButtonPhase, button: MouseButton = .left, x: Int, y: Int,
+                     modifiers: CGEventFlags = [], forbiddenFrames: [CGRect] = []) throws {
+        try target.validate()
+        if phase == .down {
+            guard activeButton == nil else { throw ProbeError("Unexpected button sequence.") }
+            activeButton = button
+        } else {
+            guard activeButton == button else { return }
+        }
+        let point = try target.geometry.canvasPoint(x: x, y: y)
+        do {
+            try gesture.handle(phase, point: point) { p, pt, last, number in
+                try target.postProjectionMouse(button: button, phase: p, point: pt, last: last,
+                                                 number: number, modifiers: modifiers, forbiddenFrames: forbiddenFrames)
+            }
+        } catch {
+            if phase == .down { activeButton = nil }
+            throw error
+        }
+        if phase == .up { activeButton = nil }
+    }
+
+    public func scroll(x: Int, y: Int, deltaY: Int32, deltaX: Int32,
+                       modifiers: CGEventFlags = [], forbiddenFrames: [CGRect] = []) throws {
+        try target.validate()
+        let point = try target.geometry.canvasPoint(x: x, y: y)
+        try target.postProjectionScroll(point: point, deltaY: deltaY, deltaX: deltaX,
+                                        modifiers: modifiers, forbiddenFrames: forbiddenFrames)
+    }
+
+    public func release(forbiddenFrames: [CGRect] = []) {
+        let button = activeButton ?? .left
+        activeButton = nil
+        gesture.cancel { point, number in
+            target.releaseProjection(button: button, point: point, number: number, forbiddenFrames: forbiddenFrames)
+        }
+    }
+}

@@ -1,0 +1,48 @@
+import Foundation
+import OffhandCore
+
+func checkProjectionSourceSizing() {
+    func monitor(_ id: UInt32, _ frame: ScreenRect, scale: Double = 1) -> Display {
+        Display(number: Int(id), id: id, name: "Panel", frame: frame, scale: scale, isPrimary: id == 1)
+    }
+    let left = monitor(2, ScreenRect(x: -641, y: -1080, width: 1920, height: 1080))
+    let right = monitor(3, ScreenRect(x: 1279, y: -1080, width: 1920, height: 1080))
+    let ultra = monitor(1, ScreenRect(x: 0, y: 0, width: 3440, height: 1440))
+    let offset = monitor(2, ScreenRect(x: -1920, y: 154, width: 1920, height: 1080))
+
+    func verify(_ outputs: [Display], main: UInt32, work: UInt32, sourceWidth: Int,
+                gameWidth: Int, workspaceWidth: Int, equal: Bool) throws {
+        let size = try ProjectionSourceSize(displays: outputs, mainhandID: main, workspaceID: work, titleBar: 32)
+        check(size.mode.width == sourceWidth && size.mode.height == 1112, "size from selected output pixels")
+        check(size.workspaceWidth == workspaceWidth && !size.gameOnLeft, "preserve the two role widths and game side")
+        check(size.setupInstructions.contains(equal ? "Split a display" : "Part of a display"), "matching Setup mode")
+        let frame = ScreenRect(x: 6000, y: 180, width: Double(size.mode.width), height: Double(size.mode.height))
+        let source = monitor(4, frame)
+        let layout: SpanLayout = equal ? .split(gameOnLeft: size.gameOnLeft) :
+            .partial(occupiedWidth: size.mode.width, workspaceWidth: size.workspaceWidth, occupiedRight: false, gameOnLeft: size.gameOnLeft)
+        let plan = try Planner.plan(displays: outputs + [source], mainhand: 4, workspace: 4, titleBar: 32, layout: layout)
+        let readback = try plan.readingWindow(frame, on: outputs + [source], workAreas: [source.id: frame])
+        check(readback.physicalWidth == sourceWidth && readback.physicalHeight == 1080, "1x source canvas excludes the title bar")
+        check(readback.game == PixelRect(x: workspaceWidth, y: 0, width: gameWidth, height: 1080) &&
+              readback.workspaceRect == PixelRect(x: 0, y: 0, width: workspaceWidth, height: 1080), "both projector crops")
+    }
+    do {
+        let upper = monitor(1, ScreenRect(x: 0, y: 0, width: 2560, height: 1080))
+        try verify([upper, left, right], main: 3, work: 2, sourceWidth: 3840, gameWidth: 1920, workspaceWidth: 1920, equal: true)
+        try verify([ultra, offset], main: 1, work: 2, sourceWidth: 4500, gameWidth: 2580, workspaceWidth: 1920, equal: false)
+        let retina = monitor(3, ScreenRect(x: 0, y: 0, width: 1720, height: 720), scale: 2)
+        let reversed = try ProjectionSourceSize(displays: [offset, retina], mainhandID: 2, workspaceID: 3, titleBar: 0)
+        check(reversed.gameOnLeft && reversed.workspaceWidth == 2580 && reversed.mode.resolution == "4500x1080",
+              "mixed backing scales, reversed roles and a borderless window")
+    } catch { check(false, "unexpected projection sizing error: \(error)") }
+
+    func rejects(_ screens: [Display], main: UInt32, work: UInt32) -> Bool {
+        (try? ProjectionSourceSize(displays: screens, mainhandID: main, workspaceID: work, titleBar: 32)) == nil
+    }
+    check(rejects([left], main: 3, work: 2), "disconnected Mainhand")
+    check(rejects([right], main: 3, work: 2), "disconnected Workspace")
+    check(rejects([left], main: 2, work: 2), "same monitor in both roles")
+    check(rejects([left, monitor(3, left.frame)], main: 2, work: 3), "overlapping monitor frames")
+    let wide = monitor(3, ScreenRect(x: 1300, y: -1080, width: 16000, height: 1080))
+    check(rejects([left, wide], main: 3, work: 2), "provider size limit")
+}

@@ -1,0 +1,149 @@
+name: Mac app build
+
+# Compiles the experimental native Mac app (Companion/macOS/App) on GitHub's Apple Silicon Macs.
+# Runs on every push that touches the Mac files, or by hand from the Actions tab ("Run workflow").
+
+# GitHub counts each minute on a Mac as 10 Actions minutes, so: pushes to main and pull requests only (other
+# branches by hand), one Mac (macOS 26) unless "both" is ticked when run by hand, and a newer push cancels an
+# older run still going.
+on:
+  workflow_dispatch:
+    inputs:
+      both:
+        description: Build on macOS 15 as well as macOS 26
+        type: boolean
+        default: false
+  push:
+    branches: [main, 'companion/macos-*']
+    paths:
+      - "Companion/macOS/**"
+      - "tests/fixtures/mac-helper/**"
+      - "Core/CompanionTopology.lua"
+      - ".github/workflows/mac-app.yml"
+  pull_request:
+    paths:
+      - "Companion/macOS/**"
+      - "tests/fixtures/mac-helper/**"
+      - "Core/CompanionTopology.lua"
+      - ".github/workflows/mac-app.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS 15 and macOS 26 (newest Xcode and Swift)
+        os: ${{ fromJSON(inputs.both && '["macos-15", "macos-26"]' || '["macos-26"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show tools
+        run: |
+          sw_vers
+          swift --version
+
+      - name: Layout self-checks (OffhandCoreChecks)
+        working-directory: Companion/macOS/App
+        env:
+          OFFHAND_FOREVER_TEST_OUTPUT: ${{ runner.temp }}/synthetic-ForeverState.lua
+        run: swift run OffhandCoreChecks
+
+      - uses: actions/upload-artifact@v5
+        if: matrix.os == 'macos-26'
+        with:
+          name: synthetic-forever-fixture
+          path: ${{ runner.temp }}/synthetic-ForeverState.lua
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Test native Companion controls
+        working-directory: Companion/macOS/App
+        run: swift test
+
+      - name: Check native window placement and interrupted trial recovery
+        timeout-minutes: 5
+        working-directory: Companion/macOS/App
+        run: swift run OffhandWindowChecks
+
+      - name: Build and assemble the app
+        run: sh Companion/macOS/build-app.sh --universal "$RUNNER_TEMP/Offhand Companion.app"
+
+      - name: Package the app with its instructions
+        run: |
+          pkg="$RUNNER_TEMP/Offhand Companion for Mac"
+          mkdir -p "$pkg"
+          ditto "$RUNNER_TEMP/Offhand Companion.app" "$pkg/Offhand Companion.app"
+          cp "Companion/macOS/READ ME FIRST.txt" "$pkg/"
+          ditto -c -k --keepParent "$pkg" "$RUNNER_TEMP/Offhand-Companion-for-Mac.zip"
+
+      - name: Check the packaged app and draw its screens
+        timeout-minutes: 3
+        run: |
+          sh Companion/macOS/check-test-package.sh "$RUNNER_TEMP/Offhand-Companion-for-Mac.zip" \
+            "$RUNNER_TEMP/screens" "$(git rev-parse --short=8 HEAD)"
+
+      - uses: actions/upload-artifact@v5
+        if: matrix.os == 'macos-26'
+        with:
+          name: Offhand-Companion-screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Offhand-Companion-${{ matrix.os }}
+          path: ${{ runner.temp }}/Offhand-Companion-for-Mac.zip
+          retention-days: 3
+
+  addon-consumer:
+    name: Load the Mac snapshot in the Beta 45 addon under Lua 5.1
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: N4UX-GIT/Offhand-DualMonitor
+          ref: dda8d0bb67f4580f18dd5fda8a890597d9952b92
+          path: reference-addon
+          sparse-checkout: Core/Config.lua
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: synthetic-forever-fixture
+          path: ${{ runner.temp }}/forever-fixture
+      - name: Check account and character recovery
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.1
+          lua5.1 Companion/macOS/tests/mac-forever-consumer.lua "$RUNNER_TEMP/forever-fixture/synthetic-ForeverState.lua" reference-addon/Core/Config.lua
+
+  intel:
+    if: github.event_name == 'workflow_dispatch' && inputs.both
+    name: Launch both test packages on Intel
+    needs: build
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: Offhand-Companion-macos-*
+          path: ${{ runner.temp }}/packages
+      - name: Check the downloads on a native Intel runner
+        timeout-minutes: 5
+        run: |
+          test "$(uname -m)" = x86_64
+          for os in macos-15 macos-26; do
+            archive="$RUNNER_TEMP/packages/Offhand-Companion-$os/Offhand-Companion-for-Mac.zip"
+            sh Companion/macOS/check-test-package.sh "$archive" "$RUNNER_TEMP/screens-$os" "$(git rev-parse --short=8 HEAD)"
+          done

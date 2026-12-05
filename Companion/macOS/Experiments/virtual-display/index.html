@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offhand · Virtual display probe</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 Inter,system-ui,sans-serif;background:#171717;color:#eee}
+main{max-width:44rem;margin:6vh auto;padding:1.5rem}h1{font-size:2rem;margin:0 0 .4rem}h2{font-size:1.12rem;margin:0 0 .6rem}
+section{border-top:1px solid #49443b;margin-top:1.4rem;padding-top:1.2rem}p{margin:.4rem 0 .9rem}button,input{font:inherit}
+button{padding:.35rem .75rem;margin:0 .25rem .4rem 0;cursor:pointer;border:1px solid #88754c;border-radius:4px;background:#2e2a24;color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid #efbe61}button:disabled{opacity:.5;cursor:default}button.primary{border-color:#e3ae43}
+input[type=number]{width:4.5rem}#status{color:#f0cb7e}output{display:block}small{color:#ccc}
+</style></head><body><main>
+<h1>Virtual display probe</h1>
+<p>Show two regions of one WoW window on separate monitors. Optional Workspace input supports primary-button clicks and drags.</p>
+<section><h2>Source layout</h2>
+<label>Mac Companion topology file <input id="file" type="file" accept=".lua"></label>
+<output id="layout"></output>
+<label>Captured pixels above the drawable area <input id="trim" type="number" value="0" min="0" max="256" step="1"></label>
+<p><small>Start at zero. If the window capture includes its title bar, use its measured height in capture pixels.</small></p></section>
+<section><h2>Output windows</h2>
+<p>Open each output and move it to its monitor. Double-click an output for full screen. Click once to check its addon coordinates.</p>
+<button id="watch">Watch display changes</button><button id="game">Open Mainhand</button><button id="workspace">Open Workspace</button>
+</section><section><h2>Projection</h2>
+<button id="pattern">Test pattern</button><button class="primary" id="live">Choose WoW window</button><button id="stop" disabled>Stop</button>
+<output id="status" role="status">Open both output windows to begin.</output>
+<output id="metrics"></output><output id="point"></output>
+<button id="input">Enable Workspace input</button><output id="inputState" role="status"></output>
+</section></main><script src="layout.js"></script><script src="practice.js"></script><script src="input.js"></script><script src="project.js"></script></body></html>

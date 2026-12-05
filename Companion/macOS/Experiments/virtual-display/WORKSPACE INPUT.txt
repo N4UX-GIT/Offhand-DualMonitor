@@ -1,0 +1,31 @@
+Offhand projected Workspace input
+Mac contributor test • one Workspace • Google Chrome
+
+Try it without WoW
+
+1. Extract the whole ZIP and open index.html in desktop Chrome. Open Mainhand and Workspace from the controller, then start Test pattern.
+2. Click Enable Workspace input. In the orange Workspace, click the blue bag item. It turns yellow. Drag it into another square, then drag the green grid. The controller reports the bag slot and the map offset.
+3. Press Escape with the Workspace focused. Try another drag and check that the practice item stays put. To go full screen, double-click the output before enabling input.
+
+Try the same interactions in WoW on a Mac
+
+1. Keep Companion 96abf2a4 installed. Use the extended virtual screen and single-workspace setup in READ ME FIRST.txt. Confirm the game occupies the virtual screen and that Companion kept the layout. You can skip this part if that setup is already working.
+2. With Google Chrome and Apple's Command Line Tools installed, open Terminal in the extracted folder and run the following command.
+
+       sh install-input-host.sh
+
+   This builds the helper locally and registers it for your Chrome account. Keep the extracted folder. Open chrome://extensions, turn on Developer mode, choose Load unpacked and select the folder containing manifest.json. Open Offhand's projector from Chrome's Extensions menu.
+3. Open both outputs from that controller. Load the installed Core/CompanionTopology.lua file for the running game. Choose the individual WoW window, check the character and both crops, and position the projections. Put the bags or map in the Workspace using the original game controls.
+4. Click Enable Workspace input. If macOS requests Accessibility access, grant it to the named application or helper in Privacy & Security, then retry. Chrome also needs screen capture access. Compare the PID shown on the new Enable for WoW PID button with Companion's selected game PID. Click that button once they match. Pairing requires one visible windowed WoW client on the selected source display.
+5. From the projected Workspace, click an empty bag slot. Move a low-value item into an empty slot and back. Open the map and drag a recognizable landmark. Try near the center and near an edge. Watch the actual game or its preview for where the press and release land. Use the original game controls to open bags and the map if needed.
+6. While panning the map, press Escape in the Workspace and then release the mouse. Check that panning stops and the next click in the original game works normally. Re-enable input and try closing the Workspace during another map drag. Stop sharing before moving WoW or disconnecting the virtual screen. Use the restore steps in READ ME FIRST.txt.
+
+Scope and feedback
+
+This probes plain left clicks and drags. Use the original game window for typing, right clicks, modifier clicks and mouse look. Interruption attempts a button release on the original game window, which can finish a drop at its last valid point. Use the map for interruption tests.
+
+Please report which stages worked (practice, pairing, bag click, bag move, map pan and release). Include the controller's exact message if a stage stops, Mac model, macOS and WoW builds, display scale and title-bar trim. If the game responds at the wrong point, say where you clicked and where it landed. If only some gestures work, mention which window had focus, whether the physical cursor jumped and any noticeable lag. Companion's Copy Display Diagnostics and /offhand diag full help match the result to the layout.
+
+To remove live input, stop projection, remove the unpacked extension from Chrome, then run the following command in the extracted folder.
+
+       sh install-input-host.sh uninstall
