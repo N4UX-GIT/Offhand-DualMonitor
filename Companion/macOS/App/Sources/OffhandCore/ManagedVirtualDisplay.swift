@@ -94,6 +94,11 @@ public struct ManagedVirtualDisplay {
         self.pause = pause
     }
 
+    private enum ParsedEntry {
+        case display(name: String, tagID: UInt32?)
+        case ignored
+    }
+
     private static func sanitizedExcerpt(_ text: String) -> String {
         let collapsed = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         return String(collapsed.prefix(120))
@@ -107,14 +112,18 @@ public struct ManagedVirtualDisplay {
         return nil
     }
 
-    private static func extractIdentifierEntry(_ dict: [String: Any]) -> (name: String, tagID: UInt32?)? {
+    private static func extractIdentifierEntry(_ dict: [String: Any]) -> ParsedEntry? {
+        if (dict["deviceType"] as? String) == "DisplayGroup", dict["name"] is String {
+            return .ignored
+        }
         guard let rawName = dict["name"] as? String else { return nil }
         let trimmedName = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty else { return nil }
         let identifierKeys = ["UUID", "uuid", "displayID", "tagID", "type", "deviceType",
                               "productName", "alphanumericSerial", "serial"]
         guard identifierKeys.contains(where: { dict[$0] != nil }) else { return nil }
-        return (trimmedName, parseTagID(dict["tagID"]))
+        let tag = parseTagID(dict["tagID (VirtualScreen)"]) ?? parseTagID(dict["tagID"])
+        return .display(name: trimmedName, tagID: tag)
     }
 
     private static func splitTopLevelJSONObjects(_ text: String) -> [String]? {
@@ -122,6 +131,7 @@ public struct ManagedVirtualDisplay {
         var depth = 0
         var inString = false
         var escaped = false
+        var sawComma = false
         var startIndex: String.Index?
 
         for idx in text.indices {
@@ -140,7 +150,10 @@ public struct ManagedVirtualDisplay {
                 guard depth > 0 else { return nil }
                 inString = true
             } else if ch == "{" {
-                if depth == 0 { startIndex = idx }
+                if depth == 0 {
+                    sawComma = false
+                    startIndex = idx
+                }
                 depth += 1
             } else if ch == "}" {
                 guard depth > 0 else { return nil }
@@ -149,11 +162,16 @@ public struct ManagedVirtualDisplay {
                     objects.append(String(text[start...idx]))
                     startIndex = nil
                 }
-            } else if depth == 0 && !ch.isWhitespace {
-                return nil
+            } else if depth == 0 {
+                if ch == "," {
+                    guard !objects.isEmpty && !sawComma else { return nil }
+                    sawComma = true
+                } else if !ch.isWhitespace {
+                    return nil
+                }
             }
         }
-        guard depth == 0, !inString, objects.count >= 2 else { return nil }
+        guard depth == 0, !inString, !sawComma, objects.count >= 2 else { return nil }
         return objects
     }
 
@@ -207,20 +225,30 @@ public struct ManagedVirtualDisplay {
                 return buildInventory(entries: entries, structured: true)
             }
 
-            if let single = obj as? [String: Any], let entry = extractIdentifierEntry(single) {
-                return buildInventory(entries: [entry], structured: false)
+            if let single = obj as? [String: Any] {
+                switch extractIdentifierEntry(single) {
+                case .display(let name, let tag):
+                    return buildInventory(entries: [(name, tag)], structured: false)
+                case .ignored, nil:
+                    break
+                }
             }
 
             if let array = obj as? [[String: Any]], !array.isEmpty {
                 var entries: [(name: String, tagID: UInt32?)] = []
+                var valid = true
                 for item in array {
-                    guard let entry = extractIdentifierEntry(item) else {
-                        entries.removeAll()
-                        break
+                    switch extractIdentifierEntry(item) {
+                    case .display(let name, let tag):
+                        entries.append((name, tag))
+                    case .ignored:
+                        continue
+                    case nil:
+                        valid = false
                     }
-                    entries.append(entry)
+                    if !valid { break }
                 }
-                if !entries.isEmpty {
+                if valid && !entries.isEmpty {
                     return buildInventory(entries: entries, structured: false)
                 }
             }
@@ -228,15 +256,21 @@ public struct ManagedVirtualDisplay {
 
         if let chunks = splitTopLevelJSONObjects(trimmed) {
             var entries: [(name: String, tagID: UInt32?)] = []
+            var valid = true
             for chunk in chunks {
                 guard let obj = try? JSONSerialization.jsonObject(with: Data(chunk.utf8)) as? [String: Any],
-                      let entry = extractIdentifierEntry(obj) else {
-                    entries.removeAll()
+                      let parsed = extractIdentifierEntry(obj) else {
+                    valid = false
                     break
                 }
-                entries.append(entry)
+                switch parsed {
+                case .display(let name, let tag):
+                    entries.append((name, tag))
+                case .ignored:
+                    continue
+                }
             }
-            if !entries.isEmpty {
+            if valid && !entries.isEmpty {
                 return buildInventory(entries: entries, structured: false)
             }
         }

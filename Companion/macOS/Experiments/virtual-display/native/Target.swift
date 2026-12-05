@@ -165,12 +165,13 @@ final class GameTarget {
     }
 
     func postProjectionMouse(button: MouseButton, phase: ButtonPhase, point: CGPoint, last: CGPoint?,
-                             number: Int64, modifiers: CGEventFlags, forbiddenFrames: [CGRect]) throws {
+                             number: Int64, modifiers: CGEventFlags, forbiddenFrames: [CGRect],
+                             returnCursor: CGPoint? = nil) throws {
         guard !forbiddenFrames.contains(where: { $0.contains(point) }) else {
             throw ProbeError("Move the projection window off the WoW source display before enabling input.")
         }
         activateGameIfNeeded()
-        let savedCursor = CGEvent(source: nil)?.location
+        let savedCursor = returnCursor ?? CGEvent(source: nil)?.location
         let source = projectionSource()
         if phase == .down,
            let moveEvent = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
@@ -201,16 +202,17 @@ final class GameTarget {
             event.setIntegerValueField(.mouseEventDeltaY, value: Int64((point.y - last.y).rounded()))
         }
         event.post(tap: .cghidEventTap)
-        if let savedCursor { _ = CGWarpMouseCursorPosition(savedCursor) }
+        if let savedCursor, !displayFrame.contains(savedCursor) { _ = CGWarpMouseCursorPosition(savedCursor) }
     }
 
     func postProjectionScroll(point: CGPoint, deltaY: Int32, deltaX: Int32,
-                              modifiers: CGEventFlags, forbiddenFrames: [CGRect]) throws {
+                              modifiers: CGEventFlags, forbiddenFrames: [CGRect],
+                              returnCursor: CGPoint? = nil) throws {
         guard !forbiddenFrames.contains(where: { $0.contains(point) }) else {
             throw ProbeError("Move the projection window off the WoW source display before enabling input.")
         }
         activateGameIfNeeded()
-        let savedCursor = CGEvent(source: nil)?.location
+        let savedCursor = returnCursor ?? CGEvent(source: nil)?.location
         let source = projectionSource()
         if let moveEvent = CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
                                    mouseCursorPosition: point, mouseButton: .left) {
@@ -225,7 +227,7 @@ final class GameTarget {
         scroll.flags = modifiers
         scroll.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
         scroll.post(tap: .cghidEventTap)
-        if let savedCursor { _ = CGWarpMouseCursorPosition(savedCursor) }
+        if let savedCursor, !displayFrame.contains(savedCursor) { _ = CGWarpMouseCursorPosition(savedCursor) }
     }
 
     func releaseProjection(button: MouseButton, point: CGPoint, number: Int64, forbiddenFrames: [CGRect]) {

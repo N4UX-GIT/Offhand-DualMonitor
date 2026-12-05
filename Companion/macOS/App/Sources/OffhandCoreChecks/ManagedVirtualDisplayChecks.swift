@@ -175,6 +175,15 @@ func checkManagedVirtualDisplay() {
         let parsedConcat = try ManagedVirtualDisplay.parseInventory(v4Concat)
         check(!parsedConcat.structured && parsedConcat.names == ["Display \"One\" {1}", "Offhand-V4"] && parsedConcat.tagIDs["Offhand-V4"] == 15,
               "v4 concatenated JSON objects inventory parses")
+        let v533 = #"{"UUID":"F1","alphanumericSerial":"","deviceType":"Display","displayID":"123","name":"LG ULTRAWIDE","serial":"562549","tagID":"2"},{"UUID":"40","alphanumericSerial":"HCN1","deviceType":"Display","displayID":"3","name":"C27F390","serial":"809054551","tagID":"4"},{"UUID":"51","alphanumericSerial":"HCN2","deviceType":"Display","displayID":"2","name":"C27F390","serial":"809054551","tagID":"3"},{"UUID":"69","alphanumericSerial":"","deviceType":"VirtualScreen","displayID":"127","name":"Virtual 32:9","tagID":"5","tagID (Display)":"6","tagID (VirtualScreen)":"5"},{"deviceType":"DisplayGroup","name":"Default Group","tagID":"-1001"}"#
+        let parsed533 = try ManagedVirtualDisplay.parseInventory(v533)
+        check(!parsed533.structured && parsed533.names == ["LG ULTRAWIDE", "C27F390", "C27F390", "Virtual 32:9"] &&
+              parsed533.duplicateNames.contains("C27F390") && parsed533.tagIDs["Virtual 32:9"] == 5,
+              "BetterDisplay 5.3.3 comma-separated inventory with DisplayGroup parses")
+        check(rejects { _ = try ManagedVirtualDisplay.parseInventory("{\"name\":\"A\",\"displayID\":1},{\"name\":\"B\",\"displayID\":2},") },
+              "inventory with trailing comma rejects")
+        check(rejects { _ = try ManagedVirtualDisplay.parseInventory("{\"name\":\"A\",\"displayID\":1},,{\"name\":\"B\",\"displayID\":2}") },
+              "inventory with double comma rejects")
         check(rejects { _ = try ManagedVirtualDisplay.parseInventory("{\"name\":\"A\",\"displayID\":1} trailing") },
               "inventory with trailing garbage rejects")
         check(rejects { _ = try ManagedVirtualDisplay.parseInventory("plain text error") },

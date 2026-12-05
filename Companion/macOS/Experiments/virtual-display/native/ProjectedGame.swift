@@ -48,10 +48,13 @@ public final class ProjectedGame {
     }
 
     public func send(_ phase: ButtonPhase, button: MouseButton = .left, x: Int, y: Int,
-                     modifiers: CGEventFlags = [], forbiddenFrames: [CGRect] = []) throws {
+                     modifiers: CGEventFlags = [], forbiddenFrames: [CGRect] = [],
+                     returnCursor: CGPoint? = nil) throws {
         try target.validate()
         if phase == .down {
-            guard activeButton == nil else { throw ProbeError("Unexpected button sequence.") }
+            if activeButton != nil || gesture.last != nil {
+                release(forbiddenFrames: forbiddenFrames)
+            }
             activeButton = button
         } else {
             guard activeButton == button else { return }
@@ -60,7 +63,8 @@ public final class ProjectedGame {
         do {
             try gesture.handle(phase, point: point) { p, pt, last, number in
                 try target.postProjectionMouse(button: button, phase: p, point: pt, last: last,
-                                                 number: number, modifiers: modifiers, forbiddenFrames: forbiddenFrames)
+                                                 number: number, modifiers: modifiers,
+                                                 forbiddenFrames: forbiddenFrames, returnCursor: returnCursor)
             }
         } catch {
             if phase == .down { activeButton = nil }
@@ -70,11 +74,13 @@ public final class ProjectedGame {
     }
 
     public func scroll(x: Int, y: Int, deltaY: Int32, deltaX: Int32,
-                       modifiers: CGEventFlags = [], forbiddenFrames: [CGRect] = []) throws {
+                       modifiers: CGEventFlags = [], forbiddenFrames: [CGRect] = [],
+                       returnCursor: CGPoint? = nil) throws {
         try target.validate()
         let point = try target.geometry.canvasPoint(x: x, y: y)
         try target.postProjectionScroll(point: point, deltaY: deltaY, deltaX: deltaX,
-                                        modifiers: modifiers, forbiddenFrames: forbiddenFrames)
+                                        modifiers: modifiers, forbiddenFrames: forbiddenFrames,
+                                        returnCursor: returnCursor)
     }
 
     public func release(forbiddenFrames: [CGRect] = []) {

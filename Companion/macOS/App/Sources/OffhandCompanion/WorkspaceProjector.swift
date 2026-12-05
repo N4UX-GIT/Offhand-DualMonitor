@@ -1,5 +1,7 @@
 import AppKit
 import Combine
+import CoreImage
+import CoreMedia
 import ScreenCaptureKit
 import WorkspaceProjection
 
@@ -18,10 +20,13 @@ import WorkspaceProjection
     private var windows: [ProjectionPanel] = []
     private var views: [ProjectionView] = []
     private var capture: Task<Void, Never>?
+    private var stream: SCStream?
+    private var streamOutput: StreamOutput?
     private var watchdog: Timer?
     private var frames = ProjectionFrames()
     private var localKeyMonitor: Any?
     private var globalKeyMonitor: Any?
+    private var globalMouseUpMonitor: Any?
     private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     var diagnosticDetail: String {
@@ -50,13 +55,23 @@ import WorkspaceProjection
         forwardedEvents = 0
         lastEventSummary = "none"
         lastInputError = ""
-        status = "Waiting for the first WoW frame…"
+        status = "Waiting for the first WoW frame..."
         let current = frames.begin(at: uptime)
         open("Mainhand", surface: game.mainhand, screen: first)
         open("Workspace", surface: game.workspace, screen: screens.dropFirst().first ?? first)
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.frames.session == current else { return }
+                if self.ready, let activeGame = self.target {
+                    do {
+                        try self.checkSelection()
+                        try activeGame.validateCapture()
+                        _ = self.frames.presented(for: current, at: self.uptime)
+                    } catch {
+                        self.stop(error.localizedDescription)
+                    }
+                    return
+                }
                 if self.frames.timedOut(at: self.uptime) {
                     self.stop("WoW capture stopped updating. Check the window and start again.")
                 }
@@ -77,30 +92,66 @@ import WorkspaceProjection
                 let config = SCStreamConfiguration()
                 config.width = game.bitmapWidth
                 config.height = game.bitmapHeight
+                config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+                config.queueDepth = 3
+                config.pixelFormat = kCVPixelFormatType_32BGRA
                 config.ignoreShadowsSingleWindow = true
-                config.showsCursor = false
-                // Limit this prototype to one outstanding screenshot and at most ten requests per second.
-                while self.frames.session == current {
-                    let frame = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                    guard self.frames.session == current else { return }
-                    try self.checkSelection()
-                    try game.validateCapture()
-                    guard frame.width == game.bitmapWidth, frame.height == game.bitmapHeight,
-                          let main = frame.cropping(to: game.mainhand.crop),
-                          let work = frame.cropping(to: game.workspace.crop)
-                    else { throw ProjectionError("The captured frame does not fit the kept layout.") }
-                    guard self.frames.presented(for: current, at: self.uptime) else { return }
-                    self.views[0].show(main)
-                    self.views[1].show(work)
-                    if !self.ready {
-                        self.ready = true
-                        self.status = "Projecting WoW. Check both views before enabling Projection input."
+                config.showsCursor = true
+                let output = StreamOutput(
+                    session: current,
+                    expectedWidth: game.bitmapWidth,
+                    expectedHeight: game.bitmapHeight,
+                    mainCrop: game.mainhand.crop,
+                    workCrop: game.workspace.crop,
+                    onFrame: { [weak self] session, main, work in
+                        Task { @MainActor in
+                            self?.present(session: session, main: main, work: work)
+                        }
+                    },
+                    onHeartbeat: { [weak self] session in
+                        Task { @MainActor in
+                            guard let self, self.frames.session == session else { return }
+                            _ = self.frames.presented(for: session, at: self.uptime)
+                        }
+                    },
+                    onError: { [weak self] session, message in
+                        Task { @MainActor in
+                            guard let self, self.frames.session == session else { return }
+                            self.stop(message)
+                        }
                     }
-                    try await Task.sleep(nanoseconds: 100_000_000)
+                )
+                let newStream = SCStream(filter: filter, configuration: config, delegate: output)
+                let queue = DispatchQueue(label: "offhand.projection.capture", qos: .userInteractive)
+                try newStream.addStreamOutput(output, type: .screen, sampleHandlerQueue: queue)
+                try await newStream.startCapture()
+                guard self.frames.session == current else {
+                    try? await newStream.stopCapture()
+                    return
                 }
+                self.streamOutput = output
+                self.stream = newStream
             } catch {
                 if self.frames.session == current { self.stop(error.localizedDescription) }
             }
+        }
+    }
+
+    private func present(session: UUID, main: CGImage, work: CGImage) {
+        guard frames.session == session, let game = target else { return }
+        do {
+            try checkSelection()
+            try game.validateCapture()
+        } catch {
+            stop(error.localizedDescription)
+            return
+        }
+        guard frames.presented(for: session, at: uptime), views.count >= 2 else { return }
+        views[0].show(main)
+        views[1].show(work)
+        if !ready {
+            ready = true
+            status = "Projecting WoW. Check both views before enabling Projection input."
         }
     }
 
@@ -114,6 +165,7 @@ import WorkspaceProjection
                                      backing: .buffered, defer: false)
         window.isFloatingPanel = false
         window.hidesOnDeactivate = false
+        window.acceptsMouseMovedEvents = true
         window.collectionBehavior = [.fullScreenNone]
         let view = ProjectionView(surface: surface, role: role)
         view.projector = self
@@ -134,8 +186,8 @@ import WorkspaceProjection
         }
     }
 
-    private func installEscapeMonitors() {
-        removeEscapeMonitors()
+    private func installInputMonitors() {
+        removeInputMonitors()
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if event.keyCode == 53 {
                 Task { @MainActor in self?.disarm() }
@@ -151,11 +203,19 @@ import WorkspaceProjection
                 self.disarm()
             }
         }
+        globalMouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp]) { [weak self] event in
+            guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != ProjectedGame.syntheticEventTag else { return }
+            Task { @MainActor in
+                guard let self, self.inputEnabled, self.target?.isDragging == true else { return }
+                self.target?.release(forbiddenFrames: self.projectionQuartzFrames())
+            }
+        }
     }
 
-    private func removeEscapeMonitors() {
+    private func removeInputMonitors() {
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor); self.localKeyMonitor = nil }
         if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor); self.globalKeyMonitor = nil }
+        if let globalMouseUpMonitor { NSEvent.removeMonitor(globalMouseUpMonitor); self.globalMouseUpMonitor = nil }
     }
 
     private func checkSelection() throws {
@@ -171,7 +231,8 @@ import WorkspaceProjection
             guard frames.allowsInput(at: uptime) else { throw ProjectionError("Wait for a fresh WoW frame and try again.") }
             inputEnabled = true
             lastInputError = ""
-            installEscapeMonitors()
+            installInputMonitors()
+            views.forEach { $0.needsDisplay = true }
             status = "Projection input on (Mainhand and Workspace). Press Escape over a projection window to turn it off."
         } catch {
             lastInputError = error.localizedDescription
@@ -180,7 +241,7 @@ import WorkspaceProjection
     }
 
     func pointer(_ phase: ButtonPhase, button: MouseButton, role: String,
-                 pixel: (x: Int, y: Int)?, modifiers: CGEventFlags) {
+                 pixel: (x: Int, y: Int)?, modifiers: CGEventFlags, returnCursor: CGPoint?) {
         guard inputEnabled, let target else { return }
         if phase != .down && !target.isDragging { return }
         guard let pixel else {
@@ -191,34 +252,40 @@ import WorkspaceProjection
             try checkSelection()
             guard frames.allowsInput(at: uptime) else { throw ProjectionError("The projected frame is stale.") }
             try target.send(phase, button: button, x: pixel.x, y: pixel.y,
-                            modifiers: modifiers, forbiddenFrames: projectionQuartzFrames())
+                            modifiers: modifiers, forbiddenFrames: projectionQuartzFrames(),
+                            returnCursor: returnCursor)
             forwardedEvents += 1
             lastEventSummary = "\(role) \(button.rawValue)-\(phase.rawValue) (\(pixel.x),\(pixel.y))"
         } catch {
             lastInputError = error.localizedDescription
-            stop(error.localizedDescription)
+            disarm()
+            status = "Projection input paused: \(error.localizedDescription)"
         }
     }
 
-    func scroll(role: String, pixel: (x: Int, y: Int)?, deltaY: Int32, deltaX: Int32, modifiers: CGEventFlags) {
+    func scroll(role: String, pixel: (x: Int, y: Int)?, deltaY: Int32, deltaX: Int32,
+                modifiers: CGEventFlags, returnCursor: CGPoint?) {
         guard inputEnabled, let target, let pixel, !target.isDragging else { return }
         do {
             try checkSelection()
             guard frames.allowsInput(at: uptime) else { throw ProjectionError("The projected frame is stale.") }
             try target.scroll(x: pixel.x, y: pixel.y, deltaY: deltaY, deltaX: deltaX,
-                              modifiers: modifiers, forbiddenFrames: projectionQuartzFrames())
+                              modifiers: modifiers, forbiddenFrames: projectionQuartzFrames(),
+                              returnCursor: returnCursor)
             forwardedEvents += 1
             lastEventSummary = "\(role) scroll (\(pixel.x),\(pixel.y))"
         } catch {
             lastInputError = error.localizedDescription
-            stop(error.localizedDescription)
+            disarm()
+            status = "Projection input paused: \(error.localizedDescription)"
         }
     }
 
     func disarm() {
-        removeEscapeMonitors()
+        removeInputMonitors()
         target?.release(forbiddenFrames: projectionQuartzFrames())
         inputEnabled = false
+        views.forEach { $0.needsDisplay = true }
         if ready { status = "Projecting WoW. Projection input off." }
     }
 
@@ -226,6 +293,10 @@ import WorkspaceProjection
         frames.stop()
         capture?.cancel()
         capture = nil
+        let activeStream = stream
+        stream = nil
+        streamOutput = nil
+        Task { try? await activeStream?.stopCapture() }
         watchdog?.invalidate()
         watchdog = nil
         disarm()
@@ -269,6 +340,8 @@ private final class ProjectionPanel: NSPanel {
     let role: String
     weak var projector: WorkspaceProjector?
     private var image: CGImage?
+    private var hoverPoint: CGPoint?
+    private var trackingArea: NSTrackingArea?
 
     init(surface: ProjectionSurface, role: String) {
         self.surface = surface
@@ -281,11 +354,44 @@ private final class ProjectionPanel: NSPanel {
 
     func show(_ frame: CGImage) { image = frame; needsDisplay = true }
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: bounds,
+                                  options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.setFillColor(NSColor.black.cgColor)
         context.fill(bounds)
         if let image { context.draw(image, in: surface.fitted(in: bounds)) }
+        if projector?.inputEnabled == true, let pt = hoverPoint, surface.pixel(at: pt, in: bounds) != nil {
+            drawPointer(at: pt, in: context)
+        }
+    }
+
+    private func drawPointer(at pt: CGPoint, in context: CGContext) {
+        let path = CGMutablePath()
+        path.move(to: pt)
+        path.addLine(to: CGPoint(x: pt.x, y: pt.y - 15))
+        path.addLine(to: CGPoint(x: pt.x + 4, y: pt.y - 11.5))
+        path.addLine(to: CGPoint(x: pt.x + 6.5, y: pt.y - 16.5))
+        path.addLine(to: CGPoint(x: pt.x + 8.5, y: pt.y - 15.5))
+        path.addLine(to: CGPoint(x: pt.x + 6, y: pt.y - 10.5))
+        path.addLine(to: CGPoint(x: pt.x + 11, y: pt.y - 10.5))
+        path.closeSubpath()
+        context.saveGState()
+        context.addPath(path)
+        context.setFillColor(NSColor.white.cgColor)
+        context.setStrokeColor(NSColor.black.cgColor)
+        context.setLineWidth(1.5)
+        context.setLineJoin(.round)
+        context.drawPath(using: .fillStroke)
+        context.restoreGState()
     }
 
     private func isSynthetic(_ event: NSEvent) -> Bool {
@@ -301,16 +407,35 @@ private final class ProjectionPanel: NSPanel {
         return out
     }
 
+    private func quartzCursorLocation(for event: NSEvent) -> CGPoint? {
+        guard let window else { return nil }
+        let screenPoint = window.convertPoint(toScreen: event.locationInWindow)
+        return CGPoint(x: screenPoint.x, y: Screens.primaryHeight - screenPoint.y)
+    }
+
+    private func updateHover(for event: NSEvent) {
+        hoverPoint = convert(event.locationInWindow, from: nil)
+        if projector?.inputEnabled == true { needsDisplay = true }
+    }
+
     private func send(_ phase: ButtonPhase, button: MouseButton, _ event: NSEvent) {
         guard !isSynthetic(event) else { return }
+        updateHover(for: event)
         let allowedMask = button == .left ? 1 : 2
         guard (NSEvent.pressedMouseButtons & ~allowedMask) == 0 else { projector?.interruptDrag(); return }
         let point = convert(event.locationInWindow, from: nil)
         projector?.pointer(phase, button: button, role: role,
                            pixel: surface.pixel(at: point, in: bounds),
-                           modifiers: cgModifiers(event.modifierFlags))
+                           modifiers: cgModifiers(event.modifierFlags),
+                           returnCursor: quartzCursorLocation(for: event))
     }
 
+    override func mouseEntered(with event: NSEvent) { updateHover(for: event) }
+    override func mouseMoved(with event: NSEvent) { updateHover(for: event) }
+    override func mouseExited(with event: NSEvent) {
+        hoverPoint = nil
+        if projector?.inputEnabled == true { needsDisplay = true }
+    }
     override func mouseDown(with event: NSEvent) { send(.down, button: .left, event) }
     override func mouseDragged(with event: NSEvent) { send(.drag, button: .left, event) }
     override func mouseUp(with event: NSEvent) { send(.up, button: .left, event) }
@@ -332,8 +457,68 @@ private final class ProjectionPanel: NSPanel {
         guard dy != 0 || dx != 0 else { return }
         let point = convert(event.locationInWindow, from: nil)
         projector?.scroll(role: role, pixel: surface.pixel(at: point, in: bounds),
-                          deltaY: dy, deltaX: dx, modifiers: cgModifiers(event.modifierFlags))
+                          deltaY: dy, deltaX: dx, modifiers: cgModifiers(event.modifierFlags),
+                          returnCursor: quartzCursorLocation(for: event))
     }
 
     override func cancelOperation(_ sender: Any?) { projector?.disarm() }
+}
+
+private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    private let session: UUID
+    private let expectedWidth: Int
+    private let expectedHeight: Int
+    private let mainCrop: CGRect
+    private let workCrop: CGRect
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private let onFrame: @Sendable (UUID, CGImage, CGImage) -> Void
+    private let onHeartbeat: @Sendable (UUID) -> Void
+    private let onError: @Sendable (UUID, String) -> Void
+
+    init(session: UUID, expectedWidth: Int, expectedHeight: Int,
+         mainCrop: CGRect, workCrop: CGRect,
+         onFrame: @escaping @Sendable (UUID, CGImage, CGImage) -> Void,
+         onHeartbeat: @escaping @Sendable (UUID) -> Void,
+         onError: @escaping @Sendable (UUID, String) -> Void) {
+        self.session = session
+        self.expectedWidth = expectedWidth
+        self.expectedHeight = expectedHeight
+        self.mainCrop = mainCrop
+        self.workCrop = workCrop
+        self.onFrame = onFrame
+        self.onHeartbeat = onHeartbeat
+        self.onError = onError
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, sampleBuffer.isValid else { return }
+        guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[String: Any]],
+              let rawStatus = attachments.first?[SCStreamFrameInfo.status.rawValue] as? Int,
+              let status = SCFrameStatus(rawValue: rawStatus) else { return }
+        switch status {
+        case .idle, .blank, .suspended, .started:
+            onHeartbeat(session)
+            return
+        case .complete:
+            break
+        @unknown default:
+            return
+        }
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let width = CVPixelBufferGetWidth(pixelBuffer)
+        let height = CVPixelBufferGetHeight(pixelBuffer)
+        guard width == expectedWidth, height == expectedHeight else {
+            onError(session, "The captured frame does not fit the kept layout.")
+            return
+        }
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        guard let frame = ciContext.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: rect),
+              let main = frame.cropping(to: mainCrop),
+              let work = frame.cropping(to: workCrop) else { return }
+        onFrame(session, main, work)
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: any Error) {
+        onError(session, error.localizedDescription)
+    }
 }
