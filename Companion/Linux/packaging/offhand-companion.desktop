@@ -1,0 +1,28 @@
+[Desktop Entry]
+Type=Application
+Name=Offhand Companion
+GenericName=WoW display spanner
+Comment=Spans World of Warcraft over two displays for the Offhand addon
+Exec=offhand-companion
+Icon=offhand-companion
+Terminal=false
+Categories=Game;Utility;
+Keywords=WoW;Warcraft;Offhand;monitor;display;
+StartupWMClass=com.offhand.LinuxCompanion
+Actions=Span;Restore;Pause;Resume;
+
+[Desktop Action Span]
+Name=Span WoW
+Exec=offhand-companion span
+
+[Desktop Action Restore]
+Name=Restore WoW
+Exec=offhand-companion restore
+
+[Desktop Action Pause]
+Name=Pause background monitoring
+Exec=offhand-companion pause
+
+[Desktop Action Resume]
+Name=Resume background monitoring
+Exec=offhand-companion resume

@@ -1,0 +1,267 @@
+name: Linux Companion
+
+# Each family's root distribution, plus Ubuntu (the most used Debian child): the tests, a stand-in WoW window
+# spanned on a real X server with two monitors under two window managers (Openbox, which has no full screen
+# over chosen monitors, and Xfce's xfwm4, which has it), the family's package built, installed with its own package manager (which
+# proves every dependency name resolves there), and the app's window code loaded.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Companion/Linux/**"
+      - ".github/workflows/linux-app.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "Companion/Linux/**"
+      - ".github/workflows/linux-app.yml"
+  workflow_dispatch:
+    inputs:
+      everything:
+        description: Also run the long checks (all Debian/Ubuntu versions, Bazzite, UMU/Proton)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# a newer push to the same branch cancels the run still going (never on main)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    working-directory: Companion/Linux
+
+jobs:
+  debian:
+    name: ${{ matrix.image }} (.deb)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # debian:12 builds what's published, ubuntu:24.04 checks the Yaru theme; the rest when asked for everything
+        image: ${{ fromJSON(inputs.everything && '["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04"]' || '["debian:12", "ubuntu:24.04"]') }}
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools for testing and building
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3 python3-xlib x11-xserver-utils x11-utils \
+            xdotool wmctrl openbox xfwm4 xvfb xauth dpkg-dev xserver-xorg-core xserver-xorg-video-dummy \
+            gcc-mingw-w64-x86-64
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests
+      - name: Span a stand-in WoW window over two monitors
+        run: sh tests/x-smoke.sh openbox xfwm4
+      - name: Build the package
+        run: packaging/build-deb.sh
+      - name: Install it with apt
+        run: DEBIAN_FRONTEND=noninteractive apt-get install -y -q ./dist/offhand-companion_*_all.deb
+      - name: Run it
+        run: |
+          offhand-companion --version
+          test -f /usr/lib/offhand-companion/offhand-frame.exe
+          xvfb-run -a python3 tests/gui-smoke.py /usr/lib/offhand-companion
+      - name: Run it under Ubuntu's Yaru theme
+        if: matrix.image == 'ubuntu:24.04'
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q yaru-theme-gtk
+          GTK_THEME=Yaru-dark xvfb-run -a python3 tests/gui-smoke.py /usr/lib/offhand-companion
+          GTK_THEME=Yaru xvfb-run -a python3 tests/gui-smoke.py /usr/lib/offhand-companion
+      - name: Build the per-user install (any distribution, no root)
+        if: matrix.image == 'debian:12'
+        run: packaging/build-tarball.sh
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: matrix.image == 'debian:12'
+        with:
+          name: deb
+          path: Companion/Linux/dist/*.deb
+          retention-days: 3
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: matrix.image == 'debian:12'
+        with:
+          name: per-user-install
+          path: Companion/Linux/dist/*.tar.gz
+          retention-days: 3
+
+  fedora:
+    name: fedora (.rpm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: fedora:latest
+    steps:
+      - name: Tools for testing and building
+        working-directory: .
+        run: dnf install -y -q git python3 python3-xlib xrandr xwininfo xprop xdotool wmctrl openbox xfwm4 xorg-x11-server-Xvfb xorg-x11-xauth rpm-build xorg-x11-server-Xorg xorg-x11-drv-dummy mingw64-gcc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests
+      - name: Span a stand-in WoW window over two monitors
+        run: sh tests/x-smoke.sh openbox xfwm4
+      - name: Build the package
+        run: packaging/build-rpm.sh
+      - name: Install it with dnf
+        run: dnf install -y -q ./dist/offhand-companion-*.noarch.rpm
+      - name: Run it
+        run: |
+          offhand-companion --version
+          test -f /usr/lib/offhand-companion/offhand-frame.exe
+          xvfb-run -a python3 tests/gui-smoke.py /usr/lib/offhand-companion
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: rpm-fedora
+          path: Companion/Linux/dist/*.rpm
+          retention-days: 3
+
+  opensuse:
+    name: opensuse tumbleweed (.rpm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: opensuse/tumbleweed
+    steps:
+      - name: Tools for testing and building
+        working-directory: .
+        run: zypper -n -q install git tar gzip python3 python3-python-xlib xrandr xwininfo xprop xdotool wmctrl openbox xfwm4 xvfb-run rpm-build xorg-x11-server xf86-video-dummy dejavu-fonts
+      - name: The frame helper's compiler, if this openSUSE has it (the package is built without the helper if not)
+        working-directory: .
+        run: zypper -n -q install mingw64-cross-gcc || true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests
+      - name: Span a stand-in WoW window over two monitors
+        run: sh tests/x-smoke.sh openbox xfwm4
+      - name: Build the package
+        run: packaging/build-rpm.sh
+      - name: Install it with zypper
+        run: zypper -n -q --no-gpg-checks install ./dist/offhand-companion-*.noarch.rpm
+      - name: Run it
+        run: |
+          offhand-companion --version
+          xvfb-run -a python3 tests/gui-smoke.py /usr/lib/offhand-companion
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: rpm-opensuse
+          path: Companion/Linux/dist/*.rpm
+          retention-days: 3
+
+  arch:
+    name: arch (.pkg.tar.zst)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: archlinux:latest
+    steps:
+      - name: Tools for testing and building
+        working-directory: .
+        run: pacman -Syu --noconfirm --needed git base-devel python python-xlib xorg-xrandr xorg-xwininfo xorg-xprop xdotool wmctrl openbox xfwm4 xorg-server-xvfb xorg-xauth xorg-server xf86-video-dummy mingw-w64-gcc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests
+      - name: Span a stand-in WoW window over two monitors
+        run: sh tests/x-smoke.sh openbox xfwm4
+      - name: Build the package (makepkg won't run as root)
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE/Companion/Linux"
+          su builder -c "cd '$GITHUB_WORKSPACE/Companion/Linux' && packaging/build-arch.sh"
+      - name: Install it with pacman
+        run: pacman -U --noconfirm dist/offhand-companion-*.pkg.tar.*
+      - name: Run it
+        run: |
+          offhand-companion --version
+          test -f /usr/lib/offhand-companion/offhand-frame.exe
+          xvfb-run -a python3 tests/gui-smoke.py /usr/lib/offhand-companion
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: arch
+          path: Companion/Linux/dist/*.pkg.tar.*
+          retention-days: 3
+
+  wine-helper:
+    # The frame helper inside real Wine: a stand-in Wow.exe with a Windows title bar loses it, and keeps the
+    # size and place of what it draws
+    name: frame helper under Wine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Wine and the tools
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q wine wine64 xvfb openbox xdotool x11-utils gcc-mingw-w64-x86-64
+      - name: Take the title bar off a stand-in WoW window
+        run: sh tests/wine/helper-test.sh
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: frame-helper
+          path: Companion/Linux/build/offhand-frame.exe
+          retention-days: 3
+
+  umu-proton:
+    # WoW run through UMU under Proton, as Faugus Launcher does (no game ID, a ~/Faugus/<name> prefix): Proton
+    # names the windows steam_app_default; the Companion must find WoW's and leave Battle.net's alone
+    name: WoW under UMU/Proton (Faugus)
+    if: inputs.everything
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q xvfb openbox xdotool x11-utils python3-xlib \
+            gcc-mingw-w64-x86-64 libc6:i386
+      - name: UMU (its latest release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R Open-Wine-Components/umu-launcher -p '*zipapp.tar' -D "$RUNNER_TEMP/umu"
+          tar -xf "$RUNNER_TEMP"/umu/*zipapp.tar -C "$RUNNER_TEMP/umu"
+          find "$RUNNER_TEMP/umu" -name umu-run -type f | head -1 > "$RUNNER_TEMP/umu-path"
+          cat "$RUNNER_TEMP/umu-path"
+      - name: Find a stand-in WoW next to a stand-in Battle.net
+        timeout-minutes: 25
+        run: |
+          # (Valve's runtime container needs unprivileged user namespaces, which these test machines' AppArmor
+          # blocks by default; players' desktops allow them)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          UMU_RUN=$(cat "$RUNNER_TEMP/umu-path") sh tests/wine/umu-test.sh
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: always()
+        with:
+          name: umu-logs
+          path: Companion/Linux/build/umu-*.log
+          retention-days: 3
+
+  bazzite:
+    # Bazzite's own published images (KDE, its default, and GNOME): large, so space is freed first and the
+    # image is run by hand rather than as the job's container
+    name: bazzite ${{ matrix.edition }} (.rpm)
+    if: inputs.everything
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: kde
+            image: ghcr.io/ublue-os/bazzite:stable
+          - edition: gnome
+            image: ghcr.io/ublue-os/bazzite-gnome:stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Make room for the image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af >/dev/null
+          df -h / | tail -1
+      # Podman, as Bazzite itself uses: its images have more layers than Docker accepts ("max depth exceeded")
+      - name: Pull Bazzite
+        run: sudo podman pull -q ${{ matrix.image }}
+      - name: Test inside Bazzite
+        # --privileged: kwin_wayland carries a file capability a plain container may not grant (test machine only)
+        run: sudo podman run --rm --privileged -v "$GITHUB_WORKSPACE/Companion/Linux:/src:ro" ${{ matrix.image }} sh /src/tests/bazzite-ci.sh
