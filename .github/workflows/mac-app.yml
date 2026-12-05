@@ -44,7 +44,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Show tools
         run: |
@@ -57,7 +57,7 @@ jobs:
           OFFHAND_FOREVER_TEST_OUTPUT: ${{ runner.temp }}/synthetic-ForeverState.lua
         run: swift run OffhandCoreChecks
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: matrix.os == 'macos-26'
         with:
           name: synthetic-forever-fixture
@@ -91,14 +91,14 @@ jobs:
           sh Companion/macOS/check-test-package.sh "$RUNNER_TEMP/Offhand-Companion-for-Mac.zip" \
             "$RUNNER_TEMP/screens" "$(git rev-parse --short=8 HEAD)"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         if: matrix.os == 'macos-26'
         with:
           name: Offhand-Companion-screens
           path: ${{ runner.temp }}/screens
           retention-days: 3
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: Offhand-Companion-${{ matrix.os }}
           path: ${{ runner.temp }}/Offhand-Companion-for-Mac.zip
@@ -109,8 +109,8 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: N4UX-GIT/Offhand-DualMonitor
           ref: dda8d0bb67f4580f18dd5fda8a890597d9952b92
@@ -118,7 +118,7 @@ jobs:
           sparse-checkout: Core/Config.lua
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: synthetic-forever-fixture
           path: ${{ runner.temp }}/forever-fixture
@@ -134,8 +134,8 @@ jobs:
     needs: build
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           pattern: Offhand-Companion-macos-*
           path: ${{ runner.temp }}/packages
