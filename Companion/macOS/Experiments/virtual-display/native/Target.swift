@@ -21,30 +21,60 @@ private func layoutData(_ url: URL, digest: String) throws -> Data {
 struct GameWindow {
     let pid: pid_t, id: CGWindowID, launched: Date, frame: CGRect, bundle: URL
 
-    static func find(isGame: (String) -> Bool) throws -> GameWindow {
-        let games = NSWorkspace.shared.runningApplications.filter {
-            guard !$0.isTerminated, let path = $0.executableURL?.path else { return false }
-            return isGame(path)
+    static func find(isGame: (String) -> Bool, pid: pid_t? = nil, windowID: CGWindowID? = nil) throws -> GameWindow {
+        let app: NSRunningApplication
+        if let pid {
+            guard let matched = NSWorkspace.shared.runningApplications.first(where: {
+                !$0.isTerminated && $0.processIdentifier == pid &&
+                ($0.executableURL?.path).map(isGame) == true
+            }) else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
+            app = matched
+        } else {
+            let games = NSWorkspace.shared.runningApplications.filter {
+                guard !$0.isTerminated, let path = $0.executableURL?.path else { return false }
+                return isGame(path)
+            }
+            guard games.count == 1, let single = games.first else {
+                throw ProbeError("Show one windowed WoW client on the virtual screen.")
+            }
+            app = single
         }
-        guard games.count == 1, let app = games.first else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
-        return try readWindow(of: app)
+        return try readWindow(of: app, windowID: windowID, requireOnScreen: true)
     }
 
-    static func readWindow(of app: NSRunningApplication, forRelease id: CGWindowID? = nil) throws -> GameWindow {
-        let options: CGWindowListOption = id == nil ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionIncludingWindow
+    static func readWindow(of app: NSRunningApplication, windowID: CGWindowID? = nil,
+                           requireOnScreen: Bool = true) throws -> GameWindow {
+        let options: CGWindowListOption = windowID == nil ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionIncludingWindow
         guard let launch = app.launchDate, let bundle = app.bundleURL,
-              !app.isTerminated, (id != nil || !app.isHidden),
-              let entries = CGWindowListCopyWindowInfo(options, id ?? kCGNullWindowID) as? [[String:Any]]
+              !app.isTerminated, (!requireOnScreen || !app.isHidden),
+              let entries = CGWindowListCopyWindowInfo(options, windowID ?? kCGNullWindowID) as? [[String:Any]]
         else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
+        if let windowID {
+            guard let entry = entries.first(where: {
+                ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier &&
+                ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID &&
+                ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 &&
+                (!requireOnScreen || ($0[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue != false)
+            }),
+            let bounds = entry[kCGWindowBounds as String] as? [String:Any],
+            let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            else { throw ProbeError("Cannot identify the confirmed visible game window (PID \(app.processIdentifier), windowID \(windowID)).") }
+            return GameWindow(pid: app.processIdentifier, id: windowID, launched: launch, frame: rect, bundle: bundle)
+        }
         let matches = entries.filter {
-            ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier &&
-            ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
+            guard ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier,
+                  ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  ($0[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1 > 0,
+                  let bounds = $0[kCGWindowBounds as String] as? [String:Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  rect.width >= 64, rect.height >= 64 else { return false }
+            return true
         }
         guard matches.count == 1, let entry = matches.first,
               let number = entry[kCGWindowNumber as String] as? NSNumber,
               let bounds = entry[kCGWindowBounds as String] as? [String:Any],
               let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
-        else { throw ProbeError("Cannot identify a unique visible game window.") }
+        else { throw ProbeError("Cannot identify a unique visible game window (PID \(app.processIdentifier), matches=\(matches.count)).") }
         return GameWindow(pid: app.processIdentifier, id: number.uint32Value, launched: launch, frame: rect, bundle: bundle)
     }
 
@@ -60,12 +90,13 @@ final class GameTarget {
 
     private let isGame: (String) -> Bool
 
-    init(digest: String, isGame: @escaping (String) -> Bool, requestInput: Bool = true) throws {
+    init(digest: String, isGame: @escaping (String) -> Bool, requestInput: Bool = true,
+         pid: pid_t? = nil, windowID: CGWindowID? = nil) throws {
         self.isGame = isGame
         guard !requestInput || CGPreflightPostEventAccess() || CGRequestPostEventAccess() else {
             throw ProbeError("Allow the input helper in macOS Accessibility settings, then reconnect.")
         }
-        let game = try GameWindow.find(isGame: isGame)
+        let game = try GameWindow.find(isGame: isGame, pid: pid, windowID: windowID)
         window = game
         var folder = game.bundle.deletingLastPathComponent()
         var url = folder.appendingPathComponent("Interface/AddOns/Offhand/Core/CompanionTopology.lua")
@@ -117,7 +148,7 @@ final class GameTarget {
     }
 
     func validateCapture() throws {
-        let now = try GameWindow.find(isGame: isGame)
+        let now = try GameWindow.find(isGame: isGame, pid: window.pid, windowID: window.id)
         guard window.sameIdentity(now), window.frame == now.frame, CGDisplayIsActive(display) != 0,
               CGDisplayIsInMirrorSet(display) == 0, CGDisplayBounds(display) == displayFrame,
               Self.scale(of: display) == geometry.scale
@@ -145,7 +176,8 @@ final class GameTarget {
     func release(_ point: CGPoint, _ number: Int64) {
         // Balance a held press only while the same game window still exists.
         guard let app = NSRunningApplication(processIdentifier: window.pid),
-              let now = try? GameWindow.readWindow(of: app, forRelease: window.id), window.sameIdentity(now),
+              let now = try? GameWindow.readWindow(of: app, windowID: window.id, requireOnScreen: false),
+              window.sameIdentity(now),
               CGPreflightPostEventAccess() else { return }
         let x = min(max(0.5, point.x - window.frame.minX), max(0.5, now.frame.width - 0.5))
         let y = min(max(0.5, point.y - window.frame.minY), max(0.5, now.frame.height - 0.5))
@@ -232,7 +264,8 @@ final class GameTarget {
 
     func releaseProjection(button: MouseButton, point: CGPoint, number: Int64, forbiddenFrames: [CGRect]) {
         guard let app = NSRunningApplication(processIdentifier: window.pid),
-              let now = try? GameWindow.readWindow(of: app, forRelease: window.id), window.sameIdentity(now),
+              let now = try? GameWindow.readWindow(of: app, windowID: window.id, requireOnScreen: false),
+              window.sameIdentity(now),
               CGPreflightPostEventAccess() else { return }
         let x = min(max(0.5, point.x - window.frame.minX), max(0.5, now.frame.width - 0.5))
         let y = min(max(0.5, point.y - window.frame.minY), max(0.5, now.frame.height - 0.5))

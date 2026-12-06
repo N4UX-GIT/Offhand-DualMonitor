@@ -14,6 +14,7 @@ import WorkspaceProjection
     private(set) var forwardedEvents = 0
     private(set) var lastEventSummary = "none"
     private(set) var lastInputError = ""
+    var onLog: ((String) -> Void)?
 
     private var target: ProjectedGame?
     private var selectionCurrent: (() -> Bool)?
@@ -152,6 +153,7 @@ import WorkspaceProjection
         if !ready {
             ready = true
             status = "Projecting WoW. Check both views before enabling Projection input."
+            onLog?("Ready.")
         }
     }
 
@@ -260,6 +262,7 @@ import WorkspaceProjection
             lastInputError = error.localizedDescription
             disarm()
             status = "Projection input paused: \(error.localizedDescription)"
+            onLog?("Input paused: \(error.localizedDescription)")
         }
     }
 
@@ -278,6 +281,7 @@ import WorkspaceProjection
             lastInputError = error.localizedDescription
             disarm()
             status = "Projection input paused: \(error.localizedDescription)"
+            onLog?("Input paused: \(error.localizedDescription)")
         }
     }
 
@@ -290,6 +294,7 @@ import WorkspaceProjection
     }
 
     func stop(_ reason: String = "") {
+        let wasActive = running || stream != nil
         frames.stop()
         capture?.cancel()
         capture = nil
@@ -308,6 +313,9 @@ import WorkspaceProjection
         running = false
         ready = false
         status = reason
+        if !reason.isEmpty && reason != "Projection closed." && (wasActive || reason.contains("Cannot") || reason.contains("Wait") || reason.contains("Allow") || reason.contains("Resume") || reason.contains("Choose")) {
+            onLog?(reason)
+        }
     }
 
 }

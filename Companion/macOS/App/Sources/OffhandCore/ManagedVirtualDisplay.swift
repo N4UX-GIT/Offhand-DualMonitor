@@ -78,6 +78,7 @@ public struct ManagedVirtualDisplay {
     private let command: ([String]) throws -> String
     private let pause: () -> Void
     private let ready: (UInt32, SourceDisplayMode) -> Bool
+    private let configureDisplay: (UInt32, SourceDisplayMode) -> Void
     private let checkRemoval: (UInt32) throws -> Void
     private let online: (UInt32) -> Bool
 
@@ -85,10 +86,12 @@ public struct ManagedVirtualDisplay {
     public init(id: UUID, command: @escaping ([String]) throws -> String,
                 ready: @escaping (UInt32, SourceDisplayMode) -> Bool,
                 checkRemoval: @escaping (UInt32) throws -> Void, online: @escaping (UInt32) -> Bool,
+                configureDisplay: @escaping (UInt32, SourceDisplayMode) -> Void = { _, _ in },
                 pause: @escaping () -> Void = { Thread.sleep(forTimeInterval: 0.5) }) {
         self.name = "Offhand-" + id.uuidString
         self.command = command
         self.ready = ready
+        self.configureDisplay = configureDisplay
         self.checkRemoval = checkRemoval
         self.online = online
         self.pause = pause
@@ -343,14 +346,40 @@ public struct ManagedVirtualDisplay {
         return id
     }
 
-    private func waitForMode(_ mode: SourceDisplayMode, tag: UInt32, structured: Bool) throws -> UInt32 {
-        let deadline = ProcessInfo.processInfo.systemUptime + 6
-        for attempt in 0..<12 {
+    private func setDisplayMode(_ mode: SourceDisplayMode, structured: Bool) {
+        do {
+            _ = try command(["set", "-type=VirtualScreen", "-objectType=display", "-name=" + name,
+                             "-resolution=" + mode.resolution, "-hiDPI=off"])
+        } catch let error as SourceDisplayError where !structured && (error.errorDescription ?? "").contains("BetterDisplay rejected") {
+            _ = try? command(["set", "-type=VirtualScreen", "-name=" + name,
+                              "-resolution=" + mode.resolution, "-hiDPI=off"])
+        } catch {
+        }
+    }
+
+    private func waitForMode(_ mode: SourceDisplayMode, tag: UInt32, structured: Bool, allowConfigure: Bool) throws -> UInt32 {
+        let deadline = ProcessInfo.processInfo.systemUptime + 8
+        var configured = false
+        for attempt in 0..<16 {
             if (try? connected(tag, structured: structured)) == true,
-               (try? screen("-resolution", structured: structured)) == mode.resolution,
-               let id = try? displayID(structured: structured), ready(id, mode) { return id }
+               let id = try? displayID(structured: structured) {
+                let matchesCore = ready(id, mode)
+                let providerRes = try? screen("-resolution", structured: structured)
+                if matchesCore, (providerRes == mode.resolution || (configured && providerRes == nil)) {
+                    return id
+                }
+                if allowConfigure && !configured {
+                    configured = true
+                    setDisplayMode(mode, structured: structured)
+                    configureDisplay(id, mode)
+                    if ready(id, mode) {
+                        let updatedRes = try? screen("-resolution", structured: structured)
+                        if updatedRes == nil || updatedRes == mode.resolution { return id }
+                    }
+                }
+            }
             if ProcessInfo.processInfo.systemUptime >= deadline { break }
-            if attempt < 11 { pause() }
+            if attempt < 15 { pause() }
         }
         throw SourceDisplayError("The provider and macOS did not confirm an extended \(mode.resolution) display at 1×. If already connected, disconnect before changing size.")
     }
@@ -358,7 +387,7 @@ public struct ManagedVirtualDisplay {
     public func connect(_ mode: SourceDisplayMode) throws -> UInt32 {
         let existing = try definitionTag()
         if let existing, try connected(existing.tag, structured: existing.structured) {
-            return try waitForMode(mode, tag: existing.tag, structured: existing.structured)
+            return try waitForMode(mode, tag: existing.tag, structured: existing.structured, allowConfigure: false)
         }
         let settings = ["-useResolutionList=on", "-resolutionList=" + mode.resolution, "-virtualScreenHiDPI=off"]
         do {
@@ -380,7 +409,7 @@ public struct ManagedVirtualDisplay {
                 structured = created.structured
             }
             _ = try definition("set", tag, ["-connected=on"], structured: structured)
-            return try waitForMode(mode, tag: tag, structured: structured)
+            return try waitForMode(mode, tag: tag, structured: structured, allowConfigure: true)
         } catch {
             let cause = error.localizedDescription
             do { try disconnect() }

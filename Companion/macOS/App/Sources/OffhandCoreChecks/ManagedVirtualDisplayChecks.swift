@@ -7,6 +7,7 @@ private final class FakeDisplayProvider {
     var exists = false, on = false, online = false, extended = true, keepOnline = false
     var blocked = false, partialInventory = false, duplicateTag = false, failAfterCreate = false
     var loseOffReply = false
+    var bootsInHiDPI = false, configuredLoDPI = false
     var delayedMode = 0
     var resolution = ""
     var mutations: [[String]] = []
@@ -16,7 +17,13 @@ private final class FakeDisplayProvider {
         ManagedVirtualDisplay(id: id, command: execute, ready: { id, _ in id == 9 && self.online && self.extended },
             checkRemoval: { id in
                 if self.blocked || id != 9 { throw SourceDisplayError("Source occupied") }
-            }, online: { $0 == 9 && self.online }, pause: {})
+            }, online: { $0 == 9 && self.online }, configureDisplay: { id, mode in
+                if id == 9 && self.bootsInHiDPI {
+                    self.configuredLoDPI = true
+                    self.extended = true
+                    self.resolution = mode.resolution
+                }
+            }, pause: {})
     }
 
     private func execute(_ args: [String]) throws -> String {
@@ -53,7 +60,14 @@ private final class FakeDisplayProvider {
             if args.first == "get", args.last == "-connected" { return on ? "on" : "off" }
             if args.first == "set" {
                 mutations.append(args)
-                if args.last == "-connected=on" { on = true; online = true }
+                if args.last == "-connected=on" {
+                    on = true
+                    online = true
+                    if bootsInHiDPI {
+                        extended = false
+                        resolution = "1920x554"
+                    }
+                }
                 else if args.last == "-connected=off" {
                     on = false
                     online = keepOnline
@@ -137,6 +151,13 @@ func checkManagedVirtualDisplay() {
         lost.loseOffReply = true
         try lost.source().disconnect()
         check(!lost.online, "readback confirms disconnect even after its reply is lost")
+
+        let hidpi = FakeDisplayProvider()
+        hidpi.bootsInHiDPI = true
+        let hidpiMode = try SourceDisplayMode(width: 3840, height: 1108)
+        let hidpiId = try hidpi.source().connect(hidpiMode)
+        check(hidpiId == 9 && hidpi.configuredLoDPI && hidpi.resolution == "3840x1108" && hidpi.online,
+              "auto-switches newly connected HiDPI virtual display to 1x LoDPI mode")
         let source = CGRect(x: -4500, y: 0, width: 4500, height: 1112)
         let safe = CGRect(x: 0, y: 50, width: 1920, height: 960)
         try SourceDisplayRemoval.check(bounds: source, isMain: false, screenCount: 2, windowsByGame: [[safe]])

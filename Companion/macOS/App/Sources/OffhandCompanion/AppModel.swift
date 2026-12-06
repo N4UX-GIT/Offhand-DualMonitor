@@ -867,6 +867,9 @@ final class AppModel: ObservableObject {
 
     @available(macOS 14.0, *)
     @MainActor func openProjection() {
+        if projector.onLog == nil {
+            projector.onLog = { [weak self] line in self?.note("Projection: " + line) }
+        }
         guard !virtualSource.busy else { projector.stop("Wait for the virtual display operation to finish."); return }
         endProjection = { [weak projector] in
             if let projector, projector.running { projector.stop("Projection stopped because the session or display layout changed.") }
@@ -1728,7 +1731,7 @@ final class AppModel: ObservableObject {
         static let website = "https://www.offhandwow.com/"
         static let discord = "https://discord.gg/J2P3SM6pAY"
         static let curseForge = "https://www.curseforge.com/wow/addons/offhand"
-        static let macBuilds = "https://github.com/N4UX-GIT/Offhand-DualMonitor/actions/workflows/mac-app.yml"
+        static let macBuilds = "https://github.com/Abysmal-Kabal/offhand-mac-companion/actions/workflows/mac-app.yml"
     }
 
     func open(_ link: String) {

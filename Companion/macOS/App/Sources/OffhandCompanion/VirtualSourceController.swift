@@ -122,7 +122,9 @@ final class VirtualSourceController: ObservableObject {
                             try allowed()
                             try Self.checkRemoval(display, gamePIDs: gamePIDs)
                         }
-                    }, online: { CGDisplayIsOnline($0) != 0 })
+                    }, online: { CGDisplayIsOnline($0) != 0 }, configureDisplay: { display, mode in
+                        DispatchQueue.main.sync { Self.applyLoDPIMode(display, mode) }
+                    })
                     if let mode {
                         let display = try source.connect(mode)
                         let label = DispatchQueue.main.sync {
@@ -165,6 +167,17 @@ final class VirtualSourceController: ObservableObject {
         return Screens.read().contains {
             $0.id == id && $0.scale == 1 && $0.pixelWidth == mode.width && $0.pixelHeight == mode.height
         }
+    }
+
+    @MainActor private static func applyLoDPIMode(_ id: UInt32, _ mode: SourceDisplayMode) {
+        let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
+        guard let rawModes = CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode] else { return }
+        let matches = rawModes.filter {
+            $0.width == mode.width && $0.height == mode.height &&
+            $0.pixelWidth == mode.width && $0.pixelHeight == mode.height
+        }
+        guard let chosen = matches.first(where: { $0.refreshRate >= 59 }) ?? matches.first else { return }
+        _ = CGDisplaySetDisplayMode(id, chosen, nil)
     }
 
     @MainActor private static func checkRemoval(_ id: UInt32, gamePIDs: Set<Int32>) throws {

@@ -21,7 +21,7 @@ public final class ProjectedGame {
     public init(contents: Data, layoutURL: URL, pid: pid_t, windowID: CGWindowID, displayID: CGDirectDisplayID,
                 width: Int, height: Int, game: CGRect, work: CGRect, isGame: @escaping (String) -> Bool) throws {
         let digest = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
-        let t = try GameTarget(digest: digest, isGame: isGame, requestInput: false)
+        let t = try GameTarget(digest: digest, isGame: isGame, requestInput: false, pid: pid, windowID: windowID)
         let g = t.geometry
         let r = g.workspace
         let bar = Int(g.titlePixels.rounded())
