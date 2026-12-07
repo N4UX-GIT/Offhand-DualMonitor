@@ -179,7 +179,7 @@ jobs:
           dist/Offhand.exe
 
     - name: Create Release and upload addon assets
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         name: ${{ steps.metadata.outputs.release_name }}
         body_path: dist/release-notes.md
@@ -232,7 +232,7 @@ jobs:
           dist/publication-2.1.3/companion-release/checksums-sha256.txt
     - name: Stage the add-on as Pre-Release Beta 27
       if: github.ref_name == 'v2.1.3-beta.27'
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         name: ${{ steps.metadata.outputs.release_name }}
         body_path: dist/publication-2.1.3/release-notes.md
@@ -247,7 +247,7 @@ jobs:
           dist/publication-2.1.3/checksums-sha256.txt
     - name: Stage the clean Companion release separately
       if: github.ref_name == 'v2.1.3'
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         name: Offhand Companion v2.1.3
         body_path: docs/COMPANION-2.1.3-RELEASE-NOTES.md
@@ -294,7 +294,7 @@ jobs:
 
     - name: Stage Pre-Release Beta 28
       if: github.ref_name == 'v2.1.5-beta.28'
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         name: Offhand v2.1.5 Pre-Release Beta 28
         body_path: dist/publication-2.1.5/release-notes.md
@@ -309,7 +309,7 @@ jobs:
           dist/publication-2.1.5/checksums-sha256.txt
     - name: Stage Companion 2.1.5 separately
       if: github.ref_name == 'v2.1.5'
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         name: Offhand Companion v2.1.5
         body_path: docs/COMPANION-2.1.5-RELEASE-NOTES.md
@@ -372,7 +372,7 @@ jobs:
           dist/publication-2.1.5-beta.29/publication.json
           dist/publication-2.1.5-beta.29/checksums-sha256.txt
     - name: Stage Beta 29 as a draft prerelease
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         name: Offhand v2.1.5 Pre-Release Beta 29
         body_path: dist/publication-2.1.5-beta.29/release-notes.md
@@ -445,7 +445,7 @@ jobs:
           release-source/dist/publication-2.1.5-beta.30/checksums-sha256.txt
           release-source/dist/publication-2.1.5-beta.30/curseforge-changelog.md
     - name: Stage Beta 30 as a draft prerelease
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         tag_name: v2.1.5-beta.30
         name: Offhand v2.1.5 Pre-Release Beta 30
@@ -511,7 +511,7 @@ jobs:
           release-source/dist/beta31/checksums-sha256.txt
           release-source/dist/beta31/curseforge-changelog.md
     - name: Stage Beta 31 as a draft prerelease
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
       with:
         tag_name: v2.1.5-beta.31
         name: Offhand v2.1.5 Pre-Release Beta 31
