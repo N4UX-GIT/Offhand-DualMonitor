@@ -610,7 +610,9 @@ final class AppModel: ObservableObject {
                 let writtenData = Data(writtenText.utf8)
                 if let existing = confirmedSpan, Self.sameProjectionGeometry(existing.placement.layout, layout) {
                     confirmedSpan = (existing.placement, writtenData)
-                    projector.updateLayout(contents: writtenData)
+                    MainActor.assumeIsolated {
+                        projector.updateLayout(contents: writtenData)
+                    }
                 } else {
                     endProjection?()
                 }

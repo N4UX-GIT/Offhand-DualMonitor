@@ -10,7 +10,7 @@ import WorkspaceProjection
     @Published private(set) var running = false
     @Published private(set) var ready = false
     @Published private(set) var inputEnabled = false
-    @Published private(set) var borderless: Bool
+    @Published private(set) var borderless = UserDefaults.standard.bool(forKey: WorkspaceProjector.borderlessDefaultsKey)
     @Published private(set) var status = ""
     private(set) var forwardedEvents = 0
     private(set) var lastEventSummary = "none"
@@ -43,11 +43,6 @@ import WorkspaceProjection
         let bridgeMode = cursorBridge?.isActive == true ? "tap" : "fallback"
         let caged = cursorBridge?.isCaged == true ? "yes" : "no"
         return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeMode), caged=\(caged), borderless=\(borderless ? "yes" : "no"), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)"
-    }
-
-    override init() {
-        self.borderless = UserDefaults.standard.bool(forKey: Self.borderlessDefaultsKey)
-        super.init()
     }
 
     @available(macOS 14.0, *)
@@ -1099,6 +1094,8 @@ private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @u
         switch status {
         case .idle, .blank, .suspended, .started:
             onHeartbeat(session)
+            return
+        case .stopped:
             return
         case .complete:
             break

@@ -5,7 +5,7 @@ import OffhandCore
 
 /// Runtime wrapper around CoreGraphics' CGVirtualDisplay classes (macOS 11+), requiring no private headers
 /// or external provider app. Runs serially under VirtualSourceController's directory lock.
-final class NativeVirtualDisplay {
+final class NativeVirtualDisplay: @unchecked Sendable {
     let displayName = "Offhand Virtual Display"
     private var displayObject: AnyObject?
     private(set) var currentDisplayID: CGDirectDisplayID?
