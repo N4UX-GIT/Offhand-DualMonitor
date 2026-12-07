@@ -13,10 +13,23 @@ public final class ProjectedGame {
     public var windowID: CGWindowID { target.window.id }
     public var pid: pid_t { target.window.pid }
     public var frame: CGRect { target.window.frame }
+    public var displayFrame: CGRect { target.displayFrame }
+    public var contentQuartzFrame: CGRect {
+        let g = target.geometry
+        return CGRect(x: g.left,
+                      y: g.top + g.titlePixels / g.scale,
+                      width: Double(g.width) / g.scale,
+                      height: Double(g.height) / g.scale)
+    }
     public var scale: Double { target.geometry.scale }
     public var bitmapWidth: Int { target.geometry.width }
     public var bitmapHeight: Int { target.geometry.height + Int(target.geometry.titlePixels.rounded()) }
     public var isDragging: Bool { gesture.last != nil }
+
+    public func updateLayout(contents: Data) {
+        let digest = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+        target.updateDigest(digest)
+    }
 
     public init(contents: Data, layoutURL: URL, pid: pid_t, windowID: CGWindowID, displayID: CGDirectDisplayID,
                 width: Int, height: Int, game: CGRect, work: CGRect, isGame: @escaping (String) -> Bool) throws {

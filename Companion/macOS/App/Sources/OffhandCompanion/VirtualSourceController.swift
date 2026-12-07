@@ -4,18 +4,60 @@ import Darwin
 import OffhandCore
 
 final class VirtualSourceController: ObservableObject {
+    enum ProviderKind: String, CaseIterable, Identifiable {
+        case native
+        case betterDisplay
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .native: return "Built-in (Free)"
+            case .betterDisplay: return "BetterDisplay"
+            }
+        }
+    }
+
+    private static let providerDefaultsKey = "virtualSourceProvider"
+
+    @Published var provider: ProviderKind {
+        didSet {
+            UserDefaults.standard.set(provider.rawValue, forKey: Self.providerDefaultsKey)
+            if provider == .native && activeNativeDisplayID == nil {
+                name = nil
+            } else if provider == .betterDisplay {
+                name = (try? VirtualDisplayIdentity.read(from: record)).map { "Offhand-" + $0.uuidString }
+            }
+        }
+    }
     @Published private(set) var busy = false
     @Published private(set) var name: String?
     @Published private(set) var status = ""
     @Published private(set) var lastDiagnostic = ""
+    @Published private(set) var activeNativeDisplayID: CGDirectDisplayID?
+    @Published private(set) var betterDisplayConnected = false
 
+    var isSourceConnected: Bool {
+        activeNativeDisplayID != nil || betterDisplayConnected
+    }
+
+    var canDisconnectSource: Bool {
+        activeNativeDisplayID != nil || (provider == .betterDisplay && name != nil)
+    }
+
+    private let nativeDisplay = NativeVirtualDisplay()
     private let directory: URL
     private var record: URL { directory.appendingPathComponent("source-id") }
 
     init() {
-        directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Offhand Companion/Virtual Display", isDirectory: true)
-        if let id = try? VirtualDisplayIdentity.read(from: record) { name = "Offhand-" + id.uuidString }
+        self.directory = dir
+        let savedProvider = UserDefaults.standard.string(forKey: Self.providerDefaultsKey).flatMap(ProviderKind.init(rawValue:))
+        let initialProvider = savedProvider ?? (NativeVirtualDisplay.isAvailable ? .native : .betterDisplay)
+        self.provider = initialProvider
+        if initialProvider == .betterDisplay,
+           let id = try? VirtualDisplayIdentity.read(from: dir.appendingPathComponent("source-id")) {
+            self.name = "Offhand-" + id.uuidString
+        }
     }
 
     @MainActor func connect(width: String, height: String, allowed: @escaping @MainActor () throws -> Void) {
@@ -33,16 +75,79 @@ final class VirtualSourceController: ObservableObject {
         guard !busy else { return }
         do { try allowed() } catch { status = error.localizedDescription; return }
         busy = true
-        status = mode == nil ? "Checking the source before disconnecting…" : "Connecting the virtual source…"
+        let activeProvider: ProviderKind = mode == nil && activeNativeDisplayID != nil ? .native : provider
+        status = mode == nil ? "Checking the source before disconnecting..." : "Connecting the virtual source..."
+        if activeProvider == .native {
+            performNative(mode, allowed: allowed)
+            return
+        }
         Task { @MainActor in
             do {
-                let provider = try await Self.providerExecutable()
+                let executable = try await Self.providerExecutable()
                 try allowed()
-                perform(mode, provider: provider, allowed: allowed)
+                performBetterDisplay(mode, provider: executable, allowed: allowed)
             } catch {
                 lastDiagnostic = "launch error=\(error.localizedDescription)"
                 status = error.localizedDescription
                 busy = false
+            }
+        }
+    }
+
+    @MainActor private func performNative(_ mode: SourceDisplayMode?,
+                                          allowed: @escaping @MainActor () throws -> Void) {
+        let directory = self.directory
+        let native = self.nativeDisplay
+        let actionLabel = mode.map { "connect \($0.resolution)" } ?? "disconnect"
+        DispatchQueue.global(qos: .userInitiated).async {
+            let message: String
+            var diagnostic = "Built-in CGVirtualDisplay, action=\(actionLabel)"
+            var newActiveID: CGDirectDisplayID? = native.currentDisplayID
+            var newName: String? = native.currentDisplayID != nil ? native.displayName : nil
+            do {
+                message = try Self.withLock(in: directory) {
+                    if let mode {
+                        let display = try native.connect(mode, ready: { id, expected in
+                            DispatchQueue.main.sync { Self.matches(id, expected) }
+                        }, configureDisplay: { id, expected in
+                            DispatchQueue.main.sync { Self.applyLoDPIMode(id, expected) }
+                        }, pause: {
+                            Thread.sleep(forTimeInterval: 0.5)
+                        })
+                        let label = DispatchQueue.main.sync {
+                            Screens.read().first(where: { $0.id == display })?.summary ?? "display ID \(display)"
+                        }
+                        newActiveID = display
+                        newName = native.displayName
+                        diagnostic += ", result=connected displayID \(display)"
+                        return "Connected at \(mode.resolution) (1x). In Setup select \(label) for Mainhand and one Workspace."
+                    }
+                    try native.disconnect(checkRemoval: { id in
+                        let gamePIDs = try MacWoWProcesses.runningPIDs()
+                        try DispatchQueue.main.sync {
+                            try allowed()
+                            try Self.checkRemoval(id, gamePIDs: gamePIDs)
+                        }
+                    }, online: { CGDisplayIsOnline($0) != 0 }, pause: {
+                        Thread.sleep(forTimeInterval: 0.5)
+                    })
+                    newActiveID = nil
+                    newName = nil
+                    diagnostic += ", result=disconnected"
+                    return "Built-in virtual display disconnected."
+                }
+            } catch {
+                diagnostic += ", error=\(error.localizedDescription)"
+                message = error.localizedDescription
+                newActiveID = native.currentDisplayID
+                newName = native.currentDisplayID != nil ? native.displayName : nil
+            }
+            DispatchQueue.main.async {
+                self.activeNativeDisplayID = newActiveID
+                self.name = newName
+                self.status = message
+                self.lastDiagnostic = diagnostic
+                self.busy = false
             }
         }
     }
@@ -78,14 +183,15 @@ final class VirtualSourceController: ObservableObject {
         return (executable, true, bundleVersion(at: app.bundleURL ?? url))
     }
 
-    @MainActor private func perform(_ mode: SourceDisplayMode?,
-                                    provider: (executable: URL, justLaunched: Bool, version: String),
-                                    allowed: @escaping @MainActor () throws -> Void) {
+    @MainActor private func performBetterDisplay(_ mode: SourceDisplayMode?,
+                                               provider: (executable: URL, justLaunched: Bool, version: String),
+                                               allowed: @escaping @MainActor () throws -> Void) {
         let directory = self.directory, record = self.record
         let actionLabel = mode.map { "connect \($0.resolution)" } ?? "disconnect"
         DispatchQueue.global(qos: .userInitiated).async {
             let message: String
             var diagnostic = "BetterDisplay \(provider.version), action=\(actionLabel)"
+            var connectedAfter = self.betterDisplayConnected
             do {
                 message = try Self.withLock(in: directory) {
                     let attempts = provider.justLaunched ? 6 : 1
@@ -110,6 +216,7 @@ final class VirtualSourceController: ObservableObject {
                     else if let saved = try VirtualDisplayIdentity.read(from: record) { id = saved }
                     else {
                         diagnostic += ", result=no managed source"
+                        connectedAfter = false
                         return "Companion has no managed virtual source."
                     }
                     let source = ManagedVirtualDisplay(id: id, command: {
@@ -130,10 +237,12 @@ final class VirtualSourceController: ObservableObject {
                         let label = DispatchQueue.main.sync {
                             Screens.read().first(where: { $0.id == display })?.summary ?? "display ID \(display)"
                         }
+                        connectedAfter = true
                         diagnostic += ", result=connected displayID \(display)"
                         return "Connected at \(mode.resolution) (1×). In Setup select \(label) for Mainhand and one Workspace."
                     }
                     try source.disconnect()
+                    connectedAfter = false
                     diagnostic += ", result=disconnected"
                     return "Source disconnected. Create / Connect reuses the saved definition."
                 }
@@ -143,7 +252,10 @@ final class VirtualSourceController: ObservableObject {
             }
             let saved = try? VirtualDisplayIdentity.read(from: record)
             DispatchQueue.main.async {
-                self.name = saved.map { "Offhand-" + $0.uuidString }
+                self.betterDisplayConnected = connectedAfter
+                if self.provider == .betterDisplay {
+                    self.name = saved.map { "Offhand-" + $0.uuidString }
+                }
                 self.status = message
                 self.lastDiagnostic = diagnostic
                 self.busy = false

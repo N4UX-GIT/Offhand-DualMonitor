@@ -143,21 +143,37 @@ struct ContentView: View {
                     Text(sizingMessage).font(.caption).textSelection(.enabled)
                 }
                 HStack {
+                    Text("Provider").font(.caption)
+                    Picker("Provider", selection: $source.provider) {
+                        ForEach(VirtualSourceController.ProviderKind.allCases) { kind in
+                            Text(kind.label).tag(kind)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .disabled(source.isSourceConnected || source.busy || projector.running)
+                }
+                HStack {
                     Button("Create / Connect Source") { source.connect(width: width, height: height, allowed: checkSource) }
                     Button("Disconnect Source") { source.disconnect(allowed: checkSource) }
-                        .disabled(source.name == nil)
+                        .disabled(!source.canDisconnectSource)
                 }
                 .disabled(source.busy || projector.running)
                 if let name = source.name { Text(name).font(.caption).textSelection(.enabled) }
                 if !source.status.isEmpty { Text(source.status).font(.caption).textSelection(.enabled) }
-                Text("Keep a layout with Mainhand and one Workspace on the same extended virtual display. Move the two projection windows onto your monitors.")
+                Text("Keep a layout with Mainhand and one Workspace on the same extended virtual display. Move the two projection windows onto your monitors (positions are remembered).")
                     .font(.caption)
                 HStack {
                     Button(projector.running ? "Stop Projection" : "Open Projection") {
                         if projector.running { projector.stop() } else { start() }
                     }.disabled(source.busy)
+                    if projector.running {
+                        Button(projector.borderless ? "Show Title Bars" : "Borderless") {
+                            projector.toggleBorderless()
+                        }
+                    }
                     if projector.ready {
-                        Button(projector.inputEnabled ? "Disable Projection Input" : "Enable Projection Input") {
+                        Button(projector.inputEnabled ? "Disable Input (Ctrl+Opt+Cmd+O)" : "Enable Input (Ctrl+Opt+Cmd+O)") {
                             projector.toggleInput()
                         }
                     }
@@ -165,6 +181,9 @@ struct ContentView: View {
                 if !projector.status.isEmpty {
                     Text(projector.status).font(.caption).textSelection(.enabled)
                 }
+                Text("Tips: Set macOS 'Click wallpaper to reveal desktop' to 'Only in Stage Manager'. With WoW closed, Config.wtf vsync \"0\", gxTripleBuffer \"0\", maxFPSBk \"60\" cut input lag.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }

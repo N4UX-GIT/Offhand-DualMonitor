@@ -548,7 +548,7 @@ final class AppModel: ObservableObject {
             return
         }
         guard trial == nil else { note("Keep or undo the current window test first."); return }
-        endProjection?()
+        if action != .writeFromWindow { endProjection?() }
         if !automatic {
             stopGraphicsRecovery()
             displayTimer?.invalidate()
@@ -604,9 +604,17 @@ final class AppModel: ObservableObject {
                 else { throw PlacementError.selectionChanged }
                 let currentAccess = bridgeAccess(install, app: window.app)
                 guard currentAccess.hasTarget, currentAccess.session == access.session else { throw PlacementError.selectionChanged }
-                try bridge.write(TopologyWriter.lua(layout, generatedAt: TopologyWriter.timestamp()),
+                let writtenText = TopologyWriter.lua(layout, generatedAt: TopologyWriter.timestamp())
+                try bridge.write(writtenText,
                                  replacing: beforeFile, as: currentAccess, using: install.write)
-                note("Layout written from WoW’s window at \(layout.physicalWidth) x \(layout.physicalHeight) pixels. In WoW, type /reload.")
+                let writtenData = Data(writtenText.utf8)
+                if let existing = confirmedSpan, Self.sameProjectionGeometry(existing.placement.layout, layout) {
+                    confirmedSpan = (existing.placement, writtenData)
+                    projector.updateLayout(contents: writtenData)
+                } else {
+                    endProjection?()
+                }
+                note("Layout written from WoW's window at \(layout.physicalWidth) x \(layout.physicalHeight) pixels. In WoW, type /reload.")
                 return
             }
             guard let window = window, window.canMove, let before = window.frame else {
@@ -901,13 +909,24 @@ final class AppModel: ObservableObject {
                 game: rect(plan.game), work: rect(plan.workspaceRect), isGame: MacWoWProcesses.isGameExecutable)
             let client = selectedClientID, folder = wowFolder, settings = layoutSettings
             let main = mainhandID, workspace = workspaceID
+            let expectedLayout = plan
             projector.start(game: game, source: plan.mainhand.id) { [weak self] in
                 guard let self else { return false }
-                return !self.monitoringPaused && self.placementID == nil && self.trial == nil &&
-                    self.selectedClientID == client && self.wowFolder == folder && self.layoutSettings == settings &&
-                    self.mainhandID == main && self.workspaceID == workspace && self.confirmedSpan?.contents == span.contents
+                guard !self.monitoringPaused, self.placementID == nil, self.trial == nil,
+                      self.selectedClientID == client, self.wowFolder == folder, self.layoutSettings == settings,
+                      self.mainhandID == main, self.workspaceID == workspace,
+                      let currentPlan = self.confirmedSpan?.placement.layout else { return false }
+                return Self.sameProjectionGeometry(currentPlan, expectedLayout)
             }
         } catch { projector.stop(error.localizedDescription) }
+    }
+
+    private static func sameProjectionGeometry(_ lhs: SpanPlan, _ rhs: SpanPlan) -> Bool {
+        lhs.physicalWidth == rhs.physicalWidth &&
+        lhs.physicalHeight == rhs.physicalHeight &&
+        lhs.game == rhs.game &&
+        lhs.workspaceRect == rhs.workspaceRect &&
+        lhs.mainhand.id == rhs.mainhand.id
     }
 
     private func windowIsCurrent(_ pending: PendingTrial) -> Bool {

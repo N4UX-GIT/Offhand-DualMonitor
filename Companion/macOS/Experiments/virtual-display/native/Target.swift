@@ -86,7 +86,12 @@ struct GameWindow {
 final class GameTarget {
     static let syntheticEventTag: Int64 = 0x4F464648
     let window: GameWindow, geometry: SourceGeometry
-    let display: CGDirectDisplayID, displayFrame: CGRect, layoutURL: URL, digest: String
+    let display: CGDirectDisplayID, displayFrame: CGRect, layoutURL: URL
+    private(set) var digest: String
+
+    func updateDigest(_ newDigest: String) {
+        digest = newDigest
+    }
 
     private let isGame: (String) -> Bool
 

@@ -10,19 +10,26 @@ import WorkspaceProjection
     @Published private(set) var running = false
     @Published private(set) var ready = false
     @Published private(set) var inputEnabled = false
+    @Published private(set) var borderless: Bool
     @Published private(set) var status = ""
     private(set) var forwardedEvents = 0
     private(set) var lastEventSummary = "none"
     private(set) var lastInputError = ""
     var onLog: ((String) -> Void)?
 
+    private static let borderlessDefaultsKey = "projection.borderless"
+
     private var target: ProjectedGame?
     private var selectionCurrent: (() -> Bool)?
+    private var sourceDisplayID: CGDirectDisplayID = 0
     private var windows: [ProjectionPanel] = []
     private var views: [ProjectionView] = []
+    private var roles: [String] = []
+    private var savedTitledFrames: [CGRect] = []
     private var capture: Task<Void, Never>?
     private var stream: SCStream?
     private var streamOutput: StreamOutput?
+    private var cursorBridge: CursorBridge?
     private var watchdog: Timer?
     private var frames = ProjectionFrames()
     private var localKeyMonitor: Any?
@@ -33,24 +40,26 @@ import WorkspaceProjection
     var diagnosticDetail: String {
         let err = lastInputError.isEmpty ? "none" : lastInputError
         let msg = status.isEmpty ? "idle" : status
-        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)"
+        let bridgeMode = cursorBridge?.isActive == true ? "tap" : "fallback"
+        let caged = cursorBridge?.isCaged == true ? "yes" : "no"
+        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeMode), caged=\(caged), borderless=\(borderless ? "yes" : "no"), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)"
     }
 
-    nonisolated override init() { super.init() }
+    override init() {
+        self.borderless = UserDefaults.standard.bool(forKey: Self.borderlessDefaultsKey)
+        super.init()
+    }
 
     @available(macOS 14.0, *)
     func start(game: ProjectedGame, source: CGDirectDisplayID, selectionCurrent: @escaping () -> Bool) {
         stop()
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        let screens = NSScreen.screens.filter { screen in
-            guard let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value else { return false }
-            return id != source
-        }
-        guard let first = screens.first else {
+        let physicalScreens = nonSourceScreens(excluding: source)
+        guard !physicalScreens.isEmpty else {
             status = "Connect an output display separate from the WoW source display."
             return
         }
         target = game
+        sourceDisplayID = source
         self.selectionCurrent = selectionCurrent
         running = true
         forwardedEvents = 0
@@ -58,16 +67,20 @@ import WorkspaceProjection
         lastInputError = ""
         status = "Waiting for the first WoW frame..."
         let current = frames.begin(at: uptime)
-        open("Mainhand", surface: game.mainhand, screen: first)
-        open("Workspace", surface: game.workspace, screen: screens.dropFirst().first ?? first)
+        let chosenScreens = chooseScreens(for: ["Mainhand", "Workspace"], from: physicalScreens)
+        open("Mainhand", surface: game.mainhand, screen: chosenScreens[0])
+        open("Workspace", surface: game.workspace, screen: chosenScreens[1])
+        installBridge()
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.frames.session == current else { return }
+                self.cursorBridge?.ensureEnabled()
                 if self.ready, let activeGame = self.target {
                     do {
                         try self.checkSelection()
                         try activeGame.validateCapture()
                         _ = self.frames.presented(for: current, at: self.uptime)
+                        self.refreshBridgeGeometry()
                     } catch {
                         self.stop(error.localizedDescription)
                     }
@@ -138,6 +151,73 @@ import WorkspaceProjection
         }
     }
 
+    func updateLayout(contents: Data) {
+        target?.updateLayout(contents: contents)
+    }
+
+    private func nonSourceScreens(excluding source: CGDirectDisplayID) -> [NSScreen] {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        return NSScreen.screens.filter { screen in
+            guard let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value else { return false }
+            return id != source
+        }
+    }
+
+    private static func screenIdentifier(_ screen: NSScreen) -> String? {
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        guard let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value else { return nil }
+        if let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() {
+            return CFUUIDCreateString(nil, uuid) as String
+        }
+        return screen.localizedName
+    }
+
+    private func chooseScreens(for roleNames: [String], from available: [NSScreen]) -> [NSScreen] {
+        // Prefer non-main physical displays when multiple monitors exist so menu bars stay untouched.
+        let nonMain = available.filter { $0.frame.origin != .zero }
+        let orderedDefaults = nonMain.count >= roleNames.count ? nonMain : (nonMain + available.filter { $0.frame.origin == .zero })
+        var result: [NSScreen] = []
+        for (index, role) in roleNames.enumerated() {
+            if let savedID = UserDefaults.standard.string(forKey: "projection.\(role).screen"),
+               let matched = available.first(where: { Self.screenIdentifier($0) == savedID || $0.localizedName == savedID }) {
+                result.append(matched)
+            } else {
+                result.append(orderedDefaults[min(index, orderedDefaults.count - 1)])
+            }
+        }
+        return result
+    }
+
+    private func defaultTitledRect(role: String, screen: NSScreen) -> CGRect {
+        let area = screen.visibleFrame
+        let offset = role == "Workspace"
+        return CGRect(x: area.minX + (offset ? 32 : 12), y: area.minY + (offset ? 22 : 52),
+                      width: min(area.width * 0.8, 960), height: min(area.height * 0.7, 600))
+    }
+
+    private func savedTitledFrame(role: String, on screen: NSScreen) -> CGRect? {
+        guard let array = UserDefaults.standard.array(forKey: "projection.\(role).frame") as? [Double],
+              array.count == 4 else { return nil }
+        let rect = CGRect(x: array[0], y: array[1], width: array[2], height: array[3])
+        guard rect.width >= 200, rect.height >= 150, screen.visibleFrame.intersects(rect) else { return nil }
+        return rect.intersection(screen.frame)
+    }
+
+    private func persistWindowPlacement(at index: Int) {
+        guard index < windows.count, index < roles.count else { return }
+        let window = windows[index]
+        let role = roles[index]
+        if let screen = window.screen, let sid = Self.screenIdentifier(screen) {
+            UserDefaults.standard.set(sid, forKey: "projection.\(role).screen")
+        }
+        if window.styleMask.contains(.titled) {
+            let f = window.frame
+            if index < savedTitledFrames.count { savedTitledFrames[index] = f }
+            UserDefaults.standard.set([Double(f.minX), Double(f.minY), Double(f.width), Double(f.height)],
+                                      forKey: "projection.\(role).frame")
+        }
+    }
+
     private func present(session: UUID, main: CGImage, work: CGImage) {
         guard frames.session == session, let game = target else { return }
         do {
@@ -152,18 +232,24 @@ import WorkspaceProjection
         views[1].show(work)
         if !ready {
             ready = true
-            status = "Projecting WoW. Check both views before enabling Projection input."
+            refreshBridgeGeometry()
+            status = "Projecting WoW. Enable Projection Input (or press Ctrl+Option+Cmd+O) to play."
             onLog?("Ready.")
         }
     }
 
+    private func borderlessTargetFrame(for screen: NSScreen) -> CGRect {
+        screen.frame.origin == .zero ? screen.visibleFrame : screen.frame
+    }
+
     private func open(_ role: String, surface: ProjectionSurface, screen: NSScreen) {
-        let offset = role == "Workspace"
-        let area = screen.visibleFrame
-        let rect = CGRect(x: area.minX + (offset ? 32 : 12), y: area.minY + (offset ? 22 : 52),
-                          width: min(area.width * 0.8, 960), height: min(area.height * 0.7, 600))
-        let window = ProjectionPanel(contentRect: rect,
-                                     styleMask: [.titled, .resizable, .closable, .nonactivatingPanel],
+        let titledRect = savedTitledFrame(role: role, on: screen) ?? defaultTitledRect(role: role, screen: screen)
+        let initialMask: NSWindow.StyleMask = borderless
+            ? [.borderless, .nonactivatingPanel]
+            : [.titled, .resizable, .closable, .nonactivatingPanel]
+        let initialRect = borderless ? borderlessTargetFrame(for: screen) : titledRect
+        let window = ProjectionPanel(contentRect: initialRect,
+                                     styleMask: initialMask,
                                      backing: .buffered, defer: false)
         window.isFloatingPanel = false
         window.hidesOnDeactivate = false
@@ -177,7 +263,38 @@ import WorkspaceProjection
         window.delegate = self
         windows.append(window)
         views.append(view)
+        roles.append(role)
+        savedTitledFrames.append(titledRect)
         window.orderFront(nil)
+    }
+
+    func toggleBorderless() {
+        borderless.toggle()
+        UserDefaults.standard.set(borderless, forKey: Self.borderlessDefaultsKey)
+        for index in windows.indices {
+            let window = windows[index]
+            let role = roles[index]
+            let screen = window.screen ?? nonSourceScreens(excluding: sourceDisplayID).first ?? NSScreen.main
+            if borderless {
+                if window.styleMask.contains(.titled) {
+                    persistWindowPlacement(at: index)
+                }
+                window.styleMask = [.borderless, .nonactivatingPanel]
+                if let screen {
+                    window.setFrame(borderlessTargetFrame(for: screen), display: true)
+                }
+            } else {
+                window.styleMask = [.titled, .resizable, .closable, .nonactivatingPanel]
+                window.title = "Offhand · " + role
+                let targetFrame = (index < savedTitledFrames.count ? savedTitledFrames[index] : nil)
+                    ?? screen.map { defaultTitledRect(role: role, screen: $0) }
+                if let targetFrame {
+                    window.setFrame(targetFrame, display: true)
+                }
+            }
+            views[index].needsDisplay = true
+        }
+        refreshBridgeGeometry()
     }
 
     private func projectionQuartzFrames() -> [CGRect] {
@@ -188,20 +305,141 @@ import WorkspaceProjection
         }
     }
 
-    private func installInputMonitors() {
-        removeInputMonitors()
+    private func installBridge() {
+        let bridge = CursorBridge(
+            onToggleInput: { [weak self] in
+                Task { @MainActor in self?.toggleInput() }
+            },
+            onExitToPhysical: { [weak self] reason in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.clearMirroredPointers()
+                    if let reason {
+                        self.disarm(statusMessage: reason, warpBack: false)
+                    }
+                }
+            },
+            onEnterVirtual: { [weak self] role, targetPoint in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.activateGameApp()
+                    self.forwardedEvents += 1
+                    self.lastEventSummary = "\(role) bridge (\(Int(targetPoint.x)),\(Int(targetPoint.y)))"
+                }
+            },
+            onMirroredPointer: { [weak self] role, normalized in
+                Task { @MainActor in
+                    self?.updateMirroredPointer(role: role, normalized: normalized)
+                }
+            }
+        )
+        _ = bridge.start()
+        cursorBridge = bridge
+        refreshBridgeGeometry()
+    }
+
+    private func clearMirroredPointers() {
+        for view in views { view.setMirroredNormalized(nil) }
+    }
+
+    private func updateMirroredPointer(role: String?, normalized: CGPoint?) {
+        for (index, view) in views.enumerated() {
+            if let role, index < roles.count, roles[index] == role {
+                view.setMirroredNormalized(normalized)
+            } else {
+                view.setMirroredNormalized(nil)
+            }
+        }
+    }
+
+    private func activateGameApp() {
+        guard let target, let app = NSRunningApplication(processIdentifier: target.pid), !app.isActive else { return }
+        if #available(macOS 14.0, *) { NSApp?.yieldActivation(to: app) }
+        app.activate(options: [])
+    }
+
+    private func refreshBridgeGeometry() {
+        guard let target, let bridge = cursorBridge else { return }
+        let primaryHeight = Screens.primaryHeight
+        let contentFrame = target.contentQuartzFrame
+        let scale = target.scale
+        let canvasHeight = Double(contentFrame.height) * scale
+        let entries: [CursorBridge.ProjectionTarget] = zip(roles, views).enumerated().compactMap { _, pair in
+            let (role, view) = pair
+            guard let window = view.window else { return nil }
+            let fitted = view.surface.fitted(in: view.bounds)
+            guard fitted.width > 0, fitted.height > 0 else { return nil }
+            let winRect = view.convert(fitted, to: nil)
+            let appKitScreenRect = window.convertToScreen(winRect)
+            let imgQuartz = CGRect(x: appKitScreenRect.minX,
+                                   y: primaryHeight - appKitScreenRect.maxY,
+                                   width: appKitScreenRect.width,
+                                   height: appKitScreenRect.height)
+            let px = view.surface.pixels
+            let srcQuartz = CGRect(
+                x: contentFrame.minX + px.minX / scale,
+                y: contentFrame.minY + (canvasHeight - px.maxY) / scale,
+                width: px.width / scale,
+                height: px.height / scale
+            )
+            return CursorBridge.ProjectionTarget(role: role, imageRect: imgQuartz, sourceRect: srcQuartz)
+        }
+
+        let physicalScreens = nonSourceScreens(excluding: sourceDisplayID)
+        let nonMainPhysical = physicalScreens.first(where: { $0.frame.origin != .zero })
+        let fallbackScreen = nonMainPhysical ?? physicalScreens.first ?? NSScreen.main
+        let exitQuartz: CGPoint = {
+            if let firstWindow = windows.first {
+                let wf = firstWindow.frame
+                let f = CGRect(x: wf.minX, y: primaryHeight - wf.maxY, width: wf.width, height: wf.height)
+                return CGPoint(x: f.midX, y: f.midY)
+            }
+            if let screen = fallbackScreen {
+                let sf = screen.frame
+                let f = CGRect(x: sf.minX, y: primaryHeight - sf.maxY, width: sf.width, height: sf.height)
+                return CGPoint(x: f.midX, y: f.midY)
+            }
+            return CGPoint(x: 100, y: 100)
+        }()
+
+        // Pick a point outside projection imageRects when top-edge exit returns to a physical monitor.
+        let nonProjScreen = physicalScreens.first { screen in
+            let sf = screen.frame
+            let sq = CGRect(x: sf.minX, y: primaryHeight - sf.maxY, width: sf.width, height: sf.height)
+            return !entries.contains(where: { $0.imageRect.width * $0.imageRect.height > sq.width * sq.height * 0.85 && sq.intersects($0.imageRect) })
+        }
+        let topExitPoint: CGPoint? = nonProjScreen.map { screen in
+            let sf = screen.frame
+            return CGPoint(x: sf.midX, y: primaryHeight - sf.midY)
+        } ?? windows.first.flatMap { window -> CGPoint? in
+            guard window.styleMask.contains(.titled) else { return nil }
+            let wf = window.frame
+            return CGPoint(x: wf.midX, y: primaryHeight - wf.maxY + 12)
+        }
+
+        bridge.updateGeometry(
+            virtualScreen: target.displayFrame,
+            wowContent: contentFrame,
+            defaultExit: exitQuartz,
+            topExitPoint: topExitPoint,
+            projections: entries,
+            inputEnabled: inputEnabled
+        )
+    }
+
+    private func installFallbackMonitors() {
+        removeFallbackMonitors()
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53 {
-                Task { @MainActor in self?.disarm() }
+            if Self.matchesToggleHotkey(event) || Self.matchesReleaseHotkey(event) {
+                Task { @MainActor in self?.toggleInput() }
                 return nil
             }
             return event
         }
         globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53 else { return }
+            guard Self.matchesToggleHotkey(event) || Self.matchesReleaseHotkey(event) else { return }
             Task { @MainActor in
-                guard let self, self.inputEnabled,
-                      self.windows.contains(where: { $0.frame.contains(NSEvent.mouseLocation) }) else { return }
+                guard let self, self.inputEnabled else { return }
                 self.disarm()
             }
         }
@@ -214,10 +452,20 @@ import WorkspaceProjection
         }
     }
 
-    private func removeInputMonitors() {
+    private func removeFallbackMonitors() {
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor); self.localKeyMonitor = nil }
         if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor); self.globalKeyMonitor = nil }
         if let globalMouseUpMonitor { NSEvent.removeMonitor(globalMouseUpMonitor); self.globalMouseUpMonitor = nil }
+    }
+
+    private static func matchesToggleHotkey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.control, .option, .command, .shift])
+        return !event.isARepeat && event.keyCode == 31 && flags == [.control, .option, .command]
+    }
+
+    private static func matchesReleaseHotkey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.control, .option, .command, .shift])
+        return !event.isARepeat && event.keyCode == 53 && flags.contains(.option) && !flags.contains(.command) && !flags.contains(.control)
     }
 
     private func checkSelection() throws {
@@ -231,11 +479,21 @@ import WorkspaceProjection
             try checkSelection()
             try target.authorizeInput()
             guard frames.allowsInput(at: uptime) else { throw ProjectionError("Wait for a fresh WoW frame and try again.") }
+            refreshBridgeGeometry()
             inputEnabled = true
             lastInputError = ""
-            installInputMonitors()
+            if cursorBridge?.isActive == true {
+                cursorBridge?.setInputEnabled(true)
+                if let role = cursorBridge?.warpImmediatelyIfInsideProjection() {
+                    activateGameApp()
+                    forwardedEvents += 1
+                    lastEventSummary = "\(role) bridge active"
+                }
+            } else {
+                installFallbackMonitors()
+            }
             views.forEach { $0.needsDisplay = true }
-            status = "Projection input on (Mainhand and Workspace). Press Escape over a projection window to turn it off."
+            status = "Projection input on. Hover a projection window to control WoW; press Ctrl+Opt+Cmd+O or Option+Esc to release."
         } catch {
             lastInputError = error.localizedDescription
             status = error.localizedDescription
@@ -244,7 +502,7 @@ import WorkspaceProjection
 
     func pointer(_ phase: ButtonPhase, button: MouseButton, role: String,
                  pixel: (x: Int, y: Int)?, modifiers: CGEventFlags, returnCursor: CGPoint?) {
-        guard inputEnabled, let target else { return }
+        guard inputEnabled, cursorBridge?.isActive != true, let target else { return }
         if phase != .down && !target.isDragging { return }
         guard let pixel else {
             if target.isDragging { disarm() }
@@ -260,15 +518,14 @@ import WorkspaceProjection
             lastEventSummary = "\(role) \(button.rawValue)-\(phase.rawValue) (\(pixel.x),\(pixel.y))"
         } catch {
             lastInputError = error.localizedDescription
-            disarm()
-            status = "Projection input paused: \(error.localizedDescription)"
+            disarm(statusMessage: "Projection input paused: \(error.localizedDescription)")
             onLog?("Input paused: \(error.localizedDescription)")
         }
     }
 
     func scroll(role: String, pixel: (x: Int, y: Int)?, deltaY: Int32, deltaX: Int32,
                 modifiers: CGEventFlags, returnCursor: CGPoint?) {
-        guard inputEnabled, let target, let pixel, !target.isDragging else { return }
+        guard inputEnabled, cursorBridge?.isActive != true, let target, let pixel, !target.isDragging else { return }
         do {
             try checkSelection()
             guard frames.allowsInput(at: uptime) else { throw ProjectionError("The projected frame is stale.") }
@@ -279,18 +536,23 @@ import WorkspaceProjection
             lastEventSummary = "\(role) scroll (\(pixel.x),\(pixel.y))"
         } catch {
             lastInputError = error.localizedDescription
-            disarm()
-            status = "Projection input paused: \(error.localizedDescription)"
+            disarm(statusMessage: "Projection input paused: \(error.localizedDescription)")
             onLog?("Input paused: \(error.localizedDescription)")
         }
     }
 
-    func disarm() {
-        removeInputMonitors()
+    func disarm(statusMessage: String? = nil, warpBack: Bool = true) {
+        removeFallbackMonitors()
+        cursorBridge?.setInputEnabled(false, warpBack: warpBack)
         target?.release(forbiddenFrames: projectionQuartzFrames())
         inputEnabled = false
+        clearMirroredPointers()
         views.forEach { $0.needsDisplay = true }
-        if ready { status = "Projecting WoW. Projection input off." }
+        if let statusMessage {
+            status = statusMessage
+        } else if ready {
+            status = "Projecting WoW. Projection input off (Ctrl+Opt+Cmd+O to enable)."
+        }
     }
 
     func stop(_ reason: String = "") {
@@ -305,11 +567,19 @@ import WorkspaceProjection
         watchdog?.invalidate()
         watchdog = nil
         disarm()
+        cursorBridge?.stop()
+        cursorBridge = nil
+        for index in windows.indices {
+            persistWindowPlacement(at: index)
+        }
         for window in windows { window.delegate = nil; window.close() }
         windows.removeAll()
         views.removeAll()
+        roles.removeAll()
+        savedTitledFrames.removeAll()
         target = nil
         selectionCurrent = nil
+        sourceDisplayID = 0
         running = false
         ready = false
         status = reason
@@ -317,19 +587,41 @@ import WorkspaceProjection
             onLog?(reason)
         }
     }
-
 }
 
 extension WorkspaceProjector: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
-        // The initiating window is already closing.
-        if let window = notification.object as? ProjectionPanel { windows.removeAll { $0 === window } }
+        if let window = notification.object as? ProjectionPanel,
+           let idx = windows.firstIndex(where: { $0 === window }) {
+            persistWindowPlacement(at: idx)
+            windows.remove(at: idx)
+            views.remove(at: idx)
+            roles.remove(at: idx)
+            savedTitledFrames.remove(at: idx)
+        }
         stop("Projection closed.")
     }
 
+    func windowDidMove(_ notification: Notification) {
+        if let window = notification.object as? ProjectionPanel,
+           let idx = windows.firstIndex(where: { $0 === window }) {
+            persistWindowPlacement(at: idx)
+        }
+        refreshBridgeGeometry()
+    }
+
     func windowDidResignKey(_ notification: Notification) { interruptDrag() }
-    func windowDidResize(_ notification: Notification) { interruptDrag() }
-    func interruptDrag() { if target?.isDragging == true { disarm() } }
+    func windowDidResize(_ notification: Notification) {
+        interruptDrag()
+        if let window = notification.object as? ProjectionPanel,
+           let idx = windows.firstIndex(where: { $0 === window }) {
+            persistWindowPlacement(at: idx)
+        }
+        refreshBridgeGeometry()
+    }
+    func interruptDrag() {
+        if cursorBridge?.isActive != true, target?.isDragging == true { disarm() }
+    }
 }
 
 struct ProjectionError: LocalizedError {
@@ -349,6 +641,7 @@ private final class ProjectionPanel: NSPanel {
     weak var projector: WorkspaceProjector?
     private var image: CGImage?
     private var hoverPoint: CGPoint?
+    private var mirroredNormalized: CGPoint?
     private var trackingArea: NSTrackingArea?
 
     init(surface: ProjectionSurface, role: String) {
@@ -361,6 +654,12 @@ private final class ProjectionPanel: NSPanel {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { projector?.inputEnabled == true }
 
     func show(_ frame: CGImage) { image = frame; needsDisplay = true }
+
+    func setMirroredNormalized(_ point: CGPoint?) {
+        if mirroredNormalized == point { return }
+        mirroredNormalized = point
+        needsDisplay = true
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -376,9 +675,16 @@ private final class ProjectionPanel: NSPanel {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.setFillColor(NSColor.black.cgColor)
         context.fill(bounds)
-        if let image { context.draw(image, in: surface.fitted(in: bounds)) }
-        if projector?.inputEnabled == true, let pt = hoverPoint, surface.pixel(at: pt, in: bounds) != nil {
-            drawPointer(at: pt, in: context)
+        let fitted = surface.fitted(in: bounds)
+        if let image { context.draw(image, in: fitted) }
+        if projector?.inputEnabled == true {
+            if let norm = mirroredNormalized, fitted.width > 0, fitted.height > 0 {
+                let pt = CGPoint(x: fitted.minX + norm.x * fitted.width,
+                                 y: fitted.maxY - norm.y * fitted.height)
+                drawPointer(at: pt, in: context)
+            } else if let pt = hoverPoint, surface.pixel(at: pt, in: bounds) != nil {
+                drawPointer(at: pt, in: context)
+            }
         }
     }
 
@@ -470,6 +776,293 @@ private final class ProjectionPanel: NSPanel {
     }
 
     override func cancelOperation(_ sender: Any?) { projector?.disarm() }
+}
+
+private final class CursorBridge {
+    struct ProjectionTarget {
+        let role: String
+        let imageRect: CGRect
+        let sourceRect: CGRect
+    }
+
+    private struct State {
+        var virtualScreen: CGRect = .zero
+        var wowContent: CGRect = .zero
+        var defaultExit: CGPoint = CGPoint(x: 100, y: 100)
+        var topExitPoint: CGPoint?
+        var projections: [ProjectionTarget] = []
+        var inputEnabled = false
+        var caged = false
+        var lastInsidePos: CGPoint?
+        var returnPoint: CGPoint?
+        var cooldownUntil: TimeInterval = 0
+        var lastOverlayUptime: TimeInterval = 0
+    }
+
+    private let lock = NSLock()
+    private var state = State()
+    private var machPort: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+
+    private let onToggleInput: @Sendable () -> Void
+    private let onExitToPhysical: @Sendable (String?) -> Void
+    private let onEnterVirtual: @Sendable (String, CGPoint) -> Void
+    private let onMirroredPointer: @Sendable (String?, CGPoint?) -> Void
+
+    init(onToggleInput: @escaping @Sendable () -> Void,
+         onExitToPhysical: @escaping @Sendable (String?) -> Void,
+         onEnterVirtual: @escaping @Sendable (String, CGPoint) -> Void,
+         onMirroredPointer: @escaping @Sendable (String?, CGPoint?) -> Void) {
+        self.onToggleInput = onToggleInput
+        self.onExitToPhysical = onExitToPhysical
+        self.onEnterVirtual = onEnterVirtual
+        self.onMirroredPointer = onMirroredPointer
+    }
+
+    deinit { stop() }
+
+    var isActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return machPort != nil
+    }
+
+    var isCaged: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return state.caged
+    }
+
+    func start() -> Bool {
+        stop()
+        let mask: CGEventMask =
+            (1 << CGEventType.mouseMoved.rawValue) |
+            (1 << CGEventType.leftMouseDragged.rawValue) |
+            (1 << CGEventType.rightMouseDragged.rawValue) |
+            (1 << CGEventType.otherMouseDragged.rawValue) |
+            (1 << CGEventType.keyDown.rawValue)
+        let ptr = Unmanaged.passUnretained(self).toOpaque()
+        guard let port = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: { _, type, event, ref -> Unmanaged<CGEvent>? in
+                guard let ref else { return Unmanaged.passUnretained(event) }
+                let bridge = Unmanaged<CursorBridge>.fromOpaque(ref).takeUnretainedValue()
+                return bridge.handleEvent(type: type, event: event)
+            },
+            userInfo: ptr
+        ) else {
+            return false
+        }
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: port, enable: true)
+        lock.lock()
+        self.machPort = port
+        self.runLoopSource = source
+        lock.unlock()
+        return true
+    }
+
+    func stop() {
+        lock.lock()
+        let port = machPort
+        let source = runLoopSource
+        machPort = nil
+        runLoopSource = nil
+        state.caged = false
+        state.inputEnabled = false
+        state.lastInsidePos = nil
+        lock.unlock()
+        if let port { CFMachPortInvalidate(port) }
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+    }
+
+    func ensureEnabled() {
+        lock.lock()
+        let port = machPort
+        lock.unlock()
+        if let port, !CGEvent.tapIsEnabled(tap: port) {
+            CGEvent.tapEnable(tap: port, enable: true)
+        }
+    }
+
+    func updateGeometry(virtualScreen: CGRect, wowContent: CGRect, defaultExit: CGPoint,
+                        topExitPoint: CGPoint?, projections: [ProjectionTarget], inputEnabled: Bool) {
+        lock.lock()
+        state.virtualScreen = virtualScreen
+        state.wowContent = wowContent
+        state.defaultExit = defaultExit
+        state.topExitPoint = topExitPoint
+        state.projections = projections
+        state.inputEnabled = inputEnabled
+        lock.unlock()
+    }
+
+    func setInputEnabled(_ enabled: Bool, warpBack: Bool = true) {
+        lock.lock()
+        state.inputEnabled = enabled
+        let wasCaged = state.caged
+        let exitPt = state.returnPoint ?? state.defaultExit
+        if !enabled {
+            state.caged = false
+            state.lastInsidePos = nil
+            state.returnPoint = nil
+        }
+        lock.unlock()
+        if !enabled {
+            if wasCaged && warpBack {
+                _ = CGWarpMouseCursorPosition(exitPt)
+            }
+            onMirroredPointer(nil, nil)
+        }
+    }
+
+    func warpImmediatelyIfInsideProjection() -> String? {
+        guard let pos = CGEvent(source: nil)?.location else { return nil }
+        lock.lock()
+        guard state.inputEnabled, !state.caged else {
+            lock.unlock()
+            return nil
+        }
+        for pr in state.projections where pr.imageRect.contains(pos) {
+            let nx = max(0, min(1, (pos.x - pr.imageRect.minX) / pr.imageRect.width))
+            let ny = max(0, min(1, (pos.y - pr.imageRect.minY) / pr.imageRect.height))
+            let targetPt = CGPoint(x: pr.sourceRect.minX + nx * pr.sourceRect.width,
+                                   y: pr.sourceRect.minY + ny * pr.sourceRect.height)
+            state.caged = true
+            state.lastInsidePos = targetPt
+            state.returnPoint = pos
+            lock.unlock()
+            _ = CGWarpMouseCursorPosition(targetPt)
+            onMirroredPointer(pr.role, CGPoint(x: nx, y: ny))
+            return pr.role
+        }
+        lock.unlock()
+        return nil
+    }
+
+    private func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            lock.lock()
+            let port = machPort
+            lock.unlock()
+            if let port { CGEvent.tapEnable(tap: port, enable: true) }
+            return Unmanaged.passUnretained(event)
+        }
+
+        if type == .keyDown {
+            let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            if !isRepeat {
+                let code = event.getIntegerValueField(.keyboardEventKeycode)
+                let flags = event.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift])
+                if code == 31 && flags == [.maskControl, .maskAlternate, .maskCommand] {
+                    onToggleInput()
+                    return nil
+                }
+                if code == 53 && flags.contains(.maskAlternate) && !flags.contains(.maskCommand) && !flags.contains(.maskControl) {
+                    lock.lock()
+                    let isActiveInput = state.inputEnabled || state.caged
+                    lock.unlock()
+                    if isActiveInput {
+                        onToggleInput()
+                        return nil
+                    }
+                }
+            }
+            return Unmanaged.passUnretained(event)
+        }
+
+        if type == .rightMouseDragged {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let p = event.location
+        let now = ProcessInfo.processInfo.systemUptime
+
+        lock.lock()
+        let vs = state.virtualScreen
+        let wc = state.wowContent
+        if vs.isEmpty || wc.isEmpty {
+            lock.unlock()
+            return Unmanaged.passUnretained(event)
+        }
+
+        // Bounce accidental edge drift off the invisible virtual screen when input is not caged there.
+        if vs.contains(p) && !state.caged {
+            let bounce = CGPoint(x: state.defaultExit.x, y: min(max(state.defaultExit.y - 100, p.y), state.defaultExit.y + 100))
+            lock.unlock()
+            _ = CGWarpMouseCursorPosition(bounce)
+            return Unmanaged.passUnretained(event)
+        }
+
+        guard state.inputEnabled else {
+            lock.unlock()
+            return Unmanaged.passUnretained(event)
+        }
+
+        if vs.contains(p) && state.caged {
+            if p.y < wc.minY {
+                let topExit = state.topExitPoint
+                let exitPt = topExit ?? state.defaultExit
+                state.caged = false
+                state.lastInsidePos = nil
+                state.returnPoint = nil
+                state.cooldownUntil = now + 0.5
+                lock.unlock()
+                _ = CGWarpMouseCursorPosition(exitPt)
+                onExitToPhysical(topExit == nil ? "Cursor released at top edge. Enable Projection Input or press Ctrl+Opt+Cmd+O to resume." : nil)
+                return Unmanaged.passUnretained(event)
+            }
+            let cx = min(max(p.x, wc.minX + 1), wc.maxX - 2)
+            let cy = min(max(p.y, wc.minY), wc.maxY - 2)
+            let clamped = CGPoint(x: cx, y: cy)
+            let movedBack = abs(cx - p.x) >= 1 || abs(cy - p.y) >= 1
+            state.lastInsidePos = clamped
+            var matchedRole: String?
+            var matchedNorm: CGPoint?
+            for pr in state.projections where pr.sourceRect.contains(clamped) {
+                matchedRole = pr.role
+                matchedNorm = CGPoint(x: (clamped.x - pr.sourceRect.minX) / pr.sourceRect.width,
+                                      y: (clamped.y - pr.sourceRect.minY) / pr.sourceRect.height)
+                break
+            }
+            let shouldUpdateOverlay = (now - state.lastOverlayUptime) >= (1.0 / 60.0)
+            if shouldUpdateOverlay { state.lastOverlayUptime = now }
+            lock.unlock()
+            if movedBack { _ = CGWarpMouseCursorPosition(clamped) }
+            if shouldUpdateOverlay { onMirroredPointer(matchedRole, matchedNorm) }
+            return Unmanaged.passUnretained(event)
+        }
+
+        if state.caged, let last = state.lastInsidePos {
+            lock.unlock()
+            _ = CGWarpMouseCursorPosition(last)
+            return Unmanaged.passUnretained(event)
+        }
+
+        if now >= state.cooldownUntil {
+            for pr in state.projections where pr.imageRect.contains(p) {
+                let nx = max(0, min(1, (p.x - pr.imageRect.minX) / pr.imageRect.width))
+                let ny = max(0, min(1, (p.y - pr.imageRect.minY) / pr.imageRect.height))
+                let targetPt = CGPoint(x: pr.sourceRect.minX + nx * pr.sourceRect.width,
+                                       y: pr.sourceRect.minY + ny * pr.sourceRect.height)
+                state.caged = true
+                state.lastInsidePos = targetPt
+                state.returnPoint = p
+                lock.unlock()
+                _ = CGWarpMouseCursorPosition(targetPt)
+                onEnterVirtual(pr.role, targetPt)
+                onMirroredPointer(pr.role, CGPoint(x: nx, y: ny))
+                return Unmanaged.passUnretained(event)
+            }
+        }
+
+        lock.unlock()
+        return Unmanaged.passUnretained(event)
+    }
 }
 
 private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {

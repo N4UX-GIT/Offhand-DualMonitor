@@ -1,0 +1,220 @@
+import AppKit
+import Foundation
+import ObjectiveC.runtime
+import OffhandCore
+
+/// Runtime wrapper around CoreGraphics' CGVirtualDisplay classes (macOS 11+), requiring no private headers
+/// or external provider app. Runs serially under VirtualSourceController's directory lock.
+final class NativeVirtualDisplay {
+    let displayName = "Offhand Virtual Display"
+    private var displayObject: AnyObject?
+    private(set) var currentDisplayID: CGDirectDisplayID?
+    private(set) var currentMode: SourceDisplayMode?
+
+    static var isAvailable: Bool {
+        NSClassFromString("CGVirtualDisplayDescriptor") != nil &&
+        NSClassFromString("CGVirtualDisplayMode") != nil &&
+        NSClassFromString("CGVirtualDisplaySettings") != nil &&
+        NSClassFromString("CGVirtualDisplay") != nil
+    }
+
+    private static func allocInstance(_ className: String) throws -> Unmanaged<AnyObject> {
+        guard let cls = NSClassFromString(className) else {
+            throw SourceDisplayError("Built-in virtual display support is unavailable on this macOS version.")
+        }
+        let allocSel = NSSelectorFromString("alloc")
+        guard let method = class_getClassMethod(cls, allocSel) else {
+            throw SourceDisplayError("Cannot allocate built-in virtual display class \(className).")
+        }
+        typealias AllocFn = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>?
+        let imp = unsafeBitCast(method_getImplementation(method), to: AllocFn.self)
+        guard let allocated = imp(cls, allocSel) else {
+            throw SourceDisplayError("Failed to allocate \(className).")
+        }
+        return allocated
+    }
+
+    private static func initPlain(_ className: String) throws -> AnyObject {
+        let allocated = try allocInstance(className)
+        let cls: AnyClass = NSClassFromString(className)!
+        let initSel = NSSelectorFromString("init")
+        guard let method = class_getInstanceMethod(cls, initSel) else {
+            _ = allocated.takeRetainedValue()
+            throw SourceDisplayError("Missing init on \(className).")
+        }
+        typealias InitFn = @convention(c) (Unmanaged<AnyObject>, Selector) -> Unmanaged<AnyObject>?
+        let imp = unsafeBitCast(method_getImplementation(method), to: InitFn.self)
+        guard let initialized = imp(allocated, initSel)?.takeRetainedValue() else {
+            throw SourceDisplayError("Failed to initialize \(className).")
+        }
+        return initialized
+    }
+
+    private static func initWithObject(_ className: String, selector name: String, argument: AnyObject) throws -> AnyObject {
+        let allocated = try allocInstance(className)
+        let cls: AnyClass = NSClassFromString(className)!
+        let sel = NSSelectorFromString(name)
+        guard let method = class_getInstanceMethod(cls, sel) else {
+            _ = allocated.takeRetainedValue()
+            throw SourceDisplayError("Missing \(name) on \(className).")
+        }
+        typealias InitFn = @convention(c) (Unmanaged<AnyObject>, Selector, AnyObject) -> Unmanaged<AnyObject>?
+        let imp = unsafeBitCast(method_getImplementation(method), to: InitFn.self)
+        guard let initialized = imp(allocated, sel, argument)?.takeRetainedValue() else {
+            throw SourceDisplayError("Failed to create \(className).")
+        }
+        return initialized
+    }
+
+    private static func initMode(width: UInt, height: UInt, refreshRate: Double) throws -> AnyObject {
+        let allocated = try allocInstance("CGVirtualDisplayMode")
+        let cls: AnyClass = NSClassFromString("CGVirtualDisplayMode")!
+        let sel = NSSelectorFromString("initWithWidth:height:refreshRate:")
+        guard let method = class_getInstanceMethod(cls, sel) else {
+            _ = allocated.takeRetainedValue()
+            throw SourceDisplayError("Missing CGVirtualDisplayMode initializer.")
+        }
+        typealias InitFn = @convention(c) (Unmanaged<AnyObject>, Selector, UInt, UInt, Double) -> Unmanaged<AnyObject>?
+        let imp = unsafeBitCast(method_getImplementation(method), to: InitFn.self)
+        guard let initialized = imp(allocated, sel, width, height, refreshRate)?.takeRetainedValue() else {
+            throw SourceDisplayError("Failed to create CGVirtualDisplayMode.")
+        }
+        return initialized
+    }
+
+    private static func callVoidObject(_ target: AnyObject, _ selectorName: String, _ arg: AnyObject) throws {
+        let sel = NSSelectorFromString(selectorName)
+        guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else {
+            throw SourceDisplayError("Missing selector \(selectorName).")
+        }
+        typealias Fn = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel, arg)
+    }
+
+    private static func callVoidUInt32(_ target: AnyObject, _ selectorName: String, _ value: UInt32) throws {
+        let sel = NSSelectorFromString(selectorName)
+        guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else {
+            throw SourceDisplayError("Missing selector \(selectorName).")
+        }
+        typealias Fn = @convention(c) (AnyObject, Selector, UInt32) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel, value)
+    }
+
+    private static func callVoidUInt(_ target: AnyObject, _ selectorName: String, _ value: UInt) throws {
+        let sel = NSSelectorFromString(selectorName)
+        guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else {
+            throw SourceDisplayError("Missing selector \(selectorName).")
+        }
+        typealias Fn = @convention(c) (AnyObject, Selector, UInt) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel, value)
+    }
+
+    private static func callVoidCGSize(_ target: AnyObject, _ selectorName: String, _ size: CGSize) throws {
+        let sel = NSSelectorFromString(selectorName)
+        guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else {
+            throw SourceDisplayError("Missing selector \(selectorName).")
+        }
+        typealias Fn = @convention(c) (AnyObject, Selector, CGSize) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel, size)
+    }
+
+    private static func callBoolObject(_ target: AnyObject, _ selectorName: String, _ arg: AnyObject) throws -> Bool {
+        let sel = NSSelectorFromString(selectorName)
+        guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else {
+            throw SourceDisplayError("Missing selector \(selectorName).")
+        }
+        typealias Fn = @convention(c) (AnyObject, Selector, AnyObject) -> ObjCBool
+        return unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel, arg).boolValue
+    }
+
+    private static func getUInt32(_ target: AnyObject, _ selectorName: String) throws -> UInt32 {
+        let sel = NSSelectorFromString(selectorName)
+        guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else {
+            throw SourceDisplayError("Missing selector \(selectorName).")
+        }
+        typealias Fn = @convention(c) (AnyObject, Selector) -> UInt32
+        return unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel)
+    }
+
+    func connect(_ mode: SourceDisplayMode,
+                 ready: (UInt32, SourceDisplayMode) -> Bool,
+                 configureDisplay: (UInt32, SourceDisplayMode) -> Void,
+                 pause: () -> Void) throws -> UInt32 {
+        if let id = currentDisplayID, let currentMode, displayObject != nil {
+            guard currentMode.width == mode.width, currentMode.height == mode.height else {
+                throw SourceDisplayError("Disconnect the active built-in virtual display before changing its size.")
+            }
+            if ready(id, mode) { return id }
+        }
+        guard Self.isAvailable else {
+            throw SourceDisplayError("Built-in virtual display support is unavailable on this macOS version. Switch source provider to BetterDisplay.")
+        }
+
+        let descriptor = try Self.initPlain("CGVirtualDisplayDescriptor")
+        try Self.callVoidObject(descriptor, "setName:", displayName as NSString)
+        try Self.callVoidUInt32(descriptor, "setMaxPixelsWide:", UInt32(mode.width))
+        try Self.callVoidUInt32(descriptor, "setMaxPixelsHigh:", UInt32(mode.height))
+        try Self.callVoidCGSize(descriptor, "setSizeInMillimeters:", CGSize(width: Double(mode.width) * 0.28, height: Double(mode.height) * 0.28))
+        try Self.callVoidUInt32(descriptor, "setVendorID:", 0x4E34)
+        try Self.callVoidUInt32(descriptor, "setProductID:", 0x0F4D)
+        try Self.callVoidUInt32(descriptor, "setSerialNum:", 0x0001)
+        let queue = DispatchQueue(label: "offhand.virtual-display")
+        try Self.callVoidObject(descriptor, "setDispatchQueue:", queue as AnyObject)
+
+        let display = try Self.initWithObject("CGVirtualDisplay", selector: "initWithDescriptor:", argument: descriptor)
+        let cgMode = try Self.initMode(width: UInt(mode.width), height: UInt(mode.height), refreshRate: 60.0)
+        let settings = try Self.initPlain("CGVirtualDisplaySettings")
+        try Self.callVoidUInt(settings, "setHiDPI:", 0)
+        try Self.callVoidObject(settings, "setModes:", [cgMode] as NSArray)
+
+        let applied = try Self.callBoolObject(display, "applySettings:", settings)
+        let id = try Self.getUInt32(display, "displayID")
+        guard applied, id != 0 else {
+            throw SourceDisplayError("macOS could not apply the built-in virtual display settings (\(mode.resolution)).")
+        }
+
+        self.displayObject = display
+        self.currentDisplayID = id
+        self.currentMode = mode
+
+        var configured = false
+        let deadline = ProcessInfo.processInfo.systemUptime + 6
+        for attempt in 0..<12 {
+            if ready(id, mode) { return id }
+            if !configured {
+                configured = true
+                configureDisplay(id, mode)
+                if ready(id, mode) { return id }
+            }
+            if ProcessInfo.processInfo.systemUptime >= deadline { break }
+            if attempt < 11 { pause() }
+        }
+
+        self.displayObject = nil
+        self.currentDisplayID = nil
+        self.currentMode = nil
+        throw SourceDisplayError("macOS did not confirm the built-in virtual display at \(mode.resolution) (1x).")
+    }
+
+    func disconnect(checkRemoval: (UInt32) throws -> Void,
+                    online: (UInt32) -> Bool,
+                    pause: () -> Void) throws {
+        guard let id = currentDisplayID, displayObject != nil else {
+            currentDisplayID = nil
+            currentMode = nil
+            return
+        }
+        try checkRemoval(id)
+        displayObject = nil
+        currentDisplayID = nil
+        currentMode = nil
+
+        let deadline = ProcessInfo.processInfo.systemUptime + 6
+        for attempt in 0..<12 {
+            if !online(id) { return }
+            if ProcessInfo.processInfo.systemUptime >= deadline { break }
+            if attempt < 11 { pause() }
+        }
+        throw SourceDisplayError("macOS still lists the built-in virtual display. Wait a moment and retry Disconnect.")
+    }
+}
