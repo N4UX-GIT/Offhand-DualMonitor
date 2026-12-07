@@ -17,7 +17,7 @@ import WorkspaceProjection
     private(set) var lastInputError = ""
     var onLog: ((String) -> Void)?
 
-    private static let borderlessDefaultsKey = "projection.borderless"
+    nonisolated private static let borderlessDefaultsKey = "projection.borderless"
 
     private var target: ProjectedGame?
     private var selectionCurrent: (() -> Bool)?
@@ -44,6 +44,8 @@ import WorkspaceProjection
         let caged = cursorBridge?.isCaged == true ? "yes" : "no"
         return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeMode), caged=\(caged), borderless=\(borderless ? "yes" : "no"), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)"
     }
+
+    nonisolated override init() { super.init() }
 
     @available(macOS 14.0, *)
     func start(game: ProjectedGame, source: CGDirectDisplayID, selectionCurrent: @escaping () -> Bool) {
