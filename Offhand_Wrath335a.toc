@@ -180,6 +180,7 @@ Bridges\ForeverAuras\Bridge.lua
 Bridges\ForeverCore\Bridge.lua
 Bridges\ForeverDungeonJournal\Bridge.lua
 Bridges\ForeverDungeonJournal\Anchors.lua
+Bridges\ForeverDungeonRoutes\Bridge.lua
 Bridges\ForeverLedger\Bridge.lua
 Bridges\ForeverLevelingBiS\Bridge.lua
 Bridges\ForeverPlus\Bridge.lua

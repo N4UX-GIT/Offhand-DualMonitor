@@ -364,6 +364,16 @@ behaviour. It uses `IsExternallyOwnedFrame`, `RefreshTransientFrames` and
 `IsPopupRedirectEnabled`, and registers on Forever before ForeverPlus exists so
 a vendor that loads late is still hooked (`tests/forever-plus-warnings.lua`).
 
+`Bridges/ForeverDungeonRoutes` is a default-anchor bridge for Forever Dungeon
+Routes' five windows that also lets the route window stand in for the world map
+on the Offhand monitor inside a dungeon the addon knows: it opens in the map's
+remembered rectangle and on the map's strata while the map is hidden (a plain
+`Hide`, out of combat only), the world map key toggles it through an override binding that core's map
+key mask stands aside for, and it leaves `UISpecialFrames` while open on the
+workspace. Leaving the dungeon gives the world map back. Profile setting
+`dungeonRoutesReplaceMap`, `/offhand dungeonmap on|off`
+(`tests/bridge-foreverdungeonroutes.lua`).
+
 `Bridges/DialogueUI` is not a default-anchor bridge either: it is the former
 `Core/DialogueUICompat.lua`, moved behind the contract, and it is not limited to
 the Forever client. It has since gained the frames Dialogue UI creates without

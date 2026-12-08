@@ -24,6 +24,7 @@ local POPULAR = {
     { id = "FojjiCore", folders = { "FojjiCore" } },
     { id = "ForeverAuras", folders = { "ForeverAuras" } },
     { id = "ForeverCore", folders = { "ForeverCore" } },
+    { id = "ForeverDungeonRoutes", folders = { "ForeverDungeonRoutes" } },
     { id = "ForeverLevelingBiS", folders = { "ForeverLevelingBiS" } },
     { id = "Gargul", folders = { "Gargul" } },
     { id = "GatherLite", folders = { "GatherLite" } },

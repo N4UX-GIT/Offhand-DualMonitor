@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Forever Dungeon Routes on Forever (thanks to Kintrok): new built-in bridge. The addon's route window, small map, tracker, dialog and weekly display stay off the seam at their defaults. Inside a dungeon the addon knows, the route window takes the place of a world map that was open on Offhand: same rectangle, same layer (bags can sit over it), same Escape protection, and the world map key toggles it instead of the world map. Leaving the dungeon gives the world map back. `/offhand dungeonmap on|off` switches the stand-in (profile setting, default on).
+
 ## [2.1.5-beta.48] - 2026-12-05
 
 Paired with Windows Companion **2.1.9-beta.6**.
