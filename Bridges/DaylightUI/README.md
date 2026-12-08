@@ -57,7 +57,7 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
 
 ## Windows DaylightUI replaces or restyles
 
-Written against DaylightUI 2.5.3 and checked against DaylightUI 2.6.2
+Written against DaylightUI 2.5.3 and checked against DaylightUI 2.8.1
 (`DaylightUI`, `DaylightUI_AuctionHouse`, `DaylightUI_Bags`,
 `DaylightUI_Skins`, `DaylightUI_Quests`). A *parked* game window is reparented
 under one of DaylightUI's holders (`Win.Followers.aside`: shown, alpha 0, scale

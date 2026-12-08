@@ -136,7 +136,7 @@ function Room.Changed() end
 local function roomHome(f)
     local l = f:GetLeft() - Feel.OffsetX(f)
     local t = f:GetTop() - Feel.Offset(f)
-    return { l = l, r = l + f:GetWidth(), t = t, b = t - f:GetHeight(), k = 1 }
+    return { l = l, r = l + f:GetWidth() + (f.sideW or 0), t = t, b = t - f:GetHeight(), k = 1 }   -- sideW: 2.8.1 Win.Side
 end
 local function roomCovers(a, b) return a.l < b.r and b.l < a.r and a.b < b.t and b.b < a.t end
 local function roomFirst(rect, placed) for _, p in ipairs(placed) do if roomCovers(rect, p) then return p end end end
@@ -502,6 +502,22 @@ roomOrder = { duiBook, duiChar }
 Room.Lay()
 assert(duiChar:GetLeft() >= gameLeft + 4 and duiChar:GetLeft() + duiChar:GetWidth() <= gameRight - 4,
     "Mainhand window must slide right inside Mainhand instead of crossing into Offhand (got left=" .. tostring(duiChar:GetLeft()) .. ")")
+
+-- 1d. DaylightUI 2.8.1: a panel hung on a window's right edge (Win.Side, the inspect stats)
+--     counts in its width. Character 1100..1560 plus a 236 panel, Book at 1000..1600 on wide
+--     Offhand. The native push right crosses the seam, so the window goes left of Book, far
+--     enough that its panel clears Book too.
+local keptChar, keptBook = { duiChar.left, duiChar.top, duiChar.offsetX }, { duiBook.left, duiBook.top, duiBook.offsetX }
+duiChar.left, duiChar.top, duiChar.offsetX, duiChar.sideW = 1100, 1000, 0, 236
+duiBook.left, duiBook.top, duiBook.offsetX = 1000, 1000, 0
+roomOrder = { duiBook, duiChar }
+Room.Lay()
+assert(duiChar:GetLeft() >= wsLeft + 4, "a window with a side panel must stay on Offhand")
+assert(duiChar:GetLeft() + duiChar:GetWidth() + duiChar.sideW <= duiBook:GetLeft(),
+    "a window's side panel must clear the newer window too (got left=" .. tostring(duiChar:GetLeft()) .. ")")
+duiChar.sideW = nil
+duiChar.left, duiChar.top, duiChar.offsetX = keptChar[1], keptChar[2], keptChar[3]
+duiBook.left, duiBook.top, duiBook.offsetX = keptBook[1], keptBook[2], keptBook[3]
 
 -- Restore portrait Offhand geometry for remaining tests
 wsLeft, wsRight, gameLeft, gameRight, UIParent.width = 0, 1080, 1080, 3000, 3000

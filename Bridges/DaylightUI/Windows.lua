@@ -86,6 +86,9 @@ local function HomeRect(frame)
     end
     local l, t = frame:GetLeft(), frame:GetTop()
     local w = num(frame.goalW) and frame.goalW or (frame.GetWidth and frame:GetWidth())
+    -- A panel hung on the window's right edge (Win.Side, DaylightUI 2.8.1: the
+    -- inspect window's stats) is part of its resting width, as in Room's home().
+    if num(w) and num(frame.sideW) then w = w + frame.sideW end
     local h = num(frame.goalH) and frame.goalH or (frame.GetHeight and frame:GetHeight())
     if not (num(l) and num(t) and num(w) and num(h) and w > 0 and h > 0) then return nil end
     local fs = frame.GetEffectiveScale and frame:GetEffectiveScale()

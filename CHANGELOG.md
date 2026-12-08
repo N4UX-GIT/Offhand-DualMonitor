@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- DaylightUI 2.8.1 on Forever (thanks to Kintrok): the new stats panel beside DaylightUI's inspect window now counts as part of the window when Offhand keeps DaylightUI windows side by side on one monitor, so another window no longer lands on the panel. Checked the rest of the bridge against DaylightUI 2.7, 2.8 and 2.8.1; nothing else needed changing.
+
 ## [2.1.5-beta.48] - 2026-12-05
 
 Paired with Windows Companion **2.1.9-beta.6**.
