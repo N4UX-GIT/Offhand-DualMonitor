@@ -36,6 +36,7 @@
                             <span class="site-menu-label">On this page</span>
                             <a href="#choose-method">Choose method</a>
                             <a href="#fancyzones">FancyZones</a>
+                            <a href="#macos">macOS</a>
                             <a href="#manual">Manual placement</a>
                             <a href="#remember">Confirm placement</a>
                             <a href="#relaunch">Relaunch check</a>
@@ -58,10 +59,10 @@
             <div class="deck-intro-banner">
                 <h1 class="guide-title">FancyZones and manual placement</h1>
                 <p>First, <a href="index.html#install-addon">install and enable the Offhand addon</a> in the WoW client you play.</p>
-                <p class="deck-intro-text">Choose one alternative: FancyZones or manual placement. Follow only your selected section, then confirm the placement in WoW. Neither method requires Companion.</p>
+                <p class="deck-intro-text">Choose one alternative: FancyZones (Windows), Manual placement (Windows), or macOS manual placement. Follow only your selected section, then confirm the placement in WoW. None of these methods require Companion.</p>
                 <p class="deck-intro-text">Before spanning, save a copy of your Blizzard Edit Mode layout and back up your UI addon profiles. The changed UI canvas can require repositioning custom interfaces.</p>
-                <p class="deck-intro-text">Once you span the window, WoW can show login, character selection and loading screens across both monitors. Offhand applies your calibrated layout to gameplay once you enter the world.</p>
-                <p class="deck-intro-text"><a href="#macos">Setting up on a Mac?</a> · <a href="companion.html">See the Companion method for Windows</a></p>
+                <p class="deck-intro-text">Once you span the window, WoW can show login, character selection, and loading screens across both monitors. Offhand applies your calibrated layout to gameplay once you enter the world.</p>
+                <p class="deck-intro-text"><a href="#macos" data-setup-method="macos">Setting up on a Mac?</a> · <a href="companion.html">See the Companion method for Windows</a></p>
             </div>
             <nav class="page-jump-nav" aria-label="Window setup guide sections"><span>On this page</span><a href="#choose-method">Choose method</a><a href="#macos">macOS</a><a href="#fancyzones">FancyZones</a><a href="#manual">Manual placement</a><a href="#remember">Confirm placement</a><a href="#relaunch">Relaunch check</a></nav>
         </section>
@@ -71,9 +72,10 @@
                 <h2 class="section-title" id="choose-method-title">Choose one alternative method</h2>
                 <p class="section-subtitle">These are alternatives to Companion and to each other. Choose the method you intend to use; you do not need to complete both.</p>
             </div>
-            <div class="setup-split setup-method-grid">
-                <article class="wow-card method-card"><h3 class="wow-card-title">FancyZones</h3><p class="wow-card-desc">Use Microsoft PowerToys to save a reusable zone for WoW.</p><a href="#fancyzones" data-setup-method="fancyzones" class="btn btn-wow-stone">Use FancyZones</a></article>
-                <article class="wow-card method-card"><h3 class="wow-card-title">Manual placement</h3><p class="wow-card-desc">Resize WoW yourself. No additional window tool is needed.</p><a href="#manual" data-setup-method="manual" class="btn btn-wow-stone">Set up manually</a></article>
+            <div class="grid-3 setup-method-grid">
+                <article class="wow-card method-card"><h3 class="wow-card-title">FancyZones (Windows)</h3><p class="wow-card-desc">Use Microsoft PowerToys to save a reusable spanning zone for WoW.</p><a href="#fancyzones" data-setup-method="fancyzones" class="btn btn-wow-stone">Use FancyZones</a></article>
+                <article class="wow-card method-card"><h3 class="wow-card-title">Manual placement (Windows)</h3><p class="wow-card-desc">Resize Windowed WoW yourself. No additional window tool is needed.</p><a href="#manual" data-setup-method="manual" class="btn btn-wow-stone">Set up manually</a></article>
+                <article class="wow-card method-card"><h3 class="wow-card-title">macOS manual placement</h3><p class="wow-card-desc">Use Extended Displays and Windowed mode on Mac today. No Companion required.</p><a href="#macos" data-setup-method="macos" class="btn btn-wow-stone">Set up on Mac</a></article>
             </div>
             <p id="selected-method-status" class="setup-choice-note" role="status" aria-live="polite">Choose one method above, then continue to its instructions.</p>
         </section>
@@ -156,12 +158,13 @@
         </section>
 
         <section class="content-section" id="macos" aria-labelledby="macos-title">
-            <div class="section-header"><h2 class="section-title guide-section-title" id="macos-title">Set up Offhand on a Mac</h2><p class="section-subtitle">Use the addon with manual placement today. A native Mac Companion is in active development and has no public release or release date.</p></div>
+            <div class="section-header"><h2 class="section-title guide-section-title" id="macos-title">Set up Offhand on a Mac</h2><p class="section-subtitle">Use the addon with manual placement today. A native Mac Companion is in active development, with early test builds shared in <a href="https://discord.gg/J2P3SM6pAY" target="_blank" rel="noopener noreferrer">Discord</a> and no public release or release date yet.</p></div>
             <ol class="workspace-steps">
                 <li><strong>Extend your desktop.</strong> In <a href="https://support.apple.com/guide/mac-help/mh40768/mac">System Settings → Displays</a>, use the second screen as an extended display and arrange it to match your desk. For a first test, place the screens side by side with a shared vertical area. On one ultrawide, choose the area you want WoW to occupy.</li>
-                <li><strong>Open the in-game guide.</strong> Enter the world with Offhand enabled, type <code>/offhand guide</code>, and choose <strong>Configure Manually</strong>. In WoW’s Graphics settings, use <strong>Windowed</strong> so you can move and resize the window.</li>
+                <li><strong>Open the in-game guide.</strong> Enter the world with Offhand enabled, type <code>/offhand guide</code>, and choose <strong>Configure Manually</strong>. In WoW's Graphics settings, use <strong>Windowed</strong> (not <strong>Windowed (Fullscreen)</strong>) so you can move and resize the window.</li>
                 <li><strong>Resize and verify.</strong> Drag the WoW window across the intended area. Check that both parts are visible and clickable before following the <a href="#remember">placement checks</a> and starting calibration.</li>
             </ol>
+            <p class="setup-next"><a href="#remember" class="btn btn-wow-red">Window placed? Confirm in WoW</a> <a href="#choose-method">Change method</a></p>
             <details class="faq-card workspace-detail"><summary>WoW stays on one display or part of the window is hidden</summary><div class="faq-body"><p>Check that the displays are extended, the window has a title bar, and its edges can reach both screens. Check <strong>Displays have separate Spaces</strong> under <a href="https://support.apple.com/guide/mac-help/mchlp1119/mac">System Settings → Desktop &amp; Dock → Mission Control</a> if the second part disappears when you release the window. For a comparison, try turning it off and sign out and back in if macOS asks. This affects desktop Spaces and how features such as Stage Manager and Split View work on other displays. macOS and WoW may limit how a window spans a particular display arrangement. If either side stays hidden or cannot be clicked, return WoW to a usable window and leave placement unconfirmed.</p><p>If you report the result, include your macOS and WoW versions, display arrangement and scaled resolutions, the Spaces setting, and what you could see and click. If the span is usable, include <code>/offhand diag full</code>.</p></div></details>
         </section>
 
@@ -194,7 +197,7 @@
                     <ol class="faq-steps-list">
                         <li>Return to <code>/offhand guide</code> (or open it if needed) and keep <strong>the same method you used above</strong>: Use FancyZones or Configure Manually. Continue to the window-placement step.</li>
                         <li>Before confirming, check that the game window covers the displays or ultrawide region you intend to use.</li>
-                        <li>Click <strong>Window is positioned</strong>, then <strong>Reload UI</strong>. When the guide returns, click <strong>Confirm placement</strong>, then choose <strong>Remember Window</strong> in the confirmation dialog. Offhand stores the confirmed canvas dimensions account-wide. In settings, the equivalent action is <strong>Remember Current Window</strong>.</li>
+                        <li>Click <strong>Window is positioned</strong>, then <strong>Reload UI</strong>. When the guide returns, click <strong>Confirm placement</strong>, then choose <strong>Save WoW window</strong> in the confirmation dialog. Offhand stores the confirmed canvas dimensions account-wide. In settings (<strong>Display setup</strong>), the equivalent action is <strong>Save WoW window</strong>.</li>
                         <li>Click <strong>Start Calibration</strong>. Check the size of the WoW window you confirmed. Review the suggested split against your monitors, then check the seam and UI scale before HUD setup.</li>
                     </ol>
                 </article>
@@ -203,16 +206,16 @@
                 <strong>Visual confirmation still matters.</strong> WoW exposes its render-canvas size to the addon, but not the native window position or the physical monitor rectangles beneath it. A same-sized window moved away from the intended seam cannot be detected reliably by addon Lua.
             </div>
             <div class="hero-actions setup-guide-actions"><a href="in-game-setup.html#finish-calibration" class="btn btn-wow-red btn-lg">Continue to calibration</a></div>
-<details class="faq-card settings-screenshot-details"><summary class="faq-summary"><h3>See the window confirmation</h3><span>After positioning and reloading</span><svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></summary><div class="faq-body settings-screenshot-gallery"><figure><div class="image-frame"><img src="assets/offhand-guide-remember-window-20261101.png" alt="Confirm this Offhand window." width="417" height="258" loading="lazy" decoding="async"></div><figcaption><strong>Confirm this Offhand window.</strong> Only choose Remember Window after checking the actual placement across your displays. Back returns without confirming.</figcaption></figure></div></details>
+<details class="faq-card settings-screenshot-details"><summary class="faq-summary"><h3>See the window confirmation</h3><span>After positioning and reloading</span><svg class="faq-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></summary><div class="faq-body settings-screenshot-gallery"><figure><div class="image-frame"><img src="assets/offhand-guide-remember-window-20261101.png" alt="Confirm this Offhand window." width="417" height="258" loading="lazy" decoding="async"></div><figcaption><strong>Confirm this Offhand window.</strong> Only confirm saving the WoW window after checking the actual placement across your displays. Back returns without confirming.</figcaption></figure></div></details>
         </section>
 
         <section class="content-section" id="relaunch">
             <div class="section-header"><h2 class="section-title">After calibration: check your next launch</h2></div>
             <div class="faq-card guide-panel">
                 <p>After completing <a href="in-game-setup.html#finish-calibration">calibration and HUD setup</a>, exit WoW normally and fully relaunch it. Reapply the FancyZones zone or manual window size, then confirm that the workspace panels and Mainhand HUD return. If the result is wrong, follow the <a href="in-game-setup.html#recovery">symptom-based recovery guide</a>.</p>
-                <p>If you also run Windows Companion 2.1.9 Beta 6, leave monitoring on and auto-span off. After placing WoW, wait about two seconds for a reading, then type <code>/reload</code>. The calibration wizard and <code>/offhand diag</code> can show which edge is clipped and by how many physical pixels. In a remembered side-by-side layout, use <strong>Remembered Window → Measure Offhand height</strong> to mark a shorter workspace’s visible top and bottom.</p>
+                <p>If you also run Windows Companion 2.1.9 Beta 6, leave monitoring on and auto-span off. After placing WoW, wait about two seconds for a reading, then type <code>/reload</code>. The calibration wizard and <code>/offhand diag</code> can show which edge is clipped and by how many physical pixels. In a saved side-by-side layout, use <strong>Display setup → WoW window layout → Measure Offhand height</strong> to mark a shorter workspace's visible top and bottom.</p>
                 <p>Finished using the span? <a href="support-uninstall.html">Return to one monitor or uninstall Offhand</a>.</p>
-                <p>If the window does not match, no saved panel positions are deleted. Restore the intended window, open <code>/offhand</code>, and use <strong>Remember Current Window</strong> again only after you have visually confirmed the placement.</p>
+                <p>If the window does not match, no saved panel positions are deleted. Restore the intended window, open <code>/offhand</code>, and use <strong>Save WoW window</strong> again only after you have visually confirmed the placement.</p>
             </div>
         </section>
         <section class="content-section compact-policy-section" aria-labelledby="policy-title">
@@ -220,7 +223,7 @@
                 <h2 id="policy-title">Blizzard policy and anti-cheat disclaimer</h2>
                 <p>For this workflow, Microsoft PowerToys FancyZones and Offhand Companion perform a comparable desktop-window-management role. They resize or reposition an ordinary Windowed WoW window and are designed not to automate gameplay, send game input, inspect game memory, inject code, or modify game files.</p>
                 <p>This is not a guarantee of approval or account safety. Microsoft authorship, Microsoft Store availability, open-source code, and security scans do not constitute Blizzard authorization. Blizzard alone interprets and enforces its agreements, and its published EULA states that the platform may monitor for unauthorized third-party programs. Use any desktop utility at your own discretion and stop using it if Blizzard guidance changes.</p>
-                <p><a href="https://www.blizzard.com/en-us/legal/bfbbb648-bcc6-4b78-a5c7-e2fe20c135df/blizzard-end-user-license-agreement" target="_blank" rel="noopener">Read Blizzard's current EULA</a> · <a href="https://www.blizzard.com/legal/cd5930c0-2784-420c-a23d-1e0d6ff8599b/anti-cheating-vereinbarung" target="_blank" rel="noopener">Read Blizzard's anti-cheating agreement</a></p>
+                <p><a href="https://www.blizzard.com/en-us/legal/08b946df-660a-40e4-a072-1fbde65173b1/blizzard-end-user-license-agreement" target="_blank" rel="noopener">Blizzard EULA</a> · <a href="https://us.forums.blizzard.com/en/wow/t/prohibitions-on-third-party-software/2142972/1" target="_blank" rel="noopener">Blizzard's WoW statement on third-party software</a> · <a href="https://battle.net/support/" target="_blank" rel="noopener">Blizzard Support for account actions</a></p>
             </div>
         </section>
     </main>

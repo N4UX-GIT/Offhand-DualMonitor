@@ -556,8 +556,20 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
     local shortcut
     local function FitSearchBox(right)
         input:ClearAllPoints()
-        input:SetPoint("TOPLEFT", panel, "TOPLEFT", 218, -126)
-        input:SetPoint("TOPRIGHT", right, "TOPLEFT", -6, 0)
+        input:SetPoint("TOPLEFT", panel, "TOPLEFT", 218, -(panel._actionTop or 126))
+        if right then
+            input:SetPoint("TOPRIGHT", right, "TOPLEFT", -6, 0)
+        else
+            input:SetSize(296, 22)
+        end
+    end
+    function panel:RefreshSearchBoxLayout(actionTop)
+        self._actionTop = actionTop or 126
+        if shortcut then
+            FitSearchBox(clear:IsShown() and clear or shortcut)
+        else
+            FitSearchBox(nil)
+        end
     end
     if scannerCard then
         local function OpenAddonBrowser(startReview)
@@ -853,6 +865,7 @@ function Options:CreateFloatingPanel()
 
     if Offhand.SetTooltip then
         Offhand:SetTooltip(autoWizardBtn, L["BTN_AUTO_WIZARD_TIP_TITLE"], L["BTN_AUTO_WIZARD_TIP_DESC"])
+        Offhand:SetTooltip(compAppBtn, L["POPUP_BTN_SETUP_GUIDE_TIP_TITLE"], L["POPUP_BTN_SETUP_GUIDE_TIP_DESC"])
     end
     configFrame.autoWizardBtn = autoWizardBtn
     configFrame.companionAppBtn = compAppBtn
@@ -1055,7 +1068,7 @@ function Options:CreateFloatingPanel()
         end
         currentTab = tabIndex
         if configFrame.saveStatus then
-            configFrame.saveStatus:SetText(tabIndex == 6 and "" or L["SETTINGS_SAVED_LIVE"])
+            configFrame.saveStatus:SetText(tabIndex == 6 and L["SAVE_STATUS_PANEL_LAYOUT"] or L["SETTINGS_SAVED_LIVE"])
         end
 
         for _, t in ipairs(tabConfig) do
@@ -1116,7 +1129,7 @@ function Options:CreateFloatingPanel()
             Offhand.db.showMinimapIcon = val 
             if Offhand.UpdateMinimapIcon then Offhand:UpdateMinimapIcon() end
         end,
-        "Minimap Icon", "Toggle the Offhand icon on the minimap ring."
+        L["SHOW_MINIMAP_ICON"], L["SHOW_MINIMAP_ICON_DESC"]
     )
     minimapCheck:SetPoint("TOPLEFT", 12, -122)
     minimapCheck.Text:SetWidth(180)
@@ -1181,6 +1194,7 @@ function Options:CreateFloatingPanel()
         Offhand:SetTooltip(autoDetectBtn, L["BTN_1CLICK_AUTOCONFIG_TIP_TITLE"], L["BTN_1CLICK_AUTOCONFIG_TIP_DESC"])
     end
     card1_1.autoDetectBtn = autoDetectBtn
+    configFrame.autoDetectBtn = autoDetectBtn
 
     local identifyDisplays = CreateFrame("Button", nil, card1_1, "UIPanelButtonTemplate")
     identifyDisplays:SetSize(240, 26)
@@ -1389,7 +1403,7 @@ function Options:CreateFloatingPanel()
     hudNote:SetPoint("TOPLEFT", 336, -112)
     hudNote:SetPoint("TOPRIGHT", -12, -112)
     hudNote:SetJustifyH("LEFT")
-    hudNote:SetText(L["GLOBAL_SCALE_HELP"])
+    hudNote:SetText(L["GLOBAL_SCALE_HELP"] .. "\n" .. L["SCALE_CROSS_LINK_HINT"])
 
     local card1_4 = CreateCard(hudTab, L["CARD_WORLD_TEXT"], 150,
         L["WORLD_TEXT_COMPENSATION_TIP_DESC"], L["SPEECH_BUBBLE_COMPENSATION_TIP_DESC"])
@@ -1674,7 +1688,7 @@ function Options:CreateFloatingPanel()
                     Offhand.Canvas:UpdateMapMovementBehavior()
                 end
             end,
-            "Persistent Map Movement", "Prevents the World Map from closing automatically when your character moves."
+            L["MAP_KEEP_OPEN"], L["MAP_KEEP_OPEN_DESC"]
         )
         mapMoveCheck:SetPoint("TOPLEFT", 10, -112)
     end
@@ -2105,7 +2119,7 @@ function Options:CreateFloatingPanel()
     local panelCheck = CreateNativeCheckbox(card2_2, L["PANELS_INDEPENDENT"],
         function() return Offhand.db and Offhand.db.independentWorkspacePanels end,
         function(val) Offhand.db.independentWorkspacePanels = val end,
-        L["CHECK_ESC_PERSIST_TIP_TITLE"], L["CHECK_ESC_PERSIST_TIP_DESC"]
+        L["PANELS_INDEPENDENT"], L["PANELS_INDEPENDENT_DESC"]
     )
     panelCheck:SetPoint("TOPLEFT", 10, -66)
 
@@ -2143,7 +2157,7 @@ function Options:CreateFloatingPanel()
     local reloadCheck = CreateNativeCheckbox(card2_2, L["RELOAD_PERSIST"],
         function() return Offhand.db and Offhand.db.restoreWorkspaceOnReload ~= false end,
         function(val) Offhand.db.restoreWorkspaceOnReload = val end,
-        L["RELOAD_PERSIST"], L["RELOAD_PERSIST"]
+        L["RELOAD_PERSIST"], L["RELOAD_PERSIST_DESC"]
     )
     reloadCheck:SetPoint("TOPLEFT", 10, -164)
 
@@ -2275,7 +2289,7 @@ function Options:CreateFloatingPanel()
     local forceCheck = CreateNativeCheckbox(recoveryCard, L["PREVIEW_DUAL"],
         function() return (Offhand.db and Offhand.db.forceDualOnSingle) or false end,
         function(val) Offhand.db.forceDualOnSingle = val end,
-        L["PREVIEW_DUAL"], L["PREVIEW_DUAL"]
+        L["PREVIEW_DUAL"], L["PREVIEW_DUAL_DESC"]
     )
     forceCheck:SetPoint("TOPLEFT", 12,
         Offhand.isForever and -304 or (supportsMainhandLayout and -230 or -112))
@@ -2569,6 +2583,7 @@ function Options:CreateFloatingPanel()
     bezelNote:SetJustifyH("LEFT")
     bezelNote:SetWidth(530)
     bezelNote:SetWordWrap(true)
+    configFrame.bezelNote = bezelNote
 
     -- ========================================================================
     -- TAB 3: THEMES & COLOR CUSTOMIZATION
@@ -2921,11 +2936,15 @@ function Options:CreateFloatingPanel()
                     or status == "INVALID" and L["USER_MEDIA_STATUS_INVALID"]
                     or status == "DISABLED" and L["USER_MEDIA_STATUS_DISABLED"]
                     or L["USER_MEDIA_STATUS_MISSING"])
+                if status == "MISSING" or status == "INVALID" then
+                    Offhand:ShowPopup("OFFHAND_STUDIO_LINK")
+                end
             end
             if Options.UpdateUserMediaControls then Options:UpdateUserMediaControls() end
         end,
         L["USER_MEDIA_ENABLE_TIP_TITLE"], L["USER_MEDIA_ENABLE_TIP_DESC"])
     userMediaEnableCheck:SetPoint("TOPLEFT", 12, -70)
+    configFrame.userMediaEnableCheck = userMediaEnableCheck
 
     local function SelectUserMediaFit(mode)
         if Offhand.UserMedia and Offhand.UserMedia.SetFitMode then
@@ -2970,6 +2989,10 @@ function Options:CreateFloatingPanel()
         studioLink:SetPoint("BOTTOMLEFT", 12, 12)
         studioLink:SetText(L["USER_MEDIA_STUDIO_LINK"])
         studioLink:SetScript("OnClick", function() Offhand:ShowPopup("OFFHAND_STUDIO_LINK") end)
+        if Offhand.SetTooltip then
+            Offhand:SetTooltip(studioLink, L["CARD_USER_MEDIA"], L["USER_MEDIA_STUDIO_LINK_TEXT"])
+        end
+        configFrame.userMediaStudioBtn = studioLink
     end
 
     local userMediaFitControls = {
@@ -3423,6 +3446,7 @@ function Options:CreateFloatingPanel()
         local actionTop = 94 + bannerHeight + 8
         autoWizardBtn:ClearAllPoints()
         autoWizardBtn:SetPoint("TOPRIGHT", configFrame, "TOPRIGHT", -24, -actionTop)
+        if configFrame.RefreshSearchBoxLayout then configFrame:RefreshSearchBoxLayout(actionTop) end
         optionsScrollFrame:ClearAllPoints()
         optionsScrollFrame:SetPoint("TOPLEFT", 218, -(actionTop + 38))
         optionsScrollFrame:SetPoint("BOTTOMRIGHT", -42, 52)
@@ -3431,6 +3455,11 @@ function Options:CreateFloatingPanel()
     function Options:RefreshPanel()
         local incomplete = Offhand.IsSetupComplete and not Offhand:IsSetupComplete()
         autoWizardBtn:SetText(L[incomplete and "ONBOARD_CONTINUE_SETUP" or "BTN_AUTO_WIZARD"])
+        if Offhand.SetTooltip then
+            Offhand:SetTooltip(autoWizardBtn,
+                L[incomplete and "ONBOARD_CONTINUE_SETUP_TIP_TITLE" or "BTN_AUTO_WIZARD_TIP_TITLE"],
+                L[incomplete and "ONBOARD_CONTINUE_SETUP_TIP_DESC" or "BTN_AUTO_WIZARD_TIP_DESC"])
+        end
         if not configFrame then return end
         local info = Options:DetectTopology()
         local bannerText
@@ -3483,6 +3512,20 @@ function Options:CreateFloatingPanel()
 
         local manualGeometryEnabled = not info.exactTopology
         Options:RefreshDisplayCards(manualGeometryEnabled)
+        if configFrame.autoDetectBtn then
+            configFrame.autoDetectBtn:SetEnabled(manualGeometryEnabled)
+            if configFrame.autoDetectBtn.SetAlpha then
+                configFrame.autoDetectBtn:SetAlpha(manualGeometryEnabled and 1 or 0.55)
+            end
+            if Offhand.SetTooltip then
+                Offhand:SetTooltip(configFrame.autoDetectBtn, L["BTN_1CLICK_AUTOCONFIG_TIP_TITLE"],
+                    L[manualGeometryEnabled and "BTN_1CLICK_AUTOCONFIG_TIP_DESC" or "EXACT_TOPOLOGY_AUTOCONFIG_TIP"])
+            end
+        end
+        if configFrame.bezelNote then
+            configFrame.bezelNote:SetText(manualGeometryEnabled and L["SLIDER_BEZEL_GAP_TIP_DESC"]
+                or (L["SLIDER_BEZEL_GAP_TIP_DESC"] .. " " .. L["EXACT_TOPOLOGY_BEZEL_NOTE"]))
+        end
 
         for _, control in ipairs({r169, r219, rFill, seamSlider, p36Btn, p50Btn, p55Btn}) do
             if control == seamSlider then Offhand.UIControls.SetSliderEnabled(control, manualGeometryEnabled)

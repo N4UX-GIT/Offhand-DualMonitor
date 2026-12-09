@@ -441,8 +441,31 @@ function UI.Build(tabs,card,options)
     profileBody:Hide()
     profiles:SetHeight(collapsedHeight)
     local selected
-    local picker=Choice(profileBody,12,-controlsTop,390,function()return Offhand.WorkspaceProfiles:List()end,
-        function()return selected end,function(id)selected=id;return true end)
+    local function ProfileChoices()
+        local entries = {}
+        for _, entry in ipairs(Offhand.WorkspaceProfiles:List()) do
+            entries[#entries + 1] = { id = entry.id, label = entry.name or entry.id }
+        end
+        return entries
+    end
+    local picker=Button(profileBody,"",12,-controlsTop,390,function(self)
+        local values = ProfileChoices()
+        if #values == 0 then Report(false, "WORKSPACE_PROFILE_INVALID"); return end
+        if (MenuUtil and MenuUtil.CreateContextMenu)
+            or (UIDropDownMenu_Initialize and UIDropDownMenu_AddButton and ToggleDropDownMenu) then
+            OpenChoices(self, values, function() return selected end, function(id)
+                selected = id
+                UI:Refresh()
+            end)
+        else
+            local index = 0
+            for i, entry in ipairs(values) do if entry.id == selected then index = i end end
+            selected = values[index % #values + 1].id
+            UI:Refresh()
+        end
+    end)
+    picker:SetScript("OnHide", OnMenuOwnerHide)
+    MenuArrow(picker)
     input=CreateFrame("EditBox",nil,profileBody,"InputBoxTemplate")
     input:SetPoint("TOPLEFT",profileBody,"TOPLEFT",18,-controlsTop-40);input:SetSize(380,26);input:SetAutoFocus(false)
     input:SetMaxLetters(96);input:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
@@ -465,6 +488,9 @@ function UI.Build(tabs,card,options)
         local name=""
         for _,entry in ipairs(list) do if entry.id==current then name=entry.name end end
         active:SetText(string.format(L.WORKSPACE_PROFILE_ACTIVE,name))
+        local selectedName
+        for _, entry in ipairs(list) do if entry.id == selected then selectedName = entry.name or entry.id end end
+        picker:SetText(selectedName or name or "")
         create:SetEnabled(current~=nil);save:SetEnabled(current~=nil)
         load:SetEnabled(selected~=nil and selected~=current);rename:SetEnabled(selected~=nil)
         delete:SetEnabled(selected~=nil and selected~=current and selected~="default")
@@ -526,6 +552,7 @@ function UI.Build(tabs,card,options)
         local available=panel and metrics and metrics.isSpanned and (custom or standard)
         local description=L[available and (custom and "WORKSPACE_ROUTING_HELP" or "WORKSPACE_PLAN_STANDARD")
             or planner and "WORKSPACE_PLAN_NEEDS_SPAN" or "WORKSPACE_CUSTOM_REQUIRED"]
+        if available then description = description .. " " .. L.WORKSPACE_ROUTING_SCOPE end
         routingHelp:SetText(description)
         local height=34+Controls.FitCompactParagraph(routingHelp,description,628)+14
         if available then

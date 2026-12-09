@@ -83,6 +83,33 @@ local function OpenSetupWizard()
     end
 end
 
+local function OpenWindowSetup()
+    if Offhand.Onboarding and Offhand.Onboarding.Open then
+        Offhand.Onboarding:Open()
+    end
+end
+
+local function OpenDisplayCheck()
+    if Offhand.DisplayCheck and Offhand.DisplayCheck.Open then
+        Offhand.DisplayCheck:Open()
+    end
+end
+
+local function OpenWhatsNew()
+    if Offhand.WhatsNew and Offhand.WhatsNew.Open then
+        Offhand.WhatsNew:Open(Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics())
+    end
+end
+
+local function ToggleOffhandEnabled()
+    local enabled = Offhand.db and Offhand.db.enabled
+    if Offhand.SetEnabled then
+        Offhand:SetEnabled(not enabled)
+    elseif Offhand.db then
+        Offhand.db.enabled = not enabled
+    end
+end
+
 icon:SetScript("OnClick", function(self, button)
     if isDragging then return end
     local L = Offhand.L or {}
@@ -91,8 +118,13 @@ icon:SetScript("OnClick", function(self, button)
     elseif button == "RightButton" then
         local title = L["MINIMAP_MENU_TITLE"]
         local openSettings = L["MINIMAP_MENU_SETTINGS"]
+        local windowSetup = L["MINIMAP_WINDOW_SETUP"] or L["POPUP_BTN_SETUP_GUIDE"]
         local runWizard = L["MINIMAP_MENU_WIZARD"]
-        local gatherUI = L["GATHER_UI"]
+        local displayCheck = L["MINIMAP_DISPLAY_CHECK"] or L["DISPLAY_CHECK_TITLE"]
+        local gatherUI = L["GATHER_MAINHAND_UI"] or L["GATHER_UI"]
+        local whatsNew = L["MINIMAP_WHATS_NEW"]
+        local toggleLabel = (Offhand.db and Offhand.db.enabled)
+            and L["MINIMAP_TOGGLE_OFF"] or L["MINIMAP_TOGGLE_ON"]
 
         if MenuUtil and MenuUtil.CreateContextMenu then
             MenuUtil.CreateContextMenu(self, function(owner, rootDescription)
@@ -100,19 +132,27 @@ icon:SetScript("OnClick", function(self, button)
                 rootDescription:CreateButton(openSettings, function()
                     if Offhand.Options then Offhand.Options:Open() end
                 end)
+                rootDescription:CreateButton(windowSetup, OpenWindowSetup)
                 rootDescription:CreateButton(runWizard, OpenSetupWizard)
+                rootDescription:CreateButton(displayCheck, OpenDisplayCheck)
                 rootDescription:CreateDivider()
                 rootDescription:CreateButton(gatherUI, GatherOffScreenUI)
+                if whatsNew then rootDescription:CreateButton(whatsNew, OpenWhatsNew) end
+                if toggleLabel then rootDescription:CreateButton(toggleLabel, ToggleOffhandEnabled) end
             end)
         else
             -- Fallback for older clients without MenuUtil
             local menuList = {
                 { text = title, isTitle = true, notCheckable = true },
                 { text = openSettings, notCheckable = true, func = function() if Offhand.Options then Offhand.Options:Open() end end },
+                { text = windowSetup, notCheckable = true, func = OpenWindowSetup },
                 { text = runWizard, notCheckable = true, func = OpenSetupWizard },
+                { text = displayCheck, notCheckable = true, func = OpenDisplayCheck },
                 { text = "", isTitle = true, notCheckable = true },
-                { text = gatherUI, notCheckable = true, func = GatherOffScreenUI }
+                { text = gatherUI, notCheckable = true, func = GatherOffScreenUI },
             }
+            if whatsNew then menuList[#menuList + 1] = { text = whatsNew, notCheckable = true, func = OpenWhatsNew } end
+            if toggleLabel then menuList[#menuList + 1] = { text = toggleLabel, notCheckable = true, func = ToggleOffhandEnabled } end
             EasyMenu(menuList, menuFrame, "cursor", 0, 0, "MENU")
         end
     end

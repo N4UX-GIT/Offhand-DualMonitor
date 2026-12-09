@@ -79,10 +79,11 @@ local function ClarityHint()
     return string.format(L["ONBOARD_CLARITY_TIMING"], "|cffffd100" .. L["DISPLAY_CHECK_TITLE"] .. "|r")
 end
 
-local function ModeBody(mode, method, expanded)
+local function ModeBody(mode, method, expanded, showClarity)
     local key = mode == "WINDOWED" and "ONBOARD_MODE_READY_BODY"
         or (mode == "UNKNOWN" and "ONBOARD_MODE_UNKNOWN_BODY" or "ONBOARD_MODE_TASK_BODY")
-    local text = L[key] .. "\n\n" .. ClarityHint()
+    local text = L[key]
+    if showClarity then text = text .. "\n\n" .. ClarityHint() end
     if expanded and method and not (mode == "WINDOWED" and IsCoACompanionSetup()) then
         local helpKey = method == "MANUAL" and Offhand.IsMacClient and Offhand:IsMacClient()
             and "ONBOARD_MAC_WINDOWED_HELP"
@@ -506,7 +507,24 @@ function Onboarding:CreateFrame()
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     -- Deliberately not an Escape-dismissable UISpecialFrame. Keep the explicit
-    -- close button without intercepting Escape or changing global bindings.
+    -- close button without changing global bindings; close cleanly out of combat.
+    if f.SetPropagateKeyboardInput then
+        f:EnableKeyboard(true)
+        f:SetPropagateKeyboardInput(true)
+        f:SetScript("OnKeyDown", function(self, key)
+            if InCombatLockdown and InCombatLockdown() then return end
+            local focused = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+            if key == "ESCAPE" and not focused then
+                self:SetPropagateKeyboardInput(false)
+                self:Hide()
+                if Offhand.Print and L["ONBOARD_CLOSED_CHAT"] then
+                    Offhand:Print(L["ONBOARD_CLOSED_CHAT"])
+                end
+            else
+                self:SetPropagateKeyboardInput(true)
+            end
+        end)
+    end
 
     if Offhand.Themes and Offhand.Themes.ApplyBackdrop then
         Offhand.Themes:ApplyBackdrop(f, (Offhand.db and Offhand.db.theme) or "CLASSIC", 1)
@@ -522,7 +540,12 @@ function Onboarding:CreateFrame()
         f.header.uiSetupSurface = true
         Controls.StyleSurface(f.header, "header")
     else close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -18, -18) end
-    close:SetScript("OnClick", function() f:Hide() end)
+    close:SetScript("OnClick", function()
+        f:Hide()
+        if Offhand.Print and L["ONBOARD_CLOSED_CHAT"] then
+            Offhand:Print(L["ONBOARD_CLOSED_CHAT"])
+        end
+    end)
     f.closeButton = close
 
     local step = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -626,7 +649,7 @@ function Onboarding:CreateFrame()
     end
 
     local back = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    back:SetSize(110, 28)
+    back:SetSize(96, 28)
     back:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 24, 24)
     back:SetText(L["BTN_BACK"])
     back:SetScript("OnClick", function()
@@ -639,9 +662,22 @@ function Onboarding:CreateFrame()
     end)
     f.backButton = back
 
+    local pauseButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    pauseButton:SetSize(112, 28)
+    pauseButton:SetPoint("LEFT", back, "RIGHT", 8, 0)
+    pauseButton:SetText(L["ONBOARD_PAUSE_SETUP"])
+    pauseButton:SetScript("OnClick", function()
+        if Offhand.SetAutomaticSetupSuppressed then Offhand:SetAutomaticSetupSuppressed(true) end
+        f:Hide()
+        if Offhand.Print and L["ONBOARD_PAUSED_CHAT"] then
+            Offhand:Print(L["ONBOARD_PAUSED_CHAT"])
+        end
+    end)
+    f.pauseButton = pauseButton
+
     local help = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    help:SetSize(190, 28)
-    help:SetPoint("BOTTOM", 0, 24)
+    help:SetSize(172, 28)
+    help:SetPoint("BOTTOM", 4, 24)
     help:SetScript("OnClick", function()
         f.helpExpanded = not f.helpExpanded
         f:SetPage(f.page)
@@ -735,6 +771,16 @@ function Onboarding:CreateFrame()
             BringPopupForward(dialog)
             return
         end
+        if f.page == 1 then
+            local m = Metrics()
+            if Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
+                and not (Offhand.IsMacClient and Offhand:IsMacClient())
+                and not IsCoACompanionSetup() and WindowedState() == "WINDOWED"
+                and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY" then
+                f:SetPage(4)
+                return
+            end
+        end
         if f.page < PAGE_COUNT then
             f:SetPage(f.page + 1)
             return
@@ -809,8 +855,11 @@ function Onboarding:CreateFrame()
         self.placementPhase = phase
         local manualReload = not Offhand:GetReloadUIFunction()
         self.reviewSignature = phase == 3 and ready and signature or nil
-        self.pageTitle:SetText(companion and L[phase == 3 and "QUICK_CHECK" or "ONBOARD_PLACE_TITLE"]
-            or (L["ONBOARD_PLACE_TITLE"] .. "\n" .. string.format(L["STEP_PROGRESS"],phase,3)))
+        local phaseTitleKey = phase == 1 and "ONBOARD_PLACE_TITLE"
+            or (phase == 2 and "ONBOARD_RELOAD_PHASE_TITLE" or "ONBOARD_CONFIRM_PHASE_TITLE")
+        self.pageTitle:SetText(companion and L[phase == 3 and "QUICK_CHECK" or phaseTitleKey] or L[phaseTitleKey])
+        local coaAwaitingSpan = IsCoACompanionSetup()
+            and (function() local p = PlacementGuideMetrics(self.page); return not p or not p.isSpanned end)()
         local key = needsSpan and ("ONBOARD_SPAN_" .. (method or "MANUAL"))
             or (stage == "RELOAD" and (manualReload and "SETUP_MANUAL_RELOAD" or "ONBOARD_RELOAD_TASK")
                 or "ONBOARD_CONFIRM_TASK")
@@ -823,10 +872,7 @@ function Onboarding:CreateFrame()
         local text
         if needsSpan then
             text = string.format(L[key], checkLabel, nextLabel)
-            if IsCoACompanionSetup() then
-                local preview = PlacementGuideMetrics(self.page)
-                if not preview or not preview.isSpanned then text = L["ONBOARD_COA_FIRST_SPAN"] end
-            end
+            if coaAwaitingSpan then text = L["ONBOARD_COA_FIRST_SPAN"] end
             local mac = Offhand.IsMacClient and Offhand:IsMacClient()
             if mac and method == "MANUAL" then
                 text = L["ONBOARD_MAC_DISPLAY_PLACEMENT"] .. "\n\n" .. text
@@ -901,7 +947,8 @@ function Onboarding:CreateFrame()
             if adjust then UseCompanionLayout(true)
             elseif Offhand.DisplayIdentify then Offhand.DisplayIdentify:Show() end
         end)
-        SetShown(self.actionButton,phase < 3 and not (phase == 2 and manualReload))
+        SetShown(self.actionButton, phase < 3 and not (phase == 2 and manualReload)
+            and not (phase == 1 and companion and (manualReload or coaAwaitingSpan)))
         self.actionButton:SetEnabled(not combat and not Offhand._displayGeometryTransitionActive
             and method ~= nil and WindowedState() ~= "OTHER")
         self.actionButton:SetText(L[buttonKey])
@@ -949,12 +996,14 @@ function Onboarding:CreateFrame()
         self.pageTitle:SetPoint("TOPLEFT",self,"TOPLEFT",24,-titleTop)
         self.pageTitle:SetPoint("TOPRIGHT",self,"TOPRIGHT",-24,-titleTop)
         local footerHeight=28
-        for _,button in ipairs({self.backButton,self.helpButton,self.nextButton}) do
-            if button:IsShown() then
+        for _,button in ipairs({self.backButton,self.pauseButton,self.helpButton,self.nextButton}) do
+            if button and button:IsShown() then
                 footerHeight=math.max(footerHeight,Controls.MeasureWrappedText(button:GetFontString(),button:GetText(),button:GetWidth()-24)+10)
             end
         end
-        for _,button in ipairs({self.backButton,self.helpButton,self.nextButton}) do button:SetHeight(footerHeight) end
+        for _,button in ipairs({self.backButton,self.pauseButton,self.helpButton,self.nextButton}) do
+            if button then button:SetHeight(footerHeight) end
+        end
         local kind=self.page==3 and "WINDOW" or self.page==4 and "POSITION" or self.page==6 and "HUD" or nil
         if self.page==4 then
             local phase=self.placementPhase or 1
@@ -1047,10 +1096,11 @@ function Onboarding:CreateFrame()
         self.actionButton:SetEnabled(mode ~= "WINDOWED" and not combat)
         SetShown(self.actionButton, mode ~= "WINDOWED")
         self.nextButton:SetEnabled(mode ~= "OTHER" and not combat)
-        self.pageBody:SetText(ModeBody(mode, method, self.helpExpanded))
-        SetShown(self.secondaryActionButton, self.helpExpanded == true or mode == "UNKNOWN")
         local m = mode ~= "OTHER" and Metrics()
-        SetShown(self.tertiaryActionButton, mode == "OTHER" or (m and m.isSpanned))
+        local showClarity = mode == "OTHER" or (m and m.isSpanned)
+        self.pageBody:SetText(ModeBody(mode, method, self.helpExpanded, showClarity))
+        SetShown(self.secondaryActionButton, self.helpExpanded == true or mode == "UNKNOWN")
+        SetShown(self.tertiaryActionButton, showClarity)
         self.tertiaryActionButton:SetEnabled(not combat and not Offhand._displayGeometryTransitionActive)
         if updateStatus then
             local key = combat and "ONBOARD_DISPLAY_COMBAT" or (mode == "WINDOWED" and "ONBOARD_STATE_MODE_READY"
@@ -1066,7 +1116,12 @@ function Onboarding:CreateFrame()
     end
 
     function f:SelectMethod(method)
-        Offhand.SetupPlacement:Reset()
+        local m = Metrics()
+        local companionFastPath = method == "COMPANION"
+            and not (Offhand.IsMacClient and Offhand:IsMacClient())
+            and not IsCoACompanionSetup() and WindowedState() == "WINDOWED"
+            and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY"
+        if not companionFastPath then Offhand.SetupPlacement:Reset() end
         self.manualOffhandSide = nil
         if Offhand.ManualDragGuide then
             Offhand.ManualDragGuide:ResetSession()
@@ -1082,8 +1137,8 @@ function Onboarding:CreateFrame()
         if Offhand.ManualCanvas then
             Offhand.ManualCanvas:SetGeometryPreference(method == "COMPANION" and "AUTO" or "MANUAL")
         end
-        self.methodDetails = method ~= "MANUAL" and method or nil
-        self:SetPage(method == "MANUAL" and 3 or 2)
+        self.methodDetails = (not companionFastPath and method ~= "MANUAL") and method or nil
+        self:SetPage(companionFastPath and 4 or (method == "MANUAL" and 3 or 2))
     end
 
     function f:OpenSoftwareDownload(method)
@@ -1138,6 +1193,7 @@ function Onboarding:CreateFrame()
             if self.dragDirectionBar then self.dragDirectionBar:Hide() end
             if Offhand.ManualDragGuide then Offhand.ManualDragGuide:Hide() end
         end
+        SetShown(self.pauseButton, not (Offhand.IsSetupComplete and Offhand:IsSetupComplete()))
         SetShown(self.modeIllustration, self.page == 3)
         SetShown(self.helpButton, self.page == 3 or self.page == 4)
         self.helpButton:SetText(L[self.helpExpanded and "ONBOARD_HIDE_HELP" or "ONBOARD_SHOW_HELP"])
@@ -1207,7 +1263,9 @@ function Onboarding:CreateFrame()
                 local installed = L["ONBOARD_ALREADY_INSTALLED"]
                 local download = L[selected == "FANCYZONES" and "ONBOARD_GET_POWERTOYS" or "ONBOARD_GET_COMPANION"]
                 self.pageBody:SetText(string.format(L["ONBOARD_SOFTWARE_BRIEF"], installed, download))
-                self.statusText:SetText(L["ONBOARD_SOFTWARE_NOT_DETECTED"])
+                local m = Metrics()
+                local detected = selected == "COMPANION" and m and m.companionTopology
+                self.statusText:SetText(L[detected and "ONBOARD_SOFTWARE_COMPANION_DETECTED" or "ONBOARD_SOFTWARE_NOT_DETECTED"])
                 self.actionButton:SetText(installed)
                 self.actionButton:SetScript("OnClick", function() self:SetPage(3) end)
                 self.secondaryActionButton:SetText(download)
@@ -1301,7 +1359,12 @@ function Onboarding:CreateFrame()
         if self.page ~= 3 then return end
         self:RefreshModeState(true)
     end)
-    f:SetScript("OnShow", function(self) self:RefreshModeState(true); self:RefreshPlacementState(); self:CenterInMainhand() end)
+    f:SetScript("OnShow", function(self)
+        if self.SetPropagateKeyboardInput and not (InCombatLockdown and InCombatLockdown()) then
+            self:SetPropagateKeyboardInput(true)
+        end
+        self:RefreshModeState(true); self:RefreshPlacementState(); self:CenterInMainhand()
+    end)
     f:SetScript("OnHide", function(self)
         self.recenterGeneration = (self.recenterGeneration or 0) + 1
         if self.dragDirectionBar then self.dragDirectionBar:Hide() end

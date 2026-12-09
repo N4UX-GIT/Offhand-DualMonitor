@@ -119,10 +119,26 @@ local function Login()
     Flush()
 end
 
+-- Brand-new installs must land straight in Onboarding without an unsolicited What's New dialog,
+-- while still allowing manual /offhand whatsnew at any time.
+do
+    cvars = {}
+    local fresh = Load()
+    Login()
+    assert(OffhandDB.lastSeenRelease == fresh.fullVersion,
+        "fresh installs must seed lastSeenRelease to the installed version")
+    assert(fresh.guideOpened == 1 and not frames.OffhandWhatsNewFrame,
+        "brand-new installs must open first-run onboarding without blocking on release notes")
+    SlashCmdList.OFFHAND("whatsnew")
+    local manualNotice = assert(frames.OffhandWhatsNewFrame)
+    assert(manualNotice:IsShown(), "manual /offhand whatsnew must still open on fresh installs")
+    fresh.WhatsNew:Dismiss()
+end
+
 local normalMetrics = metrics
 -- Show the notice for the real manifest version to an account upgrading from Beta 48.
 do
-    local current = Load({lastSeenRelease = "2.1.5-beta.48"})
+    local current = Load({lastSeenRelease = "2.1.5-beta.48", onboarding = {welcomeDismissed = true, setupComplete = true}})
     assert(current.fullVersion == "2.1.5-beta.49")
     Login()
     local notice = assert(frames.OffhandWhatsNewFrame)
@@ -151,7 +167,7 @@ end
 do
     metadata["X-Offhand-Release"] = "beta.48"
     metadata["X-Offhand-Addon-Release"] = "beta.48"
-    local current = Load({lastSeenRelease = "2.1.5-beta.47"})
+    local current = Load({lastSeenRelease = "2.1.5-beta.47", onboarding = {welcomeDismissed = true, setupComplete = true}})
     assert(current.fullVersion == "2.1.5-beta.48")
     Login()
     local notice = assert(frames.OffhandWhatsNewFrame)
@@ -175,7 +191,7 @@ end
 cvars = {}
 metadata["X-Offhand-Release"] = "beta.47"
 metadata["X-Offhand-Addon-Release"] = "beta.47"
-local addon = Load()
+local addon = Load({profiles = {Default = {enabled = true}}, onboarding = {welcomeDismissed = true, setupComplete = true}})
 local firstRelease = addon.fullVersion
 assert(not frames.OffhandWhatsNewFrame, "login dialog must be created lazily")
 OffhandCompanionTopology = { companionVersion = "2.1.7-beta.9" }
@@ -257,11 +273,11 @@ assert(dialog:IsShown() and not dialog.link:IsShown(), "interrupted notice must 
 CheckPage(1)
 dialog.children[1].scripts.OnClick() -- Title-bar close button.
 Flush()
-assert(addon.guideOpened == 1 and OffhandDB.lastSeenRelease == firstRelease,
-    "dismissal should resume the normal startup guide and save the account-wide release")
+assert(addon.guideOpened == 0 and OffhandDB.lastSeenRelease == firstRelease,
+    "dismissal on a completed account should save the account-wide release without reopening setup")
 Event("PLAYER_ENTERING_WORLD")
 Flush()
-assert(not dialog:IsShown() and addon.guideOpened == 1)
+assert(not dialog:IsShown() and addon.guideOpened == 0)
 
 addon = Load(OffhandDB)
 addon:MarkSetupComplete()
@@ -419,7 +435,7 @@ addon = Load({ foreverPersistenceRevision = 0 })
 assert(OffhandDB.lastSeenRelease == account.lastSeenRelease and not addon.WhatsNew:HasUnseenRelease(),
     "the account-wide acknowledgement must survive the Forever fallback")
 cvars = {}
-addon = Load()
+addon = Load({profiles = {Default = {enabled = true}}})
 addon:SetOnboardingResumeStep(4)
 Login()
 assert(addon.guideOpened == 1 and not frames.OffhandWhatsNewFrame and OffhandDB.lastSeenRelease == nil,
@@ -432,7 +448,7 @@ end
 local lastPopup
 StaticPopup_Show = function(key) lastPopup = key end
 cvars = {}
-addon = Load()
+addon = Load({profiles = {Default = {enabled = true}}})
 addon:SetEnabled(true)
 addon:MarkSetupComplete()
 addon:SetOnboardingSetupMethod("COMPANION")
@@ -454,7 +470,7 @@ assert(not dialog:IsShown() and addon.WhatsNew:HasUnseenRelease(),
     "display recovery must interrupt an open release notice without marking it as seen")
 
 cvars = {}
-addon = Load()
+addon = Load({profiles = {Default = {enabled = true}}})
 addon:SetEnabled(true)
 addon:MarkSetupComplete()
 addon:SetOnboardingSetupMethod("COMPANION")
@@ -466,7 +482,7 @@ assert(addon.guideOpened == 1 and not lastPopup
     "setup restart must take priority over both exact handoff recovery and the unread release")
 
 cvars = {}
-addon = Load()
+addon = Load({profiles = {Default = {enabled = true}}})
 addon:SetOnboardingSetupMethod("COMPANION")
 Login()
 assert(addon.guideOpened == 1 and not frames.OffhandWhatsNewFrame
@@ -479,7 +495,7 @@ do
     local fallback, restore = "OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT", "OFFHAND_FOREVER_RESTORE_LAYOUT"
     local function Setup()
         cvars, metrics = {}, mismatch
-        addon = Load()
+        addon = Load({profiles = {Default = {enabled = true}}})
         addon.isForever = true
         addon:SetEnabled(true)
         addon:MarkSetupComplete()

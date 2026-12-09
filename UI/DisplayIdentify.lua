@@ -114,7 +114,10 @@ function Identify:Show()
         if region.pixelWidth then size = string.format("%d×%d px", region.pixelWidth, region.pixelHeight) end
         local detail = size and (size .. "\n\n" .. region.detail) or region.detail
         card.detail:SetText(detail)
-        card.closeButton:SetText(L[region.unspanned and "IDENTIFY_BACK_TO_SETUP" or "IDENTIFY_CLOSE"])
+        local backToSetup = region.unspanned
+            and ((Offhand.Onboarding and Offhand.Onboarding.IsOpen and Offhand.Onboarding:IsOpen())
+                or not (Offhand.IsSetupComplete and Offhand:IsSetupComplete()))
+        card.closeButton:SetText(L[backToSetup and "IDENTIFY_BACK_TO_SETUP" or "IDENTIFY_CLOSE"])
         local height = 180
         if Offhand.UIControls.MeasurePopupText then
             if card.detail.SetHeight then card.detail:SetHeight(0) end

@@ -2030,7 +2030,7 @@ namespace Offhand.Companion
             base.OnPaint(e);e.Graphics.Clear(CompanionUi.Surface);
             if (Plan == null || Displays == null)
             {
-                TextRenderer.DrawText(e.Graphics, "Choose a valid game monitor and Workspace A to preview your layout.", Font, Rectangle.Inflate(ClientRectangle, -12, -8),
+                TextRenderer.DrawText(e.Graphics, "Choose a valid game monitor and Workspace 1 to preview your layout.", Font, Rectangle.Inflate(ClientRectangle, -12, -8),
                     CompanionUi.Muted, TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 return;
             }
@@ -2462,7 +2462,7 @@ namespace Offhand.Companion
             AutoScaleMode=AutoScaleMode.Dpi;Font=new Font("Segoe UI",10);StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;
             var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,AutoScroll=true};
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            layout.Controls.Add(new Label{Text="Save your monitor areas as named display plans. To switch plans, choose Load selected, Save changes, and Span WoW Now. Then type /reload in WoW to load the matching panel preset.",AutoSize=true,MaximumSize=new Size(540,0),Margin=new Padding(0,0,0,12)});
+            layout.Controls.Add(new Label{Text="Save your monitor areas as named display plans. Standard two-monitor selections save automatically; display plans let you switch between custom or multi-workspace layouts. To switch plans, choose Load selected, Save changes, and Span WoW Now. Then type /reload in WoW to load the matching panel layout.",AutoSize=true,MaximumSize=new Size(540,0),Margin=new Padding(0,0,0,12)});
             selection.AccessibleName="Saved workspace profiles";name.AccessibleName="Profile name";
             layout.Controls.Add(new Label{Text="Saved profiles",AutoSize=true});layout.Controls.Add(selection);layout.Controls.Add(new Label{Text="Profile name",AutoSize=true,Margin=new Padding(0,12,0,4)});layout.Controls.Add(name);
             var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true,Margin=new Padding(0,12,0,0)};
@@ -2480,9 +2480,9 @@ namespace Offhand.Companion
             name.TextChanged+=(s,e)=>UpdateActions();RefreshProfiles();CompanionUi.Apply(this);
             if (!WorkspacePlanProfiles.CanSaveLayout(Settings))
             {
-                feedback.Text = "Saved layout is " + WorkspaceEditorLayout.CurrentMode(Settings)
-                    + ". To create a profile, open Workspace layout, choose " + WorkspaceEditorLayout.Multiple
-                    + " or " + WorkspaceEditorLayout.Flexible + ", then click Save plan to enable Save as new.";
+                feedback.Text = "Standard two-monitor layouts save automatically (" + WorkspaceEditorLayout.CurrentMode(Settings)
+                    + "). To save switchable display plans with Save as new, open Workspace layout, choose " + WorkspaceEditorLayout.Multiple
+                    + " or " + WorkspaceEditorLayout.Flexible + ", then click Save plan.";
             }
             else if (selection.Items.Count == 0)
             {
@@ -2524,12 +2524,12 @@ namespace Offhand.Companion
         internal readonly ComboBox Game=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
         internal readonly ComboBox Primary=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
         internal readonly CheckBox UseRegions=new CheckBox{Text="Use this layout",Checked=true,AutoSize=true};
-        internal readonly CheckBox Second=new CheckBox{Text="Use Workspace B",Checked=true,AutoSize=true};
-        internal readonly CheckBox Third=new CheckBox{Text="Use Workspace C",Checked=false,AutoSize=true};
+        internal readonly CheckBox Second=new CheckBox{Text="Use Workspace 2",Checked=true,AutoSize=true};
+        internal readonly CheckBox Third=new CheckBox{Text="Use Workspace 3",Checked=false,AutoSize=true};
         internal const int Slots=WorkspaceLayoutPlanner.MaximumWorkspaces;
         internal static string WorkspaceName(int index)
         {
-            return "Workspace " + (char)('A' + index);
+            return "Workspace " + (index + 1);
         }
         internal readonly ComboBox[] Monitors=new ComboBox[Slots];
         internal readonly NumericUpDown[,] Areas=new NumericUpDown[Slots,4];
@@ -2562,7 +2562,7 @@ namespace Offhand.Companion
             layout.Field("Game monitor", Game);
             layout.Field("Second workspace", Second);
             layout.Field("Third workspace", Third);
-            Third.AccessibleDescription = "Adds Workspace C on a fourth monitor.";
+            Third.AccessibleDescription = "Adds Workspace 3 on a fourth monitor.";
             layout.Field("Default workspace", Primary);
             Primary.AccessibleDescription = "Where supported panels go when they have no assigned workspace.";
             loading = true;
@@ -2682,7 +2682,7 @@ namespace Offhand.Companion
                 || !int.TryParse(value, out savedCount) || savedCount <= count) return true;
 
             string removed = savedCount == 3 && count == 1
-                ? "Workspaces B and C" : WorkspaceName(count);
+                ? "Workspaces 2 and 3" : WorkspaceName(count);
             return MessageBox.Show(this, "Remove " + removed + " from the next plan? Their panels will use the default workspace. Saved positions are retained.",
                 Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         }
@@ -2715,7 +2715,7 @@ namespace Offhand.Companion
                 return disabled;
             }
             if (Game.SelectedIndex < 0 || Monitors[0].SelectedIndex < 0)
-                throw new InvalidOperationException("Choose connected monitors for the game and Workspace A.");
+                throw new InvalidOperationException("Choose connected monitors for the game and Workspace 1.");
             for (int slot = 1; slot < count; slot++)
             {
                 string name = WorkspaceName(slot);
@@ -2802,7 +2802,7 @@ namespace Offhand.Companion
                     try { partial = MonitorSelection.CreatePlan(Proposed(tryCount), displays); partialCount = tryCount; }
                     catch (InvalidOperationException) { }
                 }
-                string shown = partialCount == 2 ? "Preview shows the game, Workspace A and Workspace B." : "Preview shows the game and Workspace A.";
+                string shown = partialCount == 2 ? "Preview shows the game, Workspace 1 and Workspace 2." : "Preview shows the game and Workspace 1.";
                 string message = WorkspaceEditorLayout.InvalidPlan + ex.Message;
                 if (partial != null) message += "\r\n" + shown;
                 WorkspaceEditorLayout.UpdateStatus(SavePlan, preview, Diagram, partial, message, false, showEmptyPreview: true);
@@ -6086,6 +6086,8 @@ namespace Offhand.Companion
         private bool layoutNoticeIsFailure;
         private Panel advancedPanel;
         private Button btnUseStandardLayout;
+        private Panel statusPanel;
+        private bool statusAutoExpandedForWarning;
         private Panel configurationPanel, diagnosticsPanel, activityPanel;
         private TableLayoutPanel dashboardNavigation;
         private Button setupTab, advancedTab;
@@ -6422,6 +6424,18 @@ namespace Offhand.Companion
                 uiToolTips.SetToolTip(clbMonitors, MonitorListHelpTooltip);
         }
 
+        private static bool DefaultMonitorSelected(IList<MonitorSelection.Display> displays, int index)
+        {
+            if (displays == null || displays.Count <= 2) return true;
+            int primary = 0;
+            for (int i = 0; i < displays.Count; i++)
+            {
+                if (displays[i].Primary) { primary = i; break; }
+            }
+            int secondary = primary == 0 ? 1 : 0;
+            return index == primary || index == secondary;
+        }
+
         private void RefreshDisplayControls(List<MonitorSelection.Display> displays, bool force = false)
         {
             if (clbMonitors == null || cmbMainhand == null || displays == null
@@ -6454,7 +6468,7 @@ namespace Offhand.Companion
                 for (int i = 0; i < uiDisplays.Count; i++)
                 {
                     string selectionKey = useStableIdentities ? uiDisplays[i].StableId : uiDisplays[i].DeviceName;
-                    bool selected = !hasSavedSelection || (useStableIdentities
+                    bool selected = !hasSavedSelection ? DefaultMonitorSelected(uiDisplays, i) : (useStableIdentities
                         ? wanted.Count>0 && HasSelectedIdentity(wanted,uiDisplays,i) : wanted.Contains(selectionKey ?? ""));
                     clbMonitors.Items.Add(FormatMonitorCheckLabel(uiDisplays[i], i), selected);
                     cmbMainhand.Items.Add(new DisplayChoice { Index = i, DeviceName = uiDisplays[i].DeviceName,
@@ -7590,7 +7604,7 @@ namespace Offhand.Companion
             uiToolTips.SetToolTip(btnHelp, "Open the complete Companion setup, daily-use, recovery, and troubleshooting guide.");
 
             // Status Card
-            Panel statusPanel = CreateCardPanel(16, 102, 490, 184, "System Status");
+            statusPanel = CreateCardPanel(16, 102, 490, 184, "System Status");
             this.Controls.Add(statusPanel);
             lblStatusSummary = new Label { Text = "Checking WoW...", AutoEllipsis = true,
                 Font = new Font("Segoe UI", 8.5f), ForeColor = cMuted,
@@ -7662,7 +7676,7 @@ namespace Offhand.Companion
             clbMonitors.MouseLeave += (s, e) => UpdateMonitorListTooltip(-1);
             uiDisplays = ReadDisplays();
             for (int i = 0; i < uiDisplays.Count; i++)
-                clbMonitors.Items.Add(FormatMonitorCheckLabel(uiDisplays[i], i), true);
+                clbMonitors.Items.Add(FormatMonitorCheckLabel(uiDisplays[i], i), DefaultMonitorSelected(uiDisplays, i));
             configLeft.Controls.Add(clbMonitors);
 
             Label lblMainhand = new Label { Text = "Mainhand (game)", Height = 22, Margin = new Padding(0, 0, 0, 4),
@@ -8061,8 +8075,8 @@ namespace Offhand.Companion
                     : "Use Identify Displays to match the numbers to your desk. Check the screens you want WoW to span. For a single ultrawide, select it and use the split option on the right.", clbMonitors),
                 new TutorialStep("Choose Mainhand and check alignment", "Mainhand is where you play. If the display positions differ from your desk, open Windows Display Settings. Choose Identify, drag the numbered displays into place, and select Apply.", cmbMainhand),
                 new TutorialStep("Span WoW and reload", "Log into a character with Offhand enabled and select Windowed in WoW's Graphics settings. Open /offhand guide and choose Companion. If several clients are open, select the window by title and PID. Click Span WoW Now. " + FirstSetupSpanInstruction +
-                    " If the guide asks for a manual reload, type /reload in WoW chat.", btnSpanNow),
-                new TutorialStep("Finish setup in WoW", "Confirm and use this layout keeps your UI scale. For manual calibration, choose Adjust alignment and scale instead. Follow any prompts to create or select a Mainhand HUD layout. You can replay this tour from Help.", dashboardHeader)
+                    " If WoW was already spanned before launch, /offhand guide can confirm right away; otherwise click Reload UI (or type /reload if prompted).", btnSpanNow),
+                new TutorialStep("Finish setup in WoW", "Confirm and use this layout keeps your UI scale. For manual calibration, choose Adjust alignment and scale instead. Follow any prompts to create or select a Mainhand HUD layout (or finish later under Help & recovery > Recovery & Preview). You can replay this tour from Help.", dashboardHeader)
             };
         }
 
@@ -8858,7 +8872,7 @@ namespace Offhand.Companion
             AppendHelpSection(guide, sectionFont, "First-time setup: use Companion only",
                 "Companion, FancyZones and manual placement are alternatives. Follow only one method. These steps cover Companion, recommended on Windows.",
                 "1. Enter the world and select Windowed. Enable Offhand in WoW and back up your Edit Mode layout and UI addon profiles. Open /offhand guide, choose Use Companion and Already installed, then follow its Windowed-mode step. Leave Auto-span WoW on launch off for this first test.",
-                "2. Identify your screens. On the Setup tab, click Identify Displays. Arrange the numbered displays in Windows Display settings to match your desk, then apply. System Status also starts collapsed: click Show there to check the detected client and installed addon files. Installed files do not confirm that the addon is enabled in WoW.",
+                "2. Identify your screens. On the Setup tab, click Identify Displays. Arrange the numbered displays in Windows Display settings to match your desk, then apply. System Status stays expanded until the addon is detected; click Show or Hide there anytime to check the detected client and installed addon files. Installed files do not confirm that the addon is enabled in WoW.",
                 "3. Select your displays. Standard layout is already selected for a new setup. For two full screens, check both under Span displays and select Mainhand (game). For an equal ultrawide split, select one 32:9 or 32:10 screen, enable Single-display 32:9 split and choose Game side. Keep Workspace layout (standard); custom editors are optional.",
                 "4. Apply the span. If several WoW clients are open, select the game window by title and PID. Click Span WoW Now at the top of the dashboard. If asked to confirm saved displays, check the game and workspace screens, then choose OK. If they are wrong, cancel and correct the selection before spanning.",
                 "5. Return to the open WoW guide and click Reload UI. Type /reload in chat if the guide asks. When it returns, check that the diagram marks your game screen as Mainhand and click Confirm and use this layout, or choose Adjust alignment and scale.");
@@ -8877,17 +8891,17 @@ namespace Offhand.Companion
                 "Use custom areas only for unequal widths, part of a second screen or extra workspace regions. Two full monitors need only standard layout. On the Advanced tab, open Workspace layout and enable I want custom workspace areas only when you need one of these changes.",
                 "Choose one editor: Custom split on one monitor, Custom area on a second monitor, Custom areas on separate monitors or Flexible custom layout (prototype). " + WorkspaceEditorLayout.FlexibleAddon,
                 "Where available, Select area on monitor lets you drag the area or its edges. Arrow keys move it; Ctrl + arrow moves one pixel and Shift + arrow resizes. Enter accepts and Esc returns. Review the preview and Save plan. To apply changed settings, click Span WoW Now and reload in WoW.",
-                "Workspace profiles saves named Multiple workspaces plans. Loading stages settings: Load selected, then Save changes. Apply them with the same Span and reload sequence. In-game Profiles controls addon settings, not physical display rectangles.");
+                "Workspace profiles saves named Multiple workspaces display plans. Loading stages settings: Load selected, then Save changes. Apply them with the same Span and reload sequence, which activates the matching Panel layout in WoW. In-game Profiles controls addon settings, not physical display rectangles.");
 
             AppendHelpSection(guide, sectionFont, "Recovery: choose the matching symptom",
                 DisplayScaling.BlurrySpanRecovery + " " + DisplayScaling.FullscreenExplanation,
                 "Wrong window or screens: use Restore Window, Identify Displays, then review Span displays and Mainhand before spanning again. If a saved display is missing, reconnect it or review the current layout before retrying. In Remote Desktop, confirm the game and workspace screens for that connection.",
                 "Correct window but wrong addon area: reload after the corrected span and check that Offhand is enabled for that WoW client. Open Activity Log with Show for installation paths and span or file errors. Include /offhand diag if the problem remains.",
                 "Expected full monitors but got a custom area: open Workspace layout (custom) and choose Use standard display layout. Review the displays, span again and reload. Named plans stay saved. A saved custom plan is restored on launch until you switch back; Restore Window alone does not change the saved mode.",
-                "Missing supported panel or HUD element: use Recover Missing UI in Offhand's Recovery & Preview first. It targets fully off-screen supported elements. Gather Safe UI to Mainhand is broader and can change visible panel positions. Use Blizzard Edit Mode for personal HUD adjustments; back up before rebuilding a layout.",
+                "Missing supported panel or HUD element: use Recover Missing UI under Help & recovery > Recovery & Preview first. It targets fully off-screen supported elements. Move All Panels to Mainhand is broader and can change visible panel positions. Use Blizzard Edit Mode for personal HUD adjustments; back up before rebuilding a layout.",
                 "Access denied or error 5: close WoW and Companion and restart them normally at the same privilege level. Do not run only one as administrator.",
                 "Color, sharpness or Windows scaling: expand Display Diagnostics with Show, open Display Troubleshooting and use Copy Display Diagnostics for your report. These controls report display information rather than changing HDR or Windows scale.",
-                "On Forever, follow any Use Modern / Restore Offhand recovery prompt after a disconnect. Keep Companion running through normal shutdown when that client needs its compatibility recovery bridge. Do not rebuild a working HUD merely because the window has not yet been placed.");
+                "On Forever, follow any Use Modern / Restore Saved Layout recovery prompt after a disconnect. Keep Companion running through normal shutdown when that client needs its compatibility recovery bridge. Do not rebuild a working HUD merely because the window has not yet been placed.");
 
             AppendHelpSection(guide, sectionFont, "Updates and support",
                 CompanionDistribution.UpdateHelpText(isStorePackage),
@@ -8960,8 +8974,8 @@ namespace Offhand.Companion
             {
                 Button tutorial = CreateButton("Start Companion tutorial",0,0,220,32,cBtnBg,cText,cBorderDim);
                 tutorial.Click += (s,e) => { help.DialogResult = DialogResult.Retry; help.Close(); };
-                Button support = CreateButton("Support Offhand", 0, 0, 0, 32, cBtnBg, cText, cBorderDim);
-                support.Click += (s, e) => OpenCommunityLink(CompanionDistribution.SupportUrl, "the Offhand support page");
+                Button support = CreateButton("Help Center", 0, 0, 0, 32, cBtnBg, cText, cBorderDim);
+                support.Click += (s, e) => OpenCommunityLink(CompanionDistribution.SupportUrl, "the Offhand Help Center");
                 Button news = CreateButton("What's new",0,0,130,32,cBtnBg,cText,cBorderDim);
                 news.Click += (s,e) => { help.DialogResult = DialogResult.Yes; help.Close(); };
                 var buttons = DashboardButtonRow(new Control[] { tutorial, news, support, close }, 32);
@@ -9542,6 +9556,13 @@ namespace Offhand.Companion
             lblAddonReason.Text = status.Installed
                 ? "Confirm Offhand is enabled in WoW. " + LayoutApplyInstruction
                 : status.SetupHint;
+            if (!status.Installed && !statusAutoExpandedForWarning && statusPanel != null
+                && dashboardSections.ContainsKey(statusPanel) && tutorialOverlay == null
+                && !appSettings.ContainsKey(dashboardSections[statusPanel].Key))
+            {
+                statusAutoExpandedForWarning = true;
+                SetDashboardSectionExpanded(statusPanel, true, false);
+            }
             UpdateDashboardStatusSummary();
         }
 

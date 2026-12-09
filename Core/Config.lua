@@ -1091,6 +1091,8 @@ function Offhand:InitializeConfig()
     local initialAccount = OffhandDB
     if hasDiskCapture then initialAccount = diskState.account end
     local diskHadState = type(initialAccount) == "table" and next(initialAccount) ~= nil
+    local isFreshAccount = (not diskHadState) and (type(OffhandDB) ~= "table" or next(OffhandDB) == nil)
+        and not useForeverBridge
     local diskRevision = type(initialAccount) == "table"
         and tonumber(initialAccount.foreverPersistenceRevision) or nil
     local bridgeRevision = type(OffhandDB) == "table" and tonumber(OffhandDB.foreverPersistenceRevision) or 0
@@ -1262,6 +1264,17 @@ function Offhand:InitializeConfig()
         end
     end
     SyncLegacyOnboarding()
+    -- Brand-new installs should land in first-run setup instead of release notes.
+    if isFreshAccount and profileSnapshotState == "none"
+        and not onboarding.setupComplete and not onboarding.welcomeDismissed
+        and not onboarding.resumeStep
+        and type(Offhand.fullVersion) == "string" and Offhand.fullVersion ~= ""
+        and OffhandDB.lastSeenRelease == nil then
+        OffhandDB.lastSeenRelease = Offhand.fullVersion
+        if Offhand.isLegacyWrath and OffhandDB.lastSeenCoARelease == nil then
+            OffhandDB.lastSeenCoARelease = Offhand.fullVersion
+        end
+    end
 end
 
 function Offhand:GetProfiles()

@@ -69,12 +69,12 @@ function Wizard:ShowPendingWorkspaceReady()
         or (Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey)
         or self:IsOpen() or PlacementFailure() then return false end
 
-    local body = L.WORKSPACE_READY_BODY
+    local scanner = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
+        and Offhand.Options and Offhand.Options.ShowAddonBrowser and Offhand.AddonScanner
+    local body = L[scanner and "WORKSPACE_READY_SCANNER_BODY" or "WORKSPACE_READY_BODY"]
     if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
         body = body .. "\n\n" .. L.WORKSPACE_READY_EDIT_MODE
     end
-    local scanner = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
-        and Offhand.Options and Offhand.Options.ShowAddonBrowser and Offhand.AddonScanner
     if scanner then
         body = body .. "\n\n" .. L.SCAN_KNOWN_HELP
         if not scanner.inventoryOnly then
@@ -1560,7 +1560,8 @@ function Wizard:CreateFrame()
         if PlacementFailure() then self:ShowRecovery("span"); return end
         for i, card in ipairs(self.pages) do SetShown(card, i == self.step) end
         local helpKey = self.step == TRANSFER_STEP and TransferKey("wizardIntro")
-            or self.step == HUD_STEP and "STEP_5_HELP"
+            or self.step == HUD_STEP and ((Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode())
+                and "STEP_5_HELP" or "HUD_PROVIDER_STEP_5_HELP")
             or (self.step == 4 and self.totalSteps == 4 and "STEP_4_HELP_NO_EDITMODE")
             or (self.step == 4 and "STEP_4_HELP_EDITMODE")
             or ("STEP_" .. self.step .. "_HELP")
@@ -1888,7 +1889,7 @@ function Wizard:OpenLayoutManagement()
     return true
 end
 
-function Wizard:Open(resumeStep)
+function Wizard:Open(resumeStep, skipShow)
     self.previewReturn = nil
     if Offhand.SetAutomaticSetupSuppressed then Offhand:SetAutomaticSetupSuppressed(false) end
     local savedStep = not resumeStep and self:GetSavedStep() or nil
@@ -1964,8 +1965,10 @@ function Wizard:Open(resumeStep)
 
     -- An unanchored native frame cannot become visible, so OnShow alone
     -- cannot establish the first anchor. Fit and position after final layout.
-    f:CenterInMainhand()
-    f:Show()
+    if not skipShow then
+        f:CenterInMainhand()
+        f:Show()
+    end
 end
 
 function Wizard:ResumeFromSettings()
@@ -1985,8 +1988,14 @@ function Wizard:IsOpen()
 end
 
 function Wizard:UseConfirmedCompanionLayout(adjust)
-    self:Open(adjust and 3 or HUD_STEP)
-    if wizardFrame then wizardFrame:ApplyConfirmedCompanionLayout(adjust) end
+    self:Open(adjust and 3 or HUD_STEP, not adjust)
+    if wizardFrame then
+        if not adjust and (wizardFrame.recoveryReason or wizardFrame.pages[HUD_STEP]) then
+            wizardFrame:CenterInMainhand()
+            wizardFrame:Show()
+        end
+        wizardFrame:ApplyConfirmedCompanionLayout(adjust)
+    end
 end
 
 function Wizard:OpenHUDSetup(reviewTransfer)

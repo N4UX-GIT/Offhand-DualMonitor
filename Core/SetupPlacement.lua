@@ -5,6 +5,7 @@ local Placement = {}
 Offhand.SetupPlacement = Placement
 local acknowledged, issued
 local awaitingCoAWindow = "V1|COMPANION|AWAIT_WINDOW"
+local resetInSession = false
 
 local function Dimension(value)
     if type(issecretvalue) == "function" and issecretvalue(value) then return end
@@ -84,6 +85,13 @@ function Placement:GetStage()
             return "CONFIRM", signature
         end
     end
+    if not resetInSession and (not record or record == "") and canvas:match("^COMPANION|") and signature ~= canvas
+        and not Offhand.isLegacyWrath and Offhand.Viewport and Offhand.Viewport.GetMetrics then
+        local m = Offhand.Viewport:GetMetrics()
+        if m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY" then
+            return "CONFIRM", signature
+        end
+    end
     return acknowledged == signature and "RELOAD" or "SPAN", signature
 end
 
@@ -99,6 +107,7 @@ function Placement:AwaitCoAWindow()
 end
 
 function Placement:Reset(keepWindowEstimate)
+    resetInSession = true
     acknowledged, issued = nil, nil
     if not keepWindowEstimate and Offhand.ManualCanvas and Offhand.ManualCanvas.StageWindowLayout then
         Offhand.ManualCanvas:StageWindowLayout(nil)

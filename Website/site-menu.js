@@ -1,15 +1,58 @@
-// Keep the destination visible when a menu link jumps within the current page.
+// Keep the destination visible when a menu link jumps within the current page,
+// and auto-expand any collapsed <details> ancestor when a hash points inside it.
 const siteMenu = document.querySelector('.site-menu');
 
+function openDetailsForHash(hashId) {
+    if (!hashId || typeof document.getElementById !== 'function') return;
+    const target = document.getElementById(decodeURIComponent(hashId));
+    if (!target) return;
+    let openedAny = false;
+    let cursor = target;
+    while (cursor && cursor !== document.body) {
+        if (cursor.tagName === 'DETAILS' && !cursor.open) {
+            cursor.open = true;
+            openedAny = true;
+        }
+        cursor = cursor.parentElement;
+    }
+    if (openedAny && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    if (typeof location !== 'undefined' && location.hash && location.hash.length > 1) {
+        openDetailsForHash(location.hash.slice(1));
+    }
+});
+
+window.addEventListener('hashchange', () => {
+    if (typeof location !== 'undefined' && location.hash && location.hash.length > 1) {
+        openDetailsForHash(location.hash.slice(1));
+    }
+});
+
 window.addEventListener('click', event => {
-    if (siteMenu.open && (!siteMenu.contains(event.target) || event.target.closest('a'))) {
+    const link = event && event.target && event.target.closest ? event.target.closest('a[href*="#"]') : null;
+    if (link && typeof location !== 'undefined') {
+        try {
+            const url = new URL(link.getAttribute('href'), location.href);
+            if (url.origin === location.origin && url.pathname === location.pathname && url.hash.length > 1) {
+                openDetailsForHash(url.hash.slice(1));
+            }
+        } catch {
+            // Ignore malformed links.
+        }
+    }
+    if (siteMenu && siteMenu.open && (!siteMenu.contains(event.target) || (event.target && event.target.closest && event.target.closest('a')))) {
         siteMenu.open = false;
     }
 });
 
 window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && siteMenu.open) {
+    if (siteMenu && event.key === 'Escape' && siteMenu.open) {
         siteMenu.open = false;
-        siteMenu.querySelector('summary').focus();
+        const summary = siteMenu.querySelector('summary');
+        if (summary) summary.focus();
     }
 });

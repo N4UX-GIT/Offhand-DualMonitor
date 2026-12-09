@@ -1473,7 +1473,7 @@ local function EvaluateEntryNotices(attempt)
     local showSetup = setupAllowed and (onboardingResumeStep or not welcomeDismissed or not setupComplete)
     local handoffPending = viewportMetrics and viewportMetrics.manualCanvasState == "EXACT_REQUIRED"
         and (showSetup or (Offhand.db.enabled and setupComplete))
-    if not resumingSetup and not handoffPending and Offhand.WhatsNew
+    if not showSetup and not handoffPending and Offhand.WhatsNew
         and Offhand.WhatsNew:MaybeShow(viewportMetrics, EvaluateEntryNotices) then return end
     if showSetup then
         if (resumingSetup or handoffPending) and Offhand.WhatsNew then Offhand.WhatsNew:Interrupt() end
@@ -1616,7 +1616,11 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if Offhand.RawMouse and Offhand.RawMouse.Refresh then
             Offhand.RawMouse:Refresh(loginMetrics)
         end
-        Offhand:Print(L["MSG_LOADED"], Offhand.version)
+        if Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
+            Offhand:Print(L["MSG_LOADED_FIRST_RUN"], Offhand.fullVersion or Offhand.version)
+        else
+            Offhand:Print(L["MSG_LOADED"], Offhand.fullVersion or Offhand.version)
+        end
 
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
@@ -2447,6 +2451,9 @@ SlashCmdList["OFFHAND"] = function(msg)
                 Offhand.Options:RefreshPanel()
             end
         end
+    elseif cmd == "help" or cmd == "?" then
+        Offhand:Print("|cffffd100" .. L["CMD_HELP_TITLE"] .. "|r")
+        Offhand:Print(L["SLASH_HELP_BODY"])
     else
         if Offhand.Options and Offhand.Options.Open then
             Offhand.Options:Open()

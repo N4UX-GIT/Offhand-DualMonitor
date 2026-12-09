@@ -59,8 +59,9 @@ end
 
 local function CompanionRecovery(m, previous)
     if m.layout == "MANUAL" then return false end
-    return m.companionSetup or m.windowModeRisk or m.layout == "COMPANION"
-        or previous or (Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod(true) == "COMPANION")
+    local method = Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod(true)
+    if method == "MANUAL" or method == "FANCYZONES" then return false end
+    return m.companionSetup or m.layout == "COMPANION" or previous or method == "COMPANION"
 end
 
 function DisplayCheck:Layout()

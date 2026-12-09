@@ -38,7 +38,7 @@ namespace Offhand.Companion
         internal Dictionary<string,string> Settings;
         internal readonly ComboBox DisplaySelector=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
         internal readonly CheckBox UseLayout=new CheckBox{Text="Enable flexible layout prototype",AutoSize=true};
-        internal readonly CheckBox Second=new CheckBox{Text="Use Workspace B",AutoSize=true};
+        internal readonly CheckBox Second=new CheckBox{Text="Use Workspace 2",AutoSize=true};
         internal readonly NumericUpDown[,] Areas=new NumericUpDown[3,4];
         internal readonly Button SavePlan=new Button{Text="Save plan",AutoSize=true};
         internal readonly WorkspacePlanPreview Diagram=new WorkspacePlanPreview{Dock=DockStyle.Top,Height=160};
@@ -89,7 +89,7 @@ namespace Offhand.Companion
             for (int row = 0; row < 3; row++)
             {
                 int tableRow = table.RowCount++;
-                string label = row == 0 ? "Game" : row == 1 ? "Workspace A" : "Workspace B";
+                string label = row == 0 ? "Game" : row == 1 ? "Workspace 1" : "Workspace 2";
                 var area = new Label { Text = label, AutoSize = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
                 table.Controls.Add(area, 0, tableRow);
                 if (row == 2) secondControls[0] = area;
