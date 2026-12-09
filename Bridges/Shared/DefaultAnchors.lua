@@ -121,19 +121,46 @@ local function offsetsOf(spot, f)
     return x, y
 end
 
+-- A spot may carry also = { { point, relativePoint, x, y [, default = fn, delta = "TOP"] }, ... }:
+-- further default anchors the addon gives the same frame (a reset that centres
+-- it, presets). The frame is matched against the spot, then each of those in
+-- order. moved[f] = { x, y, candidate } records the one it was fitted from; no
+-- third field means the spot itself.
+local function candidateOf(spot, last)
+    return last[3] or spot
+end
+
+-- The candidate's default offsets and whether the frame is at the offsets this
+-- fitter last wrote from it; nil unless the anchor is at one of the two.
+local function atCandidate(candidate, f, ours, last, point, relPoint, x, y)
+    if point ~= candidate[1] or relPoint ~= candidate[2] then return nil end
+    local x0, y0 = offsetsOf(candidate, f)
+    if x0 == nil then return nil end
+    local atDefault = Shared.Near(x, x0) and Shared.Near(y, y0)
+    local atOurs = ours and Shared.Near(x, last[1]) and Shared.Near(y, last[2])
+    if not (atDefault or atOurs) then return nil end
+    return x0, y0, atOurs
+end
+
 local function fit(self, name)
     local f, spot = frameOf(self, name), self.spots[name]
     if type(spot) ~= "table" or type(f) ~= "table" or type(f.GetPoint) ~= "function" then return false end
     if f.IsForbidden and f:IsForbidden() then return false end
     if f:GetNumPoints() ~= 1 then return false end
     local point, rel, relPoint, x, y = f:GetPoint(1)
-    if point ~= spot[1] or relPoint ~= spot[2] or (rel ~= nil and rel ~= UIParent) then return false end
-    local x0, y0 = offsetsOf(spot, f)
-    if x0 == nil then return false end
+    if rel ~= nil and rel ~= UIParent then return false end
     local last = self.moved[f]
-    local atDefault = Shared.Near(x, x0) and Shared.Near(y, y0)
-    local atOurs = last ~= nil and Shared.Near(x, last[1]) and Shared.Near(y, last[2])
-    if not (atDefault or atOurs) then return false end
+    local held = last ~= nil and candidateOf(spot, last)
+    local candidate, x0, y0, atOurs = spot, atCandidate(spot, f, held == spot, last, point, relPoint, x, y)
+    if x0 == nil and type(spot.also) == "table" then
+        for _, alt in ipairs(spot.also) do
+            if type(alt) == "table" and type(alt[1]) == "string" and type(alt[2]) == "string" then
+                candidate, x0, y0, atOurs = alt, atCandidate(alt, f, held == alt, last, point, relPoint, x, y)
+                if x0 ~= nil then break end
+            end
+        end
+    end
+    if x0 == nil then return false end
     -- A spot may carry when = function(frame): a frame still at the addon's own
     -- spot is only moved while it returns true (it runs inside this pcall). A
     -- frame this fitter already holds is always kept up to date.
@@ -145,18 +172,18 @@ local function fit(self, name)
     -- UIParent's BOTTOMLEFT at half the screen width is the top centre).
     local dx, dy = 0, 0
     if not self.enabled or self.enabled() then
-        dx, dy = Shared.PointDelta(type(spot.delta) == "string" and spot.delta or spot[2])
+        dx, dy = Shared.PointDelta(type(candidate.delta) == "string" and candidate.delta or candidate[2])
     end
     local k = base / scale                           -- SetPoint offsets are in the frame's own units
     local nx, ny = x0 + dx * k, y0 + dy * k
     if Shared.Near(x, nx) and Shared.Near(y, ny) then return false end   -- already there, or nothing to shift
     if f.IsProtected and f:IsProtected() and InCombatLockdown() then return false end   -- the next Refresh tries again
     f:ClearAllPoints()
-    f:SetPoint(spot[1], UIParent, spot[2], nx, ny)
+    f:SetPoint(candidate[1], UIParent, candidate[2], nx, ny)
     if Shared.Near(nx, x0) and Shared.Near(ny, y0) then
         self.moved[f] = nil                          -- back at the addon's own default
     else
-        self.moved[f] = { nx, ny }
+        self.moved[f] = { nx, ny, candidate ~= spot and candidate or nil }
     end
     self.moves = self.moves + 1
     return true
@@ -190,10 +217,11 @@ local function stillHeld(self, name)
     local f, spot = frameOf(self, name), self.spots[name]
     local last = type(f) == "table" and self.moved[f]
     if not last or type(spot) ~= "table" then return false, f end
+    local held = candidateOf(spot, last)
     local ok, still = pcall(function()
         if f:GetNumPoints() ~= 1 then return false end
         local point, rel, relPoint, x, y = f:GetPoint(1)
-        return point == spot[1] and relPoint == spot[2] and (rel == nil or rel == UIParent)
+        return point == held[1] and relPoint == held[2] and (rel == nil or rel == UIParent)
             and Shared.Near(x, last[1]) and Shared.Near(y, last[2])
     end)
     return (ok and still == true) or false, f
@@ -242,18 +270,30 @@ function Shared.NewAnchorFitter(spots, enabled)
     -- offsets the fitter last wrote, write puts the addon's own default back.
     -- Refresh runs this; a bridge may also call it from a post-hook of the
     -- addon's save function (an addon that saves at logout).
+    -- An addon that saves something other than the anchor offsets (GetLeft and
+    -- GetTop, GetCenter) gives matches = function(frame) instead of read: true
+    -- while the save is what the addon would save of the frame as it stands.
+    -- matches wins over read. The default written back is the one of the
+    -- candidate (spot or also entry) the frame was fitted from.
     function fitter:KeepSaved(name)
         local spot = self.spots[name]
         local saved = type(spot) == "table" and spot.saved
-        if type(saved) ~= "table" or type(saved.read) ~= "function" or type(saved.write) ~= "function" then
+        local matches = type(saved) == "table" and type(saved.matches) == "function" and saved.matches
+        if type(saved) ~= "table" or (not matches and type(saved.read) ~= "function")
+            or type(saved.write) ~= "function" then
             return false
         end
         local held, f = stillHeld(self, name)
         if not held then return false end
         local last = self.moved[f]
-        local ok, x, y = pcall(saved.read, f)
-        if not ok or not (Shared.Near(x, last[1]) and Shared.Near(y, last[2])) then return false end
-        local found, x0, y0 = pcall(offsetsOf, spot, f)
+        if matches then
+            local ok, same = pcall(matches, f)
+            if not ok or same ~= true then return false end
+        else
+            local ok, x, y = pcall(saved.read, f)
+            if not ok or not (Shared.Near(x, last[1]) and Shared.Near(y, last[2])) then return false end
+        end
+        local found, x0, y0 = pcall(offsetsOf, candidateOf(spot, last), f)
         if not found or x0 == nil then return false end
         if not pcall(saved.write, x0, y0, f) then return false end
         self.saves = self.saves + 1
@@ -287,6 +327,46 @@ function Shared.NewAnchorFitter(spots, enabled)
     end
 
     return fitter
+end
+
+-- ---------------------------------------------------------------------
+-- Popup stack: an addon's own pooled dialogs <Prefix>1, <Prefix>2, ... whose
+-- head sits at one spot on UIParent (TOP 0,-135 like StaticPopup1), the rest
+-- under it. nameOf is the prefix or function(i) returning the name.
+-- ---------------------------------------------------------------------
+
+function Shared.NewPopupStack(nameOf, spot, max)
+    if type(spot) ~= "table" then spot = { "TOP", "TOP", 0, -135 } end
+    if type(max) ~= "number" then max = 16 end
+    local enabled = type(API.IsPopupRedirectEnabled) == "function" and API.IsPopupRedirectEnabled or nil
+    local stack = Shared.NewAnchorFitter({}, enabled)
+
+    local function nameAt(i)
+        if type(nameOf) == "string" then return nameOf .. i end
+        if type(nameOf) ~= "function" then return nil end
+        local ok, name = pcall(nameOf, i)
+        return ok and type(name) == "string" and name or nil
+    end
+
+    -- Adds every dialog made so far, up to the first gap. Only the one anchored
+    -- to UIParent at the spot moves: the rest hang off the one above them.
+    function stack:Learn()
+        for i = 1, max do
+            local name = nameAt(i)
+            if name == nil or _G[name] == nil then return end
+            if self.spots[name] == nil then
+                self:Add(name, { spot[1], spot[2], spot[3], spot[4], refit = true })
+            end
+        end
+    end
+
+    local refresh = stack.Refresh
+    function stack:Refresh()
+        self:Learn()
+        refresh(self)
+    end
+
+    return stack
 end
 
 -- ---------------------------------------------------------------------
@@ -453,6 +533,117 @@ function Shared.NewRectFitter(frames)
     end
 
     return rect
+end
+
+-- ---------------------------------------------------------------------
+-- Pair fitter: spots = { [frameGlobalName] = { { point, relativePoint, x, y },
+-- { point, relativePoint, x, y } } }, a frame the addon anchors with exactly
+-- two points on UIParent (TOP and BOTTOM for a full-height strip, TOPLEFT and
+-- BOTTOMRIGHT with insets). get and refit as on an anchor fitter's spot.
+-- ---------------------------------------------------------------------
+
+local function pairSpotOk(s)
+    return type(s) == "table" and type(s[1]) == "string" and type(s[2]) == "string"
+        and type(s[3]) == "number" and type(s[4]) == "number"
+end
+
+local function fitPair(self, name)
+    local f, spot = frameOf(self, name), self.spots[name]
+    if type(spot) ~= "table" or type(f) ~= "table" or type(f.GetPoint) ~= "function" then return false end
+    if not (pairSpotOk(spot[1]) and pairSpotOk(spot[2])) then return false end
+    if f.IsForbidden and f:IsForbidden() then return false end
+    if f:GetNumPoints() ~= 2 then return false end   -- also the addon's first of its two SetPoints
+    -- cur[j]: the frame's offsets for spot[j]. Each anchor must be at its
+    -- default or where this fitter last put it (last[j]).
+    local last, cur = self.moved[f], {}
+    for i = 1, 2 do
+        local point, rel, relPoint, x, y = f:GetPoint(i)
+        if rel ~= nil and rel ~= UIParent then return false end
+        local j
+        if point == spot[1][1] and relPoint == spot[1][2] then j = 1
+        elseif point == spot[2][1] and relPoint == spot[2][2] then j = 2 end
+        if j == nil or cur[j] then return false end
+        local atDefault = Shared.Near(x, spot[j][3]) and Shared.Near(y, spot[j][4])
+        local atOurs = last ~= nil and Shared.Near(x, last[j][1]) and Shared.Near(y, last[j][2])
+        if not (atDefault or atOurs) then return false end
+        cur[j] = { x, y }
+    end
+    local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return false end
+    local k = base / scale
+    local want, there, home = {}, true, true
+    for j = 1, 2 do
+        local s, dx, dy = spot[j], 0, 0
+        if not self.enabled or self.enabled() then dx, dy = Shared.PointDelta(s[2]) end
+        want[j] = { s[3] + dx * k, s[4] + dy * k }
+        there = there and Shared.Near(cur[j][1], want[j][1]) and Shared.Near(cur[j][2], want[j][2])
+        home = home and Shared.Near(want[j][1], s[3]) and Shared.Near(want[j][2], s[4])
+    end
+    if there then return false end
+    if f.IsProtected and f:IsProtected() and InCombatLockdown() then return false end   -- the next Refresh tries again
+    f:ClearAllPoints()
+    f:SetPoint(spot[1][1], UIParent, spot[1][2], want[1][1], want[1][2])
+    f:SetPoint(spot[2][1], UIParent, spot[2][2], want[2][1], want[2][2])
+    self.moved[f] = not home and want or nil         -- forgotten back at the addon's own default
+    self.moves = self.moves + 1
+    return true
+end
+
+local function pairHeld(self, name)
+    local f, spot = frameOf(self, name), self.spots[name]
+    local last = type(f) == "table" and self.moved[f]
+    if not last or type(spot) ~= "table" or not (pairSpotOk(spot[1]) and pairSpotOk(spot[2])) then
+        return false, f
+    end
+    local ok, still = pcall(hasPoints, f, { spot[1][1], spot[1][2], last[1][1], last[1][2] },
+        { spot[2][1], spot[2][2], last[2][1], last[2][2] })
+    return (ok and still == true) or false, f
+end
+
+function Shared.NewPairFitter(spots, enabled)
+    local pair = { spots = type(spots) == "table" and spots or {}, enabled = enabled, moves = 0, refits = 0,
+        moved = WeakKeys(), watched = WeakKeys() }
+
+    function pair:Fit(name)
+        local outer = self.fitting
+        self.fitting = true
+        local ok, did = pcall(fitPair, self, name)
+        self.fitting = outer
+        return ok and did == true
+    end
+
+    -- One OnShow hook, and with refit = true a SetPoint post-hook, as on an
+    -- anchor fitter; a half-written pair (one point) is not fitted.
+    function pair:Watch(name)
+        pcall(watch, self, name)
+        return self:Fit(name)
+    end
+
+    function pair:Refresh()
+        for name in pairs(self.spots) do self:Watch(name) end
+    end
+
+    function pair:Holds(name)
+        local held, f = pairHeld(self, name)
+        if held then return true end
+        if type(f) == "table" then self.moved[f] = nil end
+        return false
+    end
+
+    function pair:Count()
+        local moved, seen, total = 0, 0, 0
+        for name in pairs(self.spots) do
+            total = total + 1
+            local f = frameOf(self, name)
+            if type(f) == "table" then
+                seen = seen + 1
+                if pairHeld(self, name) then moved = moved + 1 end
+            end
+        end
+        return moved, seen, total
+    end
+
+    return pair
 end
 
 -- ---------------------------------------------------------------------

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Questie 12.19 on Forever (thanks to Kintrok): the rebuilt My Journey window, and the "Add New Adventure Note" and "Import Journey data" windows opened from it, now open in the middle of Mainhand instead of on the seam. Questie saves no position for them, so they landed on the seam in every session. A window the player dragged is left where it is.
+- Bridge helper (thanks to Kintrok): four new opt-in options in `Bridges/Shared/DefaultAnchors.lua` for bridge authors: one frame with several default anchors (`also`), an addon's own pooled popup dialogs (`NewPopupStack`), frames anchored with two points such as full-height strips (`NewPairFitter`), and saved positions kept by an addon in its own coordinates rather than anchor offsets (`saved.matches`). Existing bridges are unchanged.
 
 ## [2.1.5-beta.49] - 2026-12-09
 
