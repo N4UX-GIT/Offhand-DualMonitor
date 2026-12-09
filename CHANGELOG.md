@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Forever addon updates (thanks to Kintrok): re-checked the bridges against the newest versions of the Forever top 100 addons and added the windows those updates introduced, so they open on Mainhand instead of on the seam or the far display. BetterBlizzFrames 2.2.5 and BetterBlizzPlates 2.2.7 (their dialogs no longer use the game's popup frames, plus three new option windows), DungeonJournal 3.0.4 (the small map), Enhance QoL 13.29.0 (the totem frame mover and the out-of-combat Class Buff Reminder), FojjiCore 4.1.0 (the profession tracker), Gargul 8.1.5 (the item data progress bar), Northern Sky Raid Tools (the main window, the layout editor panel and fifteen export, import and input dialogs), Polestar 0.4.5 (eight new windows), Spoken 3.14.0 (the history window; the Dialogue UI placement fix is active for 3.14.0 again), VuhDo 3.225 (the renamed debug output window) and What's Training? (the recipe sources popup). Windows the player dragged are left where they are.
+
 ## [2.1.5-beta.49] - 2026-12-09
 
 Paired with Windows Companion **2.1.9-beta.6**.

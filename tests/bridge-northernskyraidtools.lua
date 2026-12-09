@@ -1,6 +1,7 @@
 -- Bridges/NorthernSkyRaidTools/Bridge.lua: inert loads, the pace comparison display and the
 -- timeline popups moved from their default spots onto the game rectangle, popups re-anchored on
--- every open, dragged frames, unspanned and the right half.
+-- every open, the layout editor panel, main window and Kit text boxes and dialogs (one in pixel
+-- space), dragged frames, unspanned and the right half.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/NorthernSkyRaidTools/Bridge.lua"
@@ -64,12 +65,13 @@ local reminder = Popup("NSRTReminderDialogPopup")
 Client.Load(PATH)
 assert(Listed(), "the bridge must register when Northern Sky Raid Tools is loaded on Forever")
 local addons = Client.addon.Bridges:Get(ID).addons
-assert(type(addons) == "table" and #addons == 1 and addons[1] == "NorthernSkyRaidTools_UI",
-    "the bridge must cover the NorthernSkyRaidTools_UI folder that makes the timeline popups")
+assert(type(addons) == "table" and #addons == 2 and addons[1] == "NorthernSkyRaidTools_UI"
+    and addons[2] == "NorthernSkyRaidTools_Kit",
+    "the bridge must cover the NorthernSkyRaidTools_UI and NorthernSkyRaidTools_Kit folders that make its frames")
 Client.Tick()
 Expect(pace, "CENTER>CENTER -1680.0,400.0", "the pace comparison display must move to the game rectangle")
 Expect(reminder, "CENTER>CENTER -1280.0,0.0", "the reminder popup must move")
-Diag("NorthernSkyRaidToolsAnchors=2/4", "diagnostics must count the moved frames")
+Diag("NorthernSkyRaidToolsAnchors=2/21", "diagnostics must count the moved frames")
 
 -- The popup re-anchored at CENTER on the next open moves again as it shows.
 reminder:Hide()
@@ -84,6 +86,31 @@ Expect(rename, "CENTER>CENTER -1280.0,0.0", "the rename popup made later must mo
 Expect(delete, "CENTER>CENTER -1280.0,0.0", "the delete popup made later must move")
 Open(delete)
 Expect(delete, "CENTER>CENTER -1280.0,0.0", "the delete popup must move as it opens")
+
+-- 5b. The layout editor panel (TOP 0,-60), the main window and the Kit's text boxes and dialogs,
+-- made later: TOP delta -1280,0. The Kit's dialogs are in pixel space (their own scale): at scale
+-- 0.5 the offsets are doubled.
+local hud = Client.Frame("NSRTEditModeHUD", UIParent)
+hud:SetPoint("TOP", UIParent, "TOP", 0, -60)
+local main = Client.Frame("NSUI", UIParent)
+main:SetPoint("CENTER")
+local export = Client.Frame("NSRTTextBox_PaceExport", UIParent)
+export:SetPoint("CENTER", UIParent, "CENTER")
+local import = Client.Frame("NSRTTextBox_AlertsImport", UIParent)
+import:SetPoint("CENTER", UIParent, "CENTER")
+local dialog = Client.Frame("NSRTDialog_Input_NewEncounterGroup", UIParent, { scale = 0.5 })
+dialog:SetPoint("CENTER", UIParent, "CENTER")
+Client.Tick()
+Expect(hud, "TOP>TOP -1280.0,-60.0", "the layout editor panel must move to the game rectangle's top")
+Expect(main, "CENTER>CENTER -1280.0,0.0", "the main window must move")
+Expect(export, "CENTER>CENTER -1280.0,0.0", "a text box made later must move")
+Expect(dialog, "CENTER>CENTER -2560.0,0.0", "a dialog at scale 0.5 must move by the scaled delta")
+
+-- A text box the player dragged is left alone.
+import:ClearAllPoints()
+import:SetPoint("CENTER", UIParent, "CENTER", 600, 200)
+Client.Tick()
+Expect(import, "CENTER>CENTER 600.0,200.0", "a dragged text box must be left alone")
 
 -- 8. A popup the player dragged keeps that anchor and gets a second CENTER one on the next open:
 -- two anchors are never touched.
@@ -101,6 +128,8 @@ Expect(pace, "CENTER>CENTER -2000.0,300.0", "a dragged pace display must be left
 Client.spanned = false
 Client.Tick()
 Expect(reminder, "CENTER>CENTER 0.0,0.0", "unspanned must put the reminder popup back")
+Expect(hud, "TOP>TOP 0.0,-60.0", "unspanned must put the layout editor panel back")
+Expect(dialog, "CENTER>CENTER 0.0,0.0", "unspanned must put the scaled dialog back")
 Expect(delete, "CENTER>CENTER 0.0,0.0", "unspanned must put the delete popup back")
 Expect(pace, "CENTER>CENTER -2000.0,300.0", "unspanned must leave the dragged pace display alone")
 
@@ -112,9 +141,13 @@ pace:SetPoint("CENTER", UIParent, "CENTER", -400, 400)
 Client.Tick()
 Expect(pace, "CENTER>CENTER 880.0,400.0", "the pace display must follow the game to the right half")
 Expect(reminder, "CENTER>CENTER 1280.0,0.0", "the reminder popup must follow the game to the right half")
+Expect(hud, "TOP>TOP 1280.0,-60.0", "the layout editor panel must follow the game to the right half")
+Expect(main, "CENTER>CENTER 1280.0,0.0", "the main window must follow the game to the right half")
+Expect(dialog, "CENTER>CENTER 2560.0,0.0", "the scaled dialog must follow the game to the right half")
+Expect(import, "CENTER>CENTER 600.0,200.0", "the dragged text box must stay put")
 
 -- 9. Diagnostics and errors
-Diag("NorthernSkyRaidToolsAnchors=3/4", "diagnostics must show the anchor token")
+Diag("NorthernSkyRaidToolsAnchors=7/21", "diagnostics must show the anchor token")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 print("PASS: NorthernSkyRaidTools bridge (inert load, pace display and timeline popups, reopen, dragged, unspanned, right half)")

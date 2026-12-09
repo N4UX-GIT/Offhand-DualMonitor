@@ -1,7 +1,7 @@
 -- Bridges/Gargul/Bridge.lua: inert loads, Gargul's named frames moved from their default spot onto
 -- the game rectangle, windows placed by Interface:restorePosition() moved at once (and refitted
--- after restoreDimensions() changes their scale), saved spots, AceGUI widgets, dragged frames,
--- unspanned and the right half.
+-- after restoreDimensions() changes their scale), the item data progress bar refitted as Gargul
+-- re-anchors it, saved spots, AceGUI widgets, dragged frames, unspanned and the right half.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/Gargul/Bridge.lua"
@@ -97,7 +97,7 @@ Client.Tick()
 Expect(roller, "CENTER>CENTER -1280.0,0.0", "the roll window must move to the game rectangle")
 Expect(bidder, "CENTER>CENTER -1280.0,0.0", "the bidder window must move")
 Expect(reopen, "CENTER>CENTER -1280.0,0.0", "the reopen button must move")
-Diag("GargulAnchors=3/4", "diagnostics must count the moved frames")
+Diag("GargulAnchors=3/5", "diagnostics must count the moved frames")
 Diag("GargulWindows=0/0", "diagnostics must show the hook installed")
 
 -- 5. The gear panel made later is picked up by the next tick.
@@ -105,6 +105,25 @@ local gear = Client.Frame("GARGUL_GEAR_PANEL", UIParent)
 gear:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 Client.Tick()
 Expect(gear, "CENTER>CENTER -1280.0,0.0", "the gear panel made later must move")
+
+-- 5b. Interface/ItemPicker.lua updateProgress(): the progress bar is re-anchored on every update,
+-- TOP 0,-20 without an open picker, BOTTOMLEFT above it otherwise.
+local function UpdateProgress(bar, left, top)
+    bar:ClearAllPoints()
+    if left and top then
+        bar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, top + 4)
+    else
+        bar:SetPoint("TOP", UIParent, "TOP", 0, -20)
+    end
+end
+local progress = Client.Frame("GargulItemDataProgressBar", UIParent)
+UpdateProgress(progress)
+Client.Tick()
+Expect(progress, "TOP>TOP -1280.0,-20.0", "the progress bar must move to the game rectangle's top")
+UpdateProgress(progress, 700, 900)
+Expect(progress, "BOTTOMLEFT>BOTTOMLEFT 700.0,904.0", "the progress bar above an open picker must be left alone")
+UpdateProgress(progress)
+Expect(progress, "TOP>TOP -1280.0,-20.0", "the next progress update must be refitted at once")
 
 -- 8a. A createWindow() window is moved inside restorePosition(), before its Show() re-anchors it.
 local ledger = CreateWindow(Interface, "Gargul.Interface.GDKP.Auctioneer.Window")
@@ -145,6 +164,7 @@ Expect(bidder, "CENTER>CENTER 500.0,200.0", "a dragged bidder must be left alone
 Client.spanned = false
 Client.Tick()
 Expect(roller, "CENTER>CENTER 0.0,0.0", "unspanned must put the roll window back")
+Expect(progress, "TOP>TOP 0.0,-20.0", "unspanned must put the progress bar back")
 Expect(importer, "CENTER>CENTER 0.0,0.0", "unspanned must put the placed window back")
 Expect(bidder, "CENTER>CENTER 500.0,200.0", "unspanned must leave the dragged bidder alone")
 Diag("GargulWindows=0/4", "unspanned windows are no longer held")
@@ -156,6 +176,7 @@ Client.rect = { 2560, 0, 5120, 1440 }
 Client.Tick()
 Expect(roller, "CENTER>CENTER 1280.0,0.0", "the roll window must follow the game to the right half")
 Expect(gear, "CENTER>CENTER 1280.0,0.0", "the gear panel must follow the game to the right half")
+Expect(progress, "TOP>TOP 1280.0,-20.0", "the progress bar must follow the game to the right half")
 local onboarding = CreateWindow(Interface, "Gargul.Interface.Onboarding.Window")
 Expect(onboarding, "CENTER>CENTER 1280.0,0.0", "a window placed on the right half must move there")
 Client.rect = { 0, 0, 2560, 1440 }
@@ -174,8 +195,8 @@ local late = CreateWindow(lateInterface, "Gargul.popupMessage")
 Expect(late, "CENTER>CENTER -1280.0,0.0", "a late hook must still move windows")
 
 -- 9. Diagnostics and errors
-Diag("GargulAnchors=0/4", "diagnostics must show the anchor token")
+Diag("GargulAnchors=0/5", "diagnostics must show the anchor token")
 Diag("GargulWindows=1/1", "diagnostics must show the window token")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: Gargul bridge (inert load, named frames, restorePosition and restoreDimensions hooks, saved spots, AceGUI, dragged, unspanned, right half)")
+print("PASS: Gargul bridge (inert load, named frames, restorePosition and restoreDimensions hooks, progress bar refit, saved spots, AceGUI, dragged, unspanned, right half)")

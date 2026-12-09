@@ -1,6 +1,7 @@
 -- Bridges/BetterBlizzFrames/Bridge.lua: BetterBlizzFrames' intro and option windows, the detached
--- pet cast bar and the kick popup anchor follow the game rectangle while they are at its defaults;
--- moved or attached frames are left alone; the bridge is inert when not active.
+-- pet cast bar, the kick popup anchor and its BBGPopupLib dialogs follow the game rectangle while
+-- they are at its defaults; moved or attached frames are left alone; the bridge is inert when not
+-- active.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/BetterBlizzFrames/Bridge.lua"
@@ -9,7 +10,7 @@ local ID = "BetterBlizzFrames"
 local OPTION_WINDOWS = {
     "IconChangeWindow", "BBF_playerCastBarTimerOptionsFrame", "BBF_targetCastBarTimerOptionsFrame",
     "BBF_focusCastBarTimerOptionsFrame", "BBF_partyCastBarTimerOptionsFrame", "ClassOptionsFrame",
-    "BBFCastbarTargetTextOptionsFrame",
+    "BBFCastbarTargetTextOptionsFrame", "BBFSecondResourceClassFrame",
 }
 
 local function Registered()
@@ -149,10 +150,54 @@ intro:SetPoint("CENTER", UIParent, "CENTER", -240, 45)
 Client.Tick()
 Expect(intro, "CENTER>CENTER -240.0,45.0", "the intro beside BetterBlizzPlates' intro must be left alone")
 
+-- 10. Dialogs (shared/bbgPopup.lua): pooled BBGPopup2_<n> frames, the first at TOP 0,-135 and the
+-- rest stacked under it, learned through a post-hook of BBF.BBG.ShowPopup; only while popup
+-- redirection is on.
+Client.addon.db = { enabled = true, seamRedirect = true }
+BBGPopupLib = { version = 2 }
+local shownPopups = {}
+BBF.BBG = {}
+function BBF.BBG.ShowPopup()
+    local index = #shownPopups + 1
+    local popup = _G["BBGPopup2_" .. index] or Client.Frame("BBGPopup2_" .. index, UIParent, { shown = false })
+    shownPopups[index] = popup
+    popup:SetSize(400, 120)
+    popup:Show()
+    popup:ClearAllPoints()   -- RepositionPopups
+    if index == 1 then
+        popup:SetPoint("TOP", UIParent, "TOP", 0, -135)
+    else
+        popup:SetPoint("TOP", shownPopups[index - 1], "BOTTOM", 0, -14)
+    end
+    return popup
+end
+Client.Tick()
+local dialog = BBF.BBG.ShowPopup({ text = "Reload?" })
+Expect(dialog, "TOP>TOP 1280.0,-135.0", "a new dialog must move to the top of the game rectangle as it is shown")
+local stacked = BBF.BBG.ShowPopup({ text = "Second" })
+Expect(stacked, "TOP>BOTTOM@BBGPopup2_1 0.0,-14.0", "a dialog stacked under another dialog must be left alone")
+dialog:ClearAllPoints()
+dialog:SetPoint("TOP", UIParent, "TOP", 0, -135)   -- RepositionPopups when another dialog shows or hides
+Expect(dialog, "TOP>TOP 1280.0,-135.0", "a dialog re-anchored by RepositionPopups must be fitted again at once")
+assert(Client.Diagnostics():find("BBGPopups=1/2", 1, true),
+    "diagnostics must count the held dialog, got " .. tostring(Client.Diagnostics()))
+dialog:ClearAllPoints()
+dialog:SetPoint("TOP", UIParent, "TOP", 300, -400)   -- dragged (popup.moved)
+Client.Tick()
+Expect(dialog, "TOP>TOP 300.0,-400.0", "a dialog the player dragged must be left alone")
+Client.addon.db.seamRedirect = false
+dialog:Hide()
+stacked:Hide()
+shownPopups = {}
+dialog = BBF.BBG.ShowPopup({ text = "Redirect off" })
+Client.Tick()
+Expect(dialog, "TOP>TOP 0.0,-135.0", "with popup redirection off a dialog must stay at its default")
+
 -- 9. Diagnostics and errors
 local diag = Client.Diagnostics()
-assert(type(diag) == "string" and diag:find("BetterBlizzFramesAnchors=7/10", 1, true),
-    "diagnostics must show BetterBlizzFramesAnchors=7/10, got " .. tostring(diag))
+assert(type(diag) == "string" and diag:find("BetterBlizzFramesAnchors=8/11", 1, true),
+    "diagnostics must show BetterBlizzFramesAnchors=8/11, got " .. tostring(diag))
+assert(diag:find("BBGPopups=0/2", 1, true), "diagnostics must show BBGPopups=0/2, got " .. tostring(diag))
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: BetterBlizzFrames bridge (inert load, windows, pet cast bar, kick popup through BBF, dragged, unspanned, right half)")
+print("PASS: BetterBlizzFrames bridge (inert load, windows, pet cast bar, kick popup through BBF, dragged, unspanned, right half, dialogs)")

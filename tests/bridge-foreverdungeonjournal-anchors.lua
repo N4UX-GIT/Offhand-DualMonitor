@@ -75,6 +75,8 @@ local SPOTS = {
         "TOPRIGHT>TOPRIGHT -2820.0,-220.0", "TOPRIGHT>TOPRIGHT -260.0,-220.0" },
     { "ForeverDungeonJournalSettings", function(f) f:SetPoint("CENTER", UIParent, "CENTER", 0, 40) end,
         "CENTER>CENTER -1280.0,40.0", "CENTER>CENTER 1280.0,40.0" },
+    { "ForeverDungeonJournalSmallMap", function(f) f:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -24, -250) end,
+        "TOPRIGHT>TOPRIGHT -2584.0,-250.0", "TOPRIGHT>TOPRIGHT -24.0,-250.0" },
 }
 
 local function Default(spot)
@@ -110,8 +112,8 @@ Client.Tick()
 for _, spot in ipairs(SPOTS) do
     Expect(_G[spot[1]], spot[3], spot[1] .. " must move to its spot of the game rectangle")
 end
-assert(Client.Diagnostics():find("ForeverDungeonJournalAnchors=20/20", 1, true),
-    "diagnostics must count all twenty moved frames, got " .. tostring(Client.Diagnostics()))
+assert(Client.Diagnostics():find("ForeverDungeonJournalAnchors=21/21", 1, true),
+    "diagnostics must count all twenty-one moved frames, got " .. tostring(Client.Diagnostics()))
 assert(type(Client.addon.Bridges:Get(ID).catalog) == "nil", "the anchors file must have no catalog")
 local addons = Client.addon.Bridges:Get(ID).addons
 assert(type(addons) == "table" and #addons == 1 and addons[1] == FOLDER, "the anchors file must cover the journal's folder")
@@ -180,15 +182,19 @@ Expect(quest, "TOPLEFT>BOTTOMLEFT 900.0,1000.0", "a quest tracker at its saved s
 
 -- 8c. Scaled frames: the favourites window follows the journal scale (Resize.lua SyncPopupScale,
 -- 0.8: k = 1.25, -260 - 1280 * 1.25 = -1860) and the run tracker its own scale (1.25: k = 0.8,
--- -260 - 2560 * 0.8 = -2308).
+-- -260 - 2560 * 0.8 = -2308). The small map divides its default by its own scale
+-- (WorldMapOverlay.lua SmallPlace, 0.7: -24 / 0.7 - 2560 / 0.7 = -3691.4, -250 / 0.7 = -357.1).
 local favourites = Client.Frame("ForeverDungeonJournalFavourites", UIParent, { scale = 0.8 })
 favourites:SetPoint("CENTER", UIParent, "CENTER", -260, 20)
 tracker:ClearAllPoints()
 tracker:SetScale(1.25)
 tracker:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -260, -220)
+local smallMap = Client.Frame("ForeverDungeonJournalSmallMap", UIParent, { scale = 0.7 })
+smallMap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -24 / 0.7, -250 / 0.7)
 Client.Tick()
 Expect(favourites, "CENTER>CENTER -1860.0,20.0", "a scaled favourites window must shift in its own units")
 Expect(tracker, "TOPRIGHT>TOPRIGHT -2308.0,-220.0", "a scaled run tracker must shift in its own units")
+Expect(smallMap, "TOPRIGHT>TOPRIGHT -3691.4,-357.1", "a small map at scale 0.7 must shift from its scaled default")
 
 -- 8d. The journal root placed by Offhand's Addon windows (TOPLEFT to BOTTOMLEFT) is left alone, and
 -- when that placement is released back to the fitted anchor the fitter keeps it.
@@ -215,6 +221,7 @@ Expect(resetAsk, "TOP>TOP 0.0,-135.0", "unspanned must put the reset box back at
 Expect(confirm, "CENTER>CENTER 0.0,0.0", "unspanned must put the confirm box back at its default")
 Expect(favourites, "CENTER>CENTER -260.0,20.0", "unspanned must put the scaled favourites window back")
 Expect(tracker, "TOPRIGHT>TOPRIGHT -260.0,-220.0", "unspanned must put the scaled run tracker back")
+Expect(smallMap, "TOPRIGHT>TOPRIGHT -34.3,-357.1", "unspanned must put the scaled small map back")
 Expect(runLog, "CENTER>CENTER 200.0,50.0", "unspanned must leave the dragged run log alone")
 Expect(arrow, "TOP>TOP 300.0,-90.0", "unspanned must leave the saved arrow alone")
 
@@ -227,6 +234,7 @@ Expect(chooser, "CENTER>CENTER 1280.0,60.0", "the chooser must follow the game t
 Expect(resetAsk, "TOP>TOP 1280.0,-135.0", "the reset box must follow the game to the right half")
 Expect(tracker, "TOPRIGHT>TOPRIGHT -260.0,-220.0", "the right half's top right is the screen's: no shift")
 Expect(favourites, "CENTER>CENTER 1340.0,20.0", "the scaled favourites window: -260 + 1280 * 1.25")
+Expect(smallMap, "TOPRIGHT>TOPRIGHT -34.3,-357.1", "the scaled small map needs no shift on the right half")
 
 -- Every spot from scratch on the right half
 Client.Reset({ loaded = { [FOLDER] = true }, rect = { 2560, 0, 5120, 1440 } })
@@ -239,10 +247,11 @@ for _, spot in ipairs(SPOTS) do
     Expect(_G[spot[1]], spot[4], spot[1] .. " must move to its spot on the right half")
 end
 
--- 9. Diagnostics and errors (the two TOPRIGHT trackers need no shift on the right half: 18 of 20)
+-- 9. Diagnostics and errors (the two TOPRIGHT trackers and the TOPRIGHT small map need no shift on
+-- the right half: 18 of 21)
 local diag = Client.Diagnostics()
-assert(type(diag) == "string" and diag:find("ForeverDungeonJournalAnchors=18/20", 1, true),
+assert(type(diag) == "string" and diag:find("ForeverDungeonJournalAnchors=18/21", 1, true),
     "diagnostics must show ForeverDungeonJournalAnchors, got " .. tostring(diag))
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: ForeverDungeonJournal anchors (inert load, twenty spots, both load orders, shown boxes, journal-centred boxes, saved spots, scale, Addon windows placement, dragged, unspanned, right half)")
+print("PASS: ForeverDungeonJournal anchors (inert load, twenty-one spots, both load orders, shown boxes, journal-centred boxes, saved spots, scale, Addon windows placement, dragged, unspanned, right half)")

@@ -6,8 +6,8 @@
 -- and its other windows open at UIParent's centre or top-centre: Azeroth's
 -- Compendium (UI/Compendium.lua), the contribute and gathered-lines boxes
 -- (UI/ContributeBox.lua), the welcome and narrator-offer windows
--- (UI/Welcome.lua), the profile transfer box (UI/Options.lua) and the layout
--- prompt (UI/Layout.lua). With Offhand spanning UIParent across monitors those
+-- (UI/Welcome.lua), the profile transfer box (UI/Options.lua), the history
+-- window (UI/History.lua) and the layout prompt (UI/Layout.lua). With Offhand spanning UIParent across monitors those
 -- spots are the seam between them. Any of these frames still at Spoken's own
 -- default spot is moved to the same spot of the game rectangle; one the player
 -- dragged is left alone, and Spoken then keeps that place itself.
@@ -37,17 +37,20 @@ local fitter = Shared.NewAnchorFitter({
     SpokenWelcomeFrame = { "CENTER", "CENTER", 0, 40 },          -- UI/Welcome.lua Shell
     SpokenNarratorOffer = { "CENTER", "CENTER", 0, 40 },         -- UI/Welcome.lua Shell
     SpokenProfileTransfer = { "CENTER", "CENTER", 0, 0 },        -- UI/Options.lua BuildProfileTransfer
+    SpokenHistoryFrame = { "CENTER", "CENTER", 0, 0 },           -- UI/History.lua Build
     SpokenLayoutPrompt = { "TOP", "TOP", 0, -135 },              -- UI/Layout.lua BuildPrompt
 })
 local bridge = {}
 
--- Spoken 3.13.2 reconstructs its animation endpoints from the full canvas.
--- Supply the real paper bounds to the two geometry queries, leaving its
+-- Spoken 3.13.2 and 3.14.0 reconstruct their animation endpoints from the full
+-- canvas. Supply the real paper bounds to the two geometry queries, leaving its
 -- timing, scale, narration, and player-selected resting position to Spoken.
+-- Only the versions read against are patched: another one may place it differently.
+local DIALOGUE_VERSIONS = { ["3.13.2"] = true, ["3.14.0"] = true }
 local attached
 local function UpdateDialoguePlayer()
     local env = _G.SpokenEnv
-    local skin = env and env.AddonVersion == "3.13.2" and env.DialogueUIPlayer
+    local skin = env and DIALOGUE_VERSIONS[env.AddonVersion] and env.DialogueUIPlayer
     if not skin or type(skin.DialogPlace) ~= "function" or type(skin.Home) ~= "function"
         or type(skin.PlaceDefault) ~= "function" or not env.Addon or not env.Addon.Layout
         or not hooksecurefunc or (InCombatLockdown and InCombatLockdown()) then return end
