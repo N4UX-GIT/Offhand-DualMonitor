@@ -218,6 +218,7 @@ local expectedAnchorBridges = {
     "Bridges/AtlasLoot/Bridge.lua",
     "Bridges/Attune/Bridge.lua",
     "Bridges/Auctionator/Bridge.lua",
+    "Bridges/Auctioneer/Bridge.lua",
     "Bridges/Baganator/Data.lua",
     "Bridges/Baganator/Bags.lua",
     "Bridges/Bagnaros/Bridge.lua",
@@ -247,6 +248,8 @@ local expectedAnchorBridges = {
     "Bridges/CooldownManagerCentered/Bridge.lua",
     "Bridges/CraftersJournal/Bridge.lua",
     "Bridges/CraftProfit/Bridge.lua",
+    "Bridges/DandersFrames/Bridge.lua",
+    "Bridges/DandersMover/Bridge.lua",
     "Bridges/DarkMode/Bridge.lua",
     "Bridges/DBM/Bridge.lua",
     "Bridges/Decursive/Bridge.lua",
@@ -278,6 +281,7 @@ local expectedAnchorBridges = {
     "Bridges/ForeverLedger/Bridge.lua",
     "Bridges/ForeverLevelingBiS/Bridge.lua",
     "Bridges/ForeverPlus/Bridge.lua",
+    "Bridges/ForeverThreat/Bridge.lua",
     "Bridges/ForeverXPBar/Bridge.lua",
     "Bridges/Gargul/Bridge.lua",
     "Bridges/Gathercraft/Bridge.lua",
@@ -298,6 +302,7 @@ local expectedAnchorBridges = {
     "Bridges/LibUIDropDownMenu/Bridge.lua",
     "Bridges/LibWindow/Bridge.lua",
     "Bridges/LoreForever/Bridge.lua",
+    "Bridges/Manners/Bridge.lua",
     "Bridges/MapUtils/Bridge.lua",
     "Bridges/MapWise/Data.lua",
     "Bridges/MapWise/Bridge.lua",
@@ -311,6 +316,7 @@ local expectedAnchorBridges = {
     "Bridges/MoveMyBags/Bridge.lua",
     "Bridges/MRT/Bridge.lua",
     "Bridges/Myslot/Bridge.lua",
+    "Bridges/Narcissus/Bridge.lua",
     "Bridges/NorthernSkyRaidTools/Bridge.lua",
     "Bridges/NovaInstanceTracker/Bridge.lua",
     "Bridges/OneForAll/Data.lua",
@@ -350,6 +356,7 @@ local expectedAnchorBridges = {
     "Bridges/SpeedyAutoLoot/Bridge.lua",
     "Bridges/SpellActivationOverlay/Bridge.lua",
     "Bridges/Spoken/Bridge.lua",
+    "Bridges/TellMeWhen/Bridge.lua",
     "Bridges/ThreatClassic2/Bridge.lua",
     "Bridges/ThreatPlates/Bridge.lua",
     "Bridges/TinyTooltip/Bridge.lua",
@@ -388,7 +395,8 @@ for _, target in ipairs({ "AnglersJournal", "Beastfinder", "BeastTrainingTracker
     "ThreatClassic2", "TidyPlates_ThreatPlates", "VuhDo", "WIM", "WhatsTraining",
     "Achievements", "Angleur", "Capping", "CraftersJournal", "CraftProfit", "DarkMode", "DoesItDie", "UsefulPlatesAndTooltips",
     "MountRoutePlanner", "Myslot", "PallyPower", "RareNet", "Skillwright", "SpellActivationOverlay", "TrainerSpells",
-    "Books_on_map_Forever", "DungeonsForever", "Grid2", "Guidelime", "LoreForever", "OpenXP", "social_diary", "totalRP3", "WhisperMessenger" }) do
+    "Books_on_map_Forever", "DungeonsForever", "Grid2", "Guidelime", "LoreForever", "OpenXP", "social_diary", "totalRP3", "WhisperMessenger",
+    "!Swatter", "Stubby", "DandersFrames", "DandersMover", "ForeverThreat", "Manners", "Narcissus", "TellMeWhen" }) do
     assert(foreverOptionalDeps:find("," .. target .. ",", 1, true),
         "Forever manifest should declare OptionalDeps: " .. target .. " so its bridge loads after it")
 end

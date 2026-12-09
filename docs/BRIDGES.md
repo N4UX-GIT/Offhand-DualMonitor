@@ -340,6 +340,15 @@ while held), `LoreForever` (three alternative spots of its move bar), `OpenXP`
 (folder `social_diary`) and `TotalRP3` (folder `totalRP3`; also the game popups
 Total RP 3 re-centres, put back when they hide).
 
+A last group was written without any way to try it, and each README says so at
+the top with the parts most at risk: `DandersFrames` and `DandersMover` (party
+and raid containers at their fresh-install default; the first move of a held
+container jumps by the Mainhand shift), `Narcissus` (re-centres the guide strip
+the character pane hangs off), `TellMeWhen` (icon groups at their untouched
+default, only while locked and with the editor closed), `Manners`, and two read
+from sources that may not be the CurseForge build: `Auctioneer` (folders
+`!Swatter`, `Stubby`, `Enchantrix`, `Informant`) and `ForeverThreat`.
+
 Several of them go beyond a table of spots, each inside `pcall` and described
 in its README: a full-screen parent or flash fitted to the game rectangle
 (`ForeverAuras`, `WIM`, `DBM`, `ThreatClassic2`), a post-hook that keeps the
