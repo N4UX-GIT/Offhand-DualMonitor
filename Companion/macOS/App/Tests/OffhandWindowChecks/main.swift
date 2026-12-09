@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import ObjectiveC.runtime
 import OffhandCore
 
@@ -227,7 +228,7 @@ private func probeNativeVirtualDisplay() {
                     _ = CGDisplaySetDisplayMode(did, chosen, nil)
                 }
                 if CGDisplayIsActive(did) != 0 && CGDisplayIsInMirrorSet(did) == 0 { break }
-                if i < 5 { Thread.sleep(forTimeInterval: 0.5) }
+                if i < 5 { RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
             }
         }
         onlineVal = CGDisplayIsOnline(did) != 0 ? 1 : 0
@@ -240,6 +241,7 @@ private func probeNativeVirtualDisplay() {
         modeCount = (CGDisplayCopyAllDisplayModes(did, [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary) as? [CGDisplayMode])?.count ?? 0
     }
     print("INFO: CGVirtualDisplay probe applied=\(applied) id=\(did) online=\(onlineVal) active=\(activeVal) mirror=\(mirrorVal) cg=\(cgSize) ns=\(nsSummary) modes=\(modeCount)")
+    fflush(stdout)
 }
 
 do {
@@ -248,8 +250,8 @@ do {
         try runInterruptedTrialWriter(in: URL(fileURLWithPath: args[2], isDirectory: true))
     } else {
         try verifyWindow()
-        probeNativeVirtualDisplay()
         try verifyInterruptedTrial()
+        probeNativeVirtualDisplay()
     }
 }
 catch { print("FAIL: native window fixture: \(error)"); exit(1) }
