@@ -9,7 +9,11 @@
 -- (Classes/MasterLooterUI.lua) and GARGUL_GEAR_PANEL (Interface/GearPanel.lua). With Offhand,
 -- UIParent spans every monitor, so that spot is the seam between monitors.
 -- The four named frames are moved to the centre of the game rectangle while they sit at that
--- default (or where this file last put it). createWindow() windows re-anchor themselves right
+-- default (or where this file last put it). The item data progress bar GargulItemDataProgressBar
+-- (Interface/ItemPicker.lua, updateProgress) sits at TOP -> UIParent TOP 0,-20 when no item picker
+-- is open; Gargul re-anchors it on every progress update, so its SetPoint is post-hooked (refit) and
+-- it goes to the top of the game rectangle. Its other anchor, BOTTOMLEFT above an open picker, is
+-- left alone. createWindow() windows re-anchor themselves right
 -- after restorePosition() (their Show() runs StartMoving/StopMovingOrSizing), so this file
 -- post-hooks Interface:restorePosition() and Interface:restoreDimensions() (which may change the
 -- scale) and moves a plain frame that was just given the CENTER 0,0 default at once. Later
@@ -33,6 +37,8 @@ local fitter = Shared.NewAnchorFitter({
     GARGUL_GDKP_BIDDER_WINDOW = { "CENTER", "CENTER", 0, 0 },    -- Interface/GDKP/Bidder.lua getPosition("Bidder")
     ReopenMasterLooterButton = { "CENTER", "CENTER", 0, 0 },     -- Classes/MasterLooterUI.lua getPosition
     GARGUL_GEAR_PANEL = { "CENTER", "CENTER", 0, 0 },            -- Interface/GearPanel.lua, without an anchor frame
+    -- Interface/ItemPicker.lua updateProgress(), without an open picker; re-anchored on every update.
+    GargulItemDataProgressBar = { "TOP", "TOP", 0, -20, refit = true },
 })
 local bridge = {}
 

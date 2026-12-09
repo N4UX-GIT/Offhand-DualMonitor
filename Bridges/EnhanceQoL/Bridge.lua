@@ -11,11 +11,17 @@
 -- indicators (Submodules/GroupTools_Camelot.lua), the loot, group loot and renown toast anchors
 -- (Submodules/LootToast.lua), the crosshair (Modules/Mouse/Mouse.lua), the durability warning
 -- (Settings/ItemInventory_Camelot.lua), the ammo and talent reminders (Core/ClassicResources.lua),
--- the reload prompt (EnhanceQoL_Camelot.lua) and the Edit Mode anchor window (Core/EditModeAnchorUI.lua).
+-- the reload prompt (EnhanceQoL_Camelot.lua), the Edit Mode anchor window (Core/EditModeAnchorUI.lua),
+-- the totem frame mover's unnamed anchor that the totem bar is pinned to (Core/TotemVisibility.lua,
+-- Edit Mode id totemFrameMover) and the out-of-combat class buff reminder
+-- (EnhanceQoLClassBuffReminder/ClassBuffReminder_Camelot.lua, default from SplitDisplay.lua).
 -- A frame the player dragged in Edit Mode, or attached to another frame, is left alone.
 -- Not handled here: unit frames (their Edit Mode defaults come from their saved settings), the
--- other feature folders (resource bars, cooldown panels, damage meter and the rest, not audited),
--- and Edit Mode's own point picking by thirds of UIParent (CalculateUIParentAnchor).
+-- other feature folders (resource bars, cooldown panels, damage meter and the rest, not audited;
+-- only the out-of-combat class buff reminder is handled from them), the tooltip fixed-anchor
+-- preview (EnhanceQoLTooltip/FixedAnchor.lua: the tooltip is placed from saved values, not from the
+-- preview frame; needs a live client), and Edit Mode's own point picking by thirds of UIParent
+-- (CalculateUIParentAnchor).
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -48,6 +54,14 @@ local fitter = Shared.NewAnchorFitter({
         local ui = type(anchors) == "table" and anchors.ui
         return type(ui) == "table" and ui.window or nil
     end },
+    ["Totem frame mover"] = { "CENTER", "CENTER", 0, -160, get = function()      -- Core/TotemVisibility.lua
+        local addon = _G.EnhanceQoL
+        local editMode = type(addon) == "table" and addon.EditMode
+        local frames = type(editMode) == "table" and editMode.frames
+        local entry = type(frames) == "table" and frames.totemFrameMover
+        return type(entry) == "table" and entry.frame or nil
+    end },
+    EQOL_ClassBuffReminderOutOfCombatFrame = { "CENTER", "CENTER", 0, 140 },     -- EnhanceQoLClassBuffReminder/SplitDisplay.lua
 })
 local bridge = {}
 
@@ -69,4 +83,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("EnhanceQoLAnchors", fitter) .. " EnhanceQoLEditMode=" .. (hookedEditMode and "hooked" or "-")
 end
 
-if Shared.Register("EnhanceQoL", bridge, fitter) then bridge:Refresh("load") end
+if Shared.Register("EnhanceQoL", bridge, fitter, { "EnhanceQoLClassBuffReminder" }) then bridge:Refresh("load") end

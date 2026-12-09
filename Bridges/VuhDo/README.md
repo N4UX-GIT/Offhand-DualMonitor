@@ -12,7 +12,8 @@ of the game rectangle while it is at VuhDo's default; unspanned, moved frames go
 - **Options (VuhDoOptions):** `VuhDoNewOptionsTabbedFrame`, `VuhDoNewColorPicker`,
   `VuhDoLnfShareDialog`, `VuhDoLnfIconTextDialog`, all `CENTER -> UIParent CENTER 0,0`. Dialogs centred
   on the open options window follow it and are not touched.
-- **Profiling window:** `VuhDoProfilingFrame`, `CENTER`. **Buff watch:** `VuhDoBuffWatchMainFrame`, default `TOPLEFT -> UIParent TOPLEFT 130,-130`
+- **Debug output window:** `VuhDoDebugOutputFrame` (VuhDo 3.225 and later), `CENTER`; the same window
+  is `VuhDoProfilingFrame` in VuhDo 3.223 and earlier, and both names are handled. **Buff watch:** `VuhDoBuffWatchMainFrame`, default `TOPLEFT -> UIParent TOPLEFT 130,-130`
   (`VuhDoDefaults.lua`). It holds secure buttons, so it is only looked at out of combat.
 - **Tooltip:** `VuhDoTooltip` at the standard position, `BOTTOMRIGHT -> UIParent BOTTOMRIGHT
   -CONTAINER_OFFSET_X - 13, CONTAINER_OFFSET_Y` (`VuhDoTooltip.lua`), offsets read from the live globals.
@@ -31,5 +32,6 @@ of the game rectangle while it is at VuhDo's default; unspanned, moved frames go
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek).
-- Read against VuhDo 3.223 (Forever flavour files), github.com/vuhdo-io/VuhDo commit 950c550.
+- Read against VuhDo 3.225 (Forever flavour files), github.com/vuhdo-io/VuhDo commit a405178
+  (first written against 3.223, commit 950c550).
 - Automated tests pass (tests/bridge-vuhdo.lua). Live Forever QA is pending.
