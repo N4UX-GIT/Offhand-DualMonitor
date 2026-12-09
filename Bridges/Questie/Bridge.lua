@@ -41,6 +41,28 @@ local function horizontallySpanned(l, r, sw)
 end
 
 -- ---------------------------------------------------------------------
+-- Windows built on their first open. QuestieOptionsWindow.Create makes the
+-- frame, and its caller shows it in the same call, before any Refresh has
+-- seen it. Watching the frame as it is created installs the fitter's OnShow
+-- hook in time, so the window opens on the game rectangle at once.
+-- ---------------------------------------------------------------------
+
+local windowsHooked = false
+
+local function hookWindows()
+    if windowsHooked then return end
+    local loader = _G.QuestieLoader
+    if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return end
+    local ok, factory = pcall(loader.ImportModule, loader, "QuestieOptionsWindow")
+    if not ok or type(factory) ~= "table" or type(factory.Create) ~= "function" then return end
+    windowsHooked = true
+    hooksecurefunc(factory, "Create", function(settings)
+        local name = type(settings) == "table" and settings.name
+        if type(name) == "string" and fitter.spots[name] ~= nil then fitter:Watch(name) end
+    end)
+end
+
+-- ---------------------------------------------------------------------
 -- Dialogs (LibPopupStack-1.0). The library anchors each one with
 -- SetPoint("TOP", UIParent, "BOTTOMLEFT", fx, fy) and remembers fx, fy in
 -- lib.anchors; fx is the seam unless a Blizzard popup is showing.
@@ -240,6 +262,7 @@ end
 
 function bridge:Refresh(reason)
     fitter:Refresh()
+    if not windowsHooked then pcall(hookWindows) end
     if not dialogsHooked then pcall(hookDialogs) end
     if not consentHooked then pcall(hookConsent) end
     if reason ~= "tick" then
