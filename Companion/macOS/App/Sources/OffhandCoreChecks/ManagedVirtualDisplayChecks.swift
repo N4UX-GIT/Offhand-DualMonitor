@@ -7,6 +7,8 @@ private final class FakeDisplayProvider {
     var exists = false, on = false, online = false, extended = true, keepOnline = false
     var blocked = false, partialInventory = false, duplicateTag = false, failAfterCreate = false
     var loseOffReply = false
+    var legacyInventory = false
+    var failConnectedAfterOff = false
     var bootsInHiDPI = false, configuredLoDPI = false
     var delayedMode = 0
     var resolution = ""
@@ -28,11 +30,19 @@ private final class FakeDisplayProvider {
 
     private func execute(_ args: [String]) throws -> String {
         if args == ["get", "-identifiers", "-json"] {
+            if legacyInventory { throw SourceDisplayError("BetterDisplay rejected") }
             let names = ["Another virtual display"] + (exists ? [name] : [])
             let rows = names.map { ["target": ["name": $0]] }
             let info: [String: Any] = ["summary": ["coverage": partialInventory ? "partial" : "complete",
                                                     "outcome": "allSucceeded"], "results": rows]
             return String(decoding: try JSONSerialization.data(withJSONObject: info), as: UTF8.self)
+        }
+        if args == ["get", "-identifiers"] {
+            let entries: [[String: Any]] = [
+                ["name": "Another virtual display", "type": "VirtualScreen"],
+                exists ? ["name": name, "type": "VirtualScreen", "tagID": 11] : nil
+            ].compactMap { $0 }
+            return String(decoding: try JSONSerialization.data(withJSONObject: entries), as: UTF8.self)
         }
         if args.first == "create" {
             guard !exists, args.contains("-virtualScreenName=" + name), args.contains("-type=VirtualScreen"),
@@ -57,7 +67,10 @@ private final class FakeDisplayProvider {
         } else if args.contains("-objectType=virtualScreen") {
             if args.first == "get" && args.last == "-identifier=tagID" { return duplicateTag ? "11\n12" : "11" }
             guard args.contains("-tagID=11") else { selectorMismatch = true; throw SourceDisplayError("Missing tag") }
-            if args.first == "get", args.last == "-connected" { return on ? "on" : "off" }
+            if args.first == "get", args.last == "-connected" {
+                if failConnectedAfterOff && !on { throw SourceDisplayError("Transient v4 connected query error") }
+                return on ? "on" : "off"
+            }
             if args.first == "set" {
                 mutations.append(args)
                 if args.last == "-connected=on" {
@@ -151,6 +164,21 @@ func checkManagedVirtualDisplay() {
         lost.loseOffReply = true
         try lost.source().disconnect()
         check(!lost.online, "readback confirms disconnect even after its reply is lost")
+
+        let legacyTransient = FakeDisplayProvider()
+        legacyTransient.legacyInventory = true
+        _ = try legacyTransient.source().connect(mode)
+        legacyTransient.failConnectedAfterOff = true
+        try legacyTransient.source().disconnect()
+        check(!legacyTransient.online, "v4 disconnect succeeds when -connected transiently fails after display goes offline")
+
+        let legacyStillOnline = FakeDisplayProvider()
+        legacyStillOnline.legacyInventory = true
+        _ = try legacyStillOnline.source().connect(mode)
+        legacyStillOnline.keepOnline = true
+        legacyStillOnline.failConnectedAfterOff = true
+        check(rejects { try legacyStillOnline.source().disconnect() } && legacyStillOnline.online,
+              "v4 disconnect still rejects while display remains online")
 
         let hidpi = FakeDisplayProvider()
         hidpi.bootsInHiDPI = true

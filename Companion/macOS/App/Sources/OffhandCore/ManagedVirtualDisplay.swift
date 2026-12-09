@@ -434,12 +434,23 @@ public struct ManagedVirtualDisplay {
         var detail = ""
         do { _ = try definition("set", tag, ["-connected=off"], structured: structured) }
         catch { detail = " " + error.localizedDescription }
-        let deadline = ProcessInfo.processInfo.systemUptime + 6
-        for attempt in 0..<12 {
-            if (try? connected(tag, structured: structured)) == false, !online(id) { return }
+        let deadline = ProcessInfo.processInfo.systemUptime + 12
+        var lastStateDesc = "unknown"
+        var lastOnline = true
+        for attempt in 0..<24 {
+            let state = try? connected(tag, structured: structured)
+            let stillOnline = online(id)
+            lastStateDesc = state.map { $0 ? "on" : "off" } ?? "nil"
+            lastOnline = stillOnline
+            if !stillOnline {
+                if state == false { return }
+                if !structured && state == nil && (try? displayID(structured: structured)) == nil {
+                    return
+                }
+            }
             if ProcessInfo.processInfo.systemUptime >= deadline { break }
-            if attempt < 11 { pause() }
+            if attempt < 23 { pause() }
         }
-        throw SourceDisplayError("Disconnection is unconfirmed. Check the Offhand source and retry Disconnect." + detail)
+        throw SourceDisplayError("Disconnection is unconfirmed (connected=\(lastStateDesc), online=\(lastOnline)). Check the Offhand source and retry Disconnect." + detail)
     }
 }

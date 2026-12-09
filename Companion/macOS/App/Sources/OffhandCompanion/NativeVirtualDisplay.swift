@@ -8,6 +8,7 @@ import OffhandCore
 final class NativeVirtualDisplay: @unchecked Sendable {
     let displayName = "Offhand Virtual Display"
     private var displayObject: AnyObject?
+    private var displayQueue: DispatchQueue?
     private(set) var currentDisplayID: CGDirectDisplayID?
     private(set) var currentMode: SourceDisplayMode?
 
@@ -66,7 +67,7 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         return initialized
     }
 
-    private static func initMode(width: UInt, height: UInt, refreshRate: Double) throws -> AnyObject {
+    private static func initMode(width: UInt32, height: UInt32, refreshRate: Double) throws -> AnyObject {
         let allocated = try allocInstance("CGVirtualDisplayMode")
         let cls: AnyClass = NSClassFromString("CGVirtualDisplayMode")!
         let sel = NSSelectorFromString("initWithWidth:height:refreshRate:")
@@ -74,7 +75,7 @@ final class NativeVirtualDisplay: @unchecked Sendable {
             _ = allocated.takeRetainedValue()
             throw SourceDisplayError("Missing CGVirtualDisplayMode initializer.")
         }
-        typealias InitFn = @convention(c) (Unmanaged<AnyObject>, Selector, UInt, UInt, Double) -> Unmanaged<AnyObject>?
+        typealias InitFn = @convention(c) (Unmanaged<AnyObject>, Selector, UInt32, UInt32, Double) -> Unmanaged<AnyObject>?
         let imp = unsafeBitCast(method_getImplementation(method), to: InitFn.self)
         guard let initialized = imp(allocated, sel, width, height, refreshRate)?.takeRetainedValue() else {
             throw SourceDisplayError("Failed to create CGVirtualDisplayMode.")
@@ -118,6 +119,21 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel, size)
     }
 
+    private static func callVoidCGPoint(_ target: AnyObject, _ selectorName: String, _ point: CGPoint) {
+        let sel = NSSelectorFromString(selectorName)
+        guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else { return }
+        typealias Fn = @convention(c) (AnyObject, Selector, CGPoint) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel, point)
+    }
+
+    private static func setOptionalObject(_ target: AnyObject, _ selectorName: String, _ arg: AnyObject) -> Bool {
+        let sel = NSSelectorFromString(selectorName)
+        guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else { return false }
+        typealias Fn = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        unsafeBitCast(method_getImplementation(method), to: Fn.self)(target, sel, arg)
+        return true
+    }
+
     private static func callBoolObject(_ target: AnyObject, _ selectorName: String, _ arg: AnyObject) throws -> Bool {
         let sel = NSSelectorFromString(selectorName)
         guard let cls = object_getClass(target), let method = class_getInstanceMethod(cls, sel) else {
@@ -139,6 +155,7 @@ final class NativeVirtualDisplay: @unchecked Sendable {
     func connect(_ mode: SourceDisplayMode,
                  ready: (UInt32, SourceDisplayMode) -> Bool,
                  configureDisplay: (UInt32, SourceDisplayMode) -> Void,
+                 inspect: (UInt32) -> String,
                  pause: () -> Void) throws -> UInt32 {
         if let id = currentDisplayID, let currentMode, displayObject != nil {
             guard currentMode.width == mode.width, currentMode.height == mode.height else {
@@ -155,16 +172,22 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         try Self.callVoidUInt32(descriptor, "setMaxPixelsWide:", UInt32(mode.width))
         try Self.callVoidUInt32(descriptor, "setMaxPixelsHigh:", UInt32(mode.height))
         try Self.callVoidCGSize(descriptor, "setSizeInMillimeters:", CGSize(width: Double(mode.width) * 0.28, height: Double(mode.height) * 0.28))
+        Self.callVoidCGPoint(descriptor, "setRedPrimary:", CGPoint(x: 0.6400, y: 0.3300))
+        Self.callVoidCGPoint(descriptor, "setGreenPrimary:", CGPoint(x: 0.3000, y: 0.6000))
+        Self.callVoidCGPoint(descriptor, "setBluePrimary:", CGPoint(x: 0.1500, y: 0.0600))
+        Self.callVoidCGPoint(descriptor, "setWhitePoint:", CGPoint(x: 0.3127, y: 0.3290))
         try Self.callVoidUInt32(descriptor, "setVendorID:", 0x4E34)
         try Self.callVoidUInt32(descriptor, "setProductID:", 0x0F4D)
         try Self.callVoidUInt32(descriptor, "setSerialNum:", 0x0001)
         let queue = DispatchQueue(label: "offhand.virtual-display")
-        try Self.callVoidObject(descriptor, "setDispatchQueue:", queue as AnyObject)
+        if !Self.setOptionalObject(descriptor, "setDispatchQueue:", queue as AnyObject) {
+            _ = Self.setOptionalObject(descriptor, "setQueue:", queue as AnyObject)
+        }
 
         let display = try Self.initWithObject("CGVirtualDisplay", selector: "initWithDescriptor:", argument: descriptor)
-        let cgMode = try Self.initMode(width: UInt(mode.width), height: UInt(mode.height), refreshRate: 60.0)
+        let cgMode = try Self.initMode(width: UInt32(mode.width), height: UInt32(mode.height), refreshRate: 60.0)
         let settings = try Self.initPlain("CGVirtualDisplaySettings")
-        try Self.callVoidUInt(settings, "setHiDPI:", 0)
+        try Self.callVoidUInt32(settings, "setHiDPI:", 0)
         try Self.callVoidObject(settings, "setModes:", [cgMode] as NSArray)
 
         let applied = try Self.callBoolObject(display, "applySettings:", settings)
@@ -174,38 +197,44 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         }
 
         self.displayObject = display
+        self.displayQueue = queue
         self.currentDisplayID = id
         self.currentMode = mode
 
-        var configured = false
-        let deadline = ProcessInfo.processInfo.systemUptime + 6
-        for attempt in 0..<12 {
+        var configuredOnline = false
+        let deadline = ProcessInfo.processInfo.systemUptime + 8
+        for attempt in 0..<16 {
             if ready(id, mode) { return id }
-            if !configured {
-                configured = true
+            let isOnline = CGDisplayIsOnline(id) != 0
+            if (isOnline && !configuredOnline) || attempt == 1 || attempt == 3 || attempt == 6 {
+                if isOnline { configuredOnline = true }
                 configureDisplay(id, mode)
                 if ready(id, mode) { return id }
             }
             if ProcessInfo.processInfo.systemUptime >= deadline { break }
-            if attempt < 11 { pause() }
+            if attempt < 15 { pause() }
         }
 
+        let snapshot = inspect(id)
         self.displayObject = nil
+        self.displayQueue = nil
         self.currentDisplayID = nil
         self.currentMode = nil
-        throw SourceDisplayError("macOS did not confirm the built-in virtual display at \(mode.resolution) (1x).")
+        throw SourceDisplayError("macOS did not confirm the built-in virtual display at \(mode.resolution) (1x). [\(snapshot)]")
     }
 
     func disconnect(checkRemoval: (UInt32) throws -> Void,
                     online: (UInt32) -> Bool,
                     pause: () -> Void) throws {
         guard let id = currentDisplayID, displayObject != nil else {
+            displayQueue = nil
             currentDisplayID = nil
             currentMode = nil
             return
         }
         try checkRemoval(id)
         displayObject = nil
+        displayQueue = nil
         currentDisplayID = nil
         currentMode = nil
 

@@ -1,23 +1,27 @@
 import AppKit
 import Combine
-import CoreImage
 import CoreMedia
+import IOSurface
+import QuartzCore
 import ScreenCaptureKit
 import WorkspaceProjection
 
-/// Capture only the verified WoW window. Both views use crops from the same frame.
+/// Capture only the verified WoW window. Both views display crops from the same IOSurface.
 @MainActor final class WorkspaceProjector: NSObject, ObservableObject {
     @Published private(set) var running = false
     @Published private(set) var ready = false
     @Published private(set) var inputEnabled = false
     @Published private(set) var borderless = UserDefaults.standard.bool(forKey: WorkspaceProjector.borderlessDefaultsKey)
+    @Published private(set) var showPointerOverlay = UserDefaults.standard.bool(forKey: WorkspaceProjector.pointerOverlayDefaultsKey)
     @Published private(set) var status = ""
     private(set) var forwardedEvents = 0
     private(set) var lastEventSummary = "none"
     private(set) var lastInputError = ""
+    private(set) var lastBridgeMode = "none"
     var onLog: ((String) -> Void)?
 
     nonisolated private static let borderlessDefaultsKey = "projection.borderless"
+    nonisolated private static let pointerOverlayDefaultsKey = "projection.pointerOverlay"
 
     private var target: ProjectedGame?
     private var selectionCurrent: (() -> Bool)?
@@ -29,20 +33,37 @@ import WorkspaceProjection
     private var capture: Task<Void, Never>?
     private var stream: SCStream?
     private var streamOutput: StreamOutput?
+    private var activeSampleBuffer: CMSampleBuffer?
     private var cursorBridge: CursorBridge?
     private var watchdog: Timer?
+    private var watchdogTicks = 0
     private var frames = ProjectionFrames()
     private var localKeyMonitor: Any?
     private var globalKeyMonitor: Any?
     private var globalMouseUpMonitor: Any?
     private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
+    var cursorBridgeActive: Bool { cursorBridge?.isActive == true }
+
+    static func normalizedContentsRect(crop: CGRect, bitmapSize: CGSize) -> CGRect {
+        guard bitmapSize.width > 0, bitmapSize.height > 0 else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+        return CGRect(
+            x: crop.minX / bitmapSize.width,
+            y: (bitmapSize.height - crop.maxY) / bitmapSize.height,
+            width: crop.width / bitmapSize.width,
+            height: crop.height / bitmapSize.height
+        )
+    }
+
     var diagnosticDetail: String {
         let err = lastInputError.isEmpty ? "none" : lastInputError
         let msg = status.isEmpty ? "idle" : status
-        let bridgeMode = cursorBridge?.isActive == true ? "tap" : "fallback"
+        let bridgeDesc = running
+            ? (cursorBridge?.isActive == true ? "tap" : "fallback")
+            : "idle(last=\(lastBridgeMode))"
         let caged = cursorBridge?.isCaged == true ? "yes" : "no"
-        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeMode), caged=\(caged), borderless=\(borderless ? "yes" : "no"), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)"
+        let overlay = showPointerOverlay ? "on" : "off"
+        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)"
     }
 
     nonisolated override init() { super.init() }
@@ -64,20 +85,25 @@ import WorkspaceProjection
         lastInputError = ""
         status = "Waiting for the first WoW frame..."
         let current = frames.begin(at: uptime)
+        watchdogTicks = 0
+        let bitmapSize = CGSize(width: game.bitmapWidth, height: game.bitmapHeight)
         let chosenScreens = chooseScreens(for: ["Mainhand", "Workspace"], from: physicalScreens)
-        open("Mainhand", surface: game.mainhand, screen: chosenScreens[0])
-        open("Workspace", surface: game.workspace, screen: chosenScreens[1])
+        open("Mainhand", surface: game.mainhand, bitmapSize: bitmapSize, screen: chosenScreens[0])
+        open("Workspace", surface: game.workspace, bitmapSize: bitmapSize, screen: chosenScreens[1])
         installBridge()
-        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.frames.session == current else { return }
+                self.watchdogTicks += 1
                 self.cursorBridge?.ensureEnabled()
                 if self.ready, let activeGame = self.target {
                     do {
                         try self.checkSelection()
                         try activeGame.validateCapture()
                         _ = self.frames.presented(for: current, at: self.uptime)
-                        self.refreshBridgeGeometry()
+                        if self.watchdogTicks % 4 == 0 {
+                            self.refreshBridgeGeometry()
+                        }
                     } catch {
                         self.stop(error.localizedDescription)
                     }
@@ -104,7 +130,7 @@ import WorkspaceProjection
                 config.width = game.bitmapWidth
                 config.height = game.bitmapHeight
                 config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
-                config.queueDepth = 3
+                config.queueDepth = 5
                 config.pixelFormat = kCVPixelFormatType_32BGRA
                 config.ignoreShadowsSingleWindow = true
                 config.showsCursor = true
@@ -112,12 +138,8 @@ import WorkspaceProjection
                     session: current,
                     expectedWidth: game.bitmapWidth,
                     expectedHeight: game.bitmapHeight,
-                    mainCrop: game.mainhand.crop,
-                    workCrop: game.workspace.crop,
-                    onFrame: { [weak self] session, main, work in
-                        Task { @MainActor in
-                            self?.present(session: session, main: main, work: work)
-                        }
+                    onFrame: { [weak self] session, sampleBuffer, surface in
+                        self?.present(session: session, sampleBuffer: sampleBuffer, surface: surface)
                     },
                     onHeartbeat: { [weak self] session in
                         Task { @MainActor in
@@ -215,18 +237,18 @@ import WorkspaceProjection
         }
     }
 
-    private func present(session: UUID, main: CGImage, work: CGImage) {
-        guard frames.session == session, let game = target else { return }
+    private func present(session: UUID, sampleBuffer: CMSampleBuffer, surface: IOSurface) {
+        guard frames.session == session, target != nil else { return }
         do {
             try checkSelection()
-            try game.validateCapture()
         } catch {
             stop(error.localizedDescription)
             return
         }
         guard frames.presented(for: session, at: uptime), views.count >= 2 else { return }
-        views[0].show(main)
-        views[1].show(work)
+        activeSampleBuffer = sampleBuffer
+        views[0].show(surface)
+        views[1].show(surface)
         if !ready {
             ready = true
             refreshBridgeGeometry()
@@ -239,7 +261,7 @@ import WorkspaceProjection
         screen.frame.origin == .zero ? screen.visibleFrame : screen.frame
     }
 
-    private func open(_ role: String, surface: ProjectionSurface, screen: NSScreen) {
+    private func open(_ role: String, surface: ProjectionSurface, bitmapSize: CGSize, screen: NSScreen) {
         let titledRect = savedTitledFrame(role: role, on: screen) ?? defaultTitledRect(role: role, screen: screen)
         let initialMask: NSWindow.StyleMask = borderless
             ? [.borderless, .nonactivatingPanel]
@@ -252,7 +274,7 @@ import WorkspaceProjection
         window.hidesOnDeactivate = false
         window.acceptsMouseMovedEvents = true
         window.collectionBehavior = [.fullScreenNone]
-        let view = ProjectionView(surface: surface, role: role)
+        let view = ProjectionView(surface: surface, bitmapSize: bitmapSize, role: role)
         view.projector = self
         window.contentView = view
         window.title = "Offhand · " + role
@@ -289,9 +311,17 @@ import WorkspaceProjection
                     window.setFrame(targetFrame, display: true)
                 }
             }
-            views[index].needsDisplay = true
+            views[index].updatePointerDisplay()
         }
         refreshBridgeGeometry()
+    }
+
+    func togglePointerOverlay() {
+        showPointerOverlay.toggle()
+        UserDefaults.standard.set(showPointerOverlay, forKey: Self.pointerOverlayDefaultsKey)
+        cursorBridge?.setShowMirroredPointer(showPointerOverlay)
+        if !showPointerOverlay { clearMirroredPointers() }
+        views.forEach { $0.updatePointerDisplay() }
     }
 
     private func projectionQuartzFrames() -> [CGRect] {
@@ -330,7 +360,9 @@ import WorkspaceProjection
                 }
             }
         )
-        _ = bridge.start()
+        let started = bridge.start()
+        lastBridgeMode = started ? "tap" : "fallback"
+        bridge.setShowMirroredPointer(showPointerOverlay)
         cursorBridge = bridge
         refreshBridgeGeometry()
     }
@@ -420,7 +452,8 @@ import WorkspaceProjection
             defaultExit: exitQuartz,
             topExitPoint: topExitPoint,
             projections: entries,
-            inputEnabled: inputEnabled
+            inputEnabled: inputEnabled,
+            showMirroredPointer: showPointerOverlay
         )
     }
 
@@ -489,7 +522,7 @@ import WorkspaceProjection
             } else {
                 installFallbackMonitors()
             }
-            views.forEach { $0.needsDisplay = true }
+            views.forEach { $0.updatePointerDisplay() }
             status = "Projection input on. Hover a projection window to control WoW; press Ctrl+Opt+Cmd+O or Option+Esc to release."
         } catch {
             lastInputError = error.localizedDescription
@@ -544,7 +577,7 @@ import WorkspaceProjection
         target?.release(forbiddenFrames: projectionQuartzFrames())
         inputEnabled = false
         clearMirroredPointers()
-        views.forEach { $0.needsDisplay = true }
+        views.forEach { $0.updatePointerDisplay() }
         if let statusMessage {
             status = statusMessage
         } else if ready {
@@ -560,6 +593,7 @@ import WorkspaceProjection
         let activeStream = stream
         stream = nil
         streamOutput = nil
+        activeSampleBuffer = nil
         Task { try? await activeStream?.stopCapture() }
         watchdog?.invalidate()
         watchdog = nil
@@ -634,28 +668,92 @@ private final class ProjectionPanel: NSPanel {
 
 @MainActor private final class ProjectionView: NSView {
     let surface: ProjectionSurface
+    let bitmapSize: CGSize
     let role: String
     weak var projector: WorkspaceProjector?
-    private var image: CGImage?
+    private let videoLayer = CALayer()
+    private let pointerLayer = CAShapeLayer()
     private var hoverPoint: CGPoint?
     private var mirroredNormalized: CGPoint?
     private var trackingArea: NSTrackingArea?
 
-    init(surface: ProjectionSurface, role: String) {
+    init(surface: ProjectionSurface, bitmapSize: CGSize, role: String) {
         self.surface = surface
+        self.bitmapSize = bitmapSize
         self.role = role
         super.init(frame: .zero)
+        wantsLayer = true
+        let root = layer ?? makeBackingLayer()
+        if self.layer !== root { self.layer = root }
+        root.backgroundColor = NSColor.black.cgColor
+        videoLayer.contentsGravity = .resize
+        videoLayer.magnificationFilter = .linear
+        videoLayer.contentsRect = WorkspaceProjector.normalizedContentsRect(crop: surface.crop, bitmapSize: bitmapSize)
+        root.addSublayer(videoLayer)
+
+        pointerLayer.path = Self.makePointerPath()
+        pointerLayer.fillColor = NSColor.white.cgColor
+        pointerLayer.strokeColor = NSColor.black.cgColor
+        pointerLayer.lineWidth = 1.5
+        pointerLayer.lineJoin = .round
+        pointerLayer.isHidden = true
+        root.addSublayer(pointerLayer)
     }
     required init?(coder: NSCoder) { nil }
     override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { projector?.inputEnabled == true }
 
-    func show(_ frame: CGImage) { image = frame; needsDisplay = true }
+    override func makeBackingLayer() -> CALayer {
+        let backing = CALayer()
+        backing.backgroundColor = NSColor.black.cgColor
+        return backing
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        videoLayer.frame = surface.fitted(in: bounds)
+        CATransaction.commit()
+        updatePointerDisplay()
+    }
+
+    func show(_ ioSurface: IOSurface) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        videoLayer.contents = ioSurface
+        CATransaction.commit()
+    }
 
     func setMirroredNormalized(_ point: CGPoint?) {
         if mirroredNormalized == point { return }
         mirroredNormalized = point
-        needsDisplay = true
+        updatePointerDisplay()
+    }
+
+    func updatePointerDisplay() {
+        let fitted = surface.fitted(in: bounds)
+        let enabled = projector?.inputEnabled == true
+        let bridgeActive = projector?.cursorBridgeActive == true
+        let overlayAllowed = !bridgeActive || projector?.showPointerOverlay == true
+        var pointerPoint: CGPoint?
+        if enabled && overlayAllowed {
+            if let norm = mirroredNormalized, fitted.width > 0, fitted.height > 0 {
+                pointerPoint = CGPoint(x: fitted.minX + norm.x * fitted.width,
+                                       y: fitted.maxY - norm.y * fitted.height)
+            } else if let pt = hoverPoint, surface.pixel(at: pt, in: bounds) != nil {
+                pointerPoint = pt
+            }
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if let pt = pointerPoint {
+            pointerLayer.position = pt
+            pointerLayer.isHidden = false
+        } else {
+            pointerLayer.isHidden = true
+        }
+        CATransaction.commit()
     }
 
     override func updateTrackingAreas() {
@@ -668,41 +766,17 @@ private final class ProjectionPanel: NSPanel {
         trackingArea = area
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.setFillColor(NSColor.black.cgColor)
-        context.fill(bounds)
-        let fitted = surface.fitted(in: bounds)
-        if let image { context.draw(image, in: fitted) }
-        if projector?.inputEnabled == true {
-            if let norm = mirroredNormalized, fitted.width > 0, fitted.height > 0 {
-                let pt = CGPoint(x: fitted.minX + norm.x * fitted.width,
-                                 y: fitted.maxY - norm.y * fitted.height)
-                drawPointer(at: pt, in: context)
-            } else if let pt = hoverPoint, surface.pixel(at: pt, in: bounds) != nil {
-                drawPointer(at: pt, in: context)
-            }
-        }
-    }
-
-    private func drawPointer(at pt: CGPoint, in context: CGContext) {
+    private static func makePointerPath() -> CGPath {
         let path = CGMutablePath()
-        path.move(to: pt)
-        path.addLine(to: CGPoint(x: pt.x, y: pt.y - 15))
-        path.addLine(to: CGPoint(x: pt.x + 4, y: pt.y - 11.5))
-        path.addLine(to: CGPoint(x: pt.x + 6.5, y: pt.y - 16.5))
-        path.addLine(to: CGPoint(x: pt.x + 8.5, y: pt.y - 15.5))
-        path.addLine(to: CGPoint(x: pt.x + 6, y: pt.y - 10.5))
-        path.addLine(to: CGPoint(x: pt.x + 11, y: pt.y - 10.5))
+        path.move(to: .zero)
+        path.addLine(to: CGPoint(x: 0, y: -15))
+        path.addLine(to: CGPoint(x: 4, y: -11.5))
+        path.addLine(to: CGPoint(x: 6.5, y: -16.5))
+        path.addLine(to: CGPoint(x: 8.5, y: -15.5))
+        path.addLine(to: CGPoint(x: 6, y: -10.5))
+        path.addLine(to: CGPoint(x: 11, y: -10.5))
         path.closeSubpath()
-        context.saveGState()
-        context.addPath(path)
-        context.setFillColor(NSColor.white.cgColor)
-        context.setStrokeColor(NSColor.black.cgColor)
-        context.setLineWidth(1.5)
-        context.setLineJoin(.round)
-        context.drawPath(using: .fillStroke)
-        context.restoreGState()
+        return path
     }
 
     private func isSynthetic(_ event: NSEvent) -> Bool {
@@ -726,7 +800,7 @@ private final class ProjectionPanel: NSPanel {
 
     private func updateHover(for event: NSEvent) {
         hoverPoint = convert(event.locationInWindow, from: nil)
-        if projector?.inputEnabled == true { needsDisplay = true }
+        if projector?.inputEnabled == true { updatePointerDisplay() }
     }
 
     private func send(_ phase: ButtonPhase, button: MouseButton, _ event: NSEvent) {
@@ -745,7 +819,7 @@ private final class ProjectionPanel: NSPanel {
     override func mouseMoved(with event: NSEvent) { updateHover(for: event) }
     override func mouseExited(with event: NSEvent) {
         hoverPoint = nil
-        if projector?.inputEnabled == true { needsDisplay = true }
+        if projector?.inputEnabled == true { updatePointerDisplay() }
     }
     override func mouseDown(with event: NSEvent) { send(.down, button: .left, event) }
     override func mouseDragged(with event: NSEvent) { send(.drag, button: .left, event) }
@@ -789,6 +863,7 @@ private final class CursorBridge {
         var topExitPoint: CGPoint?
         var projections: [ProjectionTarget] = []
         var inputEnabled = false
+        var showMirroredPointer = false
         var caged = false
         var lastInsidePos: CGPoint?
         var returnPoint: CGPoint?
@@ -887,7 +962,8 @@ private final class CursorBridge {
     }
 
     func updateGeometry(virtualScreen: CGRect, wowContent: CGRect, defaultExit: CGPoint,
-                        topExitPoint: CGPoint?, projections: [ProjectionTarget], inputEnabled: Bool) {
+                        topExitPoint: CGPoint?, projections: [ProjectionTarget],
+                        inputEnabled: Bool, showMirroredPointer: Bool) {
         lock.lock()
         state.virtualScreen = virtualScreen
         state.wowContent = wowContent
@@ -895,6 +971,13 @@ private final class CursorBridge {
         state.topExitPoint = topExitPoint
         state.projections = projections
         state.inputEnabled = inputEnabled
+        state.showMirroredPointer = showMirroredPointer
+        lock.unlock()
+    }
+
+    func setShowMirroredPointer(_ enabled: Bool) {
+        lock.lock()
+        state.showMirroredPointer = enabled
         lock.unlock()
     }
 
@@ -932,9 +1015,12 @@ private final class CursorBridge {
             state.caged = true
             state.lastInsidePos = targetPt
             state.returnPoint = pos
+            let showOverlay = state.showMirroredPointer
             lock.unlock()
             _ = CGWarpMouseCursorPosition(targetPt)
-            onMirroredPointer(pr.role, CGPoint(x: nx, y: ny))
+            if showOverlay {
+                onMirroredPointer(pr.role, CGPoint(x: nx, y: ny))
+            }
             return pr.role
         }
         lock.unlock()
@@ -1020,13 +1106,16 @@ private final class CursorBridge {
             state.lastInsidePos = clamped
             var matchedRole: String?
             var matchedNorm: CGPoint?
-            for pr in state.projections where pr.sourceRect.contains(clamped) {
-                matchedRole = pr.role
-                matchedNorm = CGPoint(x: (clamped.x - pr.sourceRect.minX) / pr.sourceRect.width,
-                                      y: (clamped.y - pr.sourceRect.minY) / pr.sourceRect.height)
-                break
+            let showOverlay = state.showMirroredPointer
+            if showOverlay {
+                for pr in state.projections where pr.sourceRect.contains(clamped) {
+                    matchedRole = pr.role
+                    matchedNorm = CGPoint(x: (clamped.x - pr.sourceRect.minX) / pr.sourceRect.width,
+                                          y: (clamped.y - pr.sourceRect.minY) / pr.sourceRect.height)
+                    break
+                }
             }
-            let shouldUpdateOverlay = (now - state.lastOverlayUptime) >= (1.0 / 60.0)
+            let shouldUpdateOverlay = showOverlay && (now - state.lastOverlayUptime) >= (1.0 / 60.0)
             if shouldUpdateOverlay { state.lastOverlayUptime = now }
             lock.unlock()
             if movedBack { _ = CGWarpMouseCursorPosition(clamped) }
@@ -1049,10 +1138,13 @@ private final class CursorBridge {
                 state.caged = true
                 state.lastInsidePos = targetPt
                 state.returnPoint = p
+                let showOverlay = state.showMirroredPointer
                 lock.unlock()
                 _ = CGWarpMouseCursorPosition(targetPt)
                 onEnterVirtual(pr.role, targetPt)
-                onMirroredPointer(pr.role, CGPoint(x: nx, y: ny))
+                if showOverlay {
+                    onMirroredPointer(pr.role, CGPoint(x: nx, y: ny))
+                }
                 return Unmanaged.passUnretained(event)
             }
         }
@@ -1066,23 +1158,20 @@ private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @u
     private let session: UUID
     private let expectedWidth: Int
     private let expectedHeight: Int
-    private let mainCrop: CGRect
-    private let workCrop: CGRect
-    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
-    private let onFrame: @Sendable (UUID, CGImage, CGImage) -> Void
+    private let lock = NSLock()
+    private var pendingFrame: (CMSampleBuffer, IOSurface)?
+    private var deliveryScheduled = false
+    private let onFrame: @MainActor @Sendable (UUID, CMSampleBuffer, IOSurface) -> Void
     private let onHeartbeat: @Sendable (UUID) -> Void
     private let onError: @Sendable (UUID, String) -> Void
 
     init(session: UUID, expectedWidth: Int, expectedHeight: Int,
-         mainCrop: CGRect, workCrop: CGRect,
-         onFrame: @escaping @Sendable (UUID, CGImage, CGImage) -> Void,
+         onFrame: @escaping @MainActor @Sendable (UUID, CMSampleBuffer, IOSurface) -> Void,
          onHeartbeat: @escaping @Sendable (UUID) -> Void,
          onError: @escaping @Sendable (UUID, String) -> Void) {
         self.session = session
         self.expectedWidth = expectedWidth
         self.expectedHeight = expectedHeight
-        self.mainCrop = mainCrop
-        self.workCrop = workCrop
         self.onFrame = onFrame
         self.onHeartbeat = onHeartbeat
         self.onError = onError
@@ -1111,11 +1200,32 @@ private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @u
             onError(session, "The captured frame does not fit the kept layout.")
             return
         }
-        let rect = CGRect(x: 0, y: 0, width: width, height: height)
-        guard let frame = ciContext.createCGImage(CIImage(cvPixelBuffer: pixelBuffer), from: rect),
-              let main = frame.cropping(to: mainCrop),
-              let work = frame.cropping(to: workCrop) else { return }
-        onFrame(session, main, work)
+        guard let surfaceRef = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return }
+        let surface = unsafeBitCast(surfaceRef, to: IOSurface.self)
+
+        lock.lock()
+        pendingFrame = (sampleBuffer, surface)
+        let shouldSchedule = !deliveryScheduled
+        if shouldSchedule { deliveryScheduled = true }
+        lock.unlock()
+
+        if shouldSchedule {
+            Task { @MainActor [weak self] in
+                self?.drainFrame()
+            }
+        }
+    }
+
+    @MainActor
+    private func drainFrame() {
+        lock.lock()
+        let next = pendingFrame
+        pendingFrame = nil
+        deliveryScheduled = false
+        lock.unlock()
+        if let next {
+            onFrame(session, next.0, next.1)
+        }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {

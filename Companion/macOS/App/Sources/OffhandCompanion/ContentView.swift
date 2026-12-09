@@ -171,6 +171,9 @@ struct ContentView: View {
                         Button(projector.borderless ? "Show Title Bars" : "Borderless") {
                             projector.toggleBorderless()
                         }
+                        Button(projector.showPointerOverlay ? "Hide Pointer" : "Pointer Overlay") {
+                            projector.togglePointerOverlay()
+                        }
                     }
                     if projector.ready {
                         Button(projector.inputEnabled ? "Disable Input (Ctrl+Opt+Cmd+O)" : "Enable Input (Ctrl+Opt+Cmd+O)") {
@@ -181,7 +184,7 @@ struct ContentView: View {
                 if !projector.status.isEmpty {
                     Text(projector.status).font(.caption).textSelection(.enabled)
                 }
-                Text("Tips: Set macOS 'Click wallpaper to reveal desktop' to 'Only in Stage Manager'. With WoW closed, Config.wtf vsync \"0\", gxTripleBuffer \"0\", maxFPSBk \"60\" cut input lag.")
+                Text("Tips: 'Displays have separate Spaces' can stay ON with Split a display. Set macOS 'Click wallpaper to reveal desktop' to 'Only in Stage Manager'. Config.wtf vsync \"0\", gxTripleBuffer \"0\", maxFPSBk \"60\" cut input lag.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)

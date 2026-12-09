@@ -111,6 +111,8 @@ final class VirtualSourceController: ObservableObject {
                             DispatchQueue.main.sync { Self.matches(id, expected) }
                         }, configureDisplay: { id, expected in
                             DispatchQueue.main.sync { Self.applyLoDPIMode(id, expected) }
+                        }, inspect: { id in
+                            DispatchQueue.main.sync { Self.inspectDisplay(id) }
                         }, pause: {
                             Thread.sleep(forTimeInterval: 0.5)
                         })
@@ -282,6 +284,13 @@ final class VirtualSourceController: ObservableObject {
     }
 
     @MainActor private static func applyLoDPIMode(_ id: UInt32, _ mode: SourceDisplayMode) {
+        if CGDisplayIsInMirrorSet(id) != 0 {
+            var config: CGDisplayConfigRef?
+            if CGBeginDisplayConfiguration(&config) == .success, let config {
+                CGConfigureDisplayMirrorOfDisplay(config, id, kCGNullDirectDisplay)
+                CGCompleteDisplayConfiguration(config, .forSession)
+            }
+        }
         let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
         guard let rawModes = CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode] else { return }
         let matches = rawModes.filter {
@@ -290,6 +299,20 @@ final class VirtualSourceController: ObservableObject {
         }
         guard let chosen = matches.first(where: { $0.refreshRate >= 59 }) ?? matches.first else { return }
         _ = CGDisplaySetDisplayMode(id, chosen, nil)
+    }
+
+    @MainActor private static func inspectDisplay(_ id: UInt32) -> String {
+        let online = CGDisplayIsOnline(id) != 0 ? 1 : 0
+        let active = CGDisplayIsActive(id) != 0 ? 1 : 0
+        let mirror = CGDisplayIsInMirrorSet(id) != 0 ? 1 : 0
+        let cgSize = "\(CGDisplayPixelsWide(id))x\(CGDisplayPixelsHigh(id))"
+        let nsDesc = Screens.read().first(where: { $0.id == id })
+            .map { "\($0.pixelWidth)x\($0.pixelHeight)@\(Int($0.scale.rounded()))x" } ?? "none"
+        let options = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
+        let rawModes = (CGDisplayCopyAllDisplayModes(id, options) as? [CGDisplayMode]) ?? []
+        let sample = rawModes.prefix(3).map { "\($0.width)x\($0.height)/\($0.pixelWidth)x\($0.pixelHeight)" }.joined(separator: ",")
+        let modeSummary = rawModes.isEmpty ? "0" : "\(rawModes.count)(\(sample))"
+        return "id=\(id) online=\(online) active=\(active) mirror=\(mirror) cg=\(cgSize) ns=\(nsDesc) modes=\(modeSummary)"
     }
 
     @MainActor private static func checkRemoval(_ id: UInt32, gamePIDs: Set<Int32>) throws {
