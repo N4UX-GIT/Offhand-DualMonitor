@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Questie 12.19 on Forever (thanks to Kintrok): the rebuilt My Journey window, and the "Add New Adventure Note" and "Import Journey data" windows opened from it, now open in the middle of Mainhand instead of on the seam. Questie saves no position for them, so they landed on the seam in every session. A window the player dragged is left where it is.
+
 ## [2.1.5-beta.49] - 2026-12-09
 
 Paired with Windows Companion **2.1.9-beta.6**.
