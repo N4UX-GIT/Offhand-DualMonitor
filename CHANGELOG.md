@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Bridge helper (thanks to Kintrok): four new opt-in options in `Bridges/Shared/DefaultAnchors.lua` for bridge authors: one frame with several default anchors (`also`), an addon's own pooled popup dialogs (`NewPopupStack`), frames anchored with two points such as full-height strips (`NewPairFitter`), and saved positions kept by an addon in its own coordinates rather than anchor offsets (`saved.matches`). Existing bridges are unchanged.
+
 ## [2.1.5-beta.49] - 2026-12-09
 
 Paired with Windows Companion **2.1.9-beta.6**.

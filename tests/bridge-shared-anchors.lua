@@ -538,4 +538,298 @@ do
         "a bridge's own addons field wins")
 end
 
+-- also: one frame with several default anchors (a reset that centres it, presets).
+do
+    local _, Fresh = Load()
+    local list = Client.Frame("AlsoList", UIParent)
+    list:SetPoint("CENTER", UIParent, "CENTER", -85, 0)
+    local reset = { "CENTER", "CENTER", 0, 0 }
+    local preset = { "TOP", "TOP", default = function() return 0, -50 end }
+    local fitter = Fresh.NewAnchorFitter({
+        AlsoList = { "CENTER", "CENTER", -85, 0, also = { "junk", { 1, "CENTER" }, { "CENTER" }, reset, preset } },
+    })
+    fitter:Refresh()
+    assert(Client.Point(list) == "CENTER>CENTER -1365.0,0.0" and fitter.moved[list][3] == nil,
+        "a frame at the spot's own default is fitted from the spot: " .. Client.Point(list))
+    list:ClearAllPoints()
+    list:SetPoint("CENTER", UIParent, "CENTER", 0, 0)   -- the addon's reset centres the held frame
+    fitter:Refresh()
+    assert(Client.Point(list) == "CENTER>CENTER -1280.0,0.0" and fitter.moved[list][3] == reset,
+        "a frame at an alternative default is fitted from it: " .. Client.Point(list))
+    assert(fitter:Holds("AlsoList") == true and fitter:Count() == 1, "and held and counted")
+    Client.rect = { 2560, 0, 5120, 1440 }
+    fitter:Refresh()
+    assert(Client.Point(list) == "CENTER>CENTER 1280.0,0.0", "the alternative follows the layout: " .. Client.Point(list))
+    list:ClearAllPoints()
+    list:SetPoint("CENTER", UIParent, "CENTER", -85, 0)   -- and back to the spot while held
+    fitter:Refresh()
+    assert(Client.Point(list) == "CENTER>CENTER 1195.0,0.0" and fitter.moved[list][3] == nil,
+        "switching back to the spot's default is fitted from the spot: " .. Client.Point(list))
+    list:ClearAllPoints()
+    list:SetPoint("TOP", UIParent, "TOP", 0, -50)
+    fitter:Refresh()
+    assert(Client.Point(list) == "TOP>TOP 1280.0,-50.0" and fitter.moved[list][3] == preset,
+        "an alternative with its own point and default: " .. Client.Point(list))
+    assert(fitter:Holds("AlsoList") == true and fitter:Count() == 1, "held on the alternative's point")
+    Client.spanned = false
+    fitter:Refresh()
+    assert(Client.Point(list) == "TOP>TOP 0.0,-50.0" and fitter.moved[list] == nil and fitter:Count() == 0,
+        "unspanned, the frame returns to the alternative's default and is forgotten")
+    Client.spanned = true
+    Client.rect = { 0, 0, 2560, 1440 }
+    list:ClearAllPoints()
+    list:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    fitter:Refresh()
+    list:ClearAllPoints()
+    list:SetPoint("CENTER", UIParent, "CENTER", -900, 300)
+    fitter:Refresh()
+    assert(Client.Point(list) == "CENTER>CENTER -900.0,300.0" and fitter:Holds("AlsoList") == false,
+        "a dragged frame is left alone")
+    assert(fitter.moves == 7, "one move per fit, got " .. fitter.moves)
+
+    -- A spot without also, or with only malformed entries, moves exactly as before.
+    local plain = Client.Frame("PlainSpot", UIParent)
+    plain:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+    local junk = Client.Frame("JunkAlso", UIParent)
+    junk:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+    local plains = Fresh.NewAnchorFitter({ PlainSpot = { "CENTER", "CENTER", 0, 120, refit = true } })
+    local junks = Fresh.NewAnchorFitter({ JunkAlso = { "CENTER", "CENTER", 0, 120, refit = true, also = { 7, {} } } })
+    for _, case in ipairs({ { plains, plain, "PlainSpot" }, { junks, junk, "JunkAlso" } }) do
+        local fit, frame, name = case[1], case[2], case[3]
+        fit:Refresh()
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+        local last = fit.moved[frame]
+        assert(Client.Point(frame) == "CENTER>CENTER -1280.0,120.0" and fit.moves == 2 and fit.refits == 1
+            and last[1] == -1280 and last[2] == 120 and last[3] == nil and fit:Holds(name) == true,
+            name .. " moves as before: " .. Client.Point(frame))
+    end
+
+    -- saved with an alternative writes that alternative's default back.
+    local db = { x = 0, y = 0 }
+    local saving = Client.Frame("AlsoSaving", UIParent)
+    saving:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local saves = Fresh.NewAnchorFitter({
+        AlsoSaving = { "CENTER", "CENTER", -85, 0, also = { { "CENTER", "CENTER", 0, 0 } }, saved = {
+            read = function() return db.x, db.y end,
+            write = function(x, y) db.x, db.y = x, y end,
+        } },
+    })
+    saves:Refresh()
+    db.x, db.y = -1280, 0
+    saves:Refresh()
+    assert(db.x == 0 and db.y == 0 and saves.saves == 1, "the alternative's default is saved, not the spot's")
+end
+
+-- NewPopupStack: an addon's pooled dialogs, only the head at the spot moves.
+do
+    local core, Fresh = Load()
+    core.db = { enabled = true, seamRedirect = true }
+    local stack = Fresh.NewPopupStack("PoolPopup")
+    assert(stack.enabled == core.API.IsPopupRedirectEnabled, "the stack follows the popup redirect setting")
+    stack:Refresh()
+    assert(select(3, stack:Count()) == 0, "no dialog made yet, nothing learned")
+    local p1 = Client.Frame("PoolPopup1", UIParent)
+    p1:SetPoint("TOP", UIParent, "TOP", 0, -135)
+    local p2 = Client.Frame("PoolPopup2", UIParent)
+    p2:SetPoint("TOP", p1, "BOTTOM", 0, 0)
+    local p4 = Client.Frame("PoolPopup4", UIParent)
+    p4:SetPoint("TOP", UIParent, "TOP", 0, -135)
+    stack:Refresh()
+    assert(Client.Point(p1) == "TOP>TOP -1280.0,-135.0", "the head moves to the game's top: " .. Client.Point(p1))
+    assert(Client.Point(p2) == "TOP>BOTTOM@PoolPopup1 0.0,0.0", "a dialog under another is left alone")
+    assert(Client.Point(p4) == "TOP>TOP 0.0,-135.0" and stack.spots.PoolPopup4 == nil and select(3, stack:Count()) == 2,
+        "learning stops at the first gap")
+    p1:ClearAllPoints()
+    p1:SetPoint("TOP", UIParent, "TOP", 0, -135)
+    assert(Client.Point(p1) == "TOP>TOP -1280.0,-135.0" and stack.refits == 1, "a re-anchored head is fitted at once")
+    local p3 = Client.Frame("PoolPopup3", UIParent)
+    p3:SetPoint("TOP", p2, "BOTTOM", 0, 0)
+    stack:Refresh()
+    assert(select(3, stack:Count()) == 4 and Client.Point(p4) == "TOP>TOP -1280.0,-135.0",
+        "dialogs that appear are learned on the next Refresh")
+    p2:ClearAllPoints()
+    p2:SetPoint("TOP", UIParent, "TOP", 0, -135)   -- the head closed: the next becomes the head
+    assert(Client.Point(p2) == "TOP>TOP -1280.0,-135.0" and stack.refits == 2, "the new head is fitted at once")
+    assert(Fresh.Describe("Pool", stack) == "Pool=3/4", "Describe works on a stack: " .. Fresh.Describe("Pool", stack))
+    core.db.seamRedirect = false
+    stack:Refresh()
+    assert(Client.Point(p1) == "TOP>TOP 0.0,-135.0" and Client.Point(p2) == "TOP>TOP 0.0,-135.0"
+        and stack:Count() == 0, "popup redirection off: dialogs return to the addon's spot")
+    core.API.IsPopupRedirectEnabled = nil
+    assert(Fresh.NewPopupStack("PoolPopup").enabled == nil, "no redirect test: always enabled")
+end
+
+-- NewPopupStack with a name function, its own spot and max.
+do
+    local core, Fresh = Load()
+    core.db = { enabled = true, seamRedirect = true }
+    for i = 1, 3 do
+        Client.Frame("FnPopup" .. i, UIParent):SetPoint("CENTER", UIParent, "CENTER", 0, 100)
+    end
+    local capped = Fresh.NewPopupStack(function(i) return "FnPopup" .. i end, { "CENTER", "CENTER", 0, 100 }, 2)
+    capped:Refresh()
+    assert(Client.Point(FnPopup1) == "CENTER>CENTER -1280.0,100.0" and Client.Point(FnPopup2) == "CENTER>CENTER -1280.0,100.0"
+        and Client.Point(FnPopup3) == "CENTER>CENTER 0.0,100.0" and select(3, capped:Count()) == 2, "max caps the scan")
+    local odd = Fresh.NewPopupStack(function(i)
+        if i == 2 then return 42 end
+        return "FnPopup" .. i
+    end, { "CENTER", "CENTER", 0, 100 })
+    odd:Refresh()
+    assert(select(3, odd:Count()) == 1, "a name that is not a string ends the scan")
+    local broken = Fresh.NewPopupStack(function() error("boom") end)
+    broken:Refresh()
+    assert(select(3, broken:Count()) == 0, "a failing name function learns nothing")
+end
+
+-- NewPairFitter: frames with exactly two anchors on UIParent.
+do
+    local _, Fresh = Load()
+    local function strip(name, options)
+        local f = Client.Frame(name, UIParent, options)
+        f:SetPoint("TOP", UIParent, "TOP", 0, 0)
+        f:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
+        return f
+    end
+    local STRIP = { { "TOP", "TOP", 0, 0 }, { "BOTTOM", "BOTTOM", 0, 0 } }
+    local owner = {}
+    local s = strip("PairStrip")
+    local inset = Client.Frame("PairInset", UIParent)
+    inset:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -30)
+    inset:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 30)
+    local swapped = Client.Frame("PairSwapped", UIParent)
+    swapped:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
+    swapped:SetPoint("TOP", UIParent, "TOP", 0, 0)
+    local elsewhere = Client.Frame("PairElsewhere", UIParent)
+    elsewhere:SetPoint("TOP", UIParent, "TOP", 0, 0)
+    elsewhere:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 50)
+    local single = Client.Frame("PairSingle", UIParent)
+    single:SetPoint("TOP", UIParent, "TOP", 0, 0)
+    local other = Client.Frame("PairOther", UIParent)
+    local hanging = Client.Frame("PairHanging", UIParent)
+    hanging:SetPoint("TOP", other, "TOP", 0, 0)
+    hanging:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
+    local scaled = strip("PairScaled", { scale = 2 })
+    local guarded = strip("PairGuarded", { protected = true })
+    local refit = strip("PairRefit")
+    local spots = {
+        PairStrip = { STRIP[1], STRIP[2] },
+        PairInset = { { "TOPLEFT", "TOPLEFT", 20, -30 }, { "BOTTOMRIGHT", "BOTTOMRIGHT", -20, 30 } },
+        PairSwapped = { STRIP[1], STRIP[2] },
+        PairElsewhere = { STRIP[1], STRIP[2] },
+        PairSingle = { STRIP[1], STRIP[2] },
+        PairHanging = { STRIP[1], STRIP[2] },
+        PairScaled = { STRIP[1], STRIP[2] },
+        PairGuarded = { STRIP[1], STRIP[2] },
+        PairRefit = { STRIP[1], STRIP[2], refit = true },
+        ["Unnamed strip"] = { STRIP[1], STRIP[2], get = function() return owner.strip end },
+        PairMissing = { STRIP[1], STRIP[2] },
+    }
+    local pair = Fresh.NewPairFitter(spots)
+    local LEFT_STRIP = "TOP>TOP -1280.0,0.0 | BOTTOM>BOTTOM -1280.0,0.0"
+    Client.combat = true
+    pair:Refresh()
+    assert(Client.Point(s) == LEFT_STRIP, "a full-height strip moves to the game rectangle: " .. Client.Point(s))
+    assert(Client.Point(inset) == "TOPLEFT>TOPLEFT 20.0,-30.0 | BOTTOMRIGHT>BOTTOMRIGHT -2580.0,30.0",
+        "each anchor moves by its own point's shift: " .. Client.Point(inset))
+    assert(Client.Point(swapped) == LEFT_STRIP, "the two points may be in either order: " .. Client.Point(swapped))
+    assert(Client.Point(elsewhere) == "TOP>TOP 0.0,0.0 | BOTTOM>BOTTOM 0.0,50.0"
+        and Client.Point(single) == "TOP>TOP 0.0,0.0"
+        and Client.Point(hanging) == "TOP>TOP@PairOther 0.0,0.0 | BOTTOM>BOTTOM 0.0,0.0",
+        "other anchors, one anchor, or an anchor on another frame are left alone")
+    assert(Client.Point(scaled) == "TOP>TOP -640.0,0.0 | BOTTOM>BOTTOM -640.0,0.0", "offsets in the frame's own scale")
+    assert(Client.Point(guarded) == "TOP>TOP 0.0,0.0 | BOTTOM>BOTTOM 0.0,0.0" and #(guarded.hooks.OnShow or {}) == 0
+        and rawget(guarded, "SetPoint") == nil, "a protected frame waits out combat and is never hooked")
+    assert(pair.moves == 5 and #s.hooks.OnShow == 1, "five moves, one OnShow hook each, got " .. pair.moves)
+    local moved, seen, total = pair:Count()
+    assert(moved == 5 and seen == 9 and total == 11, string.format("Count must be 5, 9, 11, got %d, %d, %d", moved, seen, total))
+    Client.combat = false
+    pair:Refresh()
+    assert(Client.Point(guarded) == LEFT_STRIP and pair.moves == 6, "the protected frame moves once combat ends")
+    pair:Refresh()
+    assert(pair.moves == 6 and #s.hooks.OnShow == 1, "a second Refresh changes and hooks nothing")
+
+    refit:ClearAllPoints()
+    refit:SetPoint("TOP", UIParent, "TOP", 0, 0)
+    assert(Client.Point(refit) == "TOP>TOP 0.0,0.0" and pair.refits == 0, "a half-written pair is not fitted")
+    refit:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
+    assert(Client.Point(refit) == LEFT_STRIP and pair.refits == 1 and pair.moves == 7,
+        "the second SetPoint is fitted at once, without recursion: " .. Client.Point(refit))
+
+    owner.strip = Client.Frame(nil, UIParent)
+    owner.strip:SetPoint("TOP", UIParent, "TOP", 0, 0)
+    owner.strip:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 0)
+    pair:Refresh()
+    assert(Client.Point(owner.strip) == LEFT_STRIP and pair:Holds("Unnamed strip") == true, "a frame from get is fitted")
+
+    Client.rect = { 2560, 0, 5120, 1440 }
+    pair:Refresh()
+    assert(Client.Point(s) == "TOP>TOP 1280.0,0.0 | BOTTOM>BOTTOM 1280.0,0.0", "the strip follows the layout: " .. Client.Point(s))
+    assert(Client.Point(inset) == "TOPLEFT>TOPLEFT 2580.0,-30.0 | BOTTOMRIGHT>BOTTOMRIGHT -20.0,30.0",
+        "the inset follows the layout: " .. Client.Point(inset))
+    s:ClearAllPoints()
+    s:SetPoint("CENTER", UIParent, "CENTER", 100, 100)
+    assert(pair:Holds("PairStrip") == false, "a dragged frame is no longer held")
+    assert(Fresh.Describe("P", pair) == "P=6/11", "Describe works on a pair fitter: " .. Fresh.Describe("P", pair))
+
+    Client.spanned = false
+    pair:Refresh()
+    assert(Client.Point(inset) == "TOPLEFT>TOPLEFT 20.0,-30.0 | BOTTOMRIGHT>BOTTOMRIGHT -20.0,30.0"
+        and Client.Point(swapped) == "TOP>TOP 0.0,0.0 | BOTTOM>BOTTOM 0.0,0.0" and pair:Count() == 0,
+        "unspanned, the defaults are written back and the frames forgotten")
+    assert(Client.Point(s) == "CENTER>CENTER 100.0,100.0", "and the dragged frame stays where it is")
+    assert(pair:Fit("PairMissing") == false and pair:Fit("Nowhere") == false, "a missing frame or spot does not fit")
+    Client.spanned = true
+    Client.rect = { 0, 0, 2560, 1440 }
+end
+
+-- saved.matches: an addon that saves something other than the anchor offsets.
+do
+    local _, Fresh = Load()
+    local db, writes, mode = {}, 0, nil
+    local window = Client.Frame("MatchWindow", UIParent)
+    window:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+    local fitter = Fresh.NewAnchorFitter({
+        MatchWindow = { "CENTER", "CENTER", 0, 80, saved = {
+            matches = function(frame)
+                if mode == "error" then error("boom") end
+                if mode == "one" then return 1 end
+                return frame == window and db.left == frame:GetLeft() and db.top == frame:GetTop()
+            end,
+            read = function() error("read must not run while matches is there") end,
+            write = function(x, y, frame) writes = writes + 1; db = { x = x, y = y } end,
+        } },
+    })
+    assert(fitter:KeepSaved("MatchWindow") == false, "nothing is kept before the fitter holds it")
+    fitter:Refresh()
+    assert(writes == 0, "a save that does not match the frame is never written")
+    window.left, window.top = -1500, 900
+    db = { left = -1500, top = 900 }   -- the addon saves the frame's corner on mouse-up
+    fitter:Refresh()
+    assert(writes == 1 and db.x == 0 and db.y == 80 and fitter.saves == 1, "a matching save gets the default back")
+    fitter:Refresh()
+    assert(writes == 1, "a save already rewritten no longer matches")
+    db = { left = -1500, top = 900 }
+    mode = "error"
+    assert(fitter:KeepSaved("MatchWindow") == false, "matches erroring writes nothing")
+    mode = "one"
+    assert(fitter:KeepSaved("MatchWindow") == false and writes == 1, "matches must return literal true")
+    mode = nil
+    window:ClearAllPoints()
+    window:SetPoint("CENTER", UIParent, "CENTER", -900, 300)
+    fitter:Refresh()
+    assert(writes == 1 and fitter:KeepSaved("MatchWindow") == false, "a dragged window's save is never touched")
+
+    local plain = Client.Frame("ReadWindow", UIParent)
+    plain:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local saved = { x = -1280, y = 0 }
+    local reads = Fresh.NewAnchorFitter({
+        ReadWindow = { "CENTER", "CENTER", 0, 0, saved = { matches = "not a function",
+            read = function() return saved.x, saved.y end,
+            write = function(x, y) saved.x, saved.y = x, y end } },
+    })
+    reads:Refresh()
+    assert(saved.x == 0 and reads.saves == 1, "without a matches function, read works as before")
+end
+
 print("PASS: shared default-anchor helper, holder, registration and inert load")
