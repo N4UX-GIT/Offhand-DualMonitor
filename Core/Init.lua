@@ -1044,6 +1044,10 @@ function Offhand:HideResolvedSpanPrompts(metrics)
     Offhand:HidePopup("OFFHAND_WELCOME_SPAN_WARNING")
     -- Compatibility with the pre-Beta-19 download-link warning.
     Offhand:HidePopup("OFFHAND_COMPANION_WARNING")
+    if metrics.companionFallbackFromManual and not Offhand._manualFallbackNoticed then
+        Offhand._manualFallbackNoticed = true
+        Offhand:Print("Remembered manual canvas did not match this window size; using the active Companion layout. Run /offhand wizard to switch to Companion permanently.")
+    end
     return true
 end
 

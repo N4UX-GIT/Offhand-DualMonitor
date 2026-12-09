@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are **Offhand 2.1.5 Beta 48** and the optional **Windows Companion 2.1.9 Beta 6**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are **Offhand 2.1.5 Beta 49** and the optional **Windows Companion 2.1.9 Beta 6**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 

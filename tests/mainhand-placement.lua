@@ -1695,6 +1695,95 @@ assert(MerchantFrame.points[1][1] == "TOPLEFT",
     "Merchant support must not silently expand the protected-position allowlist")
 MerchantFrame.shown = false
 
+do
+    local lfg = frame("LFGParentFrame")
+    lfg.w, lfg.h, lfg.parent = 384, 512, UIParent
+    lfg.left, lfg.top = 2528, 976
+    lfg.protected = true
+    lfg:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+    local nativeLfgShow = function() end
+    lfg.OnShow = nativeLfgShow
+    LFGParentFrame = lfg
+
+    currentInterfaceStyle = Enum.InputDeviceInterfaceType.Gamepad
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(lfg.points[1][1] == "CENTER" and lfg.points[1][2] == UIParent
+            and lfg.points[1][3] == "CENTER"
+            and lfg.points[1][4] == 720 and lfg.points[1][5] == -560,
+        "Forever Group Finder (LFGParentFrame) must center on Mainhand in Gamepad mode")
+    assert(_G.OffhandForeverGamepadPanelMover_LFGParentFrame
+            and _G.OffhandForeverGamepadPanelMover_LFGParentFrame.shown,
+        "Forever Group Finder must receive an independent UIParent drag handle")
+    assert(lfg.OnShow == nativeLfgShow and not lfg.movable and lfg.clamped == nil,
+        "protected LFGParentFrame positioning must leave scripts and clamp untouched")
+
+    unitCombat = true
+    lfg:ClearAllPoints()
+    lfg:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(lfg.points[1][1] == "TOPLEFT",
+        "LFGParentFrame must remain untouched during combat lockdown")
+    unitCombat = false
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(lfg.points[1][1] == "CENTER",
+        "LFGParentFrame must re-center after combat ends")
+
+    currentInterfaceStyle = 1
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(lfg.points[1][1] == "CENTER"
+            and addon.Mainhand:GetForeverGamepadDestinationPanelDiagnostics()
+                :find("LFGParentFrame:native-visible", 1, true),
+        "leaving Gamepad mode while visible must preserve protected LFGParentFrame")
+    lfg.shown = false
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(lfg.points[1][1] == "TOPLEFT" and lfg.points[1][4] == 16 and lfg.points[1][5] == -116,
+        "closing LFGParentFrame in keyboard mode must restore its native UIPanel anchor")
+
+    currentInterfaceStyle = Enum.InputDeviceInterfaceType.Gamepad
+    local extraNames = {
+        "BankFrame", "GuildBankFrame", "ClassTrainerFrame", "PetStableFrame",
+        "StableFrame", "InspectFrame", "TradeFrame", "DressUpFrame",
+        "ItemTextFrame", "GuildRegistrarFrame", "TabardFrame", "QuestLogFrame",
+        "GuildFrame", "TradeSkillFrame", "CraftFrame", "AchievementFrame",
+    }
+    for _, panelName in ipairs(extraNames) do
+        local p = frame(panelName)
+        p.w, p.h, p.parent = 420, 500, UIParent
+        p.left, p.top = 2510, 970
+        p:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+        _G[panelName] = p
+    end
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    for _, panelName in ipairs({"BankFrame", "ClassTrainerFrame", "PetStableFrame",
+            "InspectFrame", "TradeFrame", "DressUpFrame", "ItemTextFrame"}) do
+        local p = _G[panelName]
+        assert(p.points[1][1] == "CENTER" and p.points[1][4] == 720 and p.points[1][5] == -560,
+            panelName .. " must center on Mainhand in Gamepad mode")
+        assert(_G["OffhandForeverGamepadPanelMover_" .. panelName]
+                and _G["OffhandForeverGamepadPanelMover_" .. panelName].shown,
+            panelName .. " must receive an independent drag handle in Gamepad mode")
+    end
+
+    BankFrame.protected = true
+    BankFrame:ClearAllPoints()
+    BankFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(BankFrame.points[1][1] == "TOPLEFT",
+        "newly added panels without protected-allowlist approval must stay untouched if protected")
+
+    for _, panelName in ipairs(extraNames) do
+        if _G[panelName] then _G[panelName].shown = false end
+    end
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    LFGParentFrame = nil
+    _G.OffhandForeverGamepadPanelMover_LFGParentFrame = nil
+    for _, panelName in ipairs(extraNames) do
+        _G[panelName] = nil
+        _G["OffhandForeverGamepadPanelMover_" .. panelName] = nil
+    end
+    currentInterfaceStyle = Enum.InputDeviceInterfaceType.Gamepad
+end
+
 GamepadReticle = frame("GamepadReticle")
 GamepadReticle:SetPoint("CENTER", UIParent, "BOTTOM", 0, 1280)
 local nativeReticleUpdate = function() end
@@ -2760,6 +2849,172 @@ do
         assert(not full and reason == "maximum", "five account layouts must still exhaust the account quota")
     end
     print("PASS: Forever character layout scope, legacy migration, capacity, owner changes and input-mode reuse")
+end
+
+do
+    addon.isForever, addon.isRetail = true, false
+    Enum.EditModeLayoutType.Character, Enum.EditModeLayoutType.Override = 2, 3
+    Enum.EditModeActionBarSystemIndices = {
+        MainBar = 1, Bar2 = 2, Bar3 = 3, RightBar1 = 4, RightBar2 = 5, ExtraBar1 = 6, ClassBar = 11,
+    }
+    Enum.EditModeUnitFrameSystemIndices = {Player = 1, Target = 2, Focus = 3, Party = 4, Raid = 5}
+    local actionSystem = Enum.EditModeSystem.ActionBar
+    local minimapSystem = Enum.EditModeSystem.Minimap
+    local unitSystem = Enum.EditModeSystem.UnitFrame
+    local microSystem = Enum.EditModeSystem.MicroMenu
+    local function findEntry(layout, system, systemIndex)
+        for _, entry in ipairs(layout.systems or {}) do
+            if entry.system == system and entry.systemIndex == systemIndex then return entry end
+        end
+    end
+    local function uiFrame(name, w, h)
+        local f = frame(name)
+        f:SetSize(w, h)
+        return f
+    end
+    local oldMainActionBar = MainActionBar
+    local oldMicroMenuContainer = MicroMenuContainer
+    local oldMultiBarRight, oldMultiBarLeft = MultiBarRight, MultiBarLeft
+    local oldMultiBarBottomLeft, oldMultiBarBottomRight = MultiBarBottomLeft, MultiBarBottomRight
+    MainActionBar = uiFrame("MainActionBar", 570, 40)
+    MicroMenuContainer = uiFrame("MicroMenuContainer", 200, 40)
+    MultiBarRight = uiFrame("MultiBarRight", 40, 480)
+    MultiBarLeft = uiFrame("MultiBarLeft", 40, 480)
+    MultiBarBottomLeft = uiFrame("MultiBarBottomLeft", 454, 35)
+    MultiBarBottomRight = uiFrame("MultiBarBottomRight", 454, 35)
+
+    local euiLoaded = {
+        EllesmereUIActionBars = true,
+        EllesmereUIMinimap = true,
+        EllesmereUIUnitFrames = true,
+        EllesmereUIRaidFrames = true,
+    }
+    C_AddOns = {IsAddOnLoaded = function(name) return euiLoaded[name] == true end}
+    ConsolePort, EditModeManagerFrame = nil, nil
+    addon.IsGamepadUIEnabled = function() return false end
+    UnitName = function() return "Tester" end
+    UnitGUID = function() return "Player-test-eui-transfer" end
+    metrics = {gameLeft=1181.5, gameBottom=4.9, gameRight=3282.1, gameTop=1186.5, isSpanned=true}
+    UIParent.GetWidth = function() return 3282.1 end
+    UIParent.GetHeight = function() return 2100.5 end
+    addon.Mainhand:Update("eui-transfer-projection")
+
+    local transferPreset = {
+        layoutName = "Classic",
+        layoutType = 0,
+        interfaceStyle = 0,
+        systems = {
+            {system=actionSystem, systemIndex=1, isInDefaultPosition=true,
+                settings={{setting=2, value=12}, {setting=9, value=0}},
+                anchorInfo={point="BOTTOMRIGHT", relativeTo="MicroMenuContainer", relativePoint="BOTTOMLEFT", offsetX=-4.5, offsetY=-4}},
+            {system=actionSystem, systemIndex=2, isInDefaultPosition=true,
+                settings={{setting=2, value=12}},
+                anchorInfo={point="BOTTOM", relativeTo="UIParent", relativePoint="BOTTOM", offsetX=0, offsetY=0, bottomBarOffsetX=22}},
+            {system=actionSystem, systemIndex=3, isInDefaultPosition=true,
+                settings={{setting=2, value=12}},
+                anchorInfo={point="BOTTOM", relativeTo="UIParent", relativePoint="BOTTOM", offsetX=0, offsetY=0,
+                    bottomBarOffsetX=606, bottomBarExcludeFromStackIncrement=true}},
+            {system=actionSystem, systemIndex=4, isInDefaultPosition=true,
+                anchorInfo={point="RIGHT", relativeTo="UIParent", relativePoint="RIGHT", offsetX=-5, offsetY=-77}},
+            {system=actionSystem, systemIndex=5, isInDefaultPosition=true,
+                anchorInfo={point="RIGHT", relativeTo="UIParent", relativePoint="RIGHT", offsetX=-5, offsetY=-77}},
+            {system=actionSystem, systemIndex=6, isInDefaultPosition=true,
+                anchorInfo={point="TOP", relativeTo="UIParent", relativePoint="CENTER", offsetX=0, offsetY=0}},
+            {system=minimapSystem, isInDefaultPosition=true,
+                anchorInfo={point="TOPRIGHT", relativeTo="UIParent", relativePoint="TOPRIGHT", offsetX=0, offsetY=0}},
+            {system=unitSystem, systemIndex=1, isInDefaultPosition=true,
+                anchorInfo={point="TOPLEFT", relativeTo="UIParent", relativePoint="TOPLEFT", offsetX=4, offsetY=-4}},
+            {system=unitSystem, systemIndex=2, isInDefaultPosition=true,
+                anchorInfo={point="TOPLEFT", relativeTo="UIParent", relativePoint="TOPLEFT", offsetX=250, offsetY=-4}},
+            {system=unitSystem, systemIndex=3, isInDefaultPosition=true,
+                anchorInfo={point="TOPLEFT", relativeTo="UIParent", relativePoint="TOPLEFT", offsetX=500, offsetY=-240}},
+            {system=unitSystem, systemIndex=4, isInDefaultPosition=true,
+                anchorInfo={point="TOPLEFT", relativeTo="CompactRaidFrameManager", relativePoint="TOPRIGHT", offsetX=0, offsetY=-7}},
+            {system=unitSystem, systemIndex=5, isInDefaultPosition=true,
+                anchorInfo={point="TOPLEFT", relativeTo="CompactRaidFrameManager", relativePoint="TOPRIGHT", offsetX=0, offsetY=-5}},
+            {system=microSystem, isInDefaultPosition=true,
+                anchorInfo={point="BOTTOM", relativeTo="UIParent", relativePoint="BOTTOM", offsetX=116.5, offsetY=6}},
+        },
+    }
+    presetLayouts = {copyTable(transferPreset)}
+    layoutData = {activeLayout=1, layouts={}}
+    OffhandDB, OffhandCharDB = {}, {}
+    Constants.EditModeConsts.EditModeMaxLayoutsPerType = 5
+    C_EditMode.SaveLayouts = function(data)
+        local persisted = copyTable(data)
+        -- Forever's C_EditMode.SaveLayouts strips preset-only Bar2/Bar3 anchor keys
+        -- and EllesmereUI updates HideBarArt / NumIcons settings on saved rows.
+        for _, layout in ipairs(persisted.layouts or {}) do
+            for _, sys in ipairs(layout.systems or {}) do
+                if sys.anchorInfo then
+                    sys.anchorInfo.bottomBarOffsetX = nil
+                    sys.anchorInfo.bottomBarExcludeFromStackIncrement = nil
+                end
+                if sys.system == actionSystem and type(sys.settings) == "table" then
+                    for _, setting in ipairs(sys.settings) do
+                        if setting.setting == 9 then setting.value = 1 end
+                    end
+                end
+            end
+        end
+        layoutData = persisted
+    end
+    C_EditMode.OnLayoutAdded = function(id, activate)
+        if activate then layoutData.activeLayout = id end
+    end
+    C_EditMode.SetActiveLayout = function(id) layoutData.activeLayout = id end
+
+    local created, createdName = addon.Mainhand:CreateOrUpdateEditModeLayout()
+    assert(created and createdName == "Offhand Main - Tester", "create layout for EllesmereUI transfer check")
+    local customTarget = findEntry(layoutData.layouts[1], unitSystem, 2)
+    customTarget.isInDefaultPosition = false
+    customTarget.anchorInfo = {point="CENTER", relativeTo="UIParent", relativePoint="BOTTOMLEFT", offsetX=2000, offsetY=700}
+
+    local transferCtx = assert(addon.Mainhand:GetHUDTransferSource())
+    local tMinimap = assert(findEntry(transferCtx.transferLayout, minimapSystem, nil))
+    local tFocus = assert(findEntry(transferCtx.transferLayout, unitSystem, 3))
+    local tBar2 = assert(findEntry(transferCtx.transferLayout, actionSystem, 2))
+    local tBar3 = assert(findEntry(transferCtx.transferLayout, actionSystem, 3))
+    local tRight1 = assert(findEntry(transferCtx.transferLayout, actionSystem, 4))
+    local tRight2 = assert(findEntry(transferCtx.transferLayout, actionSystem, 5))
+    local tExtra1 = assert(findEntry(transferCtx.transferLayout, actionSystem, 6))
+    local tTarget = assert(findEntry(transferCtx.transferLayout, unitSystem, 2))
+    local tParty = assert(findEntry(transferCtx.transferLayout, unitSystem, 4))
+    local tRaid = assert(findEntry(transferCtx.transferLayout, unitSystem, 5))
+    local rect = transferCtx.rect
+    assert(tMinimap.anchorInfo.offsetY < -900,
+        "untouched Minimap with EllesmereUI must project onto Mainhand top")
+    assert(tFocus.anchorInfo.offsetX > rect.left and tFocus.anchorInfo.offsetY < -900,
+        "untouched Focus frame with EllesmereUI must project onto Mainhand")
+    assert(tBar2.anchorInfo.relativeTo == "UIParent" and tBar2.anchorInfo.offsetY > rect.bottom
+        and tBar3.anchorInfo.relativeTo == "UIParent" and tBar3.anchorInfo.offsetX > tBar2.anchorInfo.offsetX,
+        "untouched Bar2/Bar3 with stripped preset fields and modified settings must project onto Mainhand")
+    assert(tRight1.anchorInfo.relativePoint == "BOTTOMLEFT" and tRight2.anchorInfo.relativePoint == "BOTTOMLEFT"
+        and tRight2.anchorInfo.offsetX < tRight1.anchorInfo.offsetX,
+        "untouched RightBar1/RightBar2 must project side-by-side inside Mainhand")
+    assert(math.abs(tExtra1.anchorInfo.offsetX - ((rect.left + rect.right) / 2 - rect.screenWidth / 2)) < 1,
+        "untouched ExtraBar1 must project to Mainhand horizontal center")
+    assert(tTarget.isInDefaultPosition == false and tTarget.anchorInfo.offsetX == 2000
+        and tTarget.anchorInfo.offsetY == 700,
+        "explicitly customized anchors must remain untouched by transfer projection")
+    assert(tParty.anchorInfo.relativeTo == "UIParent" and tParty.anchorInfo.offsetX == rect.left + 24
+        and tRaid.anchorInfo.relativeTo == "UIParent" and tRaid.anchorInfo.offsetX == rect.left + 24,
+        "untouched CompactRaidFrameManager-relative Party/Raid frames must rebase onto Mainhand for EllesmereUIRaidFrames")
+
+    -- A Mainhand layout created before enabling EllesmereUI may have Bar2 attached
+    -- to MainActionBar. Transfer projection must still resolve it to UIParent coords.
+    local preEuiBar2 = assert(findEntry(layoutData.layouts[1], actionSystem, 2))
+    preEuiBar2.isInDefaultPosition = false
+    preEuiBar2.anchorInfo = {point="BOTTOM", relativeTo="MainActionBar", relativePoint="TOP", offsetX=22, offsetY=50}
+    local preCtx = assert(addon.Mainhand:GetHUDTransferSource())
+    local pBar2 = assert(findEntry(preCtx.transferLayout, actionSystem, 2))
+    assert(pBar2.anchorInfo.relativeTo == "UIParent" and pBar2.anchorInfo.offsetY > rect.bottom,
+        "pre-EllesmereUI MainActionBar-relative Bar2 must project to a UIParent Mainhand anchor")
+
+    MainActionBar, MicroMenuContainer = oldMainActionBar, oldMicroMenuContainer
+    MultiBarRight, MultiBarLeft = oldMultiBarRight, oldMultiBarLeft
+    MultiBarBottomLeft, MultiBarBottomRight = oldMultiBarBottomLeft, oldMultiBarBottomRight
+    print("PASS: Forever EllesmereUI HUD transfer projection with modified settings, stripped fields and pre-EUI bars")
 end
 
 do

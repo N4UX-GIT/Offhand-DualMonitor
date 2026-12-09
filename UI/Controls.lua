@@ -37,7 +37,7 @@ local settingsWindows = {
 }
 
 local function UsesSettingsBorder(frame)
-    return frame and frame.GetName and settingsWindows[frame:GetName()]
+    return frame and (frame.uiSettingsBorder or (frame.GetName and settingsWindows[frame:GetName()]))
 end
 
 function Controls.StyleSurface(frame, kind)

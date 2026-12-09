@@ -6,6 +6,7 @@ local root, version = arg[1], arg[2]
 local expected = {
     ["v0.8.15"] = {api=5, initial=1152, fitted=1152, collapsed=1152},
     ["v0.8.16"] = {api=6, initial=1485, fitted=1181, collapsed=848},
+    ["v0.8.17"] = {api=6, initial=1485, fitted=1181, collapsed=848},
 }
 local sizes = assert(expected[version], "pass a reviewed OpenMap version")
 assert(root, "pass the OpenMap addon folder")

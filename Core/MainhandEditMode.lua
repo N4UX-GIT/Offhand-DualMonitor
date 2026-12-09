@@ -203,7 +203,7 @@ end
 -- physical void. Rebase only a default non-UIParent group entry, or an entry
 -- covered by the player's explicit Repair HUD action. Blizzard remains the
 -- owner and applies the serialized anchor during its layout transaction.
-local function RefineGroupHUDLayout(layout, rect, sourceDefaults, transformed, repairFrameName)
+local function RefineGroupHUDLayout(layout, rect, sourceDefaults, transformed, repairFrameName, ignoreExternal)
     local systems = Enum and Enum.EditModeSystem
     local indices = Enum and Enum.EditModeUnitFrameSystemIndices
     local unitSystem = systems and systems.UnitFrame
@@ -226,7 +226,7 @@ local function RefineGroupHUDLayout(layout, rect, sourceDefaults, transformed, r
         local info = groupEntry and entry.anchorInfo or nil
         local systemRelative = type(info) == "table"
             and info.relativeTo ~= nil and info.relativeTo ~= "UIParent"
-        if groupEntry and not ExternallyOwnedSystem(entry) and type(info) == "table"
+        if groupEntry and (ignoreExternal or not ExternallyOwnedSystem(entry)) and type(info) == "table"
             and (repairEntry or (sourceDefaults[index] and systemRelative)) then
             info.point = "TOPLEFT"
             info.relativeTo = "UIParent"
@@ -256,6 +256,10 @@ end
 
 local function IsEncounterRecovery(name)
     return name == "EncounterBar" or name == "UIWidgetPowerBarContainerFrame"
+end
+
+local function IsCastBarRecovery(name)
+    return name == "PlayerCastingBarFrame" or name == "CastingBarFrame"
 end
 
 local function RefineExtraAbilityRecovery(layout, rect, transformed, repairFrameName)
@@ -381,6 +385,25 @@ local function RefineEncounterRecovery(layout, rect, repairFrameName)
                 point = "CENTER", relativeTo = "UIParent", relativePoint = "BOTTOMLEFT",
                 offsetX = (rect.left + rect.right) / 2,
                 offsetY = rect.bottom + rect.height * 0.6,
+            }
+            entry.anchorInfo2 = nil
+            entry.isInDefaultPosition = false
+            return 1
+        end
+    end
+    return 0
+end
+
+local function RefineCastBarRecovery(layout, rect, repairFrameName)
+    if not IsCastBarRecovery(repairFrameName) then return 0 end
+    local system = Enum and Enum.EditModeSystem and Enum.EditModeSystem.CastBar
+    if system == nil then return 0 end
+    for _, entry in ipairs(layout.systems or {}) do
+        if entry.system == system and not ExternallyOwnedSystem(entry) then
+            entry.anchorInfo = {
+                point = "BOTTOM", relativeTo = "UIParent", relativePoint = "BOTTOMLEFT",
+                offsetX = (rect.left + rect.right) / 2,
+                offsetY = rect.bottom + math.min(180, rect.height * 0.22),
             }
             entry.anchorInfo2 = nil
             entry.isInDefaultPosition = false
@@ -791,6 +814,7 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
     local extraSystem = systems.ExtraAbilities or systems.ExtraAbility
     local vehicleSystem = systems.VehicleLeaveButton or systems.VehicleExitButton
     local encounterSystem = systems.EncounterBar
+    local castSystem = systems.CastBar
     local lossOfControlSystem = systems.LossOfControl or systems.LossOfControlFrame
     local minimapSystem = systems.Minimap
     local buffSystem = FirstEnumValue(systems,
@@ -870,6 +894,7 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
     local possessFrame = _G.PossessActionBar or _G.PossessBarFrame
     local lossOfControlFrame = _G.LossOfControlFrame
     local encounterFrame = _G.EncounterBar or _G.UIWidgetPowerBarContainerFrame
+    local castFrame = _G.PlayerCastingBarFrame or _G.CastingBarFrame
     local stanceBottom = mainTop + statusHeight + 8
     local secondaryLift = 0
     local secondaryRefined, nextRow = RefineForeverSecondaryBars(
@@ -923,6 +948,13 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
             elseif vehicleSystem ~= nil and entry.system == vehicleSystem then
                 if PlaceFromMainAnchor(entry, mainAnchor, vehicleFrame,
                     52, 52, hudLeft, stanceBottom + stanceHeight + 8) then
+                    refined = refined + 1
+                end
+            elseif castSystem ~= nil and entry.system == castSystem then
+                local castWidth = FrameSize(castFrame, 208, 11)
+                if PlaceFromMainAnchor(entry, mainAnchor, castFrame,
+                    208, 11, (mainLeft + mainRight - castWidth) / 2,
+                    stanceBottom + stanceHeight + 16) then
                     refined = refined + 1
                 end
             elseif possessIndex ~= nil and entry.system == actionSystem
@@ -1845,12 +1877,13 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
 
     local repairExtra = IsExtraAbilityRecovery(repairFrameName)
     local repairEncounter = IsEncounterRecovery(repairFrameName)
-    local targeted = repairExtra or repairEncounter
+    local repairCastBar = IsCastBarRecovery(repairFrameName)
+    local targeted = repairExtra or repairEncounter or repairCastBar
     local selective = type(repairSystems) == "table" and #repairSystems > 0
     -- Targeted recovery preserves the other systems in the existing generated
     -- layout, including edits made since it was first created.
     local selectiveSource = selective and ResolveActiveLayout(data, presets) or nil
-    local encounterSource = repairEncounter and ResolveActiveLayout(data, presets) or nil
+    local encounterSource = (repairEncounter or repairCastBar) and ResolveActiveLayout(data, presets) or nil
     local preserveGenerated = (Offhand.isForever or Offhand.isRetail) and manager
         and type(manager.GetRegisteredSystemFrame) == "function"
         and not controllerLayout and not targeted and not selective and not explicitSource and generated and matchingRecord
@@ -1902,6 +1935,8 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     moved = moved + extraMoved
     local encounterRepaired = RefineEncounterRecovery(layout, rect, repairFrameName)
     moved = moved + encounterRepaired
+    local castBarRepaired = RefineCastBarRecovery(layout, rect, repairFrameName)
+    moved = moved + castBarRepaired
     if selective then
         for _, request in ipairs(repairSystems) do
             local found
@@ -1922,6 +1957,9 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
         return false, "repair-system", LayoutName(source, "layout"), moved
     end
     if repairEncounter and encounterRepaired == 0 then
+        return false, "repair-system", LayoutName(source, "layout"), moved
+    end
+    if repairCastBar and castBarRepaired == 0 then
         return false, "repair-system", LayoutName(source, "layout"), moved
     end
     if IsGroupRecoveryFrame(repairFrameName) and groupRepaired == 0 then
@@ -2138,6 +2176,33 @@ function Mainhand:GetLayoutStatus(geometrySignature, layoutRecord)
     }
 end
 
+local function AnchorInfoMatches(actual, expected)
+    if type(actual) ~= "table" or type(expected) ~= "table" then return actual == expected end
+    if actual.point ~= expected.point or actual.relativePoint ~= expected.relativePoint
+        or (actual.relativeTo or "UIParent") ~= (expected.relativeTo or "UIParent") then
+        return false
+    end
+    if not PublicLayoutNumber(actual.offsetX) or not PublicLayoutNumber(expected.offsetX)
+        or not PublicLayoutNumber(actual.offsetY) or not PublicLayoutNumber(expected.offsetY) then
+        return false
+    end
+    local function Close(a, b)
+        if math.abs(a - b) <= 0.01 then return true end
+        local persisted = tonumber(("%.1f"):format(b))
+        return persisted ~= nil and math.abs(a - persisted) <= 0.001
+    end
+    return Close(actual.offsetX, expected.offsetX) and Close(actual.offsetY, expected.offsetY)
+end
+
+local function EntryAnchorsMatch(entry, candidate)
+    if type(entry) ~= "table" or type(candidate) ~= "table" then return false end
+    if not AnchorInfoMatches(entry.anchorInfo, candidate.anchorInfo) then return false end
+    if entry.anchorInfo2 or candidate.anchorInfo2 then
+        return AnchorInfoMatches(entry.anchorInfo2, candidate.anchorInfo2)
+    end
+    return true
+end
+
 local function HUDTransferLayout(source, generated, rect, controller, targetSizes)
     if not source or not generated then return end
     local projected = DeepCopy(source)
@@ -2153,18 +2218,29 @@ local function HUDTransferLayout(source, generated, rect, controller, targetSize
     local foreverStatus = {}
     RefineStandardHUDLayout(projected, rect, defaults, controller, foreverStatus)
     CenterForeverStatus(projected, rect, foreverStatus)
+    RefineGroupHUDLayout(projected, rect, defaults, {}, nil, true)
     local nativeProjection = DeepCopy(projected)
     if not controller then RefineForeverRightBars(projected, rect, defaults, targetSizes) end
+    local systems = Enum and Enum.EditModeSystem
+    local actions = Enum and Enum.EditModeActionBarSystemIndices
     local result, defaultRows = DeepCopy(generated), {}
     for rowIndex, entry in ipairs(result.systems or {}) do
         for index, original in ipairs(source.systems or {}) do
             if original.system == entry.system and original.systemIndex == entry.systemIndex
-                and defaults[index]
-                and ((controller and entry.isInDefaultPosition == true)
-                    or SameLayoutData(entry, original) or SameLayoutData(entry, nativeProjection.systems[index])) then
-                result.systems[rowIndex] = DeepCopy(projected.systems[index])
-                defaultRows[result.systems[rowIndex]] = true
-                break
+                and defaults[index] then
+                local secondaryFromMain = not controller and systems and actions
+                    and entry.system == systems.ActionBar
+                    and (entry.systemIndex == actions.Bar2 or entry.systemIndex == actions.Bar3)
+                    and not entry.anchorInfo2 and type(entry.anchorInfo) == "table"
+                    and entry.anchorInfo.relativeTo == "MainActionBar"
+                if entry.isInDefaultPosition == true
+                    or (entry.isInDefaultPosition ~= false and EntryAnchorsMatch(entry, original))
+                    or EntryAnchorsMatch(entry, nativeProjection.systems[index])
+                    or secondaryFromMain then
+                    result.systems[rowIndex] = DeepCopy(projected.systems[index])
+                    defaultRows[result.systems[rowIndex]] = true
+                    break
+                end
             end
         end
     end

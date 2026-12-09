@@ -28,6 +28,8 @@ assert(byName.GroupLootContainer and byName.GroupLootContainer.secure
         and byName.PetBattleFrame and byName.PetBattleFrame.petBattleBounds,
     "reviewed secure transient roots changed during extraction")
 assert(byName.CombatText.normalizeScale and byName.TimerTracker.bounds
+        and byName.ActionStatus.actionStatusBounds and byName.ActionStatus.normalizeScale
+        and byName.OverlayPlayerCastingBarFrame.uiParentCenterOnly
         and byName.LFGDungeonReadyPopup.hookEvent,
     "transient scale, bounds, or event policy changed during extraction")
 

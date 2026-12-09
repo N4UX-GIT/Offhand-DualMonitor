@@ -29,6 +29,9 @@ local minimap = "EllesmereUIMinimap"
 local units = "EllesmereUIUnitFrames"
 local cooldowns = "EllesmereUICooldownManager"
 local resources = "EllesmereUIResourceBars"
+local raidFrames = "EllesmereUIRaidFrames"
+local chat = "EllesmereUIChat"
+local blizzardSkin = "EllesmereUIBlizzardSkin"
 local mappings = {
     {system = "ActionBar", indices = "EditModeActionBarSystemIndices", index = "MainBar",
         label = "ELLESMERE_HUD_MAIN_BAR", folder = actionBars, key = "MainBar",
@@ -54,6 +57,12 @@ end
 
 -- Only providers whose profile position schema has been inspected are included.
 -- Do not call vendor savePos callbacks: those edit the active profile immediately.
+local cooldownViewerIndices = {
+    CDM_cooldowns = "Essential",
+    CDM_utility = "Utility",
+    CDM_buffs = "BuffIcon",
+}
+
 local function Mappings(eui)
     local result, seen = {}, {}
     for _, map in ipairs(mappings) do result[#result + 1], seen[map.key] = map, true end
@@ -61,21 +70,47 @@ local function Mappings(eui)
     for key in pairs(eui._unlockRegisteredElements or {}) do keys[#keys + 1] = key end
     table.sort(keys)
     for _, key in ipairs(keys) do
-        local folder, positions, positionKey, localOffsets
-        if key == "StanceBar" or key == "PetBar" then
+        local folder, positions, positionKey, localOffsets, profileRoot, centerXY, extraLeft
+        local system, indices, index, nativeReference
+        if key == "StanceBar" then
             folder, positions, positionKey = actionBars, "barPositions", key
-        elseif key == "pet" or key == "targettarget" or key == "boss"
+            system, indices, index, nativeReference = "ActionBar", "EditModeActionBarSystemIndices", {"StanceBar", "Stance"}, "MicroMenuContainer"
+        elseif key == "PetBar" then
+            folder, positions, positionKey = actionBars, "barPositions", key
+            system, indices, index, nativeReference = "ActionBar", "EditModeActionBarSystemIndices", {"PetActionBar", "PetBar"}, "MicroMenuContainer"
+        elseif key == "boss" then
+            folder, positions, positionKey = units, "positions", key
+            system, indices, index = "UnitFrame", "EditModeUnitFrameSystemIndices", {"Boss", "BossFrame", "BossFrames"}
+        elseif key == "pet" or key == "targettarget"
             or key == "playerCastbar" or key == "targetCastbar" or key == "focusCastbar" or key == "petCastbar" then
             folder, positions, positionKey = units, "positions", key
             localOffsets = key:find("Castbar", 1, true) ~= nil
         elseif key:match("^CDM_[%w_]+$") then
             folder, positions, positionKey = cooldowns, "cdmBarPositions", key:sub(5)
+            local cdmIndex = cooldownViewerIndices[key]
+            if cdmIndex then
+                system, indices, index = "CooldownViewer", "EditModeCooldownViewerSystemIndices", cdmIndex
+            end
         elseif key == "ERB_CastBar" then
             folder, positions, positionKey = resources, "castBar", "unlockPos"
+            system, nativeReference = "CastBar", "MicroMenuContainer"
+        elseif key == "RF_PartyFrames" then
+            folder, positions, positionKey = raidFrames, nil, "partyUnlockPos"
+            system, indices, index = "UnitFrame", "EditModeUnitFrameSystemIndices", {"Party", "PartyFrame", "PartyFrames"}
+        elseif key == "RF_RaidFrames" then
+            folder, positions, positionKey = raidFrames, nil, "unlockPos"
+            system, indices, index = "UnitFrame", "EditModeUnitFrameSystemIndices", {"Raid", "RaidFrame", "RaidFrames"}
+        elseif key == "ECHAT_BNToast" then
+            folder, positions, positionKey = chat, "chat", "toastPosition"
+        elseif key == "EBS_ShardTransfer" then
+            folder, positionKey = blizzardSkin, "shardTransferPos"
+            profileRoot, centerXY, extraLeft = true, true, 29
         end
         if folder and not seen[key] then
             result[#result + 1] = {key = key, folder = folder, positionTable = positions,
                 positionKey = positionKey, optional = true, fitFallback = true, localOffsets = localOffsets,
+                profileRoot = profileRoot, centerXY = centerXY, extraLeft = extraLeft,
+                system = system, indices = indices, index = index, nativeReference = nativeReference,
                 displayLabel = eui._unlockRegisteredElements[key].label}
         elseif key:match("^TBB_%d+$") then
             local ns = eui._ModuleNS and eui._ModuleNS[cooldowns]
@@ -83,6 +118,7 @@ local function Mappings(eui)
             if spec then
                 result[#result + 1] = {key = key, folder = cooldowns, optional = true, fitFallback = true,
                     specKey = spec, positionTable = "tbbPositions", positionKey = key:sub(5),
+                    system = "CooldownViewer", indices = "EditModeCooldownViewerSystemIndices", index = "BuffBar",
                     displayLabel = eui._unlockRegisteredElements[key].label}
             end
         end
@@ -138,7 +174,14 @@ end
 local function FindSystem(layout, map)
     local system = map.system and Enum.EditModeSystem and Enum.EditModeSystem[map.system]
     local indices = map.indices and Enum[map.indices]
-    local index = indices and indices[map.index]
+    local index
+    if type(map.index) == "table" and indices then
+        for _, candidate in ipairs(map.index) do
+            if indices[candidate] ~= nil then index = indices[candidate]; break end
+        end
+    elseif indices and map.index then
+        index = indices[map.index]
+    end
     if not layout or system == nil or (map.index and index == nil) then return nil end
     for _, entry in ipairs(layout.systems or {}) do
         if entry.system == system and (not map.index or entry.systemIndex == index) then return entry end
@@ -194,27 +237,9 @@ local function NativeReferenceOrigin(frame, point, uiScale)
 end
 
 local function ProfileOffsetScale(map, targetScale, uiScale)
-    -- Unit Frames stores UIParent offsets and compensates for its own scale
-    -- when applying them. Action Bars and Minimap store frame-local offsets.
-    return map.folder == units and not map.localOffsets and 1 or uiScale / targetScale
-end
-
-local function SerializedMenuOrigin(context, point, uiScale)
-    local entry = FindSystem(context.transferLayout or context.generated, {system = "MicroMenu"})
-    local anchor = entry and entry.anchorInfo
-    if not anchor or entry.anchorInfo2 or (anchor.relativeTo and anchor.relativeTo ~= "UIParent")
-        or not points[anchor.point] or not points[anchor.relativePoint]
-        or not PublicNumber(anchor.offsetX) or not PublicNumber(anchor.offsetY) then return end
-    local frame = _G.MicroMenuContainer
-    local scale = Scale(frame)
-    if not scale or not frame.GetWidth or not frame.GetHeight then return end
-    local width, height = frame:GetWidth(), frame:GetHeight()
-    if not PublicNumber(width) or not PublicNumber(height) or width <= 0 or height <= 0 then return end
-    width, height = width * scale / uiScale, height * scale / uiScale
-    local x, y = PointOrigin(anchor.relativePoint, 0, 0, context.rect.screenWidth, context.rect.screenHeight)
-    local dx, dy = PointOrigin(anchor.point, 0, 0, width, height)
-    return PointOrigin(point, x + anchor.offsetX - dx, y + anchor.offsetY - dy,
-        x + anchor.offsetX - dx + width, y + anchor.offsetY - dy + height)
+    -- Unit Frames and profile-root UIParent centers (e.g. World Refresh Timer)
+    -- store UIParent-space offsets; Action Bars and Minimap store frame-local offsets.
+    return (map.centerXY or (map.folder == units and not map.localOffsets)) and 1 or uiScale / targetScale
 end
 
 local function SerializedMenuOrigin(context, point, uiScale)
@@ -274,8 +299,9 @@ local function Position(context, map, target)
         local gameX, gameY = PointOrigin(relativePoint, rect.left, rect.bottom, rect.right, rect.top)
         x, y = x + gameX - screenX, y + gameY - screenY
     end
-    if x + screenX < rect.left or x + screenX > rect.right
-        or y + screenY < rect.bottom or y + screenY > rect.top then return end
+    local edgeEpsilon = 0.5
+    if x + screenX < rect.left - edgeEpsilon or x + screenX > rect.right + edgeEpsilon
+        or y + screenY < rect.bottom - edgeEpsilon or y + screenY > rect.top + edgeEpsilon then return end
     local ratio = ProfileOffsetScale(map, targetScale, uiScale)
     return {point = anchor.point, relPoint = relativePoint, x = x * ratio, y = y * ratio}, x + screenX, y + screenY
 end
@@ -327,6 +353,23 @@ end
 local function ElementName(eui, key)
     local element = key and eui._unlockRegisteredElements and eui._unlockRegisteredElements[key]
     return element and element.label or key
+end
+
+local function ElementOverhang(eui, key, frame, uiScale, map)
+    local element = eui._unlockRegisteredElements and eui._unlockRegisteredElements[key]
+    local padL, padR, padT, padB = map and map.extraLeft or 0, 0, 0, 0
+    if element and type(element.getInsets) == "function" then
+        local ok, l, r, t, b = pcall(element.getInsets, key)
+        if ok and PublicNumber(l) then
+            local scale = Scale(frame)
+            local ratio = scale and uiScale and (scale / uiScale) or 1
+            if l < 0 then padL = padL - l * ratio end
+            if PublicNumber(r) and r < 0 then padR = padR - r * ratio end
+            if PublicNumber(t) and t < 0 then padT = padT - t * ratio end
+            if PublicNumber(b) and b < 0 then padB = padB - b * ratio end
+        end
+    end
+    return padL, padR, padT, padB
 end
 
 local function GamepadMinimapObstacles(eui, uiScale)
@@ -427,7 +470,7 @@ local function FitDefaultFocus(row, targetRow, rect)
     focus.left, focus.bottom = left, bottom
 end
 
-local function GroupBounds(eui, key, bounds, uiScale)
+local function GroupBounds(eui, key, bounds, uiScale, map)
     local anchors = EllesmereUIDB and EllesmereUIDB.unlockAnchors
     if eui.IsUnlockAnchored(key) then
         local link = type(anchors) == "table" and anchors[key]
@@ -446,7 +489,9 @@ local function GroupBounds(eui, key, bounds, uiScale)
             target and {ElementName(eui, target)} or nil
     end
     if not bounds then return nil, nil, "ELLESMERE_HUD_BOUNDS" end
-    local group = {left = bounds.left, bottom = bounds.bottom, width = bounds.width, height = bounds.height}
+    local padL, padR, padT, padB = ElementOverhang(eui, key, ElementFrame(eui, key), uiScale, map)
+    local group = {left = bounds.left - padL, bottom = bounds.bottom - padB,
+        width = bounds.width + padL + padR, height = bounds.height + padT + padB}
     local keys, members = {key}, {[key] = true}
     if key:match("^TBB_%d+$") then
         local ns = eui._ModuleNS and eui._ModuleNS[cooldowns]
@@ -476,11 +521,13 @@ local function GroupBounds(eui, key, bounds, uiScale)
                 if type(link) == "table" and link.target == keys[i] then
                     if members[child] or #keys >= 100 then return nil, nil, "ELLESMERE_HUD_ANCHOR_GRAPH" end
                     members[child], keys[#keys + 1] = true, child
-                    local b = FrameBounds(ElementFrame(eui, child), uiScale)
+                    local childFrame = ElementFrame(eui, child)
+                    local b = FrameBounds(childFrame, uiScale)
                     if b then
-                        local right = math.max(group.left + group.width, b.left + b.width)
-                        local top = math.max(group.bottom + group.height, b.bottom + b.height)
-                        group.left, group.bottom = math.min(group.left, b.left), math.min(group.bottom, b.bottom)
+                        local cl, cr, ct, cb = ElementOverhang(eui, child, childFrame, uiScale)
+                        local right = math.max(group.left + group.width, b.left + b.width + cr)
+                        local top = math.max(group.bottom + group.height, b.bottom + b.height + ct)
+                        group.left, group.bottom = math.min(group.left, b.left - cl), math.min(group.bottom, b.bottom - cb)
                         group.width, group.height = right - group.left, top - group.bottom
                     elseif not ElementHidden(eui, child) then
                         return nil, nil, "ELLESMERE_HUD_CHILD_BOUNDS", {ElementName(eui, child)}
@@ -493,6 +540,15 @@ local function GroupBounds(eui, key, bounds, uiScale)
     return group, #keys > 1, nil, nil, members
 end
 
+
+local function FitPosition(map, left, bottom, bounds, rect, ratio)
+    if map.centerXY then
+        return {point = "CENTER", relPoint = "CENTER",
+            x = left + bounds.width / 2 - rect.screenWidth / 2,
+            y = bottom + bounds.height / 2 - rect.screenHeight / 2}
+    end
+    return {point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = left * ratio, y = bottom * ratio}
+end
 
 local function GetWorkspaceRect()
     local metrics = API.GetViewportMetrics()
@@ -558,8 +614,11 @@ function Transfer:Preview(direction)
             row.current = bounds
             local group, members
             if direction ~= "blizzard" then
-                group, row.linkedGroup, row.reason, row.reasonArgs, members = GroupBounds(eui, map.key, bounds, uiScale)
-                if row.linkedGroup then row.groupCurrent = group end
+                group, row.linkedGroup, row.reason, row.reasonArgs, members = GroupBounds(eui, map.key, bounds, uiScale, map)
+                if row.linkedGroup or (group and bounds and (group.left ~= bounds.left or group.bottom ~= bounds.bottom
+                    or group.width ~= bounds.width or group.height ~= bounds.height)) then
+                    row.groupCurrent = group
+                end
             end
             local obstacles = map.folder == minimap and minimapObstacles
             if context.controller and map.folder == actionBars then
@@ -581,7 +640,7 @@ function Transfer:Preview(direction)
                     local bottom = math.max(destination.bottom, math.min(bounds.bottom, destination.top - bounds.height))
                     row.proposed = {left = left, bottom = bottom, width = bounds.width, height = bounds.height}
                     local ratio = ProfileOffsetScale(map, Scale(frame), uiScale)
-                    row.position = {point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = left * ratio, y = bottom * ratio}
+                    row.position = FitPosition(map, left, bottom, bounds, rect, ratio)
                     PlaceGroup(row, bounds, group, destination, ratio, obstacles, members)
                 end
             elseif direction == "blizzard" and bounds then
@@ -617,7 +676,7 @@ function Transfer:Preview(direction)
                     local bottom = rect.bottom + (bounds.bottom + bounds.height / 2) / rect.screenHeight * rect.height - bounds.height / 2
                     local ratio = ProfileOffsetScale(map, Scale(frame), uiScale)
                     row.proposed = {left = left, bottom = bottom, width = bounds.width, height = bounds.height}
-                    row.position = {point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = left * ratio, y = bottom * ratio}
+                    row.position = FitPosition(map, left, bottom, bounds, rect, ratio)
                     PlaceGroup(row, bounds, group, destination, ratio, obstacles, members)
                 end
             end
@@ -660,52 +719,89 @@ function Transfer:HasPendingReload()
         and eui.GetActiveProfileName() == self.reloadProfile
 end
 
+local function ApplyProfileRootPositions(eui, rootRows)
+    for _, row in ipairs(rootRows) do
+        local map = row.map
+        local element = eui._unlockRegisteredElements and eui._unlockRegisteredElements[map.key]
+        if element and type(element.savePos) == "function" then
+            pcall(element.savePos, map.key, row.position.point, row.position.relPoint, row.position.x, row.position.y)
+        elseif eui.GetActiveProfileData then
+            local profile = eui.GetActiveProfileData()
+            if type(profile) == "table" then
+                profile[map.positionKey] = map.centerXY
+                    and {centerX = row.position.x, centerY = row.position.y}
+                    or Copy(row.position)
+            end
+        end
+        if element and type(element.applyPos) == "function" then
+            pcall(element.applyPos)
+        end
+    end
+end
+
 function Transfer:OpenImport(rows, onComplete)
     local eui = _G.EllesmereUI
-    if not (eui.SnapshotAllAddons and eui.EncodePayload and eui.ImportProfileInteractive
-        and eui.GetActiveProfileData) then return false end
-    local snapshot = eui.SnapshotAllAddons()
-    if not snapshot or not snapshot.addons then return false end
-    if HasOverrides(snapshot) then
-        return false, "ELLESMERE_HUD_OVERRIDES"
-    end
-    local addons, cdmSpells = {}, {}
+    local addons, cdmSpells, rootRows = {}, {}, {}
+    local snapshot
     for _, row in ipairs(rows) do
         if row.position then
             local map = row.map
-            local profile = snapshot.addons[map.folder]
-            if type(profile) ~= "table" then return false end
-            if map.specKey then
-                local ns = eui._ModuleNS and eui._ModuleNS[cooldowns]
-                if not ns or not ns.GetActiveSpecKey or ns.GetActiveSpecKey() ~= map.specKey then return false end
-                local store = EllesmereUIDB and EllesmereUIDB.spellAssignments
-                local bucket = store and store.profiles and store.profiles[eui.GetActiveProfileName()]
-                local spec = bucket and bucket.specProfiles and bucket.specProfiles[map.specKey]
-                if type(spec) ~= "table" then return false end
-                -- Vendor imports replace a spec bucket. Include its full copy,
-                -- preserving spell assignments and every unrelated setting.
-                cdmSpells[map.specKey] = cdmSpells[map.specKey] or Copy(spec)
-                profile = cdmSpells[map.specKey]
-            end
-            local positions = profile[map.positionTable]
-            if not positions then positions = {}; profile[map.positionTable] = positions end
-            if type(positions) ~= "table" then return false end
-            positions[map.positionKey] = row.position
-            if map.specKey then
-                local ns = eui._ModuleNS[cooldowns]
-                local bars = profile.trackedBuffBars and profile.trackedBuffBars.bars
-                local cfg = bars and bars[tonumber(map.positionKey)]
-                local gid = cfg and ns.TBBBarGroupID and ns.TBBBarGroupID(cfg)
-                if gid and gid ~= 0 then
-                    for index, member in ipairs(bars) do
-                        if ns.TBBBarGroupID(member) == gid then positions[tostring(index)] = Copy(row.position) end
+            if map.profileRoot then
+                rootRows[#rootRows + 1] = row
+            else
+                if not snapshot then
+                    if not (eui.SnapshotAllAddons and eui.EncodePayload and eui.ImportProfileInteractive
+                        and eui.GetActiveProfileData) then return false end
+                    snapshot = eui.SnapshotAllAddons()
+                    if not snapshot or not snapshot.addons then return false end
+                    if HasOverrides(snapshot) then
+                        return false, "ELLESMERE_HUD_OVERRIDES"
                     end
                 end
+                local profile = snapshot.addons[map.folder]
+                if type(profile) ~= "table" then return false end
+                if map.specKey then
+                    local ns = eui._ModuleNS and eui._ModuleNS[cooldowns]
+                    if not ns or not ns.GetActiveSpecKey or ns.GetActiveSpecKey() ~= map.specKey then return false end
+                    local store = EllesmereUIDB and EllesmereUIDB.spellAssignments
+                    local bucket = store and store.profiles and store.profiles[eui.GetActiveProfileName()]
+                    local spec = bucket and bucket.specProfiles and bucket.specProfiles[map.specKey]
+                    if type(spec) ~= "table" then return false end
+                    -- Vendor imports replace a spec bucket. Include its full copy,
+                    -- preserving spell assignments and every unrelated setting.
+                    cdmSpells[map.specKey] = cdmSpells[map.specKey] or Copy(spec)
+                    profile = cdmSpells[map.specKey]
+                end
+                local positions
+                if map.positionTable then
+                    positions = profile[map.positionTable]
+                    if not positions then positions = {}; profile[map.positionTable] = positions end
+                    if type(positions) ~= "table" then return false end
+                    positions[map.positionKey] = row.position
+                else
+                    profile[map.positionKey] = row.position
+                end
+                if map.specKey then
+                    local ns = eui._ModuleNS[cooldowns]
+                    local bars = profile.trackedBuffBars and profile.trackedBuffBars.bars
+                    local cfg = bars and bars[tonumber(map.positionKey)]
+                    local gid = cfg and ns.TBBBarGroupID and ns.TBBBarGroupID(cfg)
+                    if gid and gid ~= 0 then
+                        for index, member in ipairs(bars) do
+                            if ns.TBBBarGroupID(member) == gid then positions[tostring(index)] = Copy(row.position) end
+                        end
+                    end
+                end
+                addons[map.folder] = snapshot.addons[map.folder]
             end
-            addons[map.folder] = snapshot.addons[map.folder]
         end
     end
-    if not next(addons) then return false, "ELLESMERE_HUD_NO_CHANGES" end
+    if not next(addons) and #rootRows == 0 then return false, "ELLESMERE_HUD_NO_CHANGES" end
+    if not next(addons) then
+        ApplyProfileRootPositions(eui, rootRows)
+        if onComplete then onComplete("applied") end
+        return true
+    end
     local base = eui.GetActiveProfileData()
     local payload = {version = 3, type = "full", data = {
         addons = addons, partialImport = true, layoutExcluded = true, overridesExcluded = true,
@@ -729,6 +825,9 @@ function Transfer:OpenImport(rows, onComplete)
                 if activeBefore and activeAfter and activeAfter ~= activeBefore then
                     self.reloadProfile = activeAfter
                     result = "reload"
+                    if #rootRows > 0 then
+                        ApplyProfileRootPositions(eui, rootRows)
+                    end
                 else
                     result = "inactive"
                 end

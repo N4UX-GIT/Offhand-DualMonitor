@@ -22,7 +22,8 @@ if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterBridge) 
 
 local Compatibility = {}
 local updateHooks, scaleHooks = setmetatable({}, {__mode = "k"}), setmetatable({}, {__mode = "k"})
-local pending
+local syncedMult = setmetatable({}, {__mode = "k"})
+local pending, reloadPending
 
 local function Positive(value)
     if type(value) ~= "number" then return false end
@@ -50,6 +51,23 @@ local function SyncGrid(pp)
     end
 end
 
+local function NotifyVendorScaleChanged(pp)
+    syncedMult[pp] = pp.mult
+    if type(pp.ResnapAllBorders) == "function" then pcall(pp.ResnapAllBorders) end
+    if EllesmereUI and type(EllesmereUI.ReapplyPxBorders) == "function" then
+        pcall(EllesmereUI.ReapplyPxBorders)
+    end
+    if type(_G._EUF_ReloadFrames) == "function" and C_Timer and C_Timer.After and not reloadPending then
+        reloadPending = true
+        C_Timer.After(0, function()
+            reloadPending = nil
+            if Active(pp) and type(_G._EUF_ReloadFrames) == "function" then
+                pcall(_G._EUF_ReloadFrames)
+            end
+        end)
+    end
+end
+
 function Compatibility:Refresh()
     local pp = EllesmereUI and EllesmereUI.PP
     if type(pp) ~= "table" or type(pp.UpdateMult) ~= "function" then return end
@@ -74,8 +92,20 @@ function Compatibility:Refresh()
             scaleHooks[pp] = pp.SetUIScale
         end
     end
+    local previousMult = pp.mult
     pp.UpdateMult()
     SyncGrid(pp)
+    if Active(pp) and Positive(pp.mult) then
+        local baseline = syncedMult[pp]
+        if baseline == nil and Positive(previousMult) then
+            baseline = previousMult
+        end
+        if baseline ~= nil and math.abs(pp.mult - baseline) > 1e-6 then
+            NotifyVendorScaleChanged(pp)
+        else
+            syncedMult[pp] = pp.mult
+        end
+    end
 end
 
 -- The EllesmereUI files share one bridge object (the namespace's bridge).

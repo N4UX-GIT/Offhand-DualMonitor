@@ -72,6 +72,7 @@ function namespace.SaveWorkspaceSnapshot(map, db, region)
     local rw, rh = rRight - rLeft, rTop - rBottom
     if rw <= 0 or rh <= 0 then return end
     local factor = scale / parentScale
+    local widthRule = Contract.GetConfirmedWidthRule and Contract.GetConfirmedWidthRule(map, db) or nil
     storage.workspaceSnapshot = {
         x = left * factor,
         y = top * factor,
@@ -85,6 +86,7 @@ function namespace.SaveWorkspaceSnapshot(map, db, region)
         windowScale = savedScale,
         windowSize = IsValidSize(db.windowSize) and { db.windowSize[1], db.windowSize[2] } or false,
         version = _G.OpenMap and _G.OpenMap.version or nil,
+        widthRule = widthRule,
     }
 end
 

@@ -15,6 +15,8 @@ REVIEWED = {
                 "26a400cac848dd2e9cfea63e082b4ce6310c36d1c63952e7db314fd1a24dfae0"),
     "v0.8.16": ("fa2df50540b31a25c8b4e5ae632e3edc444b2932",
                 "0f0abd682a5cec69f17a9b866a811626a12e8707f515620e08a359fff7f8cd38"),
+    "v0.8.17": ("17eda84a171a0a95f8f45e20aaaa919d231396e3",
+                "ef9cd60a481d5de6f04662e99a973104988a302f9b849757879341e52af3f99e"),
 }
 
 

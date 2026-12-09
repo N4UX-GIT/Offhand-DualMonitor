@@ -544,6 +544,46 @@ local function BorderedMixedHeightMaxHeight(self, pw, ph, width)
     return math.max(1, shorter.height - bottomChrome)
 end
 
+local function BuildCompanionMetrics(self, topology, sw, sh, preset)
+    local companionVersionStatus, companionVersion, expectedCompanionVersion = CompanionVersionStatus(topology)
+    local pw, ph = tonumber(topology.physicalWidth), tonumber(topology.physicalHeight)
+    local ux, uy = sw / pw, sh / ph
+    local gameUx = (self.confirmedWrathTopology == topology or self.observedWrathTopology == topology) and ux or uy
+    local game, workspace = topology.game, topology.workspace
+    local width = math.floor(tonumber(game.width) + 0.5)
+    local height = math.floor(tonumber(game.height) + 0.5)
+    local left = math.floor(tonumber(game.x) + 0.5)
+    local bottom = math.floor(tonumber(game.y) + 0.5)
+    local workspaceLeft = math.floor(tonumber(workspace.x) + 0.5)
+    local workspaceBottom = math.floor(tonumber(workspace.y) + 0.5)
+    local workspaceWidth = math.floor(tonumber(workspace.width) + 0.5)
+    local workspaceHeight = math.floor(tonumber(workspace.height) + 0.5)
+    local metrics = {
+        screenWidth = sw, screenHeight = sh, physicalWidth = pw, physicalHeight = ph,
+        deckWidth = workspaceWidth * ux,
+        workspaceWidth = workspaceWidth * ux, workspaceHeight = workspaceHeight * uy,
+        workspaceLeft = workspaceLeft * ux, workspaceBottom = workspaceBottom * uy,
+        workspaceRight = (workspaceLeft + workspaceWidth) * ux,
+        workspaceTop = (workspaceBottom + workspaceHeight) * uy,
+        workspacePixelLeft = workspaceLeft, workspacePixelBottom = workspaceBottom,
+        workspacePixelWidth = workspaceWidth, workspacePixelHeight = workspaceHeight,
+        gameWidth = width * gameUx, gameHeight = height * uy,
+        gameLeft = left * gameUx, gameBottom = bottom * uy,
+        gameRight = (left + width) * gameUx, gameTop = (bottom + height) * uy,
+        gamePixelLeft = left, gamePixelBottom = bottom,
+        gamePixelWidth = width, gamePixelHeight = height,
+        hudScale = 1, bezel = 0, preset = preset,
+        actualAR = width / height, arMode = "NATIVE", isSpanned = true,
+        companionTopology = true, topologyMode = topology.mode, topologyStatus = "READY",
+        companionVersionStatus = companionVersionStatus,
+        companionVersion = companionVersion,
+        expectedCompanionVersion = expectedCompanionVersion,
+    }
+    if Offhand.WorkspaceRegions then metrics=Offhand.WorkspaceRegions:ApplyMetrics(metrics,topology) end
+    if Offhand.WorkspaceScale then metrics=Offhand.WorkspaceScale:ApplyTopologyMetrics(metrics,topology) end
+    return metrics
+end
+
 local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, check, seed)
     if not pw or pw <= 0 or not ph or ph <= 0 then pw, ph = sw, sh end
     local db = seed or Offhand.db
@@ -557,45 +597,10 @@ local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, ch
     if topologyStatus == "RESTORED" and geometryPreference ~= "MANUAL" and not allowUnconfirmedManual then
         return SafeSingleScreenMetrics(sw, sh, pw, ph, preset, topologyStatus)
     end
+    local readyCompanion = topologyStatus == "READY" and topology or nil
     if geometryPreference == "MANUAL" then topology = nil end
     if topology then
-        local companionVersionStatus, companionVersion, expectedCompanionVersion = CompanionVersionStatus(topology)
-        pw, ph = tonumber(topology.physicalWidth), tonumber(topology.physicalHeight)
-        local ux, uy = sw / pw, sh / ph
-        local gameUx = (self.confirmedWrathTopology == topology or self.observedWrathTopology == topology) and ux or uy
-        local game, workspace = topology.game, topology.workspace
-        local width = math.floor(tonumber(game.width) + 0.5)
-        local height = math.floor(tonumber(game.height) + 0.5)
-        local left = math.floor(tonumber(game.x) + 0.5)
-        local bottom = math.floor(tonumber(game.y) + 0.5)
-        local workspaceLeft = math.floor(tonumber(workspace.x) + 0.5)
-        local workspaceBottom = math.floor(tonumber(workspace.y) + 0.5)
-        local workspaceWidth = math.floor(tonumber(workspace.width) + 0.5)
-        local workspaceHeight = math.floor(tonumber(workspace.height) + 0.5)
-        local metrics = {
-            screenWidth = sw, screenHeight = sh, physicalWidth = pw, physicalHeight = ph,
-            deckWidth = workspaceWidth * ux,
-            workspaceWidth = workspaceWidth * ux, workspaceHeight = workspaceHeight * uy,
-            workspaceLeft = workspaceLeft * ux, workspaceBottom = workspaceBottom * uy,
-            workspaceRight = (workspaceLeft + workspaceWidth) * ux,
-            workspaceTop = (workspaceBottom + workspaceHeight) * uy,
-            workspacePixelLeft = workspaceLeft, workspacePixelBottom = workspaceBottom,
-            workspacePixelWidth = workspaceWidth, workspacePixelHeight = workspaceHeight,
-            gameWidth = width * gameUx, gameHeight = height * uy,
-            gameLeft = left * gameUx, gameBottom = bottom * uy,
-            gameRight = (left + width) * gameUx, gameTop = (bottom + height) * uy,
-            gamePixelLeft = left, gamePixelBottom = bottom,
-            gamePixelWidth = width, gamePixelHeight = height,
-            hudScale = 1, bezel = 0, preset = preset,
-            actualAR = width / height, arMode = "NATIVE", isSpanned = true,
-            companionTopology = true, topologyMode = topology.mode, topologyStatus = "READY",
-            companionVersionStatus = companionVersionStatus,
-            companionVersion = companionVersion,
-            expectedCompanionVersion = expectedCompanionVersion,
-        }
-        if Offhand.WorkspaceRegions then metrics=Offhand.WorkspaceRegions:ApplyMetrics(metrics,topology) end
-        if Offhand.WorkspaceScale then metrics=Offhand.WorkspaceScale:ApplyTopologyMetrics(metrics,topology) end
-        return metrics
+        return BuildCompanionMetrics(self, topology, sw, sh, preset)
     end
 
     -- Explicit Companion setup still owns the layout when an addon update
@@ -625,6 +630,11 @@ local function CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph, ch
         end
     end
     if not acceptedManual and not allowUnconfirmedManual then
+        if geometryPreference == "MANUAL" and readyCompanion then
+            local fallback = BuildCompanionMetrics(self, readyCompanion, sw, sh, preset)
+            fallback.companionFallbackFromManual = true
+            return fallback
+        end
         local state = manualMatch and manualMatch.state or "UNREMEMBERED"
         return SafeSingleScreenMetrics(sw, sh, pw, ph, preset, topologyStatus, state)
     end

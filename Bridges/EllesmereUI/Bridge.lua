@@ -141,6 +141,52 @@ local function TargetDiagnostics()
             TextState(frame.CenterText, name), TextState(frame.ExtraText, name)}, "/")
 end
 
+local function LayerState(region)
+    local state = RegionState(region)
+    if state ~= "visible" and state ~= "hidden" then return state end
+    local level = ReadPublic(region.GetFrameLevel, region)
+    if type(level) == "number" then
+        return state .. "@" .. tostring(level)
+    end
+    return state
+end
+
+local function FillTextureState(health)
+    local tex = health and ReadPublic(health.GetStatusBarTexture, health)
+    if not tex then return RegionState(tex) end
+    local state = RegionState(tex)
+    if state ~= "visible" and state ~= "hidden" then return state end
+    local alpha = ReadPublic(tex.GetEffectiveAlpha, tex)
+    if type(alpha) == "number" then
+        return state .. "/" .. string.format("%.2f", alpha)
+    end
+    return state
+end
+
+local function TargetLayerDiagnostics()
+    local frame = _G[targetFrameName]
+    local state = RegionState(frame)
+    if state == "restricted" or state == "missing" or state == "unknown" then
+        return "root=" .. state
+    end
+    local clip = LayerState(frame._barClip)
+    if frame._barClip and (clip:sub(1, 7) == "visible" or clip:sub(1, 6) == "hidden") then
+        local clips = ReadPublic(frame._barClip.DoesClipChildren, frame._barClip)
+        if clips == true then clip = clip .. ":clip" end
+    end
+    local overlay = LayerState(frame._textOverlay)
+    local border = LayerState(frame.unifiedBorder)
+    local fillTex = FillTextureState(frame.Health)
+    local eui = _G.EllesmereUI
+    local multValue = eui and eui.PP and eui.PP.mult
+    local mult = "unknown"
+    if type(multValue) == "number" and (type(issecretvalue) ~= "function" or not issecretvalue(multValue)) then
+        mult = string.format("%.4f", multValue)
+    end
+    return "overlay=" .. overlay .. ",clip=" .. clip .. ",border=" .. border
+        .. ",fillTex=" .. fillTex .. ",mult=" .. mult
+end
+
 if type(API.GetBridgeNamespace) == "function" then
     API.GetBridgeNamespace("EllesmereUI").transferText = {
         title = "ELLESMERE_HUD_VISUAL",
@@ -207,6 +253,8 @@ API.RegisterAddonData("EllesmereUI", {
     diagnostics = {
         { slot = "compat.head", order = 10, label = "EllesmereTarget",
             detect = { loaded = "EllesmereUIUnitFrames", forever = true }, value = TargetDiagnostics },
+        { slot = "compat.head", order = 11, label = "EllesmereTargetLayers",
+            detect = { loaded = "EllesmereUIUnitFrames", forever = true }, value = TargetLayerDiagnostics },
         { slot = "chat", order = 10, label = "EllesmereUIChat", present = "EllesmereUIChat" },
         { slot = "minimap", order = 20, label = "EllesmereCore", present = "EllesmereUI" },
         { slot = "minimap", order = 30, label = "EllesmereMinimap", present = "EllesmereUIMinimap" },

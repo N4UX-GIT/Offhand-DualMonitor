@@ -296,6 +296,12 @@ for _, name in ipairs({"OffhandAddonToolsDialog", "OffhandFirstLaunchFrame", "Of
     addon.UIControls.StyleSurface(window, "window")
     dialogs[#dialogs + 1] = {window = window, header = addon.Themes:CreateBayHeader(window, "Title")}
 end
+do
+    local bridgeWindow = makeMockFrame("OffhandBridgeDialog", 580, 360)
+    bridgeWindow.uiSettingsBorder = true
+    addon.UIControls.StyleSurface(bridgeWindow, "window")
+    dialogs[#dialogs + 1] = {window = bridgeWindow, header = addon.Themes:CreateBayHeader(bridgeWindow, "Title")}
+end
 for _, themeKey in ipairs(addon.Themes:GetThemeList()) do
     addon.Themes:SetThemePreset(addon.db, themeKey)
     addon.Options:UpdateCardThemes()

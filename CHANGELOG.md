@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.1.5-beta.49] - 2026-12-09
+
+Paired with Windows Companion **2.1.9-beta.6**.
+
+### Features & improvements
+
+- Forever Dungeon Routes on Forever (thanks to Kintrok): new built-in bridge (`Bridges/ForeverDungeonRoutes/Bridge.lua`). The addon's route window, small map, tracker, dialog, and weekly display stay off the seam at their defaults. Inside a dungeon the addon knows, the route window takes the place of a world map that was open on Offhand: same rectangle, same layer (bags can sit over it), same Escape protection, and the world map key toggles it instead of the world map. Leaving the dungeon gives the world map back. `/offhand dungeonmap on|off` switches the stand-in (profile setting, default on).
+- DaylightUI 2.8.1 on Forever (thanks to Kintrok): counts the new stats panel (`sideW`) beside DaylightUI's inspect window as part of its resting width when keeping DaylightUI windows side by side on one monitor, so another window no longer lands on the panel. Checked the rest of the bridge against DaylightUI 2.7, 2.8, and 2.8.1; nothing else needed changing.
+- OpenMap v0.8.17 and future-update resilience on Forever: added OpenMap v0.8.17 window-sizing support and preserved Offhand workspace snapshot position and scale restoration (plus custom size once confirmed) across future OpenMap updates after an unspanned `ResetWindow()`.
+- Manual and Companion geometry fallback: falls back cleanly to an active `READY` Companion layout when a remembered manual canvas does not match the current window size, with a one-time chat notice pointing to `/offhand wizard` to switch permanently.
+
+### Bug fixes
+
+- EllesmereUI HUD Preview and 10.0.8 scaling on Forever: **Copy Offhand to EllesmereUI** projects untouched Edit Mode defaults (Minimap, Focus Frame, Boss Frames, Stance/Pet Bars, Action Bars 2-8, Cooldown Manager Essential/Utility/Buffs/Tracked Bars, Cast Bar, and Party/Raid Frames) plus BNet Toast and World Refresh Timer (`EBS_ShardTransfer`) onto Mainhand even when EllesmereUI modifies Edit Mode settings, strips preset metadata on save, or places edge-pinned frames near a display boundary; respects Unlock Mode visual overhang (`getInsets` and the World Refresh Timer minimize button) so Forever Square Minimap borders and title bars stay inside Mainhand; applies the active Offhand window theme border to the EllesmereUI HUD Preview dialog; and reloads EllesmereUI 10.0.8 unit frames and borders on `PP.mult` span shifts to prevent blank/disappearing target frames (with `EllesmereTargetLayers` diagnostics).
+- Forever Gamepad Group Finder and UI panels: added `LFGParentFrame` (Forever's Group Finder window) plus 16 standard Blizzard UIPanel windows (Bank, Guild Bank, Class Trainer, Pet Stable, Stable, Inspect, Trade, Dressing Room, Item Text, Guild/Tabard NPC panels, Quest Log, Guild, Crafting, and Achievements) to Forever's Gamepad destination-panel adapter so they center on Mainhand with an independent drag handle instead of staying stuck in the top-left corner of Offhand.
+- System status messages and cast bars: standard Blizzard Edit Mode layouts and `Repair HUD` now place and recover the player Cast Bar (`PlayerCastingBarFrame` / `CastingBarFrame`) onto Mainhand, alongside keeping `ActionStatus` ("Screenshot Captured", "Music on/off") and `OverlayPlayerCastingBarFrame` (profession and quest gather progress bars) centered inside Mainhand.
+
 ## [2.1.5-beta.48] - 2026-12-05
 
 Paired with Windows Companion **2.1.9-beta.6**.

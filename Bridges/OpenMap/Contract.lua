@@ -31,9 +31,10 @@ end
 local function ReviewedWidthRule()
     local version = _G.OpenMap and _G.OpenMap.version
     if type(version) ~= "string" then return end
-    if version == "v0.8.16" or version == "0.8.16" then return "body" end
     local patch = version:match("^v?0%.8%.(%d+)$")
-    if (patch and tonumber(patch) <= 15) or version == "v0.7.5-beta" then return "outer" end
+    local patchNum = patch and tonumber(patch)
+    if patchNum and (patchNum == 16 or patchNum == 17) then return "body" end
+    if (patchNum and patchNum <= 15) or version == "v0.7.5-beta" then return "outer" end
 end
 
 -- A newly opened quest pane can report the previous outer width until the
@@ -120,6 +121,38 @@ function Contract.GetWindowSidebarWidth(map, db, tick)
         observed.confirmed = true
     end
     if observed and observed.confirmed then return outer and 0 or pane end
+end
+
+-- Return the confirmed width convention ("body" or "outer") when known for the
+-- current map/db pair so workspace snapshots survive future unreviewed tags.
+function Contract.GetConfirmedWidthRule(map, db)
+    if not map or type(db) ~= "table" or not _G.OpenMap then return nil end
+    if Contract.GetWindowSidebarWidth(map, db) == nil then return nil end
+    local version = _G.OpenMap.version
+    if observed and observed.confirmed and observed.map == map
+        and observed.db == db and observed.version == version then
+        return observed.rule
+    end
+    local reviewed = ReviewedWidthRule()
+    if reviewed and not (disputedDB == db and disputedVersion == version) then
+        return reviewed
+    end
+end
+
+function Contract.GetSidebarWidthForRule(map, rule)
+    if (rule ~= "body" and rule ~= "outer") or not map
+        or type(map.IsShown) ~= "function" or type(map.IsMaximized) ~= "function"
+        or (map.IsForbidden and map:IsForbidden()) or map:IsMaximized() then
+        return nil
+    end
+    if rule == "outer" then return 0 end
+    local log = map.QuestLog
+    if log and type(log.IsShown) ~= "function" then return nil end
+    if not log or not log:IsShown() then return 0 end
+    local layoutWidth = IsFiniteNumber(map.questLogWidth) and map.questLogWidth > 0 and map.questLogWidth or nil
+    local pane = type(log.GetWidth) == "function" and log:GetWidth()
+    if not IsFiniteNumber(pane) or pane <= 0 then pane = layoutWidth end
+    return layoutWidth or pane
 end
 
 local function ValidOpenMapWindowSchema(db, requireWindowFields)

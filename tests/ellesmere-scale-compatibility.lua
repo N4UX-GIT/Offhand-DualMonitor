@@ -56,4 +56,62 @@ EllesmereUI.PP.UpdateMult=function() error('vendor boom') end;Bridges:RefreshSca
 assert(Bridges.errors.EllesmereUI and Bridges.errors.EllesmereUI:find('vendor boom',1,true),
     'a failing vendor refresh must be recorded by the dispatcher')
 EllesmereUI=nil
+
+-- Scale-change resync: when RefreshScale shifts PP.mult while spanned, EllesmereUI's
+-- pixel-grid borders and unit-frame layout refresh once per scale delta, without
+-- repeating on unchanged refreshes or while inactive/in combat.
+do
+    local resnapCalls, pxCalls, reloadCalls = 0, 0, 0
+    local scaleMetrics = { isSpanned = true }
+    local scaleAddon = {
+        db = { enabled = true },
+        Viewport = { GetMetrics = function() return scaleMetrics end },
+        ApplyFullLayout = function() end,
+    }
+    dofile('tests/support/core-bridges.lua').Load(scaleAddon, {'Bridges/EllesmereUI/Bridge.lua', 'Bridges/EllesmereUI/Scale.lua'})
+    local bridgeScale = scaleAddon.API.GetBridgeNamespace('EllesmereUI').Scale
+
+    root = 0.64
+    EllesmereUIDB = { ppUIScale = 0.64 }
+    EllesmereUI = {
+        PP = {
+            perfect = 768 / 1440,
+            mult = (768 / 1440) / 0.64,
+            UpdateMult = function() EllesmereUI.PP.mult = EllesmereUI.PP.perfect / EllesmereUIDB.ppUIScale end,
+            ResnapAllBorders = function() resnapCalls = resnapCalls + 1 end,
+        },
+        ReapplyPxBorders = function() pxCalls = pxCalls + 1 end,
+    }
+    _G._EUF_ReloadFrames = function() reloadCalls = reloadCalls + 1 end
+    timers = {}
+
+    -- Spanning changes UIParent scale without firing UI_SCALE_CHANGED.
+    root = 0.4344242424
+    bridgeScale:Refresh()
+    assert(resnapCalls == 1 and pxCalls == 1 and #timers == 1,
+        'pixel-grid shift on Refresh must resnap borders and schedule one coalesced frame reload')
+    -- Repeat calls at the same scale do not refire border/reload work.
+    bridgeScale:Refresh()
+    assert(resnapCalls == 1 and pxCalls == 1 and #timers == 1,
+        'unchanged pixel grid must not queue duplicate border/reload passes')
+    table.remove(timers, 1)()
+    assert(reloadCalls == 1, 'coalesced frame reload must run outside combat while active')
+
+    -- Combat suppresses both resnap/reload scheduling and pending timer execution.
+    root = 0.50
+    combat = true
+    bridgeScale:Refresh()
+    assert(resnapCalls == 1 and pxCalls == 1 and #timers == 0,
+        'combat lockdown must prevent scale-change border/reload dispatch')
+    combat = false
+    bridgeScale:Refresh()
+    assert(resnapCalls == 2 and pxCalls == 2 and #timers == 1,
+        'scale change after leaving combat must resync borders and schedule reload')
+    scaleAddon.db.enabled = false
+    table.remove(timers, 1)()
+    assert(reloadCalls == 1, 'pending reload must yield if Offhand is disabled before it runs')
+
+    _G._EUF_ReloadFrames = nil
+    EllesmereUI = nil
+end
 print('PASS: Ellesmere pixel grid follows actual root; external scale refresh preserves preferences and yields when inactive/combat through the bridge contract')

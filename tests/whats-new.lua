@@ -120,8 +120,37 @@ local function Login()
 end
 
 local normalMetrics = metrics
--- Show the notice for the real manifest version to an account upgrading from Beta 47.
+-- Show the notice for the real manifest version to an account upgrading from Beta 48.
 do
+    local current = Load({lastSeenRelease = "2.1.5-beta.48"})
+    assert(current.fullVersion == "2.1.5-beta.49")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.title.text:find(current.fullVersion, 1, true))
+    assert(notice.heading.text == current.L.WHATS_NEW_49_FOREVER_TITLE)
+    assert(notice.body.text == current.L.WHATS_NEW_49_FOREVER_BODY
+        and notice.body.text:find("Forever Dungeon Routes", 1, true)
+        and notice.body.text:find("DaylightUI 2.8.1", 1, true)
+        and notice.body.text:find("OpenMap", 1, true)
+        and notice.body.text:find("Kintrok", 1, true) and not notice.body.text:find("David", 1, true))
+    assert(#notice.pages == 3, "Beta 49 release guide must cover Forever addons, HUD/alerts, and Gamepad/fallback changes")
+    notice.notesButton:Click()
+    assert(notice.link.text == "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. current.fullVersion)
+    notice.next:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_49_HUD_TITLE)
+    assert(notice.body.text == current.L.WHATS_NEW_49_HUD_BODY
+        and notice.body.text:find("blank target frames", 1, true)
+        and notice.body.text:find("Repair HUD", 1, true))
+    notice.next:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_49_GAMEPAD_TITLE)
+    notice.next:Click()
+    assert(not notice:IsShown() and OffhandDB.lastSeenRelease == current.fullVersion)
+end
+
+-- Keep the Beta 48 release notice coverage for an account upgrading from Beta 47.
+do
+    metadata["X-Offhand-Release"] = "beta.48"
+    metadata["X-Offhand-Addon-Release"] = "beta.48"
     local current = Load({lastSeenRelease = "2.1.5-beta.47"})
     assert(current.fullVersion == "2.1.5-beta.48")
     Login()

@@ -85,6 +85,54 @@ assert(rows[4].reason == "ELLESMERE_HUD_MODULE_MISSING" and rows[5].reason == "E
 assert(rawBar.anchorInfo.offsetX == 0 and generatedMinimap.anchorInfo.offsetY == -1184,
     "preview must not mutate native layout rows")
 
+do
+    local edgeMinimap = system(1, nil, "TOPRIGHT", 0, -1119.95)
+    local savedGen = context.generated.systems[2]
+    local savedSrc = context.source.systems[2]
+    context.source.systems[2] = system(1, nil, "TOPRIGHT", 0, 0)
+    context.generated.systems[2] = edgeMinimap
+    local edgeRows = transfer:Preview("ellesmere")
+    assert(edgeRows[2].position and not edgeRows[2].reason
+        and edgeRows[2].proposed.bottom + edgeRows[2].proposed.height <= context.rect.top + 0.01,
+        "an edge-pinned minimap with sub-pixel rounding overhang must stay transferable")
+    context.source.systems[2] = savedSrc
+    context.generated.systems[2] = savedGen
+end
+
+do
+    local savedMinimap = EllesmereUI._unlockRegisteredElements.EBS_Minimap
+    local savedGen = context.generated.systems[2]
+    local savedSrc = context.source.systems[2]
+    context.source.systems[2] = system(1, nil, "TOPRIGHT", 0, 0)
+    context.generated.systems[2] = system(1, nil, "TOPRIGHT", 0, -1120)
+    for _, mmScale in ipairs({1, 0.8}) do
+        local mmFrame = {
+            GetEffectiveScale = function() return mmScale end,
+            GetRect = function() return 4000 / mmScale - 198, 1440 / mmScale - 198, 198, 198 end,
+        }
+        EllesmereUI._unlockRegisteredElements.EBS_Minimap = {
+            getFrame = function() return mmFrame end,
+            getInsets = function() return -3, -3, -14.625, 9.375 end,
+        }
+        local copyRow = transfer:Preview("ellesmere")[2]
+        local top = copyRow.groupProposed.bottom + copyRow.groupProposed.height
+        local right = copyRow.groupProposed.left + copyRow.groupProposed.width
+        assert(copyRow.position and not copyRow.linkedGroup
+            and top <= context.rect.top + 0.01 and right <= context.rect.right + 0.01
+            and math.abs(copyRow.position.x - (-3)) < 0.01
+            and math.abs(copyRow.position.y - (-1120 / mmScale - 14.625)) < 0.01,
+            "Copy must pull edge-pinned minimap inside Mainhand by getInsets overhang at scale " .. mmScale)
+
+        local fitRow = transfer:Preview("fit")[2]
+        assert(fitRow.position and fitRow.reason ~= "ELLESMERE_HUD_KEEP"
+            and fitRow.groupProposed.bottom + fitRow.groupProposed.height <= context.rect.top + 0.01,
+            "Fit must catch a minimap whose visual getInsets overhang bleeds above Mainhand at scale " .. mmScale)
+    end
+    EllesmereUI._unlockRegisteredElements.EBS_Minimap = savedMinimap
+    context.source.systems[2] = savedSrc
+    context.generated.systems[2] = savedGen
+end
+
 local microBar = system(0, 1, "RIGHT", -4, 0, "MicroMenuContainer")
 microBar.anchorInfo.relativePoint = "LEFT"
 MicroMenuContainer = frame(.5)
@@ -459,6 +507,8 @@ dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/EllesmereUI/Prev
 importOptions, overrides = nil, nil
 transfer:ShowPreview("ellesmere")
 assert(not preview.selected, "the preview's row selection must not accent the dialog border")
+assert(preview.uiSettingsBorder == true and preview.title ~= nil,
+    "the EllesmereUI preview dialog must opt into the Offhand themed settings border")
 assert(review.enabled and preview.status.text:find(addon.L.ELLESMERE_HUD_NEW_PROFILE_NAME, 1, true),
     "an available import must explain how to name the new profile")
 

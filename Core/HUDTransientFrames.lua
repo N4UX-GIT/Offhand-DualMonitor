@@ -1485,6 +1485,102 @@ function Transient.Install(HUD, services)
         return false
     end
 
+    local actionStatusUpdating = false
+    local actionStatusMethodHooks = setmetatable({}, { __mode = "k" })
+    local overlayCastPoints = setmetatable({}, { __mode = "k" })
+
+    local function RestoreActionStatus(frame)
+        if not frame or not frame._OffhandMainhandActionStatus
+            or not CanPositionMainhandTransient(frame, { normalizeScale = true }) then
+            return
+        end
+        local parent = (frame.GetParent and frame:GetParent()) or UIParent
+        actionStatusUpdating = true
+        pcall(function()
+            frame:ClearAllPoints()
+            if frame.SetAllPoints and parent then
+                frame:SetAllPoints(parent)
+            end
+        end)
+        actionStatusUpdating = false
+        frame._OffhandMainhandActionStatus = nil
+    end
+
+    local function PositionActionStatus(frame, m)
+        if actionStatusUpdating then return end
+        local parent = frame.GetParent and frame:GetParent()
+        if (parent and parent ~= UIParent) or frame.alternateParentFrame ~= nil then
+            RestoreActionStatus(frame)
+            return
+        end
+        local scale = frame.GetEffectiveScale and frame:GetEffectiveScale()
+        local parentScale = UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+        if not OrdinaryNumber(scale) or not OrdinaryNumber(parentScale)
+            or scale <= 0 or parentScale <= 0 then
+            return
+        end
+        local factor = parentScale / scale
+        actionStatusUpdating = true
+        local ok = pcall(Points, frame,
+            {"BOTTOMLEFT", UIParent, "BOTTOMLEFT", m.gameLeft * factor, m.gameBottom * factor},
+            {"TOPRIGHT", UIParent, "BOTTOMLEFT", m.gameRight * factor, m.gameTop * factor})
+        actionStatusUpdating = false
+        if ok then
+            frame._OffhandMainhandActionStatus = true
+        end
+    end
+
+    local function RestoreOverlayCastBars()
+        for _, spec in ipairs(mainhandTransientFrames) do
+            if spec.uiParentCenterOnly then
+                local frame = ResolveMainhandTransient(spec)
+                local state = frame and overlayCastPoints[frame]
+                if state and CanPositionMainhandTransient(frame, spec) then
+                    local userPlaced = frame.IsUserPlaced and frame:IsUserPlaced()
+                    local current = frame.GetNumPoints and frame:GetNumPoints() == 1 and ReadPopupPoint(frame)
+                    if not userPlaced and SamePopupPoint(current, state.applied) then
+                        Points(frame, state.original)
+                    end
+                end
+                if frame then overlayCastPoints[frame] = nil end
+            end
+        end
+    end
+
+    local function PositionOverlayCastBar(frame, spec, m)
+        if not frame.GetNumPoints or not frame.GetPoint or not frame.GetEffectiveScale then return end
+        local state = overlayCastPoints[frame]
+        local userPlaced = frame.IsUserPlaced and frame:IsUserPlaced()
+        if userPlaced then
+            overlayCastPoints[frame] = nil
+            return
+        end
+        local current = frame:GetNumPoints() == 1 and ReadPopupPoint(frame) or nil
+        local owned = state and SamePopupPoint(current, state.applied)
+        local original
+        if owned then
+            original = state.original
+        elseif current and (current[2] == nil or current[2] == UIParent)
+            and current[1] == "CENTER" and (current[3] == nil or current[3] == "CENTER") then
+            original = current
+        else
+            overlayCastPoints[frame] = nil
+            return
+        end
+        local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        if not OrdinaryNumber(scale) or not OrdinaryNumber(parentScale)
+            or scale <= 0 or parentScale <= 0 then
+            return
+        end
+        local factor = parentScale / scale
+        local px = (m.gameLeft + m.gameRight) / 2 + (spec.x or 0) * (m.hudScale or 1)
+        local py = (m.gameBottom + m.gameTop) / 2 + (spec.y or 0) * (m.hudScale or 1)
+        local desired = { spec.point or "CENTER", UIParent, "BOTTOMLEFT", px * factor, py * factor }
+        Prepare(frame, m)
+        overlayCastPoints[frame] = { original = original, applied = desired }
+        Points(frame, desired)
+    end
+
     local function PositionTimerTracker(frame, m)
         local parent = frame.GetParent and frame:GetParent()
         if parent and parent ~= UIParent then
@@ -1540,6 +1636,8 @@ function Transient.Install(HUD, services)
         if not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect
             or not m or not m.isSpanned then
             ReleasePetBattleBounds()
+            RestoreActionStatus(_G.ActionStatus)
+            RestoreOverlayCastBars()
             return
         end
 
@@ -1551,10 +1649,14 @@ function Transient.Install(HUD, services)
                 pcall(function()
                     if spec.secure then
                         PositionSecureMainhandTransient(frame, spec, m)
+                    elseif spec.uiParentCenterOnly then
+                        PositionOverlayCastBar(frame, spec, m)
                     else
                         Prepare(frame, m)
                         if spec.normalizeScale then NormalizeMainhandTransientScale(frame) end
-                        if spec.bounds then
+                        if spec.actionStatusBounds then
+                            PositionActionStatus(frame, m)
+                        elseif spec.bounds then
                             PositionTimerTracker(frame, m)
                         else
                             Anchor(frame, spec.point, m, spec.x, spec.y, true)
@@ -1617,7 +1719,8 @@ function Transient.Install(HUD, services)
                         and addonName ~= "Blizzard_StaticPopup"
                         and addonName ~= "Blizzard_OverrideActionBar"
                         and addonName ~= "Blizzard_ChallengesUI"
-                        and addonName ~= "Blizzard_StaticPopup_Game" then return end
+                        and addonName ~= "Blizzard_StaticPopup_Game"
+                        and addonName ~= "Blizzard_ActionStatus" then return end
                     HUD:HookMainhandTransientFrames()
                     HUD:PositionMainhandTransientFrames()
                     if C_Timer and C_Timer.After then
@@ -1637,24 +1740,39 @@ function Transient.Install(HUD, services)
             -- existing layout/ticker pass after combat.
             if not spec.secure and not spec.specialPopup
                 and not (Offhand.isRetail and (spec.retailSpecialPopup or spec.retailNotification))
-                and CanPositionMainhandTransient(frame, spec)
-                and not transientHooks[frame] and frame.HookScript then
-                transientHooks[frame] = true
-                frame:HookScript("OnShow", function()
-                    HUD:PositionMainhandTransientFrames()
-                    if C_Timer and C_Timer.After then
-                        for _, delay in ipairs({0, 0.05, 0.2}) do
-                            C_Timer.After(delay, function() HUD:PositionMainhandTransientFrames() end)
-                        end
-                    end
-                end)
-                if spec.hookEvent then
-                    frame:HookScript("OnEvent", function()
+                and CanPositionMainhandTransient(frame, spec) then
+                if not transientHooks[frame] and frame.HookScript then
+                    transientHooks[frame] = true
+                    frame:HookScript("OnShow", function()
                         HUD:PositionMainhandTransientFrames()
                         if C_Timer and C_Timer.After then
-                            C_Timer.After(0, function() HUD:PositionMainhandTransientFrames() end)
+                            for _, delay in ipairs({0, 0.05, 0.2}) do
+                                C_Timer.After(delay, function() HUD:PositionMainhandTransientFrames() end)
+                            end
                         end
                     end)
+                    if spec.hookEvent then
+                        frame:HookScript("OnEvent", function()
+                            HUD:PositionMainhandTransientFrames()
+                            if C_Timer and C_Timer.After then
+                                C_Timer.After(0, function() HUD:PositionMainhandTransientFrames() end)
+                            end
+                        end)
+                    end
+                end
+                if spec.actionStatusBounds and hooksecurefunc then
+                    local hooked = actionStatusMethodHooks[frame] or {}
+                    actionStatusMethodHooks[frame] = hooked
+                    for _, methodName in ipairs({"UpdateParent", "DisplayMessage"}) do
+                        if type(frame[methodName]) == "function" and not hooked[methodName] then
+                            hooked[methodName] = true
+                            hooksecurefunc(frame, methodName, function()
+                                if not actionStatusUpdating then
+                                    HUD:PositionMainhandTransientFrames()
+                                end
+                            end)
+                        end
+                    end
                 end
             end
         end

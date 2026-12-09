@@ -4,8 +4,8 @@
 ## Notes: Keep Conquest of Azeroth gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.48
-## X-Offhand-Addon-Release: beta.48
+## X-Offhand-Release: beta.49
+## X-Offhand-Addon-Release: beta.49
 ## X-Offhand-Companion-Version: 2.1.9
 ## X-Offhand-Companion-Release: beta.6
 ## X-Offhand-Companion-Protocol: 1
@@ -180,6 +180,7 @@ Bridges\ForeverAuras\Bridge.lua
 Bridges\ForeverCore\Bridge.lua
 Bridges\ForeverDungeonJournal\Bridge.lua
 Bridges\ForeverDungeonJournal\Anchors.lua
+Bridges\ForeverDungeonRoutes\Bridge.lua
 Bridges\ForeverLedger\Bridge.lua
 Bridges\ForeverLevelingBiS\Bridge.lua
 Bridges\ForeverPlus\Bridge.lua

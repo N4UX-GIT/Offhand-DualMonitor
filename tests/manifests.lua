@@ -264,6 +264,7 @@ local expectedAnchorBridges = {
     "Bridges/ForeverCore/Bridge.lua",
     "Bridges/ForeverDungeonJournal/Bridge.lua",
     "Bridges/ForeverDungeonJournal/Anchors.lua",
+    "Bridges/ForeverDungeonRoutes/Bridge.lua",
     "Bridges/ForeverLedger/Bridge.lua",
     "Bridges/ForeverLevelingBiS/Bridge.lua",
     "Bridges/ForeverPlus/Bridge.lua",
@@ -352,7 +353,7 @@ local foreverText = assert(io.open("Offhand_Forever.toc", "rb")):read("*a")
 assert(foreverText:match("## OptionalDeps:%s*DaylightUI"), "Forever manifest should declare OptionalDeps: DaylightUI for load order")
 local foreverOptionalDeps = "," .. (assert(foreverText:match("## OptionalDeps:([^\r\n]*)")):gsub("%s", "")) .. ","
 for _, target in ipairs({ "AnglersJournal", "Beastfinder", "BeastTrainingTracker", "DialogueUI", "EasyFishing", "ForeverLedger", "ForeverPlus", "Gathercraft",
-    "MobInfo2", "Questie", "QuestieTrace", "RareScanner", "ForeverDungeonJournal",
+    "MobInfo2", "Questie", "QuestieTrace", "RareScanner", "ForeverDungeonJournal", "ForeverDungeonRoutes",
     "AllTheThings", "Atlas", "AtlasLootClassic", "AtlasLootContinued", "Attune", "Auctionator",
     "BetterBlizzFrames", "BetterBlizzPlates", "BigWigs", "BtWQuests", "CooldownManagerCentered", "DBM-Core",
     "Decursive", "EnhanceQoL", "FojjiCore", "ForeverAuras", "ForeverCore", "ForeverLevelingBiS",

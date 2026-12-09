@@ -1,20 +1,19 @@
-# Offhand 2.1.5 Beta 48
+# Offhand 2.1.5 Beta 49
 
-## Maps, bags and DaylightUI on Forever
+## Forever Dungeon Routes, DaylightUI and OpenMap
 
-- **OpenMap** turns on Auto-Fit by default for new profiles so dragging or moving the map between monitors scales it to fit automatically. When camera tracking is enabled, OpenMap centers on your character. Out of combat, your map stays open on Offhand across Escape and reloads, and returns to its previous Offhand position, scale and custom size after re-spanning or switching window layouts.
-- **DaylightUI 2.6.2 and bags** (thanks to **Kintrok**): keeps DaylightUI's Last Light death scene on Mainhand instead of stretching across both screens, adds its new Guild window to DaylightUI's supported windows, keeps the cooldown editor spell tray anchored on Mainhand, keeps DaylightUI bags open on Offhand when closing the auction house, mailbox or merchant, fixes a false Baganator conflict warning when using stock bags with DaylightUI, and carries an open Blizzard backpack into Baganator across a reload.
-- **Forever dungeon, dialog and controller fixes**: dungeon party speech bubbles, party buffs, combat bag tooltips and Forever's Chat Settings window stay properly sized and anchored inside Mainhand. In Forever's Gamepad UI, pressing Back returns to gameplay without closing open map or bag panels on Offhand.
+- **Forever Dungeon Routes** (thanks to **Kintrok**): new built-in bridge keeps the route window, small map, tracker, dialog and weekly display off the seam. Inside a supported dungeon, the route window temporarily replaces an open world map on Offhand with the same rectangle, layering, Escape protection and world map toggle (`/offhand dungeonmap on|off`), then hands back the world map when you leave.
+- **DaylightUI 2.8.1 and OpenMap v0.8.17** (thanks to **Kintrok**): DaylightUI's inspect stats panel (`sideW`) now counts toward its side-by-side width so neighboring windows do not overlap it. OpenMap v0.8.17 is supported, and Offhand preserves your saved Offhand map position, scale and confirmed size after unspanned resets and future OpenMap updates.
 
-## Manual window setup and HUD layouts
+## EllesmereUI HUD setup, alerts and cast bars
 
-- Manual window placement now includes an inline Offhand side picker, a pulsing golden corner drag arrow and a far-edge alignment arrow, along with clearer calibration and reload instructions and top clamping on Mainhand for bordered mixed-height spans.
-- Companion and Manual Edit Mode HUD layouts are stored separately per character so switching between Companion and Manual setup keeps each layout intact. Single-screen recovery prompts clear automatically after a manual re-span, and HUD setup prompts display your active Offhand profile and available layout without stacking duplicate popups.
+- **Copy Offhand to EllesmereUI** now moves untouched Edit Mode defaults (including Cooldown Manager bars, Cast Bar, Party/Raid Frames, Stance/Pet Bars, and Boss Frames) plus Battle.net Toasts and Forever's World Refresh Timer onto Mainhand. Visual borders and title bars (such as Forever Square Minimap headers and the World Refresh Timer minimize button) stay inside Mainhand, and the HUD Preview window now uses your active Offhand window theme.
+- **EllesmereUI 10.0.8, Edit Mode Cast Bar, and alerts**: EllesmereUI 10.0.8 unit frames and borders now reload cleanly across span pixel-scale shifts (`PP.mult`) to prevent blank or disappearing target frames. Standard Blizzard Edit Mode layouts and **Repair HUD** now place the player Cast Bar on Mainhand, and system status messages (such as "Screenshot Captured" or "Music on/off") along with profession/gather progress bars stay centered inside Mainhand.
 
-## Settings, What's New and client support
+## Forever Gamepad panels and span fallback
 
-- Moved **Panel layouts** under **Window placement** so **Profiles** focuses on full account-wide setups. Manual display geometry cards now hide while Companion manages your layout.
-- Added both Windows and Linux Companion download options in the setup guide chooser, made the What's New dialog more compact with symmetric footer buttons (**Companion updates** and **Release notes**), updated manifests for Retail **12.2.0**, clarified CoA-only 3.3.5a support, and proofread all ten non-English translations.
+- In Forever's **Gamepad UI**, **Group Finder** (`LFGParentFrame`) and additional standard panels (**Bank**, **Guild Bank**, **Class Trainer**, **Pet Stable**, **Inspect**, **Trade**, **Dressing Room**, **Item Text**, **Quest Log**, **Guild**, **Crafting**, and **Achievements**) now open centered on Mainhand with an independent drag handle instead of stuck in the top-left corner of Offhand.
+- If a saved manual window size does not match your current WoW window, Offhand falls back cleanly to an active Companion layout and notifies you in chat (`/offhand wizard`).
 
 ## Installing the beta
 

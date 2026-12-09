@@ -154,13 +154,14 @@ end
 
 -- OpenMap's windowScale settings action on Forever: the option, the settings
 -- it writes, their current scale and the setting's key, or nothing.
-function Provider:ReadScaleOption()
+function Provider:ReadScaleOption(allowNativeSize)
     -- Reviewed internal contract, not a public setter API. No mod:Refresh:
     -- rebuilding MapCanvas data providers is outside this settings action.
     local module, ownerDB = Contract.GetOpenMapWindowModule()
     if not module or not Number(ownerDB.windowScale)
-        or type(module.WindowOptions) ~= "function"
-        or Contract.GetWindowSidebarWidth(_G.WorldMapFrame, ownerDB) == nil then return end
+        or type(module.WindowOptions) ~= "function" then return end
+    if not (allowNativeSize and not ownerDB.windowSize)
+        and Contract.GetWindowSidebarWidth(_G.WorldMapFrame, ownerDB) == nil then return end
     local options = {}
     module:WindowOptions(options, function() return ownerDB.windowScale end,
         function(_, value) ownerDB.windowScale = value end,
@@ -246,11 +247,31 @@ function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
             if not ok or held then return end
         end
     end
+    local wasReset = not db.window and not db.windowSize and Number(db.windowScale) and math.abs(db.windowScale - 1) < .001
     local sidebar = Contract.GetWindowSidebarWidth(map, db)
+    local allowNativeSize = false
+    local restoreSize
     if sidebar == nil then
-        -- Canvas opens the map immediately after this call. Give its own
-        -- OnShow and deferred pane refit time to settle before seeding a save.
-        if db.windowSize then
+        if not db.windowSize then
+            if wasReset and snap and snap.version == (_G.OpenMap and _G.OpenMap.version)
+                and IsValidSize(snap.windowSize)
+                and (snap.widthRule == "body" or snap.widthRule == "outer")
+                and Contract.GetSidebarWidthForRule then
+                sidebar = Contract.GetSidebarWidthForRule(map, snap.widthRule)
+                if sidebar ~= nil then
+                    restoreSize = { snap.windowSize[1], snap.windowSize[2] }
+                    allowNativeSize = true
+                end
+            end
+            if sidebar == nil then
+                -- Future unreviewed OpenMap versions still allow position and scale
+                -- recovery from the saved snapshot using OpenMap's live native size.
+                sidebar = 0
+                allowNativeSize = true
+            end
+        else
+            -- Canvas opens the map immediately after this call. Give its own
+            -- OnShow and deferred pane refit time to settle before seeding a save.
             request = request or {map=map, db=db, saved=position, resolve=resolve, remaining=4,
                 left=metrics.workspaceLeft, right=metrics.workspaceRight,
                 bottom=metrics.workspaceBottom, top=metrics.workspaceTop}
@@ -259,21 +280,20 @@ function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
                 pendingReopen = request
                 Recovery:ObserveUserDrag(map)
             end
+            return
         end
-        return
     end
-    local option, _, scale = self:ReadScaleOption()
+    local option, _, scale = self:ReadScaleOption(allowNativeSize)
     if not option then return end
     local frameScale = Number(map:GetScale())
     local parentScale, effective = Number(UIParent:GetEffectiveScale()), Number(map:GetEffectiveScale())
     if not frameScale or frameScale <= 0 or not parentScale or parentScale <= 0 or not effective or effective <= 0 then return end
-    local wasReset = not db.window and not db.windowSize and Number(scale) and math.abs(scale - 1) < .001
-    local restoreSize
     if wasReset and snap then
         if Number(snap.windowScale) and snap.windowScale >= .5 and snap.windowScale <= 1.6 then
             scale = snap.windowScale
         end
-        if IsValidSize(snap.windowSize) and snap.version == (_G.OpenMap and _G.OpenMap.version) then
+        if not restoreSize and not allowNativeSize and IsValidSize(snap.windowSize)
+            and snap.version == (_G.OpenMap and _G.OpenMap.version) then
             restoreSize = { snap.windowSize[1], snap.windowSize[2] }
         end
     end
