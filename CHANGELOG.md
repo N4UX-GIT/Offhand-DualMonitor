@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Addon-centred Blizzard popups on Forever: when an addon shows one of Blizzard's popups (`StaticPopup1`-`4`) and then re-anchors it to the centre of the screen, as Total RP 3 and DungeonsForever do, Offhand now moves it to the centre of Mainhand instead of leaving it on the seam. The addon's own offset is kept and its anchor is put back when the popup closes or the layout stops spanning. Not yet checked in a client.
+
 ## [2.1.5-beta.49] - 2026-12-09
 
 Paired with Windows Companion **2.1.9-beta.6**.
