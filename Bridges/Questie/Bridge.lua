@@ -1,6 +1,8 @@
 -- Questie bridge (built into Offhand).
 -- With UIParent spanning every monitor, its middle is the seam between them. Questie puts several things
 -- there: the first-run "choose objective type" window (Modules\Tutorial\ChooseObjectiveType.lua), the
+-- My Journey window with its note and import windows (Questie 12.19: Modules\Journey, each built by
+-- QuestieOptionsWindow.Create, which anchors CENTER on UIParent and saves no position), the
 -- profiler indicator (Modules\Profiler\QuestieProfilerUI.lua), its confirmation dialogs, which
 -- LibPopupStack-1.0 stacks at the top centre of UIParent, and QuestieTrace's consent prompt
 -- (QuestieTrace\Widgets\Dialog.lua), which places itself the same way. Each is moved to the same spot of the
@@ -28,6 +30,9 @@ if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared
 local fitter = Shared.NewAnchorFitter({
     QuestieTutorialChooseObjectiveType = { "CENTER", "CENTER", 0, 50 },
     QuestieProfilerIndicator = { "TOP", "TOP", 0, -4 },
+    QuestieJourneyFrame = { "CENTER", "CENTER", 0, 15 },        -- Modules\Journey\Window\JourneyWindow.lua
+    QuestieJourneyNoteFrame = { "CENTER", "CENTER", 0, 0 },     -- Modules\Journey\tabs\MyJourney\Note.lua
+    QuestieImportJourneyFrame = { "CENTER", "CENTER", 0, 0 },   -- Modules\Journey\tabs\MyJourney\QuestieJourneyShare.lua
 })
 local bridge = {}
 

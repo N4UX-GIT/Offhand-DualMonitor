@@ -140,11 +140,30 @@ Indicator:SetPoint("TOP", UIParent, "TOP", 0, -4)
 Client.Tick()
 AssertPoint(Indicator, "TOP>TOP -1280.0,-4.0", "the profiler indicator must move to the game's top centre")
 
+-- 5b. Questie 12.19's My Journey windows: created on first open, CENTER on UIParent
+-- (QuestieOptionsWindow.Create), the main window then at CENTER 0,15.
+local Journey = Client.Frame("QuestieJourneyFrame", UIParent)
+Journey:SetPoint("CENTER")
+Journey:SetPoint("CENTER", 0, 15)
+local Note = Client.Frame("QuestieJourneyNoteFrame", UIParent)
+Note:SetPoint("CENTER")
+local Import = Client.Frame("QuestieImportJourneyFrame", UIParent)
+Import:SetPoint("CENTER")
+Client.Tick()
+AssertPoint(Journey, "CENTER>CENTER -1280.0,15.0", "the My Journey window must move to the game centre")
+AssertPoint(Note, "CENTER>CENTER -1280.0,0.0", "the adventure note window must move to the game centre")
+AssertPoint(Import, "CENTER>CENTER -1280.0,0.0", "the journey import window must move to the game centre")
+Note:ClearAllPoints()
+Note:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 300, 900)
+Client.Tick()
+AssertPoint(Note, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "a dragged note window must be left alone")
+
 -- 7. The game on the right half
 Client.rect = { 2560, 0, 5120, 1440 }
 Client.Tick()
 AssertPoint(Choose, "CENTER>CENTER 1280.0,50.0", "the objective type window must follow to the right half")
 AssertPoint(Indicator, "TOP>TOP 1280.0,-4.0", "the profiler indicator must follow to the right half")
+AssertPoint(Journey, "CENTER>CENTER 1280.0,15.0", "the My Journey window must follow to the right half")
 Client.rect = { 0, 0, 2560, 1440 }
 Client.Tick()
 AssertPoint(Choose, "CENTER>CENTER -1280.0,50.0", "the objective type window must follow back to the left half")
@@ -157,6 +176,8 @@ AssertPoint(Choose, "CENTER>CENTER -900.0,300.0", "a dragged window must be left
 Client.spanned = false
 Client.Tick()
 AssertPoint(Indicator, "TOP>TOP 0.0,-4.0", "unspanned, the indicator must go back to Questie's default")
+AssertPoint(Journey, "CENTER>CENTER 0.0,15.0", "unspanned, the My Journey window must go back to Questie's default")
+AssertPoint(Note, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "unspanned, a dragged note window must stay where it was dragged")
 AssertPoint(Choose, "CENTER>CENTER -900.0,300.0", "unspanned, a dragged window must stay where it was dragged")
 Client.spanned = true
 Client.Tick()
@@ -311,7 +332,7 @@ assert(GameTooltip.owner == Button4 and GameTooltip.anchor == "ANCHOR_LEFT", "th
 -- 9. Diagnostics and errors
 local diag = Client.Diagnostics()
 -- The objective-type window was dragged above, so only the indicator still counts as moved.
-assert(diag:find("QuestieAnchors=1/2 QuestieIcons=3 QuestieWidth=2/2 QuestieTooltips=3", 1, true),
+assert(diag:find("QuestieAnchors=3/5 QuestieIcons=3 QuestieWidth=2/2 QuestieTooltips=3", 1, true),
     "diagnostics must show the bridge's tokens: " .. diag)
 assert(next(Client.Errors()) == nil, "the bridge must record no error")
 
