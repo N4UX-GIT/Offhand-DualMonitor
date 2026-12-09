@@ -13,7 +13,9 @@ hook or registration) unless Questie is loaded on the Forever client.
 - **My Journey (Questie 12.19):** `QuestieJourneyFrame` (`CENTER` 0,15) and the two windows opened from it,
   `QuestieJourneyNoteFrame` ("Add New Adventure Note") and `QuestieImportJourneyFrame` ("Import Journey
   data", both `CENTER` 0,0), are moved the same way. Questie creates each on its first open and saves no
-  position for them, so without the bridge they open on the seam in every session.
+  position for them, so without the bridge they open on the seam in every session. The bridge post-hooks
+  `QuestieOptionsWindow.Create` to watch each as it is created, so the first open lands on the game
+  rectangle at once instead of after the next refresh.
 - **Dialogs:** Questie's dialogs stacked by LibPopupStack-1.0 (`TOP -> UIParent BOTTOMLEFT` at the top centre
   of the screen) are moved to the top centre of the game rectangle after each layout. The library's own
   `anchors` cache is never written.

@@ -52,7 +52,14 @@ Client.LoadOffhand()
 
 Questie = { db = { profile = { trackerWidthRatio = 0.2 } } }
 GetScreenWidth = function() return UIParent:GetWidth() end
-local modules = { QuestieTracker = {}, TrackerLayout = {} }
+local modules = { QuestieTracker = {}, TrackerLayout = {}, QuestieOptionsWindow = {} }
+-- QuestieOptionsWindow.Create: a hidden frame, CENTER on UIParent
+function modules.QuestieOptionsWindow.Create(settings)
+    local window = Client.Frame(settings.name, UIParent)
+    window:SetPoint("CENTER")
+    window:Hide()
+    return window
+end
 QuestieLoader = {}
 function QuestieLoader:ImportModule(name)
     modules[name] = modules[name] or { private = {} }
@@ -142,11 +149,20 @@ AssertPoint(Indicator, "TOP>TOP -1280.0,-4.0", "the profiler indicator must move
 
 -- 5b. Questie 12.19's My Journey windows: created on first open, CENTER on UIParent
 -- (QuestieOptionsWindow.Create), the main window then at CENTER 0,15.
-local Journey = Client.Frame("QuestieJourneyFrame", UIParent)
-Journey:SetPoint("CENTER")
+-- Built and shown in one call, as JourneyWindow.Show does: no Refresh runs in between.
+local Journey = modules.QuestieOptionsWindow.Create({ name = "QuestieJourneyFrame" })
 Journey:SetPoint("CENTER", 0, 15)
-local Note = Client.Frame("QuestieJourneyNoteFrame", UIParent)
-Note:SetPoint("CENTER")
+AssertPoint(Journey, "CENTER>CENTER 0.0,15.0", "a hidden My Journey window is not moved before it is shown")
+Journey:Show()
+AssertPoint(Journey, "CENTER>CENTER -1280.0,15.0", "the My Journey window must open on the game centre at once")
+local Note = modules.QuestieOptionsWindow.Create({ name = "QuestieJourneyNoteFrame" })
+Note:Show()
+AssertPoint(Note, "CENTER>CENTER -1280.0,0.0", "the adventure note window must open on the game centre at once")
+local Settings = modules.QuestieOptionsWindow.Create({ name = "QuestieStandaloneSettings" })
+Settings:Show()
+AssertPoint(Settings, "CENTER>CENTER 0.0,0.0", "the settings window is left to Options.lua")
+assert(Settings.hooks.OnShow == nil, "a window without a spot must not be hooked")
+-- A window that exists before the bridge sees it is picked up by the next tick
 local Import = Client.Frame("QuestieImportJourneyFrame", UIParent)
 Import:SetPoint("CENTER")
 Client.Tick()
