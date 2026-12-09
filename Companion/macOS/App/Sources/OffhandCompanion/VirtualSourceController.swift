@@ -10,7 +10,7 @@ final class VirtualSourceController: ObservableObject {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .native: return "Built-in (Free)"
+            case .native: return "macOS Native"
             case .betterDisplay: return "BetterDisplay"
             }
         }
@@ -101,7 +101,7 @@ final class VirtualSourceController: ObservableObject {
         let actionLabel = mode.map { "connect \($0.resolution)" } ?? "disconnect"
         DispatchQueue.global(qos: .userInitiated).async {
             let message: String
-            var diagnostic = "Built-in CGVirtualDisplay, action=\(actionLabel)"
+            var diagnostic = "macOS Native CGVirtualDisplay, action=\(actionLabel)"
             var newActiveID: CGDirectDisplayID? = native.currentDisplayID
             var newName: String? = native.currentDisplayID != nil ? native.displayName : nil
             do {
@@ -136,7 +136,7 @@ final class VirtualSourceController: ObservableObject {
                     newActiveID = nil
                     newName = nil
                     diagnostic += ", result=disconnected"
-                    return "Built-in virtual display disconnected."
+                    return "macOS Native virtual display disconnected."
                 }
             } catch {
                 diagnostic += ", error=\(error.localizedDescription)"

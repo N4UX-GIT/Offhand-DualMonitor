@@ -21,11 +21,11 @@ final class NativeVirtualDisplay: @unchecked Sendable {
 
     private static func allocInstance(_ className: String) throws -> Unmanaged<AnyObject> {
         guard let cls = NSClassFromString(className) else {
-            throw SourceDisplayError("Built-in virtual display support is unavailable on this macOS version.")
+            throw SourceDisplayError("macOS Native virtual display support is unavailable on this macOS version.")
         }
         let allocSel = NSSelectorFromString("alloc")
         guard let method = class_getClassMethod(cls, allocSel) else {
-            throw SourceDisplayError("Cannot allocate built-in virtual display class \(className).")
+            throw SourceDisplayError("Cannot allocate macOS Native virtual display class \(className).")
         }
         typealias AllocFn = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>?
         let imp = unsafeBitCast(method_getImplementation(method), to: AllocFn.self)
@@ -159,12 +159,12 @@ final class NativeVirtualDisplay: @unchecked Sendable {
                  pause: () -> Void) throws -> UInt32 {
         if let id = currentDisplayID, let currentMode, displayObject != nil {
             guard currentMode.width == mode.width, currentMode.height == mode.height else {
-                throw SourceDisplayError("Disconnect the active built-in virtual display before changing its size.")
+                throw SourceDisplayError("Disconnect the active macOS Native virtual display before changing its size.")
             }
             if ready(id, mode) { return id }
         }
         guard Self.isAvailable else {
-            throw SourceDisplayError("Built-in virtual display support is unavailable on this macOS version. Switch source provider to BetterDisplay.")
+            throw SourceDisplayError("macOS Native virtual display support is unavailable on this macOS version. Switch source provider to BetterDisplay.")
         }
 
         let descriptor = try Self.initPlain("CGVirtualDisplayDescriptor")
@@ -193,7 +193,7 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         let applied = try Self.callBoolObject(display, "applySettings:", settings)
         let id = try Self.getUInt32(display, "displayID")
         guard applied, id != 0 else {
-            throw SourceDisplayError("macOS could not apply the built-in virtual display settings (\(mode.resolution)).")
+            throw SourceDisplayError("macOS could not apply the macOS Native virtual display settings (\(mode.resolution)).")
         }
 
         self.displayObject = display
@@ -220,7 +220,7 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         self.displayQueue = nil
         self.currentDisplayID = nil
         self.currentMode = nil
-        throw SourceDisplayError("macOS did not confirm the built-in virtual display at \(mode.resolution) (1x). [\(snapshot)]")
+        throw SourceDisplayError("macOS did not confirm the macOS Native virtual display at \(mode.resolution) (1x). [\(snapshot)]")
     }
 
     func disconnect(checkRemoval: (UInt32) throws -> Void,
@@ -244,6 +244,6 @@ final class NativeVirtualDisplay: @unchecked Sendable {
             if ProcessInfo.processInfo.systemUptime >= deadline { break }
             if attempt < 11 { pause() }
         }
-        throw SourceDisplayError("macOS still lists the built-in virtual display. Wait a moment and retry Disconnect.")
+        throw SourceDisplayError("macOS still lists the macOS Native virtual display. Wait a moment and retry Disconnect.")
     }
 }
