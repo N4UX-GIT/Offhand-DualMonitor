@@ -10,20 +10,32 @@ reported a window mismatch. The Store build can write a layout for that
 process, but only selects its build-12340 window handling for Ascension.
 The screenshots do not contain native window measurements.
 
-The paired Warmane candidate recognizes `Wow.exe` with Windows file version
+The paired Warmane Companion recognizes `Wow.exe` with Windows file version
 `3.3.5.12340`. A separate Windows file-read regression reproduced a timing
 failure in the first private candidate. Test 2 listens for the next marker
 read as soon as it has handled the previous one. A live Warmane span and
 restore are still pending.
 
+A later full-screen screenshot shows the French welcome page with its title
+bar visible and its **Commencer** button below the screen. The reporter had
+clicked **Span WoW Now** on Step 1. The guide's pre-span bounds and the
+installed candidate are unknown. Test 3 pairs the updated guide with the
+same Test 2 Companion.
+
 1. Close WoW and exit Store Companion from its tray menu. Extract the entire
-   Test 2 ZIP. Back up the previous addon outside the AddOns folder, then
+   Test 3 ZIP. Back up the previous addon outside the AddOns folder, then
    copy `AddOns\Offhand` into the Warmane installation's `Interface\AddOns`.
    Keep your existing SavedVariables.
 2. Run `Companion\Offhand.exe` from the extracted folder. Its title must
    include **Warmane Step 4 Test 2**. Start one Warmane client in Windowed
    mode and select **Wow (Wrath 3.3.5a)** in Companion. In game,
-   `/offhand diag` should show `warmane-step4-test2`.
+   `/offhand diag` should show `warmane-guide-test3`.
+   Open `/offhand guide` and check that **Commencer** is visible on the French
+   welcome page. Use the **−** and **+** buttons in the title bar to adjust
+   the size of the guide. To reproduce the report, leave Step 1 open,
+   click **Span WoW Now** in Companion and check the footer before reloading.
+   Choose **Commencer** and check that the footer stays reachable after
+   advancing and going back.
 3. For the reported setup, keep both 1920×1080 displays selected and Display 1
    as Mainhand. Resume Step 4, click **Span WoW Now** in Companion and
    **Reload UI** in the guide. Leave Companion running through the reload.

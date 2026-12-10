@@ -109,6 +109,24 @@ function Viewport:IsWrathWindowPairMissing()
         and ValidateCompanionPlan(raw) ~= nil
 end
 
+-- A guide can fit inside this fraction of UIParent even if the actual window
+-- still covers one monitor. Never use this preview to accept a span.
+function Viewport:GetWrathGuidePreview(metrics)
+    local raw = _G.OffhandCompanionTopology
+    if not metrics or metrics.isSpanned or metrics.topologyStatus == "RESTORED"
+        or type(raw) ~= "table" or self.observedWrathRestore == raw
+        or raw.schema ~= 1 or raw.mode ~= "DUAL_DISPLAY" then return end
+    local plan = ValidateCompanionPlan(raw)
+    if not plan or not CanvasAspect(metrics.screenWidth, metrics.screenHeight)
+        or not CanvasAspect(metrics.physicalWidth, metrics.physicalHeight) then return end
+    local game = plan.game
+    if not Near(game.width, metrics.physicalWidth) or not Near(game.height, metrics.physicalHeight) then return end
+    local ux, uy = metrics.screenWidth / plan.physicalWidth, metrics.screenHeight / plan.physicalHeight
+    return {isSpanned = true, gameLeft = game.x * ux, gameBottom = game.y * uy,
+        gameRight = (game.x + game.width) * ux, gameTop = (game.y + game.height) * uy,
+        gameWidth = game.width * ux, gameHeight = game.height * uy}
+end
+
 function Viewport:GetCompanionTopology(pw, ph, sw, sh, topology)
     local rawTopology = topology or _G.OffhandCompanionTopology
     local plan, failure = ValidateCompanionPlan(rawTopology)

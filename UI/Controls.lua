@@ -257,6 +257,7 @@ function Controls.FitDialog(frame, metrics)
     if frame.fitOnMainhand and metrics and metrics.isSpanned then
         scale = math.min(scale, height * 0.75 / frame:GetHeight(), width * 0.9 / frame:GetWidth())
     end
+    if frame.dialogFitFraction then scale = scale * frame.dialogFitFraction end
     local previous = frame.GetScale and frame:GetScale() or 1
     if math.abs(previous - scale) > 0.0001 then
         local cx, cy
@@ -272,6 +273,7 @@ function Controls.FitDialog(frame, metrics)
             frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * previous / scale, cy * previous / scale)
         end
     end
+    if frame.ApplyDialogAnchor and frame:ApplyDialogAnchor(metrics, scale) then return scale end
     -- Wrath changes UIParent scale when calibration activates the viewport or
     -- previews a HUD scale. A taller guide page can also change the dialog fit.
     if frame.CenterInMainhand and Offhand.isLegacyWrath then
