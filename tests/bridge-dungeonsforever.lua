@@ -84,6 +84,26 @@ local main = Make("DungeonsForever_MainFrame", "CENTER", 0, 0, { shown = false }
 local settings = Make("DungeonsForeverSettingsFrame", "CENTER", 0, 0)
 local map = Make("DungeonsForeverMapWindow", "CENTER", 0, 0)
 local mini = Make("DungeonsForeverMapMiniShell", "TOPLEFT", 20, -20)
+local miniMap = Client.Frame("DungeonsForeverMapMini", mini)
+local dungeon = {}
+_G.DungeonsForeverDB = { dungeon = dungeon }
+-- MapWindow.lua in 2.2.42 starts moving on left press and saves before right-click close
+-- or left-click restore. Model StartMoving changing the anchor but keeping its rectangle.
+local cursorX, downX = 0
+miniMap:SetScript("OnMouseDown", function(_, button)
+    if button ~= "LeftButton" then return end
+    downX = cursorX
+    Reanchor(mini, "TOPLEFT", "BOTTOMLEFT", mini:GetLeft(), mini:GetTop())
+end)
+miniMap:SetScript("OnMouseUp", function(self, button)
+    dungeon.miniPos = { math.floor(mini:GetLeft() + 0.5), math.floor(mini:GetTop() + 0.5) }
+    if button == "RightButton" or (button == "LeftButton" and math.abs(cursorX - downX) < 5) then self:Hide() end
+end)
+local function miniMouse(script, button)
+    local handler = miniMap:GetScript(script)
+    if handler then handler(miniMap, button) end
+    for _, hook in ipairs(miniMap.hooks[script] or {}) do hook(miniMap, button) end
+end
 local bag = Make("DFBagCleanupPanel", "CENTER", 0, 0)
 local confirm = Make("DFBagCleanupConfirm", "CENTER", 0, 40)
 local hints = Make("DFZoneHintListPanel", "CENTER", 0, 0)
@@ -160,10 +180,41 @@ Expect(orb, "LEFT>LEFT 2572.0,0.0", "out of combat the orb must move to the game
 Reanchor(mini, "TOPLEFT", "TOPLEFT", 20, -20)
 Expect(mini, "TOPLEFT>TOPLEFT 2580.0,-20.0", "the mini map re-anchored by MiniRestorePos must be refitted at once")
 
+UIParent.left, UIParent.top = 0, UIParent:GetHeight()
+mini.left, mini.top = 2580.2, 1419.6
+miniMouse("OnMouseDown", "RightButton")
+miniMouse("OnMouseUp", "RightButton")
+assert(not miniMap:IsShown() and dungeon.miniPos == nil, "closing the translated default must leave miniPos unset")
+Client.spanned = false
+Client.Tick()
+miniMap:Show()
+Reanchor(mini, "TOPLEFT", "TOPLEFT", 20, -20)
+Expect(mini, "TOPLEFT>TOPLEFT 20.0,-20.0", "reopening unspanned must use the native default")
+Client.spanned = true
+Client.Tick()
+assert(#miniMap.hooks.OnMouseDown == 1 and #miniMap.hooks.OnMouseUp == 1, "repeated refreshes must hook only once")
+miniMouse("OnMouseDown", "LeftButton")
+Expect(mini, "TOPLEFT>BOTTOMLEFT 2580.2,1419.6", "StartMoving must have replaced the anchor before our post-hook")
+miniMouse("OnMouseUp", "LeftButton")
+assert(not miniMap:IsShown() and dungeon.miniPos == nil, "restoring the main map must leave the unmoved default unsaved")
+miniMap:Show()
+Reanchor(mini, "TOPLEFT", "TOPLEFT", 20, -20)
+dungeon.miniPos = { 2580, 1420 }
+miniMouse("OnMouseDown", "RightButton")
+miniMouse("OnMouseUp", "RightButton")
+assert(dungeon.miniPos[1] == 2580 and dungeon.miniPos[2] == 1420, "a close must preserve a pre-existing save")
+
 -- 9. A dragged window and a saved mini map spot are left alone; unspanned puts the others back
 settings:ClearAllPoints()
 settings:SetPoint("CENTER", UIParent, "CENTER", 400, 80)
+miniMap:Show()
+dungeon.miniPos = nil
+miniMouse("OnMouseDown", "LeftButton")
+cursorX = 200
+mini.left, mini.top = 300, 900
 Reanchor(mini, "TOPLEFT", "BOTTOMLEFT", 300, 900)
+miniMouse("OnMouseUp", "LeftButton")
+assert(dungeon.miniPos[1] == 300 and dungeon.miniPos[2] == 900, "dragging the mini map must save its new position")
 Client.Tick()
 Expect(settings, "CENTER>CENTER 400.0,80.0", "a dragged settings window must be left alone")
 Expect(mini, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "a mini map restored from miniPos must be left alone")
@@ -193,5 +244,6 @@ Client.Tick()
 Diag("DungeonsForeverAnchors=0/18", "diagnostics must count no moved windows")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 _G.DF_NS = nil
+_G.DungeonsForeverDB = nil
 
 print("PASS: DungeonsForever bridge (inert loads, windows fit, refit, secure orb, get spots, dim layer, late modules, dragged, saved, unspanned, right half)")

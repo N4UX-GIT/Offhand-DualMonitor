@@ -23,9 +23,8 @@
 --   DungeonsForeverSpellRankFrame and card DungeonsForeverSpellRankCard
 --   (DungeonsForeverSpell/Core/SpellRankUI.lua: CENTER 0,40; TOP 0,-180 on every refresh).
 -- This file moves each of them to the same spot of the game rectangle while it still sits at the
--- addon's default (or where this file last put it). Every position the addon saves is written on a
--- drag stop (or, for the mini map, a click) and restores another anchor or offset, so a saved spot
--- is left alone. The zone orb is a secure button: it gets no hook and is only moved out of combat.
+-- addon's default (or where this file last put it). Saved positions take precedence. Clicking
+-- the mini map to close or restore it keeps its unsaved default. The secure orb only moves out of combat.
 -- Left alone: a window the player dragged; the gamepad warning's dim layer
 -- DungeonsForeverGamepadWarn and the click catchers that fill UIParent (Core/ZoneOrb.lua
 -- DFZoneOrbFoodCatch, Core/SettingsUI.lua, DungeonsForeverClass/Core/NativeTalentPage.lua,
@@ -87,8 +86,46 @@ local fitter = Shared.NewAnchorFitter({
 })
 local bridge = {}
 
+-- In 2.2.42 both right-click close and left-click restore hide the mini map after saving its
+-- rounded coordinates. A drag leaves the mini map shown.
+local watchedMini
+local function watchMiniClicks()
+    local mini, shell = _G.DungeonsForeverMapMini, _G.DungeonsForeverMapMiniShell
+    if not mini or mini == watchedMini or not shell or not mini.HookScript or mini:GetParent() ~= shell then return end
+    local store, pressed, left, top
+    mini:HookScript("OnMouseDown", function(_, button)
+        store = nil
+        local db = _G.DungeonsForeverDB
+        local dungeon = type(db) == "table" and db.dungeon
+        if type(dungeon) ~= "table" or dungeon.miniPos ~= nil then return end
+        local held = fitter.moved[shell]
+        if not held or (button ~= "LeftButton" and button ~= "RightButton") then return end
+        local x, y = shell:GetLeft(), shell:GetTop()
+        if type(x) ~= "number" or type(y) ~= "number" then return end
+        -- The provider already called StartMoving on left mouse-down. It can change the anchor
+        -- tuple immediately. Compare the physical location with our last TOPLEFT offset instead.
+        local scale = shell:GetEffectiveScale()
+        if not (scale > 0) then return end
+        local factor = UIParent:GetEffectiveScale() / scale
+        local expectedX = UIParent:GetLeft() * factor + held[1]
+        local expectedY = UIParent:GetTop() * factor + held[2]
+        left, top = math.floor(x + 0.5), math.floor(y + 0.5)
+        if left ~= math.floor(expectedX + 0.5) or top ~= math.floor(expectedY + 0.5) then return end
+        store, pressed = dungeon, button
+    end)
+    mini:HookScript("OnMouseUp", function(_, button)
+        local pos = store and store.miniPos
+        if button == pressed and not mini:IsShown() and type(pos) == "table" and pos[1] == left and pos[2] == top then
+            store.miniPos = nil
+        end
+        store = nil
+    end)
+    watchedMini = mini
+end
+
 function bridge:Refresh(reason)
     fitter:Refresh()
+    watchMiniClicks()
 end
 
 function bridge:GetDiagnostics()

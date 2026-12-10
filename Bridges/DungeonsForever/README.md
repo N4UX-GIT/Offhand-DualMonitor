@@ -23,6 +23,8 @@ are picked up whenever those modules load.
   the bridge last put it), and goes back to the default when Offhand is not spanned.
 - The mini map, bag cleanup, blacklist, boss loot panel and spell rank card are anchored again by
   the addon each time they open or refresh; the bridge fits them again at once.
+- Right-clicking to close the mini map or left-clicking to restore the main map keeps its default
+  placement available on the next display layout. Dragging the mini map still saves the chosen position.
 - The zone orb is a secure button: the bridge adds no hook to it and moves it only out of combat
   (on the next refresh after combat ends).
 
@@ -51,3 +53,5 @@ are picked up whenever those modules load.
   (DungeonsForever 2.2.41, DungeonsForeverClass 2.0.3, DungeonsForeverExplore 2.0.3,
   DungeonsForeverProf 2.0.4, DungeonsForeverSpell 2.3.12).
 - Automated tests pass (tests/bridge-dungeonsforever.lua). Live Forever QA is pending.
+- Mini map save and restore checked against the installed Dungeons Forever 2.2.42
+  `Core/MapWindow.lua` and `Core/MapUI.lua`.
