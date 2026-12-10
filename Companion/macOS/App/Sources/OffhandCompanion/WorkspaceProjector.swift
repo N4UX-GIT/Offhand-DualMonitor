@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreMedia
 import IOSurface
+import OffhandCore
 import QuartzCore
 import ScreenCaptureKit
 import WorkspaceProjection
@@ -37,6 +38,8 @@ import WorkspaceProjection
     private var cursorBridge: CursorBridge?
     private var watchdog: Timer?
     private var watchdogTicks = 0
+    private var watchdogPeak: TimeInterval = 0
+    private var lastTiming: String?
     private var frames = ProjectionFrames()
     private var localKeyMonitor: Any?
     private var globalKeyMonitor: Any?
@@ -63,7 +66,10 @@ import WorkspaceProjection
             : "idle(last=\(lastBridgeMode))"
         let caged = cursorBridge?.isCaged == true ? "yes" : "no"
         let overlay = showPointerOverlay ? "on" : "off"
-        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)"
+        let timing = (streamOutput?.timingSummary ?? lastTiming).map {
+            "\n" + $0 + " watchdogPeak=\(Int((watchdogPeak * 1000).rounded()))ms"
+        } ?? ""
+        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)" + timing
     }
 
     nonisolated override init() { super.init() }
@@ -86,6 +92,8 @@ import WorkspaceProjection
         status = "Waiting for the first WoW frame..."
         let current = frames.begin(at: uptime)
         watchdogTicks = 0
+        watchdogPeak = 0
+        lastTiming = nil
         let bitmapSize = CGSize(width: game.bitmapWidth, height: game.bitmapHeight)
         let chosenScreens = chooseScreens(for: ["Mainhand", "Workspace"], from: physicalScreens)
         open("Mainhand", surface: game.mainhand, bitmapSize: bitmapSize, screen: chosenScreens[0])
@@ -94,6 +102,8 @@ import WorkspaceProjection
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.frames.session == current else { return }
+                let started = self.uptime
+                defer { self.watchdogPeak = max(self.watchdogPeak, self.uptime - started) }
                 self.watchdogTicks += 1
                 self.cursorBridge?.ensureEnabled()
                 if self.ready, let activeGame = self.target {
@@ -592,6 +602,7 @@ import WorkspaceProjection
         capture = nil
         let activeStream = stream
         stream = nil
+        if let streamOutput { lastTiming = streamOutput.timingSummary }
         streamOutput = nil
         activeSampleBuffer = nil
         Task { try? await activeStream?.stopCapture() }
@@ -1161,6 +1172,14 @@ private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @u
     private let lock = NSLock()
     private var pendingFrame: (CMSampleBuffer, IOSurface)?
     private var deliveryScheduled = false
+    private var timing = ProjectionTiming()
+
+    var timingSummary: String {
+        lock.lock()
+        let snapshot = timing
+        lock.unlock()
+        return snapshot.summary
+    }
     private let onFrame: @MainActor @Sendable (UUID, CMSampleBuffer, IOSurface) -> Void
     private let onHeartbeat: @Sendable (UUID) -> Void
     private let onError: @Sendable (UUID, String) -> Void
@@ -1204,6 +1223,8 @@ private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @u
         let surface = unsafeBitCast(surfaceRef, to: IOSurface.self)
 
         lock.lock()
+        timing.received(pts: CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds,
+                        at: ProcessInfo.processInfo.systemUptime, replacing: pendingFrame != nil)
         pendingFrame = (sampleBuffer, surface)
         let shouldSchedule = !deliveryScheduled
         if shouldSchedule { deliveryScheduled = true }
@@ -1220,6 +1241,7 @@ private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @u
     private func drainFrame() {
         lock.lock()
         let next = pendingFrame
+        if next != nil { timing.dequeued(at: ProcessInfo.processInfo.systemUptime) }
         pendingFrame = nil
         deliveryScheduled = false
         lock.unlock()

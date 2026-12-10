@@ -179,6 +179,9 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         try Self.callVoidUInt32(descriptor, "setVendorID:", 0x4E34)
         try Self.callVoidUInt32(descriptor, "setProductID:", 0x0F4D)
         try Self.callVoidUInt32(descriptor, "setSerialNum:", 0x0001)
+        // Newer descriptors expose a second serial field. Both identify this same managed display.
+        let modernSerial = class_getInstanceMethod(object_getClass(descriptor), NSSelectorFromString("setSerialNumber:")) != nil
+        if modernSerial { try Self.callVoidUInt32(descriptor, "setSerialNumber:", 0x0001) }
         let queue = DispatchQueue(label: "offhand.virtual-display")
         if !Self.setOptionalObject(descriptor, "setDispatchQueue:", queue as AnyObject) {
             _ = Self.setOptionalObject(descriptor, "setQueue:", queue as AnyObject)
@@ -201,21 +204,14 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         self.currentDisplayID = id
         self.currentMode = mode
 
-        var configuredOnline = false
-        let deadline = ProcessInfo.processInfo.systemUptime + 8
-        for attempt in 0..<16 {
-            if ready(id, mode) { return id }
-            let isOnline = CGDisplayIsOnline(id) != 0
-            if (isOnline && !configuredOnline) || attempt == 1 || attempt == 3 || attempt == 6 {
-                if isOnline { configuredOnline = true }
-                configureDisplay(id, mode)
-                if ready(id, mode) { return id }
-            }
-            if ProcessInfo.processInfo.systemUptime >= deadline { break }
-            if attempt < 15 { pause() }
-        }
+        let started = ProcessInfo.processInfo.systemUptime
+        var observation = NativeDisplayConfirmation()
+        if observation.wait(ready: { ready(id, mode) }, online: { CGDisplayIsOnline(id) != 0 },
+                            configure: { configureDisplay(id, mode) },
+                            uptime: { ProcessInfo.processInfo.systemUptime }, pause: pause) { return id }
 
-        let snapshot = inspect(id)
+        let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+        let snapshot = inspect(id) + " polls=\(observation.polls) waitedMs=\(elapsed) sawOnline=\(observation.sawOnline) modernSerial=\(modernSerial)"
         self.displayObject = nil
         self.displayQueue = nil
         self.currentDisplayID = nil

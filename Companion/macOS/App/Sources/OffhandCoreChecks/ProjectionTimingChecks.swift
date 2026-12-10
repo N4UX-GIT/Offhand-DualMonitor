@@ -1,0 +1,54 @@
+import OffhandCore
+
+func checkProjectionTiming() {
+    var timing = ProjectionTiming()
+    for i in 0..<9 {
+        let t = Double(i) / 46
+        timing.received(pts: t, at: t + 10, replacing: false)
+        timing.dequeued(at: t + 10.001)
+    }
+    check(timing.summary.contains("sourcePTS=22ms/0@[] callback=22ms/0@[] mainDequeue=22ms/0@[]"),
+          "steady 46 FPS stays below the diagnostic gap threshold")
+    // Capture continues while the main queue stalls. Two newer frames replace the queued one.
+    for i in 9...11 {
+        let t = Double(i) / 46
+        timing.received(pts: t, at: t + 10, replacing: i > 9)
+    }
+    timing.dequeued(at: 10.31)
+    check(timing.summary.contains("complete=12 dequeued=10 replaced=2"), "count coalesced frames")
+    check(timing.summary.contains("mainDequeue=135ms/1@") && timing.summary.contains("queueWait=71ms/1@"),
+          "main-thread delay is visible even after replacement")
+    var upstream = ProjectionTiming()
+    for i in 0...6 {
+        let t = Double(i) * 3
+        upstream.received(pts: t, at: t + 5, replacing: false)
+        upstream.dequeued(at: t + 5)
+    }
+    check(upstream.summary.contains("sourcePTS=3000ms/6@[9.00,12.00,15.00,18.00]") &&
+          upstream.summary.contains("callback=3000ms/6@") && upstream.summary.contains("queueWait=0ms/0@[]"),
+          "recurring upstream gaps retain bounded history and do not imply main-queue delay")
+    upstream.received(pts: .nan, at: 25, replacing: false)
+    check(upstream.summary.contains("sourcePTS=3000ms/6@"), "ignore unavailable presentation timestamps")
+}
+
+func checkNativeDisplayConfirmation() {
+    var observation = NativeDisplayConfirmation()
+    var elapsed = 0.0
+    var configurations = 0
+    let offline = observation.wait(ready: { false }, online: { false }, configure: { configurations += 1 },
+                                   uptime: { elapsed }, pause: { elapsed += 0.5 })
+    check(!offline && !observation.sawOnline && observation.polls == 16 && configurations == 0,
+          "assigned but offline display cannot be configured or reported ready")
+    observation = NativeDisplayConfirmation()
+    elapsed = 0
+    let confirmed = observation.wait(ready: { configurations == 1 }, online: { elapsed >= 2 },
+                                    configure: { configurations += 1 }, uptime: { elapsed }, pause: { elapsed += 0.5 })
+    check(confirmed && observation.sawOnline && configurations == 1 && observation.polls == 5,
+          "configure on late online transition, then verify readiness")
+    observation = NativeDisplayConfirmation()
+    elapsed = 0
+    let wrongMode = observation.wait(ready: { false }, online: { true }, configure: {},
+                                    uptime: { elapsed }, pause: { elapsed += 2 })
+    check(!wrongMode && observation.sawOnline && observation.polls == 5,
+          "online with an unconfirmed mode times out")
+}

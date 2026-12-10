@@ -1,0 +1,60 @@
+import Foundation
+
+/// Per-session timing. The caller serializes capture and delivery updates.
+public struct ProjectionTiming {
+    private struct Stage {
+        var previous: TimeInterval?
+        var peak: TimeInterval = 0
+        var longCount = 0
+        var latest: [TimeInterval] = []
+
+        mutating func tick(_ time: TimeInterval, elapsed: TimeInterval) {
+            guard time.isFinite else { return }
+            if let previous { record(time - previous, elapsed: elapsed) }
+            previous = time
+        }
+
+        mutating func record(_ interval: TimeInterval, elapsed: TimeInterval) {
+            peak = max(peak, interval)
+            if interval >= 0.050 {
+                longCount += 1
+                if latest.count == 4 { latest.removeFirst() }
+                latest.append(elapsed)
+            }
+        }
+
+        var summary: String {
+            let times = latest.map { String(format: "%.2f", $0) }.joined(separator: ",")
+            return "\(Int((peak * 1000).rounded()))ms/\(longCount)@[\(times)]"
+        }
+    }
+
+    private var first: TimeInterval?
+    private var source = Stage(), capture = Stage(), delivery = Stage(), queueWait = Stage()
+    private var lastArrival: TimeInterval?
+    private var captured = 0, delivered = 0, replaced = 0
+
+    public init() {}
+
+    public mutating func received(pts: TimeInterval, at now: TimeInterval, replacing: Bool) {
+        let start = first ?? now
+        first = start
+        captured += 1
+        if replacing { replaced += 1 }
+        source.tick(pts, elapsed: now - start)
+        capture.tick(now, elapsed: now - start)
+        lastArrival = now
+    }
+
+    public mutating func dequeued(at now: TimeInterval) {
+        guard let arrival = lastArrival, let start = first else { return }
+        lastArrival = nil
+        delivered += 1
+        delivery.tick(now, elapsed: now - start)
+        queueWait.record(now - arrival, elapsed: now - start)
+    }
+
+    public var summary: String {
+        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary)"
+    }
+}

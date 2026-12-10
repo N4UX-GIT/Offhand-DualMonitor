@@ -67,6 +67,7 @@ final class AppModel: ObservableObject {
     private let defaults: UserDefaults
     private var observers: [NSObjectProtocol] = []
     private var statusTimer: Timer?
+    private var statusPollPeak: TimeInterval = 0
     private var launchTimer: Timer?
     private var displayTimer: Timer?
     private var launchApp: NSRunningApplication?
@@ -165,10 +166,13 @@ final class AppModel: ObservableObject {
             })
         }
         statusTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            self?.refreshStatus()
-            self?.repairConfirmedSpanIfNeeded()
-            self?.checkGraphicsReset()
-            self?.observeWindowCoverage()
+            guard let self else { return }
+            let started = ProcessInfo.processInfo.systemUptime
+            self.refreshStatus()
+            self.repairConfirmedSpanIfNeeded()
+            self.checkGraphicsReset()
+            self.observeWindowCoverage()
+            self.statusPollPeak = max(self.statusPollPeak, ProcessInfo.processInfo.systemUptime - started)
         }
         note("Offhand Companion for macOS started. Offhand is made by N4UX.")
     }
@@ -310,6 +314,8 @@ final class AppModel: ObservableObject {
         chooseDisplays(main: id, workspace: workspaceID == id ? mainhandID : workspaceID)
     }
 
+    private static let recordingGuidance = "Allow Screen Recording. Open System Settings > Privacy & Security > Screen & System Audio Recording. Enable Offhand Companion, or use + to add the copy you are running. Quit and reopen Companion."
+
     func refreshStatus() {
         guard !demoTitleBar else { return } // the example state for --render-screens stays as it is
         trusted = Accessibility.isTrusted()
@@ -331,7 +337,11 @@ final class AppModel: ObservableObject {
             wowWindow = "\(Geometry.format(f.width)) x \(Geometry.format(f.height)) points"
                 + (w.hasTitleBar ? ", windowed" : ", borderless")
         } else {
-            wowWindow = wowRunning ? (trusted ? "no window yet" : "allow Accessibility to see its window") : ""
+            if wowRunning, trusted, !CGPreflightScreenCaptureAccess() {
+                wowWindow = "no window yet. " + Self.recordingGuidance
+            } else {
+                wowWindow = wowRunning ? (trusted ? "no window yet" : "allow Accessibility to see its window") : ""
+            }
         }
     }
 
@@ -881,6 +891,10 @@ final class AppModel: ObservableObject {
             projector.onLog = { [weak self] line in self?.note("Projection: " + line) }
         }
         guard !virtualSource.busy else { projector.stop("Wait for the virtual display operation to finish."); return }
+        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+            projector.stop(Self.recordingGuidance)
+            return
+        }
         endProjection = { [weak projector] in
             if let projector, projector.running { projector.stop("Projection stopped because the session or display layout changed.") }
         }
@@ -893,10 +907,6 @@ final class AppModel: ObservableObject {
         let plan = p.layout
         guard plan.selectedDisplays.count == 1, plan.regions.count <= 1 else {
             projector.stop("Choose one source display for both Mainhand and one Workspace, then keep that layout.")
-            return
-        }
-        guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-            projector.stop("Allow Offhand Companion in Screen Recording settings, then reopen Companion if prompted.")
             return
         }
         guard let windowID = p.window.serverID else {
@@ -912,6 +922,7 @@ final class AppModel: ObservableObject {
             let client = selectedClientID, folder = wowFolder, settings = layoutSettings
             let main = mainhandID, workspace = workspaceID
             let expectedLayout = plan
+            statusPollPeak = 0
             projector.start(game: game, source: plan.mainhand.id) { [weak self] in
                 guard let self else { return false }
                 guard !self.monitoringPaused, self.placementID == nil, self.trial == nil,
@@ -1772,6 +1783,8 @@ final class AppModel: ObservableObject {
             "WoW folder \(wowFolder?.lastPathComponent ?? "unselected"), \(runningClients.count) running, selected PID \(client.map { String($0.processIdentifier) } ?? "none")",
             "Background monitoring \(monitoringPaused ? "paused" : "active")",
             "Accessibility \(allowed ? "allowed" : "unavailable"), separate Spaces \(separateSpaces ? "on" : "off"), span test \(trialPending ? "pending" : "inactive")",
+            "Status poll peak since projection start or launch: \(Int((statusPollPeak * 1000).rounded())) ms",
+            "Screen Recording: \(CGPreflightScreenCaptureAccess() ? "allowed" : "not granted")",
             "WoW title bar estimate: \(Geometry.format(bar)) pt (AppKit standard \(Geometry.format(WowWindow.standardTitleBar)) pt)",
         ]
         if lastVerifiedRestore?.isSame(as: window) == true {

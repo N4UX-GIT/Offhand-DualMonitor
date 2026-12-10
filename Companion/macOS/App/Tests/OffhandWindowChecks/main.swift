@@ -186,6 +186,7 @@ private func probeNativeVirtualDisplay() {
     setU32(desc, "setVendorID:", 0x4E34)
     setU32(desc, "setProductID:", 0x0F4D)
     setU32(desc, "setSerialNum:", 0x0002)
+    setU32(desc, "setSerialNumber:", 0x0002)
     let q = DispatchQueue(label: "offhand.virtual-display.probe")
     setObj(desc, "setDispatchQueue:", q as AnyObject)
     setObj(desc, "setQueue:", q as AnyObject)
@@ -211,6 +212,7 @@ private func probeNativeVirtualDisplay() {
     var mirrorVal = 0
     var cgSize = "0x0"
     var nsSummary = "none"
+    var expectedScreen = false
     var modeCount = 0
     withExtendedLifetime(disp) {
         if applied && did != 0 {
@@ -237,10 +239,12 @@ private func probeNativeVirtualDisplay() {
         cgSize = "\(CGDisplayPixelsWide(did))x\(CGDisplayPixelsHigh(did))"
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         let nsMatch = NSScreen.screens.first(where: { ($0.deviceDescription[key] as? NSNumber)?.uint32Value == did })
+        expectedScreen = nsMatch?.frame.size == CGSize(width: 3840, height: 1108) && nsMatch?.backingScaleFactor == 1
         nsSummary = nsMatch.map { "\(Int($0.frame.width))x\(Int($0.frame.height))@\($0.backingScaleFactor)x" } ?? "none"
         modeCount = (CGDisplayCopyAllDisplayModes(did, [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary) as? [CGDisplayMode])?.count ?? 0
     }
-    print("INFO: CGVirtualDisplay probe applied=\(applied) id=\(did) online=\(onlineVal) active=\(activeVal) mirror=\(mirrorVal) cg=\(cgSize) ns=\(nsSummary) modes=\(modeCount)")
+    let visible = applied && onlineVal != 0 && activeVal != 0 && mirrorVal == 0 && expectedScreen && modeCount > 0
+    print("INFO: CGVirtualDisplay probe desktop=\(visible ? "confirmed" : "unconfirmed") applied=\(applied) id=\(did) online=\(onlineVal) active=\(activeVal) mirror=\(mirrorVal) cg=\(cgSize) ns=\(nsSummary) modes=\(modeCount)")
     fflush(stdout)
 }
 

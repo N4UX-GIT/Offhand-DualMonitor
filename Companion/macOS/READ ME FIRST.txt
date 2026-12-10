@@ -58,7 +58,10 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   You can also use an extended virtual display you have already configured.
   Keep a single-display layout with Mainhand and one Workspace on that source.
   Type /reload in WoW. In Advanced, choose
-  Open Projection and allow Screen Recording. Position the Mainhand and
+  Open Projection and allow Screen Recording. If macOS skips the prompt after
+  an update, open System Settings > Privacy & Security > Screen & System Audio
+  Recording. Enable Offhand Companion or use + to add the app you are running,
+  then quit and reopen Companion. Position the Mainhand and
   Workspace windows on your monitors and check both pictures. Native macOS
   Full Screen is disabled on projection windows so the green button zooms
   safely without freezing capture. Choose Enable Projection Input to forward
