@@ -419,6 +419,8 @@ L["MSG_ANTI_SHIMMER_ON"] = "已啟用地面防閃爍（ResampleAlwaysSharpen=0�
 L["MSG_ANTI_SHIMMER_OFF"] = "已關閉地面防閃爍，原來的繪圖設定已還原。"
 L["SLASH_HELP_SHIMMER"] = "  /offhand shimmer - 切換地面材質防閃爍"
 L["ONBOARD_TITLE"] = "歡迎使用 Offhand"
+L["ONBOARD_GUIDE_SMALLER"] = "縮小指南視窗"
+L["ONBOARD_GUIDE_LARGER"] = "放大指南視窗"
 L["ONBOARD_PROGRESS"] = "首次設定（%d/%d）"
 L["ONBOARD_STEP_1_TITLE"] = "將第二個螢幕當作工作區"
 L["ONBOARD_STEP_1_BODY"] = "Mainhand 是顯示遊戲世界的螢幕。地圖、背包、角色面板等視窗可以移到另一側的 Offhand 工作區。\n\n先依照指南放置 WoW 視窗，再開啟校準精靈。進入校準步驟前關閉指南，下次登入時會繼續設定。"
