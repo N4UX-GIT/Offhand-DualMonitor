@@ -3,6 +3,10 @@ local _, Offhand = ...
 local Chat = {}
 Offhand.CanvasChat = Chat
 
+local function IsStockWrath()
+    return Offhand.isLegacyWrath and Offhand.clientBuild == "12340" and type(_G.C_Realm) ~= "table"
+end
+
 local function ReadNativeChatWindow(id)
     if not id or not FCF_GetChatWindowInfo then return end
     local ok, _, _, r, g, b, alpha, shown, _, docked = pcall(FCF_GetChatWindowInfo, id)
@@ -222,15 +226,26 @@ function Chat.Install(Canvas)
     -- Forever also defers apparently detached windows until its dock settles;
     -- only the tracked-chat path may apply those positions after settlement.
     function Canvas:ShouldDeferSecondaryChatRestore(frame, suppliedName)
-        if not frame or frame._OffhandApplyingTrackedChatPosition then return false end
+        if not frame then return false end
         local name = suppliedName or (frame.GetName and frame:GetName())
         if name and name:match("^ChatFrame%d+$") and HasCustomChatAddon() then return true end
+        if IsStockWrath() and IsSecondaryBlizzardChatFrame(frame, name) then
+            -- FloatingChatFrame_Update shows the window before restoring its saved
+            -- dock slot. An empty dock list during OnShow does not imply detachment.
+            local shown, savedSlot = ReadNativeChatWindow(tonumber(name:match("(%d+)$")))
+            return not (frame:IsShown() and (shown == true or shown == 1) and not savedSlot
+                and not frame.isDocked and GetBlizzardChatDockMembership(frame) == false)
+        end
+        if frame._OffhandApplyingTrackedChatPosition then return false end
         return IsSecondaryBlizzardChatFrame(frame, suppliedName)
             and (Offhand.isForever or IsBlizzardChatFrameDocked(frame, suppliedName))
             or false
     end
 
     function Canvas:IsInactiveNativeChatWindow(frame)
+        -- On 3.3.5a even the primary message frame can be hidden while its dock
+        -- rebuilds. Keep the native visibility decision through position restore.
+        if IsStockWrath() and frame and not frame:IsShown() then return true end
         local dock = GENERAL_CHAT_DOCK or GeneralDockManager
         if not frame or not dock or not FCFDock_GetSelectedWindow then return false end
         -- The primary frame anchors the dock even while another tab is active.
@@ -288,7 +303,7 @@ function Chat.Install(Canvas)
 
     local function RefreshDetachedChatPresentation(frame, suppliedName, restoringPosition, menuTransition)
         local name = suppliedName or (frame and frame.GetName and frame:GetName())
-        if not IsSecondaryBlizzardChatFrame(frame, name) or HasCustomChatAddon()
+        if IsStockWrath() or not IsSecondaryBlizzardChatFrame(frame, name) or HasCustomChatAddon()
             or (frame.IsForbidden and frame:IsForbidden())
             or IsForeverCombatLog(frame, name)
             or GetBlizzardChatDockMembership(frame) ~= false
@@ -650,12 +665,21 @@ function Chat:GetPlacementDiagnostics(compact)
                 if FCF_GetChatWindowInfo and index <= (NUM_CHAT_WINDOWS or 10) then
                     nativeShown, nativeDocked = ReadNativeChatWindow(index)
                 end
+                local membership = ""
+                if IsStockWrath() then
+                    local member
+                    if dock and FCFDock_HasDockedChatFrame then
+                        local ok, value = pcall(FCFDock_HasDockedChatFrame, dock, frame)
+                        if ok then member = value and true or false end
+                    end
+                    membership = " | inDock=" .. Atom(member)
+                end
                 lines[#lines + 1] = name .. " shown=" .. Atom(Read(frame, "IsShown"))
                     .. " | visible=" .. Atom(Read(frame, "IsVisible"))
                     .. " | effectiveAlpha=" .. Atom(Read(frame, "GetEffectiveAlpha"))
                     .. " | tabShown=" .. Atom(Read(_G[name .. "Tab"], "IsShown"))
                     .. " | nativeShown=" .. Atom(nativeShown) .. " | nativeDocked=" .. Atom(nativeDocked)
-                    .. " | docked=" .. Atom(Field(frame, "isDocked"))
+                    .. " | docked=" .. Atom(Field(frame, "isDocked")) .. membership
                     .. " | EditMode=" .. Atom(Field(frame, "isInEditMode"))
                     .. " | snapTarget=" .. Name(Field(frame, "snappedToFrame"))
                     .. " | parent=" .. Name(Read(frame, "GetParent"))

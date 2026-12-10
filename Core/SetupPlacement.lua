@@ -85,8 +85,12 @@ function Placement:GetStage()
             return "CONFIRM", signature
         end
     end
+    -- Opening the guide after a manual reload can leave the checkpoint empty.
+    -- On Wrath, require the window measured during this load to match this plan.
     if not resetInSession and (not record or record == "") and canvas:match("^COMPANION|") and signature ~= canvas
-        and not Offhand.isLegacyWrath and Offhand.Viewport and Offhand.Viewport.GetMetrics then
+        and Offhand.Viewport and Offhand.Viewport.GetMetrics
+        and (not Offhand.isLegacyWrath or (Offhand.Viewport.observedWrathTopology
+            and Offhand.Viewport.observedWrathTopology == _G.OffhandCompanionTopology)) then
         local m = Offhand.Viewport:GetMetrics()
         if m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY" then
             return "CONFIRM", signature

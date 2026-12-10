@@ -1,5 +1,7 @@
 param(
-    [string]$Version
+    [string]$Version,
+    [ValidatePattern('\A[A-Za-z0-9][A-Za-z0-9._-]{0,47}\z')]
+    [string]$CandidateId
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,7 +16,8 @@ if (-not $Version) {
     $addonVersion = [regex]::Match($metadata, '(?m)^## Version: (\S+)').Groups[1].Value
     $release = [regex]::Match($metadata, '(?m)^## X-Offhand-Addon-Release: (\S+)').Groups[1].Value
     if (-not $addonVersion -or -not $release) { throw 'Missing Wrath package version metadata.' }
-    $Version = "$addonVersion-$release-wotlk335a-test1"
+    $suffix = if ($CandidateId) { $CandidateId } else { 'wotlk335a-test1' }
+    $Version = "$addonVersion-$release-$suffix"
 }
 $dist = Join-Path $root "dist"
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("Offhand-wrath335a-" + [guid]::NewGuid().ToString())
@@ -25,8 +28,17 @@ $checksumPath = Join-Path $dist ("checksums-v" + $Version + "-sha256.txt")
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
-Copy-Item -LiteralPath $manifest `
-    -Destination (Join-Path $staging "Offhand.toc")
+$tocPath = Join-Path $staging "Offhand.toc"
+Copy-Item -LiteralPath $manifest -Destination $tocPath
+if ($CandidateId) {
+    $content = [IO.File]::ReadAllText($tocPath)
+    $titlePattern = [regex]::new('(?m)^(## Title:[^\r\n]*)(\r?\n)')
+    if ($content -match '(?m)^## X-Offhand-(Candidate|Test-Build):' -or $titlePattern.Matches($content).Count -ne 1) {
+        throw 'Expected one Wrath title and no existing candidate marker.'
+    }
+    $content = $titlePattern.Replace($content, ('$1 [QA ' + $CandidateId + ']$2## X-Offhand-Candidate: ' + $CandidateId + '$2'))
+    [IO.File]::WriteAllText($tocPath, $content, [Text.UTF8Encoding]::new($false))
+}
 foreach ($directory in @("Core", "Locales", "UI")) {
     Copy-Item -LiteralPath (Join-Path $root $directory) -Destination $staging -Recurse
 }
@@ -53,7 +65,6 @@ $docs = Join-Path $staging "docs"
 New-Item -ItemType Directory -Path $docs -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $root "docs\WOTLK-335A-TESTING.md") -Destination $docs
 
-$tocPath = Join-Path $staging "Offhand.toc"
 $tocLines = Get-Content -LiteralPath $tocPath
 if ($tocLines[0].Trim() -ne "## Interface: 30300") {
     throw "The staged legacy manifest is not exclusively Interface 30300."

@@ -1308,6 +1308,12 @@ function Wizard:CreateFrame()
     restartBtn:Hide()
     restartBtn:SetScript("OnClick", function() Wizard:RestartCalibration() end)
     f.restartButton = restartBtn
+    local restartGuideBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    restartGuideBtn:SetSize(180, 24)
+    restartGuideBtn:SetText(L["ONBOARD_RESTART_GUIDE"])
+    restartGuideBtn:SetScript("OnClick", function() Offhand.Onboarding:RequestRestart() end)
+    restartGuideBtn:Show()
+    f.restartGuideButton = restartGuideBtn
 
     function f:ShowRecovery(reason)
         self.recoveryReason = reason
@@ -1508,24 +1514,30 @@ function Wizard:CreateFrame()
         end
         local message = validationStatus:GetText() or ""
         local validationHeight = message ~= "" and Controls.FitParagraphText(validationStatus, message, 632) or 1
-        local progressWidth = restartBtn:IsShown() and 434 or 632
+        local leftInset = restartBtn:IsShown() and restartBtn:GetWidth() + 18 or 0
+        local progressWidth = 632 - leftInset - restartGuideBtn:GetWidth() - 18
         progress:SetWidth(progressWidth)
         local restartHeight = Controls.MeasureWrappedText(restartBtn:GetFontString(), restartBtn:GetText(), 170) + 8
         restartBtn:SetHeight(math.max(24, restartHeight))
+        restartGuideBtn:SetHeight(math.max(24, Controls.MeasureWrappedText(
+            restartGuideBtn:GetFontString(), restartGuideBtn:GetText(), 170) + 8))
         local fitText = compactReview and Controls.FitCompactParagraph or Controls.FitParagraphText
         local layout = Controls.GetWizardLayout(
             fitText(welcomeText, welcomeText:GetText(), 632),
             math.max(fitText(progress, progress:GetText(), progressWidth),
-                restartBtn:IsShown() and restartBtn:GetHeight() or 0)+self.progressRail:GetHeight()+12,
+                restartBtn:IsShown() and restartBtn:GetHeight() or 0,
+                restartGuideBtn:GetHeight())+self.progressRail:GetHeight()+12,
             card:GetHeight(), validationHeight, footerHeight, compactReview and 0 or nil)
         self:SetHeight(layout.height)
         if progress.ClearAllPoints then progress:ClearAllPoints() end
-        progress:SetPoint("TOPLEFT", self, "TOPLEFT", restartBtn:IsShown() and 216 or 18, -layout.progressTop)
+        progress:SetPoint("TOPLEFT", self, "TOPLEFT", 18 + leftInset, -layout.progressTop)
         progress:SetWidth(progressWidth)
         self.progressRail:ClearAllPoints()
         self.progressRail:SetPoint("TOPLEFT",self,"TOPLEFT",18,-layout.cardTop+self.progressRail:GetHeight()+12)
         restartBtn:ClearAllPoints()
         restartBtn:SetPoint("TOPLEFT", self, "TOPLEFT", 18, -layout.progressTop)
+        restartGuideBtn:ClearAllPoints()
+        restartGuideBtn:SetPoint("TOPRIGHT", self, "TOPRIGHT", -18, -layout.progressTop)
         card:ClearAllPoints()
         card:SetPoint("TOPLEFT", self, "TOPLEFT", 16, -layout.cardTop)
         if validationStatus.ClearAllPoints then validationStatus:ClearAllPoints() end
@@ -1788,6 +1800,18 @@ function Wizard:CancelEditModeReturn()
     if editModeReturnWatcher then editModeReturnWatcher:SetScript("OnUpdate", nil) end
 end
 
+function Wizard:ClearSetupNavigation()
+    if type(OffhandCharDB) == "table" then
+        OffhandCharDB.wizardProgressStep = nil
+        OffhandCharDB.wizardRecoveryStep = nil
+    end
+    pendingHUDReload = nil
+    self.settingsResumeStep = nil
+    self.openedFromOptions = nil
+    Offhand:HidePopup("OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT")
+    self:Close()
+end
+
 function Wizard:ReturnToWindowSetup(page)
     self:CancelEditModeReturn()
     if type(OffhandCharDB) == "table" then OffhandCharDB.wizardRecoveryStep = nil end
@@ -1827,6 +1851,23 @@ function Wizard:ResumeAfterReload()
     OffhandCharDB.wizardRecoveryStep = nil
     if Offhand.SetOnboardingResumeStep then Offhand:SetOnboardingResumeStep(nil) end
     self:Open(math.floor(step))
+    return true
+end
+
+function Wizard:GetGuideResumeStep()
+    local step = type(OffhandCharDB) == "table" and tonumber(OffhandCharDB.wizardRecoveryStep)
+    if step and step >= 1 and step <= TRANSFER_STEP then
+        if pendingHUDReload and step == TRANSFER_STEP then return HUD_STEP, true end
+        return math.floor(step), true
+    end
+    return self:GetSavedStep(), false
+end
+
+function Wizard:ContinueFromGuide()
+    local step = self:GetGuideResumeStep()
+    if not step or (InCombatLockdown and InCombatLockdown()) then return false end
+    if not pendingHUDReload then OffhandCharDB.wizardRecoveryStep = nil end
+    self:Open(step)
     return true
 end
 
@@ -1910,6 +1951,7 @@ function Wizard:Open(resumeStep, skipShow)
     local f = self:CreateFrame()
     if not f then return end
 
+    if type(OffhandCharDB) == "table" then OffhandCharDB.guideRestartPage = nil end
     local info = self:DetectTopology()
 
     if info.manualCanvas then

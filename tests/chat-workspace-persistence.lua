@@ -1219,6 +1219,98 @@ addon.Canvas:RestorePersistentFrames()
 assert(ChatFrame1:IsShown(), "native selection of General must still allow primary-chat visibility recovery")
 print("PASS: late native chat reset, queued redocking and Ellesmere ownership")
 
+-- On original Wrath, FloatingChatFrame_Update calls Show before FCF_DockFrame.
+-- GetChatWindowInfo's ninth result is the saved dock slot (2 for Combat Log).
+do
+    local oldWrath, oldBuild, oldRealm = addon.isLegacyWrath, addon.clientBuild, C_Realm
+    local oldInfo, oldMembers = FCF_GetChatWindowInfo, GeneralDockManager.DOCKED_CHAT_FRAMES
+    local oldGetParent = ChatFrame2Tab.GetParent
+    local oldHasMember = FCFDock_HasDockedChatFrame
+    local savedMain, savedWorkspace = addon.db.savedMainPositions.ChatFrame2, addon.db.savedWorkspacePositions.ChatFrame2
+    local oldOpen = addon.db.openWorkspacePanels.ChatFrame2
+    addon.isLegacyWrath, addon.clientBuild, C_Realm = true, "12340", nil
+    local shown, dockSlot = 1, 2
+    FCF_GetChatWindowInfo = function(id)
+        if id ~= 2 then return oldInfo(id) end
+        return "Journal de combat", 14, 0.2, 0.2, 0.2, 0.5, shown, 1, dockSlot
+    end
+    FCFDock_HasDockedChatFrame = function(dock, frame)
+        for _, member in ipairs(dock.DOCKED_CHAT_FRAMES) do if member == frame then return true end end
+        return false
+    end
+    local function checkReport(inDock)
+        for _, line in ipairs(addon.CanvasChat:GetPlacementDiagnostics()) do
+            if line:match("^ChatFrame2 ") then
+                assert(line:find(" | inDock=" .. inDock, 1, true), "report must distinguish membership from a saved dock slot")
+                return
+            end
+        end
+        error("Combat Log missing from chat diagnostics")
+    end
+    GeneralDockManager.DOCKED_CHAT_FRAMES = {ChatFrame1}
+    GeneralDockManager.selected = ChatFrame1
+    ChatFrame1:Show()
+    ChatFrame2.isDocked = nil
+    ChatFrame2Tab.GetParent = function() return UIParent end
+    ChatFrame2:ClearAllPoints()
+    ChatFrame2:SetPoint("BOTTOMLEFT", ChatFrame1, "BOTTOMLEFT", 0, 0)
+    addon.db.savedWorkspacePositions.ChatFrame2 = {x=120,y=610,width=640,height=257}
+    addon.db.openWorkspacePanels.ChatFrame2 = true
+    local writesBefore = CountChatStateWrites(2)
+    ChatFrame2:Show()
+    ChatFrame2.scripts.OnShow(ChatFrame2)
+    assert(CountChatStateWrites(2) == writesBefore and select(2,ChatFrame2:GetPoint(1)) == ChatFrame1,
+        "Wrath's OnShow before native docking must not turn a saved Combat Log tab into a floating window")
+
+    GeneralDockManager.DOCKED_CHAT_FRAMES = {ChatFrame1, ChatFrame2}
+    ChatFrame2Tab.GetParent = function() return GeneralDockManager end
+    checkReport("yes")
+    for _, selected in ipairs({ChatFrame1, ChatFrame2}) do
+        GeneralDockManager.selected = selected
+        if selected == ChatFrame1 then ChatFrame1:Show(); ChatFrame2:Hide()
+        else ChatFrame2:Show(); ChatFrame1:Hide() end
+        addon.Canvas:RestorePersistentFrames()
+        assert(ChatFrame1:IsShown() == (selected == ChatFrame1) and ChatFrame2:IsShown() == (selected == ChatFrame2),
+            "the selected Wrath tab must remain the only visible message frame")
+    end
+    GeneralDockManager.selected = nil
+    ChatFrame1:Hide()
+    addon.Canvas:RestorePersistentFrames()
+    assert(not ChatFrame1:IsShown(), "the primary message frame must wait for Wrath to choose its tab")
+    -- A closed window can still have an obsolete Offhand open/position record.
+    GeneralDockManager.selected, GeneralDockManager.DOCKED_CHAT_FRAMES = ChatFrame1, {ChatFrame1}
+    ChatFrame2Tab.GetParent = function() return UIParent end
+    shown, dockSlot = nil, nil
+    ChatFrame1:Show()
+    ChatFrame2:Hide()
+    addon.Canvas:RestorePersistentFrames()
+    assert(not ChatFrame2:IsShown() and CountChatStateWrites(2) == writesBefore,
+        "Wrath's saved workspace must not reopen a hidden Combat Log over General")
+    -- A deliberately detached visible Combat Log still has its own position.
+    shown = 1
+    ChatFrame2:Show()
+    ChatFrame2.scripts.OnShow(ChatFrame2)
+    checkReport("no")
+    assert(ChatFrame1:IsShown() and ChatFrame2:IsShown() and select(2,ChatFrame2:GetPoint(1)) == UIParent
+        and select(4,ChatFrame2:GetPoint(1)) == 120 and CountChatStateWrites(2) == writesBefore,
+        "explicit floating placement should restore without writing Wrath's dock or shown flags")
+    addon.db.savedMainPositions.ChatFrame2, addon.db.savedWorkspacePositions.ChatFrame2 = nil, nil
+    ChatFrame2:ClearAllPoints()
+    ChatFrame2:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 2770, 375)
+    ChatFrame2.scripts.OnShow(ChatFrame2)
+    addon.Canvas:RestorePersistentFrames()
+    assert(ChatFrame2:IsShown() and select(4,ChatFrame2:GetPoint(1)) == 2770
+        and select(5,ChatFrame2:GetPoint(1)) == 375 and CountChatStateWrites(2) == writesBefore,
+        "the player's independently positioned window must keep its own anchor")
+    addon.db.savedMainPositions.ChatFrame2, addon.db.savedWorkspacePositions.ChatFrame2 = savedMain, savedWorkspace
+    addon.db.openWorkspacePanels.ChatFrame2 = oldOpen
+    addon.isLegacyWrath, addon.clientBuild, C_Realm = oldWrath, oldBuild, oldRealm
+    FCF_GetChatWindowInfo, GeneralDockManager.DOCKED_CHAT_FRAMES = oldInfo, oldMembers
+    FCFDock_HasDockedChatFrame = oldHasMember
+    ChatFrame2Tab.GetParent = oldGetParent
+    print("PASS: original Wrath tab selection, pending dock membership, hidden and floating Combat Log")
+end
+
 do
     local previous = C_AddOns
     local oldVisible, oldAlpha = ChatFrame1.IsVisible, ChatFrame1.GetEffectiveAlpha

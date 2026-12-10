@@ -28,26 +28,51 @@ local function CanvasAspect(width, height)
     return width / height
 end
 
-function Viewport:CheckWrathWindow()
-    if not Offhand.isLegacyWrath or Offhand.clientBuild ~= "12340" or GetCVar("gxWindow") ~= "1" then return end
-    local layout = _G.OffhandCompanionTopology
-    local first, second = _G.OffhandCoAWindow, _G.OffhandCoAWindowConfirm
-    if type(layout) ~= "table" then return end
+local function WrathWindowStatus(layout, first, second)
+    if GetCVar("gxWindow") ~= "1" then return "windowed mode off" end
+    if type(layout) ~= "table" then return "missing layout" end
     local standard = layout.schema == 1 and layout.mode == "DUAL_DISPLAY"
     local regions = (layout.schema == 2 or layout.schema == 3) and layout.mode == "CUSTOM_REGIONS"
-    if not (standard or regions)
-        or type(first) ~= "table" or type(second) ~= "table"
-        or type(first.token) ~= "string" or first.token == "" or second.token ~= first.token
-        or type(first.layout) ~= "string" or first.layout ~= layout.generatedAt or second.layout ~= first.layout
-        or second.width ~= first.width or second.height ~= first.height
-        or type(first.serial) ~= "number" or type(second.serial) ~= "number" or second.serial <= first.serial then return end
-    if second.displayMode ~= first.displayMode then return end
-    if first.displayMode == "restored" then
+    if not (standard or regions) then return "unsupported layout" end
+    if first == nil and second == nil then return "both samples missing" end
+    if type(first) ~= "table" or type(second) ~= "table" then return "missing or invalid sample" end
+    if type(first.token) ~= "string" or first.token == "" or second.token ~= first.token then
+        return "window identity mismatch"
+    end
+    if type(first.layout) ~= "string" or first.layout ~= layout.generatedAt or second.layout ~= first.layout then
+        return "layout identity mismatch"
+    end
+    if second.width ~= first.width or second.height ~= first.height then return "sample sizes differ" end
+    if type(first.serial) ~= "number" or type(second.serial) ~= "number" then return "invalid sample serial" end
+    if second.serial <= first.serial then return "samples did not advance" end
+    if second.displayMode ~= first.displayMode then return "window mode changed" end
+    if first.displayMode == "restored" or first.displayMode == "window-restored" then return "restored" end
+    if first.width ~= layout.physicalWidth or first.height ~= layout.physicalHeight then return "window size differs from plan" end
+    return "matched"
+end
+
+function Viewport:GetWrathWindowDiagnostics()
+    local function sample(record)
+        if type(record) ~= "table" then return "missing" end
+        return string.format("#%s (%sx%s)", tostring(record.serial or "?"),
+            tostring(record.width or "?"), tostring(record.height or "?"))
+    end
+    return self.wrathWindowStatus or "not checked", sample(_G.OffhandCoAWindow), sample(_G.OffhandCoAWindowConfirm)
+end
+
+function Viewport:CheckWrathWindow()
+    if not Offhand.isLegacyWrath or Offhand.clientBuild ~= "12340" then return end
+    local layout = _G.OffhandCompanionTopology
+    local first = _G.OffhandCoAWindow
+    self.wrathWindowStatus = WrathWindowStatus(layout, first, _G.OffhandCoAWindowConfirm)
+    if self.wrathWindowStatus == "restored" then
         self.observedWrathRestore = layout
-        if Offhand.ApplyCoADisplay then Offhand:ApplyCoADisplay("restored") end
+        if first.displayMode == "restored" and Offhand.ApplyCoADisplay then
+            Offhand:ApplyCoADisplay("restored")
+        end
         return
     end
-    if first.width ~= layout.physicalWidth or first.height ~= layout.physicalHeight then return end
+    if self.wrathWindowStatus ~= "matched" then return end
     self.observedWrathTopology = layout
     if first.displayMode == "spanned" and Offhand.ApplyCoADisplay then
         Offhand:ApplyCoADisplay("spanned", first.width, first.height)
@@ -74,6 +99,32 @@ local function ValidateCompanionPlan(topology)
         return nil, "MISMATCH"
     end
     return topology
+end
+
+function Viewport:IsWrathWindowPairMissing()
+    local raw = _G.OffhandCompanionTopology
+    return self.wrathWindowStatus == "both samples missing"
+        and type(raw) == "table" and raw.schema == 1 and raw.mode == "DUAL_DISPLAY"
+        and type(raw.generatedAt) == "string" and raw.generatedAt ~= ""
+        and ValidateCompanionPlan(raw) ~= nil
+end
+
+-- A guide can fit inside this fraction of UIParent even if the actual window
+-- still covers one monitor. Never use this preview to accept a span.
+function Viewport:GetWrathGuidePreview(metrics)
+    local raw = _G.OffhandCompanionTopology
+    if not metrics or metrics.isSpanned or metrics.topologyStatus == "RESTORED"
+        or type(raw) ~= "table" or self.observedWrathRestore == raw
+        or raw.schema ~= 1 or raw.mode ~= "DUAL_DISPLAY" then return end
+    local plan = ValidateCompanionPlan(raw)
+    if not plan or not CanvasAspect(metrics.screenWidth, metrics.screenHeight)
+        or not CanvasAspect(metrics.physicalWidth, metrics.physicalHeight) then return end
+    local game = plan.game
+    if not Near(game.width, metrics.physicalWidth) or not Near(game.height, metrics.physicalHeight) then return end
+    local ux, uy = metrics.screenWidth / plan.physicalWidth, metrics.screenHeight / plan.physicalHeight
+    return {isSpanned = true, gameLeft = game.x * ux, gameBottom = game.y * uy,
+        gameRight = (game.x + game.width) * ux, gameTop = (game.y + game.height) * uy,
+        gameWidth = game.width * ux, gameHeight = game.height * uy}
 end
 
 function Viewport:GetCompanionTopology(pw, ph, sw, sh, topology)
@@ -1279,7 +1330,7 @@ function Viewport:Apply()
     WorldFrame:ClearAllPoints()
     self:SetPoint(WorldFrame, "BOTTOMLEFT", "BOTTOMLEFT", m.gameLeft, m.gameBottom)
     self:SetPoint(WorldFrame, "TOPRIGHT", "BOTTOMLEFT", m.gameRight, m.gameTop)
-    if Offhand.HUD and Offhand.HUD.PositionCoABuffAnchor then Offhand.HUD:PositionCoABuffAnchor(true) end
+    if Offhand.HUD and Offhand.HUD.PositionWrathBuffAnchor then Offhand.HUD:PositionWrathBuffAnchor(true) end
     if Offhand.CenterGuide then Offhand.CenterGuide:Refresh(m) end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply(m) end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar(m) end
@@ -1298,7 +1349,7 @@ function Viewport:Reset()
     end
     WorldFrame:ClearAllPoints()
     WorldFrame:SetAllPoints(UIParent)
-    if Offhand.HUD and Offhand.HUD.PositionCoABuffAnchor then Offhand.HUD:PositionCoABuffAnchor(false) end
+    if Offhand.HUD and Offhand.HUD.PositionWrathBuffAnchor then Offhand.HUD:PositionWrathBuffAnchor(false) end
     if Offhand.CenterGuide then Offhand.CenterGuide:Refresh() end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply() end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar() end

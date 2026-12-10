@@ -100,27 +100,34 @@ local function Prepare(frame, m)
     frame:SetClampedToScreen(false)
 end
 
-local function UsesCoABuffLayout()
-    return Offhand.isLegacyWrath and Offhand.clientBuild == "12340"
-        and _G.VanityBuffs and _G.ConsolidatedBuffs
+local function WrathBuffRoot()
+    if Offhand.isLegacyWrath and Offhand.clientBuild == "12340"
+        and (_G.VanityBuffs or (_G.TemporaryEnchantFrame and type(_G.TemporaryEnchantFrame_Hide) == "function")) then
+        return _G.ConsolidatedBuffs
+    end
 end
 
-local coaBuffRoot
-function HUD:PositionCoABuffAnchor(spanned)
-    local root = UsesCoABuffLayout() and _G.ConsolidatedBuffs
+local movedBuffRoot
+function HUD:PositionWrathBuffAnchor(spanned)
+    local root = WrathBuffRoot()
+    local restore = root and root == movedBuffRoot
+    if not spanned then movedBuffRoot = nil end
     if not root or root:GetNumPoints() ~= 1 then return end
     local point, relative, relativePoint, x, y = root:GetPoint(1)
-    -- CoA owns the offsets and the entire buff/vanity/enchant chain. Switch
-    -- only the reference corner of its native screen anchor. SetPoint on the
-    -- same point replaces that anchor without disturbing other frames.
     if point ~= "TOPRIGHT" or relativePoint ~= "TOPRIGHT" then return end
-    if spanned and relative == UIParent and not (root.IsUserPlaced and root:IsUserPlaced()) then
-        root:SetPoint(point, WorldFrame, relativePoint, x, y)
-        coaBuffRoot = root
-    elseif not spanned and coaBuffRoot == root then
-        if relative == WorldFrame then root:SetPoint(point, UIParent, relativePoint, x, y) end
-        coaBuffRoot = nil
-    end
+    local parent = root.GetParent and root:GetParent()
+    if spanned then
+        if (relative or parent) ~= UIParent then return end
+    elseif not restore or relative ~= WorldFrame then return end
+    -- Stock 12340 and CoA both write BuffFrame's anchor on every no-enchant
+    -- update. Move only the stock screen corner shared by the native aura rows.
+    if not _G.VanityBuffs and (math.abs((x or 0) + 180) > 0.01 or math.abs((y or 0) + 13) > 0.01) then return end
+    if (root.IsUserPlaced and root:IsUserPlaced()) or (root.GetParent and parent ~= UIParent)
+        or (BuffFrame and BuffFrame.IsUserPlaced and BuffFrame:IsUserPlaced())
+        or Compatibility.IsBridgeOwnedHUDFrame(BuffFrame, "BuffFrame")
+        or Compatibility.IsBridgeOwnedHUDFrame(root, "ConsolidatedBuffs") then return end
+    root:SetPoint(point, spanned and WorldFrame or UIParent, relativePoint, x, y)
+    if spanned then movedBuffRoot = root end
 end
 
 -- Forever uses the same top-anchored message frame for red errors and quest
@@ -396,7 +403,7 @@ function HUD:AlignHUDFrames(m)
         }) do
             local frame = _G[item[1]]
             if frame and not (Offhand.isLegacyWrath and Compatibility.IsBridgeOwnedHUDFrame(frame, item[1]))
-                and not (frame == BuffFrame and UsesCoABuffLayout()) then
+                and not (frame == BuffFrame and WrathBuffRoot()) then
                 if IsForeverEditModeFrame(frame, item[1]) then
                     -- Forever's saved Edit Mode layout owns these frames. Writing
                     -- their anchors here can taint later Edit Mode/party refreshes.
@@ -621,7 +628,7 @@ function HUD:HookFrames()
     for _, name in ipairs({"PlayerFrame", "TargetFrame", "PartyMemberFrame1", "CompactPartyFrame", "ChatFrame1",
         "BuffFrame", "UIErrorsFrame", "RaidWarningFrame"}) do
         local frame = _G[name]
-        if frame and not (frame == BuffFrame and UsesCoABuffLayout())
+        if frame and not (frame == BuffFrame and WrathBuffRoot())
             and not IsForeverEditModeFrame(frame, name) and not hooks[frame] then
             hooks[frame] = true
             hooksecurefunc(frame, "SetPoint", function()

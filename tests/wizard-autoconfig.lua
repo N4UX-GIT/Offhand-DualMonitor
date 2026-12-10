@@ -2058,9 +2058,17 @@ do
         onboardingFrame:SetPage(3)
         assert(onboardingFrame.nextButton:IsEnabled() and addon.Onboarding:SetWindowedMode())
         assert(#writes == 0 and applies == 0 and values.gxMaximize == "1")
+        C_Realm = nil -- Stock Wrath on Warmane has no Ascension realm API.
+        onboardingFrame:SetPage(3)
+        assert(onboardingFrame.nextButton:IsEnabled() and addon.Onboarding:SetWindowedMode())
+        assert(#writes == 0 and applies == 0, "accept the windowed Warmane client without restarting graphics")
+        addon.clientBuild = "12339"
+        onboardingFrame:SetPage(3)
+        assert(not onboardingFrame.nextButton:IsEnabled(), "unrecognized builds keep the ordinary windowed check")
+        addon.clientBuild = "12340"
         values.gxWindow = "0"
         onboardingFrame:SetPage(3)
-        assert(not onboardingFrame.nextButton:IsEnabled(), "CoA exclusive fullscreen must still be rejected")
+        assert(not onboardingFrame.nextButton:IsEnabled(), "exclusive fullscreen must still be rejected")
         values.gxWindow = "1"
         addon.GetOnboardingSetupMethod = function() return "MANUAL" end
         onboardingFrame:SetPage(3)
@@ -2450,6 +2458,34 @@ do
         and onboardingFrame.pageBody:GetText():find(addon.L.ONBOARD_RELOAD_COMPLETE_PLACE,1,true)
         and not onboardingFrame.nextButton.enabled,
         "an unspanned post-reload window must show placement instructions and lock confirmation")
+    do
+        local wrath, build, realm = addon.isLegacyWrath, addon.clientBuild, C_Realm
+        local plan, first, second = OffhandCompanionTopology, OffhandCoAWindow, OffhandCoAWindowConfirm
+        local oldStatus = addon.Viewport.wrathWindowStatus
+        addon.isLegacyWrath, addon.clientBuild, C_Realm = true, "12340", nil
+        OffhandCompanionTopology = {schema=1, mode="DUAL_DISPLAY", generatedAt="test-layout",
+            physicalWidth=3840, physicalHeight=2160, game={x=0,y=0,width=1920,height=1080},
+            workspace={x=1920,y=0,width=1920,height=1080}}
+        OffhandCoAWindow, OffhandCoAWindowConfirm = nil, nil
+        assert(select(2, addon.Viewport:GetCompanionTopology(1920, 1080, 1024, 768)) == "MISMATCH")
+        local function checkHint(key)
+            addon.Viewport:CheckWrathWindow()
+            onboardingFrame:RefreshPlacementState()
+            assert(onboardingFrame.statusText:GetText() == addon.L[key], key)
+            assert(onboardingFrame.page == 4 and not onboardingFrame.nextButton.enabled)
+        end
+        checkHint("ONBOARD_STATUS_WRATH_WINDOW_MISSING")
+        C_Realm = {} -- Ascension receives the ordinary mismatch message.
+        checkHint("ONBOARD_STATUS_TOPOLOGY_MISMATCH")
+        C_Realm = nil
+        OffhandCoAWindow = {token="window",layout="test-layout",width=3840,height=2160,serial=1}
+        OffhandCoAWindowConfirm = OffhandCoAWindow -- Same serial read twice on reload.
+        checkHint("ONBOARD_STATUS_TOPOLOGY_MISMATCH")
+        addon.isLegacyWrath, addon.clientBuild, C_Realm = wrath, build, realm
+        OffhandCompanionTopology, OffhandCoAWindow, OffhandCoAWindowConfirm = plan, first, second
+        addon.Viewport.wrathWindowStatus = oldStatus
+        onboardingFrame:RefreshPlacementState()
+    end
     onboardingFrame.nextButton.scripts.OnClick()
     assert(onboardingFrame.page==4 and reloads==0,"a stale confirmation bypassed missing span")
     assert(onboardingFrame.actionButton.enabled, "the reload action must be available while exact topology is unavailable")
@@ -4453,3 +4489,187 @@ do
     end
     print("PASS: inline manual drag direction selector, corner arrow indicator, and onboarding lifecycle")
 end
+
+-- Fresh original-Wrath guide, with its selected video mode still reporting one monitor.
+do
+    GetLocale = function() return "frFR" end
+    assert(loadfile("Locales/frFR.lua"))("Offhand", addon)
+    addon.isLegacyWrath, addon.clientBuild, addon.isForever, C_Realm = true, "12340", false, nil
+    OffhandDB, OffhandCharDB = {onboarding = {}}, {}
+    addon.db = {enabled = false}
+    WorldFrame, OffhandCompanionTopology, OffhandCoAWindow, OffhandCoAWindowConfirm = nil, nil, nil, nil
+    GetPhysicalScreenSize = function() return 1920, 1080 end
+    GetCVar = function(name)
+        if name == "gxWindow" then return "1" end
+        if name == "gxMaximize" then return "0" end
+    end
+    UIParent:SetSize(768, 432)
+    UIParent:SetScale(2.5)
+    UIParent.GetEffectiveScale = UIParent.GetScale
+    assert(loadfile("Core/Viewport.lua"))("Offhand", addon)
+    assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
+    assert(loadfile("UI/Onboarding.lua"))("Offhand", addon)
+    local createFrame = CreateFrame
+    CreateFrame = function(...)
+        local frame = createFrame(...)
+        frame.shown = true -- Native frames start shown relative to their parent.
+        return frame
+    end
+    addon.Onboarding:Open()
+    local guide = OffhandFirstLaunchFrame
+    assert(guide.page == 1 and guide.nextButton:GetText() == "Commencer"
+        and guide.nextButton:IsShown() and guide.nextButton:IsEnabled())
+
+    -- Test the drawn rectangle in UIParent units, including the real anchor and
+    -- the final local scale. A correctly sized window can still straddle the void.
+    local function guideRect()
+        local point, parent, relative, x, y = guide:GetPoint(1)
+        assert(parent == UIParent)
+        local scale = guide:GetScale()
+        x, y = (x or 0) * scale, (y or 0) * scale
+        if relative == "CENTER" then
+            x, y = x + UIParent:GetWidth() / 2, y + UIParent:GetHeight() / 2
+        elseif relative == "TOPRIGHT" then
+            x, y = x + UIParent:GetWidth(), y + UIParent:GetHeight()
+        else assert(relative == "BOTTOMLEFT") end
+        local width, height = guide:GetWidth() * scale, guide:GetHeight() * scale
+        if point == "CENTER" then
+            x, y = x + width / 2, y + height / 2
+        else
+            assert(point == "TOPRIGHT")
+        end
+        return x - width, y - height, x, y
+    end
+    local function checkVisible(left, bottom, right, top)
+        local l, b, r, t = guideRect()
+        assert(l >= left - 0.01 and r <= right + 0.01 and b >= bottom - 0.01 and t <= top + 0.01,
+            string.format("French page %d guide/footer [%.1f, %.1f, %.1f, %.1f] outside Mainhand [%d, %d, %d, %d]",
+                guide.page, l, b, r, t, left, bottom, right, top))
+        if guide.nextButton:IsShown() then
+            local nextAnchor = assert(guide.nextButton.points.BOTTOMRIGHT)
+            assert(nextAnchor.rel == guide and nextAnchor.y >= 0
+                and nextAnchor.y + guide.nextButton:GetHeight() <= guide:GetHeight()
+                and nextAnchor.x <= 0 and guide.nextButton:GetWidth() - nextAnchor.x <= guide:GetWidth(),
+                "the complete footer action must be clickable inside the fitted guide")
+        end
+    end
+    checkVisible(0, 0, 768, 432)
+
+    -- Span is clicked with Step 1 already open. No new plan can load until
+    -- reload, and no event fires. Only the upper part of the old canvas is now
+    -- visible: the header is reachable while Begin is cut off.
+    guide.GetRight = function() return select(3, guideRect()) / guide:GetScale() end
+    guide.GetTop = function() return select(4, guideRect()) / guide:GetScale() end
+    guide.GetCenter = function()
+        local left, bottom, right, top = guideRect()
+        return (left + right) / (2 * guide:GetScale()), (bottom + top) / (2 * guide:GetScale())
+    end
+    local initialScale = guide:GetScale()
+    local _, initialBottom, initialRight, initialTop = guideRect()
+    local visibleLeft, visibleBottom = 384, 216
+    local footer = guide.nextButton
+    assert(initialBottom + (footer.points.BOTTOMRIGHT.y + footer:GetHeight()) * initialScale < visibleBottom)
+    local smaller, larger = guide.smallerButton, guide.largerButton
+    assert(smaller and larger and smaller:IsShown() and larger:IsShown()
+        and smaller:IsEnabled() and not larger:IsEnabled(), "stock Wrath needs reachable guide-size controls")
+    assert(smaller:GetParent() == guide.header and larger:GetParent() == guide.header,
+        "guide-size controls must remain in the visible header")
+    local headerAnchor = guide.header.points.TOPRIGHT
+    local headerTop = initialTop + headerAnchor.y * initialScale
+    local headerCenter = headerTop - guide.header:GetHeight() * initialScale / 2
+    local edge, neighbor = initialRight + headerAnchor.x * initialScale, guide.header
+    for _, button in ipairs({guide.closeButton, larger, smaller}) do
+        local anchor = button.points.RIGHT
+        assert(anchor.rel == neighbor and anchor.relPoint == (neighbor == guide.header and "RIGHT" or "LEFT"))
+        local buttonRight = edge + anchor.x * initialScale
+        local halfHeight = button:GetHeight() * initialScale / 2
+        edge = buttonRight - button:GetWidth() * initialScale
+        assert(edge >= visibleLeft and buttonRight <= 768
+            and headerCenter - halfHeight >= visibleBottom and headerCenter + halfHeight <= 432,
+            "the entire header button must be clickable on the visible physical monitor")
+        neighbor = button
+    end
+    local checkpoint = addon:GetPlacementCheckpoint()
+    for _ = 1, 20 do
+        if not smaller:IsEnabled() then break end
+        local before = guide:GetScale()
+        smaller.scripts.OnClick(smaller)
+        assert(guide:GetScale() < before, "each enabled minus click must shrink the guide")
+    end
+    assert(not smaller:IsEnabled() and larger:IsEnabled(), "shrinking must have a lower limit")
+    local reduced = guide:GetScale()
+    local _, _, right, top = guideRect()
+    assert(math.abs(right - initialRight) < 0.01 and math.abs(top - initialTop) < 0.01,
+        "keep the visible corner in place so the footer moves toward the player")
+    checkVisible(visibleLeft, visibleBottom, 768, 432)
+    guide.nextButton.scripts.OnClick()
+    assert(guide.page == 2 and guide.actionButton:IsShown(), "the recovered French Begin button must advance")
+    checkVisible(visibleLeft, visibleBottom, 768, 432)
+    guide.backButton.scripts.OnClick()
+    guide:LayoutPage()
+    assert(guide.page == 1 and math.abs(guide:GetScale() - reduced) < 0.001,
+        "reflow and page navigation must preserve the guide-size choice")
+    for _ = 1, 20 do
+        if not larger:IsEnabled() then break end
+        local before = guide:GetScale()
+        larger.scripts.OnClick(larger)
+        assert(guide:GetScale() > before, "each enabled plus click must enlarge the guide")
+    end
+    assert(not larger:IsEnabled() and math.abs(guide:GetScale() - initialScale) < 0.001 and UIParent:GetScale() == 2.5
+        and not addon.db.enabled and addon:GetPlacementCheckpoint() == checkpoint and not addon:IsSetupComplete(),
+        "guide sizing must stay within automatic fit and leave global scale, layout and setup progress intact")
+
+    -- Companion pads two horizontally aligned 1080p monitors to 16:9.
+    -- Its exported rectangles start at bottom-left. The bottom half is a void.
+    OffhandCompanionTopology = {schema = 1, mode = "DUAL_DISPLAY", generatedAt = "French guide",
+        physicalWidth = 3840, physicalHeight = 2160,
+        game = {x = 1920, y = 1080, width = 1920, height = 1080},
+        workspace = {x = 0, y = 1080, width = 1920, height = 1080}}
+    addon.Viewport:CheckWrathWindow()
+    assert(addon.Viewport:GetMetrics().topologyStatus == "MISMATCH" and not addon:GetOnboardingSetupMethod())
+    guide.scripts.OnEvent(guide, "DISPLAY_SIZE_CHANGED")
+    checkVisible(384, 216, 768, 432)
+    addon.UIControls.RefreshDialogFits()
+    checkVisible(384, 216, 768, 432)
+    guide.nextButton.scripts.OnClick()
+    assert(guide.page == 2 and guide.actionButton:IsShown())
+    checkVisible(384, 216, 768, 432)
+    guide.actionButton.scripts.OnClick()
+    guide.actionButton.scripts.OnClick()
+    assert(guide.page == 3)
+    checkVisible(384, 216, 768, 432)
+    guide.nextButton.scripts.OnClick()
+    assert(guide.page == 4 and not guide.nextButton:IsEnabled(),
+        "fitting a provisional Mainhand must keep Companion placement unconfirmed")
+    checkVisible(384, 216, 768, 432)
+
+    local function observe(mode)
+        local function sample(serial)
+            return {token = "window", layout = OffhandCompanionTopology.generatedAt,
+                width = 3840, height = 2160, displayMode = mode, serial = serial}
+        end
+        OffhandCoAWindow, OffhandCoAWindowConfirm = sample(4), sample(5)
+        addon.Viewport:CheckWrathWindow()
+        guide.scripts.OnEvent(guide, "DISPLAY_SIZE_CHANGED")
+    end
+    observe("observed")
+    assert(addon.Viewport:GetMetrics().companionTopology, "fresh window evidence must resolve exact Mainhand")
+    checkVisible(384, 216, 768, 432)
+    guide:SetPage(1)
+    smaller.scripts.OnClick(smaller)
+    checkVisible(384, 216, 768, 432)
+    observe("window-restored")
+    assert(addon.Viewport:GetMetrics().topologyStatus == "RESTORED" and guide.points.CENTER.relPoint == "CENTER",
+        "Restore must discard the padded placement and center on the single monitor")
+    checkVisible(0, 0, 768, 432)
+    guide:Hide()
+    assert(loadfile("UI/Onboarding.lua"))("Offhand", addon)
+    addon.Onboarding:Open()
+    guide = OffhandFirstLaunchFrame
+    guide:SetPage(1)
+    assert(not guide.largerButton:IsEnabled() and math.abs(guide:GetScale() - initialScale) < 0.001,
+        "session-only guide sizing must reset after a reload")
+    print("PASS: French stock-Wrath guide fits the visible Mainhand at high UI scale on pages 1–4")
+end
+
+assert(loadfile("tests/support/setup-navigation.lua"))(addon)

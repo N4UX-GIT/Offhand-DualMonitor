@@ -38,6 +38,23 @@ local function NewAddon(isForever, accountDB, characterDB, recoveryVersion, disk
     return addon
 end
 
+-- A restarted guide writes an explicit empty method in V3. Older fallback
+-- formats had no method field and must retain the SavedVariables choice.
+do
+    for _, case in ipairs({
+        {"V3|0|0|0|1|0", nil},
+        {"V3|0|0|0|1|C", "COMPANION"},
+        {"V2|0|0|0|1", "MANUAL"},
+        {"V1|0|0|0", "MANUAL"},
+    }) do
+        cvars = {offhandForeverOnboarding = case[1]}
+        local restored = NewAddon(true, {onboarding = {setupMethod = "MANUAL"}})
+        assert(restored:GetOnboardingSetupMethod() == case[2],
+            "Incorrect placement method after restoring " .. case[1])
+    end
+    cvars = {}
+end
+
 -- On a real Forever 71139 restart the disk character selected Default and the
 -- full disk profile owned ChatFrame4. An earlier bridge had the same revision
 -- but neither its detached placement nor its open bit.

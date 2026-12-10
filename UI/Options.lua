@@ -860,7 +860,7 @@ function Options:CreateFloatingPanel()
     compAppBtn:SetPoint("RIGHT", autoWizardBtn, "LEFT", -10, 0)
     compAppBtn:SetText(L["POPUP_BTN_SETUP_GUIDE"])
     compAppBtn:SetScript("OnClick", function()
-        if Offhand.Onboarding and Offhand.Onboarding.Open then Offhand.Onboarding:Open() end
+        if Offhand.Onboarding and Offhand.Onboarding.Open then Offhand.Onboarding:Open("GUIDE") end
     end)
 
     if Offhand.SetTooltip then
@@ -3274,7 +3274,7 @@ function Options:CreateFloatingPanel()
     onboardingHelpBtn:SetPoint("BOTTOMLEFT", 14, 14)
     onboardingHelpBtn:SetText(L["POPUP_BTN_SETUP_GUIDE"])
     onboardingHelpBtn:SetScript("OnClick", function()
-        if Offhand.Onboarding and Offhand.Onboarding.Open then Offhand.Onboarding:Open() end
+        if Offhand.Onboarding and Offhand.Onboarding.Open then Offhand.Onboarding:Open("GUIDE") end
     end)
 
     local wizardHelpBtn = CreateFrame("Button", nil, helpOverview, "UIPanelButtonTemplate")
