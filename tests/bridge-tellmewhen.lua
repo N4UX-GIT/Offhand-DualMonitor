@@ -180,10 +180,14 @@ Client.Tick()
 
 -- 10. Combat: the held group does not move, even when anchored again
 Client.combat = true
+local pointCount, measured = group.GetNumPoints, false
+group.GetNumPoints = function(...) measured = true; return pointCount(...) end
 SetPos(group)
 Expect(group, "CENTER>CENTER 0.0,0.0", "a group anchored again in combat must not be fitted")
 Client.Tick()
 Expect(group, "CENTER>CENTER 0.0,0.0", "a group must not be fitted in combat")
+group.GetNumPoints = pointCount
+assert(not measured, "the secured frame must not be measured during lockdown")
 Client.combat = false
 Client.Tick()
 Expect(group, "CENTER>CENTER -853.3,0.0", "the group must be fitted after combat")

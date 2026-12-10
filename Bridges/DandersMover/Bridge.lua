@@ -44,12 +44,17 @@ local function legendDefault(f)
     return 0, -pad + t * (h + pad + 4)
 end
 
-local fitter = Shared.NewAnchorFitter({
+local spots = {
     DandersMoverSettings = { "CENTER", "CENTER", 0, 0 },                                -- Settings.lua build
     DandersMoverLegend = { "TOP", "TOP", default = legendDefault, refit = true },       -- Proxy.lua buildLegend, legendApply
     DandersMoverLegendTab = { "TOP", "TOP", 0, 0 },                                     -- Proxy.lua buildStripTab
-    DFPopupFrame = { "CENTER", "CENTER", 0, 0, refit = true },                          -- Libs/DandersUI Popup.lua (Session.lua save prompt)
-})
+}
+-- Both packages embed the same DandersUI library. The Frames bridge owns its popup
+-- when both packages load through the Forever manifest's optional dependencies.
+if not Shared.IsLoaded("DandersFrames") then
+    spots.DFPopupFrame = { "CENTER", "CENTER", 0, 0, refit = true }
+end
+local fitter = Shared.NewAnchorFitter(spots)
 local bridge = {}
 
 local function hookLegend()

@@ -39,8 +39,9 @@ loaded on the Forever client.
   not on the game monitor, so while the strip is held there it may not slide away from a drag near
   it, and may slide for a drag near the seam's top.
 - A window the player dragged. Nothing is written to `DandersMoverDB`.
-- What a session moves (DandersFrames' containers and the rest) is covered by the DandersFrames
-  bridge; see its README for the first-move jump of a container held on Mainhand.
+- DandersFrames owns the party and raid records used by the mover, the live containers and
+  their previews. In a combined installation its bridge handles the shared DandersUI popup.
+  A standalone DandersMover installation handles the popup through this bridge.
 
 ## Diagnostics
 

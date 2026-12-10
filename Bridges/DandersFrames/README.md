@@ -1,40 +1,11 @@
 # Built-in DandersFrames Bridge
 
-> **Untested in game.** This bridge was written from the addon's source and has only run against
-> the mock client of `tests/bridge-dandersframes.lua`; nobody has tried it in a live Forever
-> client. Most at risk: the party and raid containers (the post-hook on a secure frame's own
-> `SetPoint`, whether the party container reports itself protected, and the computed defaults
-> under raid auto layouts and Anchor To: Main Group), and the first-move jump described under
-> "Known limitation" below.
-
-Built-in Offhand bridge (`Bridges/DandersFrames/Bridge.lua`) for **DandersFrames**. Its party and
-raid frames sit on UIParent's vertical centre line on a fresh install, and its alerts, settings
-window and dialogs open on UIParent's centre, which with Offhand is the seam between monitors. The
-bridge moves them to the game monitor. It is inert (no frame, hook or timer) unless DandersFrames
-(folder `DandersFrames`) is loaded on the Forever client. The load-on-demand Options companion
-(`DandersFrames_Options`) is listed as covered too; its windows appear later and are picked up by
-the next refresh. DandersMover's session chrome has its own bridge (`Bridges/DandersMover`), since
-DandersMover is also installed on its own.
+DandersFrames opens alerts, settings and dialogs on the centre of UIParent. The bridge places
+their default anchors on the game monitor. The Options companion can load after Offhand.
+DandersMover's settings and legend have a separate bridge.
 
 ## What it does
 
-- **Party and raid containers.** `DandersFramesContainer` (record `{ CENTER, 0, -325 }`) and
-  `DandersRaidFramesContainer` (record `{ CENTER, -6.67, -25 }` plus
-  `DandersFrames:GetRaidContainerOffset()`, 0,0 with shipped settings) are anchored
-  `CENTER -> UIParent CENTER` at the record divided by the container's scale
-  (`Frames/Position.lua` `UpdateContainerPosition` / `UpdateRaidContainerPosition`,
-  `Core/Config.lua`). While a container sits at that computed default it moves to the same spot of
-  the game rectangle, in its own scaled units.
-  - The addon puts them back at the record on every layout, profile and roster pass. They are
-    protected (secure headers inside), so the shared helper installs no hook on them; the bridge
-    post-hooks each container's own `SetPoint` (through `Shared.HookOnce`) and fits it again at
-    once. The fitter's own `SetPoint` is ignored by that hook, so it cannot recurse.
-  - **Never in combat.** Both containers are only looked at out of combat (their spot's `get`
-    returns nothing during combat lockdown, as the VuhDo and Decursive bridges do for their secure
-    frames), whether the frame reports itself protected or not. The first refresh after combat
-    catches up.
-- **Options test containers** `DandersTestPartyContainer` and `DandersTestRaidContainer` (same
-  computed spots, not secure, refitted at once when re-anchored).
 - **Alerts:** `DandersFramesPersonalTargetedSpells` (record `0,-150` moved against the growth
   direction, read from `DandersFrames:GetPersonalTargetedDB()`), `DandersFramesTargetedListContainer`
   (`0,-10`, set on every render pass), `DFCastHistoryFrame` and `DFNicknameConflictPopup` (`CENTER`).
@@ -50,24 +21,16 @@ DandersMover is also installed on its own.
   opens.
 - Unspanned, every frame the bridge moved goes back to the addon's default.
 
-## Known limitation: the first move of a held container jumps back
+## Group frame placement
 
-Both of the addon's movers (DandersMover, `DandersMover/Session.lua`, and the permanent handle,
-`Frames/Position.lua`) save a container's new position as "record at drag start + visual
-movement". While this bridge holds a container on Mainhand, the record is still the shipped
-default at the seam, so the first move the player makes lands the container at "default +
-movement" measured from the seam: it jumps back by the Mainhand shift. That record is no longer
-the default, so the bridge leaves it alone from then on, and the container stays where the player
-drops it next. The bridge does not avoid this by writing the addon's saved position
-(`DandersFramesDB_v2`, `DandersFrames_SetPosition`): it never writes there.
+DandersFrames owns its party and raid frames and their test previews. In v6.2.0 the raid
+container uses `SecureFrameTemplate` in `Frames/Init.lua`. The mover stores the original
+record plus a visual drag delta in `DandersMover/Session.lua`. Keeping the four containers
+at their native positions preserves the first drag and aligns the previews with the real frames.
+Use the addon's mover to place the party or raid group on Mainhand.
 
 ## What it leaves alone
 
-- A container, alert or window the player moved; raid auto layouts that set their own
-  `raidAnchorX/Y`. Two raid paths (`Frames/Init.lua` at creation and when a raid starts, and the
-  combat fallback in `Core.lua`) place the raid container without `GetRaidContainerOffset()`; with
-  a non-zero offset those placements do not match the default and wait for the addon's next
-  `UpdateRaidContainerPosition`.
 - The pinned sets (`DandersPinned*Container`, off by default; anchored by their growth corner and
   possibly glued to the frames) and the Unit Frames module (`DandersFrames_UnitFrames`, off by
   default; its frames are DandersMover records solved against each other).
@@ -99,4 +62,6 @@ drops it next. The bridge does not avoid this by writing the addon's saved posit
 - Contributed by Kintrok (@DCtheGeek).
 - Read against github.com/DanderBot/DandersFrames commit f8caabf (v6.3.0-alpha.1, the development
   head, one package for retail and Forever). Read from source and not run in a live client.
-- Automated tests pass (tests/bridge-dandersframes.lua). Live Forever QA is pending.
+- The installed v6.2.0 sources confirm group creation and the permanent handle's drag logic in
+  `Frames/Init.lua` and `Frames/Position.lua`. Mock tests cover unchanged positions and untouched
+  hooks on the four containers. Live Forever QA is pending.

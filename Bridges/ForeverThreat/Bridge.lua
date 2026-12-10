@@ -1,19 +1,7 @@
 -- ForeverThreat bridge (built into Offhand).
--- ForeverThreat opens its two windows on UIParent's centre, which with Offhand is the seam
--- between monitors or (the meter, 250 right of centre) the inner edge of the far monitor:
--- - the threat meter ForeverThreatFrame (Core.lua frame construction: CENTER 250,-50; at
---   ADDON_LOADED Core.lua anchors it again from ForeverThreatDB.point, relativePoint, x, y,
---   which a first run seeds with that same CENTER 250,-50 and only the meter's OnDragStop
---   rewrites),
--- - the error and debug dump window ForeverThreatErrorFrame (Core.lua: CENTER 0,0, movable,
---   never saved).
--- This file moves each of them to the same spot of the game rectangle while it still sits at
--- the addon's default (or where this file last put it). A meter the bridge moved is never
--- written to ForeverThreatDB, since the addon saves only on a drag.
--- Left alone: a meter the player dragged (restored from ForeverThreatDB at another spot), a
--- dragged dump window, the bars (children of the meter) and the Blizzard options category.
--- Read from github.com/foxfair/forever-threat-meter, whose author differs from the CurseForge
--- project's; the bridge only acts on frames with exactly these names and default anchors.
+-- The CurseForge release by Loyftwa (1.17.2) creates its meter from FT.defaults and
+-- saves its position after a drag. The Foxfair port uses a different default and error
+-- window. Select the placement contract before interpreting either version's coordinates.
 -- Contributed by Kintrok (@DCtheGeek).
 
 local ADDON_NAME, shared = ...
@@ -23,11 +11,24 @@ if type(API) ~= "table" or type(API.GetBridgeNamespace) ~= "function" then retur
 local Shared = API.GetBridgeNamespace("Shared")
 if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared.Available("ForeverThreat") then return end
 
--- frame name -> { point, relativePoint, x, y }: the addon's own default anchor on UIParent.
-local fitter = Shared.NewAnchorFitter({
-    ForeverThreatFrame = { "CENTER", "CENTER", 250, -50 },       -- Core.lua frame construction, ADDON_LOADED
-    ForeverThreatErrorFrame = { "CENTER", "CENTER", 0, 0 },      -- Core.lua error dump window
-})
+local addon = _G.ForeverThreat
+local defaults = type(addon) == "table" and addon.defaults
+local spots
+if type(defaults) == "table" and defaults.point == "CENTER" and defaults.x == 0 and defaults.y == 0 then
+    spots = {
+        ForeverThreatFrame = { "CENTER", "CENTER", 0, 0 },           -- UI.lua CreateUI, Core.lua ResetPosition
+        ForeverThreatWarningFrame = { "CENTER", "CENTER", 0, 120 }, -- UI.lua
+        ForeverThreatFunFrame = { "CENTER", "CENTER", 0, 62 },      -- UI.lua
+    }
+elseif type(defaults) ~= "table" then
+    spots = {
+        ForeverThreatFrame = { "CENTER", "CENTER", 250, -50 },      -- Foxfair 1.3.3 Core.lua
+        ForeverThreatErrorFrame = { "CENTER", "CENTER", 0, 0 },
+    }
+else
+    return  -- an addon publishing different defaults needs its own placement check
+end
+local fitter = Shared.NewAnchorFitter(spots)
 local bridge = {}
 
 function bridge:Refresh(reason)

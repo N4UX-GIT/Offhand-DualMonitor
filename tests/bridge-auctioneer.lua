@@ -106,9 +106,10 @@ assert(next(Client.Errors()) == nil, "malformed tables must raise no error")
 
 -- 6. Stubby loads Enchantrix and Informant at PLAYER_LOGIN, after the bridge: their frames are
 --    picked up by the next tick, as are the help window and windows shown later
-Client.Reset({ loaded = { Stubby = true, Auctioneer = true } })
+Client.Reset({ loaded = { Stubby = true, ["Auc-Advanced"] = true } })
 Client.LoadOffhand()
 Client.Load(PATH)
+assert(#Client.addon.Bridges:ListForAddon("Auc-Advanced") == 1, "the installed core folder must resolve to its bridge")
 Client.Tick()
 local help, prompt = Help(), Prompt(false)
 local dialog = Client.Frame("ConfigatorDialog_1", UIParent, { shown = false })   -- Configator.lua lib:Create
@@ -171,7 +172,10 @@ assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 -- 10. A protected prompt (its secure Yes button) is not moved in combat, and is once combat ends
 Client.Reset({ loaded = { Stubby = true, Enchantrix = true } })
 Client.LoadOffhand()
-prompt = Prompt(true)
+-- A non-secure parent can contain the secure Yes button.
+prompt = Prompt(false)
+local yes = Client.Frame("AutoDEPromptYes", prompt, { protected = true })
+yes:SetPoint("CENTER")
 Client.combat = true
 Client.Load(PATH)
 Client.Tick()

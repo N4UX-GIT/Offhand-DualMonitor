@@ -76,10 +76,12 @@ local function groupsHeld()
     return not (shown(_G.TellMeWhen_IconEditor) or shown(t.IE))
 end
 
--- GroupModule_GroupPosition/module.lua RegisterGroupDefaults Point; nothing in combat.
-local function groupDefault()
-    if InCombatLockdown() then return nil end
-    return 0, 0
+-- Icon groups can own protected buttons. Even an out-of-combat hook must stop
+-- before the fitter reads an anchor during lockdown.
+local function outOfCombatGroup(name)
+    return function()
+        if not InCombatLockdown() then return _G[name] end
+    end
 end
 
 -- The group's stored point is still the untouched default (Components/Core/Group.lua
@@ -96,6 +98,7 @@ local groups = Shared.NewAnchorFitter({}, groupsHeld)
 
 -- TMW.profile and TMW.global hold the group frames by id (TellMeWhen.lua, Group:GetOrCreate).
 local function learnGroups()
+    if InCombatLockdown() then return end
     local t = tmw()
     if not t then return end
     for _, domain in ipairs({ "profile", "global" }) do
@@ -104,7 +107,10 @@ local function learnGroups()
             for _, group in pairs(list) do
                 local name = type(group) == "table" and type(group.GetName) == "function" and group:GetName()
                 if type(name) == "string" and groups.spots[name] == nil then
-                    groups:Add(name, { "CENTER", "CENTER", refit = true, default = groupDefault, when = untouched })   -- GroupModule_GroupPosition/module.lua SetPos
+                    groups:Add(name, {
+                        "CENTER", "CENTER", 0, 0, get = outOfCombatGroup(name),
+                        refit = true, when = untouched,
+                    })
                 end
             end
         end

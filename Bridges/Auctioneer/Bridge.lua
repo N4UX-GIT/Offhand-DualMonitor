@@ -1,5 +1,5 @@
 -- Auctioneer bridge (built into Offhand).
--- The Auctioneer suite (folders !Swatter, Stubby, Auctioneer, Enchantrix, Informant) opens a few
+-- The Auctioneer suite (folders !Swatter, Stubby, Auc-Advanced or Auctioneer, Enchantrix, Informant) opens a few
 -- windows on UIParent's centre or top, which with Offhand is the seam between monitors:
 -- - Swatter's error window SwatterErrorFrame (!Swatter/Swatter.lua: CENTER 0,0, movable, never
 --   saved; with autoshow on it opens by itself on the first error),
@@ -13,9 +13,8 @@
 -- This file moves each of them to the same spot of the game rectangle while it still sits at
 -- the addon's default (or where this file last put it). The prompt holds a secure button, so
 -- the shared fitter never moves it in combat.
--- Enchantrix and Informant are load-on-demand and Stubby loads them at PLAYER_LOGIN
--- (Stubby/Stubby.lua runBootCodes), after this file, so it registers when !Swatter or Stubby is
--- loaded and looks every frame up again on each refresh.
+-- Installed Auc-Advanced depends on Stubby, Informant and Enchantrix. Enchantrix
+-- can load on demand. Look up each frame on refresh so late-created windows are included.
 -- Left alone: the Configator settings windows ConfigatorDialog_<n> (Configator.lua lib:Create)
 -- and the Informant window InformantFrame (Informant/InfMain.lua onQuit). Both save their
 -- current spot at every logout, dragged or not, as absolute coordinates under another anchor
@@ -60,6 +59,7 @@ end
 
 -- The prompt has no name; its item button AutoDisenchantPromptItem does and is its direct child.
 local function disenchantPrompt()
+    if InCombatLockdown() then return nil end  -- the prompt owns AutoDEPromptYes, a secure action button
     local item = _G.AutoDisenchantPromptItem
     if type(item) ~= "table" or type(item.GetParent) ~= "function" then return nil end
     return frameOrNil(item:GetParent())
@@ -83,6 +83,6 @@ function bridge:GetDiagnostics()
     return Shared.Describe("AuctioneerAnchors", fitter)
 end
 
-if Shared.Register("Auctioneer", bridge, fitter, { "!Swatter", "Stubby", "Enchantrix", "Informant" }) then
+if Shared.Register("Auctioneer", bridge, fitter, { "!Swatter", "Stubby", "Auc-Advanced", "Enchantrix", "Informant" }) then
     bridge:Refresh("load")
 end

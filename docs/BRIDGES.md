@@ -340,14 +340,13 @@ while held), `LoreForever` (three alternative spots of its move bar), `OpenXP`
 (folder `social_diary`) and `TotalRP3` (folder `totalRP3`; also the game popups
 Total RP 3 re-centres, put back when they hide).
 
-A last group was written without any way to try it, and each README says so at
-the top with the parts most at risk: `DandersFrames` and `DandersMover` (party
-and raid containers at their fresh-install default; the first move of a held
-container jumps by the Mainhand shift), `Narcissus` (re-centres the guide strip
-the character pane hangs off), `TellMeWhen` (icon groups at their untouched
-default, only while locked and with the editor closed), `Manners`, and two read
-from sources that may not be the CurseForge build: `Auctioneer` (folders
-`!Swatter`, `Stubby`, `Enchantrix`, `Informant`) and `ForeverThreat`.
+Seven additional bridges are under review against the installed Forever packages. DandersFrames
+v6.2.0 retains its native party and raid containers and test previews. DandersMover v1.0.0 shares
+the DandersUI popup with DandersFrames. Narcissus 1.8.7 d fits its guide strip, TellMeWhen 12.1.6
+places untouched groups while locked, and Manners 1.15.25 fits its prompt and dialogs.
+Auctioneer 4.0.16 includes targets in `Auc-Advanced`, `!Swatter`, `Enchantrix` and `Informant`.
+ForeverThreat supports the distinct default layouts of Loyftwa 1.17.2 and Foxfair 1.3.3.
+These are source and simulation checks. All seven bridges still need live Forever QA.
 
 Several of them go beyond a table of spots, each inside `pcall` and described
 in its README: a full-screen parent or flash fitted to the game rectangle

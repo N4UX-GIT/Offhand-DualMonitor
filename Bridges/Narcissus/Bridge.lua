@@ -110,6 +110,7 @@ local function fitGuide()
     local f = _G[GUIDE]
     if type(f) ~= "table" or type(f.GetPoint) ~= "function" then return "-" end
     if f.IsForbidden and f:IsForbidden() then return "-" end
+    if InCombatLockdown() then return "wait" end   -- secure slot buttons use the guide
     local top, bottom, shape = stripOf(f)
     if not top then
         guideGiven = nil
@@ -129,7 +130,6 @@ local function fitGuide()
     local _, dyBottom = Shared.PointDelta("BOTTOM")
     local x, yTop, yBottom = dx * k, dyTop * k, dyBottom * k
     if not (Near(top[1], x) and Near(top[2], yTop) and Near(bottom[1], x) and Near(bottom[2], yBottom)) then
-        if InCombatLockdown() then return "wait" end   -- the next Refresh tries again
         f:ClearAllPoints()                             -- the width Narcissus set stays
         f:SetPoint("TOP", UIParent, "TOP", x, yTop)
         f:SetPoint("BOTTOM", UIParent, "BOTTOM", x, yBottom)

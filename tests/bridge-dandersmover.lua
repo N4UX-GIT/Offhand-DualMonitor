@@ -161,4 +161,22 @@ Expect(legend, "TOP>TOP -1280.0,-10.0", "with a malformed addon table the strip 
 assert(next(Client.Errors()) == nil, "the bridge must raise no error without the addon table")
 DandersMover = nil
 
+-- In the combined install the popup has exactly one owner, regardless of bridge load order.
+for _, moverFirst in ipairs({ false, true }) do
+    Client.Reset({ loaded = { DandersFrames = true, DandersMover = true } })
+    Client.LoadOffhand()
+    local popup = Client.Frame("DFPopupFrame", UIParent)
+    popup:SetPoint("CENTER")
+    local framesPath = "Bridges/DandersFrames/Bridge.lua"
+    Client.Load(moverFirst and PATH or framesPath)
+    Client.Load(moverFirst and framesPath or PATH)
+    Client.Tick()
+    Diag("DandersMoverAnchors=0/3", "the mover must yield the shared popup")
+    Diag("DandersFramesAnchors=1/18", "the Frames bridge must own the popup")
+    assert(#popup.hooks.OnShow == 1, "the shared popup must have a single show hook")
+    Client.spanned = false
+    Client.Tick()
+    Expect(popup, "CENTER>CENTER 0.0,0.0", "the owner restores the popup when unspanned")
+end
+
 print("PASS: DandersMover bridge (inert loads, strip with dodge and ShowLegend hook, tab, settings, popup, canvases left alone, right half, absent table, unspanned)")

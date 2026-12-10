@@ -61,10 +61,19 @@ local function optionsPlace()
     return s
 end
 
+-- Both actionable buttons are secure. A geometry refresh in combat must leave
+-- the buttons under Manners' control before reading their anchors.
+local function secureButton(name)
+    return function()
+        if not InCombatLockdown() then return _G[name] end
+    end
+end
+
+local prompt = secureButton("MannersPrompt")
 -- frame name -> { point, relativePoint, x, y }: the addon's own default anchor on UIParent.
 local fitter = Shared.NewAnchorFitter({
-    MannersPrompt = { "BOTTOM", "BOTTOM", default = scaled(0, 300) },     -- Prompt/Panel.lua ApplyStyle ("Above the action bars")
-    MannersSupplies = { "BOTTOM", "BOTTOM", -170, 300 },                   -- Modules/MyBuffs/Supplies.lua Place
+    MannersPrompt = { "BOTTOM", "BOTTOM", default = scaled(0, 300), get = prompt },     -- Prompt/Panel.lua ApplyStyle ("Above the action bars")
+    MannersSupplies = { "BOTTOM", "BOTTOM", -170, 300, get = secureButton("MannersSupplies") },                   -- Modules/MyBuffs/Supplies.lua Place
     MannersCombatPromptMover = { "TOP", "TOP", 0, -14 },                   -- Prompt/MoveBar.lua Mover.Bar
     ["Manners move toast"] = { "BOTTOM", "BOTTOM", 0, 36, get = function() -- Prompt/MoveBar.lua Mover.Bar (bar.toast)
         local bar = _G.MannersCombatPromptMover
@@ -91,10 +100,10 @@ local fitter = Shared.NewAnchorFitter({
 -- Core.lua ns.POSITION_PRESETS "Under the minimap" and "Middle of the screen": the same prompt,
 -- so a fitter each.
 local promptMinimap = Shared.NewAnchorFitter({
-    MannersPrompt = { "TOPRIGHT", "TOPRIGHT", default = scaled(-20, -220) },   -- Prompt/Panel.lua ApplyStyle
+    MannersPrompt = { "TOPRIGHT", "TOPRIGHT", default = scaled(-20, -220), get = prompt },   -- Prompt/Panel.lua ApplyStyle
 })
 local promptCentre = Shared.NewAnchorFitter({
-    MannersPrompt = { "CENTER", "CENTER", default = scaled(0, -140) },         -- Prompt/Panel.lua ApplyStyle
+    MannersPrompt = { "CENTER", "CENTER", default = scaled(0, -140), get = prompt },         -- Prompt/Panel.lua ApplyStyle
 })
 local bridge = {}
 

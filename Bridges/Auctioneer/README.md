@@ -1,19 +1,15 @@
 # Built-in Auctioneer Bridge
 
-> **Untested in game.** This bridge was written from source only and has never run in a live
-> client. The source read is github.com/NoobyGains/Auctioneer-Forever, an unofficial Forever
-> port of the Auctioneer suite (last pushed 2026-09-24). It is not Norganna's official package
-> and may not be the build CurseForge ships under the Auctioneer name. The bridge only moves a
-> frame that exists under the expected name or table path and still has exactly the expected
-> default anchor; every table path is type-checked, and anything else is left untouched.
+The installed Auc-Advanced 4.0.16 suite contains all five target windows. The core TOC
+depends on Stubby, Informant and Enchantrix. The package uses `AllowLoadGameType: forever`;
+successful loading on the local Forever client still needs a live check.
 
 Built-in Offhand bridge (`Bridges/Auctioneer/Bridge.lua`) for the **Auctioneer** suite
 (Swatter, Stubby, Auctioneer, Enchantrix, Informant). A few of its windows open on UIParent's
 centre or top, which with Offhand is the seam between monitors. The bridge moves them to the
 game monitor. It is inert (no frame, hook or timer) unless `!Swatter` or `Stubby` is loaded on
-the Forever client. Enchantrix and Informant are load-on-demand and Stubby loads them at
-`PLAYER_LOGIN`, after Offhand, so the bridge registers on Stubby and looks every frame up again
-on each refresh.
+the Forever client. The bridge lists `Auc-Advanced` as a covered folder and looks up
+late-created frames on refresh.
 
 ## What it does
 
@@ -62,4 +58,7 @@ on each refresh.
   `Auctioneer`, `Enchantrix`, `Informant` (also `SlideBar`, `Auctioneer_Stats_OverTime`,
   `Auctioneer_Util_DealFinder`, `Auctioneer_Util_Valuer`, which have nothing this bridge
   moves). Read from source and not run in a live client.
-- Automated tests pass (tests/bridge-auctioneer.lua). Live Forever QA is pending.
+- On the installed suite, `!Swatter/Swatter.lua`, `Auc-Advanced/Libs/Configator/Configator.lua`,
+  `Enchantrix/EnxAutoDisenchant.lua`, `Enchantrix/EnxManifest.lua` and `Informant/InfManifest.lua`
+  contain the five frame creation paths and their default anchors. The secure confirmation action
+  needs a live check.

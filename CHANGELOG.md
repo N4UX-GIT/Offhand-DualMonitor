@@ -4,7 +4,7 @@
 
 - New Forever bridges (thanks to Kintrok): fifteen more addons keep their windows off the seam and on the game display: Achievements, Angleur, Capping Battleground Timers, Crafter's Journal, CraftProfit, DarkMode, Does It Die, DoesItDiePlus, Mount Route Planner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay and TrainerSpells. Read from source; not yet checked in a live client.
 - New Forever bridges with hand-written steps (thanks to Kintrok): Books on Map Forever, DungeonsForever, Grid2, Guidelime, Lore Forever, OpenXP, Social Diary, Total RP 3 and Whisper Messenger. Each README lists what is moved and what is left alone. Read from source; not yet checked in a live client.
-- Untested Forever bridges (thanks to Kintrok): Danders Frames and DandersMover, Narcissus, TellMeWhen, Manners, Auctioneer and ForeverThreat. Written from source with no way to try them; each README says what is most at risk.
+- Kintrok contributed seven Forever bridges for DandersFrames, DandersMover, Narcissus, TellMeWhen, Manners, Auctioneer and ForeverThreat. Installed-package review and simulated tests are complete. Live Forever QA is pending.
 
 ## [2.1.5-beta.49] - 2026-12-09
 

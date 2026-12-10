@@ -119,4 +119,44 @@ Expect(meter, "CENTER>CENTER 600.0,-50.0", "a saved CENTER spot other than the d
 Diag("ForeverThreatAnchors=0/2", "diagnostics must count no moved windows")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
+-- Loyftwa 1.17.2 has a different default and named warning frames. A player who
+-- stored the other fork's default coordinates in this version must keep them.
+Client.Reset({ loaded = { ForeverThreat = true } })
+Client.LoadOffhand()
+ForeverThreat = { defaults = { point = "CENTER", x = 0, y = 0 } }
+local db = { point = "CENTER", x = 250, y = -50 }
+ForeverThreat.db = db
+meter = Meter()
+Restore(meter, db)
+local warning = Client.Frame("ForeverThreatWarningFrame", UIParent)
+warning:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+local fun = Client.Frame("ForeverThreatFunFrame", UIParent)
+fun:SetPoint("CENTER", UIParent, "CENTER", 0, 62)
+local unrelated = ErrorWindow()
+Client.Load(PATH)
+Client.Tick()
+Expect(meter, "CENTER>CENTER 250.0,-50.0", "the other port's coordinates are a custom position here")
+Expect(warning, "CENTER>CENTER -1280.0,120.0", "the warning follows Mainhand")
+Expect(fun, "CENTER>CENTER -1280.0,62.0", "the fun message follows Mainhand")
+Expect(unrelated, "CENTER>CENTER 0.0,0.0", "the installed release owns no error window of this name")
+db.x, db.y = 0, 0
+Restore(meter, db)
+Client.Tick()
+Expect(meter, "CENTER>CENTER -1280.0,0.0", "the installed version's default is centered")
+assert(db.x == 0 and db.y == 0, "visual placement must preserve the saved default")
+Diag("ForeverThreatAnchors=3/3", "diagnostics list the installed release's windows")
+Client.spanned = false
+Client.Tick()
+Expect(meter, "CENTER>CENTER 0.0,0.0", "the original center returns when unspanned")
+assert(next(Client.Errors()) == nil, "the installed version must raise no error")
+Client.Reset({ loaded = { ForeverThreat = true } })
+Client.LoadOffhand()
+ForeverThreat = { defaults = { point = "CENTER", x = 100, y = 75 } }
+meter = Meter()
+Client.Load(PATH)
+Client.Tick()
+Expect(meter, "CENTER>CENTER 250.0,-50.0", "a package publishing other defaults owns its own placement")
+assert(not Listed(), "the bridge must defer on unknown published defaults")
+ForeverThreat = nil
+
 print("PASS: ForeverThreat bridge (inert loads, windows fit, addon re-anchor, dragged, saved spot, unspanned, right half)")

@@ -146,11 +146,15 @@ Client.Tick()
 
 -- 8. Combat: the secure prompt and button wait, the windows follow
 Client.combat = true
+local pointCount, measured = prompt.GetNumPoints, false
+prompt.GetNumPoints = function(...) measured = true; return pointCount(...) end
 Client.rect = { 2560, 0, 5120, 1440 }
 Client.Tick()
 Expect(prompt, "CENTER>CENTER -1024.0,-112.0", "the secure prompt must not move in combat")
 Expect(supplies, "BOTTOM>BOTTOM -1450.0,300.0", "the secure consumables button must not move in combat")
 Expect(options, "CENTER>CENTER 1280.0,0.0", "the options window follows in combat")
+prompt.GetNumPoints = pointCount
+assert(not measured, "the secured frame must not be measured during lockdown")
 Client.combat = false
 Client.Tick()
 Expect(prompt, "CENTER>CENTER 1024.0,-112.0", "the prompt must follow after combat")

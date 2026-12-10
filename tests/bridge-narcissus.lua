@@ -251,7 +251,11 @@ assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 Client.spanned = true
 Client.rect = { 0, 0, 2560, 1440 }
 Client.combat = true
+local pointCount, queried = guide.GetNumPoints, false
+guide.GetNumPoints = function(...) queried = true; return pointCount(...) end
 Client.Tick()
+guide.GetNumPoints = pointCount
+assert(not queried, "the guide must not be measured during lockdown")
 Expect(guide, STRIP, "in combat the strip must not be moved")
 Diag("NarcissusGuide=wait/", "diagnostics must show the strip waiting")
 Client.combat = false
