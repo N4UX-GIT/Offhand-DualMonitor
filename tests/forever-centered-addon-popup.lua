@@ -217,6 +217,13 @@ assert(dialog.writes == writes, "an offset TOP root must keep external ownership
 StaticPopup_Hide("PLAIN_POPUP")
 flush()
 
+dialog = showCentered("OTHER_POPUP", 40, 0)
+writes = dialog.writes
+flush()
+assert(dialog.writes == writes, "a horizontally offset CENTER popup must keep external ownership")
+StaticPopup_Hide("OTHER_POPUP")
+flush()
+
 -- Only the pooled StaticPopups qualify; user placement always yields.
 GuildInviteFrame, SomeAddonDialog = frame(), frame()
 for _, other in ipairs({ GuildInviteFrame, SomeAddonDialog }) do

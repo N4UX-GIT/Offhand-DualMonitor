@@ -77,7 +77,9 @@ function Transient.Install(HUD, services)
     -- Some addons show a pooled Forever StaticPopup, then re-anchor it to the
     -- centre of the spanned UIParent. Keep their offsets from the game centre.
     local function IsCenteredAddonPopup(frame, original)
-        if original[2] ~= UIParent or original[1] ~= "CENTER" or original[3] ~= "CENTER" then return false end
+        if (original[2] ~= UIParent and original[2] ~= nil)
+            or original[1] ~= "CENTER" or original[3] ~= "CENTER"
+            or (original[4] or 0) ~= 0 then return false end
         for index = 1, 4 do
             if frame == _G["StaticPopup" .. index] then return true end
         end
