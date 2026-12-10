@@ -206,6 +206,7 @@ end
 -- ahead of the DaylightUI block.
 local expectedAnchorBridges = {
     "Bridges/Shared/DefaultAnchors.lua",
+    "Bridges/Shared/WrathActionBars.lua",
     "Bridges/Ace3/Bridge.lua",
     "Bridges/Achievements/Bridge.lua",
     "Bridges/AdiBags/Bridge.lua",

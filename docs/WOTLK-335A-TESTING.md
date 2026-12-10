@@ -91,6 +91,32 @@ membership and anchor. Then switch between General and Combat Log and
 check whether each displays only its own messages. Keep any deliberately
 detached window in its existing position for this comparison.
 
+### Dominos and Bartender4 action bars
+
+For the Test 6 addon-only update, exit WoW, back up the old Offhand folder
+outside AddOns, and copy the ZIP's `Offhand` folder to `Interface\AddOns`.
+Keep the Test 2 Companion and existing WTF settings. Reapply the span
+and reload to refresh the Companion layout after installing the addon.
+The candidate line in `/offhand diag` should read `warmane-bars-test6`.
+
+The Warmane reporter confirmed the Test 5 UI and span. Their capture shows
+a 3840×2160 canvas with two 1920×1080 displays in the upper half. Dominos
+1.16.2 positions numbered bars relative to UIParent. Bartender4
+4.4.2-12-g94f3b58 also uses UIParent for its action bars. A bottom anchor
+can therefore lie below both monitors. The screenshot does not include the
+providers' versions, anchors or visibility.
+
+Test 6 temporarily moves a numbered, screen-anchored bar fully outside
+both display rectangles into Mainhand on stock Wrath with a standard
+Companion span. The provider controls its own buttons, visibility and profile.
+Test Dominos and Bartender4 separately on the same character. With each
+enabled, check the bars and normal keybinds before Span, after Span and
+reload, and after Restore Window. Check paging and entering/leaving combat.
+If a bar still disappears, capture `/offhand diag bars` while spanned and
+after Restore. The report includes the loaded versions and each recognized
+bar's visibility, alpha, rectangle in UIParent units, and whether Offhand
+adjusted it. Warmane acceptance is pending.
+
 ## Install
 
 1. Copy the `Offhand` folder directly to `Interface\AddOns\Offhand`.

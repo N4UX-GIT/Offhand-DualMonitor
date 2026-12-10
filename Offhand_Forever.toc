@@ -123,6 +123,7 @@ UI\WhatsNew.lua
 UI\Wizard.lua
 # Built-in Bridges
 Bridges\Shared\DefaultAnchors.lua
+Bridges\Shared\WrathActionBars.lua
 Bridges\Ace3\Bridge.lua
 Bridges\Achievements\Bridge.lua
 Bridges\AdiBags\Bridge.lua
