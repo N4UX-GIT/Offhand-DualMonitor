@@ -304,6 +304,22 @@ cover PvE Mode before Span, while spanned and after Restore in both ordinary
 Windowed and Windowed (Fullscreen). Both runs checked native enchant anchors.
 The visible icon, spacing and expiry of an active weapon enchant still need a live test.
 
+### Warmane buff placement
+
+On stock Wrath build 12340, the client anchors `BuffFrame` to
+`ConsolidatedBuffs` every rendered frame while neither weapon has a temporary
+enchant. Older Offhand builds also repositioned `BuffFrame` because their
+exception depended on CoA's `VanityBuffs`. The Lua regression now checks that
+native aura updates schedule no Offhand layout, and that Span and Restore move
+only the default aura root. [Pinned Wrath FrameXML](https://github.com/tekkub/wow-ui-source/blob/c4e0255fc574598428ee1c25f160ab949798bc98/FrameXML/BuffFrame.lua#L381-L405)
+
+On Warmane, track one named long-duration buff near the minimap before Span,
+after Span and reload, and after Restore. Check whether its position changes
+while its duration counts down. With a temporary weapon enchant, check its
+icon and timer beside the buffs and watch the row when the enchant expires.
+If two icons remain visible, record the tooltip name of each and which addon
+owns each frame, if known. Acceptance on the reporter's client remains open.
+
 ### Compatibility checks
 
 1. Log in with no Lua error and run `/offhand diag`.
