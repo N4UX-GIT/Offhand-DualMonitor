@@ -579,7 +579,6 @@ function Onboarding:CreateFrame()
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
     -- Deliberately not an Escape-dismissable UISpecialFrame. Keep the explicit
     -- close button without changing global bindings; close cleanly out of combat.
     if f.SetPropagateKeyboardInput then
@@ -621,7 +620,7 @@ function Onboarding:CreateFrame()
         end
     end)
     f.closeButton = close
-    if IsWrathWindowClient() and type(C_Realm) ~= "table" then AddGuideSizeButtons(f) end
+    AddGuideSizeButtons(f)
 
     local step = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     step:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -58)
@@ -1442,7 +1441,7 @@ function Onboarding:CreateFrame()
     f.fitOnMainhand = true
 
     function f:PositionGuide(m, scale)
-        if self.ApplyDialogAnchor and self:ApplyDialogAnchor(m, scale) then return end
+        if self:ApplyDialogAnchor(m, scale) then return end
         self:ClearAllPoints()
         if m and m.isSpanned and m.gameWidth and m.gameWidth > 0 then
             self:SetPoint("CENTER", UIParent, "BOTTOMLEFT",
