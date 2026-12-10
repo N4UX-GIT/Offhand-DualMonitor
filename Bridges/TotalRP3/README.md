@@ -1,10 +1,11 @@
 # Built-in Total RP 3 Bridge
 
 Built-in Offhand bridge (`Bridges/TotalRP3/Bridge.lua`) for **Total RP 3**. Its toolbar, target
-frame, dashboard windows, copy dialogs, chat link tooltip and its own static popup dialogs open
+frame, dashboard windows, copy dialogs, and chat link tooltip open
 with one anchor on UIParent's top, bottom or centre, which with Offhand is the seam between
-monitors. The bridge moves them to the game monitor. It is inert (no frame, hook, timer or global)
-unless Total RP 3 (folder `totalRP3`) is loaded on the Forever client.
+monitors. The bridge moves them to the game monitor. Its re-centred `StaticPopup1` to `StaticPopup4`
+dialogs are handled centrally by `Core/HUDTransientFrames.lua`. It is inert (no frame, hook, timer
+or global) unless Total RP 3 (folder `totalRP3`) is loaded on the Forever client.
 
 ## What it does
 
@@ -22,14 +23,9 @@ unless Total RP 3 (folder `totalRP3`) is loaded on the Forever client.
   (`UI/HTML/LinkCopyDialog.xml`; `UI/Popup.lua`, created on first use, template in
   `UI/Widgets.xml`); the chat link tooltip `TRP3_RefTooltip`, `BOTTOM 0,80`
   (`Modules/ChatLinks/ChatLinks.xml`, shown with `ANCHOR_PRESERVE`).
-- `StaticPopup1` to `StaticPopup4` while they are shown with one of Total RP 3's own dialogs
-  (`which` starting with `TRP3_`): its `show*Popup` functions (`UI/Popup.lua`) re-anchor the popup
-  `CENTER` of UIParent right after `StaticPopup_Show`. Offhand's own popup handling
-  (`Core/HUDTransientFrames.lua`) translates only a popup anchored `TOP` of UIParent's top at
-  x = 0 and leaves a `CENTER` anchor alone; this bridge only takes the `CENTER` anchor, so a popup
-  is moved by one of them, never both. When the popup hides it is put back at Total RP 3's
-  `CENTER 0,0` (on hide, and by the next refresh), so the next dialog Blizzard shows in that
-  popup starts from the same anchors as without Offhand.
+- `StaticPopup1` to `StaticPopup4` while shown with Total RP 3's re-centred dialogs (`UI/Popup.lua`):
+  left untouched by this bridge so core (`Core/HUDTransientFrames.lua`) handles all addon-centred
+  Forever `StaticPopup` frames without hooking the native popup pool.
 - Each frame moves to the same spot of the game rectangle while it is at Total RP 3's default (or
   where the bridge last put it), and goes back to the default when Offhand is not spanned. The
   toolbar and target frame save their spot only on drag stop, so a moved default is never saved.
@@ -42,9 +38,9 @@ unless Total RP 3 (folder `totalRP3`) is loaded on the Forever client.
   by `ResetWindowPoint`, and saved through `LibWindow.SavePosition` on every size change. A
   computed spot for the case the LibWindow bridge misses could not be shown inert when LibWindow
   already placed it, and its moved spot could be saved on a resize, so it is left out.
-- Other dialogs in the static popups: a `TOP`-anchored popup (Blizzard's own spot, also Total RP
-  3's Automation dialogs shown with a plain `StaticPopup_Show`) is Offhand core's, and another
-  addon's popup at `CENTER 0,0` is not touched.
+- All Blizzard `StaticPopup1` to `StaticPopup4` dialogs (both `TOP`-anchored Automation dialogs and
+  `CENTER`-anchored `TRP3_*` dialogs): handled centrally by Offhand core (`Core/HUDTransientFrames.lua`)
+  rather than hooked in this bridge.
 - The glance bar's own offsets; browsers, editors and popups inside `TRP3_PopupsFrame` and the main
   window; tooltips, the cursor frame, the toast, the tutorial tooltip and the resize shadow (placed
   on an owner or the cursor before each show); the map button and scan loader (world map); the

@@ -11,19 +11,13 @@
 -- - the link copy dialog TRP3_LinkCopyDialog (UI/HTML/LinkCopyDialog.xml) and the copy popup
 --   TRP3_StaticPopUpCopyDropdown (UI/Popup.lua, template in UI/Widgets.xml), CENTER 0,30,
 -- - the chat link tooltip TRP3_RefTooltip (Modules/ChatLinks/ChatLinks.xml, BOTTOM 0,80; shown
---   with ANCHOR_PRESERVE in ChatLinks.lua, so it keeps its anchor),
--- - Blizzard's StaticPopup1 to StaticPopup4 while they show one of its own dialogs (UI/Popup.lua
---   show*Popup: SetPoint("CENTER", UIParent, "CENTER") right after StaticPopup_Show). Offhand's own
---   popup handling translates only a popup anchored TOP of UIParent's top and leaves this CENTER
---   anchor alone, and this file never touches a TOP-anchored popup, so a popup is moved by one or
---   the other, never both.
+--   with ANCHOR_PRESERVE in ChatLinks.lua, so it keeps its anchor).
 -- Each is moved to the same spot of the game rectangle while it still sits at Total RP 3's default
 -- (or where this file last put it). The toolbar and target frame save their spot only on drag stop
 -- (ToolbarFrame.lua OnDragStop, TargetFrame.lua OnDragStop), so a moved default is never saved. The
--- target frame's two defaults sit in two fitters, so each remembers its own spot for the frame. A
--- popup is only taken while it is shown with a TRP3_ dialog, and is put back at Total RP 3's CENTER
--- 0,0 once it hides, so the next dialog Blizzard shows in it starts from the same anchor as without
--- Offhand.
+-- target frame's two defaults sit in two fitters, so each remembers its own spot for the frame.
+-- Total RP 3's re-centred Blizzard StaticPopup1..4 dialogs (UI/Popup.lua show*Popup) are handled
+-- centrally by Core/HUDTransientFrames.lua without hooking the native popup pool.
 -- Left alone: frames the player dragged; the main window TRP3_MainFrame (UI/Main.lua: LibWindow,
 -- Bridges/LibWindow, then rewritten as TOPLEFT with absolute offsets by ResetWindowPoint and saved
 -- through LibWindow on every resize, so a fitted spot here could be saved); the glance bar (on the
@@ -41,14 +35,6 @@ if type(API) ~= "table" or type(API.GetBridgeNamespace) ~= "function" then retur
 local Shared = API.GetBridgeNamespace("Shared")
 if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared.Available("totalRP3") then return end
 
-local POPUPS = { "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4" }
-
--- A shown static popup holding one of Total RP 3's own dialogs (UI/Popup.lua: TRP3_INFO,
--- TRP3_CONFIRM, TRP3_YES_NO, ...).
-local function ours(f)
-    return f:IsShown() == true and type(f.which) == "string" and string.find(f.which, "^TRP3_") ~= nil
-end
-
 -- frame name -> { point, relativePoint, x, y }: Total RP 3's own default anchor on UIParent.
 local fitter = Shared.NewAnchorFitter({
     TRP3_ToolbarFrame = { "TOP", "TOP", 0, -30 },                      -- Modules/Toolbar/Toolbar.lua, ToolbarFrame.lua LoadPosition
@@ -58,10 +44,6 @@ local fitter = Shared.NewAnchorFitter({
     TRP3_LinkCopyDialog = { "CENTER", "CENTER", 0, 30 },               -- UI/HTML/LinkCopyDialog.xml
     TRP3_StaticPopUpCopyDropdown = { "CENTER", "CENTER", 0, 30 },      -- UI/Popup.lua GetCopyTextPopup, UI/Widgets.xml
     TRP3_RefTooltip = { "BOTTOM", "BOTTOM", 0, 80 },                   -- Modules/ChatLinks/ChatLinks.xml
-    StaticPopup1 = { "CENTER", "CENTER", 0, 0, refit = true, when = ours },   -- UI/Popup.lua show*Popup
-    StaticPopup2 = { "CENTER", "CENTER", 0, 0, refit = true, when = ours },   -- UI/Popup.lua show*Popup
-    StaticPopup3 = { "CENTER", "CENTER", 0, 0, refit = true, when = ours },   -- UI/Popup.lua show*Popup
-    StaticPopup4 = { "CENTER", "CENTER", 0, 0, refit = true, when = ours },   -- UI/Popup.lua show*Popup
 })
 
 -- The target frame options' reset button (TargetFrame.lua) centres it at 0,0 instead. A second
@@ -73,37 +55,10 @@ local resetFitter = Shared.NewAnchorFitter({
 local bridge = {}
 
 -- ---------------------------------------------------------------------
--- Static popups
--- ---------------------------------------------------------------------
-
-local hooked = setmetatable({}, { __mode = "k" })
-
--- A hidden popup still where this file put it goes back to Total RP 3's CENTER 0,0.
-local function release(name)
-    local f = _G[name]
-    if type(f) ~= "table" or type(f.IsShown) ~= "function" or f:IsShown() or not fitter:Holds(name) then return end
-    if f.IsProtected and f:IsProtected() and InCombatLockdown() then return end
-    f:ClearAllPoints()
-    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-end
-
-local function watchPopups()
-    for _, name in ipairs(POPUPS) do
-        local f = _G[name]
-        if type(f) == "table" and type(f.HookScript) == "function" and not hooked[f] then
-            hooked[f] = true
-            f:HookScript("OnHide", function() pcall(release, name) end)
-        end
-        pcall(release, name)
-    end
-end
-
--- ---------------------------------------------------------------------
 -- Bridge
 -- ---------------------------------------------------------------------
 
 function bridge:Refresh(reason)
-    watchPopups()
     fitter:Refresh()
     resetFitter:Refresh()
 end
