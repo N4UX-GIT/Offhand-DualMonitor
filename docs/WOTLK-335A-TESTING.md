@@ -13,8 +13,8 @@ The screenshots do not contain native window measurements.
 The paired Warmane Companion recognizes `Wow.exe` with Windows file version
 `3.3.5.12340`. A separate Windows file-read regression reproduced a timing
 failure in the first private candidate. Test 2 listens for the next marker
-read as soon as it has handled the previous one. A live Warmane span and
-restore are still pending.
+read as soon as it has handled the previous one. The reporter subsequently
+confirmed the spanned UI and that action bars returned on Restore Window.
 
 A later full-screen screenshot shows the French welcome page with its title
 bar visible and its **Commencer** button below the screen. The reporter had
@@ -115,7 +115,10 @@ reload, and after Restore Window. Check paging and entering/leaving combat.
 If a bar still disappears, capture `/offhand diag bars` while spanned and
 after Restore. The report includes the loaded versions and each recognized
 bar's visibility, alpha, rectangle in UIParent units, and whether Offhand
-adjusted it. Warmane acceptance is pending.
+adjusted it. On December 10 the reporter confirmed both Dominos and Bartender4
+action bars work with Test 6. The Warmane investigation is closed for Beta 50
+and Companion beta 7 preparation. The installed bar versions, individual
+combat and paging checks, and cold-start disk contents were not reported.
 
 ## Install
 

@@ -1,5 +1,15 @@
 # Next Companion release preparation
 
+## Windows Companion 2.1.9-beta.7
+
+Carry the build-12340 `Wow.exe` span and restore handling and the reload-time
+window measurement fix from `88e754b8` and `63ee7a98` into the beta 7 build.
+The Warmane reporter used the private Test 2 Companion based on beta 6.
+Their Test 5 diagnostic confirmed a matched 3840×2160 backing window and the
+two selected displays. Their Test 6 follow-up confirmed both bar addons.
+The production beta 7 executable and Store package still need their own build
+and validation. [Warmane acceptance](WOTLK-335A-TESTING.md)
+
 ## Help update for the next build, 9 November 2026
 
 Include the [revised Companion help](COMPANION-HELP-FLOW-20261109.md) in the next
