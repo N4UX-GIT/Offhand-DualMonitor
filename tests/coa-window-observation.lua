@@ -41,7 +41,17 @@ local first, second = sample("window", 3), sample("window", 4)
 first.width, second.width = 2560, 2560
 first.height, second.height = 1440, 1440
 first.displayMode, second.displayMode = "restored", "restored"
-assert(check(first, second, false) == layout)
+local resolutionRestores = 0
+local function watchRestore(addon)
+    function addon:ApplyCoADisplay(mode)
+        assert(mode == "restored")
+        resolutionRestores = resolutionRestores + 1
+    end
+end
+assert(check(first, second, false, watchRestore) == layout and resolutionRestores == 1)
+first.displayMode, second.displayMode = "window-restored", "window-restored"
+assert(check(first, second, false, watchRestore) == layout and resolutionRestores == 1,
+    "stock Wrath Restore must release the viewport without changing a saved CoA resolution")
 second.serial = first.serial
 assert(not check(first, second, false), "a stopped writer cannot confirm Restore")
 second.serial, second.displayMode = 4, "observed"

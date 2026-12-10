@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -626,6 +627,7 @@ namespace Offhand.Companion
                 // This fixture verifies that the native window is responsive.
                 // Run it before the lengthy cases that do not pump UI messages.
                 CheckRestoreDpiResize();
+                CheckWrathWindowPublication(root);
                 CheckLayoutTrials(root);
                 CheckStandardRespanRollback(root);
                 CheckCustomRollback(root);
@@ -909,6 +911,51 @@ namespace Offhand.Companion
             Console.WriteLine("PASS: {0} production custom-clipping Restore cases, normal/minimized/maximized, two origins, four failure stages and success", cases);
         }
 
+        private static void CheckWrathWindowPublication(string root)
+        {
+            foreach (string gameClass in new[] { "GxWindowClass", "GxWindowClassD3d", "GxWindowClassD3d9Ex", "GxWindowClassOpenGL" })
+                Check(NativeMethods.IsWrathGameWindowClass(gameClass), "recognize Wrath renderer window " + gameClass);
+            Check(!NativeMethods.IsWrathGameWindowClass("GxWindowClassOverlay"), "reject lookalike window classes");
+            string core = Path.Combine(root, "Interface", "AddOns", "Offhand", "Core");
+            Directory.CreateDirectory(core);
+            string sample = Path.Combine(core, "CoAWindow.lua");
+            string confirm = Path.Combine(core, "CoAWindowConfirm.lua");
+            File.WriteAllText(sample, "OffhandCoAWindow = nil");
+            File.WriteAllText(confirm, "OffhandCoAWindowConfirm = nil");
+            File.WriteAllText(Path.Combine(core, "CompanionTopology.lua"), "schema = 1, generatedAt = \"2026-12-10T00:00:00Z\"");
+            var publisher = new CoAWindowPublisher();
+            using (var process = Process.GetCurrentProcess())
+            using (var frame = new Form { FormBorderStyle = FormBorderStyle.None, ClientSize = new Size(660, 500),
+                ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
+            {
+                NativeMethods.ShowWindow(frame.Handle, 4); // SW_SHOWNOACTIVATE
+                Check(NativeMethods.GameWindowHandle(process, true) == IntPtr.Zero,
+                    "a visible input overlay is not a legacy WoW game window");
+                var selected = new WoWClientWindow(process.Id, process.StartTime.ToUniversalTime().Ticks, frame.Handle,
+                    "World of Warcraft", "Wow", true);
+                Check(selected.ToString().Contains("Wrath 3.3.5a"), "distinguish legacy Wow.exe in the client picker");
+                NativeMethods.RECT rect;
+                Check(NativeMethods.GetWindowRect(frame.Handle, out rect), "capture the synthetic window");
+                var plan = new MonitorSelection.Plan { Bounds = new Rectangle(rect.Left, rect.Top, rect.Width, rect.Height),
+                    Indices = new[] { 0, 1 }, PartialSecondary = true };
+                try
+                {
+                    publisher.Observe(process, selected, root, plan, null, true);
+                    Check(File.ReadAllText(sample).Contains("displayMode = \"observed\"")
+                        && File.ReadAllText(confirm).Contains("displayMode = \"observed\""),
+                        "publish the stock Wrath geometry without a graphics restart request");
+                    publisher.Observe(process, selected, root, plan, plan.Bounds, true);
+                    Check(File.ReadAllText(confirm).Contains("displayMode = \"window-restored\""),
+                        "publish the stock Wrath restore without authorizing graphics changes");
+                    var reused = new WoWClientWindow(process.Id, selected.StartedUtcTicks + 1, frame.Handle, "", "Wow", true);
+                    publisher.Observe(process, reused, root, plan);
+                    Check(File.ReadAllText(confirm).Trim() == "OffhandCoAWindowConfirm = nil",
+                        "a recycled Wrath process cannot confirm another client's geometry");
+                }
+                finally { publisher.Clear(); }
+            }
+        }
+
         private static void CheckWindowedModeGuard()
         {
             var monitor = new Rectangle(0, 0, 3840, 1080);
@@ -917,25 +964,22 @@ namespace Offhand.Companion
             int windowed = NativeMethods.WS_POPUP | NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME;
 
             Check(WindowedModeGuard.ShouldBlockFullscreenWindowed(
-                "Wow", false, false, monitor, monitor.Size, borderless, span, monitor),
+                false, false, false, monitor, monitor.Size, borderless, span, monitor),
                 "Retail/Forever Windowed (Fullscreen) on single monitor must be blocked before multi-display span");
-            Check(WindowedModeGuard.ShouldBlockFullscreenWindowed(
-                "WowClassic", false, false, monitor, monitor.Size, borderless, span, monitor),
-                "Classic Windowed (Fullscreen) on single monitor must be blocked before multi-display span");
             Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
-                "Wow", false, false, monitor, monitor.Size, windowed, span, monitor),
+                false, false, false, monitor, monitor.Size, windowed, span, monitor),
                 "Ordinary Windowed mode with frame borders must remain allowed");
             Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
-                "Ascension", false, false, monitor, monitor.Size, borderless, span, monitor),
-                "CoA Ascension client must remain allowed in Windowed (Fullscreen)");
+                true, false, false, monitor, monitor.Size, borderless, span, monitor),
+                "Wrath 3.3.5a and CoA must be allowed in Windowed (Fullscreen)");
             Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
-                "Wow", false, true, monitor, monitor.Size, borderless, span, monitor),
+                false, false, true, monitor, monitor.Size, borderless, span, monitor),
                 "Single-display 32:9 split must remain allowed");
             Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
-                "Wow", true, false, monitor, monitor.Size, borderless, span, monitor),
+                false, true, false, monitor, monitor.Size, borderless, span, monitor),
                 "Re-spanning an already tracked Companion process must remain allowed");
             Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
-                "Wow", false, false, span, span.Size, borderless, new Rectangle(-1440, 0, 5280, 1450), monitor),
+                false, false, false, span, span.Size, borderless, new Rectangle(-1440, 0, 5280, 1450), monitor),
                 "Already multi-monitor spanned window bounds must remain allowed");
         }
     }

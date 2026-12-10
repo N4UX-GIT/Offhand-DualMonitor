@@ -1,7 +1,7 @@
 ## Interface: 30300
 ## OptionalDeps: WaypointUI
-## Title: |cffffbd0aOffhand|r |cffffffff[Multi-Monitor Setup - Conquest of Azeroth]|r
-## Notes: Keep Conquest of Azeroth gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
+## Title: |cffffbd0aOffhand|r |cffffffff[Multi-Monitor Setup - Wrath 3.3.5a]|r
+## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
 ## X-Offhand-Release: beta.49
