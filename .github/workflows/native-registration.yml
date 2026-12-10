@@ -21,11 +21,10 @@ jobs:
         run: |
           set -e
           xcrun clang -fobjc-arc -Wall -framework AppKit -framework CoreGraphics Companion/macOS/tests/native-registration.m -o "$RUNNER_TEMP/native-probe"
-          "$RUNNER_TEMP/native-probe" 1920 1080 single
-          "$RUNNER_TEMP/native-probe" 1920 1108 single
-          "$RUNNER_TEMP/native-probe" 3840 1080 single
-          "$RUNNER_TEMP/native-probe" 3840 1108 single
-          "$RUNNER_TEMP/native-probe" 3840 1108 standard-first
+          "$RUNNER_TEMP/native-probe" 1920 1200 single
+          "$RUNNER_TEMP/native-probe" 2048 900 single
+          "$RUNNER_TEMP/native-probe" 1920 1280 single
+          "$RUNNER_TEMP/native-probe" 3840 1108 staged
       - name: Inspect display registration messages
         if: ${{ !cancelled() }}
         run: |

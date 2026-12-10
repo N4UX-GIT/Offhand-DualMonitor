@@ -37,7 +37,7 @@ static void selectMode(CGDirectDisplayID target, unsigned int w, unsigned int h)
         if (CGDisplayModeGetWidth(mode) == w && CGDisplayModeGetHeight(mode) == h &&
             CGDisplayModeGetPixelWidth(mode) == w && CGDisplayModeGetPixelHeight(mode) == h) {
             CGError result = CGDisplaySetDisplayMode(target, mode, NULL);
-            printf("DISPLAY-PROBE select owned=%u requested=%ux%u result=%d\\n", target, w, h, result);
+            printf("DISPLAY-PROBE select owned=%u requested=%ux%u result=%d\n", target, w, h, result);
             return;
         }
     }
@@ -82,6 +82,7 @@ int main(int argc, const char **argv) {
         }
         if (argc != 4) return 2;
         BOOL dualMode = strcmp(argv[3], "standard-first") == 0;
+        BOOL staged = strcmp(argv[3], "staged") == 0;
         unsigned int w = atoi(argv[1]), h = atoi(argv[2]);
         snapshot("before", 0);
         Class descClass = NSClassFromString(@"CGVirtualDisplayDescriptor");
@@ -100,9 +101,9 @@ int main(int argc, const char **argv) {
         if (!display || !mode) { puts("DISPLAY-PROBE control initialization declined"); return 1; }
         CGVirtualDisplaySettings *settings = [[NSClassFromString(@"CGVirtualDisplaySettings") alloc] init];
         settings.hiDPI = 0;
-        if (dualMode) {
+        if (dualMode || staged) {
             CGVirtualDisplayMode *standard = [[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:1920 height:1080 refreshRate:60];
-            settings.modes = @[standard, mode];
+            settings.modes = staged ? @[standard] : @[standard, mode];
         } else { settings.modes = @[mode]; }
         BOOL applied = [display applySettings:settings];
         CGDirectDisplayID target = display.displayID;
@@ -112,6 +113,11 @@ int main(int argc, const char **argv) {
             if (i == 0 || i == 2 || i == 6 || i == 10) {
                 char label[32]; snprintf(label,sizeof(label),"control-%ds",i);
                 snapshot(label, target);
+            }
+            if (staged && i == 3) {
+                snapshot("before-reapply", target);
+                settings.modes = @[mode];
+                printf("DISPLAY-PROBE reapply id=%u result=%d\n", target, [display applySettings:settings]);
             }
             if (i == 3 || i == 7) {
                 NSTask *child = [[NSTask alloc] init];
