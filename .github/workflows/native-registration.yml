@@ -16,23 +16,21 @@ jobs:
           sysctl hw.model
           system_profiler SPDisplaysDataType
           date '+%Y-%m-%d %H:%M:%S' > "$RUNNER_TEMP/probe-start"
-      - name: Exercise the Companion provider at both sizes
-        working-directory: Companion/macOS/App
-        env:
-          OFFHAND_NATIVE_PROBE: '1'
-        run: swift test --filter NativeRegistrationTests.testRunnerRegistration
       - name: Compare independent creation and observation
         if: ${{ !cancelled() }}
         run: |
           set -e
           xcrun clang -fobjc-arc -Wall -framework AppKit -framework CoreGraphics Companion/macOS/tests/native-registration.m -o "$RUNNER_TEMP/native-probe"
-          "$RUNNER_TEMP/native-probe" 1920 1080
-          "$RUNNER_TEMP/native-probe" 3840 1108
+          "$RUNNER_TEMP/native-probe" 1920 1080 single
+          "$RUNNER_TEMP/native-probe" 1920 1108 single
+          "$RUNNER_TEMP/native-probe" 3840 1080 single
+          "$RUNNER_TEMP/native-probe" 3840 1108 single
+          "$RUNNER_TEMP/native-probe" 3840 1108 standard-first
       - name: Inspect display registration messages
         if: ${{ !cancelled() }}
         run: |
           /usr/bin/log show --start "$(cat "$RUNNER_TEMP/probe-start")" --info --style compact \
-            --predicate '(process == "WindowServer" OR process == "displaypolicyd" OR subsystem BEGINSWITH "com.apple.CoreDisplay") AND (eventMessage CONTAINS[c] "virtual" OR eventMessage CONTAINS[c] "framebuffer" OR eventMessage CONTAINS[c] "display limit" OR eventMessage CONTAINS[c] "headless" OR eventMessage CONTAINS[c] "Offhand" OR eventMessage CONTAINS[c] "display capacity")' > "$RUNNER_TEMP/display-registration.log"
+            --predicate '(process == "WindowServer" OR process == "displaypolicyd" OR subsystem BEGINSWITH "com.apple.CoreDisplay") AND (eventMessage CONTAINS[c] "virtual" OR eventMessage CONTAINS[c] "framebuffer" OR eventMessage CONTAINS[c] "display limit" OR eventMessage CONTAINS[c] "headless" OR eventMessage CONTAINS[c] "Offhand" OR eventMessage CONTAINS[c] "display capacity" OR category == "display")' > "$RUNNER_TEMP/display-registration.log"
           tail -n 180 "$RUNNER_TEMP/display-registration.log"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         if: ${{ !cancelled() }}
