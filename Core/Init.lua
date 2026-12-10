@@ -353,7 +353,7 @@ StaticPopupDialogs["OFFHAND_WELCOME_SPAN_WARNING"] = {
     button2 = Offhand.L["POPUP_BTN_IGNORE"],
     OnAccept = function()
         if Offhand.MarkWelcomeDismissed then Offhand:MarkWelcomeDismissed() end
-        if Offhand.Onboarding and Offhand.Onboarding.Open then Offhand.Onboarding:Open() end
+        if Offhand.Onboarding and Offhand.Onboarding.Open then Offhand.Onboarding:Open("GUIDE") end
     end,
     OnCancel = function()
         if Offhand.MarkWelcomeDismissed then Offhand:MarkWelcomeDismissed() end
@@ -693,6 +693,7 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         or popupKey == "OFFHAND_WEBSITE_LINK" or popupKey == "OFFHAND_DISCORD_LINK"
         or popupKey == "OFFHAND_STUDIO_LINK"
         or popupKey == "OFFHAND_CONFIRM_WINDOWED_MODE"
+        or popupKey == "OFFHAND_RESTART_GUIDE"
         or popupKey == "OFFHAND_CONFIRM_PLACEMENT"
         or popupKey == "OFFHAND_CONFIRM_PROFILE"
         or popupKey == "OFFHAND_CONFIRM_MANUAL_LAYOUT"
@@ -830,7 +831,7 @@ function Offhand:InitializePopups()
         notice.button2 = Offhand.L["FOREVER_EDIT_MODE_NOT_NOW"]
         notice.button3 = Offhand.L["HUD_SETUP_CALIBRATE"]
         notice.OnAccept = function()
-            if Offhand.Onboarding then Offhand.Onboarding:Open() end
+            if Offhand.Onboarding then Offhand.Onboarding:Open("GUIDE") end
         end
         notice.OnAlt = function()
             if Offhand.Wizard then Offhand.Wizard:Open() end
@@ -2430,8 +2431,10 @@ SlashCmdList["OFFHAND"] = function(msg)
     elseif cmd == "verify" then
         Offhand.DisplayCheck:Open()
     elseif cmd == "guide" or cmd == "setup" then
-        if Offhand.Onboarding and Offhand.Onboarding.Open then
-            Offhand.Onboarding:Open()
+        if arg and strtrim(arg) == "restart" and Offhand.Onboarding then
+            Offhand.Onboarding:RequestRestart()
+        elseif Offhand.Onboarding and Offhand.Onboarding.Open then
+            Offhand.Onboarding:Open("GUIDE")
         elseif Offhand.Wizard and Offhand.Wizard.Open then
             Offhand.Wizard:Open()
         end

@@ -196,7 +196,8 @@ Offhand leaves the Edit Mode manager and protected HUD frames entirely under Bli
 | Command | Effect |
 | :--- | :--- |
 | /offhand or /oh | Opens the configuration dashboard. |
-| /offhand guide (or setup) | Reopens the first-time setup guide. |
+| /offhand guide (or setup) | Opens the setup guide. If calibration is unfinished, you can continue from the saved step or restart setup. |
+| /offhand guide restart | Asks for confirmation, then starts the guide again so you can choose a different placement method. Saved profiles, HUD layouts and calibration values are preserved. |
 | /offhand wizard (or calibrate) | Launches the interactive display calibration wizard. |
 | /offhand verify | Opens a visual check for stretched or blurry output on the game display. |
 | /offhand whatsnew | Reopens the release highlights and Companion update links shown after an addon update. |

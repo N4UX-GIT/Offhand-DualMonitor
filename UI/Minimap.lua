@@ -85,7 +85,7 @@ end
 
 local function OpenWindowSetup()
     if Offhand.Onboarding and Offhand.Onboarding.Open then
-        Offhand.Onboarding:Open()
+        Offhand.Onboarding:Open("GUIDE")
     end
 end
 

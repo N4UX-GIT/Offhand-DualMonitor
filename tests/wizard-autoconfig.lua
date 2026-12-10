@@ -4671,3 +4671,5 @@ do
         "session-only guide sizing must reset after a reload")
     print("PASS: French stock-Wrath guide fits the visible Mainhand at high UI scale on pages 1–4")
 end
+
+assert(loadfile("tests/support/setup-navigation.lua"))(addon)

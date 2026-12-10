@@ -766,9 +766,10 @@ function ForeverPersistence:RestoreOnboarding(onboarding)
     onboarding.suppressCompanionWarning = suppress == "1"
     local resumeStep = tonumber(resume)
     onboarding.resumeStep = resumeStep and resumeStep > 0 and resumeStep or nil
-    onboarding.setupMethod = method == "C" and "COMPANION"
-        or (method == "F" and "FANCYZONES"
-        or (method == "M" and "MANUAL" or onboarding.setupMethod))
+    -- V3 records an explicit unset method. V1/V2 did not record a method.
+    if method then
+        onboarding.setupMethod = ({C = "COMPANION", F = "FANCYZONES", M = "MANUAL"})[method]
+    end
     return true
 end
 
@@ -923,6 +924,7 @@ function Offhand:MarkSetupComplete()
     onboarding.welcomeDismissed = true
     onboarding.setupComplete = true
     onboarding.resumeStep = nil
+    if type(OffhandCharDB) == "table" then OffhandCharDB.guideRestartPage = nil end
     SaveOnboarding()
 end
 
@@ -962,6 +964,18 @@ function Offhand:SetOnboardingSetupMethod(method)
     EnsureOnboarding().setupMethod = method
     SaveOnboarding()
     return true
+end
+
+function Offhand:RestartGuideProgress()
+    local onboarding = EnsureOnboarding()
+    onboarding.setupMethod = nil
+    onboarding.resumeStep = nil
+    SaveOnboarding()
+    self.SetupPlacement:Reset()
+    self.Wizard:ClearSetupNavigation()
+    -- A completed account can replay the guide without reopening it for alts.
+    -- Even after a reload, let this character choose the next placement method.
+    OffhandCharDB.guideRestartPage = 1
 end
 
 function Offhand:SetOnboardingResumeStep(step)
