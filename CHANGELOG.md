@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Forever incoming healing and regeneration text now starts near the character when the Mainhand display sits above the bottom of the spanned window. This placement correction works independently of the combat-text size setting.
+
 - Beta 50 includes shared guide resizing and setup restart, clearer single-window recovery, and stock Wrath chat, buff and action-bar placement fixes. The Warmane reporter confirmed the span and UI, then confirmed both Dominos and Bartender4 action bars in Test 6.
 
 - Questie 12.19 on Forever (thanks to Kintrok): the rebuilt My Journey window, and the "Add New Adventure Note" and "Import Journey data" windows opened from it, now open in the middle of Mainhand instead of on the seam. Questie saves no position for them, so they landed on the seam in every session. A window the player dragged is left where it is.

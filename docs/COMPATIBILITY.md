@@ -26,6 +26,29 @@ receipt used OpenMap 0.8.16. The installed and latest reviewed provider is
 0.8.17. The combined candidate needs fresh backpack and restart observations
 on 71346 before promotion. [Forever release pass](#forever-release-pass)
 
+## December 10 incoming combat text on Forever
+
+On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared
+near the top of a right-hand 1920×1080 display beside a left 1080×1920 portrait.
+The Offhand-only capture shows Mainhand at (1080, 840) inside a 3000×1920
+window, UI effective scale 0.394, and matching WorldFrame bounds. Changing
+text-size compensation had no effect on the reported position.
+[Reporter’s Offhand-only follow-up](https://discord.com/channels/1491522138371391691/1580427316666834964/1580609687378993385)
+
+Blizzard measures a new pooled line using its absolute bottom or top and then
+uses the result as a vertical offset from WorldFrame. Moving the CombatText
+container does not move that anchor. The candidate corrects the initial
+measurement and converts Blizzard's scroll range into the text's coordinate
+units for a vertically inset Mainhand. The original and corrected paths were
+replayed with the build's AddMessage implementation, including two consecutive
+lines in both scroll directions. [Blizzard AddMessage](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_CombatText/Shared/CombatText.lua#L351-L429)
+
+On the reporter's layout, check an isolated incoming heal, then several ticks
+in succession, both out of combat and during combat. Compare the first line's
+position with the character before and after Restore Window and re-spanning.
+Record the candidate label, scroll direction and any Lua or blocked-action
+error. Live acceptance is pending.
+
 ## December 4 manual placement and clarity on Forever
 
 On Forever 1.60.1 build 71139, the installed `beta48-manual-ui-pass-10` ZIP had SHA-256 `682d99fe115dc3c603a918156e66c4b0fdbb8c927d405a9bbc72c479eebad287`. The tester opened the manual guide and saw both display sizes and a 4000 × 2560 side-by-side estimate before opening **Size WoW window**. The sizing dialog used the active gold theme border. Physical mouse selections from both display menus swapped and restored the landscape and portrait assignments. Choosing **Offhand above** changed the estimate on the underlying placement page to 2560 × 4000. After **Square and clear**, **Back to setup** returned to the same placement step. QA restored **Offhand left**. BugGrabber recorded zero errors in session 1388.
