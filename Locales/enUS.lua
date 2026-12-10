@@ -450,6 +450,7 @@ L["ONBOARD_METHOD_MANUAL_SELECTED"] = "Manual setup selected. Prepare the delibe
 L["ONBOARD_START_CALIBRATION"] = "Start Calibration"
 L["ONBOARD_STATUS_CHECK_PROMPT"] = "Place WoW using your selected method, then click Confirm placement."
 L["ONBOARD_STATUS_NOT_SPANNED"] = "Offhand can't read the size of the game window yet. Place WoW across the screens you want to use, reload the UI, and try again."
+L["ONBOARD_STATUS_WRATH_WINDOW_MISSING"] = "WoW loaded the layout without a window measurement. In Companion, select Wow (Wrath 3.3.5a) and keep Companion open through /reload. If that label is missing, open the Warmane test Companion."
 L["ONBOARD_STATUS_TOPOLOGY_MISMATCH"] = "The WoW window doesn't match the screens selected in Companion. In Companion, choose Restore Window, check your screens and Mainhand, then click Span WoW Now."
 L["ONBOARD_STATUS_VERSION_MISMATCH"] = "Companion %s does not match the addon's paired release %s. Update Companion before continuing."
 L["ONBOARD_STATUS_VERSION_UNKNOWN"] = "The span is valid. This older Companion did not record its version; updating is recommended."

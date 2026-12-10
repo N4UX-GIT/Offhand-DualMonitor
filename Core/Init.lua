@@ -2161,6 +2161,10 @@ SlashCmdList["OFFHAND"] = function(msg)
                 tostring(Offhand.tocVersion or "unknown"),
                 Offhand.legacyTimerShim and "compat" or "native",
                 tostring(Offhand.legacyPhysicalSizeSource or "unavailable"))
+            if Offhand.clientBuild == "12340" then
+                Offhand:Print("Wrath window observations at reload: %s | first=%s | second=%s.",
+                    Offhand.Viewport:GetWrathWindowDiagnostics())
+            end
         end
         local topologyDiag = Offhand.Viewport:GetTopologyDiagnostics()
         if Offhand:HasCompanionWindowModeRisk(m, topologyDiag) then

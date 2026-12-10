@@ -3787,47 +3787,68 @@ namespace Offhand.Companion
         private static extern bool GetOverlappedResult(Microsoft.Win32.SafeHandles.SafeFileHandle file,
             IntPtr request, out uint bytes, bool wait);
 
+        private bool ReadNextMarker(string expected, string core, WoWClientWindow selected, string root, MonitorSelection.Plan plan, Rectangle? restoredBounds, bool graphicsOwner)
+        {
+            using (var file = CreateFileW(Path.Combine(core, "CoAWindowRequest.lua"),
+                0x80000000, 7, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero))
+            using (var ready = new ManualResetEvent(false))
+            {
+                if (file.IsInvalid) return false;
+                var request = new FileRequest { ready = ready.SafeWaitHandle.DangerousGetHandle() };
+                IntPtr address = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(FileRequest)));
+                bool pending = false;
+                uint bytes;
+                try
+                {
+                    Marshal.StructureToPtr(request, address, false);
+                    // FSCTL_REQUEST_OPLOCK_LEVEL_1 is pending until another
+                    // opener needs the marker. Closing this handle releases it.
+                    if (DeviceIoControl(file, 0x00090000, IntPtr.Zero, 0, IntPtr.Zero, 0, out bytes, address)
+                        || Marshal.GetLastWin32Error() != 997) return false;
+                    pending = true;
+                    while (!ready.WaitOne(200))
+                        lock (gate) { if (token != expected) return false; }
+                    if (!GetOverlappedResult(file, address, out bytes, false)) return false;
+                    pending = false;
+                    lock (gate)
+                    {
+                        if (token != expected) return false;
+                        using (Process current = Process.GetProcessById(selected.Pid))
+                            ObserveLocked(current, selected, root, plan, restoredBounds, graphicsOwner, true);
+                        return token == expected;
+                    }
+                }
+                finally
+                {
+                    if (pending)
+                    {
+                        CancelIoEx(file, address);
+                        GetOverlappedResult(file, address, out bytes, true);
+                    }
+                    Marshal.FreeHGlobal(address);
+                }
+            }
+        }
+
         private void WatchAddonRead(string expected, string core, WoWClientWindow selected, string root, MonitorSelection.Plan plan, Rectangle? restoredBounds, bool graphicsOwner)
         {
             try
             {
-                using (var file = CreateFileW(Path.Combine(core, "CoAWindowRequest.lua"),
-                    0x80000000, 7, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero))
-                using (var ready = new ManualResetEvent(false))
+                // An indexer or another read by WoW can consume the lease before the
+                // TOC reaches the marker. Re-arm after delivery without waiting for
+                // the next dashboard poll. The released reader may still hold its
+                // file open briefly, so retry acquisition for a bounded interval.
+                int retries = 0;
+                for (;;)
                 {
-                    if (file.IsInvalid) return;
-                    var request = new FileRequest { ready = ready.SafeWaitHandle.DangerousGetHandle() };
-                    IntPtr address = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(FileRequest)));
-                    bool pending = false;
-                    uint bytes;
-                    try
+                    lock (gate) { if (token != expected) return; }
+                    if (ReadNextMarker(expected, core, selected, root, plan, restoredBounds, graphicsOwner))
                     {
-                        Marshal.StructureToPtr(request, address, false);
-                        // FSCTL_REQUEST_OPLOCK_LEVEL_1 is pending until another
-                        // opener needs the marker. Closing this handle releases it.
-                        if (DeviceIoControl(file, 0x00090000, IntPtr.Zero, 0, IntPtr.Zero, 0, out bytes, address)
-                            || Marshal.GetLastWin32Error() != 997) return;
-                        pending = true;
-                        while (!ready.WaitOne(200))
-                            lock (gate) { if (token != expected) return; }
-                        if (!GetOverlappedResult(file, address, out bytes, false)) return;
-                        pending = false;
-                        lock (gate)
-                        {
-                            if (token != expected) return;
-                            using (Process current = Process.GetProcessById(selected.Pid))
-                                ObserveLocked(current, selected, root, plan, restoredBounds, graphicsOwner, true);
-                        }
+                        retries = 0;
+                        continue;
                     }
-                    finally
-                    {
-                        if (pending)
-                        {
-                            CancelIoEx(file, address);
-                            GetOverlappedResult(file, address, out bytes, true);
-                        }
-                        Marshal.FreeHGlobal(address);
-                    }
+                    if (++retries >= 10) return;
+                    Thread.Sleep(20);
                 }
             }
             catch (ArgumentException) { } // Selected client exited.
@@ -6106,7 +6127,11 @@ namespace Offhand.Companion
         internal static readonly bool RetailGraphicsRecoveryEnabled = false;
         internal static readonly bool ForeverGraphicsRecoveryEnabled = false;
 #else
+#if WARMANE_STEP4_TEST
+        internal const string ReleaseLabel = "Warmane Step 4 Test 2";
+#else
         internal const string ReleaseLabel = "";
+#endif
         internal static readonly bool GraphicsRecoveryEnabled = true;
         internal static readonly bool RetailGraphicsRecoveryEnabled = false;
         internal static readonly bool ForeverGraphicsRecoveryEnabled = false;

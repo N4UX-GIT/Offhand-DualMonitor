@@ -2458,6 +2458,34 @@ do
         and onboardingFrame.pageBody:GetText():find(addon.L.ONBOARD_RELOAD_COMPLETE_PLACE,1,true)
         and not onboardingFrame.nextButton.enabled,
         "an unspanned post-reload window must show placement instructions and lock confirmation")
+    do
+        local wrath, build, realm = addon.isLegacyWrath, addon.clientBuild, C_Realm
+        local plan, first, second = OffhandCompanionTopology, OffhandCoAWindow, OffhandCoAWindowConfirm
+        local oldStatus = addon.Viewport.wrathWindowStatus
+        addon.isLegacyWrath, addon.clientBuild, C_Realm = true, "12340", nil
+        OffhandCompanionTopology = {schema=1, mode="DUAL_DISPLAY", generatedAt="test-layout",
+            physicalWidth=3840, physicalHeight=2160, game={x=0,y=0,width=1920,height=1080},
+            workspace={x=1920,y=0,width=1920,height=1080}}
+        OffhandCoAWindow, OffhandCoAWindowConfirm = nil, nil
+        assert(select(2, addon.Viewport:GetCompanionTopology(1920, 1080, 1024, 768)) == "MISMATCH")
+        local function checkHint(key)
+            addon.Viewport:CheckWrathWindow()
+            onboardingFrame:RefreshPlacementState()
+            assert(onboardingFrame.statusText:GetText() == addon.L[key], key)
+            assert(onboardingFrame.page == 4 and not onboardingFrame.nextButton.enabled)
+        end
+        checkHint("ONBOARD_STATUS_WRATH_WINDOW_MISSING")
+        C_Realm = {} -- Ascension receives the ordinary mismatch message.
+        checkHint("ONBOARD_STATUS_TOPOLOGY_MISMATCH")
+        C_Realm = nil
+        OffhandCoAWindow = {token="window",layout="test-layout",width=3840,height=2160,serial=1}
+        OffhandCoAWindowConfirm = OffhandCoAWindow -- Same serial read twice on reload.
+        checkHint("ONBOARD_STATUS_TOPOLOGY_MISMATCH")
+        addon.isLegacyWrath, addon.clientBuild, C_Realm = wrath, build, realm
+        OffhandCompanionTopology, OffhandCoAWindow, OffhandCoAWindowConfirm = plan, first, second
+        addon.Viewport.wrathWindowStatus = oldStatus
+        onboardingFrame:RefreshPlacementState()
+    end
     onboardingFrame.nextButton.scripts.OnClick()
     assert(onboardingFrame.page==4 and reloads==0,"a stale confirmation bypassed missing span")
     assert(onboardingFrame.actionButton.enabled, "the reload action must be available while exact topology is unavailable")

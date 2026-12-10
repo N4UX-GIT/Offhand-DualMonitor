@@ -447,6 +447,10 @@ local function SetupStatus()
         return false, L["ONBOARD_STATUS_NOT_SPANNED"]
     end
     if method == "COMPANION" and m.topologyStatus == "MISMATCH" then
+        if IsWrathCompanionSetup() and type(C_Realm) ~= "table"
+            and Offhand.Viewport:IsWrathWindowPairMissing() then
+            return false, L["ONBOARD_STATUS_WRATH_WINDOW_MISSING"]
+        end
         return false, L["ONBOARD_STATUS_TOPOLOGY_MISMATCH"]
     end
     -- Reported display modes do not tell us which physical screens the window
