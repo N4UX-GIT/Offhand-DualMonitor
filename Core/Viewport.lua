@@ -28,28 +28,51 @@ local function CanvasAspect(width, height)
     return width / height
 end
 
-function Viewport:CheckWrathWindow()
-    if not Offhand.isLegacyWrath or Offhand.clientBuild ~= "12340" or GetCVar("gxWindow") ~= "1" then return end
-    local layout = _G.OffhandCompanionTopology
-    local first, second = _G.OffhandCoAWindow, _G.OffhandCoAWindowConfirm
-    if type(layout) ~= "table" then return end
+local function WrathWindowStatus(layout, first, second)
+    if GetCVar("gxWindow") ~= "1" then return "windowed mode off" end
+    if type(layout) ~= "table" then return "missing layout" end
     local standard = layout.schema == 1 and layout.mode == "DUAL_DISPLAY"
     local regions = (layout.schema == 2 or layout.schema == 3) and layout.mode == "CUSTOM_REGIONS"
-    if not (standard or regions)
-        or type(first) ~= "table" or type(second) ~= "table"
-        or type(first.token) ~= "string" or first.token == "" or second.token ~= first.token
-        or type(first.layout) ~= "string" or first.layout ~= layout.generatedAt or second.layout ~= first.layout
-        or second.width ~= first.width or second.height ~= first.height
-        or type(first.serial) ~= "number" or type(second.serial) ~= "number" or second.serial <= first.serial then return end
-    if second.displayMode ~= first.displayMode then return end
-    if first.displayMode == "restored" or first.displayMode == "window-restored" then
+    if not (standard or regions) then return "unsupported layout" end
+    if first == nil and second == nil then return "both samples missing" end
+    if type(first) ~= "table" or type(second) ~= "table" then return "missing or invalid sample" end
+    if type(first.token) ~= "string" or first.token == "" or second.token ~= first.token then
+        return "window identity mismatch"
+    end
+    if type(first.layout) ~= "string" or first.layout ~= layout.generatedAt or second.layout ~= first.layout then
+        return "layout identity mismatch"
+    end
+    if second.width ~= first.width or second.height ~= first.height then return "sample sizes differ" end
+    if type(first.serial) ~= "number" or type(second.serial) ~= "number" then return "invalid sample serial" end
+    if second.serial <= first.serial then return "samples did not advance" end
+    if second.displayMode ~= first.displayMode then return "window mode changed" end
+    if first.displayMode == "restored" or first.displayMode == "window-restored" then return "restored" end
+    if first.width ~= layout.physicalWidth or first.height ~= layout.physicalHeight then return "window size differs from plan" end
+    return "matched"
+end
+
+function Viewport:GetWrathWindowDiagnostics()
+    local function sample(record)
+        if type(record) ~= "table" then return "missing" end
+        return string.format("#%s (%sx%s)", tostring(record.serial or "?"),
+            tostring(record.width or "?"), tostring(record.height or "?"))
+    end
+    return self.wrathWindowStatus or "not checked", sample(_G.OffhandCoAWindow), sample(_G.OffhandCoAWindowConfirm)
+end
+
+function Viewport:CheckWrathWindow()
+    if not Offhand.isLegacyWrath or Offhand.clientBuild ~= "12340" then return end
+    local layout = _G.OffhandCompanionTopology
+    local first = _G.OffhandCoAWindow
+    self.wrathWindowStatus = WrathWindowStatus(layout, first, _G.OffhandCoAWindowConfirm)
+    if self.wrathWindowStatus == "restored" then
         self.observedWrathRestore = layout
         if first.displayMode == "restored" and Offhand.ApplyCoADisplay then
             Offhand:ApplyCoADisplay("restored")
         end
         return
     end
-    if first.width ~= layout.physicalWidth or first.height ~= layout.physicalHeight then return end
+    if self.wrathWindowStatus ~= "matched" then return end
     self.observedWrathTopology = layout
     if first.displayMode == "spanned" and Offhand.ApplyCoADisplay then
         Offhand:ApplyCoADisplay("spanned", first.width, first.height)
@@ -76,6 +99,14 @@ local function ValidateCompanionPlan(topology)
         return nil, "MISMATCH"
     end
     return topology
+end
+
+function Viewport:IsWrathWindowPairMissing()
+    local raw = _G.OffhandCompanionTopology
+    return self.wrathWindowStatus == "both samples missing"
+        and type(raw) == "table" and raw.schema == 1 and raw.mode == "DUAL_DISPLAY"
+        and type(raw.generatedAt) == "string" and raw.generatedAt ~= ""
+        and ValidateCompanionPlan(raw) ~= nil
 end
 
 function Viewport:GetCompanionTopology(pw, ph, sw, sh, topology)

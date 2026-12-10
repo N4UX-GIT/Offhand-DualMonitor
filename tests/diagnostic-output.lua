@@ -30,6 +30,7 @@ local viewportMatches = true
 local canvasBounds = {x=1843.2, y=0, width=1843.2, height=1036.8, scale=0.672}
 local canvasStatus, canvasCaptures = nil, 0
 local getGraphics = addon.Viewport.GetGraphicsDiagnostics
+local getWrathWindowDiagnostics = addon.Viewport.GetWrathWindowDiagnostics
 local graphicsReads, capReads, versionReads = 0, 0, 0
 local forbiddenCalls = 0
 local function unexpectedCall()
@@ -284,6 +285,16 @@ addon.HasCompanionWindowModeRisk = originalRisk
 topology.status = "MISMATCH"
 assert(run("metrics"):find("Topology diagnostics: state=MISMATCH", 1, true),
     "default report hid a topology mismatch")
+do
+    local wrath, build = addon.isLegacyWrath, addon.clientBuild
+    addon.isLegacyWrath, addon.clientBuild = true, "12340"
+    addon.Viewport.GetWrathWindowDiagnostics = getWrathWindowDiagnostics
+    addon.Viewport.wrathWindowStatus = "both samples missing"
+    assert(run("diag"):find("Wrath window observations at reload: both samples missing | first=missing | second=missing", 1, true),
+        "a compact Wrath mismatch report must include the observed reason")
+    addon.isLegacyWrath, addon.clientBuild = wrath, build
+    addon.Viewport.wrathWindowStatus = nil
+end
 metrics.companionTopology = false
 assert(run("info"):find("Manual canvas diagnostics:", 1, true),
     "active manual geometry lost its support evidence")

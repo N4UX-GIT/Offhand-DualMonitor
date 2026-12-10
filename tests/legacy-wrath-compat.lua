@@ -59,6 +59,41 @@ canvasWidth = 1536
 assert(addon.Viewport:GetTopologyDiagnostics().status == "MISMATCH",
     "restoring a single display must reject the previous span")
 
+-- Original Wrath can keep a 1920x1080 video mode and 16:9 UI canvas after
+-- Windows spans two 1080p displays. Exercise the reload-time observation and
+-- topology validator together, using the real size shim above.
+do
+    addon.isLegacyWrath, addon.clientBuild = true, "12340"
+    GetCVar = function(name)
+        if name == "gxWindow" then return "1" end
+        if name == "gxResolution" then return "1920x1080" end
+    end
+    local function reloadPlan(height, firstSerial, secondSerial)
+        local stamp = "2026-12-10T12:34:56.000Z"
+        OffhandCompanionTopology = {
+            schema = 1, mode = "DUAL_DISPLAY", physicalWidth = 3840, physicalHeight = height,
+            generatedAt = stamp,
+            game = {x = 0, y = height - 1080, width = 1920, height = 1080},
+            workspace = {x = 1920, y = height - 1080, width = 1920, height = 1080},
+        }
+        local function observation(serial)
+            if serial then
+                return {token = "window", serial = serial, layout = stamp, width = 3840,
+                    height = height, displayMode = "observed"}
+            end
+        end
+        OffhandCoAWindow, OffhandCoAWindowConfirm = observation(firstSerial), observation(secondSerial)
+        assert(loadfile("Core/Viewport.lua"))("Offhand", addon)
+        addon.Viewport:CheckWrathWindow()
+        local result = addon.Viewport:GetTopologyDiagnostics()
+        assert(result.liveWidth == 1920 and result.liveHeight == 1080)
+        return result.status
+    end
+    assert(reloadPlan(1080) == "MISMATCH", "a Store plan alone cannot confirm the span")
+    assert(reloadPlan(2160, 8, 8) == "MISMATCH", "a stopped writer cannot confirm the padded span")
+    assert(reloadPlan(2160, 8, 9) == "READY", "fresh observations confirm the padded Warmane span")
+end
+
 local afterCalls, timerCalls, tickerCalls = 0, 0, 0
 C_Timer.After(0, function() afterCalls = afterCalls + 1 end)
 local cancelled = C_Timer.NewTimer(0, function() timerCalls = timerCalls + 1 end)

@@ -920,8 +920,10 @@ namespace Offhand.Companion
             Directory.CreateDirectory(core);
             string sample = Path.Combine(core, "CoAWindow.lua");
             string confirm = Path.Combine(core, "CoAWindowConfirm.lua");
+            string request = Path.Combine(core, "CoAWindowRequest.lua");
             File.WriteAllText(sample, "OffhandCoAWindow = nil");
             File.WriteAllText(confirm, "OffhandCoAWindowConfirm = nil");
+            File.WriteAllText(request, "-- reload marker");
             File.WriteAllText(Path.Combine(core, "CompanionTopology.lua"), "schema = 1, generatedAt = \"2026-12-10T00:00:00Z\"");
             var publisher = new CoAWindowPublisher();
             using (var process = Process.GetCurrentProcess())
@@ -944,6 +946,22 @@ namespace Offhand.Companion
                     Check(File.ReadAllText(sample).Contains("displayMode = \"observed\"")
                         && File.ReadAllText(confirm).Contains("displayMode = \"observed\""),
                         "publish the stock Wrath geometry without a graphics restart request");
+                    // A scanner can open the marker before WoW. No dashboard tick
+                    // takes place between those reads in this regression.
+                    string initial = File.ReadAllText(sample);
+                    var timer = Stopwatch.StartNew();
+                    while (initial == File.ReadAllText(sample) && timer.ElapsedMilliseconds < 3000)
+                    {
+                        System.Threading.Thread.Sleep(20);
+                        File.ReadAllText(request);
+                    }
+                    Check(initial != File.ReadAllText(sample), "the Windows request file triggered a measured sample");
+                    System.Threading.Thread.Sleep(200);
+                    string firstRead = File.ReadAllText(sample);
+                    File.ReadAllText(request);
+                    string secondRead = File.ReadAllText(confirm).Replace("OffhandCoAWindowConfirm =", "OffhandCoAWindow =");
+                    Check(firstRead != secondRead && secondRead.Contains("displayMode = \"observed\""),
+                        "a new reload receives a fresh sample after a previous reader consumed the marker");
                     publisher.Observe(process, selected, root, plan, plan.Bounds, true);
                     Check(File.ReadAllText(confirm).Contains("displayMode = \"window-restored\""),
                         "publish the stock Wrath restore without authorizing graphics changes");
