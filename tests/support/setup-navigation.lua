@@ -173,3 +173,46 @@ assert(guide.page == 2 and guide.tertiaryActionButton:IsShown() and not addon:Ge
     and addon:IsSetupComplete(), "an available bridge must not skip method selection or reopen completed setup on login")
 checkCalibration()
 print("PASS: manual setup, explicit guide, calibration resume and confirmed method restart across reloads")
+
+-- Exercise the shared entry points with the runtime flags used by each UI family.
+-- A missing span and an unfinished calibration should still leave the header usable.
+OffhandCompanionTopology = nil
+UIParent:SetSize(1920, 1080)
+GetPhysicalScreenSize = function() return 1920, 1080 end
+for _, client in ipairs({
+    {name = "Retail", interface = 120200, retail = true},
+    {name = "Classic progression", interface = 50504},
+    {name = "Classic Era", interface = 11509, era = true},
+    {name = "Forever", interface = 16001, forever = true},
+    {name = "Wrath", interface = 30300, wrath = true},
+    {name = "CoA", interface = 30300, wrath = true, realm = {}},
+    {name = "Retail on macOS", interface = 120200, retail = true, mac = true},
+}) do
+    OffhandDB = {onboarding = {setupMethod = "MANUAL", resumeStep = 6}}
+    OffhandCharDB = {wizardProgressStep = 2}
+    addon.db = {enabled = true}
+    addon.tocVersion, addon.clientBuild = client.interface, client.wrath and "12340" or nil
+    addon.isRetail, addon.isClassicEra = client.retail, client.era
+    addon.isLegacyWrath, addon.isForever, C_Realm = client.wrath, client.forever, client.realm
+    IsMacClient = function() return client.mac == true end
+    reloadModules()
+    slash("guide")
+    guide = OffhandFirstLaunchFrame
+    assert(guide:IsShown() and guide.page == 1
+        and guide.nextButton:GetText() == addon.L.ONBOARD_RESUME_CALIBRATION, client.name)
+    assert(guide.smallerButton and guide.largerButton, client.name .. " guide resize controls missing")
+    guide.GetTop = function() return 900 end
+    local initial = guide:GetScale()
+    click(guide.smallerButton)
+    assert(guide:GetScale() < initial and OffhandCharDB.wizardProgressStep == 2, client.name)
+    click(guide.largerButton)
+    assert(math.abs(guide:GetScale() - initial) < 0.001 and UIParent:GetScale() == 1, client.name)
+    slash("guide restart")
+    click(popup("OFFHAND_RESTART_GUIDE").cancel)
+    assert(OffhandCharDB.wizardProgressStep == 2 and guide:IsShown(), client.name)
+    slash("guide restart")
+    click(popup("OFFHAND_RESTART_GUIDE").accept)
+    assert(guide:IsShown() and guide.page == 1 and not OffhandCharDB.wizardProgressStep
+        and not addon:GetOnboardingSetupMethod(), client.name)
+end
+print("PASS: guide resize, resume and restart across supported client families")
