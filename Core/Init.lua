@@ -2067,6 +2067,10 @@ SlashCmdList["OFFHAND"] = function(msg)
     elseif cmd == "diag" or cmd == "metrics" or cmd == "info" then
         local reportMode, reportAction = strsplit(" ", strtrim(arg or ""), 2)
         reportMode, reportAction = reportMode or "", strtrim(reportAction or "")
+        if reportMode == "bars" and reportAction == "" and Offhand.WrathActionBars then
+            Offhand.WrathActionBars:Report()
+            return
+        end
         if reportMode == "gamepad" then
             Offhand:RunGamepadDiagnostics(reportAction)
             return
