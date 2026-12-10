@@ -422,20 +422,94 @@ do
     end
     ConsolidatedBuffs:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -13)
     BuffFrame:SetPoint("TOPRIGHT", ConsolidatedBuffs, "TOPRIGHT", 0, 0)
-    addon.HUD:PositionCoABuffAnchor(false)
+    addon.HUD:PositionWrathBuffAnchor(false)
     assert(writes == 1)
-    addon.HUD:PositionCoABuffAnchor(true)
-    addon.HUD:PositionCoABuffAnchor(true)
+    addon.HUD:PositionWrathBuffAnchor(true)
+    addon.HUD:PositionWrathBuffAnchor(true)
     local _, relative, _, x, y = ConsolidatedBuffs:GetPoint()
     assert(writes == 2 and relative == WorldFrame and x == -180 and y == -13)
     addon.HUD:AlignHUDFrames()
     assert(select(2, BuffFrame:GetPoint()) == ConsolidatedBuffs)
-    addon.HUD:PositionCoABuffAnchor(false)
+    addon.HUD:PositionWrathBuffAnchor(false)
     assert(writes == 3 and select(2, ConsolidatedBuffs:GetPoint()) == UIParent)
     ConsolidatedBuffs:SetPoint("TOPRIGHT", MinimapCluster, "TOPRIGHT", 0, 0)
-    addon.HUD:PositionCoABuffAnchor(true)
+    addon.HUD:PositionWrathBuffAnchor(true)
     assert(writes == 4, "preserve an externally anchored aura group")
 end
 
-print("PASS: Minimap, native bags and CoA buff anchors verified")
+-- Original Wrath has no VanityBuffs. Its no-enchant render path places the
+-- same BuffFrame on ConsolidatedBuffs, including on a restored window.
+do
+    local function auraFrame(name)
+        local frame = makeMockFrame(name)
+        frame.writes = 0
+        local set = frame.SetPoint
+        function frame:SetPoint(...)
+            self.points = {} -- These single-anchor frames replace the same named point.
+            self.writes = self.writes + 1
+            set(self, ...)
+        end
+        return frame
+    end
+    VanityBuffs = nil
+    ConsolidatedBuffs = auraFrame("ConsolidatedBuffs")
+    BuffFrame = auraFrame("BuffFrame")
+    TemporaryEnchantFrame = auraFrame("TemporaryEnchantFrame")
+    ConsolidatedBuffs:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -13)
+    TemporaryEnchantFrame:SetPoint("TOPRIGHT", ConsolidatedBuffs, "TOPRIGHT", 0, 0)
+    TemporaryEnchantFrame_Hide = function()
+        BuffFrame:SetPoint("TOPRIGHT", ConsolidatedBuffs, "TOPRIGHT", 0, 0)
+    end
+    TemporaryEnchantFrame_Hide()
+    local nativeSetPoint = BuffFrame.SetPoint
+    addon.HUD:HookFrames()
+    assert(BuffFrame.SetPoint == nativeSetPoint, "stock Wrath's native aura update must not install the HUD repair hook")
+    for _, spanned in ipairs({false, true, true, false}) do
+        addon.HUD:PositionWrathBuffAnchor(spanned)
+        local _, parent, _, x, y = ConsolidatedBuffs:GetPoint(1)
+        assert(parent == (spanned and WorldFrame or UIParent) and x == -180 and y == -13)
+        for i = 1, 30 do
+            local queued = #timers
+            TemporaryEnchantFrame_Hide()
+            assert(#timers == queued, "a native buff refresh must not queue a HUD layout")
+        end
+        local before = BuffFrame.writes
+        addon.HUD:AlignHUDFrames(metrics)
+        assert(BuffFrame.writes == before and select(2, BuffFrame:GetPoint(1)) == ConsolidatedBuffs,
+            "Offhand must leave the native buff anchor intact")
+    end
+    assert(ConsolidatedBuffs.writes == 3, "only Span and Restore need to write the stock root")
+    -- Showing consolidated auras moves the enchant row to its left. Buffs and
+    -- debuffs then use different native anchors that follow the same root.
+    TemporaryEnchantFrame:SetPoint("TOPRIGHT", ConsolidatedBuffs, "TOPLEFT", -6, 0)
+    BuffButton1, DebuffButton1 = auraFrame("BuffButton1"), auraFrame("DebuffButton1")
+    BuffButton1:SetPoint("TOPRIGHT", TemporaryEnchantFrame, "TOPLEFT", -5, 0)
+    DebuffButton1:SetPoint("TOPRIGHT", ConsolidatedBuffs, "BOTTOMRIGHT", 0, -62)
+    addon.HUD:PositionWrathBuffAnchor(true)
+    addon.HUD:AlignHUDFrames(metrics)
+    assert(TemporaryEnchantFrame.writes == 2 and BuffButton1.writes == 1 and DebuffButton1.writes == 1)
+    addon.HUD:PositionWrathBuffAnchor(false)
+    local owner = addon.Bridges.IsExternallyOwnedFrame
+    addon.Bridges.IsExternallyOwnedFrame = function(_, frame) return frame == BuffFrame end
+    local writes = ConsolidatedBuffs.writes
+    addon.HUD:PositionWrathBuffAnchor(true)
+    assert(ConsolidatedBuffs.writes == writes, "yield the native group to its HUD bridge")
+    addon.Bridges.IsExternallyOwnedFrame = owner
+    ConsolidatedBuffs:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -410, -90)
+    addon.HUD:PositionWrathBuffAnchor(true)
+    assert(ConsolidatedBuffs.writes == writes + 1, "keep custom stock aura offsets on their chosen monitor")
+    function ConsolidatedBuffs:GetParent() return UIParent end
+    ConsolidatedBuffs:SetPoint("TOPRIGHT", nil, "TOPRIGHT", -179.99999, -13)
+    addon.HUD:PositionWrathBuffAnchor(true)
+    assert(select(2, ConsolidatedBuffs:GetPoint(1)) == WorldFrame, "respect the native implicit parent and rounded offsets")
+    ConsolidatedBuffs:SetPoint("TOPRIGHT", MinimapCluster, "TOPRIGHT", -180, -13)
+    addon.HUD:PositionWrathBuffAnchor(false)
+    assert(select(2, ConsolidatedBuffs:GetPoint(1)) == MinimapCluster, "restoring must preserve a new anchor owner")
+    ConsolidatedBuffs:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -180, -13)
+    addon.isLegacyWrath = false
+    addon.HUD:PositionWrathBuffAnchor(true)
+    assert(select(2, ConsolidatedBuffs:GetPoint(1)) == UIParent, "modern layouts must not take the Wrath path")
+end
+
+print("PASS: Minimap, native bags, CoA and stock Wrath buff anchors verified")
 
