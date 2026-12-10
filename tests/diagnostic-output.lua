@@ -290,8 +290,12 @@ do
     addon.isLegacyWrath, addon.clientBuild = true, "12340"
     addon.Viewport.GetWrathWindowDiagnostics = getWrathWindowDiagnostics
     addon.Viewport.wrathWindowStatus = "both samples missing"
-    assert(run("diag"):find("Wrath window observations at reload: both samples missing | first=missing | second=missing", 1, true),
+    addon.wrathSetupAtLoad = "Account=present | Character=absent | Selected profile=present | Setup=complete | Guide=none | Calibration=none"
+    local compactWrath = run("diag")
+    assert(compactWrath:find("Wrath window observations at reload: both samples missing | first=missing | second=missing", 1, true),
         "a compact Wrath mismatch report must include the observed reason")
+    assert(compactWrath:find("Wrath saved state at UI load: " .. addon.wrathSetupAtLoad, 1, true))
+    addon.wrathSetupAtLoad = nil
     addon.isLegacyWrath, addon.clientBuild = wrath, build
     addon.Viewport.wrathWindowStatus = nil
 end

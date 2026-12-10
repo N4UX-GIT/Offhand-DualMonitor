@@ -1090,7 +1090,40 @@ local function HasCompleteDiskPlacementProfile(account, character)
         and type(profile.savedMainPositions) == "table" and type(profile.openWorkspacePanels) == "table"
 end
 
+-- Keep only labels and step numbers. The absence of a loaded table does
+-- not tell Lua whether a file is missing, belongs to another login, or failed to load.
+local function WrathSavedSetupAtLoad(account, character)
+    local function presence(value)
+        if value == nil then return "absent" end
+        if type(value) ~= "table" then return "invalid" end
+        return next(value) and "present" or "empty"
+    end
+    local function cursor(value)
+        local step = tonumber(value)
+        return step and step >= 1 and step <= 6 and step == math.floor(step) and tostring(step) or "none"
+    end
+    local player = type(character) == "table" and character or {}
+    local profiles = type(account) == "table" and account.profiles
+    local legacyFlat = type(account) == "table" and not profiles and account.firstRunComplete ~= nil
+    local profile = type(profiles) == "table" and profiles[player.activeProfile or "Default"] or nil
+    local onboarding = type(account) == "table" and account.onboarding
+    local setup = "unrecorded"
+    if type(onboarding) == "table" and onboarding.setupComplete == true then
+        setup = "complete"
+    elseif (type(profile) == "table" and profile.firstRunComplete == true) or (legacyFlat and account.firstRunComplete == true) then
+        setup = "legacy complete"
+    elseif type(onboarding) == "table" or legacyFlat then
+        setup = "incomplete"
+    end
+    return string.format("Account=%s | Character=%s | Selected profile=%s | Setup=%s | Guide=%s | Calibration=%s",
+        presence(account), presence(character), legacyFlat and "legacy flat" or presence(profile), setup,
+        cursor(type(onboarding) == "table" and onboarding.resumeStep), cursor(player.wizardRecoveryStep or player.wizardProgressStep))
+end
+
 function Offhand:InitializeConfig()
+    if self.isLegacyWrath and self.clientBuild == "12340" and not self.wrathSetupAtLoad then
+        self.wrathSetupAtLoad = WrathSavedSetupAtLoad(OffhandDB, OffhandCharDB)
+    end
     MergeBridgeDefaults()
     -- ForeverState.lua loads before this module. A fresh bridge can recover
     -- missing or older SavedVariables. Earlier clients could leave the disk

@@ -1036,6 +1036,7 @@ L["PROFILES_WARN_EXISTS"] = "해당 이름의 프로필이 이미 존재합니�
 
 L["POPUP_COMPANION_HANDOFF_TEXT"] = "애드온과 Companion 버전은 이미 올바를 수 있습니다. Offhand에 일치하는 화면 배치가 로드되지 않았습니다. Companion에서 화면과 Mainhand를 확인한 다음 Span WoW Now를 클릭하세요."
 L["POPUP_COMPANION_TOPOLOGY_TEXT"] = "로드된 배치가 현재 WoW 창과 일치하지 않습니다. Companion에서 원래 확장을 복원하거나 새 화면과 Mainhand를 선택하고 Span WoW Now를 클릭하세요."
+L["POPUP_COMPANION_SETUP_SAVED"] = "이 계정의 설정은 완료된 것으로 표시됩니다. 한 화면에서 계속 플레이할 수 있습니다."
 L["POPUP_COMPANION_LAYOUT_RELOAD_HINT"] = "확장 후 배치가 새롭거나 변경되었거나 WoW에 로드되지 않은 경우에만 %s 작업을 수행하세요. 이미 로드된 동일한 배치를 다시 사용할 때는 추가 재시작이나 보정이 필요하지 않습니다."
 L["POPUP_COMPANION_VERSION_TEXT"] = "|cffffd100Companion 버전 불일치|r\n\n이 디스플레이 레이아웃은 Companion %s에서 생성되었지만 이 애드온에는 %s이 필요합니다. Companion을 업데이트하고 WoW를 다시 확장한 다음 /reload를 입력하세요.\n\n아래의 공식 다운로드 주소를 복사하세요:"
 L["POPUP_BTN_GOT_IT"] = "확인"

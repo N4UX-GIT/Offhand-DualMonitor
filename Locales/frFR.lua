@@ -1035,6 +1035,7 @@ L["PROFILES_WARN_EXISTS"] = "Un profil portant ce nom existe déjà."
 
 L["POPUP_COMPANION_HANDOFF_TEXT"] = "Les versions de votre addon et de Companion peuvent déjà être correctes. Offhand ne dispose pas de géométrie correspondante. Vérifiez les écrans et Mainhand dans Companion, puis cliquez sur Span WoW Now."
 L["POPUP_COMPANION_TOPOLOGY_TEXT"] = "La disposition chargée ne correspond pas à cette fenêtre WoW. Rétablissez l’extension souhaitée dans Companion ou choisissez les nouveaux écrans et Mainhand, puis cliquez sur Span WoW Now."
+L["POPUP_COMPANION_SETUP_SAVED"] = "La configuration de ce compte est terminée. Vous pouvez continuer à jouer sur un seul écran."
 L["POPUP_COMPANION_LAYOUT_RELOAD_HINT"] = "Après extension, utilisez %s uniquement si la disposition est nouvelle, modifiée ou pas encore chargée dans WoW. Réutiliser la même disposition chargée ne demande aucun rechargement ni calibrage supplémentaire."
 L["POPUP_COMPANION_VERSION_TEXT"] = "|cffffd100Versions de Companion incompatibles|r\n\nCette configuration d’écran a été créée par Companion %s, mais cet addon nécessite %s. Mettez Companion à jour, étendez WoW à nouveau, puis saisissez /reload.\n\nCopiez l’adresse officielle de téléchargement ci-dessous :"
 L["POPUP_BTN_GOT_IT"] = "Compris"

@@ -272,6 +272,7 @@ end
 -- installation with stale locale files never exposes localization identifiers
 -- such as POPUP_COMPANION_VERSION_TEXT to the player.
 local companionPopupFallbacks = {
+    POPUP_COMPANION_SETUP_SAVED = "Setup is marked complete for this account. You can keep playing on one screen.",
     SPAN_WINDOW_MODE_REMEDY = "In fullscreen modes such as Fullscreen (Windowed), WoW can stretch one monitor’s image across both screens, blurring the world and text. Click Restore Window in Companion. In WoW’s Graphics settings, select Windowed and apply it. Then click Span WoW Now in Companion.",
     POPUP_COMPANION_HANDOFF_TEXT = "Your addon and Companion versions may already be correct. Offhand has not loaded matching display geometry. In Companion, check your displays and Mainhand, then click Span WoW Now.",
     POPUP_COMPANION_TOPOLOGY_TEXT = "The loaded layout does not match this WoW window. Restore the intended span in Companion, or select your new displays and Mainhand and click Span WoW Now.",
@@ -1085,13 +1086,17 @@ function Offhand:GetCompanionNoticeKind(metrics, recoveryPromptActive)
     -- Forever has its own single-screen recovery prompt for a stale snapshot.
     if metrics.topologyStatus == "MISMATCH" then
         if Offhand.isForever then return nil end
+        -- An old Companion plan can remain installed after changing to manual
+        -- placement. Keep its instructions out of the single-window recovery.
+        if not metrics.isSpanned and metrics.manualCanvasState == "MISMATCH"
+            and Offhand.ManualCanvas and Offhand.ManualCanvas:GetGeometryPreference(true) == "MANUAL" then return nil end
         return self:HasCompanionWindowModeRisk(metrics) and "WINDOW_MODE" or "TOPOLOGY"
     end
 
     return nil
 end
 
-function Offhand:PrepareCompanionLayoutReload(popupKey, textKey)
+function Offhand:PrepareCompanionLayoutReload(popupKey, textKey, showSavedSetup)
     local definition = StaticPopupDialogs[popupKey]
     definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
     local action = "/reload"
@@ -1107,7 +1112,9 @@ function Offhand:PrepareCompanionLayoutReload(popupKey, textKey)
             else Offhand:ShowManualReloadPrompt() end
         end
     end
-    definition.text = CompanionPopupLocale(textKey) .. "\n\n"
+    local guidance = CompanionPopupLocale(textKey)
+    if showSavedSetup then guidance = CompanionPopupLocale("POPUP_COMPANION_SETUP_SAVED") .. "\n\n" .. guidance end
+    definition.text = guidance .. "\n\n"
         .. string.format(CompanionPopupLocale("POPUP_COMPANION_LAYOUT_RELOAD_HINT"), action)
 end
 
@@ -1144,7 +1151,9 @@ function Offhand:ShowCompanionNotice(kind, metrics)
             dialog.text = Offhand.L["ONBOARD_MAC_CHOOSE_BRIEF"]
             dialog.button3, dialog.OnAlt, dialog.offhandAltBeforeHide = nil, nil, nil
         else
-            Offhand:PrepareCompanionLayoutReload(key, kind == "TOPOLOGY" and "POPUP_COMPANION_TOPOLOGY_TEXT" or "POPUP_COMPANION_HANDOFF_TEXT")
+            local showSavedSetup = metrics and metrics.isSpanned == false and self.IsSetupComplete and self:IsSetupComplete()
+            local textKey = kind == "TOPOLOGY" and "POPUP_COMPANION_TOPOLOGY_TEXT" or "POPUP_COMPANION_HANDOFF_TEXT"
+            Offhand:PrepareCompanionLayoutReload(key, textKey, showSavedSetup)
         end
         Offhand:ShowPopup(key)
     end
@@ -2165,6 +2174,7 @@ SlashCmdList["OFFHAND"] = function(msg)
             if Offhand.clientBuild == "12340" then
                 Offhand:Print("Wrath window observations at reload: %s | first=%s | second=%s.",
                     Offhand.Viewport:GetWrathWindowDiagnostics())
+                if Offhand.wrathSetupAtLoad then Offhand:Print("Wrath saved state at UI load: %s.", Offhand.wrathSetupAtLoad) end
             end
         end
         local topologyDiag = Offhand.Viewport:GetTopologyDiagnostics()
