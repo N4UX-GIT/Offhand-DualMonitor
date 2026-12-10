@@ -1,8 +1,30 @@
-# Conquest of Azeroth 3.3.5a compatibility tests
+# Wrath 3.3.5a compatibility tests
 
-Conquest of Azeroth (CoA) is the only supported 3.3.5a client. Record the
-client name as well as the build. Other clients can also report build `12340`
-and interface `30300`.
+## Warmane Windows test candidate
+
+The reported failure concerns applying a span on Warmane. The released
+Companion can list `Wow.exe`, but its build-12340 window handling was
+restricted to `Ascension.exe`. This candidate recognizes a selected
+`Wow.exe` with Windows file version `3.3.5.12340`. Conquest of Azeroth
+has separate live results below. Warmane still needs a native span and
+restore test.
+
+1. Exit other Companion instances. Install the candidate's `Offhand`
+   folder at `Interface\AddOns\Offhand` in the Warmane installation.
+   The paired addon has `## Interface: 30300` in `Offhand.toc`.
+2. Start one Warmane client from that installation in Windowed mode. Two
+   clients using the same addon folder cannot independently confirm a span.
+   Run the candidate Companion from outside the game directory and select
+   the client labeled **Wrath 3.3.5a**. Check its PID if another WoW
+   installation is open.
+3. Open **Window Setup** in game and choose Companion. In Companion, select
+   two displays, choose Mainhand and click **Span WoW Now**. Keep Companion
+   open while you type `/reload`. Check that the world fills Mainhand,
+   the minimap is round and controls respond under the pointer on each screen.
+4. Click **Restore Window** and type `/reload` again. Compare the window's
+   position, size, borders and HUD with the starting state. For a failed step,
+   record the Companion status message, the executable's file version, the
+   output of `/offhand diag` and the first Lua error, if one appeared.
 
 ## Install
 

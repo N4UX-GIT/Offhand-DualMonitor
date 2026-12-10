@@ -42,9 +42,11 @@ function Viewport:CheckWrathWindow()
         or second.width ~= first.width or second.height ~= first.height
         or type(first.serial) ~= "number" or type(second.serial) ~= "number" or second.serial <= first.serial then return end
     if second.displayMode ~= first.displayMode then return end
-    if first.displayMode == "restored" then
+    if first.displayMode == "restored" or first.displayMode == "window-restored" then
         self.observedWrathRestore = layout
-        if Offhand.ApplyCoADisplay then Offhand:ApplyCoADisplay("restored") end
+        if first.displayMode == "restored" and Offhand.ApplyCoADisplay then
+            Offhand:ApplyCoADisplay("restored")
+        end
         return
     end
     if first.width ~= layout.physicalWidth or first.height ~= layout.physicalHeight then return end

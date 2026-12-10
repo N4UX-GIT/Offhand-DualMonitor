@@ -2058,9 +2058,17 @@ do
         onboardingFrame:SetPage(3)
         assert(onboardingFrame.nextButton:IsEnabled() and addon.Onboarding:SetWindowedMode())
         assert(#writes == 0 and applies == 0 and values.gxMaximize == "1")
+        C_Realm = nil -- Stock Wrath on Warmane has no Ascension realm API.
+        onboardingFrame:SetPage(3)
+        assert(onboardingFrame.nextButton:IsEnabled() and addon.Onboarding:SetWindowedMode())
+        assert(#writes == 0 and applies == 0, "accept the windowed Warmane client without restarting graphics")
+        addon.clientBuild = "12339"
+        onboardingFrame:SetPage(3)
+        assert(not onboardingFrame.nextButton:IsEnabled(), "unrecognized builds keep the ordinary windowed check")
+        addon.clientBuild = "12340"
         values.gxWindow = "0"
         onboardingFrame:SetPage(3)
-        assert(not onboardingFrame.nextButton:IsEnabled(), "CoA exclusive fullscreen must still be rejected")
+        assert(not onboardingFrame.nextButton:IsEnabled(), "exclusive fullscreen must still be rejected")
         values.gxWindow = "1"
         addon.GetOnboardingSetupMethod = function() return "MANUAL" end
         onboardingFrame:SetPage(3)

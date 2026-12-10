@@ -42,14 +42,14 @@ When used under Wine, the Companion must be launched as the same user, in WoW's 
 and with the same Wine/Proton runner version as Battle.net/WoW. The Linux guide
 includes a Lutris pre-launch example and addon extraction troubleshooting.
 
-### Conquest of Azeroth (3.3.5a)
+### Wrath 3.3.5a on Windows
 
-Offhand supports Conquest of Azeroth (CoA) as its only 3.3.5a client.
-In Windows Companion, select the CoA process (`Ascension.exe`), choose
-Mainhand, and click **Span WoW Now**. Follow **Window Setup** in game.
-For a support report, include the client build, the output of `/offhand diag`,
-and the first complete Lua error if one appeared. See the
-[CoA test matrix](docs/WOTLK-335A-TESTING.md) for verified configurations.
+The published Companion supports Conquest of Azeroth (`Ascension.exe`).
+The Warmane test build also recognizes the original Wrath `Wow.exe` with
+Windows file version `3.3.5.12340`. Use the paired test addon and Companion
+for Warmane. Select the running client, choose your displays and Mainhand,
+click **Span WoW Now**, then type `/reload` in game. A live Warmane run is
+pending. [Wrath setup, restore and test results](docs/WOTLK-335A-TESTING.md)
 
 > [!IMPORTANT]
 > **Verify the Companion before running it.** Official GitHub releases include SHA-256 checksums. Releases built by GitHub Actions may additionally provide a build-provenance attestation; check the individual release notes rather than assuming one exists. Prefer `Offhand-Companion.zip`. An unsigned EXE may still produce a Windows SmartScreen reputation warning; never bypass any warning for a file obtained from an unofficial source. Follow the verification steps and warning guide in [SECURITY.md](SECURITY.md).

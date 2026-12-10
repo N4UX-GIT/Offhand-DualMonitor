@@ -34,8 +34,8 @@ local function SetTextureColor(texture, r, g, b, a)
     else texture:SetTexture(r, g, b, a) end
 end
 
-local function IsCoACompanionSetup()
-    return Offhand.isLegacyWrath and Offhand.clientBuild == "12340" and type(C_Realm) == "table"
+local function IsWrathCompanionSetup()
+    return Offhand.isLegacyWrath and Offhand.clientBuild == "12340" and not (Offhand.IsMacClient and Offhand:IsMacClient())
         and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
 end
 
@@ -60,7 +60,7 @@ local function WindowedState()
         if ok and (value == "0" or value == "1") then
             known = true
             if value ~= entry[2] then
-                if entry[1] == "gxMaximize" and IsCoACompanionSetup() then
+                if entry[1] == "gxMaximize" and IsWrathCompanionSetup() then
                     local read, windowed = pcall(getter, "gxWindow")
                     if read and windowed == "1" then return "WINDOWED" end
                 end
@@ -84,7 +84,7 @@ local function ModeBody(mode, method, expanded, showClarity)
         or (mode == "UNKNOWN" and "ONBOARD_MODE_UNKNOWN_BODY" or "ONBOARD_MODE_TASK_BODY")
     local text = L[key]
     if showClarity then text = text .. "\n\n" .. ClarityHint() end
-    if expanded and method and not (mode == "WINDOWED" and IsCoACompanionSetup()) then
+    if expanded and method and not (mode == "WINDOWED" and IsWrathCompanionSetup()) then
         local helpKey = method == "MANUAL" and Offhand.IsMacClient and Offhand:IsMacClient()
             and "ONBOARD_MAC_WINDOWED_HELP"
             or ("ONBOARD_PATH_" .. method .. "_3")
@@ -106,7 +106,7 @@ function Onboarding:RequestWindowedMode()
     if InCombatLockdown and InCombatLockdown() then
         return false, "ONBOARD_DISPLAY_COMBAT"
     end
-    if IsCoACompanionSetup() and WindowedState() == "WINDOWED" then
+    if IsWrathCompanionSetup() and WindowedState() == "WINDOWED" then
         return true, "ONBOARD_WINDOWED_ALREADY"
     end
     -- Do not apply or discard somebody else's pending Graphics changes.
@@ -409,7 +409,7 @@ end
 -- Span. It never authorizes the world, HUD, or placement confirmation.
 local function PlacementGuideMetrics(page)
     local m = Metrics()
-    if page ~= 4 or not m or m.isSpanned or not IsCoACompanionSetup() then return m end
+    if page ~= 4 or not m or m.isSpanned or not IsWrathCompanionSetup() then return m end
     local plan = _G.OffhandCompanionTopology
     if type(plan) ~= "table" or plan.schema ~= 1 or plan.mode ~= "DUAL_DISPLAY"
         or type(plan.game) ~= "table" then return m end
@@ -775,7 +775,7 @@ function Onboarding:CreateFrame()
             local m = Metrics()
             if Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
                 and not (Offhand.IsMacClient and Offhand:IsMacClient())
-                and not IsCoACompanionSetup() and WindowedState() == "WINDOWED"
+                and not IsWrathCompanionSetup() and WindowedState() == "WINDOWED"
                 and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY" then
                 f:SetPage(4)
                 return
@@ -843,7 +843,7 @@ function Onboarding:CreateFrame()
 
     function f:RefreshPlacementState()
         if self.page ~= 4 then return end
-        if IsCoACompanionSetup() then Offhand.SetupPlacement:AwaitCoAWindow() end
+        if IsWrathCompanionSetup() then Offhand.SetupPlacement:AwaitCoAWindow() end
         local stage, signature = Offhand.SetupPlacement:GetStage()
         local method = Offhand:GetOnboardingSetupMethod()
         local companion = method == "COMPANION"
@@ -858,7 +858,7 @@ function Onboarding:CreateFrame()
         local phaseTitleKey = phase == 1 and "ONBOARD_PLACE_TITLE"
             or (phase == 2 and "ONBOARD_RELOAD_PHASE_TITLE" or "ONBOARD_CONFIRM_PHASE_TITLE")
         self.pageTitle:SetText(companion and L[phase == 3 and "QUICK_CHECK" or phaseTitleKey] or L[phaseTitleKey])
-        local coaAwaitingSpan = IsCoACompanionSetup()
+        local wrathAwaitingSpan = IsWrathCompanionSetup()
             and (function() local p = PlacementGuideMetrics(self.page); return not p or not p.isSpanned end)()
         local key = needsSpan and ("ONBOARD_SPAN_" .. (method or "MANUAL"))
             or (stage == "RELOAD" and (manualReload and "SETUP_MANUAL_RELOAD" or "ONBOARD_RELOAD_TASK")
@@ -872,7 +872,7 @@ function Onboarding:CreateFrame()
         local text
         if needsSpan then
             text = string.format(L[key], checkLabel, nextLabel)
-            if coaAwaitingSpan then text = L["ONBOARD_COA_FIRST_SPAN"] end
+            if wrathAwaitingSpan then text = L["ONBOARD_COA_FIRST_SPAN"] end
             local mac = Offhand.IsMacClient and Offhand:IsMacClient()
             if mac and method == "MANUAL" then
                 text = L["ONBOARD_MAC_DISPLAY_PLACEMENT"] .. "\n\n" .. text
@@ -950,7 +950,7 @@ function Onboarding:CreateFrame()
         local settingsOpen = Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen
             and Offhand.Viewport:GraphicsSettingsOpen() or false
         SetShown(self.actionButton, phase < 3 and not (phase == 2 and manualReload)
-            and not (phase == 1 and companion and (manualReload or coaAwaitingSpan)))
+            and not (phase == 1 and companion and (manualReload or wrathAwaitingSpan)))
         self.actionButton:SetEnabled(not combat and not Offhand._displayGeometryTransitionActive
             and method ~= nil and WindowedState() ~= "OTHER" and not settingsOpen)
         self.actionButton:SetText(L[buttonKey])
@@ -1145,7 +1145,7 @@ function Onboarding:CreateFrame()
         local m = Metrics()
         local companionFastPath = method == "COMPANION"
             and not (Offhand.IsMacClient and Offhand:IsMacClient())
-            and not IsCoACompanionSetup() and WindowedState() == "WINDOWED"
+            and not IsWrathCompanionSetup() and WindowedState() == "WINDOWED"
             and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY"
         if not companionFastPath then Offhand.SetupPlacement:Reset() end
         self.manualOffhandSide = nil
@@ -1315,7 +1315,7 @@ function Onboarding:CreateFrame()
         if self.page == 3 then self:RefreshModeState(true)
         elseif self.page == 4 then self:RefreshPlacementState()
         else self:LayoutPage() end
-        if self:IsShown() and (pageChanged or (self.page == 4 and IsCoACompanionSetup())) then self:CenterInMainhand() end
+        if self:IsShown() and (pageChanged or (self.page == 4 and IsWrathCompanionSetup())) then self:CenterInMainhand() end
     end
 
     -- Read-only, event-driven refresh. Hidden guides do no work, and applying
