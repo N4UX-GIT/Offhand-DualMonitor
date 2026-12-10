@@ -191,6 +191,17 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         let cgMode = try Self.initMode(width: UInt32(mode.width), height: UInt32(mode.height), refreshRate: 60.0)
         let settings = try Self.initPlain("CGVirtualDisplaySettings")
         try Self.callVoidUInt32(settings, "setHiDPI:", 0)
+        // Experiment: a separate apply of the wide mode after WindowServer has processed
+        // a conventional startup mode. Only ready(id, mode) may confirm the final source.
+        if mode.width > 1920 && mode.height >= 1080 {
+            let initial = try Self.initMode(width: 1920, height: 1080, refreshRate: 60)
+            try Self.callVoidObject(settings, "setModes:", [initial] as NSArray)
+            guard try Self.callBoolObject(display, "applySettings:", settings) else {
+                throw SourceDisplayError("macOS declined the temporary 1920x1080 startup mode.")
+            }
+            // The production controller runs this on its serialised background operation.
+            for _ in 0..<6 { pause() }
+        }
         try Self.callVoidObject(settings, "setModes:", [cgMode] as NSArray)
 
         let applied = try Self.callBoolObject(display, "applySettings:", settings)

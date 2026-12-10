@@ -16,15 +16,11 @@ jobs:
           sysctl hw.model
           system_profiler SPDisplaysDataType
           date '+%Y-%m-%d %H:%M:%S' > "$RUNNER_TEMP/probe-start"
-      - name: Compare independent creation and observation
-        if: ${{ !cancelled() }}
-        run: |
-          set -e
-          xcrun clang -fobjc-arc -Wall -framework AppKit -framework CoreGraphics Companion/macOS/tests/native-registration.m -o "$RUNNER_TEMP/native-probe"
-          "$RUNNER_TEMP/native-probe" 1920 1200 single
-          "$RUNNER_TEMP/native-probe" 2048 900 single
-          "$RUNNER_TEMP/native-probe" 1920 1280 single
-          "$RUNNER_TEMP/native-probe" 3840 1108 staged
+      - name: Verify the Companion creates, removes and reconnects the actual source
+        working-directory: Companion/macOS/App
+        env:
+          OFFHAND_NATIVE_PROBE: '1'
+        run: swift test --filter NativeRegistrationTests.testRunnerRegistration
       - name: Inspect display registration messages
         if: ${{ !cancelled() }}
         run: |
