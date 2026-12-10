@@ -312,9 +312,44 @@ StaticPopupDialogs["OFFHAND_CONFIRM_WINDOWED_MODE"] = {
     preferredIndex = 3,
 }
 
+StaticPopupDialogs["OFFHAND_RESTART_GUIDE"] = {
+    text = L["ONBOARD_RESTART_CONFIRM"],
+    button1 = L["ONBOARD_RESTART_GUIDE"],
+    button2 = CANCEL or L["BTN_BACK"],
+    OnAccept = function(_, callback) if callback then callback() end end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
 local function Metrics()
     return Offhand.Viewport and Offhand.Viewport.GetMetrics
         and Offhand.Viewport:GetMetrics() or nil
+end
+
+local function RestartPage()
+    local page = type(OffhandCharDB) == "table" and OffhandCharDB.guideRestartPage
+    if page == 1 or page == 2 then return page end
+end
+
+local function SetupInCombat()
+    if InCombatLockdown and InCombatLockdown() then
+        if Offhand.Print then Offhand:Print(L["ONBOARD_GUIDE_COMBAT"]) end
+        return true
+    end
+end
+
+function Onboarding:RequestRestart()
+    if SetupInCombat() then return end
+    local account, character, profile = OffhandDB, OffhandCharDB, Offhand.db
+    local dialog = Offhand:ShowPopup("OFFHAND_RESTART_GUIDE", nil, nil, function()
+        if account ~= OffhandDB or character ~= OffhandCharDB or profile ~= Offhand.db or SetupInCombat() then return end
+        Offhand:RestartGuideProgress()
+        self:Open("RESTART")
+    end, guideFrame and guideFrame:IsShown() and guideFrame:GetDialogBounds(Metrics()) or nil)
+    BringPopupForward(dialog)
+    return dialog
 end
 
 local function FinitePositive(value)
@@ -742,6 +777,10 @@ function Onboarding:CreateFrame()
         Offhand.Wizard:UseConfirmedCompanionLayout(adjust)
     end
     nextButton:SetScript("OnClick", function()
+        if f.page == 1 and f.calibrationResumeStep then
+            if not SetupInCombat() then Offhand.Wizard:ContinueFromGuide() end
+            return
+        end
         if f.page == 2 then
             if f.methodDetails then return end
             f:SetStatusText("|cffff5555" .. L["ONBOARD_STATUS_METHOD_REQUIRED"] .. "|r")
@@ -813,7 +852,8 @@ function Onboarding:CreateFrame()
         end
         if f.page == 1 then
             local m = Metrics()
-            if Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
+            if not RestartPage()
+                and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
                 and not (Offhand.IsMacClient and Offhand:IsMacClient())
                 and not IsWrathCompanionSetup() and WindowedState() == "WINDOWED"
                 and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY" then
@@ -1188,7 +1228,7 @@ function Onboarding:CreateFrame()
         local m = Metrics()
         local companionFastPath = method == "COMPANION"
             and not (Offhand.IsMacClient and Offhand:IsMacClient())
-            and not IsWrathCompanionSetup() and WindowedState() == "WINDOWED"
+            and not IsWrathWindowClient() and WindowedState() == "WINDOWED"
             and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY"
         if not companionFastPath then Offhand.SetupPlacement:Reset() end
         self.manualOffhandSide = nil
@@ -1201,6 +1241,7 @@ function Onboarding:CreateFrame()
             -- rather than jumping to an earlier session's final task. Keep all values.
             OffhandCharDB.wizardProgressStep = nil
             OffhandCharDB.wizardRecoveryStep = nil
+            OffhandCharDB.guideRestartPage = nil
         end
         if Offhand.SetOnboardingSetupMethod then Offhand:SetOnboardingSetupMethod(method) end
         if Offhand.ManualCanvas then
@@ -1238,7 +1279,13 @@ function Onboarding:CreateFrame()
         if pageChanged then self.helpExpanded = false end
         if nextPage ~= 2 then self.methodDetails = nil end
         self.page = nextPage
-        Onboarding:SaveProgress(self.page)
+        if self.page ~= 1 then self.calibrationResumeStep = nil end
+        if not self.calibrationResumeStep then
+            Onboarding:SaveProgress(self.page)
+            if self.page <= 2 and RestartPage() then
+                OffhandCharDB.guideRestartPage = self.page
+            end
+        end
         self.stepText:SetText(string.format(L["ONBOARD_PROGRESS"], math.min(self.page, DISPLAY_PAGE_COUNT), DISPLAY_PAGE_COUNT))
         local titleKey = "ONBOARD_STEP_" .. self.page .. "_TITLE"
         if self.page == 6 then titleKey = "ONBOARD_CALIBRATE_TASK_TITLE" end
@@ -1275,7 +1322,8 @@ function Onboarding:CreateFrame()
             and Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
             self.nextButton:SetText(L["ONBOARD_RESUME_CALIBRATION"])
         end
-        if self.page == 1 then self.nextButton:SetText(L["ONBOARD_BEGIN"])
+        if self.page == 1 then
+            self.nextButton:SetText(L[self.calibrationResumeStep and "ONBOARD_RESUME_CALIBRATION" or "ONBOARD_BEGIN"])
         elseif self.page == 3 then self.nextButton:SetText(L["ONBOARD_PLACE_NEXT"])
         elseif self.page == 4 then self.nextButton:SetText(L["ONBOARD_CONFIRM_PLACEMENT"])
         end
@@ -1308,7 +1356,11 @@ function Onboarding:CreateFrame()
             self.tertiaryActionButton:SetText(L["DISPLAY_CHECK_TITLE"])
             self.tertiaryActionButton:SetScript("OnClick", OpenDisplayCheck)
         end
-        if self.page == 3 then
+        if self.page == 1 and self.calibrationResumeStep then
+            self.actionButton:SetText(L["ONBOARD_RESTART_GUIDE"])
+            self.actionButton:SetScript("OnClick", function() Onboarding:RequestRestart() end)
+            self.actionButton:Show()
+        elseif self.page == 3 then
             self.actionButton:SetText(L["ONBOARD_SET_WINDOWED"])
             self.actionButton:SetScript("OnClick", function()
                 Onboarding:SetWindowedMode()
@@ -1465,24 +1517,45 @@ function Onboarding:RefreshDisplayState()
     f:CenterInMainhand()
 end
 
-function Onboarding:Open()
+function Onboarding:Open(intent)
+    -- A delayed login handoff can arrive after the player opened the guide.
+    if not intent and guideFrame and guideFrame:IsShown() and guideFrame.calibrationResumeStep then return end
     if Offhand.SetAutomaticSetupSuppressed then Offhand:SetAutomaticSetupSuppressed(false) end
     local method = Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod()
     local mac = Offhand.IsMacClient and Offhand:IsMacClient()
     local m = mac and Metrics()
     local exactPlacement = m and m.companionTopology and (not method or method == "COMPANION")
     local needsMacMethod = mac and method ~= "MANUAL" and not exactPlacement
-    if not needsMacMethod and Offhand.Wizard and Offhand.Wizard.ResumeAfterReload
+    if not intent and not needsMacMethod and Offhand.Wizard and Offhand.Wizard.ResumeAfterReload
         and Offhand.Wizard:ResumeAfterReload() then return end
+    local wizard, calibrationStep = Offhand.Wizard
+    if intent == "GUIDE" and not needsMacMethod and wizard and wizard.GetGuideResumeStep then
+        local step, recovering = wizard:GetGuideResumeStep()
+        local guidePage = Offhand:GetOnboardingResumeStep()
+        -- A deliberate return to method or placement takes priority over an
+        -- older progress cursor from a wizard that has since been closed.
+        if recovering or wizard:IsOpen() or not (guidePage and guidePage >= 2 and guidePage <= 4) then
+            calibrationStep = step
+        end
+    end
     if Offhand.Wizard and Offhand.Wizard.CancelEditModeReturn then Offhand.Wizard:CancelEditModeReturn() end
     if Offhand.Wizard then Offhand.Wizard.settingsResumeStep = nil end
     resumeAfterDownload = nil
     if settingsReturnWatcher then settingsReturnWatcher:SetScript("OnUpdate", nil) end
     local f = self:CreateFrame()
     if not f then return end
+    f.calibrationResumeStep = calibrationStep or nil
     if Offhand.CharacterSetup and Offhand.CharacterSetup.shown then Offhand.CharacterSetup:Hide() end
     f.methodDetails = nil
     f.helpExpanded = false
+    if intent == "RESTART" then
+        f.manualOffhandSide = nil
+        f.reviewSignature = nil
+        if Offhand.ManualDragGuide then
+            Offhand.ManualDragGuide:ResetSession()
+            Offhand.ManualDragGuide:Hide()
+        end
+    end
     if Offhand.Options and Offhand.Options.GetConfigFrame then
         local options = Offhand.Options:GetConfigFrame()
         if options and options:IsShown() then options:Hide() end
@@ -1492,13 +1565,19 @@ function Onboarding:Open()
     if not mac then m = Metrics() end
     local panelScale = Controls.FitDialog(f, m)
     Controls.RefreshStyles()
-    if not method and m and m.companionTopology and Offhand.SetOnboardingSetupMethod then
+    local restartPage = RestartPage()
+    if not calibrationStep and not restartPage and not method and m and m.companionTopology and Offhand.SetOnboardingSetupMethod then
         Offhand:SetOnboardingSetupMethod("COMPANION")
         method = "COMPANION"
     end
     f:PositionGuide(f:GetDialogBounds(m), panelScale)
-    local resumeStep = Offhand.ConsumeOnboardingResumeStep
+    local resumeStep = not calibrationStep and Offhand.ConsumeOnboardingResumeStep
         and Offhand:ConsumeOnboardingResumeStep() or nil
+    if calibrationStep or restartPage then
+        f:SetPage(calibrationStep and 1 or restartPage)
+        f:Show()
+        return
+    end
     if not resumeStep and Offhand.IsWelcomeDismissed and Offhand:IsWelcomeDismissed()
         and Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
         resumeStep = 6

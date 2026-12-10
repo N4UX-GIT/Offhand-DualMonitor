@@ -19,17 +19,19 @@ restore are still pending.
 A later full-screen screenshot shows the French welcome page with its title
 bar visible and its **Commencer** button below the screen. The reporter had
 clicked **Span WoW Now** on Step 1. The guide's pre-span bounds and the
-installed candidate are unknown. Test 3 pairs the updated guide with the
-same Test 2 Companion.
+installed candidate are unknown. Test 3 added guide sizing controls. Test 4
+also addresses an unfinished manual calibration that kept taking the reporter
+back to the wizard when they typed `/offhand guide`. Both use the Test 2
+Companion.
 
 1. Close WoW and exit Store Companion from its tray menu. Extract the entire
-   Test 3 ZIP. Back up the previous addon outside the AddOns folder, then
+   Test 4 ZIP. Back up the previous addon outside the AddOns folder, then
    copy `AddOns\Offhand` into the Warmane installation's `Interface\AddOns`.
    Keep your existing SavedVariables.
 2. Run `Companion\Offhand.exe` from the extracted folder. Its title must
    include **Warmane Step 4 Test 2**. Start one Warmane client in Windowed
    mode and select **Wow (Wrath 3.3.5a)** in Companion. In game,
-   `/offhand diag` should show `warmane-guide-test3`.
+   `/offhand diag` should show `warmane-setup-test4`.
    Open `/offhand guide` and check that **Commencer** is visible on the French
    welcome page. Use the **−** and **+** buttons in the title bar to adjust
    the size of the guide. To reproduce the report, leave Step 1 open,
@@ -46,6 +48,19 @@ same Test 2 Companion.
    capture the Companion client label and status plus the **Wrath window**
    and **Topology** lines from `/offhand diag` before restoring. If the picker
    lacks the Wrath label, record the Windows file version of the running Wow.exe.
+
+### Switching from an unfinished manual calibration
+
+1. With manual placement confirmed and calibration in progress, note the
+   current calibration step. Type `/offhand guide` and choose to continue
+   calibration. Verify that the wizard opens at the same step.
+2. Type `/offhand guide restart` and cancel the confirmation. Verify that
+   your calibration step and placement method are still available.
+3. Run the command again and confirm. The welcome page should open. Choose
+   **Start setup**, select Companion, and proceed through window placement.
+   After the guide's required reload, check that setup follows the Companion
+   route. Your saved profiles, HUD layouts and calibration values should
+   still be present.
 
 ## Install
 
