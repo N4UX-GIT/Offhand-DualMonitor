@@ -1,0 +1,42 @@
+name: Native display investigation
+on:
+  push:
+    branches: [codex/native-registration-probe]
+permissions:
+  contents: read
+jobs:
+  registration:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Identify the runner display environment
+        run: |
+          sw_vers
+          sysctl hw.model
+          system_profiler SPDisplaysDataType
+          date '+%Y-%m-%d %H:%M:%S' > "$RUNNER_TEMP/probe-start"
+      - name: Exercise the Companion provider at both sizes
+        working-directory: Companion/macOS/App
+        env:
+          OFFHAND_NATIVE_PROBE: '1'
+        run: swift test --filter NativeRegistrationTests.testRunnerRegistration
+      - name: Compare independent creation and observation
+        if: ${{ !cancelled() }}
+        run: |
+          set -e
+          xcrun clang -fobjc-arc -Wall -framework AppKit -framework CoreGraphics Companion/macOS/tests/native-registration.m -o "$RUNNER_TEMP/native-probe"
+          "$RUNNER_TEMP/native-probe" 1920 1080
+          "$RUNNER_TEMP/native-probe" 3840 1108
+      - name: Inspect display registration messages
+        if: ${{ !cancelled() }}
+        run: |
+          /usr/bin/log show --start "$(cat "$RUNNER_TEMP/probe-start")" --info --style compact \
+            --predicate '(process == "WindowServer" OR process == "displaypolicyd" OR subsystem BEGINSWITH "com.apple.CoreDisplay") AND (eventMessage CONTAINS[c] "virtual" OR eventMessage CONTAINS[c] "framebuffer" OR eventMessage CONTAINS[c] "display limit" OR eventMessage CONTAINS[c] "headless" OR eventMessage CONTAINS[c] "Offhand" OR eventMessage CONTAINS[c] "display capacity")' > "$RUNNER_TEMP/display-registration.log"
+          tail -n 180 "$RUNNER_TEMP/display-registration.log"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: ${{ !cancelled() }}
+        with:
+          name: native-display-registration-log
+          path: ${{ runner.temp }}/display-registration.log
+          retention-days: 3
