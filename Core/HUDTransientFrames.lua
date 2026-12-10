@@ -35,6 +35,60 @@ local function ReadPopupPoint(frame)
 end
 
 function Transient.Install(HUD, services)
+    -- Forever 71346 initializes each pooled line against WorldFrame, reads
+    -- its absolute top/bottom for stacking, then uses that number as a local
+    -- WorldFrame offset. Seed only the invisible measurement in local units.
+    local combatTextActive, hookedCombatText, scrollLocations, originalStart, originalEnd, scaleRatio
+    local function ReleaseScrollLocations()
+        if scrollLocations and OrdinaryNumber(scrollLocations.startY) and OrdinaryNumber(scrollLocations.endY)
+            and scrollLocations.startY == originalStart * scaleRatio
+            and scrollLocations.endY == originalEnd * scaleRatio then
+            scrollLocations.startY, scrollLocations.endY = originalStart, originalEnd
+        end
+        scrollLocations = nil
+    end
+
+    local function SeedCombatText(frame, line)
+        if not combatTextActive or frame ~= _G.CombatText or not line or (line.IsForbidden and line:IsForbidden())
+            or frame:IsForbidden() or frame:IsProtected() or line:GetParent() ~= frame then return end
+        if (line.IsAnchoringRestricted and line:IsAnchoringRestricted())
+            or (line.IsAnchoringSecret and line:IsAnchoringSecret()) then return end
+        local point, relative, rp, x, y = line:GetPoint(1)
+        if not IsPlainValue(relative) or not IsPlainValue(point) or not IsPlainValue(rp)
+            or point ~= "TOP" or relative ~= WorldFrame or rp ~= "BOTTOM" then return end
+        local locations = frame.textLocations
+        local ws, fs, bottom = WorldFrame:GetEffectiveScale(), line:GetEffectiveScale(), WorldFrame:GetBottom()
+        if not OrdinaryNumber(ws) or ws <= 0 or not OrdinaryNumber(fs) or fs <= 0
+            or not OrdinaryNumber(bottom) or type(locations) ~= "table"
+            or not OrdinaryNumber(locations.startX) or not OrdinaryNumber(locations.startY)
+            or not OrdinaryNumber(locations.endY) or not OrdinaryNumber(x) or not OrdinaryNumber(y)
+            or x ~= locations.startX or y ~= locations.startY then return end
+        local ratio = ws / fs
+        if locations ~= scrollLocations or ratio ~= scaleRatio then
+            ReleaseScrollLocations()
+            -- Only convert Blizzard's native midpoint. Customized scroll paths
+            -- belong to their provider. UpdateDisplayedMessages replaces the table.
+            if not OrdinaryNumber(frame.textScaleY) or locations.startY ~= 384 * frame.textScaleY
+                or (locations.endY ~= 159 * frame.textScaleY and locations.endY ~= 609 * frame.textScaleY) then return end
+            scrollLocations, scaleRatio = locations, ratio
+            originalStart, originalEnd = locations.startY, locations.endY
+            locations.startY, locations.endY = originalStart * ratio, originalEnd * ratio
+        end
+        if locations.startY ~= originalStart * ratio or locations.endY ~= originalEnd * ratio then return end
+        line:SetPoint("TOP", WorldFrame, "BOTTOM", locations.startX, locations.startY - bottom * ratio)
+    end
+
+    function HUD:SetForeverCombatTextSpan(active)
+        if not Offhand.isForever then return end
+        combatTextActive = active and Offhand.db and Offhand.db.seamRedirect
+        if not combatTextActive then ReleaseScrollLocations(); return end
+        local frame = _G.CombatText
+        if frame and frame ~= hookedCombatText and type(frame.InitializeFontString) == "function"
+            and type(frame.EnumerateActiveFontStrings) == "function" and hooksecurefunc then
+            hooksecurefunc(frame, "InitializeFontString", SeedCombatText)
+            hookedCombatText = frame
+        end
+    end
     local Points = assert(services.Points, "Missing transient HUD anchor writer")
     local Anchor = assert(services.Anchor, "Missing transient HUD anchor placement")
     local Prepare = assert(services.Prepare, "Missing transient HUD frame preparation")
@@ -1682,6 +1736,7 @@ function Transient.Install(HUD, services)
     end
 
     function HUD:HookMainhandTransientFrames()
+        if combatTextActive then self:SetForeverCombatTextSpan(true) end
         if Offhand.Bridges and Offhand.Bridges.RefreshTransientFrames then
             Offhand.Bridges:RefreshTransientFrames("hook")
         end

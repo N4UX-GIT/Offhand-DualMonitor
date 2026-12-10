@@ -1332,6 +1332,9 @@ function Viewport:Apply()
     self:SetPoint(WorldFrame, "TOPRIGHT", "BOTTOMLEFT", m.gameRight, m.gameTop)
     if Offhand.HUD and Offhand.HUD.PositionWrathBuffAnchor then Offhand.HUD:PositionWrathBuffAnchor(true) end
     if Offhand.WrathActionBars then Offhand.WrathActionBars:Update(m) end
+    if Offhand.isForever and Offhand.HUD and Offhand.HUD.SetForeverCombatTextSpan then
+        Offhand.HUD:SetForeverCombatTextSpan(m.gameBottom > 0)
+    end
     if Offhand.CenterGuide then Offhand.CenterGuide:Refresh(m) end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply(m) end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar(m) end
@@ -1352,6 +1355,7 @@ function Viewport:Reset()
     WorldFrame:SetAllPoints(UIParent)
     if Offhand.HUD and Offhand.HUD.PositionWrathBuffAnchor then Offhand.HUD:PositionWrathBuffAnchor(false) end
     if Offhand.WrathActionBars then Offhand.WrathActionBars:Update() end
+    if Offhand.HUD and Offhand.HUD.SetForeverCombatTextSpan then Offhand.HUD:SetForeverCombatTextSpan(false) end
     if Offhand.CenterGuide then Offhand.CenterGuide:Refresh() end
     if Offhand.CinematicPresentation then Offhand.CinematicPresentation:Apply() end
     if Offhand.HUD and Offhand.HUD.PositionRetailOverrideBar then Offhand.HUD:PositionRetailOverrideBar() end
