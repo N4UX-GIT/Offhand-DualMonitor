@@ -130,7 +130,9 @@ final class VirtualSourceController: ObservableObject {
                             try allowed()
                             try Self.checkRemoval(id, gamePIDs: gamePIDs)
                         }
-                    }, online: { CGDisplayIsOnline($0) != 0 }, pause: {
+                    }, online: { id in
+                        DispatchQueue.main.sync { Self.stillListed(id) }
+                    }, pause: {
                         Thread.sleep(forTimeInterval: 0.5)
                     })
                     newActiveID = nil
@@ -274,6 +276,19 @@ final class VirtualSourceController: ObservableObject {
         defer { Darwin.close(fd) }
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw SourceDisplayError("Another Companion is managing this source.") }
         return try body()
+    }
+
+    /// A released display ID can keep answering per-ID queries after WindowServer removes it.
+    /// Wait for it to disappear from both lists. A failed inventory read cannot confirm removal.
+    @MainActor private static func stillListed(_ id: CGDirectDisplayID) -> Bool {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 128)
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success,
+              Int(count) < ids.count else { return true }
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        return ids.prefix(Int(count)).contains(id) || NSScreen.screens.contains {
+            ($0.deviceDescription[key] as? NSNumber)?.uint32Value == id
+        }
     }
 
     @MainActor private static func matches(_ id: UInt32, _ mode: SourceDisplayMode) -> Bool {

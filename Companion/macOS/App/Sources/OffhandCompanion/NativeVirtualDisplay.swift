@@ -157,6 +157,9 @@ final class NativeVirtualDisplay: @unchecked Sendable {
                  configureDisplay: (UInt32, SourceDisplayMode) -> Void,
                  inspect: (UInt32) -> String,
                  pause: () -> Void) throws -> UInt32 {
+        if currentDisplayID != nil && displayObject == nil {
+            throw SourceDisplayError("Retry Disconnect Source to confirm removal of the previous virtual display.")
+        }
         if let id = currentDisplayID, let currentMode, displayObject != nil {
             guard currentMode.width == mode.width, currentMode.height == mode.height else {
                 throw SourceDisplayError("Disconnect the active macOS Native virtual display before changing its size.")
@@ -191,7 +194,7 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         let cgMode = try Self.initMode(width: UInt32(mode.width), height: UInt32(mode.height), refreshRate: 60.0)
         let settings = try Self.initPlain("CGVirtualDisplaySettings")
         try Self.callVoidUInt32(settings, "setHiDPI:", 0)
-        // Experiment: a separate apply of the wide mode after WindowServer has processed
+        // Apply the wide mode separately after WindowServer has processed
         // a conventional startup mode. Only ready(id, mode) may confirm the final source.
         if mode.width > 1920 && mode.height >= 1080 {
             let initial = try Self.initMode(width: 1920, height: 1080, refreshRate: 60)
@@ -233,21 +236,20 @@ final class NativeVirtualDisplay: @unchecked Sendable {
     func disconnect(checkRemoval: (UInt32) throws -> Void,
                     online: (UInt32) -> Bool,
                     pause: () -> Void) throws {
-        guard let id = currentDisplayID, displayObject != nil else {
+        guard let id = currentDisplayID else { return }
+        if displayObject != nil {
+            try checkRemoval(id)
+            displayObject = nil
             displayQueue = nil
-            currentDisplayID = nil
-            currentMode = nil
-            return
         }
-        try checkRemoval(id)
-        displayObject = nil
-        displayQueue = nil
-        currentDisplayID = nil
-        currentMode = nil
 
         let deadline = ProcessInfo.processInfo.systemUptime + 6
         for attempt in 0..<12 {
-            if !online(id) { return }
+            if !online(id) {
+                currentDisplayID = nil
+                currentMode = nil
+                return
+            }
             if ProcessInfo.processInfo.systemUptime >= deadline { break }
             if attempt < 11 { pause() }
         }

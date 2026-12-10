@@ -27,6 +27,7 @@ final class NativeRegistrationTests: XCTestCase {
                 controller.disconnect(allowed: {})
                 try await waitUntilFinished(controller)
                 XCTAssertNil(controller.activeNativeDisplayID)
+                XCTAssertTrue(controller.lastDiagnostic.contains("result=disconnected"), controller.lastDiagnostic)
                 print("DISPLAY-PROBE Companion disconnected \(controller.lastDiagnostic)")
             }
             else { XCTFail("Requested mode was never confirmed: \(controller.lastDiagnostic)") }
