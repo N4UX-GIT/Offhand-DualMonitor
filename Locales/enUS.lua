@@ -1231,6 +1231,7 @@ L["PROFILES_WARN_EXISTS"] = "A profile with that name already exists."
 
 L["POPUP_COMPANION_HANDOFF_TEXT"] = "Your addon and Companion versions may already be correct. Offhand has not loaded matching display geometry. In Companion, check your displays and Mainhand, then click Span WoW Now."
 L["POPUP_COMPANION_TOPOLOGY_TEXT"] = "The loaded layout does not match this WoW window. Restore the intended span in Companion, or select your new displays and Mainhand and click Span WoW Now."
+L["POPUP_COMPANION_SETUP_SAVED"] = "Setup is marked complete for this account. You can keep playing on one screen."
 L["POPUP_COMPANION_LAYOUT_RELOAD_HINT"] = "After spanning, use %s only if the layout is new, changed or not loaded in WoW. Reusing the same loaded layout needs no additional reload or calibration."
 L["POPUP_COMPANION_VERSION_TEXT"] = "|cffffd100Companion version mismatch|r\n\nThis display layout was created by Companion %s, but this addon requires %s. Update Companion, span WoW again, and type /reload.\n\nCopy the official download address below:"
 L["POPUP_WELCOME_WARNING_TEXT"] = "|cffffd100Welcome to Offhand!|r\n\nChoose ONE placement method: Companion (recommended on Windows), FancyZones, or manual resizing. Use standard Windowed mode, follow only that method, then finish calibration in the same guide."

@@ -1036,6 +1036,7 @@ L["PROFILES_WARN_EXISTS"] = "已存在同名設定檔。"
 
 L["POPUP_COMPANION_HANDOFF_TEXT"] = "插件和 Companion 的版本可能已經正確。 Offhand 尚未載入符合的螢幕配置。請在 Companion 中檢查螢幕和 Mainhand，然後點擊 Span WoW Now。"
 L["POPUP_COMPANION_TOPOLOGY_TEXT"] = "已載入的版面與目前 WoW 視窗不符。請在 Companion 中還原原先的延伸，或選擇新的螢幕和 Mainhand，然後點擊 Span WoW Now。"
+L["POPUP_COMPANION_SETUP_SAVED"] = "此帳號的設定已標記為完成。您可以繼續在單一螢幕上遊玩。"
 L["POPUP_COMPANION_LAYOUT_RELOAD_HINT"] = "延伸後，僅當版面是新的、已變更或尚未在 WoW 中載入時，才使用 %s。重用已載入的相同版面無需再次重載或校準。"
 L["POPUP_COMPANION_VERSION_TEXT"] = "|cffffd100Companion 版本不相符|r\n\n此顯示配置由 Companion %s 建立，但目前插件需要 %s。請更新 Companion，再次跨螢幕顯示 WoW，然後輸入 /reload。\n\n複製下方的官方下載地址："
 L["POPUP_BTN_GOT_IT"] = "知道了"
