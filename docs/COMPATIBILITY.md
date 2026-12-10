@@ -1,5 +1,31 @@
 # Compatibility regression baseline
 
+## December 10 Beta 50 preparation on Forever
+
+The installed Forever 1.60.1.71346 addon matched the combined PR #187/#189
+checkout at `a58a5803` before this review. Its 265 Lua suites, 24 Python
+checks and the three OpenMap provider replays passed. This checkout also
+includes PRs #184, #185, #186 and #190. The held PR #188 has its own
+audit branch, `codex/pr188-installed-audit`.
+
+The next candidate includes a DungeonsForever mini map position fix and a
+popup regression that models Blizzard reanchoring existing dialogs when a
+second one opens. The installed addon still contains the earlier
+DungeonsForever bridge. Compare the intended candidate with the installation
+again before a live run. Preserve the Companion-generated files.
+
+| Installed addon | Live checks remaining for this candidate |
+| --- | --- |
+| Total RP 3 3.5.7 | Open an addon-centered prompt, add a second native prompt, close both and reuse the slot. Check the toolbar and target frame at their defaults and after dragging. |
+| DungeonsForever 2.2.42 | Check the `DF_RELOAD_REQUIRED` offset, mini map close/reopen and a deliberate drag. Exercise the zone orb outside and during combat. |
+| Grid2 4.1.17 | Check the fresh position, a deliberate drag and the saved layout after reload. Inspect errors and taint around combat-time position saves. |
+| Other PR #187 bridges | Check OpenXP item and target controls beside the guide card across combat. Spot-check Guidelime, Books on Map, Lore Forever, Social Diary and Whisper Messenger. |
+
+Both active release receipts are from build 71139. The workspace restart
+receipt used OpenMap 0.8.16. The installed and latest reviewed provider is
+0.8.17. The combined candidate needs fresh backpack and restart observations
+on 71346 before promotion. [Forever release pass](#forever-release-pass)
+
 ## December 4 manual placement and clarity on Forever
 
 On Forever 1.60.1 build 71139, the installed `beta48-manual-ui-pass-10` ZIP had SHA-256 `682d99fe115dc3c603a918156e66c4b0fdbb8c927d405a9bbc72c479eebad287`. The tester opened the manual guide and saw both display sizes and a 4000 × 2560 side-by-side estimate before opening **Size WoW window**. The sizing dialog used the active gold theme border. Physical mouse selections from both display menus swapped and restored the landscape and portrait assignments. Choosing **Offhand above** changed the estimate on the underlying placement page to 2560 × 4000. After **Square and clear**, **Back to setup** returned to the same placement step. QA restored **Offhand left**. BugGrabber recorded zero errors in session 1388.

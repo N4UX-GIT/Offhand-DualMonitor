@@ -69,7 +69,19 @@ end
 StaticPopup1, StaticPopup2 = frame(), frame()
 local pool = { StaticPopup1, StaticPopup2 }
 StaticPopup_SetUpPosition = function(dialog)
-    dialog.points = {{"TOP", UIParent, "TOP", 0, -135}}
+    -- Forever 1.60.1.71346, Blizzard_StaticPopup/StaticPopup.lua:896-943.
+    -- Adding an ordinary dialog rebuilds the anchors of all ordinary dialogs in ID order.
+    local previous
+    for _, popup in ipairs(pool) do
+        if popup == dialog or popup.shown then
+            if previous then
+                popup.points = {{"TOP", previous, "BOTTOM", 0, 0}}
+            else
+                popup.points = {{"TOP", UIParent, "TOP", 0, -135}}
+            end
+            previous = popup
+        end
+    end
 end
 StaticPopup_Show = function(which)
     local dialog
@@ -176,11 +188,27 @@ metrics.isSpanned = true
 hud:PositionPremadeGroupDialogs()
 assertPoint(dialog, { "CENTER", UIParent, "BOTTOMLEFT", 2925, 608.5 }, "spanning again must re-translate it")
 
--- A second native popup hangs under the centred one, and keeps it while open.
+-- Showing a second ordinary popup replaces even an already translated CENTER root with TOP.
 local child = StaticPopup_Show("OTHER_POPUP")
-child.points = {{"TOP", dialog, "BOTTOM", 0, 0}}
+assertPoint(dialog, nativeTop, "native restacking must replace the addon's centre")
 flush()
+local translatedTop = { "TOP", UIParent, "BOTTOMLEFT", 2925, 962 }
+assertPoint(dialog, translatedTop, "the previous centred state must yield to the new native TOP root")
 assertPoint(child, { "TOP", dialog, "BOTTOM", 0, 0 }, "the native child link must survive")
+StaticPopup_Hide("DF_RELOAD_REQUIRED")
+flush()
+assertPoint(dialog, translatedTop, "a hidden root must stay while a visible child depends on it")
+StaticPopup_Hide("OTHER_POPUP")
+flush()
+assertPoint(dialog, nativeTop, "release must restore the latest native anchor")
+assertPoint(child, { "TOP", dialog, "BOTTOM", 0, 0 }, "releasing the root must preserve the child link")
+
+-- A provider can re-centre its dialog after another popup has already joined the stack.
+dialog = StaticPopup_Show("DF_RELOAD_REQUIRED")
+child = StaticPopup_Show("OTHER_POPUP")
+dialog:ClearAllPoints()
+dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+flush()
 StaticPopup_Hide("DF_RELOAD_REQUIRED")
 flush()
 assertPoint(dialog, { "CENTER", UIParent, "BOTTOMLEFT", 2925, 608.5 },
