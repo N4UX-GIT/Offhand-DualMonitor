@@ -166,7 +166,7 @@ local function fit(self, name)
     -- frame this fitter already holds is always kept up to date.
     if not atOurs and type(spot.when) == "function" and spot.when(f) ~= true then return false end
     local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return false end
+    if type(scale) ~= "number" or not (scale > 0) or type(base) ~= "number" or not (base > 0) then return false end
     -- A spot may carry delta = "TOP" and so on: the point whose shift applies
     -- when the anchor's relative point is not the spot it stands for (TOP on
     -- UIParent's BOTTOMLEFT at half the screen width is the top centre).
@@ -355,7 +355,10 @@ function Shared.NewPopupStack(nameOf, spot, max)
             local name = nameAt(i)
             if name == nil or _G[name] == nil then return end
             if self.spots[name] == nil then
-                self:Add(name, { spot[1], spot[2], spot[3], spot[4], refit = true })
+                local copy = {}
+                for k, v in pairs(spot) do copy[k] = v end
+                copy.refit = true
+                self:Add(name, copy)
             end
         end
     end
@@ -569,7 +572,7 @@ local function fitPair(self, name)
         cur[j] = { x, y }
     end
     local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
-    if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return false end
+    if type(scale) ~= "number" or not (scale > 0) or type(base) ~= "number" or not (base > 0) then return false end
     local k = base / scale
     local want, there, home = {}, true, true
     for j = 1, 2 do

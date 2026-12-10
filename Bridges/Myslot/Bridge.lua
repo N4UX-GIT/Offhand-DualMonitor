@@ -23,7 +23,8 @@ if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared
 local function mainFrame()
     local stub = _G.LibStub
     if type(stub) ~= "table" then return nil end
-    local lib = stub("Myslot-5.0", true)
+    local ok, lib = pcall(stub, "Myslot-5.0", true)
+    if not ok then return nil end
     local frame = type(lib) == "table" and lib.MainFrame
     if type(frame) ~= "table" or type(frame.GetPoint) ~= "function" then return nil end
     return frame

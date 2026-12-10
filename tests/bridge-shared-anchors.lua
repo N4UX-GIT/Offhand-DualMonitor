@@ -680,6 +680,14 @@ do
     local broken = Fresh.NewPopupStack(function() error("boom") end)
     broken:Refresh()
     assert(select(3, broken:Count()) == 0, "a failing name function learns nothing")
+    local allow = false
+    Client.Frame("GatedPopup1", UIParent):SetPoint("TOP", UIParent, "TOP", 0, -135)
+    local gated = Fresh.NewPopupStack("GatedPopup", { "TOP", "TOP", 0, -135, when = function() return allow end })
+    gated:Refresh()
+    assert(Client.Point(GatedPopup1) == "TOP>TOP 0.0,-135.0", "NewPopupStack forwards spot.when (blocked)")
+    allow = true
+    gated:Refresh()
+    assert(Client.Point(GatedPopup1) == "TOP>TOP -1280.0,-135.0", "NewPopupStack forwards spot.when (allowed)")
 end
 
 -- NewPairFitter: frames with exactly two anchors on UIParent.
@@ -779,6 +787,12 @@ do
         "unspanned, the defaults are written back and the frames forgotten")
     assert(Client.Point(s) == "CENTER>CENTER 100.0,100.0", "and the dragged frame stays where it is")
     assert(pair:Fit("PairMissing") == false and pair:Fit("Nowhere") == false, "a missing frame or spot does not fit")
+    local nanScale = strip("PairNaN")
+    nanScale.GetEffectiveScale = function() return 0 / 0 end
+    local nanPair = Fresh.NewPairFitter({ PairNaN = { STRIP[1], STRIP[2] } })
+    nanPair:Refresh()
+    assert(Client.Point(nanScale) == "TOP>TOP 0.0,0.0 | BOTTOM>BOTTOM 0.0,0.0" and nanPair.moves == 0,
+        "a NaN effective scale is ignored safely")
     Client.spanned = true
     Client.rect = { 0, 0, 2560, 1440 }
 end
