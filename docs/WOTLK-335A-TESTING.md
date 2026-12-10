@@ -21,17 +21,18 @@ bar visible and its **Commencer** button below the screen. The reporter had
 clicked **Span WoW Now** on Step 1. The guide's pre-span bounds and the
 installed candidate are unknown. Test 3 added guide sizing controls. Test 4
 also addresses an unfinished manual calibration that kept taking the reporter
-back to the wizard when they typed `/offhand guide`. Both use the Test 2
-Companion.
+back to the wizard when they typed `/offhand guide`. Test 5 makes the guide's
+size controls available on all supported clients and adds checks for the
+completed-setup, chat and buff reports below. Tests 3–5 use the Test 2 Companion.
 
 1. Close WoW and exit Store Companion from its tray menu. Extract the entire
-   Test 4 ZIP. Back up the previous addon outside the AddOns folder, then
+   Test 5 ZIP. Back up the previous addon outside the AddOns folder, then
    copy `AddOns\Offhand` into the Warmane installation's `Interface\AddOns`.
    Keep your existing SavedVariables.
 2. Run `Companion\Offhand.exe` from the extracted folder. Its title must
    include **Warmane Step 4 Test 2**. Start one Warmane client in Windowed
    mode and select **Wow (Wrath 3.3.5a)** in Companion. In game,
-   `/offhand diag` should show `warmane-setup-test4`.
+   `/offhand diag` should show `beta50-setup-test5`.
    Open `/offhand guide` and check that **Commencer** is visible on the French
    welcome page. Use the **−** and **+** buttons in the title bar to adjust
    the size of the guide. To reproduce the report, leave Step 1 open,
@@ -61,6 +62,34 @@ Companion.
    After the guide's required reload, check that setup follows the Companion
    route. Your saved profiles, HUD layouts and calibration values should
    still be present.
+
+### Relaunching after completing setup
+
+The reporter completed setup with Test 2 and saw the guide again after
+**Exit Game** and a relaunch without a span. In a cold-start simulation, both
+the Manual and Companion routes retained completion when the two native
+SavedVariables tables were saved and loaded. An old Companion layout could
+still prompt a Manual user to place the window again. Test 5 corrects that case.
+
+1. With the existing profile and character, capture `/offhand diag` after
+   finishing setup. Note the placement method and one distinctive saved value.
+2. Use **Exit Game**. Relaunch the same installation, account and character
+   with automatic spanning off. Before pressing Span, restarting the guide
+   or using `/reload`, capture any prompt and `/offhand diag` again.
+3. Compare the **Wrath saved state at UI load** line with the current setup
+   status and the value from step 1. A completed Companion setup may request
+   the saved window placement again. After applying the span, verify the
+   existing calibration and panel placement.
+
+### Chat windows on stock Wrath
+
+The French screenshot shows the Combat Log filters and overlapping message
+text. To distinguish docked tabs from two floating windows, run
+`/offhand diag chat` while the overlap is visible. Capture the selected tab
+and the `ChatFrame1` and `ChatFrame2` lines, including visibility, dock
+membership and anchor. Then switch between General and Combat Log and
+check whether each displays only its own messages. Keep any deliberately
+detached window in its existing position for this comparison.
 
 ## Install
 
