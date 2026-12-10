@@ -167,4 +167,42 @@ map.maximized = true
 table.remove(timers, 1)()
 assert(observed[2] == false)
 map.maximized = false
+
+-- Forever Gamepad MapScale delegation: allows scaling when Mainhand approves (stock or gamepadNative OpenMap),
+-- and refuses cleanly when OpenMap is not yielding or MapScale is locked in combat.
+do
+    local gpCalls = {}
+    local gpScale, gpAuto, gpCan = 1.0, false, true
+    addon.Mainhand = {
+        CanScaleForeverGamepadWorldMap = function() return gpCan end,
+        GetForeverGamepadWorldMapScaleState = function()
+            return { value = gpScale, autoFit = gpAuto, workspace = true, min = 0.50, max = 2.50, step = 0.01 }
+        end,
+        SetForeverGamepadWorldMapScale = function(_, value)
+            gpCalls[#gpCalls + 1] = value
+            if value == "AUTO" then
+                gpAuto = true
+                gpScale = 1.42
+            else
+                gpAuto = false
+                gpScale = value
+            end
+            return true
+        end,
+    }
+    gamepad = true
+    owner = nil
+    local st = scale:GetState()
+    assert(st.available and st.owner == nil and st.gamepad and st.max == 2.50 and st.value == 1.0)
+    local prevOwnerScale = ownerDB.windowScale
+    assert(scale:Set(1.35) and gpCalls[1] == 1.35 and not scale:GetState().autoFit and scale:GetState().value == 1.35)
+    assert(scale:Set("AUTO") and gpCalls[2] == "AUTO" and scale:GetState().autoFit and scale:GetState().value == 1.42)
+    assert(ownerDB.windowScale == prevOwnerScale and addon.db.workspaceMapScale == .75 and addon.db.mainMapScale == 1.25,
+        "Gamepad MapScale delegation must not overwrite OpenMap or keyboard map scales")
+    gpCan = false
+    assert(not scale:GetState().available and not scale:Set(1.10))
+    gamepad = false
+    addon.Mainhand = nil
+end
+
 print("PASS: map settings route by active side/owner, refresh on map transitions and enforce scale guards")

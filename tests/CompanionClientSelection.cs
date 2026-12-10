@@ -170,6 +170,49 @@ namespace Offhand.Companion
                 Check(replacement.SameWindow(selection.Resolve(new[] { first, replacement }, true)),
                     "An explicitly reselected replacement can be used");
             }
+
+            selection = new WoWClientSelection();
+            selection.Resolve(new[] { first }, true);
+            selection.Pin();
+            Check(selection.Resolve(none, true) == null, "Closing the pinned window while its process exits waits before auto-selecting");
+            Check(selection.Resolve(none, false) == null, "No window remains once every WoW process exits");
+            Check(second.SameWindow(selection.Resolve(new[] { second }, true)),
+                "A fresh sole launch auto-selects after all WoW processes previously exited");
+            selection.Resolve(none, false);
+            Check(selection.Resolve(new[] { second, third }, true) == null,
+                "Two simultaneous launches after a zero-process reset still require an explicit choice");
+
+            selection = new WoWClientSelection();
+            selection.Select(first);
+            Check(selection.Resolve(none, false) == null, "An explicitly selected client clears once all WoW processes exit");
+            Check(second.SameWindow(selection.Resolve(new[] { second }, true)),
+                "A fresh sole launch auto-selects after an explicitly selected client exited completely");
+            selection.Select(second);
+            selection.Resolve(none, false);
+            Check(selection.Resolve(new[] { second, third }, true) == null,
+                "Two launches after an explicitly selected client exited still require an explicit choice");
+
+            var shown = WoWClientSelection.NextShownClient(null, first, true);
+            Check(first.SameWindow(shown), "NextShownClient remembers the active selected client");
+            var shownWhileExiting = WoWClientSelection.NextShownClient(shown, null, true);
+            Check(first.SameWindow(shownWhileExiting),
+                "NextShownClient retains the closed client while another or exiting WoW process remains");
+            Check(WoWClientSelection.PickerPrompt(none, null, shownWhileExiting) == "PID 100 closed · choose a client",
+                "PickerPrompt reports a closed client while another WoW process remains");
+            var shownWhenStopped = WoWClientSelection.NextShownClient(shownWhileExiting, null, false);
+            Check(shownWhenStopped == null, "NextShownClient clears lastShownClient once no WoW process remains");
+            Check(WoWClientSelection.PickerPrompt(none, null, shownWhenStopped) == "Waiting for a WoW window…",
+                "PickerPrompt returns to Waiting for a WoW window once no WoW process remains");
+            var replacedFirst = Client(100, 1, 51, "World of Warcraft");
+            Check(WoWClientSelection.PickerPrompt(new[] { replacedFirst }, null, shown)
+                == "Window replaced · select PID 100 to span again",
+                "PickerPrompt identifies a replaced window handle on the same running process");
+            Check(WoWClientSelection.PickerPrompt(new[] { first, second }, null, null)
+                == "Choose a WoW client (2 available)",
+                "PickerPrompt lists available client count when multiple clients exist with no prior selection");
+            Check(WoWClientSelection.PickerPrompt(new[] { first }, first, shown) == "No client selected",
+                "PickerPrompt uses No client selected as the index 0 option while a client is selected");
+
             Console.WriteLine("PASS: " + checks + " WoW client selection checks");
         }
     }

@@ -3125,6 +3125,23 @@ namespace Offhand.Companion
         }
     }
 
+    internal static class WindowedModeGuard
+    {
+        internal const string FullscreenWindowedError =
+            "WoW appears to be in Windowed (Fullscreen) mode. Switch Display Mode to Windowed in WoW's Graphics settings, close Options, and try Span WoW Now again.";
+
+        internal static bool ShouldBlockFullscreenWindowed(string processName, bool alreadySpanned,
+            bool splitSingle, Rectangle oldBounds, Size oldClientSize, int oldStyle,
+            Rectangle plannedBounds, Rectangle monitorBounds)
+        {
+            if (alreadySpanned || splitSingle) return false;
+            if (string.Equals(processName, "Ascension", StringComparison.OrdinalIgnoreCase)) return false;
+            if (oldBounds == plannedBounds) return false;
+            bool borderless = (oldStyle & (NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME)) == 0;
+            return borderless && oldClientSize == oldBounds.Size && oldBounds == monitorBounds;
+        }
+    }
+
     // Pure decision logic for the captured graphics-reset signature.
     // A Companion-applied span establishes ownership; ordinary resizes do not.
     internal sealed class ClassicGraphicsRecovery
@@ -4665,6 +4682,7 @@ namespace Offhand.Companion
     {
         internal WoWClientWindow Current { get; private set; }
         private bool explicitChoice;
+        private bool explicitDeselection;
         private bool waitForChoice;
         private bool pinned;
         private Process restoredCoAProcess;
@@ -4724,7 +4742,8 @@ namespace Offhand.Companion
         {
             ForgetCoARelaunch();
             Current = choice;
-            explicitChoice = true;
+            explicitChoice = choice != null;
+            explicitDeselection = choice == null;
             waitForChoice = choice == null;
             pinned = false;
         }
@@ -4734,9 +4753,10 @@ namespace Offhand.Companion
 
         internal WoWClientWindow Resolve(IList<WoWClientWindow> choices, bool anyRecognizedProcess)
         {
-            if (!anyRecognizedProcess && !explicitChoice)
+            if (!anyRecognizedProcess && !explicitDeselection && restoredCoAProcess == null)
             {
                 Current = null;
+                explicitChoice = false;
                 waitForChoice = pinned = false;
             }
             if (Current != null)
@@ -4753,6 +4773,32 @@ namespace Offhand.Companion
             if (choices.Count > 1) waitForChoice = true;
             if (!waitForChoice && choices.Count == 1) Current = choices[0];
             return Current;
+        }
+
+        internal static WoWClientWindow NextShownClient(WoWClientWindow previous, WoWClientWindow selected, bool anyRecognizedProcess)
+        {
+            if (selected != null) return selected;
+            return anyRecognizedProcess ? previous : null;
+        }
+
+        internal static string PickerPrompt(IList<WoWClientWindow> choices, WoWClientWindow selected, WoWClientWindow lastShownClient)
+        {
+            if (selected != null) return "No client selected";
+            bool lost = lastShownClient != null;
+            bool replaced = false;
+            if (lost && choices != null)
+            {
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    if (choices[i].SameWindow(lastShownClient)) { lost = false; break; }
+                    if (choices[i].SameProcess(lastShownClient)) replaced = true;
+                }
+            }
+            int count = choices == null ? 0 : choices.Count;
+            return replaced ? "Window replaced · select PID " + lastShownClient.Pid + " to span again"
+                : lost ? "PID " + lastShownClient.Pid + " closed · choose a client"
+                : count == 0 ? "Waiting for a WoW window…"
+                : "Choose a WoW client (" + count + " available)";
         }
     }
 
@@ -8279,7 +8325,7 @@ namespace Offhand.Companion
             return row;
         }
 
-        private void RefreshClientPicker(List<WoWClientWindow> choices, WoWClientWindow selected)
+        private void RefreshClientPicker(List<WoWClientWindow> choices, WoWClientWindow selected, bool anyRecognizedProcess)
         {
             if (numDelaySpan != null && !appSettings.ContainsKey("DelaySpan"))
             {
@@ -8295,16 +8341,10 @@ namespace Offhand.Companion
                     finally { refreshingSpanDelay = false; }
                 }
             }
+            lastShownClient = WoWClientSelection.NextShownClient(lastShownClient, selected, anyRecognizedProcess);
             // Keep rows stable under the pointer. SelectClient validates the committed window against a new scan.
             if (cmbWowClient == null || cmbWowClient.DroppedDown) return;
-            if (selected != null) lastShownClient = selected;
-            bool lost = lastShownClient != null && !choices.Exists(window => window.SameWindow(lastShownClient));
-            bool replaced = lost && choices.Exists(window => window.SameProcess(lastShownClient));
-            string prompt = selected != null ? "No client selected"
-                : replaced ? "Window replaced · select PID " + lastShownClient.Pid + " to span again"
-                : lost ? "PID " + lastShownClient.Pid + " closed · choose a client"
-                : choices.Count == 0 ? "Waiting for a WoW window…"
-                : "Choose a WoW client (" + choices.Count + " available)";
+            string prompt = WoWClientSelection.PickerPrompt(choices, selected, lastShownClient);
             int selectedIndex = selected == null ? 0 : choices.FindIndex(w => w.SameWindow(selected)) + 1;
             bool changed = cmbWowClient.Items.Count != choices.Count + 1 || !prompt.Equals(cmbWowClient.Items[0]);
             for (int i = 0; !changed && i < choices.Count; ++i)
@@ -9612,7 +9652,7 @@ namespace Offhand.Companion
             Process proc = GetWoWProcess(out anyWoWProcess);
             if (layoutNoticeProcessId != 0 && (!anyWoWProcess || (proc != null && proc.Id != layoutNoticeProcessId)))
                 SetLayoutNotice(0, "");
-            if (monitorTimer != null) monitorTimer.Interval = proc == null ? 5000 : 2000;
+            if (monitorTimer != null) monitorTimer.Interval = proc == null && !anyWoWProcess ? 5000 : 2000;
 
             if (proc != null)
             {
@@ -9878,7 +9918,7 @@ namespace Offhand.Companion
                 if (selected != null) AddLog("Detected a new launch of the restored CoA client: " + selected + ".");
             }
             knownClients = clients;
-            RefreshClientPicker(clients, selected);
+            RefreshClientPicker(clients, selected, anyRecognizedProcess);
             return clients;
         }
 
@@ -9894,11 +9934,22 @@ namespace Offhand.Companion
                 AddLog(message);
                 return;
             }
+            if (choice == null && prior == null)
+            {
+                RefreshClientPicker(clients, null, any);
+                return;
+            }
             var live = choice == null ? null : clients.Find(choice.SameWindow);
-            if (choice != null && live == null) AddLog("The chosen WoW window has closed or changed. Select a running client again.");
+            if (choice != null && live == null)
+            {
+                AddLog("The chosen WoW window has closed or changed. Select a running client again.");
+                if (coaDisplayAction != null && !coaDisplayAction.Owner.SameWindow(clientSelection.Current)) coaDisplayAction = null;
+                RefreshClientPicker(clients, clientSelection.Current, any);
+                return;
+            }
             if (coaDisplayAction != null && !coaDisplayAction.Owner.SameWindow(live)) coaDisplayAction = null;
             clientSelection.Select(live);
-            RefreshClientPicker(clients, live);
+            RefreshClientPicker(clients, live, any);
             if (live != null) AddLog("Selected WoW client: " + live + ".");
             if (prior != null && !prior.SameWindow(live))
             {
@@ -10530,21 +10581,34 @@ namespace Offhand.Companion
                 bool canRestoreStandard = manual && !remote && !trial && !plan.IsCustom && !plan.SplitSingle && restoredPids.Contains(proc.Id)
                     && confirmedClient.SameWindow(standardRestoreOwner)
                     && rollback.IsRestoredNormalWindow();
-                rollback.WindowChanged = true;
-                if (NativeMethods.IsZoomed(handle) || NativeMethods.IsIconic(handle))
-                {
-                    NativeMethods.ShowWindow(handle, NativeMethods.SW_RESTORE);
-                }
 
                 NativeMethods.RECT oldRect;
                 if (!NativeMethods.GetWindowRect(handle, out oldRect)) throw new Exception("Could not read WoW window bounds.");
-                uint beforeDpi = canRetryDpi ? NativeMethods.ReadWindowDpi(handle) : 0;
 
                 NativeMethods.RECT oldClient;
                 Size oldClientSize = NativeMethods.GetClientRect(handle, out oldClient)
                     ? new Size(oldClient.Width, oldClient.Height) : Size.Empty;
 
                 int oldStyle = NativeMethods.GetWindowLong(handle, NativeMethods.GWL_STYLE);
+                Rectangle preSpanBounds = new Rectangle(oldRect.Left, oldRect.Top, oldRect.Width, oldRect.Height);
+                Rectangle monitorBounds = Screen.FromRectangle(preSpanBounds).Bounds;
+                if (!graphicsRecovery && WindowedModeGuard.ShouldBlockFullscreenWindowed(
+                    proc.ProcessName, spannedPids.Contains(proc.Id), plan.SplitSingle,
+                    preSpanBounds, oldClientSize, oldStyle, bounds, monitorBounds))
+                {
+                    throw new InvalidOperationException(WindowedModeGuard.FullscreenWindowedError);
+                }
+
+                rollback.WindowChanged = true;
+                if (NativeMethods.IsZoomed(handle) || NativeMethods.IsIconic(handle))
+                {
+                    NativeMethods.ShowWindow(handle, NativeMethods.SW_RESTORE);
+                    if (!NativeMethods.GetWindowRect(handle, out oldRect)) throw new Exception("Could not read WoW window bounds.");
+                    oldClientSize = NativeMethods.GetClientRect(handle, out oldClient)
+                        ? new Size(oldClient.Width, oldClient.Height) : Size.Empty;
+                    oldStyle = NativeMethods.GetWindowLong(handle, NativeMethods.GWL_STYLE);
+                }
+                uint beforeDpi = canRetryDpi ? NativeMethods.ReadWindowDpi(handle) : 0;
                 int newStyle = oldStyle & ~(NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME);
                 // An overlapped CoA window can be limited to the virtual desktop's
                 // maximum tracking width. Restore retains the original style.

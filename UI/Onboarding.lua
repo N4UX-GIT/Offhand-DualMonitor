@@ -947,13 +947,19 @@ function Onboarding:CreateFrame()
             if adjust then UseCompanionLayout(true)
             elseif Offhand.DisplayIdentify then Offhand.DisplayIdentify:Show() end
         end)
+        local settingsOpen = Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen
+            and Offhand.Viewport:GraphicsSettingsOpen() or false
         SetShown(self.actionButton, phase < 3 and not (phase == 2 and manualReload)
             and not (phase == 1 and companion and (manualReload or coaAwaitingSpan)))
         self.actionButton:SetEnabled(not combat and not Offhand._displayGeometryTransitionActive
-            and method ~= nil and WindowedState() ~= "OTHER")
+            and method ~= nil and WindowedState() ~= "OTHER" and not settingsOpen)
         self.actionButton:SetText(L[buttonKey])
         self.actionButton:SetScript("OnClick",function()
             if WindowedState() == "OTHER" then self:SetStatusText(L["ONBOARD_STATE_MODE_OTHER"]); return end
+            if Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen and Offhand.Viewport:GraphicsSettingsOpen() then
+                self:SetStatusText(L["ONBOARD_WINDOWED_CLOSE_SETTINGS"])
+                return
+            end
             if InCombatLockdown and InCombatLockdown() then self:SetStatusText(L["ONBOARD_RELOAD_COMBAT"]); return end
             if Offhand._displayGeometryTransitionActive then
                 self:RefreshPlacementState()
@@ -978,10 +984,30 @@ function Onboarding:CreateFrame()
         end)
         self.statusText:SetText(combat and L["ONBOARD_RELOAD_COMBAT"] or "")
         if not combat then
-            if phase == 3 or retryPlacement or Offhand._displayGeometryTransitionActive or WindowedState() == "OTHER" then
+            if settingsOpen and WindowedState() ~= "OTHER" then
+                self.statusText:SetText(L["ONBOARD_WINDOWED_CLOSE_SETTINGS"])
+            elseif phase == 3 or retryPlacement or Offhand._displayGeometryTransitionActive or WindowedState() == "OTHER" then
                 self.statusText:SetText(message)
             elseif not companion then
                 self.statusText:SetText(ready and L["ONBOARD_CHECKPOINT_REQUIRED"] or message)
+            end
+        end
+        if self.SetScript then
+            if settingsOpen then
+                local waitElapsed = 0
+                self:SetScript("OnUpdate", function(frame, delta)
+                    waitElapsed = waitElapsed + (delta or 0)
+                    if waitElapsed < 0.2 then return end
+                    waitElapsed = 0
+                    local stillOpen = Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen
+                        and Offhand.Viewport:GraphicsSettingsOpen() or false
+                    if not frame:IsShown() or frame.page ~= 4 or not stillOpen then
+                        frame:SetScript("OnUpdate", nil)
+                        if frame:IsShown() and frame.page == 4 then frame:RefreshPlacementState() end
+                    end
+                end)
+            else
+                self:SetScript("OnUpdate", nil)
             end
         end
         self:LayoutPage()

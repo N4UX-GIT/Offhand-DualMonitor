@@ -3,6 +3,59 @@ local _, Offhand = ...
 local Recovery = {}
 Offhand.Recovery = Recovery
 
+local SETTINGS_PANEL_DEFAULT_WIDTH = 920
+local SETTINGS_PANEL_DEFAULT_HEIGHT = 724
+local SETTINGS_PANEL_MIN_WIDTH = 880
+local SETTINGS_PANEL_MIN_HEIGHT = 680
+
+local function FinitePositive(value)
+    if type(issecretvalue) == "function" and issecretvalue(value) then return nil end
+    if type(value) ~= "number" or value ~= value or value <= 0 or value >= math.huge then return nil end
+    return value
+end
+
+function Recovery:RepairSettingsPanelSize(announce)
+    if not (Offhand.isForever or Offhand.isRetail) then return false end
+    if InCombatLockdown and InCombatLockdown() then return false end
+    local panel = _G.SettingsPanel
+    if not panel or (panel.IsForbidden and panel:IsForbidden())
+        or (panel.IsProtected and panel:IsProtected())
+        or not panel.GetSize or not panel.SetSize then
+        return false
+    end
+    if Offhand.Bridges and Offhand.Bridges.HasExternalMoverMark
+        and Offhand.Bridges.HasExternalMoverMark(panel) then
+        return false
+    end
+    local okSize, w, h = pcall(panel.GetSize, panel)
+    if not okSize then return false end
+    w, h = FinitePositive(w), FinitePositive(h)
+    if not w or not h then return false end
+    -- SettingsPanel size is stored in its local pre-scale units (920x724 across
+    -- all UI scales); do zero writes unless layout-local shrank the panel.
+    if w >= SETTINGS_PANEL_MIN_WIDTH and h >= SETTINGS_PANEL_MIN_HEIGHT then
+        return false
+    end
+    local repaired = pcall(function()
+        if panel.SetUserPlaced then panel:SetUserPlaced(false) end
+        panel:SetSize(SETTINGS_PANEL_DEFAULT_WIDTH, SETTINGS_PANEL_DEFAULT_HEIGHT)
+        if panel.IsShown and panel:IsShown() and Offhand.Viewport and Offhand.Viewport.GetMetrics then
+            local metrics = Offhand.Viewport:GetMetrics()
+            if metrics and Recovery.Inspect(panel, metrics) == "missing"
+                and panel.ClearAllPoints and panel.SetPoint then
+                panel:ClearAllPoints()
+                panel:SetPoint("CENTER")
+            end
+        end
+    end)
+    if not repaired then return false end
+    if announce and not Offhand._settingsPanelSizeRepairedNoticed and Offhand.Print then
+        Offhand._settingsPanelSizeRepairedNoticed = true
+        Offhand:Print("Restored Blizzard Options window size to default (920x724) after a shrunken layout was detected.")
+    end
+    return true
+end
+
 function Recovery.Inspect(frame, metrics)
     local ok, status = pcall(function()
         if not frame then return "absent" end
@@ -53,6 +106,9 @@ function Recovery:Run(previewNames, selectedNames)
     end
     local canvas = Offhand.Canvas
     if not canvas or not canvas.GatherSafeUIToMainhand then return false, "unavailable" end
+    if not previewNames then
+        self:RepairSettingsPanelSize(true)
+    end
     local ok, why, moved, skipped = canvas:GatherSafeUIToMainhand(true, nil, previewNames, selectedNames)
     if not ok then return false, why end
     local requests = {}

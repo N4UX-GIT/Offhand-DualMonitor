@@ -612,6 +612,7 @@ namespace Offhand.Companion
             if (args.Length == 2 && (args[0] == "--abrupt-trial" || args[0] == "--reopen-trial"))
             { CheckSilentTrial(args[1], args[0]); return; }
             Check(Marshal.SizeOf(typeof(NativeMethods.WINDOWPLACEMENT)) == 44, "Windows SDK placement ABI");
+            CheckWindowedModeGuard();
             string root = Path.Combine(Path.GetTempPath(), "Offhand-span-rollback-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             try
@@ -906,6 +907,36 @@ namespace Offhand.Companion
                 }
             }
             Console.WriteLine("PASS: {0} production custom-clipping Restore cases, normal/minimized/maximized, two origins, four failure stages and success", cases);
+        }
+
+        private static void CheckWindowedModeGuard()
+        {
+            var monitor = new Rectangle(0, 0, 3840, 1080);
+            var span = new Rectangle(-1440, 0, 5280, 1440);
+            int borderless = NativeMethods.WS_POPUP;
+            int windowed = NativeMethods.WS_POPUP | NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME;
+
+            Check(WindowedModeGuard.ShouldBlockFullscreenWindowed(
+                "Wow", false, false, monitor, monitor.Size, borderless, span, monitor),
+                "Retail/Forever Windowed (Fullscreen) on single monitor must be blocked before multi-display span");
+            Check(WindowedModeGuard.ShouldBlockFullscreenWindowed(
+                "WowClassic", false, false, monitor, monitor.Size, borderless, span, monitor),
+                "Classic Windowed (Fullscreen) on single monitor must be blocked before multi-display span");
+            Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
+                "Wow", false, false, monitor, monitor.Size, windowed, span, monitor),
+                "Ordinary Windowed mode with frame borders must remain allowed");
+            Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
+                "Ascension", false, false, monitor, monitor.Size, borderless, span, monitor),
+                "CoA Ascension client must remain allowed in Windowed (Fullscreen)");
+            Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
+                "Wow", false, true, monitor, monitor.Size, borderless, span, monitor),
+                "Single-display 32:9 split must remain allowed");
+            Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
+                "Wow", true, false, monitor, monitor.Size, borderless, span, monitor),
+                "Re-spanning an already tracked Companion process must remain allowed");
+            Check(!WindowedModeGuard.ShouldBlockFullscreenWindowed(
+                "Wow", false, false, span, span.Size, borderless, new Rectangle(-1440, 0, 5280, 1450), monitor),
+                "Already multi-monitor spanned window bounds must remain allowed");
         }
     }
 }

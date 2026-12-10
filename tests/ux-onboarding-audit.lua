@@ -287,4 +287,21 @@ addon.UserMedia.GetStatus = origGetStatus
 addon.UserMedia.SetEnabled = origSetEnabled
 addon.ShowPopup = origShowPopup
 
+-- 5. Onboarding Step 4: block placement advancement while SettingsPanel is open and unblock on close
+SettingsPanel = Widget("Frame", "SettingsPanel")
+SettingsPanel.shown = true
+addon.Onboarding:Open()
+ob:SetPage(4)
+assert(not ob.actionButton:IsEnabled()
+    and ob.statusText:GetText() == addon.L.ONBOARD_WINDOWED_CLOSE_SETTINGS,
+    "Onboarding Step 4 must disable placement button while SettingsPanel is open")
+SettingsPanel:Hide()
+if ob.scripts.OnUpdate then
+    ob.scripts.OnUpdate(ob, 0.25)
+end
+assert(ob.actionButton:IsEnabled(),
+    "Closing SettingsPanel must re-enable Onboarding Step 4 placement button")
+SettingsPanel = nil
+ob:Hide()
+
 print("PASS: UX & onboarding audit regressions verified")

@@ -26,6 +26,9 @@ local ownerWindowedLayout
 local GAMEPAD_INTERFACE_SETTLE_SECONDS = 1.0
 local GAMEPAD_ACTIVE_PANEL_INTERVAL = 0.05
 local GAMEPAD_INACTIVE_PANEL_INTERVAL = 0.20
+local GAMEPAD_MAP_SCALE_MIN = 0.50
+local GAMEPAD_MAP_SCALE_MAX = 2.50
+local GAMEPAD_MAP_SCALE_STEP = 0.05
 
 -- Forever's native radial Main Menu is not part of Edit Mode. It is also a
 -- gamepad input surface, so Offhand must not install scripts, hooks, fields, or
@@ -817,6 +820,106 @@ local function UpdateFullscreenMap(map, maximized, active, inCombat, ownerHandle
     return ok and status or "fullscreen-blocked"
 end
 
+local UpdateDestinationPanelDragHandle
+
+local function ResolveGamepadWorldMapOwner(frame, maximized, gamepad)
+    local mapCompatibility = Offhand.CanvasCompatibility
+    local externalMap = mapCompatibility and mapCompatibility.GetWorldMapExternalOwner
+        and mapCompatibility.GetWorldMapExternalOwner() or nil
+    local bridges = Offhand.Bridges
+    local ownerFacts = externalMap and bridges and bridges:GetRoleEntry("map.owner", externalMap) or nil
+    local windowHeld = externalMap and not maximized and bridges and bridges:CallMap(externalMap, "IsWindowHeld") or false
+    if not windowHeld and gamepad and ownerFacts and ownerFacts.gamepadNative == true and WorldMapMixin
+        and frame and frame.Maximize == WorldMapMixin.Maximize then
+        -- This owner's Gamepad fallback leaves Blizzard's map unmodified.
+        externalMap = nil
+    end
+    return externalMap, windowHeld, bridges
+end
+
+local function IsGamepadMapTargetOnWorkspace(frame, state)
+    local rect = Mainhand:GetRect()
+    local offsetX, offsetY = DestinationPanelOffset("WorldMapFrame", state or (frame and gamepadDestinationPanelState[frame]))
+    local cx = (rect.left + rect.right) / 2 + offsetX
+    local cy = (rect.bottom + rect.top) / 2 + offsetY
+    local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics() or nil
+    if metrics and metrics.workspaceRegions and Offhand.WorkspaceRegions then
+        local id = Offhand.WorkspaceRegions:Destination(metrics, cx, cy, 0, 0)
+        if id and id ~= "MAINHAND" then
+            return true, Offhand.WorkspaceRegions:ForRegion(metrics, id)
+        end
+        return false, metrics
+    end
+    local insideMainhand = cx >= rect.left and cx <= rect.right and cy >= rect.bottom and cy <= rect.top
+    if not insideMainhand and metrics and (metrics.workspaceWidth or metrics.deckWidth) then
+        return true, metrics
+    end
+    return false, metrics
+end
+
+local function ComputeGamepadMapAutoFitScale(frame, state)
+    local onWorkspace, metrics = IsGamepadMapTargetOnWorkspace(frame, state)
+    if not metrics then return nil end
+    local width = Number(frame.GetWidth and frame:GetWidth())
+    local height = Number(frame.GetHeight and frame:GetHeight())
+    local own = Number(frame.GetScale and frame:GetScale())
+    local effective = Number(frame.GetEffectiveScale and frame:GetEffectiveScale())
+    local parent = Number(UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
+    local areaWidth = Number(onWorkspace and (metrics.workspaceWidth or metrics.deckWidth) or metrics.gameWidth)
+    local areaHeight = Number(onWorkspace and metrics.workspaceHeight or metrics.gameHeight)
+    if not width or width <= 0 or not height or height <= 0
+        or not own or own <= 0 or not effective or effective <= 0 or not parent or parent <= 0
+        or not areaWidth or areaWidth <= 24 or not areaHeight or areaHeight <= 24 then
+        return nil
+    end
+    local inherited = effective / own / parent
+    if not Number(inherited) or inherited <= 0 then return nil end
+    return math.max(GAMEPAD_MAP_SCALE_MIN, math.min(GAMEPAD_MAP_SCALE_MAX,
+        (areaWidth - 24) / width / inherited, (areaHeight - 24) / height / inherited))
+end
+
+local function RestoreGamepadWorldMapScale(frame, state)
+    if not state or not state.appliedScale or IsPlayerCombatRestricted() then return false end
+    if not IsUsableGamepadDestinationPanel(frame, "WorldMapFrame")
+        or not frame.GetScale or not frame.SetScale then return false end
+    local current = Number(frame:GetScale())
+    if current and math.abs(current - state.appliedScale) < 0.001 then
+        local target = Number(state.nativeScale) or 1
+        if math.abs(current - target) > 0.001 then
+            local ok = pcall(frame.SetScale, frame, target)
+            if not ok then return false end
+        end
+    end
+    state.appliedScale = nil
+    return true
+end
+
+local function ApplyGamepadWorldMapScale(frame, state)
+    if not frame or not frame.GetScale or not frame.SetScale or IsPlayerCombatRestricted()
+        or not IsUsableGamepadDestinationPanel(frame, "WorldMapFrame") then
+        return false
+    end
+    local pref = Offhand.db and Offhand.db.gamepadMapScale
+    if pref == nil then
+        if state and state.appliedScale then RestoreGamepadWorldMapScale(frame, state) end
+        return false
+    end
+    state = state or CaptureDestinationPanelPoints(frame)
+    local targetScale = (pref == "AUTO") and ComputeGamepadMapAutoFitScale(frame, state) or Number(pref)
+    if not targetScale then return false end
+    targetScale = math.max(GAMEPAD_MAP_SCALE_MIN, math.min(GAMEPAD_MAP_SCALE_MAX, targetScale))
+    if not state.nativeScale then
+        state.nativeScale = Number(frame:GetScale()) or 1
+    end
+    local current = Number(frame:GetScale())
+    if not current or math.abs(current - targetScale) > 0.001 then
+        local ok = pcall(frame.SetScale, frame, targetScale)
+        if not ok then return false end
+    end
+    state.appliedScale = targetScale
+    return true
+end
+
 -- Native Gamepad panels do not expose mouse movement and adding a grip to
 -- their frame trees can contaminate Blizzard's protected focus transaction.
 -- Each visible root receives its own independent UIParent sibling. Gamepad can
@@ -834,13 +937,14 @@ local function EnsureDestinationPanelDragHandle(target, suppliedName)
     local globalName = targetName == "CharacterFrame"
         and "OffhandForeverGamepadPanelMover"
         or "OffhandForeverGamepadPanelMover_" .. safeName
+    local isWorldMap = suppliedName == "WorldMapFrame" or targetName == "WorldMapFrame"
     local handle = CreateFrame("Frame", globalName,
         UIParent, template)
     if not handle then return nil end
     gamepadDestinationDragHandles[target] = handle
     handle._OffhandTarget = target
     handle._OffhandPanelName = suppliedName
-    if handle.SetSize then handle:SetSize(128, 20) end
+    if handle.SetSize then handle:SetSize(isWorldMap and 176 or 128, 20) end
     if handle.SetFrameStrata then handle:SetFrameStrata("TOOLTIP") end
     if handle.SetFrameLevel then handle:SetFrameLevel(9000) end
     if handle.SetMovable then handle:SetMovable(true) end
@@ -862,6 +966,51 @@ local function EnsureDestinationPanelDragHandle(target, suppliedName)
             label:SetPoint("CENTER")
             label:SetText((Offhand.L and Offhand.L["GROUP_LOOT_MOVER_DRAG"])
                 or "Drag to move")
+        end
+    end
+    if isWorldMap then
+        local function CreateScaleButton(anchorPoint, offsetX, text, delta)
+            local btn = CreateFrame("Button", nil, handle, template)
+            if not btn then return nil end
+            if btn.SetSize then btn:SetSize(22, 18) end
+            if btn.SetPoint then btn:SetPoint(anchorPoint, handle, anchorPoint, offsetX, 0) end
+            if btn.SetFrameStrata then btn:SetFrameStrata("TOOLTIP") end
+            if btn.SetFrameLevel and handle.GetFrameLevel then
+                local level = tonumber(handle:GetFrameLevel()) or 9000
+                btn:SetFrameLevel(level + 1)
+            end
+            if btn.SetBackdrop then
+                btn:SetBackdrop({
+                    bgFile = "Interface\\Buttons\\WHITE8X8",
+                    edgeFile = "Interface\\Buttons\\WHITE8X8",
+                    edgeSize = 1,
+                })
+                btn:SetBackdropColor(0.10, 0.08, 0.04, 0.95)
+                btn:SetBackdropBorderColor(1, 0.74, 0.04, 0.85)
+            end
+            if btn.CreateFontString then
+                local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                if fs then
+                    fs:SetPoint("CENTER")
+                    fs:SetText(text)
+                end
+            elseif btn.SetText then
+                btn:SetText(text)
+            end
+            if btn.SetScript then
+                btn:SetScript("OnClick", function()
+                    Mainhand:StepForeverGamepadWorldMapScale(delta)
+                end)
+            end
+            return btn
+        end
+        handle._OffhandShrinkButton = CreateScaleButton("LEFT", 2, "-", -1)
+        handle._OffhandGrowButton = CreateScaleButton("RIGHT", -2, "+", 1)
+        if handle.EnableMouseWheel then handle:EnableMouseWheel(true) end
+        if handle.SetScript then
+            handle:SetScript("OnMouseWheel", function(_, delta)
+                Mainhand:StepForeverGamepadWorldMapScale(delta)
+            end)
         end
     end
     if handle.SetScript then
@@ -892,7 +1041,13 @@ local function EnsureDestinationPanelDragHandle(target, suppliedName)
             local oldX, oldY = DestinationPanelOffset(name, state)
             SaveDestinationPanelOffset(name, state,
                 oldX + x - startX, oldY + y - startY)
+            if name == "WorldMapFrame" and Offhand.db and Offhand.db.gamepadMapScale == "AUTO" then
+                ApplyGamepadWorldMapScale(target, state)
+            end
             CenterDestinationPanel(target, name)
+            if UpdateDestinationPanelDragHandle then
+                UpdateDestinationPanelDragHandle(target, true, name)
+            end
         end)
     end
     if handle.Hide then handle:Hide() end
@@ -903,7 +1058,7 @@ local function GamepadDestinationDragHandlesEnabled()
     return not Offhand.db or Offhand.db.showGamepadPanelDragHandles ~= false
 end
 
-local function UpdateDestinationPanelDragHandle(target, active, suppliedName)
+UpdateDestinationPanelDragHandle = function(target, active, suppliedName)
     local enabled = GamepadDestinationDragHandlesEnabled()
     local handle = target and gamepadDestinationDragHandles[target] or nil
     if not active and not handle then return end
@@ -1007,21 +1162,18 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
         local isWorldMap = name == "WorldMapFrame"
         local mapShown = isWorldMap and frame and frame.IsShown and frame:IsShown()
         local maximized = mapShown and frame.IsMaximized and frame:IsMaximized()
-        local mapCompatibility = Offhand.CanvasCompatibility
-        local externalMap = mapShown and mapCompatibility and mapCompatibility.GetWorldMapExternalOwner
-            and mapCompatibility.GetWorldMapExternalOwner()
-        local bridges = Offhand.Bridges
-        local ownerFacts = externalMap and bridges and bridges:GetRoleEntry("map.owner", externalMap)
-        local windowHeld = externalMap and not maximized and bridges and bridges:CallMap(externalMap, "IsWindowHeld")
-        if not windowHeld and gamepad and ownerFacts and ownerFacts.gamepadNative == true and WorldMapMixin
-            and frame.Maximize == WorldMapMixin.Maximize then
-            -- This owner's Gamepad fallback leaves Blizzard's map unmodified.
-            externalMap = nil
+        local resolvedExternal, windowHeld, bridges = nil, false, Offhand.Bridges
+        if mapShown then
+            resolvedExternal, windowHeld, bridges = ResolveGamepadWorldMapOwner(frame, maximized, gamepad)
         end
+        local externalMap = resolvedExternal
         -- In standard UI the owner's provider may take over the maximized map.
         local ownerFullscreen = not gamepad and externalMap ~= nil and bridges ~= nil
             and bridges:CallMap(externalMap, "HandlesFullscreen") == true
         local fullscreenStatus
+        if isWorldMap and maximized then
+            RestoreGamepadWorldMapScale(frame, state)
+        end
         if isWorldMap and (maximized or fullscreenMapState) then
             fullscreenStatus = UpdateFullscreenMap(frame, maximized,
                 spanned and (not externalMap or ownerFullscreen), inCombat, ownerFullscreen, windowHeld)
@@ -1036,6 +1188,7 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
         if maximized then
             gamepadDestinationPanelStatus[name] = fullscreenStatus
         elseif mapShown and externalMap then
+            RestoreGamepadWorldMapScale(frame, state)
             gamepadDestinationPanelStatus[name] = "replacement-owned"
         elseif frame and replacementBag then
             local restored, reason = RestoreDestinationPanel(frame, state, name)
@@ -1044,6 +1197,7 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
                     or "replacement-owned")
             UpdateDestinationPanelDragHandle(frame, false, name)
         elseif frame and not active then
+            if isWorldMap then RestoreGamepadWorldMapScale(frame, state) end
             local shown = frame.IsShown and frame:IsShown() or false
             local _, protectionReason = IsUsableGamepadDestinationPanel(frame, name)
             if shown and protectionReason == "protected-position"
@@ -1061,6 +1215,7 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
         elseif frame and active and not inCombat then
             local shown = frame.IsShown and frame:IsShown() or false
             if shown then
+                if isWorldMap then ApplyGamepadWorldMapScale(frame, state) end
                 local centered, reason = CenterDestinationPanel(frame, name)
                 gamepadDestinationPanelStatus[name] = reason or "unknown"
                 if centered then moved = moved + 1 end
@@ -1090,6 +1245,76 @@ function Mainhand:CenterForeverGamepadDestinationPanels()
         end
     end
     return moved
+end
+
+function Mainhand:CanScaleForeverGamepadWorldMap()
+    if not Offhand.isForever or not NativeGamepadInterface() or HasExternalController()
+        or not Offhand.db or not Offhand.db.enabled or not self:GetRect().isSpanned
+        or IsPlayerCombatRestricted() then
+        return false
+    end
+    local frame = _G.WorldMapFrame
+    if not frame or not frame.GetScale or not frame.SetScale
+        or not IsUsableGamepadDestinationPanel(frame, "WorldMapFrame")
+        or (frame.IsMaximized and frame:IsMaximized()) then
+        return false
+    end
+    local externalMap = ResolveGamepadWorldMapOwner(frame, false, true)
+    return externalMap == nil
+end
+
+function Mainhand:GetForeverGamepadWorldMapScaleState()
+    local frame = _G.WorldMapFrame
+    local state = frame and gamepadDestinationPanelState[frame] or nil
+    local onWorkspace = IsGamepadMapTargetOnWorkspace(frame, state)
+    local pref = Offhand.db and Offhand.db.gamepadMapScale
+    local autoFit = pref == "AUTO"
+    local value = (not autoFit and Number(pref))
+        or (frame and frame.GetScale and Number(frame:GetScale()))
+        or 1
+    return {
+        value = value,
+        autoFit = autoFit,
+        workspace = onWorkspace,
+        min = GAMEPAD_MAP_SCALE_MIN,
+        max = GAMEPAD_MAP_SCALE_MAX,
+        step = 0.01,
+    }
+end
+
+function Mainhand:SetForeverGamepadWorldMapScale(value)
+    if not self:CanScaleForeverGamepadWorldMap() or not Offhand.db then return false end
+    local requested
+    if value == "AUTO" then
+        requested = "AUTO"
+    else
+        local numeric = Number(value)
+        if not numeric then return false end
+        numeric = math.max(GAMEPAD_MAP_SCALE_MIN, math.min(GAMEPAD_MAP_SCALE_MAX, numeric))
+        requested = math.floor(numeric * 100 + 0.5) / 100
+    end
+    Offhand.db.gamepadMapScale = requested
+    local frame = _G.WorldMapFrame
+    if frame and frame.IsShown and frame:IsShown() and not (frame.IsMaximized and frame:IsMaximized()) then
+        self:CenterForeverGamepadDestinationPanels()
+    end
+    return true
+end
+
+function Mainhand:StepForeverGamepadWorldMapScale(delta)
+    if not self:CanScaleForeverGamepadWorldMap() then return false end
+    local stepDelta = Number(delta)
+    if not stepDelta or stepDelta == 0 then return false end
+    local frame = _G.WorldMapFrame
+    local current = (frame and frame.GetScale and Number(frame:GetScale())) or 1
+    local newScale = current + (stepDelta > 0 and GAMEPAD_MAP_SCALE_STEP or -GAMEPAD_MAP_SCALE_STEP)
+    newScale = math.max(GAMEPAD_MAP_SCALE_MIN, math.min(GAMEPAD_MAP_SCALE_MAX, newScale))
+    newScale = math.floor(newScale * 100 + 0.5) / 100
+    if not self:SetForeverGamepadWorldMapScale(newScale) then return false end
+    if UIErrorsFrame and UIErrorsFrame.AddMessage then
+        UIErrorsFrame:AddMessage(string.format("World Map Scale: %d%%", math.floor(newScale * 100 + 0.5)), 1.0, 0.82, 0.0, 1.0, 1.2)
+    end
+    return true
 end
 
 function Mainhand:GetForeverGamepadDestinationPanelDiagnostics()

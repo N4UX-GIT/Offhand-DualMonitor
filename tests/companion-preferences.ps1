@@ -46,7 +46,7 @@ try {
         $source -notmatch 'foreach \(string processName in WoWClientWindow\.ProcessNames\)(?s:.*?)Process\.GetProcessesByName\(processName\)') {
         throw 'Companion polling must query only the allowlisted WoW process names, not enumerate the full process table.'
     }
-    if ($source -notmatch 'monitorTimer\.Interval = proc == null \? 5000 : 2000' -or
+    if ($source -notmatch 'monitorTimer\.Interval = proc == null && !anyWoWProcess \? 5000 : 2000' -or
         $source -notmatch 'ShowHelpDialog\(\)(?s:.*?)SuspendUiPolling\(\)(?s:.*?)finally \{ ResumeUiPolling\(\); \}') {
         throw 'Companion polling must back off while WoW is absent and pause during modal Help interaction.'
     }

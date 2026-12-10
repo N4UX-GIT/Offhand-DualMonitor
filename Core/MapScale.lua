@@ -28,10 +28,28 @@ local function Inspect()
         state.helpKey = bridges:GetRoleEntry("map.scaleOwner", resizer).scaleHelpKey
         return state
     end
-    if (InCombatLockdown and InCombatLockdown())
-        or (map.IsMaximized and map:IsMaximized())
-        or (Offhand.isForever and Offhand.IsGamepadUIEnabled and Offhand:IsGamepadUIEnabled())
-        or (Offhand.CanvasMapPresentation and Offhand.CanvasMapPresentation.IsNativeGamepadOwned(Offhand.Canvas)) then
+    local isForeverGamepad = Offhand.isForever
+        and ((Offhand.IsGamepadUIEnabled and Offhand:IsGamepadUIEnabled())
+            or (Offhand.CanvasMapPresentation and Offhand.CanvasMapPresentation.IsNativeGamepadOwned(Offhand.Canvas)))
+    if (InCombatLockdown and InCombatLockdown()) or (map.IsMaximized and map:IsMaximized()) then
+        return state
+    end
+    if isForeverGamepad then
+        if Offhand.Mainhand and Offhand.Mainhand.CanScaleForeverGamepadWorldMap
+            and Offhand.Mainhand:CanScaleForeverGamepadWorldMap() then
+            local gp = Offhand.Mainhand:GetForeverGamepadWorldMapScaleState()
+            state.owner = nil
+            state.helpKey = nil
+            state.min = gp.min or state.min
+            state.max = gp.max or state.max
+            state.step = gp.step or state.step
+            state.value = gp.value
+            state.autoFit = gp.autoFit
+            state.workspace = gp.workspace
+            state.gamepad = true
+            state.map = map
+            state.available = true
+        end
         return state
     end
     local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
@@ -105,6 +123,10 @@ end
 function Scale:Set(value)
     local state = self:GetState()
     if not state.available then return false end
+    if state.gamepad then
+        return Offhand.Mainhand and Offhand.Mainhand.SetForeverGamepadWorldMapScale
+            and Offhand.Mainhand:SetForeverGamepadWorldMapScale(value) == true or false
+    end
     if state.option and value == "AUTO" then
         if Offhand.Bridges:CallMap(state.owner, "FitCurrentWindow") ~= true then return false end
         Offhand.db.externalMapAutoFitOwner = state.owner

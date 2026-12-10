@@ -1613,6 +1613,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             end)
         end
         Offhand:ApplyFullLayout()
+        if Offhand.Recovery and Offhand.Recovery.RepairSettingsPanelSize then
+            Offhand.Recovery:RepairSettingsPanelSize(true)
+        end
         if Offhand.RawMouse and Offhand.RawMouse.Refresh then
             Offhand.RawMouse:Refresh(loginMetrics)
         end
@@ -1873,6 +1876,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 -- Only the newest settled generation may restore geometry.
                 if generation ~= Offhand._displayGeometryGeneration then return end
                 Offhand:ApplyFullLayout()
+                if Offhand.Recovery and Offhand.Recovery.RepairSettingsPanelSize then
+                    Offhand.Recovery:RepairSettingsPanelSize(true)
+                end
                 if Offhand._loggingOut then return end
                 local displayMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
                 if Offhand.RawMouse and Offhand.RawMouse.Refresh then

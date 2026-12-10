@@ -821,6 +821,133 @@ WorldMapFrame = nil
 WorldMapMixin = nil
 OffhandCharDB.foreverGamepadPanelOffsets = nil
 
+-- Root-only Forever Gamepad World Map resizing (slider, handle +/- buttons, scroll, Auto-Fit, and native restore).
+do
+    local savedViewport, savedErrors, savedCompat = addon.Viewport, UIErrorsFrame, addon.CanvasCompatibility
+    local savedScale, savedLeft, savedTop, savedWidth, savedHeight
+    local gmMetrics = {
+        gameLeft = 1440, gameBottom = 0, gameRight = 4000, gameTop = 1440,
+        gameWidth = 2560, gameHeight = 1440,
+        workspaceLeft = 0, workspaceRight = 1440, workspaceBottom = 0, workspaceTop = 2560,
+        workspaceWidth = 1440, workspaceHeight = 2560,
+        isSpanned = true,
+    }
+    addon.Viewport = { GetMetrics = function() return gmMetrics end }
+    local uiMessages = {}
+    UIErrorsFrame = { AddMessage = function(_, msg) uiMessages[#uiMessages + 1] = msg end }
+
+    local scaleWrites = {}
+    local gmMap = frame("WorldMapFrame")
+    function gmMap:GetScale() return self.scale end
+    function gmMap:SetScale(value)
+        scaleWrites[#scaleWrites + 1] = value
+        self.scale = value
+    end
+    function gmMap:GetEffectiveScale() return self.scale end
+    function gmMap:IsMaximized() return self.maximized == true end
+    gmMap.shown = true
+    gmMap:SetSize(700, 480)
+    gmMap.left, gmMap.top, gmMap.centerX, gmMap.centerY = 100, 900, 450, 660
+    gmMap:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 100, 900)
+    gmMap.BlackoutFrame = frame()
+    gmMap.BlackoutFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 0, 0)
+    gmMap.BlackoutFrame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0)
+    gmMap.ScrollContainer = frame()
+    gmMap.ScrollContainer:SetSize(690, 450)
+    WorldMapMixin = { Maximize = function() end }
+    gmMap.Maximize = WorldMapMixin.Maximize
+    gmMap.parent = UIParent
+    WorldMapFrame = gmMap
+
+    currentInterfaceStyle = Enum.InputDeviceInterfaceType.Gamepad
+    OffhandCharDB.foreverGamepadPanelOffsets = { WorldMapFrame = { x = -150, y = 80 } }
+    addon.db.gamepadMapScale = nil
+
+    -- 1. Leaving gamepadMapScale unset must leave WorldMapFrame's native scale untouched.
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(#scaleWrites == 0 and gmMap:GetScale() == 1,
+        "default nil gamepadMapScale must not call SetScale")
+    assert(gmMap.points[1][1] == "CENTER" and gmMap.points[1][4] == 570 and gmMap.points[1][5] == -480)
+
+    local mover = assert(_G.OffhandForeverGamepadPanelMover_WorldMapFrame)
+    assert(mover._OffhandShrinkButton and mover._OffhandGrowButton and mover.OnMouseWheel,
+        "WorldMapFrame Gamepad mover must expose addon-owned -, +, and wheel controls")
+
+    -- 2. Explicit SetForeverGamepadWorldMapScale scales the map cleanly without touching its scripts.
+    assert(addon.Mainhand:SetForeverGamepadWorldMapScale(1.40))
+    assert(addon.db.gamepadMapScale == 1.40 and math.abs(gmMap:GetScale() - 1.40) < 0.001)
+    assert(math.abs(gmMap.points[1][4] - 570 / 1.40) < 0.01
+        and math.abs(gmMap.points[1][5] - (-480 / 1.40)) < 0.01,
+        "scaled Gamepad map anchor must divide offset by effective scale")
+    assert(mover.points[1][4] == (gmMap.left + gmMap:GetWidth() / 2) * gmMap:GetEffectiveScale(),
+        "WorldMapFrame mover handle must align to the scaled map width")
+
+    -- 3. + / - buttons and mouse wheel step by +/- 0.05 and clamp to [0.50, 2.50].
+    mover._OffhandGrowButton.OnClick(mover._OffhandGrowButton)
+    assert(math.abs(addon.db.gamepadMapScale - 1.45) < 0.001 and #uiMessages == 1
+        and uiMessages[1] == "World Map Scale: 145%")
+    mover._OffhandShrinkButton.OnClick(mover._OffhandShrinkButton)
+    assert(math.abs(addon.db.gamepadMapScale - 1.40) < 0.001)
+    mover.OnMouseWheel(mover, 1)
+    assert(math.abs(addon.db.gamepadMapScale - 1.45) < 0.001)
+    assert(addon.Mainhand:SetForeverGamepadWorldMapScale(5.0) and addon.db.gamepadMapScale == 2.50)
+    assert(addon.Mainhand:SetForeverGamepadWorldMapScale(0.1) and addon.db.gamepadMapScale == 0.50)
+    assert(not addon.Mainhand:SetForeverGamepadWorldMapScale("bad"))
+
+    -- 4. AUTO mode fits Mainhand when offset keeps map center inside Mainhand, and Offhand when dragged left.
+    assert(addon.Mainhand:SetForeverGamepadWorldMapScale("AUTO") and addon.db.gamepadMapScale == "AUTO")
+    -- With (-150, 80), target center is (2570, 800) inside Mainhand (1440..4000, 0..1440).
+    -- Mainhand fit: min((2560-24)/700, (1440-24)/480) = min(3.622, 2.95) -> clamped to 2.50.
+    assert(not addon.Mainhand:GetForeverGamepadWorldMapScaleState().workspace
+        and math.abs(gmMap:GetScale() - 2.50) < 0.001)
+
+    -- Simulate dragging onto portrait Offhand (offsetX moves target center from 2570 to 570).
+    mover.centerX, mover.centerY = 1000, 800
+    mover.OnDragStart(mover)
+    mover.centerX, mover.centerY = -1000, 800
+    mover.OnDragStop(mover)
+    -- Offhand fit: min((1440-24)/700, (2560-24)/480) = min(2.0228, 5.2833) = 2.0228...
+    assert(addon.Mainhand:GetForeverGamepadWorldMapScaleState().workspace
+        and math.abs(gmMap:GetScale() - 1416 / 700) < 0.001,
+        "AUTO fit must adapt when WorldMapFrame is dragged onto Offhand")
+
+    -- 5. Maximize restores native scale 1.0 before fullscreen fit, minimize reapplies AUTO scale.
+    assert(addon.Mainhand:SetForeverGamepadWorldMapScale(1.25))
+    gmMap.maximized = true
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(math.abs(gmMap:GetScale() - 1.0) < 0.001
+        and not addon.Mainhand:CanScaleForeverGamepadWorldMap(),
+        "fullscreen Gamepad map must restore native scale and disable windowed scaling")
+    gmMap.maximized = false
+    gmMap:ClearAllPoints()
+    gmMap:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 24, -36)
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(math.abs(gmMap:GetScale() - 1.25) < 0.001,
+        "minimizing Gamepad map must reapply the saved Gamepad map scale")
+
+    -- 6. Combat blocks scaling mutations cleanly.
+    unitCombat = true
+    assert(not addon.Mainhand:CanScaleForeverGamepadWorldMap()
+        and not addon.Mainhand:SetForeverGamepadWorldMapScale(1.60)
+        and addon.db.gamepadMapScale == 1.25)
+    unitCombat = false
+
+    -- 7. Leaving Gamepad mode restores native scale 1.0.
+    currentInterfaceStyle = 1
+    addon.Mainhand:CenterForeverGamepadDestinationPanels()
+    assert(math.abs(gmMap:GetScale() - 1.0) < 0.001,
+        "leaving Gamepad mode must restore WorldMapFrame native scale")
+    assert(gmMap.OnShow == nil and gmMap.OnUpdate == nil and gmMap.OnMouseWheel == nil,
+        "Gamepad map scaling must never attach scripts onto WorldMapFrame")
+
+    currentInterfaceStyle = Enum.InputDeviceInterfaceType.Gamepad
+    addon.db.gamepadMapScale = nil
+    OffhandCharDB.foreverGamepadPanelOffsets = nil
+    _G.OffhandForeverGamepadPanelMover_WorldMapFrame = nil
+    WorldMapFrame, WorldMapMixin = nil, nil
+    addon.Viewport, UIErrorsFrame, addon.CanvasCompatibility = savedViewport, savedErrors, savedCompat
+end
+
 do
     local savedMap, savedCanvas, savedCVars = WorldMapFrame, addon.Canvas, C_CVar
     local loadedAddons, spanned, workspace = {}, true, true
