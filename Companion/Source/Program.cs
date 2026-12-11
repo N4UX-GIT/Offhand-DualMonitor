@@ -9473,6 +9473,17 @@ namespace Offhand.Companion
             return text.ToString();
         }
 
+        private static void AppendWorkspaceDiagnostic(StringBuilder detail, int number,
+            MonitorSelection.Display display, Rectangle area)
+        {
+            // The editor measures from the monitor's top left. The WoW window can extend past its bottom.
+            Rectangle monitor = display.Bounds;
+            detail.AppendFormat("Planned workspace {0} (Display {1}, physical px): left={2}, top={3}, width={4}, height={5}"
+                + "; desktop X={6}, Y={7}; bottom margin={8} px\r\n",
+                number, display.Index + 1, area.Left - monitor.Left, area.Top - monitor.Top,
+                area.Width, area.Height, area.Left, area.Top, monitor.Bottom - area.Bottom);
+        }
+
         private void CopyColorDiagnostics()
         {
             RefreshSelectedColorStatus();
@@ -9554,6 +9565,16 @@ namespace Offhand.Companion
             detail.AppendLine(lblColorWarning.Text);
             detail.AppendLine(lblScaleInfo.Text);
             detail.AppendLine(MonitorSelection.WindowPixelSummary(plan));
+            if (plan.MultiRegion)
+            {
+                for (int i = 0; i < plan.Workspaces.Length; i++)
+                {
+                    var region = plan.Workspaces[i];
+                    AppendWorkspaceDiagnostic(detail, i + 1, displays[region.DisplayIndex], region.Bounds);
+                }
+            }
+            else if (plan.IsCustom)
+                AppendWorkspaceDiagnostic(detail, 1, displays[plan.WorkspaceIndex], plan.WorkspaceBounds);
             string alignment = remoteState == RemoteDesktop.State.Local ? MonitorSelection.AlignmentGuidance(plan, displays) : null;
             if (alignment != null) detail.AppendLine(alignment);
             foreach (int index in plan.Indices)

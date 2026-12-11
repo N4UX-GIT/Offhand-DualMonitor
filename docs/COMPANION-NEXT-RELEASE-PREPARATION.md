@@ -2,6 +2,13 @@
 
 ## Windows Companion 2.1.9-beta.7
 
+**Copy Display Diagnostics** now lists each planned custom workspace in
+physical pixels. Left and top match the editor offsets from the display's
+top-left corner. Desktop X and Y locate that corner of the workspace across
+all displays. Bottom margin measures the distance from the workspace's lower
+edge to its own display's lower edge. A zero margin means the area reaches
+the display bottom. Windows taskbar visibility still depends on window order.
+
 Carry the build-12340 `Wow.exe` span and restore handling and the reload-time
 window measurement fix from `88e754b8` and `63ee7a98` into the beta 7 build.
 The Warmane reporter used the private Test 2 Companion based on beta 6.

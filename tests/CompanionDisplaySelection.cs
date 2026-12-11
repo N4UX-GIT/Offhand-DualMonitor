@@ -225,6 +225,48 @@ namespace Offhand.Companion
             GuardFeedbackCase("INTERFACE-A", "INTERFACE-B", true, false, "NO_CHECKED_DISPLAYS", "No displays are checked");
         }
 
+        private static void CheckWorkspaceDiagnostics(Func<List<MonitorSelection.Display>, MonitorSelection.Plan, string> report)
+        {
+            var displays = Pair();
+            displays[0].Bounds = new Rectangle(0, 0, 3840, 2160);
+            displays[1].Bounds = new Rectangle(-1440, -403, 1440, 2560);
+            var settings = new Dictionary<string, string> {
+                {"DisplayIdentityVersion", "2"}, {"MonitorIdentities", "INTERFACE-A|INTERFACE-B"},
+                {"MainhandIdentity", "INTERFACE-A"}, {"SecondaryAreaEnabled", "True"},
+                {"SecondaryAreaIdentity", "INTERFACE-B"}, {"SecondaryMonitorWidth", "1440"},
+                {"SecondaryMonitorHeight", "2560"}, {"SecondaryAreaX", "0"}, {"SecondaryAreaY", "403"},
+                {"SecondaryAreaWidth", "1440"}, {"SecondaryAreaHeight", "2157"}
+            };
+            foreach (int gap in new[] { 0, 12, 72 })
+            {
+                int height = 2157 - gap;
+                settings["SecondaryAreaHeight"] = height.ToString();
+                var plan = MonitorSelection.CreatePlan(settings, displays);
+                string detail = report(displays, plan);
+                Check(plan.Bounds == new Rectangle(-1440, 0, 5280, 2160) && detail.Contains("3 px apart")
+                    && detail.Contains("Planned workspace 1 (Display 2, physical px): left=0, top=403, width=1440, height="
+                        + height + "; desktop X=-1440, Y=0; bottom margin=" + gap + " px"),
+                    "Report the selected portrait area separately from the 3 px monitor offset and window size");
+            }
+
+            settings["SecondaryAreaX"] = "40";
+            settings["SecondaryAreaY"] = "100";
+            settings["SecondaryAreaWidth"] = "1400";
+            settings["SecondaryAreaHeight"] = "2000";
+            string inset = report(displays, MonitorSelection.CreatePlan(settings, displays));
+            Check(inset.Contains("left=40, top=100, width=1400, height=2000; desktop X=-1400, Y=-303; bottom margin=460 px"),
+                "Editor offsets stay relative to the display when both desktop coordinates are negative");
+
+            var stacked = WorkspaceLayoutPresets.SingleDisplay(displays[0], "stacked", new string('a', 32), "Stacked");
+            var saved = WorkspaceLayoutSettings.Save(new Dictionary<string, string>(), stacked, displays);
+            string areas = report(displays, MonitorSelection.CreatePlan(saved, displays));
+            Check(areas.Contains("Planned workspace 1 (Display 1, physical px): left=0, top=0, width=960, height=1080; desktop X=0, Y=0; bottom margin=1080 px")
+                && areas.Contains("Planned workspace 2 (Display 1, physical px): left=0, top=1080, width=960, height=1080; desktop X=0, Y=1080; bottom margin=0 px"),
+                "Stacked workspaces each use their own bottom edge on the same display");
+            Check(!report(displays, Plan(displays, "INTERFACE-A|INTERFACE-B", "INTERFACE-A", false)).Contains("Planned workspace"),
+                "Returning to a standard plan clears custom geometry");
+        }
+
         private static void GuardFeedbackCase(string gameIdentity, string workspaceIdentity, bool mainhandSelected,
             bool checkedDisplays, string code, string expectedError)
         {
@@ -312,6 +354,10 @@ namespace Offhand.Companion
                             confirmed = (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
                             Check(alignment.Text.Contains("adds 50 px") && confirmed.Contains(alignment.Text),
                                 "Setup and copied diagnostics explain the extra height of an offset pair");
+                            CheckWorkspaceDiagnostics((displays, selectedPlan) => {
+                                refresh.Invoke(form, new object[] { displays, selectedPlan, null });
+                                return (string)typeof(CompanionForm).GetField("colorDiagnostics", fields).GetValue(form);
+                            });
                         }
                         refresh.Invoke(form, new object[] { pair, null, "fixture plan rejection" });
                         Check(alignment.Text == "", "Discard guidance when there is no confirmed display pair");
