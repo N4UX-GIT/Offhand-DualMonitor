@@ -65,8 +65,10 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Test native Companion controls
+      - name: Test native Companion controls and display lifecycle
         working-directory: Companion/macOS/App
+        env:
+          OFFHAND_NATIVE_PROBE: '1'
         run: swift test
 
       - name: Check native window placement and interrupted trial recovery

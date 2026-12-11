@@ -1,6 +1,5 @@
 import AppKit
 import Darwin
-import ObjectiveC.runtime
 import OffhandCore
 
 // Use a real AppKit window and a synthetic desktop large enough for all four roles
@@ -120,134 +119,6 @@ func verifyWindow() throws {
     print("PASS: AppKit readback, title bar, four drawable regions and original frame (synthetic desktop).")
 }
 
-private func probeNativeVirtualDisplay() {
-    guard let descCls = NSClassFromString("CGVirtualDisplayDescriptor"),
-          let modeCls = NSClassFromString("CGVirtualDisplayMode"),
-          let settingsCls = NSClassFromString("CGVirtualDisplaySettings"),
-          let dispCls = NSClassFromString("CGVirtualDisplay") else {
-        print("INFO: CGVirtualDisplay probe skipped (classes unavailable)")
-        return
-    }
-    typealias AllocFn = @convention(c) (AnyClass, Selector) -> Unmanaged<AnyObject>?
-    typealias InitFn = @convention(c) (Unmanaged<AnyObject>, Selector) -> Unmanaged<AnyObject>?
-    typealias InitObjFn = @convention(c) (Unmanaged<AnyObject>, Selector, AnyObject) -> Unmanaged<AnyObject>?
-    typealias InitModeFn = @convention(c) (Unmanaged<AnyObject>, Selector, UInt32, UInt32, Double) -> Unmanaged<AnyObject>?
-    typealias VoidObjFn = @convention(c) (AnyObject, Selector, AnyObject) -> Void
-    typealias VoidU32Fn = @convention(c) (AnyObject, Selector, UInt32) -> Void
-    typealias VoidSizeFn = @convention(c) (AnyObject, Selector, CGSize) -> Void
-    typealias VoidPointFn = @convention(c) (AnyObject, Selector, CGPoint) -> Void
-    typealias BoolObjFn = @convention(c) (AnyObject, Selector, AnyObject) -> ObjCBool
-    typealias GetU32Fn = @convention(c) (AnyObject, Selector) -> UInt32
-
-    func alloc(_ c: AnyClass) -> Unmanaged<AnyObject>? {
-        let s = NSSelectorFromString("alloc")
-        guard let m = class_getClassMethod(c, s) else { return nil }
-        return unsafeBitCast(method_getImplementation(m), to: AllocFn.self)(c, s)
-    }
-    func newPlain(_ c: AnyClass) -> AnyObject? {
-        guard let a = alloc(c) else { return nil }
-        let s = NSSelectorFromString("init")
-        guard let m = class_getInstanceMethod(c, s) else { _ = a.takeRetainedValue(); return nil }
-        return unsafeBitCast(method_getImplementation(m), to: InitFn.self)(a, s)?.takeRetainedValue()
-    }
-    guard let desc = newPlain(descCls), let settings = newPlain(settingsCls),
-          let modeAlloc = alloc(modeCls),
-          let modeInitM = class_getInstanceMethod(modeCls, NSSelectorFromString("initWithWidth:height:refreshRate:")),
-          let modeObj = unsafeBitCast(method_getImplementation(modeInitM), to: InitModeFn.self)(
-              modeAlloc, NSSelectorFromString("initWithWidth:height:refreshRate:"), 3840, 1108, 60.0)?.takeRetainedValue() else {
-        print("INFO: CGVirtualDisplay probe skipped (init failure)")
-        return
-    }
-    func setU32(_ t: AnyObject, _ name: String, _ v: UInt32) {
-        let s = NSSelectorFromString(name)
-        guard let c = object_getClass(t), let m = class_getInstanceMethod(c, s) else { return }
-        unsafeBitCast(method_getImplementation(m), to: VoidU32Fn.self)(t, s, v)
-    }
-    func setObj(_ t: AnyObject, _ name: String, _ v: AnyObject) {
-        let s = NSSelectorFromString(name)
-        guard let c = object_getClass(t), let m = class_getInstanceMethod(c, s) else { return }
-        unsafeBitCast(method_getImplementation(m), to: VoidObjFn.self)(t, s, v)
-    }
-    func setPt(_ t: AnyObject, _ name: String, _ v: CGPoint) {
-        let s = NSSelectorFromString(name)
-        guard let c = object_getClass(t), let m = class_getInstanceMethod(c, s) else { return }
-        unsafeBitCast(method_getImplementation(m), to: VoidPointFn.self)(t, s, v)
-    }
-    setObj(desc, "setName:", "Offhand Probe" as NSString)
-    setU32(desc, "setMaxPixelsWide:", 3840)
-    setU32(desc, "setMaxPixelsHigh:", 1108)
-    if let c = object_getClass(desc), let m = class_getInstanceMethod(c, NSSelectorFromString("setSizeInMillimeters:")) {
-        unsafeBitCast(method_getImplementation(m), to: VoidSizeFn.self)(desc, NSSelectorFromString("setSizeInMillimeters:"), CGSize(width: 1075, height: 310))
-    }
-    setPt(desc, "setRedPrimary:", CGPoint(x: 0.6400, y: 0.3300))
-    setPt(desc, "setGreenPrimary:", CGPoint(x: 0.3000, y: 0.6000))
-    setPt(desc, "setBluePrimary:", CGPoint(x: 0.1500, y: 0.0600))
-    setPt(desc, "setWhitePoint:", CGPoint(x: 0.3127, y: 0.3290))
-    setU32(desc, "setVendorID:", 0x4E34)
-    setU32(desc, "setProductID:", 0x0F4D)
-    setU32(desc, "setSerialNum:", 0x0002)
-    setU32(desc, "setSerialNumber:", 0x0002)
-    let q = DispatchQueue(label: "offhand.virtual-display.probe")
-    setObj(desc, "setDispatchQueue:", q as AnyObject)
-    setObj(desc, "setQueue:", q as AnyObject)
-    guard let dAlloc = alloc(dispCls),
-          let dInitM = class_getInstanceMethod(dispCls, NSSelectorFromString("initWithDescriptor:")),
-          let disp = unsafeBitCast(method_getImplementation(dInitM), to: InitObjFn.self)(
-              dAlloc, NSSelectorFromString("initWithDescriptor:"), desc)?.takeRetainedValue() else {
-        print("INFO: CGVirtualDisplay probe skipped (display init nil)")
-        return
-    }
-    setU32(settings, "setHiDPI:", 0)
-    setObj(settings, "setModes:", [modeObj] as NSArray)
-    let applySel = NSSelectorFromString("applySettings:")
-    let idSel = NSSelectorFromString("displayID")
-    let applied = class_getInstanceMethod(object_getClass(disp), applySel).map {
-        unsafeBitCast(method_getImplementation($0), to: BoolObjFn.self)(disp, applySel, settings).boolValue
-    } ?? false
-    let did = class_getInstanceMethod(object_getClass(disp), idSel).map {
-        unsafeBitCast(method_getImplementation($0), to: GetU32Fn.self)(disp, idSel)
-    } ?? 0
-    var onlineVal = 0
-    var activeVal = 0
-    var mirrorVal = 0
-    var cgSize = "0x0"
-    var nsSummary = "none"
-    var expectedScreen = false
-    var modeCount = 0
-    withExtendedLifetime(disp) {
-        if applied && did != 0 {
-            for i in 0..<6 {
-                if CGDisplayIsInMirrorSet(did) != 0 {
-                    var cfg: CGDisplayConfigRef?
-                    if CGBeginDisplayConfiguration(&cfg) == .success, let cfg {
-                        CGConfigureDisplayMirrorOfDisplay(cfg, did, kCGNullDirectDisplay)
-                        CGCompleteDisplayConfiguration(cfg, .forSession)
-                    }
-                }
-                let opts = [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary
-                if let modes = CGDisplayCopyAllDisplayModes(did, opts) as? [CGDisplayMode],
-                   let chosen = modes.first(where: { $0.width == 3840 && $0.height == 1108 && $0.pixelWidth == 3840 && $0.pixelHeight == 1108 }) {
-                    _ = CGDisplaySetDisplayMode(did, chosen, nil)
-                }
-                if CGDisplayIsActive(did) != 0 && CGDisplayIsInMirrorSet(did) == 0 { break }
-                if i < 5 { RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
-            }
-        }
-        onlineVal = CGDisplayIsOnline(did) != 0 ? 1 : 0
-        activeVal = CGDisplayIsActive(did) != 0 ? 1 : 0
-        mirrorVal = CGDisplayIsInMirrorSet(did) != 0 ? 1 : 0
-        cgSize = "\(CGDisplayPixelsWide(did))x\(CGDisplayPixelsHigh(did))"
-        let key = NSDeviceDescriptionKey("NSScreenNumber")
-        let nsMatch = NSScreen.screens.first(where: { ($0.deviceDescription[key] as? NSNumber)?.uint32Value == did })
-        expectedScreen = nsMatch?.frame.size == CGSize(width: 3840, height: 1108) && nsMatch?.backingScaleFactor == 1
-        nsSummary = nsMatch.map { "\(Int($0.frame.width))x\(Int($0.frame.height))@\($0.backingScaleFactor)x" } ?? "none"
-        modeCount = (CGDisplayCopyAllDisplayModes(did, [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary) as? [CGDisplayMode])?.count ?? 0
-    }
-    let visible = applied && onlineVal != 0 && activeVal != 0 && mirrorVal == 0 && expectedScreen && modeCount > 0
-    print("INFO: CGVirtualDisplay probe desktop=\(visible ? "confirmed" : "unconfirmed") applied=\(applied) id=\(did) online=\(onlineVal) active=\(activeVal) mirror=\(mirrorVal) cg=\(cgSize) ns=\(nsSummary) modes=\(modeCount)")
-    fflush(stdout)
-}
-
 do {
     let args = CommandLine.arguments
     if args.count == 3 && args[1] == "--interrupted-trial-writer" {
@@ -255,7 +126,6 @@ do {
     } else {
         try verifyWindow()
         try verifyInterruptedTrial()
-        probeNativeVirtualDisplay()
     }
 }
 catch { print("FAIL: native window fixture: \(error)"); exit(1) }
