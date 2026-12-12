@@ -37,21 +37,25 @@ end
 function Transient.Install(HUD, services)
     -- Forever 71346 initializes each pooled line against WorldFrame, reads
     -- its absolute top/bottom for stacking, then uses that number as a local
-    -- WorldFrame offset. Seed only the invisible measurement in local units.
-    local combatTextActive, hookedCombatText, scrollLocations, originalStart, originalEnd, scaleRatio
-    local function ReleaseScrollLocations()
-        if scrollLocations and OrdinaryNumber(scrollLocations.startY) and OrdinaryNumber(scrollLocations.endY)
-            and scrollLocations.startY == originalStart * scaleRatio
-            and scrollLocations.endY == originalEnd * scaleRatio then
-            scrollLocations.startY, scrollLocations.endY = originalStart, originalEnd
-        end
-        scrollLocations = nil
+    -- WorldFrame offset. Never write textLocations. AddMessage reads those
+    -- fields immediately before comparing potentially secret measurements.
+    local combatTextActive, hookedCombatText
+    local heightFactors = setmetatable({}, {__mode = "k"})
+
+    local function AfterCombatTextHeight(line)
+        local factor = heightFactors[line]
+        if not factor or not combatTextActive then return end
+        local scale = line:GetTextScale()
+        if OrdinaryNumber(scale) and scale > 0 then line:SetTextScale(scale * factor) end
     end
 
     local function SeedCombatText(frame, line)
+        if line and heightFactors[line] then heightFactors[line] = false end
         if not combatTextActive or frame ~= _G.CombatText or not line or (line.IsForbidden and line:IsForbidden())
             or frame:IsForbidden() or frame:IsProtected() or line:GetParent() ~= frame then return end
-        if (line.IsAnchoringRestricted and line:IsAnchoringRestricted())
+        if (line.IsProtected and line:IsProtected())
+            or (line.CanChangeProtectedState and not line:CanChangeProtectedState())
+            or (line.IsAnchoringRestricted and line:IsAnchoringRestricted())
             or (line.IsAnchoringSecret and line:IsAnchoringSecret()) then return end
         local point, relative, rp, x, y = line:GetPoint(1)
         if not IsPlainValue(relative) or not IsPlainValue(point) or not IsPlainValue(rp)
@@ -62,26 +66,36 @@ function Transient.Install(HUD, services)
             or not OrdinaryNumber(bottom) or type(locations) ~= "table"
             or not OrdinaryNumber(locations.startX) or not OrdinaryNumber(locations.startY)
             or not OrdinaryNumber(locations.endY) or not OrdinaryNumber(x) or not OrdinaryNumber(y)
-            or x ~= locations.startX or y ~= locations.startY then return end
+            or x ~= 0 or x ~= locations.startX or math.abs(y - locations.startY) > 0.01
+            or not OrdinaryNumber(frame.textScaleY) or locations.startY ~= 384 * frame.textScaleY
+            or (locations.endY ~= 159 * frame.textScaleY and locations.endY ~= 609 * frame.textScaleY) then return end
+
+        -- Normally only the seed needs conversion. Leave native font sizing
+        -- alone, including the critical-hit animation.
         local ratio = ws / fs
-        if locations ~= scrollLocations or ratio ~= scaleRatio then
-            ReleaseScrollLocations()
-            -- Only convert Blizzard's native midpoint. Customized scroll paths
-            -- belong to their provider. UpdateDisplayedMessages replaces the table.
-            if not OrdinaryNumber(frame.textScaleY) or locations.startY ~= 384 * frame.textScaleY
-                or (locations.endY ~= 159 * frame.textScaleY and locations.endY ~= 609 * frame.textScaleY) then return end
-            scrollLocations, scaleRatio = locations, ratio
-            originalStart, originalEnd = locations.startY, locations.endY
-            locations.startY, locations.endY = originalStart * ratio, originalEnd * ratio
+        local down = locations.endY < locations.startY
+        if (down and ratio > 1) or (not down and ratio < 1) then
+            -- In the opposite direction Blizzard clamps a converted midpoint
+            -- back toward the window edge. Use world units for this line.
+            -- SetTextHeight replaces the text scale after initialization.
+            if not line.GetScale or not line.SetScale or not line.GetTextScale
+                or not line.SetTextScale or not line.SetTextHeight then return end
+            local scale = line:GetScale()
+            if not OrdinaryNumber(scale) or scale <= 0 then return end
+            if heightFactors[line] == nil then
+                hooksecurefunc(line, "SetTextHeight", AfterCombatTextHeight)
+            end
+            heightFactors[line] = 1 / ratio
+            line:SetScale(scale * ratio)
+            ratio = 1
         end
-        if locations.startY ~= originalStart * ratio or locations.endY ~= originalEnd * ratio then return end
-        line:SetPoint("TOP", WorldFrame, "BOTTOM", locations.startX, locations.startY - bottom * ratio)
+        line:SetPoint("TOP", WorldFrame, "BOTTOM", x, (locations.startY - bottom) * ratio)
     end
 
     function HUD:SetForeverCombatTextSpan(active)
         if not Offhand.isForever then return end
         combatTextActive = active and Offhand.db and Offhand.db.seamRedirect
-        if not combatTextActive then ReleaseScrollLocations(); return end
+        if not combatTextActive then return end
         local frame = _G.CombatText
         if frame and frame ~= hookedCombatText and type(frame.InitializeFontString) == "function"
             and type(frame.EnumerateActiveFontStrings) == "function" and hooksecurefunc then
