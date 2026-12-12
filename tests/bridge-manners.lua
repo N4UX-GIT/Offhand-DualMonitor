@@ -1,0 +1,207 @@
+-- Bridges/Manners/Bridge.lua: inert loads, the buff prompt at each of its three shipped places at
+-- its own scale, the consumables button, the move bar and its toast, the ledger, given box, seal
+-- and windows moved from their default spots onto the game rectangle, combat, the options
+-- window's stored offsets put back, a placed prompt and window left alone, the full-screen ask
+-- layer and the prompt spot left alone, the addon API absent, unspanned and right half.
+local Client = dofile("tests/support/bridge-client.lua")
+
+local PATH = "Bridges/Manners/Bridge.lua"
+local ID = "Manners"
+
+local function Expect(frame, want, message)
+    local got = Client.Point(frame)
+    assert(got == want, string.format("%s: expected %s, got %s", message, want, got))
+end
+
+local function Listed()
+    for _, id in ipairs(Client.addon.Bridges:List()) do
+        if id == ID then return true end
+    end
+    return false
+end
+
+local function Inert(options, message)
+    Client.Reset(options)
+    Client.LoadOffhand()
+    Client.Load(PATH)
+    local frames, timers, tickers, slashes = Client.Counts()
+    assert(frames == 0 and timers == 0 and tickers == 0 and slashes == 0,
+        message .. ": the bridge must create no frame, timer, ticker or slash command")
+    assert(not Listed(), message .. ": the bridge must not register")
+end
+
+local function Diag(token, message)
+    local text = Client.Diagnostics() or ""
+    assert(string.find(text, token, 1, true), string.format("%s: expected %s in %s", message, token, text))
+end
+
+-- Prompt/Panel.lua Prompt:Create (SecureActionButtonTemplate) and ApplyStyle.
+local function Prompt(scale)
+    local f = Client.Frame("MannersPrompt", UIParent, { protected = true })
+    f.place = { point = "BOTTOM", relPoint = "BOTTOM", x = 0, y = 300 }   -- Core.lua defaults
+    f.place.scale = scale or 1
+    return f
+end
+
+local function ApplyStyle(f, place)
+    if place then
+        place.scale = f.place.scale
+        f.place = place
+    end
+    local p = f.place
+    f:SetScale(p.scale)
+    f:ClearAllPoints()
+    f:SetPoint(p.point, UIParent, p.relPoint, p.x / p.scale, p.y / p.scale)
+end
+
+local function Window(name, point, x, y, options)
+    local f = Client.Frame(name, UIParent, options or { shown = false })
+    f:SetPoint(point, UIParent, point, x, y)
+    return f
+end
+
+-- Options/Window/Window.lua UI.State and UI.Dropped, through MannersAPI:GetDB() (Modules.lua).
+local function Api()
+    local db = { global = { window = {} } }
+    _G.MannersAPI = { GetDB = function() return db end }
+    return db.global.window
+end
+
+local function Dropped(f, s)
+    local point, _, relPoint, x, y = f:GetPoint()
+    s.point, s.relPoint, s.x, s.y = point, relPoint or point, x, y
+end
+
+-- 1. Forbidden strings
+Client.ForbiddenStrings(PATH)
+
+-- 2. Inert when Manners is not loaded
+Inert(nil, "without Manners")
+
+-- 3. Inert on a non-Forever client
+Inert({ loaded = { Manners = true }, toc = 120107 }, "on a non-Forever client")
+
+-- 4. Active, game on the left half: the prompt at its default at scale 1.25 moves by -1280 / 1.25
+Client.Reset({ loaded = { Manners = true } })
+Client.LoadOffhand()
+local window = Api()
+local prompt = Prompt(1.25)
+ApplyStyle(prompt)
+local supplies = Window("MannersSupplies", "BOTTOM", -170, 300, { protected = true })
+local spot = Client.Frame("MannersPromptSpot", UIParent)                 -- Prompt/Move.lua PromptMove.Anchor
+spot:SetPoint("CENTER", UIParent, "BOTTOMLEFT", 2560, 322)
+local ask = Client.Frame("MannersMoveAsk", UIParent, { shown = false })    -- Prompt/MoveBar.lua Ask
+ask:SetAllPoints(UIParent)
+Client.Load(PATH)
+assert(Listed(), "the bridge must register when Manners is loaded on Forever")
+Client.Tick()
+Expect(prompt, "BOTTOM>BOTTOM -1024.0,240.0", "the prompt must move to the game monitor at its own scale")
+Expect(supplies, "BOTTOM>BOTTOM -1450.0,300.0", "the consumables button must move to the game monitor")
+Expect(spot, "CENTER>BOTTOMLEFT 2560.0,322.0", "the prompt spot must be left alone")
+Expect(ask, "TOPLEFT>TOPLEFT 0.0,0.0 | BOTTOMRIGHT>BOTTOMRIGHT 0.0,0.0", "the full-screen ask layer must be left alone")
+assert(prompt.hooks.OnShow == nil, "the protected prompt must get no OnShow hook")
+Diag("MannersAnchors=2/10", "diagnostics must count two moved frames")
+Diag("MannersPromptMinimap=0/1 MannersPromptCentre=0/1", "the other prompt places hold nothing yet")
+
+-- 5. A preset picked in the options: ApplyStyle anchors the prompt again, the tick fits it
+ApplyStyle(prompt, { point = "TOPRIGHT", relPoint = "TOPRIGHT", x = -20, y = -220 })
+Expect(prompt, "TOPRIGHT>TOPRIGHT -16.0,-176.0", "a re-anchored secure prompt waits for the tick")
+Client.Tick()
+Expect(prompt, "TOPRIGHT>TOPRIGHT -2064.0,-176.0", "the prompt under the minimap must move to the game monitor")
+Diag("MannersPromptMinimap=1/1", "the minimap place must hold the prompt")
+Diag("MannersAnchors=1/10", "the default place must no longer count the prompt")
+ApplyStyle(prompt, { point = "CENTER", relPoint = "CENTER", x = 0, y = -140 })
+Client.Tick()
+Expect(prompt, "CENTER>CENTER -1024.0,-112.0", "the prompt in the middle must move to the game monitor")
+Diag("MannersPromptMinimap=0/1 MannersPromptCentre=1/1", "the centre place must hold the prompt")
+
+-- 6. Frames made later (windows on first open, the move bar and its toast) are picked up
+local options = Window("MannersOptions", "CENTER", 0, 0)
+local ledger = Window("MannersLedger", "LEFT", 40, 40)
+local given = Window("MannersGivenBox", "TOP", 0, -120)
+local seal = Window("MannersAuthorSeal", "CENTER", 0, 170)
+local bug = Window("MannersBugReport", "CENTER", 0, 0)
+local links = Window("MannersLinks", "CENTER", 0, 0)
+local bar = Window("MannersCombatPromptMover", "TOP", 0, -14)
+bar.toast = Client.Frame(nil, bar, { shown = false })
+bar.toast:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 36)
+Client.Tick()
+Expect(options, "CENTER>CENTER -1280.0,0.0", "the options window must move")
+Expect(ledger, "LEFT>LEFT 40.0,40.0", "the ledger on the left edge is already on the left-hand game monitor")
+Expect(given, "TOP>TOP -1280.0,-120.0", "the given box must move")
+Expect(seal, "CENTER>CENTER -1280.0,170.0", "the seal must move")
+Expect(bug, "CENTER>CENTER -1280.0,0.0", "the bug report must move")
+Expect(links, "CENTER>CENTER -1280.0,0.0", "the links window must move")
+Expect(bar, "TOP>TOP -1280.0,-14.0", "the move bar must move")
+Expect(bar.toast, "BOTTOM>BOTTOM -1280.0,36.0", "the move bar's toast must move")
+
+-- 7. The right half: the ledger now moves by the game's left edge
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Tick()
+Expect(ledger, "LEFT>LEFT 2600.0,40.0", "the ledger must follow the game to the right half")
+Expect(prompt, "CENTER>CENTER 1024.0,-112.0", "the prompt must follow the game to the right half")
+Expect(bar.toast, "BOTTOM>BOTTOM 1280.0,36.0", "the toast must follow the game to the right half")
+Client.rect = { 0, 0, 2560, 1440 }
+Client.Tick()
+
+-- 8. Combat: the secure prompt and button wait, the windows follow
+Client.combat = true
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Tick()
+Expect(prompt, "CENTER>CENTER -1024.0,-112.0", "the secure prompt must not move in combat")
+Expect(supplies, "BOTTOM>BOTTOM -1450.0,300.0", "the secure consumables button must not move in combat")
+Expect(options, "CENTER>CENTER 1280.0,0.0", "the options window follows in combat")
+Client.combat = false
+Client.Tick()
+Expect(prompt, "CENTER>CENTER 1024.0,-112.0", "the prompt must follow after combat")
+Expect(supplies, "BOTTOM>BOTTOM 1110.0,300.0", "the consumables button must follow after combat")
+Client.rect = { 0, 0, 2560, 1440 }
+Client.Tick()
+
+-- 9. A press of the options window's sizing grip stores its current anchor: the default goes back
+Dropped(options, window)
+assert(window.x == -1280 and window.y == 0, "the grip press must have stored the moved offsets")
+Client.Tick()
+assert(window.point == "CENTER" and window.x == 0 and window.y == 0, "the stored offsets must go back to 0,0")
+Expect(options, "CENTER>CENTER -1280.0,0.0", "the options window must stay on the game monitor")
+
+-- 10. A dragged options window and a prompt placed with the Move tools are left alone
+options:ClearAllPoints()
+options:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 300, 900)
+Dropped(options, window)
+ApplyStyle(prompt, { point = "CENTER", relPoint = "CENTER", x = 400, y = -60 })   -- Prompt/Move.lua SPEC.save
+Client.Tick()
+Expect(options, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "a dragged options window must be left alone")
+assert(window.point == "TOPLEFT" and window.x == 300 and window.y == 900, "the player's stored place must not be touched")
+Expect(prompt, "CENTER>CENTER 320.0,-48.0", "a placed prompt must be left alone")
+Diag("MannersPromptCentre=0/1", "the placed prompt must not count as held")
+
+-- 11. Unspanned puts moved frames back
+Client.spanned = false
+Client.Tick()
+Expect(supplies, "BOTTOM>BOTTOM -170.0,300.0", "unspanned, the consumables button must go back to its default")
+Expect(given, "TOP>TOP 0.0,-120.0", "unspanned, the given box must go back to its default")
+Expect(options, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "unspanned, a dragged window must stay where the player put it")
+Client.spanned = true
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+
+-- 12. Without MannersAPI (or a malformed one) the saved accessors do nothing; a missing bar is fine
+Client.Reset({ loaded = { Manners = true } })
+Client.LoadOffhand()
+_G.MannersAPI = nil
+options = Window("MannersOptions", "CENTER", 0, 0)
+Client.Load(PATH)
+Client.Tick()
+Expect(options, "CENTER>CENTER -1280.0,0.0", "the options window must move without the API")
+_G.MannersAPI = { GetDB = function() return { global = "not a table" } end }
+Client.Tick()
+_G.MannersAPI = { GetDB = "not a function" }
+Client.Tick()
+local lone = Window("MannersCombatPromptMover", "TOP", 0, -14)
+Client.Tick()
+Expect(lone, "TOP>TOP -1280.0,-14.0", "a move bar without a toast must move")
+Diag("MannersAnchors=2/10", "diagnostics must count the two moved windows")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
+_G.MannersAPI = nil
+
+print("PASS: Manners bridge (inert loads, prompt places and scale, windows fit, toast get, combat, options save, placed and dragged, ask layer and spot left alone, no API, unspanned, right half)")
