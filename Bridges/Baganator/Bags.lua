@@ -142,6 +142,29 @@ local function OpenNativeHandoff(services)
     return "wait"
 end
 
+local function OpenAfterCombatClose(frame, hiddenAt, services)
+    if hiddenAt ~= combatCloseTime or _G[frame:GetName()] ~= frame then return end
+    combatCloseTime = nil
+
+    -- Leave other UI interactions alone. Only restore the known backpack when
+    -- Forever can announce it without switching from character to UI controls.
+    local manager = GamepadMode and GamepadMode.FrameControlsManager
+    if not manager or manager.isUIFocused ~= false or not manager.FrameShown
+        or not manager.SkipGamepadAutoFocus or not manager.ReenableGamepadAutoFocus
+        or frame.skipGamepadAutoFocus ~= nil or (frame.IsProtected and frame:IsProtected())
+        or InCombatLockdown() or GetVisibleBaganatorBackpack(services.GetRoots()) then return end
+    if OpenNativeHandoff(services) ~= frame then return end
+
+    -- Baganator 872 queues its ordinary FrameShown for the next frame. On
+    -- Forever 71346 even a non-activating ordinary panel enters UI mode.
+    -- Announce this automatic open as a passive popup first. The manager
+    -- ignores the duplicate and Baganator's own OnHide unregisters the root.
+    manager:SkipGamepadAutoFocus(frame)
+    local ok, err = pcall(manager.FrameShown, manager, frame, true, false)
+    manager:ReenableGamepadAutoFocus(frame)
+    if not ok then error(err) end
+end
+
 -- The Forever panels diagnostics line, printed as "Baganator diagnostics: <text>.".
 local function GetBaganatorDiagnostics(services)
     if not IsBaganatorLoaded() or InCombatLockdown() then return end
@@ -220,11 +243,7 @@ API.RegisterBridge("Baganator", {
         -- Baganator replaces the shared bag toggle global.
         ClaimsSharedToggle = IsBaganatorLoaded,
         OpenNativeHandoff = OpenNativeHandoff,
-        OpenAfterCombatClose = function(frame, hiddenAt, services)
-            if hiddenAt ~= combatCloseTime or _G[frame:GetName()] ~= frame then return end
-            combatCloseTime = nil
-            OpenNativeHandoff(services)
-        end,
+        OpenAfterCombatClose = OpenAfterCombatClose,
         -- The vendor can briefly clear its anchors during a bag rebuild.
         rebuildsAnchors = true,
         -- Forever Baganator reports its root's actual hide.

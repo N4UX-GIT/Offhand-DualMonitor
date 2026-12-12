@@ -186,12 +186,27 @@ assert(not tracker.paused and not bag.shown, "ordinary control gain resumes capt
 do
     local now, opens = 1, 0
     local previousTime, previousSyndicator = GetTime, Syndicator
+    local previousGamepad = GamepadMode
+    -- Model 71346 duplicate registration and the distinction between
+    -- activating a frame and switching control away from the character.
+    local manager = {isUIFocused = false}
+    GamepadMode = {FrameControlsManager = manager}
+    function manager:SkipGamepadAutoFocus(frame) frame.skipGamepadAutoFocus = true end
+    function manager:ReenableGamepadAutoFocus(frame) frame.skipGamepadAutoFocus = nil end
+    function manager:FrameShown(frame, popup)
+        assert(frame == bag and frame.shown and not combat)
+        if self.registered == frame then return false end
+        self.registered = frame
+        self.isUIFocused = not (popup and frame.skipGamepadAutoFocus)
+        return true
+    end
     GetTime = function() return now end
     Syndicator = { API = { GetCurrentCharacter = function() return "Current" end } }
     Baganator.CallbackRegistry.TriggerEvent = function(_, event)
         assert(event == "BagShow" and not combat)
         opens = opens + 1
         bag:Show()
+        C_Timer.After(0, function() manager:FrameShown(bag, false, true) end)
     end
     addon.isForever, addon.IsGamepadUIEnabled = true, function() return true end
     canManagePanels = false -- native Gamepad UI still owns ordinary panel management
@@ -217,9 +232,35 @@ do
         bag:Show()
         enter(true, hideFirst)
         leave()
-        assert(bag.shown)
+        assert(bag.shown and manager.registered == bag and not manager.isUIFocused,
+            "the deferred vendor announcement must leave movement with the player")
+        assert(bag.skipGamepadAutoFocus == nil, "an automatic restore must not tag later opens")
         bag:Hide()
+        manager.registered = nil -- vendor OnHide
     end
+    manager.isUIFocused = true
+    bag:Show(); enter(true); leave()
+    assert(not bag.shown and manager.isUIFocused, "leave another focused panel alone")
+    manager.isUIFocused = false
+    GamepadMode = nil
+    bag:Show(); enter(true); leave()
+    assert(not bag.shown, "do not steal movement when passive registration is unavailable")
+    GamepadMode = {FrameControlsManager = manager}
+    bag.IsProtected = function() return true end
+    bag:Show(); enter(true); leave()
+    assert(not bag.shown, "do not tag a protected frame")
+    bag.IsProtected = nil
+    addon.IsGamepadUIEnabled = function() return false end
+    bag:Show(); enter(true); leave()
+    assert(not bag.shown, "keyboard mode must never trigger gamepad recovery")
+    addon.IsGamepadUIEnabled = function() return true end
+    bag:Show(); bag:Hide(); enter(false); leave()
+    assert(not bag.shown, "a voluntary close before combat must survive combat exit")
+    bag:Show()
+    assert(manager:FrameShown(bag, false, true) and manager.isUIFocused,
+        "a subsequent manual open still receives normal gamepad focus")
+    bag:Hide()
+    manager.isUIFocused, manager.registered = false, nil
     enter(false); leave()
     assert(opens == 2 and not bag.shown, "a closed backpack stays closed")
     bag.x = 2000; bag:Show(); enter(true); leave()
@@ -234,6 +275,7 @@ do
     onEvent(nil, "PLAYER_ENTERING_WORLD"); flush()
     addon.isForever, addon.IsGamepadUIEnabled, canManagePanels = false, nil, true
     GetTime, Syndicator, Baganator.CallbackRegistry.TriggerEvent = previousTime, previousSyndicator, nil
+    GamepadMode = previousGamepad
 end
 
 -- A newly created character can inherit the account profile's saved-open bag.
