@@ -7,8 +7,8 @@ namespace Offhand.Companion {
         private static readonly Rectangle Span = new Rectangle(-1440,-1114,4000,2560);
         private static readonly IntPtr Handle = new IntPtr(123);
         private static readonly DateTime Start = new DateTime(2026,10,24,18,42,50,DateTimeKind.Utc);
-        private static ClassicGraphicsRecovery Policy() {
-            var p = new ClassicGraphicsRecovery(Handle,Span,new Size(2114,1353),"same-plan");
+        private static ClassicGraphicsRecovery Policy(bool mainhand = false) {
+            var p = new ClassicGraphicsRecovery(Handle,Span,new Size(2114,1353),"same-plan", mainhand);
             var healthy = Reset(); healthy.Bounds=Span; healthy.Client=Span.Size; healthy.Style=0x140B0000;
             Check(!p.Observe(healthy,"same-plan",Start.AddSeconds(-4),true) && !p.Confirmed,"initial span must wait");
             Check(!p.Observe(healthy,"same-plan",Start.AddSeconds(-2),true) && p.Confirmed,"stable span must confirm before arming");
@@ -50,6 +50,16 @@ namespace Offhand.Companion {
             snapback.Client = new Size(2100,1339);
             Check(matches(),
                 "observed Forever reset retains the span origin and clip with restored outer dimensions");
+            var guard = Policy(true);
+            Check(!Poll(guard,snapback,75) && Poll(guard,snapback,78),
+                "a settled reset at the invisible span origin after the startup timer requests Mainhand restore");
+            guard = Policy(true);
+            Check(!Poll(guard,Reset(),75) && !Poll(guard,Reset(),78) && guard.Spent,
+                "a normal-sized window already moved to Mainhand is left alone");
+            var work = new Rectangle(0,0,2560,1400);
+            var safe = new Rectangle(215,0,2130,1392);
+            Check(RestoreGeometry.Fit(safe,work)==safe && work.Contains(RestoreGeometry.Fit(snapback.Bounds,work)),
+                "keep a valid pre-span position and fit an invalid one onto selected Mainhand");
             snapback.Handle = new IntPtr(456);
             Check(!matches(), "a replacement window cannot trigger the original reminder");
             snapback.Handle = Handle;

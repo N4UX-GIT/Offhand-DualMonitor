@@ -4045,6 +4045,75 @@ Troubleshooting sequence retained for recurring reports:
 
 The tagged Beta 43 geometry, Forever CVar persistence, workspace toggle key and performance-probe Lua fixtures passed. The resolution comes from the player's follow-up.
 
+### OH-PERF-004 Span frame time on Forever 71346
+
+The player reported 141 FPS after Restore Window and maximization, compared
+with 64 FPS on the full portrait span. A later check confirmed a 4000×2560
+client, a matching 2560×1440 WorldFrame, a 1440×2560 workspace and native
+clipping. In the [Redridge follow-up](PERFORMANCE-FOREVER-RENDERING-20261211.md#redridge-four-test-follow-up),
+the maximized samples were 152/150 FPS with VSync on/off. Both spans showed
+64 FPS and a 34 FPS 1% low. In the [panel checks](PERFORMANCE-FOREVER-RENDERING-20261211.md#redridge-map-and-bag-comparison),
+the span showed 70 FPS with the map closed and 64 with it open, regardless
+of bags. With matching panel visibility, 7.62 ms of the original 8.96 ms
+Redridge interval gap remained. The [render scale sequence](PERFORMANCE-FOREVER-RENDERING-20261211.md#redridge-render-scale-comparison)
+showed 70 → 90 → 70 FPS at the requested 100% → 75% → 100%. The middle
+shot lost fine terrain contrast while sampled HUD pixels matched.
+
+At a separate fixed lakeside viewpoint, the [live workspace comparison](PERFORMANCE-FOREVER-RENDERING-20261211.md#redridge-workspace-position-comparison)
+showed **55 → 88 → 55 FPS** with a 1440×1440 workspace at top offsets
+0 → 1114 → 0. RenderScale was 1 and VSync was 0. The shorter client reduced
+the implied interval by 6.82 ms, but the minimap and buffs overlapped the
+lower-right HUD. The restored standard span showed 56 FPS with the minimap
+back in place.
+
+The [two-minute full/P3/full runs](PERFORMANCE-FOREVER-RENDERING-20261211.md#timed-full-and-intermediate-spans)
+measured 55.3 → 67.7 → 54.1 WoW UI updates per second. WorldFrame remained
+2560×1440. At 4000×2000 the minimap header moved down 560 pixels into the
+right action bars. Check a separately fitted HUD and capture presentation
+timing before recommending a smaller workspace. Windows denied PresentMon
+trace access. The expensive pass remains open.
+
+The [timed square runs](PERFORMANCE-FOREVER-RENDERING-20261211.md#timed-square-workspaces)
+measured 54.23 → 87.05 → 59.73 UI updates per second at a fixed 2560×1440
+WorldFrame. The aligned run improved p99 to 15 ms but had one maximum of
+91 ms. The scene darkened before the last run. The window region changed
+from three rectangles to one and back.
+
+The [one-pixel control](PERFORMANCE-FOREVER-RENDERING-20261211.md#one-pixel-offset-control)
+changed the region from one rectangle to three and back with only one extra
+client row. UI updates measured 94.27 → 93.53 → 94.53 per second. Median
+and p99 stayed at 11 and 14 ms. The 0.92% dip gives little support to a
+large fixed clipping penalty. Prioritize client area, HUD fit and presentation
+timing. A 92 ms maximum occurred in the first aligned run. The original
+full span and HUD positions were restored.
+
+After the restart, the [clear-weather comparison](PERFORMANCE-FOREVER-RENDERING-20261211.md#clear-full-span-in-reverse-order)
+measured 116.68–143.63 UI updates/s maximized and 57.37–69.41 spanned at
+100%. The span reached 78.19 at 85% and 88.79 at 75%. Even at 50%, the
+span took 4.72 ms longer per update. [Hiding the UI](PERFORMANCE-FOREVER-RENDERING-20261211.md#ui-visibility-controls)
+changed the rate by just 0.8–1.7% in three checks with panels closed.
+Review 85% and 75% for detail, then prioritize matched geometry and
+presentation traces. No automatic compensation or release change.
+The original 2114×1353 window, 100% scale and visible UI were verified
+after reload. Delivered frame timing and the engine's minimum cost remain open.
+
+On December 12 the Companion candidate recovered the standard Forever span after
+both VSync changes. The reset shrank WoW at the portrait origin while retaining
+the old clipping region. In each run the candidate returned the original window
+to Mainhand in about five seconds. [Native observations and build fingerprint](PERFORMANCE-FOREVER-RENDERING-20261211.md#vsync-window-recovery-on-mainhand)
+
+The nighttime full portrait run averaged 54.66 UI updates/s between maximized
+controls of 109.78 and 108.78. The span added about 9.1 ms per update. WoW
+reported 0.35 ms more for all addons combined, including 0.19 ms more for
+Offhand. DWM averaged 10.54% on the observed 3D engine versus 9.96–9.98%
+maximized. Exact presentation cost remains open. [Nighttime GPU and CPU comparison](PERFORMANCE-FOREVER-RENDERING-20261211.md#nighttime-gpu-and-cpu-comparison)
+
+On 12 December, Desktop Duplication counted 329–330 desktop updates/s on the
+240 Hz landscape monitor when maximized, and 240/s with the full span. WoW
+recorded 98.6 and 53.0 UI updates/s respectively during overlapping intervals.
+Use the earlier uninterrupted game timers for layout comparisons. This observer
+cannot resolve displayed WoW frame rate. [Landscape desktop capture control](PERFORMANCE-FOREVER-RENDERING-20261211.md#landscape-desktop-capture-control)
+
 ### Other reconciled follow-ups
 
 Archived Better Forever Chat also reproduces on stock chat. Screenshots show an

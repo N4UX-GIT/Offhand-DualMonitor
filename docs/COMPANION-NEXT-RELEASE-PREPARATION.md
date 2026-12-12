@@ -2,6 +2,8 @@
 
 ## Windows Companion 2.1.9-beta.7
 
+On Forever, applying VSync can shrink a spanned window at the portrait monitor's origin. The beta 7 source restores that window to Mainhand once Companion recognizes the reset. Click **Span WoW Now** to span it again. A local candidate recovered in both toggle directions on Forever 1.60.1.71346. Repeat the check with the packaged beta 7 executable. [VSync recovery observations](PERFORMANCE-FOREVER-RENDERING-20261211.md#vsync-window-recovery-on-mainhand)
+
 **Copy Display Diagnostics** now lists each planned custom workspace in
 physical pixels. Left and top match the editor offsets from the display's
 top-left corner. Desktop X and Y locate that corner of the workspace across

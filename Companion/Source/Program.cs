@@ -3156,6 +3156,7 @@ namespace Offhand.Companion
         private readonly Rectangle span;
         private readonly Size originalClient;
         internal readonly string PlanKey;
+        internal readonly bool RestoreToMainhand;
         private string pending;
         private DateTime since;
         internal bool Spent;
@@ -3166,8 +3167,9 @@ namespace Offhand.Companion
         private readonly Queue<DateTime> attempts = new Queue<DateTime>();
         internal const int CooldownSeconds = 10, StableSeconds = 4, AttemptLimit = 3, WindowSeconds = 300;
         internal bool Armed { get { return Confirmed && !Spent && !Rearming && !InFlight; } }
-        internal ClassicGraphicsRecovery(IntPtr handle, Rectangle span, Size originalClient, string planKey)
-        { this.handle = handle; this.span = span; this.originalClient = originalClient; PlanKey = planKey; }
+        internal ClassicGraphicsRecovery(IntPtr handle, Rectangle span, Size originalClient, string planKey,
+            bool restoreToMainhand = false)
+        { this.handle = handle; this.span = span; this.originalClient = originalClient; PlanKey = planKey; RestoreToMainhand = restoreToMainhand; }
         internal static bool IsClassicClient(string wowDir)
         {
             if (string.IsNullOrEmpty(wowDir)) return false;
@@ -3198,6 +3200,8 @@ namespace Offhand.Companion
         }
         internal bool Owns(IntPtr currentHandle, string planKey)
         { return handle == currentHandle && string.Equals(PlanKey, planKey, StringComparison.Ordinal); }
+        internal bool MatchesStrandedReset(Observation current)
+        { return RestoreToMainhand && StandardRespanCheck.MatchesReset(current, handle, span, originalClient); }
         internal void CompleteAttempt(bool succeeded, DateTime now)
         {
             if (Spent || !InFlight) return;
@@ -3255,7 +3259,8 @@ namespace Offhand.Companion
                 && (current.Client == originalClient || current.Bounds.Size == originalClient)
                 && (current.Style & NativeMethods.WS_THICKFRAME) != 0
                 && current.Region == new Rectangle(Point.Empty, span.Size);
-            if (!reset) { Spent = true; StopReason = "unrecognized window change"; return false; }
+            if (!reset || (RestoreToMainhand && !MatchesStrandedReset(current)))
+            { Spent = true; StopReason = "unrecognized window change"; return false; }
             while (attempts.Count > 0 && (now - attempts.Peek()).TotalSeconds >= WindowSeconds) attempts.Dequeue();
             if (attempts.Count >= AttemptLimit) { Spent = true; StopReason = "attempt limit"; return false; }
             attempts.Enqueue(now);
@@ -9610,7 +9615,11 @@ namespace Offhand.Companion
             string mode = plan.IsCustom || plan.FlexibleLayout
                 ? "Custom workspace: selected areas"
                 : plan.SplitSingle ? "Standard layout: equal split" : "Standard layout: full monitors";
-            return mode + "\r\n" + state + "\r\n" + game + "  •  " + workspace;
+            string detail = mode + "\r\n" + state + "\r\n" + game + "  •  " + workspace;
+            if (!plan.IsCustom && !plan.SplitSingle && plan.WorkspaceBounds.Height > plan.WorkspaceBounds.Width
+                && plan.Bounds.Height > plan.MainhandBounds.Height)
+                detail += "\r\nFull portrait can reduce FPS. Try 85% or 75% Render Scale in WoW Graphics.";
+            return detail;
         }
 
         private void UpdateDashboardStatusSummary()
@@ -10183,9 +10192,12 @@ namespace Offhand.Companion
             if (!GraphicsRecoveryEnabled) return;
             ClassicGraphicsRecovery recovery;
             if (!classicRecovery.TryGetValue(process.Id, out recovery) || recovery.Spent) return;
-            if (!isMonitoring || !status.Installed || !IsRecoveryClient(status.WowDir, clientSelection.Current.WrathWindow)
+            if (!isMonitoring || !status.Installed || clientSelection.Current.WrathWindow || !(recovery.RestoreToMainhand
+                ? ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)
+                : IsRecoveryClient(status.WowDir, clientSelection.Current.WrathWindow))
                 || restoredPids.Contains(process.Id) || !spannedPids.Contains(process.Id) || plan == null)
             { classicRecovery.Remove(process.Id); return; }
+            if (recovery.RestoreToMainhand && standardRespanTimer != null) return;
             try {
                 var observed = ReadRecoveryObservation(GetWoWWindowHandle(process));
                 bool wasConfirmed = recovery.Confirmed;
@@ -10205,6 +10217,13 @@ namespace Offhand.Companion
                         trayIcon.ShowBalloonTip(5000, "Offhand recovery paused",
                             "Repeated resets or unstable graphics stopped automatic recovery. Use Span WoW Now or Restore Window.", ToolTipIcon.Info);
                     }
+                    return;
+                }
+                if (recovery.RestoreToMainhand)
+                {
+                    recovery.Spent = true;
+                    if (InvokeRestoreWindow(false, false, recovery))
+                        SetLayoutNotice(process.Id, "WoW reset the span. Your window is back on Mainhand. Click Span WoW Now when ready.");
                     return;
                 }
                 AddLog(RecoveryScope + " graphics reset detected: pre-span client size with stale span clipping. Attempting one recovery.");
@@ -10228,7 +10247,7 @@ namespace Offhand.Companion
             return InvokeRestoreWindow(manual, false);
         }
 
-        private bool InvokeRestoreWindow(bool manual, bool fillConnectedMainhand)
+        private bool InvokeRestoreWindow(bool manual, bool fillConnectedMainhand, ClassicGraphicsRecovery stranded = null)
         {
             if (spanInProgress && !isExplicitExit) return false;
             StopStandardRespanCheck();
@@ -10272,6 +10291,20 @@ namespace Offhand.Companion
                         ? recoveryDisplay.WorkArea : recoveryDisplay.Bounds;
                     desired = workArea;
                 }
+                else if (stranded != null)
+                {
+                    var displays = ReadDisplays();
+                    var plan = MonitorSelection.CreatePlan(appSettings, displays);
+                    if (!known || plan == null || !isMonitoring || activeRemoteSpan != null
+                        || RemoteDesktop.Read() != RemoteDesktop.State.Local
+                        || !stranded.Owns(handle, RecoveryPlanKey(plan, displays))
+                        || !NativeMethods.IsWindowVisible(handle)
+                        || !stranded.MatchesStrandedReset(ReadRecoveryObservation(handle))
+                        || !SpanClipRegion.Matches(handle, plan, plan.Bounds)) return false;
+                    var mainhand = displays[plan.MainhandIndex];
+                    workArea = mainhand.WorkArea.IsEmpty ? mainhand.Bounds : mainhand.WorkArea;
+                    desired = snapshot.Bounds;
+                }
                 else
                 {
                     desired = known ? snapshot.Bounds : new Rectangle(Screen.PrimaryScreen.WorkingArea.Location, new Size(1920, 1080));
@@ -10286,7 +10319,7 @@ namespace Offhand.Companion
                 
                 if (GetWoWWindowHandle(proc) != handle)
                     throw new InvalidOperationException("The selected WoW window changed before it could be restored.");
-                if (known && (manual || recoveringCoADisplay) && activeRemoteSpan == null && !fillConnectedMainhand
+                if (known && (manual || recoveringCoADisplay || stranded != null) && activeRemoteSpan == null && !fillConnectedMainhand
                     && RemoteDesktop.Read() == RemoteDesktop.State.Local)
                 {
                     uint restoreOwner;
@@ -10920,6 +10953,15 @@ namespace Offhand.Companion
                 bool checkStandardRespan = StandardRespanCheck.ShouldWatch(manual, remote, trial,
                     !confirmedClient.WrathWindow && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever),
                     plan, oldClientSize);
+                // In the public Forever client, a later graphics Apply can shrink
+                // the window at the span origin. Rescue a confirmed owned span once.
+                if (GraphicsRecoveryEnabled && !GraphicsRecoveryTestBuild && !remote && !trial && !graphicsRecovery
+                    && isMonitoring && status.Installed && !confirmedClient.WrathWindow && !plan.SplitSingle
+                    && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)
+                    && !plan.MainhandBounds.Contains(plan.Bounds.Location)
+                    && oldClientSize.Width > 0 && oldClientSize.Height > 0 && oldClientSize != bounds.Size)
+                    classicRecovery[proc.Id] = new ClassicGraphicsRecovery(handle, bounds, oldClientSize,
+                        RecoveryPlanKey(plan, displays), true);
 #if GRAININESS_TEST
                 checkStandardRespan = checkStandardRespan && SpanPresentationTest.Mode == SpanTestMode.Baseline;
 #endif
