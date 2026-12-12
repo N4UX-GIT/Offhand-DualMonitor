@@ -234,8 +234,15 @@ guide:SetPoint("RIGHT", UIParent, "RIGHT", 0, 0)
 assert(not preserve(guide, nil, true), "unrelated anonymous windows must remain eligible for popup recovery")
 _G.GuidelimeWindow = guide
 assert(preserve(guide, nil, true), "popup recovery must yield to the published Guidelime window before the bridge tick")
+d = Data()
+arrow = Arrow(d)
+assert(preserve(arrow, nil, true), "popup recovery must leave the newly created TOP arrow to Guidelime")
 Client.Tick()
 Expect(guide, "RIGHT>RIGHT 0.0,-560.0", "the guide must stay at the right edge on a bottom-aligned span")
+Expect(arrow, "TOP>TOP 720.0,-1140.0", "the arrow must remain at the top of Mainhand")
+assert(d.arrowRelative == "TOP" and d.arrowX == 0 and d.arrowY == -20, "arrow offsets must remain unchanged")
+_G.GuidelimeArrow = nil
+assert(not preserve(arrow, nil, true), "the rule must release an obsolete arrow")
 _G.GuidelimeWindow = nil
 assert(not preserve(guide, nil, true), "the rule must release an obsolete guide window")
 

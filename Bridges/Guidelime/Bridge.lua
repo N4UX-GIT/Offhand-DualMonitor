@@ -80,13 +80,13 @@ local fitter = Shared.NewAnchorFitter({
     GuidelimeOngoingWindow = { "CENTER", "CENTER", 0, 0, refit = true,        -- MainWindow.lua MW.updateMainFrame (movable), Options.lua
         saved = flooredSaved("ongoingFrameRelative", "ongoingFrameX", "ongoingFrameY", "CENTER") },
 })
--- A newly opened guide can extend above a shorter Mainhand until the next
--- refresh. Popup recovery would replace RIGHT with CENTER before we can fit
--- it. Match the anonymous frame by its published identity, even on late load.
+-- Popup recovery can replace RIGHT and TOP with CENTER before the first
+-- refresh on a shorter Mainhand. Resolve both anonymous frames by identity
+-- since Guidelime can create the arrow long after opening the guide.
 local bridge = {
     data = {
         frameRules = {
-            preservePopup = { { identity = { "GuidelimeWindow" } } },
+            preservePopup = { { identity = { "GuidelimeWindow", "GuidelimeArrow" } } },
         },
     },
 }
