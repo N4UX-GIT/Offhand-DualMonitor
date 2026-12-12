@@ -1,5 +1,10 @@
 # Offhand Beta 50 and Windows Companion Beta 7
 
+**Hold Beta 50 and its Complete bundle.** The [December 12 individual bridge
+checks](FOREVER-INDIVIDUAL-BRIDGES-20261212.md) found a load-order defect in
+the files below. Keep these hashes for comparison. Recheck the replacement
+candidate and update the reviewed source and hashes before tagging.
+
 ## Reviewed source
 
 Both proposed tags point to `5d0c0c60d2f8035c7bce194f295eb8e043a2fc88`.

@@ -2,6 +2,14 @@
 
 See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the current candidate, Gamepad UI positioning pass and outstanding release checks.
 
+## December 12 individual Forever bridges
+
+The [live results and retests](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
+update the December 10 checklist below. Forever read only 74 of 87 declared
+optional dependencies in the staged addon. Verify actual bridge registration
+as well as visible bounds. General popup recovery can centre a window even
+when its provider bridge did not register.
+
 ## December 12 Beta 50 workspace restart
 
 The [current restart record](../tests/compatibility/forever-workspace-restart.json)
