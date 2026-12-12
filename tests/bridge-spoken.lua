@@ -60,6 +60,7 @@ end
 local WINDOWS = {
     SpokenCompendiumWindow = 0, SpokenContributeBox = 0, SpokenGatheredLines = 0,
     SpokenWelcomeFrame = 40, SpokenNarratorOffer = 40, SpokenProfileTransfer = 0,
+    SpokenHistoryFrame = 0,                          -- UI/History.lua Build
 }
 
 -- 1. Forbidden strings
@@ -90,7 +91,7 @@ Expect(prompt, "TOP>TOP -1280.0,-135.0", "the layout prompt must move to the gam
 for name, y in pairs(WINDOWS) do
     Expect(windows[name], string.format("CENTER>CENTER -1280.0,%.1f", y), name .. " must move to the game monitor")
 end
-Diag("SpokenAnchors=10/10", "diagnostics must count ten moved frames")
+Diag("SpokenAnchors=11/11", "diagnostics must count eleven moved frames")
 
 -- 8. Spoken puts the subtitles back on its default (Subtitle:Reset); the next tick moves them again
 subtitle:ClearAllPoints()
@@ -145,7 +146,7 @@ Expect(sub2, "TOP>BOTTOM 1280.0,336.0", "right half: the subtitles must move to 
 Expect(narrator2, "BOTTOM>BOTTOM 1280.0,200.0", "right half: the minimal narrator must move to the game monitor")
 
 -- 9. Diagnostics and errors
-Diag("SpokenAnchors=2/10", "diagnostics must count two moved frames")
+Diag("SpokenAnchors=2/11", "diagnostics must count two moved frames")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 Client.Reset({loaded={Spoken=true}, width=3840, height=3600, rect={0,0,3840,2160}})
@@ -177,4 +178,35 @@ Client.spanned=false
 Client.Tick()
 assert(skin:DialogPlace(DUIQuestFrame)==-1 and select(2,skin.frame:GetPoint(1))==UIParent)
 SpokenEnv = nil
+
+-- The DialogueUI fix runs only on the Spoken versions read against.
+local function DialogueCase(version)
+    Client.Reset({loaded={Spoken=true}, width=3840, height=3600, rect={0,0,3840,2160}})
+    local offhand = Client.LoadOffhand()
+    local mainhand = Client.Frame("OffhandMainhandFrame", UIParent)
+    offhand.API.GetMainhandFrame = function() return mainhand end
+    DUIQuestFrame = Client.Frame("DUIQuestFrame", UIParent)
+    DUIQuestFrame:SetSize(480,600)
+    DUIQuestFrame:SetPoint("CENTER", mainhand, "CENTER", 300,-40)
+    local player = {
+        frame=Client.Frame("SpokenDialogueUIPlayerFrame",UIParent),
+        Home=function() return 12,3590 end, DialogPlace=function() return -1 end,
+        PlaceDefault=function(self)
+            self.frame:ClearAllPoints()
+            self.frame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",12,-10)
+        end,
+    }
+    SpokenEnv = {AddonVersion=version, DialogueUIPlayer=player, Addon={Layout=function() return {} end}}
+    Client.Load(PATH)
+    player:PlaceDefault()
+    local placed = player:DialogPlace(DUIQuestFrame)
+    local _, rel = player.frame:GetPoint(1)
+    SpokenEnv, DUIQuestFrame = nil, nil
+    return placed, rel, mainhand
+end
+local placed, rel14, main14 = DialogueCase("3.14.0")
+assert(placed==2220 and rel14==main14, "Spoken 3.14.0: the DialogueUI fix must be active")
+placed, rel14 = DialogueCase("3.15.0")
+assert(placed==-1 and rel14==UIParent, "an unlisted Spoken version: the DialogueUI fix must stay off")
+assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 print("PASS: Spoken bridge")

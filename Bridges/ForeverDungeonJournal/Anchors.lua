@@ -4,8 +4,10 @@
 -- UIParent's centre, top or top right (Core/Journal.lua, Core/Bootstrap.lua and, under Systems/,
 -- CharacterExport.lua, Favourites.lua, HomeEdit.lua, LFGButton.lua, MapMarkers.lua,
 -- OnyxiaAttunement.lua, ProgressTransfer.lua, QuestText.lua, RPGMode.lua, RunLogUI.lua and
--- SettingsPanel.lua). With Offhand, UIParent spans every monitor, so those spots land on the seam
--- or on the far monitor.
+-- SettingsPanel.lua). The small map ForeverDungeonJournalSmallMap (Systems/WorldMapOverlay.lua
+-- SmallPlace) sits at TOPRIGHT -24,-250 until the player moves it, the offsets divided by its own
+-- scale. With Offhand, UIParent spans every monitor, so those spots land on the seam or on the far
+-- monitor.
 -- This file moves each of them to the same spot of the game rectangle while it still sits at the
 -- addon's own default (or where this file last put it). Bridge.lua, the journal's window, Escape
 -- and catalog bridge, is a separate registration and is not changed. A window Offhand's Addon
@@ -23,6 +25,15 @@ local API = type(Offhand) == "table" and Offhand.API
 if type(API) ~= "table" or type(API.GetBridgeNamespace) ~= "function" then return end
 local Shared = API.GetBridgeNamespace("Shared")
 if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared.Available("ForeverDungeonJournal") then return end
+
+-- A default the addon divides by the frame's own scale (the factory offsets while it has none).
+local function scaled(x, y)
+    return function(frame)
+        local scale = frame:GetScale()
+        if type(scale) ~= "number" or scale <= 0 then return x, y end
+        return x / scale, y / scale
+    end
+end
 
 local fitter = Shared.NewAnchorFitter({
     ForeverDungeonJournalFrame = { "CENTER", "CENTER", 0, 10 },                     -- Core/Journal.lua
@@ -45,6 +56,7 @@ local fitter = Shared.NewAnchorFitter({
     ForeverDungeonJournalTrackerClosedNotice = { "CENTER", "CENTER", 0, 0 },        -- Systems/RunLogUI.lua
     ForeverDungeonJournalRunTracker = { "TOPRIGHT", "TOPRIGHT", -260, -220 },       -- Systems/RunLogUI.lua
     ForeverDungeonJournalSettings = { "CENTER", "CENTER", 0, 40 },                  -- Systems/SettingsPanel.lua
+    ForeverDungeonJournalSmallMap = { "TOPRIGHT", "TOPRIGHT", -24, -250, default = scaled(-24, -250) }, -- Systems/WorldMapOverlay.lua
 })
 local bridge = {}
 

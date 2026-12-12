@@ -10,6 +10,10 @@ frame, hook, timer or global) unless Gargul is loaded on the Forever client.
 - **Named frames at `CENTER` 0,0:** the roll window `GargulUI_RollerUI_Window`, the GDKP bidder
   `GARGUL_GDKP_BIDDER_WINDOW`, `ReopenMasterLooterButton` and `GARGUL_GEAR_PANEL`. Moved to the centre
   of the game rectangle while they sit at that default.
+- **Item data progress bar `GargulItemDataProgressBar`:** at `TOP -> UIParent TOP 0,-20` while no item
+  picker is open. Gargul re-anchors it on every progress update, so its `SetPoint` is post-hooked and
+  it is moved to the top of the game rectangle at once. Placed above an open picker
+  (`BOTTOMLEFT` on UIParent), it is left alone.
 - **Windows placed by `Interface:restorePosition()`:** every `Interface:createWindow()` window and the
   GDKP auctioneer shortcut. A post-hook moves a plain frame that was just given the `CENTER 0,0`
   default at once, before its `Show()` re-anchors it with `StartMoving`/`StopMovingOrSizing`; a
@@ -30,6 +34,7 @@ frame, hook, timer or global) unless Gargul is loaded on the Forever client.
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek).
-- Read against Gargul 8.1.4 (github.com/papa-smurf/Gargul commit be38a03, toc includes 16001):
-  `Interface/Interface.lua`, `Classes/RollerUI.lua`, `Interface/GDKP/Bidder.lua`, `Classes/MasterLooterUI.lua`.
+- Read against Gargul 8.1.5 (github.com/papa-smurf/Gargul commit b56170b, toc includes 16001):
+  `Interface/Interface.lua`, `Classes/RollerUI.lua`, `Interface/GDKP/Bidder.lua`, `Classes/MasterLooterUI.lua`,
+  `Interface/ItemPicker.lua`.
 - Automated tests pass (tests/bridge-gargul.lua). Live Forever QA is pending.

@@ -1,5 +1,5 @@
--- Bridges/WhatsTraining/Bridge.lua: inert loads, the training window, settings window and
--- Train All confirmation moved from their default spots onto the game rectangle, a saved
+-- Bridges/WhatsTraining/Bridge.lua: inert loads, the training window, recipe source popup,
+-- settings window and Train All confirmation moved from their default spots onto the game rectangle, a saved
 -- (dragged) training window, unspanned and right half.
 local Client = dofile("tests/support/bridge-client.lua")
 
@@ -33,7 +33,8 @@ local function Diag(token, message)
     assert(string.find(text, token, 1, true), string.format("%s: expected %s in %s", message, token, text))
 end
 
--- FloatingFrame.lua: the saved WT_FloatingFramePoint when there is one, else SetPoint("CENTER").
+-- FloatingFrame.lua through wt.MakeMovable (Utils.lua): the saved WT_FloatingFramePoint when
+-- there is one, else SetPoint("CENTER", 0, 0).
 local function Training(saved)
     local f = Client.Frame("WhatsTrainingFloatingFrame", UIParent, { shown = false })
     if saved then
@@ -41,6 +42,13 @@ local function Training(saved)
     else
         f:SetPoint("CENTER")
     end
+    return f
+end
+
+-- Crafting/RecipeSources/Popup.lua through wt.MakeMovable with defaultY 30.
+local function RecipeSources()
+    local f = Client.Frame("WhatsTrainingRecipeSources", UIParent, { shown = false })
+    f:SetPoint("CENTER", 0, 30)
     return f
 end
 
@@ -74,26 +82,33 @@ assert(Listed(), "the bridge must register when WhatsTraining is loaded on Forev
 Client.Tick()
 Expect(training, "CENTER>CENTER -1280.0,0.0", "the training window must move to the game monitor")
 Expect(settings, "CENTER>CENTER -1280.0,0.0", "the settings window must move to the game monitor")
-Diag("WhatsTrainingAnchors=2/3", "diagnostics must count two moved windows")
+Diag("WhatsTrainingAnchors=2/4", "diagnostics must count two moved windows")
 
--- 5. A frame created after the bridge loaded (on the first Train All) is picked up by the next tick
+-- 5. Frames created after the bridge loaded (on the first Train All, on the first recipe source
+-- lookup) are picked up by the next tick
 local confirm = Confirmation()
+local sources = RecipeSources()
 Client.Tick()
 Expect(confirm, "TOP>TOP -1280.0,-135.0", "the confirmation created later must move to the game monitor")
+Expect(sources, "CENTER>CENTER -1280.0,30.0", "the recipe source popup created later must move to the game monitor")
 
 -- 7. The game on the right half: CENTER and TOP delta 1280,0
 Client.rect = { 2560, 0, 5120, 1440 }
 Client.Tick()
 Expect(training, "CENTER>CENTER 1280.0,0.0", "the training window must follow the game to the right half")
 Expect(confirm, "TOP>TOP 1280.0,-135.0", "the confirmation must follow the game to the right half")
+Expect(sources, "CENTER>CENTER 1280.0,30.0", "the recipe source popup must follow the game to the right half")
 Client.rect = { 0, 0, 2560, 1440 }
 Client.Tick()
 
 -- 6. A dragged window is left alone; unspanned puts moved windows back
 settings:ClearAllPoints()
 settings:SetPoint("CENTER", UIParent, "CENTER", 400, 80)
+sources:ClearAllPoints()
+sources:SetPoint("TOP", UIParent, "TOP", -200, -300)
 Client.Tick()
 Expect(settings, "CENTER>CENTER 400.0,80.0", "a dragged settings window must be left alone")
+Expect(sources, "TOP>TOP -200.0,-300.0", "a dragged recipe source popup must be left alone")
 Client.spanned = false
 Client.Tick()
 Expect(training, "CENTER>CENTER 0.0,0.0", "unspanned, the training window must go back to its default")
@@ -110,7 +125,7 @@ Client.Tick()
 Expect(training, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "a saved training window spot must be left alone")
 
 -- 9. Diagnostics and errors
-Diag("WhatsTrainingAnchors=0/3", "diagnostics must count no moved windows")
+Diag("WhatsTrainingAnchors=0/4", "diagnostics must count no moved windows")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 print("PASS: WhatsTraining bridge (inert loads, windows fit, dragged, saved spot, unspanned, right half)")

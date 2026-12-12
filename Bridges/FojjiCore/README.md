@@ -16,12 +16,13 @@ Each frame below moves to the same spot of the game rectangle while at its defau
 - **Modules, when loaded:** `FojjiCoreBattlegroundLog` (`CENTER 0,40`), `FojjiCoreAssignments` (`CENTER`),
   `FojjiCoreAssignImport` (`CENTER 0,80`), `FojjiCoreAssignToast` (`TOP 0,-120`), `FojjiCoreGroupRename`
   (`CENTER 0,120`), `FojjiCoreLayoutBar` (`TOPLEFT 24,-24`), `FojjiCoreChessChallenge` (`TOP 0,-150`),
-  `FojjiCoreProfessionsWindow` (`CENTER`).
+  `FojjiCoreProfessionsWindow` (`CENTER`), `FojjiCoreProfTracker` (`RIGHT -260,80`).
 
 ## What it leaves alone
 
 - Dragged frames and saved spots; `/fc position reset` (centres every window on UIParent and saves it).
-- Mover grid, guides and click catchers (fill UIParent); mover spots saved from
+- Mover grid, guides, the raid-pack layout editor's alignment grid (unnamed,
+  `FojjiCore_RaidTools/RaidPacksLayout.lua`) and click catchers (fill UIParent); mover spots saved from
   UIParent's centre; the cursor colour picker; unlisted module windows (not audited).
 
 ## Diagnostics
@@ -31,5 +32,5 @@ Each frame below moves to the same spot of the game rectangle while at its defau
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek).
-- Read against FojjiCore 4.0.82 (`FojjiCore_4.0.82-classic.zip`, github.com/curseforge-mirror/fojjicore, `FojjiCore_Camelot.toc`).
+- Read against FojjiCore 4.1.0 (github.com/curseforge-mirror/fojjicore, `FojjiCore_Camelot.toc`).
 - Automated tests pass (tests/bridge-fojjicore.lua). Live Forever QA is pending.

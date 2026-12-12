@@ -10,17 +10,31 @@ timer or global) unless Northern Sky Raid Tools is loaded on the Forever client.
 - **Pace comparison display:** `NSRTPaceComparisonFrame`, factory spot `CENTER -400,400`.
 - **Timeline popups:** `NSRTReminderDialogPopup`, `NSRTRenameNotePopup` and `NSRTDeleteNotePopup` at
   `CENTER 0,0`, re-anchored by the addon on every open and moved again as they show.
+- **Layout editor panel:** `NSRTEditModeHUD` (`NorthernSkyRaidTools_UI/UI/EditMode.lua`) at `TOP 0,-60`.
+- **Main window:** `NSUI` (`NorthernSkyRaidTools_Kit/Window.lua`) at `CENTER 0,0`; its position is not
+  saved.
+- **Export/import text boxes:** `NSRTTextBox_AuraSoundsExport`, `NSRTTextBox_AuraSoundsImport`,
+  `NSRTTextBox_AlertsExport`, `NSRTTextBox_AlertsImport`, `NSRTTextBox_AuraGlowExport`,
+  `NSRTTextBox_AuraGlowImport`, `NSRTTextBox_AuraTrackingExport`, `NSRTTextBox_AuraTrackingImport`,
+  `NSRTTextBox_PaceExport` and `NSRTTextBox_PaceImport` (`NorthernSkyRaidTools_Kit/Components.lua`)
+  at `CENTER 0,0`.
+- **Dialogs:** `NSRTDialog_Input_NewEncounterGroup`, `NSRTDialog_Input_AuraGlowNewGroup`,
+  `NSRTDialog_Input_AuraTrackNewGroup`, `NSRTDialog_Input_AuraTrackRenameGroup` and
+  `NSRTDialog_ResetAllAuraSounds` (`NorthernSkyRaidTools_Kit/Components.lua`) at `CENTER 0,0`.
 - Each moves to the same spot of the game rectangle while at that default; back when unspanned.
 
 ## What it leaves alone
 
-- Dragged frames, the main window `NSUI`, the timeline and other DetailsFramework panels.
+- Dragged frames, the timeline and other DetailsFramework panels.
 - `NSI.NSRTFrame`, an invisible `SetAllPoints(UIParent)` frame that the break timer, interrupt
   display and encounter alerts anchor to: NSRT saves those from `GetPoint()` after a drag, so moving
   the parent would shift them on the next load.
 - The reminder texts, icons, bars and their movers (placed from profile settings and stacked at run
-  time), the `UI/Components.lua` dialogs (names built from setting keys), the click-away overlays and
-  the minimap button.
+  time), the `NorthernSkyRaidTools_Kit/Components.lua` dialogs whose names are built from setting
+  keys, the click-away overlays and the minimap button.
+- The layout editor's full-screen dim and grid (`UI/EditMode.lua:158-200`): locals whose lines are
+  anchored straight to UIParent; cosmetic and only shown while editing.
+- The LootCouncil folders: their tocs do not load on Forever.
 
 ## Diagnostics
 
@@ -29,7 +43,9 @@ timer or global) unless Northern Sky Raid Tools is loaded on the Forever client.
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek).
-- Read against github.com/Reloe/NorthernSkyRaidTools commit 8f16aca (both tocs include 16001):
-  `PaceComparison.lua`, `Profiles.lua`, `Reminders.lua`, `NorthernSkyRaidTools.lua`,
-  `NorthernSkyRaidTools_UI/Timeline.lua`, `NorthernSkyRaidTools_UI/UI/Core.lua`.
+- Read against github.com/Reloe/NorthernSkyRaidTools commit 548977c (the `NorthernSkyRaidTools`,
+  `_Kit` and `_UI` tocs include 16001): `PaceComparison.lua`, `Profiles.lua`, `Reminders.lua`,
+  `NorthernSkyRaidTools.lua`, `NorthernSkyRaidTools_UI/Timeline.lua`,
+  `NorthernSkyRaidTools_UI/UI/EditMode.lua`, `NorthernSkyRaidTools_UI/UI/MainWindow.lua`,
+  `NorthernSkyRaidTools_Kit/Window.lua`, `NorthernSkyRaidTools_Kit/Components.lua`.
 - Automated tests pass (tests/bridge-northernskyraidtools.lua). Live Forever QA is pending.

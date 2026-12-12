@@ -46,10 +46,11 @@ unlock toast (CENTER 0,170), the export, import, progress and copy boxes and
 the RPG confirm and done boxes and the tracker-closed notice when they sit on
 UIParent (CENTER 0,0), the two reset boxes (TOP 0,-135), the Onyxia popup
 (TOP 0,-100), the waypoint arrow (TOP 0,-150), the run tracker (TOPRIGHT
--260,-220) and the first quest tracker (TOPRIGHT -330,-230). Dragged windows,
-saved spots and boxes the addon centres on the journal or the tracker are left
+-260,-220), the first quest tracker (TOPRIGHT -330,-230) and the small map
+`ForeverDungeonJournalSmallMap` (TOPRIGHT -24,-250, divided by the small map's
+own scale, until the player moves it). Dragged windows, saved spots and boxes the addon centres on the journal or the tracker are left
 alone. A journal placed with Addon windows is anchored TOPLEFT to BOTTOMLEFT,
 so the two never act on the same anchor. Diagnostics:
 `ForeverDungeonJournalAnchors=<moved>/<total>`. Read against DungeonJournal
-2.1.9 (Forever zip). Contributed by Kintrok (@DCtheGeek).
+3.0.4. Contributed by Kintrok (@DCtheGeek).
 Automated tests pass (tests/bridge-foreverdungeonjournal-anchors.lua). Live Forever QA is pending.

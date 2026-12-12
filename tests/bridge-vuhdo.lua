@@ -63,7 +63,8 @@ Client.Reset(LOADED)
 Client.LoadOffhand()
 CONTAINER_OFFSET_X, CONTAINER_OFFSET_Y = 0, 70
 local options = Centred("VuhDoNewOptionsTabbedFrame", UIParent)
-local profiling = Centred("VuhDoProfilingFrame", UIParent, true)
+local profiling = Centred("VuhDoProfilingFrame", UIParent, true)       -- 3.223 and earlier
+local debugOutput = Centred("VuhDoDebugOutputFrame", UIParent, true)   -- 3.225 and later
 local buffWatch = Client.Frame("VuhDoBuffWatchMainFrame", UIParent)
 buffWatch:SetPoint("TOPLEFT", "UIParent", "TOPLEFT", 130, -130)
 local tooltip = Client.Frame("VuhDoTooltip", UIParent, { shown = false })
@@ -73,9 +74,10 @@ assert(Registered(), "the bridge must register when VuhDo is loaded on Forever")
 Client.Tick()
 Expect(options, "CENTER>CENTER -1280.0,0.0", "the options window must move to the centre of the game rectangle")
 Expect(profiling, "CENTER>CENTER -1280.0,0.0", "the profiling window must move")
+Expect(debugOutput, "CENTER>CENTER -1280.0,0.0", "the debug output window must move")
 Expect(buffWatch, "TOPLEFT>TOPLEFT 130.0,-130.0", "the buff watch is already in the game rectangle's corner")
 Expect(tooltip, "BOTTOMRIGHT>BOTTOMRIGHT -2573.0,70.0", "the tooltip must move to the game rectangle's corner")
-Diag("VuhDoAnchors=3/7", "diagnostics must count the moved frames")
+Diag("VuhDoAnchors=4/8", "diagnostics must count the moved frames")
 
 -- The options window re-centred by VuhDo at init moves again; it moves as it shows too.
 options:Hide()
@@ -118,6 +120,7 @@ PlaceTooltip(tooltip)
 Client.rect = { 2560, 0, 5120, 1440 }
 Client.Geometry()
 Expect(options, "CENTER>CENTER 1280.0,0.0", "the options window must follow the game to the right half")
+Expect(debugOutput, "CENTER>CENTER 1280.0,0.0", "the debug output window must follow the game to the right half")
 Expect(buffWatch, "TOPLEFT>TOPLEFT 2690.0,-130.0", "the buff watch must follow the game to the right half")
 Expect(tooltip, "BOTTOMRIGHT>BOTTOMRIGHT -213.0,90.0", "the tooltip stays at the right half's corner")
 
@@ -140,11 +143,12 @@ Client.spanned = false
 Client.Tick()
 Expect(options, "CENTER>CENTER 0.0,0.0", "unspanned must put the options window back")
 Expect(share, "CENTER>CENTER 0.0,0.0", "unspanned must put the share dialog back")
+Expect(debugOutput, "CENTER>CENTER 0.0,0.0", "unspanned must put the debug output window back")
 Expect(tooltip, "BOTTOMRIGHT>BOTTOMRIGHT -213.0,90.0", "unspanned must put the tooltip back at VuhDo's default")
 Expect(buffWatch, "TOPLEFT>TOPLEFT 400.0,-220.0", "unspanned must leave the dragged buff watch alone")
 
 -- 9. Diagnostics and errors
-Diag("VuhDoAnchors=0/7", "nothing is held moved when not spanned")
+Diag("VuhDoAnchors=0/8", "nothing is held moved when not spanned")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 CONTAINER_OFFSET_X, CONTAINER_OFFSET_Y = nil, nil
 
