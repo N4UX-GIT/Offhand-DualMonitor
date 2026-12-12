@@ -2,11 +2,19 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**Hold both releases pending sign-off.** Addon `c6810174` was tested from `Offhand-v2.1.5-beta.50.zip`, SHA-256 `0ee8727c0b387151d16bfe08f4d18c81606f249d4d60b717f1c688ddab1056c0`. All 278 archive files verified. The separate combat text test on Forever replaced only `Core/HUDTransientFrames.lua` after the backpack pass. Generated topology, coverage and Forever state were preserved. The ZIP below still contains the earlier combat text code.
+**Hold both releases pending sign-off.** The current addon ZIP matches
+`f9e7a934` across 278 files. The complete ZIP contains identical addon
+files and current release notes. Only the combat text change from `605b14e1`
+and the changelog differ from the previous addon ZIP. The reviewed portable
+archive and executable retain their original hashes.
 
-## Backpack retest
+**Passed live on this ZIP.** The [three keyboard backpack checks](COMPATIBILITY.md#december-12-beta-50-keyboard-backpack-pass)
+passed on Forever 71346. The user skipped a repeat of the Gamepad pass.
+The packaged Companion was checked separately from this running local copy.
 
-**All three [release backpack checks](../tests/compatibility/forever-backpack-release.json) passed live on `c6810174`.** On Forever 1.60.1.71346 in native Gamepad UI, the player enabled Baganator 872 through chat with the Blizzard combined backpack open on Offhand. The outgoing character record contained the native position (676.6043, 643.6680) in workspace coordinates. The player confirmed automatic Baganator reopening on Offhand without bag input. With keep-open enabled, keyboard B kept the backpack open. Closing via the radial menu survived reload and keyboard B reopened it on Offhand. The saved BugGrabber log through session 1620 contained no new errors during these checks. The previous [Beta 48 receipt](../tests/compatibility/forever-backpack-beta48-pass6.json) remains available.
+## Earlier Gamepad backpack tests
+
+**All three [earlier backpack checks](../tests/compatibility/forever-backpack-beta50-c6810174.json) passed live on `c6810174`.** On Forever 1.60.1.71346 in native Gamepad UI, the player enabled Baganator 872 through chat with the Blizzard combined backpack open on Offhand. The outgoing character record contained the native position (676.6043, 643.6680) in workspace coordinates. The player confirmed automatic Baganator reopening on Offhand without bag input. With keep-open enabled, keyboard B kept the backpack open. Closing via the radial menu survived reload and keyboard B reopened it on Offhand. The saved BugGrabber log through session 1620 contained no new errors during these checks. The previous [Beta 48 receipt](../tests/compatibility/forever-backpack-beta48-pass6.json) remains available.
 
 The player reported two failures on `ed6ba8f5` (ZIP `354b59afe2c0ea74d829a4d2cc5683cd967545de7ce6066a75793f9d2a81b6fc`). Gamepad B left a merchant open with Blizzard bags. An enabled, visible Baganator 872 backpack did not reopen after reload. The Game Menu closed the stock bag before the provider switch, leaving that handoff untested. The keep-open keyboard setting was already on.
 
@@ -26,7 +34,21 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 1. **OpenMap and restart.** Installed 0.8.18, last live record 0.8.16, latest Forever release 0.8.18. [Upstream changes](https://github.com/openmap-world/openmap/compare/v0.8.17...v0.8.18) introduce API 7 and normalize saved and resized window positions against UIParent. Body width remains separate from the quest pane. All four reviewed provider replays passed. Use 0.8.18 for a new in-game check of window size, quest pane, resize, close/reopen and full restart. Do not substitute replay results for the live record.
 2. **Final addon ZIP.** The backpack checks passed on the current package. Finish the [Forever release pass](COMPATIBILITY.md#forever-release-pass) by quitting, relaunching and re-spanning with map, character panel, backpack and detached chat. Check closed windows too. The restart receipt still refers to 71139. Re-run the archive verifier, provider check with `--check-latest` and compatibility check with `--require-fresh-live` on the tested installation. A different addon ZIP needs a fresh backpack pass.
 3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The existing local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. An actual upgrade, cold auto-span, restore, VSync in both directions and remembered aim still need checks with the packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
-4. **Release details.** Confirm localized What's New text, Store availability and version separately from the paired version, finalize changelog, website links and checksums. The legacy tag job now excludes both upcoming tags locally. Ensure those exclusions reach both tag revisions before tagging. Review the distribution branches and exact artifacts before publication.
+4. **Distribution.** The changelog and bundle notes include the healing fix.
+   All 11 catalogs contain the Beta 50 setup page and locale checks passed.
+   The [US Store catalog](https://displaycatalog.mp.microsoft.com/v7.0/products/9PL4PW84Q90W?market=US&languages=en-us)
+   listed 2.1.905.0 on December 12. The [published downloads](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases)
+   were still Beta 49 and Beta 6. Keep those links until the replacement
+   assets exist and their hashes match. Confirm the legacy release job
+   excludes both upcoming tags at the exact revisions selected.
+5. **Integration.** A trial merge with `main` at `2558d804` found conflicts
+   in CI, CodeQL, the in-game setup guide and the manual spanning guide.
+   A local preview retained the current main branch filters and Beta 50
+   placement labels. The three proposed release-link updates passed the
+   10-page website test with 575 local references. No merge or deployment
+   took place. Main adds a contributor section to the packaged README.
+   Verify against the exact release revision. If the ZIP changes, repeat
+   its package-specific checks.
 
 ## Gamepad UI positioning pass
 
@@ -46,12 +68,13 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 - Run the [priority Forever bridge checks](COMPATIBILITY.md#december-10-beta-50-preparation-on-forever) for Total RP 3, DungeonsForever, Grid2 and OpenXP. Spot-check the remaining new windows. PR #188 stays separate on `codex/pr188-installed-audit`.
 - **Incoming combat text passed the local in-combat check on `605b14e1`.** Both scroll fields were secure after a heal and the player reported normal sizing. BugGrabber session 1626 showed no increase from the 72 failures through session 1623. The private `beta50-combattext2` ZIP verified against all 278 files of that revision. Its runtime matches the local test, with QA markers in the six archived manifests. See the [remaining layout and scroll checks](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever). Repeat package-specific checks against the final archive before promotion.
 - The custom-workspace taskbar report remains deferred pending reporter diagnostics.
-- Automated checks passed for 268 Lua suites, 24 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. The published download link and public Store version still need confirmation at release.
+- Automated checks passed for 268 Lua suites, 24 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. Recheck availability at publication.
 
 ## Local package checksums
 
 | Artifact | SHA-256 |
 | --- | --- |
-| Complete ZIP | `399ccd0df9b360f508839ecdc6f8034e0d1b5c3e4cb75495a7577b43d0a26c52` |
+| Addon ZIP | `f27ab162b4caf1bb6c0322bc559676e0d000c1a37b6a04fa1c87a0984a725727` |
+| Complete ZIP | `be679b53a07c651e33e157446ddbb2b74adba41907ee2badd651906ef1807f59` |
 | Portable ZIP | `3e98bc87ef39aacb1673e9808f609620a31bea6422fa0ac449344d3370cc78dd` |
 | Unsigned MSIX test build | `84d3f54264af3646df307abf5fd73b340ade17db581fff5c0c9471fd4332a3d9` |

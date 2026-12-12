@@ -2,6 +2,32 @@
 
 See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the current candidate, Gamepad UI positioning pass and outstanding release checks.
 
+## December 12 Beta 50 keyboard backpack pass
+
+On Forever 1.60.1.71346, the [active receipt](../tests/compatibility/forever-backpack-release.json)
+records the verified `f9e7a934` addon ZIP. All runtime files matched the
+installed test build, allowing for the three generated Companion files.
+Only the changelog needed updating after the combat text trial. The client
+ran in keyboard mode with keep-open enabled, a 4000×2560 span, portrait
+Offhand on the left and Mainhand on the right. The running local Beta 7
+process differed from the packaged executable.
+
+1. With the character parked, disabled Baganator for this character,
+   saved the addon selection and reloaded. Keyboard B opened Blizzard's
+   combined backpack on Offhand. Re-enabled Baganator by character GUID
+   with the backpack visible, saved and reloaded. Baganator 872 opened
+   below OpenMap before any further bag input.
+2. Keyboard B left it visible. Invoked the visible single-view close
+   button using its Click method, confirmed the empty workspace area and
+   reloaded. The backpack stayed closed. Keyboard B reopened it on Offhand.
+3. Character opened on Offhand and closed again. OpenMap 0.8.18, its
+   quest pane, Chattynator 248 and the backpack were visible at baseline.
+   BugGrabber had no new errors through session 1629. The original provider,
+   keep-open preference and window visibility were restored.
+
+The [earlier Gamepad test](../tests/compatibility/forever-backpack-beta50-c6810174.json)
+belongs to a different ZIP. Gamepad input was skipped on this one.
+
 ## Render scale in Display setup
 
 On clients that expose the render-scale CVar, its writable API and its native slider limits, `/offhand` > **Display setup** > **Render scale** offers a slider, percentage entry and presets within those limits. Changes apply to WoW across layouts. The adjacent counter samples WoW's frame rate twice per second while the tab is visible. The control uses the current game setting when reopened.

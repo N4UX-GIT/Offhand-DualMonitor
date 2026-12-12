@@ -5,12 +5,13 @@
   "client": "Forever 1.60.1.71346",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "cases": {
-    "native-to-baganator": "With the Blizzard combined backpack open on Offhand, the player re-enabled Baganator for this character from chat and reloaded. The saved native handoff was at x 676.6043, y 643.6680. The player confirmed that Baganator opened automatically on Offhand before bag input.",
-    "bag-key-keep-open": "The player confirmed that pressing keyboard B out of combat with keep-open enabled left Baganator visible on Offhand.",
-    "closed-reload-and-reopen": "The player closed the backpack through the radial menu. It stayed closed through reload and keyboard B reopened it on Offhand."
+    "native-to-baganator": "Normal keyboard UI, 4000 x 2560. Disabled Baganator for the character and reloaded. B opened the native combined backpack on Offhand. With it visible, enabled Baganator through C_AddOns and reloaded. Its populated backpack returned below the map on Offhand before any bag input.",
+    "bag-key-keep-open": "With keepBagToggleOpen true, pressed keyboard B and waited over a second. The visible backpack remained in its Offhand position.",
+    "closed-reload-and-reopen": "Invoked the visible Baganator single-view Close button via its Click method. Verified closed, reloaded, verified still closed, then B reopened the backpack on Offhand. The original open bag and enabled provider were restored. No Gamepad retest on this ZIP."
   },
-  "package_sha256": "0ee8727c0b387151d16bfe08f4d18c81606f249d4d60b717f1c688ddab1056c0",
-  "evidence": "docs/BETA50-RELEASE-AUDIT.md",
+  "package_sha256": "f27ab162b4caf1bb6c0322bc559676e0d000c1a37b6a04fa1c87a0984a725727",
+  "evidence": "docs/COMPATIBILITY.md",
+  "observations": "Forever PID 36724. Screenshots at 07:09:20, 07:10:09, 07:10:20, 07:11:36, 07:12:18 and 07:12:29. BugGrabber through session 1629 showed no new errors. Local Companion, before the packaged executable restart.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "c1ba3996b40a7ff47abad0f59166562af34070c5d2cb9eddb4bee583be101a47",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -25,10 +26,10 @@
     "Core/WorkspaceToggleKeys.lua": "e27997523325533b98bffafb15a2227ebcc2c4027a2a77d6991cffc6652e36e9"
   },
   "recorded_at": "2026-12-12",
-  "candidate": "c6810174",
+  "candidate": "f9e7a934",
   "providers": {
     "Offhand": "2.1.5-beta.50",
     "Companion": "2.1.9-beta.7 (local build)",
-    "Bags": "Blizzard combined bags and Baganator 872, native Gamepad UI"
+    "Bags": "Blizzard combined backpack and Baganator 872, keyboard UI"
   }
 }
