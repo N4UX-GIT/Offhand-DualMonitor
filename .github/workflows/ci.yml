@@ -38,6 +38,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Archive verifier tests failed.' }
           python -m unittest discover -s tests -p test_published_assets.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Release asset verification tests failed.' }
+          python -m unittest discover -s tests -p test_prepare_beta50.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Beta 50 and Companion Beta 7 staging tests failed.' }
           ./package.ps1 -AddonOnly -Version ci
           python scripts/verify-addon-archive.py dist/Offhand-vci.zip --revision $env:GITHUB_SHA `
             --checksums dist/checksums-addon-vci-sha256.txt

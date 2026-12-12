@@ -6,7 +6,9 @@
 matches all 278 files at `858ed5fb`. The standalone Companion includes
 the rapid-relaunch fix. The complete bundle contains the same addon and
 executable plus the updated release notes. Files are under
-`dist/beta50-beta7-858ed5fb/`. Nothing has been published.
+`dist/beta50-beta7-858ed5fb/`. The [release procedure](BETA50-STAGING.md)
+uses the same binaries in two local folders under `dist/beta50-companion7-release/`.
+Nothing has been published.
 
 The [keyboard backpack pass](COMPATIBILITY.md#december-12-beta-50-keyboard-backpack-pass)
 and [workspace restart](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
@@ -51,7 +53,7 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 ## Closed investigations
 
 - **Baganator 872 combat recovery.** On the earlier `795d35aa` candidate the player confirmed that bags reopened on Offhand and movement stayed with the character after every tested combat cycle. Baganator still closes during combat in Gamepad UI. The new build retains that code. Manual focus, close and item use remain ordinary regression checks. [Evidence](COMPATIBILITY.md#december-12-controller-world-targeting-on-forever)
-- **Warmane build 12340.** The reporter accepted setup and both bar replacements on private builds. Carry the changes forward and smoke-test the final pair. [Evidence and limits](WOTLK-335A-TESTING.md)
+- **Warmane build 12340.** The user confirmed the final-build smoke test was already performed. This closes the requested check. The earlier reporter acceptance covers setup and both bar replacements on private builds. [Evidence and limits](WOTLK-335A-TESTING.md)
 
 ## Promotion checks
 
@@ -77,18 +79,18 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
    The [US Store catalog](https://displaycatalog.mp.microsoft.com/v7.0/products/9PL4PW84Q90W?market=US&languages=en-us)
    listed 2.1.905.0 on December 12. The [published downloads](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases)
    were still Beta 49 and Beta 6. Keep those links until the replacement
-   assets exist and their hashes match. At `858ed5fb` the legacy build
-   excludes both `v2.1.5-beta.50` and `v2.1.9-beta.7`. No dedicated job
-   targets either tag. Confirm the release route and the exact assets
-   before tagging.
-5. **Integration.** A trial merge with local `origin/main` at `2558d804` found conflicts
-   in CI, CodeQL, the in-game setup guide and the manual spanning guide.
-   A local preview retained the current main branch filters and Beta 50
-   placement labels. The three proposed release-link updates passed the
-   10-page website test with 575 local references. No merge or deployment
-   took place. Main adds a contributor section to the packaged README.
-   Verify against the exact release revision. If the ZIP changes, repeat
-   its package-specific checks.
+   assets exist and their hashes match. The legacy build excludes both tags.
+   The [manual workflow](../.github/workflows/beta50-review.yml) checks
+   the selected release and can verify an existing draft with read access.
+   Both packages were staged locally. Remote review and publication remain pending.
+5. **Integration.** Local merge `53c61b53` includes `origin/main` at
+   `2558d804`. CI and CodeQL use main's current branch filters. Both guides
+   retain Beta 50's placement labels. Website integrity passed for 10 pages
+   and 575 references. The separately rebuilt merge ZIP verified against
+   that merge. After line-ending normalization, only the contributor section
+   in README changed the packaged content. The proposed release source
+   `5d0c0c60` includes the tested addon, both receipts and the bundle notes.
+   A different ZIP requires new package-specific checks.
 
 ## Gamepad UI positioning pass
 
@@ -105,7 +107,7 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 ## Other sign-off items
 
-- Run the [priority Forever bridge checks](COMPATIBILITY.md#december-10-beta-50-preparation-on-forever).
+- Individual [Forever bridge checks](COMPATIBILITY.md#december-10-beta-50-preparation-on-forever) are deferred to a separate thread.
   The December 12 installation contains Total RP 3 3.5.7, DungeonsForever
   2.2.50, Grid2 4.1.17 and OpenXP 2.0.16. Check popup reuse, minimap
   positioning, saved layouts and combat controls respectively. Spot-check
