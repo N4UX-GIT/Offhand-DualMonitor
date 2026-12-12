@@ -376,7 +376,18 @@ for i, path in ipairs(expectedAnchorBridges) do
 end
 local foreverText = assert(io.open("Offhand_Forever.toc", "rb")):read("*a")
 assert(foreverText:match("## OptionalDeps:%s*DaylightUI"), "Forever manifest should declare OptionalDeps: DaylightUI for load order")
-local foreverOptionalDeps = "," .. (assert(foreverText:match("## OptionalDeps:([^\r\n]*)")):gsub("%s", "")) .. ","
+-- Forever 1.60.1.71346 combines repeated OptionalDeps declarations but
+-- truncated a 1,204-byte ASCII line at 1,024, dropping the last 13 names.
+local foreverOptionalDeps = {}
+for line in foreverText:gmatch("[^\r\n]+") do
+    local names = line:match("^## OptionalDeps:(.*)$")
+    if names then
+        assert(#line <= 1024, "Forever OptionalDeps exceeds 1024 bytes. Split it across more lines.")
+        for name in names:gmatch("[^,]+") do
+            foreverOptionalDeps[name:match("^%s*(.-)%s*$")] = true
+        end
+    end
+end
 for _, target in ipairs({ "AnglersJournal", "Beastfinder", "BeastTrainingTracker", "DialogueUI", "EasyFishing", "ForeverLedger", "ForeverPlus", "Gathercraft",
     "MobInfo2", "Questie", "QuestieTrace", "RareScanner", "ForeverDungeonJournal", "ForeverDungeonRoutes",
     "AllTheThings", "Atlas", "AtlasLootClassic", "AtlasLootContinued", "Attune", "Auctionator",
@@ -390,7 +401,7 @@ for _, target in ipairs({ "AnglersJournal", "Beastfinder", "BeastTrainingTracker
     "Achievements", "Angleur", "Capping", "CraftersJournal", "CraftProfit", "DarkMode", "DoesItDie", "UsefulPlatesAndTooltips",
     "MountRoutePlanner", "Myslot", "PallyPower", "RareNet", "Skillwright", "SpellActivationOverlay", "TrainerSpells",
     "Books_on_map_Forever", "DungeonsForever", "Grid2", "Guidelime", "LoreForever", "OpenXP", "social_diary", "totalRP3", "WhisperMessenger" }) do
-    assert(foreverOptionalDeps:find("," .. target .. ",", 1, true),
+    assert(foreverOptionalDeps[target],
         "Forever manifest should declare OptionalDeps: " .. target .. " so its bridge loads after it")
 end
 assert(not foreverText:match("## Dependencies:"), "Offhand must never require third-party addons via Dependencies")
