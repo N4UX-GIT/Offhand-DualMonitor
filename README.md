@@ -231,7 +231,7 @@ Offhand leaves the Edit Mode manager and protected HUD frames entirely under Bli
 ## 🛟 Offhand Monitor Recovery
 
 Drag supported windows by their headers between either monitor freely. 
-If you accidentally drag a window off-screen or change your monitor configuration and lose a panel, open **Help & recovery → Recovery & Preview → Move All Panels to Mainhand**, or type `/offhand gather`. After confirmation, this moves eligible open windows back to the Mainhand Monitor. Use **Recover Missing UI** in the same section when you want to recover only off-screen elements. 
+If you accidentally drag a window off-screen or change your monitor configuration and lose a panel, open **Help & recovery → Recovery & Preview → Move All Panels to Mainhand**, or type `/offhand gather`. After confirmation, this moves eligible open windows back to the Mainhand Monitor. Use **Recover Missing UI** in the same section when you want to recover only off-screen elements.
 
 To return to one monitor, simply disable Offhand's dual-monitor mode in-game, and click **Restore Window** in the Companion App to restore the bordered bounds remembered before the first span. If a saved display disconnects, automatic recovery still fills the surviving Mainhand. The display controls refresh automatically when Windows reports a monitor connection change.
 

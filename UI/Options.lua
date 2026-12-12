@@ -1074,12 +1074,12 @@ function Options:CreateFloatingPanel()
         for _, t in ipairs(tabConfig) do
             local isActive = (tabIndex == t.id)
             SetShown(t.frame, isActive)
-            
+
             local btn = tabButtons[t.id]
             if btn then
                 Controls.SetChoiceSelected(btn, isActive)
             end
-            
+
             if isActive then
                 activePage = t.frame
                 optionsScrollChild:SetHeight(t.frame:GetHeight())

@@ -68,4 +68,3 @@ bars:Report()
 assert(table.concat(lines, "\n"):find("Dominos 1 | visible=false | alpha=0.00", 1, true))
 assert(a.writes == 2 and b.writes == 1)
 print("PASS: stock Wrath Dominos and Bartender4 bar geometry, UI scale, ownership, combat and Restore")
-

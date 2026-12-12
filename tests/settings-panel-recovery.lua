@@ -189,4 +189,3 @@ assert(panel.width == 920 and panel.height == 724,
     "Settled UI_SCALE_CHANGED must repair a shrunken SettingsPanel automatically")
 
 print("PASS: SettingsPanel size recovery across UI scales and Init events verified")
-

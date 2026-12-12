@@ -161,4 +161,3 @@ assert(c.textLocations.startY == 216 and c.textLocations.endY == 159 * c.textSca
 reset(false)
 assert(tick() > 1800, "the installed post-hook must become inert on Restore")
 print("PASS: Forever incoming combat text at a raised Mainhand origin")
-
