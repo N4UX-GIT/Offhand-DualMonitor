@@ -18,6 +18,7 @@ local gamepadMainMenuState = setmetatable({}, { __mode = "k" })
 local gamepadMainMenuStatus = "unavailable"
 local gamepadReticleStatus = "unavailable"
 local gamepadLootStatus = "unavailable"
+local catalogShopStatus
 local gamepadDestinationPanelState = setmetatable({}, { __mode = "k" })
 local gamepadDestinationPanelStatus = {}
 local gamepadDestinationDragHandles = setmetatable({}, { __mode = "k" })
@@ -1319,6 +1320,7 @@ end
 
 function Mainhand:GetForeverGamepadDestinationPanelDiagnostics()
     local entries = {}
+    if catalogShopStatus then entries[#entries + 1] = "CatalogShopFrame:" .. catalogShopStatus end
     for _, name in ipairs(gamepadDestinationPanelNames) do
         if gamepadDestinationPanelStatus[name] then
             entries[#entries + 1] = name .. ":" .. gamepadDestinationPanelStatus[name]
@@ -1432,6 +1434,49 @@ local function PositionActionBarEditor(editor, shown)
     local rect = shown and ActiveGamepadRect() or nil
     TranslateGamepadAnchor(editorAnchor, editor, UIParent, "CENTER", 0, 0, rect)
     TranslateGamepadAnchor(pageAnchor, editor.PageUnit, editor, "BOTTOM", 0, 25, rect)
+end
+
+-- Forever's catalog uses a screen-relative CENTER +20 and fits to the
+-- entire window on show. Keep the native margin for the footer, scoped to
+-- Mainhand. Never attach handlers, drag handles or bindings to the Store.
+local shopOwner, shopX, shopY, shopScale
+local function PositionCatalogShop(frame, shown)
+    if IsPlayerCombatRestricted() then return "combat" end
+    if frame ~= shopOwner then shopOwner = nil end
+    if not frame or frame:IsForbidden() then return "unavailable" end
+    if frame:GetParent() ~= UIParent or (frame.IsUserPlaced and frame:IsUserPlaced())
+        or frame:GetNumPoints() ~= 1 then return "external-owner" end
+    local point, relative, edge, x, y = frame:GetPoint(1)
+    if point ~= "CENTER" or edge ~= "CENTER" or (relative and relative ~= UIParent)
+        or not ((x == 0 and y == 20) or (shopOwner == frame
+            and math.abs(x - shopX) < 0.01 and math.abs(y - shopY) < 0.01)) then
+        shopOwner = nil
+        return "external-owner"
+    end
+    local rect = shown and ActiveGamepadRect() or nil
+    if not rect and not shopOwner then return "inactive" end
+    local width, height = LootNumber(frame, "GetWidth"), LootNumber(frame, "GetHeight")
+    local sw, sh = LootNumber(UIParent, "GetWidth"), LootNumber(UIParent, "GetHeight")
+    local scale = LootNumber(frame, "GetScale")
+    if not width or width <= 0 or not height or height <= 0 or not sw or sw <= 0
+        or not sh or sh <= 0 or not scale or scale <= 0 then return "geometry" end
+    -- Mirror FrameUtil.UpdateScaleForFitSpecific and CatalogShopConstants.ScreenPadding.
+    local native = math.min(1, sw / (width + 100), sh / (height + 100))
+    if math.abs(scale - native) > 0.0001 and
+        (not shopOwner or math.abs(scale - shopScale) > 0.0001) then return "external-scale" end
+    local target, tx, ty = native, 0, 20
+    if rect then
+        target = math.min(native, rect.width / (width + 100), rect.height / (height + 100))
+        if target <= 0 then return "geometry" end
+        tx = (rect.left + rect.right - sw) / (2 * target)
+        ty = ty + (rect.bottom + rect.top - sh) / (2 * target)
+    end
+    if math.abs(scale - target) > 0.0001 then frame:SetScale(target) end
+    if math.abs(x - tx) > 0.01 or math.abs(y - ty) > 0.01 then
+        frame:SetPoint("CENTER", relative, "CENTER", tx, ty)
+    end
+    shopOwner, shopX, shopY, shopScale = rect and frame or nil, tx, ty, target
+    return rect and "centered" or "restored"
 end
 
 function Mainhand:ConstrainForeverGamepadLoot()
@@ -1586,6 +1631,7 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
     local panelElapsed = 0
     local shownWorldMap
     local shownEditor
+    local shownShop
     local worldMapMaximized
     local shownDestinations = {}
     gamepadMainMenuController:SetScript("OnUpdate", function(_, elapsed)
@@ -1642,6 +1688,14 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         local panelInterval = stableGamepadMode and GAMEPAD_ACTIVE_PANEL_INTERVAL
             or GAMEPAD_INACTIVE_PANEL_INTERVAL
         local panelUpdateDue = panelElapsed >= panelInterval
+        local shop = _G.CatalogShopFrame
+        local visibleShop = stableGamepadMode and shop and not shop:IsForbidden()
+            and shop:IsShown() and shop or nil
+        if visibleShop ~= shownShop or (panelUpdateDue and (visibleShop or shopOwner)) then
+            shownShop = visibleShop
+            local ok, status = pcall(PositionCatalogShop, shop, visibleShop)
+            catalogShopStatus = ok and status or "move-blocked"
+        end
         local editor = _G.GamepadActionBarEditFrame
         local visibleEditor = stableGamepadMode and editor and not editor:IsForbidden()
             and editor:IsShown() and editor or nil

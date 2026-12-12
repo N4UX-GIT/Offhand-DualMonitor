@@ -294,4 +294,59 @@ update()
 assert(editor.x == -2880 and page.x == -2880, "do not write during a mode transition")
 update()
 assert(editor.x == 0 and page.y == 25, "restore after leaving Gamepad UI")
-print("PASS: Forever loot opening, hint placement and action-bar editor anchors")
+-- CatalogShopMixin uses a screen-relative point and refits to the whole
+-- window on every show. The footer needs space outside the frame.
+editor.shown, gamepad = false, true
+update(); update()
+local shop = loot()
+shop.width, shop.height, shop.x, shop.y = 1615, 932, 0, 20
+shop.protected, shop.scales = true, 0
+function shop:GetNumPoints() return 1 end
+function shop:GetPoint() return "CENTER", self.relative, "CENTER", self.x, self.y end
+function shop:GetScale() return self.scale end
+function shop:SetScale(s)
+    assert(not combat)
+    self.scale, self.scales = s, self.scales + 1
+end
+function shop:SetPoint(p, rel, edge, x, y)
+    assert(not combat and p == "CENTER" and rel == self.relative and edge == "CENTER")
+    self.x, self.y, self.writes = x, y, self.writes + 1
+end
+function shop:ClearAllPoints() error("do not detach the Store") end
+function shop:SetAttribute() error("never operate the Store") end
+CatalogShopFrame = shop
+UIParent.GetWidth = function() return 4000 end
+UIParent.GetHeight = function() return 2560 end
+rect.left, rect.bottom, rect.right, rect.top = 1440, 6, 4000, 1446
+controller.scripts.OnUpdate(controller, 0.005)
+assert(shop.x == 720 and shop.y == -534 and shop.scale == 1)
+update()
+assert(shop.writes == 1 and shop.scales == 0)
+shop.shown = false
+update()
+assert(shop.x == 0 and shop.y == 20)
+shop.relative, shop.shown, combat = UIParent, true, true
+rect.left, rect.bottom, rect.right, rect.top = 0, 1100, 1280, 1820
+rect.width, rect.height = 1280, 720
+update()
+assert(shop.writes == 2 and shop.scales == 0)
+combat = false
+update(); update()
+assert(shop.scale == 720 / 1032 and shop.scales == 1)
+assert(math.abs(shop.x * shop.scale + 1360) < 0.01)
+assert(math.abs((shop.y - 20) * shop.scale - 180) < 0.01)
+assert(shop.writes == 3 and addon.Mainhand:GetForeverGamepadDestinationPanelDiagnostics():find("CatalogShopFrame:centered"))
+rect.isSpanned = false
+update()
+assert(shop.x == 0 and shop.y == 20 and shop.scale == 1)
+rect.isSpanned, shop.forbidden = true, true
+update()
+shop.forbidden, shop.x = false, 19
+update()
+shop.x, shop.scale = 0, 0.8
+update()
+assert(shop.writes == 4 and shop.scales == 2, "respect custom Store placement and scale")
+shop.scale, ConsolePort = 1, {}
+update()
+assert(shop.writes == 4 and shop.scales == 2)
+print("PASS: Forever loot opening, hints, action-bar editor and catalog placement")

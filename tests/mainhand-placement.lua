@@ -1172,6 +1172,7 @@ end
 -- Native open can assign the upper-left point even when an existing mover
 -- position is saved. Exercise a root and a load-on-demand alias between polls.
 local openingDestinations = {
+    "MerchantFrame", "GossipFrame", "QuestFrame",
     "CharacterFrame", "PlayerSpellsFrame", "CalendarFrame", "CommunitiesFrame",
     "SocialUIFrame", "CollectionsJournal", "ContainerFrameCombinedBags",
     "TaxiFrame", "MailFrame", "OpenMailFrame", "AuctionHouseFrame", "AuctionFrame",
@@ -1183,6 +1184,7 @@ for _, name in ipairs(openingDestinations) do
     local destination = frame(name)
     destination.shown = false
     destination.protected = name == "PlayerSpellsFrame" or name == "SocialUIFrame"
+        or name == "GossipFrame" or name == "QuestFrame"
     destination:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 24, -36)
     _G[name] = destination
 end
