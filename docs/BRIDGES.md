@@ -199,6 +199,8 @@ Every callback is optional and runs inside `pcall`:
 
 On Forever, a bag provider can implement `OpenNativeHandoff(services)` to reopen a Blizzard backpack that was open on Offhand before the reload. Offhand calls this when the provider is the sole replacement bag owner. Return the visible backpack frame so Offhand can restore its position, `"wait"` if the provider is still initializing, or `nil` to end the request. The provider's open operation must leave an already open backpack visible.
 
+A provider can implement `OpenAfterCombatClose(frame, hiddenAt, services)` to restore its own backpack after combat in Forever Gamepad UI. `hiddenAt` is the `GetTime()` value from the Offhand root’s hide. The provider must match its combat-close event before opening the backpack. The core checks workspace persistence, placement and visibility again after lockdown ends.
+
 ## 5. Public services (`Offhand.API`)
 
 Added by `Core/Bridges.lua`:

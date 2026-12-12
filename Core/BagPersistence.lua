@@ -467,6 +467,12 @@ function Bags:RegisterRoot(name, frame)
         if Offhand.WorkspaceToggleKeys then Offhand.WorkspaceToggleKeys:Update(frame) end
     end
     local function Changed()
+        if owner.provider.OpenAfterCombatClose and InCombatLockdown() and Offhand.isForever
+            and not Bags.paused and Offhand.IsGamepadUIEnabled and Offhand:IsGamepadUIEnabled()
+            and TrackEnabled() and IsSpanned()
+            and not (frame.IsForbidden and frame:IsForbidden()) and Offhand.Canvas.IsFrameOnWorkspace(frame) then
+            Bags.combatClose = { owner = owner, frame = frame, time = GetTime() }
+        end
         if Bags.nativeBagHandoff and owner.provider.OpenNativeHandoff and not frame:IsShown() then
             -- The new owner already showed and closed its bag while login was
             -- waiting for a span, input, or vendor data. Respect that close.
@@ -501,6 +507,7 @@ function Bags:RegisterRoot(name, frame)
     -- A bag addon can show its root before laying out its contents. Sample
     -- after that callback returns so the pre-layout size cannot revoke placement.
     frame:HookScript("OnShow", function()
+        if Bags.combatClose and Bags.combatClose.owner == owner then Bags.combatClose = nil end
         UpdateBagEscapeRegistration(frame, name, DirectEscapeOwner(name, frame) ~= nil)
         C_Timer.After(0, CaptureAfterLayout)
     end)
@@ -1181,6 +1188,17 @@ function Bags:ResumeWhenWorkspaceReady()
     if self.waitingForWorkspace and IsSpanned() then self:Resume() end
 end
 
+local function RestoreCombatBackpack()
+    local request = Bags.combatClose
+    if not request or InCombatLockdown() or InputReserved() then return end
+    Bags.combatClose = nil
+    local frame = request.frame
+    if Bags.paused or not TrackEnabled() or not Offhand:IsGamepadUIEnabled() or not IsSpanned()
+        or Offhand._displayGeometryTransitionActive or (frame.IsForbidden and frame:IsForbidden())
+        or frame:IsShown() or not Offhand.Canvas.IsFrameOnWorkspace(frame) then return end
+    CallProvider(request.owner, "OpenAfterCombatClose", frame, request.time, bridgeBagServices)
+end
+
 local events = CreateFrame("Frame")
 for _, event in ipairs({"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "CINEMATIC_STOP"}) do
     events:RegisterEvent(event)
@@ -1197,6 +1215,7 @@ events:SetScript("OnEvent", function(_, event, addonName)
             end
         else
             Bags.worldSuspended = true
+            Bags.combatClose = nil
             Bags.resumeCaptureOnControl = nil
             Bags.waitingForInput, Bags.waitingForCombat = nil, nil
         end
@@ -1253,4 +1272,6 @@ events:SetScript("OnEvent", function(_, event, addonName)
             end)
         end
     end
+    if Bags.combatClose and (event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_CONTROL_GAINED"
+        or event == "CINEMATIC_STOP") then RestoreCombatBackpack() end
 end)

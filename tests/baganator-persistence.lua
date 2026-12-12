@@ -181,6 +181,58 @@ onEvent(nil, "PLAYER_CONTROL_GAINED")
 flush()
 assert(not tracker.paused and not bag.shown, "ordinary control gain resumes capture without opening bags")
 
+-- Baganator's gamepad combat CloseAll and the root hide are synchronous,
+-- but the provider may hear CloseAll on either side of its own hide handler.
+do
+    local now, opens = 1, 0
+    local previousTime, previousSyndicator = GetTime, Syndicator
+    GetTime = function() return now end
+    Syndicator = { API = { GetCurrentCharacter = function() return "Current" end } }
+    Baganator.CallbackRegistry.TriggerEvent = function(_, event)
+        assert(event == "BagShow" and not combat)
+        opens = opens + 1
+        bag:Show()
+    end
+    addon.isForever, addon.IsGamepadUIEnabled = true, function() return true end
+    canManagePanels = false -- native Gamepad UI still owns ordinary panel management
+    local function enter(open, hideFirst)
+        now = now + 1
+        combat = true
+        if open and hideFirst then bag:Hide() end
+        baganatorCallbacks.CloseAll()
+        if open and not hideFirst then bag:Hide() end
+        flush()
+        assert(not bag.shown)
+    end
+    local function leave()
+        now = now + 1
+        combat = false
+        onEvent(nil, "PLAYER_REGEN_ENABLED")
+        flush()
+    end
+    for _, hideFirst in ipairs({false, true}) do
+        bag:Show()
+        enter(true, hideFirst)
+        leave()
+        assert(bag.shown)
+        bag:Hide()
+    end
+    enter(false); leave()
+    assert(opens == 2 and not bag.shown, "a closed backpack stays closed")
+    bag.x = 2000; bag:Show(); enter(true); leave()
+    assert(not bag.shown, "a Mainhand bag stays closed")
+    bag.x = 100; bag:Show(); combat = true; bag:Hide(); leave()
+    assert(not bag.shown, "an unrelated combat hide is not the vendor's combat close")
+    bag:Show(); enter(true); addon.db.persistentWorkspacePanels = false; leave()
+    assert(not bag.shown, "disabling persistence cancels the pending open")
+    addon.db.persistentWorkspacePanels = nil
+    bag:Show(); enter(true); onEvent(nil, "PLAYER_LEAVING_WORLD"); leave()
+    assert(not bag.shown and opens == 2, "combat intent cannot cross world changes")
+    onEvent(nil, "PLAYER_ENTERING_WORLD"); flush()
+    addon.isForever, addon.IsGamepadUIEnabled, canManagePanels = false, nil, true
+    GetTime, Syndicator, Baganator.CallbackRegistry.TriggerEvent = previousTime, previousSyndicator, nil
+end
+
 -- A newly created character can inherit the account profile's saved-open bag.
 -- Do not restore it while Blizzard owns input for the intro; resume only after
 -- PLAYER_CONTROL_GAINED so Escape remains the cinematic skip/menu key.

@@ -81,6 +81,7 @@ local function DiscoverBaganatorRoots(register, deep, services)
 end
 
 local callbacksInstalled
+local combatCloseTime
 
 local function InstallBaganatorCallbacks(services)
     if callbacksInstalled or not IsBaganatorLoaded() then return callbacksInstalled end
@@ -89,6 +90,7 @@ local function InstallBaganatorCallbacks(services)
     if not registry or not registry.RegisterCallback then return nil end
     callbacksInstalled = true
     registry:RegisterCallback("BackpackFrameChanged", function(_, frame)
+        combatCloseTime = nil
         if not services.DiscoverEnabled() or not frame or not frame.GetName then return end
         services.RegisterRoot(frame:GetName(), frame)
     end)
@@ -102,6 +104,13 @@ local function InstallBaganatorCallbacks(services)
         -- first root is found, never on a timer.
         C_Timer.After(0, function() services.Discover(true) end)
     end)
+    if API.IsForeverClient() then
+        registry:RegisterCallback("CloseAll", function()
+            -- The vendor hides its open root synchronously in this dispatch.
+            -- GetTime is shared by both callbacks regardless of listener order.
+            if InCombatLockdown() then combatCloseTime = GetTime() end
+        end)
+    end
     return true
 end
 
@@ -211,6 +220,11 @@ API.RegisterBridge("Baganator", {
         -- Baganator replaces the shared bag toggle global.
         ClaimsSharedToggle = IsBaganatorLoaded,
         OpenNativeHandoff = OpenNativeHandoff,
+        OpenAfterCombatClose = function(frame, hiddenAt, services)
+            if hiddenAt ~= combatCloseTime or _G[frame:GetName()] ~= frame then return end
+            combatCloseTime = nil
+            OpenNativeHandoff(services)
+        end,
         -- The vendor can briefly clear its anchors during a bag rebuild.
         rebuildsAnchors = true,
         -- Forever Baganator reports its root's actual hide.
