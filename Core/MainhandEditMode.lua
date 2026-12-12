@@ -1446,7 +1446,16 @@ local function RememberCharacterLayout(controllerLayout, record, manual)
     local records = OffhandCharDB.mainhandLayoutsByMode
     if type(records) ~= "table" then records = {}; OffhandCharDB.mainhandLayoutsByMode = records end
     if manual == nil then manual = RecordManualMode(record) end
-    records[LayoutModeKey(controllerLayout, manual)] = record
+    local mode = LayoutModeKey(controllerLayout, manual)
+    local prior = records[mode]
+    if not manual and type(prior) == "table" and type(prior.generatedName) == "string"
+        and prior.generatedName ~= record.generatedName and prior.geometrySignature and record.geometrySignature
+        and not GeometrySignaturesMatch(prior.geometrySignature, record.geometrySignature) then
+        -- Setup can offer this native row again when its original span returns.
+        records[mode .. ":" .. prior.generatedName] = prior
+    end
+    if type(record.generatedName) == "string" then records[mode .. ":" .. record.generatedName] = nil end
+    records[mode] = record
 end
 
 
@@ -1761,6 +1770,24 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     end
     local generatedName = matchingRecord and matchingRecord.generatedName or nil
     local generated, _, generatedIndex = FindNamedLayout(data, presets, generatedName)
+    local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+    local separateSpan = characterType and generated and generated.layoutType == characterType
+        and metrics and metrics.companionTopology and metrics.isSpanned
+        and matchingRecord.geometrySignature and not GeometrySignaturesMatch(matchingRecord.geometrySignature, self:GetGeometrySignature())
+    if separateSpan then
+        if repairFrameName or repairSystems then return false, "stale" end
+        -- Use the original source for a new fit. Never translate or overwrite
+        -- the full-height HUD to accommodate a shorter Companion workspace.
+        if not explicitSource then
+            local available = self:GetCharacterSetupLayoutStatus()
+            if available.available and not available.transferReview then
+                local used, name, moved = self:UseExistingEditModeLayout(available.name, true)
+                if not used then return false, name end
+                return true, name, moved, "active"
+            end
+        end
+        generatedName, generated, generatedIndex = nil, nil, nil
+    end
     local legacyLayout, previousAccountLayout
     if characterType and (not generated or generated.layoutType ~= characterType) then
         if generated and GeometrySignaturesMatch(matchingRecord.geometrySignature, self:GetGeometrySignature()) then
@@ -2055,6 +2082,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
             -- The native save was accepted but the row may arrive later.
             -- Remember the requested name for the next attempt without
             -- claiming it as the active layout.
+            if separateSpan then RememberCharacterLayout(controllerLayout, matchingRecord, false) end
             RememberCharacterLayout(controllerLayout, generatedRecord)
             return false, "save"
         end
@@ -2107,6 +2135,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
 
     generatedRecord.generatedID = targetID
     generatedRecord.activationPending = activationPending and true or nil
+    if separateSpan then RememberCharacterLayout(controllerLayout, matchingRecord, false) end
     OffhandCharDB.mainhandLayout = generatedRecord
     if characterType then RememberCharacterLayout(controllerLayout, generatedRecord, IsManualLayoutName(generatedName)) end
     OffhandCharDB.mainhandLayoutDeferred = nil

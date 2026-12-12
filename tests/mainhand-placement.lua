@@ -2911,6 +2911,27 @@ do
     success, name = addon.Mainhand:CreateOrUpdateEditModeLayout()
     assert(success and writes == 2 and additions == 1, "an unchanged repeat must not write or add another row")
 
+    do
+        local fullData, fullCharacter = layoutData, OffhandCharDB
+        local fullHeight, originalWrites, originalAdditions = UIParent.GetHeight, writes, additions
+        layoutData, OffhandCharDB = copyTable(fullData), copyTable(fullCharacter)
+        metrics.companionTopology = true
+        UIParent.GetHeight = function() return 2000 end
+        addon.Mainhand:Update("shorter-companion")
+        local ok, compact = addon.Mainhand:CreateOrUpdateEditModeLayout()
+        assert(ok and compact ~= name and #layoutData.layouts == 7,
+            "fitting a shorter Companion span must allocate a separate character HUD")
+        assert(layoutData.layouts[6].systems[1].anchorInfo.offsetX == fullData.layouts[6].systems[1].anchorInfo.offsetX)
+        local afterFit = writes
+        UIParent.GetHeight = fullHeight
+        addon.Mainhand:Update("restore-full-companion")
+        local used, original, _, status = addon.Mainhand:CreateOrUpdateEditModeLayout()
+        assert(used and original == name and status == "active" and writes == afterFit and layoutData.activeLayout == 9,
+            "returning to full portrait must select the original HUD without rewriting it")
+        metrics.companionTopology = nil
+        layoutData, OffhandCharDB, writes, additions = fullData, fullCharacter, originalWrites, originalAdditions
+    end
+
     gamepad = true
     success, name = addon.Mainhand:CreateOrUpdateEditModeLayout()
     assert(success and name == "Offhand Pad - Tester" and #layoutData.layouts == 7
