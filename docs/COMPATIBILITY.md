@@ -1,5 +1,7 @@
 # Compatibility regression baseline
 
+See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the current candidate, Gamepad UI positioning pass and outstanding release checks.
+
 ## Render scale in Display setup
 
 On clients that expose the render-scale CVar, its writable API and its native slider limits, `/offhand` > **Display setup** > **Render scale** offers a slider, percentage entry and presets within those limits. Changes apply to WoW across layouts. The adjacent counter samples WoW's frame rate twice per second while the tab is visible. The control uses the current game setting when reopened.

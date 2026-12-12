@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On Forever in Gamepad UI, Baganator can reopen a persistent Offhand backpack after combat while you keep control of your character. The native Items list and its button prompts now aim for the center of Mainhand. Default focus and navigation hints follow Mainhand's upper-left corner.
+- Added OpenMap 0.8.18 to the reviewed versions for restoring custom map sizes and the quest pane.
+
 - On Forever, enable **Align Gamepad Aim** in Companion Beta 7 to keep controller hover and pings on Mainhand while using two full displays or a saved Secondary Area. **Span WoW Now** and auto-span remember this setting. Clear it and span again to return to the ordinary layout. Before saving the preference, Companion previews the extra window pixels for your displays and explains the possible FPS cost. Switching between the Gamepad and keyboard interfaces in Forever now prompts you to re-span when the current span suits the previous mode. Baganator’s inventory and Chattynator’s primary chat window stay visible when padding would hide its saved screen-edge position. Pending HUD recovery waits for the setup guide or calibration wizard to close.
 
 - In **Display setup**, adjust WoW's render scale and watch the FPS counter as you compare settings. Supported clients offer presets at 75%, 85% and 100% within their graphics limits.
