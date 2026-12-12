@@ -280,4 +280,18 @@ assert(editor.x == -2880 and page.x == -2880)
 page.x, rect.isSpanned = 44, false
 update()
 assert(editor.x == 0 and page.x == 44, "restore only anchors still owned by Offhand")
+page.x, page.y, rect.isSpanned, ConsolePort = 0, 25, true, {}
+update()
+assert(editor.x == 0 and page.x == 0, "yield to ConsolePort")
+ConsolePort, EditModeManagerFrame = nil, { IsShown = function() return true end }
+update()
+assert(editor.x == 0 and page.x == 0, "skip HUD Edit Mode")
+EditModeManagerFrame = nil
+update()
+assert(editor.x == -2880 and page.x == -2880)
+gamepad = false
+update()
+assert(editor.x == -2880 and page.x == -2880, "do not write during a mode transition")
+update()
+assert(editor.x == 0 and page.y == 25, "restore after leaving Gamepad UI")
 print("PASS: Forever loot opening, hint placement and action-bar editor anchors")
