@@ -173,43 +173,34 @@ extension NativeGameFixture {
             _ = CGWarpMouseCursorPosition(saved)
         }
         guard bridge.start() else { throw ProjectionError("Runner could not install the cursor bridge") }
+        let source = CGEventSource(stateID: .hidSystemState)
+        source?.localEventsSuppressionInterval = 0
+        func move(to point: CGPoint) async throws -> CGPoint {
+            let move = try XCTUnwrap(CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                                             mouseCursorPosition: point, mouseButton: .left))
+            move.setIntegerValueField(.mouseEventDeltaX, value: 1)
+            move.post(tap: .cghidEventTap)
+            try await Task.sleep(nanoseconds: 100_000_000)
+            NativeRegistrationTests.pumpEvents()
+            let seen = try await client.observe().cursor
+            return CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
+        }
         for target in targets {
             let entry = CGPoint(x: (target.imageRect.midX + 32).rounded(), y: (target.imageRect.midY - 24).rounded())
             let expected = try XCTUnwrap(target.mapping(at: entry)).source
             let before = try await client.observe()
             bridge.updateGeometry(virtualScreen: game.displayFrame, wowContent: game.contentQuartzFrame,
                 defaultExit: saved, topExitPoint: nil, projections: [target], inputEnabled: true, showMirroredPointer: false)
-            let source = CGEventSource(stateID: .hidSystemState)
-            source?.localEventsSuppressionInterval = 0
-            var landed = CGPoint.zero
-            func onTarget() -> Bool {
-                target.sourceRect.contains(landed) && abs(landed.x - expected.x) <= 1 && abs(landed.y - expected.y) <= 1
+            // A single move must transfer the cursor. A queued physical move
+            // must not undo it. Never enable input again to rescue a miss.
+            let first = try await move(to: entry)
+            let landed = try await move(to: CGPoint(x: entry.x + 1, y: entry.y))
+            for sample in [first, landed] {
+                guard bridge.isCaged, target.sourceRect.contains(sample),
+                      abs(sample.x - expected.x) <= 1, abs(sample.y - expected.y) <= 1 else {
+                    throw ProjectionError("\(target.role) hover expected \(expected), first \(first), follow-up \(landed), caged=\(bridge.isCaged)")
+                }
             }
-            for step in 0..<3 {
-                let point = CGPoint(x: entry.x + CGFloat(step), y: entry.y)
-                let move = try XCTUnwrap(CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
-                                                 mouseCursorPosition: point, mouseButton: .left))
-                move.setIntegerValueField(.mouseEventDeltaX, value: 1)
-                move.post(tap: .cghidEventTap)
-                try await Task.sleep(nanoseconds: 100_000_000)
-                NativeRegistrationTests.pumpEvents()
-                let seen = try await client.observe().cursor
-                landed = CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
-                print("CLIENT-PROBE \(target.role) motion \(point) caged=\(bridge.isCaged) expected=\(expected) observed=\(landed)")
-                if bridge.isCaged && onTarget() { break }
-            }
-            guard bridge.isCaged else { throw ProjectionError("Session tap did not detect \(target.role) entry") }
-            let hover = onTarget()
-            if !hover {
-                print("CLIENT-PROBE \(target.role) automatic warp unconfirmed, testing explicit activation separately")
-                bridge.setInputEnabled(false)
-                XCTAssertEqual(CGWarpMouseCursorPosition(entry), .success)
-                bridge.setInputEnabled(true)
-                XCTAssertEqual(bridge.warpImmediatelyIfInsideProjection(), target.role)
-                let seen = try await client.observe().cursor
-                landed = CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
-            }
-            guard onTarget() else { throw ProjectionError("Cursor outside verified \(target.role) location") }
             // Click at the independently observed cursor, without forwarding a
             // target coordinate or an input command to the other application.
             try game.authorizeInput()
@@ -229,12 +220,37 @@ extension NativeGameFixture {
                 XCTAssertEqual(event.point.x, landed.x - game.frame.minX, accuracy: 1)
                 XCTAssertEqual(event.point.y, game.frame.maxY - landed.y, accuracy: 1)
             }
+            let next = CGPoint(x: landed.x + 17, y: landed.y + 9)
+            let moved = try await move(to: next)
+            XCTAssertEqual(moved.x, next.x, accuracy: 1)
+            XCTAssertEqual(moved.y, next.y, accuracy: 1)
             bridge.setInputEnabled(false)
             let back = try await client.observe().cursor
             XCTAssertEqual(back.x, entry.x, accuracy: 1)
             XCTAssertEqual(Screens.primaryHeight - back.y, entry.y, accuracy: 1)
-            print("CLIENT-PROBE \(target.role) automaticHover=\(hover) \(entry) -> \(landed), click events=\(received.count), returned")
+            print("CLIENT-PROBE \(target.role) automaticHover=true \(entry) -> \(first), held=\(landed), click events=\(received.count), moved=\(moved), returned")
         }
+
+        // Exercise the other redirects with the same event tap, including
+        // release through the title bar and drift back while disarmed.
+        let target = try XCTUnwrap(targets.first)
+        let exit = CGPoint(x: target.imageRect.midX.rounded(), y: target.imageRect.midY.rounded())
+        let content = game.contentQuartzFrame
+        bridge.updateGeometry(virtualScreen: game.displayFrame, wowContent: content,
+            defaultExit: exit, topExitPoint: nil, projections: [target], inputEnabled: true, showMirroredPointer: false)
+        let inside = try await move(to: exit)
+        XCTAssertTrue(target.sourceRect.contains(inside))
+        let edge = try await move(to: CGPoint(x: content.maxX - 1, y: inside.y))
+        XCTAssertEqual(edge.x, content.maxX - 2, accuracy: 0.5)
+        let released = try await move(to: CGPoint(x: inside.x, y: content.minY - 10))
+        XCTAssertFalse(bridge.isCaged)
+        XCTAssertEqual(released.x, exit.x, accuracy: 1)
+        XCTAssertEqual(released.y, exit.y, accuracy: 1)
+        bridge.setInputEnabled(false)
+        let drift = try await move(to: CGPoint(x: inside.x, y: exit.y))
+        XCTAssertEqual(drift.x, exit.x, accuracy: 1)
+        XCTAssertEqual(drift.y, exit.y, accuracy: 1)
+        print("CLIENT-PROBE cursor edge=\(edge) released=\(released) drift=\(drift)")
     }
 
     private func checkSystemInput(client: ClientProcess, game: ProjectedGame) async throws {

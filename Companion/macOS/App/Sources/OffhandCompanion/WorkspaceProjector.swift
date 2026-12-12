@@ -1066,6 +1066,13 @@ final class CursorBridge {
         return nil
     }
 
+    // WindowServer processes the returned move after this tap. Keep its absolute
+    // position in sync with the warp, or it can move the pointer straight back.
+    private func redirect(_ event: CGEvent, to point: CGPoint) {
+        event.location = point
+        _ = CGWarpMouseCursorPosition(point)
+    }
+
     private func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
@@ -1116,7 +1123,7 @@ final class CursorBridge {
         if vs.contains(p) && !state.caged {
             let bounce = CGPoint(x: state.defaultExit.x, y: min(max(state.defaultExit.y - 100, p.y), state.defaultExit.y + 100))
             lock.unlock()
-            _ = CGWarpMouseCursorPosition(bounce)
+            redirect(event, to: bounce)
             return Unmanaged.passUnretained(event)
         }
 
@@ -1134,7 +1141,7 @@ final class CursorBridge {
                 state.returnPoint = nil
                 state.cooldownUntil = now + 0.5
                 lock.unlock()
-                _ = CGWarpMouseCursorPosition(exitPt)
+                redirect(event, to: exitPt)
                 onExitToPhysical(topExit == nil ? "Cursor released at top edge. Enable Projection Input or press Ctrl+Opt+Cmd+O to resume." : nil)
                 return Unmanaged.passUnretained(event)
             }
@@ -1157,14 +1164,14 @@ final class CursorBridge {
             let shouldUpdateOverlay = showOverlay && (now - state.lastOverlayUptime) >= (1.0 / 60.0)
             if shouldUpdateOverlay { state.lastOverlayUptime = now }
             lock.unlock()
-            if movedBack { _ = CGWarpMouseCursorPosition(clamped) }
+            if movedBack { redirect(event, to: clamped) }
             if shouldUpdateOverlay { onMirroredPointer(matchedRole, matchedNorm) }
             return Unmanaged.passUnretained(event)
         }
 
         if state.caged, let last = state.lastInsidePos {
             lock.unlock()
-            _ = CGWarpMouseCursorPosition(last)
+            redirect(event, to: last)
             return Unmanaged.passUnretained(event)
         }
 
@@ -1176,7 +1183,7 @@ final class CursorBridge {
                 state.returnPoint = p
                 let showOverlay = state.showMirroredPointer
                 lock.unlock()
-                _ = CGWarpMouseCursorPosition(targetPt)
+                redirect(event, to: targetPt)
                 onEnterVirtual(pr.role, targetPt)
                 if showOverlay {
                     onMirroredPointer(pr.role, normalized)
