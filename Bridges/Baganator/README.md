@@ -43,6 +43,27 @@ bridge contract with unchanged behaviour.
   (`GetPanelDiagnostics`). Its callbacks discover roots while the Forever bag
   key option is on even without Escape persistence (`DiscoverEnabled`).
 
+On Forever in Gamepad UI, Baganator 872 closes its backpack on combat entry.
+With workspace persistence enabled, Offhand pairs an Offhand backpack's
+actual hide with Baganator's synchronous `CloseAll` callback. After combat,
+the bridge uses Baganator's `BagShow` event to reopen it. The request lasts
+for the current world session and uses the vendor's existing backpack anchor.
+On build 71346 a normal panel announcement enters UI mode even when the
+panel does not request selection. For this automatic reopen only, the bridge
+registers the visible backpack as a passive popup before Baganator's deferred
+announcement. The temporary skip flag lasts for that call. Baganator still
+unregisters the backpack on hide. The bridge skips recovery if another panel
+has focus, the root is protected or the passive controls are unavailable.
+Explicit opens continue to use Baganator's normal gamepad navigation.
+
+## Stand-in globals
+
+DaylightUI_Bags can publish `_G.Baganator` for plugins before it creates a bag
+window. Offhand recognizes this table by its own `DaylightUI = true` field.
+The same check covers bag ownership, inventory keys and the fallback on clients
+without an addon-load query. A loaded Baganator counts in the compatibility
+report. The legacy `Baginator` global still counts as a HUD bag replacement.
+
 ## How core reaches it
 
 `bagProvider` (docs/BRIDGES.md, section 4), each call in `pcall` from the bag

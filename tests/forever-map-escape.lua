@@ -50,7 +50,7 @@ InCombatLockdown = function() return false end
 GetCVar = function() return "1" end
 C_Timer = { After = function(_, fn) fn() end }
 
-local activePanels = { left = nil, center = nil, right = nil, doublewide = nil }
+local activePanels = {}
 GetUIPanel = function(area) return activePanels[area] end
 HideUIPanel = function(frame)
     for area, panel in pairs(activePanels) do
@@ -67,6 +67,7 @@ local function makeMap()
     }
     function map:GetName() return "WorldMapFrame" end
     function map:IsShown() return self.shown end
+    map.IsVisible = map.IsShown
     function map:Show()
         self.shown = true
         if self.scripts.OnShow then self.scripts.OnShow(self) end
@@ -408,8 +409,15 @@ local function isSpecial(name)
     return false
 end
 
-local function pressEscapeCloseSpecialFrames()
-    for _, name in ipairs(UISpecialFrames) do
+-- Model the ordinary CloseWindows path on Forever build 71139. Keep this
+-- fixture independent of the addon's detection of which slot holds the map.
+local nativeEscapeSlots = {"left", "fullscreen", "doublewide", "center", "right"}
+local function pressEscape()
+    for _, slot in ipairs(nativeEscapeSlots) do
+        local frame = GetUIPanel(slot)
+        if frame then HideUIPanel(frame) end
+    end
+    for _, name in pairs(UISpecialFrames) do
         local frame = _G[name]
         if frame and frame:IsShown() then frame:Hide() end
     end
@@ -430,7 +438,7 @@ assert(next(WorldMapFrame.registeredEvents) == nil,
     "Forever must preserve the World Map's native event registration")
 assert(PlayerMovementFrameFader.removed == 0 and PlayerMovementFrameFader.added == 0,
     "Forever keyboard UI must leave the native movement fader untouched before a switch to Gamepad UI")
-pressEscapeCloseSpecialFrames()
+pressEscape()
 assert(WorldMapFrame:IsShown(),
     "Escape must not close a Forever map with a saved workspace position")
 
@@ -934,9 +942,10 @@ C_Timer.After = function(_, fn) table.insert(timers, fn) end
 local function flushTimers()
     while #timers > 0 do table.remove(timers, 1)() end
 end
-hooksecurefunc = function(name, callback)
-    local original = _G[name]
-    _G[name] = function(...)
+hooksecurefunc = function(target, name, callback)
+    if type(target) == "string" then target, name, callback = _G, target, name end
+    local original = target[name]
+    target[name] = function(...)
         local result = original(...)
         callback(...)
         return result
@@ -1126,13 +1135,13 @@ assert(isSpecial("WorldMapFrame"),
 addon.db.persistentWorkspacePanels = true
 createdHandles[1].scripts.OnUpdate(nil, 1)
 flushTimers()
-pressEscapeCloseSpecialFrames()
+pressEscape()
 assert(WorldMapFrame:IsShown() and not isSpecial("WorldMapFrame"),
     "turning Escape protection back on must protect the same open map")
 addon.db.persistentWorkspacePanels = false
 createdHandles[1].scripts.OnUpdate(nil, 1)
 flushTimers()
-pressEscapeCloseSpecialFrames()
+pressEscape()
 assert(not WorldMapFrame:IsShown(),
     "the windowed map must close on Escape after protection is turned off")
 addon.db.persistentWorkspacePanels = true
@@ -1213,7 +1222,7 @@ assert(WorldMapFrame:IsShown() and WorldMapFrame.left == 200
     "Offhand's installed M post-hook must stay inert while MoveAny owns the map")
 assert(GetUIPanel("left") ~= WorldMapFrame,
     "a MoveAny workspace map must free the panel slot used by NPC windows")
-pressEscapeCloseSpecialFrames()
+pressEscape()
 assert(WorldMapFrame:IsShown(), "a MoveAny workspace map must survive Escape")
 addon.db.persistentWorkspacePanels = false
 createdHandles[1].scripts.OnUpdate(nil, 1)
@@ -1281,7 +1290,7 @@ assert(not isSpecial("WorldMapFrame") and GetUIPanel("left") ~= WorldMapFrame,
     externalOwner .. " opening after a hidden map must detach both Escape close paths")
 assert(addon.db.openWorkspacePanels.WorldMapFrame,
     "Forever's external observer must retain external-map workspace open intent")
-pressEscapeCloseSpecialFrames()
+pressEscape()
 assert(WorldMapFrame:IsShown(), externalOwner .. " workspace map must survive Escape")
 if externalOwner == "OneForAll" then
     local map, observer = WorldMapFrame, createdHandles[1]
@@ -1324,6 +1333,98 @@ if externalOwner == "OneForAll" then
     map.Show, map.Hide=oldShow,oldHide
 end
 if externalOwner == "OpenMap" then
+    do
+        local map, observer = WorldMapFrame, createdHandles[1]
+        local db, sizing, savedWidth = {}, false, map.width
+        local module = {
+            db = db,
+            BeginResize = function() sizing = true end,
+            EndResize = function() savedWidth, sizing = map.width, false end,
+        }
+        OpenMapDB = {worldmap = db}
+        OpenMapAPI = {major = 1, version = 4}
+        OpenMap = {GetModule = function() return module end}
+        dofile("tests/support/core-bridges.lua").Load(addon, {"Bridges/OpenMap/Contract.lua", "Bridges/OpenMap/Recovery.lua",
+            "Bridges/OpenMap/Map.lua", "Bridges/OpenMap/Init.lua"})
+        mapTransactions.AttachDragHandle(map)
+        local oldWidth, oldHide = map.width, map.Hide
+        function map:Hide()
+            oldHide(self)
+            if sizing then module.EndResize() end -- the vendor grip also finishes in OnHide
+        end
+        local function tick() observer.scripts.OnUpdate(nil, .11) end
+        local function press() observer.scripts.OnEvent(observer, "GLOBAL_MOUSE_DOWN", "LeftButton") end
+        local function release() observer.scripts.OnEvent(observer, "GLOBAL_MOUSE_UP", "LeftButton") end
+        press()
+        module.BeginResize()
+        activePanels.left = map -- a native layout reclaimed the slot mid-drag
+        map.width = oldWidth + 20
+        tick()
+        assert(sizing and savedWidth == oldWidth and activePanels.left == map,
+            "panel eviction interrupted OpenMap's resize grip and committed the intermediate width")
+        map.width = oldWidth + 60
+        module.EndResize()
+        release()
+        tick()
+        assert(activePanels.left ~= map and map:IsShown() and savedWidth == oldWidth + 60,
+            "release must save the final size and allow the pending panel eviction")
+        press() -- an unrelated held click cannot defer Escape maintenance
+        activePanels.left = map
+        tick()
+        assert(activePanels.left ~= map, "a held left click outside the grip stalled panel eviction")
+        OpenMapAPI.IsWindowHeld=function() return true end
+        activePanels.left=map
+        tick()
+        assert(activePanels.left==map, "panel maintenance hid and re-showed a docked OpenMap")
+        OpenMapAPI.IsWindowHeld=function() return false end
+        tick()
+        assert(activePanels.left~=map, "normal Escape protection must resume after the dock releases OpenMap")
+        module.BeginResize()
+        map:Hide()
+        tick()
+        map:Show()
+        activePanels.left = map
+        tick()
+        assert(activePanels.left ~= map, "hiding the grip without a mouse-up left resize suppression stuck")
+        -- Active OpenMap title drag must defer UIPanel slot eviction until drop completes.
+        local prevScale, prevWindow, prevVersion = db.windowScale, db.window, OpenMap.version
+        OpenMap.version = "v0.8.16"
+        db.windowScale = map.scale
+        db.window = {"TOPLEFT", "BOTTOMLEFT", map.left, map:GetTop()}
+        local provider = addon.API.GetBridgeNamespace("OpenMap").Provider
+        provider:ObserveUserDrag(map)
+        map:StartMoving()
+        activePanels.left = map
+        tick()
+        assert(activePanels.left == map, "Escape slot eviction must defer during an active OpenMap drag")
+        map:StopMovingOrSizing()
+        tick()
+        assert(activePanels.left ~= map and map:IsShown(),
+            "Escape protection must resume after OpenMap drag finishes")
+        -- Transient transition guard must defer slot eviction and retry on the next tick.
+        addon._openPanelsCapturedForTransition = true
+        activePanels.left = map
+        tick()
+        assert(activePanels.left == map, "transition capture must defer UIPanel slot eviction")
+        addon._openPanelsCapturedForTransition = false
+        tick()
+        assert(activePanels.left ~= map and map:IsShown(),
+            "Escape slot eviction must retry after transient transition guard clears")
+        -- Temporarily unspanned state must preserve saved workspace open intent.
+        local prevLeft, prevSpanned = map.left, metrics.isSpanned
+        metrics.isSpanned = false
+        map.left = 2000
+        tick()
+        assert(addon.db.openWorkspacePanels.WorldMapFrame == true,
+            "temporarily unspanned metrics must not clear openWorkspacePanels.WorldMapFrame")
+        metrics.isSpanned = prevSpanned
+        map.left = prevLeft
+        tick()
+        db.windowScale, db.window, OpenMap.version = prevScale, prevWindow, prevVersion
+        release()
+        map.width, map.Hide = oldWidth, oldHide
+        OpenMapDB, OpenMapAPI, OpenMap = nil, nil, nil
+    end
     -- Native panel layout can register the visible map again after the first
     -- protection pass. OpenMap retains the same geometry across the reflow.
     activePanels.left = WorldMapFrame
@@ -1331,10 +1432,35 @@ if externalOwner == "OpenMap" then
     createdHandles[1].scripts.OnUpdate(nil, 1)
     assert(activePanels.left ~= WorldMapFrame and not isSpecial("WorldMapFrame"),
         "OpenMap must recover Escape protection after native registration changes at the same position")
-    pressEscapeCloseSpecialFrames()
+    pressEscape()
     assert(WorldMapFrame:IsShown() and WorldMapFrame.left == 200
         and WorldMapFrame.bottom == 1300 and WorldMapFrame.scale == 0.83,
         "restoring Escape protection must preserve OpenMap's visible placement")
+    do
+        local map = WorldMapFrame
+        -- Re-register the same visible map one close path at a time. This
+        -- includes the stale fullscreen slot on a windowed Offhand map.
+        for _, slot in ipairs(nativeEscapeSlots) do
+            activePanels[slot] = map
+            createdHandles[1].scripts.OnUpdate(nil, 1)
+            pressEscape()
+            assert(map:IsShown() and activePanels[slot] == nil,
+                "Escape must keep a windowed Offhand OpenMap visible after registration in " .. slot)
+        end
+        table.insert(UISpecialFrames, "WorldMapFrame")
+        createdHandles[1].scripts.OnUpdate(nil, 1)
+        pressEscape()
+        assert(map:IsShown() and not isSpecial("WorldMapFrame"),
+            "Escape must keep the Offhand OpenMap visible when only the special-frame list changed")
+        map.maximized = true
+        activePanels.fullscreen = map
+        createdHandles[1].scripts.OnUpdate(nil, 1)
+        pressEscape()
+        assert(not map:IsShown(), "Escape must still dismiss a maximized OpenMap in the fullscreen slot")
+        map.maximized = false
+        map:Show()
+        createdHandles[1].scripts.OnUpdate(nil, 1)
+    end
     local originalHide, attempts = HideUIPanel, 0
     HideUIPanel = function(frame)
         assert(frame == WorldMapFrame)
@@ -1355,12 +1481,22 @@ end
 WorldMapFrame.left = 2000
 createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(isSpecial("WorldMapFrame"), externalOwner .. " dragging to Mainhand must restore native Escape closure")
+if externalOwner == "OpenMap" then
+    pressEscape()
+    assert(not WorldMapFrame:IsShown(), "Escape must dismiss a windowed OpenMap moved onto Mainhand")
+    WorldMapFrame:Show()
+end
 WorldMapFrame.left = 200
 createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(not isSpecial("WorldMapFrame"), externalOwner .. " dragging back without closing must restore persistence")
 addon.db.persistentWorkspacePanels = false
 createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(isSpecial("WorldMapFrame"), "turning external-map persistence off must restore Escape closure")
+if externalOwner == "OpenMap" then
+    pressEscape()
+    assert(not WorldMapFrame:IsShown(), "Escape must dismiss the Offhand OpenMap with persistence disabled")
+    WorldMapFrame:Show()
+end
 addon.db.persistentWorkspacePanels = true
 createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(not isSpecial("WorldMapFrame"), "turning external-map persistence on must not require reopening the map")
@@ -1409,7 +1545,7 @@ assert(isSpecial("WorldMapFrame"),
     "A map on Mainhand must return to Blizzard's Escape-close registry")
 assert(PlayerMovementFrameFader.removed == 0 and PlayerMovementFrameFader.added == 0,
     "Forever map placement and persistence must leave the native movement fader untouched")
-pressEscapeCloseSpecialFrames()
+pressEscape()
 assert(not WorldMapFrame:IsShown(),
     "Escape must retain native close behavior for a Mainhand map")
 
@@ -1601,7 +1737,7 @@ do
         assertPassiveReplayBlocked("switching to MapWise tab " .. tab .. " must preserve the saved Offhand position immediately")
         advanceMap(1)
     end
-    pressEscapeCloseSpecialFrames()
+    pressEscape()
     assertPassiveReplayBlocked("a MapWise layout after Escape must not flash at the stale anchor")
     advanceMap(8)
     assertMapFits("the persistent map must stay on its saved workspace after Escape")

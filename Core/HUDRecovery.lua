@@ -529,7 +529,7 @@ function Recovery.Install(HUD)
         self.foreverMismatchConfirmed = nil
         self.foreverMismatchDeclined = nil
 
-        if recovery and metrics.companionTopology and metrics.isSpanned then
+        if recovery and metrics.isSpanned then
             local restoreID, restoreLayout = ResolveForeverLayoutID(
                 data, recovery.restoreLayoutID, recovery.restoreLayoutName)
             if restoreID and restoreLayout then
@@ -653,6 +653,7 @@ function Recovery.Install(HUD)
             "LFDRoleCheckPopup", "LFGReadyCheckPopup", "LFGInvitePopup", "PVPReadyPopup", "PetBattleQueueReadyFrame",
             "ChallengesKeystoneFrame", "ChallengeModeCompleteBanner", "EventToastManagerFrame", "EventToastManagerSideDisplay",
             "PlayerSpellsFrame", "SpellBookFrame", "ProfessionsFrame", "ProfessionsBookFrame", "TradeSkillFrame", "CraftFrame",
+            "ChatConfigFrame", "MerchantFrame", "TaxiFrame", "FlightMapFrame",
             "ExtraAbilityContainer", "ExtraActionBarFrame", "ExtraActionButton1", "ZoneAbilityFrame",
             "MainActionBar", "PossessActionBar", "MainMenuBarVehicleLeaveButton", "VehicleExitButton",
             "OverrideActionBar", "OverrideActionBarButton1", "OverrideActionBarLeaveFrame", "ObjectiveTrackerFrame", "QuestWatchFrame", "WatchFrame",

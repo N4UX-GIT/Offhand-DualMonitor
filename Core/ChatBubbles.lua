@@ -3,13 +3,15 @@
 -- spans are different: scaling that root also moves its engine-owned world
 -- attachment. On that one topology Offhand leaves every native point, size,
 -- texture, scale and FontString untouched, and draws a UIParent-owned classic
--- bubble over the native frame that Blizzard continues to position.
+-- bubble over the native frame that Blizzard continues to position outdoors.
+-- In a mixed-height Forever party dungeon only the shared native font changes.
 local _, Offhand = ...
 local Bubbles = {}
 Offhand.modules.ChatBubbles = Bubbles
 
 local tracked = setmetatable({}, { __mode = "k" })
 local instanceFontState
+local instanceFontYielded = false
 local foreverFontRecoveryComplete = false
 
 local replacementByOuter = setmetatable({}, { __mode = "k" })
@@ -135,22 +137,36 @@ local function RestoreTrackedBubbles()
 end
 
 local function FontMatches(file, height, flags, expectedFile, expectedHeight, expectedFlags)
+    -- Forever rounds a font height by about 0.0005 on readback.
     return file == expectedFile and flags == expectedFlags
         and Positive(height) and Positive(expectedHeight)
-        and math.abs(height - expectedHeight) < EPSILON
+        and math.abs(height - expectedHeight) < 0.001
+end
+
+local function ReadSharedFont()
+    if not ChatBubbleFont or not ChatBubbleFont.GetFont then return end
+    local ok, file, height, flags = pcall(ChatBubbleFont.GetFont, ChatBubbleFont)
+    if ok and type(file) == "string" and file ~= "" and Positive(height) then return file, height, flags end
 end
 
 local function RestoreInstanceFont()
-    if not instanceFontState then return end
-    pcall(function()
-        if not ChatBubbleFont or not ChatBubbleFont.GetFont or not ChatBubbleFont.SetFont then return end
-        local file, height, flags = ChatBubbleFont:GetFont()
-        if FontMatches(file, height, flags, instanceFontState.appliedFile,
-            instanceFontState.appliedHeight, instanceFontState.appliedFlags) then
-            ChatBubbleFont:SetFont(instanceFontState.originalFile,
-                instanceFontState.originalHeight, instanceFontState.originalFlags)
+    instanceFontYielded = false
+    local state = instanceFontState
+    if not state then return end
+    local file, height, flags = ReadSharedFont()
+    if not file then return end
+    if FontMatches(file, height, flags, state.appliedFile, state.appliedHeight, state.appliedFlags)
+        and not FontMatches(file, height, flags, state.originalFile, state.originalHeight, state.originalFlags) then
+        if not ChatBubbleFont.SetFont then return end
+        state.restoring = true
+        local ok, applied = pcall(ChatBubbleFont.SetFont, ChatBubbleFont,
+            state.originalFile, state.originalHeight, state.originalFlags)
+        if not ok or applied == false then return end
+        file, height, flags = ReadSharedFont()
+        if not file or FontMatches(file, height, flags, state.appliedFile, state.appliedHeight, state.appliedFlags) then
+            return -- Still our font, or unreadable. Retry on the next layout.
         end
-    end)
+    end
     instanceFontState = nil
 end
 
@@ -164,12 +180,9 @@ local function UsesForeverNativeWorldTextScale()
 end
 
 local function RestoreForeverNativeBubbleFont(externalOwner)
-    RestoreInstanceFont()
     if foreverFontRecoveryComplete then return end
-    if not ChatBubbleFont or not ChatBubbleFont.GetFont
-        or not ChatBubbleFont.SetFont then return end
-    local ok, file, height, flags = pcall(ChatBubbleFont.GetFont, ChatBubbleFont)
-    if not ok or not file or not Positive(height) then return end
+    local file, height, flags = ReadSharedFont()
+    if not file or not ChatBubbleFont.SetFont then return end
     -- This is startup recovery for old undersized Offhand experiments, not a
     -- recurring font policy. Other owners may intentionally choose any size.
     -- Consume the startup check even while explicitly yielding to another owner.
@@ -195,32 +208,57 @@ local function IsRetailSpannedInstance()
     return ok and metrics and metrics.isSpanned == true or false
 end
 
-local function ApplyInstanceFont(target)
-    if not ChatBubbleFont or not ChatBubbleFont.GetFont or not ChatBubbleFont.SetFont then return false end
-    local ok, file, height, flags = pcall(ChatBubbleFont.GetFont, ChatBubbleFont)
-    if not ok or not file or not Positive(height) then return false end
+local function ApplyInstanceFont(target, yieldOnChange)
+    if instanceFontYielded then return false end
+    local file, height, flags = ReadSharedFont()
+    if not file or not ChatBubbleFont.SetFont then return false end
     local state = instanceFontState
-    if not state or not FontMatches(file, height, flags,
+    if state and not FontMatches(file, height, flags,
         state.appliedFile, state.appliedHeight, state.appliedFlags) then
+        instanceFontState = nil
+        -- A restore can succeed just before a transition back into a dungeon,
+        -- while its readback is temporarily unavailable.
+        local restored = state.restoring and FontMatches(file, height, flags,
+            state.originalFile, state.originalHeight, state.originalFlags)
+        if yieldOnChange and not restored then
+            instanceFontYielded = true
+            return false
+        end
+        state = nil
+    end
+    if not state then
         state = { originalFile = file, originalHeight = height, originalFlags = flags }
     end
+    state.restoring = nil
     local desired = state.originalHeight * target
     if not Positive(desired) then return false end
-    if not FontMatches(file, height, flags, state.originalFile, desired, state.originalFlags) then
-        local applied = ChatBubbleFont:SetFont(state.originalFile, desired, state.originalFlags)
-        if applied == false then return false end
+    local verified = true
+    if state.target ~= target
+        and not FontMatches(file, height, flags, state.originalFile, desired, state.originalFlags) then
+        local wrote, applied = pcall(ChatBubbleFont.SetFont, ChatBubbleFont,
+            state.originalFile, desired, state.originalFlags)
+        if not wrote or applied == false then return false end
+        -- Retain the requested value if an immediate read fails. A later
+        -- read can establish ownership without treating our write as a baseline.
+        file, height, flags = state.originalFile, desired, state.originalFlags
+        local readFile, readHeight, readFlags = ReadSharedFont()
+        verified = readFile == file and readFlags == flags
+        if verified then height = readHeight end
     end
-    state.appliedFile = state.originalFile
-    state.appliedHeight = desired
-    state.appliedFlags = state.originalFlags
+    state.target = target
+    state.appliedFile, state.appliedHeight, state.appliedFlags = file, height, flags
     instanceFontState = state
-    return true
+    return verified and FontMatches(file, height, flags, state.originalFile, desired, state.originalFlags)
 end
 
 local function InInstance()
     if type(IsInInstance) ~= "function" then return false end
     local ok, inside, instanceType = pcall(IsInInstance)
-    return ok and inside == true and instanceType ~= "none"
+    return ok and inside == true and instanceType ~= "none", instanceType
+end
+
+local function BubbleFineTune()
+    return math.max(0.50, math.min(1.50, tonumber(Offhand.db and Offhand.db.speechBubbleScale) or 1))
 end
 
 -- The id of a bridge whose addon styles chat bubbles itself, or nil. A
@@ -245,12 +283,13 @@ local function ReplacementDecision()
     if not UsesForeverNativeWorldTextScale() then return false, "native-client" end
     if not Offhand.db or Offhand.db.enabled ~= true then return false, "offhand-disabled" end
     if Offhand.db.speechBubbleCompensation == false then return false, "user-disabled" end
-    if InInstance() then return false, "instance-native" end
     local owner = ExternalChatBubbleOwner()
     if owner then
         replacementConflict = owner
         return false, "yielding"
     end
+    local inside, instanceType = InInstance()
+    if inside and instanceType ~= "party" then return false, "instance-native" end
     if not Offhand.Viewport or type(Offhand.Viewport.GetMetrics) ~= "function" then
         return false, "metrics-unavailable"
     end
@@ -258,15 +297,20 @@ local function ReplacementDecision()
     if not ok or type(metrics) ~= "table" or metrics.isSpanned ~= true then
         return false, "unspanned"
     end
-    local physicalHeight = math.max(1, tonumber(metrics.physicalHeight) or 1)
-    local gameHeight = math.max(0, tonumber(metrics.gamePixelHeight) or 0)
+    local physicalHeight, gameHeight = tonumber(metrics.physicalHeight), tonumber(metrics.gamePixelHeight)
+    if not Positive(physicalHeight) or not Positive(gameHeight) or gameHeight > physicalHeight then
+        return false, "metrics-unavailable"
+    end
     local heightRatio = gameHeight / physicalHeight
     -- Equal-height horizontal spans have not exhibited enlarged bubbles. The
     -- replacement is deliberately limited to a materially shorter Mainhand so
     -- unaffected players retain Blizzard's native bubble and styling.
-    if not Positive(heightRatio) or math.abs(heightRatio - 1) <= 0.01 then
+    if math.abs(heightRatio - 1) <= 0.01 then
         return false, "equal-height-native"
     end
+    -- Dungeon bubbles can be forbidden. Their native template inherits
+    -- ChatBubbleFont and fits its backdrop around the text plus fixed insets.
+    if inside then return false, "party-native-font", heightRatio * BubbleFineTune() end
     return true, "mixed-height-replacement"
 end
 
@@ -277,7 +321,7 @@ local function FindNativeParts(outer)
         if type(outer.GetChildren) ~= "function" then return end
         local children = { outer:GetChildren() }
         for _, child in ipairs(children) do
-            if child and type(child.GetRegions) == "function" then
+            if Accessible(child) and type(child.GetRegions) == "function" then
                 local regions = { child:GetRegions() }
                 local fontString = SafeValue(child, "GetObjectType") == "FontString" and child or nil
                 for _, region in ipairs(regions) do
@@ -330,6 +374,7 @@ end
 
 local function RestoreNativeChild(child, state)
     if not child or not state then return true end
+    if not Accessible(child) then return false end
     local current = SafeValue(child, "GetAlpha")
     if type(current) ~= "number" then return false end
     -- Another addon changing alpha after our claim takes ownership from us.
@@ -404,8 +449,7 @@ local function AcquireReplacement()
 end
 
 local function LayoutReplacement(frame, text, nativeFont)
-    local fineTune = math.max(0.50, math.min(1.50,
-        tonumber(Offhand.db and Offhand.db.speechBubbleScale) or 1))
+    local fineTune = BubbleFineTune()
     frame:SetScale(fineTune)
 
     local file, flags
@@ -486,8 +530,7 @@ local function ClaimOrRefresh(outer, child, nativeFont, text)
             ReleaseOuter(outer)
             return false
         end
-        local fineTune = math.max(0.50, math.min(1.50,
-            tonumber(Offhand.db and Offhand.db.speechBubbleScale) or 1))
+        local fineTune = BubbleFineTune()
         if frame.lastText ~= text or math.abs((frame.lastFineTune or 0) - fineTune) > EPSILON then
             LayoutReplacement(frame, text, nativeFont)
         end
@@ -511,7 +554,9 @@ local function ClaimOrRefresh(outer, child, nativeFont, text)
     frame:Show()
     LayoutReplacement(frame, text, nativeFont)
     frame:ClearAllPoints()
-    local anchored = pcall(frame.SetPoint, frame, "CENTER", outer, "CENTER", 0, 0)
+    -- Keep the speaker-facing edge in place as either body changes height.
+    -- A relative point follows Blizzard's visual child at its own scale.
+    local anchored = pcall(frame.SetPoint, frame, "BOTTOM", child, "BOTTOM", 0, 0)
     if not anchored or not SetNativeAlpha(child, 0) then
         ReleaseOuter(outer)
         return false
@@ -540,11 +585,10 @@ local function UpdateReplacements()
     for _, outer in pairs(list) do
         pcall(function()
             if not Accessible(outer) or not outer:IsShown() then return end
-            visible[outer] = true
             HookOuter(outer)
             local child, nativeFont = FindNativeParts(outer)
             local text = ReadNativeText(nativeFont)
-            if child and text then ClaimOrRefresh(outer, child, nativeFont, text) end
+            if child and text then visible[outer] = ClaimOrRefresh(outer, child, nativeFont, text) end
         end)
     end
     for outer in pairs(replacementByOuter) do
@@ -604,8 +648,16 @@ function Bubbles:ApplyLayout()
         -- entering the replacement path. These are one-time ownership handbacks.
         RestoreTrackedBubbles()
         RestoreForeverNativeBubbleFont(ExternalChatBubbleOwner())
-        local replace, mode = ReplacementDecision()
+        local replace, mode, fontTarget = ReplacementDecision()
         replacementMode = mode
+        if fontTarget then
+            ReleaseAllReplacements()
+            if not foreverFontRecoveryComplete or not ApplyInstanceFont(fontTarget, true) then
+                replacementMode = instanceFontYielded and "party-font-yielding" or "party-font-unavailable"
+            end
+            return
+        end
+        RestoreInstanceFont()
         if replace then UpdateReplacements() else ReleaseAllReplacements() end
         return
     end
@@ -666,11 +718,9 @@ function Bubbles:GetDiagnostics()
         rootManaged = 0,
         foreverTarget = nil,
         foreverEnabled = Offhand.db and Offhand.db.speechBubbleCompensation ~= false or false,
-        foreverFineTune = math.max(0.50, math.min(1.50,
-            tonumber(Offhand.db and Offhand.db.speechBubbleScale) or 1)),
+        foreverFineTune = BubbleFineTune(),
         visualManaged = replacementCount,
-        visualRatio = replacementCount > 0 and math.max(0.50, math.min(1.50,
-            tonumber(Offhand.db and Offhand.db.speechBubbleScale) or 1)) or nil,
+        visualRatio = replacementCount > 0 and BubbleFineTune() or nil,
         visualNativeAnchors = replacementCount > 0,
         replacementEligible = replace,
         replacementMode = replacementMode ~= "native" and replacementMode or decision,
@@ -720,6 +770,7 @@ function Bubbles:Initialize()
         self.events:SetScript("OnEvent", function(_, event)
             if event == "PLAYER_LOGOUT" then
                 ReleaseAllReplacements()
+                RestoreInstanceFont()
             else
                 self:ApplyLayout()
                 if event ~= "PLAYER_ENTERING_WORLD" then ScheduleImmediateSweep() end

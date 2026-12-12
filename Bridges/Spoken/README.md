@@ -12,11 +12,12 @@ frames of their own on UIParent, so this bridge covers the family.
 - **Subtitles:** `SpokenSubtitleFrame` (`TOP` on UIParent `BOTTOM 0,336` at
   Subtitle Size 100%) moves under the middle of the game rectangle.
 - **Narrators:** `SpokenMinimalPlayerFrame`, `SpokenPlayerFrame` (`BOTTOM 0,200`).
-- **DialogueUI narrator:** Spoken 3.13.2 starts its paper animation at the
+- **DialogueUI narrator:** on Spoken 3.13.2 and 3.14.0 (the versions read
+  against; others are left alone) the bridge starts its paper animation at the
   quest panel and docks it on Mainhand by default. A player-saved narrator
   position remains the destination.
 - **Windows:** `SpokenCompendiumWindow`, `SpokenContributeBox`,
-  `SpokenGatheredLines`, `SpokenProfileTransfer` (`CENTER 0,0`),
+  `SpokenGatheredLines`, `SpokenProfileTransfer`, `SpokenHistoryFrame` (`CENTER 0,0`),
   `SpokenWelcomeFrame`, `SpokenNarratorOffer` (`CENTER 0,40`),
   `SpokenLayoutPrompt` (`TOP 0,-135`): to the same spot of the game rectangle.
 
@@ -35,7 +36,8 @@ frames of their own on UIParent, so this bridge covers the family.
 ## Origin and evidence
 
 - Contributed by Kintrok (@DCtheGeek).
-- Read against Spoken 3.13.2 (`Spoken.toc`, 16001), github.com/rusty-key/spoken-wow `f5d395d`.
+- Read against Spoken 3.14.0 (`Spoken.toc`, 16001), github.com/rusty-key/spoken-wow `2ff94eb`
+  (first written against 3.13.2, `f5d395d`).
 - The DialogueUI paper transition was exercised on Forever 71139 using the
   native narrator animation without completing a quest. See
   [Forever QA](../../docs/FOREVER-MAP-QA-20261130.md).

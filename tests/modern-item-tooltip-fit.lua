@@ -17,7 +17,11 @@ CreateFrame = function(_, name)
     controllers[#controllers + 1] = frame
     return frame
 end
-hooksecurefunc = function() end
+local backdropHook
+SharedTooltip_SetBackdropStyle = function() end
+hooksecurefunc = function(target, callback)
+    if target == "SharedTooltip_SetBackdropStyle" then backdropHook = callback end
+end
 assert(loadfile("Core/Init.lua"))("Offhand", addon)
 local owner = {GetEffectiveScale = function() return 1 end,
     GetLeft = function() return 1100 end, GetRight = function() return 1150 end,
@@ -58,6 +62,13 @@ addon.PopupBounds:ObserveTooltip(GameTooltip)
 for _, frame in ipairs(controllers) do
     if not frame.name and frame.events.PLAYER_LOGIN then frame.OnEvent(frame, "PLAYER_LOGIN") end
 end
+PartyMemberBuffTooltip = {
+    IsIgnoringParentScale = function() return true end,
+    SetIgnoreParentScale = function() error("generic backdrop changed the aura panel's parent-scale policy") end,
+    GetScale = function() return 0.8 end,
+    SetScale = function() error("generic backdrop overwrote the aura panel's external scale") end,
+}
+assert(backdropHook)(PartyMemberBuffTooltip)
 scripts.OnShow(GameTooltip)
 assert(clamped and insets[1] == -812 and insets[3] == 512,
     "loot/item owner on Mainhand retained the full-span tooltip bounds")

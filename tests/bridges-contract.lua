@@ -2187,6 +2187,30 @@ do
     assert(registry:HasRole("bags.selfRestoring") == true, "Baganator restores its own roots while its global exists")
     Baganator = nil
 
+    -- DaylightUI_Bags leaves a stand-in Baganator global (marked DaylightUI)
+    -- while Baganator is off. It is not Baganator for any ownership role.
+    Baganator = {DaylightUI = true, API = {}}
+    assert(registry:HasRole("bags.selfRestoring") == false, "a stand-in Baganator global restores no roots")
+    assert(not hud.HasCustomBagAddon(), "a stand-in Baganator global must not replace the stock bags")
+    assert(#compat.GetActiveBagOwners() == 0, "a stand-in Baganator global is no bag owner")
+    assert(BagConflictId() == nil, "a stand-in Baganator global alone reports no bag conflict")
+    loaded.Bagnon = true
+    assert(table.concat(compat.GetActiveBagOwners(), ",") == "Bagnon" and BagConflictId() == nil,
+        "a stand-in Baganator global must not conflict with the one real bag addon")
+    loaded.Bagnon = nil
+    Baginator = {}
+    assert(hud.HasCustomBagAddon(), "the Baginator global still owns the bags beside a stand-in")
+    Baginator = nil
+    loaded.Baganator = true
+    assert(table.concat(compat.GetActiveBagOwners(), ",") == "Baganator",
+        "a loaded Baganator is a bag owner whatever its global looks like")
+    loaded.Baganator = nil
+    Baganator = {DaylightUI = false}
+    assert(registry:HasRole("bags.selfRestoring") == true and hud.HasCustomBagAddon()
+        and table.concat(compat.GetActiveBagOwners(), ",") == "Baganator",
+        "only the exact stand-in marker is skipped")
+    Baganator = nil
+
     -- Bag name rules keep the legacy lists, which differ on purpose.
     local function Any(name, patterns)
         for _, pattern in ipairs(patterns) do
@@ -2669,6 +2693,25 @@ do
     assert(not provider.RoutesInventoryBindings(), "Baganator routes the bindings only while its global exists")
     Baganator = {}
     assert(provider.RoutesInventoryBindings(), "Baganator routes the stock inventory bindings")
+    Baganator = {DaylightUI = true}
+    assert(not provider.RoutesInventoryBindings(), "a stand-in Baganator global routes no bindings")
+    do
+        local modern, legacy, combined = C_AddOns, IsAddOnLoaded, ContainerFrameCombinedBags
+        C_AddOns, IsAddOnLoaded = nil, nil
+        ContainerFrameCombinedBags = {GetParent = function() return UIParent end}
+        local closes = 0
+        local services = {CloseParkedNativeBags = function() closes = closes + 1 end}
+        provider.CloseParkedBags(services)
+        assert(not provider.ClaimsSharedToggle() and closes == 0,
+            "without a load query the DaylightUI stand-in must leave Blizzard's shared toggle and bags alone")
+        Baganator = {}
+        provider.CloseParkedBags(services)
+        assert(provider.ClaimsSharedToggle() and closes == 1, "a genuine Baganator global still supplies the fallback")
+        IsAddOnLoaded = function() return false end
+        assert(not provider.ClaimsSharedToggle(), "an available legacy load query takes precedence over the global")
+        C_AddOns, IsAddOnLoaded, ContainerFrameCombinedBags = modern, legacy, combined
+    end
+    Baganator = {}
     local backpack = {IsVisible = function() return true end, GetParent = function() return UIParent end,
         GetName = function() return "Baganator_SingleViewBackpackViewFrameX" end}
     _G.Baganator_SingleViewBackpackViewFrameX = backpack

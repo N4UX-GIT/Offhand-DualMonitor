@@ -2,6 +2,52 @@ local _,Offhand=...
 local UI={}
 Offhand.WorkspaceOptions=UI
 
+-- The planner, routing rules, and saved-window list all use the client menu.
+-- On clients with the classic menu API, close our popup with its owning control.
+local legacyMenu, menuOwner
+local function OpenChoices(button, entries, get, set)
+    if MenuUtil and MenuUtil.CreateContextMenu then
+        MenuUtil.CreateContextMenu(button, function(_, root)
+            for _, entry in ipairs(entries) do
+                if get then
+                    root:CreateRadio(entry.label, function(id) return get() == id end, set, entry.id)
+                else
+                    local id = entry.id
+                    root:CreateButton(entry.label, function() set(id) end)
+                end
+            end
+        end)
+    elseif UIDropDownMenu_Initialize and UIDropDownMenu_AddButton and ToggleDropDownMenu then
+        legacyMenu = legacyMenu or CreateFrame("Frame", "OffhandPanelRoutingMenu", UIParent, "UIDropDownMenuTemplate")
+        menuOwner = button
+        UIDropDownMenu_Initialize(legacyMenu, function()
+            for _, entry in ipairs(entries) do
+                local id = entry.id
+                UIDropDownMenu_AddButton({text = entry.label, notCheckable = not get,
+                    checked = get and get() == id, func = function() set(id) end}, 1)
+            end
+        end, "MENU")
+        ToggleDropDownMenu(1, nil, legacyMenu, "cursor", 0, 0)
+    end
+end
+
+local function OnMenuOwnerHide(button)
+    if legacyMenu and menuOwner == button and CloseDropDownMenus and
+        (UIDROPDOWNMENU_OPEN_MENU == legacyMenu or UIDROPDOWNMENU_OPEN_MENU == legacyMenu:GetName()) then CloseDropDownMenus() end
+    if menuOwner == button then menuOwner = nil end
+end
+
+local function MenuArrow(button)
+    local arrow = button:CreateTexture(nil, "ARTWORK")
+    arrow:SetSize(16, 16)
+    arrow:SetPoint("RIGHT", button, "RIGHT", -5, 0)
+    arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+    local text = button:GetFontString()
+    if text then text:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -23, 2) end
+end
+
+Offhand.ChoiceMenu = {Open = OpenChoices, OwnerHidden = OnMenuOwnerHide, AddArrow = MenuArrow}
+
 local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, options)
     local routing, L, C = Offhand.WorkspaceRouting, Offhand.L, Offhand.UIControls
     local box = C.CreateFrame("Frame", nil, parent)
@@ -143,29 +189,36 @@ local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, opt
     ghost:SetScript("OnMouseUp", function(_, button) if button == "LeftButton" then Release() end end)
     ghost:SetScript("OnDragStop", Release)
     ghost:SetScript("OnHide", Stop)
-    local target = Button(body, "", 12, 0, 304, function()
+    local target = Button(body, "", 12, 0, 304, function(button)
         if not plan then return end
         local m = Metrics()
-        local values = {"MAINHAND"}
-        for _, region in ipairs(m and m.workspaceRegions or {}) do values[#values+1] = region.id end
-        if #values == 1 then values[2] = "WORKSPACE" end
-        for i, id in ipairs(values) do
-            if id == plan.target then
-                plan, priorError = routing:BeginPlan(group, m, values[i%#values+1])
-                break
-            end
+        if not m then return end
+        local draft = plan
+        local values = {{id = "MAINHAND", label = L.WORKSPACE_ROUTE_MAINHAND}}
+        for _, region in ipairs(m.workspaceRegions or {}) do
+            values[#values+1] = {id = region.id, label = DestinationLabel(region.id, m)}
         end
-        Stop()
-        UI:Refresh()
+        if #values == 1 then values[2] = {id = "WORKSPACE", label = L.WORKSPACE_PLAN_OFFHAND} end
+        OpenChoices(button, values, function() return plan and plan.target end, function(id)
+            if plan ~= draft or id == draft.target then return end
+            Stop()
+            plan, priorError = routing:BeginPlan(group, Metrics(), id)
+            UI:Refresh()
+        end)
     end)
+    target:SetScript("OnHide", OnMenuOwnerHide)
+    MenuArrow(target)
     local apply = Button(body, L.WORKSPACE_PLAN_APPLY, 328, 0, 144, function()
-        local ok, err = routing:ApplyPlan(plan, Metrics())
+        local ok, err, owner = routing:ApplyPlan(plan, Metrics())
         Reset()
-        Report(ok, err)
+        Report(ok, err, owner)
     end)
     local cancel = Button(body, CANCEL or L.REGION_SCALE_CANCEL, 480, 0, 158, function()
         Reset()
         UI:Refresh()
+    end)
+    local mapSettings = Button(box, L.MAP_SETTINGS, 12, 0, 304, function()
+        if options.ShowMapSettings then options:ShowMapSettings() end
     end)
     box:SetScript("OnHide", Reset)
     box:SetScript("OnShow", function() UI:Refresh() end)
@@ -173,9 +226,16 @@ local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, opt
         self:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
         if group ~= getGroup() then Reset(); group = getGroup() end
         local current = routing:GetPlacement(group, metrics)
+        local owner = routing:GetPreviewMapOwner(group)
+        local compat = Offhand.CanvasCompatibility
+        local facts = owner and compat.GetWorldMapOwnerFacts and compat.GetWorldMapOwnerFacts(owner)
+        local placementHelp = facts and facts.placementHelpKey
         local summary = current and L[current.source] or L.WORKSPACE_PLAN_UNAVAILABLE
         if current and current.source == "WORKSPACE_PLAN_MANUAL" and not current.rule then summary = L.WORKSPACE_PLAN_SAVED end
-        if current and current.source ~= "WORKSPACE_PLAN_AUTO" then
+        if owner then
+            Reset()
+            summary = placementHelp and L[placementHelp] or string.format(L.WORKSPACE_PLAN_MAP_OWNER, owner)
+        elseif current and current.source ~= "WORKSPACE_PLAN_AUTO" then
             summary = string.format(summary, DestinationLabel(current.target, metrics))
             if current.missing then summary = summary.." ("..string.format(L.WORKSPACE_MISSING_REGION, current.missing)..")" end
         end
@@ -183,14 +243,19 @@ local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, opt
         local offset = C.FitCompactParagraph(source, summary, 628)+6
         toggle:SetText(expanded and (CLOSE or L.REGION_SCALE_CANCEL) or L.WORKSPACE_PLAN_EDIT)
         toggle:SetPoint("TOPLEFT", self, "TOPLEFT", 12, -offset)
+        Visible(toggle, not owner)
+        local showMapSettings = placementHelp and options.ShowMapSettings
+        Visible(mapSettings, showMapSettings)
+        mapSettings:SetPoint("TOPLEFT", self, "TOPLEFT", 12, -offset)
         starter:SetPoint("TOPLEFT", self, "TOPLEFT", 328, -offset)
         local starterName = routing:StarterName(routing:StarterRules(metrics))
         starter:SetText(starterName or "")
         Visible(starter, starterName ~= nil)
         local rowHeight = math.max(26, C.MeasureWrappedText(toggle:GetFontString(), L.WORKSPACE_PLAN_EDIT, 286, 14)+8,
             starterName and C.MeasureWrappedText(starter:GetFontString(), starterName, 292, 14)+8 or 0)
-        toggle:SetHeight(rowHeight); starter:SetHeight(rowHeight)
-        offset = offset+rowHeight+6
+        rowHeight = math.max(rowHeight, showMapSettings and C.MeasureWrappedText(mapSettings:GetFontString(), L.MAP_SETTINGS, 286, 14)+8 or 0)
+        toggle:SetHeight(rowHeight); starter:SetHeight(rowHeight); mapSettings:SetHeight(rowHeight)
+        if not owner or showMapSettings or starterName then offset = offset+rowHeight+6 end
         if expanded then
             if not plan then plan, priorError = routing:BeginPlan(group, metrics) end
             local message = plan and L.WORKSPACE_PLAN_HELP or L[priorError]
@@ -206,6 +271,7 @@ local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, opt
             local bodyY = C.FitCompactParagraph(help, message, 628)+8
             Visible(board, plan)
             Visible(target, plan); Visible(apply, plan)
+            Visible(cancel, plan)
             if plan then
                 ratio = math.min(600/(plan.right-plan.left), 144/(plan.top-plan.bottom))
                 board:SetSize((plan.right-plan.left)*ratio, (plan.top-plan.bottom)*ratio)
@@ -213,18 +279,18 @@ local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, opt
                 DrawPeers(peers)
                 Draw()
                 bodyY = bodyY + (plan.top-plan.bottom)*ratio + 8
-                target:SetText(DestinationLabel(plan.target, metrics).."  >")
+                target:SetText(L.WORKSPACE_ROUTE_DESTINATION.."  "..DestinationLabel(plan.target, metrics))
                 target:SetPoint("TOPLEFT", body, "TOPLEFT", 12, -bodyY)
                 apply:SetPoint("TOPLEFT", body, "TOPLEFT", 328, -bodyY)
             end
             cancel:SetPoint("TOPLEFT", body, "TOPLEFT", 480, -bodyY)
-            local actionsHeight = math.max(26, C.MeasureWrappedText(cancel:GetFontString(), cancel:GetText(), 140, 14)+8)
+            local actionsHeight = plan and math.max(26, C.MeasureWrappedText(cancel:GetFontString(), cancel:GetText(), 140, 14)+8) or 0
             if plan then
                 actionsHeight = math.max(actionsHeight, C.MeasureWrappedText(apply:GetFontString(), apply:GetText(), 126, 14)+8,
                     C.MeasureWrappedText(target:GetFontString(), target:GetText(), 286, 14)+8)
                 target:SetHeight(actionsHeight); apply:SetHeight(actionsHeight)
             end
-            cancel:SetHeight(actionsHeight)
+            if plan then cancel:SetHeight(actionsHeight) end
             body:SetPoint("TOPLEFT", self, "TOPLEFT", 0, -offset)
             body:SetSize(650, bodyY+actionsHeight+4)
             offset = offset+bodyY+actionsHeight+4
@@ -252,8 +318,10 @@ function UI.Build(tabs,card,options)
         b:SetPoint("TOPLEFT",parent,"TOPLEFT",x,y);b:SetSize(width,26);b:SetText(label)
         b:SetScript("OnClick",action);return b
     end
-    local function Report(ok,err)
-        if not ok and err and Offhand.Print then Offhand:Print(L[err] or err) end
+    local function Report(ok,err,detail)
+        if not ok and err and Offhand.Print then
+            Offhand:Print(detail and string.format(L[err], detail) or L[err] or err)
+        end
         UI:Refresh()
     end
     local function Choice(parent,x,y,width,choices,get,set,missingLabel)
@@ -284,26 +352,57 @@ function UI.Build(tabs,card,options)
         learning = card(tabs.panels, L.LEARN_WINDOW_MODE_TITLE, 128,
             L.LEARN_WINDOW_HELP_OVERVIEW, L.LEARN_WINDOW_HELP_STEPS, L.LEARN_WINDOW_HELP_ELIGIBLE)
         local learnDesc = Text(learning, L.LEARN_WINDOW_CARD_DESC, 12, -34, 628)
-        local descBottom = 42 + Controls.FitCompactParagraph(learnDesc, L.LEARN_WINDOW_CARD_DESC, 628)
-        local learnList = Text(learning, "", 12, -descBottom, 628)
+        local learnList = Text(learning, "", 12, 0, 628)
         if learnList.SetTextColor then learnList:SetTextColor(0.76, 0.78, 0.84) end
-        local learnBtn = Button(learning, L.BINDING_NAME_OFFHAND_LEARN_WINDOW, 12, -(descBottom + 24), 330, function()
+        local learnBtn = Button(learning, L.LEARN_WINDOW_SELECT, 12, 0, 306, function()
             Offhand.AddonWindowSelection:Toggle(true)
         end)
+        local forget = Button(learning, L.LEARN_WINDOW_FORGET_SAVED, 328, 0, 310, function(button)
+            local db = Offhand.db
+            local records = db and db.learnedAddonWindows
+            local entries = {}
+            for _, name in ipairs(Offhand.LearnedAddonWindows:ListNames()) do
+                entries[#entries+1] = {id = name, label = name}
+            end
+            OpenChoices(button, entries, nil, function(name)
+                if db ~= Offhand.db or not records or not records[name] then return end
+                local record = records[name]
+                options:Confirm(string.format(L.LEARN_WINDOW_CONFIRM_FORGET, name), function()
+                    if db == Offhand.db and db.learnedAddonWindows == records and records[name] == record then
+                        if Offhand.LearnedAddonWindows:ForgetName(name) then Offhand:Print(L.LEARN_WINDOW_FORGOTTEN, name) end
+                        UI:Refresh()
+                    end
+                end)
+            end)
+        end)
+        forget:SetScript("OnHide", OnMenuOwnerHide)
         if Offhand.SetTooltip then
             Offhand:SetTooltip(learnBtn, L.BINDING_NAME_OFFHAND_LEARN_WINDOW, L.LEARN_WINDOW_HELP)
         end
         refreshers[#refreshers + 1] = function()
+            local ready = Offhand.LearnedAddonWindows:GetSelectionMetrics() ~= nil
+            local description = ready and L.LEARN_WINDOW_CARD_DESC or L.LEARN_WINDOW_UNAVAILABLE
+            learnDesc:SetText(description)
+            learnBtn:SetEnabled(ready)
             local names = Offhand.LearnedAddonWindows and Offhand.LearnedAddonWindows.ListNames
                 and Offhand.LearnedAddonWindows:ListNames() or {}
             local listText = string.format(L.LEARN_WINDOW_LIST,
                 #names > 0 and table.concat(names, ", ") or (NONE or "None"))
             learnList:SetText(listText)
             local listHeight = Controls.FitCompactParagraph(learnList, listText, 628)
-            local btnTop = descBottom + listHeight + 8
+            local btnTop = 42 + Controls.FitCompactParagraph(learnDesc, description, 628)
+            local btnHeight = Controls.MeasureWrappedText and math.max(26,
+                Controls.MeasureWrappedText(learnBtn:GetFontString(), L.LEARN_WINDOW_SELECT, 286, 14) + 8,
+                Controls.MeasureWrappedText(forget:GetFontString(), L.LEARN_WINDOW_FORGET_SAVED, 290, 14) + 8) or 26
             learnBtn:ClearAllPoints()
             learnBtn:SetPoint("TOPLEFT", learning, "TOPLEFT", 12, -btnTop)
-            learning:SetHeight(btnTop + 40)
+            learnBtn:SetHeight(btnHeight)
+            forget:SetPoint("TOPLEFT", learning, "TOPLEFT", 328, -btnTop)
+            forget:SetHeight(btnHeight)
+            if #names > 0 then forget:Show() else forget:Hide() end
+            learnList:ClearAllPoints()
+            learnList:SetPoint("TOPLEFT", learning, "TOPLEFT", 12, -btnTop - btnHeight - 10)
+            learning:SetHeight(btnTop + btnHeight + 18 + listHeight)
             if learning.onSizingChanged then learning.onSizingChanged() end
         end
     end
@@ -311,7 +410,7 @@ function UI.Build(tabs,card,options)
     local scanner = Offhand.AddonScanner and Offhand.AddonScanner:BuildOptions(tabs.panels, card, Text, Button)
     if scanner then refreshers[#refreshers + 1] = function() scanner:Refresh() end end
 
-    local profiles=card(tabs.profiles,L.WORKSPACE_PROFILES_TITLE,140,
+    local profiles=card(tabs.panels,L.WORKSPACE_PROFILES_TITLE,140,
         L.WORKSPACE_PROFILES_HELP,L.WORKSPACE_PRESETS_WORKFLOW)
     local profileHelp=Text(profiles,L.WORKSPACE_PROFILES_HELP,12,-34,628)
     local activeTop=46+Controls.FitCompactParagraph(profileHelp,L.WORKSPACE_PROFILES_HELP,628)
@@ -342,8 +441,31 @@ function UI.Build(tabs,card,options)
     profileBody:Hide()
     profiles:SetHeight(collapsedHeight)
     local selected
-    local picker=Choice(profileBody,12,-controlsTop,390,function()return Offhand.WorkspaceProfiles:List()end,
-        function()return selected end,function(id)selected=id;return true end)
+    local function ProfileChoices()
+        local entries = {}
+        for _, entry in ipairs(Offhand.WorkspaceProfiles:List()) do
+            entries[#entries + 1] = { id = entry.id, label = entry.name or entry.id }
+        end
+        return entries
+    end
+    local picker=Button(profileBody,"",12,-controlsTop,390,function(self)
+        local values = ProfileChoices()
+        if #values == 0 then Report(false, "WORKSPACE_PROFILE_INVALID"); return end
+        if (MenuUtil and MenuUtil.CreateContextMenu)
+            or (UIDropDownMenu_Initialize and UIDropDownMenu_AddButton and ToggleDropDownMenu) then
+            OpenChoices(self, values, function() return selected end, function(id)
+                selected = id
+                UI:Refresh()
+            end)
+        else
+            local index = 0
+            for i, entry in ipairs(values) do if entry.id == selected then index = i end end
+            selected = values[index % #values + 1].id
+            UI:Refresh()
+        end
+    end)
+    picker:SetScript("OnHide", OnMenuOwnerHide)
+    MenuArrow(picker)
     input=CreateFrame("EditBox",nil,profileBody,"InputBoxTemplate")
     input:SetPoint("TOPLEFT",profileBody,"TOPLEFT",18,-controlsTop-40);input:SetSize(380,26);input:SetAutoFocus(false)
     input:SetMaxLetters(96);input:SetScript("OnEscapePressed",function(self)self:ClearFocus()end)
@@ -366,6 +488,9 @@ function UI.Build(tabs,card,options)
         local name=""
         for _,entry in ipairs(list) do if entry.id==current then name=entry.name end end
         active:SetText(string.format(L.WORKSPACE_PROFILE_ACTIVE,name))
+        local selectedName
+        for _, entry in ipairs(list) do if entry.id == selected then selectedName = entry.name or entry.id end end
+        picker:SetText(selectedName or name or "")
         create:SetEnabled(current~=nil);save:SetEnabled(current~=nil)
         load:SetEnabled(selected~=nil and selected~=current);rename:SetEnabled(selected~=nil)
         delete:SetEnabled(selected~=nil and selected~=current and selected~="default")
@@ -392,41 +517,14 @@ function UI.Build(tabs,card,options)
         local routes=Offhand.db and Offhand.db.workspacePanelRoutes
         return type(routes)=="table" and routes[panel] or "AUTO"
     end
-    local legacyMenu
     local function Dropdown(x,width,values,get,set)
         local button=Button(routeBody,"",x,0,width,function(self)
-            local entries=values()
-            if MenuUtil and MenuUtil.CreateContextMenu then
-                MenuUtil.CreateContextMenu(self,function(_,root)
-                    for _,entry in ipairs(entries) do
-                        root:CreateRadio(entry.label,function(id) return get()==id end,set,entry.id)
-                    end
-                end)
-            elseif UIDropDownMenu_Initialize and UIDropDownMenu_AddButton and ToggleDropDownMenu then
-                legacyMenu=legacyMenu or CreateFrame("Frame","OffhandPanelRoutingMenu",routeBody,"UIDropDownMenuTemplate")
-                UIDropDownMenu_Initialize(legacyMenu,function()
-                    for _,entry in ipairs(entries) do
-                        local id=entry.id
-                        UIDropDownMenu_AddButton({text=entry.label,checked=get()==id,func=function() set(id) end},1)
-                    end
-                end,"MENU")
-                ToggleDropDownMenu(1,nil,legacyMenu,"cursor",0,0)
-            end
+            OpenChoices(self,values(),get,set)
         end)
-        local arrow=button:CreateTexture(nil,"ARTWORK")
-        arrow:SetSize(16,16)
-        arrow:SetPoint("RIGHT",button,"RIGHT",-5,0)
-        arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-        local text=button:GetFontString()
-        if text then text:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-23,2) end
+        button:SetScript("OnHide", OnMenuOwnerHide)
+        MenuArrow(button)
         return button
     end
-    routeBody:SetScript("OnHide",function()
-        if legacyMenu and CloseDropDownMenus
-            and (UIDROPDOWNMENU_OPEN_MENU==legacyMenu or UIDROPDOWNMENU_OPEN_MENU==legacyMenu:GetName()) then
-            CloseDropDownMenus()
-        end
-    end)
     local panelTitle=Text(routeBody,L.WORKSPACE_ROUTE_PANEL_TYPE,12,0,196)
     local destinationTitle=Text(routeBody,L.WORKSPACE_ROUTE_DESTINATION,218,0,260)
     local panelChoice=Dropdown(12,196,function() return panels end,function() return panel end,function(id)
@@ -452,7 +550,9 @@ function UI.Build(tabs,card,options)
         local custom=metrics and #(metrics.workspaceRegions or {})>0
         local standard=planner and metrics and not metrics.workspaceRegions and (metrics.workspaceWidth or 0)>0
         local available=panel and metrics and metrics.isSpanned and (custom or standard)
-        local description=L[available and (custom and "WORKSPACE_ROUTING_HELP" or "WORKSPACE_PLAN_STANDARD") or "WORKSPACE_CUSTOM_REQUIRED"]
+        local description=L[available and (custom and "WORKSPACE_ROUTING_HELP" or "WORKSPACE_PLAN_STANDARD")
+            or planner and "WORKSPACE_PLAN_NEEDS_SPAN" or "WORKSPACE_CUSTOM_REQUIRED"]
+        if available then description = description .. " " .. L.WORKSPACE_ROUTING_SCOPE end
         routingHelp:SetText(description)
         local height=34+Controls.FitCompactParagraph(routingHelp,description,628)+14
         if available then
@@ -475,7 +575,7 @@ function UI.Build(tabs,card,options)
             destinationChoice:SetPoint("TOPLEFT",routeBody,"TOPLEFT",218,-rowTop)
             resetRoute:SetPoint("TOPLEFT",routeBody,"TOPLEFT",488,-rowTop)
             panelChoice:SetHeight(rowHeight);destinationChoice:SetHeight(rowHeight);resetRoute:SetHeight(rowHeight)
-            if custom then
+            if custom and not (planner and Offhand.WorkspaceRouting:GetPreviewMapOwner(panel)) then
                 destinationTitle:Show();destinationChoice:Show();resetRoute:Show()
             else
                 destinationTitle:Hide();destinationChoice:Hide();resetRoute:Hide()

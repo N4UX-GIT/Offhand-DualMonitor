@@ -24,8 +24,9 @@ local Offhand = type(shared) == "table" and (shared.Offhand or (shared.API and s
 local API = type(Offhand) == "table" and Offhand.API
 if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterBridge) ~= "function"
     or type(API.GetBridgeNamespace) ~= "function" then return end
-local BACKPACK_ROOTS = API.GetBridgeNamespace("Baganator").backpackRoots
-if type(BACKPACK_ROOTS) ~= "table" then return end
+local namespace = API.GetBridgeNamespace("Baganator")
+local BACKPACK_ROOTS, IsVendorGlobal = namespace.backpackRoots, namespace.IsVendorGlobal
+if type(BACKPACK_ROOTS) ~= "table" or type(IsVendorGlobal) ~= "function" then return end
 
 -- Baganator derives the names of every child region from the backpack root,
 -- so this name test alone also catches title text, textures and buttons.
@@ -43,10 +44,10 @@ local function IsBaganatorBackpackRoot(name, frame)
         and frame:GetParent() == UIParent and true or false
 end
 
-local function IsAddOnLoadedCompat(name)
+local function IsBaganatorLoaded()
     local checker = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    if not checker then return _G[name] ~= nil end
-    local ok, loaded = pcall(checker, name)
+    if not checker then return IsVendorGlobal() end
+    local ok, loaded = pcall(checker, "Baganator")
     return ok and loaded == true
 end
 
@@ -64,7 +65,7 @@ local function DiscoverBaganatorRoots(register, deep, services)
             end
         end
     end
-    if not deep or not IsAddOnLoadedCompat("Baganator") then
+    if not deep or not IsBaganatorLoaded() then
         return discovered
     end
 
@@ -80,14 +81,16 @@ local function DiscoverBaganatorRoots(register, deep, services)
 end
 
 local callbacksInstalled
+local combatCloseTime
 
 local function InstallBaganatorCallbacks(services)
-    if callbacksInstalled or not IsAddOnLoadedCompat("Baganator") then return callbacksInstalled end
+    if callbacksInstalled or not IsBaganatorLoaded() then return callbacksInstalled end
     local vendor = _G.Baganator
     local registry = type(vendor) == "table" and vendor.CallbackRegistry
     if not registry or not registry.RegisterCallback then return nil end
     callbacksInstalled = true
     registry:RegisterCallback("BackpackFrameChanged", function(_, frame)
+        combatCloseTime = nil
         if not services.DiscoverEnabled() or not frame or not frame.GetName then return end
         services.RegisterRoot(frame:GetName(), frame)
     end)
@@ -101,6 +104,13 @@ local function InstallBaganatorCallbacks(services)
         -- first root is found, never on a timer.
         C_Timer.After(0, function() services.Discover(true) end)
     end)
+    if API.IsForeverClient() then
+        registry:RegisterCallback("CloseAll", function()
+            -- The vendor hides its open root synchronously in this dispatch.
+            -- GetTime is shared by both callbacks regardless of listener order.
+            combatCloseTime = GetTime()
+        end)
+    end
     return true
 end
 
@@ -111,9 +121,65 @@ local function GetVisibleBaganatorBackpack(roots)
     end
 end
 
+local function OpenNativeHandoff(services)
+    if not IsBaganatorLoaded() or not IsVendorGlobal() then return end
+    local roots = services.GetRoots()
+    local visible = GetVisibleBaganatorBackpack(roots)
+    if visible then return visible end
+    local registry = type(_G.Baganator) == "table" and _G.Baganator.CallbackRegistry
+    local api = _G.Syndicator and _G.Syndicator.API
+    if not registry or not registry.TriggerEvent or not api or not api.GetCurrentCharacter
+        or not api.GetCurrentCharacter() then return "wait" end
+    for name, frame in pairs(roots) do
+        if _G[name] == frame and not (frame.IsForbidden and frame:IsForbidden())
+            and IsBaganatorBackpackRoot(name, frame) then
+            -- The vendor selects the active view and refreshes its inventory.
+            -- Sending BagShow cannot close a backpack the player already opened.
+            registry:TriggerEvent("BagShow")
+            return GetVisibleBaganatorBackpack(roots)
+        end
+    end
+    return "wait"
+end
+
+local function OpenPassive(services, expected)
+    -- Leave other UI interactions alone. Only restore the known backpack when
+    -- Forever can announce it without switching from character to UI controls.
+    local manager = GamepadMode and GamepadMode.FrameControlsManager
+    if not manager or manager.isUIFocused == nil then return "wait" end
+    if manager.isUIFocused ~= false or not manager.FrameShown
+        or not manager.SkipGamepadAutoFocus or not manager.ReenableGamepadAutoFocus
+        or InCombatLockdown() or GetVisibleBaganatorBackpack(services.GetRoots()) then return end
+    -- BagShow picks the current view, which can change across a reload.
+    for name, root in pairs(services.GetRoots()) do
+        if _G[name] == root and IsBaganatorRootName(name) and (not expected or expected == root)
+            and ((root.IsForbidden and root:IsForbidden()) or root.skipGamepadAutoFocus ~= nil
+                or (root.IsProtected and root:IsProtected())) then return end
+    end
+    local frame = OpenNativeHandoff(services)
+    if not frame or frame == "wait" then return frame end
+    if expected and frame ~= expected then return end
+
+    -- Baganator 872 queues its ordinary FrameShown for the next frame. On
+    -- Forever 71346 even a non-activating ordinary panel enters UI mode.
+    -- Announce this automatic open as a passive popup first. The manager
+    -- ignores the duplicate and Baganator's own OnHide unregisters the root.
+    manager:SkipGamepadAutoFocus(frame)
+    local ok, err = pcall(manager.FrameShown, manager, frame, true, false)
+    manager:ReenableGamepadAutoFocus(frame)
+    if not ok then error(err) end
+    return frame
+end
+
+local function OpenAfterCombatClose(frame, hiddenAt, services)
+    if hiddenAt ~= combatCloseTime or _G[frame:GetName()] ~= frame then return end
+    combatCloseTime = nil
+    return OpenPassive(services, frame)
+end
+
 -- The Forever panels diagnostics line, printed as "Baganator diagnostics: <text>.".
 local function GetBaganatorDiagnostics(services)
-    if not IsAddOnLoadedCompat("Baganator") or InCombatLockdown() then return end
+    if not IsBaganatorLoaded() or InCombatLockdown() then return end
     local frame = GetVisibleBaganatorBackpack(services.GetRoots())
     local name = frame and frame:GetName()
     local action = GetBindingAction or function() end
@@ -126,14 +192,49 @@ local function GetBaganatorDiagnostics(services)
 end
 
 local function CloseBaganatorParkedBags(services)
-    if not IsAddOnLoadedCompat("Baganator") then return end
+    if not IsBaganatorLoaded() then return end
     local combined = _G.ContainerFrameCombinedBags
     if combined and not (combined.IsForbidden and combined:IsForbidden()) then
         services.CloseParkedNativeBags(combined:GetParent(), 6)
     end
 end
 
+-- Baganator 871+ exposes its skinned roots, including inactive views. Keep
+-- their anchors independent across view changes. Only a displayed backpack
+-- wholly outside both monitors needs a temporary placement.
+local paddedRoots, paddedMetrics
+local function ObserveSkinFrame(info)
+    if info.regionType ~= "ButtonFrame" then return end
+    local frame = info.region
+    if frame and not frame:IsForbidden() and IsBaganatorBackpackRoot(frame:GetName(), frame) then
+        paddedRoots[frame] = paddedRoots[frame] or {}
+    end
+end
+
+local function RefreshPaddedBackpacks(_, reason)
+    if reason == "map" or not API.IsForeverClient() then return end
+    if reason ~= "tick" then paddedMetrics = API.GetOptionsMetrics() end
+    if InCombatLockdown() then return end
+    if not paddedRoots then
+        if not (paddedMetrics and paddedMetrics.paddedDualDisplay and IsVendorGlobal()) then return end
+        local skins = Baganator and Baganator.API and Baganator.API.Skins
+        if not skins or not skins.GetAllFrames or not skins.RegisterListener then return end
+        paddedRoots = {}
+        for _, info in ipairs(skins.GetAllFrames()) do ObserveSkinFrame(info) end
+        skins.RegisterListener(ObserveSkinFrame)
+    end
+    local helpers = API.GetOptionsWindowHelpers()
+    if helpers then
+        for frame, state in pairs(paddedRoots) do
+            if state.applied or (paddedMetrics and paddedMetrics.paddedDualDisplay) then
+                helpers.FitPaddedWindow(frame, state, paddedMetrics)
+            end
+        end
+    end
+end
+
 API.RegisterBridge("Baganator", {
+    Refresh = RefreshPaddedBackpacks,
     contract = API.BRIDGE_CONTRACT,
     bagProvider = {
         order = 90,
@@ -152,14 +253,17 @@ API.RegisterBridge("Baganator", {
         CloseParkedBags = CloseBaganatorParkedBags,
         panelTransitions = "options",
         -- Baganator replaces the shared bag toggle global.
-        ClaimsSharedToggle = function() return IsAddOnLoadedCompat("Baganator") end,
+        ClaimsSharedToggle = IsBaganatorLoaded,
+        OpenNativeHandoff = OpenNativeHandoff,
+        OpenAfterGamepadReload = OpenPassive,
+        OpenAfterCombatClose = OpenAfterCombatClose,
         -- The vendor can briefly clear its anchors during a bag rebuild.
         rebuildsAnchors = true,
         -- Forever Baganator reports its root's actual hide.
         reportsRootHide = true,
         -- Baganator routes the stock inventory bindings through its backpack,
         -- including the numbered keys. Its hidden Blizzard roots are not targets.
-        RoutesInventoryBindings = function() return _G.Baganator ~= nil end,
+        RoutesInventoryBindings = IsVendorGlobal,
         GetPanelDiagnostics = GetBaganatorDiagnostics,
     },
 })

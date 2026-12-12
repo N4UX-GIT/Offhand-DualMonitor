@@ -8,7 +8,7 @@ local fields = {
     "savedWorkspacePositions", "savedMainPositions", "openWorkspacePanels",
     "workspacePanelLoadAddons", "workspaceRegionThemes", "workspacePanelRoutes",
     "nativeBackpackWorkspacePosition", "nativeBackpackWorkspaceOpen",
-    "workspacePlayerSpellsTab", "workspaceMapScale", "mainMapScale", "externalMapAutoFitOwner",
+    "workspacePlayerSpellsTab", "workspaceMapScale", "mainMapScale", "gamepadMapScale", "externalMapAutoFitOwner",
     "userMediaEnabled", "userMediaFitMode", "workspaceRegionScales", "zoneMapDestination",
 }
 local mediaFields={userMediaEnabled=true,userMediaFitMode=true}
@@ -57,7 +57,7 @@ local function ValidState(state)
             if position.regionId~=nil and type(position.regionId)~="string" then return false end
         end
     end
-    for _,key in ipairs({"workspaceMapScale","mainMapScale"}) do
+    for _,key in ipairs({"workspaceMapScale","mainMapScale","gamepadMapScale"}) do
         local value=state[key]
         if value~=nil and value~="AUTO"
             and (type(value)~="number" or value~=value or value<=0 or value==math.huge) then return false end

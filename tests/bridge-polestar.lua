@@ -1,6 +1,7 @@
 -- Bridges/Polestar/Bridge.lua: inert loads, Polestar's windows, arrow, trackers
 -- and dialogs moved from their default spots onto the game rectangle, the
--- modal box through its get spot, dragged and saved spots left alone.
+-- modal box through its get spot, re-anchored windows fitted again at once,
+-- the docked trainer panel, dragged and saved spots left alone.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/Polestar/Bridge.lua"
@@ -59,6 +60,14 @@ local FRAMES = {
     { "PolestarMark", "TOP", "TOP", 0, -120, "TOP>TOP -1280.0,-120.0", "TOP>TOP 1280.0,-120.0" },
     { "PolestarLootNeeds", "TOP", "TOP", 0, -160, "TOP>TOP -1280.0,-160.0", "TOP>TOP 1280.0,-160.0" },
     { "PolestarRecorderPanel", "CENTER", "CENTER", 300, 80, "CENTER>CENTER -980.0,80.0", "CENTER>CENTER 1580.0,80.0" },
+    { "PolestarGoTo", "CENTER", "CENTER", 0, 120, "CENTER>CENTER -1280.0,120.0", "CENTER>CENTER 1280.0,120.0" },
+    { "PolestarMarks", "CENTER", "CENTER", 0, 120, "CENTER>CENTER -1280.0,120.0", "CENTER>CENTER 1280.0,120.0" },
+    { "PolestarUpgrades", "CENTER", "CENTER", 0, 20, "CENTER>CENTER -1280.0,20.0", "CENTER>CENTER 1280.0,20.0" },
+    { "PolestarTrainerPanel", "CENTER", "CENTER", 220, 40, "CENTER>CENTER -1060.0,40.0", "CENTER>CENTER 1500.0,40.0" },
+    { "PolestarQuickPanel_atlas", "CENTER", "CENTER", 0, 40, "CENTER>CENTER -1280.0,40.0", "CENTER>CENTER 1280.0,40.0" },
+    { "PolestarTrailIntro", "CENTER", "CENTER", 0, 0, "CENTER>CENTER -1280.0,0.0", "CENTER>CENTER 1280.0,0.0" },
+    { "PSGroupFinderPanel", "CENTER", "CENTER", 260, 60, "CENTER>CENTER -1020.0,60.0", "CENTER>CENTER 1540.0,60.0" },
+    { "PSGroupFinderPartyBox", "TOP", "TOP", 0, -140, "TOP>TOP -1280.0,-140.0", "TOP>TOP 1280.0,-140.0" },
 }
 
 -- Polestar's layer (Core/Init.lua) and a frame on it anchored to UIParent as Polestar does.
@@ -107,7 +116,30 @@ Client.Load(PATH)
 assert(Listed(), "the bridge must register when Polestar is loaded on Forever")
 Client.Tick()
 for _, f in ipairs(FRAMES) do Expect(frames[f[1]], f[6], f[1] .. " must move to the game monitor") end
-Diag("PolestarAnchors=23/24", "diagnostics must count 23 moved frames (the top-left party panel needs no shift)")
+Diag("PolestarAnchors=31/32", "diagnostics must count 31 moved frames (the top-left party panel needs no shift)")
+
+-- 5b. Re-anchored windows (TrainerPanel.lua TP.Show, QuickSettings.lua openPanel, GroupFinder
+-- placeFrame) are fitted again as soon as Polestar puts them back, with no tick in between.
+for _, name in ipairs({ "PolestarTrainerPanel", "PolestarQuickPanel_atlas", "PSGroupFinderPanel" }) do
+    for _, f in ipairs(FRAMES) do
+        if f[1] == name then
+            frames[name]:ClearAllPoints()
+            frames[name]:SetPoint(f[2], UIParent, f[3], f[4], f[5])
+            Expect(frames[name], f[6], name .. " must be fitted again at once when re-anchored")
+        end
+    end
+end
+
+-- The trainer panel docked to the trainer window is left alone.
+local trainer = Client.Frame("ClassTrainerFrame", UIParent)
+local trainerPanel = frames.PolestarTrainerPanel
+trainerPanel:ClearAllPoints()
+trainerPanel:SetPoint("TOPLEFT", trainer, "TOPRIGHT", 8, 0)
+Client.Tick()
+assert(select(2, trainerPanel:GetPoint(1)) == trainer, "the docked trainer panel must stay on the trainer window")
+trainerPanel:ClearAllPoints()
+trainerPanel:SetPoint("CENTER", UIParent, "CENTER", 220, 40)
+Expect(trainerPanel, "CENTER>CENTER -1060.0,40.0", "the undocked trainer panel must be fitted again at once")
 
 -- 8. The modal box moves through its get spot; the scrim and the layer stay full-screen
 Expect(box, "CENTER>CENTER -1280.0,40.0", "the modal box must move to the game monitor")
@@ -151,8 +183,12 @@ local lateLayer = Layer()
 local welcome = Client.Frame("PolestarWelcome", lateLayer)
 welcome:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 local _, lateBox = Modal(lateLayer)
+-- Polestar_GroundTrail is load-on-demand: its intro is made long after the bridge loaded.
+local intro = Client.Frame("PolestarTrailIntro", lateLayer)
+intro:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 Client.Tick()
 Expect(welcome, "CENTER>CENTER -1280.0,0.0", "a window created later must be moved by the next tick")
+Expect(intro, "CENTER>CENTER -1280.0,0.0", "the ground trail intro made later must be moved by the next tick")
 Expect(lateBox, "CENTER>CENTER -1280.0,40.0", "a modal built later must be moved by the next tick")
 
 -- 7. The game on the right half from the start, with a scaled party panel
@@ -172,7 +208,7 @@ Expect(party, "TOPLEFT>TOPLEFT 2328.0,-220.0", "right half: the scaled party pan
 Expect(timer, "TOP>TOP 1280.0,-140.0", "right half: the flight timer must move to the game monitor")
 
 -- 9. Diagnostics and errors
-Diag("PolestarAnchors=2/24", "diagnostics must count two moved frames")
+Diag("PolestarAnchors=2/32", "diagnostics must count two moved frames")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
 print("PASS: Polestar bridge")

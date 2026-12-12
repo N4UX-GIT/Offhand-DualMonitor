@@ -59,8 +59,9 @@ end
 
 local function CompanionRecovery(m, previous)
     if m.layout == "MANUAL" then return false end
-    return m.companionSetup or m.windowModeRisk or m.layout == "COMPANION"
-        or previous or (Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod(true) == "COMPANION")
+    local method = Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod(true)
+    if method == "MANUAL" or method == "FANCYZONES" then return false end
+    return m.companionSetup or m.layout == "COMPANION" or previous or method == "COMPANION"
 end
 
 function DisplayCheck:Layout()
@@ -79,8 +80,14 @@ function DisplayCheck:Layout()
     local outcome
     if result == "PASS" then
         outcome = m.unitPerPixel and L["DISPLAY_CHECK_GOOD_RESULT"] or positive
-    elseif recovery then
-        outcome = L[recovery.companion and "DISPLAY_CHECK_ISSUE_RESULT" or "DISPLAY_CHECK_MANUAL_RESULT"]
+        local returnToSetup = self.guide and self.guide:IsShown()
+        frame.finishButton:SetText(L[returnToSetup and "IDENTIFY_BACK_TO_SETUP" or "BTN_CLOSE"])
+        frame.finishButton:Show()
+    else
+        frame.finishButton:Hide()
+        if recovery then
+            outcome = L[recovery.companion and "DISPLAY_CHECK_ISSUE_RESULT" or "DISPLAY_CHECK_MANUAL_RESULT"]
+        end
     end
     local evidence
     if recovery then
@@ -103,7 +110,7 @@ function DisplayCheck:Layout()
     local warningHeight = SetParagraph(frame.modeWarning, m.windowModeRisk
         and L[recovery and "DISPLAY_CHECK_FULLSCREEN_RISK" or "SPAN_WINDOW_MODE_REMEDY"] or nil)
     local outcomeHeight = SetParagraph(frame.outcomeText, outcome)
-    local actionsHeight = recovery and 40 or 0
+    local actionsHeight = (recovery or result == "PASS") and 40 or 0
     local feedbackHeight = SetParagraph(frame.modeFeedback, recovery and recovery.feedback and L[recovery.feedback])
     local evidenceHeight = SetParagraph(frame.supportText, evidence)
     local chromeHeight = patternTop + 12 + 34 + 12 + dimensionsHeight + warningHeight + outcomeHeight
@@ -235,6 +242,8 @@ local function CreateDialog()
         if not DisplayCheck:Refresh() then DisplayCheck:Layout() end
     end)
     frame.supportButton:SetText(L["DISPLAY_CHECK_STILL_BLURRY"])
+    frame.finishButton = Button(frame, function() DisplayCheck:Close() end)
+    frame.finishButton:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -20, 10)
 
     -- Escape closes just the check while the underlying wizard or settings stays open.
     if frame.SetPropagateKeyboardInput then

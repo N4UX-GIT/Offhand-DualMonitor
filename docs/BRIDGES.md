@@ -197,6 +197,12 @@ Every callback is optional and runs inside `pcall`:
 | `addons` | `Bridges:ListForAddon(folder)`: the bridge registered under the folder's id, then every bridge whose `addons` lists it, in registration order. Find Addon Windows (`AddonScanner`) lists every such bridge's `defaultAnchors` as COVERED under that folder and counts the folder as bridged, for a bridge whose id is not its addon's folder | Array of addon folder names; entries that are not non-empty strings are dropped, and a malformed field is ignored (never a registration failure) |
 | `catalog` | Registered into `Offhand.AddonWindowCatalog[id]` | Catalog table (supports `suitePrefix` and role entries) |
 
+On Forever, a bag provider can implement `OpenNativeHandoff(services)` to reopen a Blizzard backpack that was open on Offhand before the reload. Offhand calls this when the provider is the sole replacement bag owner. Return the visible backpack frame so Offhand can restore its position, `"wait"` if the provider is still initializing, or `nil` to end the request. The provider's open operation must leave an already open backpack visible.
+
+A provider can implement `OpenAfterCombatClose(frame, hiddenAt, services)` to restore its own backpack after combat in Forever Gamepad UI. `hiddenAt` is the `GetTime()` value from the Offhand root’s hide. The provider must match its combat-close event before opening the backpack. The core checks workspace persistence, placement and visibility again after lockdown ends.
+
+On Forever, `OpenAfterGamepadReload(services)` opts a sole handoff provider into workspace capture and passive reopening in native Gamepad UI. It follows the return values of `OpenNativeHandoff`. Leave other focused panels alone and preserve character control. The stock keyboard bag keys can use the keep-open preference for this provider's visible workspace root. Gamepad inputs remain separate.
+
 ## 5. Public services (`Offhand.API`)
 
 Added by `Core/Bridges.lua`:
@@ -212,7 +218,7 @@ Added by `Core/Bridges.lua`:
 - `Offhand.API.GetGroupLootSpot(height)`: center `x, y` for group loot roll slots on the game rectangle, or `nil` when unspanned
 - `Offhand.API.IsPopupRedirectEnabled()`: whether Offhand is enabled with its popup and alert redirection on; a bridge that re-anchors a vendor's alerts releases them when this is false
 - `Offhand.API.GetMainhandPixelHeightRatio()`: Mainhand's game pixel height over the physical window height while spanned, else `1`; a bridge multiplies a vendor's native frame scale by it
-- `Offhand.API.GetOptionsWindowHelpers()`: the generic addon options window fitting helpers of `Core/PopupBounds.lua` (read only): `CanLayoutAddonOptions`, `ReadWindowPoint`, `SetWindowPoint`, `OwnsOptionsPoint`, `FitAddonOptions(frame, state, metrics)`, `GetOptionsBounds`, `FrameBounds`, `Fits` and `PublicNumber`; `nil` before that file loads
+- `Offhand.API.GetOptionsWindowHelpers()`: the generic addon options window fitting helpers of `Core/PopupBounds.lua` (read only): `CanLayoutAddonOptions`, `ReadWindowPoint`, `SetWindowPoint`, `OwnsOptionsPoint`, `FitAddonOptions(frame, state, metrics)`, `FitPaddedWindow(frame, state, metrics)`, `GetOptionsBounds`, `FrameBounds`, `Fits` and `PublicNumber`; `nil` before that file loads
 - `Offhand.API.QueuePopupBounds(frame, getAttachedFrame, fitScale, spillOnly)`: queues a tooltip-like frame for Offhand's popup bounds pass, which fits it inside the game rectangle once shown; `true` when queued. With `spillOnly` it moves the frame only when the pointer is on the game monitor and the frame crosses an edge of the game rectangle (one wholly elsewhere, wholly inside or larger than the game rectangle stays put)
 - `Offhand.API.RegisterAddonData(addon, data)` and the settings services of section 3.1
 - `Offhand.API.RegisterHUDTransfer(provider)`: sets `Offhand.HUDTransfer` to the one HUD layout transfer provider (`provider.id` required); `false, "provider"` or `false, "duplicate"` otherwise. Core reads `IsAvailable()`, `ShowPreview(direction, onDismiss)` (its presence adds the setup wizard's transfer step after the HUD step, with the same step number, sizes and order as before), `HasPendingReload()`, `PromptImportReload()`, `addon` (the folder whose load and enable state show the Options controls and whose `ADDON_LOADED` refreshes them), `reloadPopup` (its import reload popup gets Offhand's controller-safe popup), `copyDirection` (the preview direction that copies Offhand's native layout into the suite) and `text` (locale keys by name: `title`, `stage`, `wizardIntro`, `wizardBody`, `wizardSelect`, `wizardReload`, `wizardExisting`, `wizardSelectManual`, `setupDesc`, `finishCurrent`, `finishReload`, `importReady`, `savedInactive`, `busy`, `previewDesc`, `helpBody`, `characterReview`; a missing name shows empty text)
@@ -260,9 +266,13 @@ fills `Offhand.API.GetBridgeNamespace("Shared")`:
 | Spot `delta = "TOP"` | The point of the game rectangle whose shift applies instead of `spot[2]`: an addon anchoring `TOP` to `UIParent` `BOTTOMLEFT` at half the screen width stands for the top centre |
 | Spot `refit = true` | For a frame the addon re-anchors on every update: the frame's own `SetPoint` is post-hooked once (not for a protected frame), so the fitter fits it again at once. `fitter.refits` counts the moves made from that hook |
 | Spot `saved = { read, write }` | For an addon that saves the window's current anchor (on mouse-up, hide or logout). `read(frame)` returns the offsets the addon has saved for this point pair (or nil), `write(x, y, frame)` stores offsets as its saved ones. See `KeepSaved` |
+| Spot `saved = { matches, write }` | For an addon that saves something other than the anchor offsets (`GetLeft` and `GetTop`, `GetCenter`). `matches(frame)` runs in `pcall` and returns literal `true` while the stored value is what the addon would save of the frame as it stands (the bridge compares the stored numbers with the frame's own measurements). Replaces `read`, and wins when both are there; `write` is still required |
+| Spot `also = { { point, relativePoint, x, y }, ... }` | Further default anchors the addon gives the same frame (a reset that centres it, presets). Each entry may carry its own `default` and `delta`. The frame is matched against the spot, then each entry in order: the first whose points equal the frame's anchor and at whose default (or where the fitter last put the frame from it) the frame stands is the one fitted, held, counted and given back by `KeepSaved`. `when`, `refit`, `get`, `saved` and `onShow` stay on the spot. Malformed entries are skipped. `fitter.moved[frame]` is `{ x, y, entry }`, no third field for the spot itself |
 | `fitter:Watch(name)` | Hooks the spot's frame (once) and fits it; returns `Fit`'s result. `Refresh` does this for every spot |
 | `fitter:Add(name, spot)` | Stores and watches a spot learned at run time; `true` when added, `false` when the name is already there or the spot is not `{ point, relativePoint, ... }` |
 | `fitter:KeepSaved(name)` | While the fitter holds the frame and `saved.read` returns the offsets the fitter last gave it, writes the addon's own default offsets back through `saved.write` (counted in `fitter.saves`) and returns `true`. A window the player dragged is never touched. `Refresh` runs it for every spot with `saved`; a bridge may also call it from a post-hook of the addon's save function (an addon that saves at logout). `Count()` has no side effect, `Holds(name)` forgets a frame that moved |
+| `NewPopupStack(nameOf, spot, max)` | For an addon's own pooled dialogs `<Prefix>1`, `<Prefix>2`, ... whose head sits at one spot on `UIParent`, the rest under it. `nameOf` is the prefix or `function(i)` returning the name (in `pcall`; anything but a string ends the scan), `spot` is `{ point, relativePoint, x, y }` (default `{ "TOP", "TOP", 0, -135 }`), `max` defaults to 16. Returns an anchor fitter that follows `IsPopupRedirectEnabled`, with `Learn()`: every dialog made so far, up to the first missing name, is added with `refit = true`. `Refresh()` learns, then fits. Only a dialog anchored to `UIParent` at the spot moves |
+| `NewPairFitter(spots, enabled)` | `spots = { [name] = { { point, relativePoint, x, y }, { point, relativePoint, x, y } } }`: a frame the addon anchors with exactly two points on `UIParent` (`TOP` and `BOTTOM` for a full-height strip, `TOPLEFT` and `BOTTOMRIGHT` with insets), which the anchor fitter skips. The frame moves only while it has exactly those two points, in either order, each at its default or where the fitter last put it; each is shifted by its own point. A spot may carry `get` and `refit = true` (a half-written pair, one point, is not fitted). `Refresh()`, `Fit(name)`, `Watch(name)`, `Holds(name)`, `Count()`, `moves` and `refits` as on the anchor fitter, so `Describe` works on it |
 | `NewRectFitter(frames)` | `frames = { [label] = "GlobalName" or { name = "GlobalName" or get = function, regions = { "key", ... } } }`: frames the addon fills `UIParent` with (`SetAllPoints`). While spanned each is anchored to the game rectangle, when not spanned it gets `SetAllPoints(UIParent)` back; `regions` (keys of textures on the frame) that fill `UIParent` fill the frame instead while it is on the game rectangle. `Refresh()`, `Fit(label)` and `State(label)` give `game`, `screen`, `other` (re-anchored by someone else: forgotten and left alone), `wait` (protected in combat), `-` (no frame, or a bad scale) or `error`; `fits` counts the anchor writes; `Describe(prefix)` is `"<prefix>Label=state ... <prefix>Fills=<fits>"`, labels sorted. Each unprotected frame gets one `OnShow` hook that fits it |
 | `HookOnce(owner, method, key, fn)` | Post-hooks `owner[method]` (a global function when `owner` is nil) at most once per owner, method and key; `fn` gets the arguments and runs in `pcall`. `true` when the hook is in place, `false` while the method is not there yet. `key` names the caller; put a library's version in it to hook again after an upgrade. Never compare `owner[method]` with a remembered function instead: two bridges doing that on one function re-hook each other forever |
 | `NewParentHolder(name)` | A named 1x1 frame with `Adopt(frame)`: an adopted frame that is sent back to `UIParent` goes under the holder instead |
@@ -277,7 +287,9 @@ matches and is left alone. A protected frame is never moved in combat and gets
 no `OnShow` hook; the next `Refresh` tries again. When Offhand is off or not
 spanned the shift is zero and a frame the fitter moved returns to the addon's
 default. Nothing is saved, except the addon's own saved offsets a spot's
-`saved` puts back to its default.
+`saved` puts back to its default. `also`, `saved.matches`, `NewPopupStack` and
+`NewPairFitter` are opt-in: a bridge that uses none of them behaves exactly as
+before.
 
 These bridges have no `catalog`, so learned addon windows are unaffected: a
 window the player placed with **Addon windows** no longer matches its default
@@ -293,7 +305,7 @@ Built-in default-anchor bridges (each has a README beside it):
 | `Bridges/ForeverLedger` | |
 | `Bridges/Gathercraft` | World-map pins kept off `UIParent` |
 | `Bridges/MobInfo2` | |
-| `Bridges/Questie` | Popup stack dialogs, the QuestieTrace consent prompt, map icons kept off `UIParent`, the tracker width cap, quest item tooltips |
+| `Bridges/Questie` | The My Journey windows, popup stack dialogs, the QuestieTrace consent prompt, map icons kept off `UIParent`, the tracker width cap, quest item tooltips |
 | `Bridges/RareScanner` | The button position RareScanner saves on reset |
 
 They were written against the Forever builds of those addons, so `Available`
@@ -318,6 +330,39 @@ AtlasLootClassic Continued), `Attune`, `Auctionator`, `BetterBlizzFrames`,
 `ThreatClassic2`, `ThreatPlates`, `VuhDo`, `WIM` and `WhatsTraining`.
 `Bridges/ForeverDungeonJournal/Anchors.lua` (id `ForeverDungeonJournalAnchors`)
 adds the same handling for DungeonJournal's windows beside its existing bridge.
+
+A second round covers addons below the top 100 of that listing (ranks 101 to 200,
+read on 2026-12-09) and a few that players asked about, again from source and
+without a live check: `Achievements`, `Angleur`, `Capping`, `CraftersJournal`,
+`CraftProfit`, `DarkMode`, `DoesItDie`, `DoesItDiePlus` (folder
+`UsefulPlatesAndTooltips`), `MountRoutePlanner`, `Myslot`, `PallyPower`, `RareNet`,
+`Skillwright`, `SpellActivationOverlay` and `TrainerSpells`. All are plain tables
+of spots; `PallyPower` also keeps the addon's saved offsets at its own default
+while it holds the header.
+
+Nine more from the same round go beyond a table of spots, each step inside
+`pcall` and described in its README: `BooksOnMap` (folder `Books_on_map_Forever`;
+keeps the slide-in home of its windows in step), `DungeonsForever`, `Grid2` (the
+untouched default of the layout frame only, with its saved position kept),
+`Guidelime` and `WhisperMessenger` (saved positions kept at the addon default
+while held), `LoreForever` (three alternative spots of its move bar), `OpenXP`
+(re-places the item button and target list beside a moved card), `SocialDiary`
+(folder `social_diary`) and `TotalRP3` (folder `totalRP3`; its re-centred game
+popups are handled by core).
+
+On Forever, [Narcissus](../Bridges/Narcissus/README.md) fits the character
+view to Mainhand. Its equipment slots follow an internal guide and its
+stat panel has its own scale. Verify the full character view separately
+from the outfit turntable. See the [mixed-height live results](FOREVER-INDIVIDUAL-BRIDGES-20261212.md).
+
+DandersFrames 6.2.0 retains its native party and raid containers and
+test previews. DandersMover 1.0.0 shares the DandersUI popup with
+DandersFrames. TellMeWhen 12.1.6 places untouched groups while locked.
+Manners handles its prompt and dialogs. Auctioneer 4.0.16 includes targets
+in `Auc-Advanced`, `!Swatter`, `Enchantrix` and `Informant`. ForeverThreat
+recognizes distinct layouts for the Loyftwa and Foxfair versions.
+See the [individual checks](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
+for the limits of the earlier tests, which excluded Auctioneer.
 
 Several of them go beyond a table of spots, each inside `pcall` and described
 in its README: a full-screen parent or flash fitted to the game rectangle
@@ -361,6 +406,16 @@ newer copy of the library replaces its functions).
 behaviour. It uses `IsExternallyOwnedFrame`, `RefreshTransientFrames` and
 `IsPopupRedirectEnabled`, and registers on Forever before ForeverPlus exists so
 a vendor that loads late is still hooked (`tests/forever-plus-warnings.lua`).
+
+`Bridges/ForeverDungeonRoutes` is a default-anchor bridge for Forever Dungeon
+Routes' five windows that also lets the route window stand in for the world map
+on the Offhand monitor inside a dungeon the addon knows: it opens in the map's
+remembered rectangle and on the map's strata while the map is hidden (a plain
+`Hide`, out of combat only), the world map key toggles it through an override binding that core's map
+key mask stands aside for, and it leaves `UISpecialFrames` while open on the
+workspace. Leaving the dungeon gives the world map back. Profile setting
+`dungeonRoutesReplaceMap`, `/offhand dungeonmap on|off`
+(`tests/bridge-foreverdungeonroutes.lua`).
 
 `Bridges/DialogueUI` is not a default-anchor bridge either: it is the former
 `Core/DialogueUICompat.lua`, moved behind the contract, and it is not limited to

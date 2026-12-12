@@ -1467,10 +1467,12 @@ function Offhand.API.HasOtherMapPositionOwner(owner)
     return Bridges:HasRole("map.owner", function(entry) return entry.name ~= owner and entry.positionsMap end)
 end
 
--- External map owners only refit on a transfer after the player selected Auto-Fit.
+-- External map owners refit on monitor transfer by default ("AUTO") or when
+-- enabled for the active owner; choosing a fixed percentage sets false.
 function Offhand.API.AutoFitsMapOnTransfer(owner)
     local db = Offhand.db
-    return type(owner) == "string" and db ~= nil and db.enabled == true and db.externalMapAutoFitOwner == owner
+    return type(owner) == "string" and db ~= nil and db.enabled == true
+        and (db.externalMapAutoFitOwner == owner or db.externalMapAutoFitOwner == "AUTO")
         and Offhand.API.GetExternalMapOwner() == owner and not Offhand.API.GetMapScaleOwner()
 end
 

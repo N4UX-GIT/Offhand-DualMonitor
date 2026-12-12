@@ -119,8 +119,112 @@ local function Login()
     Flush()
 end
 
+-- Brand-new installs must land straight in Onboarding without an unsolicited What's New dialog,
+-- while still allowing manual /offhand whatsnew at any time.
+do
+    cvars = {}
+    local fresh = Load()
+    Login()
+    assert(OffhandDB.lastSeenRelease == fresh.fullVersion,
+        "fresh installs must seed lastSeenRelease to the installed version")
+    assert(fresh.guideOpened == 1 and not frames.OffhandWhatsNewFrame,
+        "brand-new installs must open first-run onboarding without blocking on release notes")
+    SlashCmdList.OFFHAND("whatsnew")
+    local manualNotice = assert(frames.OffhandWhatsNewFrame)
+    assert(manualNotice:IsShown(), "manual /offhand whatsnew must still open on fresh installs")
+    fresh.WhatsNew:Dismiss()
+end
+
 local normalMetrics = metrics
-local addon = Load()
+-- The current candidate opens the localized guide once on upgrade.
+do
+    local current = Load({lastSeenRelease = "2.1.5-beta.49", onboarding = {welcomeDismissed = true, setupComplete = true}})
+    assert(current.fullVersion == "2.1.5-beta.50")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.heading.text == current.L.WHATS_NEW_50_SETUP_TITLE)
+    local topics = {"SETUP", "ADDONS", "GAMEPAD", "HUD", "COMPANION"}
+    local samples = {"Display setup", "Kintrok", "Baganator", "Warmane", "Align Gamepad Aim"}
+    assert(#notice.pages == #topics)
+    for i, topic in ipairs(topics) do
+        local prefix = "WHATS_NEW_50_" .. topic
+        assert(notice.heading.text == current.L[prefix .. "_TITLE"])
+        assert(notice.body.text:find(current.L[prefix .. "_BODY"], 1, true))
+        assert(notice.body.text:find(samples[i], 1, true))
+        assert(OffhandDB.lastSeenRelease == "2.1.5-beta.49")
+        if i < #topics then notice.next:Click() end
+    end
+    assert(notice.next.text == current.L.WHATS_NEW_DONE)
+    notice.previous:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_50_HUD_TITLE)
+    notice.next:Click()
+    notice.next:Click()
+    assert(not notice:IsShown() and OffhandDB.lastSeenRelease == current.fullVersion)
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(notice:IsShown() and notice.page == 1)
+    notice.notesButton:Click()
+    assert(notice.link.text == "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. current.fullVersion)
+    current.WhatsNew:Dismiss()
+end
+
+-- Preserve the Beta 49 release coverage for upgrades from Beta 48.
+do
+    metadata["X-Offhand-Release"] = "beta.49"
+    metadata["X-Offhand-Addon-Release"] = "beta.49"
+    local current = Load({lastSeenRelease = "2.1.5-beta.48", onboarding = {welcomeDismissed = true, setupComplete = true}})
+    assert(current.fullVersion == "2.1.5-beta.49")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.title.text:find(current.fullVersion, 1, true))
+    assert(notice.heading.text == current.L.WHATS_NEW_49_FOREVER_TITLE)
+    assert(notice.body.text == current.L.WHATS_NEW_49_FOREVER_BODY
+        and notice.body.text:find("Forever Dungeon Routes", 1, true)
+        and notice.body.text:find("DaylightUI 2.8.1", 1, true)
+        and notice.body.text:find("OpenMap", 1, true)
+        and notice.body.text:find("Kintrok", 1, true) and not notice.body.text:find("David", 1, true))
+    assert(#notice.pages == 3, "Beta 49 release guide must cover Forever addons, HUD/alerts, and Gamepad/fallback changes")
+    notice.notesButton:Click()
+    assert(notice.link.text == "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. current.fullVersion)
+    notice.next:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_49_HUD_TITLE)
+    assert(notice.body.text == current.L.WHATS_NEW_49_HUD_BODY
+        and notice.body.text:find("blank target frames", 1, true)
+        and notice.body.text:find("Repair HUD", 1, true))
+    notice.next:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_49_GAMEPAD_TITLE)
+    notice.next:Click()
+    assert(not notice:IsShown() and OffhandDB.lastSeenRelease == current.fullVersion)
+end
+
+-- Keep the Beta 48 release notice coverage for an account upgrading from Beta 47.
+do
+    metadata["X-Offhand-Release"] = "beta.48"
+    metadata["X-Offhand-Addon-Release"] = "beta.48"
+    local current = Load({lastSeenRelease = "2.1.5-beta.47", onboarding = {welcomeDismissed = true, setupComplete = true}})
+    assert(current.fullVersion == "2.1.5-beta.48")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.title.text:find(current.fullVersion, 1, true))
+    assert(notice.heading.text == current.L.WHATS_NEW_48_FOREVER_TITLE)
+    assert(notice.body.text == current.L.WHATS_NEW_48_FOREVER_BODY
+        and notice.body.text:find("OpenMap", 1, true) and notice.body.text:find("DaylightUI", 1, true)
+        and notice.body.text:find("Kintrok", 1, true) and not notice.body.text:find("David", 1, true))
+    assert(#notice.pages == 3, "Beta 48 release guide must cover Forever, Manual/HUD, and Settings changes")
+    notice.notesButton:Click()
+    assert(notice.link.text == "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. current.fullVersion)
+    notice.next:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_48_MANUAL_TITLE)
+    notice.next:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_48_SETTINGS_TITLE)
+    notice.next:Click()
+    assert(not notice:IsShown() and OffhandDB.lastSeenRelease == current.fullVersion)
+end
+
+-- Keep the multi-page Beta 47 controller, scrolling and client-specific coverage.
+cvars = {}
+metadata["X-Offhand-Release"] = "beta.47"
+metadata["X-Offhand-Addon-Release"] = "beta.47"
+local addon = Load({profiles = {Default = {enabled = true}}, onboarding = {welcomeDismissed = true, setupComplete = true}})
 local firstRelease = addon.fullVersion
 assert(not frames.OffhandWhatsNewFrame, "login dialog must be created lazily")
 OffhandCompanionTopology = { companionVersion = "2.1.7-beta.9" }
@@ -131,22 +235,33 @@ assert(dialog.title.text:find(firstRelease, 1, true) and dialog.point[4] == 1560
 assert(not dialog.body.text:find(addon.L.WHATS_NEW_FALLBACK, 1, true),
     "publish concise in-game highlights for the version in the TOC")
 assert(dialog.updateButton.uiPrimary, "an earlier Companion beta should highlight the updates button")
+assert(dialog.updateButton:GetWidth() == dialog.notesButton:GetWidth()
+    and dialog.updateButton:GetHeight() == dialog.notesButton:GetHeight(),
+    "What's New action buttons must stay symmetric")
 for _, button in ipairs({dialog.updateButton, dialog.notesButton, dialog.next, dialog.previous}) do
     assert(button.normalFont == "GameFontHighlightSmall" and button.highlightFont == button.normalFont
         and button.disabledFont == "GameFontDisableSmall", "release actions must use consistent typography")
 end
 assert(not dialog.link:IsShown() and not dialog.link.focus, "login must not take keyboard focus")
+local readerHeight = dialog:GetHeight()
+local footerY = dialog.point[5] * dialog:GetScale()
+assert(dialog.scroll:GetHeight() == dialog.body:GetHeight() and readerHeight < 400)
+assert(dialog.updateButton:GetWidth() == dialog.notesButton:GetWidth() and dialog.updateButton:GetWidth() < 200)
 dialog.updateButton.scripts.OnClick()
 local chooser = dialog.chooser
-assert(chooser:IsShown() and chooser.title.text == addon.L.WHATS_NEW_UPDATES)
+assert(chooser:IsShown() and dialog.title.text == addon.L.WHATS_NEW_UPDATES)
 assert(chooser.hint.text == addon.L.WHATS_NEW_PLATFORM_HINT and not chooser.link:IsShown())
 assert(#chooser.platforms == 2 and chooser.platforms[1].text == "Windows · Microsoft Store"
     and chooser.platforms[2].text == "Linux · GitHub")
+local chooserHeight = dialog:GetHeight()
+assert(chooserHeight < readerHeight and not dialog.reader:IsShown())
 for i, url in ipairs({addon.companionStoreUrl, "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"}) do
     chooser.platforms[i]:Click()
+    assert(dialog:GetHeight() == chooserHeight + chooser.link:GetHeight() + 6)
     assert(chooser.link.text == url and chooser.link.focus and chooser.link.highlight)
 end
 chooser.back:Click()
+assert(dialog.reader:IsShown() and dialog:GetHeight() == readerHeight and dialog.title.text:find(firstRelease, 1, true))
 assert(not chooser:IsShown() and not chooser.link.focus and dialog.page == 1 and not OffhandDB.lastSeenRelease)
 dialog.notesButton:Click()
 local notesOverrides = {
@@ -164,12 +279,12 @@ local function CheckPage(i)
     assert(dialog.previous:IsEnabled() == (i > 1))
 end
 CheckPage(1)
-local guideHeight, nextAnchor = dialog:GetHeight(), table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/")
+local nextAnchor = table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/")
 assert(not dialog.body.text:find("2.1.7-beta.9", 1, true), "span history is not release news")
 for i = 2, #pageIds do
     dialog.next:Click()
     CheckPage(i)
-    assert(dialog:GetHeight() == guideHeight and nextAnchor == table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/"),
+    assert(dialog.point[5] * dialog:GetScale() == footerY and nextAnchor == table.concat({dialog.next.point[1], dialog.next.point[3], dialog.next.point[4], dialog.next.point[5]}, "/"),
         "successive clicks on Next must hit the same place on every page and after dismissing a copy field")
     assert(not dialog.link:IsShown() and not dialog.link:HasFocus())
     assert(OffhandDB.lastSeenRelease == nil, "reading a page must not acknowledge the release")
@@ -191,11 +306,11 @@ assert(dialog:IsShown() and not dialog.link:IsShown(), "interrupted notice must 
 CheckPage(1)
 dialog.children[1].scripts.OnClick() -- Title-bar close button.
 Flush()
-assert(addon.guideOpened == 1 and OffhandDB.lastSeenRelease == firstRelease,
-    "dismissal should resume the normal startup guide and save the account-wide release")
+assert(addon.guideOpened == 0 and OffhandDB.lastSeenRelease == firstRelease,
+    "dismissal on a completed account should save the account-wide release without reopening setup")
 Event("PLAYER_ENTERING_WORLD")
 Flush()
-assert(not dialog:IsShown() and addon.guideOpened == 1)
+assert(not dialog:IsShown() and addon.guideOpened == 0)
 
 addon = Load(OffhandDB)
 addon:MarkSetupComplete()
@@ -255,15 +370,17 @@ local savedBody = addon.L.WHATS_NEW_47_ALERTS_BODY
 addon.L.WHATS_NEW_47_ALERTS_BODY = string.rep("Long localized paragraph about choosing the display. ", 80)
 metrics = {isSpanned=true, gameLeft=20, gameRight=400, gameBottom=0, gameTop=304, gameWidth=380, gameHeight=304}
 SlashCmdList.OFFHAND("whatsnew")
-local shortPageHeight, shortPageScale = dialog:GetHeight(), dialog:GetScale()
 dialog.next:Click()
+local shortPageHeight = dialog:GetHeight()
+assert(dialog.updateButton:GetWidth() == dialog.notesButton:GetWidth()
+    and dialog.updateButton:GetHeight() == dialog.notesButton:GetHeight(),
+    "narrow What's New action buttons must stay symmetric")
 dialog.updateButton:Click()
 assert(chooser:IsShown() and not chooser.link:IsShown() and dialog:GetHeight()*dialog:GetScale() <= metrics.gameHeight - 31)
 dialog.scripts.OnKeyDown(dialog,"ESCAPE")
 assert(dialog.page == 2 and not chooser:IsShown() and dialog:GetHeight() == shortPageHeight)
 dialog.notesButton:Click()
-assert(dialog:GetHeight()==shortPageHeight and dialog:GetScale()==shortPageScale,
-    "short Mainhand must keep the same footer position on a long page with a copy field")
+assert(dialog.scroll:GetHeight() >= 60, "a copy field must leave readable body space")
 assert(dialog.body:GetHeight() > dialog.scroll:GetHeight() and dialog.link:IsShown())
 assert(dialog:GetWidth()*dialog:GetScale() <= metrics.gameWidth-31 and dialog:GetHeight()*dialog:GetScale() <= metrics.gameHeight-31)
 key("PAGEDOWN"); assert(dialog.propagate and dialog.scroll:GetVerticalScroll()==0, "copy box owns keyboard focus")
@@ -351,7 +468,7 @@ addon = Load({ foreverPersistenceRevision = 0 })
 assert(OffhandDB.lastSeenRelease == account.lastSeenRelease and not addon.WhatsNew:HasUnseenRelease(),
     "the account-wide acknowledgement must survive the Forever fallback")
 cvars = {}
-addon = Load()
+addon = Load({profiles = {Default = {enabled = true}}})
 addon:SetOnboardingResumeStep(4)
 Login()
 assert(addon.guideOpened == 1 and not frames.OffhandWhatsNewFrame and OffhandDB.lastSeenRelease == nil,
@@ -364,7 +481,7 @@ end
 local lastPopup
 StaticPopup_Show = function(key) lastPopup = key end
 cvars = {}
-addon = Load()
+addon = Load({profiles = {Default = {enabled = true}}})
 addon:SetEnabled(true)
 addon:MarkSetupComplete()
 addon:SetOnboardingSetupMethod("COMPANION")
@@ -386,7 +503,7 @@ assert(not dialog:IsShown() and addon.WhatsNew:HasUnseenRelease(),
     "display recovery must interrupt an open release notice without marking it as seen")
 
 cvars = {}
-addon = Load()
+addon = Load({profiles = {Default = {enabled = true}}})
 addon:SetEnabled(true)
 addon:MarkSetupComplete()
 addon:SetOnboardingSetupMethod("COMPANION")
@@ -398,7 +515,7 @@ assert(addon.guideOpened == 1 and not lastPopup
     "setup restart must take priority over both exact handoff recovery and the unread release")
 
 cvars = {}
-addon = Load()
+addon = Load({profiles = {Default = {enabled = true}}})
 addon:SetOnboardingSetupMethod("COMPANION")
 Login()
 assert(addon.guideOpened == 1 and not frames.OffhandWhatsNewFrame
@@ -411,7 +528,7 @@ do
     local fallback, restore = "OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT", "OFFHAND_FOREVER_RESTORE_LAYOUT"
     local function Setup()
         cvars, metrics = {}, mismatch
-        addon = Load()
+        addon = Load({profiles = {Default = {enabled = true}}})
         addon.isForever = true
         addon:SetEnabled(true)
         addon:MarkSetupComplete()
@@ -505,4 +622,43 @@ do
     Flush()
     assert(addon.WhatsNew:IsShown() and addon.WhatsNew:HasUnseenRelease())
 end
+-- Exercise the actual translations in the narrow layout, including the copy row.
+local function CheckTranslation(locale)
+    GetLocale = function() return locale end
+    addon = Load()
+    assert(loadfile("Locales/" .. locale .. ".lua"))("Offhand", addon)
+    metrics = {isSpanned = true, gameLeft = 20, gameBottom = 100, gameWidth = 380, gameHeight = 340}
+    addon.WhatsNew:Open(metrics)
+    dialog = assert(frames.OffhandWhatsNewFrame)
+    local function CheckBounds()
+        local bottom = dialog.point[5] * dialog:GetScale()
+        assert(bottom >= metrics.gameBottom + 15 and
+            bottom + dialog:GetHeight() * dialog:GetScale() <= metrics.gameBottom + metrics.gameHeight - 15, locale)
+    end
+    for page = 1, #dialog.pages do
+        if page > 1 then dialog.next:Click() end
+        if addon.fullVersion == "2.1.5-beta.50" then
+            local key = "WHATS_NEW_50_" .. dialog.pages[page]
+            assert(#dialog.pages == 5 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
+            assert(dialog.body.text:find(addon.L[key .. "_BODY"], 1, true), locale)
+        end
+        CheckBounds()
+    end
+    dialog.updateButton:Click()
+    CheckBounds()
+    dialog.chooser.platforms[1]:Click()
+    CheckBounds()
+    dialog.chooser.back:Click()
+    assert(dialog.page == #dialog.pages and dialog.reader:IsShown())
+end
+local function CheckTranslations()
+    for _, locale in ipairs({"enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"}) do
+        CheckTranslation(locale)
+    end
+end
+CheckTranslations()
+metadata["X-Offhand-Release"] = "beta.50"
+metadata["X-Offhand-Addon-Release"] = "beta.50"
+CheckTranslations()
+assert(addon.fullVersion == "2.1.5-beta.50")
 print("PASS: release login, acknowledgement, replay, Store handoff and deferrals")

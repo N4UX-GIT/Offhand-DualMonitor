@@ -26,6 +26,7 @@ if type(Contract) ~= "table" or type(Recovery) ~= "table" then return end
 
 local Provider = { owner = "OpenMap" }
 namespace.Provider = Provider
+Provider.IsWindowHeld = Contract.IsWindowHeld
 
 local function IsAddonLoaded(addonName)
     if C_AddOns and C_AddOns.IsAddOnLoaded then
@@ -60,6 +61,14 @@ function namespace.FollowsPlayer()
     return API.GetBridgeSetting("OpenMap", "followPlayerWithOpenMap") == true
 end
 
+local centerOnEnable = false
+function namespace.SetFollow(enabled)
+    enabled = enabled == true
+    if enabled ~= namespace.FollowsPlayer() and API.SetBridgeSetting("OpenMap", "followPlayerWithOpenMap", enabled) then
+        centerOnEnable = enabled
+    end
+end
+
 function namespace.SupportsFollow()
     local api = _G.OpenMapAPI
     return type(api) == "table" and api.major == 1
@@ -72,34 +81,47 @@ end
 -- Returns true once it has handled the follow state.
 function Provider:UpdateFollow(map, state)
     local api = _G.OpenMapAPI
-    if not namespace.FollowsPlayer()
-        or not namespace.SupportsFollow() or not api.IsStitched()
-        or API.GetExternalMapOwner() ~= "OpenMap"
-        or InCombatLockdown() or IsInInstance()
-        or not IsSpanned() or not API.IsFrameOnWorkspace(map) then
+    if not namespace.FollowsPlayer() then
+        centerOnEnable, state.u = false, nil
+        return true
+    end
+    if not namespace.SupportsFollow() or API.GetExternalMapOwner() ~= "OpenMap" then
+        state.u = nil
+        return true
+    end
+    -- Keep the last requested view while combat suspends camera updates. On
+    -- return, the normal pan check can tell if the player browsed elsewhere.
+    if InCombatLockdown() then
+        state.combatPaused = state.u ~= nil
+        return true
+    end
+    if IsInInstance() or not api.IsStitched() or not IsSpanned() or not API.IsFrameOnWorkspace(map) then
         state.u = nil
         return true
     end
     local id = C_Map.GetBestMapForUnit("player")
-    if not Finite(id) then state.u = nil; return true end
+    if not Finite(id) then return true end
     local position = C_Map.GetPlayerMapPosition(id, "player")
-    if (issecretvalue and issecretvalue(position)) or not position then state.u = nil; return true end
+    if (issecretvalue and issecretvalue(position)) or not position then return true end
     local x, y = position:GetXY()
-    if not Finite(x) or not Finite(y) then state.u = nil; return true end
+    if not Finite(x) or not Finite(y) or (x == 0 and y == 0) then return true end
     local u, v = api.WorldFromMap(id, x, y)
     local cu, cv, zoom = api.GetView()
     if not Finite(u) or not Finite(v) or not Finite(cu) or not Finite(cv)
         or not Finite(zoom) or zoom <= 0 then state.u = nil; return true end
     if map:IsMouseOver() and IsMouseButtonDown("LeftButton") then state.u = nil; return true end
     local offset = math.max(math.abs(cu-u), math.abs(cv-v)) * zoom
-    if state.u and math.abs(state.zoom-zoom) > 0.00001 then
+    if centerOnEnable then state.u = nil end
+    if state.u and not state.combatPaused and math.abs(state.zoom-zoom) > 0.00001 then
         state.u, state.v, state.zoom = cu, cv, zoom
         return true
     end
+    state.combatPaused = nil
     if state.u and math.max(math.abs(cu-state.u), math.abs(cv-state.v)) * zoom > 0.015 then
         state.u = nil
     end
-    if not state.u and offset > 0.015 then return true end
+    if not state.u and not centerOnEnable and offset > 0.015 then return true end
+    centerOnEnable = false
     if offset > 0.0005 then
         if not api.ShowWorld(u, v) then state.u = nil; return true end
         cu, cv = u, v
@@ -132,12 +154,14 @@ end
 
 -- OpenMap's windowScale settings action on Forever: the option, the settings
 -- it writes, their current scale and the setting's key, or nothing.
-function Provider:ReadScaleOption()
+function Provider:ReadScaleOption(allowNativeSize)
     -- Reviewed internal contract, not a public setter API. No mod:Refresh:
     -- rebuilding MapCanvas data providers is outside this settings action.
     local module, ownerDB = Contract.GetOpenMapWindowModule()
     if not module or not Number(ownerDB.windowScale)
         or type(module.WindowOptions) ~= "function" then return end
+    if not (allowNativeSize and not ownerDB.windowSize)
+        and Contract.GetWindowSidebarWidth(_G.WorldMapFrame, ownerDB) == nil then return end
     local options = {}
     module:WindowOptions(options, function() return ownerDB.windowScale end,
         function(_, value) ownerDB.windowScale = value end,
@@ -147,6 +171,163 @@ function Provider:ReadScaleOption()
         or option.step ~= .05 or type(option.set) ~= "function"
         or type(option.disabled) ~= "function" or option.disabled() then return end
     return option, ownerDB, ownerDB.windowScale, "windowScale"
+end
+
+-- OpenMap 0.8.15 resets an unreachable saved title to Blizzard's defaults on
+-- a shorter single screen. Supply the saved workspace point to its OnShow
+-- when Offhand reopens that map after spanning. A valid vendor save wins.
+local pendingReopen
+
+function Provider:CancelWorkspaceReopen()
+    pendingReopen = nil
+end
+
+local function ReopenPointUnchanged(request)
+    local map = request.map
+    local p, relative, rp, x, y = map:GetPoint(1)
+    if map:GetNumPoints() ~= 1 or not p or (relative and relative ~= UIParent)
+        or not Number(x) or not Number(y) then return false end
+    local point = request.point
+    if not point then
+        request.point = {p, relative, rp, x, y}
+        return true
+    end
+    return point[1] == p and point[2] == relative and point[3] == rp and point[4] == x and point[5] == y
+end
+
+local function IsPosition(pos)
+    return type(pos) == "table" and Number(pos.x) ~= nil and Number(pos.y) ~= nil
+end
+
+local function IsValidSize(size)
+    return type(size) == "table" and Number(size[1]) ~= nil and Number(size[2]) ~= nil
+        and size[1] >= 1 and size[2] >= 1
+end
+
+local function IsSavedAnchorOffScreen(win, savedScale, map)
+    if type(win) ~= "table" or win[2] ~= "BOTTOMLEFT"
+        or (win[1] ~= "TOPLEFT" and win[1] ~= "TOP" and win[1] ~= "TOPRIGHT") then return false end
+    local y, scale = Number(win[4]), Number(savedScale)
+    if not y or not scale or scale <= 0 then return false end
+    local frameScale = map.GetScale and Number(map:GetScale())
+    local parentScale = UIParent and UIParent.GetEffectiveScale and Number(UIParent:GetEffectiveScale())
+    local effective = map.GetEffectiveScale and Number(map:GetEffectiveScale())
+    local uiH = UIParent and UIParent.GetHeight and Number(UIParent:GetHeight())
+    if not frameScale or frameScale <= 0 or not parentScale or parentScale <= 0
+        or not effective or effective <= 0 or not uiH or uiH <= 0 then return false end
+    local top = y * effective / frameScale * scale / parentScale
+    return top > uiH + 10 or top < 30
+end
+
+function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
+    pendingReopen = nil
+    if not API.IsEnabled() or API.IsLoggingOut() or InCombatLockdown() or API.IsGamepadUIEnabled()
+        or map:IsForbidden() or map:IsMaximized() or API.HasOtherMapPositionOwner("OpenMap")
+        or API.GetMapScaleOwner() then return end
+    local metrics = API.GetViewportMetrics()
+    if not metrics or not metrics.isSpanned then return end
+    if request and (request.left ~= metrics.workspaceLeft or request.right ~= metrics.workspaceRight
+        or request.bottom ~= metrics.workspaceBottom or request.top ~= metrics.workspaceTop) then return end
+    local _, db = Contract.GetOpenMapWindowModule()
+    if not db or (request and request.db ~= db) then return end
+    local offscreen = false
+    if db.window then
+        offscreen = not request and IsSavedAnchorOffScreen(db.window, db.windowScale, map)
+        if not offscreen then return end
+    end
+    local snap = namespace.GetWorkspaceSnapshot and namespace.GetWorkspaceSnapshot()
+    local position = IsPosition(snap) and snap or saved
+    if type(position) ~= "table" then return end
+    local shown = map:IsShown()
+    if request and (not shown or not ReopenPointUnchanged(request)) then return end
+    if shown then
+        if not offscreen and API.IsFrameOnWorkspace(map) then return end
+        if IsMouseButtonDown then
+            local ok, held = pcall(IsMouseButtonDown, "LeftButton")
+            if not ok or held then return end
+        end
+    end
+    local wasReset = not db.window and not db.windowSize and Number(db.windowScale) and math.abs(db.windowScale - 1) < .001
+    local sidebar = Contract.GetWindowSidebarWidth(map, db)
+    local allowNativeSize = false
+    local restoreSize
+    if sidebar == nil then
+        if not db.windowSize then
+            if wasReset and snap and snap.version == (_G.OpenMap and _G.OpenMap.version)
+                and IsValidSize(snap.windowSize)
+                and (snap.widthRule == "body" or snap.widthRule == "outer")
+                and Contract.GetSidebarWidthForRule then
+                sidebar = Contract.GetSidebarWidthForRule(map, snap.widthRule)
+                if sidebar ~= nil then
+                    restoreSize = { snap.windowSize[1], snap.windowSize[2] }
+                    allowNativeSize = true
+                end
+            end
+            if sidebar == nil then
+                -- Future unreviewed OpenMap versions still allow position and scale
+                -- recovery from the saved snapshot using OpenMap's live native size.
+                sidebar = 0
+                allowNativeSize = true
+            end
+        else
+            -- Canvas opens the map immediately after this call. Give its own
+            -- OnShow and deferred pane refit time to settle before seeding a save.
+            request = request or {map=map, db=db, saved=position, resolve=resolve, remaining=4,
+                left=metrics.workspaceLeft, right=metrics.workspaceRight,
+                bottom=metrics.workspaceBottom, top=metrics.workspaceTop}
+            if request.remaining > 0 and (not shown or request.point or ReopenPointUnchanged(request)) then
+                request.remaining = request.remaining - 1
+                pendingReopen = request
+                Recovery:ObserveUserDrag(map)
+            end
+            return
+        end
+    end
+    local option, _, scale = self:ReadScaleOption(allowNativeSize)
+    if not option then return end
+    local frameScale = Number(map:GetScale())
+    local parentScale, effective = Number(UIParent:GetEffectiveScale()), Number(map:GetEffectiveScale())
+    if not frameScale or frameScale <= 0 or not parentScale or parentScale <= 0 or not effective or effective <= 0 then return end
+    if wasReset and snap then
+        if Number(snap.windowScale) and snap.windowScale >= .5 and snap.windowScale <= 1.6 then
+            scale = snap.windowScale
+        end
+        if not restoreSize and not allowNativeSize and IsValidSize(snap.windowSize)
+            and snap.version == (_G.OpenMap and _G.OpenMap.version) then
+            restoreSize = { snap.windowSize[1], snap.windowSize[2] }
+        end
+    end
+    local factor = effective / frameScale * scale / parentScale
+    local size = restoreSize or db.windowSize
+    local width = Number(size and size[1] + sidebar or map:GetWidth())
+    local height = Number(size and size[2] or map:GetHeight())
+    if not width or width <= 0 or not height or height <= 0 then return end
+    local x, y = resolve(metrics, position, width * factor, height * factor, false)
+    if not Number(x) or not Number(y) then return end
+    local previous, previousScale, previousSize = db.window, db.windowScale, db.windowSize
+    db.window = {"TOPLEFT", "BOTTOMLEFT", x / factor, y / factor}
+    if wasReset then
+        db.windowScale = scale
+        if restoreSize then db.windowSize = restoreSize end
+    end
+    if shown then
+        -- A map already open when the span arrived gets no OnShow. Reapply
+        -- through the vendor's validated window option at its current scale.
+        local ok = pcall(option.set, {"windowScale"}, scale)
+        if not ok then
+            db.window, db.windowScale, db.windowSize = previous, previousScale, previousSize
+        end
+    end
+end
+
+function Provider:RetryWorkspaceReopen()
+    local request = pendingReopen
+    if not request then return end
+    pendingReopen = nil
+    local map = request.map
+    if map ~= _G.WorldMapFrame or not map:IsShown() or map:IsForbidden()
+        or API.IsGeometryTransitionActive() then return end
+    self:PrepareWorkspaceReopen(map, request.saved, request.resolve, request)
 end
 
 -- The expanded map hotkey supports OpenMap's world map on Forever.
@@ -171,7 +352,29 @@ function Provider:ReportRecoveryFailure(reason)
     Recovery:ReportFailure(reason)
 end
 
+-- Both OpenMap corner grips call BeginResize after taking the mouse and
+-- EndResize on release, cancellation or hide. They resize with SetSize.
+local gripResizing
+local function ObserveResizeGrip()
+    if gripResizing ~= nil or not API.IsForeverClient() or type(hooksecurefunc) ~= "function" then return end
+    local module = Contract.GetOpenMapWorldMapModule()
+    if not module or type(module.BeginResize) ~= "function" or type(module.EndResize) ~= "function" then return end
+    hooksecurefunc(module, "BeginResize", function() gripResizing = true end)
+    hooksecurefunc(module, "EndResize", function() gripResizing = false end)
+    gripResizing = false
+end
+
+function Provider:IsResizing()
+    ObserveResizeGrip() -- OpenMap's module can initialize after the map observer.
+    return gripResizing == true
+end
+
+function Provider:IsDragging(map)
+    return Recovery:IsDragging(map)
+end
+
 function Provider:ObserveUserDrag(map)
+    ObserveResizeGrip()
     Recovery:ObserveUserDrag(map)
 end
 

@@ -37,12 +37,12 @@
                             <a href="custom-workspaces.html">Custom workspaces</a>
                             <a href="background-studio.html" aria-current="page">Background Studio</a>
                             <a href="support.html">Help center</a></div>
-                        <div class="site-menu-group site-menu-sections site-menu-home-sections">
-                            <span class="site-menu-label">Home page sections</span>
-                            <a href="index.html#demo">Demonstration</a>
-                            <a href="index.html#features">Features</a>
-                            <a href="index.html#setup">Setup Guide</a>
-                            <a href="index.html#faq">FAQ</a>
+                        <div class="site-menu-group site-menu-sections">
+                            <span class="site-menu-label">On this page</span>
+                            <a href="#create">Create package</a>
+                            <a href="#preview">Preview</a>
+                            <a href="#security">Package security</a>
+                            <a href="#install">Install beside Offhand</a>
                         </div>
                         <div class="site-menu-external">
                             <a href="https://github.com/N4UX-GIT/Offhand-DualMonitor" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
@@ -252,20 +252,21 @@
                     <p class="wow-card-desc">Your image is decoded, resized, previewed, and packaged by your browser. It is not uploaded to Offhand, retained by the site, or embedded in analytics.</p>
                 </article>
                 <article class="wow-card">
-                    <h3 class="wow-card-title">Four known files</h3>
-                    <p class="wow-card-desc">The generated ZIP contains a TGA texture, declarative TOC metadata, a JSON recipe, and a plain-text README. It contains no Lua, EXE, DLL, installer, macro, or network code.</p>
+                    <h3 class="wow-card-title">Four or five known files</h3>
+                    <p class="wow-card-desc">A single-image ZIP contains four files (one TGA texture, declarative TOC metadata, a JSON recipe, and a plain-text README). Adding an optional second background includes a fifth file (<code>Textures/Background2.tga</code>). It contains no Lua, EXE, DLL, installer, macro, or network code.</p>
                 </article>
                 <article class="wow-card">
                     <h3 class="wow-card-title">Strict package inspection</h3>
                     <p class="wow-card-desc">Update package reads the ZIP in memory without extracting or executing it. It accepts only known paths and rejects traversal paths, links, encryption, compression, unexpected files, oversized data, malformed headers, and failed CRC checks.</p>
                 </article>
             </div>
-            <div class="security-package-list" aria-label="Files included in a generated media package">
+                <div class="security-package-list" aria-label="Files included in a generated media package">
                 <strong>Generated package contents</strong>
                 <code>Offhand_UserMedia.toc</code>
                 <code>BackgroundRecipe.json</code>
                 <code>README.txt</code>
                 <code>Textures/Background.tga</code>
+                <code>Textures/Background2.tga (optional second image)</code>
             </div>
             </div></details>
             <div class="security-warning" role="note">
@@ -310,10 +311,10 @@
                     <dl>
                         <div><dt>Studio recommendation</dt><dd>Uses the Fill, Fit, or Stretch choice saved when you generated the package.</dd></div>
                         <div><dt>Fill</dt><dd>Covers the complete Offhand background area. Cropping, focus, and zoom come from the Studio preview.</dd></div>
-                        <div><dt>Fit</dt><dd>Shows the complete image without distortion and uses the selected matte colour around it.</dd></div>
+                        <div><dt>Fit</dt><dd>Shows the complete image without distortion and uses the selected matte color around it.</dd></div>
                         <div><dt>Stretch</dt><dd>Fills the complete Offhand background area by stretching the image to its shape.</dd></div>
                     </dl>
-                    <p>To change crop focus, zoom, opacity, darkening, or matte colour, update the package in this studio and fully restart WoW after replacing the folder.</p>
+                    <p>To change crop focus, zoom, opacity, darkening, or matte color, update the package in this studio and fully restart WoW after replacing the folder.</p>
                 </div>
                 <p class="settings-card-action"><a href="in-game-setup.html#settings">Open the complete Offhand settings guide</a></p>
             </article>
@@ -340,6 +341,7 @@
                         <code>_retail_\Interface\AddOns</code>
                         <code>_classic_\Interface\AddOns</code>
                         <code>_classic_era_\Interface\AddOns</code>
+                        <code>Forever / 3.3.5a (Conquest of Azeroth) client root\Interface\AddOns</code>
                     </div>
                     <p class="addon-folder-check"><strong>Check before extracting:</strong> <code>Offhand</code> and <code>Offhand_UserMedia</code> must be side by side inside the same <code>AddOns</code> folder, not nested inside one another. Your drive and parent folders may differ if WoW was installed in a custom location.</p>
                 </div>
@@ -353,7 +355,7 @@
                     <h3 class="wow-card-title">Expected folder structure</h3>
                     <p class="wow-card-desc">Keep both addon folders side by side inside <code>Interface/AddOns</code>.</p>
                     <div class="install-tree" aria-label="Expected addon folder structure">
-                        <code>Interface/AddOns/<br>├── Offhand/<br>└── Offhand_UserMedia/<br>&nbsp;&nbsp;&nbsp;&nbsp;├── Offhand_UserMedia.toc<br>&nbsp;&nbsp;&nbsp;&nbsp;├── BackgroundRecipe.json<br>&nbsp;&nbsp;&nbsp;&nbsp;├── README.txt<br>&nbsp;&nbsp;&nbsp;&nbsp;└── Textures/Background.tga</code>
+                        <code>Interface/AddOns/<br>├── Offhand/<br>└── Offhand_UserMedia/<br>&nbsp;&nbsp;&nbsp;&nbsp;├── Offhand_UserMedia.toc<br>&nbsp;&nbsp;&nbsp;&nbsp;├── BackgroundRecipe.json<br>&nbsp;&nbsp;&nbsp;&nbsp;├── README.txt<br>&nbsp;&nbsp;&nbsp;&nbsp;└── Textures/<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── Background.tga<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└── Background2.tga (optional)</code>
                     </div>
                 </article>
             </div>

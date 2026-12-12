@@ -135,6 +135,23 @@ issecretvalue = function(value) return value == LootFrame.left end
 correct(false, "geometry")
 issecretvalue = nil
 
+-- The local padded span has 1671 pixels below Mainhand. A wide localized
+-- footer must fit with the Items list, including its native left inset.
+rect.left, rect.bottom, rect.right, rect.top = 1440, 1671, 4000, 3111
+rect.width, rect.height = 2560, 1440
+for _, scale in ipairs({0.5, 1, 1.5}) do
+    LootFrame = loot()
+    LootFrame.scale = scale
+    local footer = loot()
+    footer.width, footer.height, footer.scale = 380, 52, scale
+    LootFrame.gamepadFooter = {inputLegend = footer}
+    correct(true, "centered")
+    assert(math.abs((LootFrame.left + 383 / 2) * scale - 2720) < 0.01)
+    assert(math.abs((LootFrame.top - 342 / 2) * scale - 2391) < 0.01)
+    correct(false, "contained")
+    assert(LootFrame.writes == 2)
+end
+
 -- An addon-owned controller watches only opening, never installs native hooks.
 rect.left, rect.bottom, rect.right, rect.top = 1440, 0, 4000, 1440
 rect.width, rect.height = 2560, 1440
@@ -162,8 +179,9 @@ LootFrame = loot()
 controller.scripts.OnUpdate(controller, 0.1)
 assert(LootFrame.writes == 0, "idle observer must not inspect/move loot without an open event")
 controller.scripts.OnEvent(controller, "LOOT_OPENED")
-controller.scripts.OnUpdate(controller, 0.1)
-assert(LootFrame.writes == 2)
+assert(LootFrame.writes == 0, "do not reposition during native opening")
+controller.scripts.OnUpdate(controller, 0.005)
+assert(LootFrame.writes == 2, "first render update must not wait for the panel timer")
 controller.scripts.OnUpdate(controller, 0.6)
 LootFrame.left = -20
 controller.scripts.OnUpdate(controller, 1)
@@ -183,4 +201,192 @@ controller.scripts.OnUpdate(controller, 0.1)
 controller.scripts.OnUpdate(controller, 1.1)
 assert(LootFrame.writes == 2, "interface changes must cancel pending correction")
 assert(LootFrame.SetPoint and addon.Mainhand:GetForeverGamepadLootDiagnostics())
-print("PASS: Forever loot bounds, ownership, scaling and bounded observation")
+local legend = loot()
+GamepadPersistentInputLegend = legend
+legend.x, legend.y, legend.scale = 5, -5, 0.5
+function legend:GetNumPoints() return 1 end
+function legend:GetPoint() return "TOPLEFT", UIParent, "TOPLEFT", self.x, self.y end
+function legend:SetPoint(p, rel, edge, x, y)
+    assert(p == "TOPLEFT" and rel == UIParent and edge == "TOPLEFT")
+    self.x, self.y, self.writes = x, y, self.writes + 1
+end
+local function update() controller.scripts.OnUpdate(controller, 1.1) end
+legend.protected = true
+update()
+legend.protected, combat = false, true
+update()
+assert(legend.writes == 0)
+combat = false
+update(); update()
+assert(legend.x == 2885 and legend.y == -2245 and legend.writes == 1)
+rect.isSpanned = false
+update()
+assert(legend.x == 5 and legend.y == -5 and legend.writes == 2)
+rect.isSpanned = true
+update()
+legend.x = 30
+update()
+gamepad = false
+update(); update()
+assert(legend.x == 30 and legend.writes == 3, "leave a third-party anchor alone")
+
+-- The editor and the alternate action bar have independent UIParent points.
+local function editorPart(parent, point, y)
+    local f = loot()
+    f.x, f.y, f.point, f.protected = 0, y, point, true
+    function f:GetParent() return parent end
+    function f:GetNumPoints() return 1 end
+    function f:GetPoint() return self.point, UIParent, self.point, self.x, self.y end
+    function f:SetPoint(p, rel, edge, x, nextY)
+        assert(not combat and p == point and rel == UIParent and edge == point)
+        self.x, self.y, self.writes = x, nextY, self.writes + 1
+    end
+    return f
+end
+gamepad = true
+update(); update()
+do
+    local bag = loot()
+    ContainerFrameCombinedBags = bag
+    function bag:GetBottom() return self.bottom end
+    bag.bottom, bag.height = 300, 400
+    local function row()
+        local f = loot()
+        f.y, f.height = 0, 44
+        function f:GetParent() return bag end
+        function f:GetNumPoints() return 1 end
+        function f:GetPoint() return "TOPLEFT", bag, "BOTTOMLEFT", 0, self.y end
+        function f:SetPoint(p, parent, edge, x, y)
+            assert(not combat and p == "TOPLEFT" and parent == bag and edge == "BOTTOMLEFT" and x == 0)
+            self.y, self.writes = y, self.writes + 1
+        end
+        return f
+    end
+    local normal, search, hint = row(), row(), loot()
+    bag.gamepadFooter, bag.ContainerFrameBagItemSearchBoxFooterinputLegend = {inputLegend=normal}, search
+    bag.FocusJumpHint, normal.shown = hint, false
+    update()
+    assert(search.y == -16 and normal.y == 0, "leave room for the focus button")
+    normal.shown, normal.scale = true, 0.5
+    update(); update()
+    assert(search.writes == 1 and normal.y == -128 and normal.writes == 1, "separate search and bag actions once")
+    search.shown, hint.shown, combat = false, false, true
+    update()
+    assert(search.y == -16 and normal.y == -128, "defer through combat")
+    combat = false
+    update()
+    assert(search.y == 0 and normal.y == 0, "restore when the conflict ends")
+    bag.bottom, search.shown = 2, true
+    update()
+    assert(search.y - search.height >= bag.height + 30 and normal.y * normal.scale - 22 > search.y,
+        "a bottom-docked bag needs both rows above the drag handle")
+    normal.y, rect.isSpanned = 12, false
+    update()
+    assert(normal.y == 12 and search.y == 0, "release only our own offsets")
+    rect.isSpanned, ContainerFrameCombinedBags = true, nil
+end
+local editor = editorPart(UIParent, "CENTER", 0)
+local page = editorPart(editor, "BOTTOM", 25)
+GamepadActionBarEditFrame, editor.PageUnit = editor, page
+controller.scripts.OnUpdate(controller, 0.005)
+assert(editor.x == 720 and editor.y == -560 and page.x == 720 and page.y == 25)
+update()
+assert(editor.writes == 1 and page.writes == 1)
+UIParent.GetWidth = function() return 5440 end
+UIParent.GetHeight = function() return 4225 end
+rect.bottom, rect.top = 1671, 3111
+combat = true
+update()
+assert(editor.writes == 1 and page.writes == 1)
+combat = false
+update()
+assert(editor.x == 0 and editor.y == 278.5 and page.x == 0 and page.y == 1696)
+editor.scale, page.scale = 0.5, 0.5
+rect.left, rect.right = 0, 2560
+update()
+assert(editor.x == -2880 and editor.y == 557 and page.x == -2880 and page.y == 3367)
+editor.shown = false
+update()
+assert(editor.x == 0 and editor.y == 0 and page.x == 0 and page.y == 25)
+editor.shown, editor.forbidden = true, true
+update()
+assert(editor.x == 0 and page.x == 0)
+editor.forbidden, editor.point, page.userPlaced = false, "TOP", true
+update()
+assert(editor.x == 0 and page.x == 0)
+editor.point, page.userPlaced = "CENTER", false
+update()
+assert(editor.x == -2880 and page.x == -2880)
+page.x, rect.isSpanned = 44, false
+update()
+assert(editor.x == 0 and page.x == 44, "restore only anchors still owned by Offhand")
+page.x, page.y, rect.isSpanned, ConsolePort = 0, 25, true, {}
+update()
+assert(editor.x == 0 and page.x == 0, "yield to ConsolePort")
+ConsolePort, EditModeManagerFrame = nil, { IsShown = function() return true end }
+update()
+assert(editor.x == 0 and page.x == 0, "skip HUD Edit Mode")
+EditModeManagerFrame = nil
+update()
+assert(editor.x == -2880 and page.x == -2880)
+gamepad = false
+update()
+assert(editor.x == -2880 and page.x == -2880, "do not write during a mode transition")
+update()
+assert(editor.x == 0 and page.y == 25, "restore after leaving Gamepad UI")
+-- CatalogShopMixin uses a screen-relative point and refits to the whole
+-- window on every show. The footer needs space outside the frame.
+editor.shown, gamepad = false, true
+update(); update()
+local shop = loot()
+shop.width, shop.height, shop.x, shop.y = 1615, 932, 0, 20
+shop.protected, shop.scales = true, 0
+function shop:GetNumPoints() return 1 end
+function shop:GetPoint() return "CENTER", self.relative, "CENTER", self.x, self.y end
+function shop:GetScale() return self.scale end
+function shop:SetScale(s)
+    assert(not combat)
+    self.scale, self.scales = s, self.scales + 1
+end
+function shop:SetPoint(p, rel, edge, x, y)
+    assert(not combat and p == "CENTER" and rel == self.relative and edge == "CENTER")
+    self.x, self.y, self.writes = x, y, self.writes + 1
+end
+function shop:ClearAllPoints() error("do not detach the Store") end
+function shop:SetAttribute() error("never operate the Store") end
+CatalogShopFrame = shop
+UIParent.GetWidth = function() return 4000 end
+UIParent.GetHeight = function() return 2560 end
+rect.left, rect.bottom, rect.right, rect.top = 1440, 6, 4000, 1446
+controller.scripts.OnUpdate(controller, 0.005)
+assert(shop.x == 720 and shop.y == -534 and shop.scale == 1)
+update()
+assert(shop.writes == 1 and shop.scales == 0)
+shop.shown = false
+update()
+assert(shop.x == 0 and shop.y == 20)
+shop.relative, shop.shown, combat = UIParent, true, true
+rect.left, rect.bottom, rect.right, rect.top = 0, 1100, 1280, 1820
+rect.width, rect.height = 1280, 720
+update()
+assert(shop.writes == 2 and shop.scales == 0)
+combat = false
+update(); update()
+assert(shop.scale == 720 / 1032 and shop.scales == 1)
+assert(math.abs(shop.x * shop.scale + 1360) < 0.01)
+assert(math.abs((shop.y - 20) * shop.scale - 180) < 0.01)
+assert(shop.writes == 3 and addon.Mainhand:GetForeverGamepadDestinationPanelDiagnostics():find("CatalogShopFrame:centered"))
+rect.isSpanned = false
+update()
+assert(shop.x == 0 and shop.y == 20 and shop.scale == 1)
+rect.isSpanned, shop.forbidden = true, true
+update()
+shop.forbidden, shop.x = false, 19
+update()
+shop.x, shop.scale = 0, 0.8
+update()
+assert(shop.writes == 4 and shop.scales == 2, "respect custom Store placement and scale")
+shop.scale, ConsolePort = 1, {}
+update()
+assert(shop.writes == 4 and shop.scales == 2)
+print("PASS: Forever loot opening, hints, action-bar editor and catalog placement")

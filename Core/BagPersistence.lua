@@ -171,6 +171,22 @@ local function FlaggedNameOwner(flag, name)
     return nil
 end
 
+local function GetNativeHandoffReceiver()
+    local compat = Offhand.CanvasCompatibility
+    local owners = compat and compat.GetActiveBagOwners and compat.GetActiveBagOwners()
+    if not owners or #owners ~= 1 then return end
+    for _, entry in ipairs(Providers()) do
+        if entry.id == owners[1] and entry.provider.OpenNativeHandoff then return entry end
+    end
+end
+
+local function GamepadReceiver()
+    if not Offhand.isForever or not Offhand.IsGamepadUIEnabled or not Offhand:IsGamepadUIEnabled()
+        or (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller")) then return end
+    local receiver = GetNativeHandoffReceiver()
+    if receiver and receiver.provider.OpenAfterGamepadReload then return receiver end
+end
+
 local function IsSpanned()
     local viewport = Offhand.Viewport
     if not viewport or not viewport.GetMetrics then return true end
@@ -248,8 +264,9 @@ function Bags:RoutesInventoryBindings()
 end
 
 -- That provider's visible root (IsRoot), or nil.
-function Bags:GetVisibleBindingRoot()
+function Bags:GetVisibleBindingRoot(gamepadOnly)
     local entry = BindingProvider()
+    if gamepadOnly and (not entry or entry ~= GamepadReceiver()) then return end
     local isRoot = entry and entry.provider.IsRoot
     if type(isRoot) ~= "function" then return nil end
     for name, frame in pairs(self.frames) do
@@ -467,6 +484,22 @@ function Bags:RegisterRoot(name, frame)
         if Offhand.WorkspaceToggleKeys then Offhand.WorkspaceToggleKeys:Update(frame) end
     end
     local function Changed()
+        if Bags.paused and not Bags.worldSuspended and owner.provider.OpenAfterGamepadReload
+            and not frame:IsShown() and not CanOpenBagsFromAddon() then
+            -- A manual open and close during the startup delay wins.
+            Bags:ForgetOpenSnapshot(name)
+        end
+        if owner.provider.OpenAfterCombatClose and Offhand.isForever
+            and not Bags.paused and Offhand.IsGamepadUIEnabled and Offhand:IsGamepadUIEnabled()
+            and TrackEnabled() and IsSpanned()
+            and not (frame.IsForbidden and frame:IsForbidden()) and Offhand.Canvas.IsFrameOnWorkspace(frame) then
+            Bags.combatClose = { owner = owner, frame = frame, time = GetTime() }
+        end
+        if Bags.nativeBagHandoff and owner.provider.OpenNativeHandoff and not frame:IsShown() then
+            -- The new owner already showed and closed its bag while login was
+            -- waiting for a span, input, or vendor data. Respect that close.
+            Bags.nativeBagHandoff = nil
+        end
         -- A registered backpack can be hidden during the native Escape stack.
         -- A locally hidden, excluded backpack has no such native close route.
         -- Mark that close for the current turn and defer any SavedVariables
@@ -496,6 +529,7 @@ function Bags:RegisterRoot(name, frame)
     -- A bag addon can show its root before laying out its contents. Sample
     -- after that callback returns so the pre-layout size cannot revoke placement.
     frame:HookScript("OnShow", function()
+        if Bags.combatClose and Bags.combatClose.owner == owner then Bags.combatClose = nil end
         UpdateBagEscapeRegistration(frame, name, DirectEscapeOwner(name, frame) ~= nil)
         C_Timer.After(0, CaptureAfterLayout)
     end)
@@ -667,8 +701,15 @@ function Bags:Capture()
     -- The bag providers' Escape adapters, then the bridges' own (one fixed
     -- sequence, so UISpecialFrames registrations keep their order).
     if Offhand.isForever and Offhand.Bridges then Offhand.Bridges:RefreshBags(bridgeBagServices) end
-    if self.paused or self.restoring or self.escapePending or not Offhand.db
-        or not CanOpenBagsFromAddon() then return end
+    -- A re-span makes the workspace visible before the layout restores open
+    -- windows. A vendor's temporary Mainhand anchor cannot establish a move.
+    if Offhand._displayGeometryTransitionActive or self.paused or self.restoring or self.escapePending or not Offhand.db then return end
+    local passive
+    if not CanOpenBagsFromAddon() then
+        if not ReloadEnabled() or InputReserved() or InCombatLockdown() or not next(self.frames) then return end
+        passive = GamepadReceiver()
+        if not passive then return end
+    end
     if self.optionsPanel then
         if self.optionsPanel:IsShown() and not self:GetVisibleFrame() then return end
         -- A deliberate reopen gives visibility back to the bag addon.
@@ -682,7 +723,8 @@ function Bags:Capture()
     local snapshot
     if TrackEnabled() then
         for name, frame in pairs(self.frames) do
-            if not (frame.IsForbidden and frame:IsForbidden()) and frame:IsVisible() then
+            if not (frame.IsForbidden and frame:IsForbidden()) and frame:IsVisible()
+                and (not passive or (_G[name] == frame and RootOwner(name, frame) == passive)) then
                 local x = frame:GetLeft()
                 local y = frame.GetTop and frame:GetTop()
                 if not y and frame.GetBottom and frame.GetHeight then
@@ -692,7 +734,11 @@ function Bags:Capture()
                 local previous=Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
                 local fitFallback=Offhand.CanvasPersistence and Offhand.CanvasPersistence.PreservedFitFallback
                     and Offhand.CanvasPersistence.PreservedFitFallback(frame,currentMetrics,previous)
-                if fitFallback then
+                if currentMetrics and currentMetrics.isSpanned and Offhand.Canvas and Offhand.Canvas.RecoverTemporaryBag
+                    and Offhand.Canvas:RecoverTemporaryBag(frame, previous, not passive) then
+                    snapshot = snapshot or {}
+                    snapshot[name] = previous
+                elseif fitFallback then
                     snapshot=snapshot or {};snapshot[name]=fitFallback
                 elseif (not x or not y) and NameOwner(name) then
                     -- A visible backpack can still lack an actual rectangle
@@ -1059,16 +1105,21 @@ function Bags:Resume()
     local attempts, toggled = 0, false
     local function Restore()
         if generation ~= Bags.generation then return end
-        if not ReloadEnabled() then Bags.paused = false; Bags:Capture(); return end
+        if not ReloadEnabled() then
+            Bags.nativeBagHandoff = nil
+            Bags.paused = false
+            Bags:Capture()
+            return
+        end
         if InCombatLockdown() then
             Bags.waitingForCombat = true
             return
         end
         Bags.waitingForCombat = false
-        if not CanOpenBagsFromAddon() then
-            -- Native Gamepad UI owns third-party window visibility and focus.
-            -- Retain the saved intent for a later player-driven open, but do
-            -- not inspect, open, reanchor, or attach code to the bag root.
+        local nativeInput = not CanOpenBagsFromAddon()
+        local passive = nativeInput and GamepadReceiver()
+        if nativeInput and not passive then
+            -- Only an opt-in provider can announce a passive window.
             Bags.waitingForInput = true
             Bags.paused = false
             return
@@ -1081,11 +1132,24 @@ function Bags:Resume()
         end
         Bags.waitingForInput = false
         local savedName, position = Bags:GetSavedPosition()
+        local handoff = Bags.nativeBagHandoff
+        local receiver = handoff and (passive or GetNativeHandoffReceiver())
+        if receiver then
+            position = handoff
+        else
+            Bags.nativeBagHandoff = nil
+        end
         if position and type(position) == "table" and position.x and position.y then
-            if ExplicitlyClosed(savedName) then
+            if not receiver and ExplicitlyClosed(savedName) then
                 Bags:ForgetOpenSnapshot(savedName)
                 Bags.paused = false
                 Bags:Capture()
+                return
+            end
+            if passive and Offhand._displayGeometryTransitionActive then
+                attempts = attempts + 1
+                if attempts < 20 then C_Timer.After(0.25, Restore); return end
+                Bags.paused = false
                 return
             end
             if Offhand.isForever and not IsSpanned() then
@@ -1094,7 +1158,11 @@ function Bags:Resume()
                 Bags.waitingForWorkspace = true
                 return
             end
-            local managed = ManagedEntry(savedName)
+            if passive and not receiver and NameOwner(savedName) ~= passive then
+                Bags.paused = false
+                return
+            end
+            local managed = not passive and not receiver and ManagedEntry(savedName)
             if managed then
                 -- The provider reopens its own root; "wait" retries while
                 -- the root is not ready for that yet.
@@ -1108,18 +1176,30 @@ function Bags:Resume()
                 Bags:Capture()
                 return
             end
-            local exact = HasSharedToggleConflict() and savedName or nil
-            local visible = Bags:GetVisibleFrame(exact)
-            if not visible and not CanOpenBagsFromAddon() then
-                -- Keep the reload-open snapshot. A later player-driven open
-                -- applies its saved workspace position through the normal hook.
-                Bags.paused = false
-                return
-            end
-            if not visible and next(Bags.frames) and not toggled then
-                toggled = true
-                Bags:OpenSavedRoot(savedName)
+            local visible
+            if receiver or passive then
+                local method = passive and "OpenAfterGamepadReload" or "OpenNativeHandoff"
+                local ok, root = CallProvider(passive or receiver, method, bridgeBagServices)
+                if ok and root == "wait" then
+                    attempts = attempts + 1
+                    if attempts < 20 then C_Timer.After(0.25, Restore); return end
+                elseif ok then
+                    visible = root
+                end
+                Bags.nativeBagHandoff = nil
+            else
+                local exact = HasSharedToggleConflict() and savedName or nil
                 visible = Bags:GetVisibleFrame(exact)
+                if not visible and not CanOpenBagsFromAddon() then
+                    -- Keep the reload-open snapshot for a later player-driven open.
+                    Bags.paused = false
+                    return
+                end
+                if not visible and next(Bags.frames) and not toggled then
+                    toggled = true
+                    Bags:OpenSavedRoot(savedName)
+                    visible = Bags:GetVisibleFrame(exact)
+                end
             end
             if visible then
                 position = Bags:NormalizePosition(position, visible)
@@ -1127,7 +1207,7 @@ function Bags:Resume()
                 SetRecord(Offhand.db, { [visible:GetName()] = position })
                 Offhand.db.savedWorkspacePositions[visible:GetName()] = position
                 Offhand.Canvas:RestoreWorkspacePosition(visible)
-            else
+            elseif not receiver and not passive then
                 attempts = attempts + 1
                 if attempts < 20 then C_Timer.After(0.25, Restore); return end
             end
@@ -1142,12 +1222,29 @@ function Bags:ResumeWhenWorkspaceReady()
     if self.waitingForWorkspace and IsSpanned() then self:Resume() end
 end
 
+local function RestoreCombatBackpack()
+    local request = Bags.combatClose
+    if not request or InCombatLockdown() or InputReserved() then return end
+    Bags.combatClose = nil
+    local frame = request.frame
+    if request.time ~= Bags.combatStartTime or Bags.paused or not TrackEnabled()
+        or not Offhand:IsGamepadUIEnabled() or not IsSpanned()
+        or Offhand._displayGeometryTransitionActive or (frame.IsForbidden and frame:IsForbidden())
+        or frame:IsShown() or not Offhand.Canvas.IsFrameOnWorkspace(frame) then return end
+    CallProvider(request.owner, "OpenAfterCombatClose", frame, request.time, bridgeBagServices)
+end
+
 local events = CreateFrame("Frame")
+if Offhand.isForever then events:RegisterEvent("PLAYER_REGEN_DISABLED") end
 for _, event in ipairs({"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "CINEMATIC_STOP"}) do
     events:RegisterEvent(event)
 end
 events:SetScript("OnEvent", function(_, event, addonName)
-    if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" or event == "PLAYER_CONTROL_LOST" then
+    if event == "PLAYER_REGEN_DISABLED" then
+        -- On Forever 71346 the client sends the event and the provider closes the
+        -- backpack before InCombatLockdown() turns true on the following frame.
+        Bags.combatStartTime = GetTime()
+    elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" or event == "PLAYER_CONTROL_LOST" then
         if event == "PLAYER_CONTROL_LOST" then
             if not Bags.worldSuspended then
                 if Bags.resumeCaptureOnControl or (not Bags.paused and not Bags.waitingForInput) then
@@ -1158,6 +1255,7 @@ events:SetScript("OnEvent", function(_, event, addonName)
             end
         else
             Bags.worldSuspended = true
+            Bags.combatClose = nil
             Bags.resumeCaptureOnControl = nil
             Bags.waitingForInput, Bags.waitingForCombat = nil, nil
         end
@@ -1194,6 +1292,10 @@ events:SetScript("OnEvent", function(_, event, addonName)
             end
         end
     elseif event == "PLAYER_LOGIN" then
+        if Offhand.isForever and OffhandCharDB then
+            Bags.nativeBagHandoff = OffhandCharDB.nativeBagHandoff
+            OffhandCharDB.nativeBagHandoff = nil
+        end
         for _, entry in ipairs(Providers()) do InstallProviderCallbacks(entry) end
         Bags:Discover(false)
         -- Run after every PLAYER_LOGIN handler so a provider's initial frame
@@ -1210,4 +1312,6 @@ events:SetScript("OnEvent", function(_, event, addonName)
             end)
         end
     end
+    if Bags.combatClose and (event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_CONTROL_GAINED"
+        or event == "CINEMATIC_STOP") then RestoreCombatBackpack() end
 end)

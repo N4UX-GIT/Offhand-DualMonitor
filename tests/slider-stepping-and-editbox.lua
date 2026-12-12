@@ -266,6 +266,20 @@ assert(addon:ParseSliderInput(nil, 0, 100, 1, "%d") == nil, "Nil input must retu
 -- 2. Test Options Panel Sliders (Single-Click Steppers & EditBox)
 -- ============================================================================
 print("--> Testing Options panel sliders...")
+local renderScale, renderWrites, fpsReads, refuseScale = 1, 0, 0, false
+GetMinRenderScale = function() return 1/3 end
+GetMaxRenderScale = function() return 1 end
+C_CVar = {
+    GetCVar = function(key) if key == "RenderScale" then return tostring(renderScale) end end,
+    SetCVar = function(key, value)
+        assert(key == "RenderScale")
+        renderWrites = renderWrites + 1
+        if refuseScale or tonumber(value) < GetMinRenderScale() - 1e-12
+            or tonumber(value) > GetMaxRenderScale() then return false end
+        renderScale = tonumber(value)
+    end,
+}
+GetFramerate = function() fpsReads = fpsReads + 1; return 71.6 end
 local configFrame = addon.Options:CreateFloatingPanel()
 assert(configFrame ~= nil, "Options floating panel must exist")
 
@@ -288,6 +302,48 @@ assert(hudSlider ~= nil, "hudSlider must be found")
 assert(hudSlider.btnMinus ~= nil, "hudSlider must have btnMinus")
 assert(hudSlider.btnPlus ~= nil, "hudSlider must have btnPlus")
 assert(hudSlider.editBox ~= nil, "hudSlider must have editBox")
+
+do
+    local slider, preset, fullScale
+    for _, frame in ipairs(frames) do
+        if frame.parent and frame.parent.sectionLabel == addon.L.RENDER_SCALE_TITLE then
+            if frame.type == "Slider" then slider = frame end
+            if frame:GetText() == "85%" then preset = frame end
+            if frame:GetText() == "100%" then fullScale = frame end
+        end
+    end
+    assert(slider and preset and fullScale and slider:GetValue() == 1 and renderWrites == 0)
+    local card = slider.parent
+    card.IsVisible = function() return true end
+    layoutAppliedCount = 0
+    preset.scripts.OnClick(preset)
+    assert(renderScale == .85 and renderWrites == 1 and slider.editBox:GetText() == "85%")
+    fullScale.scripts.OnClick(fullScale)
+    assert(renderScale == 1 and renderWrites == 2 and slider.editBox:GetText() == "100%")
+    local reads = fpsReads
+    card.scripts.OnUpdate(card, .25)
+    assert(fpsReads == reads)
+    renderScale = .95
+    card.scripts.OnUpdate(card, .25)
+    assert(fpsReads == reads + 1 and slider:GetValue() == .95 and renderWrites == 2)
+    slider.dragSurface.scripts.OnMouseDown(slider.dragSurface, "LeftButton")
+    cursorX = cursorX - 50
+    slider.scripts.OnUpdate(slider, .1)
+    assert(renderWrites == 2)
+    slider.dragSurface.scripts.OnMouseUp(slider.dragSurface, "LeftButton")
+    assert(renderWrites == 3 and renderScale < .95 and layoutAppliedCount == 0)
+    local previousPrint, actual = addon.Print, slider.editBox:GetText()
+    local message
+    addon.Print = function(_, text) message = text end
+    refuseScale = true
+    slider.editBox:SetText("90%")
+    slider.editBox.scripts.OnEnterPressed(slider.editBox)
+    assert(message == addon.L.RENDER_SCALE_REFUSED and slider.editBox:GetText() == actual)
+    addon.Print = previousPrint
+    C_CVar.SetCVar = nil
+    assert(not addon.OptionsActions.CreateRenderScaleCard({}, function() error("unsupported card") end))
+    cursorX = 0
+end
 
 -- Profile changes must refresh the thumb as well as the displayed number.
 do
@@ -657,6 +713,8 @@ do
     local previousConfigure, previousRestore = addon.Canvas.ConfigureWorldMap, addon.Canvas.RestoreWorkspacePosition
     local previousSide = addon.Canvas.IsFrameOnWorkspace
     local map = {scale=1}
+    function map:IsShown() return true end
+    function map:IsMaximized() return false end
     function map:GetScale() return self.scale end
     function map:GetEffectiveScale() return self.scale end
     function map:GetWidth() return 1000 end

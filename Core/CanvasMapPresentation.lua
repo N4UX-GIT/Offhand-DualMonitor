@@ -90,17 +90,27 @@ function Map.InstallBehavior(Canvas, services)
             or (map.IsMaximized and map:IsMaximized())) then return false end
         local state = Offhand.CanvasFrameState.GetForeverWorldMapState(map)
         local bridges = Offhand.Bridges
+        if Offhand.isForever and bridges and bridges:CallMap(GetWorldMapExternalOwner(), "IsWindowHeld") then
+            return false, true -- a native hide/show to release the slot would interrupt the dock
+        end
+        if Offhand._openPanelsCapturedForTransition or Offhand._displayGeometryTransitionActive then
+            return false, true
+        end
         if state and bridges and ((state.externalLeftHeld and bridges.IsExternallyMoving(map))
-            or (state.externalResizeHeld and bridges.HasExternalMoverMark(map) and bridges:HasRole("map.scaleOwner"))) then
-            -- EvictWorkspacePanelSlot hides and re-shows the map. During an
-            -- external gesture that loses mouse capture and reapplies the
-            -- previous vendor anchor before its release handler can save.
+            or (state.externalResizeHeld and bridges.HasExternalMoverMark(map) and bridges:HasRole("map.scaleOwner"))
+            or (Offhand.isForever and (bridges:CallMap(GetWorldMapExternalOwner(), "IsResizing")
+                or bridges:CallMap(GetWorldMapExternalOwner(), "IsDragging", map)))) then
+            -- Eviction hides the map. The owner would lose the mouse and
+            -- could commit an intermediate size in its grip's OnHide.
             return false, true
         end
         local ok, workspace = pcall(IsFrameOnWorkspace, map)
         if not ok then return false end
         if not workspace then
-            self:SetWorkspacePanelOpen(map, false)
+            local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+            if metrics and metrics.isSpanned then
+                self:SetWorkspacePanelOpen(map, false)
+            end
             RegisterSpecialFrame("WorldMapFrame")
             return false
         end

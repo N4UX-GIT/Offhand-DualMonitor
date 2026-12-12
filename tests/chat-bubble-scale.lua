@@ -5,19 +5,31 @@ UIParent = {
     GetObjectType = function() return "Frame" end,
 }
 
-local spanned, inInstance = true, false
+local inInstance, instanceType = false, "party"
 local metrics = { isSpanned = true }
 addon.Viewport = {
     GetMetrics = function() return metrics end,
     GetWorldTextScaleControl = function() return nil, nil end,
 }
-IsInInstance = function() return inInstance, inInstance and "party" or "none" end
+IsInInstance = function() return inInstance, inInstance and instanceType or "none" end
 
 local font = { file = "Fonts\\FRIZQT__.TTF", height = 13, flags = "OUTLINE", writes = 0 }
 ChatBubbleFont = {
-    GetFont = function() return font.file, font.height, font.flags end,
+    GetFont = function()
+        if font.readUnavailable then
+            font.readUnavailable = false
+            error("font readback unavailable")
+        end
+        return font.file, font.height, font.flags
+    end,
     SetFont = function(_, file, height, flags)
+        if font.writeFailure == "error" then error("font write unavailable") end
+        if font.writeFailure == "refused" then return false end
+        if font.writeFailure == "ignored" then return end
         font.file, font.height, font.flags = file, height, flags
+        if font.roundHeight then font.height = math.floor(height * 1024 + 0.5) / 1024 end
+        if font.minimum then font.height = math.max(font.minimum, font.height) end
+        font.readUnavailable = font.deferReadback
         font.writes = font.writes + 1
         return true
     end,
@@ -87,7 +99,10 @@ function CreateFrame(_, _, parent, template)
     function f:CreateFontString() self.createdFont = NewFontString(); return self.createdFont end
     function f:CreateTexture() self.createdTexture = NewTexture(); return self.createdTexture end
     function f:ClearAllPoints() self.points = {} end
-    function f:SetPoint(...) self.points = { ... } end
+    function f:SetPoint(point, relative, relativePoint, x, y)
+        if relative and relative.rejectAnchor then error("relative frame cannot be anchored") end
+        self.points = {point, relative, relativePoint, x, y}
+    end
     function f:GetNumPoints() return #self.points > 0 and 1 or 0 end
     function f:GetPoint() return unpack(self.points) end
     if parent == UIParent and template == "BackdropTemplate" then
@@ -125,6 +140,8 @@ local function ForeverBubble(text, alpha)
         points = { "CENTER", nil, "CENTER", 0, 0 },
     }
     child.String = fs
+    function child:IsForbidden() return self.forbidden == true end
+    function child:IsProtected() return self.protected == true end
     function child:GetRegions() return fs end
     function child:GetAlpha() return self.alpha end
     function child:SetAlpha(value) self.alpha, self.alphaWrites = value, self.alphaWrites + 1 end
@@ -234,8 +251,6 @@ eventFrames[1].scripts.OnEvent(nil, "CHAT_MSG_SAY")
 assert(#replacementFrames == 1, "Mixed-height span must create one replacement")
 local replacement = replacementFrames[1]
 assert(replacement.shown and replacement.alpha == 1 and replacement.scale == 1.1)
-assert(replacement.points[1] == "CENTER" and replacement.points[2] == outer
-    and replacement.points[3] == "CENTER", "Replacement must borrow Blizzard's center anchor")
 assert(replacement.text.text == "Test" and replacement.text.fontHeight == 13)
 assert(replacement.backdrop.bgFile == "Interface\\Tooltips\\ChatBubble-Background"
     and replacement.backdrop.edgeFile == "Interface\\Tooltips\\ChatBubble-Backdrop")
@@ -247,10 +262,41 @@ tick()
 assert(#replacementFrames == 1 and child.alphaWrites == alphaWrites,
     "Stable replacements must be pooled and must not rewrite native alpha")
 
-nativeFS:SetText("A longer test line")
-tick()
-assert(replacement.text.text == "A longer test line" and replacement.width > 48,
-    "Reused native frames must refresh replacement text and dimensions")
+do
+    -- Synthetic body geometry that reproduces the reported 68 px reading
+    -- with the old outer-center anchor. Use the same units as the live macro.
+    local outerCenter, nativeBottom = 330, 300.25
+    local pixelsPerUnit = metrics.physicalHeight / 768
+    local function liftPixels()
+        local point, relative, relativePoint, _, dy = replacement:GetPoint()
+        local scale = replacement:GetEffectiveScale()
+        local baseline
+        if relative == outer and relativePoint == "CENTER" then
+            baseline = outerCenter * outer:GetEffectiveScale()
+        else
+            assert(relative == child and relativePoint == "BOTTOM")
+            baseline = nativeBottom * child:GetEffectiveScale()
+        end
+        if point == "CENTER" then baseline = baseline - replacement:GetHeight() * scale / 2 end
+        return (baseline + (dy or 0) * scale - nativeBottom * child:GetEffectiveScale()) * pixelsPerUnit
+    end
+    Near(liftPixels(), 0)
+    -- The child has no GetBottom method at acquisition. The anchor still
+    -- follows its bottom center when Blizzard lays out the native body.
+    local point, relative, relativePoint, dx, dy = replacement:GetPoint()
+    assert(point == "BOTTOM" and relative == child and relativePoint == "BOTTOM"
+        and (dx or 0) == 0 and (dy or 0) == 0, "Replacement must stay centered over the native lower edge")
+    nativeBottom = nativeBottom + 40
+    Near(liftPixels(), 0) -- no layout tick between engine movement and rendering
+    local oldHeight = replacement.height
+    nativeFS:SetText(string.rep("A longer test line ", 10))
+    addon.db.speechBubbleScale = 0.8
+    tick()
+    assert(replacement.text.text == nativeFS:GetText() and replacement.height > oldHeight
+        and replacement.scale == 0.8, "Reused bubbles must refresh text, size and slider scale")
+    Near(liftPixels(), 0)
+    addon.db.speechBubbleScale = 1.1
+end
 diagnostics = module:GetDiagnostics()
 assert(diagnostics.replacementEligible and diagnostics.visualManaged == 1
     and diagnostics.visualNativeAnchors and diagnostics.replacementConflict == "none")
@@ -259,14 +305,36 @@ assert(diagnostics.replacementEligible and diagnostics.visualManaged == 1
 addon.db.speechBubbleCompensation = false
 tick()
 Near(child.alpha, 1)
-assert(not replacement.shown)
+assert(not replacement.shown and replacement:GetNumPoints() == 0)
 diagnostics = module:GetDiagnostics()
 assert(diagnostics.replacementMode == "user-disabled" and diagnostics.visualManaged == 0)
 
 -- The pool is reused when compensation returns.
 addon.db.speechBubbleCompensation = true
+for _, restriction in ipairs({"forbidden", "protected", "rejectAnchor"}) do
+    child[restriction] = true
+    tick()
+    assert(not replacement.shown and child.alpha == 1 and replacement:GetNumPoints() == 0,
+        "The native visual body must remain visible if anchoring is unavailable: " .. restriction)
+    child[restriction] = nil
+end
 tick()
 assert(#replacementFrames == 1 and replacement.shown)
+Near(child.alpha, 0)
+
+-- An active native body can become restricted before the next layout pass.
+-- Drop the attachment now and restore its alpha once it can be accessed.
+local claimedAlphaWrites = child.alphaWrites
+child.forbidden = true
+tick()
+assert(not replacement.shown and replacement:GetNumPoints() == 0 and child.alphaWrites == claimedAlphaWrites)
+child.forbidden = false
+addon.db.speechBubbleCompensation = false
+tick()
+Near(child.alpha, 1)
+assert(child.alphaWrites == claimedAlphaWrites + 1)
+addon.db.speechBubbleCompensation = true
+tick()
 Near(child.alpha, 0)
 
 -- EllesmereUI explicitly owns bubbles when its customization is enabled.
@@ -281,17 +349,161 @@ assert(diagnostics.replacementMode == "yielding"
     and diagnostics.replacementConflict == "EllesmereUI")
 EllesmereUI = nil
 
--- Restoring the window or entering an instance always hands native ownership back.
+-- A party dungeon keeps forbidden roots native. Its shared font follows the
+-- usable height and slider without compounding even with native rounding.
 tick(); Near(child.alpha, 0)
 metrics.isSpanned = false
 tick(); Near(child.alpha, 1)
 assert(not replacement.shown)
 metrics.isSpanned = true
 inInstance = true
+local enumerate = C_ChatBubbles.GetAllChatBubbles
+local enumerations = 0
+C_ChatBubbles.GetAllChatBubbles = function(includeForbidden)
+    enumerations = enumerations + 1
+    if includeForbidden then return {{IsForbidden = function() return true end}} end
+    return {}
+end
+font.roundHeight = true
 tick(); Near(child.alpha, 1)
+assert(not replacement.shown and enumerations == 0)
+local function CheckDungeonFont()
+    local expected = 13 * (metrics.gamePixelHeight / metrics.physicalHeight) * addon.db.speechBubbleScale
+    assert(math.abs(font.height - expected) < 0.001)
+end
+CheckDungeonFont()
+fontWrites = font.writes
+for _ = 1, 20 do tick() end
+assert(font.writes == fontWrites and enumerations == 0, "rounded font readback must remain stable")
+addon.db.speechBubbleScale = 0.50
+eventFrames[1].scripts.OnEvent(nil, "CHAT_MSG_PARTY")
+CheckDungeonFont()
+assert(enumerations == 0, "no dungeon bubble frame is needed to size its font")
+addon.db.speechBubbleScale = 1.50
+tick(); CheckDungeonFont()
+diagnostics = module:GetDiagnostics()
+assert(diagnostics.replacementMode == "party-native-font" and diagnostics.fontManaged
+    and diagnostics.forbidden == 1 and diagnostics.visualManaged == 0)
+
+instanceType = "raid"
+tick(); Near(font.height, 13)
 diagnostics = module:GetDiagnostics()
 assert(diagnostics.replacementMode == "instance-native")
+instanceType = "party"
+tick(); CheckDungeonFont()
+metrics.gamePixelHeight = metrics.physicalHeight
+tick(); Near(font.height, 13)
+metrics.gamePixelHeight = 1440
+tick(); CheckDungeonFont()
+addon.db.speechBubbleCompensation = false
+tick(); Near(font.height, 13)
+addon.db.speechBubbleCompensation = true
+tick(); CheckDungeonFont()
+metrics.isSpanned = false
+tick(); Near(font.height, 13)
+metrics.isSpanned = true
+tick(); CheckDungeonFont()
+eventFrames[1].scripts.OnEvent(nil, "PLAYER_LOGOUT")
+Near(font.height, 13)
+
+font.minimum = 8
+addon.db.speechBubbleScale = 0.5
+tick(); Near(font.height, 8)
+fontWrites = font.writes
+tick()
+assert(font.writes == fontWrites and module:GetDiagnostics().replacementMode == "party-font-unavailable",
+    "a refused size must not compound the font or trigger a write every tick")
 inInstance = false
+tick(); Near(font.height, 13)
+font.minimum = nil
+inInstance = true
+font.deferReadback = true
+tick()
+assert(module:GetDiagnostics().replacementMode == "party-font-unavailable")
+font.deferReadback = false
+fontWrites = font.writes
+tick(); CheckDungeonFont()
+assert(font.writes == fontWrites and module:GetDiagnostics().replacementMode == "party-native-font",
+    "recovering a failed readback must confirm the first write without reapplying it")
+eventFrames[1].scripts.OnEvent(nil, "PLAYER_LOGOUT")
+Near(font.height, 13)
+
+tick(); CheckDungeonFont()
+inInstance = false
+font.readUnavailable = true
+fontWrites = font.writes
+tick()
+assert(module:GetDiagnostics().fontManaged and font.writes == fontWrites)
+for _, failure in ipairs({"error", "refused", "ignored"}) do
+    font.writeFailure = failure
+    tick(); CheckDungeonFont()
+    assert(module:GetDiagnostics().fontManaged, "failed restore lost the original font: " .. failure)
+end
+font.writeFailure = nil
+tick(); Near(font.height, 13)
+tick()
+assert(not module:GetDiagnostics().fontManaged and font.writes == fontWrites + 1,
+    "retry must restore exactly once when the native font becomes writable")
+
+inInstance = true
+tick(); CheckDungeonFont()
+inInstance = false
+font.deferReadback = true
+tick(); Near(font.height, 13)
+assert(module:GetDiagnostics().fontManaged, "wait for a readable restoration result")
+font.deferReadback = false
+inInstance = true
+fontWrites = font.writes
+tick(); CheckDungeonFont()
+tick()
+assert(font.writes == fontWrites + 1, "re-entering before the restore readback must reuse the original baseline")
+inInstance = false
+font.writeFailure = "refused"
+tick()
+font.writeFailure = nil
+font.height = 22
+fontWrites = font.writes
+tick()
+assert(font.height == 22 and font.writes == fontWrites and not module:GetDiagnostics().fontManaged,
+    "a newer external setting must survive a pending restore")
+-- On login inside the dungeon, abstain until the one-time legacy check
+-- reads the native baseline; otherwise it can mistake the adjusted font for
+-- the old undersized setting on the next tick.
+local loginAddon = {isForever = true, modules = {}, db = {enabled = true, speechBubbleScale = 0.5},
+    Viewport = addon.Viewport}
+assert(loadfile("Core/ChatBubbles.lua"))("Offhand", loginAddon)
+local loginBubbles = loginAddon.modules.ChatBubbles
+inInstance = true
+font.readUnavailable = true
+loginBubbles:ApplyLayout()
+assert(font.height == 22 and font.writes == fontWrites)
+loginBubbles:ApplyLayout()
+Near(font.height, 22 * 1440 / 2560 * 0.5)
+inInstance = false
+loginBubbles:ApplyLayout()
+Near(font.height, 22)
+font.height = 13
+inInstance = true
+
+-- External ownership acquired mid-dungeon survives stable ticks, slider
+-- updates and instance exit. A later dungeon may use the new baseline.
+tick(); CheckDungeonFont()
+font.height = 20
+fontWrites = font.writes
+tick(); addon.db.speechBubbleScale = 1; tick()
+assert(font.height == 20 and font.writes == fontWrites
+    and module:GetDiagnostics().replacementMode == "party-font-yielding")
+inInstance = false
+tick(); Near(font.height, 20)
+inInstance = true
+tick(); Near(font.height, 20 * 1440 / 2560)
+EllesmereUI = { GetActiveProfileData = function() return {chatBubbles = {enabled = true}} end }
+tick(); Near(font.height, 20)
+assert(module:GetDiagnostics().replacementMode == "yielding")
+EllesmereUI = nil
+inInstance = false
+font.roundHeight = false
+C_ChatBubbles.GetAllChatBubbles = enumerate
 
 -- An already-hidden child is assumed to belong to another addon and is never claimed.
 local ownedOuter, ownedChild = ForeverBubble("Owned elsewhere", 0)

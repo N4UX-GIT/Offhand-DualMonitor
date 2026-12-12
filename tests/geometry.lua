@@ -235,6 +235,49 @@ do
         "the reported landscape and portrait arrangement must fit the expected viewport")
     local world = report.frames.WorldFrame
     near(world.x, 0); near(world.y, 354); near(world.width, 2560); near(world.height, 1440)
+
+    -- A loading-screen scale change can shift the actual workspace while
+    -- WorldFrame and the Companion's planned display rectangles still agree.
+    local canvas = frame(UIParent)
+    addon.canvas = canvas
+    canvas.scale = 0.8
+    local placedFactor = canvas:GetEffectiveScale() * ph / 768
+    local rectReads = 0
+    function canvas:GetRect()
+        rectReads = rectReads + 1
+        return 2560 / placedFactor, 0, 1080 / placedFactor, 1920 / placedFactor
+    end
+    canvas.scale = 0.8 * 0.96
+    addon.Viewport:CaptureDiagnostics(false)
+    assert(rectReads == 0, "compact diagnostics sampled the workspace frame")
+    local shifted = addon.Viewport:CaptureDiagnostics(false, true)
+    local actual = assert(shifted.frames.OffhandCanvasFrame, "full diagnostics missed the primary canvas")
+    assert(shifted.viewportMatches and shifted.metrics.workspacePixelLeft == 2560)
+    near(actual.x, 2457.6); near(actual.y, 0); near(actual.width, 1036.8); near(actual.height, 1843.2)
+    near(actual.scale, canvas:GetEffectiveScale())
+    canvas.scale = 0.8
+    local aligned = addon.Viewport:CaptureDiagnostics(false, true).frames.OffhandCanvasFrame
+    near(aligned.x, 2560); near(aligned.width, 1080); near(aligned.height, 1920)
+    assert(rectReads == 2 and addon.db.lastGeometryCheck == snapshot,
+        "support snapshots must sample the current scale and preserve the saved check")
+
+    canvas.IsShown = function() return false end
+    local hidden = addon.Viewport:CaptureDiagnostics(false, true)
+    assert(hidden.canvasStatus == "hidden" and not hidden.frames.OffhandCanvasFrame and rectReads == 2,
+        "hidden canvas bounds were reported as visible")
+    canvas.IsShown = function() return true end
+    canvas.IsForbidden = function() return true end
+    assert(not addon.Viewport:CaptureDiagnostics(false, true).frames.OffhandCanvasFrame and rectReads == 2,
+        "diagnostics read a forbidden canvas")
+    canvas.IsForbidden = nil
+    canvas.GetRect = function() return 0, secret, 100, 200 end
+    issecretvalue = function(value) return value == secret end
+    local unreadable = addon.Viewport:CaptureDiagnostics(false, true)
+    assert(unreadable.viewportMatches and not unreadable.frames.OffhandCanvasFrame,
+        "restricted canvas input must not invalidate the WorldFrame reading")
+    addon.canvas, issecretvalue = nil, nil
+    assert(not addon.Viewport:CaptureDiagnostics(false, true).frames.OffhandCanvasFrame,
+        "an absent canvas must not inherit planned bounds")
     uiScale = previousScale
 end
 
@@ -269,6 +312,68 @@ assert(tm.workspacePixelLeft==0 and tm.workspacePixelBottom==360 and tm.workspac
 addon.Viewport:Apply()
 x,y,w,h=worldPixels()
 near(x,1920); near(y,0); near(w,3440); near(h,1440)
+
+-- Remembered manual canvas takes precedence when its size matches the live window,
+-- while a stale mismatched manual canvas yields cleanly to a READY Companion bridge.
+do
+    local prevPref = OffhandDB.preferredGeometrySource
+    local prevSchema = OffhandDB.manualCanvasSchema
+    local prevCanvases = OffhandDB.manualCanvases
+    local prevTopo = OffhandCompanionTopology
+    local prevPw, prevPh, prevScale = pw, ph, uiScale
+
+    OffhandDB.manualCanvasSchema = 1
+    OffhandDB.preferredGeometrySource = "MANUAL"
+    OffhandDB.manualCanvases = {
+        ["stale-3840x1052"] = {
+            schema = 1, name = "Stale manual", source = "MANUAL",
+            referenceWidth = 3840, referenceHeight = 1052,
+            referenceAspect = 3840 / 1052, uiCanvasAspect = 3840 / 1052,
+            measurementMode = "PHYSICAL_CANVAS", arrangement = "SIDE_BY_SIDE",
+            primaryPosition = "LEFT",
+            game = { x = 0.5, y = 0, width = 0.5, height = 1 },
+            workspace = { x = 0, y = 0, width = 0.5, height = 1 },
+            confirmed = true,
+        }
+    }
+    pw, ph = 3840, 1080
+    uiScale = 0.8
+    OffhandCompanionTopology = {
+        schema = 1, companionVersion = "2.1.2-beta.18",
+        physicalWidth = 3840, physicalHeight = 1080, mode = "SPLIT_ULTRAWIDE",
+        workspace = { x = 0, y = 0, width = 1920, height = 1080 },
+        game = { x = 1920, y = 0, width = 1920, height = 1080 },
+    }
+    local fallenBack = addon.Viewport:GetMetrics()
+    assert(fallenBack.companionTopology == true and fallenBack.isSpanned == true
+        and fallenBack.companionFallbackFromManual == true
+        and fallenBack.physicalWidth == 3840 and fallenBack.physicalHeight == 1080,
+        "mismatched manual canvas must fall back cleanly to READY Companion topology")
+
+    -- Stale Companion topology must remain non-spanned when manual also mismatches.
+    pw, ph = 2560, 1080
+    local staleBoth = addon.Viewport:GetMetrics()
+    assert(not staleBoth.isSpanned and not staleBoth.companionTopology,
+        "stale Companion topology must not activate when both manual and Companion mismatch")
+
+    -- Matching remembered manual canvas still wins over Companion under MANUAL preference.
+    pw, ph = 3840, 1052
+    OffhandCompanionTopology = {
+        schema = 1, companionVersion = "2.1.2-beta.18",
+        physicalWidth = 3840, physicalHeight = 1052, mode = "SPLIT_ULTRAWIDE",
+        workspace = { x = 0, y = 0, width = 1920, height = 1052 },
+        game = { x = 1920, y = 0, width = 1920, height = 1052 },
+    }
+    local matchedManual = addon.Viewport:GetMetrics()
+    assert(matchedManual.manualCanvas == true and not matchedManual.companionTopology,
+        "matching remembered manual canvas must retain priority when MANUAL preference is active")
+
+    OffhandDB.preferredGeometrySource = prevPref
+    OffhandDB.manualCanvasSchema = prevSchema
+    OffhandDB.manualCanvases = prevCanvases
+    OffhandCompanionTopology = prevTopo
+    pw, ph, uiScale = prevPw, prevPh, prevScale
+end
 pw,ph=2560,2520
 OffhandCompanionTopology={schema=1,physicalWidth=2560,physicalHeight=2520,mode="DUAL_DISPLAY",
     workspace={x=200,y=1440,width=1920,height=1080},game={x=0,y=0,width=2560,height=1440}}

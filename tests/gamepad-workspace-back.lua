@@ -30,7 +30,7 @@ GameMenuFrame_Show = function() error("addon must not enter native Game Menu foc
 ToggleGameMenu = function() error("addon must not invoke the protected Escape dispatch") end
 SpellStopCasting = function() error("casting must remain under native input ownership") end
 SetOverrideBinding = function(owner, priority, key, action)
-    assert(priority and key == "PAD2" and action == "TOGGLEUIFOCUS")
+    assert(priority and key == "PAD2" and (action == "TOGGLEUIFOCUS" or action == "CLICK MerchantFrameCloseButton:LeftButton"))
     overrides[owner] = action; overrideWrites = overrideWrites + 1
 end
 ClearOverrideBindings = function(owner) overrides[owner] = nil end
@@ -40,7 +40,17 @@ local navSet = {name = "SmartNavigationBindings_12"}
 local activeBack = {type = "InputFunctionBinding", set = navSet, isActive = true}
 SmartNavigation = {navigationBindings = {name = navSet.name}}
 GamepadSharedUtility = {InputBindingManager = {activeBindings = {PAD2 = activeBack}}}
-GetBindingAction = function(key, overridesEnabled)
+local stickAction = "CLICK InputFunctionBindingButton_PADLSTICK:LeftButton"
+C_KeyBindings = {GetBindingContextForAction = function(action)
+    assert(action == "TOGGLEUIFOCUS")
+    return 9
+end}
+GetBindingAction = function(key, overridesEnabled, context)
+    if key == "PADLSTICK" then
+        if overridesEnabled then return stickAction end
+        assert(context == 9, "read the controller binding context for the underlying stick assignment")
+        return "TOGGLEAUTORUN"
+    end
     if key ~= "PAD2" then return "" end
     if not overridesEnabled then return "ACTIONBUTTON2" end
     if competingAction then return competingAction end
@@ -80,6 +90,59 @@ assert(overrideWrites == 1, "unchanged refresh must be idempotent")
 activeBack.set = {name = "PanelAbilityBindings_18"}
 behavior:RefreshGamepadWorkspaceBack()
 assert(not overrides[owner], "a different native function using the same click must get its key back")
+activeBack.set = navSet
+-- On Forever the map and combined bags install their own Back binding groups
+-- above (or instead of) SmartNavigation. The same click also handles nested UI.
+local function footer(panel, name)
+    return {parentFrame = panel, isShown = true, bindings = {name = name}}
+end
+WorldMapFrame = focusedPanel
+WorldMapFrame.worldMapFooter = footer(focusedPanel, "WorldMapFooter_40")
+WorldMapFrame.questLogFooter = footer(focusedPanel, "QuestLogFooter_41")
+WorldMapFrame.questDetailsFooter = footer(focusedPanel, "QuestDetailsFooter_42")
+QuestMapFrame = {DetailsFrame = frame()}
+local searching, carrying = false, false
+QuestScrollFrame = {SearchBox = {HasFocus = function() return searching end}}
+CursorHasItem = function() return carrying end
+local function expectBack(group, expected, message)
+    activeBack.set = {name = group.name}
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(overrides[owner] == (expected and "TOGGLEUIFOCUS" or nil), message)
+end
+expectBack(focusedPanel.worldMapFooter.bindings, true, "map footer Back must release workspace focus")
+competingAction = closeClick -- Blizzard reinstalled its click when the footer refreshed.
+local previousGroup = focusedPanel.worldMapFooter.bindings
+focusedPanel.worldMapFooter.bindings = {name = "WorldMapFooter_52"}
+expectBack(previousGroup, false, "the previous footer generation must release the override")
+expectBack(focusedPanel.worldMapFooter.bindings, true, "the refreshed top-level route must resume")
+competingAction = nil
+QuestMapFrame.DetailsFrame.shown = true
+expectBack(focusedPanel.worldMapFooter.bindings, false, "map Back must first close quest details")
+QuestMapFrame.DetailsFrame.shown = false
+focusedPanel.worldMapFooter.isShown = false
+expectBack(focusedPanel.worldMapFooter.bindings, false, "a stale hidden footer cannot authorize Back")
+focusedPanel.worldMapFooter.isShown = true
+expectBack(focusedPanel.questDetailsFooter.bindings, false, "details footer must keep its page Back")
+expectBack(focusedPanel.questLogFooter.bindings, true, "top-level quest list Back must release focus")
+searching = true
+expectBack(focusedPanel.questLogFooter.bindings, false, "quest search must retain native Back")
+searching = false
+ContainerFrameCombinedBags = otherPanel
+otherPanel.gamepadFooter = footer(otherPanel, "ContainerFrameCombinedBagsFooter_50")
+focusManager.focusedFrame = otherPanel
+expectBack(otherPanel.gamepadFooter.bindings, true, "bag footer Back must release workspace focus")
+carrying = true
+expectBack(otherPanel.gamepadFooter.bindings, false, "Back must cancel the held item first")
+carrying = false
+local cursorQuery = CursorHasItem
+CursorHasItem = nil
+expectBack(otherPanel.gamepadFooter.bindings, false, "unknown cursor state must keep native Back")
+CursorHasItem = function() error("restricted query") end
+expectBack(otherPanel.gamepadFooter.bindings, false, "an unreadable cursor state must keep native Back")
+CursorHasItem = cursorQuery
+expectBack({name = "ContainerFrameBagItemSearchBoxFooter_51"}, false, "bag search must keep native Back")
+focusManager.focusedFrame = focusedPanel
+expectBack(otherPanel.gamepadFooter.bindings, false, "a different panel's footer cannot authorize an override")
 activeBack.set = navSet
 for _, action in ipairs({"ACTIONBUTTON2", "JUMP", "CLICK UserButton:LeftButton", "", "TOGGLEUIFOCUS"}) do
     nativeAction = action
@@ -141,6 +204,12 @@ nativeAction = "ACTIONBUTTON2"
 assert(not behavior:RefreshGamepadWorkspaceBack() and GetBindingAction("PAD2", true) == "ACTIONBUTTON2",
     "polling in combat must preserve the restored gameplay binding with a panel still open")
 local diagnostics = behavior:GetGamepadWorkspaceBackDiagnostics()
+assert(diagnostics:find("PADLSTICK=TOGGLEAUTORUN/" .. stickAction, 1, true))
+issecretvalue = function(value) return value == "restricted stick action" end
+stickAction = "restricted stick action"
+assert(behavior:GetGamepadStickDiagnostics() == "PADLSTICK=TOGGLEAUTORUN/?")
+issecretvalue = nil
+stickAction = "CLICK InputFunctionBindingButton_PADLSTICK:LeftButton"
 assert(diagnostics:find("back:native", 1, true) and diagnostics:find("focus:UI,frame:WorldMapFrame,combat:yes", 1, true)
         and diagnostics:find("PAD2=ACTIONBUTTON2/ACTIONBUTTON2", 1, true),
     "combat diagnostics must show the effective route after the secure clear even before normal polling resumes")
@@ -172,4 +241,85 @@ assert(GameMenuFrame:GetAttribute("UIPanelLayout-area") == "center"
         and behavior.HandleGamepadWorkspaceEscape == nil
         and behavior:GetGamepadWorkspaceBackDiagnostics():find("escape:native", 1, true),
     "Escape and Game Menu must remain native after the taint rollback")
-print("PASS: contextual Gamepad Back without Escape registration or native menu mutation")
+-- Merchant close may hand control to a previously passive backpack even
+-- when there are no ordinary Offhand destination panels.
+local merchant, backpack = frame(), frame()
+MerchantFrame = merchant
+function merchant:IsProtected() return false end
+function merchant:IsForbidden() return false end
+local workspace, visible = true, backpack
+addon.BagPersistence = { GetVisibleBindingRoot = function() return visible end }
+addon.Canvas = { IsFrameOnWorkspace = function(f) return f == backpack and workspace end }
+function focusManager:ReturnToPlayerControl(f)
+    assert(f == merchant and not combat and f.returnToPlayerControl == nil)
+    f.returnToPlayerControl = true
+end
+function focusManager:DisableReturnToPlayerControl(f)
+    assert(f == merchant and not combat and f.returnToPlayerControl == true)
+    f.returnToPlayerControl = nil
+end
+local function observe(shop, ui, bag)
+    merchant.shown, focusManager.isUIFocused, visible = shop, ui, bag
+    focusManager.focusedFrame = shop and merchant or bag
+    focusManager.shownFrames = shop and {merchant, bag} or {bag}
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(not overrides[owner], "merchant and bag retain their own B bindings")
+end
+observe(false, false, backpack)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == true)
+observe(false, false, backpack)
+assert(merchant.returnToPlayerControl == nil)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == true)
+merchant.returnToPlayerControl = false -- native paging
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == false)
+merchant.returnToPlayerControl = nil
+observe(false, true, backpack)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == nil, "do not override deliberate bag focus")
+observe(false, false, nil)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == nil, "leave merchant-opened bags alone")
+workspace = false
+observe(false, false, backpack)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == nil, "leave Mainhand bags alone")
+workspace = true
+observe(false, false, backpack)
+observe(true, true, backpack)
+focusManager.shownFrames[3] = otherPanel
+behavior:RefreshGamepadWorkspaceBack()
+assert(merchant.returnToPlayerControl == nil, "another panel cancels return")
+do
+    local bag = ContainerFrameCombinedBags
+    MerchantFrameCloseButton = {IsForbidden=function() return false end, GetParent=function() return merchant end}
+    addon.Canvas.IsFrameOnWorkspace = function(f) return f == bag end
+    observe(false, false, bag)
+    visible = nil
+    merchant.shown, focusManager.isUIFocused = true, true
+    focusManager.focusedFrame, focusManager.shownFrames = merchant, {bag, merchant}
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(merchant.returnToPlayerControl and not overrides[owner], "passive stock bag must not claim merchant Back")
+    panels, focusManager.focusedFrame = {bag}, bag
+    activeBack.set = bag.gamepadFooter.bindings
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(not merchant.returnToPlayerControl and overrides[owner] == "CLICK MerchantFrameCloseButton:LeftButton")
+    carrying = true
+    expectBack(bag.gamepadFooter.bindings, false, "held item cancellation wins over merchant close")
+    carrying = false
+    focusManager.shownFrames[3] = otherPanel
+    expectBack(bag.gamepadFooter.bindings, false, "an extra popup must retain its own routing")
+    focusManager.shownFrames[3] = nil
+    expectBack({name = "BagSearch"}, false, "nested bag controls retain Back")
+    behavior:RefreshGamepadWorkspaceBack()
+    activeBack.set = bag.gamepadFooter.bindings
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(overrides[owner] == "CLICK MerchantFrameCloseButton:LeftButton")
+    merchant.shown = false
+    expectBack(bag.gamepadFooter.bindings, true, "bag-only B must resume after merchant closes")
+    panels, addon.Canvas.IsFrameOnWorkspace = {}, function(f) return f == backpack and workspace end
+    behavior:RefreshGamepadWorkspaceBack()
+end
+print("PASS: contextual Gamepad Back and passive backpack merchant return")

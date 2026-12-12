@@ -45,7 +45,7 @@ end
 function Geometry.GetCurrentRect()
     local width = UIParent and UIParent.GetWidth and UIParent:GetWidth() or 0
     local height = UIParent and UIParent.GetHeight and UIParent:GetHeight() or 0
-    local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
+    local metrics = Offhand.db and Offhand.Viewport and Offhand.Viewport.GetMetrics
         and Offhand.Viewport:GetMetrics() or nil
     local active = Offhand.db and Offhand.db.enabled and metrics and metrics.isSpanned
         and Geometry.ValidMetrics(metrics) or false
@@ -71,6 +71,30 @@ function Geometry.Signature(rect)
     return string.format("%.1f:%.1f:%.1f:%.1f:%.1f:%.1f:%s",
         rect.left, rect.bottom, rect.right, rect.top,
         UIParent:GetWidth(), UIParent:GetHeight(), rect.isSpanned and "1" or "0")
+end
+
+local function ParseSignature(sig)
+    if type(sig) ~= "string" then return nil end
+    local l, b, r, t, sw, sh, sp = sig:match("^([%-%d%.]+):([%-%d%.]+):([%-%d%.]+):([%-%d%.]+):([%-%d%.]+):([%-%d%.]+):([01])$")
+    if not l then return nil end
+    return tonumber(l), tonumber(b), tonumber(r), tonumber(t), tonumber(sw), tonumber(sh), sp == "1"
+end
+
+-- Manual window drags across monitors can land a few pixels off the saved
+-- span (e.g., 3999x2480 vs 3995x2480). Treat spanned signatures within 1.5%
+-- (min 16 UI units) as matching so the saved HUD layout is not flagged stale.
+function Geometry.SignaturesMatch(saved, current)
+    if saved == current then return true end
+    local sl, sb, sr, st, ssw, ssh, ssp = ParseSignature(saved)
+    local cl, cb, cr, ct, csw, csh, csp = ParseSignature(current)
+    if not sl or not cl or not ssp or not csp then return false end
+    local function Close(a, b, scale)
+        return math.abs(a - b) <= math.max(16, math.abs(scale) * 0.015)
+    end
+    return Close(ssw, csw, ssw) and Close(ssh, csh, ssh)
+        and Close(sl, cl, ssw) and Close(sr, cr, ssw)
+        and Close(sb, cb, ssh) and Close(st, ct, ssh)
+        and Close(sr - sl, cr - cl, sr - sl) and Close(st - sb, ct - cb, st - sb)
 end
 
 function Geometry.CopyRect(rect)
@@ -107,7 +131,9 @@ local function NotifyGeometry(rect, reason)
 end
 
 function Mainhand:Update(reason)
-    if Offhand._loggingOut then return false end
+    -- Early consumers can use the UIParent-sized anchor. Publish the first
+    -- layout and notify its listeners only after the saved profile is ready.
+    if not Offhand.db or Offhand._loggingOut then return false end
     local region = self:CreateAnchor()
     if not region then return false end
     local rect, metrics = Geometry.GetCurrentRect()

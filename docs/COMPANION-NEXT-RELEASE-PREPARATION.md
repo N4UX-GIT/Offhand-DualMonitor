@@ -1,5 +1,89 @@
 # Next Companion release preparation
 
+## Windows Companion 2.1.9-beta.7
+
+The [current local pair](BETA50-RELEASE-AUDIT.md) includes the rapid-relaunch
+fix. The standalone executable matches the portable ZIP, complete ZIP and
+unsigned 2.1.907.0 MSIX. The packaged EXE restored the workspace after
+the PC restart with a manual span in world. Using an isolated preferences
+file, separate processes loaded the packaged assembly and checked the
+default, saved on and saved off states of Align Gamepad Aim. The enabled
+state selected 5440×4225 for the local Forever fixture. Retail and remote
+contexts stayed ineligible. This did not exercise live controller input.
+
+### Forever restarts on December 12
+
+**Original packaged Beta 7** passed the clean launch from **Waiting for a WoW
+window…**. A quick relaunch previously left the closed PID in the picker.
+The [earlier workspace record](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
+separates automatic placement from manual recovery. The
+[replacement ZIP](COMPATIBILITY.md#december-12-replacement-beta-50)
+passed a full Forever restart with the same portable Companion running
+and a manual span after world entry.
+
+**Test build now packaged locally** `dist/beta7-rapid-relaunch/Offhand.exe`, SHA-256
+`26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614`.
+The original ZIP, bundle and MSIX do not contain this change.
+
+- With Auto-span and local monitoring enabled, a single spanned Forever
+  window can be tracked across a restart. Companion checks the prior
+  process's [exit time](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.exittime?view=netframework-4.8.1)
+  against the next start time. If the processes overlap, Companion needs
+  to have seen the old window disappear while it was the only client,
+  before the new launch. It waits for the old process to finish.
+- The replacement must be a fresh process and window in the same Windows
+  session with the same executable path. A competing launch, ambiguous
+  order, changed window, reused identity or incomplete discovery cancels
+  the handoff. The new client gets its own delay. Companion checks the
+  selection again before Auto-span. An explicit choice still takes priority.
+  The check identifies the installation and window. It cannot distinguish
+  Battle.net accounts using the same installation.
+- On x64 and x86, 60 selector checks and 304 display checks passed per
+  architecture. Fixture windows reproduced a process lingering after its
+  window closed, a missed stop, a different installation and cancellation.
+  Production graphics recovery passed 142 checks. The generated Forever
+  bridge checks passed on the test executable. The interaction audit passed.
+- During the live retry the old window disappeared at about 08:01:47,
+  no client was running at 08:01:56, and the new client started at
+  08:01:58. Companion recorded its stopped-client snapshot, detected
+  PID 50248, spanned at 08:02:43 and confirmed 4000×2560 at 08:02:49.
+  The player confirmed automatic placement and world entry. At 08:04:41,
+  the map, quest pane, backpack and chat were in place with Character and
+  Collections closed. Companion stayed on the test build with Auto-span
+  back off and WoW still spanned. This exercised ordinary startup. A live
+  overlap remains unconfirmed.
+
+### Other Beta 7 checks
+
+With a local Forever client selected, select **Setup → Align Gamepad Aim**. Review the ordinary and padded window sizes and percentage increase in window pixels. **OK** saves the preference and **Cancel** keeps it off. To apply it immediately, click **Span WoW Now** and type `/reload`. Companion remembers the choice for manual and automatic spans. **Test WoW Span** previews the same setting. Clear the checkbox and span again to return to ordinary placement. The checkbox is in Setup below Game side. It supports two full displays or one full Mainhand display plus a saved Secondary Area. Companion clips WoW to those selected rectangles and shows the window size for that specific arrangement before enabling alignment. Flexible Layout, multi-region plans and single-display splits retain their ordinary geometry. The saved preference applies again on the next eligible span. The aim height is 60% from the bottom of Mainhand. [Local controller test and display geometry](COMPATIBILITY.md#december-12-controller-world-targeting-on-forever)
+
+On Forever, applying VSync can shrink a spanned window at the portrait monitor's origin. Companion restores that window to Mainhand once it recognizes the reset. Click **Span WoW Now** to span it again. The tested executable matches the newly packaged Beta 7. [VSync recovery observations](PERFORMANCE-FOREVER-RENDERING-20261211.md#vsync-window-recovery-on-mainhand)
+
+The [December 12 follow-up](PERFORMANCE-FOREVER-RENDERING-20261211.md#in-game-recovery-on-december-12)
+found that the window could recover while the Escape menu remained off
+screen. The player confirmed menu, bag and map access on the menu build,
+then the open backpack returned to its Offhand position in both directions
+on the combined build. Its 278 files matched the earlier `c7a755d8` ZIP.
+The [replacement addon](BETA50-RELEASE-AUDIT.md) contains 279 files.
+The standalone Restore Window and Microsoft Store upgrade
+checks were skipped by request.
+
+**Copy Display Diagnostics** now lists each planned custom workspace in
+physical pixels. Left and top match the editor offsets from the display's
+top-left corner. Desktop X and Y locate that corner of the workspace across
+all displays. Bottom margin measures the distance from the workspace's lower
+edge to its own display's lower edge. A zero margin means the area reaches
+the display bottom. Windows taskbar visibility still depends on window order.
+
+Beta 7 includes build-12340 `Wow.exe` span and restore handling and the
+reload-time window measurement fix from `88e754b8` and `63ee7a98`.
+The Warmane reporter used the private Test 2 Companion based on beta 6.
+Their Test 5 diagnostic confirmed a matched 3840×2160 backing window and the
+two selected displays. Their Test 6 follow-up confirmed both bar addons.
+The user confirmed the final Warmane smoke test. The local Beta 7 build
+passed executable parity checks in the portable ZIP, Complete bundle
+and unsigned test MSIX. [Warmane acceptance](WOTLK-335A-TESTING.md)
+
 ## Help update for the next build, 9 November 2026
 
 Include the [revised Companion help](COMPANION-HELP-FLOW-20261109.md) in the next

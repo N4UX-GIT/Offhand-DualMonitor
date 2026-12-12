@@ -13,6 +13,8 @@ For installation and player setup, start with the [project README](../README.md)
 
 ## Testing and releases
 
+- For Beta 50 and Windows Companion Beta 7, use the [reviewed package staging procedure](BETA50-STAGING.md) and [release audit](BETA50-RELEASE-AUDIT.md).
+
 - For supported scenarios, remaining live checks and release criteria, start with the [compatibility guide](COMPATIBILITY.md). It links checks to their [recorded test evidence](../tests/compatibility/).
 - For reported problems and earlier test sessions, use the [issue ledger](ISSUES.md) and [QA notes](../tests/QA-notes.md). Match the client, build and scenario to the change you are reviewing.
 - For an addon release, see the [packager](../package.ps1), [archive verifier](../scripts/verify-addon-archive.py) and [release workflow](../.github/workflows/release.yml). The [release notice guide](ADDON-RELEASE-NOTICES.md) covers what players see in game.

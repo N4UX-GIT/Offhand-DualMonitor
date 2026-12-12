@@ -9,7 +9,8 @@
 -- still at VuhDo's default (or where this file last put it): the options window
 -- (VuhDoNewOptionsTabbedFrame.xml, VuhDoEventHandler.lua), the colour picker,
 -- share and font dialogs when they open alone (VuhDoLookAndFeel.lua,
--- VuhDoLookAndFeelStandardFont.lua), the profiling window (VuhDoEventHandler.lua),
+-- VuhDoLookAndFeelStandardFont.lua), the debug output window VuhDoDebugOutputFrame
+-- (VuhDoEventHandler.lua; named VuhDoProfilingFrame in 3.223 and earlier, both kept),
 -- the buff watch (VuhDoDefaults.lua; secure buttons inside, so out of combat
 -- only) and the tooltip (offsets read from the live globals on each refresh).
 -- Left alone on purpose: dragged frames, the heal panels Vd1 to Vd10 (secure;
@@ -34,7 +35,8 @@ local fitter = Shared.NewAnchorFitter({
     VuhDoNewColorPicker = { "CENTER", "CENTER", 0, 0 },          -- VuhDoOptions/VuhDoLookAndFeel.lua
     VuhDoLnfShareDialog = { "CENTER", "CENTER", 0, 0 },          -- VuhDoOptions/VuhDoLookAndFeel.lua
     VuhDoLnfIconTextDialog = { "CENTER", "CENTER", 0, 0 },       -- VuhDoOptions/VuhDoLookAndFeelStandardFont.lua
-    VuhDoProfilingFrame = { "CENTER", "CENTER", 0, 0 },          -- VuhDoEventHandler.lua
+    VuhDoProfilingFrame = { "CENTER", "CENTER", 0, 0 },          -- VuhDoEventHandler.lua, 3.223 and earlier
+    VuhDoDebugOutputFrame = { "CENTER", "CENTER", 0, 0 },        -- VuhDoEventHandler.lua, 3.225 and later
     VuhDoBuffWatchMainFrame = { "TOPLEFT", "TOPLEFT", 130, -130, get = function()   -- VuhDoDefaults.lua
         if InCombatLockdown() then return nil end                -- secure buttons inside
         return _G.VuhDoBuffWatchMainFrame

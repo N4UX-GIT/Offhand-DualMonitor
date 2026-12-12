@@ -166,6 +166,14 @@ local function SameInsets(a, b)
     return true
 end
 
+local function MatchesClampReadback(current, expected, rounding)
+    for i = 1, 4 do
+        if not PublicNumber(current[i])
+            or math.abs(current[i] - expected[i]) > math.abs(expected[i]) * rounding then return false end
+    end
+    return true
+end
+
 -- A tooltip's own clamp insets, recorded once before PopupBounds first changes
 -- them. Every clamp is built from this baseline. Never adopt the insets found
 -- on the frame later: a previous Offhand clamp, or the comparison layout's own
@@ -203,7 +211,9 @@ function PopupBounds:RestoreClassicTooltipClamp(frame)
     local fitRestored = RestoreTooltipFit(frame)
     if not state then return fitRestored end
     classicClampState[frame] = nil
-    if SameInsets({ frame:GetClampRectInsets() }, state.applied) then
+    local current = {frame:GetClampRectInsets()}
+    if (state.ownedInsets and MatchesClampReadback(current, state.ownedInsets, 0))
+        or (not state.ownedInsets and SameInsets(current, state.applied)) then
         frame:SetClampRectInsets(unpack(state.original))
         if state.changedClamped and frame:IsClampedToScreen() then frame:SetClampedToScreen(false) end
     end
@@ -352,14 +362,33 @@ function PopupBounds:UpdateClassicTooltipClamp(frame, preparing, anchor)
         math.max(state.original[3], (UIParent:GetHeight() - maxY) * factor),
         math.min(state.original[4], -minY * factor),
     }
+    local rememberMainhand = Offhand.isForever and frame == _G.GameTooltip and mainhandOwner
+    local superseded = false
     classicClampUpdating = true
     local ok = pcall(function()
-        if not SameInsets(current, desired) then frame:SetClampRectInsets(unpack(desired)) end
+        if not SameInsets(current, desired) then
+            frame:SetClampRectInsets(unpack(desired))
+            -- The client can round to a different precision. Keep the exact
+            -- readback of our own write for a workspace bag hover in combat.
+            if rememberMainhand then
+                local readback = {frame:GetClampRectInsets()}
+                -- Allow the native single-precision rounding of our request.
+                -- A hook that substituted other insets owns the result.
+                if not MatchesClampReadback(readback, desired, 2^-24) then
+                    superseded = true
+                    return
+                end
+                state.ownedInsets = readback
+            end
+        end
         if not frame:IsClampedToScreen() then frame:SetClampedToScreen(true) end
     end)
     classicClampUpdating = nil
+    if superseded then classicClampState[frame] = nil; return false end
     if not ok then return false end
     state.applied = desired
+    if not rememberMainhand then state.ownedInsets = nil end
+    state.mainhand = rememberMainhand and state.ownedInsets ~= nil
     classicClampState[frame] = state
     return true
 end
@@ -415,54 +444,63 @@ function PopupBounds:RefreshMovedSpellBookTooltip(panel)
 end
 
 local tooltipCapture
-local settingsTooltipScales=setmetatable({}, {__mode='k'})
-local settingsTooltipYielded=setmetatable({}, {__mode='k'})
-function PopupBounds:UpdateSettingsTooltipScale(frame,restoreOnly)
-    -- Anniversary 2.5.6.70577's SettingsTooltip is a parentless root at scale 1.
-    -- Its text otherwise ignores the scaled Options UI. Other tooltip/client
-    -- normalization retains its existing contract.
-    local toc=tonumber(Offhand.tocVersion) or 0
-    if frame~=_G.SettingsTooltip or not frame or toc<20500 or toc>=20600
-        or Offhand.isRetail or Offhand.isForever
-        or (InCombatLockdown and InCombatLockdown())
+local detachedTooltipScales = setmetatable({}, { __mode = "k" })
+local detachedTooltipYielded = setmetatable({}, { __mode = "k" })
+local function UpdateDetachedTooltipScale(frame, restoreOnly)
+    if not frame or (InCombatLockdown and InCombatLockdown())
         or (frame.IsForbidden and frame:IsForbidden())
         or (frame.IsProtected and frame:IsProtected())
         or not frame.GetScale or not frame.SetScale then return false end
-    local state=settingsTooltipScales[frame]
+    local state = detachedTooltipScales[frame]
     if state and state.applying then return false end
-    local scale=frame:GetScale()
-    if type(scale)~='number' or scale<=0 or scale~=scale or scale==math.huge then return false end
-    if state and math.abs(scale-state.applied)>0.0001 then
-        settingsTooltipScales[frame]=nil;settingsTooltipYielded[frame]=true;return false
+    local scale = frame:GetScale()
+    if not PublicNumber(scale) or scale <= 0 then return false end
+    if state and math.abs(scale - state.applied) > 0.0001 then
+        detachedTooltipScales[frame] = nil
+        detachedTooltipYielded[frame] = true
+        return false
     end
-    local external = ExternalTooltipOwner()
-    local metrics=not restoreOnly and not external and Offhand.db and Offhand.db.enabled
+    local parent = frame.GetParent and frame:GetParent()
+    local metrics = not restoreOnly and (not parent or parent == UIParent)
+        and Offhand.db and Offhand.db.enabled and not ExternalTooltipOwner()
         and Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
     if not metrics or not metrics.isSpanned then
+        detachedTooltipYielded[frame] = nil
         if state then
-            state.applying=true
-            local ok=pcall(frame.SetScale,frame,state.original)
-            settingsTooltipScales[frame]=nil
+            state.applying = true
+            local ok = pcall(frame.SetScale, frame, state.original)
+            state.applying = false
+            if ok then detachedTooltipScales[frame] = nil end
             return ok
         end
         return false
     end
-    if settingsTooltipYielded[frame] or (not state and math.abs(scale-1)>0.0001) then return false end
-    local parent=frame.GetParent and frame:GetParent()
-    if parent and parent~=UIParent then return false end
-    local desired=UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
-    local ignores=frame.IsIgnoringParentScale and frame:IsIgnoringParentScale()
-    local parentScale=not ignores and parent and parent.GetEffectiveScale and parent:GetEffectiveScale() or 1
-    if type(desired)~='number' or desired<=0 or desired~=desired or desired==math.huge
-        or type(parentScale)~='number' or parentScale<=0 then return false end
-    desired=desired/parentScale
-    if math.abs(scale-desired)<=0.0001 then return false end
-    state=state or {original=scale}
-    state.applied,state.applying=desired,true;settingsTooltipScales[frame]=state
-    local ok=pcall(frame.SetScale,frame,desired)
-    state.applying=false
-    if not ok then settingsTooltipScales[frame]=nil end
+    if detachedTooltipYielded[frame] or (not state and math.abs(scale - 1) > 0.0001) then return false end
+    local desired = UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    local ignores = frame.IsIgnoringParentScale and frame:IsIgnoringParentScale()
+    local parentScale = not ignores and parent and parent.GetEffectiveScale and parent:GetEffectiveScale() or 1
+    if not PublicNumber(desired) or desired <= 0 or not PublicNumber(parentScale) or parentScale <= 0 then return false end
+    desired = desired / parentScale
+    if math.abs(scale - desired) <= 0.0001 then return false end
+    state = state or { original = scale }
+    local previous = state.applied
+    state.applied, state.applying = desired, true
+    detachedTooltipScales[frame] = state
+    local ok = pcall(frame.SetScale, frame, desired)
+    state.applying = false
+    if not ok then
+        state.applied = previous
+        if not previous then detachedTooltipScales[frame] = nil end
+    end
     return ok
+end
+
+function PopupBounds:UpdateSettingsTooltipScale(frame, restoreOnly)
+    -- Anniversary's parentless SettingsTooltip needs scaling before text layout.
+    local toc = tonumber(Offhand.tocVersion) or 0
+    if frame ~= _G.SettingsTooltip or toc < 20500 or toc >= 20600
+        or Offhand.isRetail or Offhand.isForever then return false end
+    return UpdateDetachedTooltipScale(frame, restoreOnly)
 end
 
 function PopupBounds:ArmTooltipPresentationCapture()
@@ -550,7 +588,9 @@ function PopupBounds:GetTooltipPresentationDiagnostics()
             Number(UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()),
             frame.IsIgnoringParentScale and tostring(frame:IsIgnoringParentScale()) or 'unknown',Number(fontHeight))
     end
-    for _, name in ipairs({ "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "SettingsTooltip" }) do
+    local names = { "GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "SettingsTooltip" }
+    if Offhand.isForever and _G.PartyMemberBuffTooltip then names[#names + 1] = "PartyMemberBuffTooltip" end
+    for _, name in ipairs(names) do
         local ok, detail = pcall(function()
             local frame = _G[name]
             if not frame then return "absent" end
@@ -616,6 +656,105 @@ function PopupBounds:PlaceTooltipByDirection(frame, owner, direction)
         return self:SetTooltipPoint(frame, "TOPRIGHT", owner, "TOPLEFT", -4, 0)
     end
     return self:SetTooltipPoint(frame, "TOPLEFT", owner, "TOPRIGHT", 4, 0)
+end
+
+-- Forever's native bag-slot helper picks a side using the full canvas after
+-- SetOwner. Replacement bag slots can inherit that helper. The clamp from a
+-- Mainhand hover can survive combat entry until ordinary hide cleanup runs.
+local function UnrestrictedBagAnchor(frame)
+    local forbidden = frame:IsForbidden()
+    if hasanysecretvalues(forbidden) or forbidden ~= false then return false end
+    local protected, mutable = frame:IsProtected(), frame:CanChangeProtectedState()
+    local restricted, secret = frame:IsAnchoringRestricted(), frame:IsAnchoringSecret()
+    return not hasanysecretvalues(protected, mutable, restricted, secret)
+        and protected == false and mutable == true and restricted == false and secret == false
+end
+
+local bagPoints = {
+    ANCHOR_LEFT = {"BOTTOMRIGHT", "TOPLEFT"},
+    ANCHOR_RIGHT = {"BOTTOMLEFT", "TOPRIGHT"},
+}
+
+local function ReadBagAnchor(slot, tip)
+    if not UnrestrictedBagAnchor(tip) or not UnrestrictedBagAnchor(slot) then return end
+    local owner, anchor = tip:GetOwner(), tip:GetAnchorType()
+    local count = tip:GetNumPoints()
+    if hasanysecretvalues(owner, anchor, count, tip.IsEmbedded) or tip.IsEmbedded or owner ~= slot
+        or not bagPoints[anchor] then return end
+    if count == 0 then return anchor, "empty" end
+    if count ~= 1 then return end
+    local point, relative, relativePoint, dx, dy = tip:GetPoint(1)
+    if hasanysecretvalues(point, relative, relativePoint, dx, dy) or relative ~= slot or dx ~= 0 or dy ~= 0 then return end
+    for side, points in pairs(bagPoints) do
+        if point == points[1] and relativePoint == points[2] then return anchor, side end
+    end
+end
+
+local function SetBagSide(slot, tip, side)
+    local anchor, point = ReadBagAnchor(slot, tip)
+    if not anchor then return false end
+    if anchor ~= side then
+        tip:SetAnchorType(side, 0, 0)
+        anchor, point = ReadBagAnchor(slot, tip)
+        if anchor ~= side then return false end
+    end
+    if point == side then return true end
+    if point ~= "empty" then
+        tip:ClearAllPoints()
+        anchor, point = ReadBagAnchor(slot, tip)
+        if anchor ~= side or point ~= "empty" then return false end
+    end
+    local points = bagPoints[side]
+    tip:SetPoint(points[1], slot, points[2], 0, 0)
+    anchor, point = ReadBagAnchor(slot, tip)
+    return anchor == side and point == side
+end
+
+local function OwnsMainhandBagClamp(tip, state)
+    local clamped = tip:IsClampedToScreen()
+    if hasanysecretvalues(clamped) or clamped ~= true then return false end
+    return MatchesClampReadback({tip:GetClampRectInsets()}, state.ownedInsets, 0)
+end
+
+local function AdjustCombatBagTooltip(slot, tip)
+    local metrics = Active()
+    if not metrics or ExternalTooltipOwner() then return end
+    local anchor, point = ReadBagAnchor(slot, tip)
+    if not anchor or point ~= anchor then return end
+    local x, y = slot:GetCenter()
+    local scale, uiScale = slot:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not PublicNumber(x) or not PublicNumber(y) or not PublicNumber(scale)
+        or not PublicNumber(uiScale) or scale <= 0 or uiScale <= 0 then return end
+    x, y = x * scale / uiScale, y * scale / uiScale
+    if metrics.workspaceRegions and Offhand.WorkspaceRegions then
+        local id = Offhand.WorkspaceRegions:Destination(metrics, x, y, 0, 0)
+        if not id or id == "MAINHAND" then return end
+        metrics = Offhand.WorkspaceRegions:ForRegion(metrics, id)
+    end
+    if x < metrics.workspaceLeft or x > metrics.workspaceRight
+        or y < metrics.workspaceBottom or y > metrics.workspaceTop then return end
+    local state = classicClampState[tip]
+    if state and state.mainhand and not OwnsMainhandBagClamp(tip, state) then return end
+    local side = x >= (metrics.workspaceLeft + metrics.workspaceRight) / 2 and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
+    if side ~= anchor then
+        local ok, changed = pcall(SetBagSide, slot, tip, side)
+        if not ok or not changed then
+            -- If a write failed after removing the old point, restore the
+            -- native pair. ReadBagAnchor yields to a hook's custom placement.
+            pcall(SetBagSide, slot, tip, anchor)
+            return
+        end
+    end
+    if state and state.mainhand then
+        -- A tooltip hook can change the clamp during the anchor writes.
+        if classicClampState[tip] ~= state or not OwnsMainhandBagClamp(tip, state) then return end
+        tip:SetClampRectInsets(unpack(state.original))
+        if not MatchesClampReadback({tip:GetClampRectInsets()}, state.original, 0) then
+            classicClampState[tip] = nil
+            return
+        end
+        state.applied, state.ownedInsets, state.mainhand = state.original, state.original, false
+    end
 end
 
 -- Blizzard chooses tooltip direction against the complete spanned UIParent.
@@ -856,6 +995,13 @@ function PopupBounds:ArrangeTooltipComparisons(frame)
 end
 
 function PopupBounds:ApplyLayout()
+    -- Forever's native party hover panel is a parentless Frame containing aura
+    -- buttons. Prepare it with the HUD so a first hover in combat needs no write.
+    if Offhand.isForever and _G.PartyMemberBuffTooltip then
+        local customParty = Offhand.HUDCompatibility and Offhand.HUDCompatibility.HasCustomPartyFrames
+        local groupOwner = Offhand.Bridges and Offhand.Bridges:FirstRoleOwner("hud.groupFrames")
+        UpdateDetachedTooltipScale(_G.PartyMemberBuffTooltip, groupOwner or (customParty and customParty()))
+    end
     self:RefreshAddonOptions()
     if not Active() then
         for _, name in ipairs({"GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ShoppingTooltip3"}) do
@@ -922,7 +1068,7 @@ function PopupBounds:ObserveTooltip(tooltip)
             cursorTooltipAnchorState[self] = nil
             if self==_G.SettingsTooltip then
                 PopupBounds:UpdateSettingsTooltipScale(self,true)
-                settingsTooltipYielded[self]=nil
+                detachedTooltipYielded[self]=nil
             end
             PopupBounds:RestoreClassicTooltipClamp(self)
             tooltipFitYielded[self] = nil
@@ -1056,6 +1202,54 @@ local function OwnsOptionsPoint(frame, state)
         and math.abs(current[5] - applied[5]) < 0.01
 end
 
+local function Intersects(left, right, bottom, top, x1, x2, y1, y2)
+    return left < x2 and right > x1 and bottom < y2 and top > y1
+end
+
+local function AnchorShift(point, low, high, full, lowName, highName)
+    if point:find(lowName, 1, true) then return low end
+    if point:find(highName, 1, true) then return high - full end
+    return (low + high - full) / 2
+end
+
+local function FitPaddedWindow(frame, state, m)
+    if not CanLayoutAddonOptions(frame) or not frame:IsShown()
+        or (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then return end
+    local owned = state.frame == frame and OwnsOptionsPoint(frame, state)
+    if not owned then state.original, state.applied, state.frame = nil, nil, nil end
+    if not (m and m.paddedDualDisplay) then
+        if owned then SetWindowPoint(frame, state.original); state.frame, state.original, state.applied = nil, nil, nil end
+        return
+    end
+    local p = state.original or ReadWindowPoint(frame)
+    if not p or p[2] ~= UIParent then return end
+    local l, r, t, b, us, fs = FrameBounds(frame)
+    if not l then return end
+    local scale = fs / us
+    if owned then
+        local dx, dy = (state.applied[4] - p[4]) * scale, (state.applied[5] - p[5]) * scale
+        l, r, b, t = l - dx, r - dx, b - dy, t - dy
+    end
+    local function Visible(dx, dy)
+        return Intersects(l+dx, r+dx, b+dy, t+dy, m.workspaceLeft, m.workspaceRight, m.workspaceBottom, m.workspaceTop)
+            or Intersects(l+dx, r+dx, b+dy, t+dy, m.gameLeft, m.gameRight, m.gameBottom, m.gameTop)
+    end
+    local dx, dy = 0, 0
+    if not Visible(0, 0) then
+        dx = AnchorShift(p[3], math.min(m.workspaceLeft, m.gameLeft), math.max(m.workspaceRight, m.gameRight), m.screenWidth, "LEFT", "RIGHT")
+        dy = AnchorShift(p[3], math.min(m.workspaceBottom, m.gameBottom), math.max(m.workspaceTop, m.gameTop), m.screenHeight, "BOTTOM", "TOP")
+        if not Visible(dx, dy) then dx, dy = 0, 0 end
+    end
+    if dx == 0 and dy == 0 then
+        if owned then SetWindowPoint(frame, p); state.frame, state.original, state.applied = nil, nil, nil end
+        return
+    end
+    local applied = {p[1], p[2], p[3], p[4] + dx / scale, p[5] + dy / scale}
+    if owned and math.abs(applied[4]-state.applied[4]) < 0.01 and math.abs(applied[5]-state.applied[5]) < 0.01 then return end
+    SetWindowPoint(frame, applied)
+    state.frame, state.original, state.applied = frame, p, applied
+end
+
 local function FitAddonOptions(frame, state, metrics)
     if not OwnsOptionsPoint(frame, state) then state.original, state.applied = nil, nil end
     local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
@@ -1107,6 +1301,7 @@ PopupBounds.optionsWindowHelpers = {
     SetWindowPoint = SetWindowPoint,
     OwnsOptionsPoint = OwnsOptionsPoint,
     FitAddonOptions = FitAddonOptions,
+    FitPaddedWindow = FitPaddedWindow,
     GetOptionsBounds = GetOptionsBounds,
     FrameBounds = FrameBounds,
     Fits = Fits,
@@ -1257,6 +1452,14 @@ function PopupBounds:Initialize()
     if (Offhand.isRetail or Offhand.isForever) and GameTooltip_SetDefaultAnchor and hooksecurefunc then
         hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tooltip, owner)
             PopupBounds:RedirectTooltipOwner(tooltip, owner, "ANCHOR_NONE")
+        end)
+    end
+    if Offhand.isForever and type(ContainerFrameItemButton_CalculateItemTooltipAnchors) == "function"
+        and hooksecurefunc and type(hasanysecretvalues) == "function" then
+        hooksecurefunc("ContainerFrameItemButton_CalculateItemTooltipAnchors", function(slot, tip)
+            if InCombatLockdown() and not hasanysecretvalues(slot, tip) and slot and tip == _G.GameTooltip then
+                pcall(AdjustCombatBagTooltip, slot, tip)
+            end
         end)
     end
 end

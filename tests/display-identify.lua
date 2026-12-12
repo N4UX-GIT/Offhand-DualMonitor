@@ -55,6 +55,7 @@ local first, second = frames[1], frames[5]
 assert(first.shown and second.shown and not first.mouse and not second.mouse,
     "only small label cards should be shown, without a full-screen input blocker")
 assert(first.title.text == "IDENTIFY_MAINHAND" and second.title.text == "IDENTIFY_OFFHAND")
+assert(first.detail.text:find("2560×1440 px", 1, true) and second.detail.text:find("1440×2560 px", 1, true))
 local controller = frames[9]
 assert(controller.events.DISPLAY_SIZE_CHANGED and controller.events.UI_SCALE_CHANGED
     and controller.events.PLAYER_REGEN_DISABLED and controller.events.PLAYER_LEAVING_WORLD)
@@ -80,8 +81,14 @@ combat = true
 assert(not identify:Show() and addon.message == "IDENTIFY_COMBAT" and not first.shown)
 combat = false
 metrics = nil
+addon.L.DISPLAY_CHECK_WINDOW_SIZE = "WoW %s"
+addon.L.SETUP_DISPLAY_DEFAULTS = "Defaults %s"
+addon.Viewport.GetSetupDisplaySizes = function()
+    return 2114, 1353, {{index = 1, width = 2560, height = 1440}, {index = 2, width = 1440, height = 2560}}
+end
 identify:Show()
 assert(first.title.text == "IDENTIFY_WINDOW" and not second.shown)
+assert(first.detail.text:find("WoW 2114×1353", 1, true) and first.detail.text:find("#2 1440×2560", 1, true))
 assert(first.closeButton.text == "IDENTIFY_BACK_TO_SETUP" and not controller.scripts.OnUpdate,
     "placement instructions must remain readable until explicitly closed or invalidated")
 identify:Hide()

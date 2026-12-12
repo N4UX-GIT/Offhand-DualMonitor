@@ -25,7 +25,7 @@ for _, toc in ipairs(tocs) do
     assert(text:match("## Version:%s*2%.1%.5"), "Matching 2.1.5 addon version missing: " .. toc)
     assert(text:match(releaseMarker) == release, "Shared release marker differs from Offhand.toc: " .. toc)
     assert(text:match("## X%-Offhand%-Companion%-Version:[ \t]*2%.1%.9[ \t]*\r?\n"), "Matching Companion version marker missing: " .. toc)
-    assert(text:match("## X%-Offhand%-Companion%-Release:[ \t]*beta%.6[ \t]*\r?\n"), "Companion beta release marker missing: " .. toc)
+    assert(text:match("## X%-Offhand%-Companion%-Release:[ \t]*beta%.7[ \t]*\r?\n"), "Companion beta release marker missing: " .. toc)
     assert(text:match("## X%-Offhand%-Companion%-Protocol:%s*1"), "Companion protocol marker missing: " .. toc)
     assert(text:match("## X%-Offhand%-Companion%-Min%-Version:%s*2%.1%.2%-beta%.19"), "Companion minimum version marker missing: " .. toc)
     assert(text:match(addonReleaseMarker) == release, "Addon release marker differs from Offhand.toc: " .. toc)
@@ -47,8 +47,12 @@ assert(genericText:match("120105"),
     "generic manifest must support Retail 12.1.5 interface 120105")
 assert(genericText:match("120107"),
     "generic manifest must support Retail 12.1.7 interface 120107")
-assert(mainlineText:match("## Interface:%s*120107"),
-    "Mainline manifest must lead with Retail 12.1.7 interface 120107")
+assert(genericText:match("120200"),
+    "generic manifest must support Retail 12.2.0 interface 120200")
+assert(mainlineText:match("## Interface:%s*120200"),
+    "Mainline manifest must lead with Retail 12.2.0 interface 120200")
+assert(mainlineText:match("120107"),
+    "Mainline manifest must retain Retail 12.1.7 interface 120107")
 assert(mainlineText:match("120105"),
     "Mainline manifest must retain Retail 12.1.5 interface 120105")
 assert(not genericText:match("121500") and not mainlineText:match("121500"),
@@ -202,16 +206,20 @@ end
 -- ahead of the DaylightUI block.
 local expectedAnchorBridges = {
     "Bridges/Shared/DefaultAnchors.lua",
+    "Bridges/Shared/WrathActionBars.lua",
     "Bridges/Ace3/Bridge.lua",
+    "Bridges/Achievements/Bridge.lua",
     "Bridges/AdiBags/Bridge.lua",
     "Bridges/AllTheThings/Bridge.lua",
     "Bridges/AnglersJournal/Bridge.lua",
+    "Bridges/Angleur/Bridge.lua",
     "Bridges/ArkInventory/Bridge.lua",
     "Bridges/ArkInventory/Bags.lua",
     "Bridges/Atlas/Bridge.lua",
     "Bridges/AtlasLoot/Bridge.lua",
     "Bridges/Attune/Bridge.lua",
     "Bridges/Auctionator/Bridge.lua",
+    "Bridges/Auctioneer/Bridge.lua",
     "Bridges/Baganator/Data.lua",
     "Bridges/Baganator/Bags.lua",
     "Bridges/Bagnaros/Bridge.lua",
@@ -229,21 +237,31 @@ local expectedAnchorBridges = {
     "Bridges/BetterBlizzPlates/Bridge.lua",
     "Bridges/BigWigs/Bridge.lua",
     "Bridges/BlizzMove/Bridge.lua",
+    "Bridges/BooksOnMap/Bridge.lua",
     "Bridges/BtWQuests/Bridge.lua",
     "Bridges/BugSack/Bridge.lua",
+    "Bridges/Capping/Bridge.lua",
     "Bridges/Carbonite/Bridge.lua",
     "Bridges/Cell/Bridge.lua",
     "Bridges/Chattynator/Bridge.lua",
     "Bridges/ClassicUIForever/Bridge.lua",
     "Bridges/ConsolePort/Bridge.lua",
     "Bridges/CooldownManagerCentered/Bridge.lua",
+    "Bridges/CraftersJournal/Bridge.lua",
+    "Bridges/CraftProfit/Bridge.lua",
+    "Bridges/DandersFrames/Bridge.lua",
+    "Bridges/DandersMover/Bridge.lua",
+    "Bridges/DarkMode/Bridge.lua",
     "Bridges/DBM/Bridge.lua",
     "Bridges/Decursive/Bridge.lua",
     "Bridges/Details/Bridge.lua",
     "Bridges/DialogueUI/Bridge.lua",
+    "Bridges/DoesItDie/Bridge.lua",
+    "Bridges/DoesItDiePlus/Bridge.lua",
     "Bridges/Dominos/Bridge.lua",
     "Bridges/DonCore/Bridge.lua",
     "Bridges/DragonUI/Layout.lua",
+    "Bridges/DungeonsForever/Bridge.lua",
     "Bridges/EasyFishing/Bridge.lua",
     "Bridges/EllesmereUI/Bridge.lua",
     "Bridges/EllesmereUI/Bags.lua",
@@ -260,15 +278,19 @@ local expectedAnchorBridges = {
     "Bridges/ForeverCore/Bridge.lua",
     "Bridges/ForeverDungeonJournal/Bridge.lua",
     "Bridges/ForeverDungeonJournal/Anchors.lua",
+    "Bridges/ForeverDungeonRoutes/Bridge.lua",
     "Bridges/ForeverLedger/Bridge.lua",
     "Bridges/ForeverLevelingBiS/Bridge.lua",
     "Bridges/ForeverPlus/Bridge.lua",
+    "Bridges/ForeverThreat/Bridge.lua",
     "Bridges/ForeverXPBar/Bridge.lua",
     "Bridges/Gargul/Bridge.lua",
     "Bridges/Gathercraft/Bridge.lua",
     "Bridges/GatherLite/Bridge.lua",
     "Bridges/GearQuest/Bridge.lua",
     "Bridges/GlowingBars/Bridge.lua",
+    "Bridges/Grid2/Bridge.lua",
+    "Bridges/Guidelime/Bridge.lua",
     "Bridges/HandyNotes/Bridge.lua",
     "Bridges/HealBot/Bridge.lua",
     "Bridges/Inventorian/Bridge.lua",
@@ -280,6 +302,8 @@ local expectedAnchorBridges = {
     "Bridges/LibQTip/Bridge.lua",
     "Bridges/LibUIDropDownMenu/Bridge.lua",
     "Bridges/LibWindow/Bridge.lua",
+    "Bridges/LoreForever/Bridge.lua",
+    "Bridges/Manners/Bridge.lua",
     "Bridges/MapUtils/Bridge.lua",
     "Bridges/MapWise/Data.lua",
     "Bridges/MapWise/Bridge.lua",
@@ -288,9 +312,12 @@ local expectedAnchorBridges = {
     "Bridges/MinimapButtonButton/Bridge.lua",
     "Bridges/MobInfo2/Bridge.lua",
     "Bridges/Mapster/Bridge.lua",
+    "Bridges/MountRoutePlanner/Bridge.lua",
     "Bridges/MoveAny/Bridge.lua",
     "Bridges/MoveMyBags/Bridge.lua",
     "Bridges/MRT/Bridge.lua",
+    "Bridges/Myslot/Bridge.lua",
+    "Bridges/Narcissus/Bridge.lua",
     "Bridges/NorthernSkyRaidTools/Bridge.lua",
     "Bridges/NovaInstanceTracker/Bridge.lua",
     "Bridges/OneForAll/Data.lua",
@@ -300,6 +327,8 @@ local expectedAnchorBridges = {
     "Bridges/OpenMap/Recovery.lua",
     "Bridges/OpenMap/Map.lua",
     "Bridges/OpenMap/Init.lua",
+    "Bridges/OpenXP/Bridge.lua",
+    "Bridges/PallyPower/Bridge.lua",
     "Bridges/Pawn/Bridge.lua",
     "Bridges/PitBull4/Bridge.lua",
     "Bridges/Plater/Bridge.lua",
@@ -312,6 +341,7 @@ local expectedAnchorBridges = {
     "Bridges/Questie/Bridge.lua",
     "Bridges/Questie/Rules.lua",
     "Bridges/Questie/Options.lua",
+    "Bridges/RareNet/Bridge.lua",
     "Bridges/RareScanner/Bridge.lua",
     "Bridges/RedIsFriend/Bridge.lua",
     "Bridges/RestedXP/Bridge.lua",
@@ -322,18 +352,25 @@ local expectedAnchorBridges = {
     "Bridges/SilverDragon/Bridge.lua",
     "Bridges/Simulationcraft/Bridge.lua",
     "Bridges/SkillUpForever/Bridge.lua",
+    "Bridges/Skillwright/Bridge.lua",
+    "Bridges/SocialDiary/Bridge.lua",
     "Bridges/SpeedyAutoLoot/Bridge.lua",
+    "Bridges/SpellActivationOverlay/Bridge.lua",
     "Bridges/Spoken/Bridge.lua",
+    "Bridges/TellMeWhen/Bridge.lua",
     "Bridges/ThreatClassic2/Bridge.lua",
     "Bridges/ThreatPlates/Bridge.lua",
     "Bridges/TinyTooltip/Bridge.lua",
     "Bridges/TinyTooltipReforged/Bridge.lua",
     "Bridges/TipTac/Bridge.lua",
     "Bridges/Titan/Bridge.lua",
+    "Bridges/TotalRP3/Bridge.lua",
+    "Bridges/TrainerSpells/Bridge.lua",
     "Bridges/Tukui/Bridge.lua",
     "Bridges/VuhDo/Bridge.lua",
     "Bridges/WaypointUI/Bridge.lua",
     "Bridges/WhatsTraining/Bridge.lua",
+    "Bridges/WhisperMessenger/Bridge.lua",
     "Bridges/WIM/Bridge.lua",
     "Bridges/XPerl/Bridge.lua",
     "Bridges/ZPerl/Bridge.lua",
@@ -346,9 +383,20 @@ for i, path in ipairs(expectedAnchorBridges) do
 end
 local foreverText = assert(io.open("Offhand_Forever.toc", "rb")):read("*a")
 assert(foreverText:match("## OptionalDeps:%s*DaylightUI"), "Forever manifest should declare OptionalDeps: DaylightUI for load order")
-local foreverOptionalDeps = "," .. (assert(foreverText:match("## OptionalDeps:([^\r\n]*)")):gsub("%s", "")) .. ","
+-- Forever 1.60.1.71346 combines repeated OptionalDeps declarations but
+-- truncated a 1,204-byte ASCII line at 1,024, dropping the last 13 names.
+local foreverOptionalDeps = {}
+for line in foreverText:gmatch("[^\r\n]+") do
+    local names = line:match("^## OptionalDeps:(.*)$")
+    if names then
+        assert(#line <= 1024, "Forever OptionalDeps exceeds 1024 bytes. Split it across more lines.")
+        for name in names:gmatch("[^,]+") do
+            foreverOptionalDeps[name:match("^%s*(.-)%s*$")] = true
+        end
+    end
+end
 for _, target in ipairs({ "AnglersJournal", "Beastfinder", "BeastTrainingTracker", "DialogueUI", "EasyFishing", "ForeverLedger", "ForeverPlus", "Gathercraft",
-    "MobInfo2", "Questie", "QuestieTrace", "RareScanner", "ForeverDungeonJournal",
+    "MobInfo2", "Questie", "QuestieTrace", "RareScanner", "ForeverDungeonJournal", "ForeverDungeonRoutes",
     "AllTheThings", "Atlas", "AtlasLootClassic", "AtlasLootContinued", "Attune", "Auctionator",
     "BetterBlizzFrames", "BetterBlizzPlates", "BigWigs", "BtWQuests", "CooldownManagerCentered", "DBM-Core",
     "Decursive", "EnhanceQoL", "FojjiCore", "ForeverAuras", "ForeverCore", "ForeverLevelingBiS",
@@ -356,8 +404,12 @@ for _, target in ipairs({ "AnglersJournal", "Beastfinder", "BeastTrainingTracker
     "LFGForever", "MRT", "MaxDps", "MiniAuras", "MinimapButtonButton", "NorthernSkyRaidTools",
     "NovaInstanceTracker", "Pawn", "Plater", "Plumber", "Polestar", "Prat-3.0",
     "ShortestPathForever", "SilverDragon", "Simulationcraft", "SkillUpForever", "SpeedyAutoLoot", "Spoken",
-    "ThreatClassic2", "TidyPlates_ThreatPlates", "VuhDo", "WIM", "WhatsTraining" }) do
-    assert(foreverOptionalDeps:find("," .. target .. ",", 1, true),
+    "ThreatClassic2", "TidyPlates_ThreatPlates", "VuhDo", "WIM", "WhatsTraining",
+    "Achievements", "Angleur", "Capping", "CraftersJournal", "CraftProfit", "DarkMode", "DoesItDie", "UsefulPlatesAndTooltips",
+    "MountRoutePlanner", "Myslot", "PallyPower", "RareNet", "Skillwright", "SpellActivationOverlay", "TrainerSpells",
+    "Books_on_map_Forever", "DungeonsForever", "Grid2", "Guidelime", "LoreForever", "OpenXP", "social_diary", "totalRP3", "WhisperMessenger", "Narcissus",
+    "!Swatter", "Stubby", "DandersFrames", "DandersMover", "ForeverThreat", "Manners", "TellMeWhen" }) do
+    assert(foreverOptionalDeps[target],
         "Forever manifest should declare OptionalDeps: " .. target .. " so its bridge loads after it")
 end
 assert(not foreverText:match("## Dependencies:"), "Offhand must never require third-party addons via Dependencies")

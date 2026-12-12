@@ -19,6 +19,13 @@ function ManualCanvas:SelectLayout(preset, mainhand)
     if metrics.companionTopology then return end
     local canvasSize = metrics.manualCanvasSize
         or string.format("%dx%d", metrics.physicalWidth, metrics.physicalHeight)
+    if db.manualEstimatedSplit and db.manualLayoutSize == canvasSize and db.layoutPreset == preset
+        and metrics.manualCanvasID then
+        if db.primaryPosition ~= mainhand then self:SwapEstimatedScreens(metrics, mainhand) end
+        return
+    end
+    db.manualEstimatedSplit = nil
+    db.manualEstimatedWorkspace = nil
     if preset == "LANDSCAPE_DUAL" then
         if db.manualLayoutSize ~= canvasSize or db.layoutPreset ~= preset or db.deckWidthRatio ~= 0.5 then
             self:UseFullHeight()
@@ -143,6 +150,7 @@ function ManualCanvas:Validate(record)
         game = CopyRect(record.game),
         workspace = CopyRect(record.workspace),
         workspaceVerticalBounds = record.workspaceVerticalBounds,
+        estimatedStackedWidths = record.estimatedStackedWidths == true,
         confirmed = true,
         lastConfirmedBuild = record.lastConfirmedBuild,
     }
@@ -188,6 +196,46 @@ function ManualCanvas:SetGeometryPreference(value)
     if self.storageStatus == "FUTURE_SCHEMA" then return false end
     OffhandDB.preferredGeometrySource = value
     return true
+end
+
+-- Read-only window/display estimate for manual drag setup. WoW can report
+-- individual display sizes, while desktop coordinates come from player drag.
+function ManualCanvas:GetWindowEstimate(arrangement, mainIndex, offIndex)
+    if arrangement ~= "STACKED" and arrangement ~= "SIDE_BY_SIDE" then arrangement = Arrangement(Offhand.db) end
+    local width, height, displays, count = Offhand.Viewport:GetSetupDisplaySizes()
+    local state = {
+        width = width,
+        height = height,
+        arrangement = arrangement,
+        displays = displays,
+        count = count,
+        canSeedLayout = self.CanSeedWindowLayout and self:CanSeedWindowLayout() or false,
+    }
+    if not mainIndex and not offIndex and count == 2 and #displays == 2 then
+        mainIndex, offIndex = displays[1].index, displays[2].index
+        if width and height and width ~= height then
+            local d1, d2 = displays[1], displays[2]
+            local wLand, d1Land, d2Land = width > height, d1.width > d1.height, d2.width > d2.height
+            if d1Land ~= d2Land and wLand == d2Land then
+                mainIndex, offIndex = d2.index, d1.index
+            end
+        end
+    end
+    local main, off
+    for _, display in ipairs(displays) do
+        if display.index == mainIndex then main = display end
+        if display.index == offIndex and offIndex ~= mainIndex then off = display end
+    end
+    if main then state.mainIndex, state.mainWidth, state.mainHeight = main.index, main.width, main.height end
+    if off then state.offIndex = off.index end
+    if main and off then
+        if arrangement == "STACKED" then
+            state.guessWidth, state.guessHeight = math.max(main.width, off.width), main.height + off.height
+        else
+            state.guessWidth, state.guessHeight = main.width + off.width, math.max(main.height, off.height)
+        end
+    end
+    return state
 end
 
 local function Errors(record, width, height, uiAspect)
@@ -267,6 +315,14 @@ function ManualCanvas:RememberFromMetrics(metrics, name, source)
     if self.storageStatus == "FUTURE_SCHEMA" then return false, "future-schema" end
     local current = self:Match(width, height, sw / sh, Offhand.db)
     if current.state == "AMBIGUOUS" then return false, "ambiguous" end
+    local seed = metrics.manualWindowLayout
+    if seed then
+        local liveSeed = self:GetWindowLayoutSeed(width, height)
+        if not liveSeed or liveSeed.draft ~= seed.draft or current.id or metrics.companionTopology then
+            return false, "unavailable"
+        end
+    end
+    local profile = seed or Offhand.db
     local id = (current.state == "MATCH" or current.state == "CLOSE") and current.id
         or NextID(canvases)
     if not id then return false, "limit" end
@@ -283,20 +339,21 @@ function ManualCanvas:RememberFromMetrics(metrics, name, source)
         schema = SCHEMA,
         name = type(name) == "string" and name ~= "" and name
             or (canvases[id] and canvases[id].name)
-            or string.format("%dx%d %s", width, height, Arrangement(Offhand.db)),
+            or string.format("%dx%d %s", width, height, Arrangement(profile)),
         source = source == "FANCYZONES" and "FANCYZONES" or "MANUAL",
         referenceWidth = width,
         referenceHeight = height,
         referenceAspect = width / height,
         uiCanvasAspect = sw / sh,
         measurementMode = "PHYSICAL_CANVAS",
-        arrangement = Arrangement(Offhand.db),
-        primaryPosition = Offhand.db and Offhand.db.primaryPosition or "RIGHT",
+        arrangement = Arrangement(profile),
+        primaryPosition = profile and profile.primaryPosition or "RIGHT",
         game = normalize(metrics.gamePixelLeft, metrics.gamePixelBottom,
             metrics.gamePixelWidth, metrics.gamePixelHeight),
         workspace = normalize(metrics.workspacePixelLeft, metrics.workspacePixelBottom,
             metrics.workspacePixelWidth, metrics.workspacePixelHeight),
         confirmed = true,
+        estimatedStackedWidths = (seed and seed.vertical) or (current.record and current.record.estimatedStackedWidths) or nil,
         lastConfirmedBuild = build,
     }
     if not self:Validate(record) then return false, "invalid" end
@@ -315,6 +372,7 @@ function ManualCanvas:RememberFromMetrics(metrics, name, source)
         end
         if next(bySide) then record.workspaceVerticalBounds = bySide end
     end
+    if seed then self:CommitWindowLayout(seed, width, height) end
     canvases[id] = record
     -- Remembering the current window explicitly hands geometry ownership from
     -- any loaded Companion bridge to the confirmed manual canvas. Keep that
@@ -349,6 +407,11 @@ function ManualCanvas:SetWorkspaceVerticalBounds(metrics, bottomUI, topUI)
     else
         if type(record.workspaceVerticalBounds) ~= "table" then record.workspaceVerticalBounds = {} end
         record.workspaceVerticalBounds[side] = {bottom = bottom, top = top}
+    end
+    local edges = self.GetEstimatedWorkspace and self:GetEstimatedWorkspace(live.manualCanvasID)
+    if edges then
+        edges.start, edges.extent = bottom, top - bottom
+        edges.aspectMode = nil
     end
     return true
 end

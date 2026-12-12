@@ -69,12 +69,12 @@ function Wizard:ShowPendingWorkspaceReady()
         or (Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey)
         or self:IsOpen() or PlacementFailure() then return false end
 
-    local body = L.WORKSPACE_READY_BODY
+    local scanner = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
+        and Offhand.Options and Offhand.Options.ShowAddonBrowser and Offhand.AddonScanner
+    local body = L[scanner and "WORKSPACE_READY_SCANNER_BODY" or "WORKSPACE_READY_BODY"]
     if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
         body = body .. "\n\n" .. L.WORKSPACE_READY_EDIT_MODE
     end
-    local scanner = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
-        and Offhand.Options and Offhand.Options.ShowAddonBrowser and Offhand.AddonScanner
     if scanner then
         body = body .. "\n\n" .. L.SCAN_KNOWN_HELP
         if not scanner.inventoryOnly then
@@ -195,7 +195,7 @@ function Wizard:DetectTopology()
         recommendedDeckRatio = 0.36,
         recommendedPosition = "RIGHT",
         recommendedAR = "16_9",
-        description = "Standard Display",
+        description = L.TOPOLOGY_SINGLE,
     }
 end
 
@@ -277,10 +277,11 @@ function Wizard:CreateFrame()
     displayCheck:SetSize(184, 24)
     displayCheck:SetPoint("RIGHT", closeBtn, "LEFT", -6, 0)
     displayCheck:SetText(L["DISPLAY_CHECK_TITLE"])
-    displayCheck:SetScript("OnClick", function() Offhand.DisplayCheck:Open() end)
+    displayCheck:SetScript("OnClick", function() Offhand.DisplayCheck:Open(f) end)
     f.displayCheckButton = displayCheck
 
     f:SetScript("OnHide", function(self)
+        if Offhand.RefreshSetupRecoveryPriority then Offhand:RefreshSetupRecoveryPriority() end
         self.recenterGeneration = (self.recenterGeneration or 0) + 1
         if Offhand.Options and Offhand.Options.HideSeamGuide then
             Offhand.Options:HideSeamGuide()
@@ -1308,6 +1309,12 @@ function Wizard:CreateFrame()
     restartBtn:Hide()
     restartBtn:SetScript("OnClick", function() Wizard:RestartCalibration() end)
     f.restartButton = restartBtn
+    local restartGuideBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    restartGuideBtn:SetSize(180, 24)
+    restartGuideBtn:SetText(L["ONBOARD_RESTART_GUIDE"])
+    restartGuideBtn:SetScript("OnClick", function() Offhand.Onboarding:RequestRestart() end)
+    restartGuideBtn:Show()
+    f.restartGuideButton = restartGuideBtn
 
     function f:ShowRecovery(reason)
         self.recoveryReason = reason
@@ -1508,24 +1515,30 @@ function Wizard:CreateFrame()
         end
         local message = validationStatus:GetText() or ""
         local validationHeight = message ~= "" and Controls.FitParagraphText(validationStatus, message, 632) or 1
-        local progressWidth = restartBtn:IsShown() and 434 or 632
+        local leftInset = restartBtn:IsShown() and restartBtn:GetWidth() + 18 or 0
+        local progressWidth = 632 - leftInset - restartGuideBtn:GetWidth() - 18
         progress:SetWidth(progressWidth)
         local restartHeight = Controls.MeasureWrappedText(restartBtn:GetFontString(), restartBtn:GetText(), 170) + 8
         restartBtn:SetHeight(math.max(24, restartHeight))
+        restartGuideBtn:SetHeight(math.max(24, Controls.MeasureWrappedText(
+            restartGuideBtn:GetFontString(), restartGuideBtn:GetText(), 170) + 8))
         local fitText = compactReview and Controls.FitCompactParagraph or Controls.FitParagraphText
         local layout = Controls.GetWizardLayout(
             fitText(welcomeText, welcomeText:GetText(), 632),
             math.max(fitText(progress, progress:GetText(), progressWidth),
-                restartBtn:IsShown() and restartBtn:GetHeight() or 0)+self.progressRail:GetHeight()+12,
+                restartBtn:IsShown() and restartBtn:GetHeight() or 0,
+                restartGuideBtn:GetHeight())+self.progressRail:GetHeight()+12,
             card:GetHeight(), validationHeight, footerHeight, compactReview and 0 or nil)
         self:SetHeight(layout.height)
         if progress.ClearAllPoints then progress:ClearAllPoints() end
-        progress:SetPoint("TOPLEFT", self, "TOPLEFT", restartBtn:IsShown() and 216 or 18, -layout.progressTop)
+        progress:SetPoint("TOPLEFT", self, "TOPLEFT", 18 + leftInset, -layout.progressTop)
         progress:SetWidth(progressWidth)
         self.progressRail:ClearAllPoints()
         self.progressRail:SetPoint("TOPLEFT",self,"TOPLEFT",18,-layout.cardTop+self.progressRail:GetHeight()+12)
         restartBtn:ClearAllPoints()
         restartBtn:SetPoint("TOPLEFT", self, "TOPLEFT", 18, -layout.progressTop)
+        restartGuideBtn:ClearAllPoints()
+        restartGuideBtn:SetPoint("TOPRIGHT", self, "TOPRIGHT", -18, -layout.progressTop)
         card:ClearAllPoints()
         card:SetPoint("TOPLEFT", self, "TOPLEFT", 16, -layout.cardTop)
         if validationStatus.ClearAllPoints then validationStatus:ClearAllPoints() end
@@ -1560,7 +1573,8 @@ function Wizard:CreateFrame()
         if PlacementFailure() then self:ShowRecovery("span"); return end
         for i, card in ipairs(self.pages) do SetShown(card, i == self.step) end
         local helpKey = self.step == TRANSFER_STEP and TransferKey("wizardIntro")
-            or self.step == HUD_STEP and "STEP_5_HELP"
+            or self.step == HUD_STEP and ((Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode())
+                and "STEP_5_HELP" or "HUD_PROVIDER_STEP_5_HELP")
             or (self.step == 4 and self.totalSteps == 4 and "STEP_4_HELP_NO_EDITMODE")
             or (self.step == 4 and "STEP_4_HELP_EDITMODE")
             or ("STEP_" .. self.step .. "_HELP")
@@ -1778,13 +1792,28 @@ function Wizard:CreateFrame()
             Wizard:ResumeFromSettings()
         end
     end)
-    f:SetScript("OnShow", function(self) self:RecenterForDisplayChange() end)
+    f:SetScript("OnShow", function(self)
+        if Offhand.RefreshSetupRecoveryPriority then Offhand:RefreshSetupRecoveryPriority() end
+        self:RecenterForDisplayChange()
+    end)
     return f
 end
 
 function Wizard:CancelEditModeReturn()
     self.editModeReturnStep = nil
     if editModeReturnWatcher then editModeReturnWatcher:SetScript("OnUpdate", nil) end
+end
+
+function Wizard:ClearSetupNavigation()
+    if type(OffhandCharDB) == "table" then
+        OffhandCharDB.wizardProgressStep = nil
+        OffhandCharDB.wizardRecoveryStep = nil
+    end
+    pendingHUDReload = nil
+    self.settingsResumeStep = nil
+    self.openedFromOptions = nil
+    Offhand:HidePopup("OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT")
+    self:Close()
 end
 
 function Wizard:ReturnToWindowSetup(page)
@@ -1826,6 +1855,23 @@ function Wizard:ResumeAfterReload()
     OffhandCharDB.wizardRecoveryStep = nil
     if Offhand.SetOnboardingResumeStep then Offhand:SetOnboardingResumeStep(nil) end
     self:Open(math.floor(step))
+    return true
+end
+
+function Wizard:GetGuideResumeStep()
+    local step = type(OffhandCharDB) == "table" and tonumber(OffhandCharDB.wizardRecoveryStep)
+    if step and step >= 1 and step <= TRANSFER_STEP then
+        if pendingHUDReload and step == TRANSFER_STEP then return HUD_STEP, true end
+        return math.floor(step), true
+    end
+    return self:GetSavedStep(), false
+end
+
+function Wizard:ContinueFromGuide()
+    local step = self:GetGuideResumeStep()
+    if not step or (InCombatLockdown and InCombatLockdown()) then return false end
+    if not pendingHUDReload then OffhandCharDB.wizardRecoveryStep = nil end
+    self:Open(step)
     return true
 end
 
@@ -1888,7 +1934,7 @@ function Wizard:OpenLayoutManagement()
     return true
 end
 
-function Wizard:Open(resumeStep)
+function Wizard:Open(resumeStep, skipShow)
     self.previewReturn = nil
     if Offhand.SetAutomaticSetupSuppressed then Offhand:SetAutomaticSetupSuppressed(false) end
     local savedStep = not resumeStep and self:GetSavedStep() or nil
@@ -1909,21 +1955,22 @@ function Wizard:Open(resumeStep)
     local f = self:CreateFrame()
     if not f then return end
 
+    if type(OffhandCharDB) == "table" then OffhandCharDB.guideRestartPage = nil end
     local info = self:DetectTopology()
 
     if info.manualCanvas then
         f.topoText:SetText(string.format("|cffffd100%s|r · %d × %d",
             info.description, info.physWidth, info.physHeight))
     else
-        f.topoText:SetText(string.format("|cffffd100%s|r %s  |cff888888%dx%d|r",
-            L["WIZARD_DETECTED_PREFIX"], info.description, info.physWidth, info.physHeight))
+        f.topoText:SetText(string.format("%s  |cff888888%dx%d|r",
+            info.description, info.physWidth, info.physHeight))
     end
 
     f.recomText:SetText(string.format("|cffffd100%s|r %s | %.1f%% | %s",
         L["WIZARD_RECOM_PREFIX"],
         L[Offhand.TopologyDetection.LayoutLabelKey(info.recommendedPreset, info.recommendedPosition)],
         info.recommendedDeckRatio * 100,
-        info.recommendedAR == "FILL" and L["AR_FILL"] or info.recommendedAR or "16:9"))
+        Offhand.TopologyDetection.AspectLabel(L, info.recommendedAR)))
 
     if info.exactRequired or info.topologyStatus == "MISMATCH" then
         f.statusText:SetText("|cffff5555" ..
@@ -1964,8 +2011,10 @@ function Wizard:Open(resumeStep)
 
     -- An unanchored native frame cannot become visible, so OnShow alone
     -- cannot establish the first anchor. Fit and position after final layout.
-    f:CenterInMainhand()
-    f:Show()
+    if not skipShow then
+        f:CenterInMainhand()
+        f:Show()
+    end
 end
 
 function Wizard:ResumeFromSettings()
@@ -1985,8 +2034,14 @@ function Wizard:IsOpen()
 end
 
 function Wizard:UseConfirmedCompanionLayout(adjust)
-    self:Open(adjust and 3 or HUD_STEP)
-    if wizardFrame then wizardFrame:ApplyConfirmedCompanionLayout(adjust) end
+    self:Open(adjust and 3 or HUD_STEP, not adjust)
+    if wizardFrame then
+        if not adjust and (wizardFrame.recoveryReason or wizardFrame.pages[HUD_STEP]) then
+            wizardFrame:CenterInMainhand()
+            wizardFrame:Show()
+        end
+        wizardFrame:ApplyConfirmedCompanionLayout(adjust)
+    end
 end
 
 function Wizard:OpenHUDSetup(reviewTransfer)

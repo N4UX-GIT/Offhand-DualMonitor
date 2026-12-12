@@ -28,7 +28,7 @@ local defaultSettings = {
     userMediaFitMode = "PACKAGE",  -- "PACKAGE", "FILL", "FIT", or "STRETCH"
     workspaceMapScale = "AUTO",     -- Fits the workspace unless an explicit scale is selected
     mainMapScale = 1.0,             -- Map scale when placed on the main gaming monitor
-    externalMapAutoFitOwner = false, -- Map provider selected for Auto-Fit on transfer
+    externalMapAutoFitOwner = "AUTO", -- Map provider Auto-Fit on transfer ("AUTO" by default, or false when fixed)
     showMinimapIcon = true,
     rawMouseInput = true,           -- Prevent hidden cursor exhaustion during camera look across shaped spans
     debugMode = false,
@@ -37,8 +37,8 @@ local defaultSettings = {
     hudScale = 0.70,                -- Global UI size multiplier relative to the game viewport (default 70%)
     worldTextCompensation = true,   -- Correct engine-owned combat/XP text on mixed-height spans
     worldTextScale = 1.00,          -- Fine tuning applied after the automatic topology correction
-    speechBubbleCompensation = true, -- Replace enlarged bubbles only on affected mixed-height spans
-    speechBubbleScale = 1.00,       -- Fine tuning for Offhand's replacement bubble
+    speechBubbleCompensation = true, -- Normalize enlarged bubbles on affected mixed-height spans
+    speechBubbleScale = 1.00,       -- Fine tuning for outdoor bubbles and native party-dungeon text
     groupLootPosition = {},         -- Optional normalized Mainhand position for the first group-loot roll
     leaderToolsPosition = {},       -- Expanded drawer's top-left within the available Mainhand area
     groupLootStackDirection = "UP", -- Preserve Blizzard's upward stack unless the user selects downward
@@ -74,6 +74,16 @@ local function CopyDefaults(src, dst)
         end
     end
     return dst
+end
+
+function Offhand:HasDefaultManualCalibration()
+    local db = self.db
+    if not db or db.enabled or db.manualLayoutSize then return false end
+    for _, key in ipairs({"layoutPreset", "primaryPosition", "deckWidthRatio", "gameHeightRatio",
+        "bezelGap", "gameBottomPixels", "gameLeftPixels", "aspectRatioMode", "primaryWidthMode"}) do
+        if db[key] ~= nil and db[key] ~= defaultSettings[key] then return false end
+    end
+    return true
 end
 
 -- Profile settings that bridges declare (data.settings) join the defaults
@@ -756,9 +766,10 @@ function ForeverPersistence:RestoreOnboarding(onboarding)
     onboarding.suppressCompanionWarning = suppress == "1"
     local resumeStep = tonumber(resume)
     onboarding.resumeStep = resumeStep and resumeStep > 0 and resumeStep or nil
-    onboarding.setupMethod = method == "C" and "COMPANION"
-        or (method == "F" and "FANCYZONES"
-        or (method == "M" and "MANUAL" or onboarding.setupMethod))
+    -- V3 records an explicit unset method. V1/V2 did not record a method.
+    if method then
+        onboarding.setupMethod = ({C = "COMPANION", F = "FANCYZONES", M = "MANUAL"})[method]
+    end
     return true
 end
 
@@ -913,6 +924,7 @@ function Offhand:MarkSetupComplete()
     onboarding.welcomeDismissed = true
     onboarding.setupComplete = true
     onboarding.resumeStep = nil
+    if type(OffhandCharDB) == "table" then OffhandCharDB.guideRestartPage = nil end
     SaveOnboarding()
 end
 
@@ -952,6 +964,18 @@ function Offhand:SetOnboardingSetupMethod(method)
     EnsureOnboarding().setupMethod = method
     SaveOnboarding()
     return true
+end
+
+function Offhand:RestartGuideProgress()
+    local onboarding = EnsureOnboarding()
+    onboarding.setupMethod = nil
+    onboarding.resumeStep = nil
+    SaveOnboarding()
+    self.SetupPlacement:Reset()
+    self.Wizard:ClearSetupNavigation()
+    -- A completed account can replay the guide without reopening it for alts.
+    -- Even after a reload, let this character choose the next placement method.
+    OffhandCharDB.guideRestartPage = 1
 end
 
 function Offhand:SetOnboardingResumeStep(step)
@@ -1066,7 +1090,40 @@ local function HasCompleteDiskPlacementProfile(account, character)
         and type(profile.savedMainPositions) == "table" and type(profile.openWorkspacePanels) == "table"
 end
 
+-- Keep only labels and step numbers. The absence of a loaded table does
+-- not tell Lua whether a file is missing, belongs to another login, or failed to load.
+local function WrathSavedSetupAtLoad(account, character)
+    local function presence(value)
+        if value == nil then return "absent" end
+        if type(value) ~= "table" then return "invalid" end
+        return next(value) and "present" or "empty"
+    end
+    local function cursor(value)
+        local step = tonumber(value)
+        return step and step >= 1 and step <= 6 and step == math.floor(step) and tostring(step) or "none"
+    end
+    local player = type(character) == "table" and character or {}
+    local profiles = type(account) == "table" and account.profiles
+    local legacyFlat = type(account) == "table" and not profiles and account.firstRunComplete ~= nil
+    local profile = type(profiles) == "table" and profiles[player.activeProfile or "Default"] or nil
+    local onboarding = type(account) == "table" and account.onboarding
+    local setup = "unrecorded"
+    if type(onboarding) == "table" and onboarding.setupComplete == true then
+        setup = "complete"
+    elseif (type(profile) == "table" and profile.firstRunComplete == true) or (legacyFlat and account.firstRunComplete == true) then
+        setup = "legacy complete"
+    elseif type(onboarding) == "table" or legacyFlat then
+        setup = "incomplete"
+    end
+    return string.format("Account=%s | Character=%s | Selected profile=%s | Setup=%s | Guide=%s | Calibration=%s",
+        presence(account), presence(character), legacyFlat and "legacy flat" or presence(profile), setup,
+        cursor(type(onboarding) == "table" and onboarding.resumeStep), cursor(player.wizardRecoveryStep or player.wizardProgressStep))
+end
+
 function Offhand:InitializeConfig()
+    if self.isLegacyWrath and self.clientBuild == "12340" and not self.wrathSetupAtLoad then
+        self.wrathSetupAtLoad = WrathSavedSetupAtLoad(OffhandDB, OffhandCharDB)
+    end
     MergeBridgeDefaults()
     -- ForeverState.lua loads before this module. A fresh bridge can recover
     -- missing or older SavedVariables. Earlier clients could leave the disk
@@ -1081,6 +1138,8 @@ function Offhand:InitializeConfig()
     local initialAccount = OffhandDB
     if hasDiskCapture then initialAccount = diskState.account end
     local diskHadState = type(initialAccount) == "table" and next(initialAccount) ~= nil
+    local isFreshAccount = (not diskHadState) and (type(OffhandDB) ~= "table" or next(OffhandDB) == nil)
+        and not useForeverBridge
     local diskRevision = type(initialAccount) == "table"
         and tonumber(initialAccount.foreverPersistenceRevision) or nil
     local bridgeRevision = type(OffhandDB) == "table" and tonumber(OffhandDB.foreverPersistenceRevision) or 0
@@ -1252,6 +1311,17 @@ function Offhand:InitializeConfig()
         end
     end
     SyncLegacyOnboarding()
+    -- Brand-new installs should land in first-run setup instead of release notes.
+    if isFreshAccount and profileSnapshotState == "none"
+        and not onboarding.setupComplete and not onboarding.welcomeDismissed
+        and not onboarding.resumeStep
+        and type(Offhand.fullVersion) == "string" and Offhand.fullVersion ~= ""
+        and OffhandDB.lastSeenRelease == nil then
+        OffhandDB.lastSeenRelease = Offhand.fullVersion
+        if Offhand.isLegacyWrath and OffhandDB.lastSeenCoARelease == nil then
+            OffhandDB.lastSeenCoARelease = Offhand.fullVersion
+        end
+    end
 end
 
 function Offhand:GetProfiles()

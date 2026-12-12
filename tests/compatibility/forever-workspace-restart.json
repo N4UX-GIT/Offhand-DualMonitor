@@ -2,55 +2,96 @@
   "schema": 1,
   "hash_mode": "utf8-lf",
   "id": "forever-workspace-restart",
-  "client": "Forever 1.60.1.71139",
-  "scope": "Full client exit and Battle.net relaunch on Forever, with Companion spanning after world entry or at character selection",
-  "recorded_at": "2026-12-01",
+  "client": "Forever 1.60.1.71346",
+  "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
+  "recorded_at": "2026-12-12",
+  "candidate": "3d9a01e3",
   "cases": [
-    "Baseline PID 36080 recorded OpenMap, Character, backpack, closed Collections and both detached chats.",
-    "PID 62452 entered at 2114 Ã— 1353 before spanning in world.",
-    "PID 40980 entered at 4000 Ã— 2560 after spanning at character selection."
+    "Forever PID 14172, portable Companion PID 30096. After reload C opened Character on the lower left at 12:50:13. C closed it. At 12:50:19 the workspace had OpenMap with the expanded quest pane, Baganator and chat open on Offhand. Character and Collections were closed.",
+    "WoW saved the workspace at 12:50:39 after /quit. BugGrabber had no entries after 1644 through saved session 1700. Confirmed the process had exited completely before launching Forever through Battle.net at 12:51:15, PID 33028. Entered the same character with Companion still running.",
+    "Native unspanned capture 2114 x 1353 at 12:52:24. Used Span WoW Now on the sole Forever PID 33028. At 12:52:43 the map, expanded quest pane, bag and chat returned on Offhand before any panel input. Character and Collections remained closed. C reopened Character at 12:52:51 and closed it at 12:52:58. No reload, Auto-span or controller input during the comparison."
   ],
   "providers": {
-    "Offhand": "2.1.5-beta.46, private quest and map candidate forever-quest-map-20261201-qa",
-    "Companion": "Windows Store 2.1.9-beta.5",
-    "Map": "OpenMap v0.8.15",
-    "Bags": "Blizzard separate backpack"
+    "Offhand": "2.1.5-beta.50",
+    "Companion": "2.1.9-beta.7 portable, rapid relaunch build",
+    "Map": "OpenMap 0.8.18",
+    "Bags": "Baganator 872",
+    "Chat": "Chattynator 248"
   },
-  "deferred": [],
+  "openmap_provider": {
+    "version": "v0.8.18",
+    "upstream_commit": "c57b2f83c0ed986cc2c2aefb5cff3a64d1e4faee",
+    "source_fingerprints": {
+      "OpenMap.toc": "7de1b3548bc9b4060714e59fa23290be01978faf3586cca56e3b05837beafe91",
+      "API.lua": "6faac44e93463091b2a03e66821f75ffc6ae60959a64fe38eebe72cf782f5eb1",
+      "Core.lua": "322f16f12cba02376a0d7cfcbdc26e85a53f09ba5352ed26b9144377fa58face",
+      "Init.lua": "30dfc5d2262760f9b11ad1e44f0ef476d12f971a0be30c950a9181d8a94efbcc",
+      "Map/WorldMap.lua": "dc700b8777b89930d13184c8e577450797c1cc808eb7cca7f99d00377ef69ed0",
+      "Map/Window.lua": "9412325fc889b9986a1d0e8f8239e7484cd34a2ea61b25a8d9caa096afd1e8d6"
+    }
+  },
   "evidence": "docs/COMPATIBILITY.md",
+  "package_sha256": "5770f5ed650d9aca8b12712deaee56ecfd16843e71cdbe705621f559bc826d17",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta50-57a2f6c7.json",
   "source_fingerprints": {
-    "Bridges/DaylightUI/Bags.lua": "f272ab42437501ca408c24c33e9932f884bfd80b24760fe85f5ce0d58002fc6d",
-    "Bridges/DaylightUI/Windows.lua": "158e313a9920436b92ea06291b7e7000feb70986563dd1c2e2991bc19b06ec9e",
-    "Bridges/OpenMap/Contract.lua": "16d3dcb8ef5a1d220ba6ca7144e7d82216f58e2d1ed1fc738c00b891224e8a78",
-    "Bridges/OpenMap/Data.lua": "acb9f2ca11ea812418628c97c40ed75aa569a78119695a77088046569c96ffc4",
-    "Bridges/OpenMap/Init.lua": "592859f0bcfcab6d0b4b0ce94cb0c39bb44efb676b9daa106d7d04bf6145c88e",
-    "Bridges/OpenMap/Map.lua": "5be30618bcb123afb49f930ce5b0ec0150a9acd5e55fce26b6e7de628ed5febe",
-    "Bridges/OpenMap/Recovery.lua": "4d6362904467df857a7da76c1ae4fa34498ebc4cc23024edce229b35b5b97a77",
-    "Bridges/Shared/DefaultAnchors.lua": "ccbd6c6b03b8ae278902af3e5b806531ddc05b33e1a9031fea67dffb08e8eb8d",
-    "Core/BagPersistence.lua": "d29ef8bed88808243936490c4098a36fd316ed41ca478bd434c282bdc1643a1c",
-    "Core/Bridges.lua": "c2b02cbee8fb00075cf3548049a62d4c9b62113f683b8e0e7b6f16fb3c1b5734",
-    "Core/Canvas.lua": "c5e05b6a5e7bf680df370315d5a6c573d8156192a1e625281a2525b5504e11ab",
-    "Core/CanvasBackpackState.lua": "351fe4fde8807e866595842ceac3385b04bd81d1fd2a256d88dbdb626103060c",
+    "Bridges/Baganator/Bags.lua": "c1ba3996b40a7ff47abad0f59166562af34070c5d2cb9eddb4bee583be101a47",
+    "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
+    "Bridges/DaylightUI/Windows.lua": "c3d738661e85db0a5a19148c5fd10849ba131842a12737fcd88e68ae1402c0c2",
+    "Bridges/OpenMap/Contract.lua": "82f3412ae88525ca4a7a50d0bae1161e1f8431f8e4c254fe787e248da17cbbd4",
+    "Bridges/OpenMap/Data.lua": "215786725bdade258066b3cdc58613776ccd30412d7de42b2cabf7b0db750dae",
+    "Bridges/OpenMap/Init.lua": "b6e79ff908fdfff0280ae2fbf26e12b06faaf55f2f6ea6f4d4e1844736b755a2",
+    "Bridges/OpenMap/Map.lua": "c8fece48491f69ed016f1775ea45d9973235773bdfaa360a8394ff3256ad9758",
+    "Bridges/OpenMap/Recovery.lua": "68fee560c6856df53e51caa84ac233c38dbf9a2c5eb50ce389c4ac5919f9fd40",
+    "Bridges/Shared/DefaultAnchors.lua": "2bddadd27f1235113ed786b56b00c3d0e568dff75268caae52e23fd4dc50de95",
+    "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
+    "Core/Bridges.lua": "77fd1ee6840872bfa29a72098ce768e7a49877371dd7eb476b7fbffb79bb2068",
+    "Core/Canvas.lua": "53f08ddadee82374df68d0e0551d13db18889d3ceb9ac55a2309340be25c5948",
+    "Core/CanvasBackpackState.lua": "cc67c59aa07ad2e17475c456da5c89c789a41e2eb1640293e224c0c66bbb147f",
+    "Core/CanvasChat.lua": "b2bd23eec864c8bd51f3c131694a5fb8408ad1b2743ee1ea920ddb103def1cf0",
     "Core/CanvasCompatibility.lua": "cd104b660ffe85024433f1401b4aebd65837acf27a68d2f2fd7505ff42786011",
     "Core/CanvasForeverBags.lua": "7fba36c5608b9e782708d520577921c7b06cbfebfec8a03638002826f0957566",
     "Core/CanvasForeverMap.lua": "5ccb92a2bdd117c84414ba1310fa7dbe58c2a5581b416c231d18e99b1c474fcf",
     "Core/CanvasFrameState.lua": "4f4823bf327ec3b3d7e33acd220f3d8a6cb177159bbdbc4710b9db3e778c6f2a",
-    "Core/CanvasMapPresentation.lua": "361c921f74a1f2cb20551feec9f12ee054838add4e610227458516b4d8904f0d",
-    "Core/CanvasPanelLifecycle.lua": "a9872a84893ea0eca34e970f3a5df2066e4457dead019f94bce45b22ec639621",
+    "Core/CanvasMapPresentation.lua": "bb517505c285819f6db535639348317b1e748e1b4e7cbddcc73eac461a1459a7",
+    "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
     "Core/CanvasPanelMotion.lua": "e39411d0089d0233241b10aab95126ba94711324b0d94e1e3c65cf695f6db2a3",
-    "Core/CanvasPanelPlacement.lua": "777a1f7b9b808fdf15d5d57d3a1f3367fda53b09d39dd7a3dddf60f1dcbc3b17",
+    "Core/CanvasPanelPlacement.lua": "8db8c26d3570aedcd28c067fd12a62b8ef4efda5ed89b251343c1e0b6d4d53d4",
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
     "Core/CanvasPersistence.lua": "b0212c629a329cfef5c4c1f26319b97756f221ca4fb1f24b953f30fe241431e9",
-    "Core/ClientRuntime.lua": "5f167dedde1910813a3cf694d69447bbc1b1a5bef68cc33cbbe164791338e4cc",
-    "Core/Config.lua": "29773ada26af8dfab1f028c58ec4d47f459dce8fe7b3b65709cea70dba8ceb7e",
-    "Core/Init.lua": "9464e4701efa62f84b86dd0f92a0a4b3d82736ccc6fb2b71468acb2293792159",
-    "Core/ManualCanvas.lua": "6bac443bb468fcaf36499c9af5d34d8d95ccc35582262fdc617efac8460c2ff7",
-    "Core/TopologyDetection.lua": "577af0e6f9cd14ec39969e9f245485cb1ae4f8d4dc7adc55033ba86561dda4ed",
-    "Core/Viewport.lua": "359cec6ec9cf4ae8022986abbebda6fe24f6e95d43e88d306b58344d036737f0",
-    "Core/WorkspaceRouting.lua": "756f4405c86ef61b872dc1db09c0bdbfc5c5ba2a34f5b80ebe847ad2882490df"
+    "Core/ClientRuntime.lua": "fc894ca7db42e1ed4077fad0b4f4ff4d2496bbff94d5f850475783ad49c6ddf3",
+    "Core/Config.lua": "10daffb7e6f260b8faad2fdc02e916d67096fb03118248cb5afdd5b4dfb8b6e0",
+    "Core/HUDTransientFrames.lua": "2570e9ec6d8b5c06808ed633baebf5e2107184f6b7e3dbb6a578839ef7dddc4f",
+    "Core/Init.lua": "09cc9a77af9c55b84c20a02ad05f357f8b11cc8a2cbb82279185bc025ad657da",
+    "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
+    "Core/ManualCanvas.lua": "a1298707f8ce67b61f8bb6880577706c6e1f47519ea66bb4c46eb7731f5c70dd",
+    "Core/TopologyDetection.lua": "e40fd4d1a08448debdb07de91cf45b2bb11c0c5e1561b178bb8c415ca7a8aec2",
+    "Core/Viewport.lua": "ece597623ab826995cd4fddad9d1fcb66799207fc15b6628320a65d1fb7a03f0",
+    "Core/WorkspaceRouting.lua": "acb0e5a3107e5a93ad164dfc0c2423d5248e6d3a432925c38168a457499c283c"
   },
-  "integration_note": "OpenMap, Character and the separate Blizzard backpack returned to their baseline coordinates on left Offhand. They were all present 1.58 seconds after the first observed span following world entry and 3.27 seconds after world entry when spanned at character selection. Collections stayed closed. Both detached Prat tabs retained their geometry and visibility on opposite displays. Both restarts used the same saved layout with no in-world panel input. The observer recorded zero dropped samples, Lua errors, blocked actions or forbidden actions.",
-  "package_sha256": "ffb59f9826f3f68f1d7647b28a223e506d7730cca9a19a850adbf4c7d10fee4a",
-  "companion_exe_sha256": "cfcbd4273bb8d365f672c812094d411c057920f09f8333ef7911b584ed9e65af",
-  "observer_capture_sha256": "4ddcd63155bff394041719adea71578849c87f5f292dcf08abb953a15e9225ea"
+  "observations": {
+    "span_pixels": [
+      4000,
+      2560
+    ],
+    "offhand_pixels": [
+      1440,
+      2560
+    ],
+    "mainhand_pixels": [
+      2560,
+      1440
+    ],
+    "controller_aim": false,
+    "openmap_saved_before_restart": {
+      "body_width": 985,
+      "height": 1774,
+      "scale": 0.8657728880673768,
+      "top_left_from_bottom_left": [
+        25.11453751220557,
+        2389.801937195251
+      ]
+    },
+    "comparison": "Native 4000 x 2560 screenshots. Within +/-8 pixels the minimum mean absolute grayscale difference was at (0, 0) for the map header, quest pane, backpack header and chat controls at both 12:52:43 and 12:52:58 versus 12:50:19. The Character title bar matched at (0, 0) at 12:52:51 versus 12:50:13."
+  },
+  "companion_sha256": "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614"
 }

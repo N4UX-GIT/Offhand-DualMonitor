@@ -177,14 +177,14 @@ namespace Offhand.Companion {
                 == new Rectangle(20, 10, 3840, 2160));
             Check(CoACanvas.Fit(visible, visible.Size) == visible);
             var plan = new MonitorSelection.Plan { Indices = new[] { 0, 1 } };
-            Check(CoACanvas.Applies("Ascension", plan) && !CoACanvas.Applies("Wow", plan));
+            Check(CoACanvas.Applies(true, plan) && !CoACanvas.Applies(false, plan));
             plan.PartialSecondary = true;
-            Check(!CoACanvas.Applies("Ascension", plan));
+            Check(!CoACanvas.Applies(true, plan));
             plan.PartialSecondary = false;
             plan.Bounds = visible;
             plan.MainhandBounds = new Rectangle(0, 0, 2560, 1440);
             plan.Workspaces = new[] { new MonitorSelection.WorkspaceRegion { Bounds = new Rectangle(-1440, -1114, 1440, 2560) } };
-            Check(CoACanvas.Applies("Ascension", plan) && !CoACanvas.Applies("Wow", plan));
+            Check(CoACanvas.Applies(true, plan) && !CoACanvas.Applies(false, plan));
             Check(CoACanvas.FitPlan(plan, plan.MainhandBounds.Size) == padded);
             Check(MonitorSelection.VisibleRectangles(plan)[1] == new Rectangle(-1440, -1114, 1440, 2560));
             bool rejected = false;
@@ -206,16 +206,47 @@ namespace Offhand.Companion {
             finally { Directory.Delete(root, true); }
         }
 
+        private static void CheckWrathExecutableIdentity()
+        {
+            string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                string wrath = Path.Combine(root, "Wrath");
+                string retail = Path.Combine(root, "Retail");
+                Directory.CreateDirectory(wrath);
+                Directory.CreateDirectory(retail);
+                string game = Path.Combine(wrath, "WoW.exe");
+                string modern = Path.Combine(retail, "Wow.exe");
+                ClientExecutableFixture.Write(wrath, "WoW.exe", new Version(3, 3, 5, 12340));
+                ClientExecutableFixture.Write(retail, "Wow.exe", new Version(12, 0, 1, 100));
+                Check(WoWClientWindow.MatchWrathWindow("wOw", game) == true);
+                Check(!CompanionForm.IsRecoveryClient(Path.Combine(root, "_retail_"), true));
+                Check(WoWClientWindow.MatchWrathWindow("ASCENSION", null) == true);
+                Check(WoWClientWindow.MatchWrathWindow("Wow", modern) == false);
+                Check(WoWClientWindow.MatchWrathWindow("Wow", Path.Combine(root, "Wow.exe")) == null);
+                Check(WoWClientWindow.MatchWrathWindow("Wow", null) == null);
+                string launcher = Path.Combine(wrath, "Launcher.exe");
+                File.Copy(game, launcher);
+                Check(WoWClientWindow.MatchWrathWindow("Wow", launcher) == false);
+                Check(WoWClientWindow.MatchWrathWindow("WowClassic", game) == false);
+                File.Delete(game);
+                ClientExecutableFixture.Write(wrath, "WoW.exe", new Version(3, 3, 5, 12213));
+                Check(WoWClientWindow.MatchWrathWindow("Wow", game) == false);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
         public static void Main() {
             CheckWindowCoverage();
             CheckDisplayAlignment();
             CheckCoACanvas();
+            CheckWrathExecutableIdentity();
             CheckCompanionInstanceGuard();
-            Check(CompanionForm.FullVersion == "2.1.9-beta.6");
+            Check(CompanionForm.FullVersion == "2.1.9-beta.7");
             var assembly = System.Reflection.Assembly.GetExecutingAssembly();
             Check(assembly.GetName().Version == new Version(2,1,9,0));
             Check(((System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(
-                assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute))).InformationalVersion == "2.1.9-beta.6");
+                assembly, typeof(System.Reflection.AssemblyInformationalVersionAttribute))).InformationalVersion == "2.1.9-beta.7");
             Check(CompanionDistribution.UpdateButtonText(true) == "Store Updates");
             Check(CompanionDistribution.UpdateButtonText(false) == "Check for Updates");
             Check(CompanionDistribution.UpdateMenuText(true).Contains("Microsoft Store"));
@@ -533,7 +564,7 @@ namespace Offhand.Companion {
                 Check(CompanionTopologyBridge.TryWrite(wow, plan, displays, out topologyMessage, out writtenTopology));
                 Check(SpanRollback.SameBytes(writtenTopology, File.ReadAllBytes(Path.Combine(core, "CompanionTopology.lua"))));
                 string topology = File.ReadAllText(Path.Combine(core, "CompanionTopology.lua"));
-                Check(topology.Contains("mode = \"DUAL_DISPLAY\"") && topology.Contains("companionVersion = \"2.1.9-beta.6\"") && topology.Contains("width = 3440") &&
+                Check(topology.Contains("mode = \"DUAL_DISPLAY\"") && topology.Contains("companionVersion = \"2.1.9-beta.7\"") && topology.Contains("width = 3440") &&
                     topology.Contains("height = 1080") && topology.Contains("y = 0"));
                 Check(CompanionTopologyBridge.IsCurrent(wow, plan, displays));
                 var oppositeSplit = MonitorSelection.CreatePlan(@"MONITOR\MAIN\A", null, null,

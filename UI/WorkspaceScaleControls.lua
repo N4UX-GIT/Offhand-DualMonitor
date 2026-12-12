@@ -211,7 +211,8 @@ function UI:BuildAdvanced(parent,width,hideHeading)
     intro:SetJustifyH("LEFT")
     if intro.SetWordWrap then intro:SetWordWrap(true) end
     intro:SetText(L.REGION_SCALE_HELP)
-    top=top+C.FitCompactParagraph(intro,L.REGION_SCALE_HELP,width)+10
+    intro:SetWidth(width)
+    top=top+C.FitParagraphText(intro,L.REGION_SCALE_HELP,width)+10
 
     local disclosure=C.CreateFrame("Button",nil,pane,"UIPanelButtonTemplate")
     disclosure:SetPoint("TOPLEFT",pane,"TOPLEFT",0,-top)

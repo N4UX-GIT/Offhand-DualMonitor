@@ -7,6 +7,10 @@ function Lifecycle.OccupiesPanelSlot(frame)
     if not frame or not GetUIPanel then return false end
     return GetUIPanel("left") == frame or GetUIPanel("center") == frame
         or GetUIPanel("right") == frame or GetUIPanel("doublewide") == frame
+        -- Forever's CloseWindows also dismisses this slot. A map returning
+        -- to windowed mode can still be registered there.
+        or (Offhand.isForever == true and frame == _G.WorldMapFrame and GetUIPanel("fullscreen") == frame
+            and type(frame.IsMaximized) == "function" and not frame:IsMaximized())
 end
 
 function Lifecycle.ObserveTBCPanelHide(Canvas, frame)
@@ -121,6 +125,11 @@ function Lifecycle.UpdateTBCWorkspacePanelSlots(nativeFrame)
             end)
         end
     end
+end
+
+local function ReadRetailBagID(frame)
+    local ok, id = pcall(frame.GetBagID or frame.GetID, frame)
+    if ok and not (issecretvalue and issecretvalue(id)) and type(id) == "number" then return id end
 end
 
 function Lifecycle.InstallClosePolicy(Canvas, services)
@@ -297,6 +306,7 @@ function Lifecycle.InstallClosePolicy(Canvas, services)
         CloseAllWindows = function(ignoreCenter, context)
             if context ~= nil then return _G.Offhand_OriginalCloseAllWindows(ignoreCenter, context) end
             local activeWorkspaceFrames = {}
+            local retailBagIDs = {}
             local closedBags = false
             local hasCustomBags = Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon()
             
@@ -310,6 +320,13 @@ function Lifecycle.InstallClosePolicy(Canvas, services)
                 end
                 if IsFrameOnWorkspace(f) then
                     table.insert(activeWorkspaceFrames, f)
+                    if Offhand.isRetail and name and _G[name] == f
+                        and (name == "ContainerFrameCombinedBags" or name:match("^ContainerFrame%d+$")) then
+                        -- Capture the equipped bag, not the reusable frame number. A native
+                        -- close can return the same frame to the pool before this call returns.
+                        retailBagIDs[f] = not hasCustomBags and not Offhand.CanvasCompatibility.ShouldYieldNativeContainer(f, name)
+                            and ReadRetailBagID(f) or false
+                    end
                 end
             end
 
@@ -469,7 +486,22 @@ function Lifecycle.InstallClosePolicy(Canvas, services)
                 
                 -- Failsafe (in case something bypassed the tables and closed anyway)
                 for _, f in ipairs(activeWorkspaceFrames) do
-                    if f.Show and not f:IsShown() then
+                    local bagID = retailBagIDs[f]
+                    if bagID ~= nil then
+                        -- OpenBag validates the bag, chooses its current presentation and
+                        -- initializes the item buttons before showing it. A plain Show
+                        -- could leave stale slot IDs or expose an empty bag shell.
+                        if bagID and OpenBag then
+                            local shown = f:IsShown()
+                            if not (issecretvalue and issecretvalue(shown)) then
+                                local currentID = shown and ReadRetailBagID(f)
+                                if (not shown or (currentID and currentID ~= bagID))
+                                    and (not IsBagOpen or not IsBagOpen(bagID)) then
+                                    OpenBag(bagID)
+                                end
+                            end
+                        end
+                    elseif f.Show and not f:IsShown() then
                         f:Show()
                     end
                 end

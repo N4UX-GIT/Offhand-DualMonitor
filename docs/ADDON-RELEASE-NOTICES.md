@@ -6,6 +6,11 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
+Beta 50 has five pages covering setup and performance, Forever addons,
+Gamepad UI, incoming heals and Wrath placement, and Windows Companion
+Beta 7. The source contains matching titles and bodies in all 11 locales.
+Use `lua tests/whats-new.lua` to check the page order, replay and fit.
+
 Beta 47 has four shared pages for addon discovery, alert placement, Forever
 fixes and Windows Companion guidance. CoA players see an additional page first
 for cursor and DragonUI fixes.
@@ -61,8 +66,7 @@ blank where a Unicode arrow appears. Apply this convention in every locale.
 
 The dialog compares the published Store version with the Companion that last
 wrote the display handoff. Only a known older handoff adds a suggestion to
-check the Store. The addon uses packaged version information. **Check for
-Companion Updates** opens a platform chooser with copyable addresses for the
+check the Store. The addon uses packaged version information. **Companion updates** opens a platform chooser with copyable addresses for the
 Windows Microsoft Store listing and the public Linux GitHub releases. Verify
 each destination while signed out before adding a platform. Back returns to
 the current page. **Release notes** provides the matching release URL.

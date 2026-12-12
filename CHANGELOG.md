@@ -1,5 +1,79 @@
 # Changelog
 
+## Unreleased
+
+## [2.1.5-beta.50]
+
+Paired with Windows Companion **2.1.9-beta.7**.
+
+### Forever and Gamepad UI
+
+- Incoming healing and regeneration text starts near your character on Mainhand when the display sits above the bottom of the spanned window. Offhand leaves Blizzard's shared scroll coordinates untouched to prevent a combat text error during healing.
+
+- In Forever's Gamepad UI, closing a merchant can return control to your character when a backpack was already open on Offhand. Switching focus to the backpack yourself keeps normal bag navigation.
+
+- In Forever's Gamepad UI, the in-game Store now fits on Mainhand with room for the Close prompt.
+
+- In Forever's Gamepad UI, the action bar editor opens on Mainhand with its preview bar along the bottom. Offhand now checks the loot window's position on the first frame after it opens to reduce the initial jump.
+
+- On Forever in Gamepad UI, Baganator can reopen a persistent Offhand backpack after combat while you keep control of your character. The native Items list and its button prompts now aim for the center of Mainhand. Default focus and navigation hints follow Mainhand's upper-left corner.
+- Added OpenMap 0.8.18 to the reviewed versions for restoring custom map sizes and the quest pane.
+
+- On Forever, enable **Align Gamepad Aim** in Companion Beta 7 to keep controller hover and pings on Mainhand while using two full displays or a saved Secondary Area. **Span WoW Now** and auto-span remember this setting. Clear it and span again to return to the ordinary layout. Before saving the preference, Companion previews the extra window pixels for your displays and explains the possible FPS cost. Switching between the Gamepad and keyboard interfaces in Forever now prompts you to re-span when the current span suits the previous mode. Baganator’s inventory and Chattynator’s primary chat window stay visible when padding would hide its saved screen-edge position. Pending HUD recovery waits for the setup guide or calibration wizard to close.
+
+- In **Display setup**, adjust WoW's render scale and watch the FPS counter as you compare settings. Supported clients offer presets at 75%, 85% and 100% within their graphics limits.
+- Fitting a character HUD to a shorter Companion span preserves the original full-height HUD for use when you return to that layout.
+- If a VSync change on Forever strands the window at the edge of Offhand, Companion Beta 7 can return it to Mainhand. Choose **Span WoW Now** to span again.
+
+### Setup, Wrath and addon compatibility
+
+- Beta 50 includes shared guide resizing and setup restart, clearer single-window recovery, and stock Wrath chat, buff and action-bar placement fixes. The Warmane reporter confirmed the span and UI, then confirmed both Dominos and Bartender4 action bars in Test 6.
+
+- Questie 12.19 on Forever (thanks to Kintrok): the rebuilt My Journey window, and the "Add New Adventure Note" and "Import Journey data" windows opened from it, now open in the middle of Mainhand instead of on the seam. Questie saves no position for them, so they landed on the seam in every session. A window the player dragged is left where it is.
+- Bridge helper (thanks to Kintrok): four new opt-in options in `Bridges/Shared/DefaultAnchors.lua` for bridge authors: one frame with several default anchors (`also`), an addon's own pooled popup dialogs (`NewPopupStack`), frames anchored with two points such as full-height strips (`NewPairFitter`), and saved positions kept by an addon in its own coordinates rather than anchor offsets (`saved.matches`). Existing bridges are unchanged.
+- Forever addon updates (thanks to Kintrok): re-checked the bridges against the newest versions of the Forever top 100 addons and added the windows those updates introduced, so they open on Mainhand instead of on the seam or the far display. BetterBlizzFrames 2.2.5 and BetterBlizzPlates 2.2.7 (their dialogs no longer use the game's popup frames, plus three new option windows), DungeonJournal 3.0.4 (the small map), Enhance QoL 13.29.0 (the totem frame mover and the out-of-combat Class Buff Reminder), FojjiCore 4.1.0 (the profession tracker), Gargul 8.1.5 (the item data progress bar), Northern Sky Raid Tools (the main window, the layout editor panel and fifteen export, import and input dialogs), Polestar 0.4.5 (eight new windows), Spoken 3.14.0 (the history window; the Dialogue UI placement fix is active for 3.14.0 again), VuhDo 3.225 (the renamed debug output window) and What's Training? (the recipe sources popup). Windows the player dragged are left where they are.
+- New Forever integrations by Kintrok cover Achievements, Angleur, Capping Battleground Timers, Crafter's Journal, CraftProfit, DarkMode, Does It Die, DoesItDiePlus, Mount Route Planner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay and TrainerSpells.
+- Offhand now splits long lists of optional addons so Forever loads the integrations for Books on Map Forever, DungeonsForever, Grid2, Guidelime, Lore Forever, OpenXP, Social Diary, Total RP 3 and Whisper Messenger reliably. Thanks to Kintrok for these bridges.
+- Guidelime keeps its default guide at the right edge of Mainhand and its arrow at the top. Total RP 3 and DungeonsForever keep their centred prompts and offsets on Mainhand.
+- Narcissus character equipment, stats and cinematic borders fit inside Mainhand when the two displays have different heights. Thanks to Kintrok for the Narcissus bridge.
+- New Forever integrations by Kintrok help place Auctioneer dialogs, DandersFrames and DandersMover settings, the ForeverThreat meter, Manners windows and TellMeWhen groups.
+
+## [2.1.5-beta.49] - 2026-12-09
+
+Paired with Windows Companion **2.1.9-beta.6**.
+
+### Features & improvements
+
+- Forever Dungeon Routes on Forever (thanks to Kintrok): new built-in bridge (`Bridges/ForeverDungeonRoutes/Bridge.lua`). The addon's route window, small map, tracker, dialog, and weekly display stay off the seam at their defaults. Inside a dungeon the addon knows, the route window takes the place of a world map that was open on Offhand: same rectangle, same layer (bags can sit over it), same Escape protection, and the world map key toggles it instead of the world map. Leaving the dungeon gives the world map back. `/offhand dungeonmap on|off` switches the stand-in (profile setting, default on).
+- DaylightUI 2.8.1 on Forever (thanks to Kintrok): counts the new stats panel (`sideW`) beside DaylightUI's inspect window as part of its resting width when keeping DaylightUI windows side by side on one monitor, so another window no longer lands on the panel. Checked the rest of the bridge against DaylightUI 2.7, 2.8, and 2.8.1; nothing else needed changing.
+- OpenMap v0.8.17 and future-update resilience on Forever: added OpenMap v0.8.17 window-sizing support and preserved Offhand workspace snapshot position and scale restoration (plus custom size once confirmed) across future OpenMap updates after an unspanned `ResetWindow()`.
+- Manual and Companion geometry fallback: falls back cleanly to an active `READY` Companion layout when a remembered manual canvas does not match the current window size, with a one-time chat notice pointing to `/offhand wizard` to switch permanently.
+
+### Bug fixes
+
+- EllesmereUI HUD Preview and 10.0.8 scaling on Forever: **Copy Offhand to EllesmereUI** projects untouched Edit Mode defaults (Minimap, Focus Frame, Boss Frames, Stance/Pet Bars, Action Bars 2-8, Cooldown Manager Essential/Utility/Buffs/Tracked Bars, Cast Bar, and Party/Raid Frames) plus BNet Toast and World Refresh Timer (`EBS_ShardTransfer`) onto Mainhand even when EllesmereUI modifies Edit Mode settings, strips preset metadata on save, or places edge-pinned frames near a display boundary; respects Unlock Mode visual overhang (`getInsets` and the World Refresh Timer minimize button) so Forever Square Minimap borders and title bars stay inside Mainhand; applies the active Offhand window theme border to the EllesmereUI HUD Preview dialog; and reloads EllesmereUI 10.0.8 unit frames and borders on `PP.mult` span shifts to prevent blank/disappearing target frames (with `EllesmereTargetLayers` diagnostics).
+- Forever Gamepad Group Finder and UI panels: added `LFGParentFrame` (Forever's Group Finder window) plus 16 standard Blizzard UIPanel windows (Bank, Guild Bank, Class Trainer, Pet Stable, Stable, Inspect, Trade, Dressing Room, Item Text, Guild/Tabard NPC panels, Quest Log, Guild, Crafting, and Achievements) to Forever's Gamepad destination-panel adapter so they center on Mainhand with an independent drag handle instead of staying stuck in the top-left corner of Offhand.
+- System status messages and cast bars: standard Blizzard Edit Mode layouts and `Repair HUD` now place and recover the player Cast Bar (`PlayerCastingBarFrame` / `CastingBarFrame`) onto Mainhand, alongside keeping `ActionStatus` ("Screenshot Captured", "Music on/off") and `OverlayPlayerCastingBarFrame` (profession and quest gather progress bars) centered inside Mainhand.
+
+## [2.1.5-beta.48] - 2026-12-05
+
+Paired with Windows Companion **2.1.9-beta.6**.
+
+### Features & improvements
+
+- Manual window setup: added an inline Offhand side picker, a pulsing golden corner drag arrow, and a far-edge alignment arrow on the first-time placement guide, along with clearer calibration and reload instructions, Windows titlebar/taskbar ready tolerance, and Mainhand top clamping for bordered mixed-height spans.
+- HUD layout profiles: separate Companion (`Offhand Main - <Player>`) and Manual (`Offhand Manual - <Player>`) Edit Mode layouts can coexist per character, single-screen recovery clears automatically after a manual re-span, and Forever recovery and character setup prompts are deduplicated and name the active Offhand profile and available HUD layout.
+- OpenMap on Forever: enabled Auto-Fit by default (`AUTO`) for new profiles so dragged or transferred maps automatically fit the destination monitor until a fixed percentage is chosen, and added camera-follow centering when tracking is enabled.
+- Settings & What's New: moved **Panel layouts** under **Window placement** so **Profiles** stays focused on full account-wide Offhand setups; hid Companion-disabled manual geometry cards while Companion manages your layout; added Windows (Microsoft Store) and Linux (GitHub) Companion download options to the setup guide; and compacted the What's New dialog with centered symmetric footer actions (**Companion updates** and **Release notes**).
+- Client support & localization: updated Retail/Mainline TOCs and Background Studio metadata for `12.2.0` (`120200`), clarified CoA-only 3.3.5a support across manifests and docs, and proofread/fitted all ten non-English translations across setup and settings.
+
+### Bug fixes
+
+- OpenMap workspace persistence on Forever: saved OpenMap's settled Offhand position, scale, and custom size so the map returns to its previous Offhand placement and size after OpenMap's unspanned `ResetWindow()` or across taller-to-shorter span shifts; detached all five Forever panel slots and preserved Escape handling for OpenMap out of combat; and respected external resize grips and `HoldWindow` docks.
+- Forever Gamepad UI: restored contextual controller Back handling for map and bag footers so pressing B/Back returns to gameplay instead of closing panels or resetting bindings, and added `/offhand diag gamepad` transition capture diagnostics.
+- DaylightUI 2.6.2 on Forever (thanks to Kintrok): kept the new Last Light death scene on Mainhand instead of spanning both monitors, added the new Guild window to DaylightUI's covered windows list, kept the cooldown spell tray anchored on Mainhand, kept DaylightUI bags open on Offhand when closing the auction house, mailbox, or merchant (including with Escape), and fixed a false Baganator conflict warning when DaylightUI's plugin shim is present alongside the Blizzard backpack.
+- Forever bags & gameplay: carried open Blizzard backpacks across reloads when re-enabling Baganator, preserved open workspace backpacks and toggle-key state across re-spans and reloads, kept Forever Chat Settings on Mainhand, and properly scaled Forever dungeon party speech bubbles, outdoor bubble anchoring, party buff frames, and combat bag tooltips.
+
 ## 2.1.5-beta.47
 
 - After first-time calibration, you can open Find Addon Windows immediately. Recently seen lists windows you have actually opened.

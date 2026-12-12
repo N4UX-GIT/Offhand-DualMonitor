@@ -105,4 +105,17 @@ assert(placement:GetStage() == "SPAN")
 addon.Viewport.observedWrathTopology = OffhandCompanionTopology
 stage, signature = placement:GetStage()
 assert(stage == "CONFIRM" and placement:Confirm(signature))
+-- Warmane can reload while the guide is closed, before Step 4 has saved a checkpoint.
+checkpoint = nil
+placement = Reload()
+metrics.isSpanned, metrics.topologyStatus = true, "READY"
+addon.Viewport.observedWrathTopology = nil
+assert(placement:GetStage() == "SPAN", "an old plan cannot confirm a Wrath window")
+addon.Viewport.observedWrathTopology = {}
+assert(placement:GetStage() == "SPAN", "a different measured plan cannot confirm this one")
+addon.Viewport.observedWrathTopology = OffhandCompanionTopology
+stage, signature = placement:GetStage()
+assert(stage == "CONFIRM" and placement:Confirm(signature))
+placement:Reset()
+assert(placement:GetStage() == "SPAN", "a new placement attempt still needs a reload")
 print("PASS: exact placement identity, unchanged reuse, workspace changes and legacy checkpoint upgrades")

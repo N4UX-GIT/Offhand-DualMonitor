@@ -81,7 +81,7 @@ namespace Offhand.Companion
                 Check(editor.BackColor==CompanionUi.Background,"Editor lost dashboard theme");
                 Check(editor.Game.DrawMode==DrawMode.OwnerDrawFixed,"Display selector lost dark rendering");
                 Check(editor.Game.Items[0].ToString().StartsWith("Display 1:"),"Editor labels differ from dashboard display numbers");
-                Check(editor.Areas[0,2].AccessibleName=="Workspace A Width (px)","Area lacks a distinct accessible name");
+                Check(editor.Areas[0,2].AccessibleName=="Workspace 1 Width (px)","Area lacks a distinct accessible name");
                 Check(editor.SavePlan.Enabled&&editor.Diagram.Plan!=null,"Valid plan has no actionable preview");
                 editor.Monitors[0].SelectedIndex=editor.Game.SelectedIndex;
                 Check(!editor.SavePlan.Enabled&&editor.Diagram.Plan==null,"Invalid display overlap is actionable or previewed as valid");
@@ -112,7 +112,7 @@ namespace Offhand.Companion
                 editor.Second.Checked = true;
                 Check(!editor.SavePlan.Enabled && editor.Diagram.Plan.Workspaces.Length == 1, "Missing third monitor removed the valid preview or enabled Save.");
                 var status = editor.Controls.OfType<Label>().Single(label => label.AccessibleName == "Plan status");
-                Check(status.Text.Contains("third connected monitor") && status.Text.Contains("Preview shows the game and Workspace A"),
+                Check(status.Text.Contains("third connected monitor") && status.Text.Contains("Preview shows the game and Workspace 1"),
                     "The two-monitor fallback does not explain the missing monitor and partial preview.");
                 Render(editor, Path.Combine(args[0], "workspace-b-needs-monitor.png"));
                 editor.Second.Checked = false;

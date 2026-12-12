@@ -92,7 +92,9 @@ local bgLog = Make("FojjiCoreBattlegroundLog", "CENTER", 0, 40)
 local assign = Make("FojjiCoreAssignments", "CENTER")
 local import = Make("FojjiCoreAssignImport", "CENTER", 0, 80)
 local rename = Make("FojjiCoreGroupRename", "CENTER", UIParent, "CENTER", 0, 120)
+local tracker = Make("FojjiCoreProfTracker", "RIGHT", UIParent, "RIGHT", -260, 80)   -- Tracker.lua
 Client.Tick()
+Expect(tracker, "RIGHT>RIGHT -2820.0,80.0", "the tracked items list must move off the far monitor")
 Expect(toast, "TOP>TOP -1280.0,-120.0", "the assignment toast must move")
 Expect(chess, "TOP>TOP -1280.0,-150.0", "the chess challenge must move")
 Expect(prof, "CENTER>CENTER -1280.0,0.0", "the professions window must move")
@@ -123,12 +125,13 @@ Client.Tick()
 Expect(options, "CENTER>CENTER 1600.0,0.0", "the options window must follow the game to the right half")
 Expect(notice, "TOP>TOP 1280.0,-150.0", "the loot notice must follow the game to the right half")
 Expect(fishLog, "RIGHT>RIGHT -260.0,60.0", "the fishing log is already on the right game monitor")
+Expect(tracker, "RIGHT>RIGHT -260.0,80.0", "the tracked items list is already on the right game monitor")
 Expect(layoutBar, "TOPLEFT>TOPLEFT 2584.0,-24.0", "the layout bar must follow the game to the right half")
 
 -- 9. Diagnostics and errors (moved: options, look, notice, version, copy, news, movers, layout bar,
--- toast, chess, battleground log, assignments, import, rename = 14 of 17)
+-- toast, chess, battleground log, assignments, import, rename = 14 of 18)
 local diag = Client.Diagnostics()
-assert(type(diag) == "string" and diag:find("FojjiCoreAnchors=14/17", 1, true),
+assert(type(diag) == "string" and diag:find("FojjiCoreAnchors=14/18", 1, true),
     "diagnostics must show FojjiCoreAnchors, got " .. tostring(diag))
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 

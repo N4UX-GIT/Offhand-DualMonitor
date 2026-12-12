@@ -5,6 +5,7 @@ local Placement = {}
 Offhand.SetupPlacement = Placement
 local acknowledged, issued
 local awaitingCoAWindow = "V1|COMPANION|AWAIT_WINDOW"
+local resetInSession = false
 
 local function Dimension(value)
     if type(issecretvalue) == "function" and issecretvalue(value) then return end
@@ -84,6 +85,17 @@ function Placement:GetStage()
             return "CONFIRM", signature
         end
     end
+    -- Opening the guide after a manual reload can leave the checkpoint empty.
+    -- On Wrath, require the window measured during this load to match this plan.
+    if not resetInSession and (not record or record == "") and canvas:match("^COMPANION|") and signature ~= canvas
+        and Offhand.Viewport and Offhand.Viewport.GetMetrics
+        and (not Offhand.isLegacyWrath or (Offhand.Viewport.observedWrathTopology
+            and Offhand.Viewport.observedWrathTopology == _G.OffhandCompanionTopology)) then
+        local m = Offhand.Viewport:GetMetrics()
+        if m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY" then
+            return "CONFIRM", signature
+        end
+    end
     return acknowledged == signature and "RELOAD" or "SPAN", signature
 end
 
@@ -98,8 +110,12 @@ function Placement:AwaitCoAWindow()
     Offhand:SetPlacementCheckpoint(issued)
 end
 
-function Placement:Reset()
+function Placement:Reset(keepWindowEstimate)
+    resetInSession = true
     acknowledged, issued = nil, nil
+    if not keepWindowEstimate and Offhand.ManualCanvas and Offhand.ManualCanvas.StageWindowLayout then
+        Offhand.ManualCanvas:StageWindowLayout(nil)
+    end
     Offhand:SetPlacementCheckpoint("")
 end
 
@@ -108,7 +124,7 @@ function Placement:AcknowledgeSpan()
     local signature = self:Signature()
     if not signature then return false end
     -- Restarting this step invalidates any earlier completed checkpoint.
-    self:Reset()
+    self:Reset(true)
     acknowledged = signature
     return true
 end
@@ -119,7 +135,11 @@ function Placement:RequestReload()
     if (stage ~= "RELOAD" and stage ~= "CONFIRM" and stage ~= "READY") or not signature then return false end
     issued = "V1|" .. signature .. "|R"
     Offhand:SetPlacementCheckpoint(issued)
-    return Offhand:GetPlacementCheckpoint() == issued
+    if Offhand:GetPlacementCheckpoint() ~= issued then return false end
+    if Offhand.ManualCanvas and Offhand.ManualCanvas.SaveWindowLayoutDraft then
+        Offhand.ManualCanvas:SaveWindowLayoutDraft(issued)
+    end
+    return true
 end
 
 function Placement:Confirm(signature)

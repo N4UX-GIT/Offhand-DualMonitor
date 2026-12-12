@@ -50,6 +50,8 @@ local specs = {
         stockX = 0, stockY = 0,
     },
     { name = "HousingControlsFrame", point = "TOP", x = 0, y = -30 },
+    { name = "ActionStatus", actionStatusBounds = true, normalizeScale = true },
+    { name = "OverlayPlayerCastingBarFrame", point = "CENTER", x = 0, y = 0, uiParentCenterOnly = true },
     {
         name = "HouseEditorFrame.ModeBar", point = "BOTTOM", x = 0, y = 0,
         resolve = function()

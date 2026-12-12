@@ -1,4 +1,4 @@
--- Chattynator data bridge (built into Offhand). Facts only: no frame, hook or timer.
+-- Chattynator chat ownership and placement on padded Forever spans.
 -- Chattynator owns the complete chat layout, including Blizzard's shared ChatFrame1EditBox,
 -- which it anchors to an unnamed Chattynator window, and the native Combat Log (ChatFrame2),
 -- which it reparents into its own holder. While it is loaded or present Offhand leaves chat
@@ -23,3 +23,27 @@ API.RegisterAddonData("Chattynator", {
         { slot = "chat", order = 20, label = "Chattynator", present = "Chattynator" },
     },
 })
+-- The provider anchors its primary window to UIParent and attaches the public
+-- hyperlink handler to that window. Controller centering can put a saved
+-- screen-edge anchor entirely in hidden padding. Translate only that window,
+-- retaining the provider's anchor, margins and ownership of its contents.
+if not API.IsForeverClient or not API.IsForeverClient() or not API.RegisterBridge then return end
+local bridge = {contract = API.BRIDGE_CONTRACT}
+local state = {}
+local metrics
+
+function bridge:Refresh(reason)
+    if reason == "map" then return end
+    if reason ~= "tick" then metrics = API.GetOptionsMetrics() end
+    if not (state.frame or (metrics and metrics.paddedDualDisplay)) or InCombatLockdown() then return end
+    local provider = _G.Chattynator and _G.Chattynator.API
+    local handler = provider and provider.GetHyperlinkHandler and provider.GetHyperlinkHandler()
+    if not handler or handler:IsForbidden() then return end
+    local _, frame = handler:GetPoint(1)
+    local h = API.GetOptionsWindowHelpers()
+    if not frame or not h or (frame.IsForbidden and frame:IsForbidden()) or frame:GetParent() ~= handler
+        or frame:GetID() ~= 1 or not frame:IsShown() then return end
+    h.FitPaddedWindow(frame, state, metrics)
+end
+
+API.RegisterBridge("Chattynator", bridge)

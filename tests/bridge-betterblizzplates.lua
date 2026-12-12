@@ -1,6 +1,7 @@
--- Bridges/BetterBlizzPlates/Bridge.lua: BetterBlizzPlates' intro and option windows follow the game
--- rectangle while they are at its defaults; the intro pair, the news window and dragged windows are
--- left alone; the bridge is inert when not active.
+-- Bridges/BetterBlizzPlates/Bridge.lua: BetterBlizzPlates' intro and option windows and its
+-- BBGPopupLib dialogs follow the game rectangle while they are at its defaults; the intro pair, the
+-- news window, stacked dialogs and dragged windows are left alone; the bridge is inert when not
+-- active.
 local Client = dofile("tests/support/bridge-client.lua")
 
 local PATH = "Bridges/BetterBlizzPlates/Bridge.lua"
@@ -10,7 +11,7 @@ local OPTION_WINDOWS = {
     "NPC_EditFrame", "BBPSmallPetsOptionsFrame", "BBPLevelTextOptionsFrame", "BBPLevelEliteIconOptionsFrame",
     "BBPThreatColorRoleFrame", "BBPCastBarTextOptionsFrame", "BBPAuraTimerColorOptionsFrame", "ClassOptionsFrame",
     "BBPGuildNameOptionsFrame", "BBPNpcTitleOptionsFrame", "BBPFriendIndicatorOptionsFrame",
-    "BBPNameplateShadowOptionsFrame",
+    "BBPNameplateShadowOptionsFrame", "BBPPreMidnightBorderOptionsFrame", "BBPMoveNormalBuffsOptionsFrame",
 }
 
 local function Registered()
@@ -77,7 +78,7 @@ Client.Tick()
 for i = 7, #OPTION_WINDOWS do
     Expect(windows[i], "CENTER>CENTER -1280.0,0.0", OPTION_WINDOWS[i] .. " created later must move on the next tick")
 end
-assert(Client.Diagnostics():find("BetterBlizzPlatesAnchors=13/13", 1, true),
+assert(Client.Diagnostics():find("BetterBlizzPlatesAnchors=15/15", 1, true),
     "diagnostics must count every moved window, got " .. tostring(Client.Diagnostics()))
 
 -- 8. The intro re-opened next to BetterBlizzFrames' intro (CENTER 240,45) is left alone, and
@@ -111,10 +112,54 @@ Expect(intro, "CENTER>CENTER 1280.0,45.0", "the intro must follow the game to th
 Expect(windows[12], "CENTER>CENTER 1280.0,0.0", "an option window must follow the game to the right half")
 Expect(news, "TOP>TOP 0.0,-288.0", "the news window must still be left alone")
 
+-- 10. Dialogs (shared/bbgPopup.lua): pooled BBGPopup2_<n> frames, the first at TOP 0,-135 and the
+-- rest stacked under it, learned through a post-hook of BBP.BBG.ShowPopup; only while popup
+-- redirection is on.
+Client.addon.db = { enabled = true, seamRedirect = true }
+BBGPopupLib = { version = 2 }
+local shownPopups = {}
+BBP = { BBG = {} }
+function BBP.BBG.ShowPopup()
+    local index = #shownPopups + 1
+    local popup = _G["BBGPopup2_" .. index] or Client.Frame("BBGPopup2_" .. index, UIParent, { shown = false })
+    shownPopups[index] = popup
+    popup:SetSize(400, 120)
+    popup:Show()
+    popup:ClearAllPoints()   -- RepositionPopups
+    if index == 1 then
+        popup:SetPoint("TOP", UIParent, "TOP", 0, -135)
+    else
+        popup:SetPoint("TOP", shownPopups[index - 1], "BOTTOM", 0, -14)
+    end
+    return popup
+end
+Client.Tick()
+local dialog = BBP.BBG.ShowPopup({ text = "Reload?" })
+Expect(dialog, "TOP>TOP 1280.0,-135.0", "a new dialog must move to the top of the game rectangle as it is shown")
+local stacked = BBP.BBG.ShowPopup({ text = "Second" })
+Expect(stacked, "TOP>BOTTOM@BBGPopup2_1 0.0,-14.0", "a dialog stacked under another dialog must be left alone")
+dialog:ClearAllPoints()
+dialog:SetPoint("TOP", UIParent, "TOP", 0, -135)   -- RepositionPopups when another dialog shows or hides
+Expect(dialog, "TOP>TOP 1280.0,-135.0", "a dialog re-anchored by RepositionPopups must be fitted again at once")
+assert(Client.Diagnostics():find("BBGPopups=1/2", 1, true),
+    "diagnostics must count the held dialog, got " .. tostring(Client.Diagnostics()))
+dialog:ClearAllPoints()
+dialog:SetPoint("TOP", UIParent, "TOP", 300, -400)   -- dragged (popup.moved)
+Client.Tick()
+Expect(dialog, "TOP>TOP 300.0,-400.0", "a dialog the player dragged must be left alone")
+Client.addon.db.seamRedirect = false
+dialog:Hide()
+stacked:Hide()
+shownPopups = {}
+dialog = BBP.BBG.ShowPopup({ text = "Redirect off" })
+Client.Tick()
+Expect(dialog, "TOP>TOP 0.0,-135.0", "with popup redirection off a dialog must stay at its default")
+
 -- 9. Diagnostics and errors
 local diag = Client.Diagnostics()
-assert(type(diag) == "string" and diag:find("BetterBlizzPlatesAnchors=12/13", 1, true),
-    "diagnostics must show BetterBlizzPlatesAnchors=12/13, got " .. tostring(diag))
+assert(type(diag) == "string" and diag:find("BetterBlizzPlatesAnchors=14/15", 1, true),
+    "diagnostics must show BetterBlizzPlatesAnchors=14/15, got " .. tostring(diag))
+assert(diag:find("BBGPopups=0/2", 1, true), "diagnostics must show BBGPopups=0/2, got " .. tostring(diag))
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: BetterBlizzPlates bridge (inert load, intro and option windows fit, late windows, intro pair, dragged, unspanned, right half)")
+print("PASS: BetterBlizzPlates bridge (inert load, intro and option windows fit, late windows, intro pair, dragged, unspanned, right half, dialogs)")

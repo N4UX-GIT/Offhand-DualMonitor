@@ -7,6 +7,13 @@ local NativeGamepadInterface = Compatibility.IsNativeGamepadInterface
 local ControllerMode = Compatibility.IsControllerMode
 local fallbackBase = "Offhand HUD - Blizzard"
 
+local function GeometrySignaturesMatch(saved, current)
+    if Geometry and Geometry.SignaturesMatch then
+        return Geometry.SignaturesMatch(saved, current)
+    end
+    return saved == current
+end
+
 local function IsTransferFallbackName(name)
     return name == fallbackBase or name:match("^Offhand HUD %- Blizzard %(%d+%)$") ~= nil
 end
@@ -196,7 +203,7 @@ end
 -- physical void. Rebase only a default non-UIParent group entry, or an entry
 -- covered by the player's explicit Repair HUD action. Blizzard remains the
 -- owner and applies the serialized anchor during its layout transaction.
-local function RefineGroupHUDLayout(layout, rect, sourceDefaults, transformed, repairFrameName)
+local function RefineGroupHUDLayout(layout, rect, sourceDefaults, transformed, repairFrameName, ignoreExternal)
     local systems = Enum and Enum.EditModeSystem
     local indices = Enum and Enum.EditModeUnitFrameSystemIndices
     local unitSystem = systems and systems.UnitFrame
@@ -219,7 +226,7 @@ local function RefineGroupHUDLayout(layout, rect, sourceDefaults, transformed, r
         local info = groupEntry and entry.anchorInfo or nil
         local systemRelative = type(info) == "table"
             and info.relativeTo ~= nil and info.relativeTo ~= "UIParent"
-        if groupEntry and not ExternallyOwnedSystem(entry) and type(info) == "table"
+        if groupEntry and (ignoreExternal or not ExternallyOwnedSystem(entry)) and type(info) == "table"
             and (repairEntry or (sourceDefaults[index] and systemRelative)) then
             info.point = "TOPLEFT"
             info.relativeTo = "UIParent"
@@ -249,6 +256,10 @@ end
 
 local function IsEncounterRecovery(name)
     return name == "EncounterBar" or name == "UIWidgetPowerBarContainerFrame"
+end
+
+local function IsCastBarRecovery(name)
+    return name == "PlayerCastingBarFrame" or name == "CastingBarFrame"
 end
 
 local function RefineExtraAbilityRecovery(layout, rect, transformed, repairFrameName)
@@ -374,6 +385,25 @@ local function RefineEncounterRecovery(layout, rect, repairFrameName)
                 point = "CENTER", relativeTo = "UIParent", relativePoint = "BOTTOMLEFT",
                 offsetX = (rect.left + rect.right) / 2,
                 offsetY = rect.bottom + rect.height * 0.6,
+            }
+            entry.anchorInfo2 = nil
+            entry.isInDefaultPosition = false
+            return 1
+        end
+    end
+    return 0
+end
+
+local function RefineCastBarRecovery(layout, rect, repairFrameName)
+    if not IsCastBarRecovery(repairFrameName) then return 0 end
+    local system = Enum and Enum.EditModeSystem and Enum.EditModeSystem.CastBar
+    if system == nil then return 0 end
+    for _, entry in ipairs(layout.systems or {}) do
+        if entry.system == system and not ExternallyOwnedSystem(entry) then
+            entry.anchorInfo = {
+                point = "BOTTOM", relativeTo = "UIParent", relativePoint = "BOTTOMLEFT",
+                offsetX = (rect.left + rect.right) / 2,
+                offsetY = rect.bottom + math.min(180, rect.height * 0.22),
             }
             entry.anchorInfo2 = nil
             entry.isInDefaultPosition = false
@@ -784,6 +814,7 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
     local extraSystem = systems.ExtraAbilities or systems.ExtraAbility
     local vehicleSystem = systems.VehicleLeaveButton or systems.VehicleExitButton
     local encounterSystem = systems.EncounterBar
+    local castSystem = systems.CastBar
     local lossOfControlSystem = systems.LossOfControl or systems.LossOfControlFrame
     local minimapSystem = systems.Minimap
     local buffSystem = FirstEnumValue(systems,
@@ -863,6 +894,7 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
     local possessFrame = _G.PossessActionBar or _G.PossessBarFrame
     local lossOfControlFrame = _G.LossOfControlFrame
     local encounterFrame = _G.EncounterBar or _G.UIWidgetPowerBarContainerFrame
+    local castFrame = _G.PlayerCastingBarFrame or _G.CastingBarFrame
     local stanceBottom = mainTop + statusHeight + 8
     local secondaryLift = 0
     local secondaryRefined, nextRow = RefineForeverSecondaryBars(
@@ -916,6 +948,13 @@ local function RefineStandardHUDLayout(layout, rect, sourceDefaults, controllerL
             elseif vehicleSystem ~= nil and entry.system == vehicleSystem then
                 if PlaceFromMainAnchor(entry, mainAnchor, vehicleFrame,
                     52, 52, hudLeft, stanceBottom + stanceHeight + 8) then
+                    refined = refined + 1
+                end
+            elseif castSystem ~= nil and entry.system == castSystem then
+                local castWidth = FrameSize(castFrame, 208, 11)
+                if PlaceFromMainAnchor(entry, mainAnchor, castFrame,
+                    208, 11, (mainLeft + mainRight - castWidth) / 2,
+                    stanceBottom + stanceHeight + 16) then
                     refined = refined + 1
                 end
             elseif possessIndex ~= nil and entry.system == actionSystem
@@ -1209,7 +1248,10 @@ local function IsSharedLayoutName(name, controllerLayout)
     return LayoutNameMatches(name, GeneratedLayoutBaseName(controllerLayout))
 end
 
-local function CharacterLayoutBaseName(player, controllerLayout)
+local function CharacterLayoutBaseName(player, controllerLayout, manual)
+    if manual then
+        return player and ((controllerLayout and "Offhand Manual Pad - " or "Offhand Manual - ") .. player)
+    end
     return player and ((controllerLayout and "Offhand Pad - " or "Offhand Main - ") .. player)
 end
 
@@ -1222,11 +1264,25 @@ local function IsCharacterLayoutName(name)
     local lower = name:lower()
     return lower:match("^offhand %- mainhand %- ")
         or lower:match("^offhand main %- ") or lower:match("^offhand pad %- ")
+        or lower:match("^offhand manual %- ") or lower:match("^offhand manual pad %- ")
+end
+
+local function IsManualLayoutName(name)
+    if type(name) ~= "string" then return false end
+    local lower = name:lower()
+    return lower:match("^offhand manual %- ") ~= nil or lower:match("^offhand manual pad %- ") ~= nil
 end
 
 local function IsNamedForPlayer(name, player, controllerLayout)
-    return LayoutNameMatches(name, CharacterLayoutBaseName(player, controllerLayout))
+    return LayoutNameMatches(name, CharacterLayoutBaseName(player, controllerLayout, false))
+        or LayoutNameMatches(name, CharacterLayoutBaseName(player, controllerLayout, true))
         or LayoutNameMatches(name, LegacyCharacterLayoutName(player, controllerLayout))
+end
+
+local function IsManualSpannedGeometry()
+    local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+    return metrics ~= nil and metrics.isSpanned == true
+        and not metrics.companionTopology and metrics.manualCanvas == true
 end
 
 function Mainhand:IsCharacterEditModeLayoutAllowed(name)
@@ -1308,7 +1364,7 @@ end
 local function SharedLayoutRecord(name, controllerLayout, geometrySignature)
     local record = RegisteredSharedLayout(name, controllerLayout)
     if record and record.ownershipSignature == LayoutOwnershipSignature()
-        and record.geometrySignature == (geometrySignature or Mainhand:GetGeometrySignature()) then return record end
+        and GeometrySignaturesMatch(record.geometrySignature, geometrySignature or Mainhand:GetGeometrySignature()) then return record end
 end
 
 local function IsCurrentCharacterLayoutName(name, controllerLayout, geometrySignature)
@@ -1334,17 +1390,38 @@ local function ForeverCharacterLayoutType()
     return Offhand.isForever and types and types.Character or nil
 end
 
-local function LayoutModeKey(controllerLayout)
-    return controllerLayout and "gamepad" or "standard"
+local function LayoutModeKey(controllerLayout, manual)
+    local base = controllerLayout and "gamepad" or "standard"
+    return manual and (base .. "_manual") or base
+end
+
+local function RecordManualMode(record)
+    if type(record) == "table" and IsManualLayoutName(record.generatedName) then return true end
+    if type(record) == "table" and type(record.generatedName) == "string"
+        and IsCharacterLayoutName(record.generatedName) then
+        return false
+    end
+    return IsManualSpannedGeometry()
 end
 
 local function CharacterModeRecord(controllerLayout)
     local character = type(OffhandCharDB) == "table" and OffhandCharDB
     if not character then return end
+    local manual = IsManualSpannedGeometry()
     local records = character.mainhandLayoutsByMode
-    local record = ForeverCharacterLayoutType() and type(records) == "table"
-        and records[LayoutModeKey(controllerLayout)] or character.mainhandLayout
-    if type(record) == "table" and (record.controllerLayout == true) == controllerLayout then return record end
+    local exact = ForeverCharacterLayoutType() and type(records) == "table"
+        and records[LayoutModeKey(controllerLayout, manual)] or nil
+    if type(exact) == "table" and (exact.controllerLayout == true) == controllerLayout then
+        return exact
+    end
+    local fallback = ForeverCharacterLayoutType() and type(records) == "table"
+        and records[LayoutModeKey(controllerLayout, false)] or character.mainhandLayout
+    if type(fallback) ~= "table" or (fallback.controllerLayout == true) ~= controllerLayout then return nil end
+    if manual then
+        local current = Mainhand.GetGeometrySignature and Mainhand:GetGeometrySignature()
+        if not current or not GeometrySignaturesMatch(fallback.geometrySignature, current) then return nil end
+    end
+    return fallback
 end
 
 local function LayoutInsertIndex(layouts, layoutType, precedingType, maximum)
@@ -1365,10 +1442,20 @@ local function InsertNativeLayout(data, index, id, layout)
     if active and active >= id then data.activeLayout = active + 1 end
 end
 
-local function RememberCharacterLayout(controllerLayout, record)
+local function RememberCharacterLayout(controllerLayout, record, manual)
     local records = OffhandCharDB.mainhandLayoutsByMode
     if type(records) ~= "table" then records = {}; OffhandCharDB.mainhandLayoutsByMode = records end
-    records[LayoutModeKey(controllerLayout)] = record
+    if manual == nil then manual = RecordManualMode(record) end
+    local mode = LayoutModeKey(controllerLayout, manual)
+    local prior = records[mode]
+    if not manual and type(prior) == "table" and type(prior.generatedName) == "string"
+        and prior.generatedName ~= record.generatedName and prior.geometrySignature and record.geometrySignature
+        and not GeometrySignaturesMatch(prior.geometrySignature, record.geometrySignature) then
+        -- Setup can offer this native row again when its original span returns.
+        records[mode .. ":" .. prior.generatedName] = prior
+    end
+    if type(record.generatedName) == "string" then records[mode .. ":" .. record.generatedName] = nil end
+    records[mode] = record
 end
 
 
@@ -1467,7 +1554,7 @@ function Mainhand:UpdateWindowModeLayout(metrics)
             OffhandCharDB.mainhandWindowedLayout = nil
             return true, "manual"
         end
-        if record.geometrySignature ~= self:GetGeometrySignature() then return true, "stale" end
+        if not GeometrySignaturesMatch(record.geometrySignature, self:GetGeometrySignature()) then return true, "stale" end
         target, targetID, _, targetPreset = FindNamedLayout(data, presets, record.generatedName)
         if not target or targetPreset then return true, "generated-missing" end
     end
@@ -1683,9 +1770,27 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     end
     local generatedName = matchingRecord and matchingRecord.generatedName or nil
     local generated, _, generatedIndex = FindNamedLayout(data, presets, generatedName)
+    local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+    local separateSpan = characterType and generated and generated.layoutType == characterType
+        and metrics and metrics.companionTopology and metrics.isSpanned
+        and matchingRecord.geometrySignature and not GeometrySignaturesMatch(matchingRecord.geometrySignature, self:GetGeometrySignature())
+    if separateSpan then
+        if repairFrameName or repairSystems then return false, "stale" end
+        -- Use the original source for a new fit. Never translate or overwrite
+        -- the full-height HUD to accommodate a shorter Companion workspace.
+        if not explicitSource then
+            local available = self:GetCharacterSetupLayoutStatus()
+            if available.available and not available.transferReview then
+                local used, name, moved = self:UseExistingEditModeLayout(available.name, true)
+                if not used then return false, name end
+                return true, name, moved, "active"
+            end
+        end
+        generatedName, generated, generatedIndex = nil, nil, nil
+    end
     local legacyLayout, previousAccountLayout
     if characterType and (not generated or generated.layoutType ~= characterType) then
-        if generated and matchingRecord.geometrySignature == self:GetGeometrySignature() then
+        if generated and GeometrySignaturesMatch(matchingRecord.geometrySignature, self:GetGeometrySignature()) then
             previousAccountLayout = generated
             if not repairFrameName and not repairSystems
                 and SharedLayoutRecord(generatedName, controllerLayout) then
@@ -1791,19 +1896,21 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
         end
     end
     if not generatedName then
-        local base = characterType and CharacterLayoutBaseName(playerName, controllerLayout)
+        local manual = IsManualSpannedGeometry()
+        local base = characterType and CharacterLayoutBaseName(playerName, controllerLayout, manual)
             or GeneratedLayoutBaseName(controllerLayout)
         generatedName = UniqueLayoutName(data, base)
     end
 
     local repairExtra = IsExtraAbilityRecovery(repairFrameName)
     local repairEncounter = IsEncounterRecovery(repairFrameName)
-    local targeted = repairExtra or repairEncounter
+    local repairCastBar = IsCastBarRecovery(repairFrameName)
+    local targeted = repairExtra or repairEncounter or repairCastBar
     local selective = type(repairSystems) == "table" and #repairSystems > 0
     -- Targeted recovery preserves the other systems in the existing generated
     -- layout, including edits made since it was first created.
     local selectiveSource = selective and ResolveActiveLayout(data, presets) or nil
-    local encounterSource = repairEncounter and ResolveActiveLayout(data, presets) or nil
+    local encounterSource = (repairEncounter or repairCastBar) and ResolveActiveLayout(data, presets) or nil
     local preserveGenerated = (Offhand.isForever or Offhand.isRetail) and manager
         and type(manager.GetRegisteredSystemFrame) == "function"
         and not controllerLayout and not targeted and not selective and not explicitSource and generated and matchingRecord
@@ -1855,6 +1962,8 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     moved = moved + extraMoved
     local encounterRepaired = RefineEncounterRecovery(layout, rect, repairFrameName)
     moved = moved + encounterRepaired
+    local castBarRepaired = RefineCastBarRecovery(layout, rect, repairFrameName)
+    moved = moved + castBarRepaired
     if selective then
         for _, request in ipairs(repairSystems) do
             local found
@@ -1875,6 +1984,9 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
         return false, "repair-system", LayoutName(source, "layout"), moved
     end
     if repairEncounter and encounterRepaired == 0 then
+        return false, "repair-system", LayoutName(source, "layout"), moved
+    end
+    if repairCastBar and castBarRepaired == 0 then
         return false, "repair-system", LayoutName(source, "layout"), moved
     end
     if IsGroupRecoveryFrame(repairFrameName) and groupRepaired == 0 then
@@ -1970,6 +2082,7 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
             -- The native save was accepted but the row may arrive later.
             -- Remember the requested name for the next attempt without
             -- claiming it as the active layout.
+            if separateSpan then RememberCharacterLayout(controllerLayout, matchingRecord, false) end
             RememberCharacterLayout(controllerLayout, generatedRecord)
             return false, "save"
         end
@@ -2022,8 +2135,9 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
 
     generatedRecord.generatedID = targetID
     generatedRecord.activationPending = activationPending and true or nil
+    if separateSpan then RememberCharacterLayout(controllerLayout, matchingRecord, false) end
     OffhandCharDB.mainhandLayout = generatedRecord
-    if characterType then RememberCharacterLayout(controllerLayout, generatedRecord) end
+    if characterType then RememberCharacterLayout(controllerLayout, generatedRecord, IsManualLayoutName(generatedName)) end
     OffhandCharDB.mainhandLayoutDeferred = nil
     OffhandCharDB.hudSetupReminder = nil
     OffhandCharDB.hudSetupReminderDeclined = nil
@@ -2085,10 +2199,37 @@ function Mainhand:GetLayoutStatus(geometrySignature, layoutRecord)
         controllerLayout = record.controllerLayout == true,
         activationPending = record.activationPending == true,
         presetApplied = record.presetApplied == true,
-        currentGeometry = record.geometrySignature == (geometrySignature or self:GetGeometrySignature()),
+        currentGeometry = GeometrySignaturesMatch(record.geometrySignature, geometrySignature or self:GetGeometrySignature()),
         currentOwnership = ownership == nil or ownership == currentOwnership,
         suiteGainedOwnership = OnlySuiteGainedOwnership(ownership, currentOwnership),
     }
+end
+
+local function AnchorInfoMatches(actual, expected)
+    if type(actual) ~= "table" or type(expected) ~= "table" then return actual == expected end
+    if actual.point ~= expected.point or actual.relativePoint ~= expected.relativePoint
+        or (actual.relativeTo or "UIParent") ~= (expected.relativeTo or "UIParent") then
+        return false
+    end
+    if not PublicLayoutNumber(actual.offsetX) or not PublicLayoutNumber(expected.offsetX)
+        or not PublicLayoutNumber(actual.offsetY) or not PublicLayoutNumber(expected.offsetY) then
+        return false
+    end
+    local function Close(a, b)
+        if math.abs(a - b) <= 0.01 then return true end
+        local persisted = tonumber(("%.1f"):format(b))
+        return persisted ~= nil and math.abs(a - persisted) <= 0.001
+    end
+    return Close(actual.offsetX, expected.offsetX) and Close(actual.offsetY, expected.offsetY)
+end
+
+local function EntryAnchorsMatch(entry, candidate)
+    if type(entry) ~= "table" or type(candidate) ~= "table" then return false end
+    if not AnchorInfoMatches(entry.anchorInfo, candidate.anchorInfo) then return false end
+    if entry.anchorInfo2 or candidate.anchorInfo2 then
+        return AnchorInfoMatches(entry.anchorInfo2, candidate.anchorInfo2)
+    end
+    return true
 end
 
 local function HUDTransferLayout(source, generated, rect, controller, targetSizes)
@@ -2106,18 +2247,29 @@ local function HUDTransferLayout(source, generated, rect, controller, targetSize
     local foreverStatus = {}
     RefineStandardHUDLayout(projected, rect, defaults, controller, foreverStatus)
     CenterForeverStatus(projected, rect, foreverStatus)
+    RefineGroupHUDLayout(projected, rect, defaults, {}, nil, true)
     local nativeProjection = DeepCopy(projected)
     if not controller then RefineForeverRightBars(projected, rect, defaults, targetSizes) end
+    local systems = Enum and Enum.EditModeSystem
+    local actions = Enum and Enum.EditModeActionBarSystemIndices
     local result, defaultRows = DeepCopy(generated), {}
     for rowIndex, entry in ipairs(result.systems or {}) do
         for index, original in ipairs(source.systems or {}) do
             if original.system == entry.system and original.systemIndex == entry.systemIndex
-                and defaults[index]
-                and ((controller and entry.isInDefaultPosition == true)
-                    or SameLayoutData(entry, original) or SameLayoutData(entry, nativeProjection.systems[index])) then
-                result.systems[rowIndex] = DeepCopy(projected.systems[index])
-                defaultRows[result.systems[rowIndex]] = true
-                break
+                and defaults[index] then
+                local secondaryFromMain = not controller and systems and actions
+                    and entry.system == systems.ActionBar
+                    and (entry.systemIndex == actions.Bar2 or entry.systemIndex == actions.Bar3)
+                    and not entry.anchorInfo2 and type(entry.anchorInfo) == "table"
+                    and entry.anchorInfo.relativeTo == "MainActionBar"
+                if entry.isInDefaultPosition == true
+                    or (entry.isInDefaultPosition ~= false and EntryAnchorsMatch(entry, original))
+                    or EntryAnchorsMatch(entry, nativeProjection.systems[index])
+                    or secondaryFromMain then
+                    result.systems[rowIndex] = DeepCopy(projected.systems[index])
+                    defaultRows[result.systems[rowIndex]] = true
+                    break
+                end
             end
         end
     end
@@ -2362,11 +2514,17 @@ local function CharacterSetupLayoutContext(mainhand, expectedName, choices)
             Add(row, index, record, shared, review)
         end
     end
-    -- The selected shared HUD and the personal HUD for this input mode can coexist.
+    -- The selected shared HUD and the personal HUDs (Companion / Manual) can coexist.
     AddRecord(OffhandCharDB.mainhandLayout)
     local records = OffhandCharDB.mainhandLayoutsByMode
-    local personal = type(records) == "table" and records[LayoutModeKey(controller)]
-    if personal and personal ~= OffhandCharDB.mainhandLayout then AddRecord(personal) end
+    if type(records) == "table" then
+        local manual = IsManualSpannedGeometry()
+        local personal = records[LayoutModeKey(controller, manual)]
+        if personal and personal ~= OffhandCharDB.mainhandLayout then AddRecord(personal) end
+        for _, entry in pairs(records) do
+            if entry ~= OffhandCharDB.mainhandLayout and entry ~= personal then AddRecord(entry) end
+        end
+    end
     for index, row in ipairs(data.layouts) do
         if not accountType or row.layoutType == accountType then
             local shared = SharedLayoutRecord(LayoutName(row, ""), controller)

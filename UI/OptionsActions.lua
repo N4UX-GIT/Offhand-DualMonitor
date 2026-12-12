@@ -4,6 +4,77 @@ local CreateFrame = assert(Offhand.UIControls, "Offhand UI controls must load be
 local Actions = {}
 Offhand.OptionsActions = Actions
 
+function Actions.CreateRenderScaleCard(parent, createCard, createSlider)
+    local view, L = Offhand.Viewport, Offhand.L
+    local write = C_CVar and C_CVar.SetCVar or SetCVar
+    if not (view and view.GetRenderScale and type(write) == "function"
+        and type(GetMinRenderScale) == "function" and type(GetMaxRenderScale) == "function") then return end
+    local current = view:GetRenderScale()
+    local lower, upper = GetMinRenderScale(), GetMaxRenderScale()
+    if not current or type(lower) ~= "number" or type(upper) ~= "number"
+        or not (lower > 0 and lower < upper and upper < math.huge) then return end
+
+    -- The native minimum can be one third. A 1% step anchored there would
+    -- request 85.33% for the 85% preset and exceed the 100% maximum.
+    local sliderMin = math.floor(lower * 100 + 0.5) / 100
+    local sliderMax = math.floor(upper * 100 + 0.5) / 100
+    if sliderMin >= sliderMax then return end
+    local card = createCard(parent, L.RENDER_SCALE_TITLE, 112, L.RENDER_SCALE_HELP)
+    local rate = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    rate:SetPoint("TOPLEFT", 365, -56)
+    local pending
+    local slider = createSlider(card, "", sliderMin, sliderMax, 0.01,
+        function() return current end, function(value) pending = math.max(lower, math.min(upper, value)) end,
+        "%.0f%%", L.RENDER_SCALE_TITLE, L.RENDER_SCALE_HELP, true)
+    slider:SetPoint("TOPLEFT", 14, -59)
+    slider:SetWidth(320)
+    local left = 14
+    for _, percent in ipairs({75, 85, 100}) do
+        local scale = percent / 100
+        if lower <= scale and scale <= upper then
+            local button = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+            button:SetSize(64, 22)
+            button:SetPoint("TOPLEFT", left, -82)
+            button:SetText(percent .. "%")
+            button:SetScript("OnClick", function() slider:SetValueDirect(scale) end)
+            left = left + 68
+        end
+    end
+
+    -- Keep dragging cheap. Change the renderer once on release or direct entry.
+    slider.applyLayout = function()
+        local requested = pending
+        pending = nil
+        if requested and card:IsVisible() and requested ~= current then
+            local ok, accepted = pcall(write, "RenderScale", tostring(requested))
+            local actual = view:GetRenderScale()
+            if not ok or accepted == false or not actual or math.abs(actual - requested) > 0.005 then
+                Offhand:Print(L.RENDER_SCALE_REFUSED)
+            end
+            current = actual or current
+        end
+        slider:UpdateText()
+    end
+
+    local elapsed = 0
+    local function refresh()
+        local actual = view:GetRenderScale()
+        if actual and actual ~= current and not slider._isCustomDrag then
+            current = actual
+            slider:UpdateText()
+        end
+        local fps = view:GetFramerate()
+        rate:SetText(string.format(L.RENDER_SCALE_FPS, fps and string.format("%.0f", fps) or "?"))
+    end
+    card:SetScript("OnShow", function() elapsed = 0; refresh() end)
+    card:SetScript("OnUpdate", function(_, delta)
+        elapsed = elapsed + delta
+        if elapsed >= 0.5 then elapsed = 0; refresh() end
+    end)
+    refresh()
+    return card
+end
+
 function Actions.AddCoACursorSize(card)
     if not Offhand.API or not Offhand.API.IsCoAClient or not Offhand.API.IsCoAClient()
         or type(GetCVar) ~= "function" or type(SetCVar) ~= "function" then return end
@@ -104,12 +175,12 @@ function Actions.Install(Options, services)
             local accept = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
             accept:SetSize(210, 24)
             accept:SetPoint("BOTTOMLEFT", 32, 28)
-            accept:SetText(ACCEPT or L["BTN_CONFIRM"])
+            accept:SetText(ACCEPT or L["BTN_APPLY_SHORT"])
             frame.accept = accept
             local cancel = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
             cancel:SetSize(210, 24)
             cancel:SetPoint("BOTTOMRIGHT", -32, 28)
-            cancel:SetText(CANCEL or L["BTN_CANCEL"])
+            cancel:SetText(CANCEL or L["BTN_CLOSE"])
             cancel:SetScript("OnClick", function() frame:Hide() end)
             local function ConfirmAssignment()
                 if not frame.key then return end
@@ -223,10 +294,7 @@ function Actions.Install(Options, services)
             if Offhand.Print then
                 Offhand:Print(L["MSG_AUTOCONFIG_APPLIED"], info.description)
                 local presetLabel = L[Offhand.TopologyDetection.LayoutLabelKey(info.recommendedPreset, info.recommendedPosition)]
-                local arKey = info.recommendedAR or "16_9"
-                local localeKey = "AR_" .. arKey
-                local arLabel = L[localeKey]
-                if not arLabel or arLabel == localeKey then arLabel = arKey == "32_9" and "32:9" or arKey end
+                local arLabel = Offhand.TopologyDetection.AspectLabel(L, info.recommendedAR)
                 Offhand:Print(L["MSG_AUTOCONFIG_DETAILS"], presetLabel, info.recommendedDeckRatio * 100, arLabel)
             end
             local configFrame = services.GetConfigFrame()

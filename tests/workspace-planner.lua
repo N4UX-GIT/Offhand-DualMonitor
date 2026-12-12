@@ -49,9 +49,10 @@ local function Widget(_, _, parent)
 end
 addon.UIControls={CreateFrame=Widget, FitCompactParagraph=function() return 14 end,
     MeasureWrappedText=function() return 14 end}
-local confirm, confirmation
+local confirm, confirmation, mapSettingsOpened
 addon.WorkspaceOptions.Build({panels=Widget(),profiles=Widget(),appearance=Widget()}, Widget,
-    {Confirm=function(_,message,callback) confirmation,confirm=message,callback end})
+    {Confirm=function(_,message,callback) confirmation,confirm=message,callback end,
+     ShowMapSettings=function() mapSettingsOpened=true end})
 local function Button(text)
     for _, f in ipairs(widgets) do
         if f.scripts.OnClick and f:GetText()==text then return f end
@@ -60,6 +61,19 @@ local function Button(text)
 end
 local function Click(label) local f=Button(label); f.scripts.OnClick(f) end
 local L,r,db=addon.L,addon.WorkspaceRouting,addon.db
+local function ChooseWorkspace(id)
+    local items = {}
+    local old = MenuUtil
+    MenuUtil = {CreateContextMenu = function(owner, populate)
+        populate(owner, {CreateRadio = function(_, label, checked, select, value)
+            items[value] = {label = label, checked = checked(value), pick = function() select(value) end}
+        end})
+    end}
+    Click(L.WORKSPACE_ROUTE_DESTINATION.."  "..L.WORKSPACE_ROUTE_MAINHAND)
+    assert(items.MAINHAND.checked and items.wide and items.narrow, "Show each available screen before selecting a position")
+    items[id].pick()
+    MenuUtil = old
+end
 local ghost
 for _,f in ipairs(widgets) do if f.dragWidget then ghost=f end end
 assert(ghost)
@@ -80,7 +94,7 @@ end
 local originalMap = WorldMapFrame
 WorldMapFrame = Native(200,120)
 Click(L.WORKSPACE_PLAN_EDIT)
-Click(L.WORKSPACE_ROUTE_MAINHAND.."  >")
+ChooseWorkspace("wide")
 local startX,startY = ghost.x,ghost.y
 local function CheckGhostDelta(x,y)
     local scale=ghost.parent:GetEffectiveScale()
@@ -145,12 +159,12 @@ Click(CANCEL)
 WorldMapFrame = originalMap
 
 Click(L.WORKSPACE_PLAN_EDIT)
-Click(L.WORKSPACE_ROUTE_MAINHAND.."  >")
+ChooseWorkspace("wide")
 Drag(10,-10)
 Click(CANCEL)
 assert(not db.savedWorkspacePositions and not db.savedMainPositions and not db.workspacePanelRoutes)
 Click(L.WORKSPACE_PLAN_EDIT)
-Click(L.WORKSPACE_ROUTE_MAINHAND.."  >")
+ChooseWorkspace("wide")
 Drag(14.4,-14.4) -- board ratio .18, dialog scale .8 => 100 UIParent units
 Click(L.WORKSPACE_PLAN_APPLY)
 local saved=db.savedWorkspacePositions.WorldMapFrame
@@ -171,6 +185,38 @@ shown=true; assert(not r:ApplyPlan(draft,m)); shown=false
 m.gameRight=m.gameRight+1; assert(not r:ApplyPlan(draft,m)); m.gameRight=m.gameRight-1
 assert(r:ApplyPlan(draft,m) and not db.savedWorkspacePositions.WorldMapFrame)
 assert(db.savedMainPositions.WorldMapFrame and not r:BeginPlan("spells",m))
+do
+    local owner
+    addon.CanvasCompatibility = {GetWorldMapExternalOwner=function() return owner end,
+        GetWorldMapOwnerFacts=function(name) return name == "OpenMap" and {placementHelpKey="WORKSPACE_PLAN_OPENMAP"} end,
+        ShouldYieldWorldMap=function(name) return owner and name=="WorldMapFrame" end,
+        ShouldYieldFrameToExternalOwner=function() return false end}
+    local record = db.savedMainPositions.WorldMapFrame
+    owner = "OpenMap"
+    shown = true
+    addon.WorkspaceOptions:Refresh()
+    local function HasText(text)
+        for _, f in ipairs(widgets) do if f.shown and f:GetText() == text then return true end end
+    end
+    assert(HasText(L.WORKSPACE_PLAN_OPENMAP) and not Button(L.WORKSPACE_PLAN_EDIT).shown,
+        "the card must show the map owner's placement instructions before a player clicks")
+    assert(Button(L.MAP_SETTINGS).shown)
+    Click(L.MAP_SETTINGS)
+    local _, reason, activeOwner = r:BeginPlan("map",m)
+    assert(mapSettingsOpened and reason=="WORKSPACE_PLAN_MAP_OWNER" and activeOwner==owner)
+    owner = "LeatrixMaps"
+    addon.WorkspaceOptions:Refresh()
+    assert(HasText(string.format(L.WORKSPACE_PLAN_MAP_OWNER,owner)) and not Button(L.MAP_SETTINGS).shown
+        and db.savedMainPositions.WorldMapFrame==record, "a saved Offhand position cannot take ownership from another map addon")
+    owner = nil
+    eligible = false
+    addon.WorkspaceOptions:Refresh()
+    Click(L.WORKSPACE_PLAN_EDIT)
+    assert(HasText(L.WORKSPACE_PLAN_CLOSE) and not Button(CANCEL).shown and Button(CLOSE).shown,
+        "a visible native panel tells the player to close it and offers just one dismissal")
+    Click(CLOSE)
+    shown, eligible, addon.CanvasCompatibility = false, true, nil
+end
 
 db.savedMainPositions.CharacterFrame={x=600,y=820}
 db.savedMainPositions.AchievementFrame={x=20,y=400}
@@ -197,7 +243,7 @@ end
 assert(fullPeerLabel,"A narrow outline must also display the complete panel name in the wrapped text")
 L.WORKSPACE_ROUTE_CHARACTER = oldLabel
 local peerPosition=db.savedMainPositions.CharacterFrame
-Click(L.WORKSPACE_ROUTE_MAINHAND.."  >")
+ChooseWorkspace("wide")
 assert(not outline.shown and db.savedMainPositions.CharacterFrame==peerPosition)
 Click(CANCEL)
 

@@ -8,6 +8,7 @@ local bound, wanted = {}, {}
 local assignments, verdicts = {}, {}
 local spanned
 local locations = setmetatable({}, {__mode = "k"})
+local workspaceRevision, mainhandRevision, parentScale
 local click = "CLICK OffhandWorkspaceToggleKey:LeftButton"
 -- Bag providers add their own inventory toggle actions (MergeProviderActions).
 local inventoryAction = {TOGGLEBACKPACK=true, OPENALLBAGS=true}
@@ -25,6 +26,17 @@ local function OnWorkspace(frame, useLastLocation)
     if spanned == nil then
         local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
         spanned = metrics and metrics.isSpanned == true or false
+        -- ApplyFullLayout refreshes these bindings before Mainhand publishes
+        -- its settled monitor rectangles. A still-open frame can keep the
+        -- same UI coordinates while the workspace underneath it changes.
+        local api = Offhand.API
+        local workspace = api and api.GetWorkspaceGeometryRevision and api.GetWorkspaceGeometryRevision()
+        local mainhand = api and api.GetGeometryRevision and api.GetGeometryRevision()
+        local scale = UIParent and UIParent:GetEffectiveScale()
+        if workspace ~= workspaceRevision or mainhand ~= mainhandRevision or scale ~= parentScale then
+            for root in pairs(locations) do locations[root] = nil end
+            workspaceRevision, mainhandRevision, parentScale = workspace, mainhand, scale
+        end
     end
     if not spanned then return false end
     local x, y, w, h = frame:GetRect()
@@ -114,7 +126,14 @@ function Keys:Available()
         and type(RegisterStateDriver) == "function"
 end
 
-local function ShouldMask(action)
+local function ShouldMask(action, gamepadBagOnly)
+    if gamepadBagOnly then
+        -- ReadKeys excludes PAD inputs. Limit this exception to stock inventory
+        -- keys routed through the visible, opted-in replacement backpack.
+        if not inventoryAction[action] or providerAction[action] then return false end
+        local bags = Offhand.BagPersistence
+        return bags and bags.GetVisibleBindingRoot and OnWorkspace(bags:GetVisibleBindingRoot(true), true)
+    end
     if action == "TOGGLEWORLDMAP" then return OnWorkspace(WorldMapFrame) end
     return InventoryOnWorkspace(action)
 end
@@ -136,19 +155,23 @@ local function UpdateBindings()
     if db and db.enabled and (db.keepMapToggleOpen or db.keepBagToggleOpen)
         and not (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
         and not Offhand._displayGeometryTransitionActive and not Offhand._loggingOut
-        and Offhand.Canvas and Offhand.Canvas.CanManagePanelsFromAddon()
+        and Offhand.Canvas
         and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
         and not (EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive and EditModeManagerFrame:IsEditModeActive()) then
+        local gamepadBagOnly = not Offhand.Canvas.CanManagePanelsFromAddon()
         -- Geometry is checked at the ownership boundary for each shown root.
         for key, action in pairs(assignments) do
             local current = GetBindingAction(key, true)
             if current == click then current = bound[key] end
             if current == action or (inventoryAction[action] and inventoryAction[current]) then
-                if verdicts[current] == nil then
-                    local ok, value = pcall(ShouldMask, current)
-                    verdicts[current] = ok and value == true
+                -- In Gamepad UI all stock inventory keys share one root.
+                local route = gamepadBagOnly and inventoryAction[current] and not providerAction[current]
+                    and "OPENALLBAGS" or current
+                if verdicts[route] == nil then
+                    local ok, value = pcall(ShouldMask, current, gamepadBagOnly)
+                    verdicts[route] = ok and value == true
                 end
-                if verdicts[current] then wanted[key] = current end
+                if verdicts[route] then wanted[key] = current end
             end
         end
     end
@@ -188,9 +211,23 @@ function Keys:Update(frame)
     if observer then UpdateBindings() end
 end
 
+local function EnsureObserver()
+    if observer then return true end
+    if not Keys:Available() then return false end
+    observer = CreateFrame("Frame")
+    for _, event in ipairs({"PLAYER_ENTERING_WORLD", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_DELAYED",
+        "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED"}) do
+        observer:RegisterEvent(event)
+    end
+    observer:SetScript("OnEvent", function(_, event)
+        if event == "BAG_UPDATE_DELAYED" then Keys:Update() else Keys:Refresh() end
+    end)
+    return true
+end
+
 local trackingInventory
 function Keys:Refresh()
-    if not observer then return end
+    if not EnsureObserver() then return end
     MergeProviderActions()
     for frame in pairs(locations) do locations[frame] = nil end
     local db = Offhand.db
@@ -214,13 +251,4 @@ function Keys:Refresh()
     UpdateBindings()
 end
 
-if Keys:Available() then
-    observer = CreateFrame("Frame")
-    for _, event in ipairs({"PLAYER_ENTERING_WORLD", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_DELAYED",
-        "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED"}) do
-        observer:RegisterEvent(event)
-    end
-    observer:SetScript("OnEvent", function(_, event)
-        if event == "BAG_UPDATE_DELAYED" then Keys:Update() else Keys:Refresh() end
-    end)
-end
+EnsureObserver()

@@ -3,6 +3,10 @@ local _, Offhand = ...
 local Chat = {}
 Offhand.CanvasChat = Chat
 
+local function IsStockWrath()
+    return Offhand.isLegacyWrath and Offhand.clientBuild == "12340" and type(_G.C_Realm) ~= "table"
+end
+
 local function ReadNativeChatWindow(id)
     if not id or not FCF_GetChatWindowInfo then return end
     local ok, _, _, r, g, b, alpha, shown, _, docked = pcall(FCF_GetChatWindowInfo, id)
@@ -49,23 +53,51 @@ local function AxisShift(low, high, first, last, frameLow, frameHigh)
     return math.max(first - low, last - high)
 end
 
-local function IsOnVisibleWorkspace(metrics, frame, frameLeft, frameRight, frameBottom, frameTop)
+local function GetVisibleWorkspace(metrics, frameLeft, frameBottom, width, height)
     local regions = Offhand.WorkspaceRegions
-    local ws = regions and regions:ForFrame(metrics, frame)
+    local ws = metrics
+    if metrics.workspaceRegions then
+        local id = regions:Destination(metrics, frameLeft, frameBottom + height, width, height)
+        ws = regions:ForRegion(metrics, id)
+    end
     if not ws or not ws.workspaceLeft or not ws.workspaceRight
-        or not ws.workspaceBottom or not ws.workspaceTop then return false end
-    local cx, cy = (frameLeft + frameRight) / 2, (frameBottom + frameTop) / 2
+        or not ws.workspaceBottom or not ws.workspaceTop then return end
+    local cx, cy = frameLeft + width / 2, frameBottom + height / 2
     if cx < ws.workspaceLeft - 0.1 or cx > ws.workspaceRight + 0.1
         or cy < ws.workspaceBottom - 0.1 or cy > ws.workspaceTop + 0.1 then
-        return false
+        return
     end
     -- A short Offhand monitor can sit above a physical dead void. Still rescue
     -- an unshifted frame buried deep in that void, while respecting deliberate
     -- Edit Mode drops right down to Offhand's bottom edge.
     if ws.workspaceBottom > 1 and frameBottom < ws.workspaceBottom - 36 then
-        return false
+        return
     end
-    return true
+    return ws
+end
+
+local function WorkspaceTabShift(metrics, ws, tab, originalOffset)
+    if not tab or not tab:IsVisible() then return 0 end
+    local left, top, width, height = Offhand.WorkspaceRegions:FrameRect(tab)
+    if not left or width <= 0 or height <= 0 then return 0 end
+    -- Test the native placement. A previous correction can already have
+    -- brought the tab down, or a display change can make that correction obsolete.
+    local bottom = top + originalOffset - height
+    if bottom < ws.workspaceTop or left >= ws.workspaceRight or left + width <= ws.workspaceLeft then
+        return originalOffset
+    end
+    local function Overlaps(l, b, r, t)
+        return left < r and left + width > l and bottom < t and bottom + height > b
+    end
+    if Overlaps(metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop) then
+        return originalOffset
+    end
+    for _, region in ipairs(metrics.workspaceRegions or {}) do
+        if Overlaps(region.x, region.y, region.x + region.width, region.y + region.height) then
+            return originalOffset
+        end
+    end
+    return ws.workspaceTop - top
 end
 
 function Chat.UpdateMainhandBounds(metrics)
@@ -100,23 +132,31 @@ function Chat.UpdateMainhandBounds(metrics)
     if not left or width <= 0 or height <= 0 then return end
     local right, bottom = left + width, top - height
     local frameLeft, frameRight, frameBottom, frameTop = left, right, bottom, top
-    for _, child in pairs({ChatFrame1EditBox, ChatFrame1Tab, frame.buttonFrame}) do
-        local cx, cy, cw, ch = regions:FrameRect(child)
-        if cx then
-            left, right = math.min(left, cx), math.max(right, cx + cw)
-            bottom, top = math.min(bottom, cy - ch), math.max(top, cy)
-        end
-    end
-    if not adjustment and IsOnVisibleWorkspace(metrics, frame, frameLeft, frameRight, frameBottom, frameTop) then
-        return
-    end
-    local dx = AxisShift(left, right, metrics.gameLeft, metrics.gameRight, frameLeft, frameRight)
-    local dy = AxisShift(bottom, top, metrics.gameBottom, metrics.gameTop, frameBottom, frameTop)
-    if math.abs(dx) < 0.1 and math.abs(dy) < 0.1 then return end
     local factor = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    local workspace, originalOffset
+    if not adjustment or adjustment.workspace then
+        originalOffset = adjustment and (adjustment.original[5] - y) / factor or 0
+        workspace = GetVisibleWorkspace(metrics, left, bottom + originalOffset, width, height)
+    end
+    local dx, dy = 0, 0
+    if workspace then
+        dy = WorkspaceTabShift(metrics, workspace, ChatFrame1Tab, originalOffset)
+    else
+        for _, child in pairs({ChatFrame1EditBox, ChatFrame1Tab, frame.buttonFrame}) do
+            local cx, cy, cw, ch = regions:FrameRect(child)
+            if cx then
+                left, right = math.min(left, cx), math.max(right, cx + cw)
+                bottom, top = math.min(bottom, cy - ch), math.max(top, cy)
+            end
+        end
+        dx = AxisShift(left, right, metrics.gameLeft, metrics.gameRight, frameLeft, frameRight)
+        dy = AxisShift(bottom, top, metrics.gameBottom, metrics.gameTop, frameBottom, frameTop)
+    end
+    if math.abs(dx) < 0.1 and math.abs(dy) < 0.1 then return end
     local nextAnchor = {point, relative, relPoint, x + dx * factor, y + dy * factor}
     adjustment = {original = adjustment and adjustment.original or {point, relative, relPoint, x, y},
-        applied = nextAnchor}
+        applied = nextAnchor, workspace = workspace ~= nil}
+    if workspace and dy == originalOffset then adjustment = nil end
     SetAnchor(frame, nextAnchor)
 end
 
@@ -186,15 +226,26 @@ function Chat.Install(Canvas)
     -- Forever also defers apparently detached windows until its dock settles;
     -- only the tracked-chat path may apply those positions after settlement.
     function Canvas:ShouldDeferSecondaryChatRestore(frame, suppliedName)
-        if not frame or frame._OffhandApplyingTrackedChatPosition then return false end
+        if not frame then return false end
         local name = suppliedName or (frame.GetName and frame:GetName())
         if name and name:match("^ChatFrame%d+$") and HasCustomChatAddon() then return true end
+        if IsStockWrath() and IsSecondaryBlizzardChatFrame(frame, name) then
+            -- FloatingChatFrame_Update shows the window before restoring its saved
+            -- dock slot. An empty dock list during OnShow does not imply detachment.
+            local shown, savedSlot = ReadNativeChatWindow(tonumber(name:match("(%d+)$")))
+            return not (frame:IsShown() and (shown == true or shown == 1) and not savedSlot
+                and not frame.isDocked and GetBlizzardChatDockMembership(frame) == false)
+        end
+        if frame._OffhandApplyingTrackedChatPosition then return false end
         return IsSecondaryBlizzardChatFrame(frame, suppliedName)
             and (Offhand.isForever or IsBlizzardChatFrameDocked(frame, suppliedName))
             or false
     end
 
     function Canvas:IsInactiveNativeChatWindow(frame)
+        -- On 3.3.5a even the primary message frame can be hidden while its dock
+        -- rebuilds. Keep the native visibility decision through position restore.
+        if IsStockWrath() and frame and not frame:IsShown() then return true end
         local dock = GENERAL_CHAT_DOCK or GeneralDockManager
         if not frame or not dock or not FCFDock_GetSelectedWindow then return false end
         -- The primary frame anchors the dock even while another tab is active.
@@ -252,7 +303,7 @@ function Chat.Install(Canvas)
 
     local function RefreshDetachedChatPresentation(frame, suppliedName, restoringPosition, menuTransition)
         local name = suppliedName or (frame and frame.GetName and frame:GetName())
-        if not IsSecondaryBlizzardChatFrame(frame, name) or HasCustomChatAddon()
+        if IsStockWrath() or not IsSecondaryBlizzardChatFrame(frame, name) or HasCustomChatAddon()
             or (frame.IsForbidden and frame:IsForbidden())
             or IsForeverCombatLog(frame, name)
             or GetBlizzardChatDockMembership(frame) ~= false
@@ -614,12 +665,21 @@ function Chat:GetPlacementDiagnostics(compact)
                 if FCF_GetChatWindowInfo and index <= (NUM_CHAT_WINDOWS or 10) then
                     nativeShown, nativeDocked = ReadNativeChatWindow(index)
                 end
+                local membership = ""
+                if IsStockWrath() then
+                    local member
+                    if dock and FCFDock_HasDockedChatFrame then
+                        local ok, value = pcall(FCFDock_HasDockedChatFrame, dock, frame)
+                        if ok then member = value and true or false end
+                    end
+                    membership = " | inDock=" .. Atom(member)
+                end
                 lines[#lines + 1] = name .. " shown=" .. Atom(Read(frame, "IsShown"))
                     .. " | visible=" .. Atom(Read(frame, "IsVisible"))
                     .. " | effectiveAlpha=" .. Atom(Read(frame, "GetEffectiveAlpha"))
                     .. " | tabShown=" .. Atom(Read(_G[name .. "Tab"], "IsShown"))
                     .. " | nativeShown=" .. Atom(nativeShown) .. " | nativeDocked=" .. Atom(nativeDocked)
-                    .. " | docked=" .. Atom(Field(frame, "isDocked"))
+                    .. " | docked=" .. Atom(Field(frame, "isDocked")) .. membership
                     .. " | EditMode=" .. Atom(Field(frame, "isInEditMode"))
                     .. " | snapTarget=" .. Name(Field(frame, "snappedToFrame"))
                     .. " | parent=" .. Name(Read(frame, "GetParent"))

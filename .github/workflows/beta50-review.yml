@@ -1,0 +1,51 @@
+name: Review Beta 50 and Companion Beta 7
+run-name: Review ${{ inputs.release_tag }} ${{ inputs.draft_id && 'draft' || 'source' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Reviewed release
+        required: true
+        type: choice
+        options:
+          - v2.1.5-beta.50
+          - v2.1.9-beta.7
+      draft_id:
+        description: Optional existing GitHub draft ID. Leave blank for source and live evidence checks.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main' && github.repository == 'N4UX-GIT/Offhand-DualMonitor'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 10
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      DRAFT_ID: ${{ inputs.draft_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13.1.0
+        with:
+          luaVersion: "5.1.5"
+      - name: Check release inputs and live evidence
+        run: |
+          python -m unittest discover -s tests -p test_prepare_beta50.py
+          python scripts/check-compatibility.py --require-fresh-live
+          python scripts/prepare_beta50.py preflight "$RELEASE_TAG"
+      - name: Verify existing draft against reviewed tag and exact bytes
+        if: inputs.draft_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/prepare_beta50.py verify-draft "$RELEASE_TAG" "$DRAFT_ID"

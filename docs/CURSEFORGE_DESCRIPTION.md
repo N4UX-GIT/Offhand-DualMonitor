@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are **Offhand 2.1.5 Beta 47** and the optional **Windows Companion 2.1.9 Beta 6**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are **Offhand 2.1.5 Beta 49** and the optional **Windows Companion 2.1.9 Beta 6**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
@@ -44,40 +44,34 @@ The official website brings the interactive demo, illustrated setup guides, and 
 
 ---
 
-## Download and Quick Start
+## Install in 2 minutes
 
 ### 1. Install Offhand for your WoW client
 
-Close WoW, install Offhand through CurseForge or WowUp, and check that you selected the intended WoW installation. For manual installation, extract the `Offhand` folder from the ZIP into that client's `Interface\AddOns` folder. Launch WoW and enter the game world.
+Close WoW, install **Offhand** via CurseForge or WowUp for the client you play (Retail, WoW Forever 1.60.x private realm, Conquest of Azeroth 3.3.5a, Classic Era / Hardcore / Season of Discovery, Burning Crusade Classic Anniversary, or Mists of Pandaria Classic), or extract the `Offhand` folder into `Interface\AddOns`. Launch WoW and enter the game world.
 
-Upgrading an existing manual install? Follow the [generated-file backup instructions](https://www.offhandwow.com/#install-addon) before replacing the folder.
+Upgrading an existing manual ZIP install? Follow the [generated-file backup instructions](https://www.offhandwow.com/#install-addon) before replacing the folder.
 
-**Choose how to place the WoW window.** Companion is a separate, optional app.
+**Choose how to place the WoW window.** Companion is a separate, optional app:
 
-- **Windows:** [Get Companion from Microsoft Store](https://apps.microsoft.com/detail/9PL4PW84Q90W) for borderless placement, including mixed resolutions and stacked monitors. Leave **Auto-span WoW on launch** off for first setup. [Windows setup guide](https://www.offhandwow.com/companion.html)
-- **macOS and Linux:** Native Companion **test builds** are available in the [Offhand Discord](https://discord.gg/J2P3SM6pAY). Select **Offhand** in **Start Here** to access the project channels. You can also place the window yourself. [macOS setup](https://www.offhandwow.com/manual-spanning.html#macos) · [Linux/Wine guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
-- **Manual placement or FancyZones:** Resize the ordinary WoW window yourself, or snap it into a reusable PowerToys Canvas zone on Windows. FancyZones requires the same Windows display scaling percentage on the screens you span. [Manual placement](https://www.offhandwow.com/manual-spanning.html#manual) · [FancyZones setup](https://www.offhandwow.com/manual-spanning.html#fancyzones)
+- **Windows (Recommended):** [Get Companion from Microsoft Store](https://apps.microsoft.com/detail/9PL4PW84Q90W) for borderless placement, including mixed resolutions and stacked monitors. Leave **Auto-span WoW on launch** off for first setup. [Windows setup guide](https://www.offhandwow.com/companion.html)
+- **macOS and Linux:** Native Companion **test builds** are available in the [Offhand Discord](https://discord.gg/J2P3SM6pAY) (select **Offhand** in **Start Here**), or place WoW manually. [macOS setup](https://www.offhandwow.com/manual-spanning.html#macos) · [Linux/Wine guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
+- **Manual placement or FancyZones:** Resize Windowed WoW yourself, or snap it into a reusable PowerToys Canvas zone on Windows (FancyZones requires the same Windows scaling percentage on spanned displays). [Manual placement](https://www.offhandwow.com/manual-spanning.html#manual) · [FancyZones setup](https://www.offhandwow.com/manual-spanning.html#fancyzones)
 
-### 2. Back up your layout and follow the welcome guide
+### 2. Switch to Windowed mode and place WoW
 
-Before spanning, save a copy of your Blizzard Edit Mode layout and back up your UI addon profiles. A larger canvas can shift custom interfaces, including Ellesmere and Naowh setups. Some panels may need repositioning; Offhand does not automatically convert every third-party UI profile.
-
-Open the welcome guide or type `/offhand guide`. Select the placement method you chose above.
-
-At the display-mode step, click **Set to Windowed**. If WoW is already Windowed, continue with **Place WoW**. If your client cannot apply the change automatically, use **Open display settings**, select **Windowed**, and apply it. Windowed (Fullscreen) is a different mode.
+Before spanning, save a copy of your Blizzard Edit Mode layout and back up UI addon profiles (a larger canvas can shift custom UIs such as Ellesmere or Naowh). In `/offhand guide`, choose your placement method and click **Set to Windowed** (not **Windowed (Fullscreen)**).
 
 ### 3. Place the window, then confirm it
 
-**With Companion**
+**With Companion:**
+1. In the game world, select your displays and **Mainhand (game)** in Companion, then click **Span WoW Now**.
+2. Return to the open guide in WoW and click **Reload UI** (`/reload` if prompted). Optionally click **Check display clarity** before reloading to confirm sharp text.
+3. Click **Confirm and use this layout** to finish directly (or **Adjust alignment and scale** for seam/scale adjustments).
 
-1. Enter the game world. In Companion, select the displays and **Mainhand (game)**, then click **Span WoW Now**. Check that the window covers the intended screens.
-2. Return to the open in-game guide and click **Reload UI**. If offered, **Check display clarity** lets you inspect the first span before reloading. Type `/reload` if prompted.
-3. When the guide returns, check that the diagram marks your game screen as Mainhand. Choose **Confirm and use this layout** to keep your saved UI scale, or **Adjust alignment and scale** to fine-tune the seam and text size.
-
-**With FancyZones or manual placement**
-
-1. Place the window across the intended screens and check the edges yourself. The guide relies on your placement to identify the canvas.
-2. Choose **Window is positioned**, then **Reload UI**. When the guide returns, choose **Confirm placement**, then **Remember Window**.
+**With FancyZones or manual placement:**
+1. Span Windowed WoW across the intended displays and verify both sides are visible.
+2. Choose **Window is positioned**, then **Reload UI**. When the guide returns, choose **Confirm placement**, then **Save WoW window**.
 
 ![World of Warcraft rendered across the combined Offhand and Mainhand canvas](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-screenshot.jpg)
 
@@ -124,7 +118,7 @@ These design choices, Store availability, and security reviews do not constitute
 ## Main features
 
 - **Accessible UI workspace:** places supported maps, bags, Character panels, chat, and meters beside the game. Remembers eligible panel positions and open state, subject to native closing behavior and combat restrictions.
-- **Panel placement:** preview a closed panel in **Panel layout → Where panels open**, drag it into place and choose **Apply position**. On Forever and supported Retail and Classic clients, **Addon Tools → Find Addon Windows** helps identify a window that opens across the bezel. Type `/offhand whatsnew` for the in-game tour. [Panel placement guide](https://www.offhandwow.com/in-game-setup.html#beta45-panels)
+- **Panel placement:** preview a closed panel in **Window placement → Where panels open** (with saved **Panel layouts** above it), drag it into place, and choose **Apply position**. On Forever and supported Retail and Classic clients, **Window placement → Place addon windows → Find Addon Windows** helps identify a window that opens across the bezel. Type `/offhand whatsnew` for the in-game tour. [Panel placement guide](https://www.offhandwow.com/in-game-setup.html#beta45-panels)
 - **World Map controls:** adjust the supported map's scale and keep it open while moving. External map addons retain their own placement and scale controls.
 - **Flexible arrangements:** portrait/landscape pairs, stacked displays, unequal resolutions, and offsets through exact Companion topology. The single-display 32:9/32:10 mode provides an equal game/workspace split.
 - **Profiles and appearance:** saved profiles, themes, accents, custom backgrounds, and adjustments for supported world text, speech bubbles, and group-loot placement.
@@ -147,7 +141,7 @@ Processing stays in your browser. The generated `Offhand_UserMedia` package cont
 
 ### Clients and platforms
 
-Client targets include Retail, WoW Forever, Classic Era / Hardcore / Season of Discovery, Burning Crusade Classic Anniversary, and Mists of Pandaria Classic, on their declared interfaces. Available HUD and panel features depend on the APIs exposed by your client. Interface declarations do not establish that every feature has been live-tested on every client build.
+Client targets include Retail, WoW Forever (1.60.x private realm), Conquest of Azeroth (3.3.5a), Classic Era / Hardcore / Season of Discovery, Burning Crusade Classic Anniversary, and Mists of Pandaria Classic, on their declared interfaces. Available HUD and panel features depend on the APIs exposed by your client. Interface declarations do not establish that every feature has been live-tested on every client build.
 
 On macOS and Linux you can place the game manually or use a suitable window manager. Native Companion test builds are available through the [Offhand Discord](https://discord.gg/J2P3SM6pAY). If you run the Windows Companion under Wine, use the same user, `WINEPREFIX`, and Wine/Proton runner for WoW and Companion. This route is experimental. [Linux/Wine setup](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
 
@@ -186,8 +180,8 @@ If your settings return after `/reload` but not after a full restart, see the [C
 
 ### Recover missing panels or rebuild a HUD
 
-- **A supported window or HUD element is missing:** open `/offhand`, find **Recovery & Preview**, and choose **Recover Missing UI**. It targets fully off-screen supported elements; visible elements on either display stay where they are. Inactive abilities and interaction windows stay closed. Recovered elements may need adjustment, and HUD repairs may require a reload.
-- **You want workspace panels back on Mainhand:** **Gather Off-Screen UI** is a broader gather action. Read its confirmation: it can move supported visible workspace windows and update their saved placements, including windows that were already reachable.
+- **A supported window or HUD element is missing:** open `/offhand`, go to **Help & recovery → Recovery & Preview**, and choose **Recover Missing UI**. It targets fully off-screen supported elements; visible elements on either display stay where they are. Inactive abilities and interaction windows stay closed. Recovered elements may need adjustment, and HUD repairs may require a reload.
+- **You want workspace panels back on Mainhand:** **Move All Panels to Mainhand** (in **Help & recovery → Recovery & Preview**, or `/offhand gather`) is a broader gather action. Read its confirmation: it moves supported visible workspace windows and updates their saved placements, including windows that were already reachable.
 - **The protected HUD needs rebuilding:** leave combat and close Blizzard Edit Mode, then use **Create Mainhand HUD Layout**. This can replace edits in the generated Offhand layout and reposition visible HUD systems. Back up your layout first; use missing-only recovery when you want to preserve visible elements.
 - **Blizzard's custom-layout list is full:** open **Escape > Edit Mode**, use the layout dropdown to export a layout if needed, then delete only an unwanted custom layout. Close Edit Mode, reopen `/offhand wizard`, and retry. Offhand does not delete layouts for you.
 
@@ -199,11 +193,15 @@ To resume your usual setup, follow the [single-monitor and uninstall guide](http
 
 ### Commands
 
-- `/offhand` or `/oh`: open settings.
-- `/offhand guide`: reopen the setup guide.
+- `/offhand` or `/oh`: open the 7-tab settings panel (**Display setup**, **Window placement**, **Map & windows**, **Game HUD**, **Appearance**, **Profiles**, **Help & recovery**).
+- `/offhand guide` (or `/offhand setup`): reopen the first-time setup guide.
 - `/offhand wizard`: open display calibration.
-- `/offhand gather`: open the broader gather action; review its confirmation before moving workspace panels.
-- `/offhand diag`: show troubleshooting diagnostics.
+- `/offhand gather`: open **Move All Panels to Mainhand**; review its confirmation before moving workspace panels.
+- `/offhand verify`: open the visual display clarity check for stretched or blurry text.
+- `/offhand whatsnew`: reopen the latest release notes and Companion update info.
+- `/offhand toggle`: enable or disable Offhand dual-monitor mode.
+- `/offhand help` (or `/offhand ?`): print the slash-command summary in chat.
+- `/offhand diag`: show support diagnostics (plus `full`, `panels`, `chat`, `tooltip`, `gamepad`, `debug`).
 
 ---
 
@@ -221,24 +219,24 @@ Offhand was shaped, battle-tested, and refined through dozens of beta iterations
 
 ### Core Contributors & Active Testers
 
-*   **@who.am\_i.** — Outstanding bug hunting and combat error isolation, capturing Lua stacks across combat lockdown, quest combining errors, Error Auras, and Beta 21 Party Frame placement.
-*   **@ivellos** — Invaluable early testing, continuous multi-monitor configuration checks, and active community showcase participation.
-*   **@bludrunk** — Tireless beta testing across successive builds, fast feedback loops, and support triage, supportive ear and bit of a badass.
-*   **@alex\_292** — Dedicated daily beta testing, configuration feedback, and hands-on community troubleshooting.
-*   **@.kukaracha** — Thorough Companion app window scaling testing, text scaling feedback, and dual-display layout verification.
-*   **@jarmen4u** — Critical testing on multi-window chat behavior and helping isolate the secondary chat window reset defect across /reload.
-*   **@baddino72** — Leading Linux & Wine compatibility testing, window manager focus handling, and multi-screen UI rearrangement verification.
-*   **@luthia.** — Druid form shifting and stance bar layout testing, helping identify stance-change profile reapplication issues. Cutscene issues and more!
-*   **@moshtradamus** — Identifying and documenting mixed-height monitor dead space and edge alignment challenges.
-*   **@rich18144** — Reliable long-term beta testing, regression verification, and bug tracking across early releases.
-*   **@magic815** — Addon compatibility testing (Better Forever Chat) and chat related issues, map issues, text scale feedback, nameplate scaling and setup reports.
-*   **@\_spada** — Profile persistence feedback, dual-monitor showcases, and workflow suggestions.
-*   **@.loomi** — Battleground score frame placement reports and UI resizing feedback.
-*   **@meilu87** — Investigating and identifying Forever client rendering engine issues with AA/MSAA sharpness and tearing.
-*   **@kustos** — Windows desktop DPI scaling and issues around 3-monitor setups.
-*   **@paayog** — The first person to reach out and offer a helping hand after the Reddit debacle. Thank you!
-*   **@monky9938** — The OG Linux tester, provided compatibility, companion and general testing from day 1 of the discord!
-*   **@trapscallion** — UI frames and companion tester, security & packaging, all-round support!
+*   **@who.am\_i.** - Outstanding bug hunting and combat error isolation, capturing Lua stacks across combat lockdown, quest combining errors, Error Auras, and Beta 21 Party Frame placement.
+*   **@ivellos** - Invaluable early testing, continuous multi-monitor configuration checks, and active community showcase participation.
+*   **@bludrunk** - Tireless beta testing across successive builds, fast feedback loops, and support triage, supportive ear and bit of a badass.
+*   **@alex\_292** - Dedicated daily beta testing, configuration feedback, and hands-on community troubleshooting.
+*   **@.kukaracha** - Thorough Companion app window scaling testing, text scaling feedback, and dual-display layout verification.
+*   **@jarmen4u** - Critical testing on multi-window chat behavior and helping isolate the secondary chat window reset defect across /reload.
+*   **@baddino72** - Leading Linux & Wine compatibility testing, window manager focus handling, and multi-screen UI rearrangement verification.
+*   **@luthia.** - Druid form shifting and stance bar layout testing, helping identify stance-change profile reapplication issues. Cutscene issues and more!
+*   **@moshtradamus** - Identifying and documenting mixed-height monitor dead space and edge alignment challenges.
+*   **@rich18144** - Reliable long-term beta testing, regression verification, and bug tracking across early releases.
+*   **@magic815** - Addon compatibility testing (Better Forever Chat) and chat related issues, map issues, text scale feedback, nameplate scaling and setup reports.
+*   **@\_spada** - Profile persistence feedback, dual-monitor showcases, and workflow suggestions.
+*   **@.loomi** - Battleground score frame placement reports and UI resizing feedback.
+*   **@meilu87** - Investigating and identifying Forever client rendering engine issues with AA/MSAA sharpness and tearing.
+*   **@kustos** - Windows desktop DPI scaling and issues around 3-monitor setups.
+*   **@paayog** - The first person to reach out and offer a helping hand after the Reddit debacle. Thank you!
+*   **@monky9938** - The OG Linux tester, provided compatibility, companion and general testing from day 1 of the discord!
+*   **@trapscallion** - UI frames and companion tester, security & packaging, all-round support!
 
 ### Showcase & Community Testers
 

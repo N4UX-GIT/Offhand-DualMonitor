@@ -290,10 +290,17 @@ do
     assert(r > .7 and g > .7 and b > .7, "Pitch Black controls must stay legible")
 end
 local dialogs = {}
-for _, name in ipairs({"OffhandAddonToolsDialog", "OffhandFirstLaunchFrame", "OffhandSetupWizardFrame", "OffhandWhatsNewFrame"}) do
+for _, name in ipairs({"OffhandAddonToolsDialog", "OffhandFirstLaunchFrame", "OffhandSetupWizardFrame",
+        "OffhandWhatsNewFrame", "OffhandDisplayCheckFrame"}) do
     local window = makeMockFrame(name, 580, 360)
     addon.UIControls.StyleSurface(window, "window")
     dialogs[#dialogs + 1] = {window = window, header = addon.Themes:CreateBayHeader(window, "Title")}
+end
+do
+    local bridgeWindow = makeMockFrame("OffhandBridgeDialog", 580, 360)
+    bridgeWindow.uiSettingsBorder = true
+    addon.UIControls.StyleSurface(bridgeWindow, "window")
+    dialogs[#dialogs + 1] = {window = bridgeWindow, header = addon.Themes:CreateBayHeader(bridgeWindow, "Title")}
 end
 for _, themeKey in ipairs(addon.Themes:GetThemeList()) do
     addon.Themes:SetThemePreset(addon.db, themeKey)
@@ -312,26 +319,27 @@ for _, themeKey in ipairs(addon.Themes:GetThemeList()) do
     assert(border.r == trim.r and border.g == trim.g and border.b == trim.b)
 end
 -- A player can keep the preset's border artwork while choosing a custom trim.
-local guideWindow = dialogs[#dialogs].window
 addon.db.trimColor = "CUSTOM"
 addon.db.customTrimColor = {r=.18, g=.67, b=.83}
 addon.Options:UpdateCardThemes()
 local guideTheme = addon.Themes:GetThemeInfo(addon.db.theme)
-assert(guideWindow.backdrop.edgeFile == guideTheme.edgeFile and guideWindow.backdrop.edgeSize == guideTheme.edgeSize)
-assertTrim(guideWindow, "CUSTOM")
+for _, parts in ipairs(dialogs) do
+    assert(parts.window.backdrop.edgeFile == guideTheme.edgeFile and parts.window.backdrop.edgeSize == guideTheme.edgeSize)
+    assertTrim(parts.window, "CUSTOM")
+end
 assert(addon.WorkspaceOptions.controls.sizing,"Workspace settings omitted region sizing")
 assert(configFrame:GetHeight() == 732, "Options floating panel height must be 732px")
 local workspace = addon.WorkspaceOptions.controls
 local bottom = 0
-for _, card in ipairs({workspace.routing, workspace.sizing}) do
+for _, card in ipairs({workspace.routing, workspace.sizing, workspace.profiles}) do
     assert(card.settingsTab == configFrame.tab6, "Panel controls must share the Panel layout page")
     local _, _, _, _, y = card:GetPoint()
     assert(y and -y >= bottom, "Workspace cards overlap at " .. tostring(card.sectionLabel))
     bottom = -y + card:GetHeight()
 end
 assert(configFrame.tab6:GetHeight() >= bottom, "Page scroll height omits a workspace card")
-assert(workspace.themes.settingsTab == configFrame.tab3 and workspace.profiles.settingsTab == configFrame.tab4,
-    "Workspace appearance and panel presets must be grouped with their respective settings")
+assert(workspace.themes.settingsTab == configFrame.tab3 and workspace.profiles.settingsTab == configFrame.tab6,
+    "Workspace appearance belongs on Appearance and panel layouts belong on Window placement")
 local showPopup = addon.ShowPopup
 addon.ShowPopup = function(_, key, title, body)
     assert(key == "OFFHAND_SETTINGS_HELP" and title == addon.L.REGION_SCALE_TITLE and body == addon.L.REGION_SCALE_DETAILS)
@@ -344,8 +352,8 @@ for _, card in ipairs(configFrame.cards) do
 end
 local settingsScroll = configFrame.scrollFrame
 settingsScroll:SetHeight(480)
-configFrame.tabButtons[4].scripts.OnClick()
-configFrame.sectionButtons[2].scripts.OnClick()
+configFrame.tabButtons[6].scripts.OnClick()
+configFrame.sectionButtons[3].scripts.OnClick()
 local collapsedOffset = settingsScroll:GetVerticalScroll()
 for _, frame in ipairs(frames) do
     if frame.parent == workspace.profiles and frame:GetText() == addon.L.ADVANCED_SHOW then

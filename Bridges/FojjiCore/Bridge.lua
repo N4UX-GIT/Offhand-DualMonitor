@@ -8,11 +8,13 @@
 -- picker (Options.lua), the loot notice and fishing log (QoL.lua), the party helper (Vendor.lua),
 -- the version check (VersionCheck.lua), the copy and news boxes (UIKit.lua), the mover bar
 -- (Movers.lua), and, when their modules are loaded, the battleground log, the raid assignment
--- window, toast and import box, the group rename box, the layout bar, the chess challenge and
--- the professions window. A window the player dragged no longer matches and is left alone.
+-- window, toast and import box, the group rename box, the layout bar, the chess challenge,
+-- the professions window and the tracked items list (FojjiCore_Professions/Tracker.lua). A window
+-- the player dragged no longer matches and is left alone.
 -- Not handled here: "/fc position reset" (UIKit.lua ResetWindows) centres every window on
 -- UIParent and saves that seam spot; the mover grid and guides fill UIParent (Movers.lua) and the
--- mover saves spots as offsets from UIParent's centre; click catchers fill UIParent
+-- mover saves spots as offsets from UIParent's centre; the raid-pack layout editor's alignment
+-- grid (unnamed, FojjiCore_RaidTools/RaidPacksLayout.lua buildGrid) fills UIParent; click catchers fill UIParent
 -- (OptionsMenu.lua and the modules); the colour picker opens at the cursor.
 -- Contributed by Kintrok (@DCtheGeek).
 
@@ -42,6 +44,7 @@ local fitter = Shared.NewAnchorFitter({
     FojjiCoreLayoutBar = { "TOPLEFT", "TOPLEFT", 24, -24 },         -- FojjiCore_RaidTools/RaidPacksLayout.lua
     FojjiCoreChessChallenge = { "TOP", "TOP", 0, -150 },            -- FojjiCore_Games/Chess.lua, until saved
     FojjiCoreProfessionsWindow = { "CENTER", "CENTER", 0, 0 },      -- FojjiCore_Professions/GuideUI.lua, until saved
+    FojjiCoreProfTracker = { "RIGHT", "RIGHT", -260, 80 },          -- FojjiCore_Professions/Tracker.lua, until saved
 })
 local bridge = {}
 

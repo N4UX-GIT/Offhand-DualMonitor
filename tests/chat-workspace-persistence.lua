@@ -1219,6 +1219,98 @@ addon.Canvas:RestorePersistentFrames()
 assert(ChatFrame1:IsShown(), "native selection of General must still allow primary-chat visibility recovery")
 print("PASS: late native chat reset, queued redocking and Ellesmere ownership")
 
+-- On original Wrath, FloatingChatFrame_Update calls Show before FCF_DockFrame.
+-- GetChatWindowInfo's ninth result is the saved dock slot (2 for Combat Log).
+do
+    local oldWrath, oldBuild, oldRealm = addon.isLegacyWrath, addon.clientBuild, C_Realm
+    local oldInfo, oldMembers = FCF_GetChatWindowInfo, GeneralDockManager.DOCKED_CHAT_FRAMES
+    local oldGetParent = ChatFrame2Tab.GetParent
+    local oldHasMember = FCFDock_HasDockedChatFrame
+    local savedMain, savedWorkspace = addon.db.savedMainPositions.ChatFrame2, addon.db.savedWorkspacePositions.ChatFrame2
+    local oldOpen = addon.db.openWorkspacePanels.ChatFrame2
+    addon.isLegacyWrath, addon.clientBuild, C_Realm = true, "12340", nil
+    local shown, dockSlot = 1, 2
+    FCF_GetChatWindowInfo = function(id)
+        if id ~= 2 then return oldInfo(id) end
+        return "Journal de combat", 14, 0.2, 0.2, 0.2, 0.5, shown, 1, dockSlot
+    end
+    FCFDock_HasDockedChatFrame = function(dock, frame)
+        for _, member in ipairs(dock.DOCKED_CHAT_FRAMES) do if member == frame then return true end end
+        return false
+    end
+    local function checkReport(inDock)
+        for _, line in ipairs(addon.CanvasChat:GetPlacementDiagnostics()) do
+            if line:match("^ChatFrame2 ") then
+                assert(line:find(" | inDock=" .. inDock, 1, true), "report must distinguish membership from a saved dock slot")
+                return
+            end
+        end
+        error("Combat Log missing from chat diagnostics")
+    end
+    GeneralDockManager.DOCKED_CHAT_FRAMES = {ChatFrame1}
+    GeneralDockManager.selected = ChatFrame1
+    ChatFrame1:Show()
+    ChatFrame2.isDocked = nil
+    ChatFrame2Tab.GetParent = function() return UIParent end
+    ChatFrame2:ClearAllPoints()
+    ChatFrame2:SetPoint("BOTTOMLEFT", ChatFrame1, "BOTTOMLEFT", 0, 0)
+    addon.db.savedWorkspacePositions.ChatFrame2 = {x=120,y=610,width=640,height=257}
+    addon.db.openWorkspacePanels.ChatFrame2 = true
+    local writesBefore = CountChatStateWrites(2)
+    ChatFrame2:Show()
+    ChatFrame2.scripts.OnShow(ChatFrame2)
+    assert(CountChatStateWrites(2) == writesBefore and select(2,ChatFrame2:GetPoint(1)) == ChatFrame1,
+        "Wrath's OnShow before native docking must not turn a saved Combat Log tab into a floating window")
+
+    GeneralDockManager.DOCKED_CHAT_FRAMES = {ChatFrame1, ChatFrame2}
+    ChatFrame2Tab.GetParent = function() return GeneralDockManager end
+    checkReport("yes")
+    for _, selected in ipairs({ChatFrame1, ChatFrame2}) do
+        GeneralDockManager.selected = selected
+        if selected == ChatFrame1 then ChatFrame1:Show(); ChatFrame2:Hide()
+        else ChatFrame2:Show(); ChatFrame1:Hide() end
+        addon.Canvas:RestorePersistentFrames()
+        assert(ChatFrame1:IsShown() == (selected == ChatFrame1) and ChatFrame2:IsShown() == (selected == ChatFrame2),
+            "the selected Wrath tab must remain the only visible message frame")
+    end
+    GeneralDockManager.selected = nil
+    ChatFrame1:Hide()
+    addon.Canvas:RestorePersistentFrames()
+    assert(not ChatFrame1:IsShown(), "the primary message frame must wait for Wrath to choose its tab")
+    -- A closed window can still have an obsolete Offhand open/position record.
+    GeneralDockManager.selected, GeneralDockManager.DOCKED_CHAT_FRAMES = ChatFrame1, {ChatFrame1}
+    ChatFrame2Tab.GetParent = function() return UIParent end
+    shown, dockSlot = nil, nil
+    ChatFrame1:Show()
+    ChatFrame2:Hide()
+    addon.Canvas:RestorePersistentFrames()
+    assert(not ChatFrame2:IsShown() and CountChatStateWrites(2) == writesBefore,
+        "Wrath's saved workspace must not reopen a hidden Combat Log over General")
+    -- A deliberately detached visible Combat Log still has its own position.
+    shown = 1
+    ChatFrame2:Show()
+    ChatFrame2.scripts.OnShow(ChatFrame2)
+    checkReport("no")
+    assert(ChatFrame1:IsShown() and ChatFrame2:IsShown() and select(2,ChatFrame2:GetPoint(1)) == UIParent
+        and select(4,ChatFrame2:GetPoint(1)) == 120 and CountChatStateWrites(2) == writesBefore,
+        "explicit floating placement should restore without writing Wrath's dock or shown flags")
+    addon.db.savedMainPositions.ChatFrame2, addon.db.savedWorkspacePositions.ChatFrame2 = nil, nil
+    ChatFrame2:ClearAllPoints()
+    ChatFrame2:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 2770, 375)
+    ChatFrame2.scripts.OnShow(ChatFrame2)
+    addon.Canvas:RestorePersistentFrames()
+    assert(ChatFrame2:IsShown() and select(4,ChatFrame2:GetPoint(1)) == 2770
+        and select(5,ChatFrame2:GetPoint(1)) == 375 and CountChatStateWrites(2) == writesBefore,
+        "the player's independently positioned window must keep its own anchor")
+    addon.db.savedMainPositions.ChatFrame2, addon.db.savedWorkspacePositions.ChatFrame2 = savedMain, savedWorkspace
+    addon.db.openWorkspacePanels.ChatFrame2 = oldOpen
+    addon.isLegacyWrath, addon.clientBuild, C_Realm = oldWrath, oldBuild, oldRealm
+    FCF_GetChatWindowInfo, GeneralDockManager.DOCKED_CHAT_FRAMES = oldInfo, oldMembers
+    FCFDock_HasDockedChatFrame = oldHasMember
+    ChatFrame2Tab.GetParent = oldGetParent
+    print("PASS: original Wrath tab selection, pending dock membership, hidden and floating Combat Log")
+end
+
 do
     local previous = C_AddOns
     local oldVisible, oldAlpha = ChatFrame1.IsVisible, ChatFrame1.GetEffectiveAlpha
@@ -1391,6 +1483,67 @@ do
     assert(math.abs(chat:GetLeft() - 1930) < 0.01 and math.abs(chat:GetBottom() - 20) < 0.01,
         "right-side Offhand chat drop must not bounce back to Mainhand")
 
+    -- Bottom-aligned 1440p Mainhand with a 1080p Offhand starting two pixels up.
+    -- The center of the message area is on Offhand, but its tab starts at 1131.
+    local shortRight = {
+        isSpanned = true, screenWidth = 4480, screenHeight = 1440,
+        gameLeft = 0, gameBottom = 0, gameRight = 2560, gameTop = 1440,
+        workspaceLeft = 2560, workspaceBottom = 2, workspaceRight = 4480, workspaceTop = 1082,
+    }
+    addon.Viewport.GetMetrics = function() return shortRight end
+    editShown = true
+    place(2700, 1000)
+    assert(ChatFrame1Tab:GetBottom() == 1131, "chat must remain draggable while choosing its placement")
+    editShown = false
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 2700 and ChatFrame1Tab:GetTop() == 1082,
+        "lower the entirely stranded tab just onto the same Offhand without moving it sideways")
+    local correctedAnchor = chat.points[1]
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat.points[1] == correctedAnchor, "repeated layout must leave the recovered anchor in place")
+    addon.CanvasChat.UpdateMainhandBounds(nil)
+    assert(chat:GetLeft() == 2700 and chat:GetBottom() == 1000,
+        "restoring the game window must release the temporary tab correction")
+
+    place(2700, 1000)
+    assert(ChatFrame1Tab:GetTop() == 1082)
+    shortRight.workspaceBottom, shortRight.workspaceTop = 360, 1440
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 2700 and chat:GetBottom() == 1000,
+        "raising Offhand while spanned must release the correction when the original tab is reachable")
+    shortRight.workspaceBottom, shortRight.workspaceTop = 2, 1082
+
+    place(2700, 1000)
+    place(2800, 940) -- The lower 11 pixels of the tab are accessible.
+    addon.CanvasChat.UpdateMainhandBounds(nil)
+    assert(chat:GetLeft() == 2800 and chat:GetBottom() == 940,
+        "a newer reachable placement must supersede the correction, including on unspan")
+
+    place(2520, 1000) -- The message center is on Offhand; 40 pixels of the tab are on Mainhand.
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 2520 and chat:GetBottom() == 1000,
+        "a tab reachable across the seam must retain its native placement")
+
+    shortRight.primaryWorkspaceRegion = "right"
+    shortRight.workspaceRegions = {
+        {id="right", x=2560, y=2, width=1920, height=1080},
+        {id="above", x=2560, y=1082, width=1920, height=358},
+    }
+    place(2700, 1000)
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 2700 and chat:GetBottom() == 1000,
+        "a tab reachable on another workspace above the chat must retain its native placement")
+    shortRight.primaryWorkspaceRegion, shortRight.workspaceRegions = nil, nil
+
+    -- The workspace is in UIParent units while SetPoint uses the chat frame's scale.
+    for _, part in ipairs({chat, ChatFrame1Tab, box, chat.buttonFrame}) do part.effectiveScale = 0.8 end
+    place(3375, 1250)
+    addon.CanvasChat.UpdateMainhandBounds(shortRight)
+    assert(chat:GetLeft() == 3375 and math.abs(ChatFrame1Tab:GetTop() * 0.8 - 1082) < 0.01,
+        "scaled chat must land on the physical workspace edge")
+    addon.CanvasChat.UpdateMainhandBounds(nil)
+    for _, part in ipairs({chat, ChatFrame1Tab, box, chat.buttonFrame}) do part.effectiveScale = 1 end
+
     -- Short Offhand bottom-edge drop stays on Offhand while deep dead void still rescues.
     addon.Viewport.GetMetrics = function() return span end
     chat:SetSize(400, 100)
@@ -1404,4 +1557,79 @@ do
     chat.buttonFrame = nil
     EditModeManagerFrame = prevManager
     print("PASS: Forever Edit Mode Offhand chat placements and minimal Mainhand nudging verified")
+end
+
+do
+    local fixture, bridge = {modules = {}, API = {BRIDGE_CONTRACT = 1}}
+    assert(loadfile("Core/PopupBounds.lua"))("Offhand", fixture)
+    local span = {
+        screenWidth = 5440, screenHeight = 4225, paddedDualDisplay = true,
+        gameLeft = 1440, gameRight = 4000, gameBottom = 1671, gameTop = 3111,
+        workspaceLeft = 0, workspaceRight = 1440, workspaceBottom = 1665, workspaceTop = 4225,
+    }
+    fixture.API.IsForeverClient = function() return true end
+    fixture.API.GetOptionsMetrics = function() return span end
+    fixture.API.GetOptionsWindowHelpers = function() return fixture.PopupBounds.optionsWindowHelpers end
+    fixture.API.RegisterAddonData = function() end
+    fixture.API.RegisterBridge = function(_, registered) bridge = registered end
+    assert(loadfile("Bridges/Chattynator/Bridge.lua"))("Offhand", fixture)
+    local chat = makeMockFrame("ProviderPrimary", 820, 220)
+    local handler = {GetPoint = function() return "TOPLEFT", chat end, IsForbidden = function() return false end}
+    Chattynator = {API = {GetHyperlinkHandler = function() return handler end}}
+    chat.GetID = function() return 1 end
+    chat.GetParent = function() return handler end
+    chat.IsProtected = function() return false end
+    chat:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 16, 17)
+    bridge:Refresh("layout")
+    assert(chat:GetBottom() == 1682 and chat:GetLeft() == 16, "recover the saved portrait margin")
+    bridge:Refresh("tick")
+    assert(chat:GetBottom() == 1682 and chat:GetNumPoints() == 1, "repeated updates must be stable")
+    span.paddedDualDisplay = false
+    bridge:Refresh("layout")
+    assert(chat:GetBottom() == 17, "removing padding must release the temporary offset")
+    span.paddedDualDisplay = true
+    bridge:Refresh("layout")
+    chat:ClearAllPoints()
+    chat:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 1550, 1800)
+    bridge:Refresh("tick")
+    span.paddedDualDisplay = false
+    bridge:Refresh("layout")
+    assert(chat:GetLeft() == 1550 and chat:GetBottom() == 1800, "respect the player's new visible anchor")
+    Chattynator = nil
+
+    local namespace, observe = {}
+    fixture.API.GetBridgeNamespace = function() return namespace end
+    assert(loadfile("Bridges/Baganator/Data.lua"))("Offhand", fixture)
+    assert(loadfile("Bridges/Baganator/Bags.lua"))("Offhand", fixture)
+    local function backpack(view)
+        local bag = makeMockFrame("Baganator_" .. view .. "ViewBackpackViewFrameblizzard", 435, 478)
+        bag.GetParent = function() return UIParent end
+        bag.IsForbidden = function() return false end
+        bag.IsProtected = function() return false end
+        bag:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 1600, 18)
+        return bag
+    end
+    local bag, category = backpack("Single"), backpack("Category")
+    Baganator = {API = {Skins = {
+        GetAllFrames = function() return {{regionType = "ButtonFrame", region = bag}} end,
+        RegisterListener = function(callback) observe = callback end,
+    }}}
+    span.paddedDualDisplay = true
+    bridge:Refresh("layout")
+    assert(bag:GetBottom() == 1683, "show the open backpack on the visible span")
+    category:Hide()
+    observe({regionType = "ButtonFrame", region = category})
+    bridge:Refresh("tick")
+    assert(category:GetBottom() == 18, "an inactive view keeps its anchor")
+    category:Show()
+    bridge:Refresh("tick")
+    assert(category:GetBottom() == 1683, "recover a newly opened view")
+    category:ClearAllPoints()
+    category:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 16, 1900)
+    span.paddedDualDisplay = false
+    bridge:Refresh("layout")
+    assert(bag:GetBottom() == 18 and category:GetBottom() == 1900, "release only owned anchors")
+    Baganator = nil
+    print("PASS: padded controller span recovers Baganator backpacks")
+    print("PASS: padded controller span preserves Chattynator primary window ownership and margins")
 end

@@ -184,9 +184,12 @@ local function Render(direction)
     dialog.pages:SetText(string.format("%d / %d", dialog.page, pages))
     Plot(dialog.before, context, rows, false, direction, dialog.rowSelection, offset)
     Plot(dialog.after, context, rows, true, direction, dialog.rowSelection, offset)
-    local selected, blocked = 0, 0
+    local selected, blocked, needsProfileImport = 0, 0, false
     for _, row in ipairs(rows) do
-        if (row.position or row.anchor) and dialog.rowSelection[row.map.key] ~= false then selected = selected + 1 end
+        if (row.position or row.anchor) and dialog.rowSelection[row.map.key] ~= false then
+            selected = selected + 1
+            if row.position and not row.map.profileRoot then needsProfileImport = true end
+        end
         if not (row.position or row.anchor or row.followKey) and row.reason ~= "ELLESMERE_HUD_KEEP" then
             blocked = blocked + 1
         end
@@ -216,7 +219,7 @@ local function Render(direction)
     if context and context.block == "ELLESMERE_HUD_OVERRIDES" then
         summary = L["ELLESMERE_HUD_OVERRIDES_HELP"]
     end
-    if direction ~= "blizzard" and context and not context.block and selected > 0 then
+    if direction ~= "blizzard" and context and not context.block and needsProfileImport then
         summary = (summary ~= "" and summary .. "\n" or "") .. L["ELLESMERE_HUD_NEW_PROFILE_NAME"]
     end
     dialog.status:SetText(summary)
@@ -264,6 +267,23 @@ local function ReviewImport(plan, rows)
             return false
         end
         return true
+    end
+
+    local needsProfileImport = false
+    for _, row in ipairs(rows) do
+        if row.position and not row.map.profileRoot then
+            needsProfileImport = true
+            break
+        end
+    end
+    if not needsProfileImport then
+        local called, opened, reason = pcall(Transfer.OpenImport, Transfer, rows, function(result)
+            if onDismiss then onDismiss(result) end
+        end)
+        if not (called and opened) then
+            Failed(reason == "ELLESMERE_HUD_OVERRIDES" and reason or nil)
+        end
+        return
     end
 
     -- Let the click and preview close finish before opening the load-on-demand
@@ -380,10 +400,12 @@ local function CreateDialog()
         if callback then C_Timer.After(0, callback) end
     end)
     if UISpecialFrames then table.insert(UISpecialFrames, frame:GetName()) end
-    Controls.StyleSurface(frame, "window")
     local title = Label(frame, "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 18, -15)
+    title:SetPoint("TOPLEFT", 18, -18)
     title:SetText(L["ELLESMERE_HUD_VISUAL"])
+    frame.title = title
+    frame.uiSettingsBorder = true
+    Controls.StyleSurface(frame, "window")
     frame.subtitle = Label(frame, "GameFontHighlightSmall")
     frame.subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
     frame.subtitle:SetPoint("RIGHT", frame, "RIGHT", -18, 0)
@@ -441,7 +463,7 @@ local function CreateDialog()
     frame.next = Button(frame, "BTN_NEXT", 90, function() frame.page = frame.page + 1; Render(frame.direction) end)
     frame.next:SetPoint("LEFT", frame.pages, "RIGHT", 12, 0)
     local close = Button(frame, "BTN_CLOSE", 120, function() frame:Hide() end)
-    close:SetPoint("BOTTOMRIGHT", -18, 14)
+    close:SetPoint("BOTTOMRIGHT", -18, 18)
     frame.apply = Button(frame, "ELLESMERE_HUD_REVIEW_IMPORT", 228, Apply)
     frame.apply:SetPoint("RIGHT", close, "LEFT", -8, 0)
     frame.status = Label(frame, "GameFontHighlightSmall")
@@ -455,6 +477,7 @@ end
 function Transfer:ShowPreview(direction, onDismiss)
     if not self:IsAvailable() then return end
     if not dialog then dialog = CreateDialog() end
+    Controls.StyleSurface(dialog, "window")
     local m = API.GetViewportMetrics()
     local scale = Controls.FitDialog(dialog, m)
     dialog:ClearAllPoints()

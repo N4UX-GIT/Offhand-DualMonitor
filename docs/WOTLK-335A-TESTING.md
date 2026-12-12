@@ -1,7 +1,124 @@
-# WotLK 3.3.5a Compatibility Test Plan
+# Wrath 3.3.5a compatibility tests
 
-Offhand's original-Wrath target is experimental until this matrix passes on an
-unmodified 3.3.5a client reporting build `12340` and interface `30300`.
+## Warmane Windows test candidate
+
+The Warmane report shows Store Companion `2.1.9-beta.6`, addon Beta 49
+and WoW `3.3.5 / 12340 / Jun 24 2010 / 30300`. Companion listed
+`World of Warcraft · Wow` and reported **Layout sent to WoW** for two
+1920×1080 displays with Display 1 as Mainhand. After reload, Step 4 still
+reported a window mismatch. The Store build can write a layout for that
+process, but only selects its build-12340 window handling for Ascension.
+The screenshots do not contain native window measurements.
+
+The paired Warmane Companion recognizes `Wow.exe` with Windows file version
+`3.3.5.12340`. A separate Windows file-read regression reproduced a timing
+failure in the first private candidate. Test 2 listens for the next marker
+read as soon as it has handled the previous one. The reporter subsequently
+confirmed the spanned UI and that action bars returned on Restore Window.
+
+A later full-screen screenshot shows the French welcome page with its title
+bar visible and its **Commencer** button below the screen. The reporter had
+clicked **Span WoW Now** on Step 1. The guide's pre-span bounds and the
+installed candidate are unknown. Test 3 added guide sizing controls. Test 4
+also addresses an unfinished manual calibration that kept taking the reporter
+back to the wizard when they typed `/offhand guide`. Test 5 makes the guide's
+size controls available on all supported clients and adds checks for the
+completed-setup, chat and buff reports below. Tests 3–5 use the Test 2 Companion.
+
+1. Close WoW and exit Store Companion from its tray menu. Extract the entire
+   Test 5 ZIP. Back up the previous addon outside the AddOns folder, then
+   copy `AddOns\Offhand` into the Warmane installation's `Interface\AddOns`.
+   Keep your existing SavedVariables.
+2. Run `Companion\Offhand.exe` from the extracted folder. Its title must
+   include **Warmane Step 4 Test 2**. Start one Warmane client in Windowed
+   mode and select **Wow (Wrath 3.3.5a)** in Companion. In game,
+   `/offhand diag` should show `beta50-setup-test5`.
+   Open `/offhand guide` and check that **Commencer** is visible on the French
+   welcome page. Use the **−** and **+** buttons in the title bar to adjust
+   the size of the guide. To reproduce the report, leave Step 1 open,
+   click **Span WoW Now** in Companion and check the footer before reloading.
+   Choose **Commencer** and check that the footer stays reachable after
+   advancing and going back.
+3. For the reported setup, keep both 1920×1080 displays selected and Display 1
+   as Mainhand. Resume Step 4, click **Span WoW Now** in Companion and
+   **Reload UI** in the guide. Leave Companion running through the reload.
+   Check that the world is on Mainhand, the minimap is round and the pointer
+   lines up on both screens. Confirm the layout and continue to Step 5.
+4. Click **Restore Window**, type `/reload`, and compare the window position,
+   size, borders and HUD with their starting state. If Step 4 stays locked,
+   capture the Companion client label and status plus the **Wrath window**
+   and **Topology** lines from `/offhand diag` before restoring. If the picker
+   lacks the Wrath label, record the Windows file version of the running Wow.exe.
+
+### Switching from an unfinished manual calibration
+
+1. With manual placement confirmed and calibration in progress, note the
+   current calibration step. Type `/offhand guide` and choose to continue
+   calibration. Verify that the wizard opens at the same step.
+2. Type `/offhand guide restart` and cancel the confirmation. Verify that
+   your calibration step and placement method are still available.
+3. Run the command again and confirm. The welcome page should open. Choose
+   **Start setup**, select Companion, and proceed through window placement.
+   After the guide's required reload, check that setup follows the Companion
+   route. Your saved profiles, HUD layouts and calibration values should
+   still be present.
+
+### Relaunching after completing setup
+
+The reporter completed setup with Test 2 and saw the guide again after
+**Exit Game** and a relaunch without a span. In a cold-start simulation, both
+the Manual and Companion routes retained completion when the two native
+SavedVariables tables were saved and loaded. An old Companion layout could
+still prompt a Manual user to place the window again. Test 5 corrects that case.
+
+1. With the existing profile and character, capture `/offhand diag` after
+   finishing setup. Note the placement method and one distinctive saved value.
+2. Use **Exit Game**. Relaunch the same installation, account and character
+   with automatic spanning off. Before pressing Span, restarting the guide
+   or using `/reload`, capture any prompt and `/offhand diag` again.
+3. Compare the **Wrath saved state at UI load** line with the current setup
+   status and the value from step 1. A completed Companion setup may request
+   the saved window placement again. After applying the span, verify the
+   existing calibration and panel placement.
+
+### Chat windows on stock Wrath
+
+The French screenshot shows the Combat Log filters and overlapping message
+text. To distinguish docked tabs from two floating windows, run
+`/offhand diag chat` while the overlap is visible. Capture the selected tab
+and the `ChatFrame1` and `ChatFrame2` lines, including visibility, dock
+membership and anchor. Then switch between General and Combat Log and
+check whether each displays only its own messages. Keep any deliberately
+detached window in its existing position for this comparison.
+
+### Dominos and Bartender4 action bars
+
+For the Test 6 addon-only update, exit WoW, back up the old Offhand folder
+outside AddOns, and copy the ZIP's `Offhand` folder to `Interface\AddOns`.
+Keep the Test 2 Companion and existing WTF settings. Reapply the span
+and reload to refresh the Companion layout after installing the addon.
+The candidate line in `/offhand diag` should read `warmane-bars-test6`.
+
+The Warmane reporter confirmed the Test 5 UI and span. Their capture shows
+a 3840×2160 canvas with two 1920×1080 displays in the upper half. Dominos
+1.16.2 positions numbered bars relative to UIParent. Bartender4
+4.4.2-12-g94f3b58 also uses UIParent for its action bars. A bottom anchor
+can therefore lie below both monitors. The screenshot does not include the
+providers' versions, anchors or visibility.
+
+Test 6 temporarily moves a numbered, screen-anchored bar fully outside
+both display rectangles into Mainhand on stock Wrath with a standard
+Companion span. The provider controls its own buttons, visibility and profile.
+Test Dominos and Bartender4 separately on the same character. With each
+enabled, check the bars and normal keybinds before Span, after Span and
+reload, and after Restore Window. Check paging and entering/leaving combat.
+If a bar still disappears, capture `/offhand diag bars` while spanned and
+after Restore. The report includes the loaded versions and each recognized
+bar's visibility, alpha, rectangle in UIParent units, and whether Offhand
+adjusted it. On December 10 the reporter confirmed both Dominos and Bartender4
+action bars work with Test 6. The Warmane investigation is closed for Beta 50
+and Companion beta 7 preparation. The installed bar versions, individual
+combat and paging checks, and cold-start disk contents were not reported.
 
 ## Install
 
@@ -11,8 +128,21 @@ unmodified 3.3.5a client reporting build `12340` and interface `30300`.
    **Load out of date AddOns**.
 4. Enable Lua errors with `/console scriptErrors 1`, then restart or `/reload`.
 
-Use manual Windowed-mode spanning for the unmodified client. Record the
-customized Conquest of AzerothCore client separately using the steps below.
+## Beta 47 setup and calibration, December 2, 2026
+
+On CoA build `12340` with DragonUI 3.0, the published Beta 47 addon detected
+that the saved span did not match the single-monitor window. **Window Setup**
+opened the guide. **Start setup**, **Use Companion**, **Already installed** and
+**Place WoW** advanced to the placement page.
+
+Windows Companion 2.1.9-beta.6 spanned the selected CoA window across a
+2560×1440 Mainhand on the right and a 1440×2560 workspace on the left.
+After **Reload UI**, the guide confirmed the span and Companion version.
+**Adjust alignment and scale** opened seam calibration. Advancing with zero
+bottom offset and 70% UI scale, then choosing **Create Mainhand HUD Layout**,
+produced the “Offhand Mainhand” preset. Offhand reported 35 HUD systems moved
+and confirmed that it saved the configuration. Companion subsequently confirmed
+**Restore Window**. This run used a copy of an existing profile.
 
 ## Conquest of AzerothCore, Windows QA14
 
@@ -232,6 +362,22 @@ cover PvE Mode before Span, while spanned and after Restore in both ordinary
 Windowed and Windowed (Fullscreen). Both runs checked native enchant anchors.
 The visible icon, spacing and expiry of an active weapon enchant still need a live test.
 
+### Warmane buff placement
+
+On stock Wrath build 12340, the client anchors `BuffFrame` to
+`ConsolidatedBuffs` every rendered frame while neither weapon has a temporary
+enchant. Older Offhand builds also repositioned `BuffFrame` because their
+exception depended on CoA's `VanityBuffs`. The Lua regression now checks that
+native aura updates schedule no Offhand layout, and that Span and Restore move
+only the default aura root. [Pinned Wrath FrameXML](https://github.com/tekkub/wow-ui-source/blob/c4e0255fc574598428ee1c25f160ab949798bc98/FrameXML/BuffFrame.lua#L381-L405)
+
+On Warmane, track one named long-duration buff near the minimap before Span,
+after Span and reload, and after Restore. Check whether its position changes
+while its duration counts down. With a temporary weapon enchant, check its
+icon and timer beside the buffs and watch the row when the enchant expires.
+If two icons remain visible, record the tooltip name of each and which addon
+owns each frame, if known. Acceptance on the reporter's client remains open.
+
 ### Compatibility checks
 
 1. Log in with no Lua error and run `/offhand diag`.
@@ -254,6 +400,5 @@ Include the first complete Lua error, the full `/offhand diag` output, window
 pixel dimensions, Mainhand dimensions and side, UI scale, and whether the error
 occurred on login, `/reload`, opening settings, or opening a specific panel.
 
-Do not treat a successful load alone as full compatibility. The original Wrath
-container, map, secure-frame, and rendering behavior must all pass the checks
-above before this target is promoted from experimental.
+Record which checks passed on CoA and which still need a live run. For a
+portrait-display report, also record the display connection and orientation.

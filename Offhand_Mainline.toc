@@ -1,14 +1,14 @@
-## Interface: 120107, 120105, 120100, 120007, 120005, 16001
+## Interface: 120200, 120107, 120105, 120100, 120007, 120005, 16001
 ## AllowLoadGameType: standard, camelot
 ## OptionalDeps: WaypointUI
 ## Title: |cffffbd0aOffhand|r |cffffffff[Multi-Monitor Setup]|r
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.47
-## X-Offhand-Addon-Release: beta.47
+## X-Offhand-Release: beta.50
+## X-Offhand-Addon-Release: beta.50
 ## X-Offhand-Companion-Version: 2.1.9
-## X-Offhand-Companion-Release: beta.6
+## X-Offhand-Companion-Release: beta.7
 ## X-Offhand-Companion-Protocol: 1
 ## X-Offhand-Topology-Schemas: 1,2,3
 ## X-Offhand-Max-Workspaces: 3
@@ -30,10 +30,12 @@ Core\CoAWindowConfirm.lua
 Core\CoADisplay.lua
 Core\Init.lua
 Core\ClientRuntime.lua
+Core\GamepadDiagnostics.lua
 Core\ForeverState.lua
 Core\Config.lua
 Core\UserMedia.lua
 Core\ManualCanvas.lua
+Core\ManualWindowLayout.lua
 Core\WindowCoverage.lua
 Core\WorkspaceRegions.lua
 Core\WorkspaceScale.lua
@@ -113,6 +115,7 @@ UI\AddonWindowSelection.lua
 UI\Options.lua
 UI\SetupVisuals.lua
 UI\DisplayIdentify.lua
+UI\ManualDragGuide.lua
 UI\DisplayCheck.lua
 UI\Minimap.lua
 UI\Onboarding.lua
@@ -120,16 +123,20 @@ UI\WhatsNew.lua
 UI\Wizard.lua
 # Built-in Bridges
 Bridges\Shared\DefaultAnchors.lua
+Bridges\Shared\WrathActionBars.lua
 Bridges\Ace3\Bridge.lua
+Bridges\Achievements\Bridge.lua
 Bridges\AdiBags\Bridge.lua
 Bridges\AllTheThings\Bridge.lua
 Bridges\AnglersJournal\Bridge.lua
+Bridges\Angleur\Bridge.lua
 Bridges\ArkInventory\Bridge.lua
 Bridges\ArkInventory\Bags.lua
 Bridges\Atlas\Bridge.lua
 Bridges\AtlasLoot\Bridge.lua
 Bridges\Attune\Bridge.lua
 Bridges\Auctionator\Bridge.lua
+Bridges\Auctioneer\Bridge.lua
 Bridges\Baganator\Data.lua
 Bridges\Baganator\Bags.lua
 Bridges\Bagnaros\Bridge.lua
@@ -147,21 +154,31 @@ Bridges\BetterBlizzFrames\Bridge.lua
 Bridges\BetterBlizzPlates\Bridge.lua
 Bridges\BigWigs\Bridge.lua
 Bridges\BlizzMove\Bridge.lua
+Bridges\BooksOnMap\Bridge.lua
 Bridges\BtWQuests\Bridge.lua
 Bridges\BugSack\Bridge.lua
+Bridges\Capping\Bridge.lua
 Bridges\Carbonite\Bridge.lua
 Bridges\Cell\Bridge.lua
 Bridges\Chattynator\Bridge.lua
 Bridges\ClassicUIForever\Bridge.lua
 Bridges\ConsolePort\Bridge.lua
 Bridges\CooldownManagerCentered\Bridge.lua
+Bridges\CraftersJournal\Bridge.lua
+Bridges\CraftProfit\Bridge.lua
+Bridges\DandersFrames\Bridge.lua
+Bridges\DandersMover\Bridge.lua
+Bridges\DarkMode\Bridge.lua
 Bridges\DBM\Bridge.lua
 Bridges\Decursive\Bridge.lua
 Bridges\Details\Bridge.lua
 Bridges\DialogueUI\Bridge.lua
+Bridges\DoesItDie\Bridge.lua
+Bridges\DoesItDiePlus\Bridge.lua
 Bridges\Dominos\Bridge.lua
 Bridges\DonCore\Bridge.lua
 Bridges\DragonUI\Layout.lua
+Bridges\DungeonsForever\Bridge.lua
 Bridges\EasyFishing\Bridge.lua
 Bridges\EllesmereUI\Bridge.lua
 Bridges\EllesmereUI\Bags.lua
@@ -178,15 +195,19 @@ Bridges\ForeverAuras\Bridge.lua
 Bridges\ForeverCore\Bridge.lua
 Bridges\ForeverDungeonJournal\Bridge.lua
 Bridges\ForeverDungeonJournal\Anchors.lua
+Bridges\ForeverDungeonRoutes\Bridge.lua
 Bridges\ForeverLedger\Bridge.lua
 Bridges\ForeverLevelingBiS\Bridge.lua
 Bridges\ForeverPlus\Bridge.lua
+Bridges\ForeverThreat\Bridge.lua
 Bridges\ForeverXPBar\Bridge.lua
 Bridges\Gargul\Bridge.lua
 Bridges\Gathercraft\Bridge.lua
 Bridges\GatherLite\Bridge.lua
 Bridges\GearQuest\Bridge.lua
 Bridges\GlowingBars\Bridge.lua
+Bridges\Grid2\Bridge.lua
+Bridges\Guidelime\Bridge.lua
 Bridges\HandyNotes\Bridge.lua
 Bridges\HealBot\Bridge.lua
 Bridges\Inventorian\Bridge.lua
@@ -198,6 +219,8 @@ Bridges\LFGForever\Bridge.lua
 Bridges\LibQTip\Bridge.lua
 Bridges\LibUIDropDownMenu\Bridge.lua
 Bridges\LibWindow\Bridge.lua
+Bridges\LoreForever\Bridge.lua
+Bridges\Manners\Bridge.lua
 Bridges\MapUtils\Bridge.lua
 Bridges\MapWise\Data.lua
 Bridges\MapWise\Bridge.lua
@@ -206,9 +229,12 @@ Bridges\MiniAuras\Bridge.lua
 Bridges\MinimapButtonButton\Bridge.lua
 Bridges\MobInfo2\Bridge.lua
 Bridges\Mapster\Bridge.lua
+Bridges\MountRoutePlanner\Bridge.lua
 Bridges\MoveAny\Bridge.lua
 Bridges\MoveMyBags\Bridge.lua
 Bridges\MRT\Bridge.lua
+Bridges\Myslot\Bridge.lua
+Bridges\Narcissus\Bridge.lua
 Bridges\NorthernSkyRaidTools\Bridge.lua
 Bridges\NovaInstanceTracker\Bridge.lua
 Bridges\OneForAll\Data.lua
@@ -218,6 +244,8 @@ Bridges\OpenMap\Contract.lua
 Bridges\OpenMap\Recovery.lua
 Bridges\OpenMap\Map.lua
 Bridges\OpenMap\Init.lua
+Bridges\OpenXP\Bridge.lua
+Bridges\PallyPower\Bridge.lua
 Bridges\Pawn\Bridge.lua
 Bridges\PitBull4\Bridge.lua
 Bridges\Plater\Bridge.lua
@@ -230,6 +258,7 @@ Bridges\ProcDoc\Bridge.lua
 Bridges\Questie\Bridge.lua
 Bridges\Questie\Rules.lua
 Bridges\Questie\Options.lua
+Bridges\RareNet\Bridge.lua
 Bridges\RareScanner\Bridge.lua
 Bridges\RedIsFriend\Bridge.lua
 Bridges\RestedXP\Bridge.lua
@@ -240,18 +269,25 @@ Bridges\ShortestPathForever\Bridge.lua
 Bridges\SilverDragon\Bridge.lua
 Bridges\Simulationcraft\Bridge.lua
 Bridges\SkillUpForever\Bridge.lua
+Bridges\Skillwright\Bridge.lua
+Bridges\SocialDiary\Bridge.lua
 Bridges\SpeedyAutoLoot\Bridge.lua
+Bridges\SpellActivationOverlay\Bridge.lua
 Bridges\Spoken\Bridge.lua
+Bridges\TellMeWhen\Bridge.lua
 Bridges\ThreatClassic2\Bridge.lua
 Bridges\ThreatPlates\Bridge.lua
 Bridges\TinyTooltip\Bridge.lua
 Bridges\TinyTooltipReforged\Bridge.lua
 Bridges\TipTac\Bridge.lua
 Bridges\Titan\Bridge.lua
+Bridges\TotalRP3\Bridge.lua
+Bridges\TrainerSpells\Bridge.lua
 Bridges\Tukui\Bridge.lua
 Bridges\VuhDo\Bridge.lua
 Bridges\WaypointUI\Bridge.lua
 Bridges\WhatsTraining\Bridge.lua
+Bridges\WhisperMessenger\Bridge.lua
 Bridges\WIM\Bridge.lua
 Bridges\XPerl\Bridge.lua
 Bridges\ZPerl\Bridge.lua

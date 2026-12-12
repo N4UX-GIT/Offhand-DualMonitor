@@ -181,6 +181,141 @@ onEvent(nil, "PLAYER_CONTROL_GAINED")
 flush()
 assert(not tracker.paused and not bag.shown, "ordinary control gain resumes capture without opening bags")
 
+-- Baganator's gamepad combat CloseAll and the root hide are synchronous,
+-- but the provider may hear CloseAll on either side of its own hide handler.
+do
+    local now, opens = 1, 0
+    local previousTime, previousSyndicator = GetTime, Syndicator
+    local previousGamepad = GamepadMode
+    -- Model 71346 duplicate registration and the distinction between
+    -- activating a frame and switching control away from the character.
+    local manager = {isUIFocused = false}
+    GamepadMode = {FrameControlsManager = manager}
+    function manager:SkipGamepadAutoFocus(frame) frame.skipGamepadAutoFocus = true end
+    function manager:ReenableGamepadAutoFocus(frame) frame.skipGamepadAutoFocus = nil end
+    function manager:FrameShown(frame, popup)
+        assert(frame == bag and frame.shown and not combat)
+        if self.registered == frame then return false end
+        self.registered = frame
+        self.isUIFocused = not (popup and frame.skipGamepadAutoFocus)
+        return true
+    end
+    GetTime = function() return now end
+    Syndicator = { API = { GetCurrentCharacter = function() return "Current" end } }
+    Baganator.CallbackRegistry.TriggerEvent = function(_, event)
+        assert(event == "BagShow" and not combat)
+        opens = opens + 1
+        bag:Show()
+        C_Timer.After(0, function() manager:FrameShown(bag, false, true) end)
+    end
+    addon.isForever, addon.IsGamepadUIEnabled = true, function() return true end
+    canManagePanels = false -- native Gamepad UI still owns ordinary panel management
+    local function enter(open, hideFirst)
+        now = now + 1
+        assert(not combat, "Forever dispatches entry before lockdown")
+        if not hideFirst then onEvent(nil, "PLAYER_REGEN_DISABLED") end
+        if open and hideFirst then bag:Hide() end
+        baganatorCallbacks.CloseAll()
+        if open and not hideFirst then bag:Hide() end
+        if hideFirst then onEvent(nil, "PLAYER_REGEN_DISABLED") end
+        combat = true
+        flush()
+        assert(not bag.shown)
+    end
+    local function leave()
+        now = now + 1
+        combat = false
+        onEvent(nil, "PLAYER_REGEN_ENABLED")
+        flush()
+    end
+    for _, hideFirst in ipairs({false, true}) do
+        bag:Show()
+        enter(true, hideFirst)
+        leave()
+        assert(bag.shown and manager.registered == bag and not manager.isUIFocused,
+            "the deferred vendor announcement must leave movement with the player")
+        assert(bag.skipGamepadAutoFocus == nil, "an automatic restore must not tag later opens")
+        bag:Hide()
+        manager.registered = nil -- vendor OnHide
+    end
+    manager.isUIFocused = true
+    bag:Show(); enter(true); leave()
+    assert(not bag.shown and manager.isUIFocused, "leave another focused panel alone")
+    manager.isUIFocused = false
+    GamepadMode = nil
+    bag:Show(); enter(true); leave()
+    assert(not bag.shown, "do not steal movement when passive registration is unavailable")
+    GamepadMode = {FrameControlsManager = manager}
+    bag.IsProtected = function() return true end
+    bag:Show(); enter(true); leave()
+    assert(not bag.shown, "do not tag a protected frame")
+    bag.IsProtected = nil
+    addon.IsGamepadUIEnabled = function() return false end
+    bag:Show(); enter(true); leave()
+    assert(not bag.shown, "keyboard mode must never trigger gamepad recovery")
+    addon.IsGamepadUIEnabled = function() return true end
+    bag:Show(); bag:Hide(); enter(false); leave()
+    assert(not bag.shown, "a voluntary close before combat must survive combat exit")
+    bag:Show()
+    assert(manager:FrameShown(bag, false, true) and manager.isUIFocused,
+        "a subsequent manual open still receives normal gamepad focus")
+    bag:Hide()
+    manager.isUIFocused, manager.registered = false, nil
+    enter(false); leave()
+    assert(opens == 2 and not bag.shown, "a closed backpack stays closed")
+    bag.x = 2000; bag:Show(); enter(true); leave()
+    assert(not bag.shown, "a Mainhand bag stays closed")
+    bag.x = 100; bag:Show(); combat = true; bag:Hide(); leave()
+    assert(not bag.shown, "an unrelated combat hide is not the vendor's combat close")
+    bag:Show(); enter(true); addon.db.persistentWorkspacePanels = false; leave()
+    assert(not bag.shown, "disabling persistence cancels the pending open")
+    addon.db.persistentWorkspacePanels = nil
+    bag:Show(); enter(true); onEvent(nil, "PLAYER_LEAVING_WORLD"); leave()
+    assert(not bag.shown and opens == 2, "combat intent cannot cross world changes")
+    onEvent(nil, "PLAYER_ENTERING_WORLD"); flush()
+    local compat = addon.CanvasCompatibility
+    local owners = {"Baganator"}
+    addon.CanvasCompatibility = {GetActiveBagOwners = function() return owners end}
+    addon.db.keepBagToggleOpen = true
+    bag:Show(); flush(); tick()
+    assert(tracker:GetSavedPosition() == name, "Gamepad must capture the visible workspace bag")
+    local function reload()
+        onEvent(nil, "PLAYER_LOGOUT")
+        if bag.shown then bag:Hide() end
+        manager.registered = nil
+        bag.x = 2000
+        onEvent(nil, "PLAYER_ENTERING_WORLD", false, true)
+        flush()
+    end
+    reload()
+    assert(bag.shown and bag.x == 100 and opens == 3 and not manager.isUIFocused and toggles == 0,
+        "an open Gamepad backpack must return passively on Offhand without toggling")
+    bag:Hide(); flush(); tick()
+    assert(not tracker:GetSavedPosition(), "keep-open on the bag key must not override explicit close")
+    reload()
+    assert(not bag.shown and opens == 3, "explicit close survives reload")
+    bag.x = 100; bag:Show(); flush()
+    addon.db.restoreWorkspaceOnReload = false
+    reload()
+    assert(not bag.shown and opens == 3, "respect the separate reload preference")
+    addon.db.restoreWorkspaceOnReload = nil
+    tracker.nativeBagHandoff = {x=120,y=300,coordinateVersion=2}
+    reload()
+    assert(bag.shown and bag.x == 120 and opens == 4 and not manager.isUIFocused,
+        "a native handoff also uses passive registration")
+    owners[2] = "Bagnon"
+    reload()
+    assert(not bag.shown and opens == 4, "never pick an owner in a conflict")
+    owners[2] = nil
+    manager.isUIFocused = true
+    reload()
+    assert(not bag.shown and opens == 4 and manager.isUIFocused, "leave a focused panel alone")
+    addon.CanvasCompatibility, addon.db.keepBagToggleOpen, bag.x = compat, nil, 100
+    addon.isForever, addon.IsGamepadUIEnabled, canManagePanels = false, nil, true
+    GetTime, Syndicator, Baganator.CallbackRegistry.TriggerEvent = previousTime, previousSyndicator, nil
+    GamepadMode = previousGamepad
+end
+
 -- A newly created character can inherit the account profile's saved-open bag.
 -- Do not restore it while Blizzard owns input for the intro; resume only after
 -- PLAYER_CONTROL_GAINED so Escape remains the cinematic skip/menu key.
@@ -750,8 +885,103 @@ tracker:ResumeWhenWorkspaceReady(); tracker:ResumeWhenWorkspaceReady(); flush()
 assert(coldOpens == 1 and bag.shown and bag.x == shutdownPosition.x and bag.y == shutdownPosition.y,
     "a late workspace span must reopen the bag once at its saved position")
 
-bag:Hide()
-flush()
+-- A restored window can clamp an open backpack to Mainhand. Its rectangle
+-- is still there when the span returns, before the display debounce restores
+-- saved workspace panels. The bag ticker runs several times in that interval.
+local beforeResize = addon.db.savedWorkspacePositions[name]
+local openBeforeResize = addon.db.baganatorWorkspacePanels[name]
+assert(loadfile("Core/CanvasPanelPlacement.lua"))("Offhand", addon)
+assert(loadfile("Core/CanvasCompatibility.lua"))("Offhand", addon)
+assert(loadfile("Core/CanvasBackpackState.lua"))("Offhand", addon)
+local function no() return false end
+addon.CanvasPanelPlacement.InstallSingleScreen(addon.Canvas, {
+    IsContextBoundPanel = no, IsForeverEditModeFrame = no, IsForeverProfessionsPanel = no, IsUnsafeForPanelMutation = no,
+})
+function bag:IsClampedToScreen() return self.clamped end
+function bag:SetClampedToScreen(value) self.clamped = value end
+function bag:ClearAllPoints() self.recoveryPoint = nil end
+function bag:SetPoint(point, parent, relative, dx, dy)
+    self.recoveryPoint, self.parent, self.relative, self.dx, self.dy = point, parent, relative, dx, dy
+end
+function bag:GetPoint() return self.recoveryPoint, self.parent, self.relative, self.dx, self.dy end
+function bag:GetNumPoints() return self.recoveryPoint and 1 or 0 end
+addon.Canvas:PrepareSingleScreenRecovery({isSpanned = true})
+spanned, bag.x, addon._displayGeometryTransitionActive = false, 2000, true
+tick()
+local singleWindow = {isSpanned = false, topologyStatus = "MISMATCH"}
+addon.Canvas:PrepareSingleScreenRecovery(singleWindow)
+assert(bag.shown and bag.clamped and bag.recoveryPoint == "BOTTOMRIGHT",
+    "single-window recovery must keep an open backpack reachable when its previous clamp was released")
+bag.recoveryPoint = "CENTER"
+addon.Canvas:PrepareSingleScreenRecovery(singleWindow)
+assert(bag.shown and bag.recoveryPoint == "CENTER",
+    "a clamped backpack must keep its native placement through subsequent recovery passes")
+addon._displayGeometryTransitionActive = false
+tick()
+spanned, addon._displayGeometryTransitionActive = true, true
+tick(); tick()
+assert(addon.db.savedWorkspacePositions[name] == beforeResize
+    and addon.db.baganatorWorkspacePanels[name] == openBeforeResize,
+    "transient Mainhand coordinates during re-span must preserve the open backpack's Offhand position")
+addon.Canvas:RestoreWorkspacePosition(bag)
+addon._displayGeometryTransitionActive = false
+tick()
+assert(bag.shown and bag.x == beforeResize.x and bag.y == beforeResize.y and coldOpens == 1,
+    "the settled display restore must reposition the still-open backpack without toggling it")
+
+-- VSync followed by another span without reload. Capture sees the restored
+-- window's temporary anchor before the generic layout pass has replaced it.
+do
+    local restore, restores = addon.Canvas.RestoreWorkspacePosition, 0
+    function addon.Canvas:RestoreWorkspacePosition(f)
+        restores = restores + 1
+        restore(self, f)
+        f:SetClampedToScreen(false)
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", f.x, f.y)
+    end
+    local function shrink()
+        spanned, bag.x, bag.clamped = false, 2000, false
+        addon.Canvas:PrepareSingleScreenRecovery(singleWindow)
+        assert(bag.recoveryPoint=="BOTTOMRIGHT" and bag.clamped)
+        bag.dx, bag.dy = -31.999992370605, 139.99998474121
+        tick()
+    end
+    shrink()
+    spanned, combat = true, true
+    tick()
+    assert(addon.db.savedWorkspacePositions[name] and restores==0,
+        "the temporary anchor must preserve the saved bag through lockdown")
+    combat = false
+    tick(); tick()
+    assert(restores==1 and bag.x==beforeResize.x and bag.y==beforeResize.y and coldOpens==1,
+        "re-span must retire the recovery anchor without reopening the backpack")
+    shrink()
+    bag:Hide(); flush()
+    spanned = true
+    tick()
+    assert(not bag.shown and restores==1, "do not reopen a bag closed during recovery")
+    bag:Show(); flush(); tick()
+    assert(restores==2 and bag.x==beforeResize.x, "first deliberate reopen must reclaim the saved position")
+    shrink()
+    spanned = true
+    bag:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -85, 100)
+    tick()
+    assert(restores==2 and not addon.db.savedWorkspacePositions[name],
+        "a deliberate Mainhand move must supersede the temporary anchor")
+    bag.x = beforeResize.x
+    tick()
+    addon.Canvas.RestoreWorkspacePosition = restore
+end
+
+spanned, addon._displayGeometryTransitionActive = false, true
+addon.Canvas:PrepareSingleScreenRecovery(singleWindow)
+addon._displayGeometryTransitionActive = false
+bag:Hide(); flush()
+spanned, addon._displayGeometryTransitionActive = true, true
+tick(); tracker:ResumeWhenWorkspaceReady(); flush()
+addon._displayGeometryTransitionActive = false
+tick()
+assert(not bag.shown and coldOpens == 1, "closing the backpack in the restored window must survive re-span")
 ToggleAllBags = function() end
 baganatorLoaded, bagnonLoaded = false, true
 local bagnonName = bagnon:GetName()

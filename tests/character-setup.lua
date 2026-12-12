@@ -136,6 +136,9 @@ spanned = true
 entryEvent(nil, "DISPLAY_SIZE_CHANGED")
 table.remove(timers, 1)()
 assert(currentPopup == "OFFHAND_CHARACTER_SETUP", "a settled span must resume the deferred HUD check")
+assert(StaticPopupDialogs[currentPopup].text:find("Default", 1, true)
+    and StaticPopupDialogs[currentPopup].text:find("Offhand", 1, true),
+    "character setup popup must display the active Offhand profile and available HUD layout")
 assert(currentStatus == addon.L.CHARACTER_SETUP_READY and saves == 0 and selections == 0,
     "automatic discovery must not activate or rewrite any layout")
 assert(StaticPopupDialogs[currentPopup].button3 == addon.L.CHARACTER_SETUP_CUSTOMIZE)
@@ -349,4 +352,45 @@ items[sharedLabel].select()
 OffhandDB.sharedMainhandLayouts["Offhand (2)"].ownershipSignature = "changed"
 accept()
 assert(data.activeLayout == 6 and OffhandCharDB.activeProfile == profile and saves == 0)
+do
+    local gAddon = {}
+    assert(loadfile("Core/MainhandGeometry.lua"))("Offhand", gAddon)
+    assert(gAddon.MainhandGeometry.SignaturesMatch(
+        "1438.2:0.0:3995.0:1390.0:3995.0:2480.0:1",
+        "1439.6:0.0:3999.0:1390.0:3999.0:2480.0:1"),
+        "minor manual-drag pixel jitter must still match the saved HUD geometry signature")
+    assert(not gAddon.MainhandGeometry.SignaturesMatch(
+        "1438.2:0.0:3995.0:1390.0:3995.0:2480.0:1",
+        "0.0:0.0:2560.0:1440.0:2560.0:1440.0:0"),
+        "single-screen or different-monitor geometry must not match saved spanned signature")
+end
+-- Companion and Manual HUD layouts can coexist in mainhandLayoutsByMode and
+-- reuse must discover whichever saved layout matches the active span.
+do
+    local companionGeo, manualGeo = "span-companion", "span-manual"
+    local companionName, manualName = "Offhand Main - Third", "Offhand Manual - Third"
+    OffhandCharDB.mainhandLayoutsByMode = {
+        standard = {generatedName = companionName, geometrySignature = companionGeo, ownerName = "Third"},
+        standard_manual = {generatedName = manualName, geometrySignature = manualGeo, ownerName = "Third"},
+    }
+    OffhandCharDB.mainhandLayout = OffhandCharDB.mainhandLayoutsByMode.standard
+    data.layouts[2] = {layoutName = companionName, layoutType = 2}
+    data.layouts[3] = {layoutName = manualName, layoutType = 2}
+    data.activeLayout = 5
+    geometry = manualGeo
+    addon.Viewport = {GetMetrics = function() return {isSpanned = true, companionTopology = false, manualCanvas = true} end}
+    local manualStatus = addon.Mainhand:GetCharacterSetupLayoutStatus()
+    assert(manualStatus.available and manualStatus.name == manualName and not manualStatus.ready,
+        "switching to a Manual span must discover Offhand Manual - <Player>")
+    assert(addon.Mainhand:UseExistingEditModeLayout(manualName)
+        and OffhandCharDB.mainhandLayoutsByMode.standard.generatedName == companionName
+        and OffhandCharDB.mainhandLayoutsByMode.standard_manual.generatedName == manualName,
+        "selecting the Manual HUD layout must keep the Companion HUD layout intact")
+    geometry = companionGeo
+    addon.Viewport = {GetMetrics = function() return {isSpanned = true, companionTopology = true, manualCanvas = false} end}
+    local compStatus = addon.Mainhand:GetCharacterSetupLayoutStatus()
+    assert(compStatus.available and compStatus.name == companionName and not compStatus.ready,
+        "switching back to a Companion span must discover Offhand Main - <Player>")
+    addon.Viewport = nil
+end
 print("PASS: character choices, named personal/account selection, profile isolation, persistence and input deferral")

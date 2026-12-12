@@ -3,13 +3,29 @@ local combat, mouse, onWorkspace = false, false, true
 local px, py, cx, cy, zoom = 0.5, 0.4, 0.5, 0.4, 20
 local moves, version, owner = 0, "v0.8.13", "OpenMap"
 local zone, positionReads = 1455, 0
+local glide
+local function advanceCamera(elapsed)
+    if not glide then return end
+    glide.elapsed = glide.elapsed + elapsed
+    if glide.elapsed >= 0.4 then
+        cx, cy = glide.u, glide.v
+        glide = nil
+    else
+        local fraction = glide.elapsed / 0.4
+        cx = glide.x + fraction * (glide.u - glide.x)
+        cy = glide.y + fraction * (glide.v - glide.y)
+    end
+end
 C_AddOns = {GetAddOnMetadata = function() return version end}
 InCombatLockdown = function() return combat end
 IsInInstance = function() return false end
 IsMouseButtonDown = function() return mouse end
 C_Map = {
     GetBestMapForUnit = function() positionReads = positionReads + 1; return zone end,
-    GetPlayerMapPosition = function() return {GetXY = function() return px, py end} end,
+    GetPlayerMapPosition = function()
+        positionReads = positionReads + 1
+        return {GetXY = function() return px, py end}
+    end,
 }
 OpenMapAPI = {
     major = 1, IsStitched = function() return true end,
@@ -17,18 +33,23 @@ OpenMapAPI = {
     WorldFromMap = function(id, x, y) assert(id == zone); return x, y end,
     ShowWorld = function(u, v, ...)
         assert(select("#", ...) == 0, "follow must retain the wheel zoom")
-        cx, cy, moves = u, v, moves + 1
+        glide = {x = cx, y = cy, u = u, v = v, elapsed = 0}
+        moves = moves + 1
         return true
     end,
 }
-local addon = {db = {}, CanvasCompatibility = {GetWorldMapExternalOwner = function() return owner end},
+local addon = {isForever = true, db = {}, CanvasCompatibility = {GetWorldMapExternalOwner = function() return owner end},
     Viewport = {GetMetrics = function() return {isSpanned = true} end},
     Canvas = {IsFrameOnWorkspace = function() return onWorkspace end}}
 assert(loadfile(base .. "/Core/CanvasForeverMap.lua"))("Offhand", addon)
 dofile(base .. "/tests/support/core-bridges.lua").Load(addon, {"Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua", "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua", "Bridges/OpenMap/Init.lua"})
 local map = {IsMouseOver = function() return true end}
 local state = {}
-local function tick() addon.CanvasForeverMap.UpdateExternalMapFollow(map, state) end
+local function sample() addon.CanvasForeverMap.UpdateExternalMapFollow(map, state) end
+local function tick()
+    sample()
+    advanceCamera(0.5)
+end
 tick()
 assert(state.u == nil and positionReads == 0, "a missing preference must leave camera follow off")
 addon.db.followPlayerWithOpenMap = true
@@ -52,8 +73,9 @@ assert(moves == 2)
 cx = px
 tick()
 combat, px = true, 0.57
+local readsBeforeCombat = positionReads
 tick()
-assert(state.u == nil)
+assert(positionReads == readsBeforeCombat and moves == 2, "combat suspends camera writes and player reads")
 combat, onWorkspace = false, false
 cx = px
 tick()
@@ -79,4 +101,70 @@ addon.db.followPlayerWithOpenMap = true
 issecretvalue = function(value) return value == zone end
 tick()
 assert(state.u == nil and moves == 2, "skip restricted positions")
-print("PASS: OpenMap follow, zone transition, wheel zoom, browsing and ownership")
+
+-- Use the checkbox contributed to the Forever map card. A preference loaded
+-- from disk and a fresh click are different when the camera is off-center.
+issecretvalue = nil
+local follow = addon.Bridges:Get("OpenMap"):GetSettingsContributions("map")[3]
+assert(follow.id == "openmap.follow" and follow.shown())
+follow.set(false)
+tick()
+cx, cy = 0.15, 0.3
+combat = true
+local movesBeforeEnable, readsBeforeEnable = moves, positionReads
+follow.set(true)
+assert(follow.get(), "checking the map card must store the preference")
+tick()
+assert(moves == movesBeforeEnable and positionReads == readsBeforeEnable,
+    "wait for an eligible sample when the checkbox is enabled in combat")
+follow.set(false)
+combat = false
+tick()
+assert(moves == movesBeforeEnable and positionReads == readsBeforeEnable,
+    "unchecking a pending activation must cancel the recenter")
+
+combat = true
+follow.set(true)
+tick()
+assert(positionReads == readsBeforeEnable and moves == movesBeforeEnable)
+combat = false
+px, py = 0, 0
+tick()
+assert(moves == movesBeforeEnable, "wait for a valid player position before centering")
+px, py = 0.6, 0.4
+sample()
+assert(moves == movesBeforeEnable + 1 and cx == 0.15 and cy == 0.3,
+    "the first eligible sample must request an off-center glide")
+advanceCamera(0.2)
+assert(cx > 0.15 and cx < px, "the vendor camera moves between Offhand samples")
+advanceCamera(0.3)
+tick()
+assert(cx == px and cy == py and zoom == 40 and moves == movesBeforeEnable + 1,
+    "a settled recenter must retain zoom and avoid repeat camera writes")
+cx = 0.78
+tick(); tick()
+assert(cx == 0.78 and moves == movesBeforeEnable + 1, "panning away must still pause following")
+follow.set(false)
+follow.set(true)
+tick()
+assert(cx == px and moves == movesBeforeEnable + 2,
+    "turning follow off and back on between samples explicitly recenters a browsed view")
+
+combat = true
+local movesBeforeCombat, readsBeforeMovement = moves, positionReads
+px = px + 0.05
+tick(); tick()
+assert(positionReads == readsBeforeMovement and moves == movesBeforeCombat,
+    "tracking does not read the player or request camera movement during combat")
+combat = false
+tick()
+assert(cx == px and moves == movesBeforeCombat + 1,
+    "when the camera stayed put, resume following the player who moved during combat")
+combat = true
+cx, px = 0.18, px + 0.05
+zoom = zoom / 2
+tick()
+combat = false
+tick(); tick()
+assert(cx == 0.18 and moves == movesBeforeCombat + 1, "preserve a view panned and zoomed during combat")
+print("PASS: OpenMap checkbox, camera glide, combat resumption, zone transition, wheel zoom, browsing and ownership")
