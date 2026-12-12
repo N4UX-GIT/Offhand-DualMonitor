@@ -2,8 +2,9 @@ param([switch]$HistoricalArtifactsOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $script = Join-Path $root 'scripts/Prepare-213Publication.ps1'
-$native = Join-Path $root 'Companion/Prepared/2.1.3'
-& $script -ValidateOnly -HistoricalArtifactsOnly:$HistoricalArtifactsOnly
+$native = & python (Join-Path $root 'scripts/published_assets.py') '2.1.3'
+if ($LASTEXITCODE -ne 0) { throw 'Could not verify published Companion 2.1.3 assets.' }
+& $script -CompanionDirectory $native -ValidateOnly -HistoricalArtifactsOnly:$HistoricalArtifactsOnly
 $temporaryBase = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $fixture = Join-Path $temporaryBase ('Offhand-publication-' + [guid]::NewGuid().ToString('N'))
 try {

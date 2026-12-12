@@ -10,7 +10,10 @@ if ($HistoricalArtifactsOnly -and (!$ValidateOnly -or $OutputDirectory)) {
     throw 'Historical artifact verification cannot prepare or publish packages.'
 }
 $addonVersion = '2.1.5-beta.28'
-if (-not $CompanionDirectory) { $CompanionDirectory = Join-Path $root 'Companion/Prepared/2.1.5' }
+if (-not $CompanionDirectory) {
+    $CompanionDirectory = & python (Join-Path $PSScriptRoot 'published_assets.py') '2.1.5'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not verify published Companion 2.1.5 assets.' }
+}
 $native = (Resolve-Path -LiteralPath $CompanionDirectory).Path
 $receipt = Get-Content -LiteralPath (Join-Path $native 'release.json') -Raw | ConvertFrom-Json
 if ($HistoricalArtifactsOnly) {

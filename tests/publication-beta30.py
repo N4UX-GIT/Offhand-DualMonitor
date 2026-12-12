@@ -5,6 +5,7 @@ import io
 import json
 import shutil
 import subprocess
+import sys
 import unittest
 import urllib.error
 import uuid
@@ -12,6 +13,8 @@ import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+from published_assets import restore
 
 
 def module(name, file):
@@ -28,17 +31,16 @@ guard = module('beta30_guard', 'Assert-Beta30Draft.py')
 class Publication(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        native = restore('2.1.5')
         # Keep fixtures under ignored dist for inspection, without recursive deletion.
         cls.fixture = ROOT / 'dist' / ('publication-beta30-test-' + uuid.uuid4().hex)
         cls.fixture.mkdir(parents=True)
         receipt = ROOT / 'Release/Prepared/2.1.5-beta.30/addon.json'
         files = json.loads(receipt.read_text(encoding='utf-8-sig'))['files']
-        paths = [n[len('Offhand/'):] for n in files]
-        paths += ['Release/Prepared/2.1.5-beta.30/addon.json',
-                  'Release/Prepared/2.1.5-beta.30/Offhand-v2.1.5-beta.30.zip']
+        published = restore(publication.VERSION)
+        cls.addon = cls.fixture / 'Release/Prepared/2.1.5-beta.30/Offhand-v2.1.5-beta.30.zip'
+        paths = ['Release/Prepared/2.1.5-beta.30/addon.json']
         paths += ['Release/Prepared/2.1.5-beta.29/Offhand-v2.1.5-beta.29.zip']
-        paths += ['Companion/Prepared/2.1.5/' + n
-                  for n in ('Offhand.exe', publication.PORTABLE, 'release.json')]
         for rel in set(paths):
             dest = cls.fixture / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -49,13 +51,17 @@ class Publication(unittest.TestCase):
             dest.write_bytes(subprocess.check_output(
                 ['git', 'show', f'{publication.NATIVE_REVISION}:{rel}'], cwd=ROOT))
         # Historical Beta 30 tests use its immutable product bytes.
-        with zipfile.ZipFile(ROOT / 'Release/Prepared/2.1.5-beta.30/Offhand-v2.1.5-beta.30.zip') as z:
+        shutil.copy2(published / cls.addon.name, cls.addon)
+        with zipfile.ZipFile(cls.addon) as z:
             for name in files:
-                (cls.fixture / name[len('Offhand/'):]).write_bytes(z.read(name))
+                destination = cls.fixture / name[len('Offhand/'):]
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(z.read(name))
         cls.native = cls.fixture / 'Companion/Prepared/2.1.5'
+        shutil.copytree(native, cls.native)
 
     def test_valid_exact_subject(self):
-        publication.validate(self.fixture, self.native)
+        publication.validate(self.fixture, self.native, self.addon)
 
     def test_drift_rejected(self):
         for rel in ('Core/Viewport.lua', 'Release/Prepared/2.1.5-beta.30/Offhand-v2.1.5-beta.30.zip',
@@ -68,7 +74,7 @@ class Publication(unittest.TestCase):
                 try:
                     p.write_bytes(original + b'changed')
                     with self.assertRaises((ValueError, json.JSONDecodeError)):
-                        publication.validate(self.fixture, self.native)
+                        publication.validate(self.fixture, self.native, self.addon)
                 finally:
                     p.write_bytes(original)
 
@@ -77,7 +83,7 @@ class Publication(unittest.TestCase):
         p.write_text('-- unreviewed source\n', encoding='utf-8')
         try:
             with self.assertRaisesRegex(ValueError, 'inventory drift'):
-                publication.validate(self.fixture, self.native)
+                publication.validate(self.fixture, self.native, self.addon)
         finally:
             # Preserve the fixture evidence outside the product tree.
             p.rename(self.fixture / 'Unexpected.lua.fixture')

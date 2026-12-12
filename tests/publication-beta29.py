@@ -5,6 +5,7 @@ import io
 import json
 import shutil
 import subprocess
+import sys
 import unittest
 import urllib.error
 import uuid
@@ -12,6 +13,8 @@ import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+from published_assets import restore
 
 
 def module(name, file):
@@ -28,6 +31,7 @@ guard = module('beta29_guard', 'Assert-Beta29Draft.py')
 class Publication(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        native = restore('2.1.5')
         # Keep fixtures under ignored dist for inspection, without recursive deletion.
         cls.fixture = ROOT / 'dist' / ('publication-beta29-test-' + uuid.uuid4().hex)
         cls.fixture.mkdir(parents=True)
@@ -35,8 +39,6 @@ class Publication(unittest.TestCase):
         files = json.loads(receipt.read_text(encoding='utf-8-sig'))['files']
         paths = ['Release/Prepared/2.1.5-beta.29/addon.json',
                  'Release/Prepared/2.1.5-beta.29/Offhand-v2.1.5-beta.29.zip']
-        paths += ['Companion/Prepared/2.1.5/' + n
-                  for n in ('Offhand.exe', publication.PORTABLE, 'release.json')]
         for rel in paths:
             dest = cls.fixture / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -53,6 +55,7 @@ class Publication(unittest.TestCase):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(z.read(name))
         cls.native = cls.fixture / 'Companion/Prepared/2.1.5'
+        shutil.copytree(native, cls.native)
 
     def test_valid_exact_subject(self):
         publication.validate(self.fixture, self.native)
