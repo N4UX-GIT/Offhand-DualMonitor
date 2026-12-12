@@ -1,7 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "esES" then return end
 local L = Offhand.L
-L.CONTROLLER_SPAN_ON_HINT = "Has cambiado a la interfaz de mando. Para apuntar en Mainhand, activa «Align Gamepad Aim» en Companion, pulsa «Span WoW Now» y escribe /reload. La ventana más grande puede reducir los FPS. Companion muestra los píxeles adicionales antes de confirmar y recuerda tu elección para la expansión automática."
+L.CONTROLLER_SPAN_ON_HINT = "Has cambiado a la interfaz de mando. Para mejorar la puntería y la precisión de los pings en Mainhand, activa «Align Gamepad Aim» en Companion, pulsa «Span WoW Now» y escribe /reload. La ventana más grande puede reducir los FPS. Companion muestra los píxeles adicionales antes de confirmar y recuerda tu elección para la expansión automática."
+L.CONTROLLER_SPAN_WHY = "¿Por qué alinear la mira?"
+L.CONTROLLER_SPAN_EXPLANATION = "En Forever, Blizzard usa toda la ventana de WoW para situar la mira del mando. Si la ventana ocupa dos pantallas, el punto blanco puede estar sobre un PNJ en Mainhand y el ping aparecer en otro sitio.\n\nEn esta versión, los addons pueden mover el punto blanco. Blizzard no ofrece un ajuste horizontal para el punto de mira real. Companion amplía la ventana para alinear la mira con Mainhand. Dibujar esos píxeles adicionales puede reducir los FPS."
 L.CONTROLLER_SPAN_OFF_HINT = "Has cambiado a teclado y ratón. Para reducir el tamaño de la ventana, desactiva «Align Gamepad Aim» en Companion, pulsa «Span WoW Now» y escribe /reload."
 L.RENDER_SCALE_TITLE = "Escala de renderizado"
 L.RENDER_SCALE_HELP = "Reduce la resolución 3D para mejorar el rendimiento. Compara los fotogramas por segundo desde el mismo lugar. Este ajuste de WoW se aplica a todos los diseños."

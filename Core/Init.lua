@@ -1224,7 +1224,15 @@ function Offhand:ShowControllerSpanHint(hint, metrics)
         or (self._gamepadSafePopup and self._gamepadSafePopup.popupKey
             and self._gamepadSafePopup.popupKey ~= "OFFHAND_GAMEPAD_AIM") then return false end
     StaticPopupDialogs.OFFHAND_GAMEPAD_AIM = {
-        text = self.L[hint], button1 = self.L["BTN_CLOSE"],
+        text = self.L[hint], button1 = self.L["BTN_CLOSE"], button2 = self.L["CONTROLLER_SPAN_WHY"],
+        OnCancel = function(_, _, reason)
+            if reason ~= "clicked" then return end
+            StaticPopupDialogs.OFFHAND_GAMEPAD_AIM = {
+                text = self.L["CONTROLLER_SPAN_EXPLANATION"], button1 = self.L["BTN_CLOSE"],
+                timeout = 0, whileDead = true, hideOnEscape = true,
+            }
+            self:ShowPopup("OFFHAND_GAMEPAD_AIM")
+        end,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
     return self:ShowPopup("OFFHAND_GAMEPAD_AIM", nil, nil, nil, metrics)

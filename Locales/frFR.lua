@@ -1,7 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "frFR" then return end
 local L = Offhand.L
-L.CONTROLLER_SPAN_ON_HINT = "Interface manette activée. Pour viser sur Mainhand, cochez « Align Gamepad Aim » dans Companion, cliquez sur « Span WoW Now », puis tapez /reload. La fenêtre agrandie peut réduire les IPS. Companion affiche les pixels supplémentaires avant confirmation et mémorise ce choix pour l’extension automatique."
+L.CONTROLLER_SPAN_ON_HINT = "Interface manette activée. Pour améliorer la visée et la précision des pings sur Mainhand, cochez « Align Gamepad Aim » dans Companion, cliquez sur « Span WoW Now », puis tapez /reload. La fenêtre agrandie peut réduire les IPS. Companion affiche les pixels supplémentaires avant confirmation et mémorise ce choix pour l’extension automatique."
+L.CONTROLLER_SPAN_WHY = "Pourquoi aligner la visée ?"
+L.CONTROLLER_SPAN_EXPLANATION = "Sur Forever, Blizzard utilise toute la fenêtre de WoW pour positionner la visée à la manette. Si la fenêtre s’étend sur deux écrans, le point blanc peut se trouver sur un PNJ de Mainhand alors que le ping apparaît ailleurs.\n\nDans cette version, les addons peuvent déplacer le point blanc. Blizzard ne propose aucun réglage horizontal du point de visée réel. Companion agrandit la fenêtre pour aligner la visée sur Mainhand. Les pixels supplémentaires à afficher peuvent réduire les IPS."
 L.CONTROLLER_SPAN_OFF_HINT = "Interface clavier et souris activée. Pour réduire la taille de la fenêtre, décochez « Align Gamepad Aim » dans Companion, cliquez sur « Span WoW Now », puis tapez /reload."
 L.RENDER_SCALE_TITLE = "Échelle de rendu"
 L.RENDER_SCALE_HELP = "Réduisez la résolution 3D pour améliorer les performances. Comparez la fréquence d’images depuis le même endroit. Ce réglage de WoW s’applique à toutes les dispositions."

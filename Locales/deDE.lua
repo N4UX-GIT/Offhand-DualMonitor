@@ -1,7 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "deDE" then return end
 local L = Offhand.L
-L.CONTROLLER_SPAN_ON_HINT = "Controller-Oberfläche aktiviert. Zum Zielen auf Mainhand aktiviere in Companion „Align Gamepad Aim“, klicke auf „Span WoW Now“ und gib /reload ein. Das größere WoW-Fenster kann die Bildrate senken. Companion zeigt vor der Bestätigung die zusätzlichen Pixel an und merkt sich die Wahl für das automatische Aufspannen."
+L.CONTROLLER_SPAN_ON_HINT = "Controller-Oberfläche aktiviert. Für präziseres Zielen und genauere Pings auf Mainhand aktiviere in Companion „Align Gamepad Aim“, klicke auf „Span WoW Now“ und gib /reload ein. Das größere WoW-Fenster kann die Bildrate senken. Companion zeigt vor der Bestätigung die zusätzlichen Pixel an und merkt sich die Wahl für das automatische Aufspannen."
+L.CONTROLLER_SPAN_WHY = "Warum ausrichten?"
+L.CONTROLLER_SPAN_EXPLANATION = "In Forever richtet Blizzard das Gamepad am gesamten WoW-Fenster aus. Erstreckt es sich über zwei Bildschirme, kann der weiße Punkt auf Mainhand über einem NSC liegen, während der Ping an einer anderen Stelle landet.\n\nAddons können in diesem Build den Punkt verschieben. Für die horizontale Position des eigentlichen Zielpunkts bietet Blizzard keine Einstellung. Companion erweitert das WoW-Fenster, damit der Zielpunkt auf Mainhand stimmt. Die zusätzlichen Pixel können die Bildrate senken."
 L.CONTROLLER_SPAN_OFF_HINT = "Tastatur und Maus aktiviert. Für ein kleineres Fenster deaktiviere in Companion „Align Gamepad Aim“, klicke auf „Span WoW Now“ und gib /reload ein."
 L.RENDER_SCALE_TITLE = "Renderskalierung"
 L.RENDER_SCALE_HELP = "Senke die 3D-Auflösung, um die Leistung zu verbessern. Vergleiche die Bildrate am selben Standort. Diese WoW-Einstellung gilt für alle Layouts."

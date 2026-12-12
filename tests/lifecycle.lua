@@ -373,6 +373,13 @@ assert(resumed == 2 and OffhandCharDB.characterSetup.choice == "customize"
 addon.Mainhand, addon.CharacterSetup, addon.Wizard = priorMainhand, priorCharacterSetup, nil
 OffhandCharDB = reminderCharacter
 StaticPopupDialogs.OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT = nil
+local aim = assert(addon:ShowControllerSpanHint("CONTROLLER_SPAN_ON_HINT"))
+assert(aim.cancel.text == addon.L.CONTROLLER_SPAN_WHY)
+aim.cancel.scripts.OnClick()
+assert(aim.shown and aim.text.text == addon.L.CONTROLLER_SPAN_EXPLANATION and not aim.cancel.shown,
+    "Why align aim opens the explanation in the same Mainhand card")
+aim.accept.scripts.OnClick()
+assert(not aim.shown, "Close dismisses the explanation")
 addon.Viewport, addon.UIControls = nil, nil
 
 CreateFrame = originalCreateFrame

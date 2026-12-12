@@ -13,7 +13,9 @@ local L = Offhand.L or setmetatable({}, {
 })
 
 Offhand.L = L
-L.CONTROLLER_SPAN_ON_HINT = "Switched to Gamepad UI. For Mainhand targeting, enable Align Gamepad Aim in Companion, click Span WoW Now, then type /reload. This can lower FPS because WoW draws a larger window. Companion previews the extra pixels before you confirm and remembers your choice for auto-span."
+L.CONTROLLER_SPAN_ON_HINT = "Switched to Gamepad UI. For improved Mainhand targeting and Ping accuracy, enable Align Gamepad Aim in Companion, click Span WoW Now, then type /reload. This can lower FPS because WoW draws a larger window. Companion previews the extra pixels before you confirm and remembers your choice for auto-span."
+L.CONTROLLER_SPAN_WHY = "Why align aim?"
+L.CONTROLLER_SPAN_EXPLANATION = "In Forever, Blizzard uses the full WoW window to position gamepad aim. When WoW spans two displays, the white dot can sit over an NPC on Mainhand while a targeted ping lands elsewhere.\n\nOn this build, addons can move the dot, but Blizzard exposes no horizontal setting for the underlying aim point. Companion adds padding to the WoW window so native aim lines up with Mainhand. WoW renders the extra pixels, which can lower FPS."
 L.CONTROLLER_SPAN_OFF_HINT = "Switched to keyboard and mouse. To reduce the window size, clear Align Gamepad Aim in Companion, click Span WoW Now, then type /reload."
 L.RENDER_SCALE_TITLE = "Render scale"
 L.RENDER_SCALE_HELP = "Lower the 3D resolution for better performance. Compare frame rates from the same spot. This WoW setting applies across layouts."

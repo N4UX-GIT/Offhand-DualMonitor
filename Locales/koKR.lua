@@ -1,7 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "koKR" then return end
 local L = Offhand.L
-L.CONTROLLER_SPAN_ON_HINT = "게임패드 UI로 전환했습니다. Mainhand에서 조준하려면 Companion에서 Align Gamepad Aim을 켜고 Span WoW Now를 누른 뒤 /reload를 입력하세요. 창이 커져 FPS가 낮아질 수 있습니다. Companion은 확인 전에 추가 픽셀 수를 표시하며 자동 확장에도 이 설정을 사용합니다."
+L.CONTROLLER_SPAN_ON_HINT = "게임패드 UI로 전환했습니다. Mainhand에서 대상을 더 정확하게 조준하고 핑을 찍으려면 Companion에서 Align Gamepad Aim을 켜고 Span WoW Now를 누른 뒤 /reload를 입력하세요. 창이 커져 FPS가 낮아질 수 있습니다. Companion은 확인 전에 추가 픽셀 수를 표시하며 자동 확장에도 이 설정을 사용합니다."
+L.CONTROLLER_SPAN_WHY = "조준 정렬이 필요한 이유"
+L.CONTROLLER_SPAN_EXPLANATION = "Forever에서 블리자드는 WoW 창 전체를 기준으로 게임패드 조준 위치를 정합니다. 창이 두 모니터에 걸쳐 있으면 Mainhand의 흰 점이 NPC 위에 있어도 대상 핑은 다른 곳에 찍힐 수 있습니다.\n\n이 버전에서는 애드온으로 흰 점을 옮길 수 있지만, 블리자드는 실제 조준 위치를 좌우로 조정하는 설정을 제공하지 않습니다. Companion은 WoW 창에 여백을 추가해 실제 조준 위치를 Mainhand에 맞춥니다. 추가 픽셀을 그리므로 FPS가 낮아질 수 있습니다."
 L.CONTROLLER_SPAN_OFF_HINT = "키보드 및 마우스로 전환했습니다. 창 크기를 줄이려면 Companion에서 Align Gamepad Aim을 끄고 Span WoW Now를 누른 뒤 /reload를 입력하세요."
 L.RENDER_SCALE_TITLE = "렌더링 비율"
 L.RENDER_SCALE_HELP = "3D 해상도를 낮추면 성능이 향상될 수 있습니다. 같은 위치에서 초당 프레임 수를 비교하세요. 이 WoW 설정은 모든 레이아웃에 적용됩니다."

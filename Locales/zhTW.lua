@@ -1,7 +1,9 @@
 local _, Offhand = ...
 if GetLocale() ~= "zhTW" then return end
 local L = Offhand.L
-L.CONTROLLER_SPAN_ON_HINT = "已切換至控制器介面。若要在 Mainhand 上瞄準，請在 Companion 中勾選 Align Gamepad Aim，按下 Span WoW Now，再輸入 /reload。 視窗變大可能降低幀率。Companion 會在確認前顯示增加的像素，並記住此選項供自動跨螢幕使用。"
+L.CONTROLLER_SPAN_ON_HINT = "已切換至控制器介面。若要提升 Mainhand 上的瞄準與標記精準度，請在 Companion 中勾選 Align Gamepad Aim，按下 Span WoW Now，再輸入 /reload。 視窗變大可能降低幀率。Companion 會在確認前顯示增加的像素，並記住此選項供自動跨螢幕使用。"
+L.CONTROLLER_SPAN_WHY = "為什麼要對齊準星？"
+L.CONTROLLER_SPAN_EXPLANATION = "在 Forever 中，暴雪會根據整個 WoW 視窗決定控制器的瞄準位置。當視窗橫跨兩個螢幕時，Mainhand 上的白點可能對準了 NPC，目標標記卻落在別處。\n\n在這個版本中，插件可以移動白點，但暴雪沒有提供水平調整實際瞄準點的設定。Companion 會在 WoW 視窗加上邊距，讓實際瞄準點與 Mainhand 上的白點對齊。繪製額外的像素可能會降低幀率。"
 L.CONTROLLER_SPAN_OFF_HINT = "已切換至鍵盤與滑鼠。若要縮小視窗，請在 Companion 中取消勾選 Align Gamepad Aim，按下 Span WoW Now，再輸入 /reload。"
 L.RENDER_SCALE_TITLE = "算圖比例"
 L.RENDER_SCALE_HELP = "降低 3D 解析度可提升效能。請在同一位置比較每秒影格數。此遊戲設定會套用至所有版面配置。"
