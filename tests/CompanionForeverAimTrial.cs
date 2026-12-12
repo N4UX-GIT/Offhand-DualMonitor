@@ -48,7 +48,7 @@ namespace Offhand.Companion
             prefs[ForeverControllerAim.Setting] = "True";
             var regions = new[] { new MonitorSelection.WorkspaceRegion { Bounds = local.WorkspaceBounds } };
             foreach (var unsupported in new[] {
-                new MonitorSelection.Plan { PartialSingle = true }, new MonitorSelection.Plan { PartialSecondary = true },
+                new MonitorSelection.Plan { PartialSingle = true },
                 new MonitorSelection.Plan { Workspaces = regions }, new MonitorSelection.Plan { Workspaces = regions, FlexibleLayout = true },
                 new MonitorSelection.Plan { SplitSingle = true }, new MonitorSelection.Plan { Indices = new[] { 0, 1, 2 } }
             })
@@ -76,20 +76,41 @@ namespace Offhand.Companion
             Check(ForeverControllerAim.TryBounds(local, out localTrial) && localTrial == new Rectangle(-1440, -448, 5440, 2560),
                 "Local physical-controller test geometry.");
             Rectangle reporter = new Rectangle(2560, -158, 1080, 1920);
-            foreach (Rectangle work in new[] { new Rectangle(-1440, -1114, 1440, 2560), reporter, new Rectangle(-1080, -158, 1080, 1920),
+            Rectangle portrait = new Rectangle(-1440, -1114, 1440, 2560);
+            Rectangle secondaryArea = new Rectangle(-1440, -261, 1440, 1701);
+            foreach (Rectangle work in new[] { portrait, secondaryArea, reporter, new Rectangle(-1080, -158, 1080, 1920),
                 new Rectangle(0, -1440, 2560, 1440), new Rectangle(0, 1440, 2560, 1440),
                 new Rectangle(2560, 0, 2560, 1440) })
             {
                 var displays = new List<MonitorSelection.Display> {
                     new MonitorSelection.Display { Index = 0, StableId = "game", DeviceName = "game", Primary = true, Bounds = game },
-                    new MonitorSelection.Display { Index = 1, StableId = "work", DeviceName = "work", Bounds = work }
+                    new MonitorSelection.Display { Index = 1, StableId = "work", DeviceName = "work", Bounds = work == secondaryArea ? portrait : work }
                 };
                 var plan = MonitorSelection.CreatePlan("game|work", null, null, "game", null, false, false, displays);
+                if (work == secondaryArea)
+                {
+                    var selected = new Dictionary<string, string> {
+                        { "MonitorDevices", "game|work" }, { "MainhandDevice", "game" }, { "SecondaryAreaEnabled", "True" },
+                        { "SecondaryAreaIdentity", "work" }, { "SecondaryAreaX", "0" }, { "SecondaryAreaY", "853" },
+                        { "SecondaryAreaWidth", "1440" }, { "SecondaryAreaHeight", "1701" },
+                        { "SecondaryMonitorWidth", "1440" }, { "SecondaryMonitorHeight", "2560" }
+                    };
+                    plan = MonitorSelection.CreatePlan(selected, displays);
+                    Check(plan.PartialSecondary && plan.WorkspaceBounds == secondaryArea && plan.MainhandBounds == game
+                        && ForeverControllerAim.Applies(prefs, true, "_forever_", plan), "Respect the saved Secondary Area.");
+                }
                 Rectangle ordinary = plan.Bounds;
                 Rectangle padded;
                 Check(ForeverControllerAim.TryBounds(plan, out padded) && padded.Contains(ordinary), "Lost part of display.");
                 Check(Math.Abs(padded.Left + padded.Width * .5 - game.Width * .5) <= .5, "Horizontal aim.");
                 Check(Math.Abs(padded.Top + padded.Height * .4 - game.Height * .4) <= .5, "Vertical aim.");
+                if (work == secondaryArea)
+                {
+                    Check(padded == new Rectangle(-1440, -261, 5440, 2093), "Saved custom bounds.");
+                    string areaPreview = ForeverControllerAim.EnableConfirmation(plan);
+                    Check(areaPreview.Contains("4000 × 1701") && areaPreview.Contains("5440 × 2093")
+                        && areaPreview.Contains("saved Secondary Area"), "Preview uses the cropped workspace.");
+                }
                 if (reporter == work) Check(padded == new Rectangle(-1080, -215, 4720, 1977), "Reporter bounds.");
 
                 using (var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false })
@@ -120,6 +141,7 @@ namespace Offhand.Companion
                             {
                                 change.PublishTopology(root, plan, displays);
                                 if (work.Top == -1114) File.Copy(bridge, Path.Combine(root, "local-original.lua"), true);
+                                if (work == secondaryArea) File.Copy(bridge, Path.Combine(root, "secondary-area.lua"), true);
                                 if (work == reporter) File.Copy(bridge, Path.Combine(root, "reported.lua"), true);
                             }
                             Check(change.Rollback() == null, "Rollback failed.");
@@ -130,7 +152,7 @@ namespace Offhand.Companion
                     }
                 }
             }
-            Console.WriteLine("Passed six layouts, exact regions, capped client rejection and rollback to two displays.");
+            Console.WriteLine("Passed seven layouts, exact regions, capped client rejection and rollback to two displays.");
         }
     }
 }

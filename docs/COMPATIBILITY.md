@@ -148,6 +148,8 @@ The tester identified Penny in the hover tooltip. Tap pings failed, including at
 
 **Horizontal CVar check, Forever 1.60.1.71346.** A live probe on the restored full span returned nil for the current value, default and metadata of `CursorCenteredXPos`. Calling `C_CVar.SetCVar("CursorCenteredXPos", "0.5")` returned nil, and a subsequent read still returned nil. The same three reads of `CursorCenteredYPos` returned 0.6. The native console listed 1,908 entries, including `CursorCenteredYPos` and no `CursorCenteredXPos`. This establishes the status of that named public CVar on the tested build.
 
+**Saved Secondary Area trial on Forever 71346.** A local QA helper read Companion's saved area from disk and enabled it in a temporary settings copy. The left portrait monitor stayed at (−1440, −1114). Its 1440×1701 workspace began 853 pixels below the monitor top, leaving 6 pixels below the workspace. Mainhand remained at (0, 0), 2560×1440. With alignment enabled, the native window was 5440×2093 at (−1440, −261). The Windows region matched exactly the union of Mainhand and the saved area. The addon handoff reported the same visible rectangles in bottom-origin coordinates. A regression replays this layout at three UI scales. On timeout, the test restored the previous window, clipping and original bridge bytes. Physical-controller checks of NPC hover, repeated targeted pings and the held wheel on this custom workspace await tester confirmation.
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared

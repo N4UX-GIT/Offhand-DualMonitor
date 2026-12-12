@@ -6,6 +6,9 @@ local ww, wh, wy = 1080, 1920, 0
 if arg[3] == "original" then
     w, h, gx, gy, wx = 5440, 4225, 1440, 1671, 0
     ww, wh, wy = 1440, 2560, 1665
+elseif arg[3] == "secondary" then
+    w, h, gx, gy, wx = 5440, 2093, 1440, 392, 0
+    ww, wh, wy = 1440, 1701, 392
 end
 for _, scale in ipairs({1, 0.75, 0.5}) do
     UIParent = {GetWidth = function() return w*scale end, GetHeight = function() return h*scale end}

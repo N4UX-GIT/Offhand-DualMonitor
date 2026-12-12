@@ -1657,7 +1657,7 @@ namespace Offhand.Companion
 
         internal static bool SupportsLayout(MonitorSelection.Plan plan)
         {
-            return plan != null && !plan.IsCustom && !plan.SplitSingle
+            return plan != null && !plan.MultiRegion && !plan.PartialSingle && !plan.SplitSingle
                 && plan.Indices != null && plan.Indices.Length == 2;
         }
 
@@ -1678,9 +1678,11 @@ namespace Offhand.Companion
                 message += string.Format("\r\n\r\nFor these displays, {0} × {1} becomes {2} × {3} ({4:0.#}% more window pixels).",
                     ordinary.Width, ordinary.Height, padded.Width, padded.Height, 100 * (ratio - 1));
             }
-            else message += "\r\n\r\nA size estimate is available with a supported pair of full displays selected.";
+            else message += "\r\n\r\nA size estimate is available after selecting Mainhand and a second display or Secondary Area.";
+            if (plan != null && plan.PartialSecondary)
+                message += "\r\nThe visible workspace stays inside your saved Secondary Area.";
             return message + "\r\n\r\nPadding can increase GPU load and lower FPS. The cost depends on your display arrangement and graphics settings."
-                + "\r\n\r\nOK remembers this choice for Span WoW Now and auto-span on Forever with two full displays. To apply now, click Span WoW Now, then type /reload in WoW."
+                + "\r\n\r\nOK remembers this choice for Span WoW Now and auto-span on Forever with two full displays or a Secondary Area. To apply now, click Span WoW Now, then type /reload in WoW."
                 + " To return to the ordinary span, clear Align Gamepad Aim, span again and /reload.";
         }
 
@@ -7952,7 +7954,6 @@ namespace Offhand.Companion
             Button btnTrial = CreateButton("Test WoW Span", 0, 0, 220, 30, cBtnBg, cText, cBorder);
             btnTrial.Margin = new Padding(0, 6, 0, 0);
             btnTrial.Click += (s, e) => InvokeSpanWindow(true, false, true);
-            configRight.Controls.Add(btnTrial);
             btnTrial.AccessibleDescription = "Review the selected displays, then try the layout for 20 seconds. Undo returns WoW to its previous window.";
             uiToolTips.SetToolTip(btnTrial, btnTrial.AccessibleDescription);
 
@@ -7967,10 +7968,11 @@ namespace Offhand.Companion
             displaySettings.Font = btnIdentifyDisplays.Font;
             displaySettings.Click += (sender, args) => OpenWindowsDisplaySettings(this);
             configLeft.Controls.Add(displaySettings);
+            configLeft.Controls.Add(btnTrial);
             chkControllerAim = new CheckBox { Text = "Align Gamepad Aim", AutoSize = true, Visible = false,
                 Margin = new Padding(0, 6, 0, 0), ForeColor = cText, BackColor = Color.Transparent,
                 Checked = ForeverControllerAim.Enabled(appSettings),
-                AccessibleDescription = "Remember Mainhand targeting for Span WoW Now and auto-span on Forever with two full displays. The larger WoW window can reduce performance." };
+                AccessibleDescription = "Align gamepad targeting on Mainhand with a full second display or the selected Secondary Area. The larger WoW window can reduce performance." };
             uiToolTips.SetToolTip(chkControllerAim, chkControllerAim.AccessibleDescription);
             chkControllerAim.Click += (sender, args) =>
             {
@@ -8004,7 +8006,7 @@ namespace Offhand.Companion
                 if (clientSelection.Current != null) failedAutoSpanPids.Remove(clientSelection.Current.Pid);
                 AddLog("Forever gamepad aim " + (chkControllerAim.Checked ? "on" : "off") + ". Click Span WoW Now to apply.");
             };
-            configLeft.Controls.Add(chkControllerAim);
+            configRight.Controls.Add(chkControllerAim);
 
             uiToolTips.SetToolTip(lblDisplayAlignment, "See your displays to scale in Advanced > Display Diagnostics.");
             uiToolTips.SetToolTip(displaySettings, "Identify and rearrange your monitors in Windows, then span WoW again.");
@@ -9721,7 +9723,7 @@ namespace Offhand.Companion
                 if (remoteState == RemoteDesktop.State.Local && ForeverControllerAim.Enabled(appSettings)
                     && ClassicGraphicsRecovery.IsSupportedClient(lastObservedWowDir, ClassicGraphicsRecovery.ClientScope.Forever)
                     && !ForeverControllerAim.SupportsLayout(plan))
-                    detail.AppendLine("Gamepad aim alignment is saved for standard two-display spans. This layout uses its own window bounds.");
+                    detail.AppendLine("Gamepad aim alignment is saved for two full displays or a Secondary Area. This layout uses its own window bounds.");
             }
             if (plan.MultiRegion)
             {

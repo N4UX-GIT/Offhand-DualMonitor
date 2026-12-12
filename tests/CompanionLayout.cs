@@ -168,6 +168,13 @@ namespace Offhand.Companion
                 Rectangle identifyBounds = BoundsInside(identify, config);
                 if (displayBounds.Right >= mainhandBounds.Left || identifyBounds.Top < displayBounds.Bottom)
                     throw new Exception("Display list, Identify and Mainhand overlap at " + factor + "x.");
+                var windowsSettings = BoundsInside(One<Button>(config, b => b.Text == "Windows Display Settings"), config);
+                var testBounds = BoundsInside(testSpan, config);
+                var aimBounds = BoundsInside(controllerAim, config);
+                if (testBounds.Left != windowsSettings.Left || testBounds.Width != windowsSettings.Width
+                    || testBounds.Top < windowsSettings.Bottom || aimBounds.Left != mainhandBounds.Left
+                    || aimBounds.Top < BoundsInside(gameSide, config).Bottom)
+                    throw new Exception("Setup actions and gamepad setting left their columns at " + factor + "x.");
                 var customBounds = BoundsInside(custom, advanced);
                 var profileBounds = BoundsInside(profiles, advanced);
                 if (customBounds.Top != profileBounds.Top || customBounds.Height != profileBounds.Height
