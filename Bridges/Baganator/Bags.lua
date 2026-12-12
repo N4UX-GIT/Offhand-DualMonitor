@@ -142,18 +142,23 @@ local function OpenNativeHandoff(services)
     return "wait"
 end
 
-local function OpenAfterCombatClose(frame, hiddenAt, services)
-    if hiddenAt ~= combatCloseTime or _G[frame:GetName()] ~= frame then return end
-    combatCloseTime = nil
-
+local function OpenPassive(services, expected)
     -- Leave other UI interactions alone. Only restore the known backpack when
     -- Forever can announce it without switching from character to UI controls.
     local manager = GamepadMode and GamepadMode.FrameControlsManager
-    if not manager or manager.isUIFocused ~= false or not manager.FrameShown
+    if not manager or manager.isUIFocused == nil then return "wait" end
+    if manager.isUIFocused ~= false or not manager.FrameShown
         or not manager.SkipGamepadAutoFocus or not manager.ReenableGamepadAutoFocus
-        or frame.skipGamepadAutoFocus ~= nil or (frame.IsProtected and frame:IsProtected())
         or InCombatLockdown() or GetVisibleBaganatorBackpack(services.GetRoots()) then return end
-    if OpenNativeHandoff(services) ~= frame then return end
+    -- BagShow picks the current view, which can change across a reload.
+    for name, root in pairs(services.GetRoots()) do
+        if _G[name] == root and IsBaganatorRootName(name) and (not expected or expected == root)
+            and ((root.IsForbidden and root:IsForbidden()) or root.skipGamepadAutoFocus ~= nil
+                or (root.IsProtected and root:IsProtected())) then return end
+    end
+    local frame = OpenNativeHandoff(services)
+    if not frame or frame == "wait" then return frame end
+    if expected and frame ~= expected then return end
 
     -- Baganator 872 queues its ordinary FrameShown for the next frame. On
     -- Forever 71346 even a non-activating ordinary panel enters UI mode.
@@ -163,6 +168,13 @@ local function OpenAfterCombatClose(frame, hiddenAt, services)
     local ok, err = pcall(manager.FrameShown, manager, frame, true, false)
     manager:ReenableGamepadAutoFocus(frame)
     if not ok then error(err) end
+    return frame
+end
+
+local function OpenAfterCombatClose(frame, hiddenAt, services)
+    if hiddenAt ~= combatCloseTime or _G[frame:GetName()] ~= frame then return end
+    combatCloseTime = nil
+    return OpenPassive(services, frame)
 end
 
 -- The Forever panels diagnostics line, printed as "Baganator diagnostics: <text>.".
@@ -243,6 +255,7 @@ API.RegisterBridge("Baganator", {
         -- Baganator replaces the shared bag toggle global.
         ClaimsSharedToggle = IsBaganatorLoaded,
         OpenNativeHandoff = OpenNativeHandoff,
+        OpenAfterGamepadReload = OpenPassive,
         OpenAfterCombatClose = OpenAfterCombatClose,
         -- The vendor can briefly clear its anchors during a bag rebuild.
         rebuildsAnchors = true,

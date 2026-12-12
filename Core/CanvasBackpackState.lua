@@ -314,14 +314,39 @@ function BackpackState.CaptureNativeBagHandoff(canvas, metrics)
     OffhandCharDB.nativeBagHandoff = nil
     local db = Offhand.db
     if not db or not db.enabled or db.persistentWorkspacePanels == false or db.restoreWorkspaceOnReload == false
-        or not metrics or not metrics.isSpanned or not canvas.CanManagePanelsFromAddon()
-        or not BackpackState.IsTrackedOpen(db) then return end
+        or not metrics or not metrics.isSpanned then return end
+    local canManage = canvas.CanManagePanelsFromAddon()
+    if canManage and not BackpackState.IsTrackedOpen(db) then return end
+    local compat = Offhand.CanvasCompatibility
+    local read = Offhand.CanvasFrameState.ReadForTransition
+    if not canManage then
+        -- The Gamepad mover does not maintain the keyboard bag open flag.
+        -- Only a readable, currently visible workspace root can hand off.
+        if not Offhand.IsGamepadUIEnabled or not Offhand:IsGamepadUIEnabled()
+            or (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
+            or not compat or #compat.GetActiveBagOwners() ~= 0 then return end
+        for _, name in ipairs(BackpackState.RootNames) do
+            local frame = _G[name]
+            if read(frame, "IsVisible") and read(frame, canvas.IsFrameOnWorkspace) then
+                local x, y = read(frame, "GetLeft"), read(frame, "GetTop")
+                local scale, parent = read(frame, "GetEffectiveScale"), read(UIParent, "GetEffectiveScale")
+                if not x or not y or not scale or not parent or parent <= 0 then return end
+                local regions = Offhand.WorkspaceRegions
+                local m = regions and regions:ForFrame(metrics, frame) or metrics
+                local position = {x=x*scale/parent, y=y*scale/parent, coordinateVersion=2,
+                    canvasWidth=m.workspaceWidth, canvasHeight=m.workspaceHeight,
+                    canvasLeft=m.workspaceLeft, canvasBottom=m.workspaceBottom}
+                if regions then regions:SavePosition(position, m) end
+                OffhandCharDB.nativeBagHandoff = position
+                return
+            end
+        end
+        return
+    end
     local main = db.savedMainPositions
     if main and (main.ContainerFrame1 or main.ContainerFrameCombinedBags) then return end
     local position = CopyPosition(BackpackState.GetWorkspacePosition(db))
-    local compat = Offhand.CanvasCompatibility
     if not position or not compat or #compat.GetActiveBagOwners() ~= 0 then return end
-    local read = Offhand.CanvasFrameState.ReadForTransition
     for _, name in ipairs(BackpackState.RootNames) do
         local frame = _G[name]
         if frame and read(frame, "IsShown") and not read(frame, canvas.IsFrameOnWorkspace) then return end

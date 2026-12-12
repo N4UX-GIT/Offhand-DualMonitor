@@ -201,6 +201,8 @@ On Forever, a bag provider can implement `OpenNativeHandoff(services)` to reopen
 
 A provider can implement `OpenAfterCombatClose(frame, hiddenAt, services)` to restore its own backpack after combat in Forever Gamepad UI. `hiddenAt` is the `GetTime()` value from the Offhand root’s hide. The provider must match its combat-close event before opening the backpack. The core checks workspace persistence, placement and visibility again after lockdown ends.
 
+On Forever, `OpenAfterGamepadReload(services)` opts a sole handoff provider into workspace capture and passive reopening in native Gamepad UI. It follows the return values of `OpenNativeHandoff`. Leave other focused panels alone and preserve character control. The stock keyboard bag keys can use the keep-open preference for this provider's visible workspace root. Gamepad inputs remain separate.
+
 ## 5. Public services (`Offhand.API`)
 
 Added by `Core/Bridges.lua`:

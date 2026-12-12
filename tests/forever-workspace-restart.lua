@@ -335,4 +335,30 @@ reloadWithBaganator("mainhand", "Baganator")
 reloadWithBaganator("stale", "Baganator", "Baganator")
 reloadWithBaganator("open", "shim")
 reloadWithBaganator("open", "conflict")
+
+do
+    OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={}, savedWorkspacePositions={}, openWorkspacePanels={}}
+    OffhandCharDB = {}
+    startBagSession("stock", true)
+    local native, canvas = ContainerFrameCombinedBags, Offhand.Canvas
+    canvas.CanManagePanelsFromAddon = function() return false end
+    Offhand.IsGamepadUIEnabled = function() return true end
+    local workspace = true
+    canvas.IsFrameOnWorkspace = function(f) return f == native and workspace end
+    function native:GetLeft() return 120 end
+    function native:GetTop() return 360 end
+    function native:GetEffectiveScale() return 0.75 end
+    local function handoff()
+        Offhand.CanvasBackpackState.CaptureNativeBagHandoff(canvas, {isSpanned=true})
+        return OffhandCharDB.nativeBagHandoff
+    end
+    native:Show()
+    local p = handoff()
+    assert(p and p.x == 90 and p.y == 270 and p.coordinateVersion == 2)
+    workspace = false
+    assert(not handoff(), "Mainhand does not hand off")
+    workspace = true
+    native:Hide()
+    assert(not handoff(), "closing the Gamepad bag cancels handoff")
+end
 print("PASS: Forever workspace visibility across logout, fresh login and span")

@@ -273,6 +273,44 @@ do
     bag:Show(); enter(true); onEvent(nil, "PLAYER_LEAVING_WORLD"); leave()
     assert(not bag.shown and opens == 2, "combat intent cannot cross world changes")
     onEvent(nil, "PLAYER_ENTERING_WORLD"); flush()
+    local compat = addon.CanvasCompatibility
+    local owners = {"Baganator"}
+    addon.CanvasCompatibility = {GetActiveBagOwners = function() return owners end}
+    addon.db.keepBagToggleOpen = true
+    bag:Show(); flush(); tick()
+    assert(tracker:GetSavedPosition() == name, "Gamepad must capture the visible workspace bag")
+    local function reload()
+        onEvent(nil, "PLAYER_LOGOUT")
+        if bag.shown then bag:Hide() end
+        manager.registered = nil
+        bag.x = 2000
+        onEvent(nil, "PLAYER_ENTERING_WORLD", false, true)
+        flush()
+    end
+    reload()
+    assert(bag.shown and bag.x == 100 and opens == 3 and not manager.isUIFocused and toggles == 0,
+        "an open Gamepad backpack must return passively on Offhand without toggling")
+    bag:Hide(); flush(); tick()
+    assert(not tracker:GetSavedPosition(), "keep-open on the bag key must not override explicit close")
+    reload()
+    assert(not bag.shown and opens == 3, "explicit close survives reload")
+    bag.x = 100; bag:Show(); flush()
+    addon.db.restoreWorkspaceOnReload = false
+    reload()
+    assert(not bag.shown and opens == 3, "respect the separate reload preference")
+    addon.db.restoreWorkspaceOnReload = nil
+    tracker.nativeBagHandoff = {x=120,y=300,coordinateVersion=2}
+    reload()
+    assert(bag.shown and bag.x == 120 and opens == 4 and not manager.isUIFocused,
+        "a native handoff also uses passive registration")
+    owners[2] = "Bagnon"
+    reload()
+    assert(not bag.shown and opens == 4, "never pick an owner in a conflict")
+    owners[2] = nil
+    manager.isUIFocused = true
+    reload()
+    assert(not bag.shown and opens == 4 and manager.isUIFocused, "leave a focused panel alone")
+    addon.CanvasCompatibility, addon.db.keepBagToggleOpen, bag.x = compat, nil, 100
     addon.isForever, addon.IsGamepadUIEnabled, canManagePanels = false, nil, true
     GetTime, Syndicator, Baganator.CallbackRegistry.TriggerEvent = previousTime, previousSyndicator, nil
     GamepadMode = previousGamepad

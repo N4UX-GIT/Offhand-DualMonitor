@@ -30,7 +30,7 @@ GameMenuFrame_Show = function() error("addon must not enter native Game Menu foc
 ToggleGameMenu = function() error("addon must not invoke the protected Escape dispatch") end
 SpellStopCasting = function() error("casting must remain under native input ownership") end
 SetOverrideBinding = function(owner, priority, key, action)
-    assert(priority and key == "PAD2" and action == "TOGGLEUIFOCUS")
+    assert(priority and key == "PAD2" and (action == "TOGGLEUIFOCUS" or action == "CLICK MerchantFrameCloseButton:LeftButton"))
     overrides[owner] = action; overrideWrites = overrideWrites + 1
 end
 ClearOverrideBindings = function(owner) overrides[owner] = nil end
@@ -292,4 +292,34 @@ observe(true, true, backpack)
 focusManager.shownFrames[3] = otherPanel
 behavior:RefreshGamepadWorkspaceBack()
 assert(merchant.returnToPlayerControl == nil, "another panel cancels return")
+do
+    local bag = ContainerFrameCombinedBags
+    MerchantFrameCloseButton = {IsForbidden=function() return false end, GetParent=function() return merchant end}
+    addon.Canvas.IsFrameOnWorkspace = function(f) return f == bag end
+    observe(false, false, bag)
+    visible = nil
+    merchant.shown, focusManager.isUIFocused = true, true
+    focusManager.focusedFrame, focusManager.shownFrames = merchant, {bag, merchant}
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(merchant.returnToPlayerControl and not overrides[owner], "passive stock bag must not claim merchant Back")
+    panels, focusManager.focusedFrame = {bag}, bag
+    activeBack.set = bag.gamepadFooter.bindings
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(not merchant.returnToPlayerControl and overrides[owner] == "CLICK MerchantFrameCloseButton:LeftButton")
+    carrying = true
+    expectBack(bag.gamepadFooter.bindings, false, "held item cancellation wins over merchant close")
+    carrying = false
+    focusManager.shownFrames[3] = otherPanel
+    expectBack(bag.gamepadFooter.bindings, false, "an extra popup must retain its own routing")
+    focusManager.shownFrames[3] = nil
+    expectBack({name = "BagSearch"}, false, "nested bag controls retain Back")
+    behavior:RefreshGamepadWorkspaceBack()
+    activeBack.set = bag.gamepadFooter.bindings
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(overrides[owner] == "CLICK MerchantFrameCloseButton:LeftButton")
+    merchant.shown = false
+    expectBack(bag.gamepadFooter.bindings, true, "bag-only B must resume after merchant closes")
+    panels, addon.Canvas.IsFrameOnWorkspace = {}, function(f) return f == backpack and workspace end
+    behavior:RefreshGamepadWorkspaceBack()
+end
 print("PASS: contextual Gamepad Back and passive backpack merchant return")

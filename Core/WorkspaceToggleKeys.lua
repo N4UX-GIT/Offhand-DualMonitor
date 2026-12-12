@@ -126,7 +126,14 @@ function Keys:Available()
         and type(RegisterStateDriver) == "function"
 end
 
-local function ShouldMask(action)
+local function ShouldMask(action, gamepadBagOnly)
+    if gamepadBagOnly then
+        -- ReadKeys excludes PAD inputs. Limit this exception to stock inventory
+        -- keys routed through the visible, opted-in replacement backpack.
+        if not inventoryAction[action] or providerAction[action] then return false end
+        local bags = Offhand.BagPersistence
+        return bags and bags.GetVisibleBindingRoot and OnWorkspace(bags:GetVisibleBindingRoot(true), true)
+    end
     if action == "TOGGLEWORLDMAP" then return OnWorkspace(WorldMapFrame) end
     return InventoryOnWorkspace(action)
 end
@@ -148,19 +155,23 @@ local function UpdateBindings()
     if db and db.enabled and (db.keepMapToggleOpen or db.keepBagToggleOpen)
         and not (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
         and not Offhand._displayGeometryTransitionActive and not Offhand._loggingOut
-        and Offhand.Canvas and Offhand.Canvas.CanManagePanelsFromAddon()
+        and Offhand.Canvas
         and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
         and not (EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive and EditModeManagerFrame:IsEditModeActive()) then
+        local gamepadBagOnly = not Offhand.Canvas.CanManagePanelsFromAddon()
         -- Geometry is checked at the ownership boundary for each shown root.
         for key, action in pairs(assignments) do
             local current = GetBindingAction(key, true)
             if current == click then current = bound[key] end
             if current == action or (inventoryAction[action] and inventoryAction[current]) then
-                if verdicts[current] == nil then
-                    local ok, value = pcall(ShouldMask, current)
-                    verdicts[current] = ok and value == true
+                -- In Gamepad UI all stock inventory keys share one root.
+                local route = gamepadBagOnly and inventoryAction[current] and not providerAction[current]
+                    and "OPENALLBAGS" or current
+                if verdicts[route] == nil then
+                    local ok, value = pcall(ShouldMask, current, gamepadBagOnly)
+                    verdicts[route] = ok and value == true
                 end
-                if verdicts[current] then wanted[key] = current end
+                if verdicts[route] then wanted[key] = current end
             end
         end
     end

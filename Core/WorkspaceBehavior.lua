@@ -290,6 +290,13 @@ end
 -- passive workspace backpack before MerchantFrame opens all bags, then let
 -- Blizzard perform the return to gameplay as part of its own close action.
 local passiveBag, returnMerchant
+local function IsCurrentBackpack(bags, frame)
+    if frame == _G.ContainerFrameCombinedBags then
+        return frame:IsShown() and not (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon())
+    end
+    return bags:GetVisibleBindingRoot() == frame
+end
+
 local function ObserveMerchantFocus(active, manager)
     local merchant = _G.MerchantFrame
     local bags, canvas = Offhand.BagPersistence, Offhand.Canvas
@@ -302,7 +309,7 @@ local function ObserveMerchantFocus(active, manager)
         if shown and merchant == returnMerchant and manager.focusedFrame == merchant
             and manager.isUIFocused and merchant.returnToPlayerControl == true
             and #frames == 2 and (frames[1] == passiveBag or frames[2] == passiveBag)
-            and bags:GetVisibleBindingRoot() == passiveBag
+            and IsCurrentBackpack(bags, passiveBag)
             and canvas.IsFrameOnWorkspace(passiveBag) then return end
         -- Native frame paging clears the flag itself. Respect that decision.
         if manager and manager.DisableReturnToPlayerControl and not returnMerchant:IsForbidden()
@@ -322,13 +329,31 @@ local function ObserveMerchantFocus(active, manager)
     if manager.isUIFocused and manager.focusedFrame == merchant and #frames == 2
         and ((frames[1] == merchant and frames[2] == passiveBag)
             or (frames[2] == merchant and frames[1] == passiveBag))
-        and merchant.returnToPlayerControl == nil and bags:GetVisibleBindingRoot() == passiveBag
+        and merchant.returnToPlayerControl == nil and IsCurrentBackpack(bags, passiveBag)
         and not passiveBag.dismissOnUnfocus and canvas.IsFrameOnWorkspace(passiveBag) then
         manager:ReturnToPlayerControl(merchant)
         returnMerchant = merchant
     else
         passiveBag = nil
     end
+end
+
+-- The native combined bag can own the footer while the merchant is open.
+-- Releasing focus there strands the interaction. Route that one hardware
+-- press to Blizzard's close button so its panel manager runs normal cleanup.
+local merchantClose = "CLICK MerchantFrameCloseButton:LeftButton"
+local function WorkspaceBackAction(manager, panel, key)
+    local merchant = _G.MerchantFrame
+    if panel ~= _G.ContainerFrameCombinedBags or not merchant or merchant:IsForbidden()
+        or not merchant:IsShown() then return "TOGGLEUIFOCUS" end
+    local frames = manager.shownFrames
+    local button = _G.MerchantFrameCloseButton
+    if not frames or #frames ~= 2 or not ((frames[1] == panel and frames[2] == merchant)
+        or (frames[1] == merchant and frames[2] == panel))
+        or merchant:IsProtected() or not button or button:IsForbidden() or button:GetParent() ~= merchant
+        or (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon()) then return end
+    local binding = GamepadSharedUtility.InputBindingManager.activeBindings[key]
+    if FooterOwnsBack(panel, panel.gamepadFooter, binding.set.name) then return merchantClose end
 end
 
 function Behavior:RefreshGamepadWorkspaceBack()
@@ -367,15 +392,16 @@ function Behavior:RefreshGamepadWorkspaceBack()
     local current = bindBack and GetBindingAction and GetBindingAction(key, true)
     bindBack = bindBack and not (issecretvalue and issecretvalue(current)) and NativeNavigationOwnsBack(key, focusedFrame)
         and (current == "CLICK InputFunctionBindingButton_" .. key .. ":LeftButton"
-            or (self.gamepadBackBound and current == "TOGGLEUIFOCUS"))
+            or (self.gamepadBackBound and current == self.gamepadBackBound))
+        and WorkspaceBackAction(focused, focusedFrame, key)
     local owner = self.gamepadBackOwner or (bindBack and EnsureGamepadBackOwner(self))
     if not owner or not SetOverrideBinding or not ClearOverrideBindings then return active end
     if bindBack then
-        if not self.gamepadBackBound or current ~= "TOGGLEUIFOCUS" then
+        if self.gamepadBackBound ~= bindBack or current ~= bindBack then
             -- Dispatch the original hardware input straight to Blizzard's
             -- binding. Do not run a native focus method from addon Lua.
-            SetOverrideBinding(owner, true, key, "TOGGLEUIFOCUS")
-            self.gamepadBackBound = true
+            SetOverrideBinding(owner, true, key, bindBack)
+            self.gamepadBackBound = bindBack
         end
     elseif self.gamepadBackBound then
         ClearOverrideBindings(owner)
@@ -420,7 +446,7 @@ local function ReadGamepadRoutes(self)
     end
     routes[#routes + 1] = self:GetGamepadStickDiagnostics()
     return string.format("escape:native,back:%s,menu:native,focus:%s,frame:%s,combat:%s,base/effective:%s",
-        self.gamepadBackBound and not InCombat() and "focus" or "native",
+        self.gamepadBackBound and not InCombat() and (self.gamepadBackBound == merchantClose and "merchant" or "focus") or "native",
         focusText, frameName,
         InCombat() and "yes" or "no", table.concat(routes, ","))
 end

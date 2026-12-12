@@ -159,6 +159,14 @@ assert(scans == 1 and not overrides.B, "the key option must discover Baganator i
 vendorBag.shown = true
 module:Update()
 assert(overrides.B and overrides.F6, "Baganator uses the same visible backpack for B and numbered bag keys")
+controller = true
+module:Update()
+assert(overrides.B and not overrides.M and not overrides.PAD2, "Gamepad mode keeps only the vendor keyboard bag keys")
+vendorBag.shown = false
+module:Update()
+assert(not overrides.B, "an explicit close restores the keyboard bag key")
+vendorBag.shown, controller = true, false
+module:Update()
 vendorBag.GetRect = function() return nil end
 observer.scripts.OnEvent(observer, "BAG_UPDATE_DELAYED")
 assert(overrides.B, "an unresolved Baganator rectangle must retain the last known workspace binding")
