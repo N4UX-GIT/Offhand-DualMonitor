@@ -8,7 +8,9 @@
   "candidate": "f9e7a934",
   "cases": [
     "PID 36724, local Beta 7. With keep-open enabled on the 4000 x 2560 span, Character opened at lower left on Offhand and closed again. OpenMap with expanded quest pane, chat and backpack were visible. Character and Collections were closed. Screenshots at 07:13:01 and 07:13:12.",
-    "After a full exit, packaged Companion PID 26668 manually spanned Forever PID 49060 after world entry. At 07:27:04 before panel input, map, quest pane, backpack and chat matched the baseline layout. Character and Collections stayed closed. C reopened Character at its prior position at 07:27:23. C closed it again at 07:27:37."
+    "The player confirmed the quest pane toggle, resize and return, X close and M reopen preserved OpenMap position and size before the first exit.",
+    "After a full exit, packaged Companion PID 26668 manually spanned Forever PID 49060 after world entry. At 07:27:04 before panel input, map, quest pane, backpack and chat matched the baseline layout. Character and Collections stayed closed. C reopened Character at its prior position at 07:27:23. C closed it again at 07:27:37.",
+    "Quick restart to PID 20124. Auto-span did not fire. The picker retained the closed PID 49060. After turning Auto-span off, choosing the running client and manually spanning, the 07:40:30 screenshot matched the workspace baseline. Saved OpenMap settings on the previous exit were unchanged and BugGrabber through session 1631 showed no new errors."
   ],
   "providers": {
     "Offhand": "2.1.5-beta.50",

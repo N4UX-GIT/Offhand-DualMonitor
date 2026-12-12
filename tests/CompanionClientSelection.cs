@@ -182,6 +182,24 @@ namespace Offhand.Companion
             Check(selection.Resolve(new[] { second, third }, true) == null,
                 "Two simultaneous launches after a zero-process reset still require an explicit choice");
 
+            // A fast restart can look like an existing second client outliving the first.
+            // The launch delay alone cannot resolve that ambiguity.
+            selection = new WoWClientSelection();
+            selection.Resolve(new[] { first }, true);
+            selection.Pin();
+            selection.Resolve(none, true);
+            for (int poll = 0; poll < 10; poll++)
+                Check(selection.Resolve(new[] { second }, true) == null,
+                    "Without an observed stop, repeated polls cannot transfer the pinned selection");
+            selection.Select(second);
+            Check(second.SameWindow(selection.Resolve(new[] { second }, true)),
+                "Choosing the replacement manually clears the wait");
+            selection.Pin();
+            selection.Resolve(none, true);
+            selection.Resolve(none, false);
+            Check(third.SameWindow(selection.Resolve(new[] { third }, true)),
+                "An observed stop resets a manually chosen and pinned client for the next launch");
+
             selection = new WoWClientSelection();
             selection.Select(first);
             Check(selection.Resolve(none, false) == null, "An explicitly selected client clears once all WoW processes exit");

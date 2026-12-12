@@ -13,7 +13,10 @@ On Forever 1.60.1.71346 the original 4000×2560 window covered the left
 1440×2560 portrait Offhand and the lower right 2560×1440 Mainhand.
 OpenMap 0.8.18 saved a 985×1774 body at scale 0.86577 with its top left
 at (25.115, 2389.802) relative to the bottom left. The expanded quest
-pane fit inside Offhand. The player exited WoW and the earlier Companion.
+pane fit inside Offhand. The player confirmed that collapsing and reopening
+the quest pane, resizing the map and returning it to its original size,
+then closing with X and reopening with M preserved the layout.
+The player exited WoW and the earlier Companion.
 The portable Beta 7 executable matched the ZIP. An intervening WoW process
 exited before spanning and is excluded.
 
@@ -25,6 +28,30 @@ remained closed. Pressing C reopened Character in the lower left as in the
 07:13:01 baseline, and pressing C again closed it. The comparison used
 visible panel edges and existing chat placement. It did not exercise
 additional undocked chat tabs.
+
+**Quick relaunch with Auto-span enabled.** The player exited with
+the map, quest pane and backpack open. The saved OpenMap size, scale
+and position at 07:36:19 matched the first exit. BugGrabber session
+1631 had no newer error than session 1623. The next WoW process
+(PID 20124) started at 07:36:23. At 07:39 the picker still displayed
+“PID 49060 closed · choose a client” with PID 20124 available.
+No automatic span occurred. After turning Auto-span back off, selecting
+PID 20124 and clicking **Span WoW Now**, the screenshot at 07:40:30
+showed the same map, quest pane, chat and backpack. Character and
+Collections stayed closed.
+
+The [client selection logic](../Companion/Source/Program.cs) counts a
+process even if its window has already closed. A lost selection normally
+requires an observed interval with no recognized WoW process before a
+new sole launch can be selected automatically. The time of the last save
+does not establish when the process exited. The
+[selection tests](../tests/CompanionClientSelection.cs) reproduced the
+wait when that interval was missing and the reset when it was observed.
+All 45 selection checks passed on x64 and x86. A separate in-memory
+replay against the verified portable EXE called the selector 15 times
+per scenario. Without an observed stop, no client was selected. With the
+stop, the new sole client was selected. Both tests used simulated window
+identities. They did not time the actual exit.
 
 ## December 12 Beta 50 keyboard backpack pass
 

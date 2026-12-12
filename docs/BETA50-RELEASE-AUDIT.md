@@ -35,7 +35,13 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 1. **OpenMap and restart.** OpenMap 0.8.18 matched the published Forever
    ZIP. The map and expanded quest pane, backpack, chat, Character position
    and closed panels matched before exit and after a manual span in-world.
-   All four provider replays and the latest-version check passed.
+   The player verified quest pane toggling, resizing and reopening. All
+   four provider replays and the latest-version check passed.
+   **Quick relaunch missed Auto-span.** The picker kept the closed client.
+   Selecting the running client and clicking **Span WoW Now** recovered
+   the workspace. For a clean retry wait for **Waiting for a WoW window…**
+   before relaunching. Keep the manual selection requirement when another
+   client may still be open.
 2. **Final addon ZIP.** Archive verification and the installed
    `--require-fresh-live` check passed on Forever 71346. Both live records
    reference the tested ZIP. A changed ZIP requires new package-specific
