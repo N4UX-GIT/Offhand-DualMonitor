@@ -82,6 +82,7 @@ local function RefreshCoAMenu()
 end
 function Menus:Refresh()
     RefreshCoAMenu()
+    if Offhand.HUD and Offhand.HUD.ReleaseForeverGameMenu then Offhand.HUD:ReleaseForeverGameMenu() end
     self:RecoverForeverTrade()
     if not Offhand.db or not Offhand.db.enabled or (InCombatLockdown and InCombatLockdown()) then return end
     for frame, anchor in pairs(owned) do

@@ -47,6 +47,13 @@ With a local Forever client selected, select **Setup → Align Gamepad Aim**. Re
 
 On Forever, applying VSync can shrink a spanned window at the portrait monitor's origin. The beta 7 source restores that window to Mainhand once Companion recognizes the reset. Click **Span WoW Now** to span it again. A local candidate recovered in both toggle directions on Forever 1.60.1.71346. Repeat the check with the packaged beta 7 executable. [VSync recovery observations](PERFORMANCE-FOREVER-RENDERING-20261211.md#vsync-window-recovery-on-mainhand)
 
+The [December 12 follow-up](PERFORMANCE-FOREVER-RENDERING-20261211.md#in-game-recovery-on-december-12)
+found that the window could recover while the Escape menu remained off
+screen. The addon handles the menu and temporary bag position. Include
+Escape, B, M and a re-span with an open backpack in both directions on
+the final pair. The standalone Restore Window and Microsoft Store upgrade
+checks were skipped by request.
+
 **Copy Display Diagnostics** now lists each planned custom workspace in
 physical pixels. Left and top match the editor offsets from the display's
 top-left corner. Desktop X and Y locate that corner of the workspace across

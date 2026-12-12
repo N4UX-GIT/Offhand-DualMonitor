@@ -734,7 +734,11 @@ function Bags:Capture()
                 local previous=Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
                 local fitFallback=Offhand.CanvasPersistence and Offhand.CanvasPersistence.PreservedFitFallback
                     and Offhand.CanvasPersistence.PreservedFitFallback(frame,currentMetrics,previous)
-                if fitFallback then
+                if currentMetrics and currentMetrics.isSpanned and Offhand.Canvas and Offhand.Canvas.RecoverTemporaryBag
+                    and Offhand.Canvas:RecoverTemporaryBag(frame, previous, not passive) then
+                    snapshot = snapshot or {}
+                    snapshot[name] = previous
+                elseif fitFallback then
                     snapshot=snapshot or {};snapshot[name]=fitFallback
                 elseif (not x or not y) and NameOwner(name) then
                     -- A visible backpack can still lack an actual rectangle

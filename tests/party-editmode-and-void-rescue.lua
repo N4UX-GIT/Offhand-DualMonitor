@@ -414,6 +414,7 @@ assert(loadfile("Core/HUDCompatibility.lua"))("Offhand", addon)
 assert(loadfile("Core/HUDTransientPolicy.lua"))("Offhand", addon)
 assert(loadfile("Core/HUDRecovery.lua"))("Offhand", addon)
 assert(loadfile("Core/HUDTransientFrames.lua"))("Offhand", addon)
+assert(loadfile("Core/MenuPlacement.lua"))("Offhand", addon)
 local seamChunk = loadfile("Core/SeamRedirect.lua")
 assert(seamChunk, "Core/SeamRedirect.lua must compile cleanly")
 seamChunk("Offhand", addon)
@@ -1167,6 +1168,12 @@ do
     addon.HUD:HookFrames()
     assert(GameMenuFrame.points[1][4] == (metrics.gameLeft+metrics.gameRight)/4,
         "a later opening must adjust the previously owned anchor for the menu's scale")
+    metrics.isSpanned = false
+    addon.MenuPlacement:Refresh()
+    assert(GameMenuFrame.points[1][3] == "CENTER" and GameMenuFrame.points[1][4] == 0,
+        "the protected controller menu must still release its own Mainhand anchor")
+    metrics.isSpanned = true
+    addon.HUD:HookFrames()
     GameMenuFrame:ClearAllPoints()
     GameMenuFrame:SetPoint("CENTER", UIParent, "CENTER", 30, 25)
     addon.HUD:HookFrames()
@@ -2338,6 +2345,52 @@ assert(menuPt and menuPt[1] == "CENTER" and menuPt[2] == UIParent
 ToggleGameMenu() -- Dismiss cleanly
 assert(not GameMenuFrame:IsShown(), "GameMenuFrame must dismiss cleanly on toggle")
 print("PASS: Forever centers GameMenuFrame before render and it dismisses cleanly")
+
+-- VSync can shrink a 4000x2560 span to 2114x1353 without a reload.
+-- Native GameMenuFrame_Show uses ShowUIPanel and need not reset its anchor.
+do
+    local span = metrics
+    local small = {isSpanned=false, topologyStatus="MISMATCH", gameLeft=0, gameBottom=0,
+        gameRight=1874.9444580078, gameTop=1200}
+    local function centered()
+        local p, r, q, x, y = GameMenuFrame:GetPoint()
+        return p=="CENTER" and r==UIParent and q=="CENTER" and x==0 and y==0
+    end
+    metrics = small
+    addon.MenuPlacement:Refresh()
+    assert(centered() and not GameMenuFrame:IsShown(), "release the hidden Forever menu on shrink")
+    local writes = GameMenuFrame.setPointCalls
+    ToggleGameMenu()
+    addon.MenuPlacement:Refresh()
+    assert(centered() and GameMenuFrame:IsShown() and GameMenuFrame.setPointCalls==writes,
+        "Escape should open at native center without extra writes")
+    metrics = span
+    addon.HUD:HookFrames()
+    assert(select(3,GameMenuFrame:GetPoint())=="BOTTOMLEFT", "re-span must restore Mainhand")
+    metrics = small
+    combatLocked = true
+    addon.MenuPlacement:Refresh()
+    assert(not centered(), "no menu writes in lockdown")
+    combatLocked = false
+    addon.MenuPlacement:Refresh()
+    assert(centered() and GameMenuFrame:IsShown(), "release a visible menu without dismissal")
+    metrics = span
+    addon.HUD:HookFrames()
+    metrics = small
+    GameMenuFrame:ClearAllPoints()
+    GameMenuFrame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 25, -42)
+    addon.MenuPlacement:Refresh()
+    ToggleGameMenu()
+    assert(select(4,GameMenuFrame:GetPoint())==25, "do not take a changed anchor on release")
+    metrics = span
+    addon.HUD:HookFrames()
+    metrics = small
+    ToggleGameMenu()
+    assert(centered(), "Escape before the display debounce must release stale coordinates")
+    ToggleGameMenu()
+    metrics = span
+    addon.HUD:HookFrames()
+end
 
 -- ============================================================================
 -- TEST 7: Universal Void Rescue Engine (Focused Roster Frame & Rogue Frames)

@@ -960,7 +960,7 @@ function Transient.Install(HUD, services)
         return false, "secure"
     end
 
-    local protectedMenuPoints = setmetatable({}, {__mode = "k"})
+    local menuPoints = setmetatable({}, {__mode = "k"})
     local moverMenu
     local function IsExternallyMovable(frame)
         return Offhand.Bridges ~= nil and Offhand.Bridges.HasExternalMoverMark(frame)
@@ -973,7 +973,7 @@ function Transient.Install(HUD, services)
     -- center can be the upper-left corner of Mainhand in a mixed-height topology.
     -- An external controller addon can make the stock menu protected.
     -- Only repair the native center in that case, using the existing secure writer.
-    local function PositionForeverGameMenu()
+    local function PositionForeverGameMenu(releaseOnly)
         if not UsesForeverEditMode() or InCombatLockdown()
             or not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect then return false end
         local frame = _G.GameMenuFrame
@@ -981,7 +981,19 @@ function Transient.Install(HUD, services)
             and Offhand.Viewport:GetMetrics() or nil
         if not frame or not m or not frame.ClearAllPoints
             or not frame.SetPoint or (frame.IsForbidden and frame:IsForbidden()) then return false end
-        if not m.isSpanned and not IsExternallyMovable(frame) and not protectedMenuPoints[frame] then return false end
+        if releaseOnly and m.isSpanned then return false end
+        if not m.isSpanned and not IsExternallyMovable(frame) then
+            -- ShowUIPanel can reuse our absolute Mainhand point after a graphics
+            -- reset. Release it even while hidden, but yield to a later mover.
+            local last = menuPoints[frame]
+            if not last then return false end
+            local ok, current = pcall(ReadPopupPoint, frame)
+            if not ok then return false end
+            if not SamePopupPoint(current, last) then
+                menuPoints[frame] = nil
+                return false
+            end
+        end
         if IsExternallyMoving(frame) then return false end
 
         local relativeTo, x, y = "CENTER", 0, 0
@@ -1022,11 +1034,11 @@ function Transient.Install(HUD, services)
                         or frame:GetNumPoints() ~= 1 then return false end
                     local current = { frame:GetPoint(1) }
                     return SamePopupPoint(current, {"CENTER", UIParent, "CENTER", 0, 0})
-                        or SamePopupPoint(current, protectedMenuPoints[frame])
+                        or SamePopupPoint(current, menuPoints[frame])
                 end)
                 if not native or not eligible then return false end
                 if not SecureScreenPoint(frame, "CENTER", x, y, relativeTo) then return false end
-                protectedMenuPoints[frame] = m.isSpanned and desired or nil
+                menuPoints[frame] = m.isSpanned and desired or nil
                 return true
             end
         end
@@ -1034,7 +1046,12 @@ function Transient.Install(HUD, services)
             frame:ClearAllPoints()
             frame:SetPoint("CENTER", UIParent, relativeTo, x, y)
         end)
+        if ok then menuPoints[frame] = m.isSpanned and desired or nil end
         return ok
+    end
+
+    function HUD:ReleaseForeverGameMenu()
+        if menuPoints[_G.GameMenuFrame] then PositionForeverGameMenu(true) end
     end
 
     local overridePoints = setmetatable({}, { __mode = "k" })

@@ -529,6 +529,53 @@ Both times the same window shrank to an outer 2114×1353 at (−1440, −1114), 
 
 The native trace is `dist/mainhand-recovery-qa/live/window-20261212-004457-004.jsonl`. The tested executable's SHA-256 is `2ace01f5c1940983f8154dd39318687af10edf7d4c7cbd9133ca84f2974bb9b6`. This live test covered the standard local span. The separate character HUD fit for shorter Companion layouts was exercised in the Lua regression suite.
 
+### In-game recovery on December 12
+
+The earlier native trace establishes where Windows put the game. The player
+later found the Game Menu unreachable on addon Beta 50 with the separate
+rapid-relaunch Beta 7 Companion. On enabling VSync the smaller client
+reported 2114×1353, `MISMATCH`, `isSpanned=false` and UIParent
+1874.9445×1200. The visible-state flag for GameMenuFrame was true.
+Its center was still anchored to UIParent's bottom left at (2231.7949,
+595.6921), with effective scale 0.64 on both frames. This placed the center
+356.85 UI units past the right edge.
+
+Forever's [stock menu](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_GameMenu/Shared/GameMenuFrame.xml#L7-L15)
+starts at UIParent center. [Opening it](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_GameMenu/Shared/GameMenuFrame.lua#L38-L41)
+does not explicitly replace the anchor. Offhand had tracked absolute
+points for the protected menu only. The first test ZIP, SHA-256
+`5b62bf8d91646ea901f0d21e23d6e3ab678c78a0774b4b4d87a0699f372f9928`,
+also tracks the ordinary menu and releases a matching point on a settled
+resize or the next native toggle. Lua tests cover open and hidden frames,
+early Escape, combat deferral, a changed point and controller ownership.
+
+The player could open the menu, backpack and map after disabling VSync
+and after enabling it again. The original report of invisible bags and map
+did not recur consistently, even before the fix. No trace establishes
+whether the unseen menu blocked those inputs.
+
+After the next span, an already open Baganator 872 backpack remained on
+Mainhand. Its workspace entry was missing. The root was clamped at
+BOTTOMRIGHT relative to BOTTOMRIGHT with offsets (−31.99999, 139.99998),
+matching Offhand's temporary (−32, 140) point. Restoring the saved
+workspace coordinates from before the reset returned it to Offhand.
+
+The combined candidate remembers the temporary anchor in memory. If
+the backpack capture runs before normal placement, it preserves the saved
+position and requests one restore for that display transition. A changed
+anchor or workspace record ends that ownership. The new Lua case reproduced
+loss of the position before the change and passed afterward. It covers the
+observed point rounding, combat deferral, an open backpack, a closed bag
+reopened later and a deliberate move to Mainhand. The original regression
+had called the normal position restore before allowing capture to resume.
+
+**Passed live on the combined test ZIP** `1636c92b83466736d20b5c3c85d6799a1f76b52e5bddaddb850d081e7a817e2f`.
+The player confirmed that the open backpack returned to its original
+Offhand spot after re-spanning in both VSync directions. The saved
+workspace position at the reload preceding this pass matched the original
+coordinates. Menu and map access were confirmed on the preceding menu
+build. The final reply covered backpack placement only.
+
 ## Offline replay
 
 For the isolated GetMetrics comparison, run the following in standalone Lua 5.1.5 from the checkout root. The first column identifies the simulated client width. The second is microseconds per call using os.clock batch timing. The synthetic scale, device names and fallback geometry are test inputs. No frames, live client or GPU are involved.

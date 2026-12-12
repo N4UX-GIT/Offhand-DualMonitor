@@ -250,6 +250,8 @@ function Placement.RefreshNativeMainhandOrigin(metrics, enabled)
 end
 
 function Placement.InstallSingleScreen(Canvas, services)
+    local temporaryBags = setmetatable({}, {__mode = "k"})
+    local bagX, bagY = -32, 140
     local IsForeverProfessionsPanel = services.IsForeverProfessionsPanel
     local IsForeverEditModeFrame = services.IsForeverEditModeFrame
     local IsUnsafeForPanelMutation = services.IsUnsafeForPanelMutation
@@ -334,11 +336,44 @@ function Placement.InstallSingleScreen(Canvas, services)
                     frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 24, -80)
                 elseif name == "ContainerFrameCombinedBags" or tostring(name):match("^ContainerFrame%d+$")
                     or (Offhand.Bridges and Offhand.Bridges:MatchName("bagNamespace.recoveryAnchor", tostring(name))) then
-                    frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -32, 140)
+                    frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", bagX, bagY)
+                    local bags = Offhand.isForever and Offhand.BagPersistence
+                    if bags and bags.IsSelfAnchoredRoot and bags.IsSelfAnchoredRoot(frame, name) then
+                        temporaryBags[frame] = {position = Offhand.db.savedWorkspacePositions[name]}
+                    end
                 else
                     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
                 end
             end)
+        end
+        return true
+    end
+
+    -- A bag can still have our single-window point on the first spanned
+    -- capture, including when it was closed during the layout pass. Never
+    -- interpret that temporary position as a title drag onto Mainhand.
+    function Canvas:RecoverTemporaryBag(frame, position, canRestore)
+        local state = temporaryBags[frame]
+        if not state then return false end
+        if not position or position ~= state.position then
+            temporaryBags[frame] = nil
+            return false
+        end
+        if not canRestore or InCombatLockdown() or Offhand._loggingOut
+            or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved()) then return true end
+        local p, r, q, x, y = frame:GetPoint(1)
+        if frame:GetNumPoints() ~= 1 or p ~= "BOTTOMRIGHT" or r ~= UIParent or q ~= p
+            or not IsPublicNumber(x) or not IsPublicNumber(y)
+            or math.abs(x - bagX) > 0.01 or math.abs(y - bagY) > 0.01 then
+            temporaryBags[frame] = nil
+            return false
+        end
+        -- One attempt per display transition. The normal layout pass can
+        -- still complete a deferred restore without repeated ticker writes.
+        local generation = Offhand._displayGeometryGeneration or 0
+        if state.attempt ~= generation then
+            state.attempt = generation
+            self:RestoreWorkspacePosition(frame)
         end
         return true
     end

@@ -900,7 +900,11 @@ addon.CanvasPanelPlacement.InstallSingleScreen(addon.Canvas, {
 function bag:IsClampedToScreen() return self.clamped end
 function bag:SetClampedToScreen(value) self.clamped = value end
 function bag:ClearAllPoints() self.recoveryPoint = nil end
-function bag:SetPoint(point) self.recoveryPoint = point end
+function bag:SetPoint(point, parent, relative, dx, dy)
+    self.recoveryPoint, self.parent, self.relative, self.dx, self.dy = point, parent, relative, dx, dy
+end
+function bag:GetPoint() return self.recoveryPoint, self.parent, self.relative, self.dx, self.dy end
+function bag:GetNumPoints() return self.recoveryPoint and 1 or 0 end
 addon.Canvas:PrepareSingleScreenRecovery({isSpanned = true})
 spanned, bag.x, addon._displayGeometryTransitionActive = false, 2000, true
 tick()
@@ -924,6 +928,50 @@ addon._displayGeometryTransitionActive = false
 tick()
 assert(bag.shown and bag.x == beforeResize.x and bag.y == beforeResize.y and coldOpens == 1,
     "the settled display restore must reposition the still-open backpack without toggling it")
+
+-- VSync followed by another span without reload. Capture sees the restored
+-- window's temporary anchor before the generic layout pass has replaced it.
+do
+    local restore, restores = addon.Canvas.RestoreWorkspacePosition, 0
+    function addon.Canvas:RestoreWorkspacePosition(f)
+        restores = restores + 1
+        restore(self, f)
+        f:SetClampedToScreen(false)
+        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", f.x, f.y)
+    end
+    local function shrink()
+        spanned, bag.x, bag.clamped = false, 2000, false
+        addon.Canvas:PrepareSingleScreenRecovery(singleWindow)
+        assert(bag.recoveryPoint=="BOTTOMRIGHT" and bag.clamped)
+        bag.dx, bag.dy = -31.999992370605, 139.99998474121
+        tick()
+    end
+    shrink()
+    spanned, combat = true, true
+    tick()
+    assert(addon.db.savedWorkspacePositions[name] and restores==0,
+        "the temporary anchor must preserve the saved bag through lockdown")
+    combat = false
+    tick(); tick()
+    assert(restores==1 and bag.x==beforeResize.x and bag.y==beforeResize.y and coldOpens==1,
+        "re-span must retire the recovery anchor without reopening the backpack")
+    shrink()
+    bag:Hide(); flush()
+    spanned = true
+    tick()
+    assert(not bag.shown and restores==1, "do not reopen a bag closed during recovery")
+    bag:Show(); flush(); tick()
+    assert(restores==2 and bag.x==beforeResize.x, "first deliberate reopen must reclaim the saved position")
+    shrink()
+    spanned = true
+    bag:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -85, 100)
+    tick()
+    assert(restores==2 and not addon.db.savedWorkspacePositions[name],
+        "a deliberate Mainhand move must supersede the temporary anchor")
+    bag.x = beforeResize.x
+    tick()
+    addon.Canvas.RestoreWorkspacePosition = restore
+end
 
 spanned, addon._displayGeometryTransitionActive = false, true
 addon.Canvas:PrepareSingleScreenRecovery(singleWindow)

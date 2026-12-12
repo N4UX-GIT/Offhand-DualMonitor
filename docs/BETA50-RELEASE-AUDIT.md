@@ -2,16 +2,38 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**Hold both releases pending sign-off.** The current addon ZIP matches
+**Hold both releases pending sign-off.** The original addon ZIP matches
 `f9e7a934` across 278 files. The complete ZIP contains identical addon
 files and current release notes. Only the combat text change from `605b14e1`
 and the changelog differ from the previous addon ZIP. The reviewed portable
 archive and executable retain their original hashes.
 
-**Passed live on this ZIP.** The [three keyboard backpack checks](COMPATIBILITY.md#december-12-beta-50-keyboard-backpack-pass)
+**Passed live on the original ZIP.** The [three keyboard backpack checks](COMPATIBILITY.md#december-12-beta-50-keyboard-backpack-pass)
 passed on Forever 71346. The user skipped a repeat of the Gamepad pass.
 The [post-login restart](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
 passed on the packaged Companion. The backpack tests used the earlier local Beta 7.
+
+## VSync recovery candidate
+
+The separate `dist/beta50-vsync-recovery-bags/Offhand-v2.1.5-beta.50.zip`
+has SHA-256 `1636c92b83466736d20b5c3c85d6799a1f76b52e5bddaddb850d081e7a817e2f`.
+It includes the menu correction in `Core/HUDTransientFrames.lua` and
+`Core/MenuPlacement.lua` plus the temporary backpack anchor correction
+in `Core/CanvasPanelPlacement.lua` and `Core/BagPersistence.lua`. All other
+archive entries match the original. The installed Forever addon matches this
+test build. See the [window recovery investigation](PERFORMANCE-FOREVER-RENDERING-20261211.md#in-game-recovery-on-december-12)
+for the separate window, menu and re-span observations.
+The full 268 Lua suites and 24 Python tests passed on the combined code.
+The player confirmed that the backpack returned to the original Offhand
+position in both VSync directions. The preceding menu build passed menu,
+backpack and map access in the smaller window in both directions.
+The original addon ZIP and complete bundle remain unchanged.
+
+The strict check requires the three keyboard backpack cases on the new
+ZIP and a new workspace restart because runtime sources changed. Keep the
+existing receipts with the original ZIP. Standalone **Restore Window**
+and the **Microsoft Store upgrade** are skipped by request. Individual
+downloaded addon tests are deferred to a separate thread.
 
 ## Earlier Gamepad backpack tests
 
@@ -42,11 +64,11 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
    the workspace. **Clean launch passed** on the packaged EXE after the
    picker returned to **Waiting for a WoW window…**. The game spanned at
    character selection, and the in-world workspace retained its layout.
-2. **Final addon ZIP.** Archive verification and the installed
+2. **Original addon ZIP.** Archive verification and the installed
    `--require-fresh-live` check passed on Forever 71346. Both live records
    reference the tested ZIP. A changed ZIP requires new package-specific
    checks. Recheck the affected live scenarios if runtime sources change.
-3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The previous local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. Cold Auto-span passed. An actual upgrade, Restore Window, VSync in both directions and remembered aim still need checks with the packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
+3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The previous local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. Cold Auto-span passed. Check VSync recovery in both directions and remembered aim with the final packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
    The [rapid-relaunch fix](COMPANION-NEXT-RELEASE-PREPARATION.md#forever-restarts-on-december-12)
    is in a separate test EXE. The live retry spanned automatically after
    Companion observed a short gap. Overlapping shutdown passed with
