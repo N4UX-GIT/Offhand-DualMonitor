@@ -1,0 +1,16 @@
+# Arch Linux and everything built on it (Manjaro, EndeavourOS, CachyOS, Garuda...).
+# Build from the repository: packaging/build-arch.sh (or: cd packaging/arch && makepkg -si)
+pkgname=offhand-companion
+pkgver=0.8.10
+pkgrel=1
+pkgdesc="Offhand Companion for Linux: spans WoW over two displays for the Offhand addon (Offhand by N4UX)"
+arch=('any')
+url="https://www.offhandwow.com/"
+license=('LicenseRef-N4UX-Offhand')
+depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'python-xlib' 'xorg-xrandr' 'xorg-xwininfo' 'xorg-xprop' 'xdotool')
+optdepends=('wmctrl: un-maximizing WoW on some window managers'
+            'glib2: gdbus, for KDE Plasma on Wayland')
+
+package() {
+  "$startdir/../install-files.sh" "$pkgdir"
+}
