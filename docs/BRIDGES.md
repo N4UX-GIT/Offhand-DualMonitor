@@ -336,6 +336,16 @@ without a live check: `Achievements`, `Angleur`, `Capping`, `CraftersJournal`,
 of spots; `PallyPower` also keeps the addon's saved offsets at its own default
 while it holds the header.
 
+Nine more from the same round go beyond a table of spots, each step inside
+`pcall` and described in its README: `BooksOnMap` (folder `Books_on_map_Forever`;
+keeps the slide-in home of its windows in step), `DungeonsForever`, `Grid2` (the
+untouched default of the layout frame only, with its saved position kept),
+`Guidelime` and `WhisperMessenger` (saved positions kept at the addon default
+while held), `LoreForever` (three alternative spots of its move bar), `OpenXP`
+(re-places the item button and target list beside a moved card), `SocialDiary`
+(folder `social_diary`) and `TotalRP3` (folder `totalRP3`; its re-centred game
+popups are handled by core).
+
 Several of them go beyond a table of spots, each inside `pcall` and described
 in its README: a full-screen parent or flash fitted to the game rectangle
 (`ForeverAuras`, `WIM`, `DBM`, `ThreatClassic2`), a post-hook that keeps the

@@ -128,6 +128,29 @@ function Transient.Install(HUD, services)
             (left + right) / 2 * factor + (original[4] or 0), top * factor + (mainhandInset or original[5] or 0) }
     end
 
+    -- Some addons show a pooled Forever StaticPopup, then re-anchor it to the
+    -- centre of the spanned UIParent. Keep their offsets from the game centre.
+    local function IsCenteredAddonPopup(frame, original)
+        if (original[2] ~= UIParent and original[2] ~= nil)
+            or original[1] ~= "CENTER" or original[3] ~= "CENTER"
+            or (original[4] or 0) ~= 0 then return false end
+        for index = 1, 4 do
+            if frame == _G["StaticPopup" .. index] then return true end
+        end
+        return false
+    end
+
+    local function CenteredAddonPopupPoint(frame, original, m)
+        local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        if not OrdinaryNumber(scale) or not OrdinaryNumber(parentScale) or scale <= 0 or parentScale <= 0 then return end
+        local left, right, bottom, top = m.gameLeft, m.gameRight, m.gameBottom, m.gameTop
+        if not OrdinaryNumber(left) or not OrdinaryNumber(right)
+            or not OrdinaryNumber(bottom) or not OrdinaryNumber(top) then return end
+        local factor = parentScale / scale
+        return { "CENTER", UIParent, "BOTTOMLEFT",
+            (left + right) / 2 * factor + (original[4] or 0), (bottom + top) / 2 * factor + (original[5] or 0) }
+    end
+
     local combatInvitePlacementFailed
     local function PositionForeverCombatPartyInvite()
         if Offhand._loggingOut or not InCombatLockdown() or combatInvitePlacementFailed
@@ -231,6 +254,13 @@ function Transient.Install(HUD, services)
                         local desired = MainhandPopupPoint(frame, original, m, mainhandInset)
                         if desired then
                             specialPopupPoints[frame] = { original = original, applied = desired, mainhandInset = mainhandInset }
+                            Points(frame, desired)
+                        end
+                    elseif original and not userPlaced and Offhand.isForever and frame.GetEffectiveScale
+                        and IsCenteredAddonPopup(frame, original) then
+                        local desired = CenteredAddonPopupPoint(frame, original, m)
+                        if desired then
+                            specialPopupPoints[frame] = { original = original, applied = desired }
                             Points(frame, desired)
                         end
                     else
