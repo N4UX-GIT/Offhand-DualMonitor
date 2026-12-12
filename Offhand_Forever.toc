@@ -17,7 +17,7 @@
 ## IconTexture: Interface\AddOns\Offhand\Media\OffhandLogo64x64.blp
 ## LoadSavedVariablesFirst: 1
 ## OptionalDeps: DaylightUI, AnglersJournal, Beastfinder, DialogueUI, EasyFishing, ForeverLedger, ForeverPlus, Gathercraft, MobInfo2, Questie, QuestieTrace, RareScanner, AllTheThings, Atlas, AtlasLootClassic, AtlasLootContinued, Attune, Auctionator, BetterBlizzFrames, BetterBlizzPlates, BigWigs, BtWQuests, CooldownManagerCentered, DBM-Core, Decursive, EnhanceQoL, FojjiCore, ForeverAuras, ForeverCore, ForeverLevelingBiS, Gargul, GatherLite, GearQuestForever, GlowingBars, HandyNotes, HealBot, LFGForever, MRT, MaxDps, MiniAuras, MinimapButtonButton, NorthernSkyRaidTools, NovaInstanceTracker, Pawn, Plater
-## OptionalDeps: Plumber, Polestar, Prat-3.0, ShortestPathForever, SilverDragon, Simulationcraft, SkillUpForever, SpeedyAutoLoot, Spoken, ThreatClassic2, TidyPlates_ThreatPlates, VuhDo, WIM, WhatsTraining, ForeverDungeonJournal, ForeverDungeonRoutes, BeastTrainingTracker, WaypointUI, Achievements, Angleur, Capping, CraftersJournal, CraftProfit, DarkMode, DoesItDie, UsefulPlatesAndTooltips, MountRoutePlanner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay, TrainerSpells, Books_on_map_Forever, DungeonsForever, Grid2, Guidelime, LoreForever, OpenXP, social_diary, totalRP3, WhisperMessenger, Narcissus
+## OptionalDeps: Plumber, Polestar, Prat-3.0, ShortestPathForever, SilverDragon, Simulationcraft, SkillUpForever, SpeedyAutoLoot, Spoken, ThreatClassic2, TidyPlates_ThreatPlates, VuhDo, WIM, WhatsTraining, ForeverDungeonJournal, ForeverDungeonRoutes, BeastTrainingTracker, WaypointUI, Achievements, Angleur, Capping, CraftersJournal, CraftProfit, DarkMode, DoesItDie, UsefulPlatesAndTooltips, MountRoutePlanner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay, TrainerSpells, Books_on_map_Forever, DungeonsForever, Grid2, Guidelime, LoreForever, OpenXP, social_diary, totalRP3, WhisperMessenger, Narcissus, !Swatter, Stubby, DandersFrames, DandersMover, ForeverThreat, Manners, TellMeWhen
 ## SavedVariables: OffhandDB
 ## SavedVariablesPerCharacter: OffhandCharDB
 
@@ -137,6 +137,7 @@ Bridges\Atlas\Bridge.lua
 Bridges\AtlasLoot\Bridge.lua
 Bridges\Attune\Bridge.lua
 Bridges\Auctionator\Bridge.lua
+Bridges\Auctioneer\Bridge.lua
 Bridges\Baganator\Data.lua
 Bridges\Baganator\Bags.lua
 Bridges\Bagnaros\Bridge.lua
@@ -166,6 +167,8 @@ Bridges\ConsolePort\Bridge.lua
 Bridges\CooldownManagerCentered\Bridge.lua
 Bridges\CraftersJournal\Bridge.lua
 Bridges\CraftProfit\Bridge.lua
+Bridges\DandersFrames\Bridge.lua
+Bridges\DandersMover\Bridge.lua
 Bridges\DarkMode\Bridge.lua
 Bridges\DBM\Bridge.lua
 Bridges\Decursive\Bridge.lua
@@ -197,6 +200,7 @@ Bridges\ForeverDungeonRoutes\Bridge.lua
 Bridges\ForeverLedger\Bridge.lua
 Bridges\ForeverLevelingBiS\Bridge.lua
 Bridges\ForeverPlus\Bridge.lua
+Bridges\ForeverThreat\Bridge.lua
 Bridges\ForeverXPBar\Bridge.lua
 Bridges\Gargul\Bridge.lua
 Bridges\Gathercraft\Bridge.lua
@@ -217,6 +221,7 @@ Bridges\LibQTip\Bridge.lua
 Bridges\LibUIDropDownMenu\Bridge.lua
 Bridges\LibWindow\Bridge.lua
 Bridges\LoreForever\Bridge.lua
+Bridges\Manners\Bridge.lua
 Bridges\MapUtils\Bridge.lua
 Bridges\MapWise\Data.lua
 Bridges\MapWise\Bridge.lua
@@ -270,6 +275,7 @@ Bridges\SocialDiary\Bridge.lua
 Bridges\SpeedyAutoLoot\Bridge.lua
 Bridges\SpellActivationOverlay\Bridge.lua
 Bridges\Spoken\Bridge.lua
+Bridges\TellMeWhen\Bridge.lua
 Bridges\ThreatClassic2\Bridge.lua
 Bridges\ThreatPlates\Bridge.lua
 Bridges\TinyTooltip\Bridge.lua

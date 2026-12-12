@@ -355,6 +355,15 @@ view to Mainhand. Its equipment slots follow an internal guide and its
 stat panel has its own scale. Verify the full character view separately
 from the outfit turntable. See the [mixed-height live results](FOREVER-INDIVIDUAL-BRIDGES-20261212.md).
 
+DandersFrames 6.2.0 retains its native party and raid containers and
+test previews. DandersMover 1.0.0 shares the DandersUI popup with
+DandersFrames. TellMeWhen 12.1.6 places untouched groups while locked.
+Manners handles its prompt and dialogs. Auctioneer 4.0.16 includes targets
+in `Auc-Advanced`, `!Swatter`, `Enchantrix` and `Informant`. ForeverThreat
+recognizes distinct layouts for the Loyftwa and Foxfair versions.
+See the [individual checks](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
+for the limits of the earlier tests, which excluded Auctioneer.
+
 Several of them go beyond a table of spots, each inside `pcall` and described
 in its README: a full-screen parent or flash fitted to the game rectangle
 (`ForeverAuras`, `WIM`, `DBM`, `ThreatClassic2`), a post-hook that keeps the

@@ -36,6 +36,7 @@ Paired with Windows Companion **2.1.9-beta.7**.
 - Offhand now splits long lists of optional addons so Forever loads the integrations for Books on Map Forever, DungeonsForever, Grid2, Guidelime, Lore Forever, OpenXP, Social Diary, Total RP 3 and Whisper Messenger reliably. Thanks to Kintrok for these bridges.
 - Guidelime keeps its default guide at the right edge of Mainhand and its arrow at the top. Total RP 3 and DungeonsForever keep their centred prompts and offsets on Mainhand.
 - Narcissus character equipment, stats and cinematic borders fit inside Mainhand when the two displays have different heights. Thanks to Kintrok for the Narcissus bridge.
+- New Forever integrations by Kintrok help place Auctioneer dialogs, DandersFrames and DandersMover settings, the ForeverThreat meter, Manners windows and TellMeWhen groups.
 
 ## [2.1.5-beta.49] - 2026-12-09
 
