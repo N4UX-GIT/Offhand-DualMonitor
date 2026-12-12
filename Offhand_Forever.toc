@@ -17,7 +17,7 @@
 ## IconTexture: Interface\AddOns\Offhand\Media\OffhandLogo64x64.blp
 ## LoadSavedVariablesFirst: 1
 ## OptionalDeps: DaylightUI, AnglersJournal, Beastfinder, DialogueUI, EasyFishing, ForeverLedger, ForeverPlus, Gathercraft, MobInfo2, Questie, QuestieTrace, RareScanner, AllTheThings, Atlas, AtlasLootClassic, AtlasLootContinued, Attune, Auctionator, BetterBlizzFrames, BetterBlizzPlates, BigWigs, BtWQuests, CooldownManagerCentered, DBM-Core, Decursive, EnhanceQoL, FojjiCore, ForeverAuras, ForeverCore, ForeverLevelingBiS, Gargul, GatherLite, GearQuestForever, GlowingBars, HandyNotes, HealBot, LFGForever, MRT, MaxDps, MiniAuras, MinimapButtonButton, NorthernSkyRaidTools, NovaInstanceTracker, Pawn, Plater
-## OptionalDeps: Plumber, Polestar, Prat-3.0, ShortestPathForever, SilverDragon, Simulationcraft, SkillUpForever, SpeedyAutoLoot, Spoken, ThreatClassic2, TidyPlates_ThreatPlates, VuhDo, WIM, WhatsTraining, ForeverDungeonJournal, ForeverDungeonRoutes, BeastTrainingTracker, WaypointUI, Achievements, Angleur, Capping, CraftersJournal, CraftProfit, DarkMode, DoesItDie, UsefulPlatesAndTooltips, MountRoutePlanner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay, TrainerSpells, Books_on_map_Forever, DungeonsForever, Grid2, Guidelime, LoreForever, OpenXP, social_diary, totalRP3, WhisperMessenger
+## OptionalDeps: Plumber, Polestar, Prat-3.0, ShortestPathForever, SilverDragon, Simulationcraft, SkillUpForever, SpeedyAutoLoot, Spoken, ThreatClassic2, TidyPlates_ThreatPlates, VuhDo, WIM, WhatsTraining, ForeverDungeonJournal, ForeverDungeonRoutes, BeastTrainingTracker, WaypointUI, Achievements, Angleur, Capping, CraftersJournal, CraftProfit, DarkMode, DoesItDie, UsefulPlatesAndTooltips, MountRoutePlanner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay, TrainerSpells, Books_on_map_Forever, DungeonsForever, Grid2, Guidelime, LoreForever, OpenXP, social_diary, totalRP3, WhisperMessenger, Narcissus
 ## SavedVariables: OffhandDB
 ## SavedVariablesPerCharacter: OffhandCharDB
 
@@ -230,6 +230,7 @@ Bridges\MoveAny\Bridge.lua
 Bridges\MoveMyBags\Bridge.lua
 Bridges\MRT\Bridge.lua
 Bridges\Myslot\Bridge.lua
+Bridges\Narcissus\Bridge.lua
 Bridges\NorthernSkyRaidTools\Bridge.lua
 Bridges\NovaInstanceTracker\Bridge.lua
 Bridges\OneForAll\Data.lua

@@ -312,6 +312,7 @@ local expectedAnchorBridges = {
     "Bridges/MoveMyBags/Bridge.lua",
     "Bridges/MRT/Bridge.lua",
     "Bridges/Myslot/Bridge.lua",
+    "Bridges/Narcissus/Bridge.lua",
     "Bridges/NorthernSkyRaidTools/Bridge.lua",
     "Bridges/NovaInstanceTracker/Bridge.lua",
     "Bridges/OneForAll/Data.lua",
@@ -400,7 +401,7 @@ for _, target in ipairs({ "AnglersJournal", "Beastfinder", "BeastTrainingTracker
     "ThreatClassic2", "TidyPlates_ThreatPlates", "VuhDo", "WIM", "WhatsTraining",
     "Achievements", "Angleur", "Capping", "CraftersJournal", "CraftProfit", "DarkMode", "DoesItDie", "UsefulPlatesAndTooltips",
     "MountRoutePlanner", "Myslot", "PallyPower", "RareNet", "Skillwright", "SpellActivationOverlay", "TrainerSpells",
-    "Books_on_map_Forever", "DungeonsForever", "Grid2", "Guidelime", "LoreForever", "OpenXP", "social_diary", "totalRP3", "WhisperMessenger" }) do
+    "Books_on_map_Forever", "DungeonsForever", "Grid2", "Guidelime", "LoreForever", "OpenXP", "social_diary", "totalRP3", "WhisperMessenger", "Narcissus" }) do
     assert(foreverOptionalDeps[target],
         "Forever manifest should declare OptionalDeps: " .. target .. " so its bridge loads after it")
 end

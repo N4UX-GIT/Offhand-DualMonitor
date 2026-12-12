@@ -229,6 +229,7 @@ Bridges\MoveAny\Bridge.lua
 Bridges\MoveMyBags\Bridge.lua
 Bridges\MRT\Bridge.lua
 Bridges\Myslot\Bridge.lua
+Bridges\Narcissus\Bridge.lua
 Bridges\NorthernSkyRaidTools\Bridge.lua
 Bridges\NovaInstanceTracker\Bridge.lua
 Bridges\OneForAll\Data.lua
