@@ -467,7 +467,7 @@ function Bags:RegisterRoot(name, frame)
         if Offhand.WorkspaceToggleKeys then Offhand.WorkspaceToggleKeys:Update(frame) end
     end
     local function Changed()
-        if owner.provider.OpenAfterCombatClose and InCombatLockdown() and Offhand.isForever
+        if owner.provider.OpenAfterCombatClose and Offhand.isForever
             and not Bags.paused and Offhand.IsGamepadUIEnabled and Offhand:IsGamepadUIEnabled()
             and TrackEnabled() and IsSpanned()
             and not (frame.IsForbidden and frame:IsForbidden()) and Offhand.Canvas.IsFrameOnWorkspace(frame) then
@@ -1193,18 +1193,24 @@ local function RestoreCombatBackpack()
     if not request or InCombatLockdown() or InputReserved() then return end
     Bags.combatClose = nil
     local frame = request.frame
-    if Bags.paused or not TrackEnabled() or not Offhand:IsGamepadUIEnabled() or not IsSpanned()
+    if request.time ~= Bags.combatStartTime or Bags.paused or not TrackEnabled()
+        or not Offhand:IsGamepadUIEnabled() or not IsSpanned()
         or Offhand._displayGeometryTransitionActive or (frame.IsForbidden and frame:IsForbidden())
         or frame:IsShown() or not Offhand.Canvas.IsFrameOnWorkspace(frame) then return end
     CallProvider(request.owner, "OpenAfterCombatClose", frame, request.time, bridgeBagServices)
 end
 
 local events = CreateFrame("Frame")
+if Offhand.isForever then events:RegisterEvent("PLAYER_REGEN_DISABLED") end
 for _, event in ipairs({"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "CINEMATIC_STOP"}) do
     events:RegisterEvent(event)
 end
 events:SetScript("OnEvent", function(_, event, addonName)
-    if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" or event == "PLAYER_CONTROL_LOST" then
+    if event == "PLAYER_REGEN_DISABLED" then
+        -- On Forever 71346 the client sends the event and the provider closes the
+        -- backpack before InCombatLockdown() turns true on the following frame.
+        Bags.combatStartTime = GetTime()
+    elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" or event == "PLAYER_CONTROL_LOST" then
         if event == "PLAYER_CONTROL_LOST" then
             if not Bags.worldSuspended then
                 if Bags.resumeCaptureOnControl or (not Bags.paused and not Bags.waitingForInput) then

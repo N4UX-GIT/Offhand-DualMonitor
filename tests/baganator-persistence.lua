@@ -197,10 +197,13 @@ do
     canManagePanels = false -- native Gamepad UI still owns ordinary panel management
     local function enter(open, hideFirst)
         now = now + 1
-        combat = true
+        assert(not combat, "Forever dispatches entry before lockdown")
+        if not hideFirst then onEvent(nil, "PLAYER_REGEN_DISABLED") end
         if open and hideFirst then bag:Hide() end
         baganatorCallbacks.CloseAll()
         if open and not hideFirst then bag:Hide() end
+        if hideFirst then onEvent(nil, "PLAYER_REGEN_DISABLED") end
+        combat = true
         flush()
         assert(not bag.shown)
     end

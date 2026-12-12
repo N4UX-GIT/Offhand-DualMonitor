@@ -48,6 +48,8 @@ With workspace persistence enabled, Offhand pairs an Offhand backpack's
 actual hide with Baganator's synchronous `CloseAll` callback. After combat,
 the bridge uses Baganator's `BagShow` event to reopen it. The request lasts
 for the current world session and uses the vendor's existing backpack anchor.
+Forever gives the reopened window gamepad focus. The player's Toggle UI Focus
+binding switches control back to gameplay.
 
 ## Stand-in globals
 

@@ -108,7 +108,7 @@ local function InstallBaganatorCallbacks(services)
         registry:RegisterCallback("CloseAll", function()
             -- The vendor hides its open root synchronously in this dispatch.
             -- GetTime is shared by both callbacks regardless of listener order.
-            if InCombatLockdown() then combatCloseTime = GetTime() end
+            combatCloseTime = GetTime()
         end)
     end
     return true
