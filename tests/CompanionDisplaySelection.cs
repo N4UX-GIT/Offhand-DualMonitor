@@ -41,7 +41,7 @@ namespace Offhand.Companion
         [STAThread]
         internal static void Main(string[] args)
         {
-            if (args.Length == 1 && args[0] == "--test-client-window")
+            if (args.Length >= 1 && args[0] == "--test-client-window")
             {
                 ClientSelectionTest.ShowTestWindow();
                 return;
@@ -287,6 +287,7 @@ namespace Offhand.Companion
                 var pair = Pair(); pair[0].StableId = gameIdentity; pair[1].StableId = workspaceIdentity;
                 pair[1].IdentityDetail = "Active monitor target name query failed: 5";
                 typeof(CompanionForm).GetField("uiDisplays", fields).SetValue(form, pair);
+                typeof(CompanionForm).GetField("clientSelection", fields).SetValue(form, new WoWClientSelection());
                 using (var list = new System.Windows.Forms.CheckedListBox())
                 using (var combo = new System.Windows.Forms.ComboBox())
                 {

@@ -53,6 +53,20 @@ per scenario. Without an observed stop, no client was selected. With the
 stop, the new sole client was selected. Both tests used simulated window
 identities. They did not time the actual exit.
 
+**Clean launch passed on the packaged Beta 7 executable.** The next
+exit saved the same OpenMap geometry at 07:52:32. BugGrabber through
+session 1632 had no newer error than session 1623. PID 20124 still
+existed without a main window at 07:52:57. It was gone at 07:53:04.
+The picker returned to **Waiting for a WoW window…** before the next
+Battle.net launch. With the original 15-second delay, Companion verified
+the addon at 07:54:56, automatically spanned PID 36316 at 07:55:12 and
+confirmed stable geometry at 07:55:18. The player and the 07:57:28
+client screenshot confirmed spanning at character selection. After
+world entry at 07:58:27, the map, quest pane, chat, backpack and closed
+panels matched their original placement. The map displayed the world
+view. The check covered frame geometry and visibility, not map zoom.
+Auto-span was switched off without removing the span.
+
 ## December 12 Beta 50 keyboard backpack pass
 
 On Forever 1.60.1.71346, the [active receipt](../tests/compatibility/forever-backpack-release.json)

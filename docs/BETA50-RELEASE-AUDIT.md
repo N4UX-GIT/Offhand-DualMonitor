@@ -39,14 +39,19 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
    four provider replays and the latest-version check passed.
    **Quick relaunch missed Auto-span.** The picker kept the closed client.
    Selecting the running client and clicking **Span WoW Now** recovered
-   the workspace. For a clean retry wait for **Waiting for a WoW window…**
-   before relaunching. Keep the manual selection requirement when another
-   client may still be open.
+   the workspace. **Clean launch passed** on the packaged EXE after the
+   picker returned to **Waiting for a WoW window…**. The game spanned at
+   character selection, and the in-world workspace retained its layout.
 2. **Final addon ZIP.** Archive verification and the installed
    `--require-fresh-live` check passed on Forever 71346. Both live records
    reference the tested ZIP. A changed ZIP requires new package-specific
    checks. Recheck the affected live scenarios if runtime sources change.
-3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The previous local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. An actual upgrade, cold auto-span, restore, VSync in both directions and remembered aim still need checks with the packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
+3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The previous local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. Cold Auto-span passed. An actual upgrade, Restore Window, VSync in both directions and remembered aim still need checks with the packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
+   The [rapid-relaunch fix](COMPANION-NEXT-RELEASE-PREPARATION.md#forever-restarts-on-december-12)
+   is in a separate test EXE. The live retry spanned automatically after
+   Companion observed a short gap. Overlapping shutdown passed with
+   fixture windows and remains unconfirmed in Forever. Before promoting
+   this change, rebuild and reverify the Companion, bundle and MSIX.
 4. **Distribution.** The changelog and bundle notes include the healing fix.
    All 11 catalogs contain the Beta 50 setup page and locale checks passed.
    The [US Store catalog](https://displaycatalog.mp.microsoft.com/v7.0/products/9PL4PW84Q90W?market=US&languages=en-us)

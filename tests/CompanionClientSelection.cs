@@ -30,11 +30,12 @@ namespace Offhand.Companion
         {
             using (var form = new TestWindow { Text = "Offhand test client" })
                 Application.Run(form);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "--drain") >= 0) Thread.Sleep(3000);
         }
 
-        private static WoWClientWindow StartWindow(System.Collections.Generic.List<Process> children, string processName, string executable = null)
+        private static WoWClientWindow StartWindow(System.Collections.Generic.List<Process> children, string processName, string executable = null, bool drain = false)
         {
-            var child = Process.Start(new ProcessStartInfo(executable ?? Assembly.GetExecutingAssembly().Location, "--test-client-window")
+            var child = Process.Start(new ProcessStartInfo(executable ?? Assembly.GetExecutingAssembly().Location, drain ? "--test-client-window --drain" : "--test-client-window")
                 { UseShellExecute = false, CreateNoWindow = true });
             children.Add(child);
             var timer = Stopwatch.StartNew();
@@ -109,6 +110,7 @@ namespace Offhand.Companion
                 Check(selection.Resolve(new[] { launch }, true) == null && launch.SameWindow(selection.FollowCoARelaunch(new[] { launch }, 1)),
                     "A fresh launch of the restored executable becomes the selected window");
                 Console.WriteLine("PASS: native client identity and same-install CoA relaunch checks");
+                ForeverWindows(children, executable, otherExe);
             }
             finally
             {
@@ -123,8 +125,102 @@ namespace Offhand.Companion
             }
         }
 
+        private static void ForeverWindows(System.Collections.Generic.List<Process> children, string source, string other)
+        {
+            string directory = System.IO.Path.GetDirectoryName(source);
+            string testDir = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(directory, "_forever_")).FullName;
+            string exe = System.IO.Path.Combine(testDir, System.IO.Path.GetFileName(source));
+            System.IO.File.Copy(source, exe);
+            var first = StartWindow(children, "Wow", exe, true);
+            var process = children[children.Count - 1];
+            var hidden = Client(first.Pid, first.StartedUtcTicks, 0, "");
+            var empty = new WoWClientWindow[0];
+            var normal = new WoWClientSelection();
+            var late = new WoWClientSelection();
+            var different = new WoWClientSelection();
+            var deselected = new WoWClientSelection();
+            var disabled = new WoWClientSelection();
+            foreach (var test in new[] { normal, late, different, deselected, disabled })
+            {
+                test.Resolve(new[] { first }, true);
+                test.Pin();
+                test.FollowForeverRelaunch(new[] { first }, true, true);
+            }
+            deselected.Select(null);
+            disabled.FollowForeverRelaunch(new[] { first }, false, true);
+            Check(process.CloseMainWindow(), "Close the first Forever test window");
+            uint owner;
+            var timer = Stopwatch.StartNew();
+            while (NativeMethods.GetWindowThreadProcessId(first.Handle, out owner) != 0 && timer.ElapsedMilliseconds < 2000) Thread.Sleep(20);
+            Check(!process.HasExited, "Window destroyed before process shutdown");
+            normal.Resolve(empty, true);
+            normal.FollowForeverRelaunch(new[] { hidden }, true, false);
+            Thread.Sleep(40);
+            var next = StartWindow(children, "Wow", exe);
+            Check(!process.HasExited && normal.Resolve(new[] { next }, true) == null &&
+                !normal.FollowForeverRelaunch(new[] { hidden, next }, true, false), "Wait through overlapping process shutdown");
+            Check(process.WaitForExit(5000), "Old process fully exited");
+            Check(normal.FollowForeverRelaunch(new[] { next }, true, false) && normal.PendingForever &&
+                next.SameWindow(normal.Current), "Only follow after verified teardown");
+            normal.FollowForeverRelaunch(new[] { next, hidden }, true, false);
+            Check(normal.Current == null && normal.Resolve(new[] { next }, true) == null,
+                "A windowless sibling during the delay cancels the automatic choice");
+            var wrong = StartWindow(children, "Wow", other);
+            different.Resolve(new[] { wrong }, true);
+            Check(!different.FollowForeverRelaunch(new[] { wrong }, true, false), "Reject another installation");
+            var fresh = StartWindow(children, "Wow", exe);
+            late.Resolve(new[] { fresh }, true);
+            Check(late.FollowForeverRelaunch(new[] { fresh }, true, false) && fresh.SameWindow(late.Current),
+                "Retained process exit time verifies a missed zero-process poll");
+            late.Pin();
+            Check(!late.PendingForever, "A successful pin ends the pending check");
+            foreach (var test in new[] { different, deselected, disabled })
+            {
+                test.Resolve(new[] { fresh }, true);
+                Check(!test.FollowForeverRelaunch(new[] { fresh }, true, false) && test.Current == null,
+                    "Rejected or cancelled watches cannot revive");
+            }
+            Console.WriteLine("PASS: Forever window shutdown, exit, launch, cancellation and installation identity");
+        }
+
+        private static void ForeverCases()
+        {
+            var old = Client(100, 10, 50, "WoW");
+            var closing = Client(100, 10, 0, "");
+            var next = Client(200, 30, 60, "WoW");
+            var sibling = Client(300, 31, 70, "WoW");
+            var wait = ForeverRelaunch.Decision.Wait;
+            var cancel = ForeverRelaunch.Decision.Cancel;
+            var follow = ForeverRelaunch.Decision.Follow;
+            Func<ForeverRelaunch> watch = () => new ForeverRelaunch(old, "test");
+            Check(watch().Observe(null, 0, 0) == cancel, "Incomplete discovery is ambiguous");
+            Check(watch().Observe(new[] { old, next }, 0, 0) == cancel, "Two live windows cannot hand off");
+            Check(watch().Observe(new[] { closing, next }, 0, 0) == cancel, "Require a witnessed gap");
+            Check(watch().Observe(new[] { next }, 0, 30) == cancel, "Equal timestamps are ambiguous");
+            Check(watch().Observe(new[] { next }, 0, 31) == cancel, "Existing sibling cannot inherit");
+            Check(watch().Observe(new[] { next }, 0, 29) == follow, "Fresh launch after full exit");
+            Check(watch().Observe(new[] { next, sibling }, 0, 25) == cancel, "Two new clients require selection");
+            foreach (var invalid in new[] {
+                Client(100, 30, 60, ""), Client(200, 30, 50, ""), Client(100, 10, 60, ""),
+                new WoWClientWindow(200, 30, new IntPtr(60), "", "WowClassic"),
+                new WoWClientWindow(200, 30, new IntPtr(60), "", "Wow", true)
+            }) Check(watch().Observe(new[] { invalid }, 0, 29) == cancel, "Reject reused identifiers and other clients");
+            var test = watch();
+            Check(test.Observe(new[] { closing }, 20, 0) == wait &&
+                test.Observe(new[] { old }, 0, 0) == cancel, "Returning old window cancels");
+            test = watch();
+            Check(test.Observe(new[] { closing }, 20, 0) == wait &&
+                test.Observe(new[] { next, closing }, 0, 0) == wait &&
+                test.Observe(new[] { sibling }, 0, 40) == cancel, "Never substitute a different late launch");
+            test = watch();
+            Check(test.Observe(new[] { closing }, 20, 0) == wait &&
+                test.Observe(new[] { closing, Client(200, 30, 0, "") }, 0, 0) == wait &&
+                test.Observe(new[] { next }, 0, 40) == follow, "Delayed window after witnessed teardown");
+        }
+
         internal static void Main()
         {
+            ForeverCases();
             var first = Client(100, 1, 50, "World of Warcraft");
             var second = Client(200, 2, 60, "World of Warcraft");
             var third = Client(300, 3, 70, "World of Warcraft");

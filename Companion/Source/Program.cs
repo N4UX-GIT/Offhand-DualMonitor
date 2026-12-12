@@ -4847,6 +4847,62 @@ namespace Offhand.Companion
         }
     }
 
+    // Record a gap only when the original window was destroyed while it
+    // was the sole process, or when its process exited before the next launch.
+    internal sealed class ForeverRelaunch
+    {
+        internal enum Decision { Wait, Cancel, Follow }
+        internal readonly WoWClientWindow Owner;
+        internal readonly string Path;
+        private long windowGone;
+        private WoWClientWindow candidate;
+
+        internal ForeverRelaunch(WoWClientWindow owner, string path)
+        {
+            Owner = owner;
+            Path = path;
+        }
+
+        internal Decision Observe(IList<WoWClientWindow> processes, long goneAt, long exitTime)
+        {
+            if (processes == null || processes.Count == 0 || processes.Count > 2) return Decision.Cancel;
+            WoWClientWindow next = null;
+            bool oldPresent = false;
+            foreach (var client in processes)
+            {
+                if (Owner.SameProcess(client))
+                {
+                    oldPresent = true;
+                    if (client.Handle != IntPtr.Zero)
+                    {
+                        if (processes.Count != 1 || !Owner.SameWindow(client) || windowGone != 0 || candidate != null)
+                            return Decision.Cancel;
+                        return Decision.Wait;
+                    }
+                }
+                else if (next != null) return Decision.Cancel;
+                else next = client;
+            }
+            if (next == null)
+            {
+                if (candidate != null) return Decision.Cancel;
+                if (windowGone == 0 && goneAt > Owner.StartedUtcTicks) windowGone = goneAt;
+                return Decision.Wait;
+            }
+
+            long cutoff = windowGone != 0 ? windowGone : exitTime;
+            if (cutoff <= Owner.StartedUtcTicks || next.StartedUtcTicks <= cutoff ||
+                next.Pid == Owner.Pid || next.Handle == Owner.Handle || next.WrathWindow ||
+                !string.Equals(Owner.ProcessName, next.ProcessName, StringComparison.OrdinalIgnoreCase))
+                return Decision.Cancel;
+            if (candidate != null && (!candidate.SameProcess(next) ||
+                (candidate.Handle != IntPtr.Zero && !candidate.SameWindow(next)))) return Decision.Cancel;
+            candidate = next;
+            if (oldPresent || exitTime == 0 || next.Handle == IntPtr.Zero) return Decision.Wait;
+            return Decision.Follow;
+        }
+    }
+
     internal sealed class WoWClientSelection
     {
         internal WoWClientWindow Current { get; private set; }
@@ -4856,6 +4912,102 @@ namespace Offhand.Companion
         private bool pinned;
         private Process restoredCoAProcess;
         private string restoredCoAPath;
+        private Process priorForever;
+        private ForeverRelaunch restart;
+        private WoWClientWindow pendingForever;
+
+        internal void ForgetForeverRelaunch()
+        {
+            if (priorForever != null) priorForever.Dispose();
+            priorForever = null;
+            restart = null;
+            pendingForever = null;
+        }
+
+        private void WatchForeverRelaunch()
+        {
+            if (!pinned || Current == null || Current.WrathWindow) return;
+            var process = CompanionForm.OpenLiveClient(Current);
+            if (process == null) return;
+            try
+            {
+                string path = ProcessPathResolver.Get(process);
+                if (string.IsNullOrEmpty(path) || !ClassicGraphicsRecovery.IsSupportedClient(
+                    Path.GetDirectoryName(path), ClassicGraphicsRecovery.ClientScope.Forever)) return;
+                // Keep the original process object available for ExitTime, as for CoA.
+                if (process.Handle == IntPtr.Zero || process.HasExited
+                    || process.StartTime.ToUniversalTime().Ticks != Current.StartedUtcTicks) return;
+                restart = new ForeverRelaunch(Current, path);
+                priorForever = process;
+            }
+            catch (System.ComponentModel.Win32Exception) { }
+            catch (InvalidOperationException) { }
+            finally { if (priorForever != process) process.Dispose(); }
+        }
+
+        internal bool PendingForever { get { return pendingForever != null; } }
+        internal bool WatchingForever { get { return restart != null; } }
+
+        internal void CancelForeverRelaunch()
+        {
+            if (pendingForever != null && pendingForever.SameWindow(Current))
+            {
+                Current = null;
+                waitForChoice = true;
+            }
+            ForgetForeverRelaunch();
+        }
+
+        // Resolve runs first. Discovery includes processes without a window.
+        internal bool FollowForeverRelaunch(IList<WoWClientWindow> processes, bool enabled, bool spanned)
+        {
+            if (!enabled || processes == null || processes.Count == 0 || explicitDeselection)
+            {
+                CancelForeverRelaunch();
+                return false;
+            }
+            if (PendingForever)
+            {
+                if (!pendingForever.SameWindow(Current) || processes.Count != 1 ||
+                    !pendingForever.SameWindow(processes[0])) CancelForeverRelaunch();
+                return false;
+            }
+            if (restart == null)
+            {
+                if (spanned && processes.Count == 1) WatchForeverRelaunch();
+                return false;
+            }
+            try
+            {
+                long exit = priorForever.HasExited ? priorForever.ExitTime.ToUniversalTime().Ticks : 0;
+                uint owner;
+                long gone = processes.Count == 1 && processes[0].Handle == IntPtr.Zero
+                    && restart.Owner.SameProcess(processes[0])
+                    && NativeMethods.GetWindowThreadProcessId(restart.Owner.Handle, out owner) == 0
+                    ? DateTime.UtcNow.Ticks : 0;
+                var decision = restart.Observe(processes, gone, exit);
+                if (decision == ForeverRelaunch.Decision.Wait) return false;
+                if (decision == ForeverRelaunch.Decision.Follow && Current == null)
+                {
+                    var next = processes[0];
+                    using (var process = CompanionForm.OpenLiveClient(next))
+                    {
+                        if (process != null && string.Equals(restart.Path, ProcessPathResolver.Get(process),
+                            StringComparison.OrdinalIgnoreCase))
+                        {
+                            ForgetForeverRelaunch();
+                            Current = pendingForever = next;
+                            explicitChoice = pinned = waitForChoice = false;
+                            return true;
+                        }
+                    }
+                }
+            }
+            catch (System.ComponentModel.Win32Exception) { }
+            catch (InvalidOperationException) { }
+            ForgetForeverRelaunch();
+            return false;
+        }
 
         internal void ForgetCoARelaunch()
         {
@@ -4909,6 +5061,7 @@ namespace Offhand.Companion
 
         internal void Select(WoWClientWindow choice)
         {
+            ForgetForeverRelaunch();
             ForgetCoARelaunch();
             Current = choice;
             explicitChoice = choice != null;
@@ -4918,7 +5071,7 @@ namespace Offhand.Companion
         }
 
         // Continue monitoring an already spanned window if another client is subsequently opened.
-        internal void Pin() { ForgetCoARelaunch(); pinned = true; }
+        internal void Pin() { ForgetForeverRelaunch(); ForgetCoARelaunch(); pinned = true; }
 
         internal WoWClientWindow Resolve(IList<WoWClientWindow> choices, bool anyRecognizedProcess)
         {
@@ -8052,6 +8205,7 @@ namespace Offhand.Companion
             };
             chkAutoSpan.CheckedChanged += (s, e) =>
             {
+                if (!chkAutoSpan.Checked) clientSelection.CancelForeverRelaunch();
                 if (itemAuto != null) itemAuto.Checked = chkAutoSpan.Checked;
                 AddLog("Auto-Span on launch: " + chkAutoSpan.Checked);
             };
@@ -8299,6 +8453,7 @@ namespace Offhand.Companion
                 }
             };
             this.FormClosed += (s, e) => clientSelection.ForgetCoARelaunch();
+            this.FormClosed += (s, e) => clientSelection.ForgetForeverRelaunch();
             this.ResumeLayout(false);
         }
 
@@ -9417,6 +9572,7 @@ namespace Offhand.Companion
         internal void ToggleBackgroundMonitoring()
         {
             isMonitoring = !isMonitoring;
+            if (!isMonitoring) clientSelection.CancelForeverRelaunch();
             if (!isMonitoring) classicRecovery.Clear();
             if (itemMonitor != null)
                 itemMonitor.Text = isMonitoring ? "Pause background monitoring" : "Resume background monitoring";
@@ -10055,6 +10211,17 @@ namespace Offhand.Companion
                             proc.Dispose();
                             return;
                         }
+                        if (clientSelection.PendingForever)
+                        {
+                            var expected = clientSelection.Current;
+                            bool any;
+                            RefreshClientSelection(out any);
+                            if (!clientSelection.PendingForever || !expected.SameWindow(clientSelection.Current))
+                            {
+                                proc.Dispose();
+                                return;
+                            }
+                        }
                         AddLog(string.Format("New WoW launch detected (PID: {0}). Preparing auto-span...", proc.Id));
                         retryAfter[proc.Id] = DateTime.Now.AddSeconds(10);
                         if (!InvokeSpanWindow(false))
@@ -10113,15 +10280,17 @@ namespace Offhand.Companion
             windowCoverage.Update(status.WowDir, geometry, now);
         }
 
-        private List<WoWClientWindow> DiscoverClients(out int processCount)
+        private List<WoWClientWindow> DiscoverClients(out int processCount, out List<WoWClientWindow> processes)
         {
             processCount = 0;
+            var observed = new List<WoWClientWindow>();
+            bool complete = true;
             var clients = new List<WoWClientWindow>();
             foreach (string processName in WoWClientWindow.ProcessNames)
             {
                 Process[] candidates;
                 try { candidates = Process.GetProcessesByName(processName); }
-                catch (System.ComponentModel.Win32Exception) { continue; }
+                catch (System.ComponentModel.Win32Exception) { complete = false; continue; }
                 foreach (Process candidate in candidates)
                 {
                     using (candidate)
@@ -10138,17 +10307,23 @@ namespace Offhand.Companion
                                 wrathWindow = WoWClientWindow.MatchWrathWindow(processName,
                                     processName == "Wow" ? ProcessPathResolver.Get(candidate) : null);
                             IntPtr handle = NativeMethods.GameWindowHandle(candidate, wrathWindow == true);
-                            if (handle == IntPtr.Zero) continue;
+                            if (handle == IntPtr.Zero)
+                            {
+                                observed.Add(new WoWClientWindow(candidate.Id, started, handle, "", candidate.ProcessName, wrathWindow));
+                                continue;
+                            }
                             var client = new WoWClientWindow(candidate.Id, started,
                                 handle, handle == candidate.MainWindowHandle ? candidate.MainWindowTitle : candidate.ProcessName,
                                 candidate.ProcessName, wrathWindow);
-                            if (IsLiveClient(candidate, client)) clients.Add(client);
+                            if (IsLiveClient(candidate, client)) { clients.Add(client); observed.Add(client); }
+                            else complete = false;
                         }
-                        catch (InvalidOperationException) { } // exited during enumeration
-                        catch (System.ComponentModel.Win32Exception) { } // unavailable to this user
+                        catch (InvalidOperationException) { complete = false; } // exited during enumeration
+                        catch (System.ComponentModel.Win32Exception) { complete = false; } // unavailable to this user
                     }
                 }
             }
+            processes = complete ? observed : null;
             clients.Sort(delegate(WoWClientWindow a, WoWClientWindow b) {
                 int order = a.StartedUtcTicks.CompareTo(b.StartedUtcTicks);
                 return order != 0 ? order : a.Pid.CompareTo(b.Pid);
@@ -10174,9 +10349,20 @@ namespace Offhand.Companion
         private List<WoWClientWindow> RefreshClientSelection(out bool anyRecognizedProcess)
         {
             int processCount;
-            var clients = DiscoverClients(out processCount);
-            anyRecognizedProcess = processCount > 0;
+            List<WoWClientWindow> processes;
+            var clients = DiscoverClients(out processCount, out processes);
+            anyRecognizedProcess = processCount > 0 || processes == null;
             var selected = clientSelection.Resolve(clients, anyRecognizedProcess);
+            bool watching = clientSelection.WatchingForever;
+            if (clientSelection.FollowForeverRelaunch(processes,
+                isMonitoring && chkAutoSpan != null && chkAutoSpan.Checked && RemoteDesktop.Read() == RemoteDesktop.State.Local,
+                selected != null && spannedPids.Contains(selected.Pid) && !restoredPids.Contains(selected.Pid)))
+                AddLog("Verified a new launch of the same Forever installation. Waiting for the auto-span delay.");
+            else if (!watching && clientSelection.WatchingForever)
+                AddLog("Tracking the selected Forever window for a possible restart.");
+            else if (watching && !clientSelection.WatchingForever && anyRecognizedProcess && clientSelection.Current == null)
+                AddLog("Could not verify a unique Forever restart. Choose the WoW client before spanning.");
+            selected = clientSelection.Current;
             // All of these caches belong to one particular process AND window. A recycled PID
             // must not inherit a previous client's original bounds or a pending auto-span.
             foreach (var previous in knownClients)
@@ -10514,6 +10700,7 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id) InvalidateRemoteSpan();
                 
                 spannedPids.Remove(proc.Id);
+                clientSelection.ForgetForeverRelaunch();
                 appliedTopologies.Remove(proc.Id);
                 restoredPids.Add(proc.Id);
                 if (manual && !fillConnectedMainhand && activeRemoteSpan == null)

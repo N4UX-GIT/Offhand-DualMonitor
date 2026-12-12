@@ -2,6 +2,47 @@
 
 ## Windows Companion 2.1.9-beta.7
 
+### Forever restarts on December 12
+
+**Packaged Beta 7** passed the clean launch from **Waiting for a WoW
+window…**. A quick relaunch previously left the closed PID in the picker.
+The [workspace record](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
+separates automatic placement from manual recovery.
+
+**Separate test build** `dist/beta7-rapid-relaunch/Offhand.exe`, SHA-256
+`26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614`.
+The original ZIP, bundle and MSIX do not contain this change.
+
+- With Auto-span and local monitoring enabled, a single spanned Forever
+  window can be tracked across a restart. Companion checks the prior
+  process's [exit time](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.exittime?view=netframework-4.8.1)
+  against the next start time. If the processes overlap, Companion needs
+  to have seen the old window disappear while it was the only client,
+  before the new launch. It waits for the old process to finish.
+- The replacement must be a fresh process and window in the same Windows
+  session with the same executable path. A competing launch, ambiguous
+  order, changed window, reused identity or incomplete discovery cancels
+  the handoff. The new client gets its own delay. Companion checks the
+  selection again before Auto-span. An explicit choice still takes priority.
+  The check identifies the installation and window. It cannot distinguish
+  Battle.net accounts using the same installation.
+- On x64 and x86, 60 selector checks and 304 display checks passed per
+  architecture. Fixture windows reproduced a process lingering after its
+  window closed, a missed stop, a different installation and cancellation.
+  Production graphics recovery passed 142 checks. The generated Forever
+  bridge checks passed on the test executable. The interaction audit passed.
+- During the live retry the old window disappeared at about 08:01:47,
+  no client was running at 08:01:56, and the new client started at
+  08:01:58. Companion recorded its stopped-client snapshot, detected
+  PID 50248, spanned at 08:02:43 and confirmed 4000×2560 at 08:02:49.
+  The player confirmed automatic placement and world entry. At 08:04:41,
+  the map, quest pane, backpack and chat were in place with Character and
+  Collections closed. Companion stayed on the test build with Auto-span
+  back off and WoW still spanned. This exercised ordinary startup. A live
+  overlap remains unconfirmed.
+
+### Other Beta 7 checks
+
 With a local Forever client selected, select **Setup → Align Gamepad Aim**. Review the ordinary and padded window sizes and percentage increase in window pixels. **OK** saves the preference and **Cancel** keeps it off. To apply it immediately, click **Span WoW Now** and type `/reload`. Companion remembers the choice for manual and automatic spans. **Test WoW Span** previews the same setting. Clear the checkbox and span again to return to ordinary placement. The checkbox is in Setup below Game side. It supports two full displays or one full Mainhand display plus a saved Secondary Area. Companion clips WoW to those selected rectangles and shows the window size for that specific arrangement before enabling alignment. Flexible Layout, multi-region plans and single-display splits retain their ordinary geometry. The saved preference applies again on the next eligible span. The aim height is 60% from the bottom of Mainhand. [Local controller test and display geometry](COMPATIBILITY.md#december-12-controller-world-targeting-on-forever)
 
 On Forever, applying VSync can shrink a spanned window at the portrait monitor's origin. The beta 7 source restores that window to Mainhand once Companion recognizes the reset. Click **Span WoW Now** to span it again. A local candidate recovered in both toggle directions on Forever 1.60.1.71346. Repeat the check with the packaged beta 7 executable. [VSync recovery observations](PERFORMANCE-FOREVER-RENDERING-20261211.md#vsync-window-recovery-on-mainhand)
