@@ -4,9 +4,28 @@ See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the c
 
 ## December 12 merged Beta 50
 
-The [full merge](BETA50-RELEASE-AUDIT.md#full-merge-for-review) builds 285
-files at `3d9a01e3`. The two previous records below cover the 279-file
-package. The new ZIP requires a fresh backpack and restart pass.
+The [full merge](BETA50-RELEASE-AUDIT.md#full-merge-for-review) from `3d9a01e3`
+passed both release checks on Forever 1.60.1.71346. The ZIP contains 285 files.
+All 282 static files matched the installed bytes. Companion owns three
+generated files. This run used keyboard UI with portrait Offhand on the left.
+
+- [Backpack](../tests/compatibility/forever-backpack-release.json) — Blizzard’s
+  combined backpack was open on Offhand before re-enabling Baganator 872.
+  On reload Baganator appeared there before any bag key. B kept it open.
+  Closing explicitly persisted across reload and B reopened it on Offhand.
+  The slight offset on manual reopen cleared on reload.
+- [Restart](../tests/compatibility/forever-workspace-restart.json) — After
+  quitting the client, launching Forever again and spanning in-world,
+  OpenMap 0.8.18, its expanded quest pane, chat and backpack matched the
+  previous positions. Character and Collections stayed closed. Reopening
+  Character reproduced its position. The best match in each screenshot
+  comparison was at zero displacement.
+- All five English pages of `/offhand whatsnew` fit on Mainhand. Tab and
+  Right navigated the guide and Escape closed it. Two of the six added
+  bridges registered with the original selection (ForeverThreat and Manners
+  enabled). The bridge error table was empty. See the [individual tests](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
+  for the separate provider runs. The saved selection matched the original
+  on exit and BugGrabber had no new entries through session 1700.
 
 ## December 12 replacement Beta 50
 
@@ -15,7 +34,7 @@ On Forever 1.60.1.71346 the replacement ZIP from `9e17c9b5` contained
 retained ownership of its three generated files. The keyboard workspace
 spanned 4000×2560 with portrait Offhand to the left and Mainhand at lower right.
 
-The [backpack record](../tests/compatibility/forever-backpack-release.json)
+The [backpack record](../tests/compatibility/forever-backpack-beta50-57a2f6c7.json)
 is for this replacement. At 10:33:21 the native combined backpack was
 visible on Offhand. The test helper paused because its provider lookup
 returned nil. The screenshot established the actual native panel. Enabling
@@ -28,7 +47,7 @@ used the existing keep-open preference. The QA helper, its saved files and
 the original addon selection were restored. The [earlier backpack result](../tests/compatibility/forever-backpack-beta50-c7a755d8.json)
 remains available for comparison.
 
-The [workspace restart](../tests/compatibility/forever-workspace-restart.json)
+The [workspace restart](../tests/compatibility/forever-workspace-restart-beta50-57a2f6c7.json)
 passed on the same ZIP. Character was open at lower left at 10:36:54.
 At 10:37:07 Character and Collections were closed, with OpenMap, expanded
 quests, chat and Baganator on Offhand. WoW saved at 11:07:28 and was at

@@ -1,8 +1,8 @@
 # Offhand Beta 50 and Windows Companion Beta 7
 
-**Local review only.** Use the [285-file candidate](BETA50-RELEASE-AUDIT.md#full-merge-for-review)
+**Approved for release after live verification.** Use the [285-file candidate](BETA50-RELEASE-AUDIT.md#full-merge-for-review)
 from `3d9a01e3`. The old 279-file pair and earlier bundles are superseded.
-The previous live observations are kept intact for comparison.
+Both live checks passed on this ZIP. Earlier observations are archived for comparison.
 
 1. Review the [addon notes](../RELEASE_NOTES.md), [Companion notes](COMPANION-BETA7-NOTES.md),
    [CurseForge copy](CURSEFORGE-BETA50-NOTES.md) and [Store listing and certification notes](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA7.md).

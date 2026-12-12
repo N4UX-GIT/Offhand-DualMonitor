@@ -1,6 +1,6 @@
 # Beta 50 and Windows Companion Beta 7 review
 
-12 December 2026 · Forever 1.60.1.71346 · Local preparation only
+12 December 2026 · Forever 1.60.1.71346 · Release verification
 
 ## Full merge for review
 
@@ -10,22 +10,20 @@ and the original heads of PRs #184 through #190, including the follow-up
 fixes for provider ownership, popups and placement. The macOS and Linux
 development branches are separate.
 
-**Awaiting live verification and release approval.** The addon built from
-`3d9a01e3` contains 285 files. The [earlier run](#earlier-279-file-candidate)
-used a different ZIP. That run cannot establish the results of the
-backpack and full restart checks on this one. Both were flagged when
-comparing the new ZIP with the Forever 71346 installation. The six
-additional integrations, the guide and its translations change the
-package. Five of these integrations have earlier isolated window checks.
-Auctioneer has no live result. See the [provider review](FOREVER-INDIVIDUAL-BRIDGES-20261212.md).
+**Both live checks passed on the 285-file ZIP built from `3d9a01e3`.**
+The [December 12 results](COMPATIBILITY.md#december-12-merged-beta-50)
+cover the native backpack handoff, keyboard toggle and persistence,
+a complete client restart, manual span and all five English guide pages.
+The earlier 279-file results are archived separately. Five of the six added
+integrations have earlier isolated checks. Auctioneer has no live result.
+See the [provider review](FOREVER-INDIVIDUAL-BRIDGES-20261212.md).
 
 The archive passed verification against the merged source. The Complete
 bundle carries the identical addon and the portable and Store packages
 contain the same executable. All 275 Lua suites, 32 Python tests, 11
 locale checks, four OpenMap replays and website checks passed. The five
 guide pages were checked in all eleven languages with the narrow layout
-simulation. Check the guide in Forever with `/offhand whatsnew` during the
-next live pass. No remote changes, tags or publication.
+simulation. The release owner approved publication subject to both live checks passing.
 
 | Candidate file | SHA-256 |
 | --- | --- |
