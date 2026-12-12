@@ -10,6 +10,8 @@ The player reported two failures on `ed6ba8f5` (ZIP `354b59afe2c0ea74d829a4d2cc5
 
 On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, keyboard bag keys, visible stock bag handoff and Gamepad Back routing. The native merchant close button is [hidden in Gamepad UI](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua#L1322-L1329). Verify the hardware action in Forever with an empty cursor and just the stock combined bag and merchant visible. The first reload loads the new capture logic. Use a second reload for the open-backpack test.
 
+**Passed live on the installed ZIP.** With Gamepad UI and keep-open enabled, the player confirmed that keyboard B kept Baganator open, the open backpack returned on Offhand after reload and the stick still controlled the character.
+
 ## Closed investigations
 
 - **Baganator 872 combat recovery.** On the earlier `795d35aa` candidate the player confirmed that bags reopened on Offhand and movement stayed with the character after every tested combat cycle. Baganator still closes during combat in Gamepad UI. The new build retains that code. Manual focus, close and item use remain ordinary regression checks. [Evidence](COMPATIBILITY.md#december-12-controller-world-targeting-on-forever)
@@ -38,7 +40,7 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 ## Other sign-off items
 
 - Run the [priority Forever bridge checks](COMPATIBILITY.md#december-10-beta-50-preparation-on-forever) for Total RP 3, DungeonsForever, Grid2 and OpenXP. Spot-check the remaining new windows. PR #188 stays separate on `codex/pr188-installed-audit`.
-- Check [incoming healing text](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever) in and out of combat. The custom-workspace taskbar report remains deferred pending reporter diagnostics.
+- **Combat text needs separate investigation.** Before the bag update, BugGrabber session 1606 recorded 70 occurrences of a secret-number comparison in [CombatText.lua line 364](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_CombatText/Shared/CombatText.lua#L351-L370) with execution tainted by Offhand. The stack was unavailable. Review the writes to Blizzard's scroll coordinates in `Core/HUDTransientFrames.lua` and repeat the [incoming healing check](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever) in and out of combat. The custom-workspace taskbar report remains deferred pending reporter diagnostics.
 - Automated checks passed for 268 Lua suites, 24 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. The published download link and public Store version still need confirmation at release.
 
 ## Local package checksums
