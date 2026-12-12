@@ -1,11 +1,38 @@
 import AppKit
 import CryptoKit
 
+/// The destination owns permission checks and final delivery. Pixel mapping,
+/// button sequencing and event construction are shared by all projections.
+protocol ProjectionDestination: AnyObject {
+    var window: GameWindow { get }
+    var geometry: SourceGeometry { get }
+    var displayFrame: CGRect { get }
+    func updateDigest(_ digest: String)
+    func validateCapture() throws
+    func authorizeInput() throws
+    func validate() throws
+    func postProjectionMouse(button: MouseButton, phase: ButtonPhase, point: CGPoint, last: CGPoint?,
+                             number: Int64, modifiers: CGEventFlags, forbiddenFrames: [CGRect],
+                             returnCursor: CGPoint?) throws
+    func postProjectionScroll(point: CGPoint, deltaY: Int32, deltaX: Int32, modifiers: CGEventFlags,
+                              forbiddenFrames: [CGRect], returnCursor: CGPoint?) throws
+    func releaseProjection(button: MouseButton, point: CGPoint, number: Int64, forbiddenFrames: [CGRect])
+}
+
+extension GameTarget: ProjectionDestination {
+    func authorizeInput() throws {
+        guard CGPreflightPostEventAccess() || CGRequestPostEventAccess() else {
+            throw ProbeError("Allow Offhand Companion in Accessibility settings, then enable Projection input again.")
+        }
+        try validate()
+    }
+}
+
 /// One live window and one published Companion layout throughout capture and input.
 public final class ProjectedGame {
     public static var syntheticEventTag: Int64 { GameTarget.syntheticEventTag }
 
-    private let target: GameTarget
+    private let target: ProjectionDestination
     private var gesture = InputGesture()
     private var activeButton: MouseButton?
     public let mainhand: ProjectionSurface
@@ -31,7 +58,7 @@ public final class ProjectedGame {
         target.updateDigest(digest)
     }
 
-    public init(contents: Data, layoutURL: URL, pid: pid_t, windowID: CGWindowID, displayID: CGDirectDisplayID,
+    public convenience init(contents: Data, layoutURL: URL, pid: pid_t, windowID: CGWindowID, displayID: CGDirectDisplayID,
                 width: Int, height: Int, game: CGRect, work: CGRect, isGame: @escaping (String) -> Bool) throws {
         let digest = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
         let t = try GameTarget(digest: digest, isGame: isGame, requestInput: false, pid: pid, windowID: windowID)
@@ -46,18 +73,19 @@ public final class ProjectedGame {
               let main = ProjectionSurface(pixels: game, width: width, height: height, titlePixels: bar),
               let space = ProjectionSurface(pixels: work, width: width, height: height, titlePixels: bar)
         else { throw ProbeError("Keep a single-display layout with one Workspace for the selected WoW window.") }
-        target = t
-        mainhand = main
-        workspace = space
+        self.init(target: t, mainhand: main, workspace: space)
+    }
+
+    init(target: ProjectionDestination, mainhand: ProjectionSurface, workspace: ProjectionSurface) {
+        self.target = target
+        self.mainhand = mainhand
+        self.workspace = workspace
     }
 
     public func validateCapture() throws { try target.validateCapture() }
 
     public func authorizeInput() throws {
-        guard CGPreflightPostEventAccess() || CGRequestPostEventAccess() else {
-            throw ProbeError("Allow Offhand Companion in Accessibility settings, then enable Projection input again.")
-        }
-        try target.validate()
+        try target.authorizeInput()
     }
 
     public func send(_ phase: ButtonPhase, button: MouseButton = .left, x: Int, y: Int,

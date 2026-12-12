@@ -217,6 +217,14 @@ final class GameTarget {
             moveEvent.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
             moveEvent.post(tap: .cghidEventTap)
         }
+        let event = try Self.projectionMouseEvent(source: source, button: button, phase: phase, point: point,
+                                                  last: last, number: number, modifiers: modifiers)
+        event.post(tap: .cghidEventTap)
+        if let savedCursor, !displayFrame.contains(savedCursor) { _ = CGWarpMouseCursorPosition(savedCursor) }
+    }
+
+    static func projectionMouseEvent(source: CGEventSource?, button: MouseButton, phase: ButtonPhase,
+                                     point: CGPoint, last: CGPoint?, number: Int64, modifiers: CGEventFlags) throws -> CGEvent {
         let kind: CGEventType
         let cgButton: CGMouseButton
         switch (button, phase) {
@@ -238,8 +246,7 @@ final class GameTarget {
             event.setIntegerValueField(.mouseEventDeltaX, value: Int64((point.x - last.x).rounded()))
             event.setIntegerValueField(.mouseEventDeltaY, value: Int64((point.y - last.y).rounded()))
         }
-        event.post(tap: .cghidEventTap)
-        if let savedCursor, !displayFrame.contains(savedCursor) { _ = CGWarpMouseCursorPosition(savedCursor) }
+        return event
     }
 
     func postProjectionScroll(point: CGPoint, deltaY: Int32, deltaX: Int32,
@@ -257,14 +264,21 @@ final class GameTarget {
             moveEvent.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
             moveEvent.post(tap: .cghidEventTap)
         }
+        let scroll = try Self.projectionScrollEvent(source: source, point: point, deltaY: deltaY, deltaX: deltaX,
+                                                    modifiers: modifiers)
+        scroll.post(tap: .cghidEventTap)
+        if let savedCursor, !displayFrame.contains(savedCursor) { _ = CGWarpMouseCursorPosition(savedCursor) }
+    }
+
+    static func projectionScrollEvent(source: CGEventSource?, point: CGPoint, deltaY: Int32, deltaX: Int32,
+                                      modifiers: CGEventFlags) throws -> CGEvent {
         guard let scroll = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2,
                                    wheel1: deltaY, wheel2: deltaX, wheel3: 0)
         else { throw ProbeError("macOS could not create the scroll event.") }
         scroll.location = point
         scroll.flags = modifiers
         scroll.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
-        scroll.post(tap: .cghidEventTap)
-        if let savedCursor, !displayFrame.contains(savedCursor) { _ = CGWarpMouseCursorPosition(savedCursor) }
+        return scroll
     }
 
     func releaseProjection(button: MouseButton, point: CGPoint, number: Int64, forbiddenFrames: [CGRect]) {

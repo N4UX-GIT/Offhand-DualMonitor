@@ -65,7 +65,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Test Companion controls, native span, projection, restore and reconnect
+      - name: Test Companion controls, native span, projection input, restore and reconnect
         timeout-minutes: 8
         working-directory: Companion/macOS/App
         env:

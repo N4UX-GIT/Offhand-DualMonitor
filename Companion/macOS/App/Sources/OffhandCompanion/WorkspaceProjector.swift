@@ -74,13 +74,12 @@ import WorkspaceProjection
 
     nonisolated override init() { super.init() }
 
-    @available(macOS 14.0, *)
-    func start(game: ProjectedGame, source: CGDirectDisplayID, selectionCurrent: @escaping () -> Bool) {
+    func beginProjection(game: ProjectedGame, source: CGDirectDisplayID, selectionCurrent: @escaping () -> Bool) -> UUID? {
         stop()
         let physicalScreens = nonSourceScreens(excluding: source)
         guard !physicalScreens.isEmpty else {
             status = "Connect an output display separate from the WoW source display."
-            return
+            return nil
         }
         target = game
         sourceDisplayID = source
@@ -96,6 +95,12 @@ import WorkspaceProjection
         lastTiming = nil
         let bitmapSize = CGSize(width: game.bitmapWidth, height: game.bitmapHeight)
         openOutputs(mainhand: game.mainhand, workspace: game.workspace, bitmapSize: bitmapSize, screens: physicalScreens)
+        return current
+    }
+
+    @available(macOS 14.0, *)
+    func start(game: ProjectedGame, source: CGDirectDisplayID, selectionCurrent: @escaping () -> Bool) {
+        guard let current = beginProjection(game: game, source: source, selectionCurrent: selectionCurrent) else { return }
         installBridge()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -184,7 +189,7 @@ import WorkspaceProjection
         return config
     }
 
-    func openOutputs(mainhand: ProjectionSurface, workspace: ProjectionSurface, bitmapSize: CGSize, screens: [NSScreen]) {
+    private func openOutputs(mainhand: ProjectionSurface, workspace: ProjectionSurface, bitmapSize: CGSize, screens: [NSScreen]) {
         let chosen = chooseScreens(for: ["Mainhand", "Workspace"], from: screens)
         open("Mainhand", surface: mainhand, bitmapSize: bitmapSize, screen: chosen[0])
         open("Workspace", surface: workspace, bitmapSize: bitmapSize, screen: chosen[1])
@@ -257,7 +262,7 @@ import WorkspaceProjection
         }
     }
 
-    private func present(session: UUID, sampleBuffer: CMSampleBuffer, surface: IOSurface) {
+    func present(session: UUID, sampleBuffer: CMSampleBuffer, surface: IOSurface) {
         guard frames.session == session, target != nil else { return }
         do {
             try checkSelection()
@@ -275,7 +280,7 @@ import WorkspaceProjection
         }
     }
 
-    func displayFrame(_ sampleBuffer: CMSampleBuffer, surface: IOSurface) {
+    private func displayFrame(_ sampleBuffer: CMSampleBuffer, surface: IOSurface) {
         activeSampleBuffer = sampleBuffer
         for view in views { view.show(surface) }
     }
@@ -410,14 +415,13 @@ import WorkspaceProjection
         app.activate(options: [])
     }
 
-    private func refreshBridgeGeometry() {
-        guard let target, let bridge = cursorBridge else { return }
+    func projectionTargets() -> [CursorBridge.ProjectionTarget] {
+        guard let target else { return [] }
         let primaryHeight = Screens.primaryHeight
         let contentFrame = target.contentQuartzFrame
         let scale = target.scale
         let canvasHeight = Double(contentFrame.height) * scale
-        let entries: [CursorBridge.ProjectionTarget] = zip(roles, views).enumerated().compactMap { _, pair in
-            let (role, view) = pair
+        return zip(roles, views).compactMap { role, view in
             guard let window = view.window else { return nil }
             let fitted = view.surface.fitted(in: view.bounds)
             guard fitted.width > 0, fitted.height > 0 else { return nil }
@@ -436,7 +440,13 @@ import WorkspaceProjection
             )
             return CursorBridge.ProjectionTarget(role: role, imageRect: imgQuartz, sourceRect: srcQuartz)
         }
+    }
 
+    private func refreshBridgeGeometry() {
+        guard let target, let bridge = cursorBridge else { return }
+        let primaryHeight = Screens.primaryHeight
+        let contentFrame = target.contentQuartzFrame
+        let entries = projectionTargets()
         let physicalScreens = nonSourceScreens(excluding: sourceDisplayID)
         let nonMainPhysical = physicalScreens.first(where: { $0.frame.origin != .zero })
         let fallbackScreen = nonMainPhysical ?? physicalScreens.first ?? NSScreen.main
@@ -873,11 +883,19 @@ private final class ProjectionPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { projector?.disarm() }
 }
 
-private final class CursorBridge {
+final class CursorBridge {
     struct ProjectionTarget {
         let role: String
         let imageRect: CGRect
         let sourceRect: CGRect
+
+        func mapping(at point: CGPoint) -> (source: CGPoint, normalized: CGPoint)? {
+            guard imageRect.contains(point) else { return nil }
+            let nx = max(0, min(1, (point.x - imageRect.minX) / imageRect.width))
+            let ny = max(0, min(1, (point.y - imageRect.minY) / imageRect.height))
+            return (CGPoint(x: sourceRect.minX + nx * sourceRect.width,
+                            y: sourceRect.minY + ny * sourceRect.height), CGPoint(x: nx, y: ny))
+        }
     }
 
     private struct State {
@@ -1031,11 +1049,8 @@ private final class CursorBridge {
             lock.unlock()
             return nil
         }
-        for pr in state.projections where pr.imageRect.contains(pos) {
-            let nx = max(0, min(1, (pos.x - pr.imageRect.minX) / pr.imageRect.width))
-            let ny = max(0, min(1, (pos.y - pr.imageRect.minY) / pr.imageRect.height))
-            let targetPt = CGPoint(x: pr.sourceRect.minX + nx * pr.sourceRect.width,
-                                   y: pr.sourceRect.minY + ny * pr.sourceRect.height)
+        for pr in state.projections {
+            guard let (targetPt, normalized) = pr.mapping(at: pos) else { continue }
             state.caged = true
             state.lastInsidePos = targetPt
             state.returnPoint = pos
@@ -1043,7 +1058,7 @@ private final class CursorBridge {
             lock.unlock()
             _ = CGWarpMouseCursorPosition(targetPt)
             if showOverlay {
-                onMirroredPointer(pr.role, CGPoint(x: nx, y: ny))
+                onMirroredPointer(pr.role, normalized)
             }
             return pr.role
         }
@@ -1154,11 +1169,8 @@ private final class CursorBridge {
         }
 
         if now >= state.cooldownUntil {
-            for pr in state.projections where pr.imageRect.contains(p) {
-                let nx = max(0, min(1, (p.x - pr.imageRect.minX) / pr.imageRect.width))
-                let ny = max(0, min(1, (p.y - pr.imageRect.minY) / pr.imageRect.height))
-                let targetPt = CGPoint(x: pr.sourceRect.minX + nx * pr.sourceRect.width,
-                                       y: pr.sourceRect.minY + ny * pr.sourceRect.height)
+            for pr in state.projections {
+                guard let (targetPt, normalized) = pr.mapping(at: p) else { continue }
                 state.caged = true
                 state.lastInsidePos = targetPt
                 state.returnPoint = p
@@ -1167,7 +1179,7 @@ private final class CursorBridge {
                 _ = CGWarpMouseCursorPosition(targetPt)
                 onEnterVirtual(pr.role, targetPt)
                 if showOverlay {
-                    onMirroredPointer(pr.role, CGPoint(x: nx, y: ny))
+                    onMirroredPointer(pr.role, normalized)
                 }
                 return Unmanaged.passUnretained(event)
             }

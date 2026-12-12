@@ -1,7 +1,7 @@
 import AppKit
 import OffhandCore
 import ScreenCaptureKit
-import WorkspaceProjection
+@testable import WorkspaceProjection
 import XCTest
 @testable import OffhandCompanion
 
@@ -108,7 +108,11 @@ final class NativeGameFixture {
         let workspace = try surface(plan.workspaceRect)
         let primary = try XCTUnwrap(NSScreen.screens.first(where: { $0.frame.origin == .zero }))
         let projector = WorkspaceProjector()
-        projector.openOutputs(mainhand: main, workspace: workspace, bitmapSize: bitmap, screens: [primary])
+        let pattern = try XCTUnwrap(window.contentView as? GamePattern)
+        let destination = FixtureDestination(window: window, plan: plan, receive: pattern.receive)
+        let game = ProjectedGame(target: destination, mainhand: main, workspace: workspace)
+        let session = try XCTUnwrap(projector.beginProjection(game: game, source: plan.mainhand.id,
+                                                            selectionCurrent: { self.window.isVisible }))
         defer { projector.stop() }
 
         // Limit discovery and capture to the fixture process, even on a permissioned runner.
@@ -125,17 +129,23 @@ final class NativeGameFixture {
         XCTAssertEqual(filter.pointPixelScale, 1)
         let config = WorkspaceProjector.captureConfiguration(width: width, height: height + 28)
         let received = XCTestExpectation(description: "Complete fixture frame")
-        let output = StreamOutput(session: UUID(), expectedWidth: width, expectedHeight: height + 28,
-            onFrame: { _, sample, surface in
-                projector.displayFrame(sample, surface: surface)
+        let output = StreamOutput(session: session, expectedWidth: width, expectedHeight: height + 28,
+            onFrame: { current, sample, surface in
+                projector.present(session: current, sampleBuffer: sample, surface: surface)
                 received.fulfill()
             }, onHeartbeat: { _ in }, onError: { _, message in XCTFail(message) })
         let stream = SCStream(filter: filter, configuration: config, delegate: output)
         try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: DispatchQueue(label: "offhand.fixture"))
         try await stream.startCapture()
         let result = await XCTWaiter.fulfillment(of: [received], timeout: 8)
-        try await stream.stopCapture()
         XCTAssertEqual(result, .completed)
+        do {
+            try verifyProjectionInput(projector: projector, pattern: pattern, width: width)
+        } catch {
+            try? await stream.stopCapture()
+            throw error
+        }
+        try await stream.stopCapture()
         for (role, channel) in [("Mainhand", 0), ("Workspace", 2)] {
             let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.title == "Offhand · " + role })
             XCTAssertEqual(panel.screen, primary)
@@ -159,7 +169,18 @@ final class NativeGameFixture {
     }
 }
 
-private final class GamePattern: NSView {
+final class GamePattern: NSView {
+    private(set) var events: [CGEvent] = []
+
+    func receive(_ event: CGEvent) throws {
+        let window = try XCTUnwrap(window)
+        let screen = CGPoint(x: event.location.x, y: Screens.primaryHeight - event.location.y)
+        let point = convert(window.convertPoint(fromScreen: screen), from: nil)
+        XCTAssertTrue(bounds.contains(point) && point.y < bounds.height - 28, "Input outside game canvas: \(point)")
+        XCTAssertEqual(event.getIntegerValueField(.eventSourceUserData), ProjectedGame.syntheticEventTag)
+        events.append(event)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         let halves = bounds.divided(atDistance: bounds.width / 2, from: .minXEdge)
         NSColor.blue.setFill()
