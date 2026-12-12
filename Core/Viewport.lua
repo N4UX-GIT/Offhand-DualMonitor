@@ -626,6 +626,9 @@ local function BuildCompanionMetrics(self, topology, sw, sh, preset)
         hudScale = 1, bezel = 0, preset = preset,
         actualAR = width / height, arMode = "NATIVE", isSpanned = true,
         companionTopology = true, topologyMode = topology.mode, topologyStatus = "READY",
+        paddedDualDisplay = Offhand.isForever and topology.mode == "DUAL_DISPLAY" and
+            (math.max(left + width, workspaceLeft + workspaceWidth) - math.min(left, workspaceLeft) < pw
+            or math.max(bottom + height, workspaceBottom + workspaceHeight) - math.min(bottom, workspaceBottom) < ph),
         companionVersionStatus = companionVersionStatus,
         companionVersion = companionVersion,
         expectedCompanionVersion = expectedCompanionVersion,

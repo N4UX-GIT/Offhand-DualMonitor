@@ -281,6 +281,7 @@ function Wizard:CreateFrame()
     f.displayCheckButton = displayCheck
 
     f:SetScript("OnHide", function(self)
+        if Offhand.RefreshSetupRecoveryPriority then Offhand:RefreshSetupRecoveryPriority() end
         self.recenterGeneration = (self.recenterGeneration or 0) + 1
         if Offhand.Options and Offhand.Options.HideSeamGuide then
             Offhand.Options:HideSeamGuide()
@@ -1791,7 +1792,10 @@ function Wizard:CreateFrame()
             Wizard:ResumeFromSettings()
         end
     end)
-    f:SetScript("OnShow", function(self) self:RecenterForDisplayChange() end)
+    f:SetScript("OnShow", function(self)
+        if Offhand.RefreshSetupRecoveryPriority then Offhand:RefreshSetupRecoveryPriority() end
+        self:RecenterForDisplayChange()
+    end)
     return f
 end
 

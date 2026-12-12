@@ -130,7 +130,7 @@ namespace Offhand.Companion
                 ComboBox gameSide = combos.Single(control => control.AccessibleName == "Game side on single display");
                 Button identify = One<Button>(config, control => control.Text == "Identify Displays");
                 Button testSpan = One<Button>(config, control => control.Text == "Test WoW Span");
-                Button controllerAim = One<Button>(config, control => control.Text == "Test Controller Aim");
+                CheckBox controllerAim = One<CheckBox>(config, control => control.Text == "Center controller aim");
                 controllerAim.Visible = true;
                 LayoutAll(form);
                 if (!testSpan.TabStop || !testSpan.AccessibleDescription.Contains("20 seconds"))

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- On Forever, Companion Beta 7 offers **Test Controller Aim** in Setup. It keeps both full displays spanned and aligns controller targeting on Mainhand for supported arrangements. **Span WoW Now** returns to the ordinary two-monitor layout.
+- On Forever, enable **Center controller aim** in Companion Beta 7 to keep controller hover and pings on Mainhand while using two full displays. **Span WoW Now** and auto-span remember this setting. Clear it and span again to return to the ordinary layout. Centering can increase the number of pixels WoW renders. Chattynator’s primary chat window stays visible when padding would hide its saved screen-edge position. Pending HUD recovery waits for the setup guide or calibration wizard to close.
 
 - In **Display setup**, adjust WoW's render scale and watch the FPS counter as you compare settings. Supported clients offer presets at 75%, 85% and 100% within their graphics limits.
 - Fitting a character HUD to a shorter Companion span preserves the original full-height HUD for use when you return to that layout.

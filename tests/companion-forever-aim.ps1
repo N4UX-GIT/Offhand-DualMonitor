@@ -13,3 +13,5 @@ if ($LASTEXITCODE) { throw 'Aim trial compilation failed.' }
 if ($LASTEXITCODE) { throw 'Aim trial fixture failed.' }
 & lua (Join-Path $PSScriptRoot 'support/forever-aim-topology.lua') (Join-Path $root 'Core/Viewport.lua') (Join-Path $fixture 'reported.lua')
 if ($LASTEXITCODE) { throw 'Addon viewport fixture failed.' }
+& lua (Join-Path $PSScriptRoot 'support/forever-aim-topology.lua') (Join-Path $root 'Core/Viewport.lua') (Join-Path $fixture 'local-original.lua') original
+if ($LASTEXITCODE) { throw 'Original portrait viewport fixture failed.' }

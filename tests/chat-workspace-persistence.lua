@@ -1558,3 +1558,43 @@ do
     EditModeManagerFrame = prevManager
     print("PASS: Forever Edit Mode Offhand chat placements and minimal Mainhand nudging verified")
 end
+
+do
+    local fixture, bridge = {modules = {}, API = {BRIDGE_CONTRACT = 1}}
+    assert(loadfile("Core/PopupBounds.lua"))("Offhand", fixture)
+    local span = {
+        screenWidth = 5440, screenHeight = 4225, paddedDualDisplay = true,
+        gameLeft = 1440, gameRight = 4000, gameBottom = 1671, gameTop = 3111,
+        workspaceLeft = 0, workspaceRight = 1440, workspaceBottom = 1665, workspaceTop = 4225,
+    }
+    fixture.API.IsForeverClient = function() return true end
+    fixture.API.GetOptionsMetrics = function() return span end
+    fixture.API.GetOptionsWindowHelpers = function() return fixture.PopupBounds.optionsWindowHelpers end
+    fixture.API.RegisterAddonData = function() end
+    fixture.API.RegisterBridge = function(_, registered) bridge = registered end
+    assert(loadfile("Bridges/Chattynator/Bridge.lua"))("Offhand", fixture)
+    local chat = makeMockFrame("ProviderPrimary", 820, 220)
+    local handler = {GetPoint = function() return "TOPLEFT", chat end, IsForbidden = function() return false end}
+    Chattynator = {API = {GetHyperlinkHandler = function() return handler end}}
+    chat.GetID = function() return 1 end
+    chat.GetParent = function() return handler end
+    chat.IsProtected = function() return false end
+    chat:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 16, 17)
+    bridge:Refresh("layout")
+    assert(chat:GetBottom() == 1682 and chat:GetLeft() == 16, "recover the saved portrait margin")
+    bridge:Refresh("tick")
+    assert(chat:GetBottom() == 1682 and chat:GetNumPoints() == 1, "repeated updates must be stable")
+    span.paddedDualDisplay = false
+    bridge:Refresh("layout")
+    assert(chat:GetBottom() == 17, "removing padding must release the temporary offset")
+    span.paddedDualDisplay = true
+    bridge:Refresh("layout")
+    chat:ClearAllPoints()
+    chat:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 1550, 1800)
+    bridge:Refresh("tick")
+    span.paddedDualDisplay = false
+    bridge:Refresh("layout")
+    assert(chat:GetLeft() == 1550 and chat:GetBottom() == 1800, "respect the player's new visible anchor")
+    Chattynator = nil
+    print("PASS: padded controller span preserves Chattynator primary window ownership and margins")
+end

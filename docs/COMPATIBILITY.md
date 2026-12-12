@@ -121,6 +121,23 @@ comparison, the portrait display returned to (−1440,−1114), WoW returned to
 local left-hand portrait arrangement. The reporter's right-hand setup still
 needs its own hardware check.
 
+**Remembered controller aim on the original desktop, 12 December 2026.** On
+Forever build 71346 the left portrait display stayed at (−1440,−1114).
+With **Center controller aim** enabled, **Span WoW Now** produced a 5440×4225
+client. The tester confirmed NPC hover and targeted pings on this layout.
+Restarting Companion against a running 4000×2560 span with auto-span enabled
+also produced the same 5440×4225 client and bridge. The test restored the
+previous auto-span preference. This exercise covered Companion startup with
+WoW running. A fresh WoW launch and the reporter’s hardware remain separate checks.
+
+Chattynator 246 had saved its primary window at the bottom-left of UIParent.
+In the padded span that corner sat 1665 physical pixels below the portrait
+display. After the bridge correction and a UI reload the chat window was
+visible on the portrait display again. This character also had both a saved
+step-5 calibration resume and an outstanding HUD restoration choice. The
+wizard regression covers recovery arriving before and during calibration and
+the pending choice returning after calibration closes.
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared

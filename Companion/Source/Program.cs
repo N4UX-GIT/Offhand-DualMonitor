@@ -1067,9 +1067,9 @@ namespace Offhand.Companion
             internal Rectangle Bounds;
         }
 
-        internal static string WindowPixelSummary(Plan plan)
+        internal static string WindowPixelSummary(Plan plan, Rectangle? plannedWindow = null)
         {
-            Rectangle window = plan.Bounds, game = plan.MainhandBounds;
+            Rectangle window = plannedWindow ?? plan.Bounds, game = plan.MainhandBounds;
             if (window.Width <= 0 || window.Height <= 0 || game.Width <= 0 || game.Height <= 0)
                 return "";
             long pixels = (long)window.Width * window.Height;
@@ -1644,8 +1644,24 @@ namespace Offhand.Companion
         }
     }
 
-    internal static class ForeverAimTrial
+    internal static class ForeverControllerAim
     {
+        internal const string Setting = "ForeverControllerAim";
+
+        internal static bool Enabled(IDictionary<string, string> settings)
+        {
+            string value;
+            bool enabled;
+            return settings.TryGetValue(Setting, out value) && bool.TryParse(value, out enabled) && enabled;
+        }
+
+        internal static bool Applies(IDictionary<string, string> settings, bool local, string wowDir, MonitorSelection.Plan plan)
+        {
+            return local && Enabled(settings) && plan != null && !plan.IsCustom && !plan.SplitSingle
+                && plan.Indices != null && plan.Indices.Length == 2
+                && ClassicGraphicsRecovery.IsSupportedClient(wowDir, ClassicGraphicsRecovery.ClientScope.Forever);
+        }
+
         // The reporter's vertical aim is 60% up from the bottom. In top-down
         // Windows coordinates the target is two fifths of the way down Mainhand.
         internal static bool TryBounds(MonitorSelection.Plan plan, out Rectangle bounds)
@@ -1663,8 +1679,11 @@ namespace Offhand.Companion
             long up = deltaFifths > 0 ? (deltaFifths + 1) / 3 : 0;
             long down = deltaFifths < 0 ? (-deltaFifths + 1) / 2 : 0;
             long height = visible.Height + up + down;
+            // Budget padding against the two drawable displays. A bottom-aligned portrait
+            // may need padding on both axes even though both visible areas remain unchanged.
+            long visiblePixels = (long)game.Width * game.Height + (long)plan.WorkspaceBounds.Width * plan.WorkspaceBounds.Height;
             if (width > WorkspaceLayoutPlanner.MaximumAxis || height > WorkspaceLayoutPlanner.MaximumAxis
-                || width * height > 4L * game.Width * game.Height
+                || width * height > 4L * visiblePixels
                 || game.Left - side < int.MinValue || game.Right + side > int.MaxValue
                 || visible.Top - up < int.MinValue || visible.Bottom + down > int.MaxValue) return false;
             bounds = new Rectangle((int)(game.Left - side), (int)(visible.Top - up), (int)width, (int)height);
@@ -1683,6 +1702,13 @@ namespace Offhand.Companion
 
     internal static class SpanClipRegion
     {
+        internal static Rectangle VisibleBounds(MonitorSelection.Plan plan)
+        {
+            Rectangle visible = Rectangle.Union(plan.MainhandBounds, plan.WorkspaceBounds);
+            visible.Offset(-plan.Bounds.X, -plan.Bounds.Y);
+            return visible;
+        }
+
         // Caller owns the handle until SetWindowRgn succeeds.
         internal static IntPtr Create(MonitorSelection.Plan plan, Rectangle bounds)
         {
@@ -3190,7 +3216,8 @@ namespace Offhand.Companion
             internal bool Usable;
         }
         private readonly IntPtr handle;
-        private readonly Rectangle span;
+        internal readonly Rectangle Span;
+        private readonly Rectangle expectedRegion;
         private readonly Size originalClient;
         internal readonly string PlanKey;
         internal readonly bool RestoreToMainhand;
@@ -3205,8 +3232,8 @@ namespace Offhand.Companion
         internal const int CooldownSeconds = 10, StableSeconds = 4, AttemptLimit = 3, WindowSeconds = 300;
         internal bool Armed { get { return Confirmed && !Spent && !Rearming && !InFlight; } }
         internal ClassicGraphicsRecovery(IntPtr handle, Rectangle span, Size originalClient, string planKey,
-            bool restoreToMainhand = false)
-        { this.handle = handle; this.span = span; this.originalClient = originalClient; PlanKey = planKey; RestoreToMainhand = restoreToMainhand; }
+            bool restoreToMainhand = false, Rectangle? clipBounds = null)
+        { this.handle = handle; Span = span; expectedRegion = clipBounds ?? new Rectangle(Point.Empty, span.Size); this.originalClient = originalClient; PlanKey = planKey; RestoreToMainhand = restoreToMainhand; }
         internal static bool IsClassicClient(string wowDir)
         {
             if (string.IsNullOrEmpty(wowDir)) return false;
@@ -3238,7 +3265,7 @@ namespace Offhand.Companion
         internal bool Owns(IntPtr currentHandle, string planKey)
         { return handle == currentHandle && string.Equals(PlanKey, planKey, StringComparison.Ordinal); }
         internal bool MatchesStrandedReset(Observation current)
-        { return RestoreToMainhand && StandardRespanCheck.MatchesReset(current, handle, span, originalClient); }
+        { return RestoreToMainhand && StandardRespanCheck.MatchesReset(current, handle, Span, originalClient, expectedRegion); }
         internal void CompleteAttempt(bool succeeded, DateTime now)
         {
             if (Spent || !InFlight) return;
@@ -3261,8 +3288,8 @@ namespace Offhand.Companion
                 if (Rearming && now >= verificationDeadline) { Spent = true; StopReason = "stability check failed"; }
                 return false;
             }
-            bool healthy = current.Bounds == span && current.Client == span.Size
-                && current.Region == new Rectangle(Point.Empty, span.Size)
+            bool healthy = current.Bounds == Span && current.Client == Span.Size
+                && current.Region == expectedRegion
                 && (current.Style & (NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME)) == 0;
             if (Rearming)
             {
@@ -3292,10 +3319,10 @@ namespace Offhand.Companion
                 return false;
             }
             bool reset = originalClient.Width > 0 && originalClient.Height > 0
-                && originalClient != span.Size
+                && originalClient != Span.Size
                 && (current.Client == originalClient || current.Bounds.Size == originalClient)
                 && (current.Style & NativeMethods.WS_THICKFRAME) != 0
-                && current.Region == new Rectangle(Point.Empty, span.Size);
+                && current.Region == expectedRegion;
             if (!reset || (RestoreToMainhand && !MatchesStrandedReset(current)))
             { Spent = true; StopReason = "unrecognized window change"; return false; }
             while (attempts.Count > 0 && (now - attempts.Peek()).TotalSeconds >= WindowSeconds) attempts.Dequeue();
@@ -3338,14 +3365,14 @@ namespace Offhand.Companion
         }
 
         internal static bool MatchesReset(ClassicGraphicsRecovery.Observation current, IntPtr handle,
-            Rectangle span, Size restoredClient)
+            Rectangle span, Size restoredClient, Rectangle? clipBounds = null)
         {
             return current != null && current.Usable && current.Handle == handle
                 && restoredClient.Width > 0 && restoredClient.Height > 0 && restoredClient != span.Size
                 && current.Bounds.Location == span.Location
                 && (current.Client == restoredClient || current.Bounds.Size == restoredClient)
                 && (current.Style & NativeMethods.WS_THICKFRAME) != 0
-                && current.Region == new Rectangle(Point.Empty, span.Size);
+                && current.Region == (clipBounds ?? new Rectangle(Point.Empty, span.Size));
         }
     }
 
@@ -7037,18 +7064,20 @@ namespace Offhand.Companion
             catch (UnauthorizedAccessException ex) { configWarning = "Cannot read settings: " + ex.Message; }
         }
 
-        private void SaveConfig()
+        private bool SaveConfig()
         {
             try
             {
                 PreferenceFile.Write(configPath, appSettings);
+                return true;
             }
             catch (IOException ex) { AddLog("Cannot save settings: " + ex.Message); }
             catch (UnauthorizedAccessException ex) { AddLog("Cannot save settings: " + ex.Message); }
+            return false;
         }
 
         private Button btnSpanNow;
-        private Button btnControllerAim;
+        private CheckBox chkControllerAim;
         private ToolStripMenuItem itemMonitor;
         private Button btnCheckUpdates;
         private RichTextBox logBox;
@@ -7890,7 +7919,7 @@ namespace Offhand.Companion
 
             Button btnTrial = CreateButton("Test WoW Span", 0, 0, 220, 30, cBtnBg, cText, cBorder);
             btnTrial.Margin = new Padding(0, 6, 0, 0);
-            btnTrial.Click += (s, e) => InvokeSpanWindow(true, false, SpanTrial.Standard);
+            btnTrial.Click += (s, e) => InvokeSpanWindow(true, false, true);
             configRight.Controls.Add(btnTrial);
             btnTrial.AccessibleDescription = "Review the selected displays, then try the layout for 20 seconds. Undo returns WoW to its previous window.";
             uiToolTips.SetToolTip(btnTrial, btnTrial.AccessibleDescription);
@@ -7906,13 +7935,25 @@ namespace Offhand.Companion
             displaySettings.Font = btnIdentifyDisplays.Font;
             displaySettings.Click += (sender, args) => OpenWindowsDisplaySettings(this);
             configLeft.Controls.Add(displaySettings);
-            btnControllerAim = CreateButton("Test Controller Aim", 0, 0, 220, 30, cBtnBg, cText, cBorder);
-            btnControllerAim.Margin = new Padding(0, 6, 0, 0);
-            btnControllerAim.Visible = false;
-            btnControllerAim.AccessibleDescription = "Try centering controller targeting on Mainhand while both full displays stay spanned. Span WoW Now restores the ordinary layout.";
-            uiToolTips.SetToolTip(btnControllerAim, btnControllerAim.AccessibleDescription);
-            btnControllerAim.Click += (s, e) => InvokeSpanWindow(true, false, SpanTrial.ControllerAim);
-            configLeft.Controls.Add(btnControllerAim);
+            chkControllerAim = new CheckBox { Text = "Center controller aim", AutoSize = true, Visible = false,
+                Margin = new Padding(0, 6, 0, 0), ForeColor = cText, BackColor = Color.Transparent,
+                Checked = ForeverControllerAim.Enabled(appSettings),
+                AccessibleDescription = "Remember Mainhand targeting for Span WoW Now and auto-span on Forever with two full displays. The larger WoW window can reduce performance." };
+            uiToolTips.SetToolTip(chkControllerAim, chkControllerAim.AccessibleDescription);
+            chkControllerAim.Click += (sender, args) =>
+            {
+                bool previous = ForeverControllerAim.Enabled(appSettings);
+                appSettings[ForeverControllerAim.Setting] = chkControllerAim.Checked.ToString();
+                if (!SaveConfig())
+                {
+                    chkControllerAim.Checked = previous;
+                    appSettings[ForeverControllerAim.Setting] = previous.ToString();
+                    return;
+                }
+                if (clientSelection.Current != null) failedAutoSpanPids.Remove(clientSelection.Current.Pid);
+                AddLog("Forever controller aim " + (chkControllerAim.Checked ? "on" : "off") + ". Click Span WoW Now to apply.");
+            };
+            configLeft.Controls.Add(chkControllerAim);
 
             uiToolTips.SetToolTip(lblDisplayAlignment, "See your displays to scale in Advanced > Display Diagnostics.");
             uiToolTips.SetToolTip(displaySettings, "Identify and rearrange your monitors in Windows, then span WoW again.");
@@ -9498,6 +9539,7 @@ namespace Offhand.Companion
                 : "Display " + (choice.Index + 1) + "; device=" + choice.DeviceName
                     + "; checked=" + selected.Contains(choice.Index)
                     + "; identity=" + (string.IsNullOrWhiteSpace(choice.StableId) ? "<missing>" : choice.StableId)));
+            text.AppendLine("Forever controller aim preference: " + ForeverControllerAim.Enabled(appSettings));
             text.AppendLine("Single-display split control: " + (chkSingleSplit != null && chkSingleSplit.Checked));
             string version;
             text.AppendLine("Saved identity version: " + (appSettings.TryGetValue("DisplayIdentityVersion", out version) ? version : "<missing>"));
@@ -9615,7 +9657,14 @@ namespace Offhand.Companion
             detail.AppendLine(lblColorModes.Text);
             detail.AppendLine(lblColorWarning.Text);
             detail.AppendLine(lblScaleInfo.Text);
-            detail.AppendLine(MonitorSelection.WindowPixelSummary(plan));
+            Rectangle aimWindow;
+            bool planAim = clientSelection.Current != null && ForeverControllerAim.Applies(appSettings,
+                remoteState == RemoteDesktop.State.Local, lastObservedWowDir, plan);
+            if (planAim)
+                detail.AppendLine(ForeverControllerAim.TryBounds(plan, out aimWindow)
+                    ? MonitorSelection.WindowPixelSummary(plan, aimWindow)
+                    : "Controller aim exceeds the supported window size.");
+            else detail.AppendLine(MonitorSelection.WindowPixelSummary(plan));
             if (plan.MultiRegion)
             {
                 for (int i = 0; i < plan.Workspaces.Length; i++)
@@ -9802,7 +9851,7 @@ namespace Offhand.Companion
 
             bool anyWoWProcess;
             Process proc = GetWoWProcess(out anyWoWProcess);
-            if (proc == null) btnControllerAim.Visible = false;
+            if (proc == null) chkControllerAim.Visible = false;
             if (layoutNoticeProcessId != 0 && (!anyWoWProcess || (proc != null && proc.Id != layoutNoticeProcessId)))
                 SetLayoutNotice(0, "");
             if (monitorTimer != null) monitorTimer.Interval = proc == null && !anyWoWProcess ? 5000 : 2000;
@@ -9812,7 +9861,7 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id && GetWoWWindowHandle(proc) != remoteSpan.Handle)
                     InvalidateRemoteSpan();
                 AddonStatus status = TestOffhandAddonStatus(proc);
-                btnControllerAim.Visible = local && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever);
+                chkControllerAim.Visible = local && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever);
                 ObserveWindowCoverage(proc, status, local, currentDisplays);
                 UpdateClientStatus(status, true);
                 RememberWowDirectory(status.WowDir);
@@ -9833,12 +9882,16 @@ namespace Offhand.Companion
                     NativeMethods.RECT observedRect = new NativeMethods.RECT();
                     bool hasWindow = observedHandle != IntPtr.Zero && NativeMethods.GetWindowRect(observedHandle, out observedRect);
                     Rectangle aimBounds;
+                    bool paddedAim = false;
                     if (hasWindow && local && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)
-                        && ForeverAimTrial.TryBounds(currentDisplayPlan, out aimBounds)
+                        && ForeverControllerAim.TryBounds(currentDisplayPlan, out aimBounds)
                         && observedRect.Left == aimBounds.Left && observedRect.Top == aimBounds.Top
                         && observedRect.Width == aimBounds.Width && observedRect.Height == aimBounds.Height
-                        && ForeverAimTrial.Matches(observedHandle, currentDisplayPlan, aimBounds))
+                        && ForeverControllerAim.Matches(observedHandle, currentDisplayPlan, aimBounds))
+                    {
+                        paddedAim = aimBounds != currentDisplayPlan.Bounds;
                         currentDisplayPlan.Bounds = aimBounds;
+                    }
                     if (hasWindow && local && CoACanvas.Applies(clientSelection.Current.WrathWindow, currentDisplayPlan))
                     {
                         var actual = new Rectangle(observedRect.Left, observedRect.Top, observedRect.Width, observedRect.Height);
@@ -9855,7 +9908,9 @@ namespace Offhand.Companion
                         && observedRect.Height == currentDisplayPlan.Bounds.Height)
                     {
                         windowBoundsMatch = true;
-                        if (!trialOnHold && !spannedPids.Contains(proc.Id) && !restoredPids.Contains(proc.Id))
+                        bool wantsAim = ForeverControllerAim.Applies(appSettings, local, status.WowDir, currentDisplayPlan);
+                        bool matchesAim = wantsAim == paddedAim || (wantsAim && ForeverControllerAim.TryBounds(currentDisplayPlan, out aimBounds) && aimBounds == currentDisplayPlan.Bounds);
+                        if (matchesAim && !trialOnHold && !spannedPids.Contains(proc.Id) && !restoredPids.Contains(proc.Id))
                         {
                             spannedPids.Add(proc.Id);
                             clientSelection.Pin();
@@ -10355,7 +10410,7 @@ namespace Offhand.Companion
                         || !stranded.Owns(handle, RecoveryPlanKey(plan, displays))
                         || !NativeMethods.IsWindowVisible(handle)
                         || !stranded.MatchesStrandedReset(ReadRecoveryObservation(handle))
-                        || !SpanClipRegion.Matches(handle, plan, plan.Bounds)) return false;
+                        || !SpanClipRegion.Matches(handle, plan, stranded.Span)) return false;
                     var mainhand = displays[plan.MainhandIndex];
                     workArea = mainhand.WorkArea.IsEmpty ? mainhand.Bounds : mainhand.WorkArea;
                     desired = snapshot.Bounds;
@@ -10486,7 +10541,7 @@ namespace Offhand.Companion
                     bool visible = NativeMethods.IsWindowVisible(handle);
                     if (NativeMethods.GetForegroundWindow() != foreground || standardDisplayModeGeneration != modeGeneration)
                         canRestore = false;
-                    bool reset = visible && StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient)
+                    bool reset = visible && StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient, SpanClipRegion.VisibleBounds(plan))
                         && SpanClipRegion.Matches(handle, plan, plan.Bounds);
                     if (StandardRespanCheck.Waiting(reset, canRestore, elapsed.ElapsedMilliseconds)) return;
                     using (Process process = OpenLiveClient(client))
@@ -10526,7 +10581,7 @@ namespace Offhand.Companion
                         // Recheck after validating ownership and the selected displays.
                         window = ReadRecoveryObservation(handle);
                         if (!NativeMethods.IsWindowVisible(handle)
-                            || !StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient)
+                            || !StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient, SpanClipRegion.VisibleBounds(plan))
                             || !SpanClipRegion.Matches(handle, plan, plan.Bounds)) return;
                         string failure = rollback.Rollback();
                         if (failure != null) AddLog(failure);
@@ -10634,12 +10689,8 @@ namespace Offhand.Companion
             }
         }
 
-        private enum SpanTrial { None, Standard, ControllerAim }
-
-        private bool InvokeSpanWindow(bool manual, bool graphicsRecovery, SpanTrial mode = SpanTrial.None)
+        private bool InvokeSpanWindow(bool manual, bool graphicsRecovery, bool trial = false)
         {
-            bool trial = mode != SpanTrial.None;
-            bool controllerAim = mode == SpanTrial.ControllerAim;
             if (standardRespanTimer != null || spanInProgress) return false;
             spanInProgress = true;
             Process proc = null;
@@ -10690,17 +10741,15 @@ namespace Offhand.Companion
                 string trialKey = remote ? null : AutoSpanAttemptPolicy.TrialHoldKey(plan, displays);
                 if (!manual && trialKey != null && appSettings.ContainsKey(trialKey))
                     throw new InvalidOperationException("Automatic spanning is paused for this arrangement. Choose Test WoW Span or Span WoW Now to confirm it.");
+                bool controllerAim = ForeverControllerAim.Applies(appSettings, !remote, status.WowDir, plan);
                 bool paddedCoACanvas = false;
                 if (controllerAim)
                 {
                     Rectangle aimBounds;
-                    if (remote || !ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)
-                        || plan.IsCustom || plan.SplitSingle || plan.Indices.Length != 2)
-                        throw new InvalidOperationException("Controller aim testing requires a local Forever window and a standard two-display layout.");
-                    if (!ForeverAimTrial.TryBounds(plan, out aimBounds))
-                        throw new InvalidOperationException("This display arrangement needs more padding than the controller aim test supports. In Windows Display Settings, bring the points 40% down each display closer to the same height, then try again.");
+                    if (!ForeverControllerAim.TryBounds(plan, out aimBounds))
+                        throw new InvalidOperationException("Controller aim exceeds the supported window size for these displays. Turn off Center controller aim to use the ordinary span.");
                     plan.Bounds = aimBounds;
-                    AddLog("Controller aim trial, physical window bounds " + aimBounds +
+                    AddLog("Controller aim, physical window bounds " + aimBounds +
                         ". Aim height is 60% from the bottom of Mainhand.");
                 }
                 if (!remote && CoACanvas.Applies(confirmedClient.WrathWindow, plan))
@@ -10988,10 +11037,10 @@ namespace Offhand.Companion
                 }
 
                 if (remote) ValidateRemoteConfirmation(confirmedGeneration, displays);
+                if (controllerAim && !ForeverControllerAim.Matches(handle, plan, bounds))
+                    throw new InvalidOperationException("WoW did not accept the full controller aim window and visible areas. Restoring the previous span.");
                 if (trial)
                 {
-                    if (controllerAim && !ForeverAimTrial.Matches(handle, plan, bounds))
-                        throw new InvalidOperationException("WoW did not accept the full controller aim window and visible areas. Reverting the trial.");
                     Func<bool> layoutCurrent = () =>
                     {
                         NativeMethods.RECT current;
@@ -10999,7 +11048,7 @@ namespace Offhand.Companion
                             && RemoteDesktop.Read() == session && confirmedClient.SameWindow(clientSelection.Current)
                             && IsLiveClient(proc, confirmedClient) && MonitorSelection.SameDisplays(displays, ReadDisplays())
                             && NativeMethods.GetWindowRect(handle, out current)
-                            && (!controllerAim || ForeverAimTrial.Matches(handle, plan, bounds))
+                            && (!controllerAim || ForeverControllerAim.Matches(handle, plan, bounds))
                             && current.Left == bounds.Left && current.Top == bounds.Top
                             && current.Width == bounds.Width && current.Height == bounds.Height;
                     };
@@ -11036,7 +11085,7 @@ namespace Offhand.Companion
                     && !plan.MainhandBounds.Contains(plan.Bounds.Location)
                     && oldClientSize.Width > 0 && oldClientSize.Height > 0 && oldClientSize != bounds.Size)
                     classicRecovery[proc.Id] = new ClassicGraphicsRecovery(handle, bounds, oldClientSize,
-                        RecoveryPlanKey(plan, displays), true);
+                        RecoveryPlanKey(plan, displays), true, SpanClipRegion.VisibleBounds(plan));
 #if GRAININESS_TEST
                 checkStandardRespan = checkStandardRespan && SpanPresentationTest.Mode == SpanTestMode.Baseline;
 #endif

@@ -407,7 +407,7 @@ StaticPopupDialogs["OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT"] = {
         end
     end,
     OnCancel = function()
-        if Offhand.HUD and Offhand.HUD.CancelForeverRecoveryChoice then
+        if not Offhand._suspendingLayoutRecovery and Offhand.HUD and Offhand.HUD.CancelForeverRecoveryChoice then
             Offhand.HUD:CancelForeverRecoveryChoice("fallback")
         end
     end,
@@ -427,7 +427,7 @@ StaticPopupDialogs["OFFHAND_FOREVER_RESTORE_LAYOUT"] = {
         end
     end,
     OnCancel = function()
-        if Offhand.HUD and Offhand.HUD.CancelForeverRecoveryChoice then
+        if not Offhand._suspendingLayoutRecovery and Offhand.HUD and Offhand.HUD.CancelForeverRecoveryChoice then
             Offhand.HUD:CancelForeverRecoveryChoice("restore")
         end
     end,
@@ -678,6 +678,7 @@ local function GetGamepadSafePopup()
         if definition and type(definition.OnHide) == "function" then
             definition.OnHide(self)
         end
+        if Offhand._layoutRecoveryDeferred then Offhand:RefreshSetupRecoveryPriority() end
     end)
     frame:Hide()
     Offhand._gamepadSafePopup = frame
@@ -1210,7 +1211,38 @@ function Offhand:RefreshCompanionNoticeState(metrics)
     return kind
 end
 
+local function SetupWindowOpen()
+    return (Offhand.Onboarding and Offhand.Onboarding.IsOpen and Offhand.Onboarding:IsOpen())
+        or (Offhand.Wizard and Offhand.Wizard.IsOpen and Offhand.Wizard:IsOpen())
+end
+
+function Offhand:RefreshSetupRecoveryPriority()
+    local hud = self.HUD
+    if not hud then return end
+    if SetupWindowOpen() then
+        local kind = hud.foreverRecoveryPromptShown
+        if kind then
+            self._layoutRecoveryDeferred = true
+            hud.foreverRecoveryPromptShown = nil
+            self._suspendingLayoutRecovery = true
+            self:HideForeverLayoutRecoveryPrompt(kind)
+            self._suspendingLayoutRecovery = nil
+        end
+    elseif self._layoutRecoveryDeferred and not self._layoutRecoveryRetry then
+        self._layoutRecoveryRetry = true
+        C_Timer.After(0, function()
+            self._layoutRecoveryRetry = nil
+            if SetupWindowOpen() or (self._gamepadSafePopup and self._gamepadSafePopup.popupKey)
+                or self._loggingOut then return end
+            self._layoutRecoveryDeferred = nil
+            hud:UpdateForeverRecoveryLayout(self.Viewport:GetMetrics())
+        end)
+    end
+end
+
 function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName, metrics)
+    if SetupWindowOpen() then self._layoutRecoveryDeferred = true; return false end
+    self._layoutRecoveryDeferred = nil
     if Offhand:IsBlizzardInputReserved() then
         Offhand:DeferAutomaticUIForCinematic()
         return false

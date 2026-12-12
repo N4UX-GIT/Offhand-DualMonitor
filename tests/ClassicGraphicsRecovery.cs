@@ -23,6 +23,14 @@ namespace Offhand.Companion {
             return p.Observe(o,"same-plan",Start.AddSeconds(seconds),true);
         }
         public static void Main() {
+            var padded = new Rectangle(-1440, -1114, 5440, 4225);
+            var visible = new Rectangle(0, 0, 4000, 2560);
+            var original = Reset();
+            original.Bounds = new Rectangle(padded.Location, original.Bounds.Size);
+            var aimRecovery = new ClassicGraphicsRecovery(Handle, padded, original.Client, "aim", true, visible);
+            Check(aimRecovery.MatchesStrandedReset(original), "controller aim reset retains the visible two-display clip");
+            original.Region = new Rectangle(Point.Empty, padded.Size);
+            Check(!aimRecovery.MatchesStrandedReset(original), "unclipped padding cannot attest to controller aim ownership");
             var mixed = new MonitorSelection.Plan {
                 MainhandBounds = new Rectangle(0, 0, 2560, 1440),
                 WorkspaceBounds = new Rectangle(2560, 0, 1920, 1080),

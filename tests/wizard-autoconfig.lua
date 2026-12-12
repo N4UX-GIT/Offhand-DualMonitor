@@ -650,6 +650,18 @@ do
     metrics = spanned
     Refresh()
     assert(#shown == 2 and shown[2] == restore, "the returning span must offer the saved layout")
+    local priorWizardOpen = addon.Wizard.IsOpen
+    addon.Wizard.IsOpen = function() return true end
+    addon:RefreshSetupRecoveryPriority()
+    assert(not visible[restore] and OffhandCharDB.foreverEditModeRecovery,
+        "opening calibration after HUD recovery must preserve the choice and hide the card")
+    Refresh()
+    assert(not visible[restore], "a layout refresh must not cover the open wizard")
+    addon.Wizard.IsOpen = priorWizardOpen
+    addon:RefreshSetupRecoveryPriority()
+    RunTimer()
+    assert(visible[restore] and layout.activeLayout == 1,
+        "closing calibration must offer the pending choice without selecting it")
     StaticPopup_Hide(restore)
     StaticPopupDialogs[restore].OnAccept()
     assert(layout.activeLayout == 4)
@@ -1917,11 +1929,15 @@ do
         dialog.OnAccept()
         assert(onboardingFrame.page == 2)
     end
-    addon:ShowForeverLayoutRecoveryPrompt("fallback", "Offhand", "Modern",
-        {topologyStatus = "MISMATCH", manualCanvasState = "EXACT_REQUIRED"})
+    local mismatch = {topologyStatus = "MISMATCH", manualCanvasState = "EXACT_REQUIRED"}
+    assert(addon:ShowForeverLayoutRecoveryPrompt("fallback", "Offhand", "Modern", mismatch) == false
+        and addon._layoutRecoveryDeferred, "HUD recovery must wait for the open guide")
+    addon.Onboarding:Close()
+    addon:ShowForeverLayoutRecoveryPrompt("fallback", "Offhand", "Modern", mismatch)
     local recoveryText = StaticPopupDialogs.OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT.text
     assert(recoveryText:find("/offhand guide", 1, true) and not recoveryText:find("Span WoW Now", 1, true),
         "macOS single-screen HUD recovery must include the manual guide")
+    addon.Onboarding:Open()
     addon._companionNoticesShown, StaticPopup_Show = oldNotices, oldShow
     StaticPopupDialogs[handoffKey], StaticPopupDialogs[topologyKey] = oldHandoff, oldTopology
     assert(onboardingFrame.pageBody:GetText() == addon.L.ONBOARD_MAC_CHOOSE_BRIEF

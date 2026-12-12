@@ -1488,12 +1488,14 @@ function Onboarding:CreateFrame()
         self:RefreshModeState(true)
     end)
     f:SetScript("OnShow", function(self)
+        if Offhand.RefreshSetupRecoveryPriority then Offhand:RefreshSetupRecoveryPriority() end
         if self.SetPropagateKeyboardInput and not (InCombatLockdown and InCombatLockdown()) then
             self:SetPropagateKeyboardInput(true)
         end
         self:RefreshModeState(true); self:RefreshPlacementState(); self:CenterInMainhand()
     end)
     f:SetScript("OnHide", function(self)
+        if Offhand.RefreshSetupRecoveryPriority then Offhand:RefreshSetupRecoveryPriority() end
         self.recenterGeneration = (self.recenterGeneration or 0) + 1
         if self.dragDirectionBar then self.dragDirectionBar:Hide() end
         if Offhand.ManualDragGuide then
