@@ -79,5 +79,4 @@ command symptom remains distinct; its exact rejected command is still unknown.
 
 Local receipts/screenshots are under `dist/store-settings-hotfix/`, including
 `acceptance.json`, `store-submission.json`, the upgrade/WACK evidence and
-`partner-center-hotfix-submitted.jpg`. Frozen hotfix runtime/receipt are under
-`Companion/Prepared/2.1.3-store-hotfix-build10/`.
+`partner-center-hotfix-submitted.jpg`. The [hotfix record](../Companion/Prepared/2.1.3-store-hotfix-build10/README.md) links to the submitted executable and its receipt.

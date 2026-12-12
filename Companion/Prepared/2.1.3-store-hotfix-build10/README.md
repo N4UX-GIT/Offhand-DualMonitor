@@ -1,8 +1,8 @@
 # Companion 2.1.3 Store hotfix, build 2.1.3.10
 
-The frozen executable in this directory is the Store settings-persistence
-hotfix. Package it with Store version **2.1.301.0** and the existing assigned
-identity/publisher. The submission MSIX SHA256 is recorded in release.json.
+The settings-persistence hotfix was packaged for Store version **2.1.301.0**.
+The [original executable](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/de8ec4946483070350a25f1c4e7090e52e52d7c2/Companion/Prepared/2.1.3-store-hotfix-build10/Offhand.exe) is available in Git history.
+The [submission receipt](release.json) records SHA-256 hashes for the executable and MSIX.
 
 Runtime source is commit a9a5d15e20a5506ab51382eb86c92fda26ad6c90.
 An isolated MSIX registration/upgrade used byte-identical baseline and hotfix

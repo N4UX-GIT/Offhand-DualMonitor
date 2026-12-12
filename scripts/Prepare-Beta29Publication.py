@@ -43,7 +43,7 @@ def native_inputs(root):
 def validate(root, native):
     prepared = root / 'Release/Prepared' / VERSION
     inventory = json.loads((prepared / 'addon.json').read_text(encoding='utf-8-sig'))
-    addon = prepared / ('Offhand-v' + VERSION + '.zip')
+    addon = restore(VERSION, root) / f'Offhand-v{VERSION}.zip'
     require(inventory['version'] == VERSION and inventory['archiveSha256'] == ADDON_SHA,
             'Addon receipt identity changed')
     require(digest(addon.read_bytes()) == ADDON_SHA, 'Reviewed addon archive changed')
