@@ -2,7 +2,7 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**Hold both releases pending sign-off.** Addon `c6810174` is installed from `Offhand-v2.1.5-beta.50.zip`, SHA-256 `0ee8727c0b387151d16bfe08f4d18c81606f249d4d60b717f1c688ddab1056c0`. All 278 archive files verified. Only `Core/MainhandGamepad.lua` changed in the installed payload since the bag test. Generated topology, coverage and Forever state were preserved.
+**Hold both releases pending sign-off.** Addon `c6810174` was tested from `Offhand-v2.1.5-beta.50.zip`, SHA-256 `0ee8727c0b387151d16bfe08f4d18c81606f249d4d60b717f1c688ddab1056c0`. All 278 archive files verified. The separate combat text test on Forever replaced only `Core/HUDTransientFrames.lua` after the backpack pass. Generated topology, coverage and Forever state were preserved. The ZIP below still contains the earlier combat text code.
 
 ## Backpack retest
 
@@ -44,7 +44,8 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 ## Other sign-off items
 
 - Run the [priority Forever bridge checks](COMPATIBILITY.md#december-10-beta-50-preparation-on-forever) for Total RP 3, DungeonsForever, Grid2 and OpenXP. Spot-check the remaining new windows. PR #188 stays separate on `codex/pr188-installed-audit`.
-- **Combat text needs separate investigation.** Before the bag update, BugGrabber session 1606 recorded 70 occurrences of a secret-number comparison in [CombatText.lua line 364](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_CombatText/Shared/CombatText.lua#L351-L370) with execution tainted by Offhand. The stack was unavailable. Review the writes to Blizzard's scroll coordinates in `Core/HUDTransientFrames.lua` and repeat the [incoming healing check](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever) in and out of combat. The custom-workspace taskbar report remains deferred pending reporter diagnostics.
+- **Incoming combat text passed the local in-combat check on `605b14e1`.** Both scroll fields were secure after a heal and the player reported normal sizing. BugGrabber session 1626 showed no increase from the 72 failures through session 1623. The private `beta50-combattext2` ZIP verified against all 278 files of that revision. Its runtime matches the local test, with QA markers in the six archived manifests. See the [remaining layout and scroll checks](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever). Repeat package-specific checks against the final archive before promotion.
+- The custom-workspace taskbar report remains deferred pending reporter diagnostics.
 - Automated checks passed for 268 Lua suites, 24 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. The published download link and public Store version still need confirmation at release.
 
 ## Local package checksums

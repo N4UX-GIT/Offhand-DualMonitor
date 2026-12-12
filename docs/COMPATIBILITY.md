@@ -173,11 +173,46 @@ text-size compensation had no effect on the reported position.
 
 Blizzard measures a new pooled line using its absolute bottom or top and then
 uses the result as a vertical offset from WorldFrame. Moving the CombatText
-container does not move that anchor. The candidate corrects the initial
-measurement and converts Blizzard's scroll range into the text's coordinate
-units for a vertically inset Mainhand. The original and corrected paths were
-replayed with the build's AddMessage implementation, including two consecutive
-lines in both scroll directions. [Blizzard AddMessage](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_CombatText/Shared/CombatText.lua#L351-L429)
+container does not move that anchor. In Beta 50 through `c6810174`, the
+correction also wrote to Blizzard's shared scroll coordinates.
+[Blizzard AddMessage](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_CombatText/Shared/CombatText.lua#L351-L429)
+reads both fields immediately before comparing potentially secret numbers.
+
+On December 12, the player measured a secure starting value of 215.999985
+before the next message. In BugGrabber session 1623 the count for the
+Offhand-tainted comparison at line 364 rose from 70 to 72. The captured
+threshold of 517.644204 matches the old scaled origin minus the native
+limit (215.99998474121 / 0.36562499403954 − 73.124995). Both failures
+preceded the test build.
+
+The first local fix left both scroll fields alone and scaled the line
+to world units. The screenshot showed a centered +255 with oversized
+digits. An initial text scale adjustment did not survive Blizzard's
+[later height assignment](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_CombatText/Shared/CombatText.lua#L393-L404).
+Session 1624 saved no further occurrences of the error.
+
+On `605b14e1`, the usual upward and fountain paths adjust only the hidden
+anchor. Subtract the world bottom once, then convert to line units.
+When the scale difference would place the midpoint on the clamped side
+(typically downward scroll), use world units and compensate glyph size
+after Blizzard sets the height. The player confirmed normal size on
+the revised local build. The regression test rejects the old write and
+models repeated height changes. Run `lua tests/forever-combat-text-origin.lua` with the build's
+`Blizzard_CombatText/Shared/CombatText.lua` and `CombatTextUtil.lua` as
+arguments for the source replay. Both the 840 px and 6 px insets passed
+with modeled geometry, including consecutive lines in both directions,
+critical heals and fountain scroll. This cannot check client taint or
+actual glyph rendering.
+
+**Live result on the local layout, December 12.** The installed Forever
+runtime matched `605b14e1` with a 6 px bottom inset. The player reported
+normal-sized numbers and confirmed a heal during combat. After healing,
+`CombatText.textLocations.startY` remained 215.99998474121 and
+`issecurevariable` returned true for both startY and endY. After the
+player reloaded, BugGrabber session 1626 had no new error. The previous
+count was still 72, last recorded in session 1623. The taint and FrameXML
+logs predate this test. The downward fallback, a separate out-of-combat
+check and the original raised layout remain unconfirmed on hardware.
 
 On the reporter's layout, check an isolated incoming heal, then several ticks
 in succession, both out of combat and during combat. Compare the first line's
