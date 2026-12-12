@@ -1,0 +1,104 @@
+import AppKit
+
+// A separate AppKit application, compiled only on the disposable Mac runner.
+final class ClientView: NSView {
+    var systemEvents: [ProbeInput] = []
+    var replayEvents: [ProbeInput] = []
+    private var replaying = false
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let halves = bounds.divided(atDistance: bounds.midX, from: .minXEdge)
+        NSColor.blue.setFill()
+        halves.slice.fill()
+        NSColor.red.setFill()
+        halves.remainder.fill()
+        NSColor.green.setFill()
+        bounds.divided(atDistance: 28, from: .maxYEdge).slice.fill()
+    }
+
+    private func record(_ event: NSEvent) {
+        guard let cg = event.cgEvent, let window else { return }
+        let point: CGPoint
+        if event.window == window {
+            point = convert(event.locationInWindow, from: nil)
+        } else {
+            point = convert(window.convertPoint(fromScreen: event.locationInWindow), from: nil)
+        }
+        let wheel = event.type == .scrollWheel
+        let receipt = ProbeInput(type: cg.type.rawValue, point: point,
+            vertical: wheel ? Int32(cg.getIntegerValueField(.scrollWheelEventDeltaAxis1)) : 0,
+            horizontal: wheel ? Int32(cg.getIntegerValueField(.scrollWheelEventDeltaAxis2)) : 0)
+        if replaying { replayEvents.append(receipt) } else { systemEvents.append(receipt) }
+    }
+
+    override func mouseDown(with event: NSEvent) { record(event) }
+    override func mouseUp(with event: NSEvent) { record(event) }
+    override func mouseDragged(with event: NSEvent) { record(event) }
+    override func rightMouseDown(with event: NSEvent) { record(event) }
+    override func rightMouseUp(with event: NSEvent) { record(event) }
+    override func scrollWheel(with event: NSEvent) { record(event) }
+
+    // Cooperative delivery is deliberately local to this window. Only native
+    // AppKit callbacks outside this method can count as system-delivered input.
+    func replay(_ input: ProbeInput) {
+        guard let window, let primary = NSScreen.screens.first(where: { $0.frame.origin == .zero }),
+              let type = CGEventType(rawValue: input.type) else { return }
+        let quartz = input.point
+        let local = window.convertPoint(fromScreen: CGPoint(x: quartz.x, y: primary.frame.height - quartz.y))
+        guard bounds.contains(local) else { return }
+        replaying = true
+        defer { replaying = false }
+        if type == .scrollWheel {
+            guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
+                                      wheel1: input.vertical, wheel2: input.horizontal, wheel3: 0) else { return }
+            wheel.location = quartz
+            if let event = NSEvent(cgEvent: wheel) { scrollWheel(with: event) }
+            return
+        }
+        guard let kind = NSEvent.EventType(rawValue: UInt(input.type)),
+              let event = NSEvent.mouseEvent(with: kind, location: local, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1) else { return }
+        switch kind {
+        case .leftMouseDown: mouseDown(with: event)
+        case .leftMouseDragged: mouseDragged(with: event)
+        case .leftMouseUp: mouseUp(with: event)
+        case .rightMouseDown: rightMouseDown(with: event)
+        case .rightMouseUp: rightMouseUp(with: event)
+        default: break
+        }
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let reply = URL(fileURLWithPath: CommandLine.arguments[1])
+let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 640, height: 360),
+                      styleMask: .borderless, backing: .buffered, defer: false)
+window.hasShadow = false
+let view = ClientView(frame: window.frame)
+window.contentView = view
+window.orderFrontRegardless()
+
+DispatchQueue.global().async {
+    while let line = readLine() {
+        guard let command = try? JSONDecoder().decode(ProbeCommand.self, from: Data(line.utf8)) else { break }
+        DispatchQueue.main.sync {
+            if let frame = command.frame {
+                window.setFrame(frame, display: true)
+                window.orderFrontRegardless()
+            }
+            command.replay.forEach(view.replay)
+            let report = ProbeReply(sequence: command.sequence, pid: ProcessInfo.processInfo.processIdentifier,
+                windowID: UInt32(window.windowNumber), frame: window.frame, cursor: NSEvent.mouseLocation,
+                systemEvents: view.systemEvents, replayEvents: view.replayEvents)
+            do {
+                try JSONEncoder().encode(report).write(to: reply, options: .atomic)
+            } catch { fatalError("Cannot publish client observation: \(error)") }
+        }
+    }
+    DispatchQueue.main.async { NSApp.terminate(nil) }
+}
+app.run()

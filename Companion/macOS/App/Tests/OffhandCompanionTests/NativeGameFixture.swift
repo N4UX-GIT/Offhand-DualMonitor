@@ -109,6 +109,7 @@ final class NativeGameFixture {
         let primary = try XCTUnwrap(NSScreen.screens.first(where: { $0.frame.origin == .zero }))
         let projector = WorkspaceProjector()
         let pattern = try XCTUnwrap(window.contentView as? GamePattern)
+        let firstEvent = pattern.events.count
         let destination = FixtureDestination(window: window, plan: plan, receive: pattern.receive)
         let game = ProjectedGame(target: destination, mainhand: main, workspace: workspace)
         let session = try XCTUnwrap(projector.beginProjection(game: game, source: plan.mainhand.id,
@@ -163,6 +164,13 @@ final class NativeGameFixture {
             XCTAssertGreaterThan(pixel[channel], 180, "\(role) sampled \(pixel)")
             XCTAssertLessThan(pixel[2 - channel], 70, "\(role) sampled \(pixel)")
             print("DISPLAY-PROBE ScreenCaptureKit \(role) RGBA \(pixel)")
+        }
+        if let path = ProcessInfo.processInfo.environment["OFFHAND_PROBE_CLIENT"] {
+            let events = Array(pattern.events.dropFirst(firstEvent))
+            window.orderOut(nil)
+            defer { window.orderFrontRegardless() }
+            try await verifyExternalClient(bundle: URL(fileURLWithPath: path), plan: plan,
+                                           projector: projector, events: events)
         }
         projector.stop()
         XCTAssertFalse(NSApp.windows.contains { $0.isVisible && $0.title.hasPrefix("Offhand · ") })

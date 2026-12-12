@@ -1,0 +1,197 @@
+import AppKit
+import OffhandCore
+import ScreenCaptureKit
+import WorkspaceProjection
+import XCTest
+@testable import OffhandCompanion
+
+@MainActor
+private final class ClientProcess {
+    let process = Process()
+    private let commands = Pipe()
+    private let reply: URL
+    private var sequence = 0
+
+    init(executable: URL, directory: URL) throws {
+        reply = directory.appendingPathComponent("observation.json")
+        process.executableURL = executable
+        process.arguments = [reply.path]
+        process.standardInput = commands
+        try process.run()
+    }
+
+    func stop() {
+        try? commands.fileHandleForWriting.close()
+        if process.isRunning { process.terminate() }
+        process.waitUntilExit()
+    }
+
+    func observe(frame: CGRect? = nil, replay: [ProbeInput] = []) async throws -> ProbeReply {
+        sequence += 1
+        let request = ProbeCommand(sequence: sequence, frame: frame, replay: replay)
+        var data = try JSONEncoder().encode(request)
+        data.append(10)
+        try commands.fileHandleForWriting.write(contentsOf: data)
+        let limit = ProcessInfo.processInfo.systemUptime + 5
+        while process.isRunning && ProcessInfo.processInfo.systemUptime < limit {
+            NativeRegistrationTests.pumpEvents()
+            if let bytes = try? Data(contentsOf: reply),
+               let observation = try? JSONDecoder().decode(ProbeReply.self, from: bytes),
+               observation.sequence == sequence, observation.pid == process.processIdentifier {
+                return observation
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        throw ProjectionError("Separate AppKit client did not acknowledge command \(sequence)")
+    }
+}
+
+extension NativeGameFixture {
+    @available(macOS 15, *)
+    func verifyExternalClient(bundle: URL, plan: SpanPlan, projector: WorkspaceProjector, events: [CGEvent]) async throws {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: directory) }
+        let app = directory.appendingPathComponent(bundle.lastPathComponent)
+        try files.copyItem(at: bundle, to: app)
+        let executable = app.appendingPathComponent("Contents/MacOS/ProjectionClient")
+        let layout = directory.appendingPathComponent("Interface/AddOns/Offhand/Core/CompanionTopology.lua")
+        try files.createDirectory(at: layout.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let bytes = Data(TopologyWriter.lua(plan, generatedAt: TopologyWriter.timestamp()).utf8)
+        try bytes.write(to: layout, options: .atomic)
+        let client = try ClientProcess(executable: executable, directory: directory)
+        defer { client.stop() }
+        let original = try await client.observe()
+        XCTAssertNotEqual(original.pid, ProcessInfo.processInfo.processIdentifier)
+        let frame = CGRect(x: plan.frame.x, y: plan.frame.y, width: plan.frame.width, height: plan.frame.height)
+        let moved = try await client.observe(frame: frame)
+        XCTAssertEqual(moved.frame, frame)
+        XCTAssertEqual(moved.windowID, original.windowID)
+        let ax = AXIsProcessTrusted()
+        let post = CGPreflightPostEventAccess()
+        let capture = CGPreflightScreenCaptureAccess()
+        print("CLIENT-PROBE pid=\(original.pid) window=\(moved.windowID) width=\(plan.physicalWidth) AX=\(ax) post=\(post) capture=\(capture)")
+        let expected = plan.frame.topLeft(primaryHeight: Screens.primaryHeight)
+        for _ in 0..<40 {
+            if WindowIdentity.visibleID(ownerPID: moved.pid, frame: expected) == moved.windowID { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(WindowIdentity.visibleID(ownerPID: moved.pid, frame: expected), moved.windowID)
+        func rect(_ r: PixelRect) -> CGRect { CGRect(x: r.x, y: r.y, width: r.width, height: r.height) }
+        let game = try ProjectedGame(contents: bytes, layoutURL: layout, pid: moved.pid, windowID: moved.windowID,
+            displayID: plan.mainhand.id, width: plan.physicalWidth, height: plan.physicalHeight,
+            game: rect(plan.game), work: rect(plan.workspaceRect),
+            isGame: { URL(fileURLWithPath: $0).resolvingSymlinksInPath() == executable.resolvingSymlinksInPath() })
+        try game.validateCapture()
+        if capture {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            let clientWindow = try XCTUnwrap(content.windows.first {
+                $0.windowID == moved.windowID && $0.owningApplication?.processID == moved.pid
+            })
+            let config = WorkspaceProjector.captureConfiguration(width: game.bitmapWidth, height: game.bitmapHeight)
+            let image = try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(desktopIndependentWindow: clientWindow), configuration: config)
+            XCTAssertEqual(image.width, game.bitmapWidth)
+            XCTAssertEqual(image.height, game.bitmapHeight)
+            print("CLIENT-PROBE captured external window \(image.width)x\(image.height)")
+        }
+
+        let targets = projector.projectionTargets()
+        XCTAssertEqual(targets.count, 2)
+        try await checkCursor(client: client, game: game, targets: targets)
+        XCTAssertEqual(events.count, 26)
+        let inputs = events.map { event in
+            ProbeInput(type: event.type.rawValue, point: event.location,
+                vertical: event.type == .scrollWheel ? Int32(event.getIntegerValueField(.scrollWheelEventDeltaAxis1)) : 0,
+                horizontal: event.type == .scrollWheel ? Int32(event.getIntegerValueField(.scrollWheelEventDeltaAxis2)) : 0)
+        }
+        let relayed = try await client.observe(replay: inputs)
+        XCTAssertEqual(relayed.replayEvents.count, inputs.count)
+        XCTAssertTrue(relayed.systemEvents.isEmpty)
+        for (actual, sent) in zip(relayed.replayEvents, inputs) {
+            XCTAssertEqual(actual.type, sent.type)
+            XCTAssertEqual(actual.point.x, sent.point.x - game.frame.minX, accuracy: 0.01)
+            XCTAssertEqual(actual.point.y, game.frame.maxY - sent.point.y, accuracy: 0.01)
+            XCTAssertEqual(actual.vertical, sent.vertical)
+            XCTAssertEqual(actual.horizontal, sent.horizontal)
+        }
+        print("CLIENT-PROBE cooperative AppKit replay=\(relayed.replayEvents.count) width=\(plan.physicalWidth)")
+        if post {
+            try await checkSystemInput(client: client, game: game)
+        } else {
+            print("CLIENT-PROBE system input unavailable: post-event access not granted")
+        }
+        let restored = try await client.observe(frame: original.frame)
+        XCTAssertEqual(restored.frame, original.frame)
+        XCTAssertThrowsError(try game.validateCapture(), "A restored client must invalidate the old projection")
+    }
+
+    private func checkCursor(client: ClientProcess, game: ProjectedGame,
+                             targets: [CursorBridge.ProjectionTarget]) async throws {
+        let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
+        defer { _ = CGWarpMouseCursorPosition(saved) }
+        let bridge = CursorBridge(onToggleInput: {}, onExitToPhysical: { _ in },
+                                  onEnterVirtual: { _, _ in }, onMirroredPointer: { _, _ in })
+        let primaryHeight = Screens.primaryHeight
+        func position() async throws -> CGPoint {
+            let location = try await client.observe().cursor
+            return CGPoint(x: location.x, y: primaryHeight - location.y)
+        }
+        for target in targets {
+            // Both panels share the runner's one physical screen. Exercise each independently.
+            let entry = CGPoint(x: target.imageRect.midX.rounded(), y: target.imageRect.midY.rounded())
+            bridge.updateGeometry(virtualScreen: game.displayFrame, wowContent: game.contentQuartzFrame,
+                defaultExit: saved, topExitPoint: nil, projections: [target], inputEnabled: true, showMirroredPointer: false)
+            let status = CGWarpMouseCursorPosition(entry)
+            let start = try await position()
+            XCTAssertEqual(status, .success)
+            XCTAssertEqual(start.x, entry.x, accuracy: 1)
+            XCTAssertEqual(start.y, entry.y, accuracy: 1)
+            let expected = try XCTUnwrap(target.mapping(at: start)).source
+            XCTAssertEqual(bridge.warpImmediatelyIfInsideProjection(), target.role)
+            let inside = try await position()
+            XCTAssertEqual(inside.x, expected.x, accuracy: 1)
+            XCTAssertEqual(inside.y, expected.y, accuracy: 1)
+            XCTAssertTrue(target.sourceRect.contains(inside))
+            bridge.setInputEnabled(false)
+            let returned = try await position()
+            XCTAssertEqual(returned.x, start.x, accuracy: 1)
+            XCTAssertEqual(returned.y, start.y, accuracy: 1)
+            print("CLIENT-PROBE \(target.role) cursor observed \(start) -> \(inside) -> \(returned)")
+        }
+    }
+
+    private func checkSystemInput(client: ClientProcess, game: ProjectedGame) async throws {
+        try game.authorizeInput()
+        defer { game.release() }
+        for surface in [game.mainhand, game.workspace] {
+            let x = Int(surface.pixels.midX)
+            let y = Int(surface.pixels.midY)
+            try game.send(.down, x: x, y: y)
+            try game.send(.drag, x: x + 30, y: y + 25)
+            try game.send(.up, x: x + 30, y: y + 25)
+            try game.send(.down, button: .right, x: x, y: y)
+            try game.send(.up, button: .right, x: x, y: y)
+            try game.scroll(x: x, y: y, deltaY: 2, deltaX: -1)
+        }
+        let kinds: [CGEventType] = [.leftMouseDown, .leftMouseDragged, .leftMouseUp,
+                                    .rightMouseDown, .rightMouseUp, .scrollWheel]
+        var receipt = try await client.observe()
+        for _ in 0..<30 where receipt.systemEvents.count < 12 {
+            receipt = try await client.observe()
+        }
+        print("CLIENT-PROBE system-delivered events \(receipt.systemEvents)")
+        XCTAssertEqual(receipt.systemEvents.map(\.type), (kinds + kinds).map(\.rawValue))
+        for (index, event) in receipt.systemEvents.enumerated() {
+            let surface = index < 6 ? game.mainhand : game.workspace
+            let dragged = index % 6 == 1 || index % 6 == 2
+            XCTAssertEqual(event.point.x, surface.pixels.midX + (dragged ? 30 : 0), accuracy: 1)
+            XCTAssertEqual(event.point.y, surface.pixels.midY + (dragged ? 25 : 0), accuracy: 1)
+            if index % 6 == 5 {
+                XCTAssertEqual(event.vertical, 2)
+                XCTAssertEqual(event.horizontal, -1)
+            }
+        }
+    }
+}

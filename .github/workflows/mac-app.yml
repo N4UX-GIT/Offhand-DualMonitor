@@ -65,11 +65,25 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Test Companion controls, native span, projection input, restore and reconnect
+      - name: Build separate AppKit client for the projection test
+        working-directory: Companion/macOS/App
+        run: |
+          app="$RUNNER_TEMP/ProjectionClient.app"
+          mkdir -p "$app/Contents/MacOS"
+          plutil -create xml1 "$app/Contents/Info.plist"
+          plutil -insert CFBundleExecutable -string ProjectionClient "$app/Contents/Info.plist"
+          plutil -insert CFBundleIdentifier -string test.offhand.ProjectionClient "$app/Contents/Info.plist"
+          plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
+          swiftc Tests/OffhandCompanionTests/ClientProbeMessages.swift Tests/NativeClient/main.swift \
+            -o "$app/Contents/MacOS/ProjectionClient"
+          codesign --force --sign - "$app"
+
+      - name: Test native projection, separate client input, restore and reconnect
         timeout-minutes: 8
         working-directory: Companion/macOS/App
         env:
           OFFHAND_NATIVE_PROBE: '1'
+          OFFHAND_PROBE_CLIENT: ${{ runner.temp }}/ProjectionClient.app
         run: swift test
 
       - name: Check native window placement and interrupted trial recovery
