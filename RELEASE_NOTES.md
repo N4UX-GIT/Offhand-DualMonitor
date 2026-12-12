@@ -19,7 +19,8 @@ The larger window can reduce FPS. Companion remembers the setting for manual spa
 - If changing VSync shrinks Forever to a single window, Companion can return it to Mainhand. The Game Menu comes back into view. Choose **Span WoW Now** to return an open Baganator backpack to its Offhand position.
 - Auto-span can follow a quick restart of the same Forever client. If Companion cannot identify a single replacement safely, select the intended client and choose **Span WoW Now**.
 - On Forever, Guidelime keeps its default guide on the right and its arrow at the top of Mainhand. The Narcissus character view now fits its equipment and stats on Mainhand when Offhand is taller.
-- Offhand keeps more Forever addon windows away from the seam, including Questie’s My Journey and its note and import dialogs. OpenMap compatibility checks now include 0.8.18. Thanks to Kintrok for the addon updates and new integrations.
+- Offhand keeps more Forever addon windows away from the seam, including Questie’s My Journey and its note and import dialogs. OpenMap compatibility checks now include 0.8.18.
+- New Forever integrations also cover Auctioneer dialogs, DandersFrames and DandersMover settings, the ForeverThreat meter, Manners windows and TellMeWhen groups. Thanks to Kintrok for the addon updates and new integrations.
 - Wrath 3.3.5a gets chat, buff and action bar placement fixes. On Warmane, this includes support for Dominos and Bartender4.
 
 ## Installation

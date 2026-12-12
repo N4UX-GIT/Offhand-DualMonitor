@@ -136,14 +136,34 @@ do
 end
 
 local normalMetrics = metrics
--- The current candidate opens its setup and controller aim notes after an upgrade.
+-- The current candidate opens the localized guide once on upgrade.
 do
     local current = Load({lastSeenRelease = "2.1.5-beta.49", onboarding = {welcomeDismissed = true, setupComplete = true}})
     assert(current.fullVersion == "2.1.5-beta.50")
     Login()
     local notice = assert(frames.OffhandWhatsNewFrame)
     assert(notice:IsShown() and notice.heading.text == current.L.WHATS_NEW_50_SETUP_TITLE)
-    assert(notice.body.text:find("Align Gamepad Aim", 1, true))
+    local topics = {"SETUP", "ADDONS", "GAMEPAD", "HUD", "COMPANION"}
+    local samples = {"Display setup", "Kintrok", "Baganator", "Warmane", "Align Gamepad Aim"}
+    assert(#notice.pages == #topics)
+    for i, topic in ipairs(topics) do
+        local prefix = "WHATS_NEW_50_" .. topic
+        assert(notice.heading.text == current.L[prefix .. "_TITLE"])
+        assert(notice.body.text:find(current.L[prefix .. "_BODY"], 1, true))
+        assert(notice.body.text:find(samples[i], 1, true))
+        assert(OffhandDB.lastSeenRelease == "2.1.5-beta.49")
+        if i < #topics then notice.next:Click() end
+    end
+    assert(notice.next.text == current.L.WHATS_NEW_DONE)
+    notice.previous:Click()
+    assert(notice.heading.text == current.L.WHATS_NEW_50_HUD_TITLE)
+    notice.next:Click()
+    notice.next:Click()
+    assert(not notice:IsShown() and OffhandDB.lastSeenRelease == current.fullVersion)
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(notice:IsShown() and notice.page == 1)
+    notice.notesButton:Click()
+    assert(notice.link.text == "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v" .. current.fullVersion)
     current.WhatsNew:Dismiss()
 end
 
@@ -603,7 +623,7 @@ do
     assert(addon.WhatsNew:IsShown() and addon.WhatsNew:HasUnseenRelease())
 end
 -- Exercise the actual translations in the narrow layout, including the copy row.
-for _, locale in ipairs({"enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"}) do
+local function CheckTranslation(locale)
     GetLocale = function() return locale end
     addon = Load()
     assert(loadfile("Locales/" .. locale .. ".lua"))("Offhand", addon)
@@ -617,6 +637,11 @@ for _, locale in ipairs({"enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR",
     end
     for page = 1, #dialog.pages do
         if page > 1 then dialog.next:Click() end
+        if addon.fullVersion == "2.1.5-beta.50" then
+            local key = "WHATS_NEW_50_" .. dialog.pages[page]
+            assert(#dialog.pages == 5 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
+            assert(dialog.body.text:find(addon.L[key .. "_BODY"], 1, true), locale)
+        end
         CheckBounds()
     end
     dialog.updateButton:Click()
@@ -626,4 +651,14 @@ for _, locale in ipairs({"enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR",
     dialog.chooser.back:Click()
     assert(dialog.page == #dialog.pages and dialog.reader:IsShown())
 end
+local function CheckTranslations()
+    for _, locale in ipairs({"enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"}) do
+        CheckTranslation(locale)
+    end
+end
+CheckTranslations()
+metadata["X-Offhand-Release"] = "beta.50"
+metadata["X-Offhand-Addon-Release"] = "beta.50"
+CheckTranslations()
+assert(addon.fullVersion == "2.1.5-beta.50")
 print("PASS: release login, acknowledgement, replay, Store handoff and deferrals")
