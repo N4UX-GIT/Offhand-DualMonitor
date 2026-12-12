@@ -102,6 +102,25 @@ The result establishes local targeting on the tested arrangement. The
 reporter's right-hand portrait layout and the cause of the mouse handoff
 failure still need independent confirmation.
 
+**Integrated Beta 50 and Companion Beta 7, 12 December 2026.** On Forever
+1.60.1.71346, the tester aimed a physical XInput controller at Penny, the
+Lakeshire stable master. The game reported addon 2.1.5-beta.50. The running
+Companion 2.1.9-beta.7 and installed addon matched the candidate from
+`16f97a68`. Mainhand was 2560×1440 at (0,0) and the left portrait workspace
+was 1440×2560 at (−1440,−448) throughout both observations.
+
+| Controller observation | Ordinary span, 4000×2560 | Test Controller Aim, 5440×2560 |
+| --- | --- | --- |
+| NPC interaction and world hover | The X appeared over Penny. The tooltip identified the signboard “Missing: Corporal Keeshan.” | The X appeared over Penny and the tooltip identified Penny. |
+| Targeted ping | The marker landed about 720 pixels left of Mainhand's center, by the signboard. | The ping marked Penny. The in-game ping history also showed repeated pings naming Penny. |
+| Held ping menu | Position unrecorded in this leg. | The tester confirmed the menu opened on the white dot. |
+
+WoW's client bounds and the Companion bridge agreed at each size. After the
+comparison, the portrait display returned to (−1440,−1114), WoW returned to
+4000×2560, the test Companion exited, and the UI reloaded. This covers the
+local left-hand portrait arrangement. The reporter's right-hand setup still
+needs its own hardware check.
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared
