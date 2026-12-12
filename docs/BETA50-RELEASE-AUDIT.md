@@ -2,7 +2,13 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**Hold both releases pending sign-off.** Addon `ed6ba8f5` is installed from `Offhand-v2.1.5-beta.50.zip`, SHA-256 `354b59afe2c0ea74d829a4d2cc5683cd967545de7ce6066a75793f9d2a81b6fc`. All 278 archive files verified. Only the six QA manifest labels changed from `beta50-gamepad-ui4`. The installation preserves generated topology, coverage and Forever state.
+**Hold both releases pending sign-off.** Addon `86364f07` is installed from `Offhand-v2.1.5-beta.50.zip`, SHA-256 `92110dbfb771a89e99458a57b285ae3e47fe10f56a78eb259aa5ca663b23dce2`. All 278 archive files verified. The five changed Lua files matched the previous installed ZIP before replacement. Generated topology, coverage and Forever state were preserved.
+
+## Backpack retest
+
+The player reported two failures on `ed6ba8f5` (ZIP `354b59afe2c0ea74d829a4d2cc5683cd967545de7ce6066a75793f9d2a81b6fc`). Gamepad B left a merchant open with Blizzard bags. An enabled, visible Baganator 872 backpack did not reopen after reload. The Game Menu closed the stock bag before the provider switch, leaving that handoff untested. The keep-open keyboard setting was already on.
+
+On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, keyboard bag keys, visible stock bag handoff and Gamepad Back routing. The native merchant close button is [hidden in Gamepad UI](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua#L1322-L1329). Verify the hardware action in Forever with an empty cursor and just the stock combined bag and merchant visible. The first reload loads the new capture logic. Use a second reload for the open-backpack test.
 
 ## Closed investigations
 
@@ -39,6 +45,6 @@
 
 | Artifact | SHA-256 |
 | --- | --- |
-| Complete ZIP | `59079f913b0e2ffae349131a7bb8030e1021ac7c7a64c5ae7db888fa81343be1` |
+| Complete ZIP | `cd51b9240b062052fd69a953cea758c39fecd44340c9e3f1dd07482f6ad7fab4` |
 | Portable ZIP | `3e98bc87ef39aacb1673e9808f609620a31bea6422fa0ac449344d3370cc78dd` |
 | Unsigned MSIX test build | `84d3f54264af3646df307abf5fd73b340ade17db581fff5c0c9471fd4332a3d9` |
