@@ -4134,6 +4134,14 @@ namespace Offhand.Companion
             result.Append("} }"); return result.ToString();
         }
 
+        private static string ControllerAimField(MonitorSelection.Plan plan)
+        {
+            Rectangle padded;
+            if (!ForeverControllerAim.TryBounds(plan, out padded)
+                || padded == Rectangle.Union(plan.MainhandBounds, plan.WorkspaceBounds)) return "";
+            return "  controllerAimActive = " + (plan.Bounds == padded ? "true" : "false") + ",\r\n";
+        }
+
         private static string LayoutFields(MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays)
         {
             var selected = new StringBuilder();
@@ -4191,6 +4199,7 @@ namespace Offhand.Companion
                 return BridgeMatch.DifferentLayout;
 
             return content.Contains("companionVersion = " + LuaString(CurrentVersion()))
+                && content.Contains(ControllerAimField(plan))
                 && content.Contains("\r\n  " + PanelScaleFields(plan, displays) + ",\r\n")
                 ? BridgeMatch.Current : BridgeMatch.NeedsRefresh;
         }
@@ -4231,6 +4240,7 @@ namespace Offhand.Companion
                 "  schema = "+plan.TopologySchema+", generatedAt = " + LuaString(DateTime.UtcNow.ToString("o")) + ",\r\n" +
                 "  companionVersion = " + LuaString(CurrentVersion()) + ",\r\n" +
                 "  " + LayoutFields(plan, displays) + ",\r\n" +
+                ControllerAimField(plan) +
                 "  " + PanelScaleFields(plan,displays) + ",\r\n" +
                 "}\r\n";
             try

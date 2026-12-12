@@ -1596,5 +1596,40 @@ do
     bridge:Refresh("layout")
     assert(chat:GetLeft() == 1550 and chat:GetBottom() == 1800, "respect the player's new visible anchor")
     Chattynator = nil
+
+    local namespace, observe = {}
+    fixture.API.GetBridgeNamespace = function() return namespace end
+    assert(loadfile("Bridges/Baganator/Data.lua"))("Offhand", fixture)
+    assert(loadfile("Bridges/Baganator/Bags.lua"))("Offhand", fixture)
+    local function backpack(view)
+        local bag = makeMockFrame("Baganator_" .. view .. "ViewBackpackViewFrameblizzard", 435, 478)
+        bag.GetParent = function() return UIParent end
+        bag.IsForbidden = function() return false end
+        bag.IsProtected = function() return false end
+        bag:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 1600, 18)
+        return bag
+    end
+    local bag, category = backpack("Single"), backpack("Category")
+    Baganator = {API = {Skins = {
+        GetAllFrames = function() return {{regionType = "ButtonFrame", region = bag}} end,
+        RegisterListener = function(callback) observe = callback end,
+    }}}
+    span.paddedDualDisplay = true
+    bridge:Refresh("layout")
+    assert(bag:GetBottom() == 1683, "show the open backpack on the visible span")
+    category:Hide()
+    observe({regionType = "ButtonFrame", region = category})
+    bridge:Refresh("tick")
+    assert(category:GetBottom() == 18, "an inactive view keeps its anchor")
+    category:Show()
+    bridge:Refresh("tick")
+    assert(category:GetBottom() == 1683, "recover a newly opened view")
+    category:ClearAllPoints()
+    category:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 16, 1900)
+    span.paddedDualDisplay = false
+    bridge:Refresh("layout")
+    assert(bag:GetBottom() == 18 and category:GetBottom() == 1900, "release only owned anchors")
+    Baganator = nil
+    print("PASS: padded controller span recovers Baganator backpacks")
     print("PASS: padded controller span preserves Chattynator primary window ownership and margins")
 end

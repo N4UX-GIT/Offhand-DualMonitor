@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "koKR" then return end
 local L = Offhand.L
+L.CONTROLLER_SPAN_ON_HINT = "게임패드 UI로 전환했습니다. Mainhand에서 조준하려면 Companion에서 Center controller aim을 켜고 Span WoW Now를 누른 뒤 /reload를 입력하세요."
+L.CONTROLLER_SPAN_OFF_HINT = "키보드 및 마우스로 전환했습니다. 창 크기를 줄이려면 Companion에서 Center controller aim을 끄고 Span WoW Now를 누른 뒤 /reload를 입력하세요."
 L.RENDER_SCALE_TITLE = "렌더링 비율"
 L.RENDER_SCALE_HELP = "3D 해상도를 낮추면 성능이 향상될 수 있습니다. 같은 위치에서 초당 프레임 수를 비교하세요. 이 WoW 설정은 모든 레이아웃에 적용됩니다."
 L.RENDER_SCALE_FPS = "초당 프레임 수: %s"

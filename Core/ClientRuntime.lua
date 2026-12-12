@@ -57,6 +57,19 @@ function Offhand:IsGamepadUIEnabled()
     return false
 end
 
+-- The interface style persists across individual mouse and controller inputs.
+-- Remember it across the reload that may accompany a style change.
+function Offhand:CheckControllerSpanMode(metrics)
+    if not self.isForever or type(OffhandCharDB) ~= "table" then return end
+    local gamepad = self:IsGamepadUIEnabled()
+    local previous = OffhandCharDB.lastControllerSpanGamepadUI
+    OffhandCharDB.lastControllerSpanGamepadUI = gamepad
+    if previous == nil or previous == gamepad or not (self.db and self.db.enabled)
+        or not (metrics and metrics.companionTopology and metrics.topologyMode == "DUAL_DISPLAY")
+        or type(metrics.controllerAimActive) ~= "boolean" or metrics.controllerAimActive == gamepad then return end
+    self:Print(self.L[gamepad and "CONTROLLER_SPAN_ON_HINT" or "CONTROLLER_SPAN_OFF_HINT"])
+end
+
 local function ClientProjectLabel()
     if Offhand.isForever then return "Forever" end
     if Offhand.isLegacyWrath then return "Wrath 3.3.5a" end

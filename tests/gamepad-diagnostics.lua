@@ -105,4 +105,26 @@ for i = 1, 32 do
     tick(31 + i / 10)
 end
 assert(#pending == 0 and run("diag gamepad"):find("change limit reached") and #lines == 33)
+do
+    local hints, style = {}, 0
+    local client = {isForever = true, db = {enabled = true}, L = {
+        CONTROLLER_SPAN_ON_HINT = "on", CONTROLLER_SPAN_OFF_HINT = "off",
+    }, Print = function(_, hint) table.insert(hints, hint) end}
+    assert(loadfile("Core/ClientRuntime.lua"))("Offhand", client)
+    Enum = {InputDeviceInterfaceType = {Gamepad = 1}}
+    C_InputInterfaceStyle = {GetCurrentStyle = function() return style end}
+    OffhandCharDB = {}
+    local m = {companionTopology = true, topologyMode = "DUAL_DISPLAY", controllerAimActive = false}
+    client:CheckControllerSpanMode(m)
+    style = 1
+    client:CheckControllerSpanMode(m)
+    client:CheckControllerSpanMode(m)
+    assert(#hints == 1 and hints[1] == "on")
+    m.controllerAimActive, style = true, 0
+    client:CheckControllerSpanMode(m)
+    assert(#hints == 2 and hints[2] == "off")
+    m.controllerAimActive, style = nil, 1
+    client:CheckControllerSpanMode(m)
+    assert(#hints == 2, "legacy and ineligible plans have no mode prompt")
+end
 print("PASS: gamepad capture records bounded panel, focus, input and tooltip transitions")

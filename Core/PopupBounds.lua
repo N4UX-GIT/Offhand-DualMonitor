@@ -1202,6 +1202,54 @@ local function OwnsOptionsPoint(frame, state)
         and math.abs(current[5] - applied[5]) < 0.01
 end
 
+local function Intersects(left, right, bottom, top, x1, x2, y1, y2)
+    return left < x2 and right > x1 and bottom < y2 and top > y1
+end
+
+local function AnchorShift(point, low, high, full, lowName, highName)
+    if point:find(lowName, 1, true) then return low end
+    if point:find(highName, 1, true) then return high - full end
+    return (low + high - full) / 2
+end
+
+local function FitPaddedWindow(frame, state, m)
+    if not CanLayoutAddonOptions(frame) or not frame:IsShown()
+        or (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then return end
+    local owned = state.frame == frame and OwnsOptionsPoint(frame, state)
+    if not owned then state.original, state.applied, state.frame = nil, nil, nil end
+    if not (m and m.paddedDualDisplay) then
+        if owned then SetWindowPoint(frame, state.original); state.frame, state.original, state.applied = nil, nil, nil end
+        return
+    end
+    local p = state.original or ReadWindowPoint(frame)
+    if not p or p[2] ~= UIParent then return end
+    local l, r, t, b, us, fs = FrameBounds(frame)
+    if not l then return end
+    local scale = fs / us
+    if owned then
+        local dx, dy = (state.applied[4] - p[4]) * scale, (state.applied[5] - p[5]) * scale
+        l, r, b, t = l - dx, r - dx, b - dy, t - dy
+    end
+    local function Visible(dx, dy)
+        return Intersects(l+dx, r+dx, b+dy, t+dy, m.workspaceLeft, m.workspaceRight, m.workspaceBottom, m.workspaceTop)
+            or Intersects(l+dx, r+dx, b+dy, t+dy, m.gameLeft, m.gameRight, m.gameBottom, m.gameTop)
+    end
+    local dx, dy = 0, 0
+    if not Visible(0, 0) then
+        dx = AnchorShift(p[3], math.min(m.workspaceLeft, m.gameLeft), math.max(m.workspaceRight, m.gameRight), m.screenWidth, "LEFT", "RIGHT")
+        dy = AnchorShift(p[3], math.min(m.workspaceBottom, m.gameBottom), math.max(m.workspaceTop, m.gameTop), m.screenHeight, "BOTTOM", "TOP")
+        if not Visible(dx, dy) then dx, dy = 0, 0 end
+    end
+    if dx == 0 and dy == 0 then
+        if owned then SetWindowPoint(frame, p); state.frame, state.original, state.applied = nil, nil, nil end
+        return
+    end
+    local applied = {p[1], p[2], p[3], p[4] + dx / scale, p[5] + dy / scale}
+    if owned and math.abs(applied[4]-state.applied[4]) < 0.01 and math.abs(applied[5]-state.applied[5]) < 0.01 then return end
+    SetWindowPoint(frame, applied)
+    state.frame, state.original, state.applied = frame, p, applied
+end
+
 local function FitAddonOptions(frame, state, metrics)
     if not OwnsOptionsPoint(frame, state) then state.original, state.applied = nil, nil end
     local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
@@ -1253,6 +1301,7 @@ PopupBounds.optionsWindowHelpers = {
     SetWindowPoint = SetWindowPoint,
     OwnsOptionsPoint = OwnsOptionsPoint,
     FitAddonOptions = FitAddonOptions,
+    FitPaddedWindow = FitPaddedWindow,
     GetOptionsBounds = GetOptionsBounds,
     FrameBounds = FrameBounds,
     Fits = Fits,

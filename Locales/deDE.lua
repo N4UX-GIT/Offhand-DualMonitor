@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "deDE" then return end
 local L = Offhand.L
+L.CONTROLLER_SPAN_ON_HINT = "Controller-Oberfläche aktiviert. Zum Zielen auf Mainhand aktiviere in Companion „Center controller aim“, klicke auf „Span WoW Now“ und gib /reload ein."
+L.CONTROLLER_SPAN_OFF_HINT = "Tastatur und Maus aktiviert. Für ein kleineres Fenster deaktiviere in Companion „Center controller aim“, klicke auf „Span WoW Now“ und gib /reload ein."
 L.RENDER_SCALE_TITLE = "Renderskalierung"
 L.RENDER_SCALE_HELP = "Senke die 3D-Auflösung, um die Leistung zu verbessern. Vergleiche die Bildrate am selben Standort. Diese WoW-Einstellung gilt für alle Layouts."
 L.RENDER_SCALE_FPS = "Bildrate: %s FPS"

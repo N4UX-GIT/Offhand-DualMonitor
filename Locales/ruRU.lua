@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "ruRU" then return end
 local L = Offhand.L
+L.CONTROLLER_SPAN_ON_HINT = "Включён интерфейс геймпада. Чтобы целиться на Mainhand, включите Center controller aim в Companion, нажмите Span WoW Now и введите /reload."
+L.CONTROLLER_SPAN_OFF_HINT = "Вы переключились на клавиатуру и мышь. Чтобы уменьшить окно, отключите Center controller aim в Companion, нажмите Span WoW Now и введите /reload."
 L.RENDER_SCALE_TITLE = "Масштаб рендеринга"
 L.RENDER_SCALE_HELP = "Уменьшите разрешение 3D-сцены для повышения производительности. Сравнивайте частоту кадров с одной и той же позиции. Этот параметр WoW действует для всех раскладок."
 L.RENDER_SCALE_FPS = "Кадров в секунду: %s"

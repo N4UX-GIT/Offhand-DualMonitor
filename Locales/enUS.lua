@@ -13,6 +13,8 @@ local L = Offhand.L or setmetatable({}, {
 })
 
 Offhand.L = L
+L.CONTROLLER_SPAN_ON_HINT = "Switched to Gamepad UI. For Mainhand targeting, enable Center controller aim in Companion, click Span WoW Now, then type /reload."
+L.CONTROLLER_SPAN_OFF_HINT = "Switched to keyboard and mouse. To reduce the window size, clear Center controller aim in Companion, click Span WoW Now, then type /reload."
 L.RENDER_SCALE_TITLE = "Render scale"
 L.RENDER_SCALE_HELP = "Lower the 3D resolution for better performance. Compare frame rates from the same spot. This WoW setting applies across layouts."
 L.RENDER_SCALE_FPS = "Frame rate: %s FPS"

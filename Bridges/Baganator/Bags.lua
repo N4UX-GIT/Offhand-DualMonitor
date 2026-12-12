@@ -155,7 +155,42 @@ local function CloseBaganatorParkedBags(services)
     end
 end
 
+-- Baganator 871+ exposes its skinned roots, including inactive views. Keep
+-- their anchors independent across view changes. Only a displayed backpack
+-- wholly outside both monitors needs a temporary placement.
+local paddedRoots, paddedMetrics
+local function ObserveSkinFrame(info)
+    if info.regionType ~= "ButtonFrame" then return end
+    local frame = info.region
+    if frame and not frame:IsForbidden() and IsBaganatorBackpackRoot(frame:GetName(), frame) then
+        paddedRoots[frame] = paddedRoots[frame] or {}
+    end
+end
+
+local function RefreshPaddedBackpacks(_, reason)
+    if reason == "map" or not API.IsForeverClient() then return end
+    if reason ~= "tick" then paddedMetrics = API.GetOptionsMetrics() end
+    if InCombatLockdown() then return end
+    if not paddedRoots then
+        if not (paddedMetrics and paddedMetrics.paddedDualDisplay and IsVendorGlobal()) then return end
+        local skins = Baganator and Baganator.API and Baganator.API.Skins
+        if not skins or not skins.GetAllFrames or not skins.RegisterListener then return end
+        paddedRoots = {}
+        for _, info in ipairs(skins.GetAllFrames()) do ObserveSkinFrame(info) end
+        skins.RegisterListener(ObserveSkinFrame)
+    end
+    local helpers = API.GetOptionsWindowHelpers()
+    if helpers then
+        for frame, state in pairs(paddedRoots) do
+            if state.applied or (paddedMetrics and paddedMetrics.paddedDualDisplay) then
+                helpers.FitPaddedWindow(frame, state, paddedMetrics)
+            end
+        end
+    end
+end
+
 API.RegisterBridge("Baganator", {
+    Refresh = RefreshPaddedBackpacks,
     contract = API.BRIDGE_CONTRACT,
     bagProvider = {
         order = 90,

@@ -11,6 +11,7 @@ for _, scale in ipairs({1, 0.75, 0.5}) do
     UIParent = {GetWidth = function() return w*scale end, GetHeight = function() return h*scale end}
     GetPhysicalScreenSize = function() return w,h end
     local m = addon.Viewport:GetMetrics()
+    assert(m.controllerAimActive == true, 'Companion must identify the padded controller span')
     assert(m.paddedDualDisplay and m.companionTopology and m.topologyStatus == "READY", tostring(m.topologyStatus))
     assert(m.gamePixelLeft == gx and m.gamePixelBottom == gy and m.gamePixelWidth == 2560 and m.gamePixelHeight == 1440)
     assert(m.workspaceLeft == wx*scale and m.workspaceBottom == wy*scale and m.workspaceWidth == ww*scale and m.workspaceHeight == wh*scale)

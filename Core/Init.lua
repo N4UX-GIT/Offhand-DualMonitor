@@ -1576,6 +1576,7 @@ eventFrame:RegisterEvent("DISPLAY_SIZE_CHANGED")
 eventFrame:RegisterEvent("CINEMATIC_START")
 eventFrame:RegisterEvent("CINEMATIC_STOP")
 if Offhand.isRetail or Offhand.isForever then eventFrame:RegisterEvent("PLAY_MOVIE") end
+if Offhand.isForever then eventFrame:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION") end
 eventFrame:RegisterEvent("PLAYER_CONTROL_LOST")
 eventFrame:RegisterEvent("PLAYER_CONTROL_GAINED")
 
@@ -1779,6 +1780,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 Offhand.Viewport:ScheduleSettledCompanionRefresh()
             end
             local entryMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+            if shouldEvaluateNotices and Offhand.CheckControllerSpanMode then Offhand:CheckControllerSpanMode(entryMetrics) end
             if Offhand.RawMouse and Offhand.RawMouse.Refresh then
                 Offhand.RawMouse:Refresh(entryMetrics)
             end
@@ -1799,6 +1801,10 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             end
         end)
 
+    elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" and Offhand._hasEnteredWorld then
+        C_Timer.After(0, function()
+            if not Offhand._loggingOut then Offhand:CheckControllerSpanMode(Offhand.Viewport:GetMetrics()) end
+        end)
     elseif event == "PLAYER_CONTROL_LOST" then
         Offhand._playerControlLost = true
         -- PLAYER_CONTROL_LOST also fires on flight paths, fears, and charms.

@@ -87,6 +87,12 @@ namespace Offhand.Companion
                         using (var baseline = new SpanRollback(bridge, handle))
                             baseline.PublishTopology(root, plan, displays);
                         string baselineText = File.ReadAllText(bridge);
+                        const string ordinaryMarker = "  controllerAimActive = false,\r\n";
+                        Check(baselineText.Contains(ordinaryMarker), "Advertise ordinary span.");
+                        File.WriteAllText(bridge, baselineText.Replace(ordinaryMarker, ""));
+                        Check(CompanionTopologyBridge.Inspect(root, plan, displays) == CompanionTopologyBridge.BridgeMatch.NeedsRefresh,
+                            "Recognize an identical layout written by a previous Companion.");
+                        File.WriteAllText(bridge, baselineText);
                         using (var change = new SpanRollback(bridge, handle))
                         {
                             plan.Bounds = padded;

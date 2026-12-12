@@ -138,6 +138,10 @@ step-5 calibration resume and an outstanding HUD restoration choice. The
 wizard regression covers recovery arriving before and during calibration and
 the pending choice returning after calibration closes.
 
+On the same stationary character at 100% render scale, the ordinary 4000×2560 window averaged 53.3 UI updates/s during the first five seconds after entering the world and 70.1 at 30–45 seconds. The controller span at 5440×4225 measured 35.3 and 38.0 over those intervals. Window area rose from 10,240,000 to 22,984,000 pixels. These samples exclude the loading screen.
+
+On the padded layout, keyboard B opened Baganator's single-view backpack below both visible displays. Its top was 496 UI units above the window bottom, while the lower visible display began at 1366. After the bridge correction, the tester opened Bags from the controller radial menu and saw the inventory on Offhand. Keyboard B then closed and reopened it at the same visible position (bottom 1430 UI units).
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared

@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "zhTW" then return end
 local L = Offhand.L
+L.CONTROLLER_SPAN_ON_HINT = "已切換至控制器介面。若要在 Mainhand 上瞄準，請在 Companion 中勾選 Center controller aim，按下 Span WoW Now，再輸入 /reload。"
+L.CONTROLLER_SPAN_OFF_HINT = "已切換至鍵盤與滑鼠。若要縮小視窗，請在 Companion 中取消勾選 Center controller aim，按下 Span WoW Now，再輸入 /reload。"
 L.RENDER_SCALE_TITLE = "算圖比例"
 L.RENDER_SCALE_HELP = "降低 3D 解析度可提升效能。請在同一位置比較每秒影格數。此遊戲設定會套用至所有版面配置。"
 L.RENDER_SCALE_FPS = "每秒影格數：%s"
