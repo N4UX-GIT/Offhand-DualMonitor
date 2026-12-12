@@ -10,7 +10,8 @@ archive and executable retain their original hashes.
 
 **Passed live on this ZIP.** The [three keyboard backpack checks](COMPATIBILITY.md#december-12-beta-50-keyboard-backpack-pass)
 passed on Forever 71346. The user skipped a repeat of the Gamepad pass.
-The packaged Companion was checked separately from this running local copy.
+The [post-login restart](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
+passed on the packaged Companion. The backpack tests used the earlier local Beta 7.
 
 ## Earlier Gamepad backpack tests
 
@@ -31,16 +32,26 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 ## Promotion checks
 
-1. **OpenMap and restart.** Installed 0.8.18, last live record 0.8.16, latest Forever release 0.8.18. [Upstream changes](https://github.com/openmap-world/openmap/compare/v0.8.17...v0.8.18) introduce API 7 and normalize saved and resized window positions against UIParent. Body width remains separate from the quest pane. All four reviewed provider replays passed. Use 0.8.18 for a new in-game check of window size, quest pane, resize, close/reopen and full restart. Do not substitute replay results for the live record.
-2. **Final addon ZIP.** The backpack checks passed on the current package. Finish the [Forever release pass](COMPATIBILITY.md#forever-release-pass) by quitting, relaunching and re-spanning with map, character panel, backpack and detached chat. Check closed windows too. The restart receipt still refers to 71139. Re-run the archive verifier, provider check with `--check-latest` and compatibility check with `--require-fresh-live` on the tested installation. A different addon ZIP needs a fresh backpack pass.
-3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The existing local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. An actual upgrade, cold auto-span, restore, VSync in both directions and remembered aim still need checks with the packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
+1. **OpenMap and restart.** OpenMap 0.8.18 matched the published Forever
+   ZIP. The map and expanded quest pane, backpack, chat, Character position
+   and closed panels matched before exit and after a manual span in-world.
+   All four provider replays and the latest-version check passed.
+2. **Final addon ZIP.** Archive verification and the installed
+   `--require-fresh-live` check passed on Forever 71346. Both live records
+   reference the tested ZIP. A changed ZIP requires new package-specific
+   checks. Recheck the affected live scenarios if runtime sources change.
+3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The previous local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. An actual upgrade, cold auto-span, restore, VSync in both directions and remembered aim still need checks with the packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
 4. **Distribution.** The changelog and bundle notes include the healing fix.
    All 11 catalogs contain the Beta 50 setup page and locale checks passed.
    The [US Store catalog](https://displaycatalog.mp.microsoft.com/v7.0/products/9PL4PW84Q90W?market=US&languages=en-us)
    listed 2.1.905.0 on December 12. The [published downloads](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases)
    were still Beta 49 and Beta 6. Keep those links until the replacement
-   assets exist and their hashes match. Confirm the legacy release job
-   excludes both upcoming tags at the exact revisions selected.
+   assets exist and their hashes match. At `f9e7a934` the legacy build
+   explicitly excludes both `v2.1.5-beta.50` and `v2.1.9-beta.7`. None of
+   the five dedicated release jobs targets either tag. The earlier
+   Companion source revision `d5d72756` and main at `2558d804` lack both
+   exclusions. The Companion source tree is identical at `d5d72756` and
+   `f9e7a934`. Recheck the workflow if choosing another tag target.
 5. **Integration.** A trial merge with `main` at `2558d804` found conflicts
    in CI, CodeQL, the in-game setup guide and the manual spanning guide.
    A local preview retained the current main branch filters and Beta 50
@@ -65,8 +76,12 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 ## Other sign-off items
 
-- Run the [priority Forever bridge checks](COMPATIBILITY.md#december-10-beta-50-preparation-on-forever) for Total RP 3, DungeonsForever, Grid2 and OpenXP. Spot-check the remaining new windows. PR #188 stays separate on `codex/pr188-installed-audit`.
-- **Incoming combat text passed the local in-combat check on `605b14e1`.** Both scroll fields were secure after a heal and the player reported normal sizing. BugGrabber session 1626 showed no increase from the 72 failures through session 1623. The private `beta50-combattext2` ZIP verified against all 278 files of that revision. Its runtime matches the local test, with QA markers in the six archived manifests. See the [remaining layout and scroll checks](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever). Repeat package-specific checks against the final archive before promotion.
+- Run the [priority Forever bridge checks](COMPATIBILITY.md#december-10-beta-50-preparation-on-forever).
+  The December 12 installation contains Total RP 3 3.5.7, DungeonsForever
+  2.2.50, Grid2 4.1.17 and OpenXP 2.0.16. Check popup reuse, minimap
+  positioning, saved layouts and combat controls respectively. Spot-check
+  the remaining new windows. PR #188 stays separate on `codex/pr188-installed-audit`.
+- **Incoming combat text passed the local in-combat check on `605b14e1`.** Both scroll fields were secure after a heal and the player reported normal sizing. BugGrabber session 1626 showed no increase from the 72 failures through session 1623. The private `beta50-combattext2` ZIP verified against all 278 files of that revision. Its runtime matches the local test, with QA markers in the six archived manifests. See the [remaining layout and scroll checks](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever). Archive verification confirmed the same combat text runtime in the final ZIP. The in-combat observation belongs to the test build.
 - The custom-workspace taskbar report remains deferred pending reporter diagnostics.
 - Automated checks passed for 268 Lua suites, 24 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. Recheck availability at publication.
 

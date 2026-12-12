@@ -2,6 +2,30 @@
 
 See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the current candidate, Gamepad UI positioning pass and outstanding release checks.
 
+## December 12 Beta 50 workspace restart
+
+The [restart record](../tests/compatibility/forever-workspace-restart.json)
+covers the same addon ZIP as the keyboard backpack test. The
+[previous record](../tests/compatibility/forever-workspace-restart-beta48-pass6.json)
+preserves the two Beta 48 timings on build 71139.
+
+On Forever 1.60.1.71346 the original 4000×2560 window covered the left
+1440×2560 portrait Offhand and the lower right 2560×1440 Mainhand.
+OpenMap 0.8.18 saved a 985×1774 body at scale 0.86577 with its top left
+at (25.115, 2389.802) relative to the bottom left. The expanded quest
+pane fit inside Offhand. The player exited WoW and the earlier Companion.
+The portable Beta 7 executable matched the ZIP. An intervening WoW process
+exited before spanning and is excluded.
+
+After world entry on PID 49060, **Span WoW Now** restored the original
+layout with Align Gamepad Aim off. Before any panel input the native game
+screenshot at 07:27:04 matched the 07:13:12 baseline. The map and quest
+pane were above Chattynator and Baganator. Character and Collections
+remained closed. Pressing C reopened Character in the lower left as in the
+07:13:01 baseline, and pressing C again closed it. The comparison used
+visible panel edges and existing chat placement. It did not exercise
+additional undocked chat tabs.
+
 ## December 12 Beta 50 keyboard backpack pass
 
 On Forever 1.60.1.71346, the [active receipt](../tests/compatibility/forever-backpack-release.json)
@@ -929,11 +953,11 @@ other branches; do not overwrite the entire installed addon as a shortcut.
 
 The synthetic cases in [openmap-recovery.lua](../tests/openmap-recovery.lua) and [map-scale-settings.lua](../tests/map-scale-settings.lua) exercise changes a future provider could make while retaining the same API and saved fields. One provider saves the whole window width with the quest pane open. Another saves the map body width while the pane grows from 300 to 375 units. A third adds only half the pane width. For that third provider, the tests check that recovery, Auto-Fit, drag completion and the scale control preserve its saved layout. They also cover a pane awaiting a deferred resize, a cold hidden map, and a repackaged build with the same version number. These are simulations. The Forever restart record identifies the version used in-game.
 
-Run `python scripts/test-openmap-providers.py` to replay the window code from OpenMap 0.8.15 and 0.8.16 with the current Offhand bridge. The runner downloads each reviewed `Window.lua` at its exact upstream revision, verifies its SHA-256 and runs it in Lua 5.1 with simulated WoW frames. It starts with the same saved width in both versions. It checks that the map and quest pane fit together after moving to portrait Offhand, that repeated pane toggles and map reopen preserve the saved dimensions and anchor, and that a late span uses the right footprint at 75% scale. The 0.8.16 replay also acquires two docking holds, checks that recovery yields after the first holder releases, and confirms that placement resumes after the last release. The old Beta 48 candidate passed the 0.8.15 replay and failed the 0.8.16 move. Both pass with the corrected candidate. [Replay](../tests/support/openmap-provider-replay.lua) · [Reviewed sources and runner](../scripts/test-openmap-providers.py)
+Run `python scripts/test-openmap-providers.py` to replay the window code from OpenMap 0.8.15 through 0.8.18 with the current Offhand bridge. The runner downloads each reviewed `Window.lua` at its exact upstream revision, verifies its SHA-256 and runs it in Lua 5.1 with simulated WoW frames. It starts with the same saved width in each version. It checks that the map and quest pane fit together after moving to portrait Offhand, that repeated pane toggles and map reopen preserve the saved dimensions and anchor, and that a late span uses the right footprint at 75% scale. The 0.8.16 replay also acquires two docking holds, checks that recovery yields after the first holder releases, and confirms that placement resumes after the last release. The old Beta 48 candidate passed the 0.8.15 replay and failed the 0.8.16 move. Both pass with the corrected candidate. [Replay](../tests/support/openmap-provider-replay.lua) · [Reviewed sources and runner](../scripts/test-openmap-providers.py)
 
 Use `--check-latest` on that command when preparing a release. It checks GitHub for the newest stable OpenMap release with a Forever ZIP. Promotion PRs from an addon release-candidate branch to main run this check. An unfamiliar release prompts review before its code is added to the replay. To update coverage, inspect the vendor change, add the reviewed revision and digest, and give the replay an expected result based on the vendor behavior. Keep coverage for players upgrading from the older saved format.
 
-The installed-addon check below also compares OpenMap's version, manifest and five Lua files with the provider used in the live restart test. These fingerprints were taken from the same installation after the two December 4 logins and checked against the upstream revision, including the packaged version substitution in the manifest. If those files change, repeat the affected OpenMap checks on Forever. For a size or position change, compare the entire map with its quest pane visible, toggle the pane, reopen the map, and check the saved position and size after a restored-window login and a span at character selection. For changes affecting Escape or resize handling, use the corresponding interaction tests. Record the observed result before updating the live evidence. [Restart record](../tests/compatibility/forever-workspace-restart.json) · [OpenMap window implementation](https://github.com/openmap-world/openmap/blob/fa2df50540b31a25c8b4e5ae632e3edc444b2932/OpenMap/Map/Window.lua)
+The installed-addon check below also compares OpenMap's version, manifest and five Lua files with the provider used in the live restart test. All six files from the December 12 installation matched the published [OpenMap 0.8.18 Forever ZIP](https://github.com/openmap-world/openmap/releases/tag/v0.8.18). If those files change, repeat the affected OpenMap checks on Forever. For a size or position change, compare the entire map with its quest pane visible, toggle the pane, reopen the map, and check the saved position and size after a restored-window login and a span at character selection. For changes affecting Escape or resize handling, use the corresponding interaction tests. Record the observed result before updating the live evidence. [Restart record](../tests/compatibility/forever-workspace-restart.json) · [OpenMap window implementation](https://github.com/openmap-world/openmap/blob/c57b2f83c0ed986cc2c2aefb5cff3a64d1e4faee/OpenMap/Map/Window.lua)
 
 ### Forever release pass
 
