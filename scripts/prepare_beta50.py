@@ -12,8 +12,8 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Reviewed merged source with both live records for the replacement ZIP.
-SOURCE = "7cae5a668932172eee8ec5271d84439656518891"
+# Full merge for review. Pin its receipt commit after the two new live runs.
+SOURCE = "3d9a01e3650dc39787833e405c1fd22698f5b04f"
 ADDON = "v2.1.5-beta.50"
 COMPANION = "v2.1.9-beta.7"
 ADDON_ZIP = f"Offhand-{ADDON}.zip"
@@ -21,8 +21,8 @@ BUNDLE = f"Offhand-Complete-{ADDON}.zip"
 PORTABLE = f"Offhand-Companion-{COMPANION}.zip"
 EXE = "Offhand.exe"
 HASHES = {
-    ADDON_ZIP: "57a2f6c7e5cc57f23f0c64731da4f8f4790c571c7ce909f4d0c3a049727c5786",
-    BUNDLE: "b414a03a54f3f0ab1e8ce8fa6f5f6efa02ed885c0cded26c34c5c8838dab1e40",
+    ADDON_ZIP: "5770f5ed650d9aca8b12712deaee56ecfd16843e71cdbe705621f559bc826d17",
+    BUNDLE: "79d5466411dcb341d8207b4a5da88e810cb928ff776478a10de626ae091a91e4",
     PORTABLE: "cdf8169702ba206e3b2701faa7c4ae1dab23edcbbdf43d2a4e70d65c7ff6b8ef",
     EXE: "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614",
 }
@@ -66,7 +66,7 @@ def metadata(tag):
     sums = "".join(f"{HASHES[n]}  {n}\n" for n in FILES[tag])
     result = {CHECKSUMS[tag]: sums.encode()}
     if tag == ADDON:
-        report = dict(revision=SOURCE, archive=ADDON_ZIP, sha256=HASHES[ADDON_ZIP], files=279)
+        report = dict(revision=SOURCE, archive=ADDON_ZIP, sha256=HASHES[ADDON_ZIP], files=285)
         result[REPORT] = (json.dumps(report, indent=2) + "\n").encode()
     return result
 

@@ -2,6 +2,12 @@
 
 See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the current candidate, Gamepad UI positioning pass and outstanding release checks.
 
+## December 12 merged Beta 50
+
+The [full merge](BETA50-RELEASE-AUDIT.md#full-merge-for-review) builds 285
+files at `3d9a01e3`. The two previous records below cover the 279-file
+package. The new ZIP requires a fresh backpack and restart pass.
+
 ## December 12 replacement Beta 50
 
 On Forever 1.60.1.71346 the replacement ZIP from `9e17c9b5` contained

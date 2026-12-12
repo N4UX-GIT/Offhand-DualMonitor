@@ -2,7 +2,42 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**The replacement ZIP passed both live release checks.** The
+## Full merge for review
+
+The local release branch includes the changes since Beta 49 for the addon
+and Windows Companion. It contains the current main revision `2558d804`
+and the original heads of PRs #184 through #190, including the follow-up
+fixes for provider ownership, popups and placement. The macOS and Linux
+development branches are separate.
+
+**Awaiting live verification and release approval.** The addon built from
+`3d9a01e3` contains 285 files. The [earlier run](#earlier-279-file-candidate)
+used a different ZIP. That run cannot establish the results of the
+backpack and full restart checks on this one. Both were flagged when
+comparing the new ZIP with the Forever 71346 installation. The six
+additional integrations, the guide and its translations change the
+package. Five of these integrations have earlier isolated window checks.
+Auctioneer has no live result. See the [provider review](FOREVER-INDIVIDUAL-BRIDGES-20261212.md).
+
+The archive passed verification against the merged source. The Complete
+bundle carries the identical addon and the portable and Store packages
+contain the same executable. All 275 Lua suites, 32 Python tests, 11
+locale checks, four OpenMap replays and website checks passed. The five
+guide pages were checked in all eleven languages with the narrow layout
+simulation. Check the guide in Forever with `/offhand whatsnew` during the
+next live pass. No remote changes, tags or publication.
+
+| Candidate file | SHA-256 |
+| --- | --- |
+| Addon ZIP | `5770f5ed650d9aca8b12712deaee56ecfd16843e71cdbe705621f559bc826d17` |
+| Complete ZIP | `79d5466411dcb341d8207b4a5da88e810cb928ff776478a10de626ae091a91e4` |
+
+The [Windows hashes](#local-package-checksums-for-9e17c9b5) are unchanged.
+See the [staging instructions](BETA50-STAGING.md) before promotion.
+
+## Earlier 279-file candidate
+
+**The earlier replacement ZIP passed both live release checks.** The
 [individual bridge retests](FOREVER-INDIVIDUAL-BRIDGES-20261212.md) on the
 rebuilt addon from `9e17c9b5` passed for Guidelime, Narcissus and the four
 providers affected by the optional dependency limit. The new Complete
@@ -55,7 +90,7 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 - **Baganator 872 combat recovery.** On the earlier `795d35aa` candidate the player confirmed that bags reopened on Offhand and movement stayed with the character after every tested combat cycle. Baganator still closes during combat in Gamepad UI. The new build retains that code. Manual focus, close and item use remain ordinary regression checks. [Evidence](COMPATIBILITY.md#december-12-controller-world-targeting-on-forever)
 - **Warmane build 12340.** The user confirmed the final-build smoke test was already performed. This closes the requested check. The earlier reporter acceptance covers setup and both bar replacements on private builds. [Evidence and limits](WOTLK-335A-TESTING.md)
 
-## Promotion checks
+## Earlier 279-file promotion checks
 
 1. **OpenMap and restart.** OpenMap 0.8.18 and all four reviewed replays
    passed. The earlier run covered map resizing, pane toggling, reopening
@@ -107,7 +142,7 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
   Social Diary and Whisper Messenger registration in live retests. Guidelime held the saved guide and arrow
   positions on reopen. The Narcissus character view fit on Mainhand.
   Deliberate drags, active cinematic letterboxing and combat scenarios
-  remain open. The other six bridges from PR #188 stay separate.
+  remain open. The other six bridges from PR #188 were separate in that build.
 - **Incoming combat text passed the local in-combat check on `605b14e1`.** Both scroll fields were secure after a heal and the player reported normal sizing. BugGrabber session 1626 showed no increase from the 72 failures through session 1623. The private `beta50-combattext2` ZIP verified against all 278 files of that revision. Its runtime matches the local test, with QA markers in the six archived manifests. See the [remaining layout and scroll checks](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever). Archive verification confirmed the same combat text runtime in the final ZIP. The in-combat observation belongs to the test build.
 - The custom-workspace taskbar report remains deferred pending reporter diagnostics.
 - Automated checks passed for 269 Lua suites, 32 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. Recheck availability at publication.

@@ -6,6 +6,11 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
+Beta 50 has five pages covering setup and performance, Forever addons,
+Gamepad UI, incoming heals and Wrath placement, and Windows Companion
+Beta 7. The source contains matching titles and bodies in all 11 locales.
+Use `lua tests/whats-new.lua` to check the page order, replay and fit.
+
 Beta 47 has four shared pages for addon discovery, alert placement, Forever
 fixes and Windows Companion guidance. CoA players see an additional page first
 for cursor and DragonUI fixes.
