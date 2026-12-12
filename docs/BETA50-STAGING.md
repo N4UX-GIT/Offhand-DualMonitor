@@ -1,8 +1,24 @@
 # Offhand Beta 50 and Windows Companion Beta 7
 
-**Approved for release after live verification.** Use the [285-file candidate](BETA50-RELEASE-AUDIT.md#full-merge-for-review)
-from `3d9a01e3`. The reviewed tag target is `b7a0377b`, which includes the final live records. The old 279-file pair and earlier bundles are superseded.
-Both live checks passed on this ZIP. Earlier observations are archived for comparison.
+## GitHub publication on December 12, 2026
+
+[Offhand Beta 50](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.50)
+and [Windows Companion Beta 7](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.7)
+were published as prereleases at `b7a0377b`. All seven public assets matched
+the staged bytes. The [285-file candidate](BETA50-RELEASE-AUDIT.md#full-merge-for-review)
+was built at `3d9a01e3` and passed both Forever checks.
+
+The [addon](https://github.com/N4UX-GIT/Offhand-DualMonitor/actions/runs/48971529317)
+and [Companion](https://github.com/N4UX-GIT/Offhand-DualMonitor/actions/runs/48971526784)
+source reviews passed. GitHub returned HTTP 403 to the read-only runner
+when it requested the unpublished drafts. The same verifier with authenticated
+local read access passed on drafts 479435673 and 479435675 before publication.
+
+Use the integration revision `84ed3e7a` for historical source checks.
+Later README and security guide download links differ from the packaged copies.
+The steps below document the original staging process.
+
+## Preparation
 
 1. Review the [addon notes](../RELEASE_NOTES.md), [Companion notes](COMPANION-BETA7-NOTES.md),
    [CurseForge copy](CURSEFORGE-BETA50-NOTES.md) and [Store listing and certification notes](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA7.md).
