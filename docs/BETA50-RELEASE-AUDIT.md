@@ -2,7 +2,7 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**Hold for the full workspace restart on the replacement ZIP.** The
+**The replacement ZIP passed both live release checks.** The
 [individual bridge retests](FOREVER-INDIVIDUAL-BRIDGES-20261212.md) on the
 rebuilt addon from `9e17c9b5` passed for Guidelime, Narcissus and the four
 providers affected by the optional dependency limit. The new Complete
@@ -10,12 +10,12 @@ bundle includes the same 279 addon files. The Companion executable and
 portable ZIP are unchanged. Keep the old `c7a755d8` addon ZIP and its
 matching bundle out of distribution. Nothing has been published.
 
-The [keyboard backpack checks](COMPATIBILITY.md#december-12-replacement-beta-50)
-passed on the new ZIP. The map, expanded quest pane, chat and backpack
-were visible on Offhand before exit. Character reopened in place and
-closed again. The previous restart record applies only to the previous
-package. The [release procedure](BETA50-STAGING.md) requires both records
-to match the reviewed files.
+The [keyboard backpack checks and full client restart](COMPATIBILITY.md#december-12-replacement-beta-50)
+used the new ZIP and portable Beta 7. After the manual in-world span,
+the map, expanded quest pane, chat and backpack returned to Offhand.
+Character stayed closed until opened with C. All five measured positions
+matched their pre-exit samples. The [release procedure](BETA50-STAGING.md)
+requires both records to match the reviewed files.
 
 ## Earlier VSync recovery candidate
 
@@ -59,10 +59,11 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 1. **OpenMap and restart.** OpenMap 0.8.18 and all four reviewed replays
    passed. The earlier run covered map resizing, pane toggling, reopening
-   and a full restart. A new restart comparison is pending.
+   and a full restart. The replacement ZIP passed the full restart on
+   Forever with the existing OpenMap 0.8.18 installation.
 2. **Addon.** Archive verification and the installed compatibility check
-   passed on Forever 71346. The backpack receipt matches the new ZIP.
-   The release workflow also checks the workspace restart receipt.
+   passed on Forever 71346. The backpack and restart receipts both
+   match the new ZIP and packaged executable.
 3. **Companion.** The portable ZIP, standalone executable, complete bundle
    and unsigned test MSIX 2.1.907.0 contain the same 2.1.9.7 executable.
    MSIX structure, identity and executable parity passed. The packaged

@@ -3,13 +3,13 @@
   "hash_mode": "utf8-lf",
   "id": "forever-workspace-restart",
   "client": "Forever 1.60.1.71346",
-  "scope": "Keyboard UI workspace across a PC restart and manual in-world re-span, portrait Offhand on the left and Mainhand on the right",
+  "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
   "recorded_at": "2026-12-12",
-  "candidate": "858ed5fb",
+  "candidate": "9e17c9b5",
   "cases": [
-    "Forever PID 50248 with Companion PID 31420. On the 4000 x 2560 span, C opened Character at the lower left at 08:46:24. C closed it again. At 08:46:36 OpenMap with expanded quest pane, chat and Baganator were visible. Character and Collections were closed.",
-    "WoW saved the workspace at 08:50:08 before the PC reboot. BugGrabber through session 1641 showed no new entries after session 1637. Windows booted at 08:50:51. The player returned on the same character, PID 22068, and confirmed no panel input. A different installed Companion was closed before spanning.",
-    "Manually spanned in world with the packaged portable EXE, PID 30096. Native screenshot at 09:09:18 showed the restored map, quest pane, chat and backpack on Offhand with Character and Collections still closed. C reopened Character at its previous position at 09:09:34 and closed it again at 09:09:44. No Auto-span or cold launch at character selection claimed on this run."
+    "Forever PID 22068, portable Companion PID 30096. C opened Character at the lower left at 10:36:54. C closed it. At 10:37:07 the 4000 x 2560 capture showed OpenMap and its expanded quest pane, Baganator and chat on Offhand. Character and Collections were closed.",
+    "WoW saved the workspace at 11:07:28. At resumption the client was at character selection. The saved BugGrabber file through session 1692 had no new entries after session 1644. The original client exited completely before launching Forever via Battle.net at 11:36:44, PID 2752. Entered the same selected character without opening any panels. Companion stayed running.",
+    "The unspanned 2114 x 1353 window showed the topology prompt at 11:38:02. Span WoW Now targeted the sole Forever PID 2752. The 11:38:21 native capture showed the map, expanded quest pane, backpack and chat restored on Offhand with Character and Collections closed. C reopened Character at 11:38:40 and closed it at 11:38:55. No reload, Auto-span or controller input during this comparison."
   ],
   "providers": {
     "Offhand": "2.1.5-beta.50",
@@ -31,8 +31,8 @@
     }
   },
   "evidence": "docs/COMPATIBILITY.md",
-  "package_sha256": "c7a755d8a17e1c278794f54091725308649f313a00f94dbd77f946f457236580",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta50-f9e7a934.json",
+  "package_sha256": "57a2f6c7e5cc57f23f0c64731da4f8f4790c571c7ce909f4d0c3a049727c5786",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta50-c7a755d8.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "c1ba3996b40a7ff47abad0f59166562af34070c5d2cb9eddb4bee583be101a47",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -91,7 +91,7 @@
         2389.801937195251
       ]
     },
-    "comparison": "Visual comparison plus matching crops of the backpack and map headers, quest pane, chat controls and Character title bar. Zero pixel displacement between the pre-exit and corresponding post-span samples."
+    "comparison": "Native 4000 x 2560 screenshots. In a +/-8 pixel search, the minimum mean absolute grayscale difference occurred at (0, 0) for map header, quest pane, backpack header and chat controls at 11:38:21 and 11:38:55 versus 10:37:07. Character title bar also matched at (0, 0) at 11:38:40 versus 10:36:54."
   },
   "companion_sha256": "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614"
 }

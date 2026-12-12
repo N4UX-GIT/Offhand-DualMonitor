@@ -15,8 +15,11 @@ contexts stayed ineligible. This did not exercise live controller input.
 
 **Original packaged Beta 7** passed the clean launch from **Waiting for a WoW
 window…**. A quick relaunch previously left the closed PID in the picker.
-The [workspace record](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
-separates automatic placement from manual recovery.
+The [earlier workspace record](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
+separates automatic placement from manual recovery. The
+[replacement ZIP](COMPATIBILITY.md#december-12-replacement-beta-50)
+passed a full Forever restart with the same portable Companion running
+and a manual span after world entry.
 
 **Test build now packaged locally** `dist/beta7-rapid-relaunch/Offhand.exe`, SHA-256
 `26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614`.
@@ -60,7 +63,8 @@ The [December 12 follow-up](PERFORMANCE-FOREVER-RENDERING-20261211.md#in-game-re
 found that the window could recover while the Escape menu remained off
 screen. The player confirmed menu, bag and map access on the menu build,
 then the open backpack returned to its Offhand position in both directions
-on the combined build. Its 278 files match the new addon ZIP.
+on the combined build. Its 278 files matched the earlier `c7a755d8` ZIP.
+The [replacement addon](BETA50-RELEASE-AUDIT.md) contains 279 files.
 The standalone Restore Window and Microsoft Store upgrade
 checks were skipped by request.
 
@@ -71,13 +75,14 @@ all displays. Bottom margin measures the distance from the workspace's lower
 edge to its own display's lower edge. A zero margin means the area reaches
 the display bottom. Windows taskbar visibility still depends on window order.
 
-Carry the build-12340 `Wow.exe` span and restore handling and the reload-time
-window measurement fix from `88e754b8` and `63ee7a98` into the beta 7 build.
+Beta 7 includes build-12340 `Wow.exe` span and restore handling and the
+reload-time window measurement fix from `88e754b8` and `63ee7a98`.
 The Warmane reporter used the private Test 2 Companion based on beta 6.
 Their Test 5 diagnostic confirmed a matched 3840×2160 backing window and the
 two selected displays. Their Test 6 follow-up confirmed both bar addons.
-The production beta 7 executable and Store package still need their own build
-and validation. [Warmane acceptance](WOTLK-335A-TESTING.md)
+The user confirmed the final Warmane smoke test. The local Beta 7 build
+passed executable parity checks in the portable ZIP, Complete bundle
+and unsigned test MSIX. [Warmane acceptance](WOTLK-335A-TESTING.md)
 
 ## Help update for the next build, 9 November 2026
 

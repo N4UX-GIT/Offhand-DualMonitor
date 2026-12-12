@@ -22,6 +22,24 @@ used the existing keep-open preference. The QA helper, its saved files and
 the original addon selection were restored. The [earlier backpack result](../tests/compatibility/forever-backpack-beta50-c7a755d8.json)
 remains available for comparison.
 
+The [workspace restart](../tests/compatibility/forever-workspace-restart.json)
+passed on the same ZIP. Character was open at lower left at 10:36:54.
+At 10:37:07 Character and Collections were closed, with OpenMap, expanded
+quests, chat and Baganator on Offhand. WoW saved at 11:07:28 and was at
+character selection when testing resumed. OpenMap saved a 985×1774 body
+at scale 0.86577 with top left (25.115, 2389.802). The last saved
+BugGrabber session was 1692, with no new entry after session 1644.
+
+The original client exited fully. Companion stayed open. After launching
+Forever through Battle.net and entering the same character, the unspanned
+2114×1353 window showed the one-screen prompt. **Span WoW Now** restored
+the workspace without a reload or a layout change. At 11:38:21 and 11:38:55
+the map header, quest pane, backpack header and chat controls each showed
+zero measured displacement against 10:37:07. Character and Collections
+stayed closed on restore. C reopened Character at 11:38:40 with zero
+measured displacement from 10:36:54, then closed it. This run used a
+manual in-world span. The earlier Auto-span results are separate.
+
 ## December 12 individual Forever bridges
 
 The [live results and retests](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
@@ -33,7 +51,7 @@ when its provider bridge did not register.
 
 ## December 12 Beta 50 workspace restart
 
-The [current restart record](../tests/compatibility/forever-workspace-restart.json)
+The [earlier PC restart record](../tests/compatibility/forever-workspace-restart-beta50-c7a755d8.json)
 uses the `858ed5fb` addon ZIP and the rapid-relaunch build of Companion
 Beta 7. On Forever 1.60.1.71346 the 08:46:24 screenshot showed Character
 at lower left. At 08:46:36 Character and Collections were closed. The
@@ -54,7 +72,7 @@ existing chat layout and a manual span after a PC restart.
 ### Earlier Beta 50 restart and Auto-span checks
 
 The [earlier restart record](../tests/compatibility/forever-workspace-restart-beta50-f9e7a934.json)
-covers the same addon ZIP as the keyboard backpack test. The
+covers the [earlier keyboard backpack ZIP](../tests/compatibility/forever-backpack-beta50-f9e7a934.json). The
 [previous record](../tests/compatibility/forever-workspace-restart-beta48-pass6.json)
 preserves the two Beta 48 timings on build 71139.
 
@@ -118,7 +136,7 @@ Auto-span was switched off without removing the span.
 
 ## December 12 Beta 50 keyboard backpack pass
 
-The [current keyboard receipt](../tests/compatibility/forever-backpack-release.json)
+The [earlier keyboard receipt](../tests/compatibility/forever-backpack-beta50-c7a755d8.json)
 records the `858ed5fb` release ZIP on Forever 1.60.1.71346. Keep-open
 was enabled on the active profile. With the bag open, disabling Baganator
 for this character and reloading left the native combined bag visible at
