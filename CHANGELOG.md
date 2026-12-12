@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New Forever bridges (thanks to Kintrok): fifteen more addons keep their windows off the seam and on the game display: Achievements, Angleur, Capping Battleground Timers, Crafter's Journal, CraftProfit, DarkMode, Does It Die, DoesItDiePlus, Mount Route Planner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay and TrainerSpells. Read from source; not yet checked in a live client.
+
 ## [2.1.5-beta.49] - 2026-12-09
 
 Paired with Windows Companion **2.1.9-beta.6**.

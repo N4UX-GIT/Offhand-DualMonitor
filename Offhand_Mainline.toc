@@ -124,9 +124,11 @@ UI\Wizard.lua
 # Built-in Bridges
 Bridges\Shared\DefaultAnchors.lua
 Bridges\Ace3\Bridge.lua
+Bridges\Achievements\Bridge.lua
 Bridges\AdiBags\Bridge.lua
 Bridges\AllTheThings\Bridge.lua
 Bridges\AnglersJournal\Bridge.lua
+Bridges\Angleur\Bridge.lua
 Bridges\ArkInventory\Bridge.lua
 Bridges\ArkInventory\Bags.lua
 Bridges\Atlas\Bridge.lua
@@ -152,16 +154,22 @@ Bridges\BigWigs\Bridge.lua
 Bridges\BlizzMove\Bridge.lua
 Bridges\BtWQuests\Bridge.lua
 Bridges\BugSack\Bridge.lua
+Bridges\Capping\Bridge.lua
 Bridges\Carbonite\Bridge.lua
 Bridges\Cell\Bridge.lua
 Bridges\Chattynator\Bridge.lua
 Bridges\ClassicUIForever\Bridge.lua
 Bridges\ConsolePort\Bridge.lua
 Bridges\CooldownManagerCentered\Bridge.lua
+Bridges\CraftersJournal\Bridge.lua
+Bridges\CraftProfit\Bridge.lua
+Bridges\DarkMode\Bridge.lua
 Bridges\DBM\Bridge.lua
 Bridges\Decursive\Bridge.lua
 Bridges\Details\Bridge.lua
 Bridges\DialogueUI\Bridge.lua
+Bridges\DoesItDie\Bridge.lua
+Bridges\DoesItDiePlus\Bridge.lua
 Bridges\Dominos\Bridge.lua
 Bridges\DonCore\Bridge.lua
 Bridges\DragonUI\Layout.lua
@@ -210,9 +218,11 @@ Bridges\MiniAuras\Bridge.lua
 Bridges\MinimapButtonButton\Bridge.lua
 Bridges\MobInfo2\Bridge.lua
 Bridges\Mapster\Bridge.lua
+Bridges\MountRoutePlanner\Bridge.lua
 Bridges\MoveAny\Bridge.lua
 Bridges\MoveMyBags\Bridge.lua
 Bridges\MRT\Bridge.lua
+Bridges\Myslot\Bridge.lua
 Bridges\NorthernSkyRaidTools\Bridge.lua
 Bridges\NovaInstanceTracker\Bridge.lua
 Bridges\OneForAll\Data.lua
@@ -222,6 +232,7 @@ Bridges\OpenMap\Contract.lua
 Bridges\OpenMap\Recovery.lua
 Bridges\OpenMap\Map.lua
 Bridges\OpenMap\Init.lua
+Bridges\PallyPower\Bridge.lua
 Bridges\Pawn\Bridge.lua
 Bridges\PitBull4\Bridge.lua
 Bridges\Plater\Bridge.lua
@@ -234,6 +245,7 @@ Bridges\ProcDoc\Bridge.lua
 Bridges\Questie\Bridge.lua
 Bridges\Questie\Rules.lua
 Bridges\Questie\Options.lua
+Bridges\RareNet\Bridge.lua
 Bridges\RareScanner\Bridge.lua
 Bridges\RedIsFriend\Bridge.lua
 Bridges\RestedXP\Bridge.lua
@@ -244,7 +256,9 @@ Bridges\ShortestPathForever\Bridge.lua
 Bridges\SilverDragon\Bridge.lua
 Bridges\Simulationcraft\Bridge.lua
 Bridges\SkillUpForever\Bridge.lua
+Bridges\Skillwright\Bridge.lua
 Bridges\SpeedyAutoLoot\Bridge.lua
+Bridges\SpellActivationOverlay\Bridge.lua
 Bridges\Spoken\Bridge.lua
 Bridges\ThreatClassic2\Bridge.lua
 Bridges\ThreatPlates\Bridge.lua
@@ -252,6 +266,7 @@ Bridges\TinyTooltip\Bridge.lua
 Bridges\TinyTooltipReforged\Bridge.lua
 Bridges\TipTac\Bridge.lua
 Bridges\Titan\Bridge.lua
+Bridges\TrainerSpells\Bridge.lua
 Bridges\Tukui\Bridge.lua
 Bridges\VuhDo\Bridge.lua
 Bridges\WaypointUI\Bridge.lua
