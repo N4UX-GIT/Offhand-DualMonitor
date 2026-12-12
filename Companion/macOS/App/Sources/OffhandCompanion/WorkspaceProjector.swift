@@ -95,9 +95,7 @@ import WorkspaceProjection
         watchdogPeak = 0
         lastTiming = nil
         let bitmapSize = CGSize(width: game.bitmapWidth, height: game.bitmapHeight)
-        let chosenScreens = chooseScreens(for: ["Mainhand", "Workspace"], from: physicalScreens)
-        open("Mainhand", surface: game.mainhand, bitmapSize: bitmapSize, screen: chosenScreens[0])
-        open("Workspace", surface: game.workspace, bitmapSize: bitmapSize, screen: chosenScreens[1])
+        openOutputs(mainhand: game.mainhand, workspace: game.workspace, bitmapSize: bitmapSize, screens: physicalScreens)
         installBridge()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -136,14 +134,7 @@ import WorkspaceProjection
                 let filter = SCContentFilter(desktopIndependentWindow: window)
                 guard filter.contentRect.size == game.frame.size, Double(filter.pointPixelScale) == game.scale
                 else { throw ProjectionError("The captured window size or Retina scale differs from the kept layout.") }
-                let config = SCStreamConfiguration()
-                config.width = game.bitmapWidth
-                config.height = game.bitmapHeight
-                config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
-                config.queueDepth = 5
-                config.pixelFormat = kCVPixelFormatType_32BGRA
-                config.ignoreShadowsSingleWindow = true
-                config.showsCursor = true
+                let config = Self.captureConfiguration(width: game.bitmapWidth, height: game.bitmapHeight)
                 let output = StreamOutput(
                     session: current,
                     expectedWidth: game.bitmapWidth,
@@ -178,6 +169,25 @@ import WorkspaceProjection
                 if self.frames.session == current { self.stop(error.localizedDescription) }
             }
         }
+    }
+
+    @available(macOS 14.0, *)
+    static func captureConfiguration(width: Int, height: Int) -> SCStreamConfiguration {
+        let config = SCStreamConfiguration()
+        config.width = width
+        config.height = height
+        config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        config.queueDepth = 5
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.ignoreShadowsSingleWindow = true
+        config.showsCursor = true
+        return config
+    }
+
+    func openOutputs(mainhand: ProjectionSurface, workspace: ProjectionSurface, bitmapSize: CGSize, screens: [NSScreen]) {
+        let chosen = chooseScreens(for: ["Mainhand", "Workspace"], from: screens)
+        open("Mainhand", surface: mainhand, bitmapSize: bitmapSize, screen: chosen[0])
+        open("Workspace", surface: workspace, bitmapSize: bitmapSize, screen: chosen[1])
     }
 
     func updateLayout(contents: Data) {
@@ -256,15 +266,18 @@ import WorkspaceProjection
             return
         }
         guard frames.presented(for: session, at: uptime), views.count >= 2 else { return }
-        activeSampleBuffer = sampleBuffer
-        views[0].show(surface)
-        views[1].show(surface)
+        displayFrame(sampleBuffer, surface: surface)
         if !ready {
             ready = true
             refreshBridgeGeometry()
             status = "Projecting WoW. Enable Projection Input (or press Ctrl+Option+Cmd+O) to play."
             onLog?("Ready.")
         }
+    }
+
+    func displayFrame(_ sampleBuffer: CMSampleBuffer, surface: IOSurface) {
+        activeSampleBuffer = sampleBuffer
+        for view in views { view.show(surface) }
     }
 
     private func borderlessTargetFrame(for screen: NSScreen) -> CGRect {
@@ -1165,7 +1178,7 @@ private final class CursorBridge {
     }
 }
 
-private final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let session: UUID
     private let expectedWidth: Int
     private let expectedHeight: Int

@@ -65,7 +65,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Test native Companion controls and display lifecycle
+      - name: Test Companion controls, native span, projection, restore and reconnect
+        timeout-minutes: 8
         working-directory: Companion/macOS/App
         env:
           OFFHAND_NATIVE_PROBE: '1'

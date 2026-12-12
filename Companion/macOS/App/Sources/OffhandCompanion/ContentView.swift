@@ -154,7 +154,7 @@ struct ContentView: View {
                     .disabled(source.isSourceConnected || source.busy || projector.running)
                 }
                 if source.provider == .native {
-                    Text("If macOS asks what to show, select Extended Display, then Choose Display. Quitting Companion removes this display. Create it again after reopening.")
+                    Text("If macOS asks what to show, select Extended Display. To save that choice, tick Set as Default if available, then click Choose Display. Recreate the display after reopening Companion.")
                         .font(.caption).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {

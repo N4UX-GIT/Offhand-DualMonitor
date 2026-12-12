@@ -45,10 +45,12 @@ final class VirtualSourceController: ObservableObject {
     }
 
     private let nativeDisplay = NativeVirtualDisplay()
+    private let runningGamePIDs: () throws -> Set<Int32>
     private let directory: URL
     private var record: URL { directory.appendingPathComponent("source-id") }
 
-    init() {
+    init(runningGamePIDs: @escaping () throws -> Set<Int32> = MacWoWProcesses.runningPIDs) {
+        self.runningGamePIDs = runningGamePIDs
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Offhand Companion/Virtual Display", isDirectory: true)
         self.directory = dir
@@ -127,7 +129,7 @@ final class VirtualSourceController: ObservableObject {
                         return "Connected at \(mode.resolution) (1x). In Setup select \(label) for Mainhand and one Workspace."
                     }
                     try native.disconnect(checkRemoval: { id in
-                        let gamePIDs = try MacWoWProcesses.runningPIDs()
+                        let gamePIDs = try self.runningGamePIDs()
                         try DispatchQueue.main.sync {
                             try allowed()
                             try self.checkRemoval(id, gamePIDs: gamePIDs)
@@ -230,7 +232,7 @@ final class VirtualSourceController: ObservableObject {
                     }, ready: { display, mode in
                         DispatchQueue.main.sync { Self.matches(display, mode) }
                     }, checkRemoval: { display in
-                        let gamePIDs = try MacWoWProcesses.runningPIDs()
+                        let gamePIDs = try self.runningGamePIDs()
                         try DispatchQueue.main.sync {
                             try allowed()
                             try self.checkRemoval(display, gamePIDs: gamePIDs)

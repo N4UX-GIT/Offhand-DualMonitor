@@ -1,0 +1,172 @@
+import AppKit
+import OffhandCore
+import ScreenCaptureKit
+import WorkspaceProjection
+import XCTest
+@testable import OffhandCompanion
+
+/// Our own window substitutes for WoW. AppKit drives its bounds without requiring
+/// Accessibility permission. WindowServer must independently confirm every move.
+@MainActor
+final class NativeGameFixture {
+    let window: NSWindow
+
+    init() {
+        window = NSWindow(contentRect: CGRect(x: 60, y: 60, width: 640, height: 360),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.hasShadow = false
+        window.contentView = GamePattern(frame: window.contentRect(forFrameRect: window.frame))
+        window.orderFrontRegardless()
+    }
+
+    func spanAndProject(source: CGDirectDisplayID, shortfall: Int,
+                        checkOccupied: () async throws -> Void) async throws {
+        let displays = Screens.read()
+        let primary = try XCTUnwrap(displays.first(where: { $0.isPrimary }))
+        let display = try XCTUnwrap(displays.first(where: { $0.id == source }))
+        let desired = try Planner.plan(displays: displays, mainhand: display.number, workspace: display.number,
+                                       titleBar: 28, layout: .split(gameOnLeft: false))
+        let original = window.frame
+        let before = try await settledFrame()
+        let target = desired.frame
+        // Simulate either the exact requested bounds or the six-point right edge gap.
+        window.setFrame(CGRect(x: target.x, y: target.y, width: target.width - Double(shortfall),
+                               height: target.height), display: true)
+        defer { window.setFrame(original, display: true) }
+        let actual = try await settledFrame()
+        let trial = WindowTrial(before: before, applied: actual, started: Date())
+        let work = try XCTUnwrap(Screens.visibleFrame(of: source))
+        let measured = try desired.readingWindow(.fromTopLeft(actual, primaryHeight: primary.frame.height),
+                                                on: displays, workAreas: [source: work], nativeSourceID: source)
+        XCTAssertEqual(measured.physicalWidth, 3840 - shortfall)
+        XCTAssertEqual(measured.physicalHeight, 1080)
+        XCTAssertEqual(measured.workspaceRect.width, (3840 - shortfall) / 2)
+        XCTAssertEqual(measured.game.x, measured.workspaceRect.width)
+        try await checkOccupied()
+
+        let session = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(session)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("CompanionTopology.lua")
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: session))
+        defer { defaults.removePersistentDomain(forName: session) }
+        let bridge = ManagedTopology(file: file, defaults: defaults)
+        let access = ManagedTopology.Access(session: session, launchedAt: Date(), sessions: [session])
+        let placeholder = Data(TopologyWriter.inert.utf8)
+        try placeholder.write(to: file)
+        let layout = TopologyWriter.lua(measured, generatedAt: TopologyWriter.timestamp())
+        let current = try await settledFrame()
+        guard trial.canKeep(current: current, now: Date()) else { throw ProjectionError("Fixture moved before Keep") }
+        try bridge.write(layout, replacing: bridge.snapshot(), as: access) { text in
+            try Data(text.utf8).write(to: file, options: .atomic)
+        }
+        XCTAssertTrue(try bridge.ownsCurrent(Data(layout.utf8), as: access))
+        print("DISPLAY-PROBE kept window \(actual), canvas \(measured.physicalWidth)x1080 on \(source)")
+        if #available(macOS 15, *) {
+            try await project(measured)
+        } else {
+            throw ProjectionError("The display runner requires macOS 15 or later.")
+        }
+        window.setFrame(original, display: true)
+        let restored = try await settledFrame()
+        XCTAssertTrue(WindowRestore.verified(settled: restored, targetAX: before, targetDisplayCocoa: primary.frame,
+                                            primaryHeight: primary.frame.height, exact: true))
+        XCTAssertEqual(try bridge.restore(as: access), .restored)
+        XCTAssertEqual(try Data(contentsOf: file), placeholder)
+        print("DISPLAY-PROBE restored window \(restored) and packaged placeholder")
+    }
+
+    private func settledFrame() async throws -> ScreenRect {
+        func read() -> ScreenRect? {
+            NativeRegistrationTests.pumpEvents()
+            let r = window.frame
+            let frame = ScreenRect(x: r.minX, y: r.minY, width: r.width, height: r.height)
+                .topLeft(primaryHeight: Screens.primaryHeight)
+            let id = WindowIdentity.visibleID(ownerPID: ProcessInfo.processInfo.processIdentifier, frame: frame)
+            return id == CGWindowID(window.windowNumber) ? frame : nil
+        }
+        let samples: PlacementReadback = await withCheckedContinuation { continuation in
+            PlacementReadback.observe(immediate: read(), read: read, after: { delay, sample in
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { sample() }
+            }, completion: { continuation.resume(returning: $0) })
+        }
+        return try XCTUnwrap(samples.settled, "WindowServer did not confirm \(window.frame)")
+    }
+
+    @available(macOS 15, *)
+    private func project(_ plan: SpanPlan) async throws {
+        let width = plan.physicalWidth
+        let height = plan.physicalHeight
+        let bitmap = CGSize(width: width, height: height + 28)
+        func surface(_ r: PixelRect) throws -> ProjectionSurface {
+            try XCTUnwrap(ProjectionSurface(pixels: CGRect(x: r.x, y: r.y, width: r.width, height: r.height),
+                                            width: width, height: height, titlePixels: 28))
+        }
+        let main = try surface(plan.game)
+        let workspace = try surface(plan.workspaceRect)
+        let primary = try XCTUnwrap(NSScreen.screens.first(where: { $0.frame.origin == .zero }))
+        let projector = WorkspaceProjector()
+        projector.openOutputs(mainhand: main, workspace: workspace, bitmapSize: bitmap, screens: [primary])
+        defer { projector.stop() }
+
+        // Limit discovery and capture to the fixture process, even on a permissioned runner.
+        let content: SCShareableContent = try await withCheckedThrowingContinuation { continuation in
+            SCShareableContent.getCurrentProcessShareableContent { content, error in
+                if let content { continuation.resume(returning: content) }
+                else { continuation.resume(throwing: error ?? ProjectionError("No fixture capture inventory")) }
+            }
+        }
+        let number = CGWindowID(window.windowNumber)
+        let target = try XCTUnwrap(content.windows.first { $0.windowID == number })
+        let filter = SCContentFilter(desktopIndependentWindow: target)
+        XCTAssertEqual(filter.contentRect.size, bitmap)
+        XCTAssertEqual(filter.pointPixelScale, 1)
+        let config = WorkspaceProjector.captureConfiguration(width: width, height: height + 28)
+        let received = XCTestExpectation(description: "Complete fixture frame")
+        let output = StreamOutput(session: UUID(), expectedWidth: width, expectedHeight: height + 28,
+            onFrame: { _, sample, surface in
+                projector.displayFrame(sample, surface: surface)
+                received.fulfill()
+            }, onHeartbeat: { _ in }, onError: { _, message in XCTFail(message) })
+        let stream = SCStream(filter: filter, configuration: config, delegate: output)
+        try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: DispatchQueue(label: "offhand.fixture"))
+        try await stream.startCapture()
+        let result = await XCTWaiter.fulfillment(of: [received], timeout: 8)
+        try await stream.stopCapture()
+        XCTAssertEqual(result, .completed)
+        for (role, channel) in [("Mainhand", 0), ("Workspace", 2)] {
+            let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.title == "Offhand · " + role })
+            XCTAssertEqual(panel.screen, primary)
+            let view = try XCTUnwrap(panel.contentView)
+            view.layoutSubtreeIfNeeded()
+            let layer = try XCTUnwrap(view.layer?.sublayers?.first(where: { $0.contents != nil }))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            try pixel.withUnsafeMutableBytes { bytes in
+                let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: 1, height: 1,
+                    bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.translateBy(x: -layer.bounds.midX, y: -layer.bounds.midY)
+                layer.render(in: context)
+            }
+            XCTAssertGreaterThan(pixel[channel], 180, "\(role) sampled \(pixel)")
+            XCTAssertLessThan(pixel[2 - channel], 70, "\(role) sampled \(pixel)")
+            print("DISPLAY-PROBE ScreenCaptureKit \(role) RGBA \(pixel)")
+        }
+        projector.stop()
+        XCTAssertFalse(NSApp.windows.contains { $0.isVisible && $0.title.hasPrefix("Offhand · ") })
+    }
+}
+
+private final class GamePattern: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        let halves = bounds.divided(atDistance: bounds.width / 2, from: .minXEdge)
+        NSColor.blue.setFill()
+        halves.slice.fill()
+        NSColor.red.setFill()
+        halves.remainder.fill()
+        NSColor.green.setFill()
+        bounds.divided(atDistance: 28, from: .maxYEdge).slice.fill()
+    }
+}

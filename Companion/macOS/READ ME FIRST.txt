@@ -56,7 +56,9 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   the split settings for those monitors. You can find them again in the Activity Log.
   You can also enter a size manually. Click Create / Connect Source.
   If macOS asks what to show on Offhand Virtual Display, select Extended
-  Display on the right and click Choose Display. Do this on each connection.
+  Display on the right. To ask macOS to remember it, tick Set as Default
+  if available, then click Choose Display. If asked again, choose Extended
+  Display each time.
   Wait for Connected, then choose the displayed Offhand source in Setup.
   You can also use an extended virtual display you have already configured.
   Keep a single-display layout with Mainhand and one Workspace on that source.

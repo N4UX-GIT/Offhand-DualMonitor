@@ -8,12 +8,16 @@ final class NativeRegistrationTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["OFFHAND_NATIVE_PROBE"] == "1" else {
             throw XCTSkip("Requires the disposable display-registration runner.")
         }
-        NSApplication.shared.finishLaunching()
-        let controller = VirtualSourceController()
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApp.finishLaunching()
+        let fixture = NativeGameFixture()
+        defer { fixture.window.close() }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let controller = VirtualSourceController(runningGamePIDs: { [pid] })
         controller.provider = .native
         let initialScreens = screenIDs()
         let initialOnline = try onlineIDs()
-        for (width, height) in [(1920, 1080), (3840, 1108), (3840, 1108)] {
+        for (width, height, shortfall) in [(1920, 1080, 0), (3840, 1108, 0), (3840, 1108, 6)] {
             controller.connect(width: String(width), height: String(height), allowed: {})
             try await waitUntilFinished(controller)
             print("DISPLAY-PROBE Companion \(width)x\(height) \(controller.lastDiagnostic)")
@@ -29,9 +33,19 @@ final class NativeRegistrationTests: XCTestCase {
                 ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id &&
                 $0.frame.size == CGSize(width: width, height: height) && $0.backingScaleFactor == 1
             })
+            if width == 3840 {
+                try await fixture.spanAndProject(source: id, shortfall: shortfall) {
+                    controller.disconnect(allowed: {})
+                    try await self.waitUntilFinished(controller)
+                    XCTAssertEqual(controller.activeNativeDisplayID, id)
+                    XCTAssertTrue(controller.lastDiagnostic.contains("move it fully off"), controller.lastDiagnostic)
+                    XCTAssertTrue(try self.onlineIDs().contains(id))
+                    print("DISPLAY-PROBE protected occupied source \(id)")
+                }
+            }
             controller.disconnect(allowed: {})
             try await waitUntilFinished(controller)
-            XCTAssertNil(controller.activeNativeDisplayID)
+            XCTAssertNil(controller.activeNativeDisplayID, controller.removalDiagnostic)
             XCTAssertTrue(controller.lastDiagnostic.contains("result=disconnected"), controller.lastDiagnostic)
             XCTAssertEqual(try onlineIDs(), initialOnline)
             XCTAssertEqual(screenIDs(), initialScreens)
@@ -61,14 +75,14 @@ final class NativeRegistrationTests: XCTestCase {
     private func waitUntilFinished(_ controller: VirtualSourceController) async throws {
         let end = ProcessInfo.processInfo.systemUptime + 30
         while controller.busy && ProcessInfo.processInfo.systemUptime < end {
-            pumpEvents()
+            Self.pumpEvents()
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         XCTAssertFalse(controller.busy, "Virtual display operation timed out")
     }
 
     @MainActor
-    private func pumpEvents() {
+    static func pumpEvents() {
         while let event = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true) {
             NSApp.sendEvent(event)
         }
