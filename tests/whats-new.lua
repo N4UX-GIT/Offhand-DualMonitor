@@ -136,8 +136,21 @@ do
 end
 
 local normalMetrics = metrics
--- Show the notice for the real manifest version to an account upgrading from Beta 48.
+-- The current candidate opens its setup and controller aim notes after an upgrade.
 do
+    local current = Load({lastSeenRelease = "2.1.5-beta.49", onboarding = {welcomeDismissed = true, setupComplete = true}})
+    assert(current.fullVersion == "2.1.5-beta.50")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.heading.text == current.L.WHATS_NEW_50_SETUP_TITLE)
+    assert(notice.body.text:find("Test Controller Aim", 1, true))
+    current.WhatsNew:Dismiss()
+end
+
+-- Preserve the Beta 49 release coverage for upgrades from Beta 48.
+do
+    metadata["X-Offhand-Release"] = "beta.49"
+    metadata["X-Offhand-Addon-Release"] = "beta.49"
     local current = Load({lastSeenRelease = "2.1.5-beta.48", onboarding = {welcomeDismissed = true, setupComplete = true}})
     assert(current.fullVersion == "2.1.5-beta.49")
     Login()

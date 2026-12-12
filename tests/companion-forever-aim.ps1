@@ -7,7 +7,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $files = Get-ChildItem -LiteralPath (Join-Path $root 'Companion/Source') -Filter '*.cs'
 $probe = Join-Path $fixture 'Probe.exe'
-& $compiler /nologo /target:exe /define:FOREVER_AIM_TEST /main:Offhand.Companion.AimProbe "/out:$probe" /r:System.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll $files.FullName (Join-Path $PSScriptRoot 'CompanionForeverAimTrial.cs')
+& $compiler /nologo /target:exe /main:Offhand.Companion.AimProbe "/out:$probe" /r:System.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll $files.FullName (Join-Path $PSScriptRoot 'CompanionForeverAimTrial.cs')
 if ($LASTEXITCODE) { throw 'Aim trial compilation failed.' }
 & $probe $fixture
 if ($LASTEXITCODE) { throw 'Aim trial fixture failed.' }

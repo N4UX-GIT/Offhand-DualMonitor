@@ -130,6 +130,9 @@ namespace Offhand.Companion
                 ComboBox gameSide = combos.Single(control => control.AccessibleName == "Game side on single display");
                 Button identify = One<Button>(config, control => control.Text == "Identify Displays");
                 Button testSpan = One<Button>(config, control => control.Text == "Test WoW Span");
+                Button controllerAim = One<Button>(config, control => control.Text == "Test Controller Aim");
+                controllerAim.Visible = true;
+                LayoutAll(form);
                 if (!testSpan.TabStop || !testSpan.AccessibleDescription.Contains("20 seconds"))
                     throw new Exception("Test WoW Span must expose its timing to keyboard and screen reader users.");
                 if (enlargedChildren)
@@ -142,7 +145,7 @@ namespace Offhand.Companion
 
                 Button custom = One<Button>(advanced, control => control.Text.StartsWith("Workspace layout ("));
                 Button profiles = One<Button>(advanced, control => control.Text == "Workspace profiles...");
-                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, testSpan, custom, profiles })
+                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, testSpan, controllerAim, custom, profiles })
                 {
                     Panel owner = advanced.Contains(control) ? advanced : config;
                     Rectangle bounds = BoundsInside(control, owner);

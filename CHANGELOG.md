@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Forever, Companion Beta 7 offers **Test Controller Aim** in Setup. It keeps both full displays spanned and aligns controller targeting on Mainhand for supported arrangements. **Span WoW Now** returns to the ordinary two-monitor layout.
+
 - In **Display setup**, adjust WoW's render scale and watch the FPS counter as you compare settings. Supported clients offer presets at 75%, 85% and 100% within their graphics limits.
 - Fitting a character HUD to a shorter Companion span preserves the original full-height HUD for use when you return to that layout.
 - With the upcoming Windows Companion 2.1.9-beta.7, if applying VSync on Forever strands the window at the edge of Offhand, Companion can return it to Mainhand. Choose **Span WoW Now** to span again.

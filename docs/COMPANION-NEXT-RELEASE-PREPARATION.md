@@ -2,6 +2,8 @@
 
 ## Windows Companion 2.1.9-beta.7
 
+With a local Forever client selected, **Setup → Test Controller Aim** previews a larger window clipped to the selected displays. Choose **Keep span** and type `/reload`. **Span WoW Now** followed by `/reload` returns to an ordinary two-monitor span. The aim preview uses the reported 60% aim height and may increase render cost. It requires a standard two-display layout within the size limit. [Local controller test and display geometry](COMPATIBILITY.md#december-12-controller-world-targeting-on-forever)
+
 On Forever, applying VSync can shrink a spanned window at the portrait monitor's origin. The beta 7 source restores that window to Mainhand once Companion recognizes the reset. Click **Span WoW Now** to span it again. A local candidate recovered in both toggle directions on Forever 1.60.1.71346. Repeat the check with the packaged beta 7 executable. [VSync recovery observations](PERFORMANCE-FOREVER-RENDERING-20261211.md#vsync-window-recovery-on-mainhand)
 
 **Copy Display Diagnostics** now lists each planned custom workspace in

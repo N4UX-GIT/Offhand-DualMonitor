@@ -41,6 +41,13 @@ namespace Offhand.Companion
                 Indices = new[] { 0, 1 }, MainhandBounds = new Rectangle(0, 0, 2560, 1440),
                 WorkspaceBounds = new Rectangle(14000, 0, 1440, 1440) }, out rejected), "Excessive padding.");
             Rectangle game = new Rectangle(0, 0, 2560, 1440);
+            var local = new MonitorSelection.Plan { Indices = new[] { 0, 1 }, MainhandBounds = game,
+                WorkspaceBounds = new Rectangle(-1440, -1114, 1440, 2560) };
+            Check(!ForeverAimTrial.TryBounds(local, out rejected), "Local bottom-aligned layout exceeds the pixel budget.");
+            local.WorkspaceBounds = new Rectangle(-1440, -448, 1440, 2560);
+            Rectangle localTrial;
+            Check(ForeverAimTrial.TryBounds(local, out localTrial) && localTrial == new Rectangle(-1440, -448, 5440, 2560),
+                "Local physical-controller test geometry.");
             Rectangle reporter = new Rectangle(2560, -158, 1080, 1920);
             foreach (Rectangle work in new[] { reporter, new Rectangle(-1080, -158, 1080, 1920),
                 new Rectangle(0, -1440, 2560, 1440), new Rectangle(0, 1440, 2560, 1440),
