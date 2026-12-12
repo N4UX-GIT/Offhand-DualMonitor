@@ -1,6 +1,10 @@
 local _, Offhand = ...
 if GetLocale() ~= "esES" then return end
 local L = Offhand.L
+L.RENDER_SCALE_TITLE = "Escala de renderizado"
+L.RENDER_SCALE_HELP = "Reduce la resolución 3D para mejorar el rendimiento. Compara los fotogramas por segundo desde el mismo lugar. Este ajuste de WoW se aplica a todos los diseños."
+L.RENDER_SCALE_FPS = "Fotogramas por segundo: %s"
+L.RENDER_SCALE_REFUSED = "WoW no ha podido aplicar la escala de renderizado elegida."
 L.FIXED_FAILED = "No se pudo colocar %s. Comprueba que el juego ocupe ambos monitores, sal de combate y elige un sitio donde quepa."
 L.FIXED_DRAG_HINT = "Arrastra para colocar. Haz clic derecho para cancelar."
 L.FIXED_MAIN = "Colocar en Mainhand"

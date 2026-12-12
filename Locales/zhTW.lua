@@ -1,6 +1,10 @@
 local _, Offhand = ...
 if GetLocale() ~= "zhTW" then return end
 local L = Offhand.L
+L.RENDER_SCALE_TITLE = "算圖比例"
+L.RENDER_SCALE_HELP = "降低 3D 解析度可提升效能。請在同一位置比較每秒影格數。此遊戲設定會套用至所有版面配置。"
+L.RENDER_SCALE_FPS = "每秒影格數：%s"
+L.RENDER_SCALE_REFUSED = "無法套用所選的算圖比例。"
 L.FIXED_FAILED = "無法放置 %s。請確認遊戲已橫跨螢幕，離開戰鬥後選擇能容納視窗的位置。"
 L.FIXED_DRAG_HINT = "拖曳以放置，按右鍵取消。"
 L.FIXED_MAIN = "移至主螢幕"

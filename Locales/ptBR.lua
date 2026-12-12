@@ -1,6 +1,10 @@
 local _, Offhand = ...
 if GetLocale() ~= "ptBR" then return end
 local L = Offhand.L
+L.RENDER_SCALE_TITLE = "Escala de renderização"
+L.RENDER_SCALE_HELP = "Reduza a resolução 3D para melhorar o desempenho. Compare a taxa de quadros do mesmo local. Esta configuração do WoW vale para todos os layouts."
+L.RENDER_SCALE_FPS = "Quadros por segundo: %s"
+L.RENDER_SCALE_REFUSED = "O WoW não conseguiu aplicar a escala de renderização solicitada."
 L.FIXED_FAILED = "Não foi possível posicionar %s. Verifique se o jogo ocupa os monitores, saia de combate e escolha um local onde a janela caiba."
 L.FIXED_DRAG_HINT = "Arraste para posicionar. Clique com o botão direito para cancelar."
 L.FIXED_MAIN = "Posicionar em Mainhand"

@@ -1140,19 +1140,26 @@ function Viewport:GetDisplayCheckMeasurements(guide)
     return check
 end
 
--- Sample graphics settings without enumerating frames or measuring a render buffer.
-function Viewport:GetGraphicsDiagnostics()
-    local ww, wh = ReadDisplayDimensions(GameWindowDimensions)
-    local fps
+function Viewport:GetRenderScale()
+    local scale = tonumber(DiagnosticCVar("RenderScale"))
+    if scale and scale > 0 and scale < math.huge then return scale end
+end
+
+function Viewport:GetFramerate()
     if type(GetFramerate) == "function" then
         local ok, value = pcall(GetFramerate)
         if ok and not (issecretvalue and issecretvalue(value)) then
             local sample = tonumber(value)
-            if sample and sample >= 0 and sample < math.huge then fps = sample end
+            if sample and sample >= 0 and sample < math.huge then return sample end
         end
     end
+end
+
+-- Sample graphics settings without enumerating frames or measuring a render buffer.
+function Viewport:GetGraphicsDiagnostics()
+    local ww, wh = ReadDisplayDimensions(GameWindowDimensions)
     return {
-        fps = fps,
+        fps = Viewport:GetFramerate(),
         gameWindow = ww and string.format("%.0fx%.0f", ww, wh) or "unavailable",
         gxMaximize = DiagnosticCVar("gxMaximize"),
         gxWindow = DiagnosticCVar("gxWindow"),

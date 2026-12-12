@@ -630,7 +630,7 @@ function Controls.CreateNativeSlider(parent, text, minVal, maxVal, step, getVal,
             slider:SetValueDirect(parsed)
             -- SetValue may not emit OnValueChanged when the parsed value is
             -- unchanged. Always normalize typed input back to its display unit.
-            editBox:SetText(FormatValue(parsed))
+            editBox:SetText(FormatValue(slider:GetValue()))
         else
             editBox:SetText(FormatValue(slider:GetValue() or getVal()))
         end
@@ -676,7 +676,7 @@ function Controls.CreateNativeSlider(parent, text, minVal, maxVal, step, getVal,
             if not Controls.IsSliderEnabled(slider) or (key ~= "UP" and key ~= "DOWN") then return end
             local value = StepValue(key == "UP" and 1 or -1)
             slider:SetValueDirect(value)
-            self:SetText(FormatValue(value))
+            self:SetText(FormatValue(slider:GetValue()))
             self:HighlightText()
         end)
     end

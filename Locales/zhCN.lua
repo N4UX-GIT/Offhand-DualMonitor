@@ -1,6 +1,10 @@
 local _, Offhand = ...
 if GetLocale() ~= "zhCN" then return end
 local L = Offhand.L
+L.RENDER_SCALE_TITLE = "渲染比例"
+L.RENDER_SCALE_HELP = "降低 3D 分辨率可改善性能。请在同一位置比较帧率。此魔兽世界设置对所有布局生效。"
+L.RENDER_SCALE_FPS = "帧率：%s 帧/秒"
+L.RENDER_SCALE_REFUSED = "魔兽世界无法应用所选的渲染比例。"
 L.FIXED_FAILED = "无法放置 %s。请确认游戏已跨屏显示，脱离战斗后选择能容纳此窗口的位置。"
 L.FIXED_DRAG_HINT = "拖动以放置，右键点击取消。"
 L.FIXED_MAIN = "移至主屏"

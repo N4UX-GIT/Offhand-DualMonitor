@@ -1,6 +1,10 @@
 local _, Offhand = ...
 if GetLocale() ~= "koKR" then return end
 local L = Offhand.L
+L.RENDER_SCALE_TITLE = "렌더링 비율"
+L.RENDER_SCALE_HELP = "3D 해상도를 낮추면 성능이 향상될 수 있습니다. 같은 위치에서 초당 프레임 수를 비교하세요. 이 WoW 설정은 모든 레이아웃에 적용됩니다."
+L.RENDER_SCALE_FPS = "초당 프레임 수: %s"
+L.RENDER_SCALE_REFUSED = "선택한 렌더링 비율을 적용할 수 없습니다."
 L.FIXED_FAILED = "%s 배치 실패. 게임이 여러 화면에 걸쳐 있는지 확인하고, 전투가 끝난 뒤 창이 들어갈 위치를 선택하세요."
 L.FIXED_DRAG_HINT = "끌어서 배치합니다. 우클릭하면 취소합니다."
 L.FIXED_MAIN = "메인핸드에 배치"

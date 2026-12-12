@@ -1,6 +1,10 @@
 local _, Offhand = ...
 if GetLocale() ~= "deDE" then return end
 local L = Offhand.L
+L.RENDER_SCALE_TITLE = "Renderskalierung"
+L.RENDER_SCALE_HELP = "Senke die 3D-Auflösung, um die Leistung zu verbessern. Vergleiche die Bildrate am selben Standort. Diese WoW-Einstellung gilt für alle Layouts."
+L.RENDER_SCALE_FPS = "Bildrate: %s FPS"
+L.RENDER_SCALE_REFUSED = "WoW konnte die gewünschte Renderskalierung nicht anwenden."
 L.FIXED_FAILED = "%s konnte nicht platziert werden. Prüfe, ob das WoW-Fenster die gewählten Bildschirme abdeckt. Verlasse den Kampf und wähle eine Stelle, an der das ganze Fenster Platz hat."
 L.FIXED_DRAG_HINT = "Zum Platzieren ziehen. Rechtsklick zum Abbrechen."
 L.FIXED_MAIN = "Auf Mainhand platzieren"

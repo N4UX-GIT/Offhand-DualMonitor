@@ -1,5 +1,13 @@
 # Compatibility regression baseline
 
+## Render scale in Display setup
+
+On clients that expose the render-scale CVar, its writable API and its native slider limits, `/offhand` > **Display setup** > **Render scale** offers a slider, percentage entry and presets within those limits. Changes apply to WoW across layouts. The adjacent counter samples WoW's frame rate twice per second while the tab is visible. The control uses the current game setting when reopened.
+
+On December 12, 2026, the corrected presets were tested at a fixed Redridge viewpoint on Forever 1.60.1.71346 in a 2114×1353 single-monitor window. The Offhand counter showed 125 FPS at 100%, 145 FPS at 85%, and 125 FPS after returning to 100%. The slider regression covers the fractional lower limit, both presets, external changes, deferred drag writes and a refused edit.
+
+On the same build, Companion 2.1.9-beta.6 spanned a 1440×2560 portrait Offhand on the left and a 2560×1440 Mainhand on the right. With the map and bags open on Offhand, the counter showed 49 FPS at 100%, 56 at 85%, 62 at 75%, and 49 on returning to 100%. These are individual readings from one viewpoint. The HUD stayed on Mainhand, and the 4000×2560 client bounds and Windows clipping region stayed fixed at every preset. WoW’s Graphics panel independently showed 3400×2176 at 85% with VSync enabled. Companion’s Restore Window action returned the 2114×1353 client to Mainhand and cleared the clipping region. Other monitor arrangements and clients remain untested for this control.
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared

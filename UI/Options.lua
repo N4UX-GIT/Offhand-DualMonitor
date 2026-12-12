@@ -3329,6 +3329,8 @@ function Options:CreateFloatingPanel()
         RestackTab(hudTab, cards)
     end
     local tab1AllCards = {card1_1, manualCanvasCard, card1_3, card1_2, card2_3, motionCard, card1_5}
+    local renderCard = Offhand.OptionsActions.CreateRenderScaleCard(tab1, CreateCard, CreateNativeSlider)
+    if renderCard then tinsert(tab1AllCards, 2, renderCard) end
     function Options:RefreshDisplayCards(manualGeometryEnabled)
         manualCanvasCard.offhandHidden = not manualGeometryEnabled
         card1_2.offhandHidden = not manualGeometryEnabled

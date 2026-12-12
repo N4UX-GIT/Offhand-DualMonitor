@@ -13,6 +13,10 @@ local L = Offhand.L or setmetatable({}, {
 })
 
 Offhand.L = L
+L.RENDER_SCALE_TITLE = "Render scale"
+L.RENDER_SCALE_HELP = "Lower the 3D resolution for better performance. Compare frame rates from the same spot. This WoW setting applies across layouts."
+L.RENDER_SCALE_FPS = "Frame rate: %s FPS"
+L.RENDER_SCALE_REFUSED = "WoW could not apply the requested render scale."
 L.FIXED_FAILED = "Could not place %s. Check that the displays are spanned, leave combat, and choose a spot where the window fits."
 L.FIXED_DRAG_HINT = "Drag to place. Right-click to cancel."
 L.FIXED_MAIN = "Place on Mainhand"
