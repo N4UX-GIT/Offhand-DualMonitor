@@ -2,7 +2,9 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**The Forever release checks passed on the local pair.** The addon ZIP
+**Hold the addon and Complete bundle.** The [individual bridge pass](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
+found four missing registrations and a separate Guidelime placement issue.
+The current package passed the narrower backpack and restart checks. The addon ZIP
 matches all 278 files at `858ed5fb`. The standalone Companion includes
 the rapid-relaunch fix. The complete bundle contains the same addon and
 executable plus the updated release notes. Files are under
@@ -107,11 +109,11 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 ## Other sign-off items
 
-- Individual [Forever bridge checks](COMPATIBILITY.md#december-10-beta-50-preparation-on-forever) are deferred to a separate thread.
-  The December 12 installation contains Total RP 3 3.5.7, DungeonsForever
-  2.2.50, Grid2 4.1.17 and OpenXP 2.0.16. Check popup reuse, minimap
-  positioning, saved layouts and combat controls respectively. Spot-check
-  the remaining new windows. PR #188 stays separate on `codex/pr188-installed-audit`.
+- The [December 12 bridge checks](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
+  covered 17 providers. The split manifest restored Total RP 3, OpenXP,
+  Social Diary and Whisper Messenger registration in live retests. Check
+  Guidelime on the replacement build, then refresh package-bound evidence.
+  Deliberate drags and combat scenarios remain open. PR #188 stays separate.
 - **Incoming combat text passed the local in-combat check on `605b14e1`.** Both scroll fields were secure after a heal and the player reported normal sizing. BugGrabber session 1626 showed no increase from the 72 failures through session 1623. The private `beta50-combattext2` ZIP verified against all 278 files of that revision. Its runtime matches the local test, with QA markers in the six archived manifests. See the [remaining layout and scroll checks](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever). Archive verification confirmed the same combat text runtime in the final ZIP. The in-combat observation belongs to the test build.
 - The custom-workspace taskbar report remains deferred pending reporter diagnostics.
 - Automated checks passed for 268 Lua suites, 24 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. Recheck availability at publication.
