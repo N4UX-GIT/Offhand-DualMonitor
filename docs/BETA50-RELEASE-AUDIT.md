@@ -2,15 +2,19 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**Hold both releases pending sign-off.** Addon `86364f07` is installed from `Offhand-v2.1.5-beta.50.zip`, SHA-256 `92110dbfb771a89e99458a57b285ae3e47fe10f56a78eb259aa5ca663b23dce2`. All 278 archive files verified. The five changed Lua files matched the previous installed ZIP before replacement. Generated topology, coverage and Forever state were preserved.
+**Hold both releases pending sign-off.** Addon `c6810174` is installed from `Offhand-v2.1.5-beta.50.zip`, SHA-256 `0ee8727c0b387151d16bfe08f4d18c81606f249d4d60b717f1c688ddab1056c0`. All 278 archive files verified. Only `Core/MainhandGamepad.lua` changed in the installed payload since the bag test. Generated topology, coverage and Forever state were preserved.
 
 ## Backpack retest
+
+**All three [release backpack checks](../tests/compatibility/forever-backpack-release.json) passed live on `c6810174`.** On Forever 1.60.1.71346 in native Gamepad UI, the player enabled Baganator 872 through chat with the Blizzard combined backpack open on Offhand. The outgoing character record contained the native position (676.6043, 643.6680) in workspace coordinates. The player confirmed automatic Baganator reopening on Offhand without bag input. With keep-open enabled, keyboard B kept the backpack open. Closing via the radial menu survived reload and keyboard B reopened it on Offhand. The saved BugGrabber log through session 1620 contained no new errors during these checks. The previous [Beta 48 receipt](../tests/compatibility/forever-backpack-beta48-pass6.json) remains available.
 
 The player reported two failures on `ed6ba8f5` (ZIP `354b59afe2c0ea74d829a4d2cc5683cd967545de7ce6066a75793f9d2a81b6fc`). Gamepad B left a merchant open with Blizzard bags. An enabled, visible Baganator 872 backpack did not reopen after reload. The Game Menu closed the stock bag before the provider switch, leaving that handoff untested. The keep-open keyboard setting was already on.
 
 On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, keyboard bag keys, visible stock bag handoff and Gamepad Back routing. The native merchant close button is [hidden in Gamepad UI](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/MerchantFrame.lua#L1322-L1329). Verify the hardware action in Forever with an empty cursor and just the stock combined bag and merchant visible. The first reload loads the new capture logic. Use a second reload for the open-backpack test.
 
-**Passed live on the installed ZIP.** With Gamepad UI and keep-open enabled, the player confirmed that keyboard B kept Baganator open, the open backpack returned on Offhand after reload and the stick still controlled the character.
+**Passed live on `86364f07`** (ZIP `92110dbfb771a89e99458a57b285ae3e47fe10f56a78eb259aa5ca663b23dce2`). With Gamepad UI and keep-open enabled, the player confirmed that keyboard B kept Baganator open, the open backpack returned on Offhand after reload and the stick still controlled the character. Baganator had no X, so the player closed it through the radial menu. It stayed closed on reload and keyboard B reopened it. The merchant check passed with the Blizzard bag. The Game Menu closed the stock bag before switching providers. A saved native position alone does not establish a successful handoff.
+
+**Focus twice then LT on the Blizzard combined backpack.** The player reported overlapping prompts below the bag. [Blizzard's search footer](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua#L3386-L3428) shares the bag footer's anchor. [Jump hints](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_SharedXMLBase/FocusEffectTemplates.xml#L22-L55) extend 12 units below the frame. Simulations on `c6810174` cover separate rows, mixed scales, clearance for hints and a bottom-docked bag. The player confirmed separated prompts live on this ZIP. B to leave search was not separately confirmed. Bindings and item layout are unchanged.
 
 ## Closed investigations
 
@@ -20,7 +24,7 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 ## Promotion checks
 
 1. **OpenMap and restart.** Installed 0.8.18, last live record 0.8.16, latest Forever release 0.8.18. [Upstream changes](https://github.com/openmap-world/openmap/compare/v0.8.17...v0.8.18) introduce API 7 and normalize saved and resized window positions against UIParent. Body width remains separate from the quest pane. All four reviewed provider replays passed. Use 0.8.18 for a new in-game check of window size, quest pane, resize, close/reopen and full restart. Do not substitute replay results for the live record.
-2. **Final addon ZIP.** Run the [Forever release pass](COMPATIBILITY.md#forever-release-pass) against the actual proposed artifact. Check Blizzard-to-Baganator handoff, keep-open key, explicit close and reload, then quit, relaunch and re-span with map, character panel, backpack and detached chat. Check closed windows too. Both active receipts still refer to 71139. Re-run the archive verifier, provider check with `--check-latest` and compatibility check with `--require-fresh-live` on the tested installation.
+2. **Final addon ZIP.** The backpack checks passed on the current package. Finish the [Forever release pass](COMPATIBILITY.md#forever-release-pass) by quitting, relaunching and re-spanning with map, character panel, backpack and detached chat. Check closed windows too. The restart receipt still refers to 71139. Re-run the archive verifier, provider check with `--check-latest` and compatibility check with `--require-fresh-live` on the tested installation. A different addon ZIP needs a fresh backpack pass.
 3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The existing local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. An actual upgrade, cold auto-span, restore, VSync in both directions and remembered aim still need checks with the packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
 4. **Release details.** Confirm localized What's New text, Store availability and version separately from the paired version, finalize changelog, website links and checksums. The legacy tag job now excludes both upcoming tags locally. Ensure those exclusions reach both tag revisions before tagging. Review the distribution branches and exact artifacts before publication.
 
@@ -47,6 +51,6 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 | Artifact | SHA-256 |
 | --- | --- |
-| Complete ZIP | `cd51b9240b062052fd69a953cea758c39fecd44340c9e3f1dd07482f6ad7fab4` |
+| Complete ZIP | `399ccd0df9b360f508839ecdc6f8034e0d1b5c3e4cb75495a7577b43d0a26c52` |
 | Portable ZIP | `3e98bc87ef39aacb1673e9808f609620a31bea6422fa0ac449344d3370cc78dd` |
 | Unsigned MSIX test build | `84d3f54264af3646df307abf5fd73b340ade17db581fff5c0c9471fd4332a3d9` |
