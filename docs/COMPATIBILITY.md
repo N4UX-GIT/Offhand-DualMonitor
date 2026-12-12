@@ -34,6 +34,38 @@ receipt used OpenMap 0.8.16. The installed and latest reviewed provider is
 0.8.17. The combined candidate needs fresh backpack and restart observations
 on 71346 before promotion. [Forever release pass](#forever-release-pass)
 
+## December 12 controller world targeting on Forever
+
+The reporter's screenshot shows Forever 1.60.1.71346, interface 16001, Offhand
+Beta 42 and Companion beta 6 with a matching protocol and passing viewport
+bounds. Mainhand is (0,322) 2560×1440 and the right workspace is (2560,0)
+1080×1920 inside a 3640×1920 window. On Mainhand, the white dot is near
+x=1280 and the open ping wheel is near x=1820. The reporter also observed
+offset hover tooltips and targeting. The screenshot measures the wheel only.
+[Gameplay screenshot](https://discord.com/channels/1491522138371391691/1551335554787057694/1581078212425949237) · [Diagnostic screenshot](https://discord.com/channels/1491522138371391691/1551335554787057694/1581100917451661382) · [Reporter clarification](https://discord.com/channels/1491522138371391691/1551335554787057694/1581099443225362525)
+
+Beta 42 already positions GamepadReticle on Mainhand. Blizzard's ping listener
+reads the raw cursor for its target check and a scaled cursor for the wheel.
+An offline replay of the build's Lua passed the modeled span-centered cursor
+(1820,1152) into the world hit test. At the 60% aim height visible in the
+screenshot, the corresponding Mainhand point is (1280,1186). A modeled
+single-monitor window put both at (1280,864). The model supplies the cursor
+position. It cannot establish which world unit the game selected.
+[Ping listener](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_PingUI/Blizzard_PingUI.lua#L218-L225) · [World hit test](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_PingUI/Blizzard_PingManager.lua#L137-L169)
+
+The build declares one limited SetCursorPosition call per gamepad hardware
+event for addon code. A supported way to change the persistent native
+free-look center has yet to be established. The related issue remains open.
+[Input declaration](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_APIDocumentationGenerated/InputDocumentation.lua#L272-L283) · [Issue 22](https://github.com/N4UX-GIT/Offhand-DualMonitor/issues/22)
+
+For live verification, aim at an identifiable stationary unit with map and
+bags closed. Compare the dot, ping wheel and actual hovered unit with WoW on
+Mainhand alone, then repeat after spanning with the same camera and controller
+settings. Record whether the tooltip and intended ping agree in each state.
+The reporter's separate Circle/Back observation used Beta 42. Beta 49 includes
+the contextual Back changes first released in Beta 48. Test that interaction
+with a selected target and an open panel after upgrading.
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared
