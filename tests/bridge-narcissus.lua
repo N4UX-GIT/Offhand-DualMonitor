@@ -355,4 +355,68 @@ taint:ShowFrame()
 Expect(taint, "TOP>TOP 1280.0,-135.0", "a mixin that appears later must be hooked")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: Narcissus bridge (inert loads, spots on both layouts, toolbar y, refit, taint alert, late popup, dragged, unspanned, visual layers, guide strip fit, re-entry, absent globals)")
+-- Bottom-aligned 4000x2560 span with a 2560x1440 game. The guide and both
+-- character roots are parentless. Their native units differ from UIParent's.
+Client.Reset({ loaded = { Narcissus = true }, width = 2000, height = 1280, rect = {720, 3, 2000, 723} })
+Client.uiScale = 0.6
+Client.LoadOffhand()
+world, sizings = { 1200, 768 }, 0
+DefineSizing()
+guide = Guide()
+local char = Client.Frame("Narci_Character", nil, { scale = 0.8 })
+local stats = Client.Frame("Narci_Attribute", nil, { scale = 0.8 })
+NarcissusDB = { GlobalScale = 0.8, LetterboxRatio = 2 }
+vignette = Layer("Narci_Vignette")
+local mask = Client.Frame("Narci_FullScreenMask", vignette)
+mask:SetAllPoints(vignette)
+for _, edge in ipairs({"TOP", "BOTTOM"}) do
+    local bar = Client.Frame(nil, mask)
+    bar:SetPoint(edge .. "LEFT", UIParent, edge .. "LEFT", 0, 0)
+    bar:SetPoint(edge .. "RIGHT", UIParent, edge .. "RIGHT", 0, 0)
+    bar:SetHeight(83)
+    mask[edge == "TOP" and "TopMask" or "BottomMask"] = bar
+end
+Client.Load(PATH)
+Client.Tick()
+assert(math.abs(guide:GetEffectiveScale() * guide:GetWidth() - 768) < .01, "guide cannot overflow the shorter Mainhand")
+assert(guide:GetWidth() == 1200, "Narcissus must retain its animation coordinate system")
+Expect(guide, "TOP>TOP 337.5,-522.2 | BOTTOM>BOTTOM 337.5,2.8", "scaled offsets must keep the guide inside the game")
+assert(math.abs(char:GetScale() - .45) < .001 and char:GetScale() == stats:GetScale(), "the full-height gear rows must fit")
+assert(select(2, mask.TopMask:GetPoint()) == mask and select(2, mask.BottomMask:GetPoint()) == mask, "both bars must follow the game mask")
+assert(mask.TopMask:GetHeight() == 23 and mask.BottomMask:GetHeight() == 23, "letterbox uses the game aspect ratio")
+assert(NarcissusDB.GlobalScale == 0.8, "keep the player's UI scale")
+-- The provider can re-apply its own coordinates and adjust its controls after login.
+Narci_GuideLineFrame_OnSizing(guide, -100)
+assert(math.abs(guide:GetEffectiveScale() * guide:GetWidth() - 768) < .01, "refit during provider resize")
+Narci_GuideLineFrame_OnSizing(guide)
+NarcissusDB.LetterboxRatio = 2.35
+mask.BottomMask:SetHeight(128)
+mask.TopMask:SetHeight(128)
+Client.Tick()
+assert(mask.TopMask:GetHeight() == 52 and mask.BottomMask:GetHeight() == 52, "refit after changing letterbox ratio")
+local writes = 0
+hooksecurefunc(guide, "SetScale", function() writes = writes + 1 end)
+hooksecurefunc(char, "SetScale", function() writes = writes + 1 end)
+hooksecurefunc(mask.TopMask, "SetHeight", function() writes = writes + 1 end)
+Client.Tick()
+assert(writes == 0, "stable mixed-height layout must not accumulate writes")
+stats:SetScale(.7)
+Client.combat = true
+Client.spanned = false
+Client.Tick()
+assert(math.abs(guide:GetScale() - .64) < .001, "defer scale changes during combat")
+Client.combat = false
+Client.Tick()
+assert(guide:GetScale() == 1 and char:GetScale() == .8, "unspan restores native scales")
+assert(stats:GetScale() == .7, "do not restore over external changes")
+assert(select(2, mask.TopMask:GetPoint()) == UIParent and mask.BottomMask:GetHeight() == 128, "unspan restores latest provider bars")
+mask.TopMask:ClearAllPoints()
+mask.TopMask:SetPoint("TOP", UIParent, "TOP", 10, -5)
+Client.spanned = true
+Client.Tick()
+Expect(mask.TopMask, "TOP>TOP 10.0,-5.0", "leave a separately positioned bar alone")
+assert(stats:GetScale() == .7, "do not replace an external scale after re-span")
+assert(next(Client.Errors()) == nil, "mixed display fitting must not raise errors")
+NarcissusDB = nil
+
+print("PASS: Narcissus bridge (inert loads, spots on both layouts, toolbar y, refit, taint alert, late popup, dragged, unspanned, visual layers, guide strip fit, mixed-height spans, re-entry, absent globals)")

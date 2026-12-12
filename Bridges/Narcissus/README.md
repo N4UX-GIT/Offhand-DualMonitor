@@ -6,9 +6,8 @@ monitor, fits its vignette and capture backdrop to the game rectangle, and re-ce
 reference frame its whole character pane hangs from. It is inert (no frame, hook or timer)
 unless Narcissus (folder `Narcissus`) is loaded on the Forever client.
 
-> **Untested in game.** This bridge was written from the Narcissus source and checked only
-> with the mock client in `tests/bridge-narcissus.lua`. It has never run in a live client.
-> The parts most at risk, in order:
+> **Partial live coverage.** The turntable and character cinematic use different windows.
+> Check these separately on the target client.
 >
 > 1. **The guide strip fit** (`Narci_GuideLineFrame`, below). It depends on when Narcissus
 >    sizes the strip compared with Offhand's first layout (login, `/reload`, toggling
@@ -16,8 +15,8 @@ unless Narcissus (folder `Narcissus`) is loaded on the Forever client.
 >    to `UIParent`. If it misbehaves, the character pane straddles the seam as it does
 >    without the bridge, or lands somewhere else.
 > 2. **The width of the pane** when the game monitor is not as tall as the whole window
->    (monitors of different heights). The bridge keeps the width Narcissus worked out, and
->    that width can be wider than the game monitor.
+>    (monitors of different heights). Check both gear columns, stats and any enabled letterbox
+>    bars after the opening animation. Closing the pane should return the regular interface.
 > 3. **The vignette and capture backdrop.** Both are `setAllPoints="true"` frames with no
 >    parent. The rect fitter only acts if the client reports them as `TOPLEFT` and
 >    `BOTTOMRIGHT` at 0,0 on `UIParent` (or with no relative frame). Otherwise they keep
@@ -53,10 +52,12 @@ unless Narcissus (folder `Narcissus`) is loaded on the Forever client.
 - **Visual layers** (`Shared.NewRectFitter`, as in `Bridges/WIM` and `Bridges/ThreatClassic2`):
   `Narci_Vignette` (`Narcissus.xml`: its three vignette textures fill it, background strata) and
   `Narci_FullScreenAlphaChannel` (`Modules/PhotoMode/PhotoMode.xml`: a black texture behind the
-  models during a layered capture). Neither takes mouse input or holds anything placed inside
-  it (the letterbox mask is a child of the vignette, but its bars and button are anchored to
-  `UIParent` itself). While spanned both fill the game rectangle; when not, they get
-  `SetAllPoints(UIParent)` back.
+  models during a layered capture). While spanned both fill the game rectangle. They get
+  `SetAllPoints(UIParent)` back when the span ends.
+- **Letterbox bars.** `Filters/Letterbox.xml` explicitly anchors both black textures to
+  `UIParent`. While the vignette is fitted, the bridge anchors these textures to their
+  enclosing mask instead, using the selected letterbox ratio and the game's dimensions.
+  The button follows the lower texture. Narcissus controls the animation and visibility.
 - **The guide strip** `Narci_GuideLineFrame` (`Narcissus.xml`, sized by
   `Narci_GuideLineFrame_OnSizing` in `Main.lua`). When `WorldFrame`'s aspect is not 1.78 at
   sizing time, which on a side-by-side span it never is at load, Narcissus anchors it `TOP` and
@@ -74,6 +75,12 @@ unless Narcissus (folder `Narcissus`) is loaded on the Forever client.
   (the slot buttons are secure and hang off it); the next refresh does. It never calls
   Narcissus's sizing function, and a sizing call made while it writes the anchors is not
   answered with a second fit.
+- **Mixed heights.** The bridge limits the parentless strip's scale to the game width and
+  adjusts the top and bottom offsets in that scale. This leaves the right-column animation
+  coordinates intact. The equipment buttons and stats use separate roots, so the bridge
+  scales `Narci_Character` and `Narci_Attribute` by the game's fraction of the full height.
+  Only the native or last fitted scales qualify. No saved setting changes. When the span
+  ends, each root still using the fitted scale returns to its original scale.
 - **Why the width is kept.** Narcissus places the right virtual line from the width it worked
   out (`RIGHT` at `0.618 * W - W + 32`, `Main.lua`), and the right-hand slot column and the stats
   hang from that line. Setting the width from outside would put that column out of step with
@@ -91,8 +98,6 @@ unless Narcissus (folder `Narcissus`) is loaded on the Forever client.
   Narcissus keeps that shape when `WorldFrame` is 16:9 at load (a single 16:9 screen, or a span
   whose overall aspect is 16:9, such as a 2x2 grid). It is the frame the pane is laid out in, not
   a visual layer, so the rect fitter does not take it (`NarcissusGuide=fill`).
-- **The pane's width** in the cases where it is wrong: a game monitor shorter than the whole
-  window gives a strip wider than the game monitor, which can overhang the next monitor.
 - `Narci_ModelSettings` (photo mode panel, `Modules/PhotoMode/PhotoMode.xml`,
   `Modules/PhotoMode/PlayerModel.lua` `OnHide`): it has two anchors at once, `CENTER` on
   `Narci_VirtualLineRightCenter` (which follows the guide strip) and `BOTTOM` on `UIParent`
@@ -101,12 +106,9 @@ unless Narcissus (folder `Narcissus`) is loaded on the Forever client.
 - `NarciTextOverlayContainer` (`Modules/PhotoMode/SpeechBalloon.xml`): it fills the window but
   holds the speech balloons, the edit box, talking heads and the subtitle bars with their
   clickable areas, so it is not a visual layer. New balloons start at the window's centre.
-- `Narci_Character` (`Narcissus.xml`): fills the window, draws nothing, takes no mouse input;
-  its slot buttons are placed from the guide lines and follow the strip.
-- The letterbox bars and their button (`Filters/Letterbox.xml`, `Filters/Letterbox.lua`) and
-  the screen tint (`Filters/CameraEffect.lua`): anchored to `UIParent`, with the bar height worked
-  out from the whole screen. On a side-by-side span the height is negative and Narcissus turns
-  the letterbox off itself.
+- The full-screen anchors of `Narci_Character` (`Narcissus.xml`). This transparent holder
+  draws nothing itself. Its visible slot buttons follow the fitted guide lines.
+- The screen tint (`Filters/CameraEffect.lua`) and photo effects.
 - Screen sums Narcissus takes once at load into locals, before Offhand has a game rectangle,
   which no bridge can reach: the ultra-wide test and the Baseline Offset slider range, and the
   model hit-area shrink limit (`SettingsFrame.lua`), and the speech balloon snap line at half of
@@ -141,5 +143,11 @@ shown once, then 8.
 - Contributed by Kintrok (@DCtheGeek).
 - Read against Narcissus 1.8.7 d (`## Interface: 120107, 120105, 16001`),
   github.com/Peterodox/Narcissus commit 10035a3, with the `[AllowLoadGameType standard]` files left
-  out. Read from source only; not run in a live client.
-- Automated tests pass (tests/bridge-narcissus.lua). Live Forever QA is pending.
+  out.
+- Forever 1.60.1.71346, 12 December 2026. With the earlier bridge from `19ce3f34` loaded by
+  a temporary probe, the 09:53:24 turntable appeared centred on Mainhand. Its guide strip
+  extended about 720 physical pixels past each side of the 2560×1440 game area in the
+  4000×2560 span. The full character pane was not open in that capture.
+- The mixed-height case in `tests/bridge-narcissus.lua` covers scale conversion, bars,
+  lockdown deferral, external scale changes and restoration. The simulation does not cover
+  rendering, animation timing or protected equipment interactions.

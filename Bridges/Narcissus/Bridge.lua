@@ -25,13 +25,13 @@
 -- (a post-hook) and on refreshes, while it still has Narcissus's own TOP/BOTTOM 0,0 anchors (or
 -- the ones this file gave it). The strip keeps the width Narcissus gave it: Narcissus places the
 -- right virtual line from that width (Main.lua), so a width set from outside would put the
--- right-hand column out of step with it. Not moved in combat (secure slot buttons hang off it).
+-- right-hand column out of step with it. Scale oversized strips as a unit and fit the gear
+-- and stats columns to the shorter game height. Not moved in combat (secure buttons).
 -- Left alone: the guide frame while it fills UIParent (a 16:9 WorldFrame at load); the photo mode
 -- panel Narci_ModelSettings (Modules/PhotoMode/PhotoMode.xml, PlayerModel.lua: a CENTER anchor on a
 -- guide line and a BOTTOM anchor on UIParent at once); NarciTextOverlayContainer and Narci_Character
--- (full-window frames that hold balloons, edit boxes and slot buttons); the letterbox bars and the
--- screen tint (Filters/Letterbox.xml, Filters/CameraEffect.lua, anchored to UIParent and sized from
--- the whole screen); the top message, AFK countdown, spell visual tutorial and wardrobe model
+-- (full-window anchors that hold balloons, edit boxes and slot buttons); the screen tint
+-- (Filters/CameraEffect.lua); the top message, AFK countdown, spell visual tutorial and wardrobe model
 -- container (unnamed locals of Widgets/TopMessageFrame.lua, Modules/AFKScreen/AFKScreen.xml,
 -- Modules/PhotoMode/SpellVisualBrowser_Tutorial.lua and PlayerModel.lua); and the screen sums
 -- SettingsFrame.lua and Modules/PhotoMode/SpeechBalloon.lua take once at load into locals.
@@ -93,6 +93,70 @@ local GUIDE = "Narci_GuideLineFrame"
 local guideGiven            -- { x, yTop, yBottom } this file last wrote, nil while at 0,0
 local guideState, guideFits, guideBusy = "-", 0, false
 
+-- These three roots have no parent. Keep Narcissus's own units (including
+-- the right-column animation target) and scale only its known defaults.
+local scales = setmetatable({}, { __mode = "k" })
+local function fitScale(frame, native, factor)
+    if not frame or not native or native <= 0 or (frame.IsForbidden and frame:IsForbidden()) then return end
+    local current = frame:GetScale()
+    local last = scales[frame]
+    if math.abs(current - native) > .0001 and (not last or math.abs(current - last) > .0001) then
+        scales[frame] = nil
+        return
+    end
+    local want = native * factor
+    if math.abs(current - want) > .0001 then frame:SetScale(want) end
+    scales[frame] = factor < 1 and want or nil
+end
+
+-- Filters/Letterbox.xml puts the two bars on UIParent explicitly, even
+-- though the enclosing mask already follows the fitted vignette.
+local bars = setmetatable({}, { __mode = "k" })
+local function fitBar(mask, bar, edge, height)
+    if not bar or bar:GetNumPoints() ~= 2 then return end
+    local last = bars[bar]
+    local target = last and mask or UIParent
+    local a, b = edge .. "LEFT", edge .. "RIGHT"
+    for i = 1, 2 do
+        local point, rel, rp, x, y = bar:GetPoint(i)
+        if point ~= rp or rel ~= target or (point ~= a and point ~= b)
+            or not Shared.Near(x, 0) or not Shared.Near(y, 0) then
+            bars[bar] = nil
+            return
+        end
+    end
+    if not last and not height then return end
+    local current = bar:GetHeight()
+    if not last or not Shared.Near(current, last.applied) then
+        last = { original = current }
+    end
+    local anchor = height and mask or UIParent
+    if target ~= anchor then
+        bar:ClearAllPoints()
+        bar:SetPoint(a, anchor, a, 0, 0)
+        bar:SetPoint(b, anchor, b, 0, 0)
+    end
+    last.applied = height or last.original
+    if not Shared.Near(current, last.applied) then bar:SetHeight(last.applied) end
+    bars[bar] = height and last or nil
+end
+
+local function fitCinema()
+    if InCombatLockdown() then return end
+    local mask = _G.Narci_FullScreenMask
+    if not mask or mask:GetParent() ~= _G.Narci_Vignette then return end
+    local height
+    if rect:State("Vignette") == "game" then
+        local l, b, r, t = Shared.GameRect()
+        local ratio = tonumber(_G.NarcissusDB and _G.NarcissusDB.LetterboxRatio) or 2
+        if ratio <= 0 then return end
+        local k = UIParent:GetEffectiveScale() / mask:GetEffectiveScale()
+        height = math.max(.01, math.floor(((t - b) - (r - l) / ratio) * k / 2 - .5))
+    end
+    fitBar(mask, mask.TopMask, "TOP", height)
+    fitBar(mask, mask.BottomMask, "BOTTOM", height)
+end
+
 -- The TOP and BOTTOM anchors as { x, y }, or nil and the frame's shape.
 local function stripOf(f)
     if f:GetNumPoints() ~= 2 then return nil, nil, "other" end
@@ -125,7 +189,16 @@ local function fitGuide()
     end
     local scale, base = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if type(scale) ~= "number" or scale <= 0 or type(base) ~= "number" or base <= 0 then return "-" end
-    local k = base / scale                           -- SetPoint offsets are in the frame's own units
+    local l, b, r, t, _, sh = Shared.GameRect()
+    local width = f:GetWidth()
+    -- Same-height layouts keep the player's existing ultra-wide adjustment.
+    local factor = t - b < sh and width > 0 and math.min(1, (r - l) * base / width) or 1
+    fitScale(f, 1, factor)
+    local native = tonumber(_G.NarcissusDB and _G.NarcissusDB.GlobalScale)
+    local vertical = math.min(1, (t - b) / sh)
+    fitScale(_G.Narci_Character, native, vertical)
+    fitScale(_G.Narci_Attribute, native, vertical)
+    local k = base / f:GetEffectiveScale()           -- SetPoint offsets are in the frame's own units
     local dx, dyTop = Shared.PointDelta("TOP")
     local _, dyBottom = Shared.PointDelta("BOTTOM")
     local x, yTop, yBottom = dx * k, dyTop * k, dyBottom * k
@@ -164,6 +237,7 @@ function bridge:Refresh(reason)
     fitter:Refresh()
     rect:Refresh()
     refitGuide()
+    fitCinema()
 end
 
 function bridge:GetDiagnostics()
