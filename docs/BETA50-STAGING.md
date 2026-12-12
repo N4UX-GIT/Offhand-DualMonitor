@@ -7,8 +7,9 @@ and matching Complete bundle out of distribution.
 
 ## Reviewed source
 
-The proposed tags share the commit containing the tested `9e17c9b5`
-runtime, both live records and the final bundle notes. Preserve this
+Both proposed tags target `7cae5a668932172eee8ec5271d84439656518891`.
+It contains the tested `9e17c9b5` runtime, both live records and the
+final bundle notes. Preserve this
 commit in the integration history so the workflow can check out the
 reviewed source. The release script and these instructions must be run
 from the follow-up revision that pins this commit.

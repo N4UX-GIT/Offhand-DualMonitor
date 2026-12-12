@@ -12,8 +12,8 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Last pre-merge revision includes both live receipts and the final bundle notes.
-SOURCE = "5d0c0c60d2f8035c7bce194f295eb8e043a2fc88"
+# Reviewed merged source with both live records for the replacement ZIP.
+SOURCE = "7cae5a668932172eee8ec5271d84439656518891"
 ADDON = "v2.1.5-beta.50"
 COMPANION = "v2.1.9-beta.7"
 ADDON_ZIP = f"Offhand-{ADDON}.zip"
@@ -21,8 +21,8 @@ BUNDLE = f"Offhand-Complete-{ADDON}.zip"
 PORTABLE = f"Offhand-Companion-{COMPANION}.zip"
 EXE = "Offhand.exe"
 HASHES = {
-    ADDON_ZIP: "c7a755d8a17e1c278794f54091725308649f313a00f94dbd77f946f457236580",
-    BUNDLE: "009656b631921861bcb88a1b442c1e879f35f96246f9ff8a19aa8abdd10f3af3",
+    ADDON_ZIP: "57a2f6c7e5cc57f23f0c64731da4f8f4790c571c7ce909f4d0c3a049727c5786",
+    BUNDLE: "b414a03a54f3f0ab1e8ce8fa6f5f6efa02ed885c0cded26c34c5c8838dab1e40",
     PORTABLE: "cdf8169702ba206e3b2701faa7c4ae1dab23edcbbdf43d2a4e70d65c7ff6b8ef",
     EXE: "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614",
 }
@@ -44,12 +44,9 @@ def check_source(tag, require_tag=False):
             raise ValueError(f"{tag} points to a different revision")
     elif require_tag:
         raise ValueError(f"Missing reviewed tag {tag}")
-    # The contributor map is the sole packaged documentation change on main.
     base = VERIFIER["addon_files"](ROOT, SOURCE)
     current = VERIFIER["addon_files"](ROOT, "HEAD")
     changed = {n for n in base.keys() | current.keys() if base.get(n) != current.get(n)}
-    if current.get("README.md") == "ceee91822b2c3ce4449e55b980834e12bb0740e1":
-        changed.discard("README.md")
     if changed:
         raise ValueError(f"Addon sources have diverged: {sorted(changed)}")
     if git("diff", "--name-only", SOURCE, "HEAD", "--", "Companion/Source", "RELEASE_NOTES.md",
@@ -69,7 +66,7 @@ def metadata(tag):
     sums = "".join(f"{HASHES[n]}  {n}\n" for n in FILES[tag])
     result = {CHECKSUMS[tag]: sums.encode()}
     if tag == ADDON:
-        report = dict(revision=SOURCE, archive=ADDON_ZIP, sha256=HASHES[ADDON_ZIP], files=278)
+        report = dict(revision=SOURCE, archive=ADDON_ZIP, sha256=HASHES[ADDON_ZIP], files=279)
         result[REPORT] = (json.dumps(report, indent=2) + "\n").encode()
     return result
 
