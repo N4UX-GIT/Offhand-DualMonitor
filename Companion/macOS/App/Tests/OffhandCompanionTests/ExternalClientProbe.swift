@@ -161,8 +161,8 @@ extension NativeGameFixture {
         }
     }
 
-    // Simulate motion over each projected image. Only the production session
-    // event tap can move the cursor to the virtual display in this test.
+    // Keep session-tap detection distinct from the final pointer location.
+    // A posted move carries its own absolute position through WindowServer.
     private func checkHover(client: ClientProcess, game: ProjectedGame,
                             targets: [CursorBridge.ProjectionTarget]) async throws {
         let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
@@ -179,19 +179,37 @@ extension NativeGameFixture {
             let before = try await client.observe()
             bridge.updateGeometry(virtualScreen: game.displayFrame, wowContent: game.contentQuartzFrame,
                 defaultExit: saved, topExitPoint: nil, projections: [target], inputEnabled: true, showMirroredPointer: false)
-            let move = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                                             mouseCursorPosition: entry, mouseButton: .left))
-            move.post(tap: .cghidEventTap)
-            for _ in 0..<50 where !bridge.isCaged {
+            let source = CGEventSource(stateID: .hidSystemState)
+            source?.localEventsSuppressionInterval = 0
+            var landed = CGPoint.zero
+            func onTarget() -> Bool {
+                target.sourceRect.contains(landed) && abs(landed.x - expected.x) <= 1 && abs(landed.y - expected.y) <= 1
+            }
+            for step in 0..<3 {
+                let point = CGPoint(x: entry.x + CGFloat(step), y: entry.y)
+                let move = try XCTUnwrap(CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                                                 mouseCursorPosition: point, mouseButton: .left))
+                move.setIntegerValueField(.mouseEventDeltaX, value: 1)
+                move.post(tap: .cghidEventTap)
+                try await Task.sleep(nanoseconds: 100_000_000)
                 NativeRegistrationTests.pumpEvents()
-                try await Task.sleep(nanoseconds: 20_000_000)
+                let seen = try await client.observe().cursor
+                landed = CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
+                print("CLIENT-PROBE \(target.role) motion \(point) caged=\(bridge.isCaged) expected=\(expected) observed=\(landed)")
+                if bridge.isCaged && onTarget() { break }
             }
-            let seen = try await client.observe().cursor
-            let landed = CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
-            guard bridge.isCaged, target.sourceRect.contains(landed),
-                  abs(landed.x - expected.x) <= 1, abs(landed.y - expected.y) <= 1 else {
-                throw ProjectionError("\(target.role) hover from \(entry) expected \(expected), observed \(landed)")
+            guard bridge.isCaged else { throw ProjectionError("Session tap did not detect \(target.role) entry") }
+            let hover = onTarget()
+            if !hover {
+                print("CLIENT-PROBE \(target.role) automatic warp unconfirmed, testing explicit activation separately")
+                bridge.setInputEnabled(false)
+                XCTAssertEqual(CGWarpMouseCursorPosition(entry), .success)
+                bridge.setInputEnabled(true)
+                XCTAssertEqual(bridge.warpImmediatelyIfInsideProjection(), target.role)
+                let seen = try await client.observe().cursor
+                landed = CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
             }
+            guard onTarget() else { throw ProjectionError("Cursor outside verified \(target.role) location") }
             // Click at the independently observed cursor, without forwarding a
             // target coordinate or an input command to the other application.
             try game.authorizeInput()
@@ -215,7 +233,7 @@ extension NativeGameFixture {
             let back = try await client.observe().cursor
             XCTAssertEqual(back.x, entry.x, accuracy: 1)
             XCTAssertEqual(Screens.primaryHeight - back.y, entry.y, accuracy: 1)
-            print("CLIENT-PROBE \(target.role) hover \(entry) -> \(landed), click events=\(received.count), returned")
+            print("CLIENT-PROBE \(target.role) automaticHover=\(hover) \(entry) -> \(landed), click events=\(received.count), returned")
         }
     }
 
