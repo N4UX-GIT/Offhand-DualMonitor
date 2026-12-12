@@ -14,6 +14,7 @@ The larger window can reduce FPS. Companion remembers the setting for manual spa
 
 ## Setup and window placement
 
+- On Forever, incoming heals appear near your character on Mainhand. This update also addresses a combat text error that could interrupt healing numbers during combat.
 - Restart setup to switch methods. In **Display setup**, compare render scale and FPS on supported clients. Returning to a taller span restores the original character HUD layout.
 - If a VSync change strands Forever at the edge of Offhand, Companion can return the window to Mainhand. Choose **Span WoW Now** to span again.
 - Offhand keeps more Forever addon windows away from the seam, including Questie’s My Journey and its note and import dialogs. OpenMap compatibility checks now include 0.8.18. Thanks to Kintrok for the addon updates and new integrations.

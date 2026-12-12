@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [2.1.5-beta.50]
+
+Paired with Windows Companion **2.1.9-beta.7**.
+
+### Forever and Gamepad UI
+
+- Incoming healing and regeneration text starts near your character on Mainhand when the display sits above the bottom of the spanned window. Offhand leaves Blizzard's shared scroll coordinates untouched to prevent a combat text error during healing.
+
 - In Forever's Gamepad UI, closing a merchant can return control to your character when a backpack was already open on Offhand. Switching focus to the backpack yourself keeps normal bag navigation.
 
 - In Forever's Gamepad UI, the in-game Store now fits on Mainhand with room for the Close prompt.
@@ -15,9 +23,9 @@
 
 - In **Display setup**, adjust WoW's render scale and watch the FPS counter as you compare settings. Supported clients offer presets at 75%, 85% and 100% within their graphics limits.
 - Fitting a character HUD to a shorter Companion span preserves the original full-height HUD for use when you return to that layout.
-- With the upcoming Windows Companion 2.1.9-beta.7, if applying VSync on Forever strands the window at the edge of Offhand, Companion can return it to Mainhand. Choose **Span WoW Now** to span again.
+- If a VSync change on Forever strands the window at the edge of Offhand, Companion Beta 7 can return it to Mainhand. Choose **Span WoW Now** to span again.
 
-- Forever incoming healing and regeneration text now starts near the character when the Mainhand display sits above the bottom of the spanned window. This placement correction works independently of the combat-text size setting.
+### Setup, Wrath and addon compatibility
 
 - Beta 50 includes shared guide resizing and setup restart, clearer single-window recovery, and stock Wrath chat, buff and action-bar placement fixes. The Warmane reporter confirmed the span and UI, then confirmed both Dominos and Bartender4 action bars in Test 6.
 
