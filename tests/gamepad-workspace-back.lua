@@ -241,4 +241,55 @@ assert(GameMenuFrame:GetAttribute("UIPanelLayout-area") == "center"
         and behavior.HandleGamepadWorkspaceEscape == nil
         and behavior:GetGamepadWorkspaceBackDiagnostics():find("escape:native", 1, true),
     "Escape and Game Menu must remain native after the taint rollback")
-print("PASS: contextual Gamepad Back without Escape registration or native menu mutation")
+-- Merchant close may hand control to a previously passive backpack even
+-- when there are no ordinary Offhand destination panels.
+local merchant, backpack = frame(), frame()
+MerchantFrame = merchant
+function merchant:IsProtected() return false end
+function merchant:IsForbidden() return false end
+local workspace, visible = true, backpack
+addon.BagPersistence = { GetVisibleBindingRoot = function() return visible end }
+addon.Canvas = { IsFrameOnWorkspace = function(f) return f == backpack and workspace end }
+function focusManager:ReturnToPlayerControl(f)
+    assert(f == merchant and not combat and f.returnToPlayerControl == nil)
+    f.returnToPlayerControl = true
+end
+function focusManager:DisableReturnToPlayerControl(f)
+    assert(f == merchant and not combat and f.returnToPlayerControl == true)
+    f.returnToPlayerControl = nil
+end
+local function observe(shop, ui, bag)
+    merchant.shown, focusManager.isUIFocused, visible = shop, ui, bag
+    focusManager.focusedFrame = shop and merchant or bag
+    focusManager.shownFrames = shop and {merchant, bag} or {bag}
+    behavior:RefreshGamepadWorkspaceBack()
+    assert(not overrides[owner], "merchant and bag retain their own B bindings")
+end
+observe(false, false, backpack)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == true)
+observe(false, false, backpack)
+assert(merchant.returnToPlayerControl == nil)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == true)
+merchant.returnToPlayerControl = false -- native paging
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == false)
+merchant.returnToPlayerControl = nil
+observe(false, true, backpack)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == nil, "do not override deliberate bag focus")
+observe(false, false, nil)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == nil, "leave merchant-opened bags alone")
+workspace = false
+observe(false, false, backpack)
+observe(true, true, backpack)
+assert(merchant.returnToPlayerControl == nil, "leave Mainhand bags alone")
+workspace = true
+observe(false, false, backpack)
+observe(true, true, backpack)
+focusManager.shownFrames[3] = otherPanel
+behavior:RefreshGamepadWorkspaceBack()
+assert(merchant.returnToPlayerControl == nil, "another panel cancels return")
+print("PASS: contextual Gamepad Back and passive backpack merchant return")

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In Forever's Gamepad UI, closing a merchant can return control to your character when a backpack was already open on Offhand. Switching focus to the backpack yourself keeps normal bag navigation.
+
 - In Forever's Gamepad UI, the in-game Store now fits on Mainhand with room for the Close prompt.
 
 - In Forever's Gamepad UI, the action bar editor opens on Mainhand with its preview bar along the bottom. Offhand now checks the loot window's position on the first frame after it opens to reduce the initial jump.

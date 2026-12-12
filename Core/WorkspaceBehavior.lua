@@ -286,6 +286,51 @@ local function NativeNavigationOwnsBack(key, panel)
     return group and group.name == groupName
 end
 
+-- FrameHidden normally selects the first remaining window. Remember a
+-- passive workspace backpack before MerchantFrame opens all bags, then let
+-- Blizzard perform the return to gameplay as part of its own close action.
+local passiveBag, returnMerchant
+local function ObserveMerchantFocus(active, manager)
+    local merchant = _G.MerchantFrame
+    local bags, canvas = Offhand.BagPersistence, Offhand.Canvas
+    local frames = manager and manager.shownFrames
+    local eligible = active and merchant and not merchant:IsForbidden() and not merchant:IsProtected()
+        and bags and not bags.paused and bags.GetVisibleBindingRoot and canvas and canvas.IsFrameOnWorkspace
+        and frames and manager.ReturnToPlayerControl and manager.DisableReturnToPlayerControl
+    local shown = eligible and merchant:IsShown()
+    if returnMerchant then
+        if shown and merchant == returnMerchant and manager.focusedFrame == merchant
+            and manager.isUIFocused and merchant.returnToPlayerControl == true
+            and #frames == 2 and (frames[1] == passiveBag or frames[2] == passiveBag)
+            and bags:GetVisibleBindingRoot() == passiveBag
+            and canvas.IsFrameOnWorkspace(passiveBag) then return end
+        -- Native frame paging clears the flag itself. Respect that decision.
+        if manager and manager.DisableReturnToPlayerControl and not returnMerchant:IsForbidden()
+            and not returnMerchant:IsProtected()
+            and returnMerchant.returnToPlayerControl == true then
+            manager:DisableReturnToPlayerControl(returnMerchant)
+        end
+        returnMerchant, passiveBag = nil, nil
+    end
+    if not eligible then passiveBag = nil; return end
+    if not shown then
+        -- Defer provider and workspace lookups until a merchant actually opens.
+        passiveBag = manager.isUIFocused == false and #frames == 1 and frames[1] or nil
+        return
+    end
+    if not passiveBag then return end
+    if manager.isUIFocused and manager.focusedFrame == merchant and #frames == 2
+        and ((frames[1] == merchant and frames[2] == passiveBag)
+            or (frames[2] == merchant and frames[1] == passiveBag))
+        and merchant.returnToPlayerControl == nil and bags:GetVisibleBindingRoot() == passiveBag
+        and not passiveBag.dismissOnUnfocus and canvas.IsFrameOnWorkspace(passiveBag) then
+        manager:ReturnToPlayerControl(merchant)
+        returnMerchant = merchant
+    else
+        passiveBag = nil
+    end
+end
+
 function Behavior:RefreshGamepadWorkspaceBack()
     if not Offhand.isForever then return false end
     if InCombat() then return false end
@@ -297,10 +342,11 @@ function Behavior:RefreshGamepadWorkspaceBack()
         and mainhand:GetRect().isSpanned
         and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
     local panels = active and mainhand:GetShownForeverGamepadWorkspacePanels() or {}
-    active = active and #panels > 0 or false
     local menuShown = GameMenuFrame and GameMenuFrame.IsShown and GameMenuFrame:IsShown()
 
     local focused = GamepadMode and GamepadMode.FrameControlsManager
+    pcall(ObserveMerchantFocus, active and not menuShown, focused)
+    active = active and #panels > 0 or false
     local focusedFrame = focused and focused.isUIFocused and focused.focusedFrame
     local bindBack = false
     if active and not menuShown then
