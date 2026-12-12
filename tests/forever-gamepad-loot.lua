@@ -135,6 +135,23 @@ issecretvalue = function(value) return value == LootFrame.left end
 correct(false, "geometry")
 issecretvalue = nil
 
+-- The local padded span has 1671 pixels below Mainhand. A wide localized
+-- footer must fit with the Items list, including its native left inset.
+rect.left, rect.bottom, rect.right, rect.top = 1440, 1671, 4000, 3111
+rect.width, rect.height = 2560, 1440
+for _, scale in ipairs({0.5, 1, 1.5}) do
+    LootFrame = loot()
+    LootFrame.scale = scale
+    local footer = loot()
+    footer.width, footer.height, footer.scale = 380, 52, scale
+    LootFrame.gamepadFooter = {inputLegend = footer}
+    correct(true, "centered")
+    assert(math.abs((LootFrame.left + 383 / 2) * scale - 2720) < 0.01)
+    assert(math.abs((LootFrame.top - 342 / 2) * scale - 2391) < 0.01)
+    correct(false, "contained")
+    assert(LootFrame.writes == 2)
+end
+
 -- An addon-owned controller watches only opening, never installs native hooks.
 rect.left, rect.bottom, rect.right, rect.top = 1440, 0, 4000, 1440
 rect.width, rect.height = 2560, 1440
@@ -183,4 +200,32 @@ controller.scripts.OnUpdate(controller, 0.1)
 controller.scripts.OnUpdate(controller, 1.1)
 assert(LootFrame.writes == 2, "interface changes must cancel pending correction")
 assert(LootFrame.SetPoint and addon.Mainhand:GetForeverGamepadLootDiagnostics())
+local legend = loot()
+GamepadPersistentInputLegend = legend
+legend.x, legend.y, legend.scale = 5, -5, 0.5
+function legend:GetNumPoints() return 1 end
+function legend:GetPoint() return "TOPLEFT", UIParent, "TOPLEFT", self.x, self.y end
+function legend:SetPoint(p, rel, edge, x, y)
+    assert(p == "TOPLEFT" and rel == UIParent and edge == "TOPLEFT")
+    self.x, self.y, self.writes = x, y, self.writes + 1
+end
+local function update() controller.scripts.OnUpdate(controller, 1.1) end
+legend.protected = true
+update()
+legend.protected, combat = false, true
+update()
+assert(legend.writes == 0)
+combat = false
+update(); update()
+assert(legend.x == 2885 and legend.y == -2245 and legend.writes == 1)
+rect.isSpanned = false
+update()
+assert(legend.x == 5 and legend.y == -5 and legend.writes == 2)
+rect.isSpanned = true
+update()
+legend.x = 30
+update()
+gamepad = false
+update(); update()
+assert(legend.x == 30 and legend.writes == 3, "leave a third-party anchor alone")
 print("PASS: Forever loot bounds, ownership, scaling and bounded observation")

@@ -1372,6 +1372,41 @@ local function LootNumber(frame, method)
     return value
 end
 
+-- The persistent hints are children of a tiny root, anchored five units
+-- inside UIParent. Preserve that inset relative to the playable display.
+local legendOwner, legendX, legendY
+local function PositionInputLegend()
+    local frame = _G.GamepadPersistentInputLegend
+    if frame ~= legendOwner then legendOwner, legendX, legendY = nil, nil, nil end
+    if not frame or IsPlayerCombatRestricted() or frame:IsForbidden() or frame:IsProtected()
+        or frame:GetParent() ~= UIParent or (frame.IsUserPlaced and frame:IsUserPlaced())
+        or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
+    local point, relative, edge, x, y = frame:GetPoint(1)
+    if frame:GetNumPoints() ~= 1 or point ~= "TOPLEFT" or relative ~= UIParent or edge ~= "TOPLEFT"
+        or not ((x == 5 and y == -5) or (frame == legendOwner
+            and math.abs(x - legendX) < 0.01 and math.abs(y - legendY) < 0.01)) then
+        legendOwner, legendX, legendY = nil, nil, nil
+        return
+    end
+    local rect = Mainhand:GetRect()
+    local active = rect.isSpanned and Offhand.db and Offhand.db.enabled
+        and NativeGamepadInterface() and not HasExternalController()
+    local targetX, targetY = 5, -5
+    if active then
+        local scale = LootNumber(frame, "GetEffectiveScale")
+        local parentScale = LootNumber(UIParent, "GetEffectiveScale")
+        local height = LootNumber(UIParent, "GetHeight")
+        if not scale or scale <= 0 or not parentScale or parentScale <= 0 or not height then return end
+        targetX = targetX + rect.left * parentScale / scale
+        targetY = targetY + (rect.top - height) * parentScale / scale
+    end
+    -- Replacing the same point needs no ClearAllPoints, even on restore.
+    if math.abs(x - targetX) >= 0.01 or math.abs(y - targetY) >= 0.01 then
+        frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", targetX, targetY)
+    end
+    legendOwner, legendX, legendY = active and frame or nil, targetX, targetY
+end
+
 function Mainhand:ConstrainForeverGamepadLoot()
     local function Result(moved, reason)
         gamepadLootStatus = reason
@@ -1424,17 +1459,37 @@ function Mainhand:ConstrainForeverGamepadLoot()
     local inset = math.min(8, (rect.width - width) / 2, (rect.height - height) / 2)
     local x = math.max(rect.left + inset, math.min(left, rect.right - width - inset))
     local y = math.max(rect.bottom + height + inset, math.min(top, rect.top - inset))
-    if math.abs(x - left) < 0.01 and math.abs(y - top) < 0.01 then
+    -- Forever attaches the Loot / Loot All / Close hints below the root.
+    -- Center the combined area once it is measurable. Keep the minimum
+    -- bounds correction for builds without this footer and oversized lists.
+    local footer = frame.gamepadFooter and frame.gamepadFooter.inputLegend
+    local footerWidth = LootNumber(footer, "GetWidth")
+    local footerHeight = LootNumber(footer, "GetHeight")
+    local footerScale = LootNumber(footer, "GetEffectiveScale")
+    local centered = false
+    if footerHeight and footerHeight > 0 and footerWidth and footerWidth > 0
+        and footerScale and footerScale > 0 then
+        -- LootFrameMixin:SetupGamepad offsets the left-aligned footer by 3.
+        local span = math.max(width, (footerWidth + 3) * footerScale / parentScale)
+        local total = height + footerHeight * footerScale / parentScale
+        if total + 2 * inset <= rect.height and span + 2 * inset <= rect.width then
+            x = rect.left + (rect.width - span) / 2
+            y = rect.bottom + (rect.height + total) / 2
+            centered = true
+        end
+    end
+    local tolerance = centered and 0.51 / parentScale or 0.01
+    if math.abs(x - left) < tolerance and math.abs(y - top) < tolerance then
         return Result(false, "contained")
     end
     -- Forever's Open derives this root anchor from the cursor in Gamepad UI.
-    -- Correct only overflow after that transaction. Never hook or rewrite its
+    -- Wait for that transaction to finish. Never hook or rewrite its
     -- loot rows, focus callbacks, visibility, scale or Edit Mode preview.
     local moved = pcall(function()
         frame:ClearAllPoints()
         frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / factor, y / factor)
     end)
-    return Result(moved, moved and "clamped" or "move-blocked")
+    return Result(moved, moved and (centered and "centered" or "clamped") or "move-blocked")
 end
 
 function Mainhand:GetForeverGamepadLootDiagnostics()
@@ -1540,6 +1595,7 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         if radialElapsed >= radialInterval then
             radialElapsed = 0
             Mainhand:CenterForeverGamepadMainMenu()
+            if stableGamepadMode or legendOwner then pcall(PositionInputLegend) end
         end
         -- Native panel transactions reanchor surviving roots when another
         -- panel opens or closes. Correct the layout on the next update.
