@@ -220,4 +220,23 @@ Expect(main, "RIGHT>RIGHT -2560.0,0.0", "a malformed saved variable must not dis
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 _G.GuidelimeDataChar = nil
 
-print("PASS: Guidelime bridge (inert loads, windows fit, refit, floored and raw saves, combat, pinned, dragged, saved spot, no saved variable, unspanned, right half)")
+-- 16. On a bottom-aligned span, a late-created guide may extend above the game
+-- before the first bridge tick. Popup recovery must leave its RIGHT anchor intact.
+Client.Reset({ loaded = { Guidelime = true }, width = 4000, height = 2560, rect = {1440, 0, 4000, 1440} })
+Client.LoadOffhand()
+Client.Load("Core/HUDCompatibility.lua")
+_G.GuidelimeWindow = nil
+Client.Load(PATH)
+local preserve = Client.addon.HUDCompatibility.ShouldPreservePopupPosition
+local guide = Client.Frame(nil, UIParent)
+guide:SetSize(420, 500)
+guide:SetPoint("RIGHT", UIParent, "RIGHT", 0, 0)
+assert(not preserve(guide, nil, true), "unrelated anonymous windows must remain eligible for popup recovery")
+_G.GuidelimeWindow = guide
+assert(preserve(guide, nil, true), "popup recovery must yield to the published Guidelime window before the bridge tick")
+Client.Tick()
+Expect(guide, "RIGHT>RIGHT 0.0,-560.0", "the guide must stay at the right edge on a bottom-aligned span")
+_G.GuidelimeWindow = nil
+assert(not preserve(guide, nil, true), "the rule must release an obsolete guide window")
+
+print("PASS: Guidelime bridge (inert loads, windows fit, refit, floored and raw saves, combat, pinned, dragged, saved spot, no saved variable, unspanned, right half, popup recovery)")

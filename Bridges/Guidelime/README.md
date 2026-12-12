@@ -12,6 +12,8 @@ on the Forever client.
 - `GuidelimeWindow` (guide window, `RIGHT 0,0`), `GuidelimeArrow` (waypoint arrow, `TOP 0,-20`)
   and `GuidelimeOngoingWindow` (ongoing steps in "movable" mode, `CENTER 0,0`). Guidelime makes
   them without names and publishes these globals itself.
+- Automatic popup recovery leaves the current `GuidelimeWindow` to the bridge.
+  This keeps its right anchor available when Mainhand is shorter than the span.
 - Each moves to the same spot of the game rectangle while still at the addon's default (or
   where the bridge last put it), and goes back to the default when Offhand is not spanned.
 - Guidelime re-anchors the ongoing steps window from its saved values on every window update,
