@@ -54,6 +54,21 @@ struct WowWindow {
         return nil
     }
 
+    /// A partial Accessibility inventory cannot rule out another game window on the source.
+    static func visibleWindowFrames(app: NSRunningApplication) -> [CGRect]? {
+        let ax = AXUIElementCreateApplication(app.processIdentifier)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &value) == .success,
+              let elements = value as? [AXUIElement], !elements.isEmpty else { return nil }
+        var frames: [CGRect] = []
+        for element in elements {
+            let window = WowWindow(app: app, element: element)
+            guard window.isVisibleStandardWindow, let frame = window.frame else { return nil }
+            frames.append(CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height))
+        }
+        return frames
+    }
+
     func isSame(as other: WowWindow?) -> Bool {
         guard let other = other else { return false }
         return app == other.app && CFEqual(element, other.element)

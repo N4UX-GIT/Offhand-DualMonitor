@@ -28,6 +28,35 @@ func checkProjectionSourceSizing() {
     }
     do {
         let upper = monitor(1, ScreenRect(x: 0, y: 0, width: 2560, height: 1080))
+        let native = monitor(4, ScreenRect(x: 2560, y: 0, width: 3840, height: 1108))
+        let screens = [upper, native]
+        let areas = [native.id: native.frame]
+        let split = try Planner.plan(displays: screens, mainhand: 4, workspace: 4, titleBar: 28,
+                                     layout: .split(gameOnLeft: false))
+        let observed = ScreenRect(x: 2560, y: 0, width: 3834, height: 1108)
+        let measured = try split.readingWindow(observed, on: screens, workAreas: areas, nativeSourceID: native.id)
+        check(measured.frame == observed && measured.mainhand == native &&
+              measured.physicalWidth == 3834 && measured.physicalHeight == 1080,
+              "native split keeps the source identity and measured drawable size")
+        check(measured.game == PixelRect(x: 1917, y: 0, width: 1917, height: 1080) &&
+              measured.workspaceRect == PixelRect(x: 0, y: 0, width: 1917, height: 1080),
+              "both crops end inside the measured game window")
+        let lua = TopologyWriter.lua(measured, generatedAt: "test")
+        check(lua.contains("physicalWidth = 3834, physicalHeight = 1080") &&
+              lua.contains("game = { x = 1917, y = 0, width = 1917, height = 1080 }"),
+              "publish measured geometry to the addon and input helper")
+        check((try? split.readingWindow(observed, on: screens, workAreas: areas)) == nil,
+              "physical splits still require the requested width")
+        for bad in [ScreenRect(x: 2560, y: 0, width: 3833, height: 1108),
+                    ScreenRect(x: 2561, y: 0, width: 3834, height: 1108),
+                    ScreenRect(x: 2560, y: 0, width: 3834, height: 1070)] {
+            check((try? split.readingWindow(bad, on: screens, workAreas: areas, nativeSourceID: native.id)) == nil,
+                  "native split rejects a larger shortfall, shift or height change")
+        }
+        let partial = try Planner.plan(displays: screens, mainhand: 4, workspace: 4, titleBar: 28,
+            layout: .partial(occupiedWidth: 3840, workspaceWidth: 1920, occupiedRight: false, gameOnLeft: false))
+        check((try? partial.readingWindow(observed, on: screens, workAreas: areas, nativeSourceID: native.id)) == nil,
+              "a fixed-width native layout still requires its configured pixels")
         try verify([upper, left, right], main: 3, work: 2, sourceWidth: 3840, gameWidth: 1920, workspaceWidth: 1920, equal: true)
         try verify([ultra, offset], main: 1, work: 2, sourceWidth: 4500, gameWidth: 2580, workspaceWidth: 1920, equal: false)
         let retina = monitor(3, ScreenRect(x: 0, y: 0, width: 1720, height: 720), scale: 2)

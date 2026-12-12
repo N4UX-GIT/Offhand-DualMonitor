@@ -21,6 +21,20 @@ public struct SourceDisplayMode {
 }
 
 public enum SourceDisplayRemoval {
+    /// WindowServer can retain offscreen surfaces after a move. Only discard those
+    /// extras when every AX window is accounted for by a distinct visible window.
+    public static func framesToCheck(visible: [CGRect?], hidden: [CGRect?], accessibility: [CGRect]?) -> [CGRect?] {
+        guard !hidden.isEmpty, let accessibility, !accessibility.isEmpty,
+              accessibility.count == visible.count else { return visible + hidden }
+        var unmatched = visible
+        for frame in accessibility {
+            guard let index = unmatched.firstIndex(of: frame), unmatched.lastIndex(of: frame) == index
+            else { return visible + hidden }
+            unmatched.remove(at: index)
+        }
+        return visible
+    }
+
     public static func check(bounds: CGRect, isMain: Bool, screenCount: Int, windowsByGame: [[CGRect?]]) throws {
         guard !isMain, screenCount > 1 else {
             throw SourceDisplayError("Choose another display as the main display before disconnecting the source.")
@@ -29,7 +43,10 @@ public enum SourceDisplayRemoval {
         for windows in windowsByGame {
             guard !windows.isEmpty else { throw SourceDisplayError("Show or exit the running WoW client before disconnecting.") }
             for window in windows {
-                guard let frame = window, !frame.isEmpty, !frame.isInfinite, frame.intersection(bounds).isEmpty else {
+                guard let frame = window, !frame.isEmpty, !frame.isInfinite else {
+                    throw SourceDisplayError("Cannot verify a WoW window. Show all WoW windows or exit WoW, then retry Disconnect Source.")
+                }
+                guard frame.intersection(bounds).isEmpty else {
                     throw SourceDisplayError("Restore WoW to a physical display or move it fully off the source, then disconnect.")
                 }
             }

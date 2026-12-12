@@ -67,13 +67,25 @@ public struct SpanPlan {
     /// Recalculate drawable regions from a measured Cocoa window frame. System UI can reduce
     /// its height, but it must cover the intended work areas and stay inside the requested bounds.
     public func readingWindow(_ observed: ScreenRect, on displays: [Display],
-                              workAreas: [UInt32: ScreenRect]) throws -> SpanPlan {
+                              workAreas: [UInt32: ScreenRect], nativeSourceID: UInt32? = nil) throws -> SpanPlan {
         let selected = selectedDisplays
         let visible = selected.compactMap { workAreas[$0.id] }
+        // A 1x native source can leave a narrow strip at the right edge. Only a full
+        // equal split can be recomputed without changing a user-specified width.
+        var coverageFrame = frame
+        if case .split = layout, nativeSourceID == mainhand.id, mainhand.scale == 1, frame == mainhand.frame,
+           observed.x == frame.x, observed.y == frame.y, observed.height == frame.height,
+           (1...6).contains(frame.width - observed.width), observed.width.rounded() == observed.width {
+            coverageFrame.width = observed.width
+        }
         guard selected.allSatisfy(displays.contains), visible.count == selected.count,
               let inside = observed.intersection(frame), observed.matches(inside),
-              observed.coversRequestedWorkAreas(of: frame, workAreas: visible)
+              observed.coversRequestedWorkAreas(of: coverageFrame, workAreas: visible)
         else { throw PlanError.windowCoverage }
+        if coverageFrame != frame {
+            return try Planner.singleDisplayPlan(mainhand, layout: layout, titleBar: titleBar,
+                                                 scale: mainhand.scale, frame: observed, splitWidth: coverageFrame.width)
+        }
         var result = try Planner.plan(displays: displays, mainhand: mainhand.number, workspace: workspace.number,
                                       titleBar: titleBar, frame: observed, layout: layout)
         result.profileID = profileID
@@ -163,8 +175,8 @@ public enum Planner {
             mixedScale: main.scale != work.scale)
     }
 
-    private static func singleDisplayPlan(_ display: Display, layout: SpanLayout, titleBar: Double,
-                                          scale: Double, frame: ScreenRect?) throws -> SpanPlan {
+    fileprivate static func singleDisplayPlan(_ display: Display, layout: SpanLayout, titleBar: Double,
+                                              scale: Double, frame: ScreenRect?, splitWidth: Double? = nil) throws -> SpanPlan {
         let screen = display.frame
         guard scale.isFinite, scale > 0, titleBar.isFinite, screen.x.isFinite, screen.y.isFinite,
               (1...32768).contains(screen.width * scale), (1...32768).contains(screen.height * scale)
@@ -176,6 +188,7 @@ public enum Planner {
         switch layout {
         case .dual, .regions: throw PlanError.sameDisplay
         case let .split(left):
+            target.width = splitWidth ?? screen.width
             gameOnLeft = left
             fixedWorkspaceWidth = nil
         case let .partial(occupiedWidth, workspaceWidth, occupiedRight, left):

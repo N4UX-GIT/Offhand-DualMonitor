@@ -460,10 +460,19 @@ final class AppModel: ObservableObject {
 
     func reviewSpan() {
         guard !trialPending else { return }
+        trusted = Accessibility.isTrusted()
+        guard trusted else {
+            note("Allow Offhand Companion in System Settings > Privacy & Security > Accessibility, then try Test WoW Span again.")
+            askAccessibility()
+            return
+        }
         updatePlan()
-        guard let plan = preview, planProblem == nil else { return }
+        guard let plan = preview, planProblem == nil else {
+            note(planProblem ?? "Choose a display layout before testing the span.")
+            return
+        }
         var lines = [planSummary, plan.pixelSummary]
-        if trusted, let window = selectedWowWindow(), let frame = window.frame,
+        if let window = selectedWowWindow(), let frame = window.frame,
            let comparison = plan.windowComparison(frame: ScreenRect.fromTopLeft(frame, primaryHeight: Screens.primaryHeight),
                                                   displays: displays) {
             lines.append(comparison)
@@ -544,7 +553,8 @@ final class AppModel: ObservableObject {
     }
 
     private func readLayout(_ desired: SpanPlan, fromDesktopFrame frame: ScreenRect) throws -> SpanPlan {
-        try desired.readingWindow(frame, on: displays, workAreas: selectedWorkAreas(for: desired))
+        try desired.readingWindow(frame, on: displays, workAreas: selectedWorkAreas(for: desired),
+                                  nativeSourceID: virtualSource.activeNativeDisplayID)
     }
 
     private func placeWindow(_ action: PlacementAction, automatic: Bool = false) {
@@ -779,7 +789,8 @@ final class AppModel: ObservableObject {
             let frames = WindowTrial(before: before, applied: actual, started: Date())
             do {
                 let desktop = ScreenRect.fromTopLeft(actual, primaryHeight: primaryHeight)
-                let layout = try desired.readingWindow(desktop, on: attemptScreens, workAreas: workAreas)
+                let layout = try desired.readingWindow(desktop, on: attemptScreens, workAreas: workAreas,
+                                                       nativeSourceID: virtualSource.activeNativeDisplayID)
                 if automatic {
                     let saved = defaults.array(forKey: confirmationKey(install) + ":bounds") as? [Double]
                     guard let s = saved, s.count == 4,
@@ -1821,6 +1832,7 @@ final class AppModel: ObservableObject {
         var sourceLine = "Virtual source: name=\(virtualSource.name ?? "none"), busy=\(virtualSource.busy ? "yes" : "no"), status=\(sourceStatus)"
         if !virtualSource.lastDiagnostic.isEmpty { sourceLine += " [\(virtualSource.lastDiagnostic)]" }
         lines.append(sourceLine)
+        if !virtualSource.removalDiagnostic.isEmpty { lines.append(virtualSource.removalDiagnostic) }
         lines.append(projector.diagnosticDetail)
         if !lastFailedPlacement.isEmpty { lines += [""] + lastFailedPlacement }
         return lines.joined(separator: "\n")

@@ -32,6 +32,7 @@ final class VirtualSourceController: ObservableObject {
     @Published private(set) var name: String?
     @Published private(set) var status = ""
     @Published private(set) var lastDiagnostic = ""
+    private(set) var removalDiagnostic = ""
     @Published private(set) var activeNativeDisplayID: CGDirectDisplayID?
     @Published private(set) var betterDisplayConnected = false
 
@@ -75,6 +76,7 @@ final class VirtualSourceController: ObservableObject {
         guard !busy else { return }
         do { try allowed() } catch { status = error.localizedDescription; return }
         busy = true
+        removalDiagnostic = ""
         let activeProvider: ProviderKind = mode == nil && activeNativeDisplayID != nil ? .native : provider
         status = mode == nil ? "Checking the source before disconnecting..." : "Connecting the virtual source..."
         if activeProvider == .native {
@@ -128,7 +130,7 @@ final class VirtualSourceController: ObservableObject {
                         let gamePIDs = try MacWoWProcesses.runningPIDs()
                         try DispatchQueue.main.sync {
                             try allowed()
-                            try Self.checkRemoval(id, gamePIDs: gamePIDs)
+                            try self.checkRemoval(id, gamePIDs: gamePIDs)
                         }
                     }, online: { id in
                         DispatchQueue.main.sync { Self.stillListed(id) }
@@ -231,7 +233,7 @@ final class VirtualSourceController: ObservableObject {
                         let gamePIDs = try MacWoWProcesses.runningPIDs()
                         try DispatchQueue.main.sync {
                             try allowed()
-                            try Self.checkRemoval(display, gamePIDs: gamePIDs)
+                            try self.checkRemoval(display, gamePIDs: gamePIDs)
                         }
                     }, online: { CGDisplayIsOnline($0) != 0 }, configureDisplay: { display, mode in
                         DispatchQueue.main.sync { Self.applyLoDPIMode(display, mode) }
@@ -330,25 +332,44 @@ final class VirtualSourceController: ObservableObject {
         return "id=\(id) online=\(online) active=\(active) mirror=\(mirror) cg=\(cgSize) ns=\(nsDesc) modes=\(modeSummary)"
     }
 
-    @MainActor private static func checkRemoval(_ id: UInt32, gamePIDs: Set<Int32>) throws {
+    @MainActor private func checkRemoval(_ id: UInt32, gamePIDs: Set<Int32>) throws {
         guard CGDisplayIsOnline(id) != 0 else { throw SourceDisplayError("Waiting for macOS to identify the source. Retry Disconnect.") }
         let games = gamePIDs.union(NSWorkspace.shared.runningApplications.filter(WowWindow.isWoW).map(\.processIdentifier))
+        let source = CGDisplayBounds(id)
+        removalDiagnostic = "Disconnect check (Quartz top-left points): source \(id) \(source)"
         var frames: [[CGRect?]] = []
         if !games.isEmpty {
             guard let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else {
                 throw SourceDisplayError("Cannot verify WoW's position. Restore or exit WoW before disconnecting.")
             }
-            frames = games.map { game -> [CGRect?] in
-                windows.filter {
+            for game in games.sorted() {
+                let entries = windows.filter {
                     ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == game &&
                     ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0
-                }.map { window -> CGRect? in
-                    guard let bounds = window[kCGWindowBounds as String] as? [String: Any] else { return nil }
-                    return CGRect(dictionaryRepresentation: bounds as CFDictionary)
                 }
+                var visible: [CGRect?] = []
+                var hidden: [CGRect?] = []
+                removalDiagnostic += "\nWoW PID \(game), \(entries.count) normal-layer windows."
+                for entry in entries {
+                    let bounds = entry[kCGWindowBounds as String] as? [String: Any]
+                    let frame = bounds.flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+                    let onScreen = (entry[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue == true
+                    if onScreen { visible.append(frame) } else { hidden.append(frame) }
+                    let number = (entry[kCGWindowNumber as String] as? NSNumber)?.stringValue ?? "?"
+                    let geometry = frame.map { String(describing: $0) } ?? "unreadable"
+                    removalDiagnostic += "\nWindow \(number) \(onScreen ? "onscreen" : "offscreen") \(geometry)"
+                }
+                var ax: [CGRect]?
+                if !hidden.isEmpty, Accessibility.isTrusted(), let app = NSRunningApplication(processIdentifier: game) {
+                    ax = WowWindow.visibleWindowFrames(app: app)
+                }
+                let checked = SourceDisplayRemoval.framesToCheck(visible: visible, hidden: hidden, accessibility: ax)
+                let inventory = ax.map { String(describing: $0) } ?? (hidden.isEmpty ? "not needed" : "unavailable")
+                removalDiagnostic += "\nChecked \(checked.count) frames. AX inventory \(inventory)."
+                frames.append(checked)
             }
         }
-        try SourceDisplayRemoval.check(bounds: CGDisplayBounds(id), isMain: CGMainDisplayID() == id,
+        try SourceDisplayRemoval.check(bounds: source, isMain: CGMainDisplayID() == id,
                                        screenCount: NSScreen.screens.count, windowsByGame: frames)
     }
 }

@@ -153,6 +153,10 @@ struct ContentView: View {
                     .labelsHidden()
                     .disabled(source.isSourceConnected || source.busy || projector.running)
                 }
+                if source.provider == .native {
+                    Text("If macOS asks what to show, select Extended Display, then Choose Display. Quitting Companion removes this display. Create it again after reopening.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
                     Button("Create / Connect Source") { source.connect(width: width, height: height, allowed: checkSource) }
                     Button("Disconnect Source") { source.disconnect(allowed: checkSource) }
@@ -301,7 +305,6 @@ struct ActionsRow: View {
             Button("Test WoW Span") { model.reviewSpan() }
                 .buttonStyle(OffhandButtonStyle(height: 44, fontSize: 12, fill: true))
                 .help("Try the window placement for 20 seconds. Keep it to write the addon layout.")
-                .disabled(model.planProblem != nil)
             Button("Restore Window") { model.restore() }
                 .buttonStyle(OffhandButtonStyle(height: 44, fontSize: 12, fill: true))
                 .help("Restore the selected client's saved window and layout.")

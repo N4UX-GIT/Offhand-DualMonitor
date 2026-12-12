@@ -62,7 +62,6 @@ struct MenuContent: View {
         } else {
             Button("Span WoW Now") { model.span() }
             Button("Test WoW Span") { openDashboard(); model.reviewSpan() }
-                .disabled(model.planProblem != nil)
             Button("Restore Window") { model.restore() }
         }
         Toggle("Automatically Span on Launch", isOn: $model.autoSpan)

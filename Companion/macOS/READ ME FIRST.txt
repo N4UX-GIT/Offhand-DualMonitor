@@ -48,12 +48,15 @@ WHAT THE APP DOES
 NATIVE PROJECTION TEST (macOS 14 or later)
 ----------------------------------------
 
-  If WoW snaps back to one monitor, use BetterDisplay with CLI access enabled
-  in its Integration settings. Companion opens it when needed. In Setup, choose Two
+  If WoW snaps back to one monitor, try macOS Native in Advanced. For the
+  BetterDisplay provider, enable CLI access in its Integration settings.
+  Companion opens BetterDisplay when needed. In Setup, choose Two
   displays and select the physical Mainhand and Workspace monitors. In Advanced,
   click Size from Selected Monitors. Companion fills in the source size and shows
   the split settings for those monitors. You can find them again in the Activity Log.
   You can also enter a size manually. Click Create / Connect Source.
+  If macOS asks what to show on Offhand Virtual Display, select Extended
+  Display on the right and click Choose Display. Do this on each connection.
   Wait for Connected, then choose the displayed Offhand source in Setup.
   You can also use an extended virtual display you have already configured.
   Keep a single-display layout with Mainhand and one Workspace on that source.
@@ -69,8 +72,9 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   Mainhand and Workspace projection windows. Pressing Escape while hovering
   over a projection window turns input off. Closing either view stops both.
   Stop projection and restore WoW to a physical display. In Advanced, choose
-  Disconnect Source. Companion keeps its BetterDisplay definition for reuse.
-  Quitting Companion leaves the source connected. Reopen Companion to disconnect it.
+  Disconnect Source. Quitting Companion removes the macOS Native display.
+  Create it again when you reopen Companion. BetterDisplay keeps its source
+  connected across Companion restarts and saves its definition for reuse.
 
 
 INSTALLING A TEST COPY

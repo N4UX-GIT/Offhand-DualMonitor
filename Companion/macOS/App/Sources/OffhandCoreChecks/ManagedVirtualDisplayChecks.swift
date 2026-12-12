@@ -189,6 +189,26 @@ func checkManagedVirtualDisplay() {
         let source = CGRect(x: -4500, y: 0, width: 4500, height: 1112)
         let safe = CGRect(x: 0, y: 50, width: 1920, height: 960)
         try SourceDisplayRemoval.check(bounds: source, isMain: false, screenCount: 2, windowsByGame: [[safe]])
+        // Quartz coordinates for the upper primary monitor and the lower pair.
+        let virtual = CGRect(x: 2560, y: -28, width: 3840, height: 1108)
+        let restored = CGRect(x: 0, y: 166, width: 2560, height: 749)
+        let lower = CGRect(x: 2056, y: 1155, width: 1920, height: 569)
+        let oldWindow = CGRect(x: 2560, y: -28, width: 3834, height: 1108)
+        for physical in [restored, lower] {
+            let checked = SourceDisplayRemoval.framesToCheck(visible: [physical], hidden: [oldWindow, .zero],
+                                                             accessibility: [physical])
+            try SourceDisplayRemoval.check(bounds: virtual, isMain: false, screenCount: 4, windowsByGame: [checked])
+            check(checked == [physical], "corroborated physical WoW window with offscreen surfaces")
+        }
+        for ax: [CGRect]? in [nil, [], [restored], [lower, oldWindow]] {
+            let checked = SourceDisplayRemoval.framesToCheck(visible: [lower], hidden: [oldWindow], accessibility: ax)
+            check(rejects { try SourceDisplayRemoval.check(bounds: virtual, isMain: false, screenCount: 4, windowsByGame: [checked]) },
+                  "an incomplete or conflicting inventory cannot clear an offscreen overlap")
+        }
+        let overlap = lower.offsetBy(dx: 0, dy: -76)
+        let current = SourceDisplayRemoval.framesToCheck(visible: [overlap], hidden: [.zero], accessibility: [overlap])
+        check(rejects { try SourceDisplayRemoval.check(bounds: virtual, isMain: false, screenCount: 4, windowsByGame: [[restored], current]) },
+              "one point of live overlap in another client blocks removal")
         for windows: [[CGRect?]] in [[[]], [[nil]], [[safe], [safe.offsetBy(dx: -1, dy: 0)]]] {
             check(rejects { try SourceDisplayRemoval.check(bounds: source, isMain: false, screenCount: 2, windowsByGame: windows) },
                   "missing, unreadable or overlapping game window blocks disconnect")
