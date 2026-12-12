@@ -321,6 +321,25 @@ AtlasLootClassic Continued), `Attune`, `Auctionator`, `BetterBlizzFrames`,
 `Bridges/ForeverDungeonJournal/Anchors.lua` (id `ForeverDungeonJournalAnchors`)
 adds the same handling for DungeonJournal's windows beside its existing bridge.
 
+A second round covers addons below the top 100 of that listing (ranks 101 to 200,
+read on 2026-12-09) and a few that players asked about, again from source and
+without a live check: `Achievements`, `Angleur`, `Capping`, `CraftersJournal`,
+`CraftProfit`, `DarkMode`, `DoesItDie`, `DoesItDiePlus` (folder
+`UsefulPlatesAndTooltips`), `MountRoutePlanner`, `Myslot`, `PallyPower`, `RareNet`,
+`Skillwright`, `SpellActivationOverlay` and `TrainerSpells`. All are plain tables
+of spots; `PallyPower` also keeps the addon's saved offsets at its own default
+while it holds the header.
+
+Nine more from the same round go beyond a table of spots, each step inside
+`pcall` and described in its README: `BooksOnMap` (folder `Books_on_map_Forever`;
+keeps the slide-in home of its windows in step), `DungeonsForever`, `Grid2` (the
+untouched default of the layout frame only, with its saved position kept),
+`Guidelime` and `WhisperMessenger` (saved positions kept at the addon default
+while held), `LoreForever` (three alternative spots of its move bar), `OpenXP`
+(re-places the item button and target list beside a moved card), `SocialDiary`
+(folder `social_diary`) and `TotalRP3` (folder `totalRP3`; also the game popups
+Total RP 3 re-centres, put back when they hide).
+
 Several of them go beyond a table of spots, each inside `pcall` and described
 in its README: a full-screen parent or flash fitted to the game rectangle
 (`ForeverAuras`, `WIM`, `DBM`, `ThreatClassic2`), a post-hook that keeps the

@@ -16,7 +16,7 @@
 ## X-Website: https://offhandwow.com/
 ## IconTexture: Interface\AddOns\Offhand\Media\OffhandLogo64x64.blp
 ## LoadSavedVariablesFirst: 1
-## OptionalDeps: DaylightUI, AnglersJournal, Beastfinder, DialogueUI, EasyFishing, ForeverLedger, ForeverPlus, Gathercraft, MobInfo2, Questie, QuestieTrace, RareScanner, AllTheThings, Atlas, AtlasLootClassic, AtlasLootContinued, Attune, Auctionator, BetterBlizzFrames, BetterBlizzPlates, BigWigs, BtWQuests, CooldownManagerCentered, DBM-Core, Decursive, EnhanceQoL, FojjiCore, ForeverAuras, ForeverCore, ForeverLevelingBiS, Gargul, GatherLite, GearQuestForever, GlowingBars, HandyNotes, HealBot, LFGForever, MRT, MaxDps, MiniAuras, MinimapButtonButton, NorthernSkyRaidTools, NovaInstanceTracker, Pawn, Plater, Plumber, Polestar, Prat-3.0, ShortestPathForever, SilverDragon, Simulationcraft, SkillUpForever, SpeedyAutoLoot, Spoken, ThreatClassic2, TidyPlates_ThreatPlates, VuhDo, WIM, WhatsTraining, ForeverDungeonJournal, ForeverDungeonRoutes, BeastTrainingTracker, WaypointUI
+## OptionalDeps: DaylightUI, AnglersJournal, Beastfinder, DialogueUI, EasyFishing, ForeverLedger, ForeverPlus, Gathercraft, MobInfo2, Questie, QuestieTrace, RareScanner, AllTheThings, Atlas, AtlasLootClassic, AtlasLootContinued, Attune, Auctionator, BetterBlizzFrames, BetterBlizzPlates, BigWigs, BtWQuests, CooldownManagerCentered, DBM-Core, Decursive, EnhanceQoL, FojjiCore, ForeverAuras, ForeverCore, ForeverLevelingBiS, Gargul, GatherLite, GearQuestForever, GlowingBars, HandyNotes, HealBot, LFGForever, MRT, MaxDps, MiniAuras, MinimapButtonButton, NorthernSkyRaidTools, NovaInstanceTracker, Pawn, Plater, Plumber, Polestar, Prat-3.0, ShortestPathForever, SilverDragon, Simulationcraft, SkillUpForever, SpeedyAutoLoot, Spoken, ThreatClassic2, TidyPlates_ThreatPlates, VuhDo, WIM, WhatsTraining, ForeverDungeonJournal, ForeverDungeonRoutes, BeastTrainingTracker, WaypointUI, Achievements, Angleur, Capping, CraftersJournal, CraftProfit, DarkMode, DoesItDie, UsefulPlatesAndTooltips, MountRoutePlanner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay, TrainerSpells, Books_on_map_Forever, DungeonsForever, Grid2, Guidelime, LoreForever, OpenXP, social_diary, totalRP3, WhisperMessenger
 ## SavedVariables: OffhandDB
 ## SavedVariablesPerCharacter: OffhandCharDB
 
@@ -124,9 +124,11 @@ UI\Wizard.lua
 # Built-in Bridges
 Bridges\Shared\DefaultAnchors.lua
 Bridges\Ace3\Bridge.lua
+Bridges\Achievements\Bridge.lua
 Bridges\AdiBags\Bridge.lua
 Bridges\AllTheThings\Bridge.lua
 Bridges\AnglersJournal\Bridge.lua
+Bridges\Angleur\Bridge.lua
 Bridges\ArkInventory\Bridge.lua
 Bridges\ArkInventory\Bags.lua
 Bridges\Atlas\Bridge.lua
@@ -150,21 +152,29 @@ Bridges\BetterBlizzFrames\Bridge.lua
 Bridges\BetterBlizzPlates\Bridge.lua
 Bridges\BigWigs\Bridge.lua
 Bridges\BlizzMove\Bridge.lua
+Bridges\BooksOnMap\Bridge.lua
 Bridges\BtWQuests\Bridge.lua
 Bridges\BugSack\Bridge.lua
+Bridges\Capping\Bridge.lua
 Bridges\Carbonite\Bridge.lua
 Bridges\Cell\Bridge.lua
 Bridges\Chattynator\Bridge.lua
 Bridges\ClassicUIForever\Bridge.lua
 Bridges\ConsolePort\Bridge.lua
 Bridges\CooldownManagerCentered\Bridge.lua
+Bridges\CraftersJournal\Bridge.lua
+Bridges\CraftProfit\Bridge.lua
+Bridges\DarkMode\Bridge.lua
 Bridges\DBM\Bridge.lua
 Bridges\Decursive\Bridge.lua
 Bridges\Details\Bridge.lua
 Bridges\DialogueUI\Bridge.lua
+Bridges\DoesItDie\Bridge.lua
+Bridges\DoesItDiePlus\Bridge.lua
 Bridges\Dominos\Bridge.lua
 Bridges\DonCore\Bridge.lua
 Bridges\DragonUI\Layout.lua
+Bridges\DungeonsForever\Bridge.lua
 Bridges\EasyFishing\Bridge.lua
 Bridges\EllesmereUI\Bridge.lua
 Bridges\EllesmereUI\Bags.lua
@@ -191,6 +201,8 @@ Bridges\Gathercraft\Bridge.lua
 Bridges\GatherLite\Bridge.lua
 Bridges\GearQuest\Bridge.lua
 Bridges\GlowingBars\Bridge.lua
+Bridges\Grid2\Bridge.lua
+Bridges\Guidelime\Bridge.lua
 Bridges\HandyNotes\Bridge.lua
 Bridges\HealBot\Bridge.lua
 Bridges\Inventorian\Bridge.lua
@@ -202,6 +214,7 @@ Bridges\LFGForever\Bridge.lua
 Bridges\LibQTip\Bridge.lua
 Bridges\LibUIDropDownMenu\Bridge.lua
 Bridges\LibWindow\Bridge.lua
+Bridges\LoreForever\Bridge.lua
 Bridges\MapUtils\Bridge.lua
 Bridges\MapWise\Data.lua
 Bridges\MapWise\Bridge.lua
@@ -210,9 +223,11 @@ Bridges\MiniAuras\Bridge.lua
 Bridges\MinimapButtonButton\Bridge.lua
 Bridges\MobInfo2\Bridge.lua
 Bridges\Mapster\Bridge.lua
+Bridges\MountRoutePlanner\Bridge.lua
 Bridges\MoveAny\Bridge.lua
 Bridges\MoveMyBags\Bridge.lua
 Bridges\MRT\Bridge.lua
+Bridges\Myslot\Bridge.lua
 Bridges\NorthernSkyRaidTools\Bridge.lua
 Bridges\NovaInstanceTracker\Bridge.lua
 Bridges\OneForAll\Data.lua
@@ -222,6 +237,8 @@ Bridges\OpenMap\Contract.lua
 Bridges\OpenMap\Recovery.lua
 Bridges\OpenMap\Map.lua
 Bridges\OpenMap\Init.lua
+Bridges\OpenXP\Bridge.lua
+Bridges\PallyPower\Bridge.lua
 Bridges\Pawn\Bridge.lua
 Bridges\PitBull4\Bridge.lua
 Bridges\Plater\Bridge.lua
@@ -234,6 +251,7 @@ Bridges\ProcDoc\Bridge.lua
 Bridges\Questie\Bridge.lua
 Bridges\Questie\Rules.lua
 Bridges\Questie\Options.lua
+Bridges\RareNet\Bridge.lua
 Bridges\RareScanner\Bridge.lua
 Bridges\RedIsFriend\Bridge.lua
 Bridges\RestedXP\Bridge.lua
@@ -244,7 +262,10 @@ Bridges\ShortestPathForever\Bridge.lua
 Bridges\SilverDragon\Bridge.lua
 Bridges\Simulationcraft\Bridge.lua
 Bridges\SkillUpForever\Bridge.lua
+Bridges\Skillwright\Bridge.lua
+Bridges\SocialDiary\Bridge.lua
 Bridges\SpeedyAutoLoot\Bridge.lua
+Bridges\SpellActivationOverlay\Bridge.lua
 Bridges\Spoken\Bridge.lua
 Bridges\ThreatClassic2\Bridge.lua
 Bridges\ThreatPlates\Bridge.lua
@@ -252,10 +273,13 @@ Bridges\TinyTooltip\Bridge.lua
 Bridges\TinyTooltipReforged\Bridge.lua
 Bridges\TipTac\Bridge.lua
 Bridges\Titan\Bridge.lua
+Bridges\TotalRP3\Bridge.lua
+Bridges\TrainerSpells\Bridge.lua
 Bridges\Tukui\Bridge.lua
 Bridges\VuhDo\Bridge.lua
 Bridges\WaypointUI\Bridge.lua
 Bridges\WhatsTraining\Bridge.lua
+Bridges\WhisperMessenger\Bridge.lua
 Bridges\WIM\Bridge.lua
 Bridges\XPerl\Bridge.lua
 Bridges\ZPerl\Bridge.lua
