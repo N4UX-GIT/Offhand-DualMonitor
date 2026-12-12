@@ -1,7 +1,7 @@
 # Offhand Beta 50 and Windows Companion Beta 7
 
 **Approved for release after live verification.** Use the [285-file candidate](BETA50-RELEASE-AUDIT.md#full-merge-for-review)
-from `3d9a01e3`. The old 279-file pair and earlier bundles are superseded.
+from `3d9a01e3`. The reviewed tag target is `b7a0377b`, which includes the final live records. The old 279-file pair and earlier bundles are superseded.
 Both live checks passed on this ZIP. Earlier observations are archived for comparison.
 
 1. Review the [addon notes](../RELEASE_NOTES.md), [Companion notes](COMPANION-BETA7-NOTES.md),

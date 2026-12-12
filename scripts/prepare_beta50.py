@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 # Full merge for review. Pin its receipt commit after the two new live runs.
-SOURCE = "3d9a01e3650dc39787833e405c1fd22698f5b04f"
+SOURCE = "b7a0377b652d807a7add62dba1f5d2e846c6cc85"
 ADDON = "v2.1.5-beta.50"
 COMPANION = "v2.1.9-beta.7"
 ADDON_ZIP = f"Offhand-{ADDON}.zip"
