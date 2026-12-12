@@ -74,7 +74,9 @@ final class ClientView: NSView {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let reply = URL(fileURLWithPath: CommandLine.arguments[1])
+let directory = Bundle.main.bundleURL.deletingLastPathComponent()
+let reply = directory.appendingPathComponent("observation.json")
+let request = directory.appendingPathComponent("command.json")
 let window = NSWindow(contentRect: CGRect(x: 80, y: 80, width: 640, height: 360),
                       styleMask: .borderless, backing: .buffered, defer: false)
 window.hasShadow = false
@@ -82,23 +84,29 @@ let view = ClientView(frame: window.frame)
 window.contentView = view
 window.orderFrontRegardless()
 
-DispatchQueue.global().async {
-    while let line = readLine() {
-        guard let command = try? JSONDecoder().decode(ProbeCommand.self, from: Data(line.utf8)) else { break }
-        DispatchQueue.main.sync {
-            if let frame = command.frame {
-                window.setFrame(frame, display: true)
-                window.orderFrontRegardless()
-            }
-            command.replay.forEach(view.replay)
-            let report = ProbeReply(sequence: command.sequence, pid: ProcessInfo.processInfo.processIdentifier,
-                windowID: UInt32(window.windowNumber), frame: window.frame, cursor: NSEvent.mouseLocation,
-                systemEvents: view.systemEvents, replayEvents: view.replayEvents)
-            do {
-                try JSONEncoder().encode(report).write(to: reply, options: .atomic)
-            } catch { fatalError("Cannot publish client observation: \(error)") }
-        }
+var sequence = 0
+let deadline = ProcessInfo.processInfo.systemUptime + 60
+@MainActor func poll() {
+    if ProcessInfo.processInfo.systemUptime > deadline || !FileManager.default.fileExists(atPath: directory.path) {
+        NSApp.terminate(nil)
+        return
     }
-    DispatchQueue.main.async { NSApp.terminate(nil) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { poll() }
+    guard let bytes = try? Data(contentsOf: request),
+          let command = try? JSONDecoder().decode(ProbeCommand.self, from: bytes),
+          command.sequence > sequence else { return }
+    sequence = command.sequence
+    if let frame = command.frame {
+        window.setFrame(frame, display: true)
+        window.orderFrontRegardless()
+    }
+    command.replay.forEach(view.replay)
+    let report = ProbeReply(sequence: command.sequence, pid: ProcessInfo.processInfo.processIdentifier,
+        windowID: UInt32(window.windowNumber), frame: window.frame, cursor: NSEvent.mouseLocation,
+        systemEvents: view.systemEvents, replayEvents: view.replayEvents)
+    do {
+        try JSONEncoder().encode(report).write(to: reply, options: .atomic)
+    } catch { fatalError("Cannot publish client observation: \(error)") }
 }
+DispatchQueue.main.async { poll() }
 app.run()

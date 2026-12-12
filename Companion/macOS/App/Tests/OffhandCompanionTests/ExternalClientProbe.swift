@@ -7,33 +7,31 @@ import XCTest
 
 @MainActor
 private final class ClientProcess {
-    let process = Process()
-    private let commands = Pipe()
+    let process: NSRunningApplication
+    private let commands: URL
     private let reply: URL
     private var sequence = 0
 
-    init(executable: URL, directory: URL) throws {
+    init(app: URL, directory: URL) async throws {
+        commands = directory.appendingPathComponent("command.json")
         reply = directory.appendingPathComponent("observation.json")
-        process.executableURL = executable
-        process.arguments = [reply.path]
-        process.standardInput = commands
-        try process.run()
+        // LaunchServices supplies the bundle and launch date used by GameWindow.
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        process = try await NSWorkspace.shared.openApplication(at: app, configuration: config)
+        print("CLIENT-PROBE launched \(process.processIdentifier) bundle=\(String(describing: process.bundleURL)) date=\(String(describing: process.launchDate))")
     }
 
     func stop() {
-        try? commands.fileHandleForWriting.close()
-        if process.isRunning { process.terminate() }
-        process.waitUntilExit()
+        if !process.isTerminated { process.terminate() }
     }
 
     func observe(frame: CGRect? = nil, replay: [ProbeInput] = []) async throws -> ProbeReply {
         sequence += 1
         let request = ProbeCommand(sequence: sequence, frame: frame, replay: replay)
-        var data = try JSONEncoder().encode(request)
-        data.append(10)
-        try commands.fileHandleForWriting.write(contentsOf: data)
+        try JSONEncoder().encode(request).write(to: commands, options: .atomic)
         let limit = ProcessInfo.processInfo.systemUptime + 5
-        while process.isRunning && ProcessInfo.processInfo.systemUptime < limit {
+        while !process.isTerminated && ProcessInfo.processInfo.systemUptime < limit {
             NativeRegistrationTests.pumpEvents()
             if let bytes = try? Data(contentsOf: reply),
                let observation = try? JSONDecoder().decode(ProbeReply.self, from: bytes),
@@ -60,7 +58,7 @@ extension NativeGameFixture {
         try files.createDirectory(at: layout.deletingLastPathComponent(), withIntermediateDirectories: true)
         let bytes = Data(TopologyWriter.lua(plan, generatedAt: TopologyWriter.timestamp()).utf8)
         try bytes.write(to: layout, options: .atomic)
-        let client = try ClientProcess(executable: executable, directory: directory)
+        let client = try await ClientProcess(app: app, directory: directory)
         defer { client.stop() }
         let original = try await client.observe()
         XCTAssertNotEqual(original.pid, ProcessInfo.processInfo.processIdentifier)
@@ -164,16 +162,27 @@ extension NativeGameFixture {
 
     private func checkSystemInput(client: ClientProcess, game: ProjectedGame) async throws {
         try game.authorizeInput()
-        defer { game.release() }
+        let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
+        defer {
+            game.release()
+            _ = CGWarpMouseCursorPosition(saved)
+        }
+        func pause() async throws { try await Task.sleep(nanoseconds: 80_000_000) }
         for surface in [game.mainhand, game.workspace] {
             let x = Int(surface.pixels.midX)
             let y = Int(surface.pixels.midY)
             try game.send(.down, x: x, y: y)
+            try await pause()
             try game.send(.drag, x: x + 30, y: y + 25)
+            try await pause()
             try game.send(.up, x: x + 30, y: y + 25)
+            try await pause()
             try game.send(.down, button: .right, x: x, y: y)
+            try await pause()
             try game.send(.up, button: .right, x: x, y: y)
+            try await pause()
             try game.scroll(x: x, y: y, deltaY: 2, deltaX: -1)
+            try await pause()
         }
         let kinds: [CGEventType] = [.leftMouseDown, .leftMouseDragged, .leftMouseUp,
                                     .rightMouseDown, .rightMouseUp, .scrollWheel]

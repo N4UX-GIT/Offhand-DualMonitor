@@ -1,6 +1,6 @@
 import Foundation
 
-// The test process owns the command pipe. Replies include only events received
+// The test process owns the command file. Replies include only events received
 // by the fixture window and the cursor position sampled in its own process.
 struct ProbeInput: Codable, Equatable {
     let type: UInt32
