@@ -704,6 +704,7 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         or popupKey == "OFFHAND_MAINHAND_LAYOUT_RELOAD"
         or popupKey == "OFFHAND_MAINHAND_LAYOUT_SELECT"
         or popupKey == "OFFHAND_HUD_SETUP_REMINDER"
+        or popupKey == "OFFHAND_GAMEPAD_AIM"
         or popupKey == "OFFHAND_CHARACTER_SETUP"
         or (popupKey ~= nil and Offhand.HUDTransfer and Offhand.HUDTransfer.reloadPopup == popupKey)
         or readyPopup
@@ -1216,6 +1217,19 @@ local function SetupWindowOpen()
         or (Offhand.Wizard and Offhand.Wizard.IsOpen and Offhand.Wizard:IsOpen())
 end
 
+function Offhand:ShowControllerSpanHint(hint, metrics)
+    if self._displayGeometryTransitionActive or self:IsBlizzardInputReserved() or InCombatLockdown()
+        or SetupWindowOpen() or (SettingsPanel and SettingsPanel:IsShown())
+        or (GameMenuFrame and GameMenuFrame:IsShown())
+        or (self._gamepadSafePopup and self._gamepadSafePopup.popupKey
+            and self._gamepadSafePopup.popupKey ~= "OFFHAND_GAMEPAD_AIM") then return false end
+    StaticPopupDialogs.OFFHAND_GAMEPAD_AIM = {
+        text = self.L[hint], button1 = self.L["BTN_CLOSE"],
+        timeout = 0, whileDead = true, hideOnEscape = true,
+    }
+    return self:ShowPopup("OFFHAND_GAMEPAD_AIM", nil, nil, nil, metrics)
+end
+
 function Offhand:RefreshSetupRecoveryPriority()
     local hud = self.HUD
     if not hud then return end
@@ -1576,7 +1590,10 @@ eventFrame:RegisterEvent("DISPLAY_SIZE_CHANGED")
 eventFrame:RegisterEvent("CINEMATIC_START")
 eventFrame:RegisterEvent("CINEMATIC_STOP")
 if Offhand.isRetail or Offhand.isForever then eventFrame:RegisterEvent("PLAY_MOVIE") end
-if Offhand.isForever then eventFrame:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION") end
+if Offhand.isForever then
+    eventFrame:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION")
+    eventFrame:RegisterEvent("CVAR_UPDATE")
+end
 eventFrame:RegisterEvent("PLAYER_CONTROL_LOST")
 eventFrame:RegisterEvent("PLAYER_CONTROL_GAINED")
 
@@ -1780,7 +1797,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 Offhand.Viewport:ScheduleSettledCompanionRefresh()
             end
             local entryMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
-            if shouldEvaluateNotices and Offhand.CheckControllerSpanMode then Offhand:CheckControllerSpanMode(entryMetrics) end
+            if shouldEvaluateNotices and Offhand.isForever and Offhand.ScheduleControllerSpanCheck then
+                Offhand:ScheduleControllerSpanCheck()
+            end
             if Offhand.RawMouse and Offhand.RawMouse.Refresh then
                 Offhand.RawMouse:Refresh(entryMetrics)
             end
@@ -1801,10 +1820,16 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             end
         end)
 
-    elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" and Offhand._hasEnteredWorld then
-        C_Timer.After(0, function()
-            if not Offhand._loggingOut then Offhand:CheckControllerSpanMode(Offhand.Viewport:GetMetrics()) end
-        end)
+    elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" or (event == "CVAR_UPDATE"
+        and type(arg1) == "string" and arg1:lower() == "inputdeviceinterfacestyle") then
+        -- A fast off/on or a UI reload can precede the deferred check. Re-arm
+        -- the notice when the event reports leaving the previously hinted mode.
+        local style = event == "INPUT_DEVICE_INTERFACE_TRANSITION" and arg1 or tonumber((...))
+        if type(style) == "number" and OffhandCharDB and Enum and Enum.InputDeviceInterfaceType then
+            local hint = style == Enum.InputDeviceInterfaceType.Gamepad and "CONTROLLER_SPAN_ON_HINT" or "CONTROLLER_SPAN_OFF_HINT"
+            if OffhandCharDB.controllerSpanHint ~= hint then OffhandCharDB.controllerSpanHint = nil end
+        end
+        Offhand:ScheduleControllerSpanCheck()
     elseif event == "PLAYER_CONTROL_LOST" then
         Offhand._playerControlLost = true
         -- PLAYER_CONTROL_LOST also fires on flight paths, fears, and charms.
@@ -1940,6 +1965,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 end
                 if generation == Offhand._displayGeometryGeneration then
                     Offhand._displayGeometryTransitionActive = false
+                    if Offhand.isForever and Offhand.ScheduleControllerSpanCheck then Offhand:ScheduleControllerSpanCheck() end
                     if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
                         Offhand.Viewport:ScheduleSettledCompanionRefresh()
                     end

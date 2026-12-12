@@ -57,17 +57,38 @@ function Offhand:IsGamepadUIEnabled()
     return false
 end
 
--- The interface style persists across individual mouse and controller inputs.
--- Remember it across the reload that may accompany a style change.
+-- Remember the notice actually presented. A mode change can reload the UI
+-- before the Companion geometry or Blizzard's settings panel settles.
 function Offhand:CheckControllerSpanMode(metrics)
     if not self.isForever or type(OffhandCharDB) ~= "table" then return end
     local gamepad = self:IsGamepadUIEnabled()
-    local previous = OffhandCharDB.lastControllerSpanGamepadUI
-    OffhandCharDB.lastControllerSpanGamepadUI = gamepad
-    if previous == nil or previous == gamepad or not (self.db and self.db.enabled)
-        or not (metrics and metrics.companionTopology and metrics.topologyMode == "DUAL_DISPLAY")
-        or type(metrics.controllerAimActive) ~= "boolean" or metrics.controllerAimActive == gamepad then return end
-    self:Print(self.L[gamepad and "CONTROLLER_SPAN_ON_HINT" or "CONTROLLER_SPAN_OFF_HINT"])
+    local hint = gamepad and "CONTROLLER_SPAN_ON_HINT" or "CONTROLLER_SPAN_OFF_HINT"
+    if OffhandCharDB.controllerSpanHint ~= hint then OffhandCharDB.controllerSpanHint = nil end
+    local eligible = self.db and self.db.enabled and metrics and metrics.companionTopology
+        and metrics.topologyMode == "DUAL_DISPLAY" and type(metrics.controllerAimActive) == "boolean"
+    if not eligible or metrics.controllerAimActive == gamepad then
+        if eligible then OffhandCharDB.controllerSpanHint = nil end
+        if self._gamepadSafePopup and self._gamepadSafePopup.popupKey == "OFFHAND_GAMEPAD_AIM" then
+            self:HidePopup("OFFHAND_GAMEPAD_AIM")
+        end
+        return
+    end
+    if OffhandCharDB.controllerSpanHint == hint then return end
+    if self:ShowControllerSpanHint(hint, metrics) then
+        OffhandCharDB.controllerSpanHint = hint
+        self:Print(self.L[hint])
+    else
+        self:ScheduleControllerSpanCheck()
+    end
+end
+
+function Offhand:ScheduleControllerSpanCheck()
+    if self._controllerSpanCheckScheduled or not self._hasEnteredWorld or self._loggingOut then return end
+    self._controllerSpanCheckScheduled = true
+    C_Timer.After(1, function()
+        self._controllerSpanCheckScheduled = nil
+        if not self._loggingOut then self:CheckControllerSpanMode(self.Viewport:GetMetrics()) end
+    end)
 end
 
 local function ClientProjectLabel()

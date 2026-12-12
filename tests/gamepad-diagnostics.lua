@@ -110,6 +110,12 @@ do
     local client = {isForever = true, db = {enabled = true}, L = {
         CONTROLLER_SPAN_ON_HINT = "on", CONTROLLER_SPAN_OFF_HINT = "off",
     }, Print = function(_, hint) table.insert(hints, hint) end}
+    local visible, blocked = {}, true
+    function client:ShowControllerSpanHint(hint)
+        if blocked then return false end
+        visible[#visible + 1] = hint
+        return true
+    end
     assert(loadfile("Core/ClientRuntime.lua"))("Offhand", client)
     Enum = {InputDeviceInterfaceType = {Gamepad = 1}}
     C_InputInterfaceStyle = {GetCurrentStyle = function() return style end}
@@ -117,14 +123,24 @@ do
     local m = {companionTopology = true, topologyMode = "DUAL_DISPLAY", controllerAimActive = false}
     client:CheckControllerSpanMode(m)
     style = 1
+    OffhandCharDB.lastControllerSpanGamepadUI = true -- older build already observed this style
+    client:CheckControllerSpanMode({topologyStatus = "MISMATCH"})
+    client:CheckControllerSpanMode(m)
+    assert(#hints == 0 and #visible == 0, "unready layout and open settings cannot consume a notice")
+    blocked = false
     client:CheckControllerSpanMode(m)
     client:CheckControllerSpanMode(m)
-    assert(#hints == 1 and hints[1] == "on")
+    assert(#visible == 1 and visible[1] == "CONTROLLER_SPAN_ON_HINT" and #hints == 1 and hints[1] == "on")
+    style = 0
+    client:CheckControllerSpanMode(m)
+    style = 1
+    client:CheckControllerSpanMode(m)
+    assert(#visible == 2 and hints[2] == "on", "re-enabling Gamepad UI must show the notice again")
     m.controllerAimActive, style = true, 0
     client:CheckControllerSpanMode(m)
-    assert(#hints == 2 and hints[2] == "off")
+    assert(#hints == 3 and hints[3] == "off")
     m.controllerAimActive, style = nil, 1
     client:CheckControllerSpanMode(m)
-    assert(#hints == 2, "legacy and ineligible plans have no mode prompt")
+    assert(#hints == 3, "legacy and ineligible plans have no mode prompt")
 end
 print("PASS: gamepad capture records bounded panel, focus, input and tooltip transitions")
