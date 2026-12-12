@@ -1418,6 +1418,74 @@ local function ActiveGamepadRect()
     return rect.isSpanned and rect or nil
 end
 
+-- Forever attaches independent search and inventory legends to BOTTOMLEFT.
+-- Focus and paging hints also extend below that edge. Leave the focus
+-- manager, binding groups, item buttons and the bag's saved point alone.
+local bagLegendOffsets = setmetatable({}, {__mode = "k"})
+local bagJumpHints = {"FocusJumpHint", "LeftJumpHint", "RightJumpHint"}
+local function PlaceBagLegend(bag, legend, active, used, below, above)
+    if not legend or legend:IsForbidden() or legend:IsProtected() or legend:GetParent() ~= bag
+        or legend:GetNumPoints() ~= 1 then return used end
+    local point, parent, edge, x, y = legend:GetPoint(1)
+    if point ~= "TOPLEFT" or parent ~= bag or edge ~= "BOTTOMLEFT" or x ~= 0
+        or (y ~= 0 and y ~= bagLegendOffsets[legend]) then
+        bagLegendOffsets[legend] = nil
+        return used
+    end
+    local offset = 0
+    if active and legend:IsShown() then
+        local height = LootNumber(legend, "GetHeight")
+        local scale = LootNumber(legend, "GetEffectiveScale")
+        local bagScale = LootNumber(bag, "GetEffectiveScale")
+        if not height or height <= 0 or not scale or scale <= 0 or not bagScale or bagScale <= 0 then return used end
+        local ratio = scale / bagScale
+        local depth = used + height * ratio
+        -- Near the workspace floor, leave room for the drag handle above.
+        offset = (depth > below and (above + depth) or -used) / ratio
+        used = depth + 4
+    end
+    if math.abs(y - offset) > 0.01 then legend:SetPoint("TOPLEFT", bag, "BOTTOMLEFT", 0, offset) end
+    bagLegendOffsets[legend] = offset ~= 0 and offset or nil
+    return used
+end
+
+local function PositionBagLegends()
+    local bag = _G.ContainerFrameCombinedBags
+    if not bag or bag:IsForbidden() or IsPlayerCombatRestricted()
+        or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
+    local search = bag.ContainerFrameBagItemSearchBoxFooterinputLegend
+    local normal = bag.gamepadFooter and bag.gamepadFooter.inputLegend
+    if (not search or not search:IsShown()) and (not normal or not normal:IsShown())
+        and not next(bagLegendOffsets) then return end
+    local active = bag:IsShown() and not (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon())
+        and ActiveGamepadRect()
+    local used, below, above = 0, math.huge, 0
+    if active then
+        local root = bag.FocusFrameParent and bag[bag.FocusFrameParent] or bag
+        for _, name in ipairs(bagJumpHints) do
+            local hint = root[name]
+            if hint and not hint:IsForbidden() and hint:IsShown() then
+                -- Stock 32-unit icon centered four units above the bottom.
+                used = 16
+                break
+            end
+        end
+        local bottom, scale = LootNumber(bag, "GetBottom"), LootNumber(bag, "GetEffectiveScale")
+        local height, parentScale = LootNumber(bag, "GetHeight"), LootNumber(UIParent, "GetEffectiveScale")
+        if bottom and scale and scale > 0 and height and parentScale then
+            local floorY = active.bottom
+            if Offhand.Canvas and Offhand.Canvas.IsFrameOnWorkspace and Offhand.Canvas.IsFrameOnWorkspace(bag) then
+                local m = Offhand.Viewport:GetMetrics()
+                if Offhand.WorkspaceRegions then m = Offhand.WorkspaceRegions:ForFrame(m, bag) end
+                floorY = m.workspaceBottom or 0
+            end
+            below, above = bottom - floorY * parentScale / scale, height + 30
+        end
+    end
+    used = PlaceBagLegend(bag, search, active, used, below, above)
+    PlaceBagLegend(bag, normal, active, used, below, above)
+end
+
 local function PositionInputLegend()
     local frame = _G.GamepadPersistentInputLegend
     if IsPlayerCombatRestricted() or (frame and (frame:IsForbidden() or frame:IsProtected()))
@@ -1688,6 +1756,9 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         local panelInterval = stableGamepadMode and GAMEPAD_ACTIVE_PANEL_INTERVAL
             or GAMEPAD_INACTIVE_PANEL_INTERVAL
         local panelUpdateDue = panelElapsed >= panelInterval
+        if panelUpdateDue and (stableGamepadMode or next(bagLegendOffsets)) then
+            pcall(PositionBagLegends)
+        end
         local shop = _G.CatalogShopFrame
         local visibleShop = stableGamepadMode and shop and not shop:IsForbidden()
             and shop:IsShown() and shop or nil

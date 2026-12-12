@@ -245,6 +245,46 @@ local function editorPart(parent, point, y)
 end
 gamepad = true
 update(); update()
+do
+    local bag = loot()
+    ContainerFrameCombinedBags = bag
+    function bag:GetBottom() return self.bottom end
+    bag.bottom, bag.height = 300, 400
+    local function row()
+        local f = loot()
+        f.y, f.height = 0, 44
+        function f:GetParent() return bag end
+        function f:GetNumPoints() return 1 end
+        function f:GetPoint() return "TOPLEFT", bag, "BOTTOMLEFT", 0, self.y end
+        function f:SetPoint(p, parent, edge, x, y)
+            assert(not combat and p == "TOPLEFT" and parent == bag and edge == "BOTTOMLEFT" and x == 0)
+            self.y, self.writes = y, self.writes + 1
+        end
+        return f
+    end
+    local normal, search, hint = row(), row(), loot()
+    bag.gamepadFooter, bag.ContainerFrameBagItemSearchBoxFooterinputLegend = {inputLegend=normal}, search
+    bag.FocusJumpHint, normal.shown = hint, false
+    update()
+    assert(search.y == -16 and normal.y == 0, "leave room for the focus button")
+    normal.shown, normal.scale = true, 0.5
+    update(); update()
+    assert(search.writes == 1 and normal.y == -128 and normal.writes == 1, "separate search and bag actions once")
+    search.shown, hint.shown, combat = false, false, true
+    update()
+    assert(search.y == -16 and normal.y == -128, "defer through combat")
+    combat = false
+    update()
+    assert(search.y == 0 and normal.y == 0, "restore when the conflict ends")
+    bag.bottom, search.shown = 2, true
+    update()
+    assert(search.y - search.height >= bag.height + 30 and normal.y * normal.scale - 22 > search.y,
+        "a bottom-docked bag needs both rows above the drag handle")
+    normal.y, rect.isSpanned = 12, false
+    update()
+    assert(normal.y == 12 and search.y == 0, "release only our own offsets")
+    rect.isSpanned, ContainerFrameCombinedBags = true, nil
+end
 local editor = editorPart(UIParent, "CENTER", 0)
 local page = editorPart(editor, "BOTTOM", 25)
 GamepadActionBarEditFrame, editor.PageUnit = editor, page
