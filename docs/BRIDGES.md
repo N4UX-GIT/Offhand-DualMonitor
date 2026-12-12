@@ -295,7 +295,7 @@ Built-in default-anchor bridges (each has a README beside it):
 | `Bridges/ForeverLedger` | |
 | `Bridges/Gathercraft` | World-map pins kept off `UIParent` |
 | `Bridges/MobInfo2` | |
-| `Bridges/Questie` | Popup stack dialogs, the QuestieTrace consent prompt, map icons kept off `UIParent`, the tracker width cap, quest item tooltips |
+| `Bridges/Questie` | The My Journey windows, popup stack dialogs, the QuestieTrace consent prompt, map icons kept off `UIParent`, the tracker width cap, quest item tooltips |
 | `Bridges/RareScanner` | The button position RareScanner saves on reset |
 
 They were written against the Forever builds of those addons, so `Available`

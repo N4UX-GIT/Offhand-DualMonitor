@@ -1,6 +1,8 @@
 -- Questie bridge (built into Offhand).
 -- With UIParent spanning every monitor, its middle is the seam between them. Questie puts several things
 -- there: the first-run "choose objective type" window (Modules\Tutorial\ChooseObjectiveType.lua), the
+-- My Journey window with its note and import windows (Questie 12.19: Modules\Journey, each built by
+-- QuestieOptionsWindow.Create, which anchors CENTER on UIParent and saves no position), the
 -- profiler indicator (Modules\Profiler\QuestieProfilerUI.lua), its confirmation dialogs, which
 -- LibPopupStack-1.0 stacks at the top centre of UIParent, and QuestieTrace's consent prompt
 -- (QuestieTrace\Widgets\Dialog.lua), which places itself the same way. Each is moved to the same spot of the
@@ -28,11 +30,36 @@ if type(Shared) ~= "table" or type(Shared.Available) ~= "function" or not Shared
 local fitter = Shared.NewAnchorFitter({
     QuestieTutorialChooseObjectiveType = { "CENTER", "CENTER", 0, 50 },
     QuestieProfilerIndicator = { "TOP", "TOP", 0, -4 },
+    QuestieJourneyFrame = { "CENTER", "CENTER", 0, 15 },        -- Modules\Journey\Window\JourneyWindow.lua
+    QuestieJourneyNoteFrame = { "CENTER", "CENTER", 0, 0 },     -- Modules\Journey\tabs\MyJourney\Note.lua
+    QuestieImportJourneyFrame = { "CENTER", "CENTER", 0, 0 },   -- Modules\Journey\tabs\MyJourney\QuestieJourneyShare.lua
 })
 local bridge = {}
 
 local function horizontallySpanned(l, r, sw)
     return l > 0 or r < sw
+end
+
+-- ---------------------------------------------------------------------
+-- Windows built on their first open. QuestieOptionsWindow.Create makes the
+-- frame, and its caller shows it in the same call, before any Refresh has
+-- seen it. Watching the frame as it is created installs the fitter's OnShow
+-- hook in time, so the window opens on the game rectangle at once.
+-- ---------------------------------------------------------------------
+
+local windowsHooked = false
+
+local function hookWindows()
+    if windowsHooked then return end
+    local loader = _G.QuestieLoader
+    if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return end
+    local ok, factory = pcall(loader.ImportModule, loader, "QuestieOptionsWindow")
+    if not ok or type(factory) ~= "table" or type(factory.Create) ~= "function" then return end
+    windowsHooked = true
+    hooksecurefunc(factory, "Create", function(settings)
+        local name = type(settings) == "table" and settings.name
+        if type(name) == "string" and fitter.spots[name] ~= nil then fitter:Watch(name) end
+    end)
 end
 
 -- ---------------------------------------------------------------------
@@ -235,6 +262,7 @@ end
 
 function bridge:Refresh(reason)
     fitter:Refresh()
+    if not windowsHooked then pcall(hookWindows) end
     if not dialogsHooked then pcall(hookDialogs) end
     if not consentHooked then pcall(hookConsent) end
     if reason ~= "tick" then
