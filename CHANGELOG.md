@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In Forever's Gamepad UI, the action bar editor opens on Mainhand with its preview bar along the bottom. Offhand now checks the loot window's position on the first frame after it opens to reduce the initial jump.
+
 - On Forever in Gamepad UI, Baganator can reopen a persistent Offhand backpack after combat while you keep control of your character. The native Items list and its button prompts now aim for the center of Mainhand. Default focus and navigation hints follow Mainhand's upper-left corner.
 - Added OpenMap 0.8.18 to the reviewed versions for restoring custom map sizes and the quest pane.
 

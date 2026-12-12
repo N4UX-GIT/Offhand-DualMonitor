@@ -179,8 +179,9 @@ LootFrame = loot()
 controller.scripts.OnUpdate(controller, 0.1)
 assert(LootFrame.writes == 0, "idle observer must not inspect/move loot without an open event")
 controller.scripts.OnEvent(controller, "LOOT_OPENED")
-controller.scripts.OnUpdate(controller, 0.1)
-assert(LootFrame.writes == 2)
+assert(LootFrame.writes == 0, "do not reposition during native opening")
+controller.scripts.OnUpdate(controller, 0.005)
+assert(LootFrame.writes == 2, "first render update must not wait for the panel timer")
 controller.scripts.OnUpdate(controller, 0.6)
 LootFrame.left = -20
 controller.scripts.OnUpdate(controller, 1)
@@ -228,4 +229,55 @@ update()
 gamepad = false
 update(); update()
 assert(legend.x == 30 and legend.writes == 3, "leave a third-party anchor alone")
-print("PASS: Forever loot bounds, ownership, scaling and bounded observation")
+
+-- The editor and the alternate action bar have independent UIParent points.
+local function editorPart(parent, point, y)
+    local f = loot()
+    f.x, f.y, f.point, f.protected = 0, y, point, true
+    function f:GetParent() return parent end
+    function f:GetNumPoints() return 1 end
+    function f:GetPoint() return self.point, UIParent, self.point, self.x, self.y end
+    function f:SetPoint(p, rel, edge, x, nextY)
+        assert(not combat and p == point and rel == UIParent and edge == point)
+        self.x, self.y, self.writes = x, nextY, self.writes + 1
+    end
+    return f
+end
+gamepad = true
+update(); update()
+local editor = editorPart(UIParent, "CENTER", 0)
+local page = editorPart(editor, "BOTTOM", 25)
+GamepadActionBarEditFrame, editor.PageUnit = editor, page
+controller.scripts.OnUpdate(controller, 0.005)
+assert(editor.x == 720 and editor.y == -560 and page.x == 720 and page.y == 25)
+update()
+assert(editor.writes == 1 and page.writes == 1)
+UIParent.GetWidth = function() return 5440 end
+UIParent.GetHeight = function() return 4225 end
+rect.bottom, rect.top = 1671, 3111
+combat = true
+update()
+assert(editor.writes == 1 and page.writes == 1)
+combat = false
+update()
+assert(editor.x == 0 and editor.y == 278.5 and page.x == 0 and page.y == 1696)
+editor.scale, page.scale = 0.5, 0.5
+rect.left, rect.right = 0, 2560
+update()
+assert(editor.x == -2880 and editor.y == 557 and page.x == -2880 and page.y == 3367)
+editor.shown = false
+update()
+assert(editor.x == 0 and editor.y == 0 and page.x == 0 and page.y == 25)
+editor.shown, editor.forbidden = true, true
+update()
+assert(editor.x == 0 and page.x == 0)
+editor.forbidden, editor.point, page.userPlaced = false, "TOP", true
+update()
+assert(editor.x == 0 and page.x == 0)
+editor.point, page.userPlaced = "CENTER", false
+update()
+assert(editor.x == -2880 and page.x == -2880)
+page.x, rect.isSpanned = 44, false
+update()
+assert(editor.x == 0 and page.x == 44, "restore only anchors still owned by Offhand")
+print("PASS: Forever loot opening, hint placement and action-bar editor anchors")

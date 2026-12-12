@@ -1372,39 +1372,66 @@ local function LootNumber(frame, method)
     return value
 end
 
--- The persistent hints are children of a tiny root, anchored five units
--- inside UIParent. Preserve that inset relative to the playable display.
-local legendOwner, legendX, legendY
-local function PositionInputLegend()
-    local frame = _G.GamepadPersistentInputLegend
-    if frame ~= legendOwner then legendOwner, legendX, legendY = nil, nil, nil end
-    if not frame or IsPlayerCombatRestricted() or frame:IsForbidden() or frame:IsProtected()
-        or frame:GetParent() ~= UIParent or (frame.IsUserPlaced and frame:IsUserPlaced())
-        or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
-    local point, relative, edge, x, y = frame:GetPoint(1)
-    if frame:GetNumPoints() ~= 1 or point ~= "TOPLEFT" or relative ~= UIParent or edge ~= "TOPLEFT"
-        or not ((x == 5 and y == -5) or (frame == legendOwner
-            and math.abs(x - legendX) < 0.01 and math.abs(y - legendY) < 0.01)) then
-        legendOwner, legendX, legendY = nil, nil, nil
+-- Translate only a single stock UIParent anchor or our own last write.
+-- A replacement frame or custom anchor belongs to its new owner.
+local legendAnchor, editorAnchor, pageAnchor = {}, {}, {}
+local function TranslateGamepadAnchor(state, frame, parent, point, baseX, baseY, rect)
+    if state.owner ~= frame then state.owner = nil end
+    if not frame or frame:IsForbidden() or frame:GetParent() ~= parent
+        or (frame.IsUserPlaced and frame:IsUserPlaced()) then return end
+    local current, relative, edge, x, y = frame:GetPoint(1)
+    if frame:GetNumPoints() ~= 1 or current ~= point or relative ~= UIParent or edge ~= point
+        or not ((x == baseX and y == baseY) or (frame == state.owner
+            and math.abs(x - state.x) < 0.01 and math.abs(y - state.y) < 0.01)) then
+        state.owner = nil
         return
     end
-    local rect = Mainhand:GetRect()
-    local active = rect.isSpanned and Offhand.db and Offhand.db.enabled
-        and NativeGamepadInterface() and not HasExternalController()
-    local targetX, targetY = 5, -5
-    if active then
+    local targetX, targetY = baseX, baseY
+    if rect then
         local scale = LootNumber(frame, "GetEffectiveScale")
         local parentScale = LootNumber(UIParent, "GetEffectiveScale")
         local height = LootNumber(UIParent, "GetHeight")
         if not scale or scale <= 0 or not parentScale or parentScale <= 0 or not height then return end
-        targetX = targetX + rect.left * parentScale / scale
-        targetY = targetY + (rect.top - height) * parentScale / scale
+        local dx, dy = rect.left, rect.top - height
+        if point ~= "TOPLEFT" then
+            local width = LootNumber(UIParent, "GetWidth")
+            if not width then return end
+            dx = (rect.left + rect.right - width) / 2
+            dy = point == "BOTTOM" and rect.bottom or (rect.bottom + rect.top - height) / 2
+        end
+        targetX = targetX + dx * parentScale / scale
+        targetY = targetY + dy * parentScale / scale
     end
     -- Replacing the same point needs no ClearAllPoints, even on restore.
     if math.abs(x - targetX) >= 0.01 or math.abs(y - targetY) >= 0.01 then
-        frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", targetX, targetY)
+        frame:SetPoint(point, UIParent, point, targetX, targetY)
     end
-    legendOwner, legendX, legendY = active and frame or nil, targetX, targetY
+    state.owner, state.x, state.y = rect and frame or nil, targetX, targetY
+end
+
+local function ActiveGamepadRect()
+    if not Offhand.db or not Offhand.db.enabled or not NativeGamepadInterface()
+        or HasExternalController() then return nil end
+    local rect = Mainhand:GetRect()
+    return rect.isSpanned and rect or nil
+end
+
+local function PositionInputLegend()
+    local frame = _G.GamepadPersistentInputLegend
+    if IsPlayerCombatRestricted() or (frame and (frame:IsForbidden() or frame:IsProtected()))
+        or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
+    TranslateGamepadAnchor(legendAnchor, frame, UIParent, "TOPLEFT", 5, -5, ActiveGamepadRect())
+end
+
+-- ActionBarEditFrame.xml gives the preview its own UIParent anchor. Only
+-- position these two editor frames out of combat, even if protected. Leave
+-- the full-window dimmer, live action bar, buttons and input handling alone.
+local function PositionActionBarEditor(editor, shown)
+    if IsPlayerCombatRestricted() or (EditModeManagerFrame and EditModeManagerFrame:IsShown())
+        or not editor or editor:IsForbidden() or editor:GetParent() ~= UIParent then return end
+    local rect = shown and ActiveGamepadRect() or nil
+    TranslateGamepadAnchor(editorAnchor, editor, UIParent, "CENTER", 0, 0, rect)
+    TranslateGamepadAnchor(pageAnchor, editor.PageUnit, editor, "BOTTOM", 0, 25, rect)
 end
 
 function Mainhand:ConstrainForeverGamepadLoot()
@@ -1558,6 +1585,7 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
     local radialElapsed = 0
     local panelElapsed = 0
     local shownWorldMap
+    local shownEditor
     local worldMapMaximized
     local shownDestinations = {}
     gamepadMainMenuController:SetScript("OnUpdate", function(_, elapsed)
@@ -1590,12 +1618,11 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         end
         radialElapsed = radialElapsed + (elapsed or 0)
         panelElapsed = panelElapsed + (elapsed or 0)
-        if lootPending then lootElapsed = lootElapsed + (elapsed or 0) end
         local radialInterval = gamepadMainMenuFrame and 0.2 or 1
         if radialElapsed >= radialInterval then
             radialElapsed = 0
             Mainhand:CenterForeverGamepadMainMenu()
-            if stableGamepadMode or legendOwner then pcall(PositionInputLegend) end
+            if stableGamepadMode or legendAnchor.owner then pcall(PositionInputLegend) end
         end
         -- Native panel transactions reanchor surviving roots when another
         -- panel opens or closes. Correct the layout on the next update.
@@ -1615,6 +1642,24 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         local panelInterval = stableGamepadMode and GAMEPAD_ACTIVE_PANEL_INTERVAL
             or GAMEPAD_INACTIVE_PANEL_INTERVAL
         local panelUpdateDue = panelElapsed >= panelInterval
+        local editor = _G.GamepadActionBarEditFrame
+        local visibleEditor = stableGamepadMode and editor and not editor:IsForbidden()
+            and editor:IsShown() and editor or nil
+        if visibleEditor ~= shownEditor or (panelUpdateDue and
+            (visibleEditor or editorAnchor.owner or pageAnchor.owner)) then
+            shownEditor = visibleEditor
+            pcall(PositionActionBarEditor, editor, visibleEditor)
+        end
+        if lootPending then
+            -- Catch the first update after Blizzard's cursor placement, even
+            -- between panel ticks. Allow the footer to finish laying out.
+            local firstUpdate = lootElapsed == 0
+            lootElapsed = lootElapsed + (elapsed or 0)
+            if lootElapsed <= 0.5 and (firstUpdate or panelUpdateDue) then
+                Mainhand:ConstrainForeverGamepadLoot()
+            end
+            if lootElapsed >= 0.5 or IsPlayerCombatRestricted() then lootPending = false end
+        end
         if panelUpdateDue or (worldMap and mapChanged) or destinationsChanged then
             Mainhand:CenterForeverGamepadDestinationPanels()
         end
@@ -1626,12 +1671,6 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
         if panelUpdateDue then
             panelElapsed = 0
             Mainhand:CenterForeverGamepadReticle()
-            if lootPending then
-                -- Observe only the short opening animation, not the whole loot
-                -- session. Native/custom positioning is free to change later.
-                if lootElapsed <= 0.5 then Mainhand:ConstrainForeverGamepadLoot() end
-                if lootElapsed >= 0.5 or IsPlayerCombatRestricted() then lootPending = false end
-            end
             if Offhand.WorkspaceBehavior and Offhand.WorkspaceBehavior.RefreshGamepadWorkspaceBack then
                 Offhand.WorkspaceBehavior:RefreshGamepadWorkspaceBack()
             end
