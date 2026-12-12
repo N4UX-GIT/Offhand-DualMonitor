@@ -117,8 +117,9 @@ extension NativeGameFixture {
         print("CLIENT-PROBE cooperative AppKit replay=\(relayed.replayEvents.count) width=\(plan.physicalWidth)")
         if post {
             try await checkSystemInput(client: client, game: game)
+            try await checkHover(client: client, game: game, targets: targets)
         } else {
-            print("CLIENT-PROBE system input unavailable: post-event access not granted")
+            XCTFail("Cannot verify system delivery without post-event access on the disposable Mac runner")
         }
         let restored = try await client.observe(frame: original.frame)
         XCTAssertEqual(restored.frame, original.frame)
@@ -157,6 +158,64 @@ extension NativeGameFixture {
             XCTAssertEqual(returned.x, start.x, accuracy: 1)
             XCTAssertEqual(returned.y, start.y, accuracy: 1)
             print("CLIENT-PROBE \(target.role) cursor observed \(start) -> \(inside) -> \(returned)")
+        }
+    }
+
+    // Simulate motion over each projected image. Only the production session
+    // event tap can move the cursor to the virtual display in this test.
+    private func checkHover(client: ClientProcess, game: ProjectedGame,
+                            targets: [CursorBridge.ProjectionTarget]) async throws {
+        let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
+        let bridge = CursorBridge(onToggleInput: {}, onExitToPhysical: { _ in },
+                                  onEnterVirtual: { _, _ in }, onMirroredPointer: { _, _ in })
+        defer {
+            bridge.stop()
+            _ = CGWarpMouseCursorPosition(saved)
+        }
+        guard bridge.start() else { throw ProjectionError("Runner could not install the cursor bridge") }
+        for target in targets {
+            let entry = CGPoint(x: (target.imageRect.midX + 32).rounded(), y: (target.imageRect.midY - 24).rounded())
+            let expected = try XCTUnwrap(target.mapping(at: entry)).source
+            let before = try await client.observe()
+            bridge.updateGeometry(virtualScreen: game.displayFrame, wowContent: game.contentQuartzFrame,
+                defaultExit: saved, topExitPoint: nil, projections: [target], inputEnabled: true, showMirroredPointer: false)
+            let move = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                                             mouseCursorPosition: entry, mouseButton: .left))
+            move.post(tap: .cghidEventTap)
+            for _ in 0..<50 where !bridge.isCaged {
+                NativeRegistrationTests.pumpEvents()
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            let seen = try await client.observe().cursor
+            let landed = CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
+            guard bridge.isCaged, target.sourceRect.contains(landed),
+                  abs(landed.x - expected.x) <= 1, abs(landed.y - expected.y) <= 1 else {
+                throw ProjectionError("\(target.role) hover from \(entry) expected \(expected), observed \(landed)")
+            }
+            // Click at the independently observed cursor, without forwarding a
+            // target coordinate or an input command to the other application.
+            try game.authorizeInput()
+            let click = try [CGEventType.leftMouseDown, .leftMouseUp].map { type in
+                try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: type,
+                                      mouseCursorPosition: landed, mouseButton: .left))
+            }
+            for event in click { event.post(tap: .cghidEventTap) }
+            var after = try await client.observe()
+            let count = before.systemEvents.count
+            for _ in 0..<40 where after.systemEvents.count < count + 2 {
+                after = try await client.observe()
+            }
+            let received = after.systemEvents.dropFirst(count)
+            XCTAssertEqual(received.map(\.type), click.map { $0.type.rawValue })
+            for event in received {
+                XCTAssertEqual(event.point.x, landed.x - game.frame.minX, accuracy: 1)
+                XCTAssertEqual(event.point.y, game.frame.maxY - landed.y, accuracy: 1)
+            }
+            bridge.setInputEnabled(false)
+            let back = try await client.observe().cursor
+            XCTAssertEqual(back.x, entry.x, accuracy: 1)
+            XCTAssertEqual(Screens.primaryHeight - back.y, entry.y, accuracy: 1)
+            print("CLIENT-PROBE \(target.role) hover \(entry) -> \(landed), click events=\(received.count), returned")
         }
     }
 
