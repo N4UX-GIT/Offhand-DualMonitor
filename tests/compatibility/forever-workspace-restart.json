@@ -3,19 +3,17 @@
   "hash_mode": "utf8-lf",
   "id": "forever-workspace-restart",
   "client": "Forever 1.60.1.71346",
-  "scope": "Keyboard UI workspace after full Forever exit and Battle.net relaunch with portrait Offhand on the left and Mainhand on the right",
+  "scope": "Keyboard UI workspace across a PC restart and manual in-world re-span, portrait Offhand on the left and Mainhand on the right",
   "recorded_at": "2026-12-12",
-  "candidate": "f9e7a934",
+  "candidate": "858ed5fb",
   "cases": [
-    "PID 36724, local Beta 7. With keep-open enabled on the 4000 x 2560 span, Character opened at lower left on Offhand and closed again. OpenMap with expanded quest pane, chat and backpack were visible. Character and Collections were closed. Screenshots at 07:13:01 and 07:13:12.",
-    "The player confirmed the quest pane toggle, resize and return, X close and M reopen preserved OpenMap position and size before the first exit.",
-    "After a full exit, packaged Companion PID 26668 manually spanned Forever PID 49060 after world entry. At 07:27:04 before panel input, map, quest pane, backpack and chat matched the baseline layout. Character and Collections stayed closed. C reopened Character at its prior position at 07:27:23. C closed it again at 07:27:37.",
-    "Quick restart to PID 20124. Auto-span did not fire. The picker retained the closed PID 49060. After turning Auto-span off, choosing the running client and manually spanning, the 07:40:30 screenshot matched the workspace baseline. Saved OpenMap settings on the previous exit were unchanged and BugGrabber through session 1631 showed no new errors.",
-    "Clean launch after observing all clients stopped. Packaged Companion PID 26668 automatically spanned PID 36316 at 07:55:12 with the 15-second delay and verified 4000 x 2560 at 07:55:18. Player confirmation and screenshot at 07:57:28 established the span before world entry. The 07:58:27 in-world screenshot matched workspace placement, expanded quest pane, chat, backpack and closed panels. Map content showed world view. Auto-span returned to off. BugGrabber through the prior exit (session 1632) showed no new errors."
+    "Forever PID 50248 with Companion PID 31420. On the 4000 x 2560 span, C opened Character at the lower left at 08:46:24. C closed it again. At 08:46:36 OpenMap with expanded quest pane, chat and Baganator were visible. Character and Collections were closed.",
+    "WoW saved the workspace at 08:50:08 before the PC reboot. BugGrabber through session 1641 showed no new entries after session 1637. Windows booted at 08:50:51. The player returned on the same character, PID 22068, and confirmed no panel input. A different installed Companion was closed before spanning.",
+    "Manually spanned in world with the packaged portable EXE, PID 30096. Native screenshot at 09:09:18 showed the restored map, quest pane, chat and backpack on Offhand with Character and Collections still closed. C reopened Character at its previous position at 09:09:34 and closed it again at 09:09:44. No Auto-span or cold launch at character selection claimed on this run."
   ],
   "providers": {
     "Offhand": "2.1.5-beta.50",
-    "Companion": "2.1.9-beta.7 portable release executable for re-span",
+    "Companion": "2.1.9-beta.7 portable, rapid relaunch build",
     "Map": "OpenMap 0.8.18",
     "Bags": "Baganator 872",
     "Chat": "Chattynator 248"
@@ -33,8 +31,8 @@
     }
   },
   "evidence": "docs/COMPATIBILITY.md",
-  "package_sha256": "f27ab162b4caf1bb6c0322bc559676e0d000c1a37b6a04fa1c87a0984a725727",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta48-pass6.json",
+  "package_sha256": "c7a755d8a17e1c278794f54091725308649f313a00f94dbd77f946f457236580",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta50-f9e7a934.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "c1ba3996b40a7ff47abad0f59166562af34070c5d2cb9eddb4bee583be101a47",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -45,7 +43,7 @@
     "Bridges/OpenMap/Map.lua": "c8fece48491f69ed016f1775ea45d9973235773bdfaa360a8394ff3256ad9758",
     "Bridges/OpenMap/Recovery.lua": "68fee560c6856df53e51caa84ac233c38dbf9a2c5eb50ce389c4ac5919f9fd40",
     "Bridges/Shared/DefaultAnchors.lua": "2bddadd27f1235113ed786b56b00c3d0e568dff75268caae52e23fd4dc50de95",
-    "Core/BagPersistence.lua": "253a2de8014350c40cbb72d17c4f07297db2e40cb59832b3ddec9ae6e839bc01",
+    "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
     "Core/Bridges.lua": "77fd1ee6840872bfa29a72098ce768e7a49877371dd7eb476b7fbffb79bb2068",
     "Core/Canvas.lua": "53f08ddadee82374df68d0e0551d13db18889d3ceb9ac55a2309340be25c5948",
     "Core/CanvasBackpackState.lua": "cc67c59aa07ad2e17475c456da5c89c789a41e2eb1640293e224c0c66bbb147f",
@@ -57,12 +55,12 @@
     "Core/CanvasMapPresentation.lua": "bb517505c285819f6db535639348317b1e748e1b4e7cbddcc73eac461a1459a7",
     "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
     "Core/CanvasPanelMotion.lua": "e39411d0089d0233241b10aab95126ba94711324b0d94e1e3c65cf695f6db2a3",
-    "Core/CanvasPanelPlacement.lua": "1084197798314e9dfbb5de5651808bdd97475129ce61204b369c0c51b5ca2819",
+    "Core/CanvasPanelPlacement.lua": "8db8c26d3570aedcd28c067fd12a62b8ef4efda5ed89b251343c1e0b6d4d53d4",
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
     "Core/CanvasPersistence.lua": "b0212c629a329cfef5c4c1f26319b97756f221ca4fb1f24b953f30fe241431e9",
     "Core/ClientRuntime.lua": "fc894ca7db42e1ed4077fad0b4f4ff4d2496bbff94d5f850475783ad49c6ddf3",
     "Core/Config.lua": "10daffb7e6f260b8faad2fdc02e916d67096fb03118248cb5afdd5b4dfb8b6e0",
-    "Core/HUDTransientFrames.lua": "274c177b429491aafea3ce1d1a1e462288df7d7b4b02eb60768f7e9e1da39543",
+    "Core/HUDTransientFrames.lua": "2570e9ec6d8b5c06808ed633baebf5e2107184f6b7e3dbb6a578839ef7dddc4f",
     "Core/Init.lua": "09cc9a77af9c55b84c20a02ad05f357f8b11cc8a2cbb82279185bc025ad657da",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/ManualCanvas.lua": "a1298707f8ce67b61f8bb6880577706c6e1f47519ea66bb4c46eb7731f5c70dd",
@@ -89,10 +87,11 @@
       "height": 1774,
       "scale": 0.8657728880673768,
       "top_left_from_bottom_left": [
-        25.11453819274902,
-        2389.802001953125
+        25.11453751220557,
+        2389.801937195251
       ]
     },
-    "comparison": "Visual comparison of native client screenshots. Existing chat layout only."
-  }
+    "comparison": "Visual comparison plus matching crops of the backpack and map headers, quest pane, chat controls and Character title bar. Zero pixel displacement between the pre-exit and corresponding post-span samples."
+  },
+  "companion_sha256": "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614"
 }

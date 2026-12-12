@@ -2,14 +2,23 @@
 
 ## Windows Companion 2.1.9-beta.7
 
+The [current local pair](BETA50-RELEASE-AUDIT.md) includes the rapid-relaunch
+fix. The standalone executable matches the portable ZIP, complete ZIP and
+unsigned 2.1.907.0 MSIX. The packaged EXE restored the workspace after
+the PC restart with a manual span in world. Using an isolated preferences
+file, separate processes loaded the packaged assembly and checked the
+default, saved on and saved off states of Align Gamepad Aim. The enabled
+state selected 5440×4225 for the local Forever fixture. Retail and remote
+contexts stayed ineligible. This did not exercise live controller input.
+
 ### Forever restarts on December 12
 
-**Packaged Beta 7** passed the clean launch from **Waiting for a WoW
+**Original packaged Beta 7** passed the clean launch from **Waiting for a WoW
 window…**. A quick relaunch previously left the closed PID in the picker.
 The [workspace record](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
 separates automatic placement from manual recovery.
 
-**Separate test build** `dist/beta7-rapid-relaunch/Offhand.exe`, SHA-256
+**Test build now packaged locally** `dist/beta7-rapid-relaunch/Offhand.exe`, SHA-256
 `26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614`.
 The original ZIP, bundle and MSIX do not contain this change.
 
@@ -45,13 +54,14 @@ The original ZIP, bundle and MSIX do not contain this change.
 
 With a local Forever client selected, select **Setup → Align Gamepad Aim**. Review the ordinary and padded window sizes and percentage increase in window pixels. **OK** saves the preference and **Cancel** keeps it off. To apply it immediately, click **Span WoW Now** and type `/reload`. Companion remembers the choice for manual and automatic spans. **Test WoW Span** previews the same setting. Clear the checkbox and span again to return to ordinary placement. The checkbox is in Setup below Game side. It supports two full displays or one full Mainhand display plus a saved Secondary Area. Companion clips WoW to those selected rectangles and shows the window size for that specific arrangement before enabling alignment. Flexible Layout, multi-region plans and single-display splits retain their ordinary geometry. The saved preference applies again on the next eligible span. The aim height is 60% from the bottom of Mainhand. [Local controller test and display geometry](COMPATIBILITY.md#december-12-controller-world-targeting-on-forever)
 
-On Forever, applying VSync can shrink a spanned window at the portrait monitor's origin. The beta 7 source restores that window to Mainhand once Companion recognizes the reset. Click **Span WoW Now** to span it again. A local candidate recovered in both toggle directions on Forever 1.60.1.71346. Repeat the check with the packaged beta 7 executable. [VSync recovery observations](PERFORMANCE-FOREVER-RENDERING-20261211.md#vsync-window-recovery-on-mainhand)
+On Forever, applying VSync can shrink a spanned window at the portrait monitor's origin. Companion restores that window to Mainhand once it recognizes the reset. Click **Span WoW Now** to span it again. The tested executable matches the newly packaged Beta 7. [VSync recovery observations](PERFORMANCE-FOREVER-RENDERING-20261211.md#vsync-window-recovery-on-mainhand)
 
 The [December 12 follow-up](PERFORMANCE-FOREVER-RENDERING-20261211.md#in-game-recovery-on-december-12)
 found that the window could recover while the Escape menu remained off
-screen. The addon handles the menu and temporary bag position. Include
-Escape, B, M and a re-span with an open backpack in both directions on
-the final pair. The standalone Restore Window and Microsoft Store upgrade
+screen. The player confirmed menu, bag and map access on the menu build,
+then the open backpack returned to its Offhand position in both directions
+on the combined build. Its 278 files match the new addon ZIP.
+The standalone Restore Window and Microsoft Store upgrade
 checks were skipped by request.
 
 **Copy Display Diagnostics** now lists each planned custom workspace in

@@ -4,7 +4,27 @@ See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the c
 
 ## December 12 Beta 50 workspace restart
 
-The [restart record](../tests/compatibility/forever-workspace-restart.json)
+The [current restart record](../tests/compatibility/forever-workspace-restart.json)
+uses the `858ed5fb` addon ZIP and the rapid-relaunch build of Companion
+Beta 7. On Forever 1.60.1.71346 the 08:46:24 screenshot showed Character
+at lower left. At 08:46:36 Character and Collections were closed. The
+map, expanded quest pane, chat and backpack were open. WoW saved at
+08:50:08 before Windows restarted. OpenMap saved a 985×1774 body at
+scale 0.86577 and top left (25.115, 2389.802). BugGrabber through session
+1641 showed no errors newer than session 1637.
+
+The player returned on the same character without opening panels.
+After closing a different installed Beta 7, the verified portable EXE
+manually spanned the sole Forever window in world. The 09:09:18 native
+screenshot matched the 4000×2560 baseline. The backpack and map headers,
+quest pane and chat controls had zero measured displacement. Character
+and Collections stayed closed. C reopened Character at its previous
+position at 09:09:34 and closed it at 09:09:44. This test covered the
+existing chat layout and a manual span after a PC restart.
+
+### Earlier Beta 50 restart and Auto-span checks
+
+The [earlier restart record](../tests/compatibility/forever-workspace-restart-beta50-f9e7a934.json)
 covers the same addon ZIP as the keyboard backpack test. The
 [previous record](../tests/compatibility/forever-workspace-restart-beta48-pass6.json)
 preserves the two Beta 48 timings on build 71139.
@@ -69,7 +89,25 @@ Auto-span was switched off without removing the span.
 
 ## December 12 Beta 50 keyboard backpack pass
 
-On Forever 1.60.1.71346, the [active receipt](../tests/compatibility/forever-backpack-release.json)
+The [current keyboard receipt](../tests/compatibility/forever-backpack-release.json)
+records the `858ed5fb` release ZIP on Forever 1.60.1.71346. Keep-open
+was enabled on the active profile. With the bag open, disabling Baganator
+for this character and reloading left the native combined bag visible at
+08:43:38. Re-enabling Baganator by character GUID and reloading returned
+its populated backpack to Offhand before bag input at 08:44:23. Keyboard
+B kept it there at 08:44:35.
+
+Invoking the visible Baganator Close button via its Click method closed
+the backpack at 08:45:10. It stayed closed through reload at 08:45:59.
+B reopened it at 08:46:13. The provider switch briefly placed the bag
+nearer the corner. After reopening, the header was 16 pixels right and
+11 pixels down from the initial 08:40:05 sample. The saved coordinates
+remained (706.9741, 517.8981). The subsequent PC restart reproduced
+the reopened position exactly. No Gamepad retest on this archive.
+
+### Earlier Beta 50 keyboard run
+
+On Forever 1.60.1.71346, the [earlier receipt](../tests/compatibility/forever-backpack-beta50-f9e7a934.json)
 records the verified `f9e7a934` addon ZIP. All runtime files matched the
 installed test build, allowing for the three generated Companion files.
 Only the changelog needed updating after the combat text trial. The client

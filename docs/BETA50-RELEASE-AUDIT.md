@@ -2,16 +2,18 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**Hold both releases pending sign-off.** The original addon ZIP matches
-`f9e7a934` across 278 files. The complete ZIP contains identical addon
-files and current release notes. Only the combat text change from `605b14e1`
-and the changelog differ from the previous addon ZIP. The reviewed portable
-archive and executable retain their original hashes.
+**The Forever release checks passed on the local pair.** The addon ZIP
+matches all 278 files at `858ed5fb`. The standalone Companion includes
+the rapid-relaunch fix. The complete bundle contains the same addon and
+executable plus the updated release notes. Files are under
+`dist/beta50-beta7-858ed5fb/`. Nothing has been published.
 
-**Passed live on the original ZIP.** The [three keyboard backpack checks](COMPATIBILITY.md#december-12-beta-50-keyboard-backpack-pass)
-passed on Forever 71346. The user skipped a repeat of the Gamepad pass.
-The [post-login restart](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
-passed on the packaged Companion. The backpack tests used the earlier local Beta 7.
+The [keyboard backpack pass](COMPATIBILITY.md#december-12-beta-50-keyboard-backpack-pass)
+and [workspace restart](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
+both match the current package and installed Forever sources.
+The provider switch left a small visual offset after reopening the bag.
+Its saved position was unchanged and the restart reproduced the pre-exit
+layout. The original `f9e7a934` receipts remain available for comparison.
 
 ## VSync recovery candidate
 
@@ -29,9 +31,8 @@ position in both VSync directions. The preceding menu build passed menu,
 backpack and map access in the smaller window in both directions.
 The original addon ZIP and complete bundle remain unchanged.
 
-The strict check requires the three keyboard backpack cases on the new
-ZIP and a new workspace restart because runtime sources changed. Keep the
-existing receipts with the original ZIP. Standalone **Restore Window**
+The new addon ZIP has the same 278 payload files as that VSync test
+archive. Both current live records use the new ZIP hash. Standalone **Restore Window**
 and the **Microsoft Store upgrade** are skipped by request. Individual
 downloaded addon tests are deferred to a separate thread.
 
@@ -54,38 +55,33 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 ## Promotion checks
 
-1. **OpenMap and restart.** OpenMap 0.8.18 matched the published Forever
-   ZIP. The map and expanded quest pane, backpack, chat, Character position
-   and closed panels matched before exit and after a manual span in-world.
-   The player verified quest pane toggling, resizing and reopening. All
-   four provider replays and the latest-version check passed.
-   **Quick relaunch missed Auto-span.** The picker kept the closed client.
-   Selecting the running client and clicking **Span WoW Now** recovered
-   the workspace. **Clean launch passed** on the packaged EXE after the
-   picker returned to **Waiting for a WoW window…**. The game spanned at
-   character selection, and the in-world workspace retained its layout.
-2. **Original addon ZIP.** Archive verification and the installed
+1. **OpenMap and restart passed.** The manual span after the Windows
+   restart restored the open map, quest pane, backpack and chat with
+   Character and Collections closed. C reopened Character in place. The
+   earlier run covered map resizing, pane toggling and reopening. OpenMap
+   0.8.18 and all four provider replays passed.
+2. **Addon passed.** Archive verification and the installed
    `--require-fresh-live` check passed on Forever 71346. Both live records
    reference the tested ZIP. A changed ZIP requires new package-specific
-   checks. Recheck the affected live scenarios if runtime sources change.
-3. **Companion.** The portable ZIP, standalone executable, complete bundle and unsigned test MSIX 2.1.907.0 all contain the same 2.1.9.7 EXE, SHA-256 `ac6e91e1fdf4da634d54f3266f47d4ded7ec5568b2f47233e6015783ac8f1444`. MSIX structure, identity and executable parity passed. The previous local Beta 7 process used a different build of the same version. All 45 differing bytes were in the PE timestamp, module ID and its generated type name. A fixture passed 25 portable and 47 installed-package persistence checks using the existing 2.1.905.0 Store identity. Cold Auto-span passed. Check VSync recovery in both directions and remembered aim with the final packaged pair. [Companion preparation](COMPANION-NEXT-RELEASE-PREPARATION.md)
-   The [rapid-relaunch fix](COMPANION-NEXT-RELEASE-PREPARATION.md#forever-restarts-on-december-12)
-   is in a separate test EXE. The live retry spanned automatically after
-   Companion observed a short gap. Overlapping shutdown passed with
-   fixture windows and remains unconfirmed in Forever. Before promoting
-   this change, rebuild and reverify the Companion, bundle and MSIX.
+   checks. Recheck affected live scenarios if runtime sources change.
+3. **Companion.** The portable ZIP, standalone executable, complete bundle
+   and unsigned test MSIX 2.1.907.0 contain the same 2.1.9.7 executable.
+   MSIX structure, identity and executable parity passed. The packaged
+   assembly remembered aim on and off in isolated preference tests.
+   The original Beta 7 missed a quick relaunch. The [updated executable](COMPANION-NEXT-RELEASE-PREPARATION.md#forever-restarts-on-december-12)
+   spanned automatically on the live retry after observing a short gap.
+   Process overlap and ambiguous clients were tested with fixtures.
+   A true overlapping shutdown remains unconfirmed in Forever.
 4. **Distribution.** The changelog and bundle notes include the healing fix.
    All 11 catalogs contain the Beta 50 setup page and locale checks passed.
    The [US Store catalog](https://displaycatalog.mp.microsoft.com/v7.0/products/9PL4PW84Q90W?market=US&languages=en-us)
    listed 2.1.905.0 on December 12. The [published downloads](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases)
    were still Beta 49 and Beta 6. Keep those links until the replacement
-   assets exist and their hashes match. At `f9e7a934` the legacy build
-   explicitly excludes both `v2.1.5-beta.50` and `v2.1.9-beta.7`. None of
-   the five dedicated release jobs targets either tag. The earlier
-   Companion source revision `d5d72756` and main at `2558d804` lack both
-   exclusions. The Companion source tree is identical at `d5d72756` and
-   `f9e7a934`. Recheck the workflow if choosing another tag target.
-5. **Integration.** A trial merge with `main` at `2558d804` found conflicts
+   assets exist and their hashes match. At `858ed5fb` the legacy build
+   excludes both `v2.1.5-beta.50` and `v2.1.9-beta.7`. No dedicated job
+   targets either tag. Confirm the release route and the exact assets
+   before tagging.
+5. **Integration.** A trial merge with local `origin/main` at `2558d804` found conflicts
    in CI, CodeQL, the in-game setup guide and the manual spanning guide.
    A local preview retained the current main branch filters and Beta 50
    placement labels. The three proposed release-link updates passed the
@@ -118,11 +114,12 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 - The custom-workspace taskbar report remains deferred pending reporter diagnostics.
 - Automated checks passed for 268 Lua suites, 24 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. Recheck availability at publication.
 
-## Local package checksums
+## Local package checksums for 858ed5fb
 
 | Artifact | SHA-256 |
 | --- | --- |
-| Addon ZIP | `f27ab162b4caf1bb6c0322bc559676e0d000c1a37b6a04fa1c87a0984a725727` |
-| Complete ZIP | `be679b53a07c651e33e157446ddbb2b74adba41907ee2badd651906ef1807f59` |
-| Portable ZIP | `3e98bc87ef39aacb1673e9808f609620a31bea6422fa0ac449344d3370cc78dd` |
-| Unsigned MSIX test build | `84d3f54264af3646df307abf5fd73b340ade17db581fff5c0c9471fd4332a3d9` |
+| Addon ZIP | `c7a755d8a17e1c278794f54091725308649f313a00f94dbd77f946f457236580` |
+| Complete ZIP | `009656b631921861bcb88a1b442c1e879f35f96246f9ff8a19aa8abdd10f3af3` |
+| Portable ZIP | `cdf8169702ba206e3b2701faa7c4ae1dab23edcbbdf43d2a4e70d65c7ff6b8ef` |
+| Companion EXE | `26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614` |
+| Unsigned MSIX test build | `649bc43c333fe5b3ef438bc99cb7980f7b51e599a8e2a1a0b38cc20e392ecff9` |
