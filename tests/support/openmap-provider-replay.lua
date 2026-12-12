@@ -7,6 +7,7 @@ local expected = {
     ["v0.8.15"] = {api=5, initial=1152, fitted=1152, collapsed=1152},
     ["v0.8.16"] = {api=6, initial=1485, fitted=1181, collapsed=848},
     ["v0.8.17"] = {api=6, initial=1485, fitted=1181, collapsed=848},
+    ["v0.8.18"] = {api=7, initial=1485, fitted=1181, collapsed=848},
 }
 local sizes = assert(expected[version], "pass a reviewed OpenMap version")
 assert(root, "pass the OpenMap addon folder")
@@ -67,6 +68,8 @@ InCombatLockdown = no
 UIParent = newFrame()
 UIParent:SetSize(3282, 2101)
 function UIParent:GetEffectiveScale() return .8 end
+function UIParent:GetLeft() return 0 end
+function UIParent:GetBottom() return 0 end
 local map = newFrame()
 WorldMapFrame = map
 map.QuestLog, map.ScrollContainer = newFrame(), newFrame()

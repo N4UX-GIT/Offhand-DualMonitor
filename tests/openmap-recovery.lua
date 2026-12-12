@@ -734,33 +734,35 @@ do
     assert(m:GetTop() * m:GetScale() <= 1950 - 12 + .5 and m:GetLeft() * m:GetScale() < 1181.5,
         "taller-to-shorter span shift must pull OpenMap below the shorter workspace top")
 
-    -- v0.8.17 must restore a saved Offhand snapshot (even an older save without widthRule)
+    -- Reviewed versions must restore a saved Offhand snapshot (even an older save without widthRule)
     -- after OpenMap's ResetWindow(), both when hidden and when already shown.
     UIParent.GetHeight = function() return 2101 end
     metrics.workspaceTop, metrics.workspaceHeight = 2101, 2101
-    OpenMap.version = "v0.8.17"
     local storage = addon.API.GetBridgeStorage("OpenMap")
-    storage.workspaceSnapshot = {
-        x = 14.974, y = 2080.775, width = 1151.946, height = 1503.122,
-        canvasLeft = 0, canvasBottom = 0, canvasWidth = 1181.5, canvasHeight = 2101,
-        windowScale = 1.118, windowSize = {697, 1344}, version = "v0.8.17",
-    }
-    for _, shownNow in ipairs({false, true}) do
-        db.window, db.windowScale, db.windowSize = false, 1, false
-        m.shown, m.scale, m.width, m.height = shownNow, 1, 1202, 720
-        m.point = {"TOPLEFT", UIParent, "BOTTOMLEFT", 1400, 900}
-        provider:PrepareWorkspaceReopen(m, nil, resolve)
-        assert(type(db.window) == "table" and math.abs(db.window[4] * 1.118 - 2080.775) < .5,
-            "v0.8.17 must restore saved Offhand position even without widthRule")
-        assert(math.abs(db.windowScale - 1.118) < .001 and type(db.windowSize) == "table"
-            and db.windowSize[1] == 697 and db.windowSize[2] == 1344,
-            "v0.8.17 must restore saved Offhand scale and custom size")
+    for _, reviewed in ipairs({"v0.8.17", "v0.8.18"}) do
+        OpenMap.version = reviewed
+        storage.workspaceSnapshot = {
+            x = 14.974, y = 2080.775, width = 1151.946, height = 1503.122,
+            canvasLeft = 0, canvasBottom = 0, canvasWidth = 1181.5, canvasHeight = 2101,
+            windowScale = 1.118, windowSize = {697, 1344}, version = reviewed,
+        }
+        for _, shownNow in ipairs({false, true}) do
+            db.window, db.windowScale, db.windowSize = false, 1, false
+            m.shown, m.scale, m.width, m.height = shownNow, 1, 1202, 720
+            m.point = {"TOPLEFT", UIParent, "BOTTOMLEFT", 1400, 900}
+            provider:PrepareWorkspaceReopen(m, nil, resolve)
+            assert(type(db.window) == "table" and math.abs(db.window[4] * 1.118 - 2080.775) < .5,
+                reviewed .. " must restore saved Offhand position even without widthRule")
+            assert(math.abs(db.windowScale - 1.118) < .001 and type(db.windowSize) == "table"
+                and db.windowSize[1] == 697 and db.windowSize[2] == 1344,
+                reviewed .. " must restore saved Offhand scale and custom size")
+        end
     end
 
-    -- An unreviewed future update (v0.8.18) right after upgrading from v0.8.17 has no matching
+    -- An unreviewed future update right after upgrading from v0.8.17 has no matching
     -- version size rule after ResetWindow(), but must still restore Offhand position and scale
     -- using live native dimensions without inventing db.windowSize.
-    OpenMap.version = "v0.8.18"
+    OpenMap.version = "v0.8.99"
     storage.workspaceSnapshot = {
         x = 20, y = 1950, width = 1020, height = 612,
         canvasLeft = 0, canvasBottom = 0, canvasWidth = 1181.5, canvasHeight = 2101,
@@ -776,7 +778,7 @@ do
         and math.abs(m:GetLeft() * m:GetScale() - 20) < .5,
         "upgraded unreviewed build must still restore Offhand position and scale from snapshot")
 
-    -- Once two settled ticks on v0.8.18 confirm the body width rule, the snapshot records
+    -- Once two settled ticks on the future release confirm the body width rule, the snapshot records
     -- widthRule = "body" so a later ResetWindow() also restores custom size.
     local Contract = namespace.Contract
     Contract.ClearSizingObservation()
@@ -786,7 +788,7 @@ do
     m:ApplySaved()
     for i = 1, 2 do addon.Bridges:Refresh("tick") end
     local updatedSnap = assert(namespace.GetWorkspaceSnapshot())
-    assert(updatedSnap.version == "v0.8.18" and updatedSnap.widthRule == "body",
+    assert(updatedSnap.version == OpenMap.version and updatedSnap.widthRule == "body",
         "settled snapshot on unreviewed build must record confirmed widthRule")
     db.window, db.windowScale, db.windowSize = false, 1, false
     m.shown, m.scale, m.width, m.height = false, 1, 1202, 720

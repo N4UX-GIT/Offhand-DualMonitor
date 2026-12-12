@@ -33,7 +33,7 @@ local function ReviewedWidthRule()
     if type(version) ~= "string" then return end
     local patch = version:match("^v?0%.8%.(%d+)$")
     local patchNum = patch and tonumber(patch)
-    if patchNum and (patchNum == 16 or patchNum == 17) then return "body" end
+    if patchNum and patchNum >= 16 and patchNum <= 18 then return "body" end
     if (patchNum and patchNum <= 15) or version == "v0.7.5-beta" then return "outer" end
 end
 
