@@ -142,6 +142,10 @@ On the same stationary character at 100% render scale, the ordinary 4000×2560 w
 
 On the padded layout, keyboard B opened Baganator's single-view backpack below both visible displays. Its top was 496 UI units above the window bottom, while the lower visible display began at 1366. After the bridge correction, the tester opened Bags from the controller radial menu and saw the inventory on Offhand. Keyboard B then closed and reopened it at the same visible position (bottom 1430 UI units).
 
+**Horizontal-only controller trial, Forever 1.60.1.71346.** The original displays remained at the same positions. On the same stationary character at 100% render scale, the 5440×4225 controller span averaged 37.0 FPS over seconds 10–40 after entering the world. Keeping horizontal padding and removing 1665 rows produced a 5440×2560 window with the same verified Windows clipping region. WoW read back `CursorCenteredYPos=0.33984375` while the trial held the drawn dot at the player's original 60% Mainhand height. The window had 39.4% fewer pixels and averaged 55.7 FPS over the same interval.
+
+The tester identified Penny in the hover tooltip. Tap pings failed, including attempts to ping other points, and holding ping produced no wheel. After restoration to 5440×4225, WoW read back 0.6, two controller taps marked Penny and holding ping opened the wheel on the dot. The horizontal-only trial is excluded from the candidate. The Beta 7 checkbox continues to apply the full controller span. Its confirmation compares window sizes against the ordinary span on the selected displays.
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared

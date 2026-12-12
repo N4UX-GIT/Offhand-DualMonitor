@@ -1662,6 +1662,23 @@ namespace Offhand.Companion
                 && ClassicGraphicsRecovery.IsSupportedClient(wowDir, ClassicGraphicsRecovery.ClientScope.Forever);
         }
 
+        internal static string EnableConfirmation(MonitorSelection.Plan plan)
+        {
+            string message = "Keep controller hover, targeted pings and the ping wheel aligned on Mainhand while both displays stay spanned.";
+            Rectangle padded;
+            if (TryBounds(plan, out padded))
+            {
+                Rectangle ordinary = Rectangle.Union(plan.MainhandBounds, plan.WorkspaceBounds);
+                double ratio = ((double)padded.Width * padded.Height) / ((double)ordinary.Width * ordinary.Height);
+                message += string.Format("\r\n\r\nFor these displays, {0} × {1} becomes {2} × {3} ({4:0.#}% more window pixels).",
+                    ordinary.Width, ordinary.Height, padded.Width, padded.Height, 100 * (ratio - 1));
+            }
+            else message += "\r\n\r\nA size estimate is available with a supported pair of full displays selected.";
+            return message + "\r\n\r\nPadding can increase GPU load and lower FPS. The cost depends on your display arrangement and graphics settings."
+                + "\r\n\r\nOK remembers this choice for Span WoW Now and auto-span on Forever with two full displays. To apply now, click Span WoW Now, then type /reload in WoW."
+                + " To return to the ordinary span, clear Use controller aim, span again and /reload.";
+        }
+
         // The reporter's vertical aim is 60% up from the bottom. In top-down
         // Windows coordinates the target is two fifths of the way down Mainhand.
         internal static bool TryBounds(MonitorSelection.Plan plan, out Rectangle bounds)
@@ -7945,7 +7962,7 @@ namespace Offhand.Companion
             displaySettings.Font = btnIdentifyDisplays.Font;
             displaySettings.Click += (sender, args) => OpenWindowsDisplaySettings(this);
             configLeft.Controls.Add(displaySettings);
-            chkControllerAim = new CheckBox { Text = "Center controller aim", AutoSize = true, Visible = false,
+            chkControllerAim = new CheckBox { Text = "Use controller aim", AutoSize = true, Visible = false,
                 Margin = new Padding(0, 6, 0, 0), ForeColor = cText, BackColor = Color.Transparent,
                 Checked = ForeverControllerAim.Enabled(appSettings),
                 AccessibleDescription = "Remember Mainhand targeting for Span WoW Now and auto-span on Forever with two full displays. The larger WoW window can reduce performance." };
@@ -7953,6 +7970,25 @@ namespace Offhand.Companion
             chkControllerAim.Click += (sender, args) =>
             {
                 bool previous = ForeverControllerAim.Enabled(appSettings);
+                if (chkControllerAim.Checked && !previous)
+                {
+                    MonitorSelection.Plan plan = null;
+                    try { plan = GetMonitorPlan(ReadDisplays()); }
+                    catch (InvalidOperationException) { /* The user can finish selecting displays before spanning. */ }
+                    DialogResult choice;
+                    SuspendUiPolling();
+                    try
+                    {
+                        choice = MessageBox.Show(this, ForeverControllerAim.EnableConfirmation(plan), "Use controller aim?",
+                            MessageBoxButtons.OKCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2);
+                    }
+                    finally { ResumeUiPolling(); }
+                    if (choice != DialogResult.OK)
+                    {
+                        chkControllerAim.Checked = previous;
+                        return;
+                    }
+                }
                 appSettings[ForeverControllerAim.Setting] = chkControllerAim.Checked.ToString();
                 if (!SaveConfig())
                 {
@@ -10757,7 +10793,7 @@ namespace Offhand.Companion
                 {
                     Rectangle aimBounds;
                     if (!ForeverControllerAim.TryBounds(plan, out aimBounds))
-                        throw new InvalidOperationException("Controller aim exceeds the supported window size for these displays. Turn off Center controller aim to use the ordinary span.");
+                        throw new InvalidOperationException("Controller aim exceeds the supported window size for these displays. Turn off Use controller aim to use the ordinary span.");
                     plan.Bounds = aimBounds;
                     AddLog("Controller aim, physical window bounds " + aimBounds +
                         ". Aim height is 60% from the bottom of Mainhand.");

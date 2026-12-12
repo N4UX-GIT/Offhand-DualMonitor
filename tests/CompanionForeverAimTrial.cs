@@ -54,6 +54,9 @@ namespace Offhand.Companion
                 && !ForeverControllerAim.Applies(prefs, true, "_retail_", local), "Other clients and remote sessions.");
             Check(ForeverControllerAim.TryBounds(local, out rejected) && rejected == new Rectangle(-1440, -1114, 5440, 4225),
                 "Original local display positions.");
+            string preview = ForeverControllerAim.EnableConfirmation(local);
+            Check(preview.Contains("4000 × 2560") && preview.Contains("5440 × 4225")
+                && preview.Contains((124.453125).ToString("0.#") + "%"), "Preview the actual pixel cost.");
             local.WorkspaceBounds = new Rectangle(-1440, -448, 1440, 2560);
             Rectangle localTrial;
             Check(ForeverControllerAim.TryBounds(local, out localTrial) && localTrial == new Rectangle(-1440, -448, 5440, 2560),
