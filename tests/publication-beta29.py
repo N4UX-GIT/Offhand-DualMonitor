@@ -37,19 +37,18 @@ class Publication(unittest.TestCase):
         cls.fixture.mkdir(parents=True)
         receipt = ROOT / 'Release/Prepared/2.1.5-beta.29/addon.json'
         files = json.loads(receipt.read_text(encoding='utf-8-sig'))['files']
-        paths = ['Release/Prepared/2.1.5-beta.29/addon.json',
-                 'Release/Prepared/2.1.5-beta.29/Offhand-v2.1.5-beta.29.zip']
-        for rel in paths:
-            dest = cls.fixture / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / rel, dest)
+        dest = cls.fixture / receipt.relative_to(ROOT)
+        dest.parent.mkdir(parents=True)
+        shutil.copy2(receipt, dest)
+        cache = restore(publication.VERSION, cls.fixture)
+        cls.addon = cache / f'Offhand-v{publication.VERSION}.zip'
         for rel in publication.native_inputs(ROOT):
             dest = cls.fixture / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(subprocess.check_output(
                 ['git', 'show', f'{publication.NATIVE_REVISION}:{rel}'], cwd=ROOT))
         # Historical Beta 29 tests use its immutable product bytes.
-        with zipfile.ZipFile(ROOT / 'Release/Prepared/2.1.5-beta.29/Offhand-v2.1.5-beta.29.zip') as z:
+        with zipfile.ZipFile(cls.addon) as z:
             for name in files:
                 dest = cls.fixture / name[len('Offhand/'):]
                 dest.parent.mkdir(parents=True, exist_ok=True)
@@ -61,7 +60,7 @@ class Publication(unittest.TestCase):
         publication.validate(self.fixture, self.native)
 
     def test_drift_rejected(self):
-        for rel in ('Core/Viewport.lua', 'Release/Prepared/2.1.5-beta.29/Offhand-v2.1.5-beta.29.zip',
+        for rel in ('Core/Viewport.lua',
                     'Companion/Prepared/2.1.5/Offhand.exe',
                     'Companion/Prepared/2.1.5/' + publication.PORTABLE,
                     'Companion/Prepared/2.1.5/release.json', 'Companion/Source/Program.cs'):
@@ -74,6 +73,16 @@ class Publication(unittest.TestCase):
                         publication.validate(self.fixture, self.native)
                 finally:
                     p.write_bytes(original)
+
+    def test_corrupt_archive_and_download_rejected(self):
+        original = self.addon.read_bytes()
+        try:
+            self.addon.write_bytes(b'corrupt cache')
+            with patch('published_assets.urlopen', return_value=io.BytesIO(b'corrupt download')):
+                with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                    publication.validate(self.fixture, self.native)
+        finally:
+            self.addon.write_bytes(original)
 
     def test_added_runtime_file_rejected(self):
         p = self.fixture / 'Core/Unexpected.lua'

@@ -1,4 +1,4 @@
-"""Restore historical GitHub release inputs under ignored dist/, using tracked receipts."""
+"""Restore historical release inputs under ignored dist/, using tracked receipts."""
 import argparse
 import hashlib
 import json
@@ -9,7 +9,8 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASES = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download"
-VERSIONS = ("2.1.3", "2.1.5", "2.1.5-beta.30")
+BETA29_FILES = "https://edge.forgecdn.net/files/9545/550"  # CurseForge file 9545550
+VERSIONS = ("2.1.3", "2.1.5", "2.1.5-beta.29", "2.1.5-beta.30")
 
 
 def write_atomic(path, data):
@@ -25,7 +26,7 @@ def write_atomic(path, data):
 def restore(version, root=ROOT):
     if version not in VERSIONS:
         raise ValueError(f"Unknown historical release: {version}")
-    addon = version == "2.1.5-beta.30"
+    addon = version in ("2.1.5-beta.29", "2.1.5-beta.30")
     folder = "Release" if addon else "Companion"
     receipt_name = "addon.json" if addon else "release.json"
     receipt_bytes = (root / folder / "Prepared" / version / receipt_name).read_bytes()
@@ -40,11 +41,12 @@ def restore(version, root=ROOT):
 
     cache = root / "dist" / "published-assets" / version
     cache.mkdir(parents=True, exist_ok=True)
+    source = BETA29_FILES if version == "2.1.5-beta.29" else f"{RELEASES}/v{version}"
     for name, expected in assets.items():
         path = cache / name
         if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == expected.lower():
             continue
-        with urlopen(f"{RELEASES}/v{version}/{name}", timeout=60) as response:
+        with urlopen(f"{source}/{name}", timeout=60) as response:
             data = response.read()
         if hashlib.sha256(data).hexdigest() != expected.lower():
             raise ValueError(f"Published SHA-256 differs from the receipt for v{version}/{name}")

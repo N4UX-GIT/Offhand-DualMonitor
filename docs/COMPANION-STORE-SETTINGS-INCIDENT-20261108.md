@@ -155,8 +155,7 @@ a9408-byte PNG. The complete image payload matches the source icon. These are
 not a csi.exe launch or new process integration. No binary suppression change
 was made. The MSIX hash remains BE5F13B064CF1B208BDF3BD31A21360A216C3AACBCF8A17344FDADDACD99DA8C.
 
-Frozen Store-hotfix executable/receipt:
-`Companion/Prepared/2.1.3-store-hotfix-build10/`.
+The [hotfix record](../Companion/Prepared/2.1.3-store-hotfix-build10/README.md) links to the original executable and receipt.
 Local upgrade and WACK evidence:
 `dist/store-settings-hotfix/upgrade-validation/`.
 

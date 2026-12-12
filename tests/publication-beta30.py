@@ -40,7 +40,7 @@ class Publication(unittest.TestCase):
         published = restore(publication.VERSION)
         cls.addon = cls.fixture / 'Release/Prepared/2.1.5-beta.30/Offhand-v2.1.5-beta.30.zip'
         paths = ['Release/Prepared/2.1.5-beta.30/addon.json']
-        paths += ['Release/Prepared/2.1.5-beta.29/Offhand-v2.1.5-beta.29.zip']
+        paths += ['Release/Prepared/2.1.5-beta.29/addon.json']
         for rel in set(paths):
             dest = cls.fixture / rel
             dest.parent.mkdir(parents=True, exist_ok=True)

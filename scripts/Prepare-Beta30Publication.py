@@ -60,7 +60,7 @@ def validate(root, native, addon_archive=None):
             rel = name[len('Offhand/'):]
             require(digest(z.read(name)) == expected, 'Addon entry changed: ' + rel)
             require(digest((root / rel).read_bytes()) == expected, 'Reviewed source drift: ' + rel)
-        base = root / 'Release/Prepared/2.1.5-beta.29/Offhand-v2.1.5-beta.29.zip'
+        base = restore('2.1.5-beta.29', root) / 'Offhand-v2.1.5-beta.29.zip'
         require(digest(base.read_bytes()) ==
                 '004be4e1fe35dba3bc55f6579ba7d6aa5f5676328fe9c495305f18bbdba9694e',
                 'Published Beta 29 baseline changed')
