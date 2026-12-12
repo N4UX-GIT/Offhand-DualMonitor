@@ -12,6 +12,8 @@ import shutil
 import subprocess
 import zipfile
 
+from published_assets import restore
+
 VERSION = '2.1.5-beta.29'
 ADDON_SHA = '004be4e1fe35dba3bc55f6579ba7d6aa5f5676328fe9c495305f18bbdba9694e'
 EXE_SHA = '95811dbb7020a20e2541ae123e69fe80721c83a0fd52d0ee5557dd6d54dccc2a'
@@ -41,7 +43,7 @@ def native_inputs(root):
 def validate(root, native):
     prepared = root / 'Release/Prepared' / VERSION
     inventory = json.loads((prepared / 'addon.json').read_text(encoding='utf-8-sig'))
-    addon = prepared / ('Offhand-v' + VERSION + '.zip')
+    addon = restore(VERSION, root) / f'Offhand-v{VERSION}.zip'
     require(inventory['version'] == VERSION and inventory['archiveSha256'] == ADDON_SHA,
             'Addon receipt identity changed')
     require(digest(addon.read_bytes()) == ADDON_SHA, 'Reviewed addon archive changed')
@@ -168,7 +170,7 @@ def main():
     p.add_argument('--validate-only', action='store_true')
     args = p.parse_args()
     root = Path(__file__).resolve().parent.parent
-    native = (args.native_directory or root / 'Companion/Prepared/2.1.5').resolve()
+    native = (args.native_directory or restore('2.1.5', root)).resolve()
     if args.validate_only:
         validate(root, native)
         print('PASS: reviewed addon source/ZIP and exact frozen Companion receipt/source/EXE/ZIP')

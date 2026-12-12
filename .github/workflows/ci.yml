@@ -1,10 +1,11 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [ main, addon/develop, companion/develop, addon/forever/gamepad-reports-20261105 ]
+    branches: [ main, addon/develop, companion/develop ]
   pull_request:
-    branches: [ main, addon/develop, companion/develop, addon/forever/gamepad-reports-20261105, addon/rc/2.1.5-beta.48 ]
+    branches: [ main, addon/develop, companion/develop ]
 
 jobs:
   test:
@@ -35,6 +36,8 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_verify_addon_archive.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Archive verifier tests failed.' }
+          python -m unittest discover -s tests -p test_published_assets.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Release asset verification tests failed.' }
           ./package.ps1 -AddonOnly -Version ci
           python scripts/verify-addon-archive.py dist/Offhand-vci.zip --revision $env:GITHUB_SHA `
             --checksums dist/checksums-addon-vci-sha256.txt
@@ -92,7 +95,8 @@ jobs:
           ./tests/companion-store-updates.ps1
           ./tests/companion-store-persistence.ps1
 
-      - name: Verify frozen publication assets and release scope
+      - name: Verify historical publications on request
+        if: github.event_name == 'workflow_dispatch'
         shell: powershell
         run: |
           ./tests/publication-213.ps1 -HistoricalArtifactsOnly
@@ -102,8 +106,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Frozen Companion 2.1.5 source is unavailable' }
           python tests/publication-beta29.py
           if ($LASTEXITCODE -ne 0) { throw 'Beta 29 publication checks failed' }
-          ./tests/release-metadata.ps1
+          python tests/publication-beta30.py
+          if ($LASTEXITCODE -ne 0) { throw 'Beta 30 publication checks failed' }
           ./tests/release-metadata-beta29.ps1
+          ./tests/release-metadata-beta30.ps1
+
+      - name: Test release metadata and draft safeguards
+        shell: powershell
+        run: |
+          ./tests/release-metadata.ps1
 
       - name: Test monitor identity ambiguity and workspace migration
         shell: powershell
@@ -162,6 +173,10 @@ jobs:
       - name: Build Companion release executable
         shell: cmd
         run: Companion\build.bat
+
+      - name: Verify packages for the addon and Companion versions in this checkout
+        shell: powershell
+        run: ./tests/current-publication.ps1 -CompanionPath ./Companion/Offhand.exe
 
       - name: Verify Forever character recovery with the built Companion
         shell: powershell

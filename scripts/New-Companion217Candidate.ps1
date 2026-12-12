@@ -9,7 +9,7 @@ if($output.Equals($public,[StringComparison]::OrdinalIgnoreCase) -or
     throw 'Candidate output must remain outside frozen public artifacts.'
 }
 $frozen=@{}
-foreach($name in @('Offhand.exe','Offhand-Companion.zip','Prepared/2.1.5/Offhand.exe','Prepared/2.1.5/Offhand-Companion-v2.1.5.zip')){
+foreach($name in @('Offhand.exe','Offhand-Companion.zip','Prepared/2.1.5/release.json')){
     $path=Join-Path $public $name;$frozen[$path]=(Get-FileHash -LiteralPath $path).Hash
 }
 # Preserve exact submitted 2.1.6 bytes whenever that local candidate is present.

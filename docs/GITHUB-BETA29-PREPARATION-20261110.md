@@ -19,7 +19,7 @@ Companion source is unchanged from the accepted build, revision
 submission or native runtime change is part of this addon release. The existing
 paired 2.1.5, protocol 1 and minimum 2.1.2-beta.19 declarations are retained.
 
-`Release/Prepared/2.1.5-beta.29/` holds the immutable addon ZIP and its inventory.
+`Release/Prepared/2.1.5-beta.29/` holds the addon receipt and inventory. The publication builder retrieves the ZIP from CurseForge file 9545550 and verifies its SHA-256 against the receipt.
 The publication builder rejects any runtime, manifest, source, ZIP, native
 receipt, executable, portable archive or native source drift. Product files have
 explicit Git attributes to retain their reviewed bytes on a fresh checkout.

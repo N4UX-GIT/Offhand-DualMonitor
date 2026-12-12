@@ -8,6 +8,8 @@ import sys
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+from published_assets import restore
+
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = '2.1.5-beta.31'
 BASELINE_SHA = '4d64f8fa19ae6055c99af75a3346ad2701d76576a664cd8520cd044a255050ed'
@@ -51,7 +53,7 @@ def write_zip(path, files):
 
 
 def addon_contents():
-    baseline = ROOT / 'Release/Prepared/2.1.5-beta.30/Offhand-v2.1.5-beta.30.zip'
+    baseline = restore('2.1.5-beta.30', ROOT) / 'Offhand-v2.1.5-beta.30.zip'
     require(digest(baseline.read_bytes()) == BASELINE_SHA, 'Published Beta 30 archive changed')
     with ZipFile(baseline) as archive:
         old = {name.removeprefix('Offhand/'): archive.read(name) for name in archive.namelist()}
@@ -93,7 +95,7 @@ def prepare(out):
     require(not git('status', '--porcelain'), 'Commit the release source before packaging')
     revision = git('rev-parse', 'HEAD')
     files = addon_contents()
-    native = ROOT / 'Companion/Prepared/2.1.5'
+    native = restore('2.1.5', ROOT)
     exe = (native / 'Offhand.exe').read_bytes()
     portable = (native / PORTABLE).read_bytes()
     require(digest(exe) == EXE_SHA, 'Frozen Companion executable changed')

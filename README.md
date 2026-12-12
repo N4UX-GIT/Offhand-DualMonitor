@@ -14,6 +14,16 @@
 
 Open **Place addon windows > Find Addon Windows** to find eligible addon windows on Retail, Classic, and Forever. You can place a fixed alert on either screen or use **Remember a Window** to save a movable window on Offhand. Type `/offhand whatsnew` for the in-game guide. [Changelog](CHANGELOG.md)
 
+## Contributor map
+
+| Working on | Start here |
+| --- | --- |
+| Addon behavior or settings | [Core](Core/) contains the runtime, [UI](UI/) contains the settings and setup screens, and [Locales](Locales/) contains player-facing text. |
+| Support for another addon | Read the [bridge guide](docs/BRIDGES.md), then find the addon's folder in [Bridges](Bridges/). |
+| Windows Companion | Start with the [Companion guide](Companion/README.md) and [native source](Companion/Source/). |
+| Website and setup guides | Edit the pages in [Website](Website/) and check their links with the [website integrity test](tests/website-integrity.mjs). |
+| Testing or releases | Use the [documentation index](docs/README.md) for regression checks, QA evidence and packaging. For the files shipped in a particular version, see [GitHub Releases](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases). |
+
 ---
 
 ## 🚀 Features
