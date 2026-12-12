@@ -146,6 +146,8 @@ On the padded layout, keyboard B opened Baganator's single-view backpack below b
 
 The tester identified Penny in the hover tooltip. Tap pings failed, including attempts to ping other points, and holding ping produced no wheel. After restoration to 5440×4225, WoW read back 0.6, two controller taps marked Penny and holding ping opened the wheel on the dot. The horizontal-only trial is excluded from the candidate. The Beta 7 checkbox continues to apply the full controller span. Its confirmation compares window sizes against the ordinary span on the selected displays.
 
+**Horizontal CVar check, Forever 1.60.1.71346.** A live probe on the restored full span returned nil for the current value, default and metadata of `CursorCenteredXPos`. Calling `C_CVar.SetCVar("CursorCenteredXPos", "0.5")` returned nil, and a subsequent read still returned nil. The same three reads of `CursorCenteredYPos` returned 0.6. The native console listed 1,908 entries, including `CursorCenteredYPos` and no `CursorCenteredXPos`. This establishes the status of that named public CVar on the tested build.
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared

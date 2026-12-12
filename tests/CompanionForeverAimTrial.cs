@@ -46,6 +46,20 @@ namespace Offhand.Companion
             var prefs = new Dictionary<string, string>();
             Check(!ForeverControllerAim.Applies(prefs, true, "_forever_", local), "Opt-in must default off.");
             prefs[ForeverControllerAim.Setting] = "True";
+            var regions = new[] { new MonitorSelection.WorkspaceRegion { Bounds = local.WorkspaceBounds } };
+            foreach (var unsupported in new[] {
+                new MonitorSelection.Plan { PartialSingle = true }, new MonitorSelection.Plan { PartialSecondary = true },
+                new MonitorSelection.Plan { Workspaces = regions }, new MonitorSelection.Plan { Workspaces = regions, FlexibleLayout = true },
+                new MonitorSelection.Plan { SplitSingle = true }, new MonitorSelection.Plan { Indices = new[] { 0, 1, 2 } }
+            })
+            {
+                if (unsupported.Indices == null) unsupported.Indices = local.Indices;
+                unsupported.MainhandBounds = local.MainhandBounds;
+                unsupported.WorkspaceBounds = local.WorkspaceBounds;
+                Check(!ForeverControllerAim.SupportsLayout(unsupported)
+                    && !ForeverControllerAim.Applies(prefs, true, "_forever_", unsupported)
+                    && !ForeverControllerAim.TryBounds(unsupported, out rejected), "Keep the layout's configured bounds.");
+            }
             string settingsFile = Path.Combine(root, "preferences.ini");
             PreferenceFile.Write(settingsFile, prefs);
             prefs = PreferenceFile.Read(settingsFile);

@@ -1655,16 +1655,21 @@ namespace Offhand.Companion
             return settings.TryGetValue(Setting, out value) && bool.TryParse(value, out enabled) && enabled;
         }
 
+        internal static bool SupportsLayout(MonitorSelection.Plan plan)
+        {
+            return plan != null && !plan.IsCustom && !plan.SplitSingle
+                && plan.Indices != null && plan.Indices.Length == 2;
+        }
+
         internal static bool Applies(IDictionary<string, string> settings, bool local, string wowDir, MonitorSelection.Plan plan)
         {
-            return local && Enabled(settings) && plan != null && !plan.IsCustom && !plan.SplitSingle
-                && plan.Indices != null && plan.Indices.Length == 2
+            return local && Enabled(settings) && SupportsLayout(plan)
                 && ClassicGraphicsRecovery.IsSupportedClient(wowDir, ClassicGraphicsRecovery.ClientScope.Forever);
         }
 
         internal static string EnableConfirmation(MonitorSelection.Plan plan)
         {
-            string message = "Keep controller hover, targeted pings and the ping wheel aligned on Mainhand while both displays stay spanned.";
+            string message = "Align gamepad hover, targeted pings and the ping wheel with the dot on Mainhand while both displays stay spanned.";
             Rectangle padded;
             if (TryBounds(plan, out padded))
             {
@@ -1676,7 +1681,7 @@ namespace Offhand.Companion
             else message += "\r\n\r\nA size estimate is available with a supported pair of full displays selected.";
             return message + "\r\n\r\nPadding can increase GPU load and lower FPS. The cost depends on your display arrangement and graphics settings."
                 + "\r\n\r\nOK remembers this choice for Span WoW Now and auto-span on Forever with two full displays. To apply now, click Span WoW Now, then type /reload in WoW."
-                + " To return to the ordinary span, clear Use controller aim, span again and /reload.";
+                + " To return to the ordinary span, clear Align Gamepad Aim, span again and /reload.";
         }
 
         // The reporter's vertical aim is 60% up from the bottom. In top-down
@@ -1684,7 +1689,7 @@ namespace Offhand.Companion
         internal static bool TryBounds(MonitorSelection.Plan plan, out Rectangle bounds)
         {
             bounds = Rectangle.Empty;
-            if (plan == null || plan.IsCustom || plan.SplitSingle || plan.Indices == null || plan.Indices.Length != 2) return false;
+            if (!SupportsLayout(plan)) return false;
             Rectangle game = plan.MainhandBounds;
             if (game.Width <= 0 || game.Height <= 0 || plan.WorkspaceBounds.IsEmpty) return false;
             Rectangle visible = Rectangle.Union(game, plan.WorkspaceBounds);
@@ -7962,7 +7967,7 @@ namespace Offhand.Companion
             displaySettings.Font = btnIdentifyDisplays.Font;
             displaySettings.Click += (sender, args) => OpenWindowsDisplaySettings(this);
             configLeft.Controls.Add(displaySettings);
-            chkControllerAim = new CheckBox { Text = "Use controller aim", AutoSize = true, Visible = false,
+            chkControllerAim = new CheckBox { Text = "Align Gamepad Aim", AutoSize = true, Visible = false,
                 Margin = new Padding(0, 6, 0, 0), ForeColor = cText, BackColor = Color.Transparent,
                 Checked = ForeverControllerAim.Enabled(appSettings),
                 AccessibleDescription = "Remember Mainhand targeting for Span WoW Now and auto-span on Forever with two full displays. The larger WoW window can reduce performance." };
@@ -7979,7 +7984,7 @@ namespace Offhand.Companion
                     SuspendUiPolling();
                     try
                     {
-                        choice = MessageBox.Show(this, ForeverControllerAim.EnableConfirmation(plan), "Use controller aim?",
+                        choice = MessageBox.Show(this, ForeverControllerAim.EnableConfirmation(plan), "Align Gamepad Aim?",
                             MessageBoxButtons.OKCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2);
                     }
                     finally { ResumeUiPolling(); }
@@ -7997,7 +8002,7 @@ namespace Offhand.Companion
                     return;
                 }
                 if (clientSelection.Current != null) failedAutoSpanPids.Remove(clientSelection.Current.Pid);
-                AddLog("Forever controller aim " + (chkControllerAim.Checked ? "on" : "off") + ". Click Span WoW Now to apply.");
+                AddLog("Forever gamepad aim " + (chkControllerAim.Checked ? "on" : "off") + ". Click Span WoW Now to apply.");
             };
             configLeft.Controls.Add(chkControllerAim);
 
@@ -9585,7 +9590,7 @@ namespace Offhand.Companion
                 : "Display " + (choice.Index + 1) + "; device=" + choice.DeviceName
                     + "; checked=" + selected.Contains(choice.Index)
                     + "; identity=" + (string.IsNullOrWhiteSpace(choice.StableId) ? "<missing>" : choice.StableId)));
-            text.AppendLine("Forever controller aim preference: " + ForeverControllerAim.Enabled(appSettings));
+            text.AppendLine("Forever gamepad aim preference: " + ForeverControllerAim.Enabled(appSettings));
             text.AppendLine("Single-display split control: " + (chkSingleSplit != null && chkSingleSplit.Checked));
             string version;
             text.AppendLine("Saved identity version: " + (appSettings.TryGetValue("DisplayIdentityVersion", out version) ? version : "<missing>"));
@@ -9709,8 +9714,15 @@ namespace Offhand.Companion
             if (planAim)
                 detail.AppendLine(ForeverControllerAim.TryBounds(plan, out aimWindow)
                     ? MonitorSelection.WindowPixelSummary(plan, aimWindow)
-                    : "Controller aim exceeds the supported window size.");
-            else detail.AppendLine(MonitorSelection.WindowPixelSummary(plan));
+                    : "Gamepad aim alignment exceeds the supported window size.");
+            else
+            {
+                detail.AppendLine(MonitorSelection.WindowPixelSummary(plan));
+                if (remoteState == RemoteDesktop.State.Local && ForeverControllerAim.Enabled(appSettings)
+                    && ClassicGraphicsRecovery.IsSupportedClient(lastObservedWowDir, ClassicGraphicsRecovery.ClientScope.Forever)
+                    && !ForeverControllerAim.SupportsLayout(plan))
+                    detail.AppendLine("Gamepad aim alignment is saved for standard two-display spans. This layout uses its own window bounds.");
+            }
             if (plan.MultiRegion)
             {
                 for (int i = 0; i < plan.Workspaces.Length; i++)
@@ -9907,7 +9919,8 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id && GetWoWWindowHandle(proc) != remoteSpan.Handle)
                     InvalidateRemoteSpan();
                 AddonStatus status = TestOffhandAddonStatus(proc);
-                chkControllerAim.Visible = local && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever);
+                chkControllerAim.Visible = local && ForeverControllerAim.SupportsLayout(currentDisplayPlan)
+                    && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever);
                 ObserveWindowCoverage(proc, status, local, currentDisplays);
                 UpdateClientStatus(status, true);
                 RememberWowDirectory(status.WowDir);
@@ -10793,9 +10806,9 @@ namespace Offhand.Companion
                 {
                     Rectangle aimBounds;
                     if (!ForeverControllerAim.TryBounds(plan, out aimBounds))
-                        throw new InvalidOperationException("Controller aim exceeds the supported window size for these displays. Turn off Use controller aim to use the ordinary span.");
+                        throw new InvalidOperationException("Gamepad aim alignment exceeds the supported window size for these displays. Turn off Align Gamepad Aim to use the ordinary span.");
                     plan.Bounds = aimBounds;
-                    AddLog("Controller aim, physical window bounds " + aimBounds +
+                    AddLog("Gamepad aim alignment, physical window bounds " + aimBounds +
                         ". Aim height is 60% from the bottom of Mainhand.");
                 }
                 if (!remote && CoACanvas.Applies(confirmedClient.WrathWindow, plan))
@@ -11084,7 +11097,7 @@ namespace Offhand.Companion
 
                 if (remote) ValidateRemoteConfirmation(confirmedGeneration, displays);
                 if (controllerAim && !ForeverControllerAim.Matches(handle, plan, bounds))
-                    throw new InvalidOperationException("WoW did not accept the full controller aim window and visible areas. Restoring the previous span.");
+                    throw new InvalidOperationException("WoW did not accept the full gamepad aim window and visible areas. Restoring the previous span.");
                 if (trial)
                 {
                     Func<bool> layoutCurrent = () =>

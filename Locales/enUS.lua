@@ -13,8 +13,8 @@ local L = Offhand.L or setmetatable({}, {
 })
 
 Offhand.L = L
-L.CONTROLLER_SPAN_ON_HINT = "Switched to Gamepad UI. For Mainhand targeting, enable Use controller aim in Companion, click Span WoW Now, then type /reload. This can lower FPS because WoW draws a larger window. Companion previews the extra pixels before you confirm and remembers your choice for auto-span."
-L.CONTROLLER_SPAN_OFF_HINT = "Switched to keyboard and mouse. To reduce the window size, clear Use controller aim in Companion, click Span WoW Now, then type /reload."
+L.CONTROLLER_SPAN_ON_HINT = "Switched to Gamepad UI. For Mainhand targeting, enable Align Gamepad Aim in Companion, click Span WoW Now, then type /reload. This can lower FPS because WoW draws a larger window. Companion previews the extra pixels before you confirm and remembers your choice for auto-span."
+L.CONTROLLER_SPAN_OFF_HINT = "Switched to keyboard and mouse. To reduce the window size, clear Align Gamepad Aim in Companion, click Span WoW Now, then type /reload."
 L.RENDER_SCALE_TITLE = "Render scale"
 L.RENDER_SCALE_HELP = "Lower the 3D resolution for better performance. Compare frame rates from the same spot. This WoW setting applies across layouts."
 L.RENDER_SCALE_FPS = "Frame rate: %s FPS"
@@ -120,7 +120,7 @@ L["WHATS_NEW_47_ADDONS_BODY"] = "Offhand supports over 100 popular WoW addons, i
 L["WHATS_NEW_47_ALERTS_TITLE"] = "Features & improvements · Place alerts and windows"
 L["WHATS_NEW_47_ALERTS_BODY"] = "Find Addon Windows can list supported text alerts and timer bars as soon as an addon creates them, even while hidden. Choose an alert to set its position on Mainhand or Offhand."
 L["WHATS_NEW_50_SETUP_TITLE"] = "Setup and controller aim"
-L["WHATS_NEW_50_SETUP_BODY"] = "You can restart setup to change methods. On Forever, enable Use controller aim in Companion Beta 7, click Span WoW Now and type /reload. Companion remembers the setting for manual and automatic two-display spans. The larger window can reduce performance."
+L["WHATS_NEW_50_SETUP_BODY"] = "You can restart setup to change methods. On Forever, enable Align Gamepad Aim in Companion Beta 7, click Span WoW Now and type /reload. Companion remembers the setting for manual and automatic two-display spans. The larger window can reduce performance."
 L["WHATS_NEW_49_FOREVER_TITLE"] = "Features & improvements · Forever Dungeon Routes, DaylightUI & OpenMap"
 L["WHATS_NEW_49_FOREVER_BODY"] = "Forever Dungeon Routes now has a built-in bridge that keeps its windows off the seam and lets the route window stand in for an open world map on Offhand inside dungeons (/offhand dungeonmap on|off). DaylightUI 2.8.1's new inspect stats panel is now counted in side-by-side window widths. Thanks to Kintrok for both updates.\n\nOpenMap v0.8.17 is supported, and Offhand now keeps your saved Offhand map position and scale intact after unspanned resets and future OpenMap updates."
 L["WHATS_NEW_49_HUD_TITLE"] = "Bug fixes · EllesmereUI HUD setup, alerts & cast bars"

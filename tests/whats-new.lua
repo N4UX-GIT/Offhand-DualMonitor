@@ -143,7 +143,7 @@ do
     Login()
     local notice = assert(frames.OffhandWhatsNewFrame)
     assert(notice:IsShown() and notice.heading.text == current.L.WHATS_NEW_50_SETUP_TITLE)
-    assert(notice.body.text:find("Use controller aim", 1, true))
+    assert(notice.body.text:find("Align Gamepad Aim", 1, true))
     current.WhatsNew:Dismiss()
 end
 
