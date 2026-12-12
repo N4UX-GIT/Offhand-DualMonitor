@@ -78,6 +78,30 @@ Live acceptance requires the expected NPC hover and ping target in the padded
 span and an accessible workspace. The reporter instructions are in
 [`FOREVER-CONTROLLER-AIM-TEST.txt`](../Companion/FOREVER-CONTROLLER-AIM-TEST.txt).
 
+**Local physical-controller check, 12 December 2026.** Forever 1.60.1.71346
+ran with the Beta 49 addon, an XInput controller and private Companion build
+2.1.9.7101. On the ordinary 4000×2560 span, the tester placed the dot over
+the Lakeshire stable master. The X prompt stayed on the NPC during movement.
+A ping worked immediately after mouse movement. Subsequent controller pings
+returned “Can't ping this.”
+
+The left 1440×2560 portrait display moved temporarily from (−1440,−1114) to
+(−1440,−448) alongside the 2560×1440 Mainhand at (0,0). Companion verified
+the real 5440×2560 WoW client at (−1440,−448) and published the matching
+bridge. On the same NPC the tester confirmed that the X prompt followed,
+the targeted ping marked the NPC at the cursor point, and the wheel opened
+on the white dot. The original portrait coordinates and 4000×2560 span were
+restored, the private Companion exited, and WoW reloaded the UI. On returning
+to the world the addon offered the character its existing HUD setup. The
+prompt was left open for the player.
+
+The original bottom-aligned layout exceeds this build's padding budget. The
+ordinary span at the temporary display position was measured, but controller
+targeting was only sampled before the display move and in the padded trial.
+The result establishes local targeting on the tested arrangement. The
+reporter's right-hand portrait layout and the cause of the mouse handoff
+failure still need independent confirmation.
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared
