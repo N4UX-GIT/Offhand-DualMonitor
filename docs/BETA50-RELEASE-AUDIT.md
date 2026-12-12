@@ -2,32 +2,30 @@
 
 12 December 2026 · Forever 1.60.1.71346 · Local preparation only
 
-**Hold the addon and Complete bundle.** The [individual bridge pass](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
-found four missing registrations and a separate Guidelime placement issue.
-The current package passed the narrower backpack and restart checks. The addon ZIP
-matches all 278 files at `858ed5fb`. The standalone Companion includes
-the rapid-relaunch fix. The complete bundle contains the same addon and
-executable plus the updated release notes. Files are under
-`dist/beta50-beta7-858ed5fb/`. The [release procedure](BETA50-STAGING.md)
-uses the same binaries in two local folders under `dist/beta50-companion7-release/`.
-Nothing has been published.
+**Hold for the full workspace restart on the replacement ZIP.** The
+[individual bridge retests](FOREVER-INDIVIDUAL-BRIDGES-20261212.md) on the
+rebuilt addon from `9e17c9b5` passed for Guidelime, Narcissus and the four
+providers affected by the optional dependency limit. The new Complete
+bundle includes the same 279 addon files. The Companion executable and
+portable ZIP are unchanged. Keep the old `c7a755d8` addon ZIP and its
+matching bundle out of distribution. Nothing has been published.
 
-The [keyboard backpack pass](COMPATIBILITY.md#december-12-beta-50-keyboard-backpack-pass)
-and [workspace restart](COMPATIBILITY.md#december-12-beta-50-workspace-restart)
-both match the current package and installed Forever sources.
-The provider switch left a small visual offset after reopening the bag.
-Its saved position was unchanged and the restart reproduced the pre-exit
-layout. The original `f9e7a934` receipts remain available for comparison.
+The [keyboard backpack checks](COMPATIBILITY.md#december-12-replacement-beta-50)
+passed on the new ZIP. The map, expanded quest pane, chat and backpack
+were visible on Offhand before exit. Character reopened in place and
+closed again. The previous restart record applies only to the previous
+package. The [release procedure](BETA50-STAGING.md) requires both records
+to match the reviewed files.
 
-## VSync recovery candidate
+## Earlier VSync recovery candidate
 
 The separate `dist/beta50-vsync-recovery-bags/Offhand-v2.1.5-beta.50.zip`
 has SHA-256 `1636c92b83466736d20b5c3c85d6799a1f76b52e5bddaddb850d081e7a817e2f`.
 It includes the menu correction in `Core/HUDTransientFrames.lua` and
 `Core/MenuPlacement.lua` plus the temporary backpack anchor correction
 in `Core/CanvasPanelPlacement.lua` and `Core/BagPersistence.lua`. All other
-archive entries match the original. The installed Forever addon matches this
-test build. See the [window recovery investigation](PERFORMANCE-FOREVER-RENDERING-20261211.md#in-game-recovery-on-december-12)
+archive entries match the original. The installed Forever addon matched this
+test build at the time. See the [window recovery investigation](PERFORMANCE-FOREVER-RENDERING-20261211.md#in-game-recovery-on-december-12)
 for the separate window, menu and re-span observations.
 The full 268 Lua suites and 24 Python tests passed on the combined code.
 The player confirmed that the backpack returned to the original Offhand
@@ -35,10 +33,10 @@ position in both VSync directions. The preceding menu build passed menu,
 backpack and map access in the smaller window in both directions.
 The original addon ZIP and complete bundle remain unchanged.
 
-The new addon ZIP has the same 278 payload files as that VSync test
-archive. Both current live records use the new ZIP hash. Standalone **Restore Window**
-and the **Microsoft Store upgrade** are skipped by request. Individual
-downloaded addon tests are deferred to a separate thread.
+The earlier `858ed5fb` ZIP had the same 278 payload files as the VSync
+test archive. Standalone **Restore Window** and the **Microsoft Store
+upgrade** were skipped by request. The separate provider pass excluded
+Auctionator.
 
 ## Earlier Gamepad backpack tests
 
@@ -59,15 +57,12 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 ## Promotion checks
 
-1. **OpenMap and restart passed.** The manual span after the Windows
-   restart restored the open map, quest pane, backpack and chat with
-   Character and Collections closed. C reopened Character in place. The
-   earlier run covered map resizing, pane toggling and reopening. OpenMap
-   0.8.18 and all four provider replays passed.
-2. **Addon passed.** Archive verification and the installed
-   `--require-fresh-live` check passed on Forever 71346. Both live records
-   reference the tested ZIP. A changed ZIP requires new package-specific
-   checks. Recheck affected live scenarios if runtime sources change.
+1. **OpenMap and restart.** OpenMap 0.8.18 and all four reviewed replays
+   passed. The earlier run covered map resizing, pane toggling, reopening
+   and a full restart. A new restart comparison is pending.
+2. **Addon.** Archive verification and the installed compatibility check
+   passed on Forever 71346. The backpack receipt matches the new ZIP.
+   The release workflow also checks the workspace restart receipt.
 3. **Companion.** The portable ZIP, standalone executable, complete bundle
    and unsigned test MSIX 2.1.907.0 contain the same 2.1.9.7 executable.
    MSIX structure, identity and executable parity passed. The packaged
@@ -84,15 +79,12 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
    assets exist and their hashes match. The legacy build excludes both tags.
    The [manual workflow](../.github/workflows/beta50-review.yml) checks
    the selected release and can verify an existing draft with read access.
-   Both packages were staged locally. Remote review and publication remain pending.
+   The previous staging folders are superseded. Remote review and publication remain pending.
 5. **Integration.** Local merge `53c61b53` includes `origin/main` at
-   `2558d804`. CI and CodeQL use main's current branch filters. Both guides
-   retain Beta 50's placement labels. Website integrity passed for 10 pages
-   and 575 references. The separately rebuilt merge ZIP verified against
-   that merge. After line-ending normalization, only the contributor section
-   in README changed the packaged content. The proposed release source
-   `5d0c0c60` includes the tested addon, both receipts and the bundle notes.
-   A different ZIP requires new package-specific checks.
+   `2558d804`. CI and CodeQL use main's branch filters. Both guides retain
+   Beta 50's placement labels. Website integrity passed for 10 pages
+   and 575 references. The replacement runtime includes the merged README
+   and the bridge corrections. It supersedes pre-merge source `5d0c0c60`.
 
 ## Gamepad UI positioning pass
 
@@ -111,19 +103,20 @@ On `86364f07`, Lua simulations cover passive Baganator restore, explicit close, 
 
 - The [December 12 bridge checks](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
   covered 17 providers. The split manifest restored Total RP 3, OpenXP,
-  Social Diary and Whisper Messenger registration in live retests. Check
-  Guidelime on the replacement build, then refresh package-bound evidence.
-  Deliberate drags and combat scenarios remain open. PR #188 stays separate.
+  Social Diary and Whisper Messenger registration in live retests. Guidelime held the saved guide and arrow
+  positions on reopen. The Narcissus character view fit on Mainhand.
+  Deliberate drags, active cinematic letterboxing and combat scenarios
+  remain open. The other six bridges from PR #188 stay separate.
 - **Incoming combat text passed the local in-combat check on `605b14e1`.** Both scroll fields were secure after a heal and the player reported normal sizing. BugGrabber session 1626 showed no increase from the 72 failures through session 1623. The private `beta50-combattext2` ZIP verified against all 278 files of that revision. Its runtime matches the local test, with QA markers in the six archived manifests. See the [remaining layout and scroll checks](COMPATIBILITY.md#december-10-incoming-combat-text-on-forever). Archive verification confirmed the same combat text runtime in the final ZIP. The in-combat observation belongs to the test build.
 - The custom-workspace taskbar report remains deferred pending reporter diagnostics.
-- Automated checks passed for 268 Lua suites, 24 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. Recheck availability at publication.
+- Automated checks passed for 269 Lua suites, 32 Python tests, all 11 locale catalogs and four reviewed OpenMap replays. Companion checks covered seven aim layouts, recovery, preferences, dashboard scaling, custom auto-span, workspace regions, layout documents, rollback on both architectures, portable and Store-context persistence, update routing and the interaction boundary. The complete ZIP includes updated Beta 50 notes. Recheck availability at publication.
 
-## Local package checksums for 858ed5fb
+## Local package checksums for 9e17c9b5
 
 | Artifact | SHA-256 |
 | --- | --- |
-| Addon ZIP | `c7a755d8a17e1c278794f54091725308649f313a00f94dbd77f946f457236580` |
-| Complete ZIP | `009656b631921861bcb88a1b442c1e879f35f96246f9ff8a19aa8abdd10f3af3` |
+| Addon ZIP | `57a2f6c7e5cc57f23f0c64731da4f8f4790c571c7ce909f4d0c3a049727c5786` |
+| Complete ZIP | `b414a03a54f3f0ab1e8ce8fa6f5f6efa02ed885c0cded26c34c5c8838dab1e40` |
 | Portable ZIP | `cdf8169702ba206e3b2701faa7c4ae1dab23edcbbdf43d2a4e70d65c7ff6b8ef` |
 | Companion EXE | `26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614` |
-| Unsigned MSIX test build | `649bc43c333fe5b3ef438bc99cb7980f7b51e599a8e2a1a0b38cc20e392ecff9` |
+| Earlier unsigned MSIX test build | `649bc43c333fe5b3ef438bc99cb7980f7b51e599a8e2a1a0b38cc20e392ecff9` |

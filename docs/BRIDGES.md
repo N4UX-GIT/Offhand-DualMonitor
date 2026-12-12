@@ -350,6 +350,11 @@ while held), `LoreForever` (three alternative spots of its move bar), `OpenXP`
 (folder `social_diary`) and `TotalRP3` (folder `totalRP3`; its re-centred game
 popups are handled by core).
 
+On Forever, [Narcissus](../Bridges/Narcissus/README.md) fits the character
+view to Mainhand. Its equipment slots follow an internal guide and its
+stat panel has its own scale. Verify the full character view separately
+from the outfit turntable. See the [mixed-height live results](FOREVER-INDIVIDUAL-BRIDGES-20261212.md).
+
 Several of them go beyond a table of spots, each inside `pcall` and described
 in its README: a full-screen parent or flash fitted to the game rectangle
 (`ForeverAuras`, `WIM`, `DBM`, `ThreatClassic2`), a post-hook that keeps the

@@ -1,9 +1,10 @@
 # Offhand Beta 50 and Windows Companion Beta 7
 
-**Hold Beta 50 and its Complete bundle.** The [December 12 individual bridge
-checks](FOREVER-INDIVIDUAL-BRIDGES-20261212.md) found a load-order defect in
-the files below. Keep these hashes for comparison. Recheck the replacement
-candidate and update the reviewed source and hashes before tagging.
+**Hold staging until the replacement ZIP passes the full workspace restart.**
+The [provider retests](FOREVER-INDIVIDUAL-BRIDGES-20261212.md) and
+[backpack checks](COMPATIBILITY.md#december-12-replacement-beta-50) passed.
+The source and command below refer to the superseded pair. Do not tag
+that revision or distribute those files.
 
 ## Reviewed source
 
@@ -29,7 +30,7 @@ Each adjacent `<tag>.md` is the GitHub release body. Keep the hidden Companion v
 
 ## Manual checks and later release
 
-1. Run the [Forever release check](COMPATIBILITY.md#forever-release-pass) against the staged addon ZIP and installed Forever folder. Compare the [five hashes](BETA50-RELEASE-AUDIT.md#local-package-checksums-for-858ed5fb).
+1. Run the [Forever release check](COMPATIBILITY.md#forever-release-pass) against the staged addon ZIP and installed Forever folder. Compare the [five hashes](BETA50-RELEASE-AUDIT.md#local-package-checksums-for-9e17c9b5).
 2. Once integrated, run **Review Beta 50 and Companion Beta 7** from `main` for each tag. Leave the draft ID empty for preflight. The workflow is manual and has read-only access. The [legacy workflow](../.github/workflows/release.yml) excludes both tags.
 3. Only after authorization, verify that neither target is taken, tag the reviewed commit and prepare two unpublished prerelease drafts. Attach only the files for the corresponding tag and copy its Markdown body. Preserve existing releases. Confirm the tags resolve to the reviewed commit before uploading.
 4. Supply each numeric draft ID to the same manual workflow. It checks the tag, draft and prerelease flags, notes, file list, checksums and payloads. If the runner cannot read private drafts, use a checkout with fetched tags and authorized GitHub CLI read access to run `python scripts/prepare_beta50.py verify-draft <tag> <draft-id>`. A failed lookup leaves the review pending.

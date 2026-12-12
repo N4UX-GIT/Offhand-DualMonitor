@@ -100,6 +100,15 @@ class CompatibilityChecks(unittest.TestCase):
         backpack_file.write_text(json.dumps(backpack))
         self.assertFalse(check.release_live_evidence(self.root, "a" * 64)[0]["retest_required"])
         self.assertTrue(check.release_live_evidence(self.root, "b" * 64)[0]["package_mismatch"])
+        # The source can be unchanged across ZIPs. Both runs must cover the one being promoted.
+        self.assertTrue(check.release_live_evidence(self.root, "a" * 64)[1]["retest_required"])
+        restart["package_sha256"] = "b" * 64
+        (directory / "forever-workspace-restart.json").write_text(json.dumps(restart))
+        bag, workspace = check.release_live_evidence(self.root, "a" * 64)
+        self.assertFalse(bag["retest_required"])
+        self.assertTrue(workspace["package_mismatch"])
+        self.assertTrue(workspace["retest_required"])
+        self.assertFalse(check.release_live_evidence(self.root, "b" * 64)[1]["retest_required"])
         (self.root / "Core/BagPersistence.lua").write_text("return false\n")
         self.assertTrue(check.release_live_evidence(self.root, "a" * 64)[0]["retest_required"])
 

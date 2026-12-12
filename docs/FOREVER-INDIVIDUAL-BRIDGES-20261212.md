@@ -1,6 +1,22 @@
 # Forever bridge checks, 12 December 2026
 
-**Hold Beta 50 and its Complete bundle.** The staged addon dropped 13 optional dependency names in Forever. Four installed addons loaded without their bridges. A two-line manifest restored all four registrations in separate live checks. Guidelime also needs a repeat with the proposed positioning change. No Companion change was involved.
+**The replacement ZIP passed the affected window checks.** Keep the earlier `c7a755d8` addon and matching Complete bundle out of distribution. All times are local on 12 December.
+
+## Replacement candidate 9e17c9b5
+
+The packaged addon SHA-256 is `57a2f6c7e5cc57f23f0c64731da4f8f4790c571c7ce909f4d0c3a049727c5786`. The original Companion executable stayed running throughout the window tests. The package added the Narcissus bridge alone from the held group. The other six bridges from PR #188 remain separate.
+
+| Window or test | Live observations in Forever 1.60.1.71346 |
+| --- | --- |
+| Guidelime 6.027 | The guide held RIGHT on reload and reopen at 10:21:03 and 10:21:36. The arrow was then centred despite a TOP profile. Preserving the arrow's identity as well restored TOP at 10:24:19. With the final ZIP the guide opened at the right at 10:30:56, closed at 10:30:58, and reopened at 10:31:02 with RIGHT and TOP both held. No anchor replay. The selected profile can overlap the Questie tracker at that edge. |
+| Narcissus 1.8.7 d | The original review bridge at 10:25:08 centred a guide that overflowed each side by 720 physical pixels. Gear appeared on Offhand and stats clipped. The fixed trial at 10:25:43 and the built-in bridge at 10:30:25 fitted the full character view within Mainhand. The guide and vignette filled Mainhand. The transparent holder still covered the span, while visible equipment and stats were within bounds. The workspace returned at 10:30:29. The character stood near a wall. This was a UI placement check, with no camera-quality, active letterbox or combat claim. |
+| Total RP 3, OpenXP, Social Diary and Whisper Messenger | The client returned 88 optional dependencies ending with Narcissus. All four providers registered individually on the final package. Toolbar, popup stack and reuse, Currently (10:31:26–35), settings and guides (10:32:04–07), journal and picker (10:32:29–34), and messenger window and toggle (10:32:57) fit on Mainhand. The saved OpenXP card and arrow remained on Offhand. |
+
+The helper called the providers' own UI handlers, including `Narci_Open()` and `Narci:CloseCharacterUI()`, and measured visible rectangles on the final ZIP. No bridge code was supplied by that helper in these package tests. See [release evidence](COMPATIBILITY.md) for the bag and workspace checks.
+
+## Original discovery run
+
+The original staged addon dropped 13 optional dependency names in Forever. Four installed addons loaded without their bridges. A two-line manifest restored all four registrations in separate live checks. The following sections describe only the original run and diagnostic retests.
 
 ## What ran
 
@@ -43,8 +59,8 @@ These providers ran in Forever. The temporary addon invoked each individual brid
 
 - Forever returned 74 names ending at PallyPower from the 1,204-byte ASCII OptionalDeps line. The first 1,024 bytes end on the comma after that name. The other 13 begin at RareNet. Five of these providers loaded early enough to register anyway. RareNet, Skillwright, SpellActivationOverlay and TrainerSpells were outside the live set.
 - A QA manifest with two declarations returned all four probe names in order. Splitting Offhand's list after Plater into 608- and 611-byte lines returned 87 names ending at WhisperMessenger. Tested manifest SHA-256 `b987f240c4174ce7a480eb1499c4928a42d1f34913cc71bc5487def90a4eaae3`. Local change `5d7fd974` preserves provider order and adds a regression check. No Lua bridge injection was used for the four retests.
-- The Guidelime offsets match automatic popup centring. The live writer was not traced. Local change `327f77d6` makes popup recovery yield only to the current anonymous guide published as GuidelimeWindow. A simulated late-created guide passed on the same span geometry. **This change has not run in Forever.** Both changes are isolated on `codex/forever-optional-deps`.
-- Before promoting a replacement, rerun natural Guidelime opening with no anchor replay and check saved placements. Confirm the four registrations on the combined candidate. Rebuild the addon and Complete archives, repeat the three package-bound backpack checks and any other stale scopes, and review the new source, hashes and workflow inputs. Preserve the previous receipts with their original package.
+- The Guidelime offsets match automatic popup centring. The live writer was not traced. Local change `327f77d6` makes popup recovery yield only to the current anonymous guide published as GuidelimeWindow. A simulated late-created guide passed on the same span geometry. The later live run also required protecting the arrow. See the replacement results above.
+- The replacement run used normal Guidelime opening without replaying anchors and checked all four registrations. The [release review](BETA50-RELEASE-AUDIT.md) tracks the package-specific checks.
 
 ## Cleanup
 

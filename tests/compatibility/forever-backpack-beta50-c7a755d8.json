@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-backpack-release",
+  "client": "Forever 1.60.1.71346",
+  "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
+  "cases": {
+    "native-to-baganator": "Keyboard UI, 4000 x 2560. Disabled Baganator for this character and reloaded with the bag open. Blizzard combined backpack visible on Offhand at 08:43:38. Re-enabled Baganator by character GUID and reloaded while it was visible. At 08:44:23 the populated Baganator backpack was on Offhand without any bag input.",
+    "bag-key-keep-open": "Active profile had keepBagToggleOpen enabled. Keyboard B kept the backpack visible in the same location at 08:44:35.",
+    "closed-reload-and-reopen": "Invoked the visible Baganator Close button via Click. Closed at 08:45:10, still closed after reload at 08:45:59. Keyboard B reopened it under OpenMap at 08:46:13. Baganator remained enabled."
+  },
+  "package_sha256": "c7a755d8a17e1c278794f54091725308649f313a00f94dbd77f946f457236580",
+  "evidence": "docs/COMPATIBILITY.md",
+  "observations": "Forever PID 50248, Companion PID 31420. Native game screenshots on December 12. The temporary native handoff placed the bag slightly nearer the corner. The stored Baganator position survived (706.9741, 517.8981). BugGrabber through session 1641 had no entries after 1637. No Gamepad retest.",
+  "source_fingerprints": {
+    "Bridges/Baganator/Bags.lua": "c1ba3996b40a7ff47abad0f59166562af34070c5d2cb9eddb4bee583be101a47",
+    "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
+    "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
+    "Core/Canvas.lua": "53f08ddadee82374df68d0e0551d13db18889d3ceb9ac55a2309340be25c5948",
+    "Core/CanvasBackpackState.lua": "cc67c59aa07ad2e17475c456da5c89c789a41e2eb1640293e224c0c66bbb147f",
+    "Core/CanvasForeverBags.lua": "7fba36c5608b9e782708d520577921c7b06cbfebfec8a03638002826f0957566",
+    "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
+    "Core/Init.lua": "09cc9a77af9c55b84c20a02ad05f357f8b11cc8a2cbb82279185bc025ad657da",
+    "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
+    "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
+    "Core/WorkspaceToggleKeys.lua": "e27997523325533b98bffafb15a2227ebcc2c4027a2a77d6991cffc6652e36e9"
+  },
+  "recorded_at": "2026-12-12",
+  "candidate": "858ed5fb",
+  "providers": {
+    "Offhand": "2.1.5-beta.50",
+    "Companion": "2.1.9-beta.7 portable, rapid relaunch build",
+    "Bags": "Blizzard combined backpack and Baganator 872, keyboard UI"
+  },
+  "previous_receipt": "tests/compatibility/forever-backpack-beta50-f9e7a934.json",
+  "companion_sha256": "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614"
+}

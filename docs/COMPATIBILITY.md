@@ -2,11 +2,32 @@
 
 See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the current candidate, Gamepad UI positioning pass and outstanding release checks.
 
+## December 12 replacement Beta 50
+
+On Forever 1.60.1.71346 the replacement ZIP from `9e17c9b5` contained
+279 files. The local installation matched 276 files byte for byte. Companion
+retained ownership of its three generated files. The keyboard workspace
+spanned 4000×2560 with portrait Offhand to the left and Mainhand at lower right.
+
+The [backpack record](../tests/compatibility/forever-backpack-release.json)
+is for this replacement. At 10:33:21 the native combined backpack was
+visible on Offhand. The test helper paused because its provider lookup
+returned nil. The screenshot established the actual native panel. Enabling
+Baganator for the same character and reloading with the bag still open
+restored Baganator automatically at 10:34:35. Keyboard B kept the bag open at
+10:34:47. Clicking the visible Close control closed it at 10:35:23. It was
+still closed at 10:35:41 after reload, then B reopened it at 10:35:52.
+The small corner offset on manual reopen cleared after reload. This check
+used the existing keep-open preference. The QA helper, its saved files and
+the original addon selection were restored. The [earlier backpack result](../tests/compatibility/forever-backpack-beta50-c7a755d8.json)
+remains available for comparison.
+
 ## December 12 individual Forever bridges
 
 The [live results and retests](FOREVER-INDIVIDUAL-BRIDGES-20261212.md)
 update the December 10 checklist below. Forever read only 74 of 87 declared
-optional dependencies in the staged addon. Verify actual bridge registration
+optional dependencies in the earlier addon. The replacement returned all
+88 names including Narcissus. Verify actual bridge registration
 as well as visible bounds. General popup recovery can centre a window even
 when its provider bridge did not register.
 
@@ -1064,7 +1085,7 @@ python scripts/test-openmap-providers.py --check-latest
 python scripts/check-compatibility.py --require-fresh-live --package $addonZip --installed $installedOffhand --candidate-id $candidateId
 ```
 
-The release checker selects the two active scopes above. It compares their normalized UTF-8/LF source fingerprints and the backpack run's recorded ZIP SHA-256. New observations from a matching run renew a stale scope. Ordinary CI reports pending or stale live checks separately from automated failures.
+The release checker selects the two active scopes above. It compares their normalized UTF-8/LF source fingerprints. With `--package` it also checks that both the backpack and restart runs recorded the exact ZIP SHA-256. New observations from a matching run renew a stale scope. Ordinary CI reports pending or stale live checks separately from automated failures.
 
 For feature investigations, exercise the affected behavior in the live client.
 The Beta 45 reporter archive already has recorded trainer, separate-backpack,

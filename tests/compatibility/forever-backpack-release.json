@@ -5,13 +5,13 @@
   "client": "Forever 1.60.1.71346",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "cases": {
-    "native-to-baganator": "Keyboard UI, 4000 x 2560. Disabled Baganator for this character and reloaded with the bag open. Blizzard combined backpack visible on Offhand at 08:43:38. Re-enabled Baganator by character GUID and reloaded while it was visible. At 08:44:23 the populated Baganator backpack was on Offhand without any bag input.",
-    "bag-key-keep-open": "Active profile had keepBagToggleOpen enabled. Keyboard B kept the backpack visible in the same location at 08:44:35.",
-    "closed-reload-and-reopen": "Invoked the visible Baganator Close button via Click. Closed at 08:45:10, still closed after reload at 08:45:59. Keyboard B reopened it under OpenMap at 08:46:13. Baganator remained enabled."
+    "native-to-baganator": "Keyboard UI, 4000 x 2560. Disabled Baganator for this character. Native combined backpack visible on Offhand at 10:33:21. Confirmed visually when the helper paused on a nil bag lookup. Re-enabled Baganator by character GUID with that bag still open. After reload the populated Baganator window was visible on Offhand at 10:34:35 before any bag keypress.",
+    "bag-key-keep-open": "With keepBagToggleOpen true, keyboard B left the backpack visible at its Offhand location at 10:34:47.",
+    "closed-reload-and-reopen": "Clicked the visible Baganator Close button through its UI handler. The bag was closed at 10:35:23 and remained closed through reload at 10:35:41. Keyboard B reopened it on Offhand at 10:35:52."
   },
-  "package_sha256": "c7a755d8a17e1c278794f54091725308649f313a00f94dbd77f946f457236580",
+  "package_sha256": "57a2f6c7e5cc57f23f0c64731da4f8f4790c571c7ce909f4d0c3a049727c5786",
   "evidence": "docs/COMPATIBILITY.md",
-  "observations": "Forever PID 50248, Companion PID 31420. Native game screenshots on December 12. The temporary native handoff placed the bag slightly nearer the corner. The stored Baganator position survived (706.9741, 517.8981). BugGrabber through session 1641 had no entries after 1637. No Gamepad retest.",
+  "observations": "Forever PID 22068, Companion PID 30096. December 12 native screenshots. The bag shifted slightly on manual reopen and returned to its normal position on the next reload. Original addon selection and temporary QA files restored. BugGrabber through session 1691 showed no new entry after the previous QA run. Keyboard only.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "c1ba3996b40a7ff47abad0f59166562af34070c5d2cb9eddb4bee583be101a47",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -26,12 +26,12 @@
     "Core/WorkspaceToggleKeys.lua": "e27997523325533b98bffafb15a2227ebcc2c4027a2a77d6991cffc6652e36e9"
   },
   "recorded_at": "2026-12-12",
-  "candidate": "858ed5fb",
+  "candidate": "9e17c9b5",
   "providers": {
     "Offhand": "2.1.5-beta.50",
     "Companion": "2.1.9-beta.7 portable, rapid relaunch build",
     "Bags": "Blizzard combined backpack and Baganator 872, keyboard UI"
   },
-  "previous_receipt": "tests/compatibility/forever-backpack-beta50-f9e7a934.json",
+  "previous_receipt": "tests/compatibility/forever-backpack-beta50-c7a755d8.json",
   "companion_sha256": "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614"
 }

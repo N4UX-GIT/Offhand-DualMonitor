@@ -171,6 +171,9 @@ def release_live_evidence(root: Path, package_sha256: str | None = None, install
     if pending:
         status["retest_required"] = True
     restart_status = live_status(root, restart)
+    if package_sha256 is not None and restart.get("package_sha256") != package_sha256:
+        restart_status["package_mismatch"] = True
+        restart_status["retest_required"] = True
     provider = openmap_status(installed, restart)
     restart_status["openmap_provider"] = provider
     if provider["state"] == "different":
@@ -248,7 +251,7 @@ def main() -> int:
     parser.add_argument("--skip-lua-tests", action="store_true", help="CI already runs every Lua suite separately")
     parser.add_argument("--installed", help="Optional installed Offhand folder to compare before live QA")
     parser.add_argument("--candidate-id", help="Expected private QA tag from package.ps1 -CandidateId")
-    parser.add_argument("--package", type=Path, help="Compare the release backpack pass with the exact addon ZIP tested")
+    parser.add_argument("--package", type=Path, help="Compare backpack and restart observations with the exact addon ZIP tested")
     parser.add_argument("--require-fresh-live", action="store_true",
                         help="Fail if recorded live evidence predates the relevant source; does not certify deferred cases")
     parser.add_argument("--report", help="Optional JSON report output path")
