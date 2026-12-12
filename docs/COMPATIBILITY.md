@@ -66,6 +66,18 @@ The reporter's separate Circle/Back observation used Beta 42. Beta 49 includes
 the contextual Back changes first released in Beta 48. Test that interaction
 with a selected target and an open panel after upgrading.
 
+The private Forever Controller Aim Test 1 compares ordinary and padded spans on
+the same two monitors. At the reported 60% aim height, a 4720×1977 client
+places the modeled target within one pixel of Mainhand's dot. Windows clips
+the drawing area to the two selected display rectangles. The game and workspace
+retain their visible sizes. Run `tests/companion-forever-aim.ps1 -FixtureDirectory
+<fresh-directory>` to exercise the window readback, clipping, rollback and
+addon viewport on a disposable Windows window. The beta 42, beta 49 and
+candidate viewport code accepted the emitted bridge at three UI scales.
+Live acceptance requires the expected NPC hover and ping target in the padded
+span and an accessible workspace. The reporter instructions are in
+[`FOREVER-CONTROLLER-AIM-TEST.txt`](../Companion/FOREVER-CONTROLLER-AIM-TEST.txt).
+
 ## December 10 incoming combat text on Forever
 
 On build 71346 with Beta 49 and Companion beta 6, incoming heals appeared

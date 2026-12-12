@@ -1,0 +1,14 @@
+Offhand Companion | Forever Controller Aim Test 1
+Private portable test for Forever 1.60.1 build 71346. Use the updated Offhand addon with this build.
+
+1. In game, start with your regular two-monitor span, with your map and bags closed. With the camera steady, put the white controller dot over an identifiable stationary NPC. Note the hovered unit or tooltip and where the ping wheel opens. Capture a screenshot if possible.
+2. Exit the Store Companion using its tray menu. Extract the ZIP into its own folder and launch Offhand.exe. In Setup, select the Forever client, both full displays and the display you play on as Mainhand. This test uses the standard two-display layout and assumes the reported aim height of 60% from the bottom. If you changed the display selections, use Span WoW Now and /reload to establish the ordinary span first.
+3. Choose Test Controller Aim, then Start test. Both displays should remain usable. Choose Keep span, return to WoW and type /reload. If the window looks wrong, choose Undo or let the countdown expire.
+4. Return to the same camera position. Place the white dot on the same NPC, then just off it. Check whether the hover or tooltip follows the dot and whether the ping wheel opens there. If possible, also try a targeted ping. Check that the map or bags still open on Offhand afterward.
+5. Send the before/after result, screenshot and /offhand diag debug output. If the trial refuses the span, include Companion's Copy Display Diagnostics and its activity log.
+6. To return to ordinary two-monitor play, click Span WoW Now in this test Companion and type /reload. You can then exit the test Companion and reopen the Store version.
+
+The trial enlarges the borderless client and clips the padding outside the selected displays. The reported layout requests 4720 x 1977 instead of 3640 x 1920, about 34% more pixels. Please mention any change in performance or usability. The test uses the beta 6 writer protocol and build 2.1.9.7101.
+
+Offhand.exe SHA-256
+{{EXE_SHA256}}

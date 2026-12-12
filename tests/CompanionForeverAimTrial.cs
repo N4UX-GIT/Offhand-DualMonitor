@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+
+namespace Offhand.Companion
+{
+    internal static class AimProbe
+    {
+        private static void Check(bool passed, string message)
+        {
+            if (!passed) throw new Exception(message);
+        }
+
+        private static void Place(IntPtr handle, MonitorSelection.Plan plan)
+        {
+            Rectangle bounds = plan.Bounds;
+            IntPtr region = SpanClipRegion.Create(plan, bounds);
+            if (NativeMethods.SetWindowRgn(handle, region, false) == 0)
+            {
+                NativeMethods.DeleteObject(region);
+                throw new Exception("Could not set fixture window region.");
+            }
+            Check(NativeMethods.SetWindowPos(handle, IntPtr.Zero, bounds.X, bounds.Y, bounds.Width, bounds.Height,
+                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOZORDER), "Could not position fixture.");
+        }
+
+        [STAThread]
+        public static void Main(string[] args)
+        {
+            NativeMethods.SetThreadDpiAwarenessContext((IntPtr)(-4));
+            string root = args[0];
+            string core = Path.Combine(root, @"Interface\AddOns\Offhand\Core");
+            Directory.CreateDirectory(core);
+            string bridge = Path.Combine(core, "CompanionTopology.lua");
+            Rectangle rejected;
+            Check(!ForeverAimTrial.TryBounds(new MonitorSelection.Plan { SplitSingle = true }, out rejected), "Single display.");
+            Check(!ForeverAimTrial.TryBounds(new MonitorSelection.Plan { PartialSecondary = true }, out rejected), "Custom workspace.");
+            Check(!ForeverAimTrial.TryBounds(new MonitorSelection.Plan {
+                Indices = new[] { 0, 1 }, MainhandBounds = new Rectangle(0, 0, 2560, 1440),
+                WorkspaceBounds = new Rectangle(14000, 0, 1440, 1440) }, out rejected), "Excessive padding.");
+            Rectangle game = new Rectangle(0, 0, 2560, 1440);
+            Rectangle reporter = new Rectangle(2560, -158, 1080, 1920);
+            foreach (Rectangle work in new[] { reporter, new Rectangle(-1080, -158, 1080, 1920),
+                new Rectangle(0, -1440, 2560, 1440), new Rectangle(0, 1440, 2560, 1440),
+                new Rectangle(2560, 0, 2560, 1440) })
+            {
+                var displays = new List<MonitorSelection.Display> {
+                    new MonitorSelection.Display { Index = 0, StableId = "game", DeviceName = "game", Primary = true, Bounds = game },
+                    new MonitorSelection.Display { Index = 1, StableId = "work", DeviceName = "work", Bounds = work }
+                };
+                var plan = MonitorSelection.CreatePlan("game|work", null, null, "game", null, false, false, displays);
+                Rectangle ordinary = plan.Bounds;
+                Rectangle padded;
+                Check(ForeverAimTrial.TryBounds(plan, out padded) && padded.Contains(ordinary), "Lost part of display.");
+                Check(Math.Abs(padded.Left + padded.Width * .5 - game.Width * .5) <= .5, "Horizontal aim.");
+                Check(Math.Abs(padded.Top + padded.Height * .4 - game.Height * .4) <= .5, "Vertical aim.");
+                if (reporter == work) Check(padded == new Rectangle(-1080, -215, 4720, 1977), "Reporter bounds.");
+
+                using (var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false })
+                {
+                    foreach (bool clamp in new[] { false, true })
+                    {
+                        form.MaximumSize = clamp ? ordinary.Size : new Size(16384, 16384);
+                        IntPtr handle = form.Handle;
+                        plan.Bounds = ordinary;
+                        Place(handle, plan);
+                        Check(ForeverAimTrial.Matches(handle, plan, ordinary), "Invalid initial span.");
+                        using (var baseline = new SpanRollback(bridge, handle))
+                            baseline.PublishTopology(root, plan, displays);
+                        string baselineText = File.ReadAllText(bridge);
+                        using (var change = new SpanRollback(bridge, handle))
+                        {
+                            plan.Bounds = padded;
+                            change.WindowChanged = true;
+                            Place(handle, plan);
+                            Check(ForeverAimTrial.Matches(handle, plan, padded) != clamp, "Client readback or clipping.");
+                            if (!clamp)
+                            {
+                                change.PublishTopology(root, plan, displays);
+                                if (work == reporter) File.Copy(bridge, Path.Combine(root, "reported.lua"), true);
+                            }
+                            Check(change.Rollback() == null, "Rollback failed.");
+                            plan.Bounds = ordinary;
+                            Check(ForeverAimTrial.Matches(handle, plan, ordinary), "Original span or region changed.");
+                            Check(File.ReadAllText(bridge) == baselineText, "Original bridge changed.");
+                        }
+                    }
+                }
+            }
+            Console.WriteLine("Passed five layouts, exact regions, capped client rejection and rollback to two displays.");
+        }
+    }
+}

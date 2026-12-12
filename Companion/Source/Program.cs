@@ -33,7 +33,9 @@ using Timer = System.Windows.Forms.Timer;
 #error RDP test packaging must use the ordinary Companion runtime.
 #endif
 
-#if UI_PREVIEW
+#if FOREVER_AIM_TEST
+[assembly: AssemblyTitle("Offhand Companion Forever Controller Aim Test 1")]
+#elif UI_PREVIEW
 [assembly: AssemblyTitle("Offhand Companion UI Preview")]
 #elif RDP_TEST
 [assembly: AssemblyTitle("Offhand Companion RDP Test 1")]
@@ -59,7 +61,10 @@ using Timer = System.Windows.Forms.Timer;
 #else
 [assembly: AssemblyVersion("2.1.9.0")]
 #endif
-#if UI_PREVIEW
+#if FOREVER_AIM_TEST
+[assembly: AssemblyFileVersion("2.1.9.7101")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.6")]
+#elif UI_PREVIEW
 [assembly: AssemblyFileVersion("2.1.9.8005")]
 [assembly: AssemblyInformationalVersion("2.1.9-beta.3")]
 #elif RDP_TEST
@@ -1643,6 +1648,45 @@ namespace Offhand.Companion
             return canvas;
         }
     }
+
+#if FOREVER_AIM_TEST
+    internal static class ForeverAimTrial
+    {
+        // The reporter's vertical aim is 60% up from the bottom. In top-down
+        // Windows coordinates the target is two fifths of the way down Mainhand.
+        internal static bool TryBounds(MonitorSelection.Plan plan, out Rectangle bounds)
+        {
+            bounds = Rectangle.Empty;
+            if (plan == null || plan.IsCustom || plan.SplitSingle || plan.Indices == null || plan.Indices.Length != 2) return false;
+            Rectangle game = plan.MainhandBounds;
+            if (game.Width <= 0 || game.Height <= 0 || plan.WorkspaceBounds.IsEmpty) return false;
+            Rectangle visible = Rectangle.Union(game, plan.WorkspaceBounds);
+            long side = Math.Max((long)game.Left - visible.Left, (long)visible.Right - game.Right);
+            long width = game.Width + 2 * side;
+            // Each added row above the window shifts its aim up by 3/5 pixel.
+            // Each added row below shifts aim down by 2/5 pixel.
+            long deltaFifths = 5L * (visible.Top - (long)game.Top) + 2L * (visible.Height - (long)game.Height);
+            long up = deltaFifths > 0 ? (deltaFifths + 1) / 3 : 0;
+            long down = deltaFifths < 0 ? (-deltaFifths + 1) / 2 : 0;
+            long height = visible.Height + up + down;
+            if (width > WorkspaceLayoutPlanner.MaximumAxis || height > WorkspaceLayoutPlanner.MaximumAxis
+                || width * height > 4L * game.Width * game.Height
+                || game.Left - side < int.MinValue || game.Right + side > int.MaxValue
+                || visible.Top - up < int.MinValue || visible.Bottom + down > int.MaxValue) return false;
+            bounds = new Rectangle((int)(game.Left - side), (int)(visible.Top - up), (int)width, (int)height);
+            return true;
+        }
+
+        internal static bool Matches(IntPtr window, MonitorSelection.Plan plan, Rectangle bounds)
+        {
+            NativeMethods.RECT client;
+            Point origin = Point.Empty;
+            return NativeMethods.GetClientRect(window, out client) && NativeMethods.ClientToScreen(window, ref origin)
+                && origin == bounds.Location && client.Width == bounds.Width && client.Height == bounds.Height
+                && SpanClipRegion.Matches(window, plan, bounds);
+        }
+    }
+#endif
 
     internal static class SpanClipRegion
     {
@@ -6132,7 +6176,9 @@ namespace Offhand.Companion
         internal static readonly bool RetailGraphicsRecoveryEnabled = false;
         internal static readonly bool ForeverGraphicsRecoveryEnabled = false;
 #else
-#if WARMANE_STEP4_TEST
+#if FOREVER_AIM_TEST
+        internal const string ReleaseLabel = "Forever Controller Aim Test 1";
+#elif WARMANE_STEP4_TEST
         internal const string ReleaseLabel = "Warmane Step 4 Test 2";
 #else
         internal const string ReleaseLabel = "";
@@ -7851,6 +7897,9 @@ namespace Offhand.Companion
             configRight.Controls.Add(sideRow);
 
             Button btnTrial = CreateButton("Test WoW Span", 0, 0, 220, 30, cBtnBg, cText, cBorder);
+#if FOREVER_AIM_TEST
+            btnTrial.Text = "Test Controller Aim";
+#endif
             btnTrial.Margin = new Padding(0, 6, 0, 0);
             btnTrial.Click += (s, e) => InvokeSpanWindow(true, false, true);
             configRight.Controls.Add(btnTrial);
@@ -9784,6 +9833,15 @@ namespace Offhand.Companion
                     observedHandle = GetWoWWindowHandle(proc);
                     NativeMethods.RECT observedRect = new NativeMethods.RECT();
                     bool hasWindow = observedHandle != IntPtr.Zero && NativeMethods.GetWindowRect(observedHandle, out observedRect);
+#if FOREVER_AIM_TEST
+                    Rectangle aimBounds;
+                    if (hasWindow && local && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)
+                        && ForeverAimTrial.TryBounds(currentDisplayPlan, out aimBounds)
+                        && observedRect.Left == aimBounds.Left && observedRect.Top == aimBounds.Top
+                        && observedRect.Width == aimBounds.Width && observedRect.Height == aimBounds.Height
+                        && ForeverAimTrial.Matches(observedHandle, currentDisplayPlan, aimBounds))
+                        currentDisplayPlan.Bounds = aimBounds;
+#endif
                     if (hasWindow && local && CoACanvas.Applies(clientSelection.Current.WrathWindow, currentDisplayPlan))
                     {
                         var actual = new Rectangle(observedRect.Left, observedRect.Top, observedRect.Width, observedRect.Height);
@@ -10632,6 +10690,18 @@ namespace Offhand.Companion
                 if (!manual && trialKey != null && appSettings.ContainsKey(trialKey))
                     throw new InvalidOperationException("Automatic spanning is paused for this arrangement. Choose Test WoW Span or Span WoW Now to confirm it.");
                 bool paddedCoACanvas = false;
+#if FOREVER_AIM_TEST
+                if (trial)
+                {
+                    Rectangle aimBounds;
+                    if (remote || !ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)
+                        || !ForeverAimTrial.TryBounds(plan, out aimBounds))
+                        throw new InvalidOperationException("Controller aim testing requires a local Forever window and a standard two-display layout within the workspace size limit.");
+                    plan.Bounds = aimBounds;
+                    AddLog("Controller aim trial, physical window bounds " + aimBounds +
+                        ". Aim height is 60% from the bottom of Mainhand.");
+                }
+#endif
                 if (!remote && CoACanvas.Applies(confirmedClient.WrathWindow, plan))
                 {
                     WindowSnapshot originalWindow;
@@ -10751,6 +10821,9 @@ namespace Offhand.Companion
                 // maximum tracking width. Restore retains the original style.
                 if (paddedCoACanvas)
                     newStyle |= NativeMethods.WS_POPUP;
+#if FOREVER_AIM_TEST
+                if (trial) newStyle |= NativeMethods.WS_POPUP;
+#endif
 #if GRAININESS_TEST
                 AddLog(SpanPresentationTest.Describe(handle, "Before span"));
                 if (SpanPresentationTest.KeepBorders)
@@ -10918,6 +10991,10 @@ namespace Offhand.Companion
                 if (remote) ValidateRemoteConfirmation(confirmedGeneration, displays);
                 if (trial)
                 {
+#if FOREVER_AIM_TEST
+                    if (!ForeverAimTrial.Matches(handle, plan, bounds))
+                        throw new InvalidOperationException("WoW did not accept the full controller aim window and visible areas. Reverting the trial.");
+#endif
                     Func<bool> layoutCurrent = () =>
                     {
                         NativeMethods.RECT current;
@@ -10925,6 +11002,9 @@ namespace Offhand.Companion
                             && RemoteDesktop.Read() == session && confirmedClient.SameWindow(clientSelection.Current)
                             && IsLiveClient(proc, confirmedClient) && MonitorSelection.SameDisplays(displays, ReadDisplays())
                             && NativeMethods.GetWindowRect(handle, out current)
+#if FOREVER_AIM_TEST
+                            && ForeverAimTrial.Matches(handle, plan, bounds)
+#endif
                             && current.Left == bounds.Left && current.Top == bounds.Top
                             && current.Width == bounds.Width && current.Height == bounds.Height;
                     };
