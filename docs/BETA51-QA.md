@@ -1,6 +1,7 @@
 # Beta 51 candidate | Forever QA
 
-Candidate `forever-03` extends the [shared addon resilience checks](ADDON-RESILIENCE.md)
+Candidate `forever-04` tests two fixes from the `forever-03` live run.
+The earlier candidate extended the [shared addon resilience checks](ADDON-RESILIENCE.md)
 from `forever-02` across the [bridge inventory](BRIDGE-AUDIT.md).
 Repeat both release scopes on this build. Include `Core/AddonResilience.lua`,
 `Core/Bridges.lua` and `Core/PopupBounds.lua` in both source fingerprint lists
@@ -15,7 +16,35 @@ available for each case and defer any unavailable cases explicitly.
 
 This candidate targets Forever 1.60.1.71346, Interface 16001, with Windows Companion 2.1.9-beta.7. Follow the [Forever release pass](COMPATIBILITY.md#forever-release-pass) for the exact ZIP.
 
-## December 14 live results
+## December 14 | forever-04
+
+Private addon build `b00ae891`, SHA-256
+`e53e21d5ba91ccccf2aa66b9de1d5f674794443903adfc77cfd7405415251d9c`.
+Compared the installed `forever-03` against the new checkout before the
+swap. Only the recovery module and English messages differed in the
+runtime source. Preserved the previous install outside AddOns and copied
+Companion state into the staged addon. Verified the archive against the
+commit and compared it with the new installation.
+
+**Regression coverage.** Both failures reproduced before the fix. The
+0.8.19 replay uses OpenMap's own option setter with an open quest pane.
+The previous observer only armed a fit on show or span. It now checks a
+settled size change at the provider's saved anchor on the existing tick.
+The replay also checks deferral during combat and held input, stability
+after fitting, and numeric scale opt-out. Mainhand recovery previously
+validated only the title. It now reduces the inset when possible, scales
+oversized windows and checks all four edges before accepting the move.
+The 1149 × 1568 test covers both 0.78 and 0.75, plus an impossible fit.
+An additional local Lua sweep varied four widths, six heights, seven
+scales and four map sizes. All 560 feasible placements stayed inside the
+destination. All 112 cases with a 149-unit destination height failed
+without changing the saved point, size or scale. These are simulations.
+
+**Live status.** The backpack, both full restarts, live widening and
+Mainhand recovery still need a run on this ZIP. The existing receipts
+describe the previous build.
+
+## December 14 | forever-03 live results
 
 Tested `forever-03` from `6387cc41`, SHA-256
 `8d5752570b23b6338ce2893992672320002de0f9517a9c7a739e612ccd93e2fe`.
