@@ -2,11 +2,17 @@
 
 ## Native Linux Companion
 
-[Linux tester downloads](https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases)
-are maintained separately from the Windows portable ZIP. Linux by Abysmal Kabal.
-Choose the package for your distribution or the per-user install. Run only one
-window-placement tool at a time. See the [install guide](https://github.com/Abysmal-Kabal/offhand-linux-companion-releases#readme)
-and [release review process](../Release/Linux/README.md).
+[Download Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0) · [Installation instructions](Linux/docs/INSTALL.md) · [Getting started](Linux/docs/GETTING_STARTED.md)
+
+Linux by Abysmal Kabal. Choose the Debian, Fedora, openSUSE, Arch or per-user package
+for the desktop running WoW. Use one window-placement tool at a time. Start WoW in
+Windowed mode, confirm your folder and Mainhand in Companion, click **Span WoW Now**
+and type `/reload`. Use **Restore Window** to undo.
+
+Already using 0.9.0? These are the same files. Keep your installation and check this
+page for future releases. The 0.9.0 update button still checks the previous channel.
+
+[Linux source](Linux/) · [Report a problem](https://github.com/N4UX-GIT/Offhand-DualMonitor/issues) · [Release process](../Release/Linux/README.md)
 
 ## Windows Companion under Wine
 

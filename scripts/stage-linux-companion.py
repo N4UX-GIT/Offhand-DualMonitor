@@ -8,7 +8,7 @@ import tempfile
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-LEGACY = "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases/download"
+DOWNLOADS = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download"
 SUMS = "SHA256SUMS.txt"
 PACKAGES = {
     "offhand-companion_all.deb",
@@ -50,7 +50,7 @@ def stage(version, source, root=ROOT):
         for name in [SUMS, *sorted(PACKAGES)]:
             target = candidate / name
             if source is None:
-                with urlopen(f"{LEGACY}/v{version}/{name}", timeout=45) as src, target.open("wb") as dst:
+                with urlopen(f"{DOWNLOADS}/linux-companion-v{version}/{name}", timeout=45) as src, target.open("wb") as dst:
                     shutil.copyfileobj(src, dst)
             else:
                 shutil.copyfile(source / name, target)
@@ -68,7 +68,7 @@ if __name__ == "__main__":
     parser.add_argument("version")
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--source", type=Path, help="Directory of extracted review packages")
-    inputs.add_argument("--legacy", action="store_true", help="Download the exact public tester release")
+    inputs.add_argument("--published", action="store_true", help="Download the exact public tester release")
     args = parser.parse_args()
     try:
         print("Verified five packages in", stage(args.version, args.source))

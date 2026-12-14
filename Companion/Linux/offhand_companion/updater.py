@@ -19,9 +19,9 @@ import zipfile
 
 from . import __version__, addon
 
-REPO = "Abysmal-Kabal/offhand-linux-companion-releases"
+REPO = "N4UX-GIT/Offhand-DualMonitor"
 RELEASES = "https://github.com/" + REPO + "/releases"
-LATEST = RELEASES + "/latest"
+LINUX_GUIDE = "https://github.com/" + REPO + "/blob/main/Companion/Linux.md"
 
 # what each kind of install downloads (the fixed names the releases repository keeps)
 ASSETS = {
@@ -47,13 +47,13 @@ def _get(url, accept="application/vnd.github+json", timeout=20):
 
 
 def _version_of(tag):
-    for prefix in ("linux-companion-", ""):
-        if tag.startswith(prefix):
-            try:
-                return addon.release_key(tag[len(prefix):])
-            except ValueError:
-                return None
-    return None
+    # Addon, Windows Companion and historical probe releases share this repository.
+    if not isinstance(tag, str) or not tag.startswith("linux-companion-v"):
+        return None
+    try:
+        return addon.release_key(tag[len("linux-companion-"):])
+    except ValueError:
+        return None
 
 
 def newest():
@@ -65,12 +65,15 @@ def newest():
             releases = json.loads(_get("https://api.github.com/repos/%s/releases?per_page=100&page=%d" % (REPO, page),
                                        timeout=8))
         except (OSError, ValueError) as exc:
-            raise UpdateError("Couldn't reach the releases. Check your connection, or download from " + LATEST) from exc
+            raise UpdateError("Couldn't reach the releases. Check your connection, or download from " + LINUX_GUIDE) from exc
         for release in releases:
             if release.get("draft") or (release.get("prerelease") and "-beta." not in __version__):
                 continue
             key = _version_of(release.get("tag_name", ""))
-            if key is not None:
+            if key is None:
+                continue
+            names = {asset.get("name") for asset in release.get("assets", [])}
+            if names.issuperset({"SHA256SUMS.txt", *ASSETS.values()}):
                 found.append((key, release["tag_name"], release))
         if len(releases) < 100:
             break
@@ -89,7 +92,7 @@ def available():
 def check_message():
     best = newest()
     if best is None:
-        return "No published Linux release yet. " + RELEASES
+        return "No eligible Linux update found. " + LINUX_GUIDE
     if best[0] > addon.release_key(__version__):
         return "Update available: %s (you have %s). %s/tag/%s" % (best[1], __version__, RELEASES, best[1])
     return "Up to date (%s is the newest release)." % __version__
@@ -179,7 +182,7 @@ def _download_url(asset):
 def _asset(release, name):
     asset = _find(release, name)
     if asset is None:
-        raise UpdateError("The release has no %s. Download it from %s" % (name, LATEST))
+        raise UpdateError("The release has no %s. Download it from %s" % (name, LINUX_GUIDE))
     return _download_url(asset)
 
 
@@ -228,7 +231,7 @@ def install_update(say=print, kind=None):
                           "itself. Download it from %s/tag/%s" % (tag, RELEASES, tag))
     if kind != "user" and not shutil.which("pkexec"):
         raise UpdateError("Update %s is available. Installing it needs pkexec (polkit) to ask for your password; "
-                          "install it with the commands at %s" % (tag, "https://github.com/" + REPO))
+                          "install it with the commands at %s" % (tag, LINUX_GUIDE))
     say("Downloading %s..." % tag)
     folder = tempfile.mkdtemp(prefix="offhand-update-")
     os.chmod(folder, 0o755)
@@ -236,7 +239,7 @@ def install_update(say=print, kind=None):
         try:
             path = _verified_download(release, ASSETS[kind], folder)
         except UpdateError as exc:
-            raise UpdateError("%s Download it from %s" % (exc, LATEST)) from exc
+            raise UpdateError("%s Download it from %s" % (exc, LINUX_GUIDE)) from exc
         if kind == "user":
             say("Installing %s for this user..." % tag)
             with tarfile.open(path) as tar:
@@ -271,7 +274,7 @@ def install_update(say=print, kind=None):
 
 # --- the Offhand addon: N4UX's releases ----------------------------------------------------------------------------
 
-ADDON_REPO = "N4UX-GIT/Offhand-DualMonitor"
+ADDON_REPO = REPO
 ADDON_RELEASES = "https://github.com/" + ADDON_REPO + "/releases"
 _ADDON_ZIP = re.compile(r"Offhand-v(\d+\.\d+\.\d+(?:-beta\.\d+)?)\.zip")
 

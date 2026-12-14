@@ -38,10 +38,11 @@ class Compatibility(unittest.TestCase):
             urls.append(req.full_url)
             return io.BytesIO(json.dumps(releases).encode())
         with patch.object(updater.urllib.request, "urlopen", side_effect=fetch):
-            self.assertIn("No published", desktop.updates())
-            releases.append({"tag_name": "v99.1.0"})
-            self.assertIn("releases/tag/v99.1.0", desktop.updates())
-        self.assertIn("api.github.com/repos/Abysmal-Kabal/offhand-linux-companion-releases/releases", urls[0])
+            self.assertIn("No eligible", desktop.updates())
+            releases.append({"tag_name": "linux-companion-v99.1.0",
+                             "assets": [{"name": n} for n in [*updater.ASSETS.values(), "SHA256SUMS.txt"]]})
+            self.assertIn("releases/tag/linux-companion-v99.1.0", desktop.updates())
+        self.assertIn("api.github.com/repos/N4UX-GIT/Offhand-DualMonitor/releases", urls[0])
 
 
 class Workspaces(unittest.TestCase):

@@ -35,34 +35,20 @@ changes only the window's frame, size and place: it never opens WoW's process, r
 
 ## Install
 
-One package per Linux family, each built and tested on that family's root distribution:
+Download [Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0).
+Follow the [install guide](docs/INSTALL.md) for your distribution.
 
-| Family | Also covers | Package | Install command (in the folder holding it) |
-| --- | --- | --- | --- |
-| Debian 12+ | Ubuntu 22.04+, Linux Mint, Pop!_OS, Zorin, elementary, MX, Kali… | `offhand-companion_<version>_all.deb` | `sudo apt install ./offhand-companion_*_all.deb` |
-| Fedora 38+ | Nobara, Ultramarine; RHEL/Alma/Rocky 9 with EPEL | `offhand-companion-<version>-1.fc*.noarch.rpm` | `sudo dnf install ./offhand-companion-*.noarch.rpm` |
-| openSUSE Tumbleweed | Leap 15.6+, GeckoLinux | `offhand-companion-<version>-1.noarch.rpm` (openSUSE build) | `sudo zypper install ./offhand-companion-*.noarch.rpm` |
-| Arch | Manjaro, EndeavourOS, CachyOS, Garuda… | `offhand-companion-<version>-1-any.pkg.tar.zst` | `sudo pacman -U ./offhand-companion-*.pkg.tar.zst` |
-| **Bazzite** and other read-only systems | Fedora Silverblue and Kinoite, or any distribution, without root | `offhand-companion-<version>.tar.gz` (per-user install) | `tar -xzf offhand-companion-*.tar.gz && sh offhand-companion-*/install.sh` |
+| System | Package |
+| --- | --- |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `offhand-companion_all.deb` |
+| Fedora, Nobara | `offhand-companion-fedora.noarch.rpm` |
+| openSUSE | `offhand-companion-opensuse.noarch.rpm` |
+| Arch, CachyOS, Manjaro | `offhand-companion-any.pkg.tar.zst` |
+| Bazzite or per-user installation | `offhand-companion-per-user.tar.gz` |
 
-The installer pulls in what the Companion needs (Python 3, GTK 4, python-xlib, xrandr, xwininfo, xprop and
-xdotool). Fedora and openSUSE name those differently, so each has its own `.rpm`.
-
-**The per-user install** puts the Companion in your home folder only (`~/.local`): no `sudo`, no package manager,
-no reboot, and system updates don't touch it. It's made for Bazzite, where it avoids `rpm-ostree` layering
-(Bazzite already has everything the Companion needs), and works on any distribution that has Python 3,
-python-xlib and xrandr. `sh install.sh uninstall` (from its folder) removes it.
-
-**Where to get a package:** released builds are public in
-[offhand-linux-companion-releases](https://github.com/Abysmal-Kabal/offhand-linux-companion-releases) (packages
-only, no GitHub account needed; commands in [docs/INSTALL.md](docs/INSTALL.md)). Every push to this repository also
-builds them all. On GitHub, open **Actions**, the
-latest green **Linux Companion** run, and download from **Artifacts** at the bottom (`deb`, `rpm-fedora`,
-`rpm-opensuse`, `arch` or `per-user-install`); each downloads as a zip holding the package. Or build one yourself
-(see [Building](#building)).
-
-**From the terminal:** [docs/INSTALL.md](docs/INSTALL.md) has the commands to download and install it on each
-family.
+0.9.0 is the original tester build. Its updater still checks the previous
+distribution channel. Check the [Linux guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
+for new packages. If you already run 0.9.0, there is no need to reinstall.
 
 Not tested yet: SteamOS on the Steam Deck.
 
@@ -169,7 +155,7 @@ A watcher that owns a confirmed span can recover it to a visible monitor on disc
 
 Forever recovery is opt-in. Close WoW and run `offhand-companion recovery forever now` to build a guarded account and character snapshot with a backup. `recovery forever on` enables it after game exit. Retail and Anniversary graphics-reset recovery is also opt-in. It requires an exact confirmed window with companion-owned clipping and stops retrying on repeated resets. A remote session identified through SSH, XRDP or the desktop session flag requires manual placement.
 
-The application menu provides Span, Restore, Pause and Resume actions. Run `offhand-companion tray` for an optional tray menu on desktops with yad and a tray host. **Check for Updates** checks the public Offhand repository for releases tagged `linux-companion-vVERSION` on demand. The probe and Windows or addon releases are excluded. Packages can also be updated through the distribution. Copy Display Diagnostics includes available KDE/GNOME scale and active color-mode readings.
+The application menu provides Span, Restore, Pause and Resume actions. Run `offhand-companion tray` for an optional tray menu on desktops with yad and a tray host. The updated source checks the public Offhand repository for complete releases tagged `linux-companion-vVERSION`. The probe and Windows or addon releases are excluded. Packages can also be updated through the distribution. Copy Display Diagnostics includes available KDE/GNOME scale and active color-mode readings.
 
 Review on real hardware should cover exposed-desktop clicks through region gaps, mixed scaling and HDR, monitor loss, graphics reset, remote reconnect and Forever persistence after cold login. The current 0.7.4 tester download remains the initial QA build.
 
@@ -199,7 +185,7 @@ sh tests/wine/helper-test.sh               # the frame helper under real Wine (n
 python3 -m offhand_companion status        # run from the source folder
 ```
 
-GitHub Actions runs the tests, the two-monitor smoke test under Openbox and xfwm4, and builds and installs the
+The Linux development workflow runs the tests, the two-monitor smoke test under Openbox and xfwm4, and builds and installs the
 packages on Debian 12 and 13, Ubuntu 22.04 and 24.04, Fedora, openSUSE Tumbleweed and Arch. It also runs everything
 inside Bazzite's own published images (the KDE and GNOME editions): the package and the per-user install, and on
 the KDE edition KDE Plasma on Wayland with KWin itself, spanning a stand-in WoW over two outputs and in the split
@@ -209,9 +195,7 @@ title bar and keeps its drawing area, is started through `--launch` as Lutris do
 ## License and credits
 
 Offhand, its Companion, its logo and its files are **© N4UX (Offhand Project), all rights reserved**, under
-[Offhand's license](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/LICENSE). This repository is a
-private test bed for the Linux Companion, which is offered to N4UX for inclusion in Offhand. Please don't
-redistribute it without N4UX's permission.
+[Offhand's license](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/LICENSE). Please don't redistribute it without N4UX's permission.
 
 - Offhand: [website](https://www.offhandwow.com/) ·
   [Discord](https://discord.gg/J2P3SM6pAY) ·

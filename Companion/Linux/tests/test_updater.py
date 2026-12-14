@@ -14,6 +14,7 @@ from offhand_companion import __version__, updater
 
 def release(tag, files):
     """A fake release whose assets serve the given bytes, with a matching SHA256SUMS.txt."""
+    files = {**dict.fromkeys(updater.ASSETS.values(), b"unused"), **files}
     sums = "".join("%s  %s\n" % (hashlib.sha256(data).hexdigest(), name) for name, data in files.items())
     files = dict(files, **{"SHA256SUMS.txt": sums.encode()})
     rel = {"tag_name": tag, "assets": [{"name": n, "browser_download_url": "https://dl.test/" + n} for n in files]}
@@ -31,15 +32,27 @@ def serve(releases, files):
 
 class Versions(unittest.TestCase):
     def test_only_a_newer_version_is_an_update(self):
-        with serve([{"tag_name": "v" + __version__}], {}):
+        with serve([release("linux-companion-v" + __version__, {})[0]], {}):
             self.assertIsNone(updater.available())
             self.assertIn("Up to date", updater.check_message())
-        with serve([{"tag_name": "v0.0.1"}, {"tag_name": "v99.0.0"}, {"tag_name": "notes"}], {}):
-            self.assertEqual(updater.available()[0], "v99.0.0")
+        official = release("linux-companion-v99.0.0", {})[0]
+        with serve([release("linux-companion-v0.0.1", {})[0], official], {}):
+            self.assertEqual(updater.available()[0], "linux-companion-v99.0.0")
+
+    def test_shared_repository_excludes_unrelated_or_incomplete_releases(self):
+        others = [release(tag, {})[0] for tag in ("v99.0.0", "linux-probe-v99.0.0", "notes",
+                                                  "linux-companion-99.0.0", "linux-companion-vbad")]
+        linux = release("linux-companion-v99.0.0", {})[0]
+        others.extend([dict(linux, draft=True), dict(linux, prerelease=True),
+                       dict(linux, assets=linux["assets"][:-1]), dict(linux, assets=linux["assets"][1:])])
+        with serve(others, {}):
+            self.assertIsNone(updater.available())
+        with serve(others + [release("linux-companion-v88.0.0", {})[0]], {}):
+            self.assertEqual(updater.available()[0], "linux-companion-v88.0.0")
 
     def test_offline_says_where_to_download(self):
         with patch.object(updater.urllib.request, "urlopen", side_effect=OSError("offline")):
-            with self.assertRaisesRegex(updater.UpdateError, "releases/latest"):
+            with self.assertRaisesRegex(updater.UpdateError, "blob/main/Companion/Linux.md"):
                 updater.available()
 
 
@@ -81,12 +94,12 @@ class InstallKind(unittest.TestCase):
 
 class Install(unittest.TestCase):
     def test_up_to_date_installs_nothing(self):
-        with serve([{"tag_name": "v" + __version__}], {}), patch.object(updater.subprocess, "run") as run:
+        with serve([release("linux-companion-v" + __version__, {})[0]], {}), patch.object(updater.subprocess, "run") as run:
             self.assertIsNone(updater.install_update(lambda m: None, kind="deb"))
             run.assert_not_called()
 
     def test_checksum_mismatch_installs_nothing(self):
-        rel, files = release("v99.0.0", {"offhand-companion_all.deb": b"real"})
+        rel, files = release("linux-companion-v99.0.0", {"offhand-companion_all.deb": b"real"})
         files["offhand-companion_all.deb"] = b"tampered"
         with serve([rel], files), patch.object(updater.shutil, "which", return_value="/usr/bin/pkexec"), \
                 patch.object(updater.subprocess, "run") as run:
@@ -96,7 +109,7 @@ class Install(unittest.TestCase):
 
     def test_only_https_downloads(self):
         for which in ("offhand-companion_all.deb", "SHA256SUMS.txt"):
-            rel, files = release("v99.0.0", {"offhand-companion_all.deb": b"real"})
+            rel, files = release("linux-companion-v99.0.0", {"offhand-companion_all.deb": b"real"})
             next(a for a in rel["assets"] if a["name"] == which)["browser_download_url"] = "file:///etc/passwd"
             with serve([rel], files), patch.object(updater.shutil, "which", return_value="/usr/bin/pkexec"), \
                     patch.object(updater.subprocess, "run") as run:
@@ -105,7 +118,7 @@ class Install(unittest.TestCase):
                 run.assert_not_called()
 
     def test_system_package_installed_through_pkexec(self):
-        rel, files = release("v99.0.0", {"offhand-companion_all.deb": b"deb bytes"})
+        rel, files = release("linux-companion-v99.0.0", {"offhand-companion_all.deb": b"deb bytes"})
         seen = {}
         class Done:
             returncode, stdout, stderr = 0, "", ""
@@ -122,7 +135,7 @@ class Install(unittest.TestCase):
         self.assertFalse(os.path.exists(seen["cmd"][-1]))          # the download was cleaned up
 
     def test_closed_password_prompt_changes_nothing(self):
-        rel, files = release("v99.0.0", {"offhand-companion-fedora.noarch.rpm": b"rpm"})
+        rel, files = release("linux-companion-v99.0.0", {"offhand-companion-fedora.noarch.rpm": b"rpm"})
         class Cancelled:
             returncode, stdout, stderr = 126, "", ""
         with serve([rel], files), patch.object(updater.shutil, "which", return_value="/usr/bin/pkexec"), \
@@ -139,15 +152,15 @@ class Install(unittest.TestCase):
                 info = tarfile.TarInfo("offhand-companion-99.0.0/install.sh")
                 info.size = len(script)
                 tar.addfile(info, io.BytesIO(script))
-            rel, files = release("v99.0.0", {"offhand-companion-per-user.tar.gz": buf.getvalue()})
+            rel, files = release("linux-companion-v99.0.0", {"offhand-companion-per-user.tar.gz": buf.getvalue()})
             with serve([rel], files):
                 result = updater.install_update(lambda m: None, kind="user")
             self.assertTrue(os.path.exists(marker))
             self.assertEqual(result, os.path.expanduser("~/.local/bin/offhand-companion"))
 
     def test_unpackaged_copy_points_to_the_download(self):
-        with serve([{"tag_name": "v99.0.0"}], {}), patch.object(updater, "install_kind", return_value=None):
-            with self.assertRaisesRegex(updater.UpdateError, "releases/tag/v99.0.0"):
+        with serve([release("linux-companion-v99.0.0", {})[0]], {}), patch.object(updater, "install_kind", return_value=None):
+            with self.assertRaisesRegex(updater.UpdateError, "releases/tag/linux-companion-v99.0.0"):
                 updater.install_update(lambda m: None)
 
 
@@ -275,7 +288,7 @@ class AddonInstall(unittest.TestCase):
         msg = str(cm.exception)
         self.assertIn("no checksum", msg)
         self.assertIn("https://page", msg)
-        self.assertNotIn("offhand-linux-companion-releases", msg)      # not the Companion's own page
+        self.assertNotIn(updater.LINUX_GUIDE, msg)
 
     def test_bad_checksum_or_odd_files_change_nothing(self):
         rel, files = self.release({"Offhand/Offhand.toc": "x"})

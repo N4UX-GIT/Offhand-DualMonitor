@@ -106,42 +106,18 @@ This WoW is a separate install from any WoW on a Windows PC, so it needs Offhand
    ```
 
    The AddOns folder must now hold a folder called exactly **`Offhand`**, with `Offhand_Forever.toc` and a
-   `Core` folder inside. If you downloaded Offhand from GitHub instead (a folder called
-   `Offhand-DualMonitor-main`), move it in under the name `Offhand`:
+   `Core` folder inside. For GitHub downloads, use the named addon ZIP. The automatic source
+   archives include development files and are unsuitable for installation.
 
-   ```sh
-   mv ~/Downloads/Offhand-DualMonitor-main "<your AddOns path>/Offhand"
-   ```
-
-If `unzip` isn't installed: `sudo apt install unzip`.
+If `unzip` isn't installed, run `sudo apt install unzip`.
 
 ---
 
 ## Step 4: Install the Companion
 
-Download the package for your system (see the [README](../README.md#install) for where to get it) into
-`~/Downloads`, then:
-
-```sh
-sudo apt install ~/Downloads/offhand-companion_*_all.deb
-rm ~/Downloads/offhand-companion_*_all.deb
-```
-
-**Bazzite (and other read-only systems): use the per-user install instead.** It installs into your home folder
-only: no `sudo`, no `rpm-ostree`, no reboot, and Bazzite updates don't touch it. Bazzite already has everything it
-needs. Download `offhand-companion-<version>.tar.gz` (the **per-user-install** download, see the
-[README](../README.md#install)) into `~/Downloads`, then:
-
-```sh
-cd ~/Downloads
-tar -xzf offhand-companion-*.tar.gz
-sh offhand-companion-*/install.sh
-rm -rf ~/Downloads/offhand-companion-*
-cd ~
-```
-
-It says `Installed Offhand Linux Companion …`. Open a new terminal so the `offhand-companion` command is found (or
-use the full path it printed). Every step below is the same from here.
+Follow the [Linux installation instructions](INSTALL.md) for your distribution.
+Download the native package and checksums from [Offhand on GitHub](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0).
+Bazzite users can choose the per-user package without restarting the system.
 
 Check what it sees:
 

@@ -34,6 +34,17 @@ class LinuxHandoff(unittest.TestCase):
         for pin in pins:
             self.assertEqual(set(handoff.manifest(pin)), handoff.PACKAGES)
 
+    def test_public_download_links(self):
+        page = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0"
+        for name in ("Website/index.html", "Website/support.html", "Website/companion.html",
+                     "docs/CURSEFORGE_DESCRIPTION.md", "Companion/Linux.md", "README.md"):
+            content = (ROOT / name).read_text(encoding="utf-8")
+            self.assertIn(page, content, name)
+            self.assertNotIn("offhand-linux-companion-releases", content, name)
+        instructions = (ROOT / "Companion/Linux/docs/INSTALL.md").read_text(encoding="utf-8")
+        for asset in handoff.PACKAGES | {handoff.SUMS}:
+            self.assertIn(page.replace("/tag/", "/download/") + "/" + asset, instructions)
+
     def test_preserve_bytes_and_previous_stage(self):
         out = handoff.stage("1.2.3", self.src, self.root)
         for file in self.src.iterdir():

@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are **Offhand 2.1.5 Beta 50** and the optional **Windows Companion 2.1.9 Beta 7**. [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are **Offhand 2.1.5 Beta 50**, **Windows Companion 2.1.9 Beta 7** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
@@ -55,7 +55,8 @@ Upgrading an existing manual ZIP install? Follow the [generated-file backup inst
 **Choose how to place the WoW window.** Companion is a separate, optional app:
 
 - **Windows (Recommended):** [Get Companion from Microsoft Store](https://apps.microsoft.com/detail/9PL4PW84Q90W) for borderless placement, including mixed resolutions and stacked monitors. Leave **Auto-span WoW on launch** off for first setup. [Windows setup guide](https://www.offhandwow.com/companion.html)
-- **macOS and Linux:** Native Companion **test builds** are available in the [Offhand Discord](https://discord.gg/J2P3SM6pAY) (select **Offhand** in **Start Here**), or place WoW manually. [macOS setup](https://www.offhandwow.com/manual-spanning.html#macos) · [Linux/Wine guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
+- **Linux** · [Download Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0) for Debian, Fedora, openSUSE, Arch or a per-user installation. [Linux setup guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md) · Linux by Abysmal Kabal.
+- **macOS** · Follow the [manual setup steps](https://www.offhandwow.com/manual-spanning.html#macos) or join the [Offhand Discord](https://discord.gg/J2P3SM6pAY) for test builds.
 - **Manual placement or FancyZones:** Resize Windowed WoW yourself, or snap it into a reusable PowerToys Canvas zone on Windows (FancyZones requires the same Windows scaling percentage on spanned displays). [Manual placement](https://www.offhandwow.com/manual-spanning.html#manual) · [FancyZones setup](https://www.offhandwow.com/manual-spanning.html#fancyzones)
 
 ### 2. Switch to Windowed mode and place WoW
@@ -105,7 +106,7 @@ The addon controls the in-game viewport and supported panels. Companion handles 
 
 In Beta 7, choose **Configuration → Test WoW Span**, then **Start test** to try a layout for 20 seconds. **Keep span** saves it. **Undo**, Escape in the trial dialog, or letting the timer expire restores the previous window. [Companion trial guide](https://www.offhandwow.com/companion.html#test-span)
 
-[Read the Companion installation, Linux/Wine, and recovery guide](https://www.offhandwow.com/companion.html).
+[Read the Companion installation and recovery guide](https://www.offhandwow.com/companion.html).
 
 ### Security and policy
 
