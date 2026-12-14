@@ -203,7 +203,10 @@ Offhand.Viewport.GetMetrics = function() return { isSpanned = false } end
 local queued = {}
 C_Timer.After = function(_, fn) queued[#queued + 1] = fn end
 local function observe(event)
-    if event == "BAG_OPEN" then bagShown(registryOwner, single)
+    if event == "BAG_OPEN" then
+        local before = Canvas.nativeBagShows
+        bagShown(registryOwner, single)
+        assert(Canvas.nativeBagShows == before + 1)
     else Canvas:QueueBackpackLayerCheck() end
 end
 local function settle() for _, fn in ipairs(queued) do fn() end queued = {} end

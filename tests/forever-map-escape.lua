@@ -863,10 +863,12 @@ do
     ContainerFrame2:Hide()
     local toggled = {}
     IsBagOpen = function(id) return id == 3 end
+    local beforeRestore = addon.Canvas.nativeBagRestoreRequests or 0
     ToggleBag = function(id) toggled[#toggled + 1] = id end
     addon.Canvas.workspaceRestorePending = true
     addon.Canvas:RestorePersistentFrames()
     addon.Canvas:RestorePersistentFrames()
+    assert(addon.Canvas.nativeBagRestoreRequests == beforeRestore + 1, "count only missing bags")
     assert(table.concat(toggled, ",") == "0" and nativeBagOpens == previousOpens,
         "session startup must open only missing saved bags and consume the request once")
     addon.CanvasBackpackState.CaptureSeparateBagsForReload(addon.Canvas)

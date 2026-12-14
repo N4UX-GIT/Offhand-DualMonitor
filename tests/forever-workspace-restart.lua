@@ -111,6 +111,8 @@ local function restartWith(spanAtLogin, mapOpen, bagOpen, characterOpen)
     end
     assert(WorldMapFrame.opens == (mapOpen and 1 or 0), "map must follow the state saved at quit")
     assert(ContainerFrameCombinedBags.opens == (bagOpen and 1 or 0), "bag must follow the state saved at quit")
+    assert((Offhand.Canvas.nativeBagRestoreRequests or 0) == (bagOpen and 1 or 0),
+        "only automatic native open requests count")
     assert(CharacterFrame.opens == (characterOpen and 1 or 0), "Character must follow the state saved at quit")
     assert(SocialUIFrame.opens == 0, "having a saved position must not reopen a closed panel")
 end

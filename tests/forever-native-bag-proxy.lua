@@ -848,11 +848,13 @@ bag:Show()
 controller.scripts.OnUpdate(controller,.001)
 assert(bag:GetLeft()<metrics.workspaceRight,'settled combat exit must restore the existing saved position')
 local originalOpen, originalToggle = OpenAllBags, ToggleAllBags
+local beforeRestore = addon.Canvas.nativeBagRestoreRequests or 0
 local fallbackCalls=0
 bag:Hide()
 OpenAllBags=function() unitCombat=true end
 ToggleAllBags=function() fallbackCalls=fallbackCalls+1 end
 assert(not addon.Canvas:RestoreTrackedWorkspaceBag(), 'a native callback entering combat must stop recovery')
+assert(addon.Canvas.nativeBagRestoreRequests == beforeRestore + 1, "a request need not open a bag")
 assert(fallbackCalls==0 and addon.Canvas:GetNativeBackpackWorkspacePosition()
     and not addon.Canvas._restoringWorkspaceBagFromEscape,
     'combat entered during native opening must stop fallback toggles and retain intent')

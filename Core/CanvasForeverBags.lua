@@ -394,8 +394,12 @@ function Adapter.Install(Canvas, services)
     end
 
     if Offhand.isForever and EventRegistry and EventRegistry.RegisterCallback then
+        -- Session totals distinguish new shows from restore requests. A
+        -- request can fail, open several roots or require a fallback toggle.
+        Canvas.nativeBagShows = 0
         -- Blizzard emits this from ContainerFrame_OnShow, including direct OpenBackpack calls.
         EventRegistry:RegisterCallback("ContainerFrame.OpenBag", function(_, frame)
+            Canvas.nativeBagShows = Canvas.nativeBagShows + 1
             if frame == _G.ContainerFrame1 then Canvas:QueueBackpackLayerCheck() end
         end, Canvas)
     end
@@ -771,6 +775,9 @@ function Adapter.Install(Canvas, services)
         local shownBag = GetShownNativeBackpackRoot()
         if shownBag then return shownBag end
 
+        if OpenAllBags or ToggleAllBags then
+            Canvas.nativeBagRestoreRequests = (Canvas.nativeBagRestoreRequests or 0) + 1
+        end
         Canvas._foreverNativeBagRestoreInProgress = true
         if OpenAllBags then
             pcall(OpenAllBags)

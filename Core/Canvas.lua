@@ -1324,6 +1324,9 @@ function Canvas:RestorePersistentFrames(mode)
             end
 
             if not isAlreadyOpen then
+                if Offhand.isForever and not hasCustomBagAddon and (OpenAllBags or ToggleAllBags) then
+                    Canvas.nativeBagRestoreRequests = (Canvas.nativeBagRestoreRequests or 0) + 1
+                end
                 if not hasCustomBagAddon and OpenAllBags then
                     OpenAllBags()
                 elseif ToggleAllBags then

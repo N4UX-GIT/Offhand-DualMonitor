@@ -51,6 +51,7 @@ function BackpackState.RestoreSeparateBagsAfterReload(canvas)
     for _, id in ipairs(ids) do
         if type(id) == "number" and id >= 0 and id <= (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5)
             and id == math.floor(id) and not IsBagOpen(id) then
+            canvas.nativeBagRestoreRequests = (canvas.nativeBagRestoreRequests or 0) + 1
             ToggleBag(id)
         end
     end

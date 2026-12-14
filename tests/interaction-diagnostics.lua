@@ -142,4 +142,82 @@ event("CURRENT_SPELL_CAST_CHANGED")
 run("dungeon")
 assert(has("Lua warnings (all)=unavailable") and has("Spell changes=1")
     and has("Offhand ticks >50ms=unavailable") and not next(registered))
-print("PASS: bounded Forever captures isolate events, skip spell payloads, track follow deltas and merchant clipping")
+-- Named trials inspect only the security state of visible native fields.
+listener.RegisterEvent=register
+local checks, secret=0, {}
+issecretvalue=function(v) return v==secret end
+local function button()
+    return {IsForbidden=function() return false end, IsVisible=function() return true end,
+        itemContextMatchResult=3}
+end
+local slot,gear,bar=button(),button(),button()
+local attributed=true
+issecurevariable=function(b,key)
+    assert(not combat and key=="itemContextMatchResult")
+    checks=checks+1
+    if b==slot then
+        if attributed then return false,"Offhand" end
+        return true
+    end
+    if b==gear then return false,"OtherName" end
+    if b==bar then return true end
+    error("unavailable")
+end
+local root=button()
+root.Items={slot,button(),button(),button(),button()}
+root.Items[2].IsForbidden=function() return true end
+root.Items[3].itemContextMatchResult=nil
+root.Items[4].itemContextMatchResult=secret
+root.Items[5].IsVisible=function() return false end
+root.size=#root.Items
+root.GetBagSize=function() error("getter can mutate the frame") end
+ContainerFrameCombinedBags=root
+ContainerFrame1,ContainerFrame2=nil,nil
+MainMenuBarBackpackButton=bar
+addon.Canvas={nativeBagRestoreRequests=1,nativeBagShows=1}
+run("dungeon","capture")
+run("dungeon")
+assert(checks==0)
+run("dungeon","restored")
+assert(checks==2)
+combat=true
+event("PLAYER_REGEN_DISABLED")
+for i=1,1000 do event("CURRENT_SPELL_CAST_CHANGED") end
+event("LUA_WARNING")
+assert(checks==2)
+combat=false
+event("PLAYER_REGEN_ENABLED")
+run("dungeon")
+assert(checks==4 and has("restored") and has("bags=1/0/0/3") and has("bar=0/1/0/0"))
+attributed=false
+addon.Canvas.nativeBagShows=2
+run("dungeon","manual")
+event("CURRENT_SPELL_CAST_CHANGED")
+run("dungeon")
+assert(has("bags=0/1/0/3") and has("req=1 shows=2"))
+root.size=nil
+run("dungeon","manual")
+run("dungeon")
+assert(has("bags=0/0/0/0*") and root.size==nil)
+ContainerFrameCombinedBags=nil
+run("dungeon","closed")
+run("dungeon")
+assert(has("bags=0/0/0/0"))
+CharacterHeadSlot=gear
+run("dungeon","gear")
+run("dungeon")
+assert(has("gear=0/0/1/0") and not has("OtherName"))
+local count=checks
+run("dungeon","compare")
+assert(#output==5 and has("restored") and has("manual") and has("closed") and has("gear")
+    and has("spells=1000") and has("warnings=1") and checks==count)
+run("dungeon","manual")
+combat=true
+run("dungeon")
+assert(has("deferred:combat") and checks==count+2)
+combat=false
+issecurevariable=nil
+run("dungeon","restored")
+run("dungeon")
+assert(has("unavailable") and not next(registered))
+print("PASS: Forever captures and bounded native item field comparisons")
