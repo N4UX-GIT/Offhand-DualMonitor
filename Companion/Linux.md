@@ -2,7 +2,7 @@
 
 ## Native Linux Companion
 
-[Download Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0) · [Installation instructions](Linux/docs/INSTALL.md) · [Getting started](Linux/docs/GETTING_STARTED.md)
+[Download Linux Companion and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install) · [Installation instructions](Linux/docs/INSTALL.md) · [Getting started](Linux/docs/GETTING_STARTED.md)
 
 Linux by Abysmal Kabal. Choose the Debian, Fedora, openSUSE, Arch or per-user package
 for the desktop running WoW. Use one window-placement tool at a time. Start WoW in
