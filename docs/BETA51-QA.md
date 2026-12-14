@@ -13,7 +13,99 @@ expansion. Reopen Angler's Journal on a short display. Compare
 `/offhand diag addons` before and after. Record the exact vendor versions
 available for each case and defer any unavailable cases explicitly.
 
-This candidate targets Forever 1.60.1.71346, Interface 16001, with Windows Companion 2.1.9-beta.7. The last live restart record used OpenMap 0.8.18. Keep both active release scopes pending until the [Forever release pass](COMPATIBILITY.md#forever-release-pass) covers the actual candidate ZIP.
+This candidate targets Forever 1.60.1.71346, Interface 16001, with Windows Companion 2.1.9-beta.7. Follow the [Forever release pass](COMPATIBILITY.md#forever-release-pass) for the exact ZIP.
+
+## December 14 live results
+
+Tested `forever-03` from `6387cc41`, SHA-256
+`8d5752570b23b6338ce2893992672320002de0f9517a9c7a739e612ccd93e2fe`.
+The installed Beta 50 `suite-hud-2` also had separate HUD editor code.
+It was backed up outside AddOns and the generated Companion state was preserved.
+The new build prompted for HUD setup. Selecting **Later** kept the current layout.
+The keyboard session used Store Companion 2.1.9-beta.7, a 1440 × 2560 left
+workspace and 2560 × 1440 Mainhand on the right. Positions below are physical
+pixels from the lower left of the 4000 × 2560 span.
+
+**Backpack passed.** With Baganator 874 disabled for this character, the native
+combined backpack appeared on Offhand after reload. Re-enabled Baganator with
+the bag visible and merchant closed. After reload the populated Single view
+was at (894, 15) before any bag input. The bound B key left it there with
+`keepBagToggleOpen` enabled. After clicking Close and reloading, it stayed
+closed until B reopened it at (894, 15). The initial position before changing
+providers had been (886, 27). [Backpack receipt](../tests/compatibility/forever-backpack-release.json)
+
+**OpenMap 0.8.19, API 1.7.** With the 1149 × 1568 custom size, widening off
+and the pane closed across reload, Offhand reported `setting-outer` and
+accepted 0.78 scale before the first pane toggle. Mainhand title recovery
+returned success. The map was 1092 × 1491 and the lower edge remained 74
+pixels below the desktop after 18 seconds. The [title recovery contract](../Bridges/OpenMap/README.md)
+only requires a reachable title on Mainhand. Auto Fit recovered the entire
+map at scale 0.73823 with a 1034 × 1411 rectangle. Dragging the title back
+to the portrait workspace restored 1411 × 1925 at scale 1.00743.
+Opening the pane kept that width. Switching widening on while open added
+333 logical units and put the left edge at −190. Combat began during this
+transition. The same overflow reproduced out of combat after a fresh launch.
+
+**Open issue when widening changes.** At 04:09:50, explicitly moving the
+expanded map to Offhand with widening off left 14.6 pixels on each side.
+The provider's own `widenForLog` option setter changed the live setting to
+true at 04:09:52. With Auto Fit enabled the 1820-pixel window still started
+at −190 at 04:10:04. The bridge reported `setting-body` and its scale
+control remained available. Hiding the map and reopening with M at 04:10:16
+fitted it at x=0, width 1411. A separate explicit Auto Fit also worked.
+This identifies a missing refit after a live change in width. The width
+decision itself was correct. Recheck the setting with the pane open on both
+sides of the span before recommending a fix for this specific case.
+
+**Widening on, pane initially closed.** After the first full restart,
+the saved dimensions were still 1149 × 1568. The contract reported
+`setting-body` with zero reserved width. Setting scale 0.70 and moving to
+Offhand succeeded before the first toggle. Opening the pane changed the
+reserved width to 333 and increased the physical width from 980 to 1264.
+Auto Fit produced 1411 × 1493. Two temporary holds through OpenMap's API
+made the scale control unavailable until the last release. The rectangle
+stayed unchanged. A title drag to Mainhand fitted the expanded map at
+1333 × 1411. Restored widening off, moved to Offhand and clicked the
+map close button. M reopened the full window with the quest pane expanded.
+
+**Two full restarts passed for the active providers.** Quit fully each
+time, launched Forever from Battle.net and entered the same character.
+Waited for the single-display UI before manually choosing **Span WoW Now**.
+Compared native 4000 × 2560 captures before panel input. The first restart
+kept the quest pane closed with widening enabled. The second restored the
+original expanded pane with widening disabled. Both kept Baganator and
+Chattynator 249 open and Character and Collections closed.
+
+| Physical measurement | First restart | Second restart |
+|---|---|---|
+| Map position and size | (0, 1038), 1094 × 1493 | (15, 606), 1411 × 1925 |
+| Backpack position and size | (894, 15), 531 × 583 | (894, 15), 531 × 583 |
+| DefaultUIPlusPlus 0.8.2 Character on C | (1440, 766), 415 × 553 | (1440, 766), 415 × 553 |
+| Game and workspace | (1440, 6), 2560 × 1440 and (0, 0), 1440 × 2560 | Same |
+
+The game and workspace matched the live viewport plan within one physical
+pixel. Effective UI scale held at 0.365625. Comparing the map header, bag
+header and chat controls over ±10 pixels gave the best match at zero offset
+on both runs. The second run also matched the quest pane at zero offset.
+C reopened the replacement Character pane on Mainhand at its earlier
+position. [Restart receipt](../tests/compatibility/forever-workspace-restart.json)
+
+**Cleanup and limits.** Restored the original backpack coordinates through
+the guarded placement and panel save paths after the restart comparisons.
+After the final clean quit the saved bag position and character addon list
+matched the backup. The OpenMap anchor and 1149 × 1568 dimensions matched
+the original with a scale difference below 0.000001. Battle.net and
+Companion remained open. The final report showed 67 integrations, six saved
+rules and zero active issues. BugGrabber remained at 107 records through
+session 1723 with no new entry. No blocked action was observed. The local
+taint log predates the run. A separate disabled `Offhand_UserMedia` package
+uses schema 1, which both the previous and current reader reject.
+
+The native Character pane, controller, instance transitions, alternate
+monitor arrangements, combat safety and manual rules remain unverified.
+Narcissus was disabled and MapWise and Angler's Journal were unavailable.
+These results cover the local installation. The two release receipts do
+not certify the live widening transition or reporter acceptance.
 
 ## Why the map broke
 
