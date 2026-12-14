@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+LINUX_VERSION = "0.9.0"
 spec = importlib.util.spec_from_file_location("handoff", ROOT / "scripts/stage-linux-companion.py")
 handoff = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(handoff)
@@ -34,8 +35,17 @@ class LinuxHandoff(unittest.TestCase):
         for pin in pins:
             self.assertEqual(set(handoff.manifest(pin)), handoff.PACKAGES)
 
+    def test_repository_build_matches_reviewed_release(self):
+        build = ROOT / "Companion/Linux/Build"
+        pin = Path("Release/Linux") / f"v{LINUX_VERSION}" / handoff.SUMS
+        self.assertEqual((build / handoff.SUMS).read_bytes(), (ROOT / pin).read_bytes())
+        # Exercise the same offline bundle checks as a new candidate, without touching dist/.
+        (self.root / pin).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / pin).write_bytes((ROOT / pin).read_bytes())
+        handoff.stage(LINUX_VERSION, build, self.root)
+
     def test_public_download_links(self):
-        page = "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0"
+        page = f"https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v{LINUX_VERSION}"
         for name in ("Website/index.html", "Website/support.html", "Website/companion.html",
                      "docs/CURSEFORGE_DESCRIPTION.md", "Companion/Linux.md", "README.md"):
             content = (ROOT / name).read_text(encoding="utf-8")

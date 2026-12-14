@@ -6,6 +6,19 @@ is the migration baseline. Its five published hashes are in
 [v0.9.0/SHA256SUMS.txt](v0.9.0/SHA256SUMS.txt). The version is independent
 of the Windows Companion and addon versions.
 
+## Current packages
+
+[Companion/Linux/Build](../../Companion/Linux/Build/) holds the exact five
+approved packages and `SHA256SUMS.txt`. Linux lead [Abysmal Kabal](https://github.com/Abysmal-Kabal)
+can update this folder and the versioned manifest together in a branch of
+Offhand-DualMonitor. Keep development builds in the Linux development repo.
+
+For an approved update, copy the six files from the verified staging directory
+into `Companion/Linux/Build/`. Update `LINUX_VERSION` in
+`tests/test_linux_handoff.py` and the public download links in the same PR.
+Run the handoff tests below. They compare the checked-in packages with the
+versioned hashes. Changing the folder does not publish a GitHub release.
+
 ## Rehearse the handoff
 
 Run from the Offhand repository root with Python 3.10 or newer.
