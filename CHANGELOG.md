@@ -15,6 +15,7 @@
 
 - Offhand pauses repeated failed background operations and retries them independently. The addon window browser flags changed identities and placement conflicts. Saved placements remain available for review when an addon replaces a window.
 - Use `/offhand diag addons` to check recent integration problems or add a folder name for a focused report.
+- DaylightUI 2.8.6 on Forever (thanks to Kintrok): DaylightUI 2.8.6 no longer lets other addons replace a saved profile's layout, so **Apply and reload** now adds a new DaylightUI profile (for example "Main Offhand") with the layout moved onto Mainhand and switches your character to it. Your existing profile is left unchanged. Applying again on the same monitor setup switches back to that profile instead of making another. If no profile can be added, only the action bars are moved, as before.
 
 ## [2.1.5-beta.50]
 

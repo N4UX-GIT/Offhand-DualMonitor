@@ -586,5 +586,5 @@ Regression suites:
 - `tests/bridge-<name>.lua` for each bridge of the popular Forever addons and the two library bridges, with the same cases; `tests/bridge-builtin-load.lua` loads every manifest bridge together, with no addon, off Forever, and with every addon present.
 - `tests/bridge-beastfinder.lua`, `bridge-easyfishing.lua`, `bridge-foreverledger.lua`, `bridge-gathercraft.lua`, `bridge-mobinfo2.lua`, `bridge-questie.lua`, `bridge-rarescanner.lua`: each bridge's inert load, default spots, dragged frames, unspanned release and addon-specific parts, on the mock client in `tests/support/bridge-client.lua`.
 - `tests/bridges-contract.lua`: registry, storage, dispatch, isolation, public API, and core purity.
-- `tests/bridge-daylightui-layout.lua`: built-in DaylightUI bridge inert load, layout, Edit Mode (`Replace` 2.2.3+ and `ImportLayout` 2.2.1), scenes, rolls, and legacy `DaylightOffhand` stand-down.
+- `tests/bridge-daylightui-layout.lua`: built-in DaylightUI bridge inert load, layout, Edit Mode (`Replace` 2.2.3+, `ImportLayout` 2.2.1, and the 2.8.6+ new-profile path via `Profiles.Create` and `EditMode.Install`), scenes, rolls, and legacy `DaylightOffhand` stand-down.
 - `tests/bridge-daylightui-map.lua`: DaylightUI world map mover stand-down (mock and optional live vendor `MapMove.lua`).
