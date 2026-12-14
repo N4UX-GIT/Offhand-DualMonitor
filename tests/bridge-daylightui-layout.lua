@@ -445,8 +445,16 @@ assert(env.assigned and env.assigned[1] == 2 and env.assigned[2] == "Main Offhan
 assert(env.installed == nil and env.replacedWith == nil and not env.wrote and env.reloads == 2,
     "reusing the profile installs and writes nothing, then reloads")
 
--- Already on the earlier profile (its layout stale): a numbered one is made.
+-- Already on the earlier profile with its layout in place: nothing happens.
 env.currentProfile = "Main Offhand"
+env.ours = {}
+assert(ns.layoutStale() == false)
+guardedApply()
+assert(#env.created == 1 and env.reloads == 2 and not env.wrote and said("nothing to move"),
+    "already on the profile made for this monitor setup, an apply must add nothing and not reload")
+-- Already on the earlier profile but its layout stale: a numbered one is made.
+db.rect = "another rectangle"
+assert(ns.layoutStale() == true)
 guardedApply()
 assert(#env.created == 2 and env.created[2] == "Main Offhand 2" and env.installed[2] == "Main Offhand 2",
     "on the earlier profile a stale apply must create \"Main Offhand 2\"")
