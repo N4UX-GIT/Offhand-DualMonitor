@@ -26,9 +26,21 @@ local function IsFiniteNumber(value)
     return type(value) == "number" and value == value and math.abs(value) < math.huge
 end
 
--- For hidden windows and untouched defaults there is no saved/live pair to
--- measure. Only use a known convention for the releases we supported before.
-local function ReviewedWidthRule()
+-- API 1.7 covers both a fixed rule and a per-profile switch. Require the
+-- active module to declare the switch too: saved fields survive downgrades.
+local windowModule
+local function DeclaresWidthMode(db)
+    return windowModule and windowModule.db == db and type(windowModule.defaults) == "table"
+        and type(windowModule.defaults.widenForLog) == "boolean"
+end
+
+local function ReviewedWidthRule(db)
+    if db and DeclaresWidthMode(db) then
+        if type(db.widenForLog) == "boolean" then return db.widenForLog and "body" or "outer" end
+        return
+    end
+    -- Legacy builds without the switch. Never extend this list for an
+    -- additive release with the same capability.
     local version = _G.OpenMap and _G.OpenMap.version
     if type(version) ~= "string" then return end
     local patch = version:match("^v?0%.8%.(%d+)$")
@@ -41,18 +53,36 @@ end
 -- owner's next-frame refit. For an unfamiliar rule, two separate ticks must
 -- see the same interpretation before a write can rely on it.
 local observed
-local disputedDB, disputedVersion
+local disputedDB, disputedVersion, lastRule
 function Contract.NeedsSizingObservation()
-    return not ReviewedWidthRule() or (disputedDB and disputedVersion == _G.OpenMap.version
-        and _G.OpenMapDB and disputedDB == _G.OpenMapDB.worldmap)
+    local db = type(_G.OpenMapDB) == "table" and _G.OpenMapDB.worldmap
+    return not ReviewedWidthRule(db) or (disputedDB and disputedVersion == _G.OpenMap.version
+        and disputedDB == db)
 end
 
 function Contract.ClearSizingObservation()
     observed = nil
 end
 
+-- Read-only support summary. Avoid sampling a transitioning frame or
+-- acquiring a vendor module as a side effect of a diagnostics request.
+function Contract.GetSizingStatus(db)
+    local version = _G.OpenMap and _G.OpenMap.version
+    if observed and observed.db == db and observed.version == version and observed.map == _G.WorldMapFrame then
+        return (observed.confirmed and "observed-" or "pending-") .. observed.rule
+    end
+    if disputedDB == db and disputedVersion == version then return "conflicting" end
+    local rule = ReviewedWidthRule(db)
+    if DeclaresWidthMode(db) then return rule and "setting-" .. rule or "invalid-setting" end
+    return rule and "legacy-" .. rule or "unconfirmed"
+end
+
 function Contract.GetWindowSidebarWidth(map, db, tick)
-    local reviewed = ReviewedWidthRule()
+    local reviewed = ReviewedWidthRule(db)
+    if lastRule ~= reviewed then
+        observed, disputedDB, disputedVersion, lastRule = nil, nil, nil, reviewed
+    end
+    if DeclaresWidthMode(db) and not reviewed then return end
     if not map or type(map.IsShown) ~= "function" or type(map.IsMaximized) ~= "function"
         or (map.IsForbidden and map:IsForbidden()) or map:IsMaximized() then
         observed = nil
@@ -133,10 +163,18 @@ function Contract.GetConfirmedWidthRule(map, db)
         and observed.db == db and observed.version == version then
         return observed.rule
     end
-    local reviewed = ReviewedWidthRule()
+    local reviewed = ReviewedWidthRule(db)
     if reviewed and not (disputedDB == db and disputedVersion == version) then
         return reviewed
     end
+end
+
+function Contract.CanRestoreSnapshotSize(db, snapshot)
+    if snapshot.version ~= _G.OpenMap.version then return false end
+    if not DeclaresWidthMode(db) then return true end
+    local rule = ReviewedWidthRule(db)
+    return rule ~= nil and rule == snapshot.widthRule
+        and not (disputedDB == db and disputedVersion == snapshot.version)
 end
 
 function Contract.GetSidebarWidthForRule(map, rule)
@@ -201,6 +239,7 @@ function Contract.GetOpenMapWorldMapModule()
     local db = ok and type(module) == "table" and module.db
     if type(db) ~= "table" or db.enabled == false or db ~= _G.OpenMapDB.worldmap
         or not ValidOpenMapWindowSchema(db) then return end
+    windowModule = module
     return module, db
 end
 
@@ -219,6 +258,7 @@ function Contract.GetOpenMapWindowModule()
     if API.GetExternalMapOwner() ~= "OpenMap" then return nil, nil, "owner" end
     local module, db = Contract.GetOpenMapWorldMapModule()
     if not module or not ValidOpenMapWindowSchema(db, true) then return nil, nil, "contract" end
+    if DeclaresWidthMode(db) and type(db.widenForLog) ~= "boolean" then return nil, nil, "contract" end
     if module.enabled == false then return nil, nil, "disabled" end
     if Contract.IsWindowHeld() then return nil, nil, "owner" end
     if type(module.MoveAnyOn) == "function" and module.MoveAnyOn() then return nil, nil, "owner" end

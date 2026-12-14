@@ -27,6 +27,14 @@ class OpenMapProviderChecks(unittest.TestCase):
         with patch.object(replay, "fetch", return_value=json.dumps(releases).encode()):
             with self.assertRaisesRegex(ValueError, "new-stable"):
                 replay.check_published_release()
+            with patch("builtins.print") as report:
+                replay.check_published_release(warn_only=True)
+                self.assertIn("::warning::OpenMap new-stable", report.call_args.args[0])
+                with patch.dict(replay.REVIEWED, {"new-stable": ("reviewed", "digest")}):
+                    replay.check_published_release(warn_only=True)
+                    self.assertIn("::notice::OpenMap new-stable", report.call_args.args[0])
+                    with self.assertRaisesRegex(ValueError, "new-stable"):
+                        replay.check_published_release()
 
     def test_changed_source_is_rejected_before_lua_runs(self):
         reviewed = {"example": ("revision", hashlib.sha256(b"reviewed source").hexdigest())}

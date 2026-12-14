@@ -1376,7 +1376,7 @@ function Viewport:Reset()
     end
 end
 
-function Viewport:ScheduleSettledCompanionRefresh()
+function Viewport:ScheduleSettledCompanionRefresh(canvasOnly)
     if not Offhand.isForever or not Offhand.db or not Offhand.db.enabled
         or not C_Timer or not C_Timer.After then return end
     local generation = (self.companionRefreshGeneration or 0) + 1
@@ -1387,18 +1387,21 @@ function Viewport:ScheduleSettledCompanionRefresh()
     local function Refresh()
         if self.companionRefreshGeneration ~= generation
             or Offhand._displayGeometryGeneration ~= displayGeneration
-            or Offhand._displayGeometryTransitionActive or self.loggingOut
+            or Offhand._displayGeometryTransitionActive or self.loggingOut or Offhand._loggingOut
             or not Offhand.db or not Offhand.db.enabled
             or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved()) then return end
         local metrics = self:GetMetrics()
         if not metrics.isSpanned or not metrics.companionTopology
-            or metrics.companionVersionStatus == "MISMATCH"
-            or metrics.gamePixelHeight >= metrics.physicalHeight then return end
+            or metrics.companionVersionStatus == "MISMATCH" then return end
         if InCombatLockdown() then
             Offhand:RunOrQueueCombat(Refresh)
             return
         end
 
+        if Offhand.Canvas and Offhand.Canvas.RepairWorkspaceBounds then
+            Offhand.Canvas:RepairWorkspaceBounds(metrics)
+        end
+        if canvasOnly or metrics.gamePixelHeight >= metrics.physicalHeight then return end
         -- Repeat the viewport part of calibration after the display and
         -- world-entry updates settle. The native renderer may still be
         -- catching up even when the first WorldFrame rectangle already fits.

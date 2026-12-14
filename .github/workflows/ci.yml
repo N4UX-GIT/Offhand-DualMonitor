@@ -53,7 +53,7 @@ jobs:
           if ($env:GITHUB_BASE_REF -eq 'main' -and $env:GITHUB_HEAD_REF -like 'addon/rc/*') {
             python scripts/test-openmap-providers.py --check-latest
           } else {
-            python scripts/test-openmap-providers.py
+            python scripts/test-openmap-providers.py --warn-latest
           }
           if ($LASTEXITCODE -ne 0) { throw 'OpenMap compatibility check failed.' }
 

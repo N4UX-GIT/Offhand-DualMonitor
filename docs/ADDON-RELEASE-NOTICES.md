@@ -6,6 +6,9 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
+The Beta 51 candidate has one Forever page covering workspace alignment
+and OpenMap's two width settings. The paired Companion stays on Beta 7.
+
 Beta 50 has five pages covering setup and performance, Forever addons,
 Gamepad UI, incoming heals and Wrath placement, and Windows Companion
 Beta 7. The source contains matching titles and bodies in all 11 locales.

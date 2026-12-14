@@ -61,6 +61,19 @@ assert(stackedReport:find("ChatConfigFrame=shown,alpha=1.00,rect=200/140/600/400
 assert(stackedReport:find("MerchantFrame=shown,alpha=1.00,rect=200/1400/600/400,overlap=workspace", 1, true))
 assert(stackedReport:find("TaxiFrame=hidden", 1, true))
 assert(stackedReport:find("FlightMapFrame=absent", 1, true))
+
+-- Interaction visibility reports intersection, not full containment. A
+-- partially clipped merchant can have unreachable controls despite a
+-- Mainhand overlap. A frame with alpha zero can also report as shown.
+MerchantFrame = root(100, -195, 300, 200)
+TaxiFrame = root(100, 70, 300, 200)
+TaxiFrame.GetEffectiveAlpha = function() return 0 end
+FlightMapFrame = root(100, -400, 300, 200)
+stackedReport = table.concat(hud:GetInteractionVisibilityDiagnostics(stacked), "\n")
+assert(stackedReport:find("MerchantFrame=shown,alpha=1.00,rect=200/-390/600/400,overlap=mainhand", 1, true))
+assert(stackedReport:find("TaxiFrame=shown,alpha=0.00,rect=200/140/600/400,overlap=mainhand", 1, true))
+assert(stackedReport:find("FlightMapFrame=shown,alpha=1.00,rect=200/-800/600/400,overlap=outside", 1, true))
+MerchantFrame, TaxiFrame, FlightMapFrame = nil, nil, nil
 addon.isForever = false
 
 addon.isRetail = true

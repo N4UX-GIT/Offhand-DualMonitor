@@ -475,6 +475,32 @@ do
         assert(m:GetWidth()==1000 and m:GetLeft()>=0 and m:GetLeft()+m:GetWidth()<=1000,
             "the provider's reopened map must fit the selected monitor")
     end
+    -- A future tag with the declared switch works before the log is ever
+    -- opened. A leftover preference alone must never authorize a write.
+    do
+        local future = ProviderWindow("v0.12.0-test", 0)
+        future.QuestLog.shown=false
+        future:ApplySavedWindow()
+        local defaults = module.defaults
+        db.widenForLog = false
+        assert(not provider:ReadScaleOption() and not provider:Recover(true))
+        module.defaults = {widenForLog=false}
+        for _, mode in ipairs({false,true}) do
+            db.widenForLog = mode
+            assert(provider:ReadScaleOption() and provider:Recover(true))
+        end
+        db.widenForLog = "false"
+        assert(not provider:ReadScaleOption() and not provider:Recover(true))
+        db.widenForLog = true
+        future.QuestLog.shown=true
+        future.paneFraction=.5
+        future:ApplySavedWindow()
+        local oldSize, oldPoint = db.windowSize, db.window
+        SettleSizing()
+        assert(not provider:ReadScaleOption() and not provider:Recover(true))
+        assert(db.windowSize==oldSize and db.window==oldPoint)
+        module.defaults, db.widenForLog = defaults, nil
+    end
     -- A repacked build can still report the reviewed tag. Its idle hidden
     -- frame even retains the old body-plus-pane width from before login.
     local cold = ProviderWindow("v0.8.16", 0)

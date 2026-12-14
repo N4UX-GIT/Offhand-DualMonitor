@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 2.1.5 Beta 51 candidate for Forever
+
+- After a reload or instance transition, Offhand checks for a shifted workspace and realigns its background without changing your UI scale.
+- OpenMap scaling and recovery now recognize both quest log width settings in 0.8.19, including when the quest log starts closed. Offhand keeps the saved size intact when the active width setting conflicts with an older workspace snapshot.
+- For support, run `/offhand diag dungeon capture` before a pull or `/offhand diag merchant capture` before speaking to a vendor. Repeat the command without `capture` to read the results before reloading. The trace stays in memory for this session. These diagnostics are for investigating timeouts and missing merchant windows.
+
 ## [2.1.5-beta.50]
 
 Paired with Windows Companion **2.1.9-beta.7**.

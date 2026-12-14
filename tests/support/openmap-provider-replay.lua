@@ -3,11 +3,14 @@
 -- these frame doubles. Each replay runs in a fresh Lua 5.1 process.
 assert(_VERSION=="Lua 5.1", "the OpenMap replay requires Lua 5.1")
 local root, version = arg[1], arg[2]
+local widen = arg[3] == "widenForLog"
 local expected = {
     ["v0.8.15"] = {api=5, initial=1152, fitted=1152, collapsed=1152},
     ["v0.8.16"] = {api=6, initial=1485, fitted=1181, collapsed=848},
     ["v0.8.17"] = {api=6, initial=1485, fitted=1181, collapsed=848},
     ["v0.8.18"] = {api=7, initial=1485, fitted=1181, collapsed=848},
+    ["v0.8.19"] = widen and {api=7, initial=1485, fitted=1181, collapsed=848}
+        or {api=7, initial=1152, fitted=1152, collapsed=1152},
 }
 local sizes = assert(expected[version], "pass a reviewed OpenMap version")
 assert(root, "pass the OpenMap addon folder")
@@ -78,11 +81,14 @@ map.UpdateSpacerFrameAnchoring = noop
 -- units when OpenMap uses Blizzard's questLogWidth.
 map.QuestLog:SetSize(330, 1547)
 map.questLogWidth = 333
-map.QuestLog:SetShown(true)
+local variableWidth = version == "v0.8.19"
+local coldProbe = variableWidth or version == "v0.8.18"
+map.QuestLog:SetShown(not coldProbe)
 map:SetSize(1000, 900)
 map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 15.179, 2078)
 
 local db = {enabled=true, windowScale=1, windowSize={1152,1547}, window={"TOPLEFT","BOTTOMLEFT",15.179,2078}}
+if version == "v0.8.19" then db.widenForLog = widen end
 local module = {db=db, defaults={}, Skipped=function(feature) return feature == "WindowGrips" end}
 local ns = {version=version, L={}, RegisterEvent=noop, Safe={}}
 function ns:GetModule(name) assert(name=="worldmap"); return module end
@@ -121,7 +127,36 @@ local provider = addon.API.GetBridgeNamespace("OpenMap").Provider
 
 map:SetShown(true)
 settle()
+if coldProbe then
+    -- A collapsed pane gives identical dimensions in both modes. Require
+    -- recovery on the first request, before any sizing observations.
+    local coldSize, coldPoint = db.windowSize, db.window
+    assert(map:GetWidth()==1152 and db.windowSize==coldSize and db.window==coldPoint)
+    local scaleAvailable = provider:ReadScaleOption() ~= nil
+    local recovered = provider:Recover(true)
+    print("Cold collapsed " .. version .. " widenForLog=" .. tostring(db.widenForLog)
+        .. " scale=" .. tostring(scaleAvailable) .. " recovery=" .. tostring(recovered))
+    assert(scaleAvailable and recovered, "cold collapsed window unavailable")
+    assert(db.windowSize[1]==1152 and db.windowSize[2]==1547)
+    map.QuestLog:SetShown(true)
+    settle()
+end
 assert(map:GetWidth()==sizes.initial and map:GetHeight()==1547, "provider changed how it reads the original saved size")
+-- A live preference change in either direction must take effect immediately.
+if variableWidth then
+    local opts = {}
+    module:WindowOptions(opts, noop, function(info,value) db[info[1]]=value end, function() return false end)
+    for _, mode in ipairs({not widen,widen}) do
+        opts.widenForLog.set({"widenForLog"},mode)
+        settle()
+        assert(map:GetWidth()==(mode and 1485 or 1152))
+        assert(provider:ReadScaleOption() ~= nil, "scale option missing after switching modes")
+        local contract = addon.API.GetBridgeNamespace("OpenMap").Contract
+        assert(contract.GetConfirmedWidthRule(map,db)==(mode and "body" or "outer"))
+        assert(provider:GetOwnerDiagnostics():find(mode and "width=setting-body" or "width=setting-outer",1,true))
+        assert(not contract.CanRestoreSnapshotSize(db,{version=version,widthRule=mode and "outer" or "body"}))
+    end
+end
 assert(provider:Recover(true), "explicit move to portrait Offhand failed")
 local function checkFitted()
     assert(map:GetWidth()==sizes.fitted and map:GetHeight()==1547 and map:GetScale()==1, "fitted geometry changed")
@@ -210,16 +245,18 @@ if sizes.api >= 6 then
         "the last release must let OpenMap restore its own saved window")
     assert(provider:Recover(true) and provider:ReadScaleOption(), "Offhand placement must resume after the last release")
 
-    -- Reopen the exact custom size recorded on the live 0.8.16 installation.
+    -- Reopen the 0.8.16 sample's 1152-unit outer width in each storage mode.
     map:SetShown(false)
     db.window, db.windowScale = {"TOPLEFT","BOTTOMLEFT",15.179,2078.872}, 1
-    local liveSize = {819,1547}
+    local liveSize = {sizes.collapsed == sizes.fitted and 1152 or 819,1547}
+    local savedWidth = liveSize[1]
     db.windowSize = liveSize
     addon.db.externalMapAutoFitOwner = false
     map:SetShown(true)
     settle()
     assert(map:GetWidth()==1152 and map.QuestLog:GetWidth()==330 and map.questLogWidth==333)
-    assert(provider:Recover(true) and db.windowSize==liveSize and db.windowSize[1]==819 and map:GetWidth()==1152,
-        "recovery must accept OpenMap's confirmed 333-unit allowance on the 330-unit visible quest panel")
+    assert(provider:Recover(true) and db.windowSize==liveSize and db.windowSize[1]==savedWidth and map:GetWidth()==1152,
+        "recovery must distinguish a fixed outer width from the provider's 333-unit quest allowance")
 end
-print("PASS: OpenMap " .. version .. " Window.lua placement, quest toggle, reopen and late span")
+local mode = version == "v0.8.19" and (" widenForLog=" .. tostring(widen)) or ""
+print("PASS: OpenMap " .. version .. mode .. " Window.lua placement, quest toggle, reopen and late span")

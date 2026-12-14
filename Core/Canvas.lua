@@ -125,6 +125,36 @@ function Canvas:CreateFrames()
     Offhand.canvas = rootCanvas
 end
 
+local function AnchorWorkspace(canvas, left, bottom, right, top)
+    canvas:ClearAllPoints()
+    canvas:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+    canvas:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, top)
+end
+
+-- A late UIParent scale change can leave WorldFrame correct and these
+-- UIParent-relative offsets stale. Only touch our visible backgrounds.
+function Canvas:RepairWorkspaceBounds(metrics)
+    if not rootCanvas or not rootCanvas:IsShown() or not metrics.isSpanned
+        or not metrics.companionTopology or metrics.topologyStatus ~= "READY"
+        or InCombatLockdown() then return end
+    local tolerance = metrics.screenHeight / metrics.physicalHeight -- one physical pixel
+    local function Check(canvas, left, bottom, right, top)
+        if not canvas or not canvas:IsShown() or not canvas.GetRect then return end
+        local x, y, w, h = canvas:GetRect()
+        if not x or not y or not w or not h then return end
+        if math.abs(x-left) > tolerance or math.abs(y-bottom) > tolerance
+            or math.abs(x+w-right) > tolerance or math.abs(y+h-top) > tolerance then
+            AnchorWorkspace(canvas, left, bottom, right, top)
+        end
+    end
+    Check(rootCanvas, metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop)
+    for _, region in ipairs(metrics.workspaceRegions or {}) do
+        if region.id ~= metrics.primaryWorkspaceRegion then
+            Check(regionCanvases[region.id], region.x, region.y, region.x+region.width, region.y+region.height)
+        end
+    end
+end
+
 function Canvas:UpdateLayout()
     if Offhand.Bridges then Offhand.Bridges:Refresh("layout") end
     if not rootCanvas then self:CreateFrames() end
@@ -144,9 +174,7 @@ function Canvas:UpdateLayout()
     end
 
     rootCanvas:Show()
-    rootCanvas:ClearAllPoints()
-    rootCanvas:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", metrics.workspaceLeft, metrics.workspaceBottom)
-    rootCanvas:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", metrics.workspaceRight, metrics.workspaceTop)
+    AnchorWorkspace(rootCanvas, metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop)
 
     -- Apply clean, dark backdrop theme to the workspace
     Offhand.canvases = nil
@@ -167,9 +195,7 @@ function Canvas:UpdateLayout()
                     canvas.bgTexture:SetAllPoints(canvas)
                     regionCanvases[r.id]=canvas
                 end
-                canvas:ClearAllPoints()
-                canvas:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",r.x,r.y)
-                canvas:SetPoint("TOPRIGHT",UIParent,"BOTTOMLEFT",r.x+r.width,r.y+r.height)
+                AnchorWorkspace(canvas, r.x, r.y, r.x+r.width, r.y+r.height)
                 Offhand.canvases[r.id]=canvas
                 if Offhand.Themes and Offhand.Themes.ApplyCanvasTheme then Offhand.Themes:ApplyCanvasTheme(canvas,r.id) end
                 canvas:Show()

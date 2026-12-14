@@ -1801,8 +1801,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         C_Timer.After(0.5, function()
             if Offhand._loggingOut then return end
             Offhand:ApplyFullLayout()
-            if shouldEvaluateNotices and Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
-                Offhand.Viewport:ScheduleSettledCompanionRefresh()
+            if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
+                Offhand.Viewport:ScheduleSettledCompanionRefresh(not shouldEvaluateNotices)
             end
             local entryMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
             if shouldEvaluateNotices and Offhand.isForever and Offhand.ScheduleControllerSpanCheck then
@@ -2147,10 +2147,17 @@ SlashCmdList["OFFHAND"] = function(msg)
             Offhand:RunGamepadDiagnostics(reportAction)
             return
         end
+        if (reportMode == "dungeon" or reportMode == "merchant") and Offhand.RunInteractionDiagnostics then
+            Offhand:RunInteractionDiagnostics(reportMode, reportAction)
+            return
+        end
         if (reportMode ~= "" and reportMode ~= "full" and reportMode ~= "chat"
             and reportMode ~= "tooltip" and reportMode ~= "panels" and reportMode ~= "debug")
             or (reportAction ~= "" and not (reportMode == "tooltip" and reportAction == "capture")) then
             Offhand:Print("Use /offhand diag [full, chat, tooltip, panels, gamepad, debug]. To capture a hover: /offhand diag tooltip capture.")
+            if Offhand.RunInteractionDiagnostics then
+                Offhand:Print("Use /offhand diag dungeon capture or /offhand diag merchant capture for a short trace.")
+            end
             return
         end
         local debugDiagnostics = reportMode == "debug"

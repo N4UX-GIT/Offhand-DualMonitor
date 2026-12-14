@@ -4,8 +4,8 @@
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.50
-## X-Offhand-Addon-Release: beta.50
+## X-Offhand-Release: beta.51
+## X-Offhand-Addon-Release: beta.51
 ## X-Offhand-Companion-Version: 2.1.9
 ## X-Offhand-Companion-Release: beta.7
 ## X-Offhand-Companion-Protocol: 1
@@ -32,6 +32,7 @@ Core\CoADisplay.lua
 Core\Init.lua
 Core\ClientRuntime.lua
 Core\GamepadDiagnostics.lua
+Core\InteractionDiagnostics.lua
 Core\ForeverState.lua
 Core\Config.lua
 Core\UserMedia.lua

@@ -138,6 +138,20 @@ end
 local normalMetrics = metrics
 -- The current candidate opens the localized guide once on upgrade.
 do
+    local current = Load({lastSeenRelease="2.1.5-beta.50", onboarding={welcomeDismissed=true, setupComplete=true}})
+    assert(current.fullVersion=="2.1.5-beta.51")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.heading.text==current.L.WHATS_NEW_51_FOREVER_TITLE)
+    assert(notice.body.text:find("OpenMap",1,true) and #notice.pages==1)
+    notice.next:Click()
+    assert(not notice:IsShown() and OffhandDB.lastSeenRelease==current.fullVersion)
+end
+
+-- Preserve the Beta 50 guide and its paired Companion handoff.
+do
+    metadata["X-Offhand-Release"] = "beta.50"
+    metadata["X-Offhand-Addon-Release"] = "beta.50"
     local current = Load({lastSeenRelease = "2.1.5-beta.49", onboarding = {welcomeDismissed = true, setupComplete = true}})
     assert(current.fullVersion == "2.1.5-beta.50")
     Login()
@@ -637,7 +651,10 @@ local function CheckTranslation(locale)
     end
     for page = 1, #dialog.pages do
         if page > 1 then dialog.next:Click() end
-        if addon.fullVersion == "2.1.5-beta.50" then
+        if addon.fullVersion == "2.1.5-beta.51" then
+            assert(#dialog.pages == 1 and dialog.heading.text == addon.L.WHATS_NEW_51_FOREVER_TITLE, locale)
+            assert(dialog.body.text:find(addon.L.WHATS_NEW_51_FOREVER_BODY,1,true), locale)
+        elseif addon.fullVersion == "2.1.5-beta.50" then
             local key = "WHATS_NEW_50_" .. dialog.pages[page]
             assert(#dialog.pages == 5 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
             assert(dialog.body.text:find(addon.L[key .. "_BODY"], 1, true), locale)
@@ -661,4 +678,8 @@ metadata["X-Offhand-Release"] = "beta.50"
 metadata["X-Offhand-Addon-Release"] = "beta.50"
 CheckTranslations()
 assert(addon.fullVersion == "2.1.5-beta.50")
+metadata["X-Offhand-Release"] = "beta.51"
+metadata["X-Offhand-Addon-Release"] = "beta.51"
+CheckTranslations()
+assert(addon.fullVersion == "2.1.5-beta.51")
 print("PASS: release login, acknowledgement, replay, Store handoff and deferrals")

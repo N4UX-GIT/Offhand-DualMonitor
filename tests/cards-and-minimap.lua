@@ -165,6 +165,11 @@ assert(loadfile("Core/CanvasMapPresentation.lua"))("Offhand", addon)
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/SexyMap/Bridge.lua", "Bridges/Bagnon/Bridge.lua" })
 assert(loadfile("Core/CanvasPanelLifecycle.lua"))("Offhand", addon)
 assert(loadfile("Core/CanvasPanelPlacement.lua"))("Offhand", addon)
+local installMap, mapTransactions = addon.CanvasForeverMap.Install
+addon.CanvasForeverMap.Install = function(...)
+    mapTransactions = installMap(...)
+    return mapTransactions
+end
 assert(loadfile("Core/Canvas.lua"))("Offhand", addon)
 assert(loadfile("Core/HUDCompatibility.lua"))("Offhand", addon)
 assert(loadfile("Core/HUDTransientPolicy.lua"))("Offhand", addon)
@@ -288,4 +293,126 @@ metrics.isSpanned=false
 addon.Canvas:UpdateLayout()
 assert(not primary:IsShown() and not left:IsShown() and not other:IsShown(),'Single-screen fallback left a workspace visible')
 print('PASS: independent canvases preserve holes, share themes, change primary and hide on fallback')
+
+-- December 3 report. A late parent scale change leaves child offsets in
+-- their old UI units. Use the actual layout and diagnostics, with a
+-- WorldFrame that has independent scale, as in the geometry suite.
+do
+    local scale, pw, ph = .500, 4121, 1440
+    addon.Debug = function() end
+    addon.companionFullVersion = "2.1.9-beta.7"
+    addon.isForever = true
+    OffhandDB = {preferredGeometrySource="AUTO"}
+    OffhandCompanionTopology = {
+        schema=1, companionVersion=addon.companionFullVersion, mode="DUAL_DISPLAY",
+        physicalWidth=pw, physicalHeight=ph,
+        game={x=0,y=0,width=2560,height=1440}, workspace={x=2560,y=0,width=1561,height=1440},
+    }
+    GetPhysicalScreenSize = function() return pw, ph end
+    function UIParent:GetWidth() return pw * 768 / ph / scale end
+    function UIParent:GetHeight() return 768 / scale end
+    function UIParent:GetEffectiveScale() return scale end
+    UIParent.GetScale = UIParent.GetEffectiveScale
+    WorldFrame = makeMockFrame("WorldFrame")
+    function primary:GetEffectiveScale() return scale end
+    local function rect(self)
+        local a, b = self.points[1], self.points[2]
+        assert(a[1] == "BOTTOMLEFT" and b[1] == "TOPRIGHT")
+        return a[4], a[5], b[4]-a[4], b[5]-a[5]
+    end
+    WorldFrame.GetRect, primary.GetRect = rect, rect
+    assert(loadfile("Core/Viewport.lua"))("Offhand", addon)
+    local function measure()
+        local report = addon.Viewport:CaptureDiagnostics(false, true)
+        assert(report.viewportMatches and report.metrics.companionTopology)
+        local bounds = assert(report.frames.OffhandCanvasFrame)
+        return bounds.x, ph - bounds.y - bounds.height, bounds.width
+    end
+    local function near(a, b) assert(math.abs(a-b) < .01, tostring(a) .. " vs " .. b) end
+    addon.Viewport:Apply()
+    addon.Canvas:UpdateLayout()
+    local x, top, width = measure()
+    near(x, 2560); near(top, 0); near(width, 1561)
+    scale = .480
+    x, top, width = measure()
+    near(x, 2457.6); near(top, 57.6); near(width, 1498.56)
+    local before, pending = primary.points[1]
+    local combat, queue = InCombatLockdown, addon.RunOrQueueCombat
+    InCombatLockdown = function() return true end
+    addon.RunOrQueueCombat = function(_, fn) pending = fn end
+    addon.Viewport:ScheduleSettledCompanionRefresh(true)
+    flushTimers()
+    assert(pending and primary.points[1] == before)
+    InCombatLockdown, addon.RunOrQueueCombat = combat, queue
+    pending()
+    assert(primary.points[1] ~= before)
+    before = primary.points[1]
+    addon.Viewport:ScheduleSettledCompanionRefresh(true)
+    flushTimers()
+    assert(primary.points[1] == before, "aligned canvas must not be reanchored")
+    x, top, width = measure()
+    near(x, 2560); near(top, 0); near(width, 1561)
+    near(UIParent:GetEffectiveScale(), .480)
+    print("PASS: delayed canvas repair realigns the 102.4 px overlap and 57.6 px gap after combat without changing scale")
+end
+
+-- Stacked 2560x1440 displays, as in the intermittent merchant report.
+-- Probe visible, unowned NPC windows. Only Blizzard opens and closes them.
+do
+    OffhandCompanionTopology = {schema=1, companionVersion=addon.companionFullVersion,
+        mode="DUAL_DISPLAY", physicalWidth=2560, physicalHeight=2880,
+        game={x=0,y=0,width=2560,height=1440},workspace={x=0,y=1440,width=2560,height=1440}}
+    GetPhysicalScreenSize = function() return 2560,2880 end
+    function UIParent:GetEffectiveScale() return .325 end
+    function UIParent:GetHeight() return 768/.325 end
+    function UIParent:GetWidth() return 2560/2880*768/.325 end
+    UIParent.GetScale = UIParent.GetEffectiveScale
+    UIParent.GetTop, UIParent.GetRight = UIParent.GetHeight, UIParent.GetWidth
+    local m = addon.Viewport:GetMetrics()
+    assert(m.companionTopology and m.isSpanned)
+    local function noLifecycle() error("Offhand took ownership of the interaction") end
+    UIPanelWindows = {}
+    timers = {}
+    -- Assume a registered panel with a successful title grip. No native clicks here.
+    addon.PanelMotion = {AttachGuardedTitleGrip=function() return {}, "attached" end}
+    for _, name in ipairs({"MerchantFrame","TaxiFrame","FlightMapFrame"}) do
+        local panel = makeMockFrame(name, 400, 500)
+        _G[name] = panel
+        panel.shown = true
+        panel.GetEffectiveScale = UIParent.GetEffectiveScale
+        panel.Show, panel.Hide = noLifecycle, noLifecycle
+        function panel:GetTop() return self.points[1][5] end
+        UIPanelWindows[name] = {area="left"}
+        GetUIPanel = function(slot) if slot=="left" then return panel end end
+        assert(addon.CanvasPanelRegistry.IsContextBoundPanel(name))
+        assert(not addon.CanvasPanelRegistry.IsBasePersistentCandidate(name))
+        panel:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",20,-10)
+        addon.Canvas.MakePanelDraggable(panel)
+        assert(panel.scripts.OnShow, name .. " missing OnShow")
+        panel.scripts.OnShow(panel)
+        -- Simulate a Blizzard slot write during the same show transaction.
+        panel:ClearAllPoints()
+        panel:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",20,-10)
+        flushTimers()
+        assert(panel:GetTop() <= m.gameTop and panel:GetTop()-panel:GetHeight() >= m.gameBottom)
+
+        -- A later writer is only a hypothesis. The ordinary slot repair
+        -- should not take these roots over from the interaction owner.
+        panel:ClearAllPoints()
+        panel:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",20,-10)
+        addon.Canvas:RepairDefaultForeverSlots()
+        assert(panel:GetTop()==-10,"generic slot repair acquired an interaction-owned panel")
+        -- Repeat the ShowUIPanel post-hook's repair after the OnShow work.
+        -- Report the merchant result without requiring it to remain off-screen.
+        for pass=1,3 do
+            mapTransactions.RepairUIPanelTransaction(panel,true,true)
+            addon.Canvas:RepairDefaultForeverSlots()
+        end
+        local fits = panel:GetTop() <= m.gameTop and panel:GetTop()-panel:GetHeight() >= m.gameBottom
+        if name ~= "MerchantFrame" then assert(fits, "flight transaction lost Mainhand placement") end
+        print("After simulated late anchor and panel transaction: " .. name .. " fits=" .. tostring(fits))
+        _G[name] = nil
+    end
+    print("PASS: registered OnShow retries recover stacked NPC roots; slot repair leaves later NPC anchors alone")
+end
 
