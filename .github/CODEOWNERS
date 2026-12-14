@@ -3,6 +3,9 @@
 /Companion/Linux.md               @N4UX-GIT @Abysmal-Kabal
 /Release/Linux/                   @N4UX-GIT @Abysmal-Kabal
 /scripts/stage-linux-companion.py @N4UX-GIT @Abysmal-Kabal
+/scripts/linux-candidate.py       @N4UX-GIT @Abysmal-Kabal
+/scripts/build-linux-package.sh   @N4UX-GIT @Abysmal-Kabal
+/tests/test_linux_candidate.py    @N4UX-GIT @Abysmal-Kabal
 /tests/test_linux_handoff.py      @N4UX-GIT @Abysmal-Kabal
 
 # Changes to review routing or automation

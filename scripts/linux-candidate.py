@@ -113,12 +113,18 @@ def prepare(commit, version, packages):
 
 
 def check(base, head):
+    proposed = read(head, APPROVAL).decode().strip()
     if fingerprint(base) == fingerprint(head) and read(base, APPROVAL) == read(head, APPROVAL):
+        if git("diff", "--name-only", base, head, "--", SOURCE + "Build", "Release/Linux/v*"):
+            raise ValueError("Do not change reviewed packages without a new Linux source version")
         return
-    version = read(head, APPROVAL).decode().strip()
-    if version != plan(base, head) or version != source_version(read(head, VERSION)):
+    version = plan(base, head)
+    if proposed != version or version != source_version(read(head, VERSION)):
         raise ValueError("Wait for Linux packaging to commit the candidate before merging")
     pin = f"Release/Linux/v{version}/"
+    changed = git("diff", "--name-only", "--no-renames", base, head, "--", "Release/Linux/v*")
+    if set(changed.decode().splitlines()) != {pin + handoff.SUMS, pin + "source.sha256"}:
+        raise ValueError("Review exactly one new Linux manifest and preserve older versions")
     if (not git("ls-tree", head, "--", pin + "source.sha256") or
             read(head, pin + "source.sha256").decode().strip() != fingerprint(head)):
         raise ValueError("Missing or stale Linux build. Wait for the latest source handoff.")
