@@ -1,5 +1,47 @@
 # Beta 51 candidate | Forever QA
 
+## December 14 | forever-08 native bag comparison
+
+Private addon build `593f8bac`, SHA-256
+`17e183b0cd39c016a1c2cae10201a994702dd80c417a3e271eb8cb49df63f54d`.
+The [71427 source update](https://github.com/Gethe/wow-ui-source/commit/28a0b3411eda620d36866662e04400b8d27cdd2f)
+changes only version.txt from 71346. The local installation previously
+matched forever-06 except for Companion state. The four changed Lua files
+and six QA manifests were replaced. The generated files stayed in place.
+All 280 simulated Lua suites and 56 Python tests passed. Five focused
+Lua suites passed again with the extracted package and test fixtures.
+The backpack and restart release checks still need fresh live evidence.
+
+With native bags, keep the map closed. Start with bags open on the
+workspace and the character panel closed, reload once, and let the layout
+settle. Do not reload between trials. Each command starts a separate
+capture. End each with `/offhand diag dungeon` outside combat. Use the same
+action and bar page if repeating the original report. A UI-only comparison
+without any spell changes measures opening state alone.
+
+| Command | Conditions |
+| --- | --- |
+| `/offhand diag dungeon restored` | Offhand reopened the saved bags. Skip if they stayed closed. |
+| `/offhand diag dungeon manual` | Close and manually reopen the same bags using the normal binding. |
+| `/offhand diag dungeon closed` | All containers and character panel closed. |
+| `/offhand diag dungeon gear` | Only character equipment open. |
+| `/offhand diag dungeon compare` | Print the latest completed trial per label for this UI session. |
+
+Labels describe the intended setup. Check start and end counts. Session
+`req` counts Offhand native opening requests, including failed requests.
+`shows` counts native ContainerFrame.OpenBag notifications regardless of
+opener. One request can show several containers. A manual reopening should
+increase shows without increasing req. Verify equivalent visible bag counts.
+
+The three groups cover native container items, the bag bar and character
+equipment. Each group lists Offhand-attributed, secure, other and unknown
+itemContextMatchResult fields in that order. An asterisk marks partial
+container coverage. [Blizzard updates the field on show and on refresh](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_ItemButton/Shared/ItemButtonTemplate.lua#L12-L33).
+[Field attribution](https://warcraft.wiki.gg/wiki/API%3Aissecurevariable)
+cannot establish callback registration ownership or execution time. Named
+trials sample fields only at their boundaries outside combat. The ordinary
+capture skips this probe. Never enable taintLog for this Forever test.
+
 ## December 14 | forever-07 spell timeout diagnostic
 
 Two Spanish reports (100x and 10x) show the same Offhand execution-time
