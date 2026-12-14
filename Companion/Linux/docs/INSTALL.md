@@ -1,6 +1,6 @@
 # Install Offhand Companion on Linux
 
-Choose one package from [Linux Companion 0.9.0](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0).
+Choose one package from the [Linux download table](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
 Run the commands for your system in a fresh download folder. A checksum
 failure means you should stop and download the files again. WoW and your
 Wine or Proton setup must already work.
@@ -10,8 +10,8 @@ Wine or Proton setup must already work.
 ```sh
 mkdir -p ~/Downloads
 cd "$(mktemp -d ~/Downloads/offhand.XXXXXXXX)" || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/SHA256SUMS.txt || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/offhand-companion_all.deb || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/SHA256SUMS.txt || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion_all.deb || exit 1
 sha256sum --check --ignore-missing SHA256SUMS.txt || exit 1
 sudo apt install ./offhand-companion_all.deb
 ```
@@ -21,8 +21,8 @@ sudo apt install ./offhand-companion_all.deb
 ```sh
 mkdir -p ~/Downloads
 cd "$(mktemp -d ~/Downloads/offhand.XXXXXXXX)" || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/SHA256SUMS.txt || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/offhand-companion-fedora.noarch.rpm || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/SHA256SUMS.txt || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion-fedora.noarch.rpm || exit 1
 sha256sum --check --ignore-missing SHA256SUMS.txt || exit 1
 sudo dnf install ./offhand-companion-fedora.noarch.rpm
 ```
@@ -32,8 +32,8 @@ sudo dnf install ./offhand-companion-fedora.noarch.rpm
 ```sh
 mkdir -p ~/Downloads
 cd "$(mktemp -d ~/Downloads/offhand.XXXXXXXX)" || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/SHA256SUMS.txt || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/offhand-companion-opensuse.noarch.rpm || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/SHA256SUMS.txt || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion-opensuse.noarch.rpm || exit 1
 sha256sum --check --ignore-missing SHA256SUMS.txt || exit 1
 sudo zypper install --allow-unsigned-rpm ./offhand-companion-opensuse.noarch.rpm
 ```
@@ -45,8 +45,8 @@ sudo zypper install --allow-unsigned-rpm ./offhand-companion-opensuse.noarch.rpm
 ```sh
 mkdir -p ~/Downloads
 cd "$(mktemp -d ~/Downloads/offhand.XXXXXXXX)" || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/SHA256SUMS.txt || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/offhand-companion-any.pkg.tar.zst || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/SHA256SUMS.txt || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion-any.pkg.tar.zst || exit 1
 sha256sum --check --ignore-missing SHA256SUMS.txt || exit 1
 sudo pacman -U ./offhand-companion-any.pkg.tar.zst
 ```
@@ -56,11 +56,12 @@ sudo pacman -U ./offhand-companion-any.pkg.tar.zst
 ```sh
 mkdir -p ~/Downloads
 cd "$(mktemp -d ~/Downloads/offhand.XXXXXXXX)" || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/SHA256SUMS.txt || exit 1
-curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/download/linux-companion-v0.9.0/offhand-companion-per-user.tar.gz || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/SHA256SUMS.txt || exit 1
+curl -fLO https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion-per-user.tar.gz || exit 1
 sha256sum --check --ignore-missing SHA256SUMS.txt || exit 1
-tar -xzf offhand-companion-per-user.tar.gz
-sh offhand-companion-0.9.0/install.sh
+mkdir offhand-install || exit 1
+tar -xzf offhand-companion-per-user.tar.gz -C offhand-install --strip-components=1 || exit 1
+sh offhand-install/install.sh
 ```
 
 This copies the Companion into `~/.local`, so the download can go afterwards. Bazzite already has everything the
@@ -78,6 +79,5 @@ WoW folder and Mainhand display, click **Span WoW Now** and type `/reload`
 in WoW. Choose **Restore Window** to undo. See [Getting started](GETTING_STARTED.md)
 for Lutris setup and troubleshooting.
 
-If you already run 0.9.0, keep your installation. Its update button still
-uses the original feed. Check the [official Linux guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
-for subsequent packages. Close WoW before updating the addon.
+The update button in 0.9.0 still uses the original feed. Use the download
+table above for newer packages. Close WoW before updating the addon.

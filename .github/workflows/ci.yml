@@ -15,7 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - name: Check Linux candidate against the source being merged
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'linux/develop'
+        run: python3 -I scripts/linux-candidate.py check --base HEAD^1
+      - name: Test Linux candidate preparation
+        run: python3 -m unittest discover -s tests -p test_linux_candidate.py -v
       - name: Test Linux Companion against the addon in this checkout
         working-directory: Companion/Linux
         run: |
