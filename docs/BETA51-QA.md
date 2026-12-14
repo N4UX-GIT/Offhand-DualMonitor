@@ -1,5 +1,32 @@
 # Beta 51 candidate | Forever QA
 
+## December 14 | forever-07 spell timeout diagnostic
+
+Two Spanish reports (100x and 10x) show the same Offhand execution-time
+warning in the item-context dispatch. Only the longer stack shows
+`ACTIONBUTTON12` and `UseAction`. See the Forever 71346
+[action button](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_ActionBar/Shared/ActionButton.lua#L112),
+[spell handler](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_Game/Mainline/EventImplementation.lua#L73)
+and [callback loop](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_SharedXMLBase/CallbackRegistry.lua#L207-L214).
+The screenshots do not confirm the client build, the active spell, the
+slow callback or bag visibility. Keep this separate from map panning.
+
+Use the [dungeon capture](#capture-a-report) twice. Keep the map closed
+and use the same action and bag addon. Compare bags closed with bags
+already open. Read each trace after combat and save it before starting
+the next. Include the first full warning from each run. If reproducible,
+repeat with Offhand alone and native bags. Record the action in slot 12
+on the active bar page, including whether it was a macro or an item.
+
+Only during the capture, count all LUA_WARNING events without reading
+their text. The first and last times are relative to capture start. The
+Offhand tick count is the change in the client's CountTimeOver50Ms metric
+over the entire capture. Unsupported or reset counters show unavailable.
+Neither measure identifies the callback or ties a warning to a particular
+tick. Container visibility is sampled at boundaries, with combined and
+additional native containers checked outside combat. No live reproduction
+or fix is claimed. The installed forever-06 remains the comparison build.
+
 ## December 14 | forever-06 combined test build
 
 Build commit `dfaa43dd` combines forever-05, main at `3497e66b` and

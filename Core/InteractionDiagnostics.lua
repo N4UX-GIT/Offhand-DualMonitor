@@ -1,22 +1,41 @@
 -- Short Forever support captures. No saved data, error interception, UI
 -- hooks or per-frame work. Never inspect event payloads or item buttons.
-local _, Offhand = ...
+local addonName, Offhand = ...
 if not Offhand.isForever then return end
 
 local listener, active
 local results = {}
 local duration, limit = 120, 24
 local events = {
-    dungeon = {"CURRENT_SPELL_CAST_CHANGED", "BAG_OPEN", "BAG_CLOSED",
+    dungeon = {"CURRENT_SPELL_CAST_CHANGED", "LUA_WARNING", "BAG_OPEN", "BAG_CLOSED",
         "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD"},
     merchant = {"MERCHANT_SHOW", "MERCHANT_CLOSED"},
 }
+
+-- Only read the client counter at capture boundaries. A slow tick can
+-- include unrelated work and cannot identify a particular callback.
+local function SlowTicks()
+    local api = C_AddOnProfiler
+    local metric = Enum and Enum.AddOnProfilerMetric and Enum.AddOnProfilerMetric.CountTimeOver50Ms
+    if not api or not metric or not api.GetAddOnMetric then return end
+    if api.IsEnabled then
+        local ok, enabled = pcall(api.IsEnabled)
+        if not ok or (issecretvalue and issecretvalue(enabled)) or not enabled then return end
+    end
+    local ok, value = pcall(api.GetAddOnMetric, addonName, metric)
+    if ok and not (issecretvalue and issecretvalue(value)) and type(value) == "number"
+        and value >= 0 and value < math.huge then return value end
+end
 
 local function Stop(trace)
     if active ~= trace then return end
     active = nil
     listener:UnregisterAllEvents()
     trace.finished = GetTime()
+    if trace.initialTicks then
+        local ticks = SlowTicks()
+        if ticks and ticks >= trace.initialTicks then trace.slowTicks = ticks - trace.initialTicks end
+    end
 end
 
 local function Record(trace, text)
@@ -56,9 +75,15 @@ local function Snapshot(trace)
         return reports[1] .. " saved=" .. tostring(saved and saved.MerchantFrame ~= nil or false)
     end
     local line = "spellChanges=" .. trace.spells .. " bagsOpened/Closed=" .. trace.opens .. "/" .. trace.closes
+        .. " warnings=" .. (trace.warnings or "unavailable")
         .. " map=" .. Visible(WorldMapFrame)
         .. " backpack=" .. Visible(ContainerFrame1)
     if not InCombatLockdown() then
+        local other = 0
+        for i = 2, math.min(tonumber(NUM_CONTAINER_FRAMES) or 13, 40) do
+            if Visible(_G["ContainerFrame" .. i]) == "visible" then other = other + 1 end
+        end
+        line = line .. " combined=" .. Visible(ContainerFrameCombinedBags) .. " otherContainersVisible=" .. other
         local visible = 0
         for _, root in pairs(Offhand.BagPersistence.frames) do
             if Visible(root) == "visible" then visible = visible + 1 end
@@ -83,6 +108,14 @@ end
 local function OnEvent(_, event)
     local trace = active
     if not trace then return end
+    if event == "LUA_WARNING" then
+        -- Synchronous, potentially repeated, and localized. Count every
+        -- source without reading text, formatting output or sampling frames.
+        trace.warnings = trace.warnings + 1
+        trace.lastWarning = GetTime() - trace.start
+        trace.firstWarning = trace.firstWarning or trace.lastWarning
+        return
+    end
     if event == "CURRENT_SPELL_CAST_CHANGED" then
         trace.spells = trace.spells + 1
         trace.lastSpell = GetTime() - trace.start
@@ -120,13 +153,20 @@ function Offhand:RunInteractionDiagnostics(mode, action)
             listener:SetScript("OnEvent", OnEvent)
         end
         trace = {mode=mode, start=GetTime(), spells=0, opens=0, closes=0, generation=0}
+        if mode == "dungeon" then
+            trace.initialTicks = SlowTicks()
+            trace.warnings = 0
+        end
         active, results[mode] = trace, trace
         local ok, context, detail = pcall(Context, trace)
         Record(trace, ok and context or "owners unavailable")
         if ok and detail then Record(trace, detail) end
         for _, event in ipairs(events[mode]) do
             local registered, result = pcall(listener.RegisterEvent, listener, event)
-            if not registered or result == false then Record(trace, "unsupported=" .. event) end
+            if not registered or result == false then
+                if event == "LUA_WARNING" then trace.warnings = nil end
+                Record(trace, "unsupported=" .. event)
+            end
         end
         Sample(trace, "start")
         C_Timer.After(duration, function()
@@ -146,6 +186,10 @@ function Offhand:RunInteractionDiagnostics(mode, action)
     if mode == "dungeon" then
         self:Print("Spell changes=%d last=%s bag opens=%d closes=%d", trace.spells,
             trace.lastSpell and string.format("+%.2fs",trace.lastSpell) or "none", trace.opens, trace.closes)
+        local times = trace.firstWarning and string.format(" first=+%.2fs last=+%.2fs",
+            trace.firstWarning, trace.lastWarning) or ""
+        self:Print("Lua warnings (all)=%s%s | Offhand ticks >50ms=%s",
+            tostring(trace.warnings or "unavailable"), times, tostring(trace.slowTicks or "unavailable"))
     end
     for _, line in ipairs(trace) do self:Print("%s", line) end
 end

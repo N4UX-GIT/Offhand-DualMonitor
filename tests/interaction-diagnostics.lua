@@ -12,6 +12,16 @@ addon.Bridges = {CallMap=function(_, owner, method)
 end}
 local output, timers, registered = {}, {}, {}
 local now, combat = 0, false
+local ticks, metricReads = 12, 0
+Enum = {AddOnProfilerMetric={CountTimeOver50Ms=8}}
+C_AddOnProfiler = {
+    IsEnabled=function() return true end,
+    GetAddOnMetric=function(name,metric)
+        assert(name=="Offhand" and metric==8)
+        metricReads=metricReads+1
+        return ticks
+    end,
+}
 function addon:Print(...) output[#output+1] = string.format(...) end
 local function has(s) return table.concat(output,"\n"):find(s,1,true) end
 GetTime = function() return now end
@@ -40,13 +50,14 @@ end
 assert(loadfile("Core/HUDRecovery.lua"))("Offhand",addon)
 addon.HUDRecovery.Install(addon.HUD)
 assert(loadfile("Core/InteractionDiagnostics.lua"))("Offhand",addon)
-assert(not listener and not next(timers))
+assert(not listener and not next(timers) and metricReads==0)
 combat=true
 run("dungeon","capture")
 assert(not listener)
 combat=false
 run("dungeon","capture")
 local expiry=timers[1][2]
+assert(registered.LUA_WARNING and metricReads==1)
 run("merchant","capture")
 assert(has("diag dungeon") and not registered.MERCHANT_SHOW)
 local calls=0
@@ -56,16 +67,30 @@ combat=true
 event("PLAYER_REGEN_DISABLED")
 now=3
 for i=1,10000 do event("CURRENT_SPELL_CAST_CHANGED") end
+local payload=setmetatable({}, {__tostring=function() error("read warning") end})
+for i=1,100 do
+    now=3+i/100
+    listener:OnEvent("LUA_WARNING",payload)
+end
+assert(metricReads==1 and registered.LUA_WARNING)
 event("BAG_OPEN")
 event("BAG_CLOSED")
 assert(calls==1 and #timers==1)
 combat=false
 reads,moves=12,4
+ticks=14
+ContainerFrameCombinedBags={IsVisible=function() return true end}
+ContainerFrame2={IsVisible=function() return true end}
 event("PLAYER_REGEN_ENABLED")
 run("dungeon")
 assert(not next(registered) and has("Companion live") and has("instance=party") and has("bags=Bags")
     and has("Spell changes=10000 last=+3.00s") and has("opens=1 closes=1")
     and has("map=visible backpack=forbidden") and has("followReads=2 glideRequests=1"))
+assert(metricReads==2 and has("Lua warnings (all)=100 first=+3.01s last=+4.00s")
+    and has("Offhand ticks >50ms=2") and has("combined=visible") and has("otherContainersVisible=1"))
+ticks=25
+run("dungeon")
+assert(metricReads==2 and has("Offhand ticks >50ms=2"))
 local y=100
 MerchantFrame={IsShown=function() return true end, IsVisible=function() return true end,
     GetPoint=function() return "TOPLEFT",UIParent,"BOTTOMLEFT" end,
@@ -75,6 +100,7 @@ MerchantFrame={IsShown=function() return true end, IsVisible=function() return t
     SetPoint=function() error("moved merchant") end, Show=function() error("opened merchant") end}
 timers={}
 run("merchant","capture")
+assert(not registered.LUA_WARNING)
 expiry()
 event("MERCHANT_SHOW")
 assert(#timers==5)
@@ -96,5 +122,24 @@ run("dungeon","capture")
 for i=1,30 do if next(registered) then event("PLAYER_ENTERING_WORLD") end end
 assert(not next(registered))
 run("dungeon")
-assert(#output==26)
+assert(#output==27 and has("Lua warnings (all)=0") and has("Offhand ticks >50ms=0"))
+run("dungeon","capture")
+ticks=1
+run("dungeon")
+assert(has("Offhand ticks >50ms=unavailable"))
+C_AddOnProfiler.GetAddOnMetric=function() error("disabled") end
+run("dungeon","capture")
+run("dungeon")
+assert(has("Offhand ticks >50ms=unavailable"))
+C_AddOnProfiler=nil
+local register=listener.RegisterEvent
+listener.RegisterEvent=function(self,name)
+    if name=="LUA_WARNING" then return false end
+    return register(self,name)
+end
+run("dungeon","capture")
+event("CURRENT_SPELL_CAST_CHANGED")
+run("dungeon")
+assert(has("Lua warnings (all)=unavailable") and has("Spell changes=1")
+    and has("Offhand ticks >50ms=unavailable") and not next(registered))
 print("PASS: bounded Forever captures isolate events, skip spell payloads, track follow deltas and merchant clipping")
