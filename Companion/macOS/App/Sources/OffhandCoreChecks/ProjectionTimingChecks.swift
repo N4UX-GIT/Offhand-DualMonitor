@@ -19,6 +19,18 @@ func checkProjectionTiming() {
     check(timing.summary.contains("mainDequeue=135ms/1@") && timing.summary.contains("queueWait=71ms/1@"),
           "main-thread delay is visible even after replacement")
     var upstream = ProjectionTiming()
+    var blocked = ProjectionTiming()
+    blocked.received(pts: 0, at: 10, replacing: false)
+    blocked.dequeued(at: 10)
+    blocked.received(pts: 0.015, at: 10.015, replacing: false)
+    blocked.received(pts: 1.03, at: 11.03, replacing: true)
+    blocked.statusPoll(started: 10.008, ended: 11.039)
+    blocked.dequeued(at: 11.04)
+    check(blocked.summary.contains("mainDequeue=1040ms/1@") &&
+          blocked.summary.contains("queueWait=10ms/0@") && blocked.summary.contains("pendingWait=1025ms/1@"),
+          "newest frame age cannot hide a blocked main queue")
+    check(blocked.summary.contains("projectionPoll=1031ms/1@[1.04] polls=1"),
+          "record long status polls against the frame session clock")
     for i in 0...6 {
         let t = Double(i) * 3
         upstream.received(pts: t, at: t + 5, replacing: false)

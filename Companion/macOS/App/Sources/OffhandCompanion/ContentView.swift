@@ -24,7 +24,6 @@ struct ContentView: View {
     private var dashboard: some View {
         VStack(spacing: 12) {
             TabsView(advanced: $advanced)
-            if model.trialPending { TrialActions() }
             if model.graphicsRecoveryAvailable {
                 HStack {
                     Text("WoW returned to its earlier window size.").font(.callout)
@@ -58,6 +57,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             HeaderView()
+            if model.trialPending { TrialActions().padding(.horizontal, 16).padding(.vertical, 8) }
             if fullHeight {
                 dashboard
             } else {
@@ -66,7 +66,7 @@ struct ContentView: View {
                         Color.clear.preference(key: DashboardHeight.self, value: geo.size.height)
                     })
                 }
-                .frame(height: min(bodyHeight, availableBodyHeight))
+                .frame(height: min(bodyHeight, availableBodyHeight - (model.trialPending ? 120 : 0)))
                 .onPreferenceChange(DashboardHeight.self) { if $0 > 0 { bodyHeight = $0 } }
             }
         }
@@ -318,7 +318,10 @@ struct TrialActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Does the WoW window cover the area shown in the preview?").font(.headline)
+            Text(model.nativeTrialPending
+                 ? "WoW moved to the virtual display. Choose Keep Span to continue, then open Projection in Advanced."
+                 : "Does the WoW window cover the area shown in the preview?")
+                .font(.headline).fixedSize(horizontal: false, vertical: true)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 Text("Undoing in \(model.trialSecondsLeft) seconds.").font(.caption).monospacedDigit()
             }

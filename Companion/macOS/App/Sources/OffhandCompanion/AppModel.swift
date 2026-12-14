@@ -99,6 +99,10 @@ final class AppModel: ObservableObject {
     private var repairError: String?
     private var graphicsRecovery: GraphicsResetRecovery?
     var trialSecondsLeft: Int { Int(ceil(trial?.frames.remaining(now: Date()) ?? 0)) }
+    var nativeTrialPending: Bool {
+        guard let source = virtualSource.activeNativeDisplayID else { return false }
+        return trial?.layout.mainhand.id == source
+    }
     private var trialTimer: Timer?
     private var launchTries = 0, launchSeen = 0
     private var windowSince: Date?
@@ -166,13 +170,7 @@ final class AppModel: ObservableObject {
             })
         }
         statusTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            let started = ProcessInfo.processInfo.systemUptime
-            self.refreshStatus()
-            self.repairConfirmedSpanIfNeeded()
-            self.checkGraphicsReset()
-            self.observeWindowCoverage()
-            self.statusPollPeak = max(self.statusPollPeak, ProcessInfo.processInfo.systemUptime - started)
+            MainActor.assumeIsolated { self?.pollStatus() }
         }
         note("Offhand Companion for macOS started. Offhand is made by N4UX.")
     }
@@ -315,6 +313,26 @@ final class AppModel: ObservableObject {
     }
 
     private static let recordingGuidance = "Allow Screen Recording. Open System Settings > Privacy & Security > Screen & System Audio Recording. Enable Offhand Companion, or use + to add the copy you are running. Quit and reopen Companion."
+
+    @MainActor func pollStatus() {
+        let started = ProcessInfo.processInfo.systemUptime
+        if projector.running {
+            // Avoid synchronous cross-process AX requests on the frame delivery
+            // thread. The watchdog validates the kept window and stops on change.
+            // Launch, termination and display notifications remain active.
+            let allowed = Accessibility.isTrusted()
+            if trusted != allowed { trusted = allowed }
+            if !allowed && projector.inputEnabled { projector.disarm(statusMessage: "Allow Accessibility to resume input.") }
+            observeWindowCoverage()
+            projector.recordStatusPoll(started: started)
+        } else {
+            refreshStatus()
+            repairConfirmedSpanIfNeeded()
+            checkGraphicsReset()
+            observeWindowCoverage()
+        }
+        statusPollPeak = max(statusPollPeak, ProcessInfo.processInfo.systemUptime - started)
+    }
 
     func refreshStatus() {
         guard !demoTitleBar else { return } // the example state for --render-screens stays as it is
@@ -472,6 +490,13 @@ final class AppModel: ObservableObject {
             return
         }
         var lines = [planSummary, plan.pixelSummary]
+        let source = virtualSource.activeNativeDisplayID
+        if plan.selectedDisplays.count == 1, plan.mainhand.id == source {
+            lines.insert("WoW will disappear from your monitors while it moves to the virtual display. Choose Keep Span here within 20 seconds, then /reload in WoW and open Advanced > Open Projection.", at: 0)
+            if let hint = plan.nativeMenuHint(workArea: Screens.visibleFrame(of: plan.mainhand.id), sourceID: source) {
+                lines.insert(hint, at: 0)
+            }
+        }
         if let window = selectedWowWindow(), let frame = window.frame,
            let comparison = plan.windowComparison(frame: ScreenRect.fromTopLeft(frame, primaryHeight: Screens.primaryHeight),
                                                   displays: displays) {
@@ -518,19 +543,31 @@ final class AppModel: ObservableObject {
                                       sessions: Set(sameInstall.map { $0.choice.id }))
     }
 
-    private func observeWindowCoverage() {
+    @MainActor private func coverageWindow() -> (app: NSRunningApplication, frame: ScreenRect, title: Double)? {
+        if projector.running {
+            guard let app = selectedWowApp(), let measured = projector.validatedCoverage(pid: app.processIdentifier)
+            else { return nil }
+            return (app, measured.frame, measured.title)
+        }
+        guard let window = selectedWowWindow(), window.isVisibleStandardWindow,
+              let frame = window.frame, let titled = window.observedTitleBar else { return nil }
+        let title = titled ? TitleBarHeight.forBundle(window.app.bundleURL, systemStandard: WowWindow.standardTitleBar,
+                                                     assumeCompatibilityWhenUnknown: true) : 0
+        return (window.app, frame, title)
+    }
+
+    @MainActor private func observeWindowCoverage() {
         let console = CGSessionCopyCurrentDictionary() as? [String: Any]
         guard !demoTitleBar, !monitoringPaused, trusted, placementID == nil, trial == nil, !hasInterruptedTrial,
               console?[kCGSessionOnConsoleKey] as? Bool == true, console?[kCGSessionLoginDoneKey] as? Bool == true,
               ProcessInfo.processInfo.environment["SSH_CONNECTION"] == nil,
-              let install = install, addon?.installed == true, let window = selectedWowWindow(),
-              window.isVisibleStandardWindow, let frame = window.frame, let titled = window.observedTitleBar,
+              let install = install, addon?.installed == true, let window = coverageWindow(),
               let folder = window.app.bundleURL.flatMap(AddonInstall.clientFolder(forBundle:)),
               folder.resolvingSymlinksInPath().standardizedFileURL.path ==
                   install.wowFolder.resolvingSymlinksInPath().standardizedFileURL.path,
               bridgeAccess(install, app: window.app).sessions == Set([holdID(window.app)]),
-              let fields = WindowCoverage.fields(outer: ScreenRect.fromTopLeft(frame, primaryHeight: Screens.primaryHeight),
-                                                 titleBar: titled ? TitleBarHeight.forBundle(window.app.bundleURL, systemStandard: WowWindow.standardTitleBar, assumeCompatibilityWhenUnknown: true) : 0, displays: displays) else {
+              let fields = WindowCoverage.fields(outer: ScreenRect.fromTopLeft(window.frame, primaryHeight: Screens.primaryHeight),
+                                                 titleBar: window.title, displays: displays) else {
             try? windowCoverage.withdraw()
             return
         }
@@ -702,12 +739,15 @@ final class AppModel: ObservableObject {
                                bridgeBefore: ManagedTopology.Snapshot, selection: String, primaryHeight: Double) {
         let target = desired.frame.topLeft(primaryHeight: primaryHeight)
         let capturedAt = TopologyWriter.timestamp()
-        let write: FrameWriteResult = before.matches(target) ? .alreadyMatched : window.setFrameReporting(target)
+        let workAreas = selectedWorkAreas(for: desired)
+        let sourceID = virtualSource.activeNativeDisplayID
+        let matched = desired.alreadyPlaced(.fromTopLeft(before, primaryHeight: primaryHeight), on: displays,
+                                            workAreas: workAreas, nativeSourceID: sourceID)
+        let write: FrameWriteResult = matched ? .alreadyMatched : window.setFrameReporting(target)
         let immediate = window.frame
         let attemptID = UUID()
         placementID = attemptID
         let attemptScreens = displays
-        let workAreas = selectedWorkAreas(for: desired)
         let generation = monitoringGeneration
 
         var journalError: Error?
@@ -732,6 +772,7 @@ final class AppModel: ObservableObject {
             let stillSelected = window.isSame(as: selectedWowWindow()) && Screens.read() == attemptScreens
                 && self.install?.topologyFile.standardizedFileURL == install.topologyFile.standardizedFileURL
                 && selectedWorkAreas(for: desired) == workAreas
+                && virtualSource.activeNativeDisplayID == sourceID
                 && currentPlan.map(selectionKey) == selection
                 && !(desired.selectedDisplays.count > 1 && Screens.separateSpaces)
 
@@ -782,7 +823,7 @@ final class AppModel: ObservableObject {
                 reject("WoW’s window bounds did not settle. Check its position or use Restore Window.")
                 return
             }
-            guard before.matches(target) || !actual.matches(before) else {
+            guard matched || !actual.matches(before) else {
                 reject("WoW's window remained at its starting bounds.")
                 return
             }
@@ -809,11 +850,16 @@ final class AppModel: ObservableObject {
                     let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.checkTrial() }
                     trialTimer = timer
                     RunLoop.main.add(timer, forMode: .common)
-                    note("Check WoW on the selected layout. Keep within 20 seconds or the window will return.")
+                    note(nativeTrialPending
+                        ? "WoW is on the virtual display. Choose Keep Span within 20 seconds to continue."
+                        : "Check WoW on the selected layout. Keep within 20 seconds or the window will return.")
                 } else {
                     try publish(placement, manual: !automatic)
                 }
                 endPlacement()
+            } catch PlanError.windowCoverage {
+                let hint = desired.nativeMenuHint(workArea: workAreas[desired.mainhand.id], sourceID: sourceID)
+                reject(hint ?? PlanError.windowCoverage.localizedDescription)
             } catch {
                 reject(error.localizedDescription)
             }
@@ -855,7 +901,9 @@ final class AppModel: ObservableObject {
             setAutoHold(false, for: pending.window.app)
         }
         monitorConfirmedGraphicsSpan()
-        note("Window verified. Layout written at \(pending.layout.physicalWidth) x \(pending.layout.physicalHeight) pixels. In WoW, type /reload.")
+        let next = pending.layout.selectedDisplays.count == 1 && pending.layout.mainhand.id == virtualSource.activeNativeDisplayID
+            ? " WoW is on the virtual display. Use Advanced > Open Projection to see it." : ""
+        note("Window verified. Layout written at \(pending.layout.physicalWidth) x \(pending.layout.physicalHeight) pixels. In WoW, type /reload." + next)
     }
 
     /// An addon update can replace the bridge while WoW is still using the confirmed span.

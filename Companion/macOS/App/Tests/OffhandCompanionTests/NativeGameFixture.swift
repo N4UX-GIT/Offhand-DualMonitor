@@ -43,6 +43,8 @@ final class NativeGameFixture {
         XCTAssertEqual(measured.physicalHeight, 1080)
         XCTAssertEqual(measured.workspaceRect.width, (3840 - shortfall) / 2)
         XCTAssertEqual(measured.game.x, measured.workspaceRect.width)
+        XCTAssertTrue(desired.alreadyPlaced(.fromTopLeft(actual, primaryHeight: primary.frame.height),
+                                            on: displays, workAreas: [source: work], nativeSourceID: source))
         try await checkOccupied()
 
         let session = UUID().uuidString
@@ -107,7 +109,8 @@ final class NativeGameFixture {
         let main = try surface(plan.game)
         let workspace = try surface(plan.workspaceRect)
         let primary = try XCTUnwrap(NSScreen.screens.first(where: { $0.frame.origin == .zero }))
-        let projector = WorkspaceProjector()
+        let model = AppModel(demo: false)
+        let projector = model.projector
         let pattern = try XCTUnwrap(window.contentView as? GamePattern)
         let firstEvent = pattern.events.count
         let destination = FixtureDestination(window: window, plan: plan, receive: pattern.receive)
@@ -141,6 +144,12 @@ final class NativeGameFixture {
         let result = await XCTWaiter.fulfillment(of: [received], timeout: 8)
         XCTAssertEqual(result, .completed)
         do {
+            model.pollStatus()
+            let coverage = try XCTUnwrap(projector.validatedCoverage(pid: game.pid))
+            XCTAssertEqual(coverage.frame, plan.frame.topLeft(primaryHeight: Screens.primaryHeight))
+            XCTAssertEqual(coverage.title, 28)
+            XCTAssertNil(projector.validatedCoverage(pid: -1))
+            print("DISPLAY-PROBE repeated placement and projected coverage \(coverage.frame), title \(coverage.title)")
             try verifyProjectionInput(projector: projector, pattern: pattern, width: width)
         } catch {
             try? await stream.stopCapture()
@@ -173,6 +182,7 @@ final class NativeGameFixture {
                                            projector: projector, events: events)
         }
         projector.stop()
+        XCTAssertNil(projector.validatedCoverage(pid: game.pid))
         XCTAssertFalse(NSApp.windows.contains { $0.isVisible && $0.title.hasPrefix("Offhand · ") })
     }
 }

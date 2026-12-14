@@ -48,6 +48,21 @@ import WorkspaceProjection
 
     var cursorBridgeActive: Bool { cursorBridge?.isActive == true }
 
+    func validatedCoverage(pid: pid_t) -> (frame: ScreenRect, title: Double)? {
+        guard running, ready, let target, target.pid == pid else { return nil }
+        do {
+            try checkSelection()
+            try target.validateCapture()
+        } catch { return nil }
+        let r = target.frame
+        return (ScreenRect(x: r.minX, y: r.minY, width: r.width, height: r.height),
+                target.contentQuartzFrame.minY - r.minY)
+    }
+
+    func recordStatusPoll(started: TimeInterval) {
+        streamOutput?.recordStatusPoll(started: started, ended: uptime)
+    }
+
     static func normalizedContentsRect(crop: CGRect, bitmapSize: CGSize) -> CGRect {
         guard bitmapSize.width > 0, bitmapSize.height > 0 else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
         return CGRect(
@@ -1205,6 +1220,12 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private var pendingFrame: (CMSampleBuffer, IOSurface)?
     private var deliveryScheduled = false
     private var timing = ProjectionTiming()
+
+    func recordStatusPoll(started: TimeInterval, ended: TimeInterval) {
+        lock.lock()
+        timing.statusPoll(started: started, ended: ended)
+        lock.unlock()
+    }
 
     var timingSummary: String {
         lock.lock()

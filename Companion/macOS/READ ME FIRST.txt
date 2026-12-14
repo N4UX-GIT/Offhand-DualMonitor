@@ -62,6 +62,10 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   Wait for Connected, then choose the displayed Offhand source in Setup.
   You can also use an extended virtual display you have already configured.
   Keep a single-display layout with Mainhand and one Workspace on that source.
+  If macOS reserves space at the top and WoW shrinks, try System Settings >
+  Menu Bar > Automatically hide and show the menu bar > Always, then retry.
+  During Test WoW Span the game disappears from the physical screen. Choose
+  Keep Span in Companion within 20 seconds to continue with the virtual display.
   Type /reload in WoW. In Advanced, choose
   Open Projection and allow Screen Recording. If macOS skips the prompt after
   an update, open System Settings > Privacy & Security > Screen & System Audio
@@ -71,8 +75,8 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   Full Screen is disabled on projection windows so the green button zooms
   safely without freezing capture. Choose Enable Projection Input to forward
   left/right clicks, drags, scroll wheel, and modifier clicks in both the
-  Mainhand and Workspace projection windows. Pressing Escape while hovering
-  over a projection window turns input off. Closing either view stops both.
+  Mainhand and Workspace projection windows. Option+Esc releases input.
+  Closing either view stops both.
   Stop projection and restore WoW to a physical display. In Advanced, choose
   Disconnect Source. Quitting Companion removes the macOS Native display.
   Create it again when you reopen Companion. BetterDisplay keeps its source

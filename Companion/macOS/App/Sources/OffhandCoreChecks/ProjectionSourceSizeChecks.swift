@@ -35,6 +35,21 @@ func checkProjectionSourceSizing() {
                                      layout: .split(gameOnLeft: false))
         let observed = ScreenRect(x: 2560, y: 0, width: 3834, height: 1108)
         let measured = try split.readingWindow(observed, on: screens, workAreas: areas, nativeSourceID: native.id)
+        check(split.alreadyPlaced(observed, on: screens, workAreas: areas, nativeSourceID: native.id),
+              "a second direct span or test reuses a valid 3834-wide native window")
+        check(!split.alreadyPlaced(observed, on: screens, workAreas: areas, nativeSourceID: nil),
+              "a physical split cannot reuse a six-point shortfall")
+        let reserved = ScreenRect(x: 2560, y: 0, width: 3840, height: 1077)
+        let clipped = ScreenRect(x: 2560, y: 0, width: 3724, height: 1077)
+        let hint = split.nativeMenuHint(workArea: reserved, sourceID: native.id)
+        check(hint?.contains("31 pt") == true && hint?.contains("Always") == true,
+              "offer menu bar guidance for a top inset on the native source")
+        check(split.nativeMenuHint(workArea: reserved, sourceID: nil) == nil &&
+              split.nativeMenuHint(workArea: native.frame, sourceID: native.id) == nil,
+              "no menu bar warning on physical or full-height areas")
+        check(!split.alreadyPlaced(clipped, on: screens, workAreas: [native.id: reserved], nativeSourceID: native.id) &&
+              (try? split.readingWindow(clipped, on: screens, workAreas: [native.id: reserved], nativeSourceID: native.id)) == nil,
+              "a 3724x1077 window is still unsafe to publish")
         check(measured.frame == observed && measured.mainhand == native &&
               measured.physicalWidth == 3834 && measured.physicalHeight == 1080,
               "native split keeps the source identity and measured drawable size")

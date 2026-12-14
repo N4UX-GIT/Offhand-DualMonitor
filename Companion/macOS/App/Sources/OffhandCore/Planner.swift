@@ -64,6 +64,29 @@ public struct SpanPlan {
                    width: Double(rect.width) / scale, height: Double(rect.height) / scale)
     }
 
+    private func isNativeSplit(sourceID: UInt32?) -> Bool {
+        if case .split = layout { return sourceID == mainhand.id && mainhand.scale == 1 && frame == mainhand.frame }
+        return false
+    }
+
+    public func nativeMenuHint(workArea: ScreenRect?, sourceID: UInt32?) -> String? {
+        guard isNativeSplit(sourceID: sourceID), let workArea,
+              workArea.top < frame.top, workArea.y == frame.y,
+              workArea.x == frame.x, workArea.width == frame.width else { return nil }
+        return "macOS reserves \(Geometry.format(frame.top - workArea.top)) pt at the top of the virtual display. If WoW shrinks, set System Settings > Menu Bar > Automatically hide and show the menu bar to Always, then retry."
+    }
+
+    /// Both span buttons can reuse a measured native split. Other layouts
+    /// still require the requested bounds before skipping Accessibility writes.
+    public func alreadyPlaced(_ observed: ScreenRect, on displays: [Display],
+                              workAreas: [UInt32: ScreenRect], nativeSourceID: UInt32?) -> Bool {
+        // Preserve the normal two-point tolerance in Accessibility coordinates.
+        if frame.topLeft(primaryHeight: 0).matches(observed.topLeft(primaryHeight: 0)) { return true }
+        guard isNativeSplit(sourceID: nativeSourceID), observed.height == frame.height,
+              observed.x == frame.x, observed.y == frame.y else { return false }
+        return (try? readingWindow(observed, on: displays, workAreas: workAreas, nativeSourceID: nativeSourceID)) != nil
+    }
+
     /// Recalculate drawable regions from a measured Cocoa window frame. System UI can reduce
     /// its height, but it must cover the intended work areas and stay inside the requested bounds.
     public func readingWindow(_ observed: ScreenRect, on displays: [Display],
@@ -73,7 +96,7 @@ public struct SpanPlan {
         // A 1x native source can leave a narrow strip at the right edge. Only a full
         // equal split can be recomputed without changing a user-specified width.
         var coverageFrame = frame
-        if case .split = layout, nativeSourceID == mainhand.id, mainhand.scale == 1, frame == mainhand.frame,
+        if isNativeSplit(sourceID: nativeSourceID),
            observed.x == frame.x, observed.y == frame.y, observed.height == frame.height,
            (1...6).contains(frame.width - observed.width), observed.width.rounded() == observed.width {
             coverageFrame.width = observed.width

@@ -31,6 +31,9 @@ public struct ProjectionTiming {
 
     private var first: TimeInterval?
     private var source = Stage(), capture = Stage(), delivery = Stage(), queueWait = Stage()
+    private var poll = Stage(), pendingWait = Stage()
+    private var pendingSince: TimeInterval?
+    private var polls = 0
     private var lastArrival: TimeInterval?
     private var captured = 0, delivered = 0, replaced = 0
 
@@ -44,6 +47,7 @@ public struct ProjectionTiming {
         source.tick(pts, elapsed: now - start)
         capture.tick(now, elapsed: now - start)
         lastArrival = now
+        if pendingSince == nil { pendingSince = now }
     }
 
     public mutating func dequeued(at now: TimeInterval) {
@@ -52,9 +56,18 @@ public struct ProjectionTiming {
         delivered += 1
         delivery.tick(now, elapsed: now - start)
         queueWait.record(now - arrival, elapsed: now - start)
+        // Replacements refresh lastArrival even while the main thread is blocked.
+        if let pendingSince { pendingWait.record(now - pendingSince, elapsed: now - start) }
+        pendingSince = nil
+    }
+
+    public mutating func statusPoll(started: TimeInterval, ended: TimeInterval) {
+        guard let first, started >= first, ended >= started else { return }
+        polls += 1
+        poll.record(ended - started, elapsed: ended - first)
     }
 
     public var summary: String {
-        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary)"
+        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls)"
     }
 }
