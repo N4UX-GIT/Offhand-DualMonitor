@@ -515,7 +515,7 @@ end
 -- profile, a copy of the current one, and this character switches to it; the
 -- current profile is left as it is. The profile made for this monitor setup
 -- from the same one is used again. True when done; false to move the action
--- bars only.
+-- bars only; false, true when there is nothing to move.
 local function ApplyAsProfile()
     local Profiles = DUI.Profiles
     local layout, bundled
@@ -540,6 +540,12 @@ local function ApplyAsProfile()
     local db = ns.DB()
     local made = type(db.profiles) == "table" and db.profiles[signature()]
     local earlier = type(made) == "table" and made[base]
+    -- Already on the profile made for this monitor setup with its layout in
+    -- place: nothing to move, and no second profile.
+    if type(earlier) == "string" and earlier == current and not layoutStale() then
+        Print("already on the DaylightUI profile " .. current .. " made for this monitor setup; nothing to move.")
+        return false, true
+    end
     if type(earlier) == "string" and earlier ~= current then
         if hasProfile(Profiles, earlier) then
             pcall(Profiles.Assign, slot, earlier)
@@ -604,7 +610,9 @@ local function Apply()
         return
     end
     if guardsProfiles() then
-        if ApplyAsProfile() then
+        local handled, nothingToMove = ApplyAsProfile()
+        if nothingToMove then return end
+        if handled then
             recordAndReload()
             return
         end
