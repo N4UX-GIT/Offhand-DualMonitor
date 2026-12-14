@@ -48,7 +48,8 @@ class LinuxHandoff(unittest.TestCase):
         page = f"https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v{LINUX_VERSION}"
         install = "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install"
         for name in ("Website/index.html", "Website/support.html", "Website/companion.html",
-                     "docs/CURSEFORGE_DESCRIPTION.md", "Companion/Linux.md", "README.md"):
+                     "docs/CURSEFORGE_DESCRIPTION.md", "Companion/Linux.md", "README.md",
+                     "Core/Init.lua", "UI/Options.lua", "UI/WhatsNew.lua"):
             content = (ROOT / name).read_text(encoding="utf-8")
             self.assertIn(install, content, name)
             self.assertNotIn("/releases/tag/linux-companion-", content, name)
