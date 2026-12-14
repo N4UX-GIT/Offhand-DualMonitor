@@ -35,24 +35,21 @@ changes only the window's frame, size and place: it never opens WoW's process, r
 
 ## Install
 
-Download [Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0).
-Follow the [install guide](docs/INSTALL.md) for your distribution.
-The [Build folder](Build/) contains the same five packages and checksum file.
-From a checkout, run `cd Companion/Linux/Build && sha256sum -c SHA256SUMS.txt`
-before installing. [GitHub Releases](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases?q=linux-companion-v)
-keeps previous versions.
+Choose your distribution to download the latest approved build. Use the
+[installation guide](docs/INSTALL.md) to verify and install your package.
 
-| System | Package |
+| Distribution | Download |
 | --- | --- |
-| Ubuntu, Debian, Linux Mint, Pop!_OS | `offhand-companion_all.deb` |
-| Fedora, Nobara | `offhand-companion-fedora.noarch.rpm` |
-| openSUSE | `offhand-companion-opensuse.noarch.rpm` |
-| Arch, CachyOS, Manjaro | `offhand-companion-any.pkg.tar.zst` |
-| Bazzite or per-user installation | `offhand-companion-per-user.tar.gz` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS, Zorin OS, elementary OS | [Debian package (.deb)](https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion_all.deb) |
+| Fedora, Nobara, Ultramarine | [Fedora package (.rpm)](https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion-fedora.noarch.rpm) |
+| openSUSE Tumbleweed, GeckoLinux | [openSUSE package (.rpm)](https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion-opensuse.noarch.rpm) |
+| Arch, CachyOS, Manjaro, EndeavourOS, Garuda | [Arch package (.pkg.tar.zst)](https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion-any.pkg.tar.zst) |
+| Bazzite, Fedora Silverblue, Kinoite or any per-user install | [Per-user archive (.tar.gz)](https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/offhand-companion-per-user.tar.gz) |
 
-0.9.0 is the original tester build. Its updater still checks the previous
-distribution channel. Check this section for new packages. If you already
-run 0.9.0, there is no need to reinstall.
+[SHA-256 checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/raw/refs/heads/linux-downloads/SHA256SUMS.txt) · [Current version and release notes](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/linux-downloads#readme) · [Previous versions](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases?q=linux-companion-v)
+
+**Upgrading from 0.9.0?** Its updater still checks the original feed.
+Use the table above to update manually when a newer version is available.
 
 For the experimental Windows Companion under Wine, see the
 [Wine setup guide](../Linux.md#windows-companion-under-wine).

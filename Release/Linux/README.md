@@ -19,13 +19,37 @@ force-pushing. Push the Linux changes and open a pull request from
 and any remaining QA gaps. N4UX reviews and merges the candidate once the
 Windows, Linux and CodeQL checks pass. N4UX creates the release tag.
 
-For an approved update, copy the six files from the verified staging directory
-into `Companion/Linux/Build/`. Update `LINUX_VERSION` in
-`tests/test_linux_handoff.py` and the versioned package links in
-`Companion/Linux/README.md` and `Companion/Linux/docs/INSTALL.md` in the same PR.
-Keep public download links pointing to [the Install section](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
-Run the handoff tests below. They compare the checked-in packages with the
-versioned hashes. Changing the folder does not publish a GitHub release.
+## Approve and publish downloads
+
+1. Complete the review below. In the approval PR, include the reviewed
+   `Release/Linux/v<version>/SHA256SUMS.txt`, copy the six verified files into
+   `Companion/Linux/Build/`, and put the version alone in
+   [approved.txt](approved.txt). N4UX merges this change to `main`.
+2. Publish the six matching assets under `linux-companion-v<version>` in
+   this repository. Keep the repository-wide Latest slot unchanged.
+   Only an explicitly approved version is eligible, including a prerelease.
+3. [Sync Linux downloads](https://github.com/N4UX-GIT/Offhand-DualMonitor/actions/workflows/linux-downloads.yml)
+   runs on publication and approval changes. It reads the latest `main`,
+   checks the exact published asset names, upload state, URLs and GitHub
+   SHA-256 digests against the reviewed files, then advances
+   [linux-downloads](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/linux-downloads)
+   in one fast-forward update. All six files come from the reviewed Git tree.
+   The branch also lists the version and original release. Its rules require
+   the GitHub Actions check `Verified Linux release assets` and block force pushes
+   and deletion. Preserve the branch and its history.
+
+The [Install table](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install)
+and install commands always use the same download addresses. CDN caches
+can briefly serve an earlier file. If verification fails, retry both downloads
+in a fresh directory. Never install a package that fails verification.
+
+Run `python scripts/sync-linux-downloads.py` with GitHub CLI authenticated to
+check the public release without publishing. A missing or mismatched asset
+leaves the last successful snapshot in place. Correct the release, then run
+the workflow on `main` to retry. A daily check catches missed events. If another
+workflow publishes with `GITHUB_TOKEN`, dispatch this workflow explicitly for
+immediate promotion. To roll back, review a PR restoring the previous version
+and Build files while retaining the earlier release and manifest.
 
 ## Rehearse the handoff
 

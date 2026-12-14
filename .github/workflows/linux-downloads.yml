@@ -1,0 +1,45 @@
+name: Sync Linux downloads
+
+on:
+  release:
+    types: [published, released]
+  push:
+    branches: [main]
+    paths:
+      - 'Release/Linux/approved.txt'
+      - 'Release/Linux/v*/SHA256SUMS.txt'
+      - 'Companion/Linux/Build/**'
+      - 'scripts/sync-linux-downloads.py'
+      - '.github/workflows/linux-downloads.yml'
+  workflow_dispatch:
+  # Repair missed events, including publication by another workflow's GITHUB_TOKEN.
+  schedule:
+    - cron: '41 4 * * *'
+
+permissions: {}
+
+concurrency:
+  group: linux-downloads
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'N4UX-GIT/Offhand-DualMonitor' &&
+      ((github.event_name == 'release' && startsWith(github.event.release.tag_name, 'linux-companion-v')) ||
+       (github.event_name != 'release' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      checks: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Verify approved packages and publish one download snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: python3 scripts/sync-linux-downloads.py --publish
