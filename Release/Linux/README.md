@@ -10,8 +10,14 @@ of the Windows Companion and addon versions.
 
 [Companion/Linux/Build](../../Companion/Linux/Build/) holds the exact five
 approved packages and `SHA256SUMS.txt`. Linux lead [Abysmal Kabal](https://github.com/Abysmal-Kabal)
-can update this folder and the versioned manifest together in a branch of
-Offhand-DualMonitor. Keep development builds in the Linux development repo.
+can push tested candidates directly to [linux/develop](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/linux/develop).
+Keep experimental builds in the Linux development repo.
+
+Before each handoff, merge the latest `main` into `linux/develop` without
+force-pushing. Push the Linux changes and open a pull request from
+`linux/develop` to `main`. Include the tested environments, package hashes
+and any remaining QA gaps. N4UX reviews and merges the candidate once the
+Windows, Linux and CodeQL checks pass. N4UX creates the release tag.
 
 For an approved update, copy the six files from the verified staging directory
 into `Companion/Linux/Build/`. Update `LINUX_VERSION` in
