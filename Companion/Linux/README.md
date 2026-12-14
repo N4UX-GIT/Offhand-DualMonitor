@@ -37,6 +37,10 @@ changes only the window's frame, size and place: it never opens WoW's process, r
 
 Download [Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0).
 Follow the [install guide](docs/INSTALL.md) for your distribution.
+The [Build folder](Build/) contains the same five packages and checksum file.
+From a checkout, run `cd Companion/Linux/Build && sha256sum -c SHA256SUMS.txt`
+before installing. [GitHub Releases](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases?q=linux-companion-v)
+keeps previous versions.
 
 | System | Package |
 | --- | --- |

@@ -6,6 +6,25 @@ is the migration baseline. Its five published hashes are in
 [v0.9.0/SHA256SUMS.txt](v0.9.0/SHA256SUMS.txt). The version is independent
 of the Windows Companion and addon versions.
 
+## Current packages
+
+[Companion/Linux/Build](../../Companion/Linux/Build/) holds the exact five
+approved packages and `SHA256SUMS.txt`. Linux lead [Abysmal Kabal](https://github.com/Abysmal-Kabal)
+can push tested candidates directly to [linux/develop](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/linux/develop).
+Keep experimental builds in the Linux development repo.
+
+Before each handoff, merge the latest `main` into `linux/develop` without
+force-pushing. Push the Linux changes and open a pull request from
+`linux/develop` to `main`. Include the tested environments, package hashes
+and any remaining QA gaps. N4UX reviews and merges the candidate once the
+Windows, Linux and CodeQL checks pass. N4UX creates the release tag.
+
+For an approved update, copy the six files from the verified staging directory
+into `Companion/Linux/Build/`. Update `LINUX_VERSION` in
+`tests/test_linux_handoff.py` and the public download links in the same PR.
+Run the handoff tests below. They compare the checked-in packages with the
+versioned hashes. Changing the folder does not publish a GitHub release.
+
 ## Rehearse the handoff
 
 Run from the Offhand repository root with Python 3.10 or newer.
