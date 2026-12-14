@@ -81,4 +81,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("MaxDpsAnchors", fitter) .. " MaxDpsUpdateHook=" .. (hooked and "on" or "off")
 end
 
-if Shared.Register("MaxDps", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("MaxDps", bridge, fitter)

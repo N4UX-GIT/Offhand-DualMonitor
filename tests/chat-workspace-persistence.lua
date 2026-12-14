@@ -1561,6 +1561,8 @@ end
 
 do
     local fixture, bridge = {modules = {}, API = {BRIDGE_CONTRACT = 1}}
+    assert(loadfile("Core/AddonResilience.lua"))("Offhand", fixture)
+    assert(loadfile("Core/Bridges.lua"))("Offhand", fixture)
     assert(loadfile("Core/PopupBounds.lua"))("Offhand", fixture)
     local span = {
         screenWidth = 5440, screenHeight = 4225, paddedDualDisplay = true,

@@ -15,6 +15,7 @@ local offhand = {isLegacyWrath = true, API = {RegisterGeometryCallback = functio
 local rect = {left = 800, bottom = 50, width = 1200, height = 700,
     screenWidth = 2400, screenHeight = 1200, isSpanned = true}
 local function loadBridge()
+    assert(loadfile("Core/AddonResilience.lua"))("Offhand", offhand)
     assert(loadfile("Core/Bridges.lua"))("Offhand", offhand)
     offhand.API.GetMainhandRect = function() return offhand.Mainhand:GetRect() end
     offhand.API.GetGeometrySignature = function() return signature end

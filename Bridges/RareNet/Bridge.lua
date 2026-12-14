@@ -38,4 +38,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("RareNetAnchors", fitter)
 end
 
-if Shared.Register("RareNet", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("RareNet", bridge, fitter)

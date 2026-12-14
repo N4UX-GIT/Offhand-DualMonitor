@@ -28,7 +28,7 @@ if not API.IsForeverClient() then return end
 local helpers = API.GetOptionsWindowHelpers()
 if type(helpers) ~= "table" then return end
 
-local CanLayoutAddonOptions, SetWindowPoint = helpers.CanLayoutAddonOptions, helpers.SetWindowPoint
+local CanLayoutAddonOptions = helpers.CanLayoutAddonOptions
 local OwnsOptionsPoint, FitAddonOptions = helpers.OwnsOptionsPoint, helpers.FitAddonOptions
 local GetOptionsMetrics = API.GetOptionsMetrics
 
@@ -48,7 +48,8 @@ local function RefreshQuestieOptions(frame, metrics)
             local target = math.max(1, math.floor(UIParent:GetHeight() * 0.7))
             if height ~= target then frame:SetHeight(target) end
         end
-        if OwnsOptionsPoint(frame, state) then SetWindowPoint(frame, state.original) end
+        if OwnsOptionsPoint(frame, state) and not API.PlaceBridgeWindow("QuestieOptions", "restore",
+            frame, state.original) then return end
         addonOptions[frame] = nil
         return
     end
@@ -59,7 +60,7 @@ local function RefreshQuestieOptions(frame, metrics)
         * UIParent:GetEffectiveScale() / frame:GetEffectiveScale() * 0.7))
     if height ~= target then frame:SetHeight(target) end
     state.height = frame:GetHeight()
-    FitAddonOptions(frame, state, metrics)
+    FitAddonOptions(frame, state, metrics, "QuestieOptions")
 end
 
 local bridge = { contract = API.BRIDGE_CONTRACT }

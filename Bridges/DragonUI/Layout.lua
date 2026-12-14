@@ -254,8 +254,8 @@ local function centerOptions()
         or (absolute and math.abs(cx - centeredX) <= 1 and math.abs(cy - centeredY) <= 1))
     local spanned = API.IsEnabled() and API.GetMainhandRect().isSpanned
     if ours and not spanned then
-        frame:ClearAllPoints()
-        frame:SetPoint("CENTER", UIParent, "CENTER")
+        if not API.PlaceBridgeWindow("DragonUI", "options", frame,
+            {"CENTER", UIParent, "CENTER", 0, 0}) then return end
         centeredOn, centeredX, centeredY = nil, nil, nil
     elseif spanned and absolute then
         -- DragonUI's scale helper expresses the default center as an absolute
@@ -265,10 +265,10 @@ local function centerOptions()
             centeredOn, centeredX, centeredY = nil, nil, nil
             return
         end
-        centeredOn = API.GetMainhandFrame()
-        if centeredOn then
-            frame:ClearAllPoints()
-            frame:SetPoint("CENTER", centeredOn, "CENTER")
+        local center = API.GetMainhandFrame()
+        if center and API.PlaceBridgeWindow("DragonUI", "options", frame,
+            {"CENTER", center, "CENTER", 0, 0}) then
+            centeredOn = center
             local rect = API.GetMainhandRect()
             centeredX, centeredY = rect.left + rect.width/2, rect.bottom + rect.height/2
         end
@@ -289,8 +289,8 @@ local function schedule()
     if timer then timer:Cancel() end
     timer = C_Timer.NewTimer(0.5, function()
         timer = nil
-        Bridge:Update(API.GetMainhandRect())
-        centerOptions()
+        API.CallBridgeFeature("DragonUI", "layout", Bridge.Update, Bridge, API.GetMainhandRect())
+        API.CallBridgeFeature("DragonUI", "centerOptions", centerOptions)
     end)
 end
 
@@ -330,4 +330,6 @@ events:SetScript("OnEvent", function(_, event, name)
     end
     schedule()
 end)
-API.RegisterGeometryCallback(Bridge, schedule)
+API.RegisterGeometryCallback(Bridge, function()
+    API.CallBridgeFeature("DragonUI", "geometry", schedule)
+end)

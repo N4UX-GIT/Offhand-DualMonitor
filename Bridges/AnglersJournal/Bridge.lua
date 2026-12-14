@@ -22,7 +22,7 @@ local function StockPoint(point)
 end
 
 local function Restore(frame, owned)
-    if owned then helpers.SetWindowPoint(frame, state.original) end
+    if owned and not API.PlaceBridgeWindow("AnglersJournal", "restore", frame, state.original) then return end
     state.original, state.applied, state.frame = nil, nil, nil
 end
 
@@ -86,27 +86,33 @@ local function Recover()
     local marginY = math.min(4, (destination.top - destination.bottom - height) / 2)
     local x = math.max(destination.left + marginX, math.min(originalLeft, destination.right - width - marginX))
     local y = math.min(destination.top - marginY, math.max(originalTop, destination.bottom + height + marginY))
-    state.original = state.original or helpers.ReadWindowPoint(frame)
-    helpers.SetWindowPoint(frame, {"TOPLEFT", UIParent, "BOTTOMLEFT", x * uiScale / frameScale, y * uiScale / frameScale})
+    local original = state.original or helpers.ReadWindowPoint(frame)
+    if not API.PlaceBridgeWindow("AnglersJournal", "book", frame,
+        {"TOPLEFT", UIParent, "BOTTOMLEFT", x * uiScale / frameScale, y * uiScale / frameScale}) then return end
+    state.original = original
     state.applied, state.frame = helpers.ReadWindowPoint(frame), frame
 end
 
 function bridge:Refresh()
     if InCombatLockdown and InCombatLockdown() then return end
     if not hooked and hooksecurefunc then
-        hooksecurefunc(vendor.UI, "Open", function() pcall(Recover) end)
+        hooksecurefunc(vendor.UI, "Open", function() API.CallBridgeFeature("AnglersJournal", "recover", Recover) end)
         hooked = true
     end
-    pcall(Recover)
+    API.CallBridgeFeature("AnglersJournal", "recover", Recover)
 end
 
 if API.RegisterBridge("AnglersJournal", bridge) then
-    API.RegisterGeometryCallback(bridge, function() bridge:Refresh(); return true end)
-    API.RegisterWorkspaceGeometryCallback(bridge, function() bridge:Refresh(); return true end)
+    local function Refresh(reason)
+        API.RefreshBridge("AnglersJournal", reason)
+        return true
+    end
+    API.RegisterGeometryCallback(bridge, function() return Refresh("geometry") end)
+    API.RegisterWorkspaceGeometryCallback(bridge, function() return Refresh("geometry") end)
     -- Classic Era has no Forever panel ticker. Recheck an open or changed
     -- book after combat without installing any hooks on its frame.
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
-    events:SetScript("OnEvent", function() bridge:Refresh() end)
-    bridge:Refresh()
+    events:SetScript("OnEvent", function() Refresh("combat") end)
+    Refresh("load")
 end

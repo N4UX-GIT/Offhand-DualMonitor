@@ -9,6 +9,7 @@ CreateFrame = function()
         SetScript = function(_, script, fn) assert(script == "OnEvent"); callbacks.afterCombat = fn end}
 end
 local addon = {modules = {}, db = {enabled = true}, Viewport = {GetMetrics = function() return metrics end}}
+assert(loadfile("Core/AddonResilience.lua"))("Offhand", addon)
 assert(loadfile("Core/Bridges.lua"))("Offhand", addon)
 assert(loadfile("Core/PopupBounds.lua"))("Offhand", addon)
 addon.API.RegisterGeometryCallback = function(_, fn) callbacks.geometry = fn end
@@ -24,7 +25,7 @@ end
 function frame:GetRight() return self:GetLeft() + self:GetWidth() end
 function frame:GetBottom() return self:GetTop() - self:GetHeight() end
 function frame:GetPoint() return unpack(self.point) end
-function frame:GetNumPoints() return 1 end
+function frame:GetNumPoints() return self.point and 1 or 0 end
 function frame:GetParent() return UIParent end
 function frame:IsForbidden() return false end
 function frame:IsProtected() return false end

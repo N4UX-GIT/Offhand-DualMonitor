@@ -37,4 +37,4 @@ function bridge:GetDiagnostics()
 end
 
 -- The load-on-demand options folder, whose position settings move CappingFrame.
-if Shared.Register("Capping", bridge, fitter, { "Capping_Options" }) then bridge:Refresh("load") end
+Shared.Start("Capping", bridge, fitter, { "Capping_Options" })

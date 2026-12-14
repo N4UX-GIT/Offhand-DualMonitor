@@ -94,7 +94,7 @@ local function untouched(frame)
         and p.relativeTo == "UIParent" and Shared.Near(p.x, 0) and Shared.Near(p.y, 0)
 end
 
-local groups = Shared.NewAnchorFitter({}, groupsHeld)
+local groups = Shared.NewOwnedFitter("TellMeWhen", {}, groupsHeld)
 
 -- TMW.profile and TMW.global hold the group frames by id (TellMeWhen.lua, Group:GetOrCreate).
 local function learnGroups()
@@ -142,4 +142,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("TellMeWhenAnchors", fitter) .. " " .. Shared.Describe("TellMeWhenGroups", groups)
 end
 
-if Shared.Register("TellMeWhen", bridge, fitter, { "TellMeWhen_Options" }) then bridge:Refresh("load") end
+Shared.Start("TellMeWhen", bridge, fitter, { "TellMeWhen_Options" })

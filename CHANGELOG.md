@@ -10,6 +10,8 @@
 
 ### Addon compatibility
 
+- Offhand now checks more addon window moves before remembering them. If an addon changes a window during placement, Offhand leaves the new position alone. Support can trace startup, layout and secondary window failures with `/offhand diag addons`.
+
 - Offhand pauses repeated failed background operations and retries them independently. The addon window browser flags changed identities and placement conflicts. Saved placements remain available for review when an addon replaces a window.
 - Use `/offhand diag addons` to check recent integration problems or add a folder name for a focused report.
 

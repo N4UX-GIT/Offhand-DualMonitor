@@ -116,4 +116,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("AllTheThingsAnchors", fitter) .. " AllTheThingsSaves=" .. tostring(fitter.saves)
 end
 
-if Shared.Register("AllTheThings", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("AllTheThings", bridge, fitter)

@@ -68,12 +68,11 @@ local function placeReminder(f)
     local dx, dy = Shared.PointDelta("CENTER")
     local k = uiScale / scale
     local nx, ny = base[1] + dx * k, base[2] + dy * k
-    given = { nx, ny }
-    if Shared.Near(x, nx) and Shared.Near(y, ny) then return end
+    if Shared.Near(x, nx) and Shared.Near(y, ny) then given = { nx, ny }; return end
     busy = true
-    local ok = pcall(f.SetPoint, f, "CENTER", UIParent, "CENTER", nx, ny)
+    local ok = API.UpdateBridgePoint("NovaInstanceTracker", "reminder", f, {"CENTER", UIParent, "CENTER", nx, ny})
     busy = false
-    if ok then shifts = shifts + 1 end
+    if ok then given, shifts = { nx, ny }, shifts + 1 end
 end
 
 local function hookReminder()
@@ -107,4 +106,4 @@ function bridge:GetDiagnostics()
         .. " NovaInstanceTrackerReminder=" .. (hooked and tostring(shifts) or "-")
 end
 
-if Shared.Register("NovaInstanceTracker", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("NovaInstanceTracker", bridge, fitter)

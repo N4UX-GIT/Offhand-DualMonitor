@@ -108,8 +108,7 @@ local function place()
         point, relPoint, x, y = "TOP", "TOP", 0, -DROP
     end
     if single and p == point and rp == relPoint and Shared.Near(cx, x) and Shared.Near(cy, y) then return false end
-    popup:ClearAllPoints()
-    popup:SetPoint(point, UIParent, relPoint, x, y)
+    if not API.PlaceBridgeWindow("EasyFishing", "popup", popup, {point, UIParent, relPoint, x, y}) then return false end
     placed = placed + 1
     return true
 end
@@ -139,4 +138,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("EasyFishingAnchors", fitter) .. " EasyFishingPopup=" .. (popup and tostring(placed) or "-")
 end
 
-if Shared.Register("EasyFishing", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("EasyFishing", bridge, fitter)

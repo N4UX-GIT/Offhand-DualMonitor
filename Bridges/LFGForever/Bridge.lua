@@ -34,4 +34,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("LFGForeverAnchors", fitter)
 end
 
-if Shared.Register("LFGForever", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("LFGForever", bridge, fitter)

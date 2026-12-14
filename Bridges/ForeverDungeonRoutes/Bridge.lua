@@ -209,16 +209,16 @@ end
 local function Place(frame)
     local r = RectUsable()
     if not r then return end
-    pcall(BorrowLayer, frame)
     local x, y = r.left, r.bottom + r.height
     local w, h = math.max(MIN_W, r.width), math.max(MIN_H, r.height)
-    frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+    if not API.PlaceBridgeWindow(ID, "routes", frame, {"TOPLEFT", UIParent, "BOTTOMLEFT", x, y}) then return end
+    pcall(BorrowLayer, frame)
     frame:SetSize(w, h)
     placed = { x, y, w, h }
     -- The map view lays itself out again from the size change; the window's texts follow.
     local _, window = Vendor()
-    if window and type(window.Refresh) == "function" then pcall(window.Refresh, window) end
+    if window and type(window.Refresh) == "function" then API.CallBridgeFeature(ID, "windowRefresh", window.Refresh, window) end
+    return true
 end
 
 -- True while the route window still has the rectangle Place gave it.
@@ -236,11 +236,11 @@ local function Release(frame)
     if Holds(frame) then
         local DR = Vendor()
         local g = DR and type(DR.db) == "table" and type(DR.db.window) == "table" and DR.db.window or {}
-        frame:ClearAllPoints()
-        if g.point then
-            frame:SetPoint(g.point, UIParent, g.relativePoint or g.point, g.x or 0, g.y or 0)
-        else
-            frame:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+        local target = g.point and {g.point, UIParent, g.relativePoint or g.point, g.x or 0, g.y or 0}
+            or {"CENTER", UIParent, "CENTER", 0, 40}
+        if not API.PlaceBridgeWindow(ID, "restore", frame, target) then
+            pcall(ReturnLayer, frame)
+            return
         end
         frame:SetSize(math.max(MIN_W, g.width or DEFAULT_W), math.max(MIN_H, g.height or DEFAULT_H))
     end
@@ -255,7 +255,7 @@ local function Adopt()
     local frame = GetFrame()
     if not frame or not frame:IsShown() then return end
     Store().open = true
-    if not adopted and not Holds(frame) then Place(frame) end
+    if not adopted and not Holds(frame) and not Place(frame) then return end
     adopted = true
     HideWorldMap()
 end
@@ -502,4 +502,4 @@ function bridge:GetDiagnostics()
 end
 
 -- Nothing here may stop the file at load; core calls every later refresh in pcall.
-if Shared.Register(ID, bridge, fitter) then pcall(bridge.Refresh, bridge, "load") end
+Shared.Start(ID, bridge, fitter)

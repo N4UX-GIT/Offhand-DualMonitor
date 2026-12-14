@@ -83,4 +83,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("EnhanceQoLAnchors", fitter) .. " EnhanceQoLEditMode=" .. (hookedEditMode and "hooked" or "-")
 end
 
-if Shared.Register("EnhanceQoL", bridge, fitter, { "EnhanceQoLClassBuffReminder" }) then bridge:Refresh("load") end
+Shared.Start("EnhanceQoL", bridge, fitter, { "EnhanceQoLClassBuffReminder" })

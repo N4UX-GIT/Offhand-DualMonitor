@@ -122,4 +122,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("Grid2Anchors", fitter) .. " Grid2Saves=" .. tostring(fitter.saves)
 end
 
-if Shared.Register("Grid2", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Grid2", bridge, fitter)

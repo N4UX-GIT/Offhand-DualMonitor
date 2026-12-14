@@ -20,11 +20,14 @@ CreateFrame = function(_, _, parent)
     return {RegisterEvent = function() end, SetScript = function(_, _, fn) event = fn end}
 end
 InCombatLockdown = function() return combat end
-local api = {BRIDGE_CONTRACT = 1,
+local host = {}
+assert(loadfile("Core/AddonResilience.lua"))("Offhand", host)
+assert(loadfile("Core/Bridges.lua"))("Offhand", host)
+local api = setmetatable({BRIDGE_CONTRACT = 1,
     RegisterBridge = function(_, b) bridge = b; return true end,
     RegisterGeometryCallback = function(_, fn) callback = fn end,
     GetGameRect = function() return {isSpanned = spanned} end,
-    GetMainhandFrame = function() return mainhand end}
+    GetMainhandFrame = function() return mainhand end}, {__index = host.API})
 assert(loadfile("Bridges/WaypointUI/Bridge.lua"))("Offhand", {API = api})
 assert(created == 0 and not bridge and not event)
 WUIFrame = frame()

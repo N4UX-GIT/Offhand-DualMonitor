@@ -78,4 +78,4 @@ function bridge:GetDiagnostics()
     return "LibUIDropDownMenuHooks=" .. tostring(hooks) .. " LibUIDropDownMenuQueued=" .. tostring(queued)
 end
 
-if Shared.Register("LibUIDropDownMenu", bridge) then bridge:Refresh("load") end
+Shared.Start("LibUIDropDownMenu", bridge)

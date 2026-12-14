@@ -43,4 +43,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("DarkModeAnchors", fitter)
 end
 
-if Shared.Register("DarkMode", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("DarkMode", bridge, fitter)

@@ -38,4 +38,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("CooldownManagerCenteredAnchors", fitter)
 end
 
-if Shared.Register("CooldownManagerCentered", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("CooldownManagerCentered", bridge, fitter)

@@ -95,9 +95,11 @@ local function Matches(frame, index, point, tolerance)
         and rp == point[3] and math.abs(x-point[4]) < tolerance and math.abs(y-point[5]) < tolerance
 end
 
-local function Write(frame, point, second, tolerance)
-    frame:ClearAllPoints()
-    if frame:GetNumPoints() ~= 0 then return false end
+local function Write(frame, point, second, tolerance, inPlace)
+    if not inPlace then
+        frame:ClearAllPoints()
+        if frame:GetNumPoints() ~= 0 then return false end
+    end
     frame:SetPoint(unpack(point, 1, 5))
     if frame:GetNumPoints() ~= 1 or not Matches(frame, 1, point, tolerance) then return false end
     if not second then return true end
@@ -107,8 +109,8 @@ local function Write(frame, point, second, tolerance)
         or (Matches(frame, 2, point, tolerance) and Matches(frame, 1, second, tolerance)))
 end
 
-local function Rollback(frame, original, previousSecond, target)
-    if previousSecond and frame:GetNumPoints() == 1 and Matches(frame, 1, target, .01) then
+local function Rollback(frame, original, previousSecond, target, second)
+    if second and frame:GetNumPoints() == 1 and Matches(frame, 1, target, .01) then
         frame:ClearAllPoints()
     end
     if frame:GetNumPoints() ~= 0 then return end
@@ -118,20 +120,20 @@ local function Rollback(frame, original, previousSecond, target)
     end
 end
 
-function R:Anchor(frame, target, original, second, previousSecond, tolerance)
-    local ok, accepted = pcall(Write, frame, target, second, tolerance or .01)
+function R:Anchor(frame, target, original, second, previousSecond, tolerance, inPlace)
+    local ok, accepted = pcall(Write, frame, target, second, tolerance or .01, inPlace)
     if ok and accepted then return true end
-    pcall(Rollback, frame, original, previousSecond, target)
+    pcall(Rollback, frame, original, previousSecond, target, second)
     return false
 end
 
-function R:ApplyDefault(id, name, frame, target, original, second, previousSecond)
+function R:ApplyDefault(id, name, frame, target, original, second, previousSecond, inPlace, tolerance)
     local operation = "anchor." .. name
     local issues = faults[id]
     local failure = issues and issues[operation]
     if failure and failure.frame ~= frame then failure = nil end
     if failure and failure.retry and Now() < failure.retry then return false end
-    if self:Anchor(frame, target, original, second, previousSecond, .6) then
+    if self:Anchor(frame, target, original, second, previousSecond, tolerance or .6, inPlace) then
         if issues then
             issues[operation] = nil
             if not next(issues) then faults[id] = nil end

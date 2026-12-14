@@ -44,4 +44,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("AchievementsAnchors", fitter)
 end
 
-if Shared.Register("Achievements", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Achievements", bridge, fitter)

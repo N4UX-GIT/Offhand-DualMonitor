@@ -110,4 +110,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("Ace3Anchors", fitter) .. " Ace3Lib=" .. minor
 end
 
-if Shared.Register("Ace3", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Ace3", bridge, fitter)

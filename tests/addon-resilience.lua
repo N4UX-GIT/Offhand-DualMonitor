@@ -109,4 +109,57 @@ local first, second = {owner="One"}, {owner="Two"}
 for i=1,3 do resilience:Observe(first,f,"anchor-rejected",true) end
 assert(not resilience:Ready(first,f) and resilience:Ready(second,f) and resilience:Ready(first,replacement))
 assert(not resilience:Problem(first,replacement))
-print("PASS: per-operation retries, aliases, detector faults, capabilities, verified anchor writes and replacement roots")
+local startup = true
+local calls = 0
+assert(shared.Start("Startup", {Refresh=function(_, reason)
+    calls = calls + 1
+    if startup then error("unexpected provider response") end
+end}))
+assert(calls==1 and report("Startup"):find("Refresh.load failed",1,true))
+client.Geometry()
+assert(calls==2 and report("Startup"):find("Refresh.geometry failed",1,true))
+startup = false
+assert(api.RefreshBridge("Startup","load"))
+assert(not report("Startup"):find("Refresh.load",1,true) and report("Startup"):find("Refresh.geometry",1,true))
+client.Geometry()
+assert(calls==4 and not report("Startup"):find("failed",1,true))
+local ok, a, b, c = api.CallBridgeFeature("Startup", "hook", function() return 1,nil,3 end)
+assert(ok and a==1 and b==nil and c==3)
+local extra = shared.NewOwnedFitter("Startup",{Dialog={"CENTER","CENTER",0,0,
+    get=function() error("private") end}})
+assert(not extra:Fit("Dialog") and report("Startup"):find("feature.resolve.Dialog failed",1,true))
+extra.spots.Dialog.get=function() return nil end
+assert(not extra:Fit("Dialog") and not report("Startup"):find("feature.resolve.Dialog",1,true))
+
+local popup = client.Frame("StartupPopup",UIParent)
+popup:SetPoint("CENTER",0,0)
+local target = {"CENTER",UIParent,"CENTER",10,10}
+local function move() return api.PlaceBridgeWindow("Startup","popup",popup,target) end
+popup.SetPoint=false
+assert(not move() and report("Startup"):find("popup missing=SetPoint",1,true))
+popup.SetPoint=nil
+popup.GetPoint=function() error("getter changed") end
+assert(not move() and report("Startup"):find("placement.popup failed",1,true))
+popup.GetPoint=nil
+target[4]=math.huge
+assert(not move())
+target[4]=10
+issecretvalue=function(value) return value==10 end
+assert(not move())
+issecretvalue=nil
+assert(client.Point(popup)=="CENTER>CENTER 0.0,0.0")
+function popup:SetPoint(p,...)
+    if p~="BOTTOM" then set(self,p,...) end
+end
+assert(not api.PlaceBridgeWindow("Startup","popup",popup,target,{"BOTTOM",UIParent,"BOTTOM",0,1}))
+assert(client.Point(popup)=="CENTER>CENTER 0.0,0.0","partial pair must restore a single point")
+assert(move() and not report("Startup"):find("popup",1,true))
+popup.ClearAllPoints=function() error("must not clear an in-place anchor") end
+assert(not api.UpdateBridgePoint("Startup","offset",popup,{"TOP",UIParent,"TOP",10,0}))
+popup.SetPoint=function() end
+target[4]=20
+assert(not api.UpdateBridgePoint("Startup","offset",popup,target))
+popup.SetPoint=nil
+assert(api.UpdateBridgePoint("Startup","offset",popup,target))
+assert(client.Point(popup)=="CENTER>CENTER 20.0,10.0")
+print("PASS: isolated dispatch, owned fitters, verified placements, retries and replacement roots")

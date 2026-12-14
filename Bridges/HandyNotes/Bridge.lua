@@ -37,4 +37,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("HandyNotesAnchors", fitter)
 end
 
-if Shared.Register("HandyNotes", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("HandyNotes", bridge, fitter)

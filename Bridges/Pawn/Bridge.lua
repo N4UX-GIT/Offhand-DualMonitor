@@ -37,4 +37,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("PawnAnchors", fitter)
 end
 
-if Shared.Register("Pawn", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Pawn", bridge, fitter)

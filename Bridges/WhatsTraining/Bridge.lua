@@ -48,4 +48,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("WhatsTrainingAnchors", fitter)
 end
 
-if Shared.Register("WhatsTraining", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("WhatsTraining", bridge, fitter)

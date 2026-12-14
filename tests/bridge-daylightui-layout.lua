@@ -172,6 +172,7 @@ local function Setup(options)
         return { left = 0, bottom = 0, right = W, top = H, width = W, height = H,
             screenWidth = W, screenHeight = H, isSpanned = false }
     end }
+    assert(loadfile("Core/AddonResilience.lua"))("Offhand", addon)
     assert(loadfile("Core/Bridges.lua"))("Offhand", addon)
     addon.API.RegisterGeometryCallback = function(owner, callback) env.geometry[owner] = callback end
     env.addon = addon

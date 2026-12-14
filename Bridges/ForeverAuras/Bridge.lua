@@ -38,7 +38,7 @@ local fitter = Shared.NewAnchorFitter({
 -- The options window, TOP -> UIParent BOTTOMLEFT at half the screen width, is the top centre.
 -- Its own fitter keeps its moves apart for the diagnostics.
 local OPTIONS_DROP = 665 / 2   -- OptionsFrame.lua: yOffset = GetScreenHeight() - defaultHeight / 2
-local options = Shared.NewAnchorFitter({
+local options = Shared.NewOwnedFitter("ForeverAuras", {
     ForeverAurasOptions = { "TOP", "BOTTOMLEFT", delta = "TOP", default = function()
         return UIParent:GetWidth() / 2, UIParent:GetHeight() - OPTIONS_DROP
     end },
@@ -59,4 +59,4 @@ function bridge:GetDiagnostics()
         .. " ForeverAurasOptions=" .. (options:Count() > 0 and "game" or "-") .. "/" .. tostring(options.moves)
 end
 
-if Shared.Register("ForeverAuras", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("ForeverAuras", bridge, fitter)

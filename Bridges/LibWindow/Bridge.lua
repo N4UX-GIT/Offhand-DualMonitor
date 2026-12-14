@@ -343,4 +343,4 @@ function bridge:GetDiagnostics()
         .. " LibWindowLib=" .. version
 end
 
-if Shared.Register("LibWindow", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("LibWindow", bridge, fitter)

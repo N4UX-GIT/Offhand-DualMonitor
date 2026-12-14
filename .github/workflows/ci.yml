@@ -26,6 +26,10 @@ jobs:
       - name: Validate addon load paths and compatibility evidence
         shell: pwsh
         run: |
+          python -m unittest discover -s tests -p test_bridge_audit.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge audit tests failed.' }
+          python scripts/audit-addon-bridges.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge resilience audit failed.' }
           python -m unittest discover -s tests -p test_compatibility_check.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Compatibility checker tests failed.' }
           python scripts/check-compatibility.py --skip-lua-tests --report dist/compatibility-check.json

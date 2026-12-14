@@ -42,4 +42,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("SpeedyAutoLootAnchors", fitter)
 end
 
-if Shared.Register("SpeedyAutoLoot", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("SpeedyAutoLoot", bridge, fitter)

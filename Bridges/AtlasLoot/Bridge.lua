@@ -75,4 +75,4 @@ function bridge:GetDiagnostics()
         .. " AtlasLootSaves=" .. tostring(fitter.saves)
 end
 
-if Shared.Register("AtlasLoot", bridge, fitter, { "AtlasLootClassic", "AtlasLootContinued" }) then bridge:Refresh("load") end
+Shared.Start("AtlasLoot", bridge, fitter, { "AtlasLootClassic", "AtlasLootContinued" })

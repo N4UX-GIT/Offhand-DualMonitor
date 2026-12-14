@@ -82,4 +82,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("PolestarAnchors", fitter)
 end
 
-if Shared.Register("Polestar", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Polestar", bridge, fitter)

@@ -59,4 +59,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("VuhDoAnchors", fitter)
 end
 
-if Shared.Register("VuhDo", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("VuhDo", bridge, fitter)

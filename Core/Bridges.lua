@@ -140,8 +140,12 @@ local function Call(id, method, ...)
     local bridge = registry[id]
     local handler = bridge and bridge[method]
     if type(handler) ~= "function" then return false end
-    local tick = method == "Refresh" and (...) == "tick"
-    local ok, result = ProtectedCall(id, tick and "Refresh.tick" or method, tick, handler, bridge, ...)
+    local operation = method
+    if method == "Refresh" then
+        local reason = ...
+        if reason == "tick" or reason == "load" or reason == "geometry" then operation = "Refresh." .. reason end
+    end
+    local ok, result = ProtectedCall(id, operation, operation == "Refresh.tick", handler, bridge, ...)
     if ok == nil then return false end
     if not ok then
         Bridges.errors[id] = tostring(result)
@@ -1264,6 +1268,19 @@ function Offhand.API.RegisterBridge(id, bridge)
     return Bridges:Register(id, bridge)
 end
 
+-- Keep load and geometry callbacks under the same isolation as normal
+-- dispatch. Never fan out a single addon's callback to every integration.
+function Offhand.API.RefreshBridge(id, reason)
+    return Call(id, "Refresh", reason)
+end
+
+-- For a bridge's own hooks and independently refreshed components. Match
+-- pcall's result shape, including nil holes, and leave retry policy to core.
+function Offhand.API.CallBridgeFeature(id, feature, callback, ...)
+    if not NonEmpty(id) or not NonEmpty(feature) or type(callback) ~= "function" then return false end
+    return ProtectedCall(id, "feature." .. feature, false, callback, ...)
+end
+
 -- Facts about an addon without a bridge object: it never appears in
 -- Bridges:List() and needs no Refresh. Returns true, or false and one of
 -- "id", "data".
@@ -1286,6 +1303,57 @@ function Offhand.API.HasBridgeMethods(id, feature, provider, ...)
     end
     if resilience then resilience:Capability(id, feature, missing) end
     return missing == nil
+end
+
+-- Call after the adapter has established ownership and the default anchor.
+-- Snapshot the one or two original points just before the guarded write.
+local anchorNames = {CENTER=true, TOP=true, BOTTOM=true, LEFT=true, RIGHT=true,
+    TOPLEFT=true, TOPRIGHT=true, BOTTOMLEFT=true, BOTTOMRIGHT=true}
+local function ValidAnchor(point)
+    if type(point) ~= "table" then return false end
+    for i = 1, 5 do
+        if issecretvalue and issecretvalue(point[i]) then return false end
+    end
+    return anchorNames[point[1]] and anchorNames[point[3]]
+        and (point[2] == nil or type(point[2]) == "table")
+        and type(point[4]) == "number" and math.abs(point[4]) < math.huge
+        and type(point[5]) == "number" and math.abs(point[5]) < math.huge
+end
+
+local function PlaceBridgeWindow(id, feature, frame, target, second, inPlace)
+    if not ValidAnchor(target) or (second ~= nil and not ValidAnchor(second)) then return false end
+    if frame.IsForbidden and frame:IsForbidden() then return false end
+    if frame.IsProtected and frame:IsProtected() and (not InCombatLockdown or InCombatLockdown()) then return false end
+    if inPlace then
+        if not Offhand.API.HasBridgeMethods(id, feature, frame, "GetNumPoints", "GetPoint", "SetPoint") then return false end
+    elseif not Offhand.API.HasBridgeMethods(id, feature, frame, "GetNumPoints", "GetPoint",
+        "ClearAllPoints", "SetPoint") then return false end
+    local count = frame:GetNumPoints()
+    if issecretvalue and issecretvalue(count) then return false end
+    if count ~= 1 and count ~= 2 then return false end
+    local original = {frame:GetPoint(1)}
+    local other = count == 2 and {frame:GetPoint(2)} or nil
+    if not ValidAnchor(original) or (other and not ValidAnchor(other)) then return false end
+    if inPlace and (other or original[1] ~= target[1]) then return false end
+    return resilience:ApplyDefault(id, feature, frame, target, original, second, other, inPlace, .01)
+end
+
+local function GuardPlacement(id, feature, frame, target, second, inPlace)
+    if not resilience or not NonEmpty(id) or not NonEmpty(feature) or type(frame) ~= "table"
+        or (issecretvalue and (issecretvalue(frame) or issecretvalue(target) or issecretvalue(second))) then return false end
+    local ok, placed = ProtectedCall(id, "placement." .. feature, false, PlaceBridgeWindow,
+        id, feature, frame, target, second, inPlace)
+    return ok and placed == true
+end
+
+function Offhand.API.PlaceBridgeWindow(id, feature, frame, target, second)
+    return GuardPlacement(id, feature, frame, target, second, false)
+end
+
+-- A single same-point replacement preserves the prior anchor if SetPoint
+-- rejects the change. Never clear a secure bar to change its offset.
+function Offhand.API.UpdateBridgePoint(id, feature, frame, target)
+    return GuardPlacement(id, feature, frame, target, nil, true)
 end
 
 -- The one HUD layout transfer provider (an addon suite whose layout Offhand
@@ -1536,8 +1604,8 @@ end
 
 -- The addon options window fitting helpers of Core/PopupBounds.lua (read
 -- only), or nil before it loads: CanLayoutAddonOptions(frame),
--- ReadWindowPoint(frame), SetWindowPoint(frame, point), OwnsOptionsPoint(frame,
--- state), FitAddonOptions(frame, state, metrics), GetOptionsBounds(frame,
+-- ReadWindowPoint(frame), SetWindowPoint(frame, point, owner), OwnsOptionsPoint(frame,
+-- state), FitAddonOptions(frame, state, metrics, owner), GetOptionsBounds(frame,
 -- metrics), FrameBounds(frame), Fits(left, right, top, bottom, minLeft,
 -- maxRight, maxTop, minBottom) and PublicNumber(value).
 function Offhand.API.GetOptionsWindowHelpers()

@@ -36,4 +36,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("PlaterAnchors", fitter)
 end
 
-if Shared.Register("Plater", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Plater", bridge, fitter)

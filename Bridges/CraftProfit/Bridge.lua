@@ -36,4 +36,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("CraftProfitAnchors", fitter)
 end
 
-if Shared.Register("CraftProfit", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("CraftProfit", bridge, fitter)

@@ -43,7 +43,7 @@ function bridge:Refresh(reason)
     local h = API.GetOptionsWindowHelpers()
     if not frame or not h or (frame.IsForbidden and frame:IsForbidden()) or frame:GetParent() ~= handler
         or frame:GetID() ~= 1 or not frame:IsShown() then return end
-    h.FitPaddedWindow(frame, state, metrics)
+    h.FitPaddedWindow(frame, state, metrics, "Chattynator")
 end
 
 API.RegisterBridge("Chattynator", bridge)

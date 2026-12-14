@@ -120,7 +120,7 @@ local function redirect(self)
     if redirecting or placed[self] then return end
     if InCombatLockdown() and self:IsProtected() then return end
     redirecting = true
-    pcall(function()
+    Offhand.API.CallBridgeFeature("DaylightUI", "redirect", function()
         for i = 1, self:GetNumPoints() do
             local point, rel, relPoint, x, y = self:GetPoint(i)
             if rel == UIParent and (point == relPoint or banners[self]) then
@@ -290,10 +290,7 @@ local function redirectUnlockBar(bar)
         x, y = 0, -16
     end
     unlockBarRedirecting = true
-    pcall(function()
-        bar:ClearAllPoints()
-        bar:SetPoint("TOP", area, "TOP", x or 0, y or -16)
-    end)
+    Offhand.API.PlaceBridgeWindow("DaylightUI", "unlock", bar, {"TOP", area, "TOP", x or 0, y or -16})
     unlockBarRedirecting = false
 end
 
@@ -315,8 +312,7 @@ if type(DUI.On) == "function" and type(Movers.LockButton) == "function" then
             return
         end
         local _, _, _, x, y = b:GetPoint(1)
-        b:ClearAllPoints()
-        b:SetPoint("TOP", area, "TOP", x or 0, y or -16)
+        Offhand.API.PlaceBridgeWindow("DaylightUI", "lockButton", b, {"TOP", area, "TOP", x or 0, y or -16})
     end)
 end
 

@@ -1,8 +1,17 @@
 # Beta 51 candidate | Forever QA
 
-Candidate `forever-02` also includes the [shared addon resilience checks](ADDON-RESILIENCE.md).
-Repeat both release scopes on this build. Keep the new module in both
-source fingerprint lists when recording the new live observations.
+Candidate `forever-03` extends the [shared addon resilience checks](ADDON-RESILIENCE.md)
+from `forever-02` across the [bridge inventory](BRIDGE-AUDIT.md).
+Repeat both release scopes on this build. Include `Core/AddonResilience.lua`,
+`Core/Bridges.lua` and `Core/PopupBounds.lua` in both source fingerprint lists
+when recording the new live observations.
+
+Check initial load and a layout change with an alert, a secondary popup,
+a bag and a map. Verify a manually added window still yields to a user move.
+Check the Narcissus guide after a sizing reset and the MapWise sidebar after
+expansion. Reopen Angler's Journal on a short display. Compare
+`/offhand diag addons` before and after. Record the exact vendor versions
+available for each case and defer any unavailable cases explicitly.
 
 This candidate targets Forever 1.60.1.71346, Interface 16001, with Windows Companion 2.1.9-beta.7. The last live restart record used OpenMap 0.8.18. Keep both active release scopes pending until the [Forever release pass](COMPATIBILITY.md#forever-release-pass) covers the actual candidate ZIP.
 

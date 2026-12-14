@@ -40,4 +40,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("SkillwrightAnchors", fitter)
 end
 
-if Shared.Register("Skillwright", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Skillwright", bridge, fitter)

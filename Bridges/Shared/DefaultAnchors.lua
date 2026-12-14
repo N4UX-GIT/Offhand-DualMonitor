@@ -24,6 +24,13 @@ if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.GetBridgeNamespa
 
 local Shared = API.GetBridgeNamespace("Shared")
 
+-- A local feature can fail inside a successfully dispatched Refresh.
+-- Preserve the name of that feature rather than hiding the inner error.
+local function Try(id, feature, callback, ...)
+    if id and API.CallBridgeFeature then return API.CallBridgeFeature(id, feature, callback, ...) end
+    return pcall(callback, ...)
+end
+
 local function WeakKeys()
     return setmetatable({}, { __mode = "k" })
 end
@@ -101,7 +108,7 @@ end
 local function frameOf(self, name)
     local spot = self.spots[name]
     if type(spot) == "table" and type(spot.get) == "function" then
-        local ok, frame = pcall(spot.get)
+        local ok, frame = Try(self.bridgeId, "resolve." .. name, spot.get)
         return ok and frame or nil
     end
     return _G[name]
@@ -209,7 +216,7 @@ local function watch(self, name)
     if f.IsProtected and f:IsProtected() then return end
     f:HookScript("OnShow", function()
         self:Fit(name)
-        if type(spot) == "table" and spot.onShow then pcall(spot.onShow, f) end
+        if type(spot) == "table" and spot.onShow then Try(self.bridgeId, "show." .. name, spot.onShow, f) end
         if C_Timer and C_Timer.After then C_Timer.After(0, function() self:Fit(name) end) end
     end)
     if type(spot) == "table" and spot.refit == true and type(hooksecurefunc) == "function" then
@@ -251,14 +258,14 @@ function Shared.NewAnchorFitter(spots, enabled)
     function fitter:Fit(name)
         local outer = self.fitting
         self.fitting = true
-        local ok, did = pcall(fit, self, name)
+        local ok, did = Try(self.bridgeId, "fit." .. tostring(name), fit, self, name)
         self.fitting = outer
         return ok and did == true
     end
 
     -- Hooks the spot's frame (once) and fits it.
     function fitter:Watch(name)
-        pcall(watch, self, name)
+        Try(self.bridgeId, "watch." .. tostring(name), watch, self, name)
         return self:Fit(name)
     end
 
@@ -296,15 +303,15 @@ function Shared.NewAnchorFitter(spots, enabled)
         if not held then return false end
         local last = self.moved[f]
         if matches then
-            local ok, same = pcall(matches, f)
+            local ok, same = Try(self.bridgeId, "matches." .. name, matches, f)
             if not ok or same ~= true then return false end
         else
-            local ok, x, y = pcall(saved.read, f)
+            local ok, x, y = Try(self.bridgeId, "read." .. name, saved.read, f)
             if not ok or not (Shared.Near(x, last[1]) and Shared.Near(y, last[2])) then return false end
         end
         local found, x0, y0 = pcall(offsetsOf, candidateOf(spot, last), f)
         if not found or x0 == nil then return false end
-        if not pcall(saved.write, x0, y0, f) then return false end
+        if not Try(self.bridgeId, "write." .. name, saved.write, x0, y0, f) then return false end
         self.saves = self.saves + 1
         return true
     end
@@ -413,11 +420,11 @@ local function fills(region, target)
     return true
 end
 
-local function rectFrameOf(entry)
+local function rectFrameOf(entry, self, label)
     if type(entry) == "string" then return _G[entry] end
     if type(entry) ~= "table" then return nil end
     if type(entry.get) == "function" then
-        local ok, frame = pcall(entry.get)
+        local ok, frame = Try(self.bridgeId, "resolve." .. label, entry.get)
         return ok and frame or nil
     end
     return type(entry.name) == "string" and _G[entry.name] or nil
@@ -461,9 +468,11 @@ end
 -- "-" (not there).
 local function fitRect(self, label)
     local entry = self.entries[label]
-    local frame = rectFrameOf(entry)
-    if type(frame) ~= "table" or type(frame.GetPoint) ~= "function" then return "-" end
-    if frame.IsForbidden and frame:IsForbidden() then return "-" end
+    local frame = rectFrameOf(entry, self, label)
+    if type(frame) ~= "table" or (frame.IsForbidden and frame:IsForbidden()) then return "-" end
+    if self.bridgeId and API.HasBridgeMethods and not API.HasBridgeMethods(self.bridgeId, "rect." .. label,
+        frame, "GetPoint", "GetNumPoints", "ClearAllPoints", "SetPoint") then return "-" end
+    if type(frame.GetPoint) ~= "function" then return "-" end
     -- A frame made late and fitted as it shows is right on its first frame.
     if not self.watched[frame] and type(frame.HookScript) == "function" then
         self.watched[frame] = true
@@ -497,8 +506,14 @@ local function fitRect(self, label)
     end
     if frame.IsProtected and frame:IsProtected() and InCombatLockdown() then return "wait" end
     if not want then
-        frame:ClearAllPoints()
-        frame:SetAllPoints(UIParent)
+        if Shared.ApplyAnchor then
+            if not Shared.ApplyAnchor(self.bridgeId, label, frame,
+                {"TOPLEFT", UIParent, "TOPLEFT", 0, 0}, {frame:GetPoint(1)},
+                {"BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0}, {frame:GetPoint(2)}) then return "error" end
+        else
+            frame:ClearAllPoints()
+            frame:SetAllPoints(UIParent)
+        end
         self.fits = self.fits + 1
         self.given[frame] = nil
         regionsToScreen(self, frame, entry)
@@ -526,7 +541,7 @@ function Shared.NewRectFitter(frames, bridgeId)
     -- Returns the state, "error" when the fit threw.
     function rect:Fit(label)
         if label == nil then return "-" end
-        local ok, state = pcall(fitRect, self, label)
+        local ok, state = Try(self.bridgeId, "rect." .. label, fitRect, self, label)
         state = ok and state or "error"
         self.states[label] = state
         return state
@@ -572,6 +587,8 @@ local function fitPair(self, name)
     if type(spot) ~= "table" or type(f) ~= "table" or type(f.GetPoint) ~= "function" then return false end
     if not (pairSpotOk(spot[1]) and pairSpotOk(spot[2])) then return false end
     if f.IsForbidden and f:IsForbidden() then return false end
+    if self.bridgeId and API.HasBridgeMethods and not API.HasBridgeMethods(self.bridgeId, "pair." .. name,
+        f, "GetPoint", "GetNumPoints", "ClearAllPoints", "SetPoint") then return false end
     if f:GetNumPoints() ~= 2 then return false end   -- also the addon's first of its two SetPoints
     -- cur[j]: the frame's offsets for spot[j]. Each anchor must be at its
     -- default or where this fitter last put it (last[j]).
@@ -633,7 +650,7 @@ function Shared.NewPairFitter(spots, enabled)
     function pair:Fit(name)
         local outer = self.fitting
         self.fitting = true
-        local ok, did = pcall(fitPair, self, name)
+        local ok, did = Try(self.bridgeId, "pair." .. tostring(name), fitPair, self, name)
         self.fitting = outer
         return ok and did == true
     end
@@ -641,7 +658,7 @@ function Shared.NewPairFitter(spots, enabled)
     -- One OnShow hook, and with refit = true a SetPoint post-hook, as on an
     -- anchor fitter; a half-written pair (one point) is not fitted.
     function pair:Watch(name)
-        pcall(watch, self, name)
+        Try(self.bridgeId, "watch." .. tostring(name), watch, self, name)
         return self:Fit(name)
     end
 
@@ -724,12 +741,14 @@ function Shared.HookOnce(owner, method, key, fn)
     end
     local slot = method .. "\0" .. key
     if done[slot] then return true end
-    local hook = function(...) pcall(fn, ...) end
+    local id = key:match("^Offhand:([^:]+)") or key:match("^[^:]+")
+    local operation = "hook." .. method
+    local hook = function(...) Try(id, operation, fn, ...) end
     local ok
     if owner == nil then
-        ok = pcall(hooksecurefunc, method, hook)
+        ok = Try(id, "install." .. method, hooksecurefunc, method, hook)
     else
-        ok = pcall(hooksecurefunc, target, method, hook)
+        ok = Try(id, "install." .. method, hooksecurefunc, target, method, hook)
     end
     if not ok then return false end
     done[slot] = true
@@ -751,15 +770,37 @@ function Shared.Register(id, bridge, fitter, addons)
         bridge.defaultAnchors = fitter.spots
         -- Read the current anchor for the browser without changing ownership.
         function bridge:IsDefaultOnMainhand(name)
-            local ok, held = pcall(stillHeld, fitter, name)
+            local ok, held = Try(id, "held." .. tostring(name), stillHeld, fitter, name)
             return ok and held == true
         end
     end
     local ok, why = API.RegisterBridge(id, bridge)
     if ok and type(API.RegisterGeometryCallback) == "function" and type(bridge.Refresh) == "function" then
-        API.RegisterGeometryCallback(bridge, function() pcall(bridge.Refresh, bridge, "geometry"); return true end)
+        API.RegisterGeometryCallback(bridge, function()
+            Shared.Refresh(bridge, "geometry")
+            return true
+        end)
     end
     return ok, why
+end
+
+function Shared.Refresh(bridge, reason)
+    if API.RefreshBridge and bridge.id then return API.RefreshBridge(bridge.id, reason) end
+    return pcall(bridge.Refresh, bridge, reason)
+end
+
+function Shared.Start(id, bridge, fitter, addons)
+    local ok, why = Shared.Register(id, bridge, fitter, addons)
+    if ok then Shared.Refresh(bridge, "load") end
+    return ok, why
+end
+
+-- Extra fitters can refresh before registration or outside the main
+-- callback. Keep those observations under the owning integration too.
+function Shared.NewOwnedFitter(id, spots, enabled)
+    local fitter = Shared.NewAnchorFitter(spots, enabled)
+    fitter.bridgeId = id
+    return fitter
 end
 
 function Shared.Describe(label, fitter)

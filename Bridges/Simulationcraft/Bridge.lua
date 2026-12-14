@@ -54,4 +54,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("SimulationcraftAnchors", fitter)
 end
 
-if Shared.Register("Simulationcraft", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Simulationcraft", bridge, fitter)

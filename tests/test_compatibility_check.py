@@ -67,14 +67,16 @@ class CompatibilityChecks(unittest.TestCase):
             check.live_status(self.root, {"schema": 1, "hash_mode": "utf8-lf", "source_fingerprints": {}})
 
     def test_active_scopes_require_resilience_coverage_when_present(self):
-        guard = "Core/AddonResilience.lua"
-        (self.root / guard).write_text("return true\n")
+        guards = ["Core/AddonResilience.lua", "Core/Bridges.lua", "Core/PopupBounds.lua"]
+        for guard in guards:
+            (self.root / guard).write_text("return true\n")
         for scope in ("forever-backpack-release", "forever-workspace-restart"):
             receipt = {"schema": 1, "hash_mode": "utf8-lf", "id": scope, "client": "Forever",
                        "scope": "test", "cases": ["Restored"], "evidence": "Evidence.md",
                        "source_fingerprints": {"Core/Test.lua": check.source_hash(b"return true\n")}}
-            self.assertEqual(check.live_status(self.root, receipt)["changed_files"], [guard])
-            receipt["source_fingerprints"][guard] = check.source_hash(b"return true\n")
+            self.assertEqual(check.live_status(self.root, receipt)["changed_files"], guards)
+            for guard in guards:
+                receipt["source_fingerprints"][guard] = check.source_hash(b"return true\n")
             self.assertFalse(check.live_status(self.root, receipt)["retest_required"])
 
     def test_release_pass_tracks_backpack_outcomes_and_ignores_historical_receipts(self):

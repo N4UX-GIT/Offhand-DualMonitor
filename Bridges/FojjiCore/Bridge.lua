@@ -58,4 +58,4 @@ end
 
 -- The module folders whose windows are in the table above.
 local MODULES = { "FojjiCore_Battlegrounds", "FojjiCore_RaidTools", "FojjiCore_Games", "FojjiCore_Professions" }
-if Shared.Register("FojjiCore", bridge, fitter, MODULES) then bridge:Refresh("load") end
+Shared.Start("FojjiCore", bridge, fitter, MODULES)

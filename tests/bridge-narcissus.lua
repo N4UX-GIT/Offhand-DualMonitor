@@ -318,12 +318,12 @@ hooksecurefunc(guide, "SetPoint", function(_, _, _, _, x)
     end
 end)
 Client.Load(PATH)
+Expect(guide, STRIP, "a re-entrant vendor reset must win before Offhand writes a second point")
 Client.Tick()
 assert(reentered, "the re-entry hook must have run")
 assert(sizings == 2, "the sizing function must run only for the load and the one re-entering call")
--- The call made from inside the fit is dropped, so the strip ends half Narcissus's (TOP 0,0) and
--- half this file's; the next tick sees anchors that are neither and leaves them alone.
-Diag("NarcissusGuide=other/1", "the bridge must write the strip once and not again from inside its own fit")
+-- A fresh tick can now adopt the intact vendor default.
+Diag("NarcissusGuide=game/1", "only the clean retry should count as a completed fit")
 assert(next(Client.Errors()) == nil, "re-entry must raise no error")
 
 -- 16. Every Narcissus global absent: no error, then picked up when they appear

@@ -61,4 +61,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("MRTAnchors", fitter)
 end
 
-if Shared.Register("MRT", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("MRT", bridge, fitter)

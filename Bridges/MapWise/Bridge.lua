@@ -139,8 +139,11 @@ function Provider:UpdateLayout(map, state, shown, maximized, services)
                     }, layout.position.x, layout.position.y, placement.width, placement.height)
                 end
                 if x and (math.abs(placement.x - x) > 0.01 or math.abs(placement.y - y) > 0.01) then
-                    map:ClearAllPoints()
-                    map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / placement.factor, y / placement.factor)
+                    if not API.PlaceBridgeWindow("MapWise", "compact", map,
+                        {"TOPLEFT", UIParent, "BOTTOMLEFT", x / placement.factor, y / placement.factor}) then
+                        state.layoutPlacement = nil
+                        return
+                    end
                     placement = services.GetPanelPhysicalPlacement(map)
                 end
             end

@@ -36,4 +36,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("AtlasAnchors", fitter)
 end
 
-if Shared.Register("Atlas", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Atlas", bridge, fitter)

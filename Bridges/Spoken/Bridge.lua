@@ -93,8 +93,7 @@ local function UpdateDialoguePlayer()
     if main and p == "TOPLEFT" and rp == "TOPLEFT" and (rel == UIParent or rel == main) then
         local anchor = API.GetGameRect().isSpanned and main or UIParent
         if rel ~= anchor then
-            f:ClearAllPoints()
-            f:SetPoint(p, anchor, rp, x, y)
+            API.PlaceBridgeWindow("Spoken", "dialogue", f, {p, anchor, rp, x, y})
         end
     end
 end
@@ -108,4 +107,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("SpokenAnchors", fitter)
 end
 
-if Shared.Register("Spoken", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Spoken", bridge, fitter)

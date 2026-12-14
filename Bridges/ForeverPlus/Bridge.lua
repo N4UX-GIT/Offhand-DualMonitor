@@ -90,8 +90,7 @@ local function Position(frame, state, rect)
     local active = rect and rect.isSpanned and API.IsPopupRedirectEnabled()
     if not active then
         if owned then
-            frame:ClearAllPoints()
-            frame:SetPoint(unpack(state.original))
+            if not API.PlaceBridgeWindow("ForeverPlus", "restore." .. state.id, frame, state.original) then return end
         end
         state.original, state.applied = nil, nil
         return
@@ -117,11 +116,10 @@ local function Position(frame, state, rect)
     local desired = { "CENTER", UIParent, "BOTTOMLEFT",
         (left + right) / 2 * factor,
         (bottom + top) / 2 * factor + DefaultOffset(state, original, height, top - bottom) }
-    state.original, state.applied = original, desired
     if not SamePoint(current, desired) then
-        frame:ClearAllPoints()
-        frame:SetPoint(unpack(desired))
+        if not API.PlaceBridgeWindow("ForeverPlus", "bar." .. state.id, frame, desired) then return end
     end
+    state.original, state.applied = original, desired
 end
 
 local function GameRect()
@@ -150,7 +148,7 @@ function ns.Hook()
     -- Do not scan icon children, attach frame scripts, or touch input handling.
     hooksecurefunc(owner, "PlaceAsBar", function(self, frame, id, bar, store)
         if self ~= owner or type(bar) ~= "table" then return end
-        pcall(function()
+        API.CallBridgeFeature("ForeverPlus", "redraw", function()
             if not Accessible(frame) or owner.movingBars then return end
             local state = { owner = owner, bar = bar, id = id, store = store }
             tracked[frame] = state
@@ -166,7 +164,7 @@ local bridge = { contract = API.BRIDGE_CONTRACT }
 -- Only discovery here: placement keeps its old cadence (the transient pass,
 -- the vendor's own redraws and geometry changes), not every refresh.
 function bridge:Refresh()
-    ns.Hook()
+    API.CallBridgeFeature("ForeverPlus", "discover", ns.Hook)
 end
 
 function bridge:RefreshTransientFrames(phase)
@@ -180,7 +178,10 @@ end
 
 if API.RegisterBridge("ForeverPlus", bridge) then
     if type(API.RegisterGeometryCallback) == "function" then
-        API.RegisterGeometryCallback(bridge, function() pcall(ns.ApplyLayout); return true end)
+        API.RegisterGeometryCallback(bridge, function()
+            API.CallBridgeFeature("ForeverPlus", "geometry", ns.ApplyLayout)
+            return true
+        end)
     end
-    ns.Hook()
+    API.CallBridgeFeature("ForeverPlus", "discover", ns.Hook)
 end

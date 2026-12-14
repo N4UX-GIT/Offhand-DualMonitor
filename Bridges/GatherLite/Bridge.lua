@@ -84,4 +84,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("GatherLiteAnchors", fitter) .. " GatherLitePins=" .. tostring(holder.taken)
 end
 
-if Shared.Register("GatherLite", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("GatherLite", bridge, fitter)

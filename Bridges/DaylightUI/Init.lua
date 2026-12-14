@@ -170,7 +170,10 @@ function bridge:IdentifyLearnPlacement(frame, name, file)
 end
 
 Offhand.API.RegisterBridge("DaylightUI", bridge)
-Offhand.API.RegisterGeometryCallback(ns, function() ns.RefreshLayout(); return true end)
+Offhand.API.RegisterGeometryCallback(ns, function()
+    Offhand.API.CallBridgeFeature("DaylightUI", "geometry", ns.RefreshLayout)
+    return true
+end)
 
 -- ---------------------------------------------------------------------
 -- Events and /ohdaylight

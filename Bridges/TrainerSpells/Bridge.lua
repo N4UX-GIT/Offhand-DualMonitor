@@ -54,4 +54,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("TrainerSpellsAnchors", fitter)
 end
 
-if Shared.Register("TrainerSpells", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("TrainerSpells", bridge, fitter)

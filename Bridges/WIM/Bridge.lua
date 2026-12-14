@@ -52,4 +52,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("WIMAnchors", fitter) .. " WIMExpose=" .. state .. "/" .. tostring(rect.fits)
 end
 
-if Shared.Register("WIM", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("WIM", bridge, fitter)

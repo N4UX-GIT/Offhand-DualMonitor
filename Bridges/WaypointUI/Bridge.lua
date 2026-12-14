@@ -172,10 +172,7 @@ local function ClampNavigator()
     end
     if math.abs(curX - x) < 0.01 and math.abs(curY - y) < 0.01 then return end
     navigator.writing = true
-    pcall(function()
-        frame:ClearAllPoints()
-        frame:SetPoint("CENTER", WorldFrame, "CENTER", x, y)
-    end)
+    API.PlaceBridgeWindow("WaypointUI", "navigator", frame, {"CENTER", WorldFrame, "CENTER", x, y})
     navigator.writing = nil
 end
 
@@ -209,8 +206,8 @@ end
 -- secure button: the fitter leaves it alone in combat.
 local OVERLAY = "WUINavigationOverlayFrame"
 local Shared = type(API.GetBridgeNamespace) == "function" and API.GetBridgeNamespace("Shared") or nil
-local fitter = type(Shared) == "table" and type(Shared.NewAnchorFitter) == "function"
-    and Shared.NewAnchorFitter({[OVERLAY] = {"TOP", "TOP", 0, -20}}) or nil -- Navigation_Overlay.lua GetDefaultPosition
+local fitter = type(Shared) == "table" and type(Shared.NewOwnedFitter) == "function"
+    and Shared.NewOwnedFitter("WaypointUI", {[OVERLAY] = {"TOP", "TOP", 0, -20}}) or nil -- Navigation_Overlay.lua GetDefaultPosition
 local overlayHooked
 
 local function UpdateOverlay()
@@ -249,9 +246,13 @@ function bridge:GetDebugDiagnostics()
 end
 
 if API.RegisterBridge("WaypointUI", bridge) then
-    API.RegisterGeometryCallback(bridge, function() Update(); return true end)
+    local function Refresh()
+        API.CallBridgeFeature("WaypointUI", "layout", Update)
+        return true
+    end
+    API.RegisterGeometryCallback(bridge, Refresh)
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
-    events:SetScript("OnEvent", Update)
-    Update()
+    events:SetScript("OnEvent", Refresh)
+    Refresh()
 end

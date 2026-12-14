@@ -73,4 +73,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("DandersMoverAnchors", fitter)
 end
 
-if Shared.Register("DandersMover", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("DandersMover", bridge, fitter)

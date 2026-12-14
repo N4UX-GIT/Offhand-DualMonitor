@@ -55,7 +55,7 @@ local function Write(frame, point)
     applying = true
     -- Both supported layouts have one CENTER point. Replacing that point is
     -- enough and preserves the prior anchor if the setter rejects the write.
-    local ok = pcall(frame.SetPoint, frame, unpack(point, 1, 5))
+    local ok = API.UpdateBridgePoint("ProcDoc", "alert", frame, point)
     applying = nil
     return ok
 end

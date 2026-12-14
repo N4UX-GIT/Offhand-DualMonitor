@@ -62,4 +62,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("PallyPowerAnchors", fitter)
 end
 
-if Shared.Register("PallyPower", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("PallyPower", bridge, fitter)

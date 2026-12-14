@@ -7,7 +7,7 @@ local Bars = {}
 Offhand.WrathActionBars = Bars
 local moved = setmetatable({}, {__mode = "k"})
 
-local function VisitBars(visit)
+local function VisitBartender(visit)
     local module = Bartender4 and type(Bartender4.GetModule) == "function" and Bartender4:GetModule("ActionBars", true)
     if module and type(module.actionbars) == "table" then
         for id, bar in pairs(module.actionbars) do
@@ -16,6 +16,9 @@ local function VisitBars(visit)
             end
         end
     end
+end
+
+local function VisitDominos(visit)
     local registry = Dominos and Dominos.Frame
     if registry and type(registry.GetAll) == "function" then
         local iter, state, first = registry:GetAll()
@@ -28,6 +31,11 @@ local function VisitBars(visit)
     end
 end
 
+local function VisitBars(visit)
+    Offhand.API.CallBridgeFeature("Bartender4", "enumerate", VisitBartender, visit)
+    Offhand.API.CallBridgeFeature("Dominos", "enumerate", VisitDominos, visit)
+end
+
 local function OurAnchor(bar, rec)
     if bar:GetNumPoints() ~= 1 then return false end
     local point, relative, rp, x, y = bar:GetPoint()
@@ -37,7 +45,8 @@ end
 
 local function Release(bar, rec)
     if OurAnchor(bar, rec) then
-        bar:SetPoint(rec.point, UIParent, rec.rp, rec.x, rec.y)
+        if not Offhand.API.UpdateBridgePoint(rec.provider, "restore." .. rec.id, bar,
+            {rec.point, UIParent, rec.rp, rec.x, rec.y}) then return end
     end
     moved[bar] = nil
 end
@@ -46,7 +55,7 @@ local function Intersects(l, b, w, h, left, bottom, right, top)
     return l < right and l + w > left and b < top and b + h > bottom
 end
 
-local function Fit(bar, m)
+local function Fit(bar, m, provider, id)
     local rec = moved[bar]
     if rec and not OurAnchor(bar, rec) then moved[bar], rec = nil, nil end
     if not bar:IsShown() or bar:GetNumPoints() ~= 1 or bar:GetParent() ~= UIParent then return end
@@ -72,17 +81,24 @@ local function Fit(bar, m)
     dy = math.max(m.gameBottom - b, math.min(dy, m.gameTop - h - b))
     local newX, newY = x + dx / scale, y + dy / scale
     if rec and math.abs(newX - rec.appliedX) < 0.01 and math.abs(newY - rec.appliedY) < 0.01 then return end
-    bar:SetPoint(point, UIParent, rp, newX, newY)
-    moved[bar] = {point = point, rp = rp, x = x, y = y, appliedX = newX, appliedY = newY}
+    if not Offhand.API.UpdateBridgePoint(provider, "position." .. id, bar,
+        {point, UIParent, rp, newX, newY}) then return end
+    local nextAnchor = {point = point, rp = rp, x = x, y = y, appliedX = newX, appliedY = newY,
+        provider = provider, id = id}
+    moved[bar] = nextAnchor
 end
 
 function Bars:Update(m)
     if InCombatLockdown() then return end
     if not (m and m.companionTopology and m.topologyMode == "DUAL_DISPLAY" and not m.workspaceRegions) then
-        for bar, rec in pairs(moved) do Release(bar, rec) end
+        for bar, rec in pairs(moved) do
+            Offhand.API.CallBridgeFeature(rec.provider, "release." .. rec.id, Release, bar, rec)
+        end
         return
     end
-    VisitBars(function(_, _, bar) Fit(bar, m) end)
+    VisitBars(function(provider, id, bar)
+        Offhand.API.CallBridgeFeature(provider, "bar." .. id, Fit, bar, m, provider, id)
+    end)
 end
 
 function Bars:Report()

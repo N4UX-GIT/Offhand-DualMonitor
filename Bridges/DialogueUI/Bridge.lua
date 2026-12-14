@@ -271,12 +271,11 @@ local function CapturePoints(frame)
     if not ok then return points end
     for index = 1, count do
         local point = { pcall(frame.GetPoint, frame, index) }
-        if point[1] then
-            points[#points + 1] = {
-                point = point[2], relativeTo = point[3], relativePoint = point[4],
-                x = point[5] or 0, y = point[6] or 0,
-            }
-        end
+        if not point[1] or not point[2] then return {} end
+        points[#points + 1] = {
+            point = point[2], relativeTo = point[3], relativePoint = point[4],
+            x = point[5] or 0, y = point[6] or 0,
+        }
     end
     return points
 end
@@ -332,14 +331,23 @@ function Compat:RewriteAnchors(frame)
     if not changed then return false end
 
     rewriting[frame] = true
-    local ok = pcall(function()
+    -- A tooltip can carry a whole chain of relative anchors. Keep the
+    -- full replay for those, and verify ordinary single and paired points.
+    local ok, placed = API.CallBridgeFeature("DialogueUI", "rewrite", function()
+        if #points <= 2 then
+            local function tuple(p)
+                if p then return {p.point, p.relativeTo, p.relativePoint, p.x, p.y} end
+            end
+            return API.PlaceBridgeWindow("DialogueUI", "rewrite", frame, tuple(points[1]), tuple(points[2]))
+        end
         frame:ClearAllPoints()
         for _, point in ipairs(points) do
             frame:SetPoint(point.point, point.relativeTo, point.relativePoint, point.x, point.y)
         end
+        return true
     end)
     rewriting[frame] = nil
-    return ok
+    return ok and placed
 end
 
 function Compat:Observe(frame, scaleOwner)
@@ -740,7 +748,10 @@ end
 if not API.RegisterBridge("DialogueUI", bridge) then return end
 API.GetBridgeNamespace("DialogueUI").Compat = Compat
 if API.RegisterGeometryCallback then
-    API.RegisterGeometryCallback(bridge, function() Compat:Refresh(); return true end)
+    API.RegisterGeometryCallback(bridge, function()
+        API.CallBridgeFeature("DialogueUI", "geometry", Compat.Refresh, Compat)
+        return true
+    end)
 end
 
 local loader = CreateFrame and CreateFrame("Frame") or nil
@@ -752,9 +763,9 @@ if loader then
     loader:RegisterEvent("PLAYER_REGEN_ENABLED")
     loader:SetScript("OnEvent", function(_, event, addonName)
         if event ~= "ADDON_LOADED" or addonName == "DialogueUI" or addonName == "Offhand" then
-            Compat:Refresh()
+            API.CallBridgeFeature("DialogueUI", "event", Compat.Refresh, Compat)
         end
     end)
 end
 
-Compat:Attach()
+API.CallBridgeFeature("DialogueUI", "attach", Compat.Attach, Compat)

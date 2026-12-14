@@ -71,9 +71,9 @@ def live_status(root: Path, receipt: dict) -> dict:
     # Receipts from earlier releases predate the common callback and
     # placement guards. Keep them readable, but require a new live pass.
     if receipt.get("id") in {"forever-backpack-release", "forever-workspace-restart"}:
-        guard = "Core/AddonResilience.lua"
-        if (root / guard).is_file() and guard not in hashes:
-            changed.append(guard)
+        for guard in ("Core/AddonResilience.lua", "Core/Bridges.lua", "Core/PopupBounds.lua"):
+            if (root / guard).is_file() and guard not in hashes:
+                changed.append(guard)
     for name, expected in hashes.items():
         if not isinstance(expected, str) or len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
             raise ValueError(f"Invalid source fingerprint: {name}")

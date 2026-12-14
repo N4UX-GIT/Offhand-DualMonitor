@@ -64,4 +64,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("GearQuestAnchors", fitter) .. " GearQuestTrackerFits=" .. tostring(trackerFits)
 end
 
-if Shared.Register("GearQuest", bridge, fitter, { "GearQuestForever" }) then bridge:Refresh("load") end
+Shared.Start("GearQuest", bridge, fitter, { "GearQuestForever" })

@@ -129,4 +129,4 @@ function bridge:GetDiagnostics()
         .. " DBMFlash=" .. (rect:State("Flash") == "game" and "game" or "-")
 end
 
-if Shared.Register("DBM", bridge, fitter, { "DBM-Core", "DBM-StatusBarTimers", "DBM-GUI" }) then bridge:Refresh("load") end
+Shared.Start("DBM", bridge, fitter, { "DBM-Core", "DBM-StatusBarTimers", "DBM-GUI" })

@@ -106,8 +106,13 @@ local function makeMap()
         self.setScriptWrites = self.setScriptWrites + 1
         self.scripts[event] = fn
     end
-    function map:ClearAllPoints() end
+    function map:GetNumPoints() return self.cleared and 0 or 1 end
+    function map:GetPoint()
+        if not self.cleared then return "TOPLEFT", UIParent, "BOTTOMLEFT", self.left, self.bottom + self.height end
+    end
+    function map:ClearAllPoints() self.cleared = true end
     function map:SetPoint(_, _, _, x, y)
+        self.cleared = nil
         self.left = x or self.left
         self.bottom = (y or (self.bottom + self.height)) - self.height
     end

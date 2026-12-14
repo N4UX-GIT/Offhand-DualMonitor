@@ -1,6 +1,6 @@
 # Addon resilience
 
-The Beta 51 candidate `forever-02` adds a common set of checks for registered addon integrations and saved third-party windows. It runs on the existing dispatch and placement paths. It adds no background scanner, network request or SavedVariables migration. Older clients retain the features their runtime supports, including inventory-only browsing where placement is unavailable.
+Beta 51 adds a common set of checks for registered addon integrations and saved third-party windows. It runs on the existing dispatch and placement paths. It adds no background scanner, network request or SavedVariables migration. Older clients retain the features their runtime supports, including inventory-only browsing where placement is unavailable.
 
 ## For support
 
@@ -14,6 +14,47 @@ Use `/offhand diag addons` for a count of registered integrations and current-pr
 | `yielded` | A different position took precedence. Inspect competing movers. Use the normal placement controls to choose a new position. |
 | `restricted`, `ineligible` or `layout` | Inspect outside combat on the intended display layout. Check parentage, protected children, window size and active ownership. |
 | `saved` or `not-created` | A rule exists. The addon may create the root only when opened. These labels do not certify a working placement. |
+
+## Standard for future integrations
+
+Start with the smallest applicable path. Register facts with `API.RegisterAddonData`.
+Use `API.RegisterBridge` for callbacks, map and bag providers. For a built-in
+default window, use the shared helper after the client and addon availability checks.
+
+```lua
+local Shared = API.GetBridgeNamespace("Shared")
+local fitter = Shared.NewAnchorFitter({ExampleAlert = {"TOP", "TOP", 0, -80}})
+local bridge = {}
+function bridge:Refresh(reason)
+    fitter:Refresh()
+end
+Shared.Start("Example", bridge, fitter)
+```
+
+- Bind secondary fitters with `Shared.NewOwnedFitter(id, spots, enabled)` and
+  rectangles with `Shared.NewRectFitter(frames, id)`. Use the registered ID for
+  the hook key, with an optional version suffix after a colon.
+- Dispatch a single registered refresh through `API.RefreshBridge(id, reason)`.
+  For independent hooks, deferred callbacks or optional components, call
+  `API.CallBridgeFeature(id, feature, fn, ...)`. It returns the same values as
+  `pcall`. Use bounded feature names without player or error text.
+- For custom one-point or two-point moves, establish ownership first and call
+  `API.PlaceBridgeWindow(id, feature, frame, target, second)`. Each point is
+  `{point, relativeFrame, relativePoint, x, y}` in frame units. Use
+  `API.UpdateBridgePoint(id, feature, frame, target)` to change a single
+  existing point in place. Commit ownership and saved state only on success.
+  Pass the ID last to `FitAddonOptions` and `FitPaddedWindow`.
+- Keep custom recovery when a transaction also owns vendor settings or a
+  more complex layout. Document the invariant, rollback and regression test.
+  For changing provider semantics, keep representative source samples or
+  replay fixtures and test both sides of the change. Check missing methods,
+  delayed creation, replacement, rejected writes, user moves and release.
+- Run `python scripts/audit-addon-bridges.py --write`, review the
+  [folder report](BRIDGE-AUDIT.md), then run `--check` and the suites below.
+  CI checks manifests, conventional registration and guard calls, test paths,
+  and the reviewed direct-write statements. Review indirect calls, hooks,
+  provider schemas and actual test assertions manually. A changed special
+  write needs a code review before updating its entry in `REVIEWED`.
 
 ## Integration contract
 
@@ -35,6 +76,12 @@ end
 OpenMap uses separate checks for follow and scaling. Baganator checks the callback registry and skin discovery independently. The shared anchor fitter checks the live frame methods. Vendor-specific methods called internally by an addon or directly from its own hooks do not pass through the core dispatcher. Dedicated adapters and source replays remain necessary for semantic changes. The OpenMap release monitor covers OpenMap only.
 
 ## Regression and live QA
+
+The source audit covers the six Offhand manifests and the bridge files in this
+checkout. The shared knowledge note `knowledge/offhand-forever-bridge-dialogs-20261128.md`
+documents earlier Forever behavior on build 71139. The new checks use the
+current registry, adapter source and local Lua simulations. Live verification
+on Forever 1.60.1.71346 remains pending for candidate `forever-03`.
 
 - Run `python scripts/check-compatibility.py`, `python -m unittest discover -s tests -p "test_*.py"` and `python scripts/test-openmap-providers.py --warn-latest`. [Registry tests](../tests/addon-resilience.lua) cover independent failures, cooldowns, aliases, missing methods, replacement frames, competing writes and partial pair rollback. [Window tests](../tests/learned-addon-windows.lua) cover source changes, protections, scanner recovery and fixed placement conflicts.
 - On Forever, inspect a built-in default alert, a map and a bag provider. Try a manually remembered window, a fixed alert, and a scanner rule. Hide and reopen each, move one through its own UI, switch profiles, unspan and re-span. Check that native controls stay usable, the new position wins and inactive windows remain closed. Compare the filtered report before and after each change.

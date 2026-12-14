@@ -48,4 +48,4 @@ function bridge:GetDiagnostics()
         .. " ThreatClassic2FlashFits=" .. tostring(rect.fits)
 end
 
-if Shared.Register("ThreatClassic2", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("ThreatClassic2", bridge, fitter)

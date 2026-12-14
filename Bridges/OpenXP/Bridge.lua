@@ -82,13 +82,12 @@ local function besideCard(f, card, dy)
     local scale = card:GetEffectiveScale() / UIParent:GetEffectiveScale()
     local left, top = card:GetLeft() * scale, card:GetTop() * scale - dy
     local w = (f:GetWidth() or 0) * f:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    f:ClearAllPoints()
     if left - 8 - w >= 0 or not (card.GetRight and card:GetRight()) then
-        f:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", left - 8, top)
+        return API.PlaceBridgeWindow("OpenXP", "beside-card", f, {"TOPRIGHT", UIParent, "BOTTOMLEFT", left - 8, top})
     else
-        f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", card:GetRight() * scale + 8, top)
+        return API.PlaceBridgeWindow("OpenXP", "beside-card", f,
+            {"TOPLEFT", UIParent, "BOTTOMLEFT", card:GetRight() * scale + 8, top})
     end
-    return true
 end
 
 local seen, pending, placed = nil, false, 0
@@ -119,4 +118,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("OpenXPAnchors", fitter) .. " OpenXPBesideCard=" .. placed
 end
 
-if Shared.Register("OpenXP", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("OpenXP", bridge, fitter)

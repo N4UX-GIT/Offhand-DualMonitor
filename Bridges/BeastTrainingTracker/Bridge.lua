@@ -26,4 +26,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("BeastTrainingTrackerAnchors", fitter)
 end
 
-if Shared.Register("BeastTrainingTracker", bridge, fitter) then bridge:Refresh() end
+Shared.Start("BeastTrainingTracker", bridge, fitter)

@@ -37,4 +37,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("DoesItDieAnchors", fitter)
 end
 
-if Shared.Register("DoesItDie", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("DoesItDie", bridge, fitter)

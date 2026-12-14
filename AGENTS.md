@@ -10,6 +10,17 @@ Apply this rule to existing and future addon projects, including checkouts outsi
 
 ## Compatibility regression checks
 
+All new or changed addon integrations follow [Addon resilience](docs/ADDON-RESILIENCE.md).
+Use registry dispatch, owned fitters, guarded provider operations and verified
+placement. Keep vendor semantics and ownership decisions in the adapter.
+Add a Lua regression with a literal bridge path. For intentional inventory
+changes, review the [bridge audit](docs/BRIDGE-AUDIT.md) and regenerate it
+with `python scripts/audit-addon-bridges.py --write`. Run
+`python scripts/audit-addon-bridges.py --check` and
+`python -m unittest discover -s tests -p test_bridge_audit.py`.
+Review any direct writes individually with a rationale and regression coverage.
+Keep manually learned, fixed and scanner rules on the shared guarded paths.
+
 For addon UI, frame ownership, persistence, input or compatibility changes, run
 `python scripts/check-compatibility.py` and the checker tests in
 `tests/test_compatibility_check.py`. Preserve existing regression suites.

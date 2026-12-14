@@ -231,7 +231,7 @@ local function RefreshPaddedBackpacks(_, reason)
     if helpers then
         for frame, state in pairs(paddedRoots) do
             if state.applied or (paddedMetrics and paddedMetrics.paddedDualDisplay) then
-                helpers.FitPaddedWindow(frame, state, paddedMetrics)
+                helpers.FitPaddedWindow(frame, state, paddedMetrics, "Baganator")
             end
         end
     end

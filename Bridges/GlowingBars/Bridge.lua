@@ -56,4 +56,4 @@ function bridge:GetDiagnostics()
         .. " GlowingBarsNotice=" .. ((notice and fitter.watched[notice]) and tostring(fitter.refits) or "-")
 end
 
-if Shared.Register("GlowingBars", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("GlowingBars", bridge, fitter)
