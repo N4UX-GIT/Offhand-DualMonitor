@@ -144,7 +144,7 @@ Processing stays in your browser. The generated `Offhand_UserMedia` package cont
 
 Client targets include Retail, WoW Forever (1.60.x private realm), Conquest of Azeroth (3.3.5a), Classic Era / Hardcore / Season of Discovery, Burning Crusade Classic Anniversary, and Mists of Pandaria Classic, on their declared interfaces. Available HUD and panel features depend on the APIs exposed by your client. Interface declarations do not establish that every feature has been live-tested on every client build.
 
-On macOS and Linux you can place the game manually or use a suitable window manager. Native Companion test builds are available through the [Offhand Discord](https://discord.gg/J2P3SM6pAY). If you run the Windows Companion under Wine, use the same user, `WINEPREFIX`, and Wine/Proton runner for WoW and Companion. This route is experimental. [Linux/Wine setup](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
+On macOS and Linux you can place the game manually or use a suitable window manager. [Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0) are available on GitHub. For macOS test builds, join the [Offhand Discord](https://discord.gg/J2P3SM6pAY). If you run the Windows Companion under Wine, use the same user, `WINEPREFIX`, and Wine/Proton runner for WoW and Companion. This route is experimental. [Linux/Wine setup](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
 
 ### Third-party UI addons
 
