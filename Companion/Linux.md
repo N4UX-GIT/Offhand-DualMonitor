@@ -9,8 +9,8 @@ for the desktop running WoW. Use one window-placement tool at a time. Start WoW 
 Windowed mode, confirm your folder and Mainhand in Companion, click **Span WoW Now**
 and type `/reload`. Use **Restore Window** to undo.
 
-Already using 0.9.0? These are the same files. Keep your installation and check this
-page for future releases. The 0.9.0 update button still checks the previous channel.
+If you use 0.9.0, check the download table for updates. Its update button
+still checks the previous channel.
 
 [Linux source](Linux/) · [Report a problem](https://github.com/N4UX-GIT/Offhand-DualMonitor/issues) · [Release process](../Release/Linux/README.md)
 
