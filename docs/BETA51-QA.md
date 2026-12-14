@@ -1,6 +1,54 @@
 # Beta 51 candidate | Forever QA
 
-Candidate `forever-04` tests two fixes from the `forever-03` live run.
+## December 14 | forever-05 ready for live QA
+
+[PR #202](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/202) is included
+in local Beta 51 commit `4149453c`. Use the private addon-only package
+`dist/forever-05/Offhand-v2.1.5-beta.51-forever-05.zip` with Forever
+1.60.1.71346 and Windows Companion 2.1.9-beta.7.
+
+SHA-256 `6a6ba2241fe37822985b28d4d20e56beb163c2541d578ccd9ed928ce96afaf7a`
+
+The 287-file archive matched the commit and a staged extraction. All 278 Lua
+suites passed across six manifests. The installed `forever-04` matched its
+previous package. Its 14 expected runtime differences from this checkout
+are the three URL definitions and 11 locale files. The ZIPs also differ in
+the six QA manifest labels and the bundled README. The installed addon and
+prior live receipts are unchanged.
+
+### Next Forever pass
+
+1. Compare the installed addon before swapping builds. Preserve the previous
+   install and Companion state. Verify the installed `forever-05` against
+   the ZIP before opening WoW.
+2. In the setup guide's Companion download dialog and again in
+   `/offhand whatsnew`, check that Windows opens on Microsoft Store by default.
+   Select **Linux · GitHub** in each dialog, copy the address and compare it
+   exactly with the URL below. In a browser, check the Install heading,
+   package choices and checksums. Switch back to Windows and check the Store
+   address. Return to the same guide or release page.
+3. Run the [Forever release pass](COMPATIBILITY.md#forever-release-pass) on
+   this ZIP. Repeat the backpack handoff, keep-open and explicit close checks,
+   then the full quit, login and re-span test. Compare saved and closed panels,
+   including OpenMap 0.8.19 and its quest pane. The change to `Core/Init.lua`
+   requires fresh evidence for both scopes.
+4. Record the actual build, ZIP hash, results and deferred scenarios. After
+   the live checks, run the strict check below from the candidate checkout
+   against the real Forever installation. Preserve the earlier test history.
+
+Expected Linux URL in both dialogs
+
+```text
+https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install
+```
+
+```powershell
+python scripts/check-compatibility.py --require-fresh-live --candidate-id forever-05 --package 'dist/forever-05/Offhand-v2.1.5-beta.51-forever-05.zip' --installed 'C:/Games/World of Warcraft/_forever_/Interface/AddOns/Offhand'
+```
+
+## Previous candidate background
+
+Candidate `forever-04` tested two fixes from the `forever-03` live run.
 The earlier candidate extended the [shared addon resilience checks](ADDON-RESILIENCE.md)
 from `forever-02` across the [bridge inventory](BRIDGE-AUDIT.md).
 Both release scopes now include `Core/AddonResilience.lua`,
