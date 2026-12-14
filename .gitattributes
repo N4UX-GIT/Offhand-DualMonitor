@@ -5,6 +5,8 @@
 /Core/PopupBounds.lua -text whitespace=cr-at-eol
 /Core/Recovery.lua -text
 /Release/Linux/**/SHA256SUMS.txt text eol=lf
+/Release/Linux/**/source.sha256 text eol=lf
+/scripts/build-linux-package.sh text eol=lf
 /Companion/Linux/** text=auto eol=lf
 /Companion/Linux/Build/offhand-companion* binary
 /Companion/Linux/Build/SHA256SUMS.txt text eol=lf
