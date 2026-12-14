@@ -39,7 +39,9 @@ REVIEWED = {
     "DaylightUI/Placement.lua": ("56c8848a91db0125", "Retarget selected points in place and rebind full-area covers."),
     "DaylightUI/Scenes.lua": ("c949b16a69c0dcf5", "Scene regions, masks and animation layout."),
     "DialogueUI/Bridge.lua": ("41d4fa05487a96a5", "Replay more than two mixed relative anchors under a feature guard."),
-    "EllesmereUI/Preview.lua": ("4f156089661be0c3", "Preview controls and textures owned by the bridge."),
+    "Shared/HUDPreview.lua": ("80ae6c9a3a8363ee", "Offhand preview controls, confirmation panel and monitor diagrams."),
+    "Shared/HUDProfiles.lua": ("6ad81a318f7ac3e2", "Offhand suite chooser, title and buttons inside Mainhand."),
+    "ElvUI/Editor.lua": ("65236a92c2a6d200", "Offhand preview overlay and button only. The vendor nudges its own mover."),
     "OpenMap/Recovery.lua": ("825acab08e0a9e45", "Recovery coordinates vendor settings, size, scale and anchors with its own rollback."),
     "WaypointUI/Bridge.lua": ("69d2b0a4e06dd6a6", "Clip holder follows the Mainhand frame."),
 }
@@ -147,7 +149,8 @@ def audit(root):
         if writes(text) != REVIEWED.get(key, (None,))[0]:
             errors.append(f"{key}: changed direct anchor write, use guarded placement or review the special case")
         if folder == "Shared":
-            if key not in ("Shared/DefaultAnchors.lua", "Shared/WrathActionBars.lua"):
+            if key not in ("Shared/DefaultAnchors.lua", "Shared/WrathActionBars.lua",
+                           "Shared/HUDGeometry.lua", "Shared/HUDPreview.lua", "Shared/HUDProfiles.lua"):
                 errors.append(f"{key}: review new shared helpers explicitly")
         else:
             groups[folder][key] = text

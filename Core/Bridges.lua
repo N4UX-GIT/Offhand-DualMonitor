@@ -491,6 +491,30 @@ function Bridges:GetHUDLayoutActions()
     return actions
 end
 
+-- Launch only on explicit user input. The optional return callback belongs
+-- to the UI that opened the editor, never to the third-party addon.
+function Offhand.API.OpenHUDEditor(editor, resume)
+    return Offhand.CenterGuide and Offhand.CenterGuide:Edit(editor, resume) or false
+end
+
+-- Standalone HUD previews can return to layout selection without saving.
+function Offhand.API.OpenHUDSetup()
+    if Offhand.Wizard and Offhand.Wizard.OpenHUDSetup then Offhand.Wizard:OpenHUDSetup() end
+end
+
+function Offhand.API.HUDEditorActions(editor)
+    if not editor.Available() then return end
+    local label = string.format(Offhand.L.HUD_EDITOR_OPEN, editor.name)
+    local help = string.format(Offhand.L[editor.helpKey or "HUD_EDITOR_HELP"], editor.name)
+    return {{
+        id = editor.name, title = label, status = help, primaryLabel = label, primaryTooltip = help,
+        editor = editor,
+        onPrimary = function()
+            if Offhand.API.OpenHUDEditor(editor) and Offhand.Options then Offhand.Options:Close() end
+        end,
+    }}
+end
+
 -- Addon names whose versions belong in the map integration diagnostics.
 function Bridges:GetMapAddons()
     local names, seen = {}, {}
@@ -1356,13 +1380,24 @@ function Offhand.API.UpdateBridgePoint(id, feature, frame, target)
     return GuardPlacement(id, feature, frame, target, nil, true)
 end
 
--- The one HUD layout transfer provider (an addon suite whose layout Offhand
--- can import). Returns true, or false and one of "provider", "duplicate".
-function Offhand.API.RegisterHUDTransfer(provider)
+-- Legacy single-provider registrations still reject accidental replacements.
+-- Built-in suites opt into a selector that implements the same UI contract.
+function Offhand.API.RegisterHUDTransfer(provider, selector)
     if type(provider) ~= "table" or not NonEmpty(provider.id) then return false, "provider" end
-    if Offhand.HUDTransfer and Offhand.HUDTransfer ~= provider then return false, "duplicate" end
-    Offhand.HUDTransfer = provider
+    local prior = Offhand.HUDTransfer
+    if not prior or prior == provider then
+        Offhand.HUDTransfer = provider
+        return true
+    end
+    if not selector or type(selector.Add) ~= "function" then return false, "duplicate" end
+    if prior ~= selector and not selector:Add(prior) then return false, "duplicate" end
+    if not selector:Add(provider) then return false, "duplicate" end
+    Offhand.HUDTransfer = selector
     return true
+end
+
+function Offhand.API.IsHUDEditing()
+    return Bridges:IsEditModeActive()
 end
 
 -- The Mainhand Edit Mode layout a HUD transfer reads (read only): with
