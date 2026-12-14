@@ -45,7 +45,7 @@ addon.UIControls = {StyleSurface = function() end}
 function addon:IsGamepadUIEnabled() return gamepad end
 function addon:Print(text, ...) message = string.format(text, ...) end
 for _, file in ipairs({"Locales/enUS.lua", "Core/WorkspaceRegions.lua", "Core/HUDCompatibility.lua",
-    "Core/CanvasCompatibility.lua", "Core/AddonWindowCatalog.lua", "Core/Bridges.lua",
+    "Core/CanvasCompatibility.lua", "Core/AddonWindowCatalog.lua", "Core/AddonResilience.lua", "Core/Bridges.lua",
     "Core/CanvasAddonEscape.lua", "Core/LearnedAddonWindows.lua", "Bridges/EllesmereUI/Bridge.lua",
     "Bridges/ForeverDungeonJournal/Bridge.lua", "Bridges/Platynator/Bridge.lua",
     "UI/AddonWindowSelection.lua"}) do
@@ -352,17 +352,20 @@ local replacement = Frame("ExampleConfigFrame")
 replacement.source = "Interface/AddOns/ExampleAddon/Different.lua:13"
 windows:Refresh()
 assert(replacement.writes == 0)
+assert(addon.AddonResilience:Problem(records.ExampleConfigFrame, replacement) == "changed")
 replacement.source = frame.source:gsub(":12", ":67")
 replacement.children = {Frame(nil, replacement)}
 replacement.children[1].protected = true
 windows:Refresh()
 assert(replacement.writes == 0, "protected descendants must block restoration")
+assert(addon.AddonResilience:Problem(records.ExampleConfigFrame, replacement) == "restricted")
 replacement.children[1].protected = false
 replacement.shown = false
 windows:Refresh()
 replacement.shown = true
 windows:Refresh()
 assert(replacement:GetLeft() == 350, "new instances may match the same stable identity")
+assert(not addon.AddonResilience:Problem(records.ExampleConfigFrame, replacement))
 
 windows:Run("forget ExampleConfigFrame")
 assert(replacement:GetLeft() == 1200)
@@ -738,6 +741,9 @@ scanFrame.points = {{"CENTER", parent, "CENTER", 0, 0}}
 scanFrame.source = "Interface/AddOns/ExampleAddon/NewFile.lua:2"
 scanner:SetMode("mainhand")
 assert(row("ScannerSettings").status == "CHANGED" and scanFrame.points[1][4] == 0)
+assert(addon.AddonResilience:Problem(addon.db.addonScanner.rules.ScannerSettings, scanFrame) == "changed")
+scanner:CenterRescuedPopup(scanFrame,metrics,42,42)
+assert(scanFrame.points[1][4]==0,"generic recovery must not override a changed scanner rule")
 scanFrame.source = frame.source
 scanFrame.children = {Frame(nil, scanFrame)}
 scanFrame.children[1].protected = true
@@ -1106,6 +1112,7 @@ do
         "dropping a stale outline must preserve a later anchor change")
     tick()
     assert(fixed:HasYielded(savedRow.name))
+    assert(fixedRow().problem == "yielded", "show the current placement conflict without losing Reset")
     fixed:Reset(savedRow)
     assert(window.points[1][4] == 21 and window.points[1][5] == 37)
     assert(fixed:Place(savedRow,"OFFHAND"))

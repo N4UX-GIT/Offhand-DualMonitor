@@ -83,7 +83,7 @@ end
 local rect = Shared.NewRectFitter({
     Vignette = "Narci_Vignette",
     AlphaChannel = "Narci_FullScreenAlphaChannel",
-})
+}, "Narcissus")
 
 -- ---------------------------------------------------------------------
 -- The guide strip

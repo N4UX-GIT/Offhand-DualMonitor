@@ -1,5 +1,6 @@
 local _, Offhand = ...
 local Windows = {}
+local resilience = Offhand.AddonResilience
 Offhand.LearnedAddonWindows = Windows
 
 -- Probe the ordinary frame API without reading or moving a player's windows.
@@ -119,6 +120,8 @@ local function Identity(frame, fixed)
         end
     end
     if not Offhand.CanvasCompatibility.IsAddonLoaded(owner) then return end
+    if not fixed and Offhand.HUDCompatibility.IsExternallyOwnedHUDFrame
+        and Offhand.HUDCompatibility.IsExternallyOwnedHUDFrame(frame, name) then return end
     return name, owner, file
 end
 
@@ -136,6 +139,7 @@ local function SameAnchor(a, b)
 end
 
 local function SetAnchor(frame, target, rollback)
+    if resilience then return resilience:Anchor(frame, target, rollback) end
     local function Apply(anchor)
         frame:ClearAllPoints()
         frame:SetPoint(unpack(anchor))
@@ -195,9 +199,9 @@ end
 local function Move(frame, record, metrics, state)
     local oldX, oldY, width, height = Rect(frame)
     local left, bottom, availableWidth, availableHeight = Destination(metrics, record.region, record.side)
-    if not width or not left or width > availableWidth or height > availableHeight then return false end
+    if not width or not left or width > availableWidth or height > availableHeight then return false, "layout" end
     local current = Anchor(frame)
-    if not current or not OrdinaryTree(frame) then return false end
+    if not current or not OrdinaryTree(frame) then return false, "restricted" end
     local x = left + math.min(record.x * availableWidth, availableWidth - width)
     local y = bottom + math.max(record.y * availableHeight, height)
     local factor = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -205,7 +209,7 @@ local function Move(frame, record, metrics, state)
     local target = {"TOPLEFT", UIParent, "BOTTOMLEFT", x / factor, y / factor}
     if math.abs(x - oldX) < 0.01 and math.abs(y - oldY) < 0.01 then return true end
     local original = SameAnchor(current, state.applied) and state.original or current
-    if not SetAnchor(frame, target, current) then return false end
+    if not SetAnchor(frame, target, current) then return false, "anchor-rejected" end
     local applied = Anchor(frame)
     if not SameAnchor(applied, target) then return false end
     state.original, state.applied = original, applied
@@ -216,6 +220,8 @@ local function Release(state)
     if not state.applied then return true end
     if Unsafe(state.frame) then return false end
     if state.frame:GetParent() ~= UIParent then return true end
+    local _, owner, file = Identity(state.frame)
+    if owner ~= state.record.owner or file ~= state.record.file then return true end
     local current = Anchor(state.frame)
     if not SameAnchor(current, state.applied) then return true end
     return OrdinaryTree(state.frame) and SetAnchor(state.frame, state.original, current)
@@ -289,6 +295,33 @@ local function WatchMoves(frame, name)
     if directStop then frame:HookScript("OnDragStop", Stop) end
 end
 
+local function Restore(name, record, metrics, frame)
+    local state = active[name]
+    if state and state.record ~= record then return "releasing" end
+    local restricted = frame and Unsafe(frame)
+    if not frame or restricted or not frame:IsVisible() then
+        if state then state.visible, state.placed = false, false end
+        if restricted then return "restricted" end
+        return
+    end
+    if state and state.visible then
+        if state.applied and not SameAnchor(Anchor(frame), state.applied) then
+            state.placed = false
+            return "yielded"
+        end
+        return
+    end
+    local actual, owner, file = Identity(frame)
+    if not actual then return "ineligible" end
+    if actual ~= name or owner ~= record.owner or file ~= record.file then return "changed" end
+    state = state or {frame = frame, record = record}
+    active[name] = state
+    local placed, reason = Move(frame, record, metrics, state)
+    state.visible, state.placed = placed, placed
+    if placed then WatchMoves(frame, name); return end
+    return reason or "unavailable"
+end
+
 function Windows:Refresh()
     local records = Offhand.db and Offhand.db.learnedAddonWindows
     if not next(active) and (type(records) ~= "table" or not next(records)) then return end
@@ -310,22 +343,14 @@ function Windows:Refresh()
         if ValidName(name) and ValidRecord(record) and not CatalogAllowsRecord(record.owner, record.file) then
             records[name] = nil
         elseif ValidName(name) and ValidRecord(record) then
-            pcall(function()
-                local frame, state = _G[name], active[name]
-                if state and state.record ~= record then return end
-                if Unsafe(frame) or not frame:IsVisible() then
-                    if state then state.visible = false end
-                    return
+            local frame = _G[name]
+            if not resilience or resilience:Ready(record, frame) then
+                local ok, reason = pcall(Restore, name, record, metrics, frame)
+                if not ok then reason = "inspection-error" end
+                if resilience then
+                    resilience:Observe(record, frame, reason, not ok or reason == "anchor-rejected")
                 end
-                if state and state.visible then return end
-                local actual, owner, file = Identity(frame)
-                if actual ~= name or owner ~= record.owner or file ~= record.file then return end
-                state = state or {frame = frame, record = record}
-                state.visible = true
-                active[name] = state
-                state.placed = Move(frame, record, metrics, state)
-                if state.placed then WatchMoves(frame, name) else state.visible = false end
-            end)
+            end
         end
     end
 end
@@ -424,16 +449,17 @@ function Windows:ScanPosition(selection, metrics, state, apply)
     if not Finite(factor) or factor <= 0 then return end
     local target = {"CENTER", UIParent, "BOTTOMLEFT", (l+r)*factor/2, (b+t)*factor/2}
     if state and SameAnchor(point, target) then return true, state end
-    if not SetAnchor(frame, target, point) then return end
-    if not SameAnchor(Anchor(frame), target) then
-        SetAnchor(frame, point, point)
-        return
-    end
+    if not SetAnchor(frame, target, point) then return nil, nil, "anchor-rejected" end
+    if not SameAnchor(Anchor(frame), target) then return nil, nil, "yielded" end
     return true, {frame = frame, original = centered and point or state.original, applied = target}
 end
 
 function Windows:ReleaseScanPosition(state)
     if Unsafe(state.frame) then return false end
+    if state.rule then
+        local _, owner, file = Identity(state.frame)
+        if owner ~= state.rule.owner or file ~= state.rule.file then return true end
+    end
     local placed = state.frame.IsUserPlaced and state.frame:IsUserPlaced()
     if not Plain(placed) then return false end
     if placed or state.frame:GetParent() ~= UIParent or not SameAnchor(Anchor(state.frame), state.applied) then return true end

@@ -3,6 +3,7 @@ local _, Offhand = ...
 local Windows = Offhand.LearnedAddonWindows
 if not Windows.supportsPlacement then return end
 local Fixed = {}
+local resilience = Offhand.AddonResilience
 Offhand.FixedAddonWindows = Fixed
 local active = {}
 local function Records()
@@ -71,19 +72,18 @@ end
 
 local function Apply(info, rule, m)
     local x,y = Layout(info, rule, m)
-    if not x then return false end
+    if not x then return false, "layout" end
     local state = active[info.name]
     if state and state.frame ~= info.frame then state = nil end
     local original = VendorAnchor(rule)
     local held = state and Windows.SamePlacementAnchor(info.current, state.applied)
     if state and not held then state.yielded = true end
-    if state and state.yielded then return false end
-    if not held and not Windows.SamePlacementAnchor(info.default or info.current, original) then return false end
+    if state and state.yielded then return false, "yielded" end
+    if not held and not Windows.SamePlacementAnchor(info.default or info.current, original) then return false, "changed" end
     local target = {"TOPLEFT", UIParent, "BOTTOMLEFT", x/info.scale, y/info.scale}
     if not Windows.SamePlacementAnchor(info.current, target)
         and not Windows.SetPlacementAnchor(info.frame, target, info.current) then
-        active[info.name] = {frame=info.frame, rule=rule, yielded=true}
-        return false
+        return false, "anchor-rejected"
     end
     if not held or state.rule ~= rule or not Windows.SamePlacementAnchor(state.applied, target) then
         active[info.name] = {frame=info.frame, rule=rule, applied=target, original=original}
@@ -134,6 +134,18 @@ local function NeedsRefresh(state, m, rule)
     return not ok or not unchanged
 end
 
+local function RefreshRule(name, rule, m, frame)
+    local info = Fixed:Inspect(frame)
+    if not info or not info.current then return frame and "ineligible" or nil end
+    if not Matches(info, rule) then return "changed" end
+    if active[name] and not Layout(info, rule, m) then
+        Release(name, active[name])
+        return "layout"
+    end
+    local _, reason = Apply(info, rule, m)
+    return reason
+end
+
 function Fixed:Refresh()
     local rules = Records()
     if (not rules or not next(rules)) and not next(active) then return end
@@ -147,10 +159,11 @@ function Fixed:Refresh()
     if not m or not m.isSpanned then return end
     for name,rule in pairs(rules or {}) do
         if type(name) == "string" and type(rule) == "table" and NeedsRefresh(active[name], m, rule) then
-            local info = self:Inspect(_G[name])
-            if Matches(info, rule) then
-                if active[name] and not Layout(info, rule, m) then Release(name, active[name])
-                else Apply(info, rule, m) end
+            local frame = _G[name]
+            if not resilience or resilience:Ready(rule, frame) then
+                local ok, reason = pcall(RefreshRule, name, rule, m, frame)
+                if not ok then reason = "inspection-error" end
+                if resilience then resilience:Observe(rule, frame, reason, not ok or reason=="anchor-rejected") end
             end
         end
     end

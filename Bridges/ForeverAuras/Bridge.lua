@@ -45,7 +45,7 @@ local options = Shared.NewAnchorFitter({
 })
 
 -- The display parent and the client-saving notice: ForeverAuras.lua, ClientSaveWarning.lua.
-local rect = Shared.NewRectFitter({ Region = "WeakAurasFrame", Notice = "ForeverAurasClientSaveNotice" })
+local rect = Shared.NewRectFitter({ Region = "WeakAurasFrame", Notice = "ForeverAurasClientSaveNotice" }, "ForeverAuras")
 local bridge = {}
 
 function bridge:Refresh(reason)

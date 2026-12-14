@@ -247,6 +247,13 @@ function Offhand.AddonScanner:BuildOptions(parent, card, Text, Button)
                 label = label .. "  ·  " .. L["SCAN_" .. selected.status]
             end
             lines[#lines+1] = label
+            if selected.problem == "changed" and selected.status ~= "CHANGED" then
+                lines[#lines+1] = L.SCAN_CHANGED
+            elseif selected.problem == "yielded" and selected.status ~= "YIELDED" then
+                lines[#lines+1] = L.SCAN_YIELDED
+            elseif selected.problem and selected.problem ~= "changed" and selected.problem ~= "yielded" then
+                lines[#lines+1] = L.SCAN_PLACE_HINT
+            end
             if selected.bridge and selected.bridge.IsDefaultOnMainhand
                 and selected.bridge:IsDefaultOnMainhand(selected.name) then
                 lines[#lines+1] = L.SCAN_ON_MAIN

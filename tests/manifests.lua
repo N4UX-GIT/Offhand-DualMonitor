@@ -171,6 +171,8 @@ assert(compatibilityIndex and frameStateIndex and panelRegistryIndex and canvasP
     "Canvas support services must load together immediately before Canvas")
 assert(addonEscapeIndex and addonEscapeIndex + 1 == compatibilityIndex,
     "addon settings Escape adapters must load before Canvas persistence initialization")
+assert(main[addonEscapeIndex - 2] == "Core/AddonResilience.lua",
+    "addon resilience must load before registry and manual placement consumers")
 assert(main[addonEscapeIndex - 1] == "Core/AddonWindowCatalog.lua",
     "the addon window catalog must load before the Escape adapter")
 assert(main[canvasIndex + 1] == "Core/LearnedAddonWindows.lua",

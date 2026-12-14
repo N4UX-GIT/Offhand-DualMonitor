@@ -144,8 +144,12 @@ end
 
 local function fit(self, name)
     local f, spot = frameOf(self, name), self.spots[name]
-    if type(spot) ~= "table" or type(f) ~= "table" or type(f.GetPoint) ~= "function" then return false end
+    if type(spot) ~= "table" or type(f) ~= "table" then return false end
     if f.IsForbidden and f:IsForbidden() then return false end
+    if self.bridgeId and API.HasBridgeMethods then
+        if not API.HasBridgeMethods(self.bridgeId, "anchor." .. name, f, "GetPoint", "GetNumPoints",
+            "ClearAllPoints", "SetPoint") then return false end
+    elseif type(f.GetPoint) ~= "function" then return false end
     if f:GetNumPoints() ~= 1 then return false end
     local point, rel, relPoint, x, y = f:GetPoint(1)
     if rel ~= nil and rel ~= UIParent then return false end
@@ -178,8 +182,13 @@ local function fit(self, name)
     local nx, ny = x0 + dx * k, y0 + dy * k
     if Shared.Near(x, nx) and Shared.Near(y, ny) then return false end   -- already there, or nothing to shift
     if f.IsProtected and f:IsProtected() and InCombatLockdown() then return false end   -- the next Refresh tries again
-    f:ClearAllPoints()
-    f:SetPoint(candidate[1], UIParent, candidate[2], nx, ny)
+    if Shared.ApplyAnchor then
+        if not Shared.ApplyAnchor(self.bridgeId, name, f, {candidate[1], UIParent, candidate[2], nx, ny},
+            {point, rel, relPoint, x, y}) then return false end
+    else
+        f:ClearAllPoints()
+        f:SetPoint(candidate[1], UIParent, candidate[2], nx, ny)
+    end
     if Shared.Near(nx, x0) and Shared.Near(ny, y0) then
         self.moved[f] = nil                          -- back at the addon's own default
     else
@@ -487,23 +496,31 @@ local function fitRect(self, label)
         return "screen"
     end
     if frame.IsProtected and frame:IsProtected() and InCombatLockdown() then return "wait" end
-    frame:ClearAllPoints()
-    self.fits = self.fits + 1
     if not want then
+        frame:ClearAllPoints()
         frame:SetAllPoints(UIParent)
+        self.fits = self.fits + 1
         self.given[frame] = nil
         regionsToScreen(self, frame, entry)
         return "screen"
     end
-    frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", want[1], want[2])
-    frame:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", want[3], want[4])
+    if Shared.ApplyAnchor then
+        if not Shared.ApplyAnchor(self.bridgeId, label, frame,
+            {"BOTTOMLEFT", UIParent, "BOTTOMLEFT", want[1], want[2]}, {frame:GetPoint(1)},
+            {"TOPRIGHT", UIParent, "BOTTOMLEFT", want[3], want[4]}, {frame:GetPoint(2)}) then return "error" end
+    else
+        frame:ClearAllPoints()
+        frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", want[1], want[2])
+        frame:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", want[3], want[4])
+    end
+    self.fits = self.fits + 1
     self.given[frame] = want
     regionsToGame(self, frame, entry)
     return "game"
 end
 
-function Shared.NewRectFitter(frames)
-    local rect = { entries = type(frames) == "table" and frames or {}, fits = 0, states = {},
+function Shared.NewRectFitter(frames, bridgeId)
+    local rect = { bridgeId = bridgeId, entries = type(frames) == "table" and frames or {}, fits = 0, states = {},
         given = WeakKeys(), regionsMoved = WeakKeys(), watched = WeakKeys() }
 
     -- Returns the state, "error" when the fit threw.
@@ -584,9 +601,15 @@ local function fitPair(self, name)
     end
     if there then return false end
     if f.IsProtected and f:IsProtected() and InCombatLockdown() then return false end   -- the next Refresh tries again
-    f:ClearAllPoints()
-    f:SetPoint(spot[1][1], UIParent, spot[1][2], want[1][1], want[1][2])
-    f:SetPoint(spot[2][1], UIParent, spot[2][2], want[2][1], want[2][2])
+    if Shared.ApplyAnchor then
+        if not Shared.ApplyAnchor(self.bridgeId, name, f,
+            {spot[1][1], UIParent, spot[1][2], want[1][1], want[1][2]}, {f:GetPoint(1)},
+            {spot[2][1], UIParent, spot[2][2], want[2][1], want[2][2]}, {f:GetPoint(2)}) then return false end
+    else
+        f:ClearAllPoints()
+        f:SetPoint(spot[1][1], UIParent, spot[1][2], want[1][1], want[1][2])
+        f:SetPoint(spot[2][1], UIParent, spot[2][2], want[2][1], want[2][2])
+    end
     self.moved[f] = not home and want or nil         -- forgotten back at the addon's own default
     self.moves = self.moves + 1
     return true
@@ -724,6 +747,7 @@ function Shared.Register(id, bridge, fitter, addons)
     if type(addons) == "table" and bridge.addons == nil then bridge.addons = addons end
     bridge.contract = API.BRIDGE_CONTRACT
     if fitter then
+        fitter.bridgeId = id
         bridge.defaultAnchors = fitter.spots
         -- Read the current anchor for the browser without changing ownership.
         function bridge:IsDefaultOnMainhand(name)

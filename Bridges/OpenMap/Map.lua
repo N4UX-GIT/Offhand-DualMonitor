@@ -75,8 +75,11 @@ end
 
 function namespace.SupportsFollow()
     local api = _G.OpenMapAPI
-    return type(api) == "table" and api.major == 1
-        and type(api.GetView) == "function" and type(api.WorldFromMap) == "function"
+    if type(api) ~= "table" or api.major ~= 1 then return false end
+    if API.HasBridgeMethods then
+        return API.HasBridgeMethods("OpenMap", "follow", api, "GetView", "WorldFromMap", "ShowWorld", "IsStitched")
+    end
+    return type(api.GetView) == "function" and type(api.WorldFromMap) == "function"
         and type(api.ShowWorld) == "function" and type(api.IsStitched) == "function"
 end
 
@@ -164,8 +167,10 @@ function Provider:ReadScaleOption(allowNativeSize)
     -- Reviewed internal contract, not a public setter API. No mod:Refresh:
     -- rebuilding MapCanvas data providers is outside this settings action.
     local module, ownerDB = Contract.GetOpenMapWindowModule()
-    if not module or not Number(ownerDB.windowScale)
-        or type(module.WindowOptions) ~= "function" then return end
+    if not module or not Number(ownerDB.windowScale) then return end
+    if API.HasBridgeMethods then
+        if not API.HasBridgeMethods("OpenMap", "scale", module, "WindowOptions") then return end
+    elseif type(module.WindowOptions) ~= "function" then return end
     if not (allowNativeSize and not ownerDB.windowSize)
         and Contract.GetWindowSidebarWidth(_G.WorldMapFrame, ownerDB) == nil then return end
     local options = {}

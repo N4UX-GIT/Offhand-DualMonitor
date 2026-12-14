@@ -559,6 +559,10 @@ the `Leatrix` bridge, both with unchanged behaviour and a README.
 
 ## 7. Error isolation and tests
 
+See [Addon resilience](ADDON-RESILIENCE.md) for session diagnostics,
+operation-specific retries, capability checks, placement verification and
+the regression cases required when changing these paths.
+
 Every core-to-bridge callback runs inside `pcall`. Failing bridges stay
 registered, record their latest error in `Offhand.Bridges.errors[id]`, and
 surface `Bridge:<id>=error` in compatibility diagnostics without breaking

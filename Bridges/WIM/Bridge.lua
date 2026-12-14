@@ -39,7 +39,7 @@ local bridge = {}
 -- Modules/Expose.lua: the expose border fills UIParent (SetAllPoints()).
 local rect = Shared.NewRectFitter({
     Expose = "WIM_UIParent_Expose",
-})
+}, "WIM")
 
 function bridge:Refresh(reason)
     fitter:Refresh()

@@ -102,7 +102,7 @@ end
 -- ---------------------------------------------------------------------
 
 -- DBM-Flash.lua: SetAllPoints(UIParent).
-local rect = Shared.NewRectFitter({ Flash = "DBMFlash" })
+local rect = Shared.NewRectFitter({ Flash = "DBMFlash" }, "DBM")
 
 -- A save at logout or on a click (no drag) would write the moved spot into the profile.
 local function onSave()

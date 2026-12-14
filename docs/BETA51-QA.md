@@ -1,5 +1,9 @@
 # Beta 51 candidate | Forever QA
 
+Candidate `forever-02` also includes the [shared addon resilience checks](ADDON-RESILIENCE.md).
+Repeat both release scopes on this build. Keep the new module in both
+source fingerprint lists when recording the new live observations.
+
 This candidate targets Forever 1.60.1.71346, Interface 16001, with Windows Companion 2.1.9-beta.7. The last live restart record used OpenMap 0.8.18. Keep both active release scopes pending until the [Forever release pass](COMPATIBILITY.md#forever-release-pass) covers the actual candidate ZIP.
 
 ## Why the map broke

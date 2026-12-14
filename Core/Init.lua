@@ -2147,6 +2147,10 @@ SlashCmdList["OFFHAND"] = function(msg)
             Offhand:RunGamepadDiagnostics(reportAction)
             return
         end
+        if reportMode == "addons" and Offhand.AddonResilience then
+            Offhand.AddonResilience:Report(reportAction)
+            return
+        end
         if (reportMode == "dungeon" or reportMode == "merchant") and Offhand.RunInteractionDiagnostics then
             Offhand:RunInteractionDiagnostics(reportMode, reportAction)
             return
@@ -2154,7 +2158,7 @@ SlashCmdList["OFFHAND"] = function(msg)
         if (reportMode ~= "" and reportMode ~= "full" and reportMode ~= "chat"
             and reportMode ~= "tooltip" and reportMode ~= "panels" and reportMode ~= "debug")
             or (reportAction ~= "" and not (reportMode == "tooltip" and reportAction == "capture")) then
-            Offhand:Print("Use /offhand diag [full, chat, tooltip, panels, gamepad, debug]. To capture a hover: /offhand diag tooltip capture.")
+            Offhand:Print("Use /offhand diag [full, chat, tooltip, panels, gamepad, addons, debug]. To capture a hover: /offhand diag tooltip capture.")
             if Offhand.RunInteractionDiagnostics then
                 Offhand:Print("Use /offhand diag dungeon capture or /offhand diag merchant capture for a short trace.")
             end

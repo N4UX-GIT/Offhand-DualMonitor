@@ -17,6 +17,11 @@ Offhand.API = Offhand.API or {}
 Offhand.API.BRIDGE_CONTRACT = Bridges.CONTRACT
 
 local registry, order = {}, {}
+local resilience = Offhand.AddonResilience
+local function ProtectedCall(id, operation, retryable, handler, ...)
+    if resilience then return resilience:Call(id, operation, retryable, handler, ...) end
+    return pcall(handler, ...)
+end
 -- Bridge id to the addon folders it covers besides its id (bridge.addons).
 local covers = {}
 local namespaces, fallbackStorage = {}, {}
@@ -74,6 +79,7 @@ function Bridges:Register(id, bridge)
         order[#order + 1] = id
     end
     bridge.id = id
+    if resilience then resilience:Register(id, "bridge") end
     covers[id] = nil
     if type(bridge.addons) == "table" then
         local folders = {}
@@ -134,7 +140,9 @@ local function Call(id, method, ...)
     local bridge = registry[id]
     local handler = bridge and bridge[method]
     if type(handler) ~= "function" then return false end
-    local ok, result = pcall(handler, bridge, ...)
+    local tick = method == "Refresh" and (...) == "tick"
+    local ok, result = ProtectedCall(id, tick and "Refresh.tick" or method, tick, handler, bridge, ...)
+    if ok == nil then return false end
     if not ok then
         Bridges.errors[id] = tostring(result)
         return false
@@ -151,7 +159,7 @@ end
 local function CallBagProvider(entry, method, ...)
     local handler = entry.provider[method]
     if type(handler) ~= "function" then return false end
-    local ok, result = pcall(handler, ...)
+    local ok, result = ProtectedCall(entry.id, "bag." .. method, false, handler, ...)
     if not ok then
         Bridges.errors[entry.id] = tostring(result)
         return false
@@ -242,7 +250,7 @@ function Bridges:GetDebugDiagnostics()
     for _, id in ipairs(order) do
         local handler = registry[id].GetDebugDiagnostics
         if type(handler) == "function" then
-            local ok, label, text = pcall(handler, registry[id])
+            local ok, label, text = ProtectedCall(id, "GetDebugDiagnostics", false, handler, registry[id])
             if not ok then
                 self.errors[id] = tostring(label)
             elseif type(label) == "string" and label ~= "" then
@@ -531,7 +539,7 @@ function Bridges:RunSlashCommand(cmd, arg)
         local commands = registry[id].slashCommands
         local handler = type(commands) == "table" and commands[cmd]
         if type(handler) == "function" then
-            local ok, problem = pcall(handler, arg)
+            local ok, problem = ProtectedCall(id, "slash." .. cmd, false, handler, arg)
             if not ok then self.errors[id] = tostring(problem) end
             return true
         end
@@ -540,6 +548,7 @@ function Bridges:RunSlashCommand(cmd, arg)
 end
 
 local function MapResult(id, ok, ...)
+    if ok == nil then return end
     if not ok then
         Bridges.errors[id] = tostring((...))
         return
@@ -554,7 +563,8 @@ function Bridges:CallMap(owner, method, ...)
     local entry = owner ~= nil and mapProviders[owner]
     local handler = entry and entry.provider[method]
     if type(handler) ~= "function" then return end
-    return MapResult(entry.id, pcall(handler, entry.provider, ...))
+    return MapResult(entry.id, ProtectedCall(entry.id, "map." .. method, method == "UpdateFollow",
+        handler, entry.provider, ...))
 end
 
 -- ---------------------------------------------------------------------
@@ -585,9 +595,9 @@ local function NonEmpty(value)
 end
 
 -- A failing data function counts as false and is recorded under its addon.
-local function Guarded(addon, fn, ...)
+local function Guarded(addon, operation, fn, ...)
     if type(fn) ~= "function" then return false end
-    local ok, result = pcall(fn, ...)
+    local ok, result = ProtectedCall(addon, operation, false, fn, ...)
     if not ok then
         Bridges.errors[addon] = tostring(result)
         return false
@@ -622,7 +632,7 @@ local function Detect(spec, addon)
         end
         if not any then return false end
     end
-    if spec.active ~= nil then return Guarded(addon, spec.active) end
+    if spec.active ~= nil then return Guarded(addon, "detector", spec.active) end
     return true
 end
 
@@ -676,7 +686,7 @@ local function Matches(compiled, frame, name)
     if matcher.when ~= nil and not Detect(matcher.when, compiled.addon) then return false end
     if matcher.parent ~= nil and (type(frame) ~= "table" or type(frame.GetParent) ~= "function"
         or frame:GetParent() ~= _G[matcher.parent]) then return false end
-    if matcher.verify ~= nil then return Guarded(compiled.addon, matcher.verify, frame, name) end
+    if matcher.verify ~= nil then return Guarded(compiled.addon, "matcher", matcher.verify, frame, name) end
     return true
 end
 
@@ -872,6 +882,7 @@ function Bridges:MergeData(addon, data)
         return false, "pattern"
     end
     merged[data] = true
+    if resilience then resilience:Register(addon, "data") end
     if type(data.ownership) == "table" then
         for _, entry in ipairs(data.ownership) do
             if type(entry) == "table" and NonEmpty(entry.role) and NonEmpty(entry.name) then
@@ -1088,7 +1099,7 @@ local function CallWindow(id, frame, name, source)
     local bridge = registry[id]
     local handler = bridge and bridge.IdentifyWindow
     if type(handler) ~= "function" then return nil end
-    return WindowResult(id, pcall(handler, bridge, frame, name, source))
+    return WindowResult(id, ProtectedCall(id, "IdentifyWindow", false, handler, bridge, frame, name, source))
 end
 
 -- Identifies an addon window root: returns the owner folder and window role
@@ -1148,7 +1159,7 @@ function Bridges:ObserveWindowOpeners(kind, observe)
         for _, key in ipairs(openers.globals) do observe(_G, key) end
     elseif kind == "methods" then
         for _, method in ipairs(openers.methods) do
-            local ok, owner = pcall(method.get)
+            local ok, owner = ProtectedCall(method.addon, "opener." .. method.key, false, method.get)
             if ok then
                 observe(owner, method.key)
             else
@@ -1258,6 +1269,23 @@ end
 -- "id", "data".
 function Offhand.API.RegisterAddonData(addon, data)
     return Bridges:MergeData(addon, data)
+end
+
+-- Check only the methods needed by the current feature. The caller still
+-- checks ownership, schema and live geometry before permitting a write.
+function Offhand.API.HasBridgeMethods(id, feature, provider, ...)
+    if not NonEmpty(id) or not NonEmpty(feature) or select("#", ...) == 0 then return false end
+    local missing
+    for i = 1, select("#", ...) do
+        local method = select(i, ...)
+        if not NonEmpty(method) then return false end
+        if type(provider) ~= "table" or type(provider[method]) ~= "function" then
+            missing = method
+            break
+        end
+    end
+    if resilience then resilience:Capability(id, feature, missing) end
+    return missing == nil
 end
 
 -- The one HUD layout transfer provider (an addon suite whose layout Offhand
@@ -1523,6 +1551,12 @@ function Offhand.API.GetBridgeNamespace(id)
     if type(id) ~= "string" or id == "" then return {} end
     if not namespaces[id] then namespaces[id] = {} end
     return namespaces[id]
+end
+
+if resilience then
+    Offhand.API.GetBridgeNamespace("Shared").ApplyAnchor = function(id, ...)
+        return resilience:ApplyDefault(id or "Shared", ...)
+    end
 end
 
 -- Account-wide persistent storage for built-in bridges under OffhandDB.bridges,

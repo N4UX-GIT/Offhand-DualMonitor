@@ -34,7 +34,7 @@ local bridge = {}
 local FLASH = "Tc2FlashFrame"
 local rect = Shared.NewRectFitter({
     Flash = { name = FLASH, regions = { "texture" } },
-})
+}, "ThreatClassic2")
 
 function bridge:Refresh(reason)
     fitter:Refresh()

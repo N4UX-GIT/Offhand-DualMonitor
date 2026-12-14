@@ -62,6 +62,7 @@ Core\HUDRecovery.lua
 Core\HUDTransientFrames.lua
 Core\SeamRedirect.lua
 Core\PanelMotion.lua
+Core\AddonResilience.lua
 Core\AddonWindowCatalog.lua
 Core\CanvasAddonEscape.lua
 Core\CanvasCompatibility.lua
