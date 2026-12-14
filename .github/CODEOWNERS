@@ -1,0 +1,9 @@
+# Linux source, packages and release verification
+/Companion/Linux/                 @N4UX-GIT @Abysmal-Kabal
+/Companion/Linux.md               @N4UX-GIT @Abysmal-Kabal
+/Release/Linux/                   @N4UX-GIT @Abysmal-Kabal
+/scripts/stage-linux-companion.py @N4UX-GIT @Abysmal-Kabal
+/tests/test_linux_handoff.py      @N4UX-GIT @Abysmal-Kabal
+
+# Changes to review routing or automation
+/.github/                         @N4UX-GIT

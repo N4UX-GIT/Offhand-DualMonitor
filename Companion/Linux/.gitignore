@@ -1,0 +1,11 @@
+dist/
+__pycache__/
+*.pyc
+# Wine helper output uses build/. Windows also matches the tracked Build/ folder.
+/build/*
+!/Build/SHA256SUMS.txt
+!/Build/offhand-companion_all.deb
+!/Build/offhand-companion-fedora.noarch.rpm
+!/Build/offhand-companion-opensuse.noarch.rpm
+!/Build/offhand-companion-any.pkg.tar.zst
+!/Build/offhand-companion-per-user.tar.gz
