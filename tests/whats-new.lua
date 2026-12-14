@@ -255,7 +255,7 @@ assert(#chooser.platforms == 2 and chooser.platforms[1].text == "Windows · Micr
     and chooser.platforms[2].text == "Linux · GitHub")
 local chooserHeight = dialog:GetHeight()
 assert(chooserHeight < readerHeight and not dialog.reader:IsShown())
-for i, url in ipairs({addon.companionStoreUrl, "https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md"}) do
+for i, url in ipairs({addon.companionStoreUrl, "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install"}) do
     chooser.platforms[i]:Click()
     assert(dialog:GetHeight() == chooserHeight + chooser.link:GetHeight() + 6)
     assert(chooser.link.text == url and chooser.link.focus and chooser.link.highlight)
@@ -340,7 +340,7 @@ pad("PADDRIGHT"); assert(dialog.focused == dialog.updateButton)
 dialog.updateButton.scripts.OnClick()
 pad("PADRSHOULDER"); assert(dialog.page == 1)
 pad("PADDDOWN"); pad("PAD1")
-assert(chooser.link.text == "https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md" and not chooser.link.focus,
+assert(chooser.link.text == "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install" and not chooser.link.focus,
     "controller mode should not force keyboard focus")
 pad("PAD2")
 assert(not chooser:IsShown() and dialog.focused == dialog.updateButton and dialog:IsShown())

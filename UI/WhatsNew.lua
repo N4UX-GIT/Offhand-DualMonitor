@@ -411,7 +411,7 @@ local function CreateDialog()
     chooser.platforms, chooser.order = {}, {}
     local platforms = Offhand.companionPlatforms or {
         {label = "Windows · Microsoft Store", url = Offhand.companionStoreUrl},
-        {label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md"},
+        {label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install"},
     }
     for _, platform in ipairs(platforms) do
         local button = Button(platform.label, "TOP", 0, function(self)

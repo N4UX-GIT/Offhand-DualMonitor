@@ -2377,7 +2377,7 @@ assert(companionDialog:IsShown() and #companionDialog.platformButtons == 2
     and companionDialog.link:GetText() == addon.companionStoreUrl,
     "Companion download dialog must offer Windows Store first")
 companionDialog.platformButtons[2].scripts.OnClick()
-assert(companionDialog.link:GetText() == "https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md",
+assert(companionDialog.link:GetText() == "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install",
     "Companion download dialog must switch to Linux GitHub URL when clicked")
 companionDialog.closeBtn.scripts.OnClick()
 assert(not companionDialog:IsShown() and onboardingFrame:IsShown() and onboardingFrame.page == 2,

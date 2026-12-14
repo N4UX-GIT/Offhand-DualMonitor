@@ -52,7 +52,7 @@ Offhand.companionPortableDownloadUrl = "https://github.com/N4UX-GIT/Offhand-Dual
 Offhand.companionDownloadUrl = Offhand.companionStoreUrl
 Offhand.companionPlatforms = {
     { label = "Windows · Microsoft Store", url = Offhand.companionStoreUrl },
-    { label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md" },
+    { label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install" },
 }
 -- The addon only links to Microsoft's documentation. It does not inspect or
 -- depend on PowerToys; FancyZones is one optional way to place the WoW window.

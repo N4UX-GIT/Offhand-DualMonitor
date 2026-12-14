@@ -123,7 +123,7 @@ function Offhand:OpenCompanionDownloadDialog(onClose)
     local dialog = self.CompanionDownloadDialog
     local platforms = self.companionPlatforms or {
         { label = "Windows · Microsoft Store", url = self.companionStoreUrl or COMPANION_DOWNLOAD_URL },
-        { label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md" },
+        { label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install" },
     }
     if not dialog then
         dialog = CreateFrame("Frame", "OffhandCompanionDownloadDialog", UIParent,
