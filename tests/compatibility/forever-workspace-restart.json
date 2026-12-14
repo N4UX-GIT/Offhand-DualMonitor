@@ -5,10 +5,10 @@
   "client": "Forever 1.60.1.71346",
   "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
   "recorded_at": "2026-12-14",
-  "candidate": "6387cc41",
-  "package_sha256": "8d5752570b23b6338ce2893992672320002de0f9517a9c7a739e612ccd93e2fe",
+  "candidate": "b00ae891",
+  "package_sha256": "e53e21d5ba91ccccf2aa66b9de1d5f674794443903adfc77cfd7405415251d9c",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-03",
+    "Offhand": "2.1.5-beta.51 forever-04",
     "Companion": "2.1.9-beta.7 Windows Store",
     "Map": "OpenMap 0.8.19, API 1.7",
     "Bags": "Baganator 874, Syndicator 295",
@@ -17,10 +17,10 @@
   },
   "companion_sha256": "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614",
   "cases": [
-    "Forever PID 51400. Before the first clean exit the open map had widening on and the quest pane collapsed. Baganator and detached chat were open on Offhand. Character and Collections were closed. Saved at 04:06:49. Waited for exit and relaunched through Battle.net into the same character.",
-    "PID 50752. After login in an unspanned window, manually selected Span WoW Now in Store Companion PID 45164. At 04:08:39 all three open panels returned to the portrait workspace with the pane still collapsed before panel input. C reopened the replacement Character pane on Mainhand at its previous spot. Closed it with C.",
-    "Restored widening off and the expanded pane. Clicked the map close button and reopened with M. At 04:12:07 the map, quest pane, bag and chat were on the workspace. Character and Collections were closed. Used /quit, verified saved state at 04:12:29 and process exit at 04:12:43, then launched through Battle.net.",
-    "PID 32820. In-world single-display capture at 04:14:02. Used Span WoW Now. At 04:14:19 the four visible areas matched before any panel input. Character and Collections stayed closed. C reopened the same Character pane at 04:14:47 and closed it again. No reload during either restart comparison."
+    "PID 43324. The map, Baganator and detached chat were visible on the left workspace. Widening on with quest pane closed. C opened and closed the replacement Character pane. Collections closed. Quit cleanly, saved at 04:38:18 and waited for exit at 04:38:34.",
+    "PID 53092. Relaunched via Battle.net, same character in a single window, then Span WoW Now in Store Companion PID 45164. Captured the restored panels before panel input. At 04:40:10 the map had returned to its original position with the pane closed. Bag and detached chat restored. Character and Collections closed. C reopened Character on Mainhand at its original position.",
+    "With widening off and quest pane open, closed the map using X and reopened with M. At 04:41:42 map, bag and detached chat were visible in their original workspace positions. Character and Collections closed. Quit, saved at 04:42:17 and waited for exit at 04:42:32.",
+    "PID 46388. Entered the same character unspanned via Battle.net and used Span WoW Now in Companion. Compared the restored workspace before panel input. At 04:44:05 the expanded map, bag and chat matched. Character and Collections remained closed. At 04:44:18 C opened the replacement Character pane at its previous position. Closed with C. No reload in either restart comparison."
   ],
   "observations": {
     "span_pixels": [
@@ -50,20 +50,20 @@
         1440
       ],
       "map_collapsed": [
-        0,
-        1038.1,
+        28.6,
+        1007.1,
         1093.8,
         1492.6
       ],
       "map_expanded": [
         14.6,
         605.5,
-        1410.8,
+        1410.7,
         1925.2
       ],
       "backpack": [
-        894,
-        14.6,
+        886,
+        26.6,
         531.4,
         582.6
       ],
@@ -78,28 +78,28 @@
       {
         "width": 1149,
         "height": 1568,
-        "scale": 0.7810651704959702,
+        "scale": 0.78106502589595,
         "widenForLog": true,
         "quest_open": false
       },
       {
         "width": 1149,
         "height": 1568,
-        "scale": 1.007431211767333,
+        "scale": 1.007431076063221,
         "widenForLog": false,
         "quest_open": true
       }
     ],
-    "comparison": "Native 4000 x 2560 images. Minimum mean absolute grayscale difference within +/-10 pixels at (0,0) on each restart for map header, bag header and detached chat controls, plus expanded quest pane on restart two. Character header also matched at (0,0) on manual reopen. UIParent effective scale 0.365624994. No new BugGrabber entries through session 1723.",
-    "separate_findings": "Live widening with an already expanded pane can overflow until reopen or Auto Fit. Mainhand title recovery can leave a tall fixed-size window partly off-screen. See the QA notes."
+    "comparison": "Compared 4000 x 2560 captures within +/-10 pixels. Best grayscale match at zero offset on both restarts for map and bag headers, detached chat controls and reopened Character header. The expanded quest pane also matched at zero on restart two. UIParent effective scale 0.365624994. No new BugGrabber records through session 1729.",
+    "separate_findings": "With Auto Fit enabled, widening the visible quest pane and opening the pane with widening already on each refitted without a reopen. Mainhand recovery from manual 0.78 reduced scale to 0.738226 and fit the whole map while leaving automatic fitting off."
   },
   "deferred": [
-    "Native Character pane on Offhand with the replacement disabled",
-    "Controller, alternate monitor arrangements, instance and combat transitions",
-    "Reporter acceptance and the independent live widening issue"
+    "Native Character pane with the replacement disabled",
+    "Controller input, other display layouts, combat and instance transitions",
+    "Reporter acceptance"
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta50-3d9a01e3.json",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-6387cc41.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/Chattynator/Bridge.lua": "d8a8f7b5da00ba0d742686cba9c11006fbdc86493afd8e7737c1ca29faa51ed9",
@@ -109,7 +109,7 @@
     "Bridges/OpenMap/Data.lua": "215786725bdade258066b3cdc58613776ccd30412d7de42b2cabf7b0db750dae",
     "Bridges/OpenMap/Init.lua": "b6e79ff908fdfff0280ae2fbf26e12b06faaf55f2f6ea6f4d4e1844736b755a2",
     "Bridges/OpenMap/Map.lua": "eb3f42a71f6201ea55a1fd0d1835f894265eb44fb05d04b42cfecb38e6829ac9",
-    "Bridges/OpenMap/Recovery.lua": "68fee560c6856df53e51caa84ac233c38dbf9a2c5eb50ce389c4ac5919f9fd40",
+    "Bridges/OpenMap/Recovery.lua": "113d58359302fb3f2a88e235a7c56821061351666c8c209f1528a2d9b4ffa145",
     "Bridges/Shared/DefaultAnchors.lua": "2c3610ec9c7dba3735eec9a0f091a89aa2f191a5a661c17925f12368d9e9ab26",
     "Core/AddonResilience.lua": "b6b86540dd4e0b099b09b87134eae9963a2ff6ac06c8df19a9624c78bc122438",
     "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",

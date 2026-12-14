@@ -3,9 +3,8 @@
 Candidate `forever-04` tests two fixes from the `forever-03` live run.
 The earlier candidate extended the [shared addon resilience checks](ADDON-RESILIENCE.md)
 from `forever-02` across the [bridge inventory](BRIDGE-AUDIT.md).
-Repeat both release scopes on this build. Include `Core/AddonResilience.lua`,
-`Core/Bridges.lua` and `Core/PopupBounds.lua` in both source fingerprint lists
-when recording the new live observations.
+Both release scopes now include `Core/AddonResilience.lua`,
+`Core/Bridges.lua` and `Core/PopupBounds.lua` in their source fingerprint lists.
 
 Check initial load and a layout change with an alert, a secondary popup,
 a bag and a map. Verify a manually added window still yields to a user move.
@@ -40,9 +39,69 @@ scales and four map sizes. All 560 feasible placements stayed inside the
 destination. All 112 cases with a 149-unit destination height failed
 without changing the saved point, size or scale. These are simulations.
 
-**Live status.** The backpack, both full restarts, live widening and
-Mainhand recovery still need a run on this ZIP. The existing receipts
-describe the previous build.
+**OpenMap 0.8.19, API 1.7 passed both regressions.** On Forever
+1.60.1.71346 with Store Companion 2.1.9-beta.7 we measured physical
+pixels from the lower-left of a 4000 × 2560 span. The 1440 × 2560
+workspace was on the left. Mainhand was 2560 × 1440 at (1440, 6).
+The custom map size stayed at 1149 × 1568.
+
+- At 04:34:28 with the pane expanded and Auto Fit on, changed widening
+  from off to on using OpenMap's own option setter. By 04:34:29 the
+  map was at (0, 1038), 1411 × 1493, scale 0.781065. It stayed there
+  through 04:34:41 without a reopen or another fit request. The bridge
+  reported `setting-body` and 333 reserved units. With two temporary
+  holds, scale remained unavailable until the second release.
+- After a reload with widening off and the pane closed, the bridge
+  reported `setting-outer`. Selected 0.78 and invoked the Mainhand
+  recovery action before any pane toggle. At 04:36:46 the whole map
+  was at (2203, 6), 1034 × 1411, scale 0.738226. Auto Fit remained off.
+  The same rectangle held through 04:36:55. The previous build left
+  the bottom at −74. Enabled Auto Fit, opened the pane and switched
+  widening on. The expanded 1333 × 1411 window fit at the same scale.
+  Dragged the title to the workspace and collapsed the pane.
+- After restart one the bridge reported `setting-body` with no reserve
+  while collapsed. Applied 0.70 and moved to Offhand before the first
+  toggle. Enabled Auto Fit and opened the quest pane. The window
+  refitted automatically from 1411 × 1925 to 1411 × 1493 at (28, 1038).
+  Dragged it back to Mainhand, where it measured 1333 × 1411. Restored
+  widening off and moved it to Offhand. Closed the map using its X and
+  reopened it with M.
+
+**Backpack passed.** Disabled Baganator for this character and reloaded.
+The native combined bag was open at (901, 20). Re-enabled Baganator 874
+with the merchant closed and saved the selection. After reload, populated
+Single view appeared at (894, 15) before bag input. The bound B key kept
+it there with keep-open enabled. Clicked Close and reloaded. It stayed
+closed until B opened it at the original (886, 27). This handoff used
+Syndicator 295. [Backpack receipt](../tests/compatibility/forever-backpack-release.json)
+
+**Two full restarts passed.** Used `/quit`, waited for process exit,
+launched Forever from Battle.net, entered the same character on one
+screen and selected **Span WoW Now**. Compared full-size captures before
+panel input with a ±10 pixel search. The map and bag headers and detached
+Chattynator 249 controls matched at zero offset both times. The expanded
+quest pane matched at zero on the second run. Character and Collections
+remained closed. C reopened DefaultUIPlusPlus 0.8.2 Character on Mainhand
+at (1440, 766), 415 × 553 with zero header offset on both runs. Closed
+it with C. UIParent effective scale remained 0.365625.
+[Restart receipt](../tests/compatibility/forever-workspace-restart.json)
+
+| Saved state | Restored map position | Size | Backpack position |
+|---|---|---|---|
+| Widening on, pane closed | (29, 1007) | 1094 × 1493 | (886, 27) |
+| Widening off, pane open | (15, 606) | 1411 × 1925 | (886, 27) |
+
+**Cleanup and limits.** The character addon selections, bag and map
+keep-open preferences, automatic scale owner, custom map size and widening
+setting matched the backup after clean exit. The saved bag X coordinate
+and map anchor differed by less than 0.001 UI unit, and scale by less
+than 0.000001. No visible shift. Left Battle.net and Companion open.
+`/offhand diag addons` reported 67 integrations, six saved rules and
+zero details at start and finish. BugGrabber stayed at 107 records through
+session 1729. No blocked action was observed. The taint log predates the run.
+Coverage was keyboard only. Controller, other displays, native Character,
+combat, instances, merchants, manual rules and reporter acceptance remain
+outside this pass.
 
 ## December 14 | forever-03 live results
 
@@ -61,7 +120,7 @@ the bag visible and merchant closed. After reload the populated Single view
 was at (894, 15) before any bag input. The bound B key left it there with
 `keepBagToggleOpen` enabled. After clicking Close and reloading, it stayed
 closed until B reopened it at (894, 15). The initial position before changing
-providers had been (886, 27). [Backpack receipt](../tests/compatibility/forever-backpack-release.json)
+providers had been (886, 27). [Backpack receipt](../tests/compatibility/forever-backpack-beta51-6387cc41.json)
 
 **OpenMap 0.8.19, API 1.7.** With the 1149 × 1568 custom size, widening off
 and the pane closed across reload, Offhand reported `setting-outer` and
@@ -117,7 +176,7 @@ pixel. Effective UI scale held at 0.365625. Comparing the map header, bag
 header and chat controls over ±10 pixels gave the best match at zero offset
 on both runs. The second run also matched the quest pane at zero offset.
 C reopened the replacement Character pane on Mainhand at its earlier
-position. [Restart receipt](../tests/compatibility/forever-workspace-restart.json)
+position. [Restart receipt](../tests/compatibility/forever-workspace-restart-beta51-6387cc41.json)
 
 **Cleanup and limits.** Restored the original backpack coordinates through
 the guarded placement and panel save paths after the restart comparisons.

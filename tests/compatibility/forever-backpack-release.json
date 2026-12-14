@@ -5,25 +5,25 @@
   "client": "Forever 1.60.1.71346",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-14",
-  "candidate": "6387cc41",
-  "package_sha256": "8d5752570b23b6338ce2893992672320002de0f9517a9c7a739e612ccd93e2fe",
+  "candidate": "b00ae891",
+  "package_sha256": "e53e21d5ba91ccccf2aa66b9de1d5f674794443903adfc77cfd7405415251d9c",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-03",
+    "Offhand": "2.1.5-beta.51 forever-04",
     "Companion": "2.1.9-beta.7 Windows Store",
     "Bags": "Blizzard combined, Baganator 874, Syndicator 295"
   },
   "companion_sha256": "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614",
   "cases": {
-    "native-to-baganator": "Disabled Baganator for the current character and reloaded. The combined Blizzard backpack was already visible on the portrait workspace. At 03:59:05 after re-enabling and saving the addon selection by character GUID, the native bag remained visible at 901,20 with merchant closed and combat false. After reload the populated Baganator Single view returned before any bag input.",
-    "bag-key-keep-open": "At 03:59:30 the B binding was TOGGLEBACKPACK and keepBagToggleOpen was true. B left the visible Single view at the same 894,15 position at 03:59:31.",
-    "closed-reload-and-reopen": "Clicked the visible close button at 03:59:39. Both views were closed. After reload at 04:00:05 both remained closed. B reopened Single at 894,15 on Offhand at 04:00:07."
+    "native-to-baganator": "Disabled Baganator for this character and reloaded. The Blizzard combined bag opened on Offhand at (901,20). Re-enabled Baganator and saved using the character GUID. At 04:35:21 the native bag remained visible with merchant closed and combat false. After reload the populated Baganator Single view returned before any bag input.",
+    "bag-key-keep-open": "At 04:35:46 B was TOGGLEBACKPACK and keepBagToggleOpen was true. B kept the bag visible at (894,15) at 04:35:48.",
+    "closed-reload-and-reopen": "Clicked Close. Both views were closed at 04:35:57. After reload both remained closed at 04:36:34. Pressing B reopened Single at (886,27) at 04:36:36, matching the original saved position."
   },
-  "observations": "Keyboard UI, 4000 x 2560, portrait left. Physical positions rounded from the lower left. Forever PID 51400, Companion PID 45164. Bag size 531 x 583. Before the native handoff the initial Single view was at 886,27. No new BugGrabber records during these checks through session 1721. Original Baganator selection restored.",
+  "observations": "Keyboard UI, 4000 x 2560 with portrait workspace on the left. Positions rounded in physical pixels from the lower left. Forever PID 43324, Companion 45164. Single measured 531 x 583. Original position (886,27), temporary handoff position (894,15). No new BugGrabber entries through session 1727. Original addon selection restored.",
   "deferred": [
     "Controller input, combat and merchant interactions were outside the backpack run."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-beta50-3d9a01e3.json",
+  "previous_receipt": "tests/compatibility/forever-backpack-beta51-6387cc41.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
