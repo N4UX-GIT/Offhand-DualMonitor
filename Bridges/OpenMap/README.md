@@ -11,6 +11,11 @@ breaks.
 
 ## What it does
 
+- In OpenMap 0.8.19, the minimum map width includes the visible quest
+  log in both modes. Offhand accounts for that space when fitting a narrow
+  workspace. If the window still reflects the previous widening option,
+  Offhand waits for the current dimensions before saving a new size.
+
 - Enabling camera follow centers the outdoor map on the player at its current
   zoom the next time the stitched window is on the workspace and combat has
   ended. Panning away pauses tracking. Middle-click the map to resume.

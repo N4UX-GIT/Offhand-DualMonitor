@@ -133,6 +133,12 @@ function Contract.GetWindowSidebarWidth(map, db, tick)
         return
     end
     local rule = outer and "outer" or "body"
+    -- A preference change can precede the vendor's resize by several
+    -- ticks. Never learn the old width convention over an explicit switch.
+    if DeclaresWidthMode(db) and reviewed ~= rule then
+        observed = nil
+        return
+    end
     if reviewed == rule then
         if disputed then disputedDB, disputedVersion = nil, nil end
         observed = nil
@@ -191,6 +197,15 @@ function Contract.GetSidebarWidthForRule(map, rule)
     local pane = type(log.GetWidth) == "function" and log:GetWidth()
     if not IsFiniteNumber(pane) or pane <= 0 then pane = layoutWidth end
     return layoutWidth or pane
+end
+
+-- OpenMap 0.8.19 uses MIN_W + LogWidth() for both grip modes.
+-- Only the width written back to windowSize depends on widenForLog.
+function Contract.GetMinimumWindowWidth(map, db, sidebar)
+    if DeclaresWidthMode(db) and sidebar == 0 then
+        sidebar = Contract.GetSidebarWidthForRule(map, "body") or sidebar
+    end
+    return 480 + sidebar
 end
 
 local function ValidOpenMapWindowSchema(db, requireWindowFields)

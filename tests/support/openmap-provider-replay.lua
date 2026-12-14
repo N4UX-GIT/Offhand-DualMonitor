@@ -302,4 +302,20 @@ if sizes.api >= 6 then
     end
 end
 local mode = version == "v0.8.19" and (" widenForLog=" .. tostring(widen)) or ""
+if variableWidth then
+    addon.db.externalMapAutoFitOwner = false
+    -- Native window after ResetWindow. No saved/live pair to infer from.
+    map:SetShown(false)
+    module:ResetWindow()
+    map:SetSize(1337, 689)
+    map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 15, 2078)
+    map:SetShown(true)
+    settle()
+    for i=1,3 do addon.Bridges:Refresh("tick") end
+    assert(not db.windowSize and provider:ReadScaleOption(), "native-size map stranded after reset")
+    assert(provider:Recover(false), "title recovery failed after reset")
+    assert(provider:Recover(true), "workspace recovery failed after reset")
+    assert(map:GetRight()*map:GetScale()<=metrics.workspaceRight+.01 and not db.windowSize,
+        "fit a native window using scale without inventing a saved width")
+end
 print("PASS: OpenMap " .. version .. mode .. " Window.lua placement, quest toggle, reopen and late span")

@@ -97,6 +97,36 @@ OpenMapAPI.major=2; Refuses(); OpenMapAPI.major=1
 module.MoveAnyOn=function() return true end; Refuses(); module.MoveAnyOn=nil
 OpenMapAPI.version=3; Refuses(); OpenMapAPI.version=4
 OpenMapDB.worldmap={}; Refuses(); OpenMapDB.worldmap=ownerDB
+-- 0.8.19 can reset to Blizzard dimensions on a restored-window login.
+-- Both the scale slider and Auto-Fit must work without a saved width.
+do
+    local priorDefaults, priorAPI = module.defaults, OpenMapAPI.version
+    module.defaults = {widenForLog=false}
+    local oldScale, oldAuto = ownerDB.windowScale, addon.db.externalMapAutoFitOwner
+    OpenMap.version, OpenMapAPI.version = "v0.8.19", 7
+    map.QuestLog = {shown=true, IsShown=function(self) return self.shown end, GetWidth=function() return 330 end}
+    map.questLogWidth = 333
+    for _, widen in ipairs({false,true}) do
+        ownerDB.widenForLog, ownerDB.windowSize = widen, false
+        assert(scale:GetState().available and scale:Set(.85) and ownerDB.windowScale == .85)
+        assert(scale:Set("AUTO") and scale:GetState().autoFit and ownerDB.windowSize == false)
+        ownerDB.windowSize = {widen and 667 or 1000,800}
+        assert(scale:GetState().available)
+        ownerDB.widenForLog = not widen
+        for i=1,3 do addon.Bridges:Refresh("tick") end
+        Refuses() -- stale dimensions from the previous mode cannot override the switch
+        map.QuestLog.shown = false
+        ownerDB.windowSize = {1000,800}
+        assert(scale:GetState().available)
+        map.QuestLog.shown = true
+    end
+    ownerDB.widenForLog = "false"
+    Refuses()
+    map.QuestLog, map.questLogWidth, ownerDB.widenForLog = nil, nil, nil
+    ownerDB.window, ownerDB.windowSize, ownerDB.windowScale = anchor, size, oldScale
+    map.scale, addon.db.externalMapAutoFitOwner = oldScale, oldAuto
+    module.defaults, OpenMapAPI.version = priorDefaults, priorAPI
+end
 -- An unknown provider uses a partial-width quest pane. Even a numeric
 -- setting invokes the owner's Apply, so it must pass the sizing guard.
 OpenMap.version="v0.9.0-test"

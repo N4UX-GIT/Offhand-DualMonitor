@@ -351,7 +351,7 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
         -- OpenMap's own corner grips bottom out at 480 x 320. Preserve its
         -- text scale where possible; reduce it only if the minimum frame
         -- cannot fit. A smaller, existing native frame need never grow.
-        local minW, minH = math.min(w, 480 + sidebarWidth), math.min(h, 320)
+        local minW, minH = math.min(w, Contract.GetMinimumWindowWidth(map, db, sidebarWidth)), math.min(h, 320)
         local keepNativeSize = not db.windowSize and map.QuestLog and map.QuestLog:IsShown()
         if keepNativeSize then
             -- No saved/live pair establishes the encoding of a first custom
