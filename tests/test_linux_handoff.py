@@ -1,5 +1,6 @@
 import hashlib
 import importlib.util
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -108,26 +109,41 @@ class LinuxHandoff(unittest.TestCase):
             request.assert_called_once_with("releases/tags/" + tag)
 
     def test_publish_advances_one_ref_after_verification(self):
-        with patch.object(sync, "api") as request:
+        with patch.object(sync, "api") as request, patch.object(sync.time, "sleep"):
             request.side_effect = [
                 {"object": {"sha": "prior"}}, {"tree": {"sha": "old-tree"}},
-                {"sha": "verified-tree"}, {"sha": "next"}, {"object": {"sha": "main"}},
-                {}, {"object": {"sha": "next"}}]
+                {"sha": "verified-tree"}, {"sha": "next"}, {},
+                {"object": {"sha": "main"}}, {"object": {"sha": "next"}}]
             sync.promote("linux-companion-v1.2.3", "packages", "main")
             calls = request.call_args_list
             self.assertEqual(calls[2].args[1]["base_tree"], "packages")
             self.assertEqual(calls[3].args[1]["parents"], ["prior"])
-            self.assertEqual(calls[-2].args[0], "check-runs")
-            self.assertEqual(calls[-2].args[1]["head_sha"], "next")
+            self.assertEqual(calls[-3].args[0], "check-runs")
+            self.assertEqual(calls[-3].args[1]["head_sha"], "next")
             self.assertEqual(calls[-1].args, ("git/refs/heads/linux-downloads",
                                              {"sha": "next", "force": False}, "PATCH"))
 
+    def test_only_pending_verification_retries_the_same_update(self):
+        main = {"object": {"sha": "main"}}
+        pending = subprocess.CalledProcessError(
+            1, "gh", stderr=f'Required status check "{sync.CHECK}" is expected.')
+        with patch.object(sync, "api") as request, patch.object(sync.time, "sleep"):
+            request.side_effect = [main, pending, main, {"object": {"sha": "next"}}]
+            sync.advance("next", "main")
+            self.assertEqual(request.call_args_list[1], request.call_args_list[3])
+            request.side_effect = [main, pending] * 5
+            with self.assertRaisesRegex(ValueError, "in time"):
+                sync.advance("next", "main")
+            request.side_effect = [main, subprocess.CalledProcessError(1, "gh", stderr="Not a fast forward")]
+            with self.assertRaises(subprocess.CalledProcessError):
+                sync.advance("next", "main")
+
     def test_idempotent_and_stale_promotions_do_not_move_branch(self):
-        with patch.object(sync, "api") as request:
+        with patch.object(sync, "api") as request, patch.object(sync.time, "sleep"):
             start = [{"object": {"sha": "prior"}}, {"tree": {"sha": "same"}}]
             request.side_effect = [*start, {"sha": "same"}]
             sync.promote("linux-companion-v1.2.3", "packages", "main")
-            request.side_effect = [*start, {"sha": "changed"}, {"sha": "next"},
+            request.side_effect = [*start, {"sha": "changed"}, {"sha": "next"}, {},
                                    {"object": {"sha": "different-main"}}]
             with self.assertRaisesRegex(ValueError, "stale"):
                 sync.promote("linux-companion-v1.2.3", "packages", "main")

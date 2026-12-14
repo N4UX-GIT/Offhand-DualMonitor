@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 from importlib.util import module_from_spec, spec_from_file_location
 
@@ -30,7 +31,10 @@ def api(path, data=None, method="POST"):
     if data is not None:
         args.extend(["--method", method, "--input", "-"])
     result = subprocess.run(args, input=json.dumps(data) if data is not None else None,
-                            text=True, stdout=subprocess.PIPE, check=True)
+                            text=True, capture_output=True)
+    if result.returncode:
+        print(result.stderr.strip(), file=sys.stderr)
+        result.check_returncode()
     return json.loads(result.stdout)
 
 
@@ -66,6 +70,27 @@ def verify_release(tag, expected, release):
             raise ValueError(f"Unverified release asset {name}")
 
 
+def advance(commit, main):
+    # Checks and branch rules are eventually consistent. Only retry the same
+    # verified commit when GitHub is still waiting for this specific check.
+    for delay in (3, 5, 10, 20, 40):
+        time.sleep(delay)
+        if api("git/ref/heads/main")["object"]["sha"] != main:
+            raise ValueError("Approval checkout is stale. Rerun against current main.")
+        try:
+            updated = api(f"git/refs/heads/{BRANCH}", {"sha": commit, "force": False}, "PATCH")
+        except subprocess.CalledProcessError as exc:
+            error = (exc.stderr or "") + (exc.stdout or "")
+            if CHECK not in error or "is expected" not in error:
+                raise
+            print("Waiting for GitHub to register the verification check")
+            continue
+        if updated["object"]["sha"] != commit:
+            raise ValueError("Unexpected download branch revision")
+        return
+    raise ValueError("GitHub did not register the verification check in time")
+
+
 def promote(tag, tree, main):
     ref = f"heads/{BRANCH}"
     previous = api(f"git/ref/{ref}")["object"]["sha"]
@@ -73,6 +98,7 @@ def promote(tag, tree, main):
     release_url = f"https://github.com/{REPO}/releases/tag/{tag}"
     readme = (f"# Offhand Linux Companion {tag.removeprefix('linux-companion-v')}\n\n"
               f"[Release notes and original packages]({release_url}) · "
+              f"[SHA-256 checksums]({stage.SUMS}) · "
               f"[Installation guide](https://github.com/{REPO}/tree/main/Companion/Linux#install)\n")
     # Reuse the reviewed Git blobs. No installer or release-provided code runs.
     target = api("git/trees", {"base_tree": tree, "tree": [
@@ -83,15 +109,11 @@ def promote(tag, tree, main):
         return
     commit = api("git/commits", {"tree": target, "parents": [previous],
                                 "message": f"Publish {tag} verified against {main}"})["sha"]
-    if api("git/ref/heads/main")["object"]["sha"] != main:
-        raise ValueError("Approval checkout is stale. Rerun against current main.")
     api("check-runs", {"name": CHECK, "head_sha": commit, "status": "completed",
                        "conclusion": "success", "details_url": release_url,
                        "output": {"title": tag, "summary": f"Six SHA-256 digests match {main}."}})
     # The non-forced, single ref update cannot replace a competing promotion.
-    updated = api(f"git/refs/{ref}", {"sha": commit, "force": False}, "PATCH")
-    if updated["object"]["sha"] != commit:
-        raise ValueError("Unexpected download branch revision")
+    advance(commit, main)
     print(f"Published {tag} at {commit}")
 
 
