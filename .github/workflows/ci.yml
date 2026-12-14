@@ -8,6 +8,21 @@ on:
     branches: [ main, addon/develop, companion/develop ]
 
 jobs:
+  linux-companion:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test Linux Companion against the addon in this checkout
+        working-directory: Companion/Linux
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y lua5.1 python3-xlib
+          OFFHAND_ADDON_ROOT="$GITHUB_WORKSPACE" /usr/bin/python3 -m unittest discover -s tests
+
   test:
     runs-on: windows-latest
 
@@ -34,6 +49,8 @@ jobs:
       - name: Verify an addon ZIP against the CI revision
         shell: pwsh
         run: |
+          python -m unittest discover -s tests -p test_linux_handoff.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Linux package handoff tests failed.' }
           python -m unittest discover -s tests -p test_verify_addon_archive.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Archive verifier tests failed.' }
           python -m unittest discover -s tests -p test_published_assets.py -v

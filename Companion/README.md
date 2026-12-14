@@ -1,6 +1,6 @@
 # Offhand Companion
 
-Native Windows desktop companion application for the Offhand World of Warcraft add-on. See [Linux.md](Linux.md) for the current experimental Wine path and the native-Linux implementation boundary.
+Native Windows desktop companion application for the Offhand World of Warcraft add-on. See [Linux.md](Linux.md) for native Linux tester packages and the experimental Wine path.
 
 ## Choose one setup method
 

@@ -1,11 +1,20 @@
 # Linux support
 
-## Current status
+## Native Linux Companion
 
-`Offhand.exe` is still a Windows .NET Framework/WinForms application. Its
-display enumeration, window discovery, border changes, window
-placement, clipping regions, and tray UI all use Win32 APIs. There is no native
-Linux executable in this repository yet.
+[Download Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0) · [Installation instructions](Linux/docs/INSTALL.md) · [Getting started](Linux/docs/GETTING_STARTED.md)
+
+Linux by Abysmal Kabal. Choose the Debian, Fedora, openSUSE, Arch or per-user package
+for the desktop running WoW. Use one window-placement tool at a time. Start WoW in
+Windowed mode, confirm your folder and Mainhand in Companion, click **Span WoW Now**
+and type `/reload`. Use **Restore Window** to undo.
+
+Already using 0.9.0? These are the same files. Keep your installation and check this
+page for future releases. The 0.9.0 update button still checks the previous channel.
+
+[Linux source](Linux/) · [Report a problem](https://github.com/N4UX-GIT/Offhand-DualMonitor/issues) · [Release process](../Release/Linux/README.md)
+
+## Windows Companion under Wine
 
 Running the Windows Companion under Wine is an **experimental compatibility
 path**, not native Linux support. The Companion now falls back from
@@ -84,33 +93,3 @@ automatic retries for that WoW process so it does not repeatedly fight the
 desktop compositor. Review the activity-log diagnostic and use **Span WoW Now**
 for an explicit retry after correcting the runner, prefix, permissions, or
 display selection.
-
-## Native Linux implementation
-
-Native support requires a Linux application and window-system backends; adding
-more `kernel32.dll` imports cannot provide it. The existing monolithic
-`Program.cs` should first be separated into:
-
-1. A platform-neutral core for settings, selected-display planning, addon
-   layout validation, topology serialization, and Forever state recovery.
-2. A Windows backend retaining the current Win32 behavior.
-3. A Linux process/path backend using `/proc`, plus an explicit WoW-directory
-   chooser for Lutris, Bottles, Steam/Proton, and custom Wine layouts.
-4. An X11 backend using monitor geometry and EWMH window operations for
-   discovery, borderless placement, and restore.
-5. Wayland compositor adapters. Generic Wayland clients do not own global
-   window placement, so KDE, wlroots-based compositors, and GNOME may require
-   different supported integrations. The UI must report unsupported compositor
-   operations instead of claiming a successful span.
-
-Linux settings should use the XDG configuration directory and store a stable
-monitor identity plus the user-confirmed WoW root. The Linux backend must emit
-the same `Core/CompanionTopology.lua` schema as Windows so no addon-side fork is
-needed.
-
-Minimum acceptance criteria for a native build are two-display and one-screen
-split selection, explicit Mainhand choice, mixed orientation and negative
-coordinates, safe display disconnect, Span/Restore, display identification, addon
-layout diagnostics, topology writes, and Forever recovery across a cold
-launch. X11 can be the first supported backend; each Wayland compositor should
-remain opt-in until its full matrix passes.
