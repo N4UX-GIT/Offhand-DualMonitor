@@ -1,6 +1,33 @@
 # Beta 51 candidate | Forever QA
 
-## December 14 | forever-05 ready for live QA
+## December 14 | forever-06 combined test build
+
+Build commit `dfaa43dd` combines forever-05, main at `3497e66b` and
+suite-hud-9 at `23efb624`. The earlier suite-layouts trial supplied the
+narrow OpenMap grip and stale width mode regressions. Keep stock DPP
+0.8.2 installed. The developer patch is outside both packages.
+
+| Private package | SHA-256 |
+| --- | --- |
+| Offhand-v2.1.5-beta.51-forever-06.zip | `0033b37c098c7fcc9b73927a385a8ae377a23c0a2a7d157bbfe3422793695d7e` |
+| Offhand-Complete-v2.1.5-beta.51-forever-06.zip | `dbc69459c428778e01724943cdeb1f339e2f4d680a4b324d46fb206da7fe5d7d` |
+
+The Windows bundle includes the identical 294 addon files and verified
+Companion 2.1.9-beta.7 executable. Both archives passed readback. The
+installed suite-hud-9 was left in place. Its 16 runtime differences are
+the two OpenMap bridge files, Core/Init.lua, UI/Options.lua, UI/WhatsNew.lua
+and the 11 locales. QA labels differ separately.
+
+All 280 Lua suites, 56 Python tests, six OpenMap replays, the bridge
+audit, stock DPP simulation and both profile replays passed. Run the
+[Forever release pass](COMPATIBILITY.md#forever-release-pass) on the
+new addon ZIP with candidate ID `forever-06`. Check the ElvUI and
+DPP transfers separately, including Centered default bar docking,
+the OpenMap quest pane in both widening modes on a narrow workspace,
+and both download choosers. Backpack and workspace restart receipts
+need fresh live runs. No live result is claimed for this build.
+
+## December 14 | forever-05 history
 
 [PR #202](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/202) is included
 in local Beta 51 commit `4149453c`. Use the private addon-only package
