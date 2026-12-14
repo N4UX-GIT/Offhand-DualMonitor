@@ -257,6 +257,49 @@ if sizes.api >= 6 then
     assert(map:GetWidth()==1152 and map.QuestLog:GetWidth()==330 and map.questLogWidth==333)
     assert(provider:Recover(true) and db.windowSize==liveSize and db.windowSize[1]==savedWidth and map:GetWidth()==1152,
         "recovery must distinguish a fixed outer width from the provider's 333-unit quest allowance")
+    if variableWidth and not widen then
+        -- Forever 71346: vendor option setter changes the visible window with no Show.
+        local opts = {}
+        module:WindowOptions(opts, noop, function(info,value) db[info[1]]=value end, function() return false end)
+        local function tick()
+            addon.Bridges:Refresh("tick")
+            settle()
+            assert(not next(addon.Bridges.errors), next(addon.Bridges.errors))
+        end
+        addon.db.externalMapAutoFitOwner = "OpenMap"
+        tick()
+        local point = db.window
+        opts.widenForLog.set({"widenForLog"},true)
+        settle()
+        assert(map:GetWidth()==1485 and map:GetScale()==1)
+        local outOfCombat=InCombatLockdown
+        InCombatLockdown=function() return true end
+        tick()
+        assert(db.window==point and map:GetScale()==1, "combat must defer a live refit")
+        InCombatLockdown=outOfCombat
+        IsMouseButtonDown=function() return true end
+        tick()
+        assert(db.window==point and map:GetScale()==1, "a held mouse button must defer a live refit")
+        IsMouseButtonDown=nil
+        tick()
+        assert(map:GetScale()<.8 and map:GetLeft()>=0 and map:GetRight()*map:GetScale()<=1181.5
+            and db.windowSize==liveSize and db.window~=point, "live widening did not refit the open window")
+        point = db.window
+        for i=1,4 do tick() end
+        opts.widenForLog.set({"widenForLog"},false)
+        settle()
+        tick()
+        assert(map:GetWidth()==1152 and db.window==point, "contained geometry should not be rewritten")
+        addon.db.externalMapAutoFitOwner=false
+        db.windowScale,db.window=1,{"TOPLEFT","BOTTOMLEFT",15.179,2078}
+        point=db.window
+        map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",15.179,2078)
+        opts.widenForLog.set({"widenForLog"},true)
+        settle()
+        tick()
+        assert(map:GetWidth()==1485 and map:GetScale()==1 and db.window==point,
+            "numeric scale must keep control after live widening")
+    end
 end
 local mode = version == "v0.8.19" and (" widenForLog=" .. tostring(widen)) or ""
 print("PASS: OpenMap " .. version .. mode .. " Window.lua placement, quest toggle, reopen and late span")

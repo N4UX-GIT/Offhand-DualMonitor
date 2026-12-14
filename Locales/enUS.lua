@@ -1443,14 +1443,14 @@ L["COMPANION_PRIMARY_WORKSPACE"] = " (primary)"
 
 -- Explicit OpenMap title recovery.
 L["OPENMAP_RECOVERY_BUTTON"] = "Recover OpenMap title"
-L["OPENMAP_RECOVERY_TIP"] = "Bring the windowed OpenMap title bar back to Mainhand. OpenMap remembers its position."
-L["OPENMAP_RECOVERY_DONE"] = "Map title recovered on Mainhand. Drag its top title bar to place it."
+L["OPENMAP_RECOVERY_TIP"] = "Fit the whole OpenMap window on Mainhand. OpenMap remembers its position and any size or scale changes."
+L["OPENMAP_RECOVERY_DONE"] = "OpenMap recovered on Mainhand. Drag its top title bar to place it."
 L["OPENMAP_RECOVERY_COMBAT"] = "Leave combat, then try Recover OpenMap title again."
 L["OPENMAP_RECOVERY_UNAVAILABLE"] = "Offhand could not read the OpenMap window bounds. Reopen the map and try again."
 L["OPENMAP_WORKSPACE_BUTTON"] = "Move OpenMap to Offhand"
 L["OPENMAP_WORKSPACE_HELP"] = "OpenMap saves its own windowed position. Use its title bar or Move OpenMap to Offhand to save the position. Set the map frame rate cap in OpenMap’s Look settings."
 L["OPENMAP_WORKSPACE_DONE"] = "OpenMap's windowed position is saved on Offhand."
-L["OPENMAP_WORKSPACE_FIT"] = "Even OpenMap’s smallest window exceeds the workspace. Choose a larger workspace or reduce WoW’s UI scale."
+L["OPENMAP_WORKSPACE_FIT"] = "Even OpenMap’s smallest window exceeds the available space. Choose a larger display or reduce WoW’s UI scale."
 
 -- Map scale ownership and availability.
 L["MAP_SCALE_TARGET_HELP"] = "Scales the map on its current monitor. Auto Fit fits that monitor."

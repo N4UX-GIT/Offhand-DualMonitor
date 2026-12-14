@@ -341,6 +341,33 @@ VendorDrag("OpenMap",1250,1000)
 assert(Inside(1097.14,3047.62,4.57,1101.71), "a Mainhand drop below its bottom edge also needs fitting")
 assert(recovery:Run() and recovery:Run(true) and Inside(0,1097.14,0,1950.48))
 
+-- Forever 71346: a reachable title still left the bottom 80px off Mainhand.
+do
+    local previous = metrics
+    local oldPoint,oldScale,oldSize=db.window,db.windowScale,db.windowSize
+    local oldAnchor,oldW,oldH=map.point,map.width,map.height
+    metrics={isSpanned=true,gameLeft=1181.54,gameRight=3282.05,gameBottom=4.92,gameTop=1186.46}
+    UIParent.GetWidth=function() return 3282.05 end
+    addon.db.externalMapAutoFitOwner=false
+    local custom={1149,1568}
+    map:SetSize(unpack(custom))
+    map:SetScale(.78)
+    db.windowSize,db.windowScale=custom,.78
+    assert(recovery:Run() and Inside(1181.54,3282.05,4.92,1186.46), "Mainhand clipped a tall custom map")
+    assert(db.windowScale<.78 and db.windowSize==custom and addon.db.externalMapAutoFitOwner==false)
+    map:SetScale(.75)
+    db.windowScale=.75
+    assert(recovery:Run() and Inside(1181.54,3282.05,4.92,1186.46) and db.windowScale==.75,
+        "reduce the title inset before changing a scale that already fits")
+    metrics.gameTop=149
+    Refuses("workspace-fit")
+    map.point,map.width,map.height,map.scale=oldAnchor,oldW,oldH,oldScale
+    db.window,db.windowScale,db.windowSize=oldPoint,oldScale,oldSize
+    metrics=previous
+    UIParent.GetWidth=function() return 3047.62 end
+    addon.db.externalMapAutoFitOwner="OpenMap"
+end
+
 -- Opting in, then logging in with that preference, cannot depend on the
 -- Escape observer or which addon loaded the map root first.
 local function FreshMap() return setmetatable({}, {__index=map}) end
