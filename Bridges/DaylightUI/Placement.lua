@@ -437,41 +437,205 @@ local function layoutStale()
 end
 ns.layoutStale = layoutStale
 
+-- DaylightUI 2.8.6+ (Plugins.KeepsProfiles) refuses to let another addon
+-- replace or delete a saved profile: a plugin may only add one.
+local function guardsProfiles()
+    return type(DUI.Plugins) == "table" and type(DUI.Plugins.KeepsProfiles) == "function"
+end
+
+-- A profile's name without one " Offhand" or " Offhand <n>" this bridge
+-- added to it, so "Main Offhand 2" is made from "Main" again.
+local function profileBase(current)
+    for _, pattern in ipairs({ "^(.-) Offhand %d+$", "^(.-) Offhand$" }) do
+        local base = string.match(current, pattern)
+        if base then
+            return base ~= "" and base or current
+        end
+    end
+    return current
+end
+
+local function hasProfile(Profiles, name)
+    if type(Profiles.Names) ~= "function" then return false end
+    local ok, names = pcall(Profiles.Names)
+    if not ok or type(names) ~= "table" then return false end
+    for _, saved in ipairs(names) do
+        if saved == name then return true end
+    end
+    return false
+end
+
+-- This character's profile slot: "character", or the spec group with dual spec.
+local function profileSlot(Profiles)
+    if type(Profiles.CurrentSlot) == "function" then
+        local ok, slot = pcall(Profiles.CurrentSlot)
+        if ok and slot ~= nil then return slot end
+    end
+    return "character"
+end
+
+-- Whether the game already holds as many account layouts as it allows (a
+-- new profile needs one more). Unknown counts as room.
+local function layoutsFull()
+    local types = Enum and Enum.EditModeLayoutType
+    if type(EditMode.MaxLayouts) ~= "function" or type(C_EditMode) ~= "table"
+        or type(C_EditMode.GetLayouts) ~= "function" or type(types) ~= "table" then return false end
+    local okMax, max = pcall(EditMode.MaxLayouts)
+    if not okMax or type(max) ~= "number" then return false end
+    local ok, info = pcall(C_EditMode.GetLayouts)
+    if not ok or type(info) ~= "table" or type(info.layouts) ~= "table" then return false end
+    local count = 0
+    for _, saved in ipairs(info.layouts) do
+        if type(saved) == "table" and saved.layoutType == types.Account then count = count + 1 end
+    end
+    return count >= max
+end
+
+-- "<base> Offhand", then "<base> Offhand 2" to 9, the first DaylightUI
+-- takes: base cut short so the whole name fits.
+local function freeProfileName(Profiles, base)
+    local maxLen = type(Profiles.MAX_NAME) == "number" and Profiles.MAX_NAME or 32
+    for i = 1, 9 do
+        local suffix = i == 1 and " Offhand" or (" Offhand " .. i)
+        local stem = base
+        if #stem + #suffix > maxLen then
+            stem = (string.gsub(string.sub(stem, 1, math.max(0, maxLen - #suffix)), "%s+$", ""))
+        end
+        local candidate = stem .. suffix
+        if type(Profiles.CheckName) == "function" then
+            local ok, tidied = pcall(Profiles.CheckName, candidate)
+            if ok and type(tidied) == "string" then return tidied end
+        elseif not hasProfile(Profiles, candidate) then
+            return candidate
+        end
+    end
+end
+
+-- DaylightUI 2.8.6+: the bundled layout (moved over, above) goes into a new
+-- profile, a copy of the current one, and this character switches to it; the
+-- current profile is left as it is. The profile made for this monitor setup
+-- from the same one is used again. True when done; false to move the action
+-- bars only.
+local function ApplyAsProfile()
+    local Profiles = DUI.Profiles
+    local layout, bundled
+    if type(Profiles) == "table" and type(Profiles.Current) == "function" and type(Profiles.Create) == "function"
+        and type(Profiles.Assign) == "function" and type(EditMode.Install) == "function"
+        and type(EditMode.Base) == "function" then
+        local ok, l, b = pcall(EditMode.Base)
+        if ok then layout, bundled = l, b end
+    end
+    local current
+    if bundled and type(layout) == "table" then
+        local ok, name = pcall(Profiles.Current)
+        if ok and type(name) == "string" and name ~= "" then current = name end
+    end
+    if not current then
+        Print("couldn't add a DaylightUI profile for this layout (this DaylightUI version has no way to add one); moving the action bars only.")
+        return false
+    end
+
+    local base = profileBase(current)
+    local slot = profileSlot(Profiles)
+    local db = ns.DB()
+    local made = type(db.profiles) == "table" and db.profiles[signature()]
+    local earlier = type(made) == "table" and made[base]
+    if type(earlier) == "string" and earlier ~= current then
+        if hasProfile(Profiles, earlier) then
+            pcall(Profiles.Assign, slot, earlier)
+            if type(EditMode.UseProfile) == "function" then
+                local okCall, used, why = pcall(EditMode.UseProfile, earlier)
+                if okCall and used == false then
+                    Print("DaylightUI will set that profile's layout after the reload (" .. tostring(why) .. ").")
+                end
+            end
+            Print("switched this character to the DaylightUI profile " .. earlier .. " made earlier for this monitor setup.")
+            return true
+        end
+        made[base] = nil
+    end
+
+    if layoutsFull() then
+        Print("the game has no room for another Edit Mode layout (delete one in Edit Mode, then /ohdaylight apply again); moving the action bars only.")
+        return false
+    end
+    local candidate = freeProfileName(Profiles, base)
+    if not candidate then
+        Print("couldn't find a free name for a new DaylightUI profile; moving the action bars only.")
+        return false
+    end
+    local okCall, name, why = pcall(Profiles.Create, candidate)
+    if not okCall or type(name) ~= "string" then
+        Print("couldn't add a DaylightUI profile (" .. tostring(okCall and why or name) .. "); moving the action bars only.")
+        return false
+    end
+    local okInstall, done, whyNot = pcall(EditMode.Install, layout, name)
+    if not okInstall or done ~= true then
+        Print("added the DaylightUI profile " .. name .. " but couldn't give it the moved layout ("
+            .. tostring(okInstall and whyNot or done) .. "); moving the action bars only. You can delete that profile in DaylightUI's options.")
+        return false
+    end
+    pcall(Profiles.Assign, slot, name)
+    if type(db.profiles) ~= "table" then db.profiles = {} end
+    local sig = signature()
+    db.profiles[sig] = db.profiles[sig] or {}
+    db.profiles[sig][base] = name
+    Print("added the DaylightUI profile " .. name .. " with the layout moved onto Offhand's game area and switched this character to it. Your profile " .. current .. " is unchanged.")
+    return true
+end
+
+-- Remembers the rectangle the layout now fits, and reloads.
+local function recordAndReload()
+    local db = ns.DB()
+    db.rect = signature()
+    db.dismissedRect = nil
+    if ns.FlushDB then ns.FlushDB() end
+    ReloadUI()
+end
+
 -- Rebuilds DaylightUI's layout for the rectangle: the bundled layout
 -- (moved over, above) put in place as ours, then every part written into
 -- it, and the reload a layout write needs.
--- Supports both DaylightUI 2.2.3+ (EditMode.Replace) and 2.2.1 (EditMode.ImportLayout).
+-- Supports DaylightUI 2.8.6+ (a new profile, above), 2.2.3+ (EditMode.Replace)
+-- and 2.2.1 (EditMode.ImportLayout).
 local function Apply()
     if InCombatLockdown() then
         Print("can't change the layout in combat.")
         return
     end
-    local layout, bundled
-    if type(EditMode.Base) == "function" then
-        layout, bundled = EditMode.Base()
-    end
-    local toText = C_EditMode and C_EditMode.ConvertLayoutInfoToString
-    local replaceLayout = type(EditMode.Replace) == "function" and EditMode.Replace
-        or (type(EditMode.ImportLayout) == "function" and EditMode.ImportLayout)
-    if bundled and layout and type(toText) == "function" and replaceLayout then
-        if layout.layoutName == nil and type(EditMode.Name) == "function" then
-            layout.layoutName = EditMode.Name()
+    if guardsProfiles() then
+        if ApplyAsProfile() then
+            recordAndReload()
+            return
         end
-        if layout.layoutType == nil and Enum and Enum.EditModeLayoutType then
-            layout.layoutType = Enum.EditModeLayoutType.Account
+    else
+        local layout, bundled
+        if type(EditMode.Base) == "function" then
+            layout, bundled = EditMode.Base()
         end
-        local ok, text = pcall(toText, layout)
-        local done, why = false, "the game couldn't share it"
-        if ok and type(text) == "string" then
-            local callOk, res, err = pcall(replaceLayout, text)
-            if callOk then
-                done, why = res, err
-            else
-                done, why = false, tostring(res)
+        local toText = C_EditMode and C_EditMode.ConvertLayoutInfoToString
+        local replaceLayout = type(EditMode.Replace) == "function" and EditMode.Replace
+            or (type(EditMode.ImportLayout) == "function" and EditMode.ImportLayout)
+        if bundled and layout and type(toText) == "function" and replaceLayout then
+            if layout.layoutName == nil and type(EditMode.Name) == "function" then
+                layout.layoutName = EditMode.Name()
             end
-        end
-        if not done then
-            Print("couldn't rebuild the whole layout (" .. tostring(why) .. "); moving the action bars only.")
+            if layout.layoutType == nil and Enum and Enum.EditModeLayoutType then
+                layout.layoutType = Enum.EditModeLayoutType.Account
+            end
+            local ok, text = pcall(toText, layout)
+            local done, why = false, "the game couldn't share it"
+            if ok and type(text) == "string" then
+                local callOk, res, err = pcall(replaceLayout, text)
+                if callOk then
+                    done, why = res, err
+                else
+                    done, why = false, tostring(res)
+                end
+            end
+            if not done then
+                Print("couldn't rebuild the whole layout (" .. tostring(why) .. "); moving the action bars only.")
+            end
         end
     end
     if type(EditMode.Write) ~= "function" then
@@ -483,11 +647,7 @@ local function Apply()
         Print("couldn't write the layout: " .. tostring(callOk and why or ok) .. ".")
         return
     end
-    local db = ns.DB()
-    db.rect = signature()
-    db.dismissedRect = nil
-    if ns.FlushDB then ns.FlushDB() end
-    ReloadUI()
+    recordAndReload()
 end
 
 local function DismissForCurrentArea()
@@ -499,7 +659,10 @@ end
 
 local function Ask()
     local dialog = StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY or {}
-    dialog.text = "DaylightUI's action bars and game frames are laid out for a different screen area than Offhand's game monitor. Move them onto it? (Rebuilds the DaylightUI Edit Mode layout and reloads.)"
+    dialog.text = "DaylightUI's action bars and game frames are laid out for a different screen area than Offhand's game monitor. Move them onto it? "
+        .. (guardsProfiles()
+            and "(Adds a new DaylightUI profile with the layout moved over, switches this character to it and reloads; your current profile is left as it is.)"
+            or "(Rebuilds the DaylightUI Edit Mode layout and reloads.)")
     dialog.button1 = "Apply and reload"
     dialog.button2 = LATER or "Later"
     dialog.button3 = "Keep current"

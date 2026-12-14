@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DaylightUI 2.8.6 on Forever (thanks to Kintrok): DaylightUI 2.8.6 no longer lets other addons replace a saved profile's layout, so **Apply and reload** now adds a new DaylightUI profile (for example "Main Offhand") with the layout moved onto Mainhand and switches your character to it. Your existing profile is left unchanged. Applying again on the same monitor setup switches back to that profile instead of making another. If no profile can be added, only the action bars are moved, as before.
+
 ## [2.1.5-beta.50]
 
 Paired with Windows Companion **2.1.9-beta.7**.

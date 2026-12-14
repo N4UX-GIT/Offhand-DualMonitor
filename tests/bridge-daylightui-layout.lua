@@ -1,4 +1,4 @@
--- Built-in Bridges/DaylightUI layout, Edit Mode (2.2.1 & 2.2.3), scenes,
+-- Built-in Bridges/DaylightUI layout, Edit Mode (2.2.1, 2.2.3 & 2.8.6 profiles), scenes,
 -- catalog/edit-mode bridge integration, legacy stand-down, and inert load.
 
 local DIR = "Bridges/DaylightUI/"
@@ -157,6 +157,44 @@ local function Setup(options)
         if options.legacyImportLayout then
             DaylightUI.EditMode.Replace = nil
             DaylightUI.EditMode.ImportLayout = function(text) env.importedWith = text; return true end
+        end
+        if options.guardedProfiles then
+            -- DaylightUI 2.8.6: profiles a plugin may add but never replace.
+            local EM = DaylightUI.EditMode
+            env.profiles, env.currentProfile, env.slot = { "Main" }, "Main", 2
+            env.created, env.installResult = {}, true
+            DaylightUI.Plugins = { KeepsProfiles = function() return nil end }
+            DaylightUI.Profiles = {
+                MAX_NAME = 32,
+                Current = function() return env.currentProfile end,
+                Names = function() return env.profiles end,
+                CheckName = function(name)
+                    if #name > 32 then return nil, "that name is too long" end
+                    for _, saved in ipairs(env.profiles) do
+                        if saved:lower() == name:lower() then return nil, "that name is already taken" end
+                    end
+                    return name
+                end,
+                Create = function(name)
+                    if env.createFails then return nil, env.createFails end
+                    env.created[#env.created + 1] = name
+                    env.profiles[#env.profiles + 1] = name
+                    return name
+                end,
+                CurrentSlot = function() return env.slot end,
+                Assign = function(slot, name) env.assigned = { slot, name } end,
+            }
+            EM.Install = function(base, profile)
+                env.installed = { base, profile }
+                return env.installResult, env.installWhy
+            end
+            EM.UseProfile = function(profile) env.usedProfile = profile; return true end
+            EM.MaxLayouts = function() return env.maxLayouts end
+            EM.Replace = function(text)
+                env.replacedWith = text
+                return false, "a plugin can add a profile, never replace or delete one"
+            end
+            C_EditMode.GetLayouts = function() return { layouts = env.layouts or {} } end
         end
         env.register = DaylightUI.Movers.Register
     end
@@ -362,6 +400,99 @@ SlashCmdList.OFFHANDDAYLIGHTUI("apply")
 StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY.OnAccept()
 assert(env.importedWith == "SHARE_LAYOUT_STRING" and env.wrote == 1 and env.reloads == 1,
     "Apply must still fall back to DaylightUI 2.2.1 EditMode.ImportLayout")
+local UNGUARDED_TEXT = "DaylightUI's action bars and game frames are laid out for a different screen area than Offhand's game monitor. Move them onto it? (Rebuilds the DaylightUI Edit Mode layout and reloads.)"
+assert(StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY.text == UNGUARDED_TEXT,
+    "without DaylightUI's profile guard the prompt text must stay as it was")
+
+-- DaylightUI 2.8.6 refuses Replace from other addons: Apply adds a profile.
+local function said(text)
+    for _, line in ipairs(env.chat) do
+        if line:find(text, 1, true) then return true end
+    end
+    return false
+end
+local function guardedApply()
+    SlashCmdList.OFFHANDDAYLIGHTUI("apply")
+    StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY.OnAccept()
+end
+
+ns = Setup({ guardedProfiles = true })
+env.base = { systems = {} }
+SlashCmdList.OFFHANDDAYLIGHTUI("apply")
+assert(StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY.text:find("profile", 1, true)
+    and StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY.text ~= UNGUARDED_TEXT,
+    "with DaylightUI's profile guard the prompt must say it adds a profile")
+StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY.OnAccept()
+db = ns.DB()
+assert(#env.created == 1 and env.created[1] == "Main Offhand", "a guarded apply must create \"Main Offhand\" from \"Main\"")
+assert(env.installed and env.installed[1] == env.base and env.installed[2] == "Main Offhand",
+    "Install must get the layout table from Base and the new profile")
+assert(env.assigned and env.assigned[1] == 2 and env.assigned[2] == "Main Offhand",
+    "the character's current slot must be assigned the new profile")
+assert(env.replacedWith == nil and not env.wrote, "a guarded apply must neither Replace nor Write")
+assert(env.flushes == 1 and env.reloads == 1, "a guarded apply must flush and reload once")
+assert(db.rect == ns.signature() and db.profiles[ns.signature()].Main == "Main Offhand",
+    "a guarded apply must remember the rect and the profile made for it")
+assert(said("Your profile Main is unchanged"), "a guarded apply must say the old profile is unchanged")
+
+-- Again on the same monitor setup: the profile made earlier is used again.
+env.assigned, env.installed = nil, nil
+guardedApply()
+assert(#env.created == 1, "applying again must not create a second profile")
+assert(env.assigned and env.assigned[1] == 2 and env.assigned[2] == "Main Offhand" and env.usedProfile == "Main Offhand",
+    "applying again must switch to the profile made earlier and activate its layout")
+assert(env.installed == nil and env.replacedWith == nil and not env.wrote and env.reloads == 2,
+    "reusing the profile installs and writes nothing, then reloads")
+
+-- Already on the earlier profile (its layout stale): a numbered one is made.
+env.currentProfile = "Main Offhand"
+guardedApply()
+assert(#env.created == 2 and env.created[2] == "Main Offhand 2" and env.installed[2] == "Main Offhand 2",
+    "on the earlier profile a stale apply must create \"Main Offhand 2\"")
+assert(db.profiles[ns.signature()].Main == "Main Offhand 2", "the new profile replaces the remembered one")
+-- No profile remembered (another monitor setup): the base name is "Main" again.
+db.profiles = nil
+env.currentProfile = "Main Offhand 2"
+guardedApply()
+assert(#env.created == 3 and env.created[3] == "Main Offhand 3",
+    "a profile made for another monitor setup must take the next free number from its base name")
+assert(env.replacedWith == nil and not env.wrote and env.reloads == 4)
+
+-- No room for another account layout: the action bars only.
+ns = Setup({ guardedProfiles = true })
+env.base = { systems = {} }
+env.maxLayouts, env.layouts = 1, { { layoutType = 1, layoutName = "Daylight" } }
+guardedApply()
+assert(#env.created == 0 and env.wrote == 1 and said("no room") and env.reloads == 1,
+    "with no room for a layout, apply must move the action bars only and still reload")
+assert(env.replacedWith == nil and ns.DB().rect == ns.signature())
+
+-- DaylightUI refuses the new profile: the action bars only.
+ns = Setup({ guardedProfiles = true })
+env.base = { systems = {} }
+env.createFails = "nope"
+guardedApply()
+assert(env.wrote == 1 and said("nope") and env.installed == nil and env.reloads == 1,
+    "a refused Create must fall back to the action bars only")
+
+-- DaylightUI won't install the layout: the profile is left unassigned.
+ns = Setup({ guardedProfiles = true })
+env.base = { systems = {} }
+env.installResult, env.installWhy = false, "refused"
+guardedApply()
+assert(said("refused") and env.assigned == nil and env.wrote == 1 and env.replacedWith == nil,
+    "a refused Install must not assign the profile and must move the action bars only")
+assert(ns.DB().profiles == nil, "a profile without the layout must not be remembered")
+
+-- A long profile name is cut so the new one fits.
+ns = Setup({ guardedProfiles = true })
+env.base = { systems = {} }
+env.currentProfile = string.rep("a", 32)
+env.profiles = { env.currentProfile }
+guardedApply()
+local long = env.created[1]
+assert(type(long) == "string" and #long <= 32 and long:sub(-8) == " Offhand",
+    "a profile made from a 32-character name must fit in 32 bytes and end in \" Offhand\"")
 
 -- The older DaylightOffhand addon still enabled: stand aside.
 ns = Setup({ before = { function() _G.DaylightOffhandArea = Frame("DaylightOffhandArea") end } })
@@ -966,4 +1097,4 @@ do
     assert(x == 40 and y == 1500, "a missing vendor accessor preserves the original getter")
 end
 
-print("PASS: built-in DaylightUI bridge inert load, contract purity, 2.2.3/2.2.6 unlock bar & CDM editor, HUD actions, game area, movers, redirects, rolls, staleness, stacked scenes, whisper drawer, persistent dismiss, and legacy stand-down")
+print("PASS: built-in DaylightUI bridge inert load, contract purity, 2.2.3/2.2.6 unlock bar & CDM editor, HUD actions, game area, movers, redirects, rolls, staleness, stacked scenes, whisper drawer, persistent dismiss, 2.8.6 apply as a new profile, and legacy stand-down")
