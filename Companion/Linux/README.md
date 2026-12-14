@@ -51,8 +51,11 @@ keeps previous versions.
 | Bazzite or per-user installation | `offhand-companion-per-user.tar.gz` |
 
 0.9.0 is the original tester build. Its updater still checks the previous
-distribution channel. Check the [Linux guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
-for new packages. If you already run 0.9.0, there is no need to reinstall.
+distribution channel. Check this section for new packages. If you already
+run 0.9.0, there is no need to reinstall.
+
+For the experimental Windows Companion under Wine, see the
+[Wine setup guide](../Linux.md#windows-companion-under-wine).
 
 Not tested yet: SteamOS on the Steam Deck.
 
