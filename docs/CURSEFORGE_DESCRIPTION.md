@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are **Offhand 2.1.5 Beta 50**, **Windows Companion 2.1.9 Beta 7** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are **Offhand 2.1.5 Beta 50**, **Windows Companion 2.1.9 Beta 7** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
@@ -55,7 +55,7 @@ Upgrading an existing manual ZIP install? Follow the [generated-file backup inst
 **Choose how to place the WoW window.** Companion is a separate, optional app:
 
 - **Windows (Recommended):** [Get Companion from Microsoft Store](https://apps.microsoft.com/detail/9PL4PW84Q90W) for borderless placement, including mixed resolutions and stacked monitors. Leave **Auto-span WoW on launch** off for first setup. [Windows setup guide](https://www.offhandwow.com/companion.html)
-- **Linux** · [Download Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0) for Debian, Fedora, openSUSE, Arch or a per-user installation. [Linux setup guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md) · Linux by Abysmal Kabal.
+- **Linux** · [Download and set up Linux Companion](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install) for Debian, Fedora, openSUSE, Arch or a per-user installation. Linux by Abysmal Kabal.
 - **macOS** · Follow the [manual setup steps](https://www.offhandwow.com/manual-spanning.html#macos) or join the [Offhand Discord](https://discord.gg/J2P3SM6pAY) for test builds.
 - **Manual placement or FancyZones:** Resize Windowed WoW yourself, or snap it into a reusable PowerToys Canvas zone on Windows (FancyZones requires the same Windows scaling percentage on spanned displays). [Manual placement](https://www.offhandwow.com/manual-spanning.html#manual) · [FancyZones setup](https://www.offhandwow.com/manual-spanning.html#fancyzones)
 
@@ -144,7 +144,7 @@ Processing stays in your browser. The generated `Offhand_UserMedia` package cont
 
 Client targets include Retail, WoW Forever (1.60.x private realm), Conquest of Azeroth (3.3.5a), Classic Era / Hardcore / Season of Discovery, Burning Crusade Classic Anniversary, and Mists of Pandaria Classic, on their declared interfaces. Available HUD and panel features depend on the APIs exposed by your client. Interface declarations do not establish that every feature has been live-tested on every client build.
 
-On macOS and Linux you can place the game manually or use a suitable window manager. [Linux Companion 0.9.0 and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v0.9.0) are available on GitHub. For macOS test builds, join the [Offhand Discord](https://discord.gg/J2P3SM6pAY). If you run the Windows Companion under Wine, use the same user, `WINEPREFIX`, and Wine/Proton runner for WoW and Companion. This route is experimental. [Linux/Wine setup](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
+On macOS and Linux you can place the game manually or use a suitable window manager. [Linux Companion packages and checksums](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install) are available on GitHub. For macOS test builds, join the [Offhand Discord](https://discord.gg/J2P3SM6pAY). If you run the Windows Companion under Wine, use the same user, `WINEPREFIX`, and Wine/Proton runner for WoW and Companion. This route is experimental.
 
 ### Third-party UI addons
 

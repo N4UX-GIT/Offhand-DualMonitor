@@ -46,11 +46,17 @@ class LinuxHandoff(unittest.TestCase):
 
     def test_public_download_links(self):
         page = f"https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/linux-companion-v{LINUX_VERSION}"
+        install = "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install"
         for name in ("Website/index.html", "Website/support.html", "Website/companion.html",
                      "docs/CURSEFORGE_DESCRIPTION.md", "Companion/Linux.md", "README.md"):
             content = (ROOT / name).read_text(encoding="utf-8")
-            self.assertIn(page, content, name)
+            self.assertIn(install, content, name)
+            self.assertNotIn("/releases/tag/linux-companion-", content, name)
+            self.assertNotIn("/blob/main/Companion/Linux.md", content, name)
             self.assertNotIn("offhand-linux-companion-releases", content, name)
+        readme = (ROOT / "Companion/Linux/README.md").read_text(encoding="utf-8")
+        section = readme.split("\n## Install\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn(f"]({page})", section)
         instructions = (ROOT / "Companion/Linux/docs/INSTALL.md").read_text(encoding="utf-8")
         for asset in handoff.PACKAGES | {handoff.SUMS}:
             self.assertIn(page.replace("/tag/", "/download/") + "/" + asset, instructions)

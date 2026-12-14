@@ -4,7 +4,7 @@
 following N4UX's Windows Companion and the Mac Companion built from it.
 
 [Offhand](https://www.curseforge.com/wow/addons/offhand) is a World of Warcraft addon that puts WoW's game view on
-one screen (the **Mainhand**) and its own workspace of panels (chat, bags, map, quests…) on another screen or area
+one screen (the **Mainhand**) and its own workspace of panels (chat, bags, map, questsâ€¦) on another screen or area
 (the **Offhand**). The Companion is the small program that sets this up outside the game: it stretches WoW's
 window over the screens you choose and writes a layout file telling Offhand exactly where each part is.
 
@@ -51,8 +51,11 @@ keeps previous versions.
 | Bazzite or per-user installation | `offhand-companion-per-user.tar.gz` |
 
 0.9.0 is the original tester build. Its updater still checks the previous
-distribution channel. Check the [Linux guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/Companion/Linux.md)
-for new packages. If you already run 0.9.0, there is no need to reinstall.
+distribution channel. Check this section for new packages. If you already
+run 0.9.0, there is no need to reinstall.
+
+For the experimental Windows Companion under Wine, see the
+[Wine setup guide](../Linux.md#windows-companion-under-wine).
 
 Not tested yet: SteamOS on the Steam Deck.
 
@@ -68,7 +71,7 @@ Windows and Mac Companions:
 - **Header:** Offhand's logo, the Website, Discord and CurseForge links, and **?** for the help and setup guide.
 - **Setup tab:** **Span WoW Now** and **Restore Window**; **System Status** (WoW, the Offhand addon and its
   folder, the selected layout, auto-span); and **Configuration**: tick the displays to span, pick the **Mainhand
-  (game)**, turn on **Single-display 32:9 split** for one super-ultrawide, and **Workspace layout…** for the custom
+  (game)**, turn on **Single-display 32:9 split** for one super-ultrawide, and **Workspace layoutâ€¦** for the custom
   one-monitor layout (choose a monitor, set the widths, review it in green and gold, **Save plan**).
   **Identify Displays** shows "DISPLAY n" and its role on each screen.
 - **Advanced tab:** **Workspace and Startup** (auto-span on launch and its delay, start watching at login, how
@@ -85,7 +88,7 @@ Everything the window does is also a command:
 | --- | --- |
 | `offhand-companion` | Opens the window. |
 | `offhand-companion status` | Shows your desktop, displays, WoW folder, Offhand version, WoW's window and the planned layout. Paste this when asking for help. |
-| `offhand-companion displays` | Lists your displays and their names (DP-1, HDMI-2…). |
+| `offhand-companion displays` | Lists your displays and their names (DP-1, HDMI-2â€¦). |
 | `offhand-companion layout auto` | Automatic: two displays if you have two, split if you have one. |
 | `offhand-companion layout dual` / `split` | Two displays / one wide display halved. |
 | `offhand-companion custom --width 3840 --workspace 1280 --edge left` | Custom layout on one wide display: WoW's window width (or `--game 2560`, the game's width), the workspace's width inside it, and which edge of the display the window sits against (`left` or `right`). |
@@ -94,7 +97,7 @@ Everything the window does is also a command:
 | `offhand-companion span` | Stretches WoW and writes the layout now. |
 | `offhand-companion test` | Tries the span for 20 seconds: type `keep` and Enter to write the layout, or just Enter (or wait) to put WoW back. |
 | `offhand-companion frame 5112x1406` | Allows for the title bar Wine draws inside WoW's window: give the size WoW reports (see the guide). `frame none` undoes it. |
-| `offhand-companion delay 15` | Seconds after WoW starts before the automatic span (0–60). |
+| `offhand-companion delay 15` | Seconds after WoW starts before the automatic span (0â€“60). |
 | `offhand-companion border hide` / `show` | Hides Wine's title bar and border just off the screen (the default once `frame` is set), or shows them. |
 | `offhand-companion write` | Writes the layout from wherever WoW's window is now (if you placed it yourself). |
 | `offhand-companion restore` | Puts Offhand's original layout file back and WoW's window where it was. |
@@ -139,13 +142,13 @@ sizes it from inside Wine. `helper install` sets all of it up, Lutris included; 
 
 Whatever way is used, it then reads back where WoW's window really ended up and writes the layout from that, so the
 file always matches the screen. WoW is recognised only by the program name Wine gives its window (`Wow.exe`,
-`WowForever.exe`, `WowClassic.exe`…), never by its title, so the Battle.net launcher or a browser tab is never
+`WowForever.exe`, `WowClassic.exe`â€¦), never by its title, so the Battle.net launcher or a browser tab is never
 moved. The capability checks, the one-request move, the exact restore and the program-name rule follow N4UX's
 Offhand Linux probe.
 
 ## Windows feature parity review (0.8.0 draft)
 
-Open **Advanced → Clients, workspace plans and recovery**. Select a running game and confirm its edition folder. Automatic discovery includes Retail, Forever, Classic, Era and Anniversary in Wine/Proton prefixes. When another client shares the addon directory, close it before writing the shared layout file.
+Open **Advanced â†’ Clients, workspace plans and recovery**. Select a running game and confirm its edition folder. Automatic discovery includes Retail, Forever, Classic, Era and Anniversary in Wine/Proton prefixes. When another client shares the addon directory, close it before writing the shared layout file.
 
 The workspace editor accepts one game rectangle and up to three named workspaces. Coordinates start at the top left of each selected monitor. Save a plan, click **Span WoW Now**, then type `/reload` in WoW. The companion selects schema 2 for separate displays with a full game monitor and schema 3 for flexible arrangements. Saved output names and resolutions must match. A new or changed custom plan needs a successful manual span before automatic application. Choose **Use standard layout** to return to the standard display controls.
 
@@ -198,11 +201,11 @@ title bar and keeps its drawing area, is started through `--launch` as Lutris do
 
 ## License and credits
 
-Offhand, its Companion, its logo and its files are **© N4UX (Offhand Project), all rights reserved**, under
+Offhand, its Companion, its logo and its files are **Â© N4UX (Offhand Project), all rights reserved**, under
 [Offhand's license](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/LICENSE). Please don't redistribute it without N4UX's permission.
 
-- Offhand: [website](https://www.offhandwow.com/) ·
-  [Discord](https://discord.gg/J2P3SM6pAY) ·
-  [CurseForge](https://www.curseforge.com/wow/addons/offhand) ·
+- Offhand: [website](https://www.offhandwow.com/) Â·
+  [Discord](https://discord.gg/J2P3SM6pAY) Â·
+  [CurseForge](https://www.curseforge.com/wow/addons/offhand) Â·
   [releases](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases)
 - Linux development lead: Abysmal Kabal

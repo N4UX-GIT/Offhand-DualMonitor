@@ -21,7 +21,9 @@ Windows, Linux and CodeQL checks pass. N4UX creates the release tag.
 
 For an approved update, copy the six files from the verified staging directory
 into `Companion/Linux/Build/`. Update `LINUX_VERSION` in
-`tests/test_linux_handoff.py` and the public download links in the same PR.
+`tests/test_linux_handoff.py` and the versioned package links in
+`Companion/Linux/README.md` and `Companion/Linux/docs/INSTALL.md` in the same PR.
+Keep public download links pointing to [the Install section](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
 Run the handoff tests below. They compare the checked-in packages with the
 versioned hashes. Changing the folder does not publish a GitHub release.
 
