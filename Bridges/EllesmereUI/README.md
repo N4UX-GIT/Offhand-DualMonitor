@@ -169,8 +169,10 @@ profiles, on the Forever client only (whether or not EllesmereUI is loaded;
 - `OpenImport(rows)` hands a partial profile (only the changed modules and spec
   buckets, overrides and layout excluded) to EllesmereUI's own interactive
   importer; a newly active profile asks for a reload.
-- `Preview.lua` is the visual preview dialog (before and after diagrams, row
-  selection, paging, blockers with help) and the import reload prompt.
+- `Preview.lua` handles native import review and the reload prompt.
+  [Shared HUD preview](../Shared/HUDPreview.lua) provides the diagrams,
+  selection, paging and blocker help. [Shared HUD geometry](../Shared/HUDGeometry.lua)
+  resolves native layout anchors and frame bounds.
 - `/offhand ellesmere [preview|import|fallback]` opens the preview.
 
 Core reaches it as `Offhand.HUDTransfer` (registered with

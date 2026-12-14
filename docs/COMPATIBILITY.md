@@ -2,6 +2,327 @@
 
 See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the current candidate, Gamepad UI positioning pass and outstanding release checks.
 
+## Suite HUD editors
+
+### December 14 suite-hud-9
+
+The reporter's Centered screenshot shows about 28 pixels of clearance
+under the main band. The saved Centered main bar starts at 27.7 UI units
+above the canvas bottom and the second at 101.923. Classic is flush.
+The trial 3 verification still matches all six patched DPP files.
+
+The [copy regression](../tests/hud-profile-transfer.lua) exercises the
+standard menu anchor, a nonzero Mainhand lower edge, end cap clearance,
+default row spacing, custom offsets and a second copy. Check in Forever
+with Centered active, select just the main and second bars, then compare
+the preview, activated profile and reload. Verify that Fit keeps the
+previous profile's saved positions. Client confirmation is pending.
+
+### December 14 suite-hud-8
+
+The six reporter screenshots show trial 3 in Move Frames on the right
+game display. Classic stacks Focus below Target. Centered, Bottom and
+Side place it above Target. Focused and Compact put it to the right.
+The outlines show room for units and casts. They cannot establish which
+elements overlap in play.
+
+The [stock DPP replay](DPP-UPDATES.md) now supplies hidden Target, Focus,
+Pet, Target of Target and Target of Focus frames at 90 percent scale using
+the actual solver's zone offsets. All 24 simulated arrangements passed
+containment. Five presets also matched a separate game-display solve for
+these units. Bottom retains the measured spacing around chat. The mock
+review cancels activation if Target appears between clicks. Unresolved,
+forbidden, stale or multiply anchored hidden frames stay unavailable.
+
+On stock 0.8.2, compare Fit before and after acquiring a target, setting
+focus and summoning a pet. Check both secondary targets and cast bars
+after activation and reload. Repeat with saved positions. Stock client
+QA remains open. The patched setup retains its previous behavior.
+
+### December 14 suite-hud-7
+
+Offhand-only [stock DPP fitting and update checks](DPP-UPDATES.md) for
+Forever 1.60.1.71346. The local stock 0.8.2 replay used the six originals
+from the trial 3 backup. Six presets on both sides at 1 and 1.21875
+pixels per UI unit passed containment and main bar centering. The test
+also compared the first two bars and, except for Bottom, Player and
+Target to a standalone solve. Bottom can slide around chat in a new
+solve. The adapter retains the measured spacing. Compact's loose XP width
+is estimated. The test uses simulated frames. The reporter's trial 3
+result applies only to the patched setup. Stock live review remains open.
+
+### December 14 DefaultUI++ Mainhand trial 3
+
+The trial 2 screenshots show clear stance buttons in Centered and the
+shorter XP strip clear of forms in Compact. Player placement still differed
+from the illustration. Projected onto the right display, the Bottom sketch
+puts the Player center near y=2492 and Compact near y=2363. The visible
+frame centers are around y=2295 and y=2263 respectively. The Centered
+screenshot obscures most of the Player. Its profile has a saved anchor.
+
+The [third DPP trial](../scripts/dpp-mainhand-qa/README.md) on Forever
+1.60.1.71346 changes the picture using the active layout solution and
+saved unit anchors. It leaves live positioning and Offhand suite-hud-6
+unchanged. A verified backup covers six stock DPP files. Only
+Style/Pictures.lua and Layout/Zones.lua changed from trial 2. Rehearsed
+restoration on a copy. The offline replay compared picture coordinates
+with DPP's Player and Target placements for all six layouts, including
+a separate custom Centered case. It uses mock drawing frames.
+
+In the client, reload and open `/dpp setup`. Let each hover settle and
+compare the miniature to the right display. Check Bottom, Compact, Side
+and the saved Centered layout, including the return from another hover.
+The reporter confirmed that positioning now looks correct after trial 3.
+The response did not identify individual layouts, visibility of Target,
+or persistence after applying and restarting. Keep cancellation, unspan,
+reopening, combat and those scenarios open. Other pieces remain
+illustrative. See the [DPP update process](DPP-UPDATES.md).
+
+### December 14 DefaultUI++ Mainhand trial 2
+
+Reporter screenshots on suite-hud-6 with trial 1 show Step 6 recognizing
+the existing Centered profile, offering Finish Setup and an optional
+preview. Five frames fit and two could not be measured. The subsequent
+chat shows the configuration saved. Verify the profile list separately.
+This check tests bounds only. It cannot detect buttons covering each other.
+
+Classic, Centered, Bottom, Side, Focused and Compact hovers all show the
+main row centered on the right display. Centered has a saved second row
+higher than the template, overlapping druid forms. Compact shows both rows
+but the loose XP strip runs under the forms. The setup dialog obscures
+parts of the HUD. Hover alone does not verify application or persistence.
+
+The [reversible DPP trial](../scripts/dpp-mainhand-qa/README.md) on
+Forever 1.60.1.71346 keeps Offhand suite-hud-6 unchanged. Against the
+reported anchors, the simulated Centered clearance went from about
+20 pixels of overlap to 10 pixels of space. Compact returned 512 UI units
+for the loose kit. The separate installed kit replay selected the half
+strip at 624 pixels. All six main rows still centered at x=2720. Verified
+stock restore on a copy and the installed DPP files against the backup.
+
+After reload, check Centered with the current profile before opening
+`/dpp setup`. Check forms, group frame and cast clearance. Hover Compact
+and check that XP ends inside the two rows' width. Leave the hover, cancel
+and check the previous positions. Keep changes to presets for a disposable
+profile. Application, reload persistence, combat, scale and unspan checks
+remain open.
+
+### December 14 suite-hud-6
+
+The reporter found DPP Setup placement much closer on trial 1 and noted
+differences in the miniature's frame spacing. DefaultUI++ 0.8.2
+Style/Screens.lua draws scaled template pieces and excludes manual moves.
+Compare the actual HUD with hover and application on the same profile.
+
+This Offhand QA build checks an existing DPP layout after the Blizzard
+step. For a single eligible DPP provider on keyboard and mouse, check an
+existing custom layout that differs from Blizzard but fits. Step 6 should
+identify the template and profile, list the fit count and recommend Finish
+Setup with HUD preview optional. Verify that no new DPP profile appeared.
+Try a frame outside Mainhand and check that Fit proposes only affected
+rows. Test a changed profile before Finish, hidden units, a cancelled
+preview and an explicit Copy separately. See [the transfer guide](HUD-PROFILE-TRANSFER.md#existing-defaultui-layout).
+
+Private ZIP SHA-256
+`b9b8b2d51eb9877b309d37ab2addb5e4a3a169d5c722958252ab67adb95208ee`.
+The checked QA5 baseline differed in the wizard, three HUD bridge files,
+eleven locales and six candidate labels. After backup all 291 static
+files matched the QA6 package. The Companion files and local DPP patch
+were unchanged. Passed 280 Lua suites, 18 compatibility tests, the bridge
+audit and four audit tests, eight profile and OpenMap replays, the DPP
+geometry replay and the installed-files simulation. See trial 2 above for
+the first wizard observations. The backpack and workspace restart release
+checks still need fresh live runs.
+
+### December 14 DefaultUI++ Mainhand trial 1
+
+The reporter confirmed the Step 6 completion behavior on suite-hud-5.
+The separate DPP Setup screenshots show the native bars centered near
+x=2000 on a 4000-wide canvas, even though the game center is x=2720.
+Centered has some correct rows. The screenshots do not establish the cause
+of each saved override or cover Compact.
+
+With approval, installed a [local QA patch](../scripts/dpp-mainhand-qa/README.md)
+for DefaultUI++ 0.8.2 on Forever 1.60.1.71346. Offhand remains the same
+suite-hud-5 ZIP below. Verified the installed package and all four patched
+DPP files. The DPP replay used real preset and placement code with mock
+frames and nominal sizes. All six layouts matched the standalone display
+for the directly compared generated anchors. The simulated main bar center
+was x=2720 for each layout. The mirrored and alternate scale checks also
+passed. The install and restore rehearsal on a copy recovered all four
+original hashes and refused to overwrite an outside change.
+
+After a reload, hover Classic, Centered, Bottom, Side, Focused and Compact
+in `/dpp setup` out of combat. Check the top edge, side rows, player frame,
+minimap, stance bar and bottom stack against the right display with the
+workspace in use. Check hover exit and cancel. On a disposable profile
+check application, reload, Move Frames, size changes and unspan. Confirm
+custom anchors, linked elements, tracker and tooltip behavior. Combat and
+real client behavior remain open. This local patch is outside the release
+package. The backpack and workspace restart release checks still need
+fresh runs.
+
+### December 14 suite-hud-5
+
+The QA4 reporter showed Copy with an active third profile, five rows
+already fitting and two unavailable. Close returned to the Step 6 preview
+prompt. The existing verified import callback handled only a new activation.
+The new current-profile result requires an unblocked preview, no proposed
+moves and at least one matching position. Recheck before returning to
+Finish Setup. The wizard still validates the active layout on Finish.
+
+Private ZIP SHA-256
+`77e37fb8ceadb4af183b9d35c221f72d4ff4e87c59a4d37921bf959429d8ac0a`.
+The QA4 comparison found HUDPreview.lua, HUDProfiles.lua and Wizard.lua
+plus the six manifest labels. Verified all 291 static files and preserved
+Companion state. Offline runs passed 280 Lua suites, 18 compatibility tests,
+four bridge audit tests and eight vendor replays. The installed-files
+simulation passed. Verify both Close and Continue setup in Step 6 on
+Forever 1.60.1.71346. Check that no extra profile is created. Fresh
+backpack and workspace restart receipts remain outstanding.
+
+### December 14 suite-hud-4
+
+Forever 1.60.1.71346 with DefaultUI++ 0.8.2. The QA3 reporter screenshots
+showed five contained frames, two unavailable and no layout for Copy.
+Saved character data identified Chattynator as the prior owner. The QA3
+bridge added seven DefaultUI++ module names without marking them as suite
+members. The new ownership test failed on QA3 and passed after registering
+the exact names. Only the active character layout with matching geometry
+and input mode can use the existing suite takeover path. Losing a previous
+owner still requires a layout refresh.
+
+QA4 offers **Copy from Mainhand** when Fit has nothing to move and **Resume
+HUD setup** when a matching layout is missing. Check both buttons, review
+with a visible target, deselect a row, and confirm actual placement on the
+reported span. Verify wizard completion and persistence on reload. No
+in-game QA4 result yet.
+
+Private ZIP SHA-256
+`c94b9d83cfb0e3c31c2b59dd720059a2cb785ae866c8528a85fdf387541591da`.
+The pre-install comparison to QA3 found only the DefaultUI++ bridge, shared
+preview and profile logic, and Core/Bridges.lua apart from QA labels.
+All 291 static files matched the package after installation. Only the
+observation timestamp changed among Companion files. All 280 Lua suites,
+18 checker tests, four bridge audit tests and eight provider replays passed.
+The preview simulation passed against the installed files. Both live
+release scopes still need a fresh pass.
+
+### December 14 combined Beta 51 candidate
+
+Use `suite-hud-3` for [HUD profile QA](HUD-PROFILE-TRANSFER.md) on Forever
+1.60.1.71346. The reporter lost `/offhand dpp preview` after the separate
+`forever-04` package replaced the suite build. The installed files matched
+the archived Beta 51 package. Its manifest and bridge registry lack the
+DefaultUI++ adapter. Both addons were enabled in saved configuration.
+
+The combined build starts from `d1b5ba43` and adds the suite HUD changes
+from `suite-hud-2`. OpenMap files are identical to `forever-04`. Seven
+suite modules were added. The 26 updates cover the registry, center guide,
+EllesmereUI and ElvUI adapters, wizard, options, locales and manifests.
+AddonResilience and InteractionDiagnostics changed line endings only.
+All 291 static files matched the installed package. The installer skipped
+Companion files. Only the coverage observation timestamp refreshed.
+
+Private ZIP SHA-256
+`a74d4774dbb5de3e8cf468890fb59a312979357f73ee2f8872f1713d3ed24d82`.
+Offline checks passed across 280 Lua suites, 18 compatibility tests, four
+bridge audit tests, six OpenMap replays and two suite replays. The preview
+simulation also loaded the installed manifest and bridge files. Fresh live
+backpack and workspace restart passes are required because the package
+and Core/Bridges.lua changed. Existing receipts belong to `forever-04`.
+
+For live testing, start a fresh Forever client. Check the QA label and
+run `/offhand dpp preview` outside combat. Confirm that the standalone
+preview opens. Repeat from the wizard for the Step 6 handoff described below.
+
+### Earlier suite work
+
+
+Post Beta 50 work on `codex/suite-layouts` targets Forever 1.60.1.71346 with
+DefaultUI++ 0.8.2 and ElvUI 16.04. Source review and [simulated editor
+checks](../tests/suite-hud-editors.lua) cover the handoff. Live results are pending.
+
+The December 14 comparison against installed Beta 50 found the expected
+editor, guide, bridge, wizard, locale and manifest differences. The installation
+was left unchanged. The workspace restart receipt needs a new run because
+`Core/Bridges.lua` changed. Installed OpenMap 0.8.19 also differs from the
+0.8.18 receipt. Recheck its size, quest pane and placement across restarts.
+
+Open the HUD step of the setup wizard or **Recovery & Preview** and choose
+**Align DefaultUI++** (`/offhand dpp`) or **Align ElvUI** (`/offhand elvui`).
+The teal outline marks Mainhand. The gold lines cross at its center. Drag frames
+in the suite's own editor. Changes affect the active profile, so use a copy
+if you want to keep your single-screen layout. Close the editor to return to
+the wizard. Normal `/dpp move` and `/moveui` remain independent.
+
+For ElvUI, click a mover outside Mainhand to show its nudge controls.
+Hover **Fit frame to Mainhand** to see the proposed position, then click
+to move just that frame through ElvUI. Check for overlap before leaving the
+editor. The button skips linked, protected, differently scaled, oversized
+or already contained movers. DefaultUI++ uses manual placement. Neither
+editor imports profiles or creates a Blizzard fallback layout.
+
+### Suite transfer candidate
+
+The private `suite-hud-1` ZIP includes the editor changes, suite profile
+adapters, shared EllesmereUI preview and OpenMap 0.8.19 fix. SHA-256
+`fd27c264996532c18c4d35ab1c95462e3adcb4279499a4c57d0edd6c74fdca71`.
+The extracted candidate passed the compatibility checker with 277 Lua
+suites. The 17 checker tests, both profile provider replays and six OpenMap
+replays passed. Neither the backpack nor workspace restart live receipt
+covers this ZIP. The installed Beta 50 comparison also found the expected
+new layout and shared preview files, Options and OpenMap changes.
+
+Run [the offline profile replays](HUD-PROFILE-TRANSFER.md#reproduction-and-acceptance)
+and [the dialog simulation](../tests/hud-profile-transfer.lua) before changing
+the reviewed mappings. In Forever, use `/offhand dpp preview` and
+`/offhand elvui preview`. Check the provider chooser with multiple suites
+enabled. Cancel once at profile review. Repeat with an unchecked row,
+then check the source and destination names and the actual positions.
+For DefaultUI++ verify the active preset, other layouts and bar artwork.
+For ElvUI check any filtered settings, linked movers and centered parents.
+Reload, switch back to the original, then verify that saving a Blizzard
+fallback did not activate it. Include the [OpenMap checks](#openmap-update-checks).
+
+### December 14 reporter feedback on suite-hud-1
+
+The reporter confirmed that OpenMap worked as expected after installation.
+This does not establish separate results for both log modes or restart tests.
+The DefaultUI++ preview command returned the generic unavailable message.
+The most recently saved Forever character's AddOns.txt had Offhand and
+OpenMap enabled and DefaultUIPlusPlus disabled. This is saved configuration,
+not an in-memory query. Retest with DefaultUI++ enabled after Reload UI.
+
+The follow-up checkout changes the two preview commands to distinguish
+missing, disabled and unloaded suites. The installed suite-hud-1 package
+predates this diagnostic. The change does not enable addons or edit profiles.
+
+The reporter subsequently reached the DefaultUI++ preview and activated a
+new profile. Review was hard to see. The bar centered near x=2360 on a
+4000 × 2560 canvas with Mainhand at x=1440–4000. Step 6 still recommended
+HUD preview. Two saved imports showed subpixel differences in band and
+secondary bar offsets. This is evidence for QA1 only.
+
+### December 14 suite-hud-2
+
+The private addon ZIP has SHA-256
+`aef40699e7690b7017f17de0d2fecdb33e85baf9cb9a3563c6f900e40179b8a0`.
+The pre-install comparison found the expected six Lua differences in the
+DefaultUI++ bridge and layout, ElvUI editor, shared preview and profiles,
+and wizard. All 289 static files matched the archived QA1 before backup
+and QA2 after installation. The three Companion files were preserved.
+All 277 Lua suites, 17 checker tests, six map replays and two suite replays
+passed offline. The prior release receipts do not cover this candidate.
+
+On Forever, retest **Copy from Mainhand** with the stock menu-relative bar.
+Check for a centered band and stacked row at x=2720 in the reported span.
+Verify **Review profile import** shows the selected frames and destination.
+Back must cancel review without creating a profile. After **Create and
+activate**, verify **Finish Setup** is primary, finishes once and preserves
+the selected profile across reload. Check that pixel rounding alone does
+not offer another copy. Repeat with custom anchors and the opposite span.
+
 ## December 12 merged Beta 50
 
 The [full merge](BETA50-RELEASE-AUDIT.md#full-merge-for-review) from `3d9a01e3`

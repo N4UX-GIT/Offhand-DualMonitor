@@ -72,6 +72,13 @@ jobs:
             --checksums dist/checksums-addon-vci-sha256.txt
           if ($LASTEXITCODE -ne 0) { throw 'Addon ZIP verification failed.' }
 
+      - name: Check DefaultUI++ release metadata for the Forever adapter
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p test_dpp_release.py
+          if ($LASTEXITCODE -ne 0) { throw 'DefaultUI++ release checker tests failed.' }
+          python scripts/check-dpp-release.py --warn-only
+
       - name: Replay reviewed OpenMap versions with the Offhand bridge
         shell: pwsh
         run: |

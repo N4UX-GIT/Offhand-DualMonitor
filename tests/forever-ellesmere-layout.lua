@@ -66,7 +66,7 @@ EllesmereUI = {
     ImportProfileInteractive = function(options) importOptions = options; return true end,
 }
 
-dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/EllesmereUI/Layout.lua" })
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/Shared/HUDGeometry.lua", "Bridges/Shared/HUDPreview.lua", "Bridges/EllesmereUI/Layout.lua" })
 local transfer = assert(addon.HUDTransfer)
 local rows, name = transfer:Preview("ellesmere")
 assert(name == "Offhand" and snapshots == 0 and not importOptions, "preview must only read geometry")

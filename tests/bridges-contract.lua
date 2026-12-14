@@ -1472,7 +1472,7 @@ end
 do
     local savedTrim, savedOffhand = strtrim, _G.Offhand
     strtrim = function(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
-    local files = {"Bridges/EllesmereUI/Bridge.lua", "Bridges/EllesmereUI/Bags.lua", "Bridges/EllesmereUI/Layout.lua",
+    local files = {"Bridges/EllesmereUI/Bridge.lua", "Bridges/EllesmereUI/Bags.lua", "Bridges/Shared/HUDGeometry.lua", "Bridges/Shared/HUDPreview.lua", "Bridges/EllesmereUI/Layout.lua",
         "Bridges/EllesmereUI/Preview.lua", "Bridges/EllesmereUI/Scale.lua", "Bridges/EllesmereUI/Windows.lua"}
     local standard = {AddonWindowCatalog = {}}
     local registry = CoreBridges.Load(standard, files)

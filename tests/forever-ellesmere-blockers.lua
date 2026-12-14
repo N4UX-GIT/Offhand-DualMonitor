@@ -30,7 +30,7 @@ EllesmereUI = {_unlockRegisteredElements = registry,
     end,
     EncodePayload = function(value) payload = value; return "fixture" end,
     ImportProfileInteractive = function() return true end}
-dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/EllesmereUI/Layout.lua" })
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/Shared/HUDGeometry.lua", "Bridges/Shared/HUDPreview.lua", "Bridges/EllesmereUI/Layout.lua" })
 local transfer = addon.HUDTransfer
 local stores = {"specOverrides", "condOverrides",
     "specUnlockOverrides", "condUnlockOverrides", "specBmOverrides", "condBmOverrides",
