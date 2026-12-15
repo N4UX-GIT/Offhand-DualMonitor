@@ -35,3 +35,24 @@ a full relog, spec and input changes, contention with HUD addons and combat tran
 Check the original account and character layouts and Lua errors after testing.
 The [Forever Edit Mode manager](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_EditMode/Shared/EditModeManager.lua)
 defines the menu tag and save events. These source checks alone cannot confirm live behavior.
+
+### Forever 1.60.1.71427 live check on 15 December 2026
+
+The private Beta 51 candidate `forever-19` matched commit `c8bb7b04`. Its ZIP SHA-256 was
+`6bbf92c3402c5e46bf500c1e42e431f768ea5320943dc3106c24080583cb041b`.
+The installed copy retained the local Companion topology and Forever recovery files.
+The test used a druid in a single window with keyboard and mouse, DefaultUI++ 0.8.2
+enabled and ElvUI and DaylightUI disabled.
+
+1. Kept the current HUD in the span recovery prompt. Opened Edit Mode and used
+   **Layout > Offhand Layouts > Save as new**. Named a copy and clicked **Create**.
+2. Closed Edit Mode and ran `/reload`. The submenu showed the copy and **Manage layouts**.
+   The same four character layouts and one account layout remained, with the original selected.
+3. Selected the copy and closed Edit Mode. The working-slot confirmation appeared.
+   Clicked **Cancel** and exited the test client normally. The saved export was present
+   with an empty slot table. Both native Edit Mode caches matched their pretest hashes.
+   BugGrabber message, count and timestamp fields showed no differences. Restored the
+   pretest addon settings, including the previous character file, and checked their hashes.
+
+Native application, slot reuse and saving edits back to a copy still need live testing.
+The separate backpack and workspace restart checks require new runs on this ZIP.
