@@ -140,12 +140,23 @@ local normalMetrics = metrics
 do
     local current = Load({lastSeenRelease="2.1.5-beta.50", onboarding={welcomeDismissed=true, setupComplete=true}})
     assert(current.fullVersion=="2.1.5-beta.51")
+    current.isForever = true
     Login()
     local notice = assert(frames.OffhandWhatsNewFrame)
-    assert(notice:IsShown() and notice.heading.text==current.L.WHATS_NEW_51_FOREVER_TITLE)
-    assert(notice.body.text:find("OpenMap",1,true) and #notice.pages==1)
+    assert(notice:IsShown() and notice.heading.text==current.L.WHATS_NEW_51_LAYOUTS_TITLE)
+    assert(notice.body.text:find("Manage layouts",1,true) and #notice.pages==2)
+    notice.next:Click()
+    assert(notice.heading.text==current.L.WHATS_NEW_51_FOREVER_TITLE)
+    assert(notice.body.text:find("OpenMap",1,true))
+    notice.previous:Click()
+    assert(notice.page==1)
+    notice.next:Click()
     notice.next:Click()
     assert(not notice:IsShown() and OffhandDB.lastSeenRelease==current.fullVersion)
+    current.isForever = false
+    current.WhatsNew:Open(metrics)
+    assert(#notice.pages==1 and notice.pages[1]=="FOREVER")
+    current.WhatsNew:Dismiss()
 end
 
 -- Preserve the Beta 50 guide and its paired Companion handoff.
@@ -642,6 +653,7 @@ local function CheckTranslation(locale)
     addon = Load()
     assert(loadfile("Locales/" .. locale .. ".lua"))("Offhand", addon)
     metrics = {isSpanned = true, gameLeft = 20, gameBottom = 100, gameWidth = 380, gameHeight = 340}
+    if addon.fullVersion == "2.1.5-beta.51" then addon.isForever = true end
     addon.WhatsNew:Open(metrics)
     dialog = assert(frames.OffhandWhatsNewFrame)
     local function CheckBounds()
@@ -652,8 +664,9 @@ local function CheckTranslation(locale)
     for page = 1, #dialog.pages do
         if page > 1 then dialog.next:Click() end
         if addon.fullVersion == "2.1.5-beta.51" then
-            assert(#dialog.pages == 1 and dialog.heading.text == addon.L.WHATS_NEW_51_FOREVER_TITLE, locale)
-            assert(dialog.body.text:find(addon.L.WHATS_NEW_51_FOREVER_BODY,1,true), locale)
+            local key = "WHATS_NEW_51_" .. dialog.pages[page]
+            assert(#dialog.pages == 2 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
+            assert(dialog.body.text:find(addon.L[key .. "_BODY"],1,true), locale)
         elseif addon.fullVersion == "2.1.5-beta.50" then
             local key = "WHATS_NEW_50_" .. dialog.pages[page]
             assert(#dialog.pages == 5 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)

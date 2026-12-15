@@ -8,7 +8,7 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
-    ["2.1.5-beta.51"] = { pages = {"FOREVER"}, prefix = "WHATS_NEW_51_" },
+    ["2.1.5-beta.51"] = { pages = {"FOREVER"}, foreverPage = "LAYOUTS", prefix = "WHATS_NEW_51_" },
     ["2.1.5-beta.50"] = { pages = {"SETUP", "ADDONS", "GAMEPAD", "HUD", "COMPANION"}, prefix = "WHATS_NEW_50_" },
     ["2.1.5-beta.49"] = { pages = {"FOREVER", "HUD", "GAMEPAD"}, prefix = "WHATS_NEW_49_" },
     ["2.1.5-beta.48"] = { pages = {"FOREVER", "MANUAL", "SETTINGS"}, prefix = "WHATS_NEW_48_" },
@@ -514,6 +514,9 @@ function WhatsNew:Open(metrics)
     Controls.StyleSurface(dialog, "window")
     dialog.release = release
     dialog.pages = release and release.pages
+    if release and release.foreverPage and Offhand.isForever then
+        dialog.pages = {release.foreverPage, unpack(release.pages)}
+    end
     local coaPage = CoAPage(release)
     if coaPage then dialog.pages = {coaPage, unpack(release.pages)} end
     local paged = dialog.pages

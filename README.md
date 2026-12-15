@@ -52,6 +52,19 @@ When used under Wine, the Companion must be launched as the same user, in WoW's 
 and with the same Wine/Proton runner version as Battle.net/WoW. The Linux guide
 includes a Lutris pre-launch example and addon extraction troubleshooting.
 
+### Separate layouts for one and two screens on Forever
+
+In **Edit Mode > Layout > Offhand Layouts**, choose **Save as new** for each screen
+setup. Under **Manage layouts**, select a copy and link it to one screen or
+spanned screens. You can also link a panel preset. After **Restore Window** or
+**Span WoW Now**, confirm **Apply** in WoW and reload if prompted before editing.
+
+Blizzard layouts stay in place. Import is optional and works with all five
+character slots full. Applying the first copy needs a free character slot.
+Offhand reuses that slot for other copies with the same input style.
+DefaultUI++ and ElvUI manage their own profiles.
+See the [Forever layout guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/docs/EDIT-MODE-LIBRARY.md).
+
 ### Wrath 3.3.5a on Windows
 
 The published Companion supports Conquest of Azeroth (`Ascension.exe`).

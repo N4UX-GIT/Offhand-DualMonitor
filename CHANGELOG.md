@@ -2,7 +2,15 @@
 
 ## Unreleased
 
-### 2.1.5 Beta 51 candidate for Forever
+## [2.1.5-beta.51]
+
+### Forever layouts
+
+- Save separate HUD copies under **Edit Mode > Layout > Offhand Layouts**. Link a copy and optional panel preset to each display mode. After resizing, confirm **Apply** before editing. Reload when prompted.
+- Importing existing layouts is optional. Original Blizzard layouts stay in place. Applying copies uses one shared character slot per input style. If the working slot disappears on login, Offhand can offer the linked copy again.
+- Offhand keeps the character's saved layout library when loading Companion recovery data. DefaultUI++ and ElvUI continue to manage their own profiles.
+
+### Workspace and map
 
 - After a reload or instance transition, Offhand checks for a shifted workspace and realigns its background without changing your UI scale.
 - OpenMap scaling and recovery now recognize both quest log width settings in 0.8.19, including when the quest log starts closed. Offhand keeps the saved size intact when the active width setting conflicts with an older workspace snapshot.
