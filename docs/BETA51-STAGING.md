@@ -14,8 +14,10 @@ release was created during staging.
 | Offhand-Complete-v2.1.5-beta.51.zip | `384cec545409e44130e07b9f6da22b6a2a33cd245e96f4804e6f77c4705810a3` |
 
 Complete contains the published Windows Companion 2.1.9 Beta 7. The
-executable matched its published hash. Live checks used a different local
-build of Beta 7. The game selected layout 5 at login. Applying the linked
+executable matched its published hash. The [display switching test](BETA51-QA.md#december-15--published-windows-companion-beta-7-display-switching)
+passed with that executable. The earlier backpack and restart checks used a
+different local build of Beta 7. DPP's own main bar can remain outside the
+single-screen window. The game selected layout 5 at login. Applying the linked
 layout restored layout 9 through reload. The cause of the native selection
 remains open. Tell users to check the active layout before editing.
 The [QA log](BETA51-QA.md) records the bag position change and remaining

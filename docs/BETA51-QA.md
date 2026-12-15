@@ -1,5 +1,38 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | Published Windows Companion Beta 7 display switching
+
+**Passed for the linked HUD and panel switch on Forever 1.60.1.71427.**
+Used the same Beta 51 addon ZIP as the release checks below, stock DPP
+0.8.2, OpenMap, Chattynator and Baganator, keyboard and mouse, one druid,
+portrait left and landscape right. Verified the running test executable
+(PID 22124) against the published Beta 7 SHA-256
+`26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614`.
+Used a distinct filename because launching by the original name opened
+the installed build. Closed that instance before starting the game.
+
+* Login selected layout 5 and offered Alternate HUD with Default.
+  Span WoW Now replaced that offer with Offhand Main and Test.
+  Apply and Reload UI activated working slot 9.
+* Restore Window offered Alternate HUD with Default. Apply and Reload UI
+  reused slot 9. Only the working slot's entry and layout text changed in
+  the saved library. The map closed on restore. The backpack was visible
+  until reload. DPP's main bar remained outside the one-screen window as
+  it was at login. DPP controls its own profile.
+* Span WoW Now offered Offhand Main with Test again. After Apply and
+  Reload UI, the map, backpack, chat anchor and first DPP main button
+  matched the first span's post-reload rectangles exactly (samples 20 and
+  43). All 43 samples retained the disk library and matching player ID.
+  Five entries, two links and one working slot matched the backup field
+  for field after exit. EditMode.log again recorded 10,636 bytes loaded
+  and 13,504 saved. The login selection remains unexplained.
+
+No visible error dialog or new BugGrabber entry. Closed the game, archived
+the temporary probe and its data outside AddOns, verified unchanged character
+addon selection and Companion config, then reopened the original local build.
+This additional check covers display switching on the published executable.
+The backpack and restart checks below retain their original executable hashes.
+
 ## December 15 | Beta 51 release archive
 
 Tested the 296-file addon ZIP from `be805bde` on Forever 1.60.1.71427.

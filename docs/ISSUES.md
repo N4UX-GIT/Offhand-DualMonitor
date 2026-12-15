@@ -2,6 +2,24 @@
 
 Stable IDs for reports that require follow-up across test sessions.
 
+## Windows Companion Beta 8 follow-up | Forever layout recovery
+
+**Deferred to the next substantial Companion update.** Beta 7's
+`ForeverStateBridge` in [Program.cs](../Companion/Source/Program.cs) scopes
+`OffhandCharDB` locally for each embedded character file. Each file can also
+assign `OffhandLayoutDB` globally. A later character's assignment can replace
+an earlier recovery candidate. [Beta 51](EDIT-MODE-LIBRARY.md#storage-and-recovery)
+preserves the library loaded from disk and checks ownership before recovery.
+
+For Beta 8, scope both tables per character in the generated snapshot and
+retain each library with its matching character ID. Preserve the Beta 7
+character record format for existing readers. Test two distinct libraries in
+both file orders, missing and mismatched IDs, an unavailable player ID at
+load, empty or existing disk libraries, and stale or consumed snapshots.
+Confirm that recovery can find either character's missing library without
+changing the other character's saved layouts. Coordinate any new snapshot
+reader with the addon and keep support for Beta 7 snapshots.
+
 ## Retail housing décor right-click blocked
 
 CurseForge comment 100065537 reports that right-clicking a housing décor item in a bag prompts WoW to disable Offhand or ignore a blocked action. Ignoring the prompt leaves the item in the bag and unlearned. The reporter could learn it after disabling Offhand. The item ID, bag provider and mode, client and addon builds, and first taint stack are unknown. [CurseForge comment](https://www.curseforge.com/wow/addons/offhand/comments#c100065537)
