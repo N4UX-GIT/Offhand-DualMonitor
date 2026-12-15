@@ -960,6 +960,12 @@ function Adapter.Install(Canvas, services)
         return status
     end
 
+    local function ClearPendingBagRestore(state)
+        state.pendingOpenProfile = nil
+        state.pendingOpenAttempts = nil
+        state.pendingGameMenuToggle = nil
+    end
+
     -- A B/X close can be followed immediately by /reload, before the proxy's next
     -- OnUpdate has converted the observed native close into persisted state. Honor
     -- that already-completed hardware close at the teardown boundary. We cannot use
@@ -981,9 +987,7 @@ function Adapter.Install(Canvas, services)
         end
         local explicitClose = Canvas._foreverNativeBagExplicitCloseObserved == true
         for frame, state in pairs(foreverNativeBagState) do
-            state.pendingOpenRestore = nil
-            state.pendingOpenAttempts = nil
-            state.pendingGameMenuToggle = nil
+            ClearPendingBagRestore(state)
             state.wasShown = false
         end
         -- The lifecycle handler persists the complete panel snapshot immediately
@@ -1028,6 +1032,10 @@ function Adapter.Install(Canvas, services)
                 for _, state in pairs(foreverNativeBagState) do
                     if state.handle and state.handle.Hide then state.handle:Hide() end
                     state.dragging = false
+                    if state.pendingOpenProfile then
+                        ClearPendingBagRestore(state)
+                        state.wasShown = false
+                    end
                 end
                 Canvas._foreverNativeBagCloseObserved = nil
                 Canvas._foreverNativeBagExplicitCloseObserved = nil
@@ -1062,7 +1070,7 @@ function Adapter.Install(Canvas, services)
             local panelTransitionActive = preservingPanelShown
                 or preservingPanelChanged or optionsOpeningObserved
                 or leavingGameMenuForPanel
-            local anyBackpackRootShown = false
+            local anyBackpackRootShown, attemptedRestore = false, false
             for _, frameName in ipairs(backpackRootNames) do
                 local frame = _G[frameName]
                 if frame then
@@ -1074,51 +1082,54 @@ function Adapter.Install(Canvas, services)
                         and GetNativeBackpackWorkspacePosition()
                         and IsNativeBackpackTrackedOpen()
 
+                    -- A pending hide belongs to the profile that saw it. Do
+                    -- not apply its close or menu observation to another.
+                    if state.pendingOpenProfile and state.pendingOpenProfile ~= Offhand.db then
+                        ClearPendingBagRestore(state)
+                        state.wasShown = false
+                        trackedWorkspaceBag = false
+                    end
                     if not shown and state.wasShown and gameMenuToggleObserved
                         and not optionsOpeningObserved and not leavingGameMenuForPanel
                         and not Adapter.CanPreserveBagThroughEscape() then
-                        state.pendingOpenRestore = nil
-                        state.pendingOpenAttempts = nil
-                        state.pendingGameMenuToggle = nil
+                        ClearPendingBagRestore(state)
                         ClearNativeBackpackOpenState()
                         trackedWorkspaceBag = false
                     end
 
-                    if not shown and state.wasShown and explicitCloseObserved
+                    if not shown and (state.wasShown or state.pendingOpenProfile) and explicitCloseObserved
                         and not optionsOpeningObserved and not gameMenuToggleObserved
                         and not leavingGameMenuForPanel then
-                        state.pendingOpenRestore = nil
-                        state.pendingOpenAttempts = nil
-                        state.pendingGameMenuToggle = nil
+                        ClearPendingBagRestore(state)
                         ClearNativeBackpackOpenState()
                         trackedWorkspaceBag = false
                     end
 
-                    if not shown and not state.pendingOpenRestore and trackedWorkspaceBag
+                    if not shown and not state.pendingOpenProfile and trackedWorkspaceBag
                         and Offhand.db.persistentWorkspacePanels ~= false
                         and ((state.wasShown and closeObserved and not explicitCloseObserved)
                             or (state.wasShown and gameMenuChanged)
                             or preservingPanelChanged or optionsOpeningObserved or leavingGameMenuForPanel
                             or (preservingPanelShown and state.wasShown)) then
-                        state.pendingOpenRestore = true
+                        state.pendingOpenProfile = Offhand.db
                         state.pendingOpenAttempts = 0
                         if gameMenuToggleObserved and not gameMenuChanged then
                             state.pendingGameMenuToggle = true
                         end
                     end
-                    if state.pendingOpenRestore and (not CanManagePanelsFromAddon()
-                        or Offhand.db.persistentWorkspacePanels == false) then
-                        -- Let the Gamepad UI close stand. The saved position remains
-                        -- available when the player opens the bag again.
-                        state.pendingOpenRestore = nil
-                        state.pendingOpenAttempts = nil
-                        state.pendingGameMenuToggle = nil
+                    -- Modal panels can reject bag opens for several frames.
+                    -- An intervening manual open also completes the request.
+                    if state.pendingOpenProfile and (shown or not trackedWorkspaceBag or Offhand._loggingOut
+                        or Offhand.db.persistentWorkspacePanels == false or not CanManagePanelsFromAddon()) then
+                        ClearPendingBagRestore(state)
+                        state.wasShown = false
                     end
-                    if not shown and state.pendingOpenRestore and not inCombat
+                    if not shown and state.pendingOpenProfile and not inCombat
                         and not inputReserved then
                         state.pendingOpenAttempts = (state.pendingOpenAttempts or 0) + 1
-                        if state.pendingGameMenuToggle then
-                            state.pendingGameMenuToggle = nil
+                        local toggleMenu = state.pendingGameMenuToggle
+                        state.pendingGameMenuToggle = nil
+                        if toggleMenu and not attemptedRestore then
                             if gameMenuShown then
                                 if GameMenuFrame and GameMenuFrame.Hide then GameMenuFrame:Hide() end
                             elseif GameMenuFrame and GameMenuFrame.Show then
@@ -1127,17 +1138,19 @@ function Adapter.Install(Canvas, services)
                             gameMenuShown = GameMenuFrame and GameMenuFrame.IsShown
                                 and GameMenuFrame:IsShown() or false
                         end
-                        OpenForeverNativeBackpackThroughBlizzard()
+                        -- Both pooled roots can observe one transition. They share
+                        -- a single opener and one retry opportunity per update.
+                        if not attemptedRestore then
+                            attemptedRestore = true
+                            OpenForeverNativeBackpackThroughBlizzard()
+                        end
                         shown = enabled and frame.IsShown and frame:IsShown()
                         local restoredRoot = GetShownNativeBackpackRoot()
                         if restoredRoot then
-                            state.pendingOpenRestore = nil
-                            state.pendingOpenAttempts = nil
+                            ClearPendingBagRestore(state)
                             if restoredRoot ~= frame then state.wasShown = false end
-                        elseif state.pendingOpenAttempts >= 5 then
-                            state.pendingOpenRestore = nil
-                            state.pendingOpenAttempts = nil
-                            state.pendingGameMenuToggle = nil
+                        elseif (state.pendingOpenAttempts or 0) >= 5 then
+                            ClearPendingBagRestore(state)
                         end
                     end
                     if shown and not inCombat then
@@ -1174,11 +1187,11 @@ function Adapter.Install(Canvas, services)
                             Canvas:PlaceRemainingSeparateBags()
                         end
                         if state.wasShown and not shown and not state.dragging
-                            and not inCombat and not state.pendingOpenRestore
+                            and not inCombat and not state.pendingOpenProfile
                             and not systemPanelTransition then
                             ClearNativeBackpackOpenState()
                         end
-                        if not state.pendingOpenRestore then
+                        if not state.pendingOpenProfile then
                             state.wasShown = shown and true or false
                         end
                     end
