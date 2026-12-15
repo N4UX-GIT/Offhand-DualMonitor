@@ -1,5 +1,57 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-15 native backpack retries
+
+Private Beta 51 build `84acc06b`, ZIP SHA-256
+`65d720f41ccd95518bc8735a2ba0872f369fdc615c3e604fdd3a57d55594ab65`.
+The live comparison used Forever 1.60.1.71427, the same level 26 druid,
+DefaultUI++ 0.8.2, expanded OpenMap and the Blizzard Combined Backpack.
+Baganator was disabled for the character during the native tests.
+
+**Simulation.** Under modal refusal, both native roots could attempt
+the same restore in one update. Requests could also outlive a withdrawn
+open marker, profile change, lost span, logout or provider switch.
+`8e666b6f` shares the attempt and cancels stale retries. Coverage also
+includes gamepad takeover. These specific failures were simulated.
+
+**Live baseline.** On forever-14, press Escape, open Options, close
+Options with Escape and press Escape again to return to the game.
+Two cycles each added 13 restore requests (1 to 14, then 14 to 27).
+On the second cycle, local samples every three seconds showed Blizzard's
+[bag availability check](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua#L163-L170)
+returning false while Options was open (21 requests) and back in the
+menu (26). On return to the game it was true (27). Each request can
+include multiple calls to Blizzard. No item or spell action was used.
+
+**Live result.** On forever-15 the controller checks availability before
+opening and again before a fallback toggle or open. With the same steps
+and sampling interval, both cycles added one request each. The counter
+stayed at one through Options and the returning menu, reaching two at
+07:01:25 when the game resumed. On the repeat pass it stayed at two
+until 07:01:55, then reached three. The populated backpack returned.
+If the check is missing, the existing Blizzard opener handles availability. Simulations
+cover refusal, an unreadable response and a change during the first open.
+
+**Handoff.** With the native bag visible after the second cycle,
+re-enabled Baganator 874 for this character and reloaded. The populated
+replacement appeared before any bag input. B kept it open. X closed
+it across reload and B reopened it at its original position.
+
+**Restart.** Quit normally, waited for exit, launched through Battle.net
+and reapplied the same span with Companion 2.1.9-beta.7. Before panel input,
+the map, quest header, bag header and detached chat controls matched
+their previous captures byte for byte. Character stayed closed until
+reopened with C. Its header had zero measured displacement. The character
+addon list matched the original byte for byte. Only the session number
+changed in BugGrabber across both builds (1772 to 1778).
+
+**Limits.** All 280 Lua suites, 56 Python tests and the OpenMap replays
+passed. This change avoids refused panel requests. It leaves the initial
+automatic opening path in place. No spell input, dungeon, combat,
+controller or ElvUI transfer in this live pass. The reported cast warning
+remains unresolved. Use the [Spanish comparison steps](FOREVER-13-ES.md)
+to compare two independent sessions on this build.
+
 ## December 15 | forever-13 warning context
 
 Private Beta 51 build `1e4bed62`, ZIP SHA-256

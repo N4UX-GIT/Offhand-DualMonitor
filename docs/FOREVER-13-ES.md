@@ -1,13 +1,17 @@
-# Prueba de Offhand Beta 51 (forever-13)
+# Prueba de Offhand Beta 51 (forever-13 a forever-15)
 
 Queremos saber si el aviso de tiempo de ejecución depende de cómo se abren
 las bolsas de Blizzard. Usa la misma versión, la misma acción y la misma
 página de la barra en ambas pruebas. Si usas otro addon de bolsas, dinos
 cuál y si también ocurre con las de Blizzard. No hace falta cambiar de perfil.
 
-Cierra el mapa y la ventana del personaje. Inicia cada captura fuera de
-combate justo antes de repetir el problema. Termina a los dos minutos o al
-registrar 24 líneas. Guarda el resultado antes de usar `/reload`.
+Cierra el mapa y la ventana del personaje. Si sueles abrir Opciones o el
+menú del juego antes del aviso, repite esos pasos en las dos pruebas y
+cuéntanos si las bolsas se cerraron o volvieron a abrirse.
+
+Inicia cada captura fuera de combate justo antes de repetir el problema.
+Termina a los dos minutos o al registrar 24 líneas.
+Guarda el resultado antes de usar `/reload`.
 
 ## 1. Apertura automática
 

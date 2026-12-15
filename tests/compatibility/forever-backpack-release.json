@@ -5,10 +5,10 @@
   "client": "Forever 1.60.1.71427",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-15",
-  "candidate": "1e4bed62",
-  "package_sha256": "37e1deacf3596df567c71c73de62b8f5259973941ae69b921f5431b020fcc460",
+  "candidate": "84acc06b",
+  "package_sha256": "65d720f41ccd95518bc8735a2ba0872f369fdc615c3e604fdd3a57d55594ab65",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-13",
+    "Offhand": "2.1.5-beta.51 forever-15",
     "Companion": "2.1.9-beta.7 local Windows build",
     "Bags": "Blizzard combined, Baganator 874, Syndicator 295",
     "Character": "DefaultUIPlusPlus 0.8.2",
@@ -17,16 +17,16 @@
   },
   "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": {
-    "native-to-baganator": "Disabled Baganator for this character. The combined backpack and herb pouch restored with one request and two shows. Closed with X, reloaded to verify closed, then opened both with Shift+B (zero requests, two shows). Enabled Baganator while the bags were visible and reloaded. Populated Baganator restored on Offhand before bag input.",
-    "bag-key-keep-open": "B was bound to TOGGLEBACKPACK, keepBagToggleOpen was true and B left the populated window open at approximately (899,1959).",
-    "closed-reload-and-reopen": "After closing Baganator with its X and reloading, both native and replacement backpacks stayed closed. B reopened the replacement at its original position (891,1947)."
+    "native-to-baganator": "With Baganator disabled, the native Combined Backpack restored on the portrait workspace. At 07:02:20, combat and merchant were false. Enabled Baganator for the character with the populated native bag visible, saved and reloaded. Its populated replacement opened on Offhand before keyboard bag input.",
+    "bag-key-keep-open": "Confirmed keepBagToggleOpen and B bound to TOGGLEBACKPACK. B kept the bag open with its upper left border near (899,1959).",
+    "closed-reload-and-reopen": "Closed Baganator via X and reloaded. Both bag windows were absent. B opened Baganator near (891,1947)."
   },
-  "observations": "Forever PID 29244, Companion 6960. Keyboard and mouse, 4000 x 2560, top-left screen coordinates. Expanded OpenMap on the left. At 06:30:30 combat and merchant were false. The restored and manual diagnostic runs both returned zero target updates and warnings. The character addon list matched the backup. No new BugGrabber entries through session 1771.",
+  "observations": "Forever PID 55976, Companion 6960. Keyboard and mouse, 4000 x 2560. Positions in screen pixels from the upper left. Two live Options cycles with the native bag each added a single request on returning to the game. No requests while bag availability sampled false. Expanded OpenMap on the left. Original addon selection restored.",
   "deferred": [
     "Controller, combat and merchant interactions."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-beta51-d992e73e.json",
+  "previous_receipt": "tests/compatibility/forever-backpack-beta51-1e4bed62.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -35,7 +35,7 @@
     "Core/Bridges.lua": "d3d448e060cf6eb35ed8d7380213ea66802f7f1e24d01cbd7c7e2a30ac33cf29",
     "Core/Canvas.lua": "badee460d0b62bb885d794fa381af4f64b82ae77b58f4d4b459055316336e6a5",
     "Core/CanvasBackpackState.lua": "8973b7b13252b87bb06f3a99e882483788be04c5a5e3b435cf6e0daede6a8148",
-    "Core/CanvasForeverBags.lua": "389f65daf1334c6cd4de21d08613fe692ed8a44ca0aca081dd66163a96daf575",
+    "Core/CanvasForeverBags.lua": "454bcbf7e859fe10dc84cf1c55e788ce73ed93b1b625de4787a99e6714a993ef",
     "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
     "Core/Init.lua": "7ae4984c4ad1abf15f01faea5afa9fd61e8012d53d523347d6654eb5f75a8836",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
