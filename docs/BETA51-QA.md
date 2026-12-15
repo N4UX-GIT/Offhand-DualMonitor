@@ -1,5 +1,20 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-20 optional layout import
+
+Private addon build `ef503205` for Forever 1.60.1.71427, interface 16001.
+The 296-file ZIP matched the commit and checksum
+`f1647af6c3f7448656c267ee6b722ce950259e32e656f0534218146d2675f6b4`.
+The installation matched with the local Companion topology and recovery files preserved.
+
+All 281 Lua suites, 56 Python tests, six manifests, Lua 5.1 syntax and the bridge
+audit passed. The installed layout library also passed the simulated menu, import
+and recovery suite and a format check for all eleven locales.
+
+The [import and restore checks](EDIT-MODE-LIBRARY.md#forever-20-import-and-recovery-checks)
+still need live testing. The client was disconnected during preflight. Repeat the
+backpack and workspace restart release checks on this ZIP before promotion.
+
 ## December 15 | forever-19 layout library
 
 The [live library tests](EDIT-MODE-LIBRARY.md#switching-and-character-relog-on-the-same-build)
