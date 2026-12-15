@@ -762,6 +762,17 @@ function Adapter.Install(Canvas, services)
         end
     end
 
+    -- On Forever, Options can close the bags and refuse both open and
+    -- toggle requests until the Game Menu closes. Check the same predicate
+    -- as Blizzard's openers, including after callbacks from a failed open.
+    local function CanRequestNativeBags()
+        if Offhand._loggingOut or IsCombatRestricted() or not CanManagePanelsFromAddon()
+            or (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon()) then return false end
+        if type(ContainerFrame_AllowedToOpenBags) ~= "function" then return true end
+        local ok, allowed = pcall(ContainerFrame_AllowedToOpenBags)
+        return ok and IsPlainValue(allowed) and allowed == true
+    end
+
     -- Forever can hide a ContainerFrame while retaining Blizzard's logical-open
     -- bag state. OpenAllBags then declines to recreate the root. Normalize that
     -- mismatch only through Blizzard's public bag APIs: the toggle either opens
@@ -770,10 +781,7 @@ function Adapter.Install(Canvas, services)
     local function OpenForeverNativeBackpackThroughBlizzard()
         -- A replacement can own the shared bag functions even when a previous
         -- native workspace snapshot is still pending after a panel transition.
-        if IsCombatRestricted() or not CanManagePanelsFromAddon()
-            or (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon()) then
-            return nil
-        end
+        if not CanRequestNativeBags() then return nil end
         local shownBag = GetShownNativeBackpackRoot()
         if shownBag then return shownBag end
 
@@ -787,10 +795,10 @@ function Adapter.Install(Canvas, services)
             pcall(ToggleAllBags)
         end
         shownBag = GetShownNativeBackpackRoot()
-        if not shownBag and not IsCombatRestricted() and ToggleAllBags then
+        if not shownBag and ToggleAllBags and CanRequestNativeBags() then
             pcall(ToggleAllBags)
             shownBag = GetShownNativeBackpackRoot()
-            if not shownBag and not IsCombatRestricted() and OpenAllBags then
+            if not shownBag and OpenAllBags and CanRequestNativeBags() then
                 pcall(OpenAllBags)
                 shownBag = GetShownNativeBackpackRoot()
             end

@@ -631,6 +631,30 @@ assert(settingsPoint and settingsPoint[1] == "CENTER" and settingsPoint[2] == UI
 assert(SettingsPanel.nativeHookCalls == settingsNativeHooks
         and SettingsPanel._OffhandMainhandHooked == nil,
     "native gamepad Settings recovery must not hook or annotate the Blizzard frame")
+-- Forever 71427 reports that bags cannot open during Settings and
+-- sometimes while returning to the Game Menu. Both repair paths must wait.
+do
+    local before = addon.Canvas.nativeBagRestoreRequests
+    local opens = nativeOpenCalls
+    local toggles, oldToggle = 0, ToggleAllBags
+    ToggleAllBags = function() toggles = toggles + 1 end
+    ContainerFrame_AllowedToOpenBags = function() return false end
+    bag:Hide()
+    assert(not addon.Canvas:RestoreTrackedWorkspaceBag())
+    for i=1,10 do controller.scripts.OnUpdate(controller, 1/60) end
+    assert(addon.Canvas.nativeBagRestoreRequests == before and nativeOpenCalls == opens
+        and toggles == 0 and addon.db.nativeBackpackWorkspaceOpen,
+        "a blocked panel must preserve intent without attempting opens or toggles")
+    ContainerFrame_AllowedToOpenBags = function() error("unreadable") end
+    assert(not addon.Canvas:RestoreTrackedWorkspaceBag() and nativeOpenCalls == opens)
+    ContainerFrame_AllowedToOpenBags = function() return true end
+    SettingsPanel:Hide()
+    controller.scripts.OnUpdate(controller, 1/60)
+    assert(bag:IsShown() and addon.Canvas.nativeBagRestoreRequests == before+1,
+        "panel exit must recover once permission returns")
+    ContainerFrame_AllowedToOpenBags, ToggleAllBags = nil, oldToggle
+    SettingsPanel:Show()
+end
 nativeOpenerDeclinesHiddenLogicalState = true
 bag:Hide()
 controller.scripts.OnUpdate(controller, 0.001)
@@ -910,6 +934,15 @@ assert(fallbackCalls==0 and addon.Canvas:GetNativeBackpackWorkspacePosition()
     and not addon.Canvas._restoringWorkspaceBagFromEscape,
     'combat entered during native opening must stop fallback toggles and retain intent')
 unitCombat=false
+do
+    local allowed = true
+    ContainerFrame_AllowedToOpenBags = function() return allowed end
+    OpenAllBags = function() allowed = false end
+    addon.Canvas._systemPanelOpeningToken = {}
+    assert(not addon.Canvas:RestoreTrackedWorkspaceBag() and fallbackCalls == 0,
+        "do not toggle after a new panel blocks the first open")
+    addon.Canvas._systemPanelOpeningToken, ContainerFrame_AllowedToOpenBags = nil, nil
+end
 OpenAllBags,ToggleAllBags=originalOpen,originalToggle
 assert(addon.Canvas:RestoreTrackedWorkspaceBag(),'the same pending intent must recover after combat settles')
 
