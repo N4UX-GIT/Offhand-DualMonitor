@@ -153,4 +153,67 @@ do
     E:SetMoverPoints(name)
     assert(tonumber(point[4]) == 100 and not original.movers[name])
     print("PASS ElvUI 16.04: bridge import, filtered settings, layout default, mover override and fallback")
+
+    -- Use the reviewed vendor importer and anchor reader together with
+    -- Offhand's real Copy and fallback projections. Model a narrower parent
+    -- inside a 4000 x 2560 span with the game on the right.
+    E.data:SetProfile("Original")
+    ElvDB.profiles["Offhand HUD"] = nil
+    ElvUI = {E}
+    addon.db = {enabled = true}
+    InCombatLockdown = function() return false end
+    C_AddOns = {GetAddOnMetadata = function(id) if id == "ElvUI" then return "16.04" end end}
+    Enum = {EditModeSystem = {UnitFrame = 1, ActionBar = 2},
+        EditModeUnitFrameSystemIndices = {Player = 1}, EditModeActionBarSystemIndices = {MainBar = 1}}
+    local layout = {layoutName = "Test", systems = {
+        {system = 1, systemIndex = 1, anchorInfo = {point = "CENTER", relativePoint = "BOTTOMLEFT",
+            relativeTo = "UIParent", offsetX = 2300, offsetY = 500}},
+        {system = 2, systemIndex = 1, anchorInfo = {point = "BOTTOM", relativePoint = "BOTTOMLEFT",
+            relativeTo = "UIParent", offsetX = 2720, offsetY = 0}},
+    }}
+    local compatible = false
+    addon.Mainhand = {GetHUDTransferSource = function()
+        return {rect = {left = 1440, bottom = 0, right = 4000, top = 1440, width = 2560, height = 1440,
+            screenWidth = 4000, screenHeight = 2560}, generated = compatible and layout or nil}
+    end}
+    local function box(x, width, height)
+        return {GetRect = function(self) return self.x or x, self.y or 0, width, height end,
+            GetEffectiveScale = function() return 1 end, IsVisible = function() return true end}
+    end
+    UIParent = box(0, 4000, 2560)
+    E.UIParent = box(600, 2800, 2560)
+    function E.UIParent:GetName() return "ElvUIParent" end
+    _G.ElvUIParent = E.UIParent
+    local function addMover(id, width)
+        local m = box(600, width, 40)
+        function m:GetNumPoints() return 1 end
+        function m:GetPoint() return "BOTTOMLEFT", E.UIParent, "BOTTOMLEFT", (self.x or 600)-600, self.y or 0 end
+        function m:ClearAllPoints() self.x, self.y = nil, nil end
+        function m:SetPoint(p, relative, rp, x, y)
+            assert(p == "BOTTOMLEFT" and relative == "ElvUIParent" and rp == p)
+            self.x, self.y = 600 + tonumber(x), tonumber(y)
+        end
+        E.CreatedMovers[id] = {mover = m, parent = m, originPoint = {"BOTTOMLEFT", "ElvUIParent", "BOTTOMLEFT", 0, 0}}
+    end
+    addMover(name, 200)
+    addMover("ElvAB_1", 360)
+    addMover("ElvAB_2", 360)
+    local blocked, _, context = adapter:Preview("copy")
+    assert(context.block == "ELLESMERE_HUD_NEED_NATIVE" and not blocked[1].position and not blocked[2].position)
+    compatible = true
+    local rows, _, plan = adapter:Preview("copy")
+    assert(rows[1].position.x == 1600 and rows[1].position.y == 480)
+    assert(rows[2].position.x == 1940 and rows[2].position.y == 0)
+    assert(rows[3].reason == "ELLESMERE_HUD_NO_ANCHOR")
+    local apply = assert(adapter:Prepare(plan.state, rows))
+    assert(apply.apply() and E.db ~= original and E.db.movers.ElvUF_FocusCastbarMover == original.movers.ElvUF_FocusCastbarMover)
+    assert(not original.movers[name] and not original.movers.ElvAB_1 and not E.db.movers.ElvAB_2)
+    E:SetMoverPoints(name)
+    E:SetMoverPoints("ElvAB_1")
+    local repeated = adapter:Preview("copy")
+    assert(repeated[1].reason == "ELLESMERE_HUD_KEEP" and repeated[2].reason == "ELLESMERE_HUD_KEEP")
+    local fallback = adapter:Preview("blizzard")
+    assert(fallback[1].anchor and fallback[2].anchor and not fallback[3].anchor)
+    assert(fallback[2].anchor.offsetX == 2720 and fallback[2].anchor.offsetY == 20)
+    print("PASS ElvUI 16.04: Copy takeover guard, profile import, mover readback, repeat Copy and fallback preview")
 end

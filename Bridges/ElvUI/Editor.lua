@@ -35,10 +35,15 @@ local function Axis(start, size, low, high, screen, parentLow, parentHigh, side)
     return origin + saved, saved
 end
 
-local function Usable(frame)
+-- ElvUIParent can be protected through its children. We only read its
+-- geometry. ElvUI handles the nudge on the selected, unprotected mover.
+local function CanMeasure(frame)
     return frame and not (frame.IsForbidden and frame:IsForbidden()) and frame:IsShown()
-        and not (frame.IsProtected and frame:IsProtected())
         and frame:GetEffectiveScale() == UIParent:GetEffectiveScale()
+end
+
+local function Usable(frame)
+    return CanMeasure(frame) and not (frame.IsProtected and frame:IsProtected())
 end
 
 local function Plan()
@@ -47,7 +52,7 @@ local function Plan()
         or (EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive and EditModeManagerFrame:IsEditModeActive())
         or API.IsGeometryTransitionActive() or API.IsLoggingOut() or not API.IsEnabled()
         or type(e.NudgeMover) ~= "function" or type(e.CalculateMoverPoints) ~= "function"
-        or not e.db or not Usable(e.MoverNudgeFrame) or not Usable(e.UIParent) then return end
+        or not e.db or not Usable(e.MoverNudgeFrame) or not CanMeasure(e.UIParent) then return end
     local mover = e.MoverNudgeFrame.child
     if not Usable(mover) or not e.CreatedMovers[mover.name] or e.CreatedMovers[mover.name].mover ~= mover
         or mover:GetNumPoints() ~= 1 or (e.ConnectedMovers and next(e.ConnectedMovers)) then return end

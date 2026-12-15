@@ -140,8 +140,24 @@ bar.protected = nil
 bar.relative = Box(0,0,100,100)
 Tick()
 assert(not lastButton)
-bar.relative = UIParent
+-- Forever 71427, ElvUI 16.04. The parent can be protected even when
+-- AlertFrameMover and its nudge panel are both unprotected.
+bar.relative = e.UIParent
+e.UIParent.protected = true
+e.MoverNudgeFrame.protected = true
 Tick()
+assert(not lastButton, "protected nudge panel")
+e.MoverNudgeFrame.protected = nil
+e.UIParent.scale = .9
+Tick()
+assert(not lastButton, "mismatched parent scale")
+e.UIParent.scale = nil
+e.UIParent.IsForbidden = function() return true end
+Tick()
+assert(not lastButton, "forbidden parent")
+e.UIParent.IsForbidden = nil
+Tick()
+assert(lastButton, "protected parent is only a coordinate reference")
 local button, ghost = lastButton, lastFrame
 button.scripts.OnEnter()
 assert(ghost:IsShown() and ghost.left == 1450 and ghost.bottom == 220)
