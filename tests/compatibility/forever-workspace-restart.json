@@ -5,10 +5,10 @@
   "client": "Forever 1.60.1.71427",
   "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
   "recorded_at": "2026-12-15",
-  "candidate": "e09bc13c",
-  "package_sha256": "994f3a2c4355d749fc7f94ae50fdf40ba33d1fe05e1f67e636ba6b43106429f7",
+  "candidate": "c8bb7b04",
+  "package_sha256": "6bbf92c3402c5e46bf500c1e42e431f768ea5320943dc3106c24080583cb041b",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-18",
+    "Offhand": "2.1.5-beta.51 forever-19",
     "Companion": "2.1.9-beta.7 local Windows build",
     "Map": "OpenMap 0.8.19, API 1.7",
     "Bags": "Baganator 874, Syndicator 295",
@@ -17,8 +17,8 @@
   },
   "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": [
-    "PID 56408. At 12:38:35 measured expanded OpenMap, the quest log, Baganator and DPP Character. The 12:38:36 screenshot also captured detached chat controls. Closed Character with C, verified it was hidden and exited via Exit Game. Waited for process exit.",
-    "PID 43976. Relaunched from Battle.net on the same druid. Used Span WoW Now in Companion PID 6960. At 12:42:07 before panel input the workspace returned with Character closed. C reopened Character and Character Stats. Measured at 12:44:24, closed Character and exited normally."
+    "PID 51532. Measured the open map and quest log, Baganator and DPP Character at 14:25:46. Closed Character with C and measured again at 14:26:01. Used Exit Game and waited for process exit.",
+    "PID 39124. Relaunched from Battle.net on the same druid and used Span WoW Now in Companion PID 6960. At 14:29:20 before panel input the workspace returned with Character closed. Pressed C to reopen Character and Character Stats, measured at 14:29:48, closed Character and exited normally."
   ],
   "observations": {
     "span_pixels": [
@@ -38,14 +38,14 @@
       "widenForLog": false,
       "quest_open": true
     },
-    "comparison": "Compared 12:38:36 and 12:42:07 screenshots at 4000 x 2560. RGB samples every second pixel on both axes matched at the map title (570,326,160,22), quest search (892,354,300,26), bag header (898,1952,452,26), chat controls (16,2016,27,140), bag grid (922,2030,400,364) and close button (1386,1954,24,22), as x,y,width,height from top left. A separate local helper measured identical map and bag rectangles in all three samples and identical DPP Character rectangles before exit and after reopening. No new BugGrabber entries or visible blocked actions."
+    "comparison": "Compared the 14:26:01 and 14:29:20 game captures at 4000 x 2560. RGB samples every second pixel on both axes matched at the map title (570,326,160,22), quest search (892,354,300,26), bag header (898,1952,452,26), chat controls (16,2016,27,140), bag grid (922,2030,400,364) and close button (1386,1954,24,22), as x,y,width,height from top left. The map and bag rectangles matched across all four measurements. DPP Character returned to its exact rectangle. No visible blocked actions or new BugGrabber entries."
   },
   "deferred": [
     "Collapsed quest pane, other monitor layouts, controller, combat and instance transitions.",
     "Native Character pane with DPP disabled, ElvUI profile transfer and reporter acceptance."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-c6b58ec4.json",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-e09bc13c.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/Chattynator/Bridge.lua": "d8a8f7b5da00ba0d742686cba9c11006fbdc86493afd8e7737c1ca29faa51ed9",

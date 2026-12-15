@@ -5,8 +5,47 @@
 The [live library tests](EDIT-MODE-LIBRARY.md#switching-and-character-relog-on-the-same-build)
 confirmed that two named copies shared one character slot and that Edit Mode Save
 updated the selected copy. A character relog lost the fifth native layout. Both
-Offhand copies survived and reapplying the edited copy recovered it. The backpack
-and workspace restart results below cover the previous ZIP.
+Offhand copies survived and reapplying the edited copy recovered it.
+
+### Forever-19 backpack and restart
+
+The same 296-file ZIP from `c8bb7b04` ran on Forever 1.60.1.71427 with a 65% HUD,
+keyboard and mouse, stock DefaultUI++ 0.8.2, Baganator 874, Syndicator 295,
+Chattynator 249 and OpenMap 0.8.19. ElvUI and DaylightUI were disabled.
+Companion 2.1.9-beta.7 spanned the 1440 × 2560 portrait display on the left
+and the 2560 × 1440 Mainhand on the right. A temporary addon recorded frame
+rectangles and game screenshots out of combat.
+
+**[Backpack](../tests/compatibility/forever-backpack-release.json) passed.**
+Enabling Baganator with the combined Blizzard bag open restored Baganator
+on Offhand after reload. The expanded quest log covered part of the bag
+title, leaving the X accessible. With keep-open enabled, B left the bag
+in place. Closing it with X kept it closed through reload. B reopened it
+in front of the map, eight pixels left and twelve pixels up from the
+initial handoff position.
+
+**[Full restart](../tests/compatibility/forever-workspace-restart.json) passed.**
+After exiting the client, relaunching and spanning in world, the map and
+bag rectangles matched the pre-exit measurements. Samples matched in all
+six screenshot regions, including the detached chat controls. Character
+remained closed until C reopened it at the original position with Character
+Stats alongside. No blocked actions appeared. BugGrabber retained 107 entries
+with unchanged messages, counts and timestamps.
+
+**Layout persistence.** The first launch again downloaded older character
+data and lost the fifth native layout. The second loaded four layouts from
+disk. Both Offhand copies survived both launches. We left the client-written
+character cache in place, archived the helper and 13 captures outside AddOns,
+and restored the addon selection and settings. All 24 other checked settings
+and layout files matched their backups.
+
+**Automated checks.** Archive verification and the strict compatibility
+check passed against the installed addon and this ZIP. All 281 Lua suites
+and 56 Python tests passed. OpenMap matched 0.8.19. Replays against the
+extracted ZIP passed with DefaultUI++ 0.8.2, ElvUI 16.04 and DaylightUI
+2.8.6 using synthetic profiles. Live ElvUI and DaylightUI layout switching,
+combat transitions, controller input and reporter acceptance remain open
+on this build.
 
 ## December 15 | forever-18 follow-up
 
@@ -139,13 +178,13 @@ also passed against the extracted ZIP.
 
 **DPP and bags.** On two fresh launches with stock DPP 0.8.2, ElvUI
 disabled and Main at 65%, we used Companion to span in world. The
-[three backpack checks](../tests/compatibility/forever-backpack-release.json)
+[three backpack checks](../tests/compatibility/forever-backpack-beta51-e09bc13c.json)
 passed. Baganator 874 replaced the visible Blizzard combined bag on
 reload. Pressing B kept the bag open in place. Closing it with X kept
 it closed through reload. B then reopened it in front of the map.
 The expanded map still partly covers the bag header on initial handoff.
 
-**Full restart.** The [restart check](../tests/compatibility/forever-workspace-restart.json)
+**Full restart.** The [restart check](../tests/compatibility/forever-workspace-restart-beta51-e09bc13c.json)
 compared the 12:38:36 and 12:42:07 screenshots. Samples matched across
 all six regions, including the detached chat controls. The map and bag
 rectangles matched exactly. Character stayed closed until C reopened
@@ -620,12 +659,12 @@ occurred with the map closed. This identifies a comparison for the
 reporter. It does not identify the slow callback or establish that
 the timeout is fixed. Shared timestamps still need a live warning.
 
-**[Backpack](../tests/compatibility/forever-backpack-release.json).**
+**[Backpack](../tests/compatibility/forever-backpack-beta51-f423bea5.json).**
 Re-enabled Baganator 874 with the native backpack visible. On reload the
 populated backpack appeared on Offhand before input. B kept it open.
 Closing with X survived reload. B reopened it at the original position.
 
-**[Full restart](../tests/compatibility/forever-workspace-restart.json).**
+**[Full restart](../tests/compatibility/forever-workspace-restart-beta51-f423bea5.json).**
 Restored the expanded OpenMap 0.8.19 workspace, quit and relaunched via
 Battle.net. After spanning, the map, quest log, Baganator and detached
 Chattynator controls returned to their positions before panel input.
@@ -951,7 +990,7 @@ with the merchant closed and saved the selection. After reload, populated
 Single view appeared at (894, 15) before bag input. The bound B key kept
 it there with keep-open enabled. Clicked Close and reloaded. It stayed
 closed until B opened it at the original (886, 27). This handoff used
-Syndicator 295. [Backpack receipt](../tests/compatibility/forever-backpack-release.json)
+Syndicator 295. [Backpack receipt](../tests/compatibility/forever-backpack-beta51-b00ae891.json)
 
 **Two full restarts passed.** Used `/quit`, waited for process exit,
 launched Forever from Battle.net, entered the same character on one
@@ -962,7 +1001,7 @@ quest pane matched at zero on the second run. Character and Collections
 remained closed. C reopened DefaultUIPlusPlus 0.8.2 Character on Mainhand
 at (1440, 766), 415 × 553 with zero header offset on both runs. Closed
 it with C. UIParent effective scale remained 0.365625.
-[Restart receipt](../tests/compatibility/forever-workspace-restart.json)
+[Restart receipt](../tests/compatibility/forever-workspace-restart-beta51-b00ae891.json)
 
 | Saved state | Restored map position | Size | Backpack position |
 |---|---|---|---|

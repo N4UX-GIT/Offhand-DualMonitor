@@ -5,10 +5,10 @@
   "client": "Forever 1.60.1.71427",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-15",
-  "candidate": "e09bc13c",
-  "package_sha256": "994f3a2c4355d749fc7f94ae50fdf40ba33d1fe05e1f67e636ba6b43106429f7",
+  "candidate": "c8bb7b04",
+  "package_sha256": "6bbf92c3402c5e46bf500c1e42e431f768ea5320943dc3106c24080583cb041b",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-18",
+    "Offhand": "2.1.5-beta.51 forever-19",
     "Companion": "2.1.9-beta.7 local Windows build",
     "Bags": "Blizzard combined, Baganator 874, Syndicator 295",
     "Character": "DefaultUIPlusPlus 0.8.2",
@@ -17,16 +17,16 @@
   },
   "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": {
-    "native-to-baganator": "At 12:35:31 the combined Blizzard backpack was open on Offhand with Baganator disabled. A separate local helper checked bag visibility, merchant and combat state and enabled Baganator for this character. At 12:36:03 after Reload UI, Baganator was open on Offhand before bag input. The combined bag was hidden.",
-    "bag-key-keep-open": "At 12:36:16 after pressing B (TOGGLEBACKPACK) with keepBagToggleOpen enabled, Baganator remained visible at exactly the same measured rectangle. The expanded map covered part of its header.",
-    "closed-reload-and-reopen": "After clicking the bag X, both bags were hidden at 12:37:42 and remained hidden after Reload UI at 12:38:09. B reopened Baganator on Offhand at 12:38:22 with the title in front of the quest pane."
+    "native-to-baganator": "At 14:22:58 the combined Blizzard bag was visible on Offhand with Baganator disabled. A separate test addon checked combat, merchant and bag state and enabled Baganator for this character. After Reload UI at 14:23:36, Baganator was visible on Offhand and the native bag was hidden before any bag input.",
+    "bag-key-keep-open": "At 14:23:51 after pressing B with keepBagToggleOpen enabled, the Baganator rectangle matched the first measurement exactly. The expanded quest pane covered part of its header. The close button remained accessible.",
+    "closed-reload-and-reopen": "Clicked the backpack X. Both bags were hidden at 14:24:49 and remained hidden after Reload UI at 14:25:20. Pressing B reopened Baganator on Offhand at 14:25:33 with its title in front of the quest pane."
   },
-  "observations": "Forever PID 56408, Companion 6960. Keyboard and mouse, 65% HUD, 4000 x 2560 span. The bag grid and close button samples matched before and after the keep-open keypress. No visible blocked actions or new BugGrabber entries. Restored the original addon list and settings after exit.",
+  "observations": "Forever PID 51532, Companion 6960. Keyboard and mouse, 65% HUD, 4000 x 2560 span. Bag grid and close button pixel samples matched across the keep-open keypress. The lower left moved from (894, 15) on handoff to (886, 27) after closing, reloading and reopening, rounded to pixels. No visible blocked actions or new BugGrabber entries. Restored the original addon selection and settings after the restart check.",
   "deferred": [
     "Controller, combat and merchant interactions."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-beta51-c6b58ec4.json",
+  "previous_receipt": "tests/compatibility/forever-backpack-beta51-e09bc13c.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",

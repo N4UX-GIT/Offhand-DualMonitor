@@ -88,4 +88,9 @@ The separate Mainhand setup reminder appeared on reload with the working row sel
 The saved Mainhand designation still pointed to the original layout. This single-window
 test did not validate placement on a spanned display. Revert, spec and input changes,
 combat transitions and other HUD owners still need live checks.
-The separate backpack and workspace restart checks require new runs on this ZIP.
+
+The [backpack and workspace restart checks](BETA51-QA.md#forever-19-backpack-and-restart)
+passed on the same ZIP. At 14:19:13 the first launch requested another type 14
+download (server time 1797334469, local time 1797340141). WoW loaded 10,636 bytes,
+dropping the recreated fifth layout. At 14:28:27 the next launch loaded from disk
+with both timestamps at 1797340755. Both named Offhand copies survived.
