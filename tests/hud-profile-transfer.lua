@@ -277,6 +277,23 @@ do
     check(21.6, 240, nil, 491)
     menuWidth = 20
     check(19.6, 260, 1019, 491)
+
+    -- Replay the measured forever-16 mover boxes on the rounded span above.
+    -- The menu collapsed to one UI unit. The bar kept its bottom anchor
+    -- when its height changed between profile activation and reload.
+    menuWidth = 1
+    engine.CreatedMovers = {ElvUF_PlayerMover = bottomMover(-248, 296, 198.75, 18.75),
+        ElvAB_1 = bottomMover(0, 70, 279, 88.5)}
+    local before = assert(qa.CaptureElvUICopy(addon.API))
+    local player, bar = before.ElvUF_PlayerMover, before.ElvAB_1
+    assert(player.x == -300 and player.y == 1019 and bar.x == 491 and bar.y == 6)
+    for _, size in ipairs({{198.75, 87.75}, {199.5, 88.5}}) do
+        engine.CreatedMovers = {ElvUF_PlayerMover = bottomMover(player.x, player.y, size[1], 19.5),
+            ElvAB_1 = bottomMover(bar.x, bar.y, 279, size[2])}
+        local after = assert(qa.CaptureElvUICopy(addon.API))
+        assert(after.ElvUF_PlayerMover.reason == "ELLESMERE_HUD_KEEP")
+        assert(after.ElvAB_1.reason == "ELLESMERE_HUD_KEEP")
+    end
     assert(imports == 1)
     engine.CreatedMovers, addon.Mainhand.GetHUDTransferSource = active, priorSource
     UIParent, MicroMenuContainer, Enum.EditModeSystem.MicroMenu = priorParent, priorMenu, priorSystem

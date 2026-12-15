@@ -1,5 +1,53 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-16 live ElvUI retest
+
+**Scope.** Forever 1.60.1.71427, level 26 druid, ElvUI 16.04 enabled,
+DPP and Baganator disabled. Companion spanned the window before login.
+The 4000 × 2560 desktop had a portrait workspace on the left and
+2560 × 1440 Mainhand on the right. The installed addon matched the
+private forever-16 ZIP listed below. A separate local helper captured
+the real preview with tests/support/elvui-copy-probe.lua. All interactions
+were out of combat.
+
+**Copy.** Changing HUD scale from 65% to 74% changed UIParent effective
+scale from 0.365625 to 0.41625. The Micro Menu measured one UI unit
+wide throughout. Offhand created a fifth character layout at combined
+ID 9. The following measurements are rounded to UI units or fractions
+of a unit. Offsets are relative to the bottom of ElvUIParent.
+
+| Checkpoint | Player size | Bar 1 size | Copy result |
+| --- | --- | --- | --- |
+| Before and after pre-import reload | 198.75 × 18.75 | 279 × 88.5 | Player (−300, 1019), bar (491, 6) |
+| After activating the separate profile | 198.75 × 19.5 | 279 × 87.75 | Keep both |
+| After saving the fallback and reloading | 199.5 × 19.5 | 279 × 88.5 | Keep both |
+
+Only the player and Action Bar 1 had compatible anchors. Review reported
+115 filtered settings. The previous repeat move did not recur under these
+conditions. Its cause on forever-15 remains open. The new offline case in
+tests/hud-profile-transfer.lua replays the measured boxes with synthetic
+movers and the rounded span.
+
+**Fallback.** Saving the second account row moved the active character ID
+from 9 to 10. Setup remained ready through reload. Both anchors matched
+at save. The account cache contained player (1141.4, 1028.8) and bar
+(1932.4, 49.9), consistent with the original centers to one decimal place.
+The helper compared against a *new* preview after reload and reported
+one of two matches at 0.11 tolerance. The bar bottom stayed at 6 while
+its height increased by 0.75, moving its computed center from 49.875 to
+50.25. Future checks should compare saved anchors to the accepted preview
+and measure subsequent frame changes separately.
+
+**Relog failure.** At 09:39:49 EditMode.log recorded 5,526 account bytes
+and 13,390 character bytes. After a normal logout and re-entry the account
+cache matched the logout copy. The 10,636-byte character cache contained
+the four original layouts with different header values. The temporary
+character row was missing and the account fallback was active at ID 5.
+ElvUI retained the new profile. Offhand reported missing setup and blocked
+Copy and fallback with `ELLESMERE_HUD_NEED_NATIVE`. The original layout
+systems still matched. Reselecting the original at 65% returned ID 6
+while the extra account row was present.
+
 ## December 15 | ElvUI live transfer and forever-16 fallback fix
 
 **Live on forever-15.** Forever 1.60.1.71427, ElvUI 16.04, DPP and
