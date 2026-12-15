@@ -15,7 +15,7 @@ warned about 115 filtered settings. The new ElvUI profile activated
 and survived reload. A second Copy preview proposed another +2 on the
 player Y offset and +10 on the bar X offset. These moves were not
 applied. Repeat with a settled scale before the first import to isolate
-whether geometry changes on reload. The synthetic replay uses fixed sizes.
+whether geometry changes on reload. The original provider replay used fixed sizes.
 
 **Live failure and diagnosis.** Both selected fallback anchors survived
 reload within 0.11 UI units. The second account layout displaced the
@@ -39,9 +39,8 @@ checks before promotion.
 **Relog and cleanup.** On return from character selection the temporary
 fifth character layout was absent, the fallback was active at ID 5 and
 all five original layout names were present. The original character
-layout still matched its saved systems. The cause of the missing trial
-row is unknown. Future fallback tests should include a full logout and
-login after a new save, in addition to a UI reload.
+layout still matched its saved systems. See the log analysis below for
+the point at which the older character data returned.
 
 Reselected the original by name and removed only the remaining temporary
 account layout. Live readback showed one account and four character
@@ -50,6 +49,48 @@ the baseline. The character cache differed only in nine header values.
 Archived the post-test files, restored the local pre-test caches and
 addon settings, verified the hashes and removed the helper. No new
 BugGrabber entries appeared. Server persistence after cleanup is untested.
+
+## December 15 | Forever relog and repeat Copy investigation
+
+**Client evidence from the same trial.** At 08:23:27 EditMode.log recorded
+a 13,390-byte character save containing the fifth layout. The account save
+contained the fallback. At 08:52:42 AccountData.log showed matching local
+and server times for type 13 (account). For type 14 (character) the server
+still had the pre-test timestamp and the local timestamp was newer. The
+client requested a download. At 08:52:47 EditMode.log loaded 10,636 bytes
+of character data matching the four-layout baseline after trimming the
+trailing newline. This explains why ID 5 pointed to the new account row.
+The logs do not explain why the server timestamp stayed behind.
+
+**Offline regression.** The reviewed ElvUI replay now removes the synthetic
+character row after saving the account fallback, leaving the fallback at
+the old ticket ID. Setup reports missing, both transfer previews block
+and a stale save request fails without a second write. The installed and
+extracted forever-16 copies passed both provider replays. The compatibility
+check passed 280 Lua suites and six manifests. All 56 Python tests passed.
+Backpack and workspace restart still need fresh live evidence on this ZIP.
+
+**Repeat Copy.** In the archived ElvUI profiles, all 16 saved Action Bar 1
+fields matched. Eight player fields were omitted, with no size change in
+the saved player frame settings. Only the two selected mover strings changed.
+The fallback player center at Y 1026.8 and bottom offset 1017 imply a height
+near 19.6 UI units at readback. With the Classic top inset of 4 and Mainhand
+top at 1042.2, rounding 1042.2 minus 4 minus 19.6 yields 1019.
+
+The 74% simulation in tests/hud-profile-transfer.lua keeps both offsets
+when dimensions stay fixed. Reducing player height by 2 reproduces the
+player change. Reducing either bar width or Micro Menu width by 20
+reproduces the bar change. Those deltas are illustrative. The first
+preview did not capture dimensions or linked frame bounds.
+
+For a fresh trial, load tests/support/elvui-copy-probe.lua in a separate
+local QA addon. Call `qa.CaptureElvUICopy(Offhand.API)` outside combat
+after settling scale with a reload, immediately before import, after
+activation and after reload. Compare native points, mover and group
+bounds, menu width, scale and unclamped destinations. The probe registers
+no commands, saves no data and is excluded from Offhand. Compare both
+EditMode.log and AccountData.log across logout and login after a fresh
+save. Keep original layouts intact if the two sets of rows disagree.
 
 ## December 15 | forever-15 ElvUI transfer replay
 

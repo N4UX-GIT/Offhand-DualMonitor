@@ -216,6 +216,72 @@ versions.ElvUI = "v16.05"
 assert(not router:IsAvailable())
 versions.ElvUI = "v16.04"
 
+-- Replay the Forever 74% span with the two bottom-anchored ElvUI movers.
+-- The native anchors and saved offsets came from the trial. Dimensions are
+-- synthetic: change one input at a time to distinguish reflow from drift.
+do
+    local priorSource, priorParent, priorMenu = addon.Mainhand.GetHUDTransferSource, UIParent, MicroMenuContainer
+    local priorSystem = Enum.EditModeSystem.MicroMenu
+    Enum.EditModeSystem.MicroMenu = 13
+    local span = {left = 1037.8, bottom = 4.3, right = 2882.9, top = 1042.2,
+        width = 1845.1, height = 1037.9, screenWidth = 2882.9, screenHeight = 1845}
+    UIParent = frame(0, 0, span.screenWidth, span.screenHeight, nil, "UIParent", .74)
+    local menuWidth = 40
+    MicroMenuContainer = frame(0, 0, menuWidth, 30, UIParent, nil, .74)
+    function MicroMenuContainer:GetWidth() return menuWidth end
+    function MicroMenuContainer:GetHeight() return 30 end
+    function addon.Mainhand:GetHUDTransferSource()
+        return {rect = span, generated = {systems = {
+            {system = 1, systemIndex = 1, anchorInfo = {point = "TOPLEFT", relativePoint = "TOPLEFT",
+                relativeTo = "UIParent", offsetX = span.left + 4, offsetY = span.top - span.screenHeight - 4}},
+            {system = 2, systemIndex = 1, anchorInfo = {point = "BOTTOMRIGHT", relativePoint = "BOTTOMLEFT",
+                relativeTo = "MicroMenuContainer", offsetX = -4.5, offsetY = -4}},
+            {system = 13, anchorInfo = {point = "BOTTOM", relativePoint = "BOTTOM",
+                relativeTo = "UIParent", offsetX = 635.4, offsetY = 10.3}},
+        }}}
+    end
+    local function bottomMover(x, y, w, h)
+        local m = frame(span.screenWidth / 2 + x - w / 2, y, w, h, UIParent, nil, .74)
+        function m:GetPoint() return "BOTTOM", UIParent, "BOTTOM", x, y end
+        return {mover = m, parent = m}
+    end
+    local qa = {}
+    assert(loadfile("tests/support/elvui-copy-probe.lua"))("OffhandQA", qa)
+    local function check(playerHeight, barWidth, expectedY, expectedX)
+        engine.CreatedMovers = {ElvUF_PlayerMover = bottomMover(-300, 1017, 199.2, playerHeight),
+            ElvAB_1 = bottomMover(481, 6, barWidth, 88.6)}
+        local snapshot = assert(qa.CaptureElvUICopy(addon.API))
+        local p, b = snapshot.ElvUF_PlayerMover, snapshot.ElvAB_1
+        assert(p.currentY == 1017 and b.currentX == 481)
+        assert(snapshot.scale == .74 and snapshot.menuWidth == menuWidth)
+        assert(p.mover.height == playerHeight and b.mover.width == barWidth)
+        assert(math.abs(p.unclampedBottom - (span.top - 4 - playerHeight)) < .001)
+        assert(math.abs(b.nativeX - (span.screenWidth / 2 + 635.4 - menuWidth / 2 - 4.5)) < .001)
+        if expectedY then
+            assert(p.x == -300 and p.y == expectedY)
+        else
+            assert(p.reason == "ELLESMERE_HUD_KEEP")
+        end
+        if expectedX then
+            assert(b.x == expectedX and b.y == 6)
+        else
+            assert(b.reason == "ELLESMERE_HUD_KEEP")
+        end
+    end
+    combat = true
+    local sample, why = qa.CaptureElvUICopy(addon.API)
+    assert(not sample and why == "combat")
+    combat = false
+    check(21.6, 260)
+    check(19.6, 260, 1019)
+    check(21.6, 240, nil, 491)
+    menuWidth = 20
+    check(19.6, 260, 1019, 491)
+    assert(imports == 1)
+    engine.CreatedMovers, addon.Mainhand.GetHUDTransferSource = active, priorSource
+    UIParent, MicroMenuContainer, Enum.EditModeSystem.MicroMenu = priorParent, priorMenu, priorSystem
+end
+
 local template, role, talent, trying, failed, unsaved = "centered", nil, false, false, false, false
 local memory, seq, writes = {}, 0, 0
 local original = {schema = {"one"}, addonVersion = "v0.8.2", style = {settings = "original"},

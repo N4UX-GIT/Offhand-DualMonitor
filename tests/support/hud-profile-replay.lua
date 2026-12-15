@@ -326,6 +326,22 @@ do
     assert(not success and reason == "maximum" and saves == 1 and notices == 1)
     assert(OffhandCharDB.mainhandLayout == ticket and ticket.generatedID == 5 and ticket.generatedName == layout.layoutName)
     assert(E.db == ElvDB.profiles["Offhand HUD 2"] and not original.movers[name])
+    -- Forever reloaded an older character snapshot alongside the new account
+    -- rows. The fallback now occupies the ID recorded for the lost layout.
+    table.remove(native.layouts, 3)
+    native.activeLayout = ticket.generatedID
+    assert(native.layouts[native.activeLayout - 3].layoutName == savedName)
+    local missing = addon.Mainhand:GetCharacterSetupLayoutStatus(true)
+    assert(not missing.ready and not missing.available and missing.reason == "missing")
+    for _, direction in ipairs({"copy", "blizzard"}) do
+        local blocked, _, context = adapter:Preview(direction)
+        assert(context.block == "ELLESMERE_HUD_NEED_NATIVE" and not context.generated)
+        for _, row in ipairs(blocked) do assert(not row.position and not row.anchor) end
+    end
+    local stale, why = save(after, again)
+    assert(not stale and why == "source" and saves == 1 and notices == 1)
+    assert(native.layouts[2] == saved and OffhandCharDB.mainhandLayout == ticket)
+    print("PASS ElvUI fallback: stale character ID cannot reuse an account row after relog")
     print("PASS ElvUI 16.04: DPP ownership guard, reviewed Copy, mover readback, repeat Copy")
     print("PASS ElvUI fallback: inactive account layout, active character retained, duplicate and quota checks")
 end
