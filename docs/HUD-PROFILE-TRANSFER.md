@@ -106,9 +106,18 @@ For DefaultUI++ on Forever, **Copy from Mainhand** centers the stock
 menu-relative band on the game display. A single default row above the
 band shares its center. Two default bars on the same row are centered
 together. Manually positioned UIParent anchors retain their horizontal
-offsets within Mainhand boundaries. In suite-hud-7, **Fit** preserves
-contained manual positions and projects stock DPP preset positions onto
-Mainhand. See [scope and update checks](DPP-UPDATES.md).
+offsets within Mainhand boundaries. **Fit** also recognizes older raised
+Centered copies when both rows match the stock vertical offsets.
+See [scope and update checks](DPP-UPDATES.md).
+
+On Forever, saving or reusing a Blizzard fallback in forever-17 can
+retain one pair of layout exports in the character's Offhand settings.
+If WoW later loses the generated character layout and selects that exact
+account fallback, run HUD setup again. Offhand can recover the personal
+anchors if the character, display geometry and frame owners still match.
+The normal slot and save checks apply. Login alone never triggers this
+recovery. Older saves without the backup cannot recover these anchors.
+The recovery path has passed replay and still needs a live rollback test.
 
 ## Shared implementation
 

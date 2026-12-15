@@ -15,17 +15,19 @@ import. Only **Create and activate** creates a profile. Select the original
 profile in DPP to go back. Revisit Fit after changing presets or displays.
 A version update never triggers an import.
 
-For a raised **Centered** bar from an earlier copy, use **Copy from Mainhand**
-with the standard Blizzard menu anchor. Select only Action Bars 1 and 2,
-review their positions together and create the new profile. This docks the
-main band at the bottom of the game display and keeps the default row
-spacing. Fit preserves saved positions that already fit. Custom Blizzard
-anchors keep their own offsets.
+For a raised **Centered** bar from an earlier Offhand copy, review
+Action Bars 1 and 2 together in **Fit HUD to Mainhand**. In forever-17
+Fit recognizes profiles named `Offhand HUD` or `Offhand HUD <number>`
+when both saved vertical offsets still match the standard menu-relative
+band and default second row. It centers and lowers the pair together,
+keeping their spacing. A manually raised second row skips this correction.
+**Copy from Mainhand** remains available for a compatible Blizzard layout.
+Check the preview before creating the new profile.
 
 The [adapter](../Bridges/DefaultUIPlusPlus/Layout.lua) checks the DPP
 version, enabled module versions, profile export and required methods.
 With stock 0.8.2, Fit projects the active preset from the full canvas
-onto Mainhand. It keeps saved positions that fit. The six regular layouts
+onto Mainhand. Other saved positions that fit stay put. The six regular layouts
 use the measured offsets from their respective screen edges or center.
 Focused uses the preset's 40 percent character height. Role presets
 retain the general containment check. A DPP screen matching Mainhand

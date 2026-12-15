@@ -1,4 +1,4 @@
-# Prueba de Offhand Beta 51 (forever-13 a forever-15)
+# Prueba de Offhand Beta 51 (forever-13 a forever-17)
 
 Queremos saber si el aviso de tiempo de ejecución depende de cómo se abren
 las bolsas de Blizzard. Usa la misma versión, la misma acción y la misma

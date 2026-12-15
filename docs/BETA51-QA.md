@@ -1,5 +1,50 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-17 combined candidate
+
+**Build.** Offhand 2.1.5-beta.51, source `c6b58ec4`, addon ZIP SHA-256
+`04bf0ca0b22fcb769ff0d89f3c484e463f8e34ad7cce974d6a7dcbfdfac34806`.
+Forever 1.60.1.71427, keyboard and mouse, 65% HUD, DPP 0.8.2 enabled,
+ElvUI disabled. Both logins started on one display. Companion spanned
+the window in world to 4000 x 2560. The left workspace was 1440 x 2560.
+Mainhand started at (1440,1114), ending six pixels above the canvas edge.
+A separate local addon sampled the preview and frame rectangles, captured
+screenshots, enabled Baganator for this character and offered Reload UI.
+It was archived outside AddOns after exit and is excluded from the ZIP.
+
+**Centered.** All nine Fit previews on the existing raised copy proposed
+moving the main bar from 27.8974 to 4.9231 UI units and the upper row
+from 101.7436 to 78.7692. At 1.21875 pixels per unit both drop 28 pixels,
+keeping the spacing and placing the band at the Mainhand bottom. The
+active profile was left alone. Visual verification after activation of
+this specific correction remains open.
+
+**Backpack and restart.** The [bag checks](../tests/compatibility/forever-backpack-release.json)
+passed with Blizzard combined bags and Baganator 874. The map initially
+covered part of the Baganator header. Reopening brought the header to
+the front. The windows still overlap at this scale. The [restart check](../tests/compatibility/forever-workspace-restart.json)
+compared the map, quest search, chat controls and bag title before
+and after a full exit, launch and manual span. Sampled RGB values
+matched. Character stayed closed, then reopened at the same measured
+rectangle. Both exits saved OpenMap scale 0.8823654759986 with
+`widenForLog` false. The original addon list and Offhand account settings
+were restored after the run. Both Edit Mode caches matched the pre-test
+files exactly. DPP differences were diagnostic history and timestamps.
+BugGrabber retained 107 entries with unchanged messages, times and counts.
+No blocked actions appeared.
+
+**ElvUI and rollback.** The live Blizzard layout export round trip matched
+on all nine DPP samples. Provider replay simulated a lost character row
+and an explicit setup retry from a matching backup. A live retry under
+ElvUI and the reason for the older type 14 download remain open. See
+[transfer behavior](HUD-PROFILE-TRANSFER.md#transfer-directions).
+
+**Spell timeout.** On build 71427 the current-spell handler dispatches
+`ItemContextChanged`. The reported stack ends in shared callback dispatch.
+It does not identify the slow callback. No combat, spell or dungeon trial
+was run here. The [paired reporter test](FOREVER-13-ES.md) remains open.
+DaylightUI 2.8.6 live validation of PR #211 is also outstanding.
+
 ## December 15 | forever-16 live ElvUI retest
 
 **Scope.** Forever 1.60.1.71427, level 26 druid, ElvUI 16.04 enabled,

@@ -47,7 +47,9 @@ The bag adapter has automated coverage in `tests/baganator-persistence.lua`
 and `tests/bridges-contract.lua`. Its extraction has no separate live check.
 
 On Forever 1.60.1.71427, Fit and the Loot / Alert Frames editor adjustment
-survived reload. The [live transfer](../../docs/BETA51-QA.md#december-15--elvui-live-transfer-and-forever-16-fallback-fix)
-persisted a copied profile and two Blizzard anchors. A second Copy still
-proposed small moves. Saving the fallback exposed an active layout index
-bug. The correction passed replay and awaits a full live save on forever-16.
+survived reload. The [forever-16 retest](../../docs/BETA51-QA.md#december-15--forever-16-live-elvui-retest)
+confirmed the active layout index fix through reload. On relog WoW
+downloaded older character data. The copied ElvUI profile survived and
+the account fallback became active. The generated character row was gone.
+[Explicit recovery](../../docs/HUD-PROFILE-TRANSFER.md#transfer-directions)
+in forever-17 has replay coverage. Live recovery is still pending.

@@ -5,10 +5,10 @@
   "client": "Forever 1.60.1.71427",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-15",
-  "candidate": "84acc06b",
-  "package_sha256": "65d720f41ccd95518bc8735a2ba0872f369fdc615c3e604fdd3a57d55594ab65",
+  "candidate": "c6b58ec4",
+  "package_sha256": "04bf0ca0b22fcb769ff0d89f3c484e463f8e34ad7cce974d6a7dcbfdfac34806",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-15",
+    "Offhand": "2.1.5-beta.51 forever-17",
     "Companion": "2.1.9-beta.7 local Windows build",
     "Bags": "Blizzard combined, Baganator 874, Syndicator 295",
     "Character": "DefaultUIPlusPlus 0.8.2",
@@ -17,16 +17,16 @@
   },
   "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": {
-    "native-to-baganator": "With Baganator disabled, the native Combined Backpack restored on the portrait workspace. At 07:02:20, combat and merchant were false. Enabled Baganator for the character with the populated native bag visible, saved and reloaded. Its populated replacement opened on Offhand before keyboard bag input.",
-    "bag-key-keep-open": "Confirmed keepBagToggleOpen and B bound to TOGGLEBACKPACK. B kept the bag open with its upper left border near (899,1959).",
-    "closed-reload-and-reopen": "Closed Baganator via X and reloaded. Both bag windows were absent. B opened Baganator near (891,1947)."
+    "native-to-baganator": "At 10:37:16 the populated combined backpack and herb pouch were on the left with Baganator disabled. A separate local helper checked the visible native bag, combat and merchant state before enabling Baganator for this character. After reload at 10:39:07 Baganator was populated on Offhand before bag input. The combined bag was hidden.",
+    "bag-key-keep-open": "With keepBagToggleOpen enabled, B (TOGGLEBACKPACK) kept Baganator open at the same position near (899,1959) at 10:39:29. The map covered part of the header.",
+    "closed-reload-and-reopen": "Clicked X at 10:39:44. Neither bag was visible after reload at 10:40:12. B reopened Baganator at 10:40:27 near (891,1947) with the title in front of the quest pane."
   },
-  "observations": "Forever PID 55976, Companion 6960. Keyboard and mouse, 4000 x 2560. Positions in screen pixels from the upper left. Two live Options cycles with the native bag each added a single request on returning to the game. No requests while bag availability sampled false. Expanded OpenMap on the left. Original addon selection restored.",
+  "observations": "Forever PID 1588, Companion 6960. Keyboard and mouse on a 4000 x 2560 span. Approximate pixel positions from the upper left. Expanded OpenMap. No visible Lua errors or blocked actions. Restored the original addon list after testing.",
   "deferred": [
     "Controller, combat and merchant interactions."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-beta51-1e4bed62.json",
+  "previous_receipt": "tests/compatibility/forever-backpack-beta51-84acc06b.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
