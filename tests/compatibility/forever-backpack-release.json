@@ -5,10 +5,10 @@
   "client": "Forever 1.60.1.71427",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-15",
-  "candidate": "d992e73e",
-  "package_sha256": "1a35a946ec7801314743a3551152464d8589ec81315c22689a5f3308cfd10ce5",
+  "candidate": "1e4bed62",
+  "package_sha256": "37e1deacf3596df567c71c73de62b8f5259973941ae69b921f5431b020fcc460",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-12",
+    "Offhand": "2.1.5-beta.51 forever-13",
     "Companion": "2.1.9-beta.7 local Windows build",
     "Bags": "Blizzard combined, Baganator 874, Syndicator 295",
     "Character": "DefaultUIPlusPlus 0.8.2",
@@ -17,16 +17,16 @@
   },
   "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": {
-    "native-to-baganator": "With Baganator disabled the native Combined Backpack restored on Offhand. At 06:07:57 the native backpack was populated, combat and merchant false. Enabled Baganator for the character, saved and reloaded. Populated Baganator appeared on Offhand before bag input.",
-    "bag-key-keep-open": "Confirmed B was TOGGLEBACKPACK and keepBagToggleOpen true. B kept Baganator visible with its border at approximately (899,1959).",
-    "closed-reload-and-reopen": "Clicked the Baganator X. After reload both backpacks were closed. B opened Baganator at its initial border position (891,1947)."
+    "native-to-baganator": "Disabled Baganator for this character. The combined backpack and herb pouch restored with one request and two shows. Closed with X, reloaded to verify closed, then opened both with Shift+B (zero requests, two shows). Enabled Baganator while the bags were visible and reloaded. Populated Baganator restored on Offhand before bag input.",
+    "bag-key-keep-open": "B was bound to TOGGLEBACKPACK, keepBagToggleOpen was true and B left the populated window open at approximately (899,1959).",
+    "closed-reload-and-reopen": "After closing Baganator with its X and reloading, both native and replacement backpacks stayed closed. B reopened the replacement at its original position (891,1947)."
   },
-  "observations": "Keyboard and mouse, 4000 x 2560. Screen pixels from top left, expanded OpenMap on the left. Forever PID 1584, Companion 6960. Before handoff, a controlled lock restore with intent withdrawn before the timer stayed closed (req=1). Repeating with intent retained opened the native bag (req=2). The original addon list was restored. No new BugGrabber entries through session 1765.",
+  "observations": "Forever PID 29244, Companion 6960. Keyboard and mouse, 4000 x 2560, top-left screen coordinates. Expanded OpenMap on the left. At 06:30:30 combat and merchant were false. The restored and manual diagnostic runs both returned zero target updates and warnings. The character addon list matched the backup. No new BugGrabber entries through session 1771.",
   "deferred": [
     "Controller, combat and merchant interactions."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-beta51-f423bea5.json",
+  "previous_receipt": "tests/compatibility/forever-backpack-beta51-d992e73e.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",

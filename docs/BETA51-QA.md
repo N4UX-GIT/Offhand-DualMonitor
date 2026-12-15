@@ -1,5 +1,51 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-13 warning context
+
+Private Beta 51 build `1e4bed62`, ZIP SHA-256
+`37e1deacf3596df567c71c73de62b8f5259973941ae69b921f5431b020fcc460`.
+Only the opt-in diagnostic and build labels changed in the package.
+
+**Source review.** Both supplied stacks pass through the
+[cast handler](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_Game/Mainline/EventImplementation.lua#L57-L74).
+The [item-target handler](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_Game/Mainline/EventImplementation.lua#L527-L533)
+also signals ItemContextChanged. Dungeon capture now groups all Lua
+warnings by which events shared their client timestamp (cast only,
+target only, both, neither). The first warning includes combat state,
+session restore requests and container shows, plus bag opens and closes
+during capture. Time coincidence alone cannot identify a slow listener.
+The reporter's grouped counts cannot establish how many buttons ran.
+
+**Live controls on Forever 1.60.1.71427.** Same druid, DefaultUI++ 0.8.2,
+expanded OpenMap, native combined backpack and herb pouch. Reloaded
+with Baganator disabled for this character. For the second run, closed
+both bags, reloaded, confirmed they stayed closed and used Shift+B.
+
+| Opening | Capture | Restore requests | Container shows | Offhand fields | Secure fields |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Automatic | 15.12 s | 1 | 2 | 66 | 0 |
+| Manual | 16.96 s | 0 | 2 | 0 | 66 |
+
+Both captures accepted the target event and showed zero spell changes,
+target updates, warnings and Offhand ticks over 50 ms. Field counts
+were stable at both ends. The difference concerns the last write to
+`itemContextMatchResult`. Neither run measured callback cost.
+
+**Live regression checks.** With native bags open, enabled Baganator 874
+again and reloaded. The populated backpack restored and stayed open on B.
+Closing it with X persisted through reload. B reopened it at its original
+position. After a full client restart and manual span, fixed crops of
+the map, quest header, bag header and detached chat controls matched
+byte for byte. Character stayed closed until C reopened it with no
+measurable shift. The addon list matched the original byte for byte.
+Only the session number changed in BugGrabber (1766 to 1772).
+
+**Limits.** The 280 Lua suites include simulated warning bursts and mixed
+event order. All 56 Python tests and the OpenMap replays passed. Neither
+live control reproduced the reported timeout. No spell input, dungeon,
+combat, controller or ElvUI transfer in this pass. Use the
+[Spanish test instructions](FOREVER-13-ES.md) for the reporter comparison.
+
 ## December 15 | forever-12 delayed backpack restore
 
 Tested `d992e73e`, private Beta 51 ZIP SHA-256
@@ -31,8 +77,8 @@ withdrawing the marker reopened the backpack and took requests to two.
 This controlled in-client check used Offhand methods. It did not require
 a human to click within the timer window.
 
-**[Backpack handoff](../tests/compatibility/forever-backpack-release.json)
-and [workspace restart](../tests/compatibility/forever-workspace-restart.json).**
+**[Backpack handoff](../tests/compatibility/forever-backpack-beta51-d992e73e.json)
+and [workspace restart](../tests/compatibility/forever-workspace-restart-beta51-d992e73e.json).**
 Re-enabled Baganator 874 for the character with the native backpack open.
 The populated replacement restored before bag input. B kept it open, X
 closed it across reload and B reopened it at the original position.
