@@ -70,6 +70,16 @@ copy replaces that choice. A link only applies inside the Offhand settings profi
 used to create it. Choose a preset for both modes if you want two different sets
 of panel rules. Keeping the current preset leaves whichever preset is active in use.
 
+If DefaultUI++ or another addon controls your action bars, its own profile
+still determines their position. A bar placed for two screens can sit outside
+the smaller window. Set up a separate one-screen profile in that addon and
+switch it when changing screens. Offhand leaves those profiles alone.
+
+If WoW returns to a Blizzard layout after a restart, check **Offhand Layouts**
+before editing. Your named copies can survive even if **Offhand Library**
+disappears. Select the copy for your current screen setup, close Edit Mode
+and confirm **Apply** to recreate the working slot when space is available.
+
 While the linked one-screen copy is active, eligible panels dragged through
 Offhand remember their single-screen positions on reopen. These positions stay
 separate from spanned coordinates. Native bags, chat and third-party frames have

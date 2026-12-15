@@ -1,5 +1,76 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-22 display links and restart
+
+Private build `88c34904` for Forever 1.60.1.71427, interface 16001. All 296
+files matched the commit. The ZIP SHA-256 was
+`a96949cb323012716f1a6e5db38d6e4e08f06e0381e269059b05d022a81bd626`.
+The installation retained CompanionTopology.lua and ForeverState.lua.
+The installed ZIP check with `--require-fresh-live` passed both scopes and
+281 Lua suites. The OpenMap replays passed through v0.8.19. These scopes
+cover bags and workspace restart. Hold promotion for the HUD findings below.
+
+### Live keyboard results
+
+Companion 2.1.9-beta.7, 1440 × 2560 portrait left and 2560 × 1440 right,
+stock DPP 0.8.2, Chattynator 249, OpenMap 0.8.19, Baganator 874 and
+Syndicator 295. ElvUI and DaylightUI were disabled. A temporary addon
+recorded 16 samples and game captures. The original character addon list
+was restored and the helper archived outside AddOns after normal exit.
+
+* [Backpack](../tests/compatibility/forever-backpack-release.json).
+  The Blizzard combined backpack handed off to Baganator before any bag
+  input. B kept it open. Invoking the visible close button from the helper
+  kept it closed across reload. B reopened it on Offhand.
+* [Restart](../tests/compatibility/forever-workspace-restart.json).
+  Exited PID 30428 and relaunched as PID 53064. After manual in-world span,
+  map and bag rectangles matched exactly and Character stayed closed.
+  Pressing C returned DPP Character to its previous rectangle. Chat controls
+  changed brightness and matched at zero displacement.
+* On restored-window login, the original character layout was active (ID 5).
+  Left the Modern recovery prompt untouched. No fresh link prompt was seen
+  on the first span. At 15:57:31 the panel preset was Test and the working
+  row was inactive. After **Restore Window**, **Apply** and **Reload UI**,
+  the selected copy was Alternate HUD with Default at 15:59:03. After
+  **Span WoW Now**, **Apply** and **Reload UI**, it was Offhand Main with
+  Test at 16:02:28. Both used ID 9 and passed active-link readback. The
+  external bar warning appeared and the redundant setup reminder stayed
+  hidden. The map and bag rectangles returned unchanged. Some bag header
+  pixels differed after this second span.
+
+### Open HUD findings
+
+* EditMode.log saved 13,504 bytes including Offhand Library at 15:54:45.
+  AccountData.log requested type 14 at 15:56:42 (server 1797344920,
+  local 1797346024). At 15:56:44 the game loaded 10,636 bytes without the
+  working row. Offhand's copies and links survived. The slot returned on
+  explicit application. The second exit saved 13,504 bytes again. This
+  repeats the [earlier relog limitation](EDIT-MODE-LIBRARY.md). The logs
+  do not establish why the older data was loaded.
+* DPP's main button was at x 1984.05 in a 1874.94-wide single UI after
+  applying Alternate HUD. The spanned main bar sat about 28 pixels above
+  the bottom and part of the player frame crossed the seam. The active
+  DPP profile had its own screen-relative anchors. The test copies also
+  originated from spanned layouts. Verify a separately fitted one-screen
+  layout with native bars and then with each provider before claiming
+  one-click visual parity.
+* On the first launch only, choosing **Use Modern** at 15:49:25 recorded
+  one `EDIT_MODE_LAYOUTS_UPDATED` failure through HUDRecovery.lua:112,614.
+  The active ID became 1. At 15:49:58 resizing recorded two
+  `MultiBarRight:SetScale(): Scale must be > 0` errors in Blizzard's
+  [right-bar placement](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_EditMode/Shared/EditModeManager.lua#L607-L627).
+  The [layout event handler](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_EditMode/Shared/EditModeManager.lua#L192-L211)
+  reports a generic update failure. No transient limits were captured.
+  Later settled top/bottom limits were 1200/110 and 2100.51/110 with
+  the right bar outside its default position. Repeat Modern with DPP
+  disabled and enabled to isolate the failure. No additional errors or
+  visible blocked actions occurred during bag, restart or linked checks.
+
+Remaining display checks include a fresh native pair, Save and Revert,
+single-screen drag and reopen, cancel and resize during confirmation,
+unlink, full or changed slots, missing presets, controller, combat,
+ElvUI and reporter acceptance.
+
 ## December 15 | forever-21 display links
 
 Private test candidate `453dabaa` for Forever 1.60.1.71427, interface 16001.
@@ -24,8 +95,16 @@ and a changed working row. Verify that unlinking restores the usual recovery
 flow. Check DPP and ElvUI ownership separately. Repeat the Forever backpack and
 workspace restart release pass on this exact ZIP.
 
-The Lua tests simulate these transitions with mocked client APIs. Live checks
-for this build and confirmation from the reporting player are outstanding.
+Live keyboard run on PID 46540 with stock DPP. Linked Alternate HUD to
+Default while Modern stayed selected. Spanned and accepted the original
+Mainhand restore. Import offered three copies and preserved both older
+copies. Linked Offhand Main to Test, then applied each link on a round
+trip with reload. All four original character rows retained their layout
+tokens and the account data matched after trimming. Offhand Library was
+appended as the fifth character row. BugGrabber stayed at 107 entries.
+The single-screen bars were missing, the spanned bar was raised and the
+Mainhand reminder appeared on the linked layout. Forever-22 addresses
+the reminder and explains provider ownership. Reporter acceptance remains open.
 
 ## December 15 | forever-20 optional layout import
 
