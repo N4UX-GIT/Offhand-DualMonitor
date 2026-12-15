@@ -1454,6 +1454,9 @@ The installed-addon check below also compares OpenMap's version, manifest and fi
 
 ### Forever release pass
 
+For candidates with [Offhand Layouts](EDIT-MODE-LIBRARY.md), track the Edit Mode
+library checks separately from backpack and workspace restart evidence.
+
 On the combined addon ZIP, run the automated checks above, verify the archive and compare its extracted payload with the Forever installation. Record the ZIP SHA-256, client build, addon providers and relevant settings with the live results.
 
 1. With Baganator disabled, open the Blizzard backpack on Offhand. Enable Baganator for the test character and reload. Verify that its backpack opens on Offhand before any bag input. If the Game Menu closes the bag on Forever 71346, use chat with the bag still visible and the merchant closed. Run `/run C_AddOns.EnableAddOn("Baganator",UnitGUID("player")); C_AddOns.SaveAddOns()` and then `/reload`. This saves the addon selection using the [current character GUID](https://github.com/Gethe/wow-ui-source/blob/733304ddcbc8d5253be566457fd2e95f59985d76/Interface/AddOns/Blizzard_AddOnList/AddonList.lua#L10-L27). If blocked, use the AddOns menu to restore the original selection and leave the handoff pending.

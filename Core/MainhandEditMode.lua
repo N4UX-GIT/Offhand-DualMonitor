@@ -1661,6 +1661,16 @@ local function LayoutExport(layout)
     if ok and type(text) == "string" and #text > 0 and #text <= 32768 then return text end
 end
 
+-- The library has its own ownership records. Share only the native codec,
+-- layout lookup and slot arithmetic, never the setup or transfer tickets.
+if Offhand.isForever then
+    Mainhand.LibraryNative = {
+        read = EditModeData, presets = Presets, active = ResolveActiveLayout,
+        encode = LayoutExport, copy = DeepCopy, owners = LayoutOwnershipSignature,
+        insertIndex = LayoutInsertIndex, insert = InsertNativeLayout,
+    }
+end
+
 local function RememberTransferSource(source, fallback)
     if type(OffhandCharDB) ~= "table" then return end
     OffhandCharDB.hudTransferBackup = nil

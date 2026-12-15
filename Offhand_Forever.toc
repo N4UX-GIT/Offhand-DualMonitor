@@ -19,7 +19,7 @@
 ## OptionalDeps: DaylightUI, AnglersJournal, Beastfinder, DialogueUI, EasyFishing, ForeverLedger, ForeverPlus, Gathercraft, MobInfo2, Questie, QuestieTrace, RareScanner, AllTheThings, Atlas, AtlasLootClassic, AtlasLootContinued, Attune, Auctionator, BetterBlizzFrames, BetterBlizzPlates, BigWigs, BtWQuests, CooldownManagerCentered, DBM-Core, Decursive, EnhanceQoL, FojjiCore, ForeverAuras, ForeverCore, ForeverLevelingBiS, Gargul, GatherLite, GearQuestForever, GlowingBars, HandyNotes, HealBot, LFGForever, MRT, MaxDps, MiniAuras, MinimapButtonButton, NorthernSkyRaidTools, NovaInstanceTracker, Pawn, Plater
 ## OptionalDeps: Plumber, Polestar, Prat-3.0, ShortestPathForever, SilverDragon, Simulationcraft, SkillUpForever, SpeedyAutoLoot, Spoken, ThreatClassic2, TidyPlates_ThreatPlates, VuhDo, WIM, WhatsTraining, ForeverDungeonJournal, ForeverDungeonRoutes, BeastTrainingTracker, WaypointUI, Achievements, Angleur, Capping, CraftersJournal, CraftProfit, DarkMode, DoesItDie, UsefulPlatesAndTooltips, MountRoutePlanner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay, TrainerSpells, Books_on_map_Forever, DungeonsForever, Grid2, Guidelime, LoreForever, OpenXP, social_diary, totalRP3, WhisperMessenger, Narcissus, !Swatter, Stubby, DandersFrames, DandersMover, ForeverThreat, Manners, TellMeWhen
 ## SavedVariables: OffhandDB
-## SavedVariablesPerCharacter: OffhandCharDB
+## SavedVariablesPerCharacter: OffhandCharDB, OffhandLayoutDB
 
 # Core Subsystems
 Core\LegacyWrathCompat.lua
@@ -106,6 +106,8 @@ Locales\ptBR.lua
 Locales\ruRU.lua
 Locales\zhCN.lua
 Locales\zhTW.lua
+Core\EditModeLibrary.lua
+UI\EditModeLibrary.lua
 
 # UI & Themes
 UI\AddonScannerOptions.lua

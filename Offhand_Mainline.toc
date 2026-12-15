@@ -105,6 +105,8 @@ Locales\ptBR.lua
 Locales\ruRU.lua
 Locales\zhCN.lua
 Locales\zhTW.lua
+Core\EditModeLibrary.lua
+UI\EditModeLibrary.lua
 
 # UI & Themes
 UI\AddonScannerOptions.lua
