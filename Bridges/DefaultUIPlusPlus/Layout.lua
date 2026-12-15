@@ -200,14 +200,18 @@ local function StackLeft(context, row, x, y)
     return center - width / 2
 end
 
-function transfer:CopyPosition(context, row, x, y)
-    local number = row.map.number
-    if not number or number > 3 or (number > 1 and not IsDefaultBar(context, row.map)) then return x, y end
+local function StockBand(context)
     local main = HUD.FindSystem(context.transferLayout or context.generated, bars[1])
     local anchor = main and main.anchorInfo
-    if not anchor or main.anchorInfo2 or anchor.relativeTo ~= "MicroMenuContainer"
-        or anchor.point ~= "BOTTOMRIGHT" or anchor.relativePoint ~= "BOTTOMLEFT" then return x, y end
-    if not IsDefaultBar(context, bars[1]) and (anchor.offsetX ~= -4.5 or anchor.offsetY ~= -4) then return x, y end
+    return anchor and not main.anchorInfo2 and anchor.relativeTo == "MicroMenuContainer"
+        and anchor.point == "BOTTOMRIGHT" and anchor.relativePoint == "BOTTOMLEFT"
+        and (IsDefaultBar(context, bars[1]) or (anchor.offsetX == -4.5 and anchor.offsetY == -4))
+end
+
+function transfer:CopyPosition(context, row, x, y)
+    local number = row.map.number
+    if not number or number > 3 or (number > 1 and not IsDefaultBar(context, row.map))
+        or not StockBand(context) then return x, y end
 
     x = StackLeft(context, row, x, y)
     -- Centered docks the band at the display edge. Copying Blizzard's
@@ -306,6 +310,31 @@ local function IncludeUnitFrames(context)
     end
 end
 
+-- Older Offhand copies included the Micro Menu inset. Identify the pair
+-- by its exported UI offsets before pixel snapping, never by the screen
+-- resolution. A manually raised row or a different preset stays put.
+local function DockCenteredCopy(state, saved, band, upper, rect)
+    if not (state.profile == "Offhand HUD" or state.profile:match("^Offhand HUD %d+$"))
+        or not band or not band.current or not upper or not upper.current then return end
+    local function Matches(row, y)
+        local p = saved[row.map.key]
+        return type(p) == "table" and p.zone == "Screen" and p.point == "BOTTOMLEFT"
+            and p.relPoint == "BOTTOMLEFT" and HUD.PublicNumber(p.y) and math.abs(p.y - y) < .001
+    end
+    if not saved[band.map.key] or not saved[upper.map.key] then return end
+    local native = API.GetHUDTransferSource(false)
+    if not native or not native.generated or not StockBand(native) or not IsDefaultBar(native, upper.map) then return end
+    local main, _, y = HUD.Position(native, band.map, band.frame)
+    local second, _, stacked = HUD.Position(native, upper.map, upper.frame)
+    if not main or not second or second.point ~= "BOTTOM"
+        or not Matches(band, y) or not Matches(upper, stacked) then return end
+    local shift = rect.bottom - (band.groupCurrent or band.current).bottom
+    local center = (rect.left + rect.right) / 2
+    for _, row in ipairs({band, upper}) do
+        row.fit = {left = center - row.current.width / 2, bottom = row.current.bottom + shift}
+    end
+end
+
 -- DPP 0.8.2 places generated anchors on the entire UIParent. Move a
 -- preset's stack together even when some members already fit on Mainhand.
 -- Explicit Move Frames positions keep the shared containment-only policy.
@@ -335,10 +364,11 @@ function transfer:PlanFit(context)
     local dx, dy = r.width - r.screenWidth, r.height - r.screenHeight
     local placement = state.units and api:Values("unitframes").placement or nil
     local topLeft = placement == "topleft" or (placement == nil and state.template == "classic")
-    local upper, small = nil, {}
+    local band, upper, small = nil, nil, {}
     for _, row in ipairs(state.rows) do
         local map, b = row.map, row.current
         local key = map.key
+        if key == "bar.main" then band = row end
         if key == "bar.bottomleft" then upper = row end
         if b and not saved[key] then
             local x, y
@@ -379,6 +409,7 @@ function transfer:PlanFit(context)
     -- Centered can have a manually raised second row. Leave a small
     -- clearance for the forms/pet row if it would intersect that bar.
     if state.template == "centered" and upper and upper.current then
+        DockCenteredCopy(state, saved, band, upper, r)
         local b, at = upper.current, upper.fit or upper.current
         for _, row in ipairs(small) do
             local f, size = row.fit, row.current

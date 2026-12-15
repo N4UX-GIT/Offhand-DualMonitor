@@ -661,6 +661,42 @@ do
     rows = assert(dpp:Preview("fit"))
     assert(rows[1].position.x == 2270 and rows[2].position.x == 2938)
     assert(rows[3].position.x == 2464 and rows[5].position.y == 134 and not router:GetWizardFit())
+    do
+        local previous = addon.Mainhand.GetHUDTransferSource
+        local native = clone(source)
+        native.systems[1].anchorInfo = {point = "BOTTOMRIGHT", relativePoint = "BOTTOMLEFT",
+            relativeTo = "MicroMenuContainer", offsetX = -4.5, offsetY = -4}
+        native.systems[5].anchorInfo.offsetX = 2764.5
+        native.systems[5].anchorInfo.offsetY, native.systems[2].anchorInfo.offsetY = 31.7, 101.9231
+        function addon.Mainhand:GetHUDTransferSource(fit)
+            if fit then return {rect = rect} end
+            return {rect = rect, generated = native, transferLayout = native, transferDefaults = {[native.systems[2]] = true}}
+        end
+        local bucket = data.layouts.centered
+        local function pos(x, y)
+            return {zone = "Screen", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = x, y = y}
+        end
+        bucket["bar.main"], bucket["bar.bottomleft"] = pos(2464, 27.70000076), pos(2471, 101.9230995)
+        local main = DefaultUIPlusPlusBarMainButton1:GetParent():GetParent()
+        local upper = DefaultUIPlusPlusBarBottomleftButton1:GetParent()
+        main.x, main.y, upper.x, upper.y = 2464, 28, 2471, 102
+        assert(not dpp:Preview("fit")[3].position, "a user's own Centered profile stays put")
+        selected = "Offhand HUD 3"
+        rect.bottom, rect.top = 5, 1445
+        local proposal = assert(dpp:Preview("fit"))
+        assert(proposal[3].position.y == 5 and proposal[4].position.y == 79)
+        assert(proposal[3].position.x == 2464 and proposal[4].position.x == 2471)
+        assert(bucket["bar.main"].y > 27, "preview must leave the original profile alone")
+        bucket["bar.bottomleft"].y = 115
+        assert(not dpp:Preview("fit")[3].position, "respect a customized stack")
+        bucket["bar.bottomleft"].y, bucket["bar.main"].y = 79, 5
+        main.y, upper.y = 5, 79
+        assert(not dpp:Preview("fit")[3].position, "do not move the fitted profile again")
+        addon.Mainhand.GetHUDTransferSource = previous
+        selected, rect.bottom, rect.top = "Original", 0, 1440
+        bucket["bar.main"], bucket["bar.bottomleft"] = nil, nil
+        main.x, main.y, upper.x, upper.y = 1744, 0, 1751, 90
+    end
     assert(not data.layouts.centered["unit.player"])
     data.layouts.centered["unit.player"] = clone(rows[1].position)
     assert(not dpp:Preview("fit")[1].position, "preserve a saved in-bounds unit")
