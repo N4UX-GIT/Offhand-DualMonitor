@@ -54,13 +54,26 @@ timestamps. For type 14 the server still reported 1797321163 against
 character payload at 09:40:40. This repeats the forever-15 behavior.
 The cause of the stale server timestamp is unresolved.
 
-**Exit and verification.** The test client exited normally. The character
-payload after the first 11 fields matched the original. The account cache
-retained the entire original payload followed by the temporary fallback.
-The original character layout was selected before exit. The temporary
-account layout remains pending cleanup. No further login was tested.
-Archived the helper and its samples outside AddOns. Verified the restored
-addon list and Offhand, ElvUI and DPP settings against the pre-test hashes.
+**Cleanup and relog.** After the ElvUI run the character payload after
+the first 11 fields matched the original. Archived the helper and its
+samples outside AddOns and restored the original addon settings. With
+DPP 0.8.2 enabled and ElvUI disabled in a single window, removed only
+the temporary account layout `Offhand HUD - Blizzard` through Blizzard
+Edit Mode. Logged out, entered the same character and chose Keep Current
+Layout. Edit Mode showed the original Main layout selected, four character
+layouts and one account layout. At 10:02:21 AccountData.log showed matching
+server and local timestamps for both types 13 and 14. This verifies cleanup
+across relog. The fifth character layout failure remains open.
+
+**File comparison.** The 2,783-byte account cache matched the pre-test
+backup exactly. At logout and exit the 10,633-byte character cache differed
+in nine header values and two anchors in the first inactive Pad layout
+(system 3, indices 3 and 4). The active Main layout matched. Archived the
+post-test files, restored the original local character cache and changed
+addon settings after exit, and verified all eight pre-test hashes across
+both caches, the addon list and Offhand, ElvUI and DPP settings. Server
+persistence of the restored Pad positions has not been tested.
+
 BugGrabber still held 107 entries with unchanged messages, times and counts.
 The installed ZIP check passed 280 Lua suites, 282 runtime Lua files and
 six manifests. All 56 Python tests passed. The backpack and workspace
