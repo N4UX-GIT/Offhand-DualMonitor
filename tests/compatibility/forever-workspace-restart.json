@@ -2,25 +2,23 @@
   "schema": 1,
   "hash_mode": "utf8-lf",
   "id": "forever-workspace-restart",
-  "client": "Forever 1.60.1.71346",
+  "client": "Forever 1.60.1.71427",
   "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
-  "recorded_at": "2026-12-14",
-  "candidate": "b00ae891",
-  "package_sha256": "e53e21d5ba91ccccf2aa66b9de1d5f674794443903adfc77cfd7405415251d9c",
+  "recorded_at": "2026-12-15",
+  "candidate": "f423bea5",
+  "package_sha256": "2b0c3d1a917c521de5295a898c696fcf1a90b83ac1f6b8ab86b5499189260cd0",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-04",
-    "Companion": "2.1.9-beta.7 Windows Store",
+    "Offhand": "2.1.5-beta.51 forever-11",
+    "Companion": "2.1.9-beta.7 local Windows build",
     "Map": "OpenMap 0.8.19, API 1.7",
     "Bags": "Baganator 874, Syndicator 295",
     "Chat": "Chattynator 249",
     "Character": "DefaultUIPlusPlus 0.8.2"
   },
-  "companion_sha256": "26a1ba8c49717ef2e9591a1ef1af57b716fb1656f97aae4f0fcb55f340643614",
+  "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": [
-    "PID 43324. The map, Baganator and detached chat were visible on the left workspace. Widening on with quest pane closed. C opened and closed the replacement Character pane. Collections closed. Quit cleanly, saved at 04:38:18 and waited for exit at 04:38:34.",
-    "PID 53092. Relaunched via Battle.net, same character in a single window, then Span WoW Now in Store Companion PID 45164. Captured the restored panels before panel input. At 04:40:10 the map had returned to its original position with the pane closed. Bag and detached chat restored. Character and Collections closed. C reopened Character on Mainhand at its original position.",
-    "With widening off and quest pane open, closed the map using X and reopened with M. At 04:41:42 map, bag and detached chat were visible in their original workspace positions. Character and Collections closed. Quit, saved at 04:42:17 and waited for exit at 04:42:32.",
-    "PID 46388. Entered the same character unspanned via Battle.net and used Span WoW Now in Companion. Compared the restored workspace before panel input. At 04:44:05 the expanded map, bag and chat matched. Character and Collections remained closed. At 04:44:18 C opened the replacement Character pane at its previous position. Closed with C. No reload in either restart comparison."
+    "PID 3252. Restored the expanded map with M. Baganator and detached chat were visible on Offhand. Opened and closed DPP Character with C. At 05:47:16 Character was closed, Collections unloaded and keepBagToggleOpen true. Quit normally and waited for process exit.",
+    "PID 13996. Relaunched Forever via Battle.net, entered the same character unspanned, then used Span WoW Now in Companion PID 6960. Captured the expanded map, quest log, backpack, detached chat and closed Character area before panel input. At 05:50:32 Character remained closed, Collections unloaded and keepBagToggleOpen true. Reopened Character with C, compared its header, closed it and quit normally."
   ],
   "observations": {
     "span_pixels": [
@@ -35,90 +33,38 @@
       2560,
       1440
     ],
-    "controller_aim": false,
-    "physical_rectangles_left_bottom_width_height": {
-      "canvas": [
-        0,
-        0,
-        1440,
-        2560
-      ],
-      "game": [
-        1440,
-        6,
-        2560,
-        1440
-      ],
-      "map_collapsed": [
-        28.6,
-        1007.1,
-        1093.8,
-        1492.6
-      ],
-      "map_expanded": [
-        14.6,
-        605.5,
-        1410.7,
-        1925.2
-      ],
-      "backpack": [
-        886,
-        26.6,
-        531.4,
-        582.6
-      ],
-      "character_on_manual_reopen": [
-        1440,
-        766,
-        414.7,
-        553
-      ]
+    "openmap_saved_before_restart": {
+      "scale": 1.007431076063221,
+      "widenForLog": false,
+      "quest_open": true
     },
-    "openmap_saved_before_restart": [
-      {
-        "width": 1149,
-        "height": 1568,
-        "scale": 0.78106502589595,
-        "widenForLog": true,
-        "quest_open": false
-      },
-      {
-        "width": 1149,
-        "height": 1568,
-        "scale": 1.007431076063221,
-        "widenForLog": false,
-        "quest_open": true
-      }
-    ],
-    "comparison": "Compared 4000 x 2560 captures within +/-10 pixels. Best grayscale match at zero offset on both restarts for map and bag headers, detached chat controls and reopened Character header. The expanded quest pane also matched at zero on restart two. UIParent effective scale 0.365624994. No new BugGrabber records through session 1729.",
-    "separate_findings": "With Auto Fit enabled, widening the visible quest pane and opening the pane with widening already on each refitted without a reopen. Mainhand recovery from manual 0.78 reduced scale to 0.738226 and fit the whole map while leaving automatic fitting off."
+    "comparison": "Fixed screen crops in physical pixels from top left (x,y,width,height). Map (640,26,219,32), quest header (1020,62,372,25) and chat controls (14,1966,32,201) matched byte for byte. Baganator (898,1955,437,26) had its best sampled header RGB match at (0,0) within +/-2 pixels. Reopened DPP Character (1514,1255,298,25) differed by at most one channel level at zero offset. No new BugGrabber entries through session 1761. Character addon list matched the backup byte for byte."
   },
   "deferred": [
-    "Native Character pane with the replacement disabled",
-    "Controller input, other display layouts, combat and instance transitions",
-    "Reporter acceptance"
+    "Collapsed quest pane, other monitor layouts, controller, combat and instance transitions.",
+    "Native Character pane with DPP disabled, ElvUI profile transfer and reporter acceptance."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-6387cc41.json",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-b00ae891.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/Chattynator/Bridge.lua": "d8a8f7b5da00ba0d742686cba9c11006fbdc86493afd8e7737c1ca29faa51ed9",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
     "Bridges/DaylightUI/Windows.lua": "c3d738661e85db0a5a19148c5fd10849ba131842a12737fcd88e68ae1402c0c2",
-    "Bridges/OpenMap/Contract.lua": "b1610713dd170a854bbdf078bd6d3b862d5bc92b89006371f63cfc15ef51b371",
+    "Bridges/OpenMap/Contract.lua": "7720ad5977c1ed56bf5febe9d2f9985b589313b56f764c68b3c4b89f082de0b5",
     "Bridges/OpenMap/Data.lua": "215786725bdade258066b3cdc58613776ccd30412d7de42b2cabf7b0db750dae",
     "Bridges/OpenMap/Init.lua": "b6e79ff908fdfff0280ae2fbf26e12b06faaf55f2f6ea6f4d4e1844736b755a2",
     "Bridges/OpenMap/Map.lua": "eb3f42a71f6201ea55a1fd0d1835f894265eb44fb05d04b42cfecb38e6829ac9",
-    "Bridges/OpenMap/Recovery.lua": "113d58359302fb3f2a88e235a7c56821061351666c8c209f1528a2d9b4ffa145",
+    "Bridges/OpenMap/Recovery.lua": "ac5ee97f59a04dc69b6c538ee8bfa891792e0534f9b0c51db89c0f15e4f6715b",
     "Bridges/Shared/DefaultAnchors.lua": "2c3610ec9c7dba3735eec9a0f091a89aa2f191a5a661c17925f12368d9e9ab26",
     "Core/AddonResilience.lua": "b6b86540dd4e0b099b09b87134eae9963a2ff6ac06c8df19a9624c78bc122438",
     "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
-    "Core/Bridges.lua": "d3d704e0564add1281ed0be511b36e40417281e449994927ed8f534fa0c0a10e",
-    "Core/Canvas.lua": "d80a15fc3c0d0e6d32846c93cb92d3c4d932de0eec022f23c6445dd30d928608",
-    "Core/CanvasBackpackState.lua": "cc67c59aa07ad2e17475c456da5c89c789a41e2eb1640293e224c0c66bbb147f",
+    "Core/Bridges.lua": "d3d448e060cf6eb35ed8d7380213ea66802f7f1e24d01cbd7c7e2a30ac33cf29",
+    "Core/Canvas.lua": "df05ade2d44829f4371f8f4ea0a7afd0414c356a5ea26561bd803cd181742ab3",
+    "Core/CanvasBackpackState.lua": "280654c467f333221aaeb872c755d2e6b2b3170e3ac64ffc69fcda5291333d19",
     "Core/CanvasChat.lua": "b2bd23eec864c8bd51f3c131694a5fb8408ad1b2743ee1ea920ddb103def1cf0",
     "Core/CanvasCompatibility.lua": "cd104b660ffe85024433f1401b4aebd65837acf27a68d2f2fd7505ff42786011",
-    "Core/CanvasForeverBags.lua": "7fba36c5608b9e782708d520577921c7b06cbfebfec8a03638002826f0957566",
+    "Core/CanvasForeverBags.lua": "c56bd5209d49f3c3ef7b5e9916271d4d6bc4a72aff9e9669677d2e94a8992508",
     "Core/CanvasForeverMap.lua": "5ccb92a2bdd117c84414ba1310fa7dbe58c2a5581b416c231d18e99b1c474fcf",
     "Core/CanvasFrameState.lua": "4f4823bf327ec3b3d7e33acd220f3d8a6cb177159bbdbc4710b9db3e778c6f2a",
     "Core/CanvasMapPresentation.lua": "bb517505c285819f6db535639348317b1e748e1b4e7cbddcc73eac461a1459a7",
@@ -130,14 +76,15 @@
     "Core/ClientRuntime.lua": "fc894ca7db42e1ed4077fad0b4f4ff4d2496bbff94d5f850475783ad49c6ddf3",
     "Core/Config.lua": "10daffb7e6f260b8faad2fdc02e916d67096fb03118248cb5afdd5b4dfb8b6e0",
     "Core/HUDTransientFrames.lua": "2570e9ec6d8b5c06808ed633baebf5e2107184f6b7e3dbb6a578839ef7dddc4f",
-    "Core/Init.lua": "13b489757a86e136c469afd11a15845bcab4437124909d32c95c32511598b247",
+    "Core/Init.lua": "a93981f427832b9b73e825b9dd017d35c122903cd12b8a80aa2ef30fa723b5f6",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/ManualCanvas.lua": "a1298707f8ce67b61f8bb6880577706c6e1f47519ea66bb4c46eb7731f5c70dd",
     "Core/MapScale.lua": "5c5707dce1583de21bd33647fa4315d2d12474d709b86a0cfbac0ddb5e37ab7c",
     "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
     "Core/TopologyDetection.lua": "e40fd4d1a08448debdb07de91cf45b2bb11c0c5e1561b178bb8c415ca7a8aec2",
     "Core/Viewport.lua": "3a6ddbc12e6162db5999558f7ba0bbd7b3c127b6d1efed41e8cac71c332fc13e",
-    "Core/WorkspaceRouting.lua": "acb0e5a3107e5a93ad164dfc0c2423d5248e6d3a432925c38168a457499c283c"
+    "Core/WorkspaceRouting.lua": "acb0e5a3107e5a93ad164dfc0c2423d5248e6d3a432925c38168a457499c283c",
+    "Core/WorkspaceToggleKeys.lua": "e27997523325533b98bffafb15a2227ebcc2c4027a2a77d6991cffc6652e36e9"
   },
   "openmap_provider": {
     "version": "v0.8.19",

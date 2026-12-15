@@ -36,6 +36,41 @@ Copy finds no moves. The fallback preview yields the expected anchors.
 No active Blizzard layout was changed. Live ElvUI Copy and fallback
 writes, a live warning trace and reporter confirmation remain open.
 
+### Live checks on forever-11, Forever 1.60.1.71427
+
+Tested commit `f423bea5` and the ZIP above with DefaultUI++ 0.8.2,
+Companion 2.1.9-beta.7, keyboard and mouse. OpenMap was closed during
+both native trials. Baganator was disabled for the character. Each trial
+started in a fresh UI session with the same Combined Backpack and Herb
+Pouch visible by the time capture began.
+
+| Trial | Duration | Requests | Shows | Offhand fields | Secure fields |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Automatic restoration after reload | 16.57 s | 1 | 2 | 66 | 0 |
+| First manual Shift+B after reloading closed | 17.71 s | 0 | 2 | 0 | 66 |
+
+Field counts agreed at both ends. Neither capture saw a spell change,
+warning or Offhand tick over 50 ms. The attribution difference also
+occurred with the map closed. This identifies a comparison for the
+reporter. It does not identify the slow callback or establish that
+the timeout is fixed. Shared timestamps still need a live warning.
+
+**[Backpack](../tests/compatibility/forever-backpack-release.json).**
+Re-enabled Baganator 874 with the native backpack visible. On reload the
+populated backpack appeared on Offhand before input. B kept it open.
+Closing with X survived reload. B reopened it at the original position.
+
+**[Full restart](../tests/compatibility/forever-workspace-restart.json).**
+Restored the expanded OpenMap 0.8.19 workspace, quit and relaunched via
+Battle.net. After spanning, the map, quest log, Baganator and detached
+Chattynator controls returned to their positions before panel input.
+Character stayed closed, then reopened on Mainhand at the same position.
+Collections remained unloaded. The addon list matched the backup byte
+for byte. Only the session number changed in BugGrabber (1755 to 1761).
+No new blocked action was observed. This run covered one expanded-map
+restart. It did not exercise controller input, combat, merchant use,
+ElvUI transfers or the collapsed map.
+
 ## December 15 | Forever 1.60.1.71427 suite HUD checks
 
 Live on a level 26 druid with keyboard and mouse, Companion 2.1.9-beta.7,
