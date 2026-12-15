@@ -1,5 +1,85 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-24 character library and full restart
+
+Private build `28e0e23c`, Forever 1.60.1.71427 with Companion 2.1.9-beta.7.
+All 296 archive files matched the commit. ZIP SHA-256
+`d97f3f0ec549bd4b8aa2db3f6869ad82b157970ef3bb5c77a0a34946b90ac423`.
+The installation retained both Companion-generated files.
+
+The generated ForeverState.lua contained global OffhandLayoutDB assignments
+from embedded character files. A Lua regression reproduced a second
+character's snapshot replacing the first character's library. This build
+preserves the per-character library across bridge loading. Recovery from
+a fresh eligible snapshot requires a missing character file and matching
+player GUID. All 62 live samples on one druid showed the original disk
+table and matching owner. The conflicting character case was simulated.
+The saved library matched field for field before and after the two launches,
+including five entries, two display links and one working slot.
+
+### Live keyboard checks
+
+* [Backpack](../tests/compatibility/forever-backpack-release.json).
+  The native combined bag handed off to Baganator before bag input. B kept
+  the same rectangle. After the helper invoked the visible close button,
+  the bag stayed closed through reload. B reopened it on Offhand.
+* [Workspace restart](../tests/compatibility/forever-workspace-restart.json).
+  Exited PID 44040 normally and relaunched as PID 47812. The map with
+  quest log and the bag returned to identical rectangles on manual span,
+  before Apply. The detached chat host differed by less than 0.001 pixel.
+  DPP Character stayed closed. Reopening it after Apply and Reload UI
+  returned it to the same rectangle. The helper compared frame positions
+  and sizes. It did not inspect chat messages.
+* EditMode.log recorded a 13,504-byte save at 16:47:04. At 16:48:51
+  AccountData.log requested type 14 (server 1797344920, local 1797349266).
+  WoW loaded 10,636 bytes at 16:48:53 and selected ID 5. On both logins, leaving the
+  Alternate HUD and Default offer open while spanning replaced it with
+  Offhand Main and Test. Apply restored ID 9 and the link stayed active
+  across Reload UI. The second exit saved 13,504 bytes at 16:51:06.
+  The reason for the older native layout at login remains unknown.
+
+Stock DPP 0.8.2, OpenMap 0.8.19, Chattynator 249, Baganator 874 and
+Syndicator 295 were used on a portrait left and landscape right setup.
+No new BugGrabber entries or visible blocked actions. Restored the original
+character addon list byte for byte and archived the helper outside AddOns.
+Combat, controller, live cross-character recovery and reporter confirmation
+remain open. The earlier Modern failure remains unexplained.
+
+The installed ZIP passed `--require-fresh-live` for both recorded scopes.
+All six manifests, 281 Lua suites, 56 Python tests and the OpenMap replays
+through v0.8.19 passed.
+
+## December 15 | forever-23 display recovery and action bar providers
+
+Tested `63d19786` on Forever 1.60.1.71427 with Companion 2.1.9-beta.7,
+keyboard and mouse, PID 28260. ZIP SHA-256
+`194398a26aeb4e03f1af3754a34928f9e6e2eddaab0d2d55d21d63e054dc683f`.
+
+* With stock DPP 0.8.2 the client loaded 10,636 bytes and selected ID 5.
+  The working row was missing again. After the startup grace period,
+  Offhand offered Alternate HUD with Default. Leaving that prompt open and
+  spanning replaced it with Offhand Main and Test. Apply restored ID 9
+  at 16:22:01 and the link remained active after reload at 16:22:10.
+  Restoring the window offered Alternate HUD again. Cancel left ID 9 active.
+  A separate selection of Modern at 16:22:55 gave right bar limits 907 and
+  110. The earlier Modern and negative scale errors did not recur. Their
+  original trigger remains unresolved.
+* DPP's first main button remained near x 1984 UI units, beyond the
+  restored window's width of 1875. DPP controls that position.
+  With DPP disabled, tested separate saved copies through the real offers.
+  Native single-screen bars returned near (336.5, 2) and spanned bars near
+  (1630.8, 27.7). Both read back ID 9 after Apply and Reload UI.
+* With ElvUI 16.04 and DPP disabled, the spanned, single and spanned
+  links read back on ID 9 at 16:29:29, 16:30:16 and 16:30:52. ElvUI
+  kept Bar 1 centered on the whole canvas. Its saved minimap offset
+  placed the minimap halfway down the right edge on one screen. A chat
+  conflict warning overlapped the prompt title and a bag provider warning
+  appeared. Offhand did not switch third-party profiles.
+
+Restored the normal addon selection, settings and original library after
+the comparison. The temporary helper collected 234 samples. BugGrabber
+recorded no new errors. This provider comparison ran on forever-23.
+
 ## December 15 | forever-22 display links and restart
 
 Private build `88c34904` for Forever 1.60.1.71427, interface 16001. All 296
@@ -18,11 +98,11 @@ Syndicator 295. ElvUI and DaylightUI were disabled. A temporary addon
 recorded 16 samples and game captures. The original character addon list
 was restored and the helper archived outside AddOns after normal exit.
 
-* [Backpack](../tests/compatibility/forever-backpack-release.json).
+* [Backpack](../tests/compatibility/forever-backpack-beta51-88c34904.json).
   The Blizzard combined backpack handed off to Baganator before any bag
   input. B kept it open. Invoking the visible close button from the helper
   kept it closed across reload. B reopened it on Offhand.
-* [Restart](../tests/compatibility/forever-workspace-restart.json).
+* [Restart](../tests/compatibility/forever-workspace-restart-beta51-88c34904.json).
   Exited PID 30428 and relaunched as PID 53064. After manual in-world span,
   map and bag rectangles matched exactly and Character stayed closed.
   Pressing C returned DPP Character to its previous rectangle. Chat controls

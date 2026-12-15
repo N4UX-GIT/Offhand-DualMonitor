@@ -41,7 +41,7 @@ the spanned layout again. If Forever offers **Use Modern** and **Restore Saved
 Layout**, those buttons can take you to the built-in preset and back. Choosing
 another layout manually can cancel the return prompt.
 
-### Link two Offhand copies in Forever-21
+### Link two Offhand copies
 
 1. While spanned, use **Offhand Layouts > Save as new** to copy your saved HUD.
    Give it a name such as **Two screens**.
@@ -63,6 +63,8 @@ Offhand offers a switch when you change display modes. At login, it can also
 offer a matching linked copy if WoW lost the working slot or restored a layout
 for the other display mode. Offhand waits for **Apply** before changing the HUD.
 If you miss the prompt, select the matching copy manually as in step 4.
+If you span the window while the single-screen offer is open, wait for the
+prompt to show your spanned copy before clicking **Apply**.
 If it's unavailable, check window size, input style, HUD addons and the active
 Offhand settings profile. If a preset disappeared, link another or choose
 **Remove display link** under the copy in **Manage layouts**.

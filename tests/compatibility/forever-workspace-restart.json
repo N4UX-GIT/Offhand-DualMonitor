@@ -5,10 +5,10 @@
   "client": "Forever 1.60.1.71427",
   "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
   "recorded_at": "2026-12-15",
-  "candidate": "88c34904",
-  "package_sha256": "a96949cb323012716f1a6e5db38d6e4e08f06e0381e269059b05d022a81bd626",
+  "candidate": "28e0e23c",
+  "package_sha256": "d97f3f0ec549bd4b8aa2db3f6869ad82b157970ef3bb5c77a0a34946b90ac423",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-22",
+    "Offhand": "2.1.5-beta.51 forever-24",
     "Companion": "2.1.9-beta.7 local Windows build",
     "Map": "OpenMap 0.8.19, API 1.7",
     "Bags": "Baganator 874, Syndicator 295",
@@ -17,8 +17,8 @@
   },
   "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": [
-    "PID 30428. Measured the open map and quest log, Baganator and DPP Character at 15:53:56. Closed Character with C, measured at 15:54:11, used Exit Game and waited for process exit.",
-    "PID 53064. Relaunched from Battle.net on the same druid. Used Span WoW Now in Companion PID 6960. Measured at 15:57:31 before panel input with Character closed. Reopened Character and Character Stats with C and measured at 15:57:44. Closed Character and tested the linked round trip before exiting normally."
+    "PID 44040. Measured open map with quest log, Baganator, Chattynator host and DPP Character at 16:46:18. Closed Character with C and measured at 16:46:30. Used Exit Game and waited for process exit.",
+    "PID 47812. Relaunched the same druid from Battle.net. Left Alternate HUD pending and used Span WoW Now in Companion PID 6960. Sampled at 16:49:27 before panel input. Applied Offhand Main and Test, verified ID 9 at 16:49:49 and again after Reload UI at 16:50:17. Reopened Character with C at 16:50:27, measured it, closed it and exited normally."
   ],
   "observations": {
     "span_pixels": [
@@ -38,14 +38,14 @@
       "widenForLog": false,
       "quest_open": true
     },
-    "comparison": "Compared 15:54:11 and 15:57:31 game captures at 4000 x 2560. All RGB pixels matched at the map title (570,326,160,22), quest search (892,354,300,26), bag header (898,1952,452,26), bag grid (922,2030,400,364) and close button (1386,1954,24,22), as x,y,width,height from top left. Chat controls (16,2016,27,140) changed brightness but matched best at zero offset across +/-8 pixels per axis (grayscale correlation 0.99987). Map, bag and reopened DPP Character rectangles matched exactly. No visible blocked actions or new BugGrabber entries during restart. The native working row was absent on login. See the separate layout recovery findings in the QA notes."
+    "comparison": "The visible WorldMapFrame and Baganator rectangles matched exactly before restart, after span and after HUD reload. The visible host anchoring ChatFrame1EditBox differed by less than 0.001 physical pixel on each axis. DPP Character stayed closed and its reopened rectangle matched exactly. Compared live frame geometry, without capturing chat content. No new BugGrabber entries or visible blocked action. The native working row was missing on login, and explicit Apply restored it."
   },
   "deferred": [
     "Collapsed quest pane, other monitor layouts, controller, combat and instance transitions.",
     "Native Character pane with DPP disabled, ElvUI profile transfer and reporter acceptance."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-e09bc13c.json",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-88c34904.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/Chattynator/Bridge.lua": "d8a8f7b5da00ba0d742686cba9c11006fbdc86493afd8e7737c1ca29faa51ed9",
@@ -74,9 +74,9 @@
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
     "Core/CanvasPersistence.lua": "cf5a1fdcd34f179762a9a3c18896437a5ba4c14eba4436060c672f6e7ba28132",
     "Core/ClientRuntime.lua": "fc894ca7db42e1ed4077fad0b4f4ff4d2496bbff94d5f850475783ad49c6ddf3",
-    "Core/Config.lua": "10daffb7e6f260b8faad2fdc02e916d67096fb03118248cb5afdd5b4dfb8b6e0",
+    "Core/Config.lua": "54538ffbd7bd0886264a5c8a25395a66fc290a3ac876208977af53c0a27668ff",
     "Core/HUDTransientFrames.lua": "2570e9ec6d8b5c06808ed633baebf5e2107184f6b7e3dbb6a578839ef7dddc4f",
-    "Core/Init.lua": "445e627f917c50298dcf97eb13201c71ff8cebdc70b437b869d4a270ad5726e9",
+    "Core/Init.lua": "3c2e57215ca2b86ba5bff1dca14e824fdc55ff99eba21514180b31e412721214",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/ManualCanvas.lua": "a1298707f8ce67b61f8bb6880577706c6e1f47519ea66bb4c46eb7731f5c70dd",
     "Core/MapScale.lua": "5c5707dce1583de21bd33647fa4315d2d12474d709b86a0cfbac0ddb5e37ab7c",
