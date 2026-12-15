@@ -1942,13 +1942,14 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
             end
         end
     end
+    local recoveredSource
     if characterType and matchingRecord and not generated and not legacyLayout and not separateSpan
         and not controllerLayout and not repairFrameName and not repairSystems and activeName
         and IsTransferFallbackName(activeName) and IsNamedForPlayer(matchingRecord.generatedName, playerName, false)
         and IsManualLayoutName(matchingRecord.generatedName) == IsManualSpannedGeometry()
         and not FindNamedLayout(data, presets, matchingRecord.generatedName) then
-        legacyLayout = RecoverTransferSource(matchingRecord, activeSource, self:GetGeometrySignature(), playerGUID)
-        if legacyLayout then generatedName = matchingRecord.generatedName end
+        recoveredSource = RecoverTransferSource(matchingRecord, activeSource, self:GetGeometrySignature(), playerGUID)
+        if recoveredSource then legacyLayout, generatedName = recoveredSource, matchingRecord.generatedName end
     end
     if not generatedName then
         local manual = IsManualSpannedGeometry()
@@ -2051,7 +2052,9 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     -- entries byte-for-byte even if a requested repair traversed that group.
     for index, entry in pairs(externallyOwned) do layout.systems[index] = entry end
     local fitMoved, fitSkipped, fitStatus = 0, 0, "not-requested"
-    if not targeted and not selective and not controllerLayout then
+    -- The verified transfer export already contains the user's edits for
+    -- this geometry. Fitting against the active fallback can shift them.
+    if not recoveredSource and not targeted and not selective and not controllerLayout then
         fitMoved, fitSkipped, fitStatus = FitNativeHUDLayout(layout, rect, sourceDefaults)
         moved = moved + fitMoved
     end

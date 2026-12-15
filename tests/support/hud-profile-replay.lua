@@ -179,6 +179,8 @@ do
             relativeTo = "UIParent", offsetX = 2300, offsetY = 500}},
         {system = 2, systemIndex = 1, anchorInfo = {point = "BOTTOM", relativePoint = "BOTTOMLEFT",
             relativeTo = "UIParent", offsetX = 1280, offsetY = 0}},
+        {system = 23, isInDefaultPosition = false, anchorInfo = {point = "TOPLEFT", relativePoint = "TOPLEFT",
+            relativeTo = "UIParent", offsetX = 1037.8, offsetY = -802.9}},
     }}
     -- Exercise Offhand's ownership and save code, with the client boundary
     -- in memory. As in Forever, three presets precede the custom layouts.
@@ -369,10 +371,19 @@ do
         backup[field] = prior
     end
     C_EditMode.SaveLayouts = write
+    -- The active fallback can expose different frame bounds. Fitting the
+    -- verified export again would move system 23, as observed on Forever.
+    EditModeManagerFrame = {GetRegisteredSystemFrame = function(_, system)
+        if system == 23 then
+            return {GetWidth = function() return 570 end, GetHeight = function() return 40 end,
+                GetEffectiveScale = function() return 1 end, GetName = function() return "NativeFrame" end}
+        end
+    end}
     local restored, restoredName = addon.Mainhand:CreateOrUpdateEditModeLayout()
     assert(restored and restoredName == layout.layoutName and decoded == 1 and saves == 2)
     assert(native.activeLayout == 6 and #native.layouts == 3 and native.layouts[3].layoutType == 2)
     assert(native.layouts[3].systems[1].anchorInfo.offsetX == 2300)
+    assert(native.layouts[3].systems[3].anchorInfo.offsetX == 1037.8, "recovery must not refit the saved anchor")
     assert(native.layouts[2].layoutName == savedName and native.layouts[2].systems[1].anchorInfo.offsetX ==
         saved.systems[1].anchorInfo.offsetX and addon.Mainhand:GetCharacterSetupLayoutStatus().ready)
     print("PASS ElvUI fallback: explicit setup recovers the customized source after a character rollback")
