@@ -181,6 +181,72 @@ run("dungeon","capture")
 event("LUA_WARNING")
 run("dungeon")
 assert(has("Shared timestamps=unavailable") and has("unsupported=CURRENT_SPELL_CAST_CHANGED"))
+-- The second item context event can run alone or share a clock sample
+-- with a cast. Keep the warning categories mutually exclusive.
+listener.RegisterEvent=register
+addon.Canvas={nativeBagRestoreRequests=1,nativeBagShows=2}
+run("dungeon","capture")
+assert(registered.UPDATE_SPELL_TARGET_ITEM_CONTEXT)
+now=7
+combat=true
+event("PLAYER_REGEN_DISABLED")
+event("BAG_OPEN")
+event("BAG_CLOSED")
+event("LUA_WARNING")
+event("UPDATE_SPELL_TARGET_ITEM_CONTEXT")
+event("UPDATE_SPELL_TARGET_ITEM_CONTEXT")
+now=7.001
+for i=1,100 do listener:OnEvent("LUA_WARNING",payload) end
+event("CURRENT_SPELL_CAST_CHANGED")
+event("UPDATE_SPELL_TARGET_ITEM_CONTEXT")
+now=8
+event("CURRENT_SPELL_CAST_CHANGED")
+event("LUA_WARNING")
+event("LUA_WARNING")
+now=9
+event("LUA_WARNING")
+combat=false
+event("PLAYER_REGEN_ENABLED")
+addon.Canvas.nativeBagRestoreRequests=2
+addon.Canvas.nativeBagShows=4
+event("BAG_OPEN")
+run("dungeon")
+local buckets="Warnings by timestamp: cast only=2 target only=1 both=100 neither=1"
+local first="First warning: combat=yes req=1 shows=2 opens=1 closes=1 timestamp=target"
+assert(has(buckets) and has(first) and has("target updates=3"))
+assert(has("Shared timestamps=2 warnings=102 spell changes=2 peak warnings=100"))
+run("dungeon")
+assert(has(buckets) and has(first), "rereading cannot move warnings or update first-warning state")
+run("dungeon","capture")
+event("UPDATE_SPELL_TARGET_ITEM_CONTEXT")
+event("LUA_WARNING")
+timers[#timers][2]()
+run("dungeon")
+assert(has("cast only=0 target only=1 both=0 neither=0") and has("First warning: combat=no req=2 shows=4"))
+listener.RegisterEvent=function(self,name)
+    if name=="UPDATE_SPELL_TARGET_ITEM_CONTEXT" or name=="PLAYER_REGEN_ENABLED" then return false end
+    return register(self,name)
+end
+run("dungeon","capture")
+event("LUA_WARNING")
+event("CURRENT_SPELL_CAST_CHANGED")
+run("dungeon")
+assert(has("target updates=unavailable") and has("Warnings by timestamp=unavailable")
+    and has("First warning: combat=unknown") and has("timestamp=unavailable") and has("Shared timestamps=1 warnings=1"))
+listener.RegisterEvent=function(self,name)
+    if name=="BAG_OPEN" or name=="BAG_CLOSED" then error("unavailable") end
+    return register(self,name)
+end
+run("dungeon","capture")
+event("LUA_WARNING")
+now=10
+event("UPDATE_SPELL_TARGET_ITEM_CONTEXT")
+event("CURRENT_SPELL_CAST_CHANGED")
+event("LUA_WARNING")
+run("dungeon")
+assert(has("opens=? closes=? timestamp=neither") and has("both=1 neither=1"))
+addon.Canvas=nil
+
 -- Named trials inspect only the security state of visible native fields.
 listener.RegisterEvent=register
 local checks, secret=0, {}
@@ -254,7 +320,7 @@ run("dungeon")
 assert(has("gear=0/0/1/0") and not has("OtherName"))
 local count=checks
 run("dungeon","compare")
-assert(#output==5 and has("restored") and has("manual") and has("closed") and has("gear")
+assert(#output==7 and has("timestamp=cast") and has("restored") and has("manual") and has("closed") and has("gear")
     and has("spells=1000") and has("warnings=1") and checks==count)
 assert(has("Shared timestamps=1 warnings=1 spell changes=1000 peak warnings=1"))
 run("dungeon","manual")
