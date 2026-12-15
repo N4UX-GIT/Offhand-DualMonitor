@@ -1,6 +1,6 @@
 # Beta 51 candidate | Forever QA
 
-## December 15 | forever-18 ElvUI recovery
+## December 15 | forever-18 ElvUI recovery and DPP restart
 
 Offhand 2.1.5-beta.51, source `e09bc13c`, addon ZIP SHA-256
 `994f3a2c4355d749fc7f94ae50fdf40ba33d1fe05e1f67e636ba6b43106429f7`.
@@ -42,8 +42,39 @@ entries with unchanged messages, counts and times.
 
 **Package checks.** The 294-file ZIP matched the source revision. All
 280 Lua suites and 56 Python tests passed. DPP and ElvUI provider replays
-also passed against the extracted ZIP. Backpack and workspace restart
-receipts below apply only to forever-17.
+also passed against the extracted ZIP.
+
+**DPP and bags.** On two fresh launches with stock DPP 0.8.2, ElvUI
+disabled and Main at 65%, we used Companion to span in world. The
+[three backpack checks](../tests/compatibility/forever-backpack-release.json)
+passed. Baganator 874 replaced the visible Blizzard combined bag on
+reload. Pressing B kept the bag open in place. Closing it with X kept
+it closed through reload. B then reopened it in front of the map.
+The expanded map still partly covers the bag header on initial handoff.
+
+**Full restart.** The [restart check](../tests/compatibility/forever-workspace-restart.json)
+compared the 12:38:36 and 12:42:07 screenshots. Samples matched across
+all six regions, including the detached chat controls. The map and bag
+rectangles matched exactly. Character stayed closed until C reopened
+it at the same rectangle with Character Stats alongside. No blocked
+actions appeared. After exit, the helper and nine screenshots were
+archived outside AddOns. All 23 checked settings and layout files
+matched their pre-test backups. BugGrabber still had 107 entries with
+unchanged messages, times and counts.
+
+**Centered preview.** All nine DPP Fit previews proposed lowering both
+rows by 28 pixels. The native layout export round trip matched each
+time. We left the active layout alone. Visual confirmation of the
+applied correction remains open.
+
+**Character saves.** Both four-layout logins loaded type 14 from disk
+with matching server and local timestamps. The timestamp advanced from
+1797331920 to 1797334469 across the restart. In all three earlier
+five-layout trials the server timestamp stayed at 1797327261 while
+the local timestamp advanced. Each login requested a download and
+lost the fifth layout. These trials also differed in provider state
+and saved layout content and size. They cannot isolate a slot limit
+or establish why the server kept the older data.
 
 **DaylightUI.** A local replay used selected methods from the reviewed
 [2.8.6 source](https://github.com/dayightt/DaylightUI/tree/bb647527736ffe6e856f74b305f63212990946e7)
@@ -74,10 +105,10 @@ keeping the spacing and placing the band at the Mainhand bottom. The
 active profile was left alone. Visual verification after activation of
 this specific correction remains open.
 
-**Backpack and restart.** The [bag checks](../tests/compatibility/forever-backpack-release.json)
+**Backpack and restart.** The [bag checks](../tests/compatibility/forever-backpack-beta51-c6b58ec4.json)
 passed with Blizzard combined bags and Baganator 874. The map initially
 covered part of the Baganator header. Reopening brought the header to
-the front. The windows still overlap at this scale. The [restart check](../tests/compatibility/forever-workspace-restart.json)
+the front. The windows still overlap at this scale. The [restart check](../tests/compatibility/forever-workspace-restart-beta51-c6b58ec4.json)
 compared the map, quest search, chat controls and bag title before
 and after a full exit, launch and manual span. Sampled RGB values
 matched. Character stayed closed, then reopened at the same measured
@@ -90,8 +121,8 @@ No blocked actions appeared.
 
 **ElvUI and rollback.** The live Blizzard layout export round trip matched
 on all nine DPP samples. Provider replay simulated a lost character row
-and an explicit setup retry from a matching backup. A live retry under
-ElvUI and the reason for the older type 14 download remain open. See
+and an explicit setup retry from a matching backup. The forever-18 run
+above covers the live retry. The older type 14 download remains unexplained. See
 [transfer behavior](HUD-PROFILE-TRANSFER.md#transfer-directions).
 
 **Spell timeout.** On build 71427 the current-spell handler dispatches
