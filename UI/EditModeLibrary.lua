@@ -31,7 +31,7 @@ local function Confirm(request)
     local key = "OFFHAND_LAYOUT_LIBRARY_" .. action:upper()
     StaticPopupDialogs[key] = {
         text = L["LAYOUT_LIBRARY_" .. action:upper()],
-        button1 = L[labels[action]], button2 = CANCEL, timeout = 0, hideOnEscape = true,
+        button1 = action == "import" and ACCEPT or L[labels[action]], button2 = CANCEL, timeout = 0, hideOnEscape = true,
         hasEditBox = input, editBoxWidth = 245, maxLetters = 64,
         gamepadEditBoxText = input and (name or "") or nil,
         OnShow = function(frame)
@@ -45,7 +45,8 @@ local function Confirm(request)
         EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
         offhandAcceptBeforeHide = true, OnAccept = Accept,
     }
-    if not Offhand:ShowPopup(key, name, nil, request) then Report("unavailable") end
+    local argument = request.plan and tostring(#request.plan) or name
+    if not Offhand:ShowPopup(key, argument, nil, request) then Report("unavailable") end
 end
 
 local function Choose(action, name)
@@ -70,12 +71,16 @@ local function Populate(_, root)
     if pending then
         menu:CreateButton(L.LAYOUT_LIBRARY_CANCEL, function() pending = nil end)
     end
-    local entries, reason = library:List()
+    local entries, reason, missing = library:List()
     if not entries then
         menu:CreateButton(L["LAYOUT_LIBRARY_" .. reason:upper()]):SetEnabled(false)
         return
     end
+    if missing then
+        menu:CreateButton(L.LAYOUT_LIBRARY_RESTORE:format(missing), function() Choose("load", missing) end)
+    end
     menu:CreateButton(L.WORKSPACE_PROFILE_NEW, function() Choose("create") end)
+    menu:CreateButton(L.LAYOUT_LIBRARY_IMPORT_BUTTON, function() Choose("import") end)
     if #entries == 0 then return end
     menu:CreateDivider()
     local manage = menu:CreateButton(L.LAYOUT_LIBRARY_MANAGE)

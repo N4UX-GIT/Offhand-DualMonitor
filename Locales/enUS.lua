@@ -14,6 +14,10 @@ local L = Offhand.L or setmetatable({}, {
 
 Offhand.L = L
 L.LAYOUT_LIBRARY_TITLE = "Offhand Layouts"
+L.LAYOUT_LIBRARY_IMPORT_BUTTON = "Import Blizzard layouts"
+L.LAYOUT_LIBRARY_IMPORT = "Import compatible Blizzard account and character layouts for this character? Offhand will copy %s of them for your current setup and leave the originals unchanged."
+L.LAYOUT_LIBRARY_EMPTY = "No new compatible Blizzard layouts to import."
+L.LAYOUT_LIBRARY_RESTORE = "Restore missing slot with “%s”"
 L.LAYOUT_LIBRARY_MANAGE = "Manage layouts"
 L.LAYOUT_LIBRARY_ACTIVE = "%s (active)"
 L.LAYOUT_LIBRARY_CREATE = "Name a copy of the saved Blizzard HUD for this character. Choose it under Offhand Layouts to apply it."

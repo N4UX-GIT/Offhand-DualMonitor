@@ -49,7 +49,7 @@ local addon = {isForever=true, db={enabled=true}, L={},
     HUDCompatibility={IsAddonPresent=function() return true end},
     GetHUDLayoutProvider=function() end, IsBlizzardInputReserved=function() return false end,
     Print=function(_,s) message=assert(s) end,
-    ShowPopup=function(_,key,_,_,req) popup={dialog=assert(StaticPopupDialogs[key]),req=req}; return true end}
+    ShowPopup=function(_,key,arg,_,req) popup={dialog=assert(StaticPopupDialogs[key]),req=req,arg=arg}; return true end}
 local function module(path) assert(loadfile(path))("Offhand",addon) end
 module("Core/MainhandEditMode.lua")
 module("Core/EditModeLibrary.lua")
@@ -60,6 +60,21 @@ local function apply(action, name, new)
 end
 local function rejected(reason, ok, why) assert(not ok and why==reason, tostring(why)) end
 assert(#lib:List()==0 and not OffhandLayoutDB)
+-- First import is optional, including on an upgrade with every slot full.
+table.insert(data.layouts,row("Last",2,10))
+local first=assert(lib:Prepare("import"))
+assert(#first.plan==6 and not OffhandLayoutDB)
+data.layouts[3].systems[1].x=70
+rejected("changed",lib:Commit(first))
+assert(not OffhandLayoutDB and saves==0)
+data.layouts[3].systems[1].x=6
+assert(apply("import"))
+assert(OffhandLayoutDB.entries["Offhand Library"].text=="0 4" and OffhandLayoutDB.entries.Last.text=="0 10")
+rejected("empty",lib:Prepare("import"))
+rejected("full",apply("load","Last"))
+assert(saves==0 and added==0 and data.activeLayout==4)
+OffhandLayoutDB=nil
+table.remove(data.layouts)
 for i=1,15 do assert(apply("create",nil," Copy "..i.." ")) end
 selectLayout(5)
 assert(apply("create",nil,"Different"))
@@ -113,6 +128,8 @@ lib:BeginEdit()
 lib:Saved()
 assert(entries.Different.text=="0 20")
 rejected("conflict",lib:Prepare("load","Copy 1"))
+rejected("conflict",lib:Prepare("import"))
+assert(not select(3,lib:List()))
 manager.editModeActive=false
 selectLayout(4)
 table.remove(data.layouts)
@@ -123,6 +140,7 @@ entries.Full.text="invalid"
 rejected("unavailable",apply("load","Full"))
 assert(saves==4)
 StaticPopupDialogs={}
+ACCEPT="Accept"
 EventRegistry={RegisterCallback=function(self,key,fn) self[key]=fn end}
 Menu={ModifyMenu=function(tag,fn) assert(tag=="MENU_EDIT_MODE_MANAGER"); populate=fn end}
 C_Timer={After=function(_,fn) fn() end}
@@ -157,4 +175,55 @@ assert(popup.req.action=="load" and saves==4)
 combat=true
 popup.dialog.OnAccept({},popup.req)
 assert(message==L.LAYOUT_LIBRARY_COMBAT and saves==4)
+combat=false
+-- A new import must not overwrite a copy, duplicate an export, or include
+-- the working row, a preset, the wrong input style or a broken export.
+selectLayout(4)
+assert(apply("create",nil,"user2"))
+local long=string.rep("界",21)
+assert(apply("create",nil,long))
+data.layouts[4].layoutName=long
+data.layouts[5].systems[1].x=6
+table.insert(data.layouts,row("Pad only",1,28,1))
+table.insert(data.layouts,row("Bad",1,-1))
+table.insert(data.layouts,row("Preset",0,30))
+manager.editModeActive=true
+EventRegistry["EditMode.Enter"]()
+populate(nil,root)
+menu=root[L.LAYOUT_LIBRARY_TITLE]
+menu[L.LAYOUT_LIBRARY_IMPORT_BUTTON].click()
+assert(popup.dialog.button1==ACCEPT and popup.req.action=="import" and popup.arg=="3" and not entries["User2 (2)"])
+popup.dialog.OnAccept({},popup.req)
+assert(entries["User2 (2)"].text=="0 6" and entries.user2.text=="0 4")
+assert(entries[string.rep("界",20).." (2)"].text=="0 7" and entries[long].text=="0 4")
+assert(entries.User1.text=="0 5" and #lib:List()==22 and saves==4 and added==2 and data.activeLayout==4)
+rejected("empty",lib:Prepare("import"))
+assert(apply("rename","User2 (2)","Custom"))
+rejected("empty",lib:Prepare("import"))
+for i=1,3 do table.remove(data.layouts) end
+manager.editModeActive=false
+EventRegistry["EditMode.Exit"]()
+assert(apply("load","Custom"))
+selectLayout(4)
+local missingRow=table.remove(data.layouts)
+local before=saves
+geometry="tall"
+assert(not select(3,lib:List()))
+geometry="wide"
+assert(select(3,lib:List())=="Custom")
+manager.editModeActive=true
+EventRegistry["EditMode.Enter"]()
+populate(nil,root)
+popup=nil
+root[L.LAYOUT_LIBRARY_TITLE][L.LAYOUT_LIBRARY_RESTORE:format("Custom")].click()
+assert(not popup and saves==before)
+manager.editModeActive=false
+EventRegistry["EditMode.Exit"]()
+assert(popup.req.action=="load" and popup.req.name=="Custom")
+table.insert(data.layouts,missingRow)
+popup.dialog.OnAccept({},popup.req)
+assert(message==L.LAYOUT_LIBRARY_CHANGED and saves==before)
+table.remove(data.layouts)
+assert(apply("load","Custom"))
+assert(not select(3,lib:List()) and saves==before+1 and added==3 and data.activeLayout==9)
 print("PASS: Forever library copies, slot ownership, confirmed switching, native edits and menu callbacks")

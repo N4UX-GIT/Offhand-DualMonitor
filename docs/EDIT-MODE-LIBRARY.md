@@ -1,5 +1,23 @@
 # Offhand Layouts for Forever
 
+Upgrading leaves Blizzard layouts in place. The library starts empty for a character
+who has never used it. Opening Edit Mode or logging in does not start an import.
+
+## Copy existing layouts
+
+Choose **Edit Mode > Layout > Offhand Layouts > Import Blizzard layouts**. Review
+the number of new copies and accept or cancel. Import works even with all five
+character slots occupied. It leaves the active HUD and the Blizzard slots unchanged.
+
+Offhand copies compatible custom account and character layouts for the current
+input style. It skips presets, its own working slot, invalid exports and duplicate
+exports for the same setup. A name collision adds a suffix such as ` (2)`.
+If the source changes before confirmation, start the import again.
+Copies use the display and HUD addon settings present at import time. Blizzard
+layouts made for a different screen arrangement may need adjustment after applying.
+
+## Save or switch one layout
+
 Open Edit Mode, open the layout dropdown, then choose **Offhand Layouts > Save as new**.
 This copies the saved Blizzard HUD for this character. Save or revert any pending edits first.
 The menu also offers **Manage layouts** to rename or delete a copy. None of these actions
@@ -18,8 +36,10 @@ Make another copy first if you want to keep the original.
 - Blizzard still needs an active layout. The first application uses one character slot
   per input style, shared by subsequent selections. At capacity you can keep saving copies.
   Free a character slot yourself before the first application. Account slots stay untouched.
-- If Blizzard drops the working row, select a saved copy again to recreate it when space
-  is available. If the row changed unexpectedly, back it up and rename it in Blizzard
+- If Blizzard drops the working row, open **Offhand Layouts**. Choose **Restore missing
+  slot** when the last saved copy matches the current setup, or select another compatible
+  copy. Close Edit Mode and confirm **Apply** to recreate the slot when space is available.
+  If the row changed unexpectedly, back it up and rename it in Blizzard
   Edit Mode before trying again. Offhand checks the character, type, name and last saved
   export before replacing a row. Deleting a library copy leaves the native row in place.
 - Use the same display configuration, input style and HUD owners as when saving.
@@ -28,13 +48,22 @@ Make another copy first if you want to keep the original.
 
 ## Candidate checks
 
-Run `lua tests/edit-mode-library.lua` for the simulated menu, capacity, conflicting rows,
+Run `lua tests/edit-mode-library.lua` for the simulated menu, bulk import, duplicate
+and name handling, stale confirmations, working slot recovery, capacity, conflicting rows,
 failed writes, reactivation and character isolation. On Forever, verify the real dropdown,
 saved copies after reload, explicit application and reuse of one slot, Save and Revert,
 a full relog, spec and input changes, contention with HUD addons and combat transitions.
 Check the original account and character layouts and Lua errors after testing.
 The [Forever Edit Mode manager](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_EditMode/Shared/EditModeManager.lua)
 defines the menu tag and save events. These source checks alone cannot confirm live behavior.
+
+### Forever-20 import and recovery checks
+
+On Forever 1.60.1.71427, compare the native layouts and active selection before
+and after cancelling and accepting an import. Repeat after reload and check that
+no duplicate copies appear. With a missing working slot, cancel recovery once,
+then accept it and check the selected export. The earlier Forever-19 observations
+below predate the bulk import and recovery menu.
 
 ### Forever 1.60.1.71427 live check on 15 December 2026
 

@@ -108,24 +108,94 @@ function Library:List()
         end
     end
     table.sort(rows, function(a,b) return a.name:lower() < b.name:lower() end)
+    -- Offer recovery only for the last verified copy, never on login.
+    local slot = c.slot
+    if slot and not c.index and not c.problem and ValidName(slot.entry) then
+        local entry = c.db.entries[slot.entry]
+        if Matches(entry, c) and entry.text == slot.text and Decode(entry.text, c.pad) then
+            return rows, nil, slot.entry
+        end
+    end
     return rows
 end
 
+local function ImportName(used, base)
+    local name, suffix = base, 2
+    while used[name:lower()] do
+        local tail = " (" .. suffix .. ")"
+        -- Shorten at a UTF-8 boundary when a suffix would exceed the byte limit.
+        local cut = 65 - #tail
+        while cut > 1 and base:sub(cut, cut):match("[\128-\191]") do cut = cut - 1 end
+        name, suffix = base:sub(1, cut - 1) .. tail, suffix + 1
+    end
+    used[name:lower()] = true
+    return name
+end
+
+-- Compare exported systems, independent of the native name and layout ID.
+-- Only scan and decode the custom rows on an explicit import request.
+local function ImportPlan(c)
+    local plan, used, seen = {}, {}, {}
+    for name, entry in pairs(c.db.entries) do
+        if type(name) == "string" then used[name:lower()] = true end
+        if Matches(entry, c) and type(entry.text) == "string" then seen[entry.text] = true end
+    end
+    local kind = Enum.EditModeLayoutType
+    for index, row in ipairs(c.data.layouts) do
+        local base = row.layoutName:match("^%s*(.-)%s*$")
+        if index ~= c.index and (row.layoutType == kind.Character or row.layoutType == kind.Account)
+            and Compatible(row, c.pad) and ValidName(base) then
+            local text = native.encode(row)
+            if text and not seen[text] and Decode(text, c.pad) then
+                plan[#plan + 1] = {name = ImportName(used, base), text = text}
+                seen[text] = true
+            end
+        end
+    end
+    return plan
+end
+
+local function Import(c, request)
+    if c.problem then return false, c.problem end
+    local plan = ImportPlan(c)
+    if type(request.plan) ~= "table" or #plan == 0 or #plan ~= #request.plan then return false, "changed" end
+    for i, item in ipairs(plan) do
+        local approved = request.plan[i]
+        if type(approved) ~= "table" or item.name ~= approved.name or item.text ~= approved.text then
+            return false, "changed"
+        end
+    end
+    for _, item in ipairs(plan) do
+        c.db.entries[item.name] = {style = c.style, geometry = c.geometry, owners = c.owners, text = item.text}
+    end
+    OffhandLayoutDB = c.db
+    return true, "saved"
+end
+
 -- Popup callbacks may run after a layout, character or display change.
-local actions = {create = true, rename = true, delete = true, load = true}
+local actions = {create = true, import = true, rename = true, delete = true, load = true}
+local function AddsCopies(action)
+    return action == "create" or action == "import"
+end
+
 function Library:Prepare(action, name)
-    if not actions[action] or (action == "create" and name ~= nil) then return nil, "changed" end
+    if not actions[action] or (AddsCopies(action) and name ~= nil) then return nil, "changed" end
     local c, why = Context()
     if not c then return nil, why end
     local entry = name and c.db.entries[name]
-    if action ~= "create" and (not ValidName(name) or type(entry) ~= "table") then return nil, "changed" end
-    if action == "load" then
+    if not AddsCopies(action) and (not ValidName(name) or type(entry) ~= "table") then return nil, "changed" end
+    local plan
+    if action == "import" then
+        if c.problem then return nil, c.problem end
+        plan = ImportPlan(c)
+        if #plan == 0 then return nil, "empty" end
+    elseif action == "load" then
         if c.problem then return nil, c.problem end
         if not Matches(entry, c) then return nil, "mismatch" end
     end
     local text = native.encode(c.active)
     if not text then return nil, "unavailable" end
-    return {action = action, name = name, entry = entry, original = entry and entry.text,
+    return {action = action, name = name, entry = entry, original = entry and entry.text, plan = plan,
         guid = c.guid, style = c.style, owners = c.owners, geometry = c.geometry,
         active = text, id = c.id, source = c.active.layoutName, slot = c.slot, index = c.index}
 end
@@ -226,8 +296,8 @@ end
 
 function Library:Commit(request, name)
     if type(request) ~= "table" or not actions[request.action]
-        or (request.action == "create" and request.name ~= nil)
-        or (request.action ~= "create" and (not ValidName(request.name) or type(request.entry) ~= "table")) then
+        or (AddsCopies(request.action) and request.name ~= nil)
+        or (not AddsCopies(request.action) and (not ValidName(request.name) or type(request.entry) ~= "table")) then
         return false, "changed"
     end
     local c, why = Context()
@@ -239,6 +309,7 @@ function Library:Commit(request, name)
         return false, "changed"
     end
     if request.action == "load" then return Apply(c, request) end
+    if request.action == "import" then return Import(c, request) end
     return Store(c, request, name)
 end
 
