@@ -42,15 +42,16 @@ C_EditMode = {
 }
 local popup, message, populate
 local addon = {isForever=true, db={enabled=true}, L={},
-    Mainhand={GetGeometrySignature=function() return geometry end},
     MainhandCompatibility={IsNativeGamepadInterface=function() return pad end},
-    MainhandGeometry={IsPlayerCombatRestricted=InCombatLockdown, SignaturesMatch=function(a,b) return a==b end},
     Bridges={HasRole=function() return false end, GetRoleOwners=function() return {owner},{} end},
     HUDCompatibility={IsAddonPresent=function() return true end},
     GetHUDLayoutProvider=function() end, IsBlizzardInputReserved=function() return false end,
     Print=function(_,s) message=assert(s) end,
     ShowPopup=function(_,key,arg,_,req) popup={dialog=assert(StaticPopupDialogs[key]),req=req,arg=arg}; return true end}
 local function module(path) assert(loadfile(path))("Offhand",addon) end
+module("Core/MainhandGeometry.lua")
+local getSignature=addon.Mainhand.GetGeometrySignature
+addon.Mainhand.GetGeometrySignature=function() return geometry end
 module("Core/MainhandEditMode.lua")
 module("Core/EditModeLibrary.lua")
 local lib=addon.EditModeLibrary
@@ -226,4 +227,51 @@ assert(message==L.LAYOUT_LIBRARY_CHANGED and saves==before)
 table.remove(data.layouts)
 assert(apply("load","Custom"))
 assert(not select(3,lib:List()) and saves==before+1 and added==3 and data.activeLayout==9)
-print("PASS: Forever library copies, slot ownership, confirmed switching, native edits and menu callbacks")
+
+-- Model settled Companion window sizes. Edit Mode can still be displaying the
+-- shared row from the other size until the player selects the matching copy.
+addon.Mainhand.GetGeometrySignature=getSignature
+local metrics
+addon.Viewport={GetMetrics=function() return metrics end}
+UIParent={GetWidth=function() return metrics.w end,GetHeight=function() return metrics.h end}
+local function resize(spanned)
+    metrics={w=spanned and 4000 or 2114,h=spanned and 2560 or 1353,isSpanned=spanned,
+        gameLeft=1440,gameBottom=6,gameRight=4000,gameTop=1446}
+    addon.Mainhand.rect=addon.MainhandGeometry.GetCurrentRect()
+end
+local function savePosition(x)
+    manager.editModeActive=true
+    EventRegistry["EditMode.Enter"]()
+    manager:GetActiveLayoutInfo().systems[1].x=x
+    EventRegistry["EditMode.SavedLayouts"]()
+    manager.editModeActive=false
+    EventRegistry["EditMode.Exit"]()
+end
+resize(false)
+selectLayout(5)
+assert(apply("create",nil,"Single"))
+resize(true)
+selectLayout(6)
+assert(apply("create",nil,"Spanned"))
+assert(apply("load","Spanned"))
+local sharedID=data.activeLayout
+local switching=assert(lib:Prepare("load","Spanned"))
+resize(false)
+rejected("changed",lib:Commit(switching))
+rejected("mismatch",lib:Prepare("load","Spanned"))
+assert(apply("load","Single") and data.activeLayout==sharedID)
+savePosition(11)
+resize(true)
+assert(apply("load","Spanned") and data.activeLayout==sharedID)
+assert(manager:GetActiveLayoutInfo().systems[1].x==6)
+savePosition(22)
+resize(false)
+-- Saving before switching changes the native row. Preserve the unclaimed
+-- edits and both verified copies until the player resolves the conflict.
+savePosition(99)
+resize(true)
+rejected("conflict",lib:Prepare("load","Spanned"))
+assert(manager:GetActiveLayoutInfo().systems[1].x==99)
+assert(entries.Single.text=="0 11" and entries.Spanned.text=="0 22")
+assert(data.layouts[2].systems[1].x==5 and data.layouts[3].systems[1].x==6)
+print("PASS: Forever library copies, slot ownership, confirmed switching, native edits, menu callbacks and window sizes")

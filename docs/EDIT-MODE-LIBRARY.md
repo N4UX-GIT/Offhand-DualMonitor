@@ -28,6 +28,34 @@ before closing cancels that selection. Accept the reload prompt after the workin
 changes. Save edits to the active working layout in Edit Mode to update the selected copy.
 Make another copy first if you want to keep the original.
 
+## Switching between one screen and two
+
+**Choose the matching HUD before moving anything in Edit Mode.** Companion changes
+the size and position of the game window. Check the selected layout after each change.
+Saving changes to the same Blizzard layout at both sizes edits the same set of anchors.
+
+For a setup using ordinary Blizzard layouts, keep a separate named layout for each
+window size. Export the current layout first. After **Restore Window**, select or
+create your single-screen layout before editing. After **Span WoW Now**, select
+the spanned layout again. If Forever offers **Use Modern** and **Restore Saved
+Layout**, those buttons can take you to the built-in preset and back. Choosing
+another layout manually can cancel the return prompt.
+
+In the Forever-20 test build, you can also keep two Offhand copies using a single
+working slot. Save the spanned HUD while spanned. Restore the window, choose a
+suitable single-screen Blizzard layout and save a second copy there. Each time you
+switch, let the window settle, choose the matching copy under **Offhand Layouts**,
+close Edit Mode and confirm **Apply**. Reopen Edit Mode to make changes.
+Importing everything at one window size records that size for every imported copy.
+
+If you saved changes to the shared slot at the wrong size, preserve them before
+switching. Export the changed layout and give the working layout a different
+name in Blizzard Edit Mode. Offhand can recreate its slot if space is available.
+
+This separates Edit Mode positions. Reopened panels can still appear in the middle
+of the restored window while Offhand keeps their second-screen positions for later.
+Panel layouts and third-party HUD profiles are separate from the library.
+
 ## Storage and recovery
 
 - Named copies live in the character's OffhandLayoutDB in SavedVariables. They have no

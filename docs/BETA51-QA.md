@@ -15,6 +15,34 @@ The [import and restore checks](EDIT-MODE-LIBRARY.md#forever-20-import-and-recov
 still need live testing. The client was disconnected during preflight. Repeat the
 backpack and workspace restart release checks on this ZIP before promotion.
 
+### Restore Window and Span WoW Now
+
+The CurseForge report describes switching deliberately to one monitor to free the
+other for video. The client and HUD addons in the report are unknown. This
+investigation covers the Forever-20 implementation and simulated resize events.
+
+* `Core/WorkspaceProfiles.lua` synchronizes a Companion plan while spanned.
+  `Core/CanvasPanelPlacement.lua` temporarily hides many parked panels and centers
+  generic panels on reopen. Character and bags have separate anchors. Chat is
+  excluded. A centered panel alone does not demonstrate lost saved positions.
+* `Core/HUDRecovery.lua` checks for the designated character layout and offers
+  Modern or Gamepad after a settled mismatch. It respects a different selection
+  on return. The non-Forever generated-layout path in `Core/MainhandEditMode.lua`
+  can return to the source layout under its own eligibility checks.
+* `tests/edit-mode-library.lua` models a 4000 × 2560 canvas and a 2114 × 1353
+  window with the production geometry signatures. Explicit selection before
+  editing preserves two independent exports in one slot. Saving in the other
+  window size without switching changes the native row. The library preserves
+  both saved exports and refuses to overwrite the changed row. No native client
+  behavior is inferred from the mock.
+
+Live follow-up on a disposable layout should compare the active Blizzard name,
+export, action bars, unit frames, map, Character, bags and chat before and after
+two round trips. Try Modern and the restore prompt, then separate custom layouts,
+then [two library copies](EDIT-MODE-LIBRARY.md#switching-between-one-screen-and-two).
+Check Save, Revert, cancellation, reload, a missing slot and a window resize
+while the confirmation is open. Record HUD providers and any blocked actions.
+
 ## December 15 | forever-19 layout library
 
 The [live library tests](EDIT-MODE-LIBRARY.md#switching-and-character-relog-on-the-same-build)
