@@ -1,5 +1,56 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | Forever 71427 native bag comparison on forever-08
+
+Live test on the selected level 26 druid, 4000 × 2560 span, portrait
+workspace on the left, Companion 2.1.9-beta.7 and DefaultUI++ 0.8.2.
+OpenMap 0.8.19 stayed visible throughout because the map toggle was
+locked. This differs from the closed-map protocol below. No combat,
+dungeon, spell or action-button input. Baganator 874 initially handled
+the bags (zero native restore requests or shows). Disabled it for this
+character and used the native Combined Backpack and Herb Pouch.
+
+Each row used `/offhand diag dungeon <label>`, then `/offhand diag dungeon`.
+Counts agreed at both ends. All rows had zero observed spell changes,
+warnings and Offhand ticks over 50 ms.
+
+| Trial | Session requests | Shows | Visible bag fields attributed to Offhand | Secure |
+| --- | ---: | ---: | ---: | ---: |
+| restored after reloading with both open | 1 | 2 | 66 | 0 |
+| closed after Shift+B | 2 | 7 | 0 | 0 |
+| gear with the character pane visible | 2 | 7 | 0 | 0 |
+| manual Shift+B after that verified close | 2 | 9 | 66 | 0 |
+| manual first Shift+B after a fresh reload with bags closed | 0 | 2 | 0 | 66 |
+
+An explicit close during setup led to another restore request. B alone
+left the Herb Pouch visible (12 fields), so the matched pair used Shift+B
+with unchanged request count. The gear and bar probes counted no fields
+even with the character pane open. Those controls are inconclusive.
+The temporary bag toggle change was reversed. Verified both keep-open
+preferences true and Baganator visible after the final reload. Used
+`/quit` for the test client only.
+
+A manual reopen in the same session is not an independent control. For a
+reporter comparison, use two fresh UI sessions, one with the native bags
+restored and one with them closed through reload and opened manually.
+Check the request count is zero for the manual session. Repeat the same
+reported action and bar page in both, saving each trace and the first
+full warning before the next reload. This test isolates a difference in
+item field attribution. It cannot identify the slow callback or confirm
+that restoration caused the warning.
+
+## December 15 | DaylightUI profile changes for forever-09
+
+Integrated [PR #211](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/211)
+through `c3dbcb29`. DaylightUI 2.8.6 source and simulated tests cover
+copy creation, reuse, slot verification, missing layouts, failed writes,
+and preserving the original on failure. The installed version was 2.8.5.
+Still needed on 2.8.6 with a disposable profile and a free layout slot:
+run `/ohdaylight apply`, confirm the new profile and moved bars after
+reload, reapply without a duplicate, then check the original and the
+other spec. Repeat at the layout cap and check that no rewrite occurs.
+The live bag observations above belong to forever-08 only.
+
 ## December 14 | forever-08 native bag comparison
 
 Private addon build `593f8bac`, SHA-256

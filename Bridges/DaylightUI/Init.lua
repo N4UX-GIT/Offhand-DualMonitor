@@ -126,7 +126,7 @@ function bridge:GetHUDLayoutActions()
             status = status,
             stale = stale,
             primaryLabel = "Align DaylightUI HUD",
-            primaryTooltip = "Moves DaylightUI's Edit Mode layout onto Offhand's Mainhand area and reloads the UI (same as /ohdaylight apply). On DaylightUI 2.8.6+ this adds a new DaylightUI profile and leaves the current one unchanged.",
+            primaryTooltip = "Moves DaylightUI's Edit Mode layout onto Offhand's Mainhand area and reloads the UI (same as /ohdaylight apply). On DaylightUI 2.8.6+ this creates or reuses a profile for this monitor setup and leaves the original unchanged.",
             onPrimary = function()
                 if ns.Ask then ns.Ask() end
             end,

@@ -162,7 +162,7 @@ local function Setup(options)
             -- DaylightUI 2.8.6: profiles a plugin may add but never replace.
             local EM = DaylightUI.EditMode
             env.profiles, env.currentProfile, env.slot = { "Main" }, "Main", 2
-            env.created, env.installResult = {}, true
+            env.created, env.installResult, env.savedLayouts = {}, true, { Main = true }
             DaylightUI.Plugins = { KeepsProfiles = function() return nil end }
             DaylightUI.Profiles = {
                 MAX_NAME = 32,
@@ -182,9 +182,18 @@ local function Setup(options)
                     return name
                 end,
                 CurrentSlot = function() return env.slot end,
-                Assign = function(slot, name) env.assigned = { slot, name } end,
+                Assign = function(slot, name)
+                    env.assigned = { slot, name }
+                    env.chosen = name
+                end,
+                Chosen = function(slot)
+                    if slot == "pad" then return env.pad or "none" end
+                    return env.chosen or env.currentProfile
+                end,
             }
+            EM.Exists = function(profile) return env.savedLayouts[profile] == true end
             EM.Install = function(base, profile)
+                if env.installResult then env.savedLayouts[profile] = true end
                 env.installed = { base, profile }
                 return env.installResult, env.installWhy
             end
@@ -437,7 +446,7 @@ assert(db.rect == ns.signature() and db.profiles[ns.signature()].Main == "Main O
 assert(said("Your profile Main is unchanged"), "a guarded apply must say the old profile is unchanged")
 
 -- Again on the same monitor setup: the profile made earlier is used again.
-env.assigned, env.installed = nil, nil
+env.assigned, env.installed, env.chosen = nil, nil, nil
 guardedApply()
 assert(#env.created == 1, "applying again must not create a second profile")
 assert(env.assigned and env.assigned[1] == 2 and env.assigned[2] == "Main Offhand" and env.usedProfile == "Main Offhand",
@@ -460,38 +469,98 @@ assert(#env.created == 2 and env.created[2] == "Main Offhand 2" and env.installe
     "on the earlier profile a stale apply must create \"Main Offhand 2\"")
 assert(db.profiles[ns.signature()].Main == "Main Offhand 2", "the new profile replaces the remembered one")
 -- No profile remembered (another monitor setup): the base name is "Main" again.
-db.profiles = nil
+db.profiles = { previous = db.profiles[ns.signature()] }
 env.currentProfile = "Main Offhand 2"
 guardedApply()
 assert(#env.created == 3 and env.created[3] == "Main Offhand 3",
     "a profile made for another monitor setup must take the next free number from its base name")
 assert(env.replacedWith == nil and not env.wrote and env.reloads == 4)
 
--- No room for another account layout: the action bars only.
-ns = Setup({ guardedProfiles = true })
-env.base = { systems = {} }
+-- Write rewrites every registered part of the current layout. The prompt
+-- only authorized adding a copy, even when Create or Install fails.
+local function guardedSetup()
+    local bridge = Setup({ guardedProfiles = true })
+    env.base = { systems = {} }
+    return bridge
+end
+
+local function unchanged(bridge)
+    assert(env.reloads == 0 and env.flushes == 0 and not env.wrote and not env.replacedWith)
+    assert(not bridge.DB().rect and not said("switched this character"))
+end
+
+ns = guardedSetup()
 env.maxLayouts, env.layouts = 1, { { layoutType = 1, layoutName = "Daylight" } }
 guardedApply()
-assert(#env.created == 0 and env.wrote == 1 and said("no room") and env.reloads == 1,
-    "with no room for a layout, apply must move the action bars only and still reload")
-assert(env.replacedWith == nil and ns.DB().rect == ns.signature())
+assert(#env.created == 0 and said("no room"))
+unchanged(ns)
 
--- DaylightUI refuses the new profile: the action bars only.
-ns = Setup({ guardedProfiles = true })
-env.base = { systems = {} }
+ns = guardedSetup()
 env.createFails = "nope"
 guardedApply()
-assert(env.wrote == 1 and said("nope") and env.installed == nil and env.reloads == 1,
-    "a refused Create must fall back to the action bars only")
+assert(said("nope") and env.installed == nil)
+unchanged(ns)
 
--- DaylightUI won't install the layout: the profile is left unassigned.
-ns = Setup({ guardedProfiles = true })
-env.base = { systems = {} }
+ns = guardedSetup()
 env.installResult, env.installWhy = false, "refused"
 guardedApply()
-assert(said("refused") and env.assigned == nil and env.wrote == 1 and env.replacedWith == nil,
-    "a refused Install must not assign the profile and must move the action bars only")
-assert(ns.DB().profiles == nil, "a profile without the layout must not be remembered")
+assert(said("refused") and env.assigned == nil and not ns.DB().profiles)
+unchanged(ns)
+
+for _, fail in ipairs({ function() return false end, function() error("assignment failed") end,
+    function() end }) do
+    ns = guardedSetup()
+    local profiles = DaylightUI.Profiles
+    local assign = profiles.Assign
+    profiles.Assign = fail
+    guardedApply()
+    unchanged(ns)
+    assert(env.usedProfile == "Main" and said("couldn't switch"))
+    profiles.Assign = assign
+    guardedApply()
+    assert(#env.created == 1 and env.reloads == 1, "retry should reuse a successfully installed layout")
+end
+
+ns = guardedSetup()
+DaylightUI.DB = { Pick = function() return "Main" end }
+guardedApply()
+unchanged(ns)
+assert(env.chosen == "Main", "restore the previous assignment if it would not take effect after reload")
+
+ns = guardedSetup()
+DaylightUI.Profiles.CurrentSlot = function() error("unavailable") end
+guardedApply()
+assert(env.assigned == nil and #env.created == 0)
+unchanged(ns)
+
+ns = guardedSetup()
+DaylightUI.DB = { PadUI = function() return true end }
+env.pad = "Main"
+guardedApply()
+assert(env.assigned[1] == "pad", "leave the spec selection alone when using the controller profile")
+
+ns = guardedSetup()
+guardedApply()
+env.assigned, env.chosen, env.chat, env.reloads, env.flushes = nil, nil, {}, 0, 0
+ns.DB().rect = nil
+DaylightUI.EditMode.UseProfile = function() return false, "unavailable" end
+guardedApply()
+assert(not env.assigned and said("unavailable"))
+unchanged(ns)
+
+ns = guardedSetup()
+env.savedLayouts["Main Offhand"] = true
+guardedApply()
+assert(env.created[1] == "Main Offhand 2", "Install would just activate the orphaned layout")
+env.savedLayouts["Main Offhand 2"], env.chosen = nil, nil
+guardedApply()
+assert(env.created[2] == "Main Offhand 3" and not env.usedProfile,
+    "a missing saved layout must not be synthesized from the active one")
+
+ns = guardedSetup()
+env.currentProfile = "Custom Offhand 2"
+guardedApply()
+assert(env.created[1] == "Custom Offhand 2 Offhand", "a user-selected suffix is part of the original name")
 
 -- A long profile name is cut so the new one fits.
 ns = Setup({ guardedProfiles = true })
@@ -502,6 +571,15 @@ guardedApply()
 local long = env.created[1]
 assert(type(long) == "string" and #long <= 32 and long:sub(-8) == " Offhand",
     "a profile made from a 32-character name must fit in 32 bytes and end in \" Offhand\"")
+
+env.currentProfile, env.ours = long, {}
+guardedApply()
+assert(#env.created == 1 and env.reloads == 1, "repeat apply after truncation should do nothing")
+
+ns = guardedSetup()
+env.currentProfile = string.rep("a", 23) .. string.char(195, 169) .. "abcdef"
+guardedApply()
+assert(env.created[1] == string.rep("a", 23) .. " Offhand", "never split a UTF-8 code point")
 
 -- The older DaylightOffhand addon still enabled: stand aside.
 ns = Setup({ before = { function() _G.DaylightOffhandArea = Frame("DaylightOffhandArea") end } })

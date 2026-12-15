@@ -439,35 +439,36 @@ local function guardsProfiles()
     return type(DUI.Plugins) == "table" and type(DUI.Plugins.KeepsProfiles) == "function"
 end
 
--- A profile's name without one " Offhand" or " Offhand <n>" this bridge
--- added to it, so "Main Offhand 2" is made from "Main" again.
-local function profileBase(current)
-    for _, pattern in ipairs({ "^(.-) Offhand %d+$", "^(.-) Offhand$" }) do
-        local base = string.match(current, pattern)
-        if base then
-            return base ~= "" and base or current
+-- Only a recorded copy identifies the original. A user can choose the
+-- suffix themselves, and truncating a long name loses part of its stem.
+local function profileBase(copies, current)
+    for _, names in pairs(copies) do
+        if type(names) == "table" then
+            for base, copy in pairs(names) do
+                if copy == current and type(base) == "string" then return base end
+            end
         end
     end
     return current
 end
 
 local function hasProfile(Profiles, name)
-    if type(Profiles.Names) ~= "function" then return false end
-    local ok, names = pcall(Profiles.Names)
-    if not ok or type(names) ~= "table" then return false end
-    for _, saved in ipairs(names) do
+    for _, saved in ipairs(Profiles.Names()) do
         if saved == name then return true end
     end
     return false
 end
 
--- This character's profile slot: "character", or the spec group with dual spec.
-local function profileSlot(Profiles)
-    if type(Profiles.CurrentSlot) == "function" then
-        local ok, slot = pcall(Profiles.CurrentSlot)
-        if ok and slot ~= nil then return slot end
+-- DB.Pick gives an explicitly selected controller profile priority over
+-- CurrentSlot. Never silently fall back to assigning the whole character.
+local function profileSlot(Profiles, current)
+    local slot = Profiles.CurrentSlot()
+    if DUI.DB and DUI.DB.PadUI and DUI.DB.PadUI() and current ~= Profiles.NONE and Profiles.Chosen("pad") == current then
+        return "pad"
     end
-    return "character"
+    if (slot == "character" or slot == 1 or slot == 2) and Profiles.Chosen(slot) == current then
+        return slot
+    end
 end
 
 -- Whether the game already holds as many account layouts as it allows (a
@@ -493,96 +494,112 @@ local function freeProfileName(Profiles, base)
     local maxLen = type(Profiles.MAX_NAME) == "number" and Profiles.MAX_NAME or 32
     for i = 1, 9 do
         local suffix = i == 1 and " Offhand" or (" Offhand " .. i)
-        local stem = base
-        if #stem + #suffix > maxLen then
-            stem = (string.gsub(string.sub(stem, 1, math.max(0, maxLen - #suffix)), "%s+$", ""))
+        local cut = math.max(0, maxLen - #suffix)
+        while cut > 0 and cut < #base and base:byte(cut + 1) >= 128 and base:byte(cut + 1) < 192 do
+            cut = cut - 1
         end
-        local candidate = stem .. suffix
-        if type(Profiles.CheckName) == "function" then
-            local ok, tidied = pcall(Profiles.CheckName, candidate)
-            if ok and type(tidied) == "string" then return tidied end
-        elseif not hasProfile(Profiles, candidate) then
-            return candidate
-        end
+        local candidate = Profiles.CheckName(base:sub(1, cut):gsub("%s+$", "") .. suffix)
+        -- Install activates an existing layout without applying the supplied
+        -- base, including when the name matches its plain-text alias.
+        if type(candidate) == "string" and EditMode.Exists(candidate) == false then return candidate end
     end
 end
 
--- DaylightUI 2.8.6+: the bundled layout (moved over, above) goes into a new
--- profile, a copy of the current one, and this character switches to it; the
--- current profile is left as it is. The profile made for this monitor setup
--- from the same one is used again. True when done; false to move the action
--- bars only; false, true when there is nothing to move.
+local function profileCall(fn, ...)
+    return Offhand.API.CallBridgeFeature("DaylightUI", "profile." .. fn, DUI.Profiles[fn], ...)
+end
+
+local function activateProfile(name)
+    return Offhand.API.CallBridgeFeature("DaylightUI", "profile.activate", EditMode.UseProfile, name)
+end
+
+-- Assign normally returns nil. Check the selected slot before reporting a
+-- switch. Install and UseProfile may already have changed active Edit Mode.
+local function selectProfile(slot, current, name, wasActive)
+    local ok, result = profileCall("Assign", slot, name)
+    local read, chosen = profileCall("Chosen", slot)
+    if ok and result ~= false and read and chosen == name then
+        if not (DUI.DB and DUI.DB.Pick) then return true end
+        local picked, nextName = Offhand.API.CallBridgeFeature("DaylightUI", "profile.pick", DUI.DB.Pick)
+        if picked and nextName == name then return true end
+    end
+    if read and chosen == name then profileCall("Assign", slot, current) end
+    if wasActive and EditMode.Exists(current) then activateProfile(current) end
+    Print("couldn't switch to " .. name .. ". Check your DaylightUI profile and Edit Mode layout before retrying.")
+    return false
+end
+
+-- Write rewrites all registered parts of the current profile. A failed
+-- attempt to add a copy must never fall through to the legacy write path.
 local function ApplyAsProfile()
     local Profiles = DUI.Profiles
-    local layout, bundled
-    if type(Profiles) == "table" and type(Profiles.Current) == "function" and type(Profiles.Create) == "function"
-        and type(Profiles.Assign) == "function" and type(EditMode.Install) == "function"
-        and type(EditMode.Base) == "function" then
-        local ok, l, b = pcall(EditMode.Base)
-        if ok then layout, bundled = l, b end
+    if type(Profiles) ~= "table" or type(Profiles.Assign) ~= "function"
+        or type(Profiles.Chosen) ~= "function" or type(Profiles.CurrentSlot) ~= "function"
+        or type(EditMode.Install) ~= "function" or type(EditMode.UseProfile) ~= "function"
+        or type(EditMode.Exists) ~= "function" or type(EditMode.Base) ~= "function" then
+        Print("this DaylightUI version cannot switch profiles safely.")
+        return
     end
-    local current
-    if bundled and type(layout) == "table" then
-        local ok, name = pcall(Profiles.Current)
-        if ok and type(name) == "string" and name ~= "" then current = name end
-    end
-    if not current then
-        Print("couldn't add a DaylightUI profile for this layout (this DaylightUI version has no way to add one); moving the action bars only.")
-        return false
+    local current = Profiles.Current()
+    local slot = type(current) == "string" and current ~= "" and profileSlot(Profiles, current)
+    if not slot then
+        Print("couldn't identify the active DaylightUI profile slot. Check your selection and try again.")
+        return
     end
 
-    local base = profileBase(current)
-    local slot = profileSlot(Profiles)
-    local db = ns.DB()
-    local made = type(db.profiles) == "table" and db.profiles[signature()]
-    local earlier = type(made) == "table" and made[base]
-    -- Already on the profile made for this monitor setup with its layout in
-    -- place: nothing to move, and no second profile.
-    if type(earlier) == "string" and earlier == current and not layoutStale() then
-        Print("already on the DaylightUI profile " .. current .. " made for this monitor setup; nothing to move.")
-        return false, true
-    end
-    if type(earlier) == "string" and earlier ~= current then
-        if hasProfile(Profiles, earlier) then
-            pcall(Profiles.Assign, slot, earlier)
-            if type(EditMode.UseProfile) == "function" then
-                local okCall, used, why = pcall(EditMode.UseProfile, earlier)
-                if okCall and used == false then
-                    Print("DaylightUI will set that profile's layout after the reload (" .. tostring(why) .. ").")
-                end
+    local db, sig = ns.DB(), signature()
+    local copies = type(db.profiles) == "table" and db.profiles or {}
+    local base = profileBase(copies, current)
+    local made = type(copies[sig]) == "table" and copies[sig] or {}
+    local earlier = made[base]
+    local wasActive = EditMode.IsActive(current)
+    if type(earlier) == "string" and hasProfile(Profiles, earlier) and EditMode.Exists(earlier) then
+        if earlier ~= current or not wasActive then
+            local ok, used, why = activateProfile(earlier)
+            if not ok or used ~= true then
+                Print("couldn't activate the saved layout for " .. earlier .. " (" .. tostring(why or used) .. ").")
+                return
             end
+            if not selectProfile(slot, current, earlier, wasActive) then return end
             Print("switched this character to the DaylightUI profile " .. earlier .. " made earlier for this monitor setup.")
             return true
+        elseif not layoutStale() then
+            Print("already on the DaylightUI profile " .. current .. " made for this monitor setup. There is nothing to move.")
+            return
         end
-        made[base] = nil
     end
 
     if layoutsFull() then
-        Print("the game has no room for another Edit Mode layout (delete one in Edit Mode, then /ohdaylight apply again); moving the action bars only.")
-        return false
+        Print("the game has no room for another Edit Mode layout. Free a slot in Edit Mode and try /ohdaylight apply again.")
+        return
+    end
+    local layout, bundled = EditMode.Base()
+    if not bundled or type(layout) ~= "table" then
+        Print("DaylightUI's bundled layout is unavailable.")
+        return
     end
     local candidate = freeProfileName(Profiles, base)
     if not candidate then
-        Print("couldn't find a free name for a new DaylightUI profile; moving the action bars only.")
-        return false
+        Print("couldn't find a free name for a new DaylightUI profile.")
+        return
     end
-    local okCall, name, why = pcall(Profiles.Create, candidate)
-    if not okCall or type(name) ~= "string" then
-        Print("couldn't add a DaylightUI profile (" .. tostring(okCall and why or name) .. "); moving the action bars only.")
-        return false
+    local okCall, name, why = profileCall("Create", candidate)
+    if not okCall or name ~= candidate then
+        Print("couldn't add a DaylightUI profile (" .. tostring(why or name) .. ").")
+        return
     end
-    local okInstall, done, whyNot = pcall(EditMode.Install, layout, name)
+    local okInstall, done, whyNot = Offhand.API.CallBridgeFeature("DaylightUI", "profile.install", EditMode.Install, layout, name)
     if not okInstall or done ~= true then
-        Print("added the DaylightUI profile " .. name .. " but couldn't give it the moved layout ("
-            .. tostring(okInstall and whyNot or done) .. "); moving the action bars only. You can delete that profile in DaylightUI's options.")
-        return false
+        Print("added " .. name .. " but couldn't install the moved layout (" .. tostring(whyNot or done)
+            .. "). You can delete the unused copy in DaylightUI's options.")
+        return
     end
-    pcall(Profiles.Assign, slot, name)
-    if type(db.profiles) ~= "table" then db.profiles = {} end
-    local sig = signature()
-    db.profiles[sig] = db.profiles[sig] or {}
-    db.profiles[sig][base] = name
-    Print("added the DaylightUI profile " .. name .. " with the layout moved onto Offhand's game area and switched this character to it. Your profile " .. current .. " is unchanged.")
+    -- Retain an installed copy for a retry, even if selection fails.
+    made[base] = name
+    copies[sig] = made
+    db.profiles = copies
+    if not selectProfile(slot, current, name, wasActive) then return end
+    Print("added the DaylightUI profile " .. name .. " and switched this character to it. Your profile " .. current .. " is unchanged.")
     return true
 end
 
@@ -606,40 +623,40 @@ local function Apply()
         return
     end
     if guardsProfiles() then
-        local handled, nothingToMove = ApplyAsProfile()
-        if nothingToMove then return end
-        if handled then
+        local ok, switched = Offhand.API.CallBridgeFeature("DaylightUI", "profile.apply", ApplyAsProfile)
+        if not ok then
+            Print("couldn't complete the DaylightUI profile change. Check /offhand diag addons DaylightUI.")
+        elseif switched then
             recordAndReload()
-            return
         end
-    else
-        local layout, bundled
-        if type(EditMode.Base) == "function" then
-            layout, bundled = EditMode.Base()
+        return
+    end
+    local layout, bundled
+    if type(EditMode.Base) == "function" then
+        layout, bundled = EditMode.Base()
+    end
+    local toText = C_EditMode and C_EditMode.ConvertLayoutInfoToString
+    local replaceLayout = type(EditMode.Replace) == "function" and EditMode.Replace
+        or (type(EditMode.ImportLayout) == "function" and EditMode.ImportLayout)
+    if bundled and layout and type(toText) == "function" and replaceLayout then
+        if layout.layoutName == nil and type(EditMode.Name) == "function" then
+            layout.layoutName = EditMode.Name()
         end
-        local toText = C_EditMode and C_EditMode.ConvertLayoutInfoToString
-        local replaceLayout = type(EditMode.Replace) == "function" and EditMode.Replace
-            or (type(EditMode.ImportLayout) == "function" and EditMode.ImportLayout)
-        if bundled and layout and type(toText) == "function" and replaceLayout then
-            if layout.layoutName == nil and type(EditMode.Name) == "function" then
-                layout.layoutName = EditMode.Name()
+        if layout.layoutType == nil and Enum and Enum.EditModeLayoutType then
+            layout.layoutType = Enum.EditModeLayoutType.Account
+        end
+        local ok, text = pcall(toText, layout)
+        local done, why = false, "the game couldn't share it"
+        if ok and type(text) == "string" then
+            local callOk, res, err = pcall(replaceLayout, text)
+            if callOk then
+                done, why = res, err
+            else
+                done, why = false, tostring(res)
             end
-            if layout.layoutType == nil and Enum and Enum.EditModeLayoutType then
-                layout.layoutType = Enum.EditModeLayoutType.Account
-            end
-            local ok, text = pcall(toText, layout)
-            local done, why = false, "the game couldn't share it"
-            if ok and type(text) == "string" then
-                local callOk, res, err = pcall(replaceLayout, text)
-                if callOk then
-                    done, why = res, err
-                else
-                    done, why = false, tostring(res)
-                end
-            end
-            if not done then
-                Print("couldn't rebuild the whole layout (" .. tostring(why) .. "); moving the action bars only.")
-            end
+        end
+        if not done then
+            Print("couldn't rebuild the whole layout (" .. tostring(why) .. "); moving the action bars only.")
         end
     end
     if type(EditMode.Write) ~= "function" then
@@ -665,7 +682,7 @@ local function Ask()
     local dialog = StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY or {}
     dialog.text = "DaylightUI's action bars and game frames are laid out for a different screen area than Offhand's game monitor. Move them onto it? "
         .. (guardsProfiles()
-            and "(Adds a new DaylightUI profile with the layout moved over, switches this character to it and reloads; your current profile is left as it is.)"
+            and "(Creates or reuses a DaylightUI profile for this monitor setup and switches this character to it. Your original profile stays unchanged.)"
             or "(Rebuilds the DaylightUI Edit Mode layout and reloads.)")
     dialog.button1 = "Apply and reload"
     dialog.button2 = LATER or "Later"
