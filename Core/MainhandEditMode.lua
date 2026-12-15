@@ -2382,12 +2382,23 @@ function Mainhand:SaveHUDTransferFallback(context, rows)
     end
     layout.layoutName, layout.layoutIndex = name, nil
     if accountType then layout.layoutType = accountType end
+    -- Forever tracks the active ID separately. Match Edit Mode's insert,
+    -- save, notify sequence so it advances character IDs exactly once.
+    if type(C_EditMode.OnLayoutAdded) ~= "function" then return false, "save-api" end
+    local id = 3 + index
+    local expected = tonumber(data.activeLayout)
+    if not expected then return false, "save" end
+    if expected >= id then expected = expected + 1 end
     local save = DeepCopy(data)
-    InsertNativeLayout(save, index, 3 + index, layout)
+    table.insert(save.layouts, index, layout)
     local called, result = pcall(C_EditMode.SaveLayouts, save)
     if not called or result == false then return false, "save" end
+    local saved = EditModeData()
+    if not saved or LayoutName(saved.layouts[index]) ~= name then return false, "save" end
+    called, result = pcall(C_EditMode.OnLayoutAdded, id, false, false)
+    if not called or result == false then return false, "save" end
     local current = EditModeData()
-    if not current or not FindNamedLayout(current, presets, name) then return false, "save" end
+    if not current or current.activeLayout ~= expected then return false, "save" end
     return true, name
 end
 

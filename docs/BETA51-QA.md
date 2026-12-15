@@ -1,5 +1,41 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | ElvUI live transfer and forever-16 fallback fix
+
+**Live on forever-15.** Forever 1.60.1.71427, ElvUI 16.04, DPP and
+Baganator disabled, portrait workspace on the left. The original 65%
+HUD record belonged to DPP. A temporary helper changed HUD scale to
+74% and requested a separate character layout via Offhand. This took
+the fifth character slot, combined ID 9. The original layout systems
+still matched the pre-test snapshot.
+
+Copy from Mainhand proposed the player frame and Action Bar 1 with
+linked frames. Bars 2, 3, 4 and 6 had no compatible anchor. Review
+warned about 115 filtered settings. The new ElvUI profile activated
+and survived reload. A second Copy preview proposed another +2 on the
+player Y offset and +10 on the bar X offset. These moves were not
+applied. Repeat with a settled scale before the first import to isolate
+whether geometry changes on reload. The synthetic replay uses fixed sizes.
+
+**Live failure and diagnosis.** Both selected fallback anchors survived
+reload within 0.11 UI units. The second account layout displaced the
+active character row from combined ID 9 to 10, but the client retained
+ID 9. The character setup check lost its ready state. After verifying
+the inserted row, the helper sent the missing
+`C_EditMode.OnLayoutAdded(5, false, false)` once. ID 10 became active
+and remained ready after reload with both anchors intact. The original
+layout and scale were reselected.
+
+**Private forever-16.** ZIP SHA-256
+`ac53303c10b37927d19d2d708280ac6bc9a0fd87d3da6b926d44b7cf314691ab`.
+The fallback writer now follows Blizzard's insert, save and notify
+sequence. It checks the inserted row before notification and the active
+ID afterward. The reviewed ElvUI replay now models a separate client
+index. It failed against the earlier writer and passed on the extracted
+candidate. The helper experiment exercised the notification separately.
+The packaged transaction, backpack and workspace restart need fresh live
+checks before promotion.
+
 ## December 15 | forever-15 ElvUI transfer replay
 
 The [provider replay](HUD-PROFILE-TRANSFER.md#reproduction-and-acceptance)
@@ -21,8 +57,8 @@ profiles and an in-memory Blizzard layout store. It used no live writes.
   position at quota returned `maximum` without a second write.
 
 The [earlier live trials](#december-15--forever-160171427-suite-hud-checks)
-covered Fit and the ownership refusal. Live ElvUI Copy, Blizzard save
-and reload persistence still require a compatible character setup.
+covered Fit and the ownership refusal. The live transfer above subsequently
+exposed a difference in how the client tracks the active layout.
 
 ## December 15 | forever-15 native backpack retries
 

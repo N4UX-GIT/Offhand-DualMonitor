@@ -191,11 +191,20 @@ do
     OffhandCharDB = {mainhandLayout = ticket}
     local native = {activeLayout = 5, layouts = {
         {layoutName = "Offhand HUD - Blizzard", layoutType = 1, systems = {}}, copy(layout)}}
-    local saves = 0
+    local saves, notices = 0, 0
     Constants = {EditModeConsts = {EditModeMaxLayoutsPerType = 2}}
     C_EditMode = {
         GetLayouts = function() return copy(native) end,
-        SaveLayouts = function(data) saves = saves + 1; native = copy(data) end,
+        SaveLayouts = function(data)
+            -- Forever retains the original combined ID until OnLayoutAdded.
+            saves = saves + 1
+            native.layouts = copy(data.layouts)
+        end,
+        OnLayoutAdded = function(id, activate, imported)
+            assert(saves == 1 and id == 5 and activate == false and imported == false)
+            notices = notices + 1
+            if native.activeLayout >= id then native.activeLayout = native.activeLayout + 1 end
+        end,
         SetActiveLayout = function() error("fallback must never select a layout") end,
     }
     -- Player is customized in the generated row. The unmodified suite bar
@@ -293,7 +302,7 @@ do
     assert(fallback[2].anchor.offsetX == 2720 and fallback[2].anchor.offsetY == 20)
     local save = addon.API.SaveHUDTransferFallback
     local ok, savedName = save(target, fallback)
-    assert(ok and savedName == "Offhand HUD - Blizzard (2)" and saves == 1)
+    assert(ok and savedName == "Offhand HUD - Blizzard (2)" and saves == 1 and notices == 1)
     local saved, active = native.layouts[2], native.layouts[3]
     assert(#native.layouts == 3 and native.activeLayout == 6 and active.layoutName == layout.layoutName)
     assert(native.layouts[1].layoutName == "Offhand HUD - Blizzard" and #native.layouts[1].systems == 0)
@@ -314,7 +323,7 @@ do
     E.CreatedMovers[name].mover.x = 2220
     local different, _, full = adapter:Preview("blizzard")
     local success, reason = save(full, different)
-    assert(not success and reason == "maximum" and saves == 1)
+    assert(not success and reason == "maximum" and saves == 1 and notices == 1)
     assert(OffhandCharDB.mainhandLayout == ticket and ticket.generatedID == 5 and ticket.generatedName == layout.layoutName)
     assert(E.db == ElvDB.profiles["Offhand HUD 2"] and not original.movers[name])
     print("PASS ElvUI 16.04: DPP ownership guard, reviewed Copy, mover readback, repeat Copy")
