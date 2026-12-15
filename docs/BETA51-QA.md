@@ -1,5 +1,40 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | Beta 51 release archive
+
+Tested the 296-file addon ZIP from `be805bde` on Forever 1.60.1.71427.
+Its SHA-256 is `e9cdc786d0014bb38c96e04ea8e5a06b99bc28fa4ee25555a4980f426b1b0c63`.
+The installation retained both generated Companion files. The changes from
+Forever-24 covered the release label, guide, translations and documentation.
+
+* [Backpack](../tests/compatibility/forever-backpack-release.json). The native
+  combined bag handed off to Baganator before keyboard input. B kept it
+  open at the same position. The helper invoked the visible close button.
+  The bag stayed closed through reload. B reopened it on Offhand, eight
+  pixels left and twelve pixels higher than at handoff.
+* [Workspace restart](../tests/compatibility/forever-workspace-restart.json).
+  Exited PID 47348 and started PID 34132. Before Apply, the map with quest
+  log and backpack matched their pre-exit rectangles and the detached chat
+  anchor differed by less than 0.001 pixel. All three matched exactly after
+  reload. Character stayed closed until reopened with C at its original position.
+* EditMode.log recorded a 13,504-byte save at 17:17:35, a 10,636-byte load
+  at 17:19:12 and a 13,504-byte save at 17:21:31. Login selected ID 5.
+  Spanning replaced the pending Alternate HUD and Default offer with Offhand
+  Main and Test. Apply restored ID 9 through reload. The differing native
+  save and load sizes remain unexplained. All 62 measurements saw the same
+  character's disk library. The five entries, two links and one working slot
+  matched field for field before and after the run.
+
+Keyboard and mouse, portrait left and landscape right, stock DPP 0.8.2,
+OpenMap 0.8.19, Chattynator 249, Baganator 874 and Syndicator 295.
+No new BugGrabber errors or visible blocked actions. Restored the character
+addon selection byte for byte and archived the QA helper outside AddOns.
+The running local Companion Beta 7 differs from the published Beta 7
+executable used for the Complete ZIP. The latter received archive checks
+only in this pass. The guide navigation and all 11 locales were tested
+offline. Combat and controller behavior, live cross-character recovery,
+ElvUI profile transfer and reporter acceptance remain unverified here.
+
 ## December 15 | forever-24 character library and full restart
 
 Private build `28e0e23c`, Forever 1.60.1.71427 with Companion 2.1.9-beta.7.
@@ -19,11 +54,11 @@ including five entries, two display links and one working slot.
 
 ### Live keyboard checks
 
-* [Backpack](../tests/compatibility/forever-backpack-release.json).
+* [Backpack](../tests/compatibility/forever-backpack-beta51-28e0e23c.json).
   The native combined bag handed off to Baganator before bag input. B kept
   the same rectangle. After the helper invoked the visible close button,
   the bag stayed closed through reload. B reopened it on Offhand.
-* [Workspace restart](../tests/compatibility/forever-workspace-restart.json).
+* [Workspace restart](../tests/compatibility/forever-workspace-restart-beta51-28e0e23c.json).
   Exited PID 44040 normally and relaunched as PID 47812. The map with
   quest log and the bag returned to identical rectangles on manual span,
   before Apply. The detached chat host differed by less than 0.001 pixel.

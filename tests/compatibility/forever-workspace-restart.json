@@ -5,10 +5,10 @@
   "client": "Forever 1.60.1.71427",
   "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
   "recorded_at": "2026-12-15",
-  "candidate": "28e0e23c",
-  "package_sha256": "d97f3f0ec549bd4b8aa2db3f6869ad82b157970ef3bb5c77a0a34946b90ac423",
+  "candidate": "be805bde",
+  "package_sha256": "e9cdc786d0014bb38c96e04ea8e5a06b99bc28fa4ee25555a4980f426b1b0c63",
   "providers": {
-    "Offhand": "2.1.5-beta.51 forever-24",
+    "Offhand": "2.1.5-beta.51",
     "Companion": "2.1.9-beta.7 local Windows build",
     "Map": "OpenMap 0.8.19, API 1.7",
     "Bags": "Baganator 874, Syndicator 295",
@@ -17,8 +17,8 @@
   },
   "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": [
-    "PID 44040. Measured open map with quest log, Baganator, Chattynator host and DPP Character at 16:46:18. Closed Character with C and measured at 16:46:30. Used Exit Game and waited for process exit.",
-    "PID 47812. Relaunched the same druid from Battle.net. Left Alternate HUD pending and used Span WoW Now in Companion PID 6960. Sampled at 16:49:27 before panel input. Applied Offhand Main and Test, verified ID 9 at 16:49:49 and again after Reload UI at 16:50:17. Reopened Character with C at 16:50:27, measured it, closed it and exited normally."
+    "PID 47348. Measured the map with quest pane, Baganator, Chattynator host and DPP Character at 17:16:35. Closed Character with C and measured again at 17:16:49. Exited normally and verified process termination.",
+    "PID 34132. Logged into the same druid. Left Alternate HUD pending and used Span WoW Now with Companion PID 6960. Measured before input at 17:19:48. Applied Offhand Main with Test and observed ID 9 at 17:20:14, then again at 17:20:35 after Reload UI. Reopened Character using C, measured at 17:20:49, closed it and exited normally."
   ],
   "observations": {
     "span_pixels": [
@@ -38,14 +38,14 @@
       "widenForLog": false,
       "quest_open": true
     },
-    "comparison": "The visible WorldMapFrame and Baganator rectangles matched exactly before restart, after span and after HUD reload. The visible host anchoring ChatFrame1EditBox differed by less than 0.001 physical pixel on each axis. DPP Character stayed closed and its reopened rectangle matched exactly. Compared live frame geometry, without capturing chat content. No new BugGrabber entries or visible blocked action. The native working row was missing on login, and explicit Apply restored it."
+    "comparison": "OpenMap and Baganator matched the pre-exit rectangles before Apply and after reload. The detached chat host differed by less than 0.001 physical pixel before Apply and matched exactly after reload. Character stayed closed and returned to its exact rectangle when reopened. No new BugGrabber entry or visible blocked action. Login selected ID 5 and explicit Apply restored ID 9."
   },
   "deferred": [
     "Collapsed quest pane, other monitor layouts, controller, combat and instance transitions.",
     "Native Character pane with DPP disabled, ElvUI profile transfer and reporter acceptance."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-88c34904.json",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-28e0e23c.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/Chattynator/Bridge.lua": "d8a8f7b5da00ba0d742686cba9c11006fbdc86493afd8e7737c1ca29faa51ed9",
