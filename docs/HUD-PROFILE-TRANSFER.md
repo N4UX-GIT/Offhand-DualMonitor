@@ -110,14 +110,17 @@ offsets within Mainhand boundaries. **Fit** also recognizes older raised
 Centered copies when both rows match the stock vertical offsets.
 See [scope and update checks](DPP-UPDATES.md).
 
-On Forever, saving or reusing a Blizzard fallback in forever-17 can
+On Forever, saving or reusing a Blizzard fallback since forever-17 can
 retain one pair of layout exports in the character's Offhand settings.
 If WoW later loses the generated character layout and selects that exact
 account fallback, run HUD setup again. Offhand can recover the personal
 anchors if the character, display geometry and frame owners still match.
 The normal slot and save checks apply. Login alone never triggers this
 recovery. Older saves without the backup cannot recover these anchors.
-The recovery path has passed replay and still needs a live rollback test.
+Starting with forever-18, recovery keeps the saved anchors without fitting
+them a second time. The [live ElvUI test](BETA51-QA.md#december-15--forever-18-elvui-recovery)
+confirmed an exact match through Reload UI. WoW may still load older
+character data on a later login.
 
 ## Shared implementation
 

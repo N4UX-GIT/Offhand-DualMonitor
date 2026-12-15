@@ -52,4 +52,6 @@ confirmed the active layout index fix through reload. On relog WoW
 downloaded older character data. The copied ElvUI profile survived and
 the account fallback became active. The generated character row was gone.
 [Explicit recovery](../../docs/HUD-PROFILE-TRANSFER.md#transfer-directions)
-in forever-17 has replay coverage. Live recovery is still pending.
+in forever-17 retained the player edit but moved six other anchors.
+The [forever-18 live retry](../../docs/BETA51-QA.md#december-15--forever-18-elvui-recovery)
+restored the entire character export exactly through Reload UI.

@@ -1,5 +1,45 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-18 ElvUI recovery
+
+Offhand 2.1.5-beta.51, source `e09bc13c`, addon ZIP SHA-256
+`994f3a2c4355d749fc7f94ae50fdf40ba33d1fe05e1f67e636ba6b43106429f7`.
+Forever 1.60.1.71427 with ElvUI 16.04, DPP disabled, 4000 x 2560 span.
+A separate local QA addon exercised Offhand's setup and fallback APIs
+out of combat. The test used the existing ElvUI profile.
+
+With forever-17 at 74% HUD scale we added a fifth character layout,
+changed its native player X from 4 to 11 and saved player and main bar
+positions to a second account layout. Twice, logout wrote a 13,391-byte
+character cache and login loaded 10,636 bytes with just four layouts.
+Both times the account fallback was active and matched its saved export.
+The first explicit retry restored the player edit. Comparing the two
+logout caches showed that fitting again moved systems 4, 5, 7, 9 and 19
+from Y 4.3 to 6.7 and system 23 from X 1037.8 to 1702.0.
+
+After the second rollback, forever-18 skipped fitting the validated
+export. Retry activated the fifth character layout and setup reported
+ready. The character export (2,722 bytes) and fallback (2,718 bytes)
+matched their backups immediately and after Reload UI. The original
+Main layout's systems matched the baseline throughout. The cause of
+the older character data remains open. This test covers explicit
+recovery through reload. Persistence across a further login is unverified.
+
+**Package checks.** The 294-file ZIP matched the source revision. All
+280 Lua suites and 56 Python tests passed. DPP and ElvUI provider replays
+also passed against the extracted ZIP. Backpack and workspace restart
+receipts below apply only to forever-17.
+
+**DaylightUI.** A local replay used selected methods from the reviewed
+[2.8.6 source](https://github.com/dayightt/DaylightUI/tree/bb647527736ffe6e856f74b305f63212990946e7)
+in the DaylightUI bridge fixture, with synthetic profile storage, a mock
+Edit Mode API and no registered layout parts. Apply created and assigned
+one copy to spec 2, leaving the original and spec 1 unchanged. Reapplying
+on the copy did nothing. Applying from the original reused the copy.
+With no remembered copy and the account at capacity, Apply made no new
+write. Live 2.8.6 bar placement and reload remain open on this 2.8.5
+installation.
+
 ## December 15 | forever-17 combined candidate
 
 **Build.** Offhand 2.1.5-beta.51, source `c6b58ec4`, addon ZIP SHA-256
