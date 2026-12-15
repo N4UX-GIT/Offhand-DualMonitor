@@ -54,5 +54,38 @@ enabled and ElvUI and DaylightUI disabled.
    BugGrabber message, count and timestamp fields showed no differences. Restored the
    pretest addon settings, including the previous character file, and checked their hashes.
 
-Native application, slot reuse and saving edits back to a copy still need live testing.
+### Switching and character relog on the same build
+
+A temporary addon outside the ZIP used the library's create and load actions and compared
+Blizzard's active export with the Edit Mode manager, the working slot and both named copies.
+The test used the same druid and addon configuration as above.
+
+1. Created **Original HUD** and **Alternate HUD** from the same layout. Loading Alternate
+   HUD created **Offhand Library** in the fifth character slot (ID 9). Both copies
+   matched the active export after Reload UI.
+2. Edited Tracked Bars in Blizzard Edit Mode, including changing icon padding from 5 to 6.
+   Clicked **Save**. Only Alternate HUD matched the new export. The dropdown marked it
+   active. Chose **Original HUD** in the submenu, closed Edit Mode, clicked **Apply**
+   and reloaded. Only Original HUD matched. Loading Alternate HUD again reused ID 9.
+3. Logged out to character selection and returned. Both named copies survived, but the
+   native working layout disappeared and the original character layout was active.
+   Selecting Alternate HUD again through the helper recreated ID 9. Its edited export
+   matched the manager and the active layout after Reload UI.
+4. Reselected the original character layout (ID 5) and exited normally. The account cache
+   was byte-identical. The character cache retained its original header and four layouts
+   followed by the recreated row. Both copies remained in the character's Offhand.lua.
+   Removed the helper and restored the addon list and incidental settings changes.
+   BugGrabber retained 107 entries with unchanged messages, counts and times.
+
+**Relog limitation.** At 14:08:24 EditMode.log recorded a 13,501-byte character save
+containing the edited copy. At 14:09:00 AccountData.log requested a type 14 download
+with server time 1797334469 and local time 1797339768. At 14:09:02 the client loaded
+10,636 bytes without the library row. The earlier [Forever trials](BETA51-QA.md)
+also showed older server data. The cause remains unknown. Reapply the named copy
+under **Edit Mode > Layout > Offhand Layouts** if this happens.
+
+The separate Mainhand setup reminder appeared on reload with the working row selected.
+The saved Mainhand designation still pointed to the original layout. This single-window
+test did not validate placement on a spanned display. Revert, spec and input changes,
+combat transitions and other HUD owners still need live checks.
 The separate backpack and workspace restart checks require new runs on this ZIP.

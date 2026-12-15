@@ -1,5 +1,13 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-19 layout library
+
+The [live library tests](EDIT-MODE-LIBRARY.md#switching-and-character-relog-on-the-same-build)
+confirmed that two named copies shared one character slot and that Edit Mode Save
+updated the selected copy. A character relog lost the fifth native layout. Both
+Offhand copies survived and reapplying the edited copy recovered it. The backpack
+and workspace restart results below cover the previous ZIP.
+
 ## December 15 | forever-18 follow-up
 
 Same [forever-18 ZIP and source](#december-15--forever-18-elvui-recovery-and-dpp-restart)
