@@ -1,5 +1,29 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-15 ElvUI transfer replay
+
+The [provider replay](HUD-PROFILE-TRANSFER.md#reproduction-and-acceptance)
+ran against the installed Offhand and the extracted private build below.
+It used the reviewed ElvUI 16.04 distributor and mover code, synthetic
+profiles and an in-memory Blizzard layout store. It used no live writes.
+
+* With the saved DPP module ownership pattern and ElvUI now loaded, the
+  character setup check returned `ownership`. Fit remained available.
+  Copy and Blizzard fallback both required HUD setup, as in the live trial.
+* With a separate compatible character layout, Copy preserved the custom
+  player position and projected the default main bar once onto the bottom
+  edge of the right display. Action Bar 2 stayed excluded. Taking the
+  proposed name between clicks forced another review. Activation used
+  `Offhand HUD 2`, kept both previous profiles and required no repeat moves.
+* The Blizzard fallback used a new inactive account layout. Insertion moved
+  the active character row from ID 5 to 6. Setup still recognized it by
+  name. Repeating the save reused the same fallback at quota. A changed
+  position at quota returned `maximum` without a second write.
+
+The [earlier live trials](#december-15--forever-160171427-suite-hud-checks)
+covered Fit and the ownership refusal. Live ElvUI Copy, Blizzard save
+and reload persistence still require a compatible character setup.
+
 ## December 15 | forever-15 native backpack retries
 
 Private Beta 51 build `84acc06b`, ZIP SHA-256

@@ -238,13 +238,21 @@ Run from the checkout with Lua 5.1 on PATH and the reviewed suites installed.
 python scripts/test-hud-profile-providers.py "C:/Games/World of Warcraft/_forever_/Interface/AddOns"
 ```
 
+Add `--offhand <Offhand-folder>` to run the same fixture against an
+installed or extracted build. The fixture and test helper still come from
+this checkout. Use only a trusted Offhand build as the runner executes its Lua.
+
 The [runner](../scripts/test-hud-profile-providers.py) pins six files by
 SHA-256. The [fixture](../tests/support/hud-profile-replay.lua) uses synthetic
 tables, a stand-in codec, no migration list, simulated database operations
 and point recording. It reads no player data. Both replays passed. They
 reproduce DefaultUI++ sibling loss despite a clean position count, preset
 marker changes, invalid offset rejection, ElvUI filtering, mover precedence
-and invalid relative fallback. They do not prove in-game frame placement.
+and invalid relative fallback. The ElvUI replay uses Offhand's ownership
+checks, profile review and fallback writer. It covers a DPP ownership
+mismatch, a profile name collision during review, a second Copy after
+readback and an account layout quota. Blizzard storage is simulated.
+See the [Forever QA record](BETA51-QA.md) for separate in-game results.
 
 Before promotion, test previews with each suite alone, overlapping
 providers, disabled modules, scaled parents, opposite portrait sides and

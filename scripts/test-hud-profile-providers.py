@@ -19,6 +19,8 @@ REVIEWED = {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("addons", type=Path, help="Forever Interface/AddOns folder")
+    parser.add_argument("--offhand", type=Path, default=ROOT,
+                        help="Offhand folder to exercise (defaults to the checkout)")
     args = parser.parse_args()
     sources = {}
     for path, digest in REVIEWED.items():
@@ -49,7 +51,8 @@ def main():
         fixture = fixture.replace("-- LOAD " + key, "do (function(...)\n" + sources[key] +
                                   '\nend)("DefaultUIPlusPlus", ns) end')
     fixture = fixture.replace("-- LOAD ElvUI", "\n".join(methods))
-    subprocess.run(["lua", "-"], input=fixture.encode("utf-8"), cwd=ROOT, check=True)
+    subprocess.run(["lua", "-", str(ROOT)], input=fixture.encode("utf-8"),
+                   cwd=args.offhand, check=True)
 
 
 if __name__ == "__main__":
