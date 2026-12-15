@@ -37,6 +37,9 @@ local function Confirm(request)
     if action == "link" or action == "load" and request.panelName then
         text = text .. "\n\n" .. (request.panelName and L.LAYOUT_LIBRARY_PANEL or L.LAYOUT_LIBRARY_HUD_ONLY)
     end
+    if (action == "link" or action == "load") and Offhand.Bridges:HasRole("hud.actionBars") then
+        text = text .. "\n\n" .. L.LAYOUT_LIBRARY_EXTERNAL_BARS
+    end
     StaticPopupDialogs[key] = {
         text = text,
         button1 = labels[action] and L[labels[action]] or ACCEPT, button2 = CANCEL, timeout = 0, hideOnEscape = true,
@@ -114,6 +117,14 @@ end
 
 function library:HasDisplayOffer()
     return offered ~= nil
+end
+
+-- A linked working slot is intentionally distinct from the legacy Mainhand
+-- designation. Keep that designation intact for recovery after unlinking.
+function library:HandlesDisplaySetup()
+    if offered then return true end
+    local _, active = self:DisplayRequest()
+    return active == true
 end
 
 local function Populate(_, root)

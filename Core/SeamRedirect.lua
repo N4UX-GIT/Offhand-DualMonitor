@@ -1063,6 +1063,8 @@ function HUD:HookFrames()
             and (not targetName or not found or (needsSetup and not designatedActive))
             or (Offhand.isRetail and not activeName)
         if needsGuidance and not self.editModeGuidanceShown then
+            local library = forever and Offhand.EditModeLibrary
+            if library and library.HandlesDisplaySetup and library:HandlesDisplaySetup() then return end
             self.editModeGuidanceShown = true
             local messageKey = HasCustomPartyFrames() and CustomPartyFramesNotice()
                 or (UsesForeverEditMode() and "EDIT_MODE_LAYOUT_MISSING" or "EDIT_MODE_LAYOUT_MISSING_RETAIL")

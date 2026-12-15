@@ -1023,6 +1023,8 @@ function Offhand:RefreshMainhandLayoutAttention()
         and not OffhandCharDB.hudSetupReminderDeclined
     if pendingHUD
         and not self._hudSetupReminderShown and self.HasBlizzardEditMode and self:HasBlizzardEditMode() then
+        local library = self.EditModeLibrary
+        if library and library.HandlesDisplaySetup and library:HandlesDisplaySetup() then return false end
         self._hudSetupReminderShown = true
         self:ShowPopup("OFFHAND_HUD_SETUP_REMINDER")
         return true

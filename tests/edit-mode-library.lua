@@ -294,11 +294,15 @@ end
 before=saves
 assert(not lib:ObserveDisplay(metrics))
 manage("Spanned")[L.LAYOUT_LIBRARY_SPAN].Default.click()
+assert(not popup.dialog.text:find(L.LAYOUT_LIBRARY_EXTERNAL_BARS,1,true))
 assert(not OffhandLayoutDB.links)
 popup.dialog.OnAccept({},popup.req)
 closeMenu()
 resize(false)
+local originalRole=addon.Bridges.HasRole
+addon.Bridges.HasRole=function(_,role) return role=="hud.actionBars" end
 manage("Single")[L.LAYOUT_LIBRARY_SINGLE].Videos.click()
+assert(popup.dialog.text:find(L.LAYOUT_LIBRARY_EXTERNAL_BARS,1,true))
 popup.dialog.OnAccept({},popup.req)
 closeMenu()
 assert(saves==before and data.activeLayout==sharedID)
@@ -309,7 +313,10 @@ addon._displayGeometryTransitionActive=false
 addon.HUD:UpdateForeverRecoveryLayout(metrics)
 assert(lib:HasDisplayOffer() and addon.HUD:IsForeverLayoutRecoveryHandlingSpan(metrics))
 assert(popup.req.panelName=="Videos" and popup.req.name=="Single")
+assert(lib:HandlesDisplaySetup() and popup.dialog.text:find(L.LAYOUT_LIBRARY_EXTERNAL_BARS,1,true))
+addon.Bridges.HasRole=originalRole
 popup.dialog.OnCancel()
+assert(not lib:HandlesDisplaySetup())
 addon.HUD:UpdateForeverRecoveryLayout(metrics)
 assert(not lib:HasDisplayOffer() and saves==before)
 assert(select(2,panels:List())=="default")
@@ -332,10 +339,12 @@ blocked=false
 assert(select(2,panels:List())=="default")
 assert(apply("load","Single"))
 assert(select(2,panels:List())=="local_1" and not addon.db.savedWorkspacePositions.WorldMapFrame)
+assert(lib:HandlesDisplaySetup())
 lib:SinglePanelPositions(true).WorldMapFrame={x=110,y=420}
 local priorProfile=assert(lib:Prepare("load","Single"))
 OffhandCharDB.activeProfile="Other"
 assert(not lib:SingleLink() and not lib:DisplayRequest())
+assert(not lib:HandlesDisplaySetup())
 rejected("changed",lib:Commit(priorProfile))
 OffhandCharDB.activeProfile="Default"
 pad=true
@@ -360,6 +369,7 @@ assert(panels:Activate("default"))
 assert(panels:Delete("local_1"))
 rejected("panel_missing",lib:Commit(badPanel))
 rejected("panel_missing",lib:Prepare("load","Single"))
+assert(not lib:HandlesDisplaySetup())
 manage("Single")[L.LAYOUT_LIBRARY_UNLINK_BUTTON].click()
 popup.dialog.OnAccept({},popup.req)
 closeMenu()

@@ -1545,6 +1545,16 @@ assert(OffhandCharDB.editModeLayoutName == nil,
     "Forever must not create a character layout preference during ordinary login")
 assert(addon.HUD.editModeGuidanceShown,
     "Forever must guide the player to configure an unpositioned Offhand Edit Mode layout")
+do
+    local previous = addon.EditModeLibrary
+    addon.EditModeLibrary = {HandlesDisplaySetup = function() return true end}
+    addon.HUD.editModeGuidanceShown, addon.HUD.editModeLoadScheduled = nil, nil
+    addon.HUD:HookFrames()
+    flushTimers()
+    assert(not addon.HUD.editModeGuidanceShown and not selectedLayout,
+        "a verified display link should not trigger legacy Mainhand guidance")
+    addon.EditModeLibrary = previous
+end
 
 -- A mixed-height span can place the Edit Mode manager in the physical void.
 -- Keep the opt-out manual path covered before exercising automatic recovery.

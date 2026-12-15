@@ -317,6 +317,13 @@ local reminderCharacter = OffhandCharDB
 local reminderEditMode = addon.HasBlizzardEditMode
 OffhandCharDB = {mainhandLayoutDeferred = true}
 addon.HasBlizzardEditMode = function() return true end
+do
+    local previous = addon.EditModeLibrary
+    addon.EditModeLibrary = {HandlesDisplaySetup = function() return true end}
+    assert(not addon:RefreshMainhandLayoutAttention() and not addon._hudSetupReminderShown
+        and OffhandCharDB.mainhandLayoutDeferred, "a display link defers the reminder without declining it")
+    addon.EditModeLibrary = previous
+end
 assert(addon:RefreshMainhandLayoutAttention() and prompt.popupKey == "OFFHAND_HUD_SETUP_REMINDER",
     "previously skipped HUD setup must offer recovery at the next entry check")
 assert(not addon:RefreshMainhandLayoutAttention(), "HUD reminders must not repeat in one UI session")
