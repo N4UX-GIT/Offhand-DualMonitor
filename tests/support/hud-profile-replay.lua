@@ -266,6 +266,18 @@ do
     -- A different, already compatible character setup.
     ticket = copy(ticket)
     ticket.ownershipSignature = "ElvUI:Chattynator"
+    UnitGUID = function() return "Player-test" end
+    ticket.ownerGUID = UnitGUID()
+    -- The native codec boundary is simulated. Preserve the customized
+    -- player anchor so a fresh projection from Modern cannot pass.
+    local decoded = 0
+    C_EditMode.ConvertLayoutInfoToString = function(row)
+        return "export " .. row.systems[1].anchorInfo.offsetX
+    end
+    C_EditMode.ConvertStringToLayoutInfo = function(text)
+        decoded = decoded + 1
+        if text == "export 2300" then return copy(layout) end
+    end
     OffhandCharDB = {mainhandLayout = ticket}
     local rows, _, plan = adapter:Preview("copy")
     assert(rows[1].position.x == 1600 and rows[1].position.y == 480)
@@ -341,6 +353,29 @@ do
     local stale, why = save(after, again)
     assert(not stale and why == "source" and saves == 1 and notices == 1)
     assert(native.layouts[2] == saved and OffhandCharDB.mainhandLayout == ticket)
+    assert(decoded == 0 and OffhandCharDB.hudTransferBackup.original == "export 2300")
+    C_EditMode.OnLayoutAdded = function(id, activate)
+        assert(id == 6 and activate)
+        native.activeLayout = id
+    end
+    -- Probe the preconditions without allowing a save.
+    local write = C_EditMode.SaveLayouts
+    C_EditMode.SaveLayouts = function() return false end
+    local backup = OffhandCharDB.hudTransferBackup
+    for _, field in ipairs({"ownerGUID", "geometrySignature", "ownershipSignature", "fallbackName", "fallback"}) do
+        local prior = backup[field]
+        backup[field] = "changed"
+        assert(not addon.Mainhand:CreateOrUpdateEditModeLayout() and decoded == 0, field)
+        backup[field] = prior
+    end
+    C_EditMode.SaveLayouts = write
+    local restored, restoredName = addon.Mainhand:CreateOrUpdateEditModeLayout()
+    assert(restored and restoredName == layout.layoutName and decoded == 1 and saves == 2)
+    assert(native.activeLayout == 6 and #native.layouts == 3 and native.layouts[3].layoutType == 2)
+    assert(native.layouts[3].systems[1].anchorInfo.offsetX == 2300)
+    assert(native.layouts[2].layoutName == savedName and native.layouts[2].systems[1].anchorInfo.offsetX ==
+        saved.systems[1].anchorInfo.offsetX and addon.Mainhand:GetCharacterSetupLayoutStatus().ready)
+    print("PASS ElvUI fallback: explicit setup recovers the customized source after a character rollback")
     print("PASS ElvUI fallback: stale character ID cannot reuse an account row after relog")
     print("PASS ElvUI 16.04: DPP ownership guard, reviewed Copy, mover readback, repeat Copy")
     print("PASS ElvUI fallback: inactive account layout, active character retained, duplicate and quota checks")

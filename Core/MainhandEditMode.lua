@@ -1651,6 +1651,53 @@ function Mainhand:GetEditModeDiagnostics(compact)
         self:GetForeverGamepadLootDiagnostics()) .. fit
 end
 
+-- Forever can download an older character list while retaining the new
+-- account fallback. Keep one pair of native exports per character. Never
+-- restore on login, select by a stale ID or treat a fallback as a personal HUD.
+local function LayoutExport(layout)
+    local encode = C_EditMode.ConvertLayoutInfoToString
+    if type(encode) ~= "function" then return end
+    local ok, text = pcall(encode, layout)
+    if ok and type(text) == "string" and #text > 0 and #text <= 32768 then return text end
+end
+
+local function RememberTransferSource(source, fallback)
+    if type(OffhandCharDB) ~= "table" then return end
+    OffhandCharDB.hudTransferBackup = nil
+    local record = CharacterModeRecord(false)
+    local guid = UnitGUID and UnitGUID("player")
+    if not guid or not record or record.ownerGUID ~= guid or record.generatedName ~= source.layoutName
+        or not ForeverCharacterLayoutType() or source.layoutType ~= ForeverCharacterLayoutType()
+        or not fallback or fallback.layoutType ~= Enum.EditModeLayoutType.Account
+        or type(C_EditMode.ConvertStringToLayoutInfo) ~= "function" then return end
+    local original, copy = LayoutExport(source), LayoutExport(fallback)
+    if original and copy then
+        OffhandCharDB.hudTransferBackup = {
+            version = 1, ownerGUID = guid, generatedName = source.layoutName,
+            geometrySignature = record.geometrySignature, ownershipSignature = record.ownershipSignature,
+            fallbackName = fallback.layoutName, fallback = copy, original = original,
+        }
+    end
+end
+
+-- Only an explicit setup retry with the exact saved fallback active may
+-- recreate the missing row. The usual free-slot and readback checks still run.
+local function RecoverTransferSource(record, active, geometry, guid)
+    local backup = OffhandCharDB.hudTransferBackup
+    if type(backup) ~= "table" or backup.version ~= 1 or not guid or backup.ownerGUID ~= guid
+        or record.ownerGUID ~= guid or backup.generatedName ~= record.generatedName
+        or backup.geometrySignature ~= record.geometrySignature or not GeometrySignaturesMatch(record.geometrySignature, geometry)
+        or record.ownershipSignature ~= backup.ownershipSignature or record.ownershipSignature ~= LayoutOwnershipSignature()
+        or active.layoutType ~= Enum.EditModeLayoutType.Account or active.layoutName ~= backup.fallbackName
+        or type(backup.original) ~= "string" or #backup.original > 32768
+        or type(backup.fallback) ~= "string" or LayoutExport(active) ~= backup.fallback
+        or type(C_EditMode.ConvertStringToLayoutInfo) ~= "function" then return end
+    local ok, row = pcall(C_EditMode.ConvertStringToLayoutInfo, backup.original)
+    if not ok or type(row) ~= "table" or type(row.systems) ~= "table" or #row.systems == 0 then return end
+    row.layoutName, row.layoutType = record.generatedName, ForeverCharacterLayoutType()
+    if LayoutExport(row) == backup.original then return row end
+end
+
 function Mainhand:CreateOrUpdateEditModeLayout(options)
     options = type(options) == "table" and options or nil
     local repairFrameName = options and options.repairFrameName or nil
@@ -1894,6 +1941,14 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
                 return true, name, shared.movedSystems or 0, active and "active" or "select"
             end
         end
+    end
+    if characterType and matchingRecord and not generated and not legacyLayout and not separateSpan
+        and not controllerLayout and not repairFrameName and not repairSystems and activeName
+        and IsTransferFallbackName(activeName) and IsNamedForPlayer(matchingRecord.generatedName, playerName, false)
+        and IsManualLayoutName(matchingRecord.generatedName) == IsManualSpannedGeometry()
+        and not FindNamedLayout(data, presets, matchingRecord.generatedName) then
+        legacyLayout = RecoverTransferSource(matchingRecord, activeSource, self:GetGeometrySignature(), playerGUID)
+        if legacyLayout then generatedName = matchingRecord.generatedName end
     end
     if not generatedName then
         local manual = IsManualSpannedGeometry()
@@ -2362,7 +2417,10 @@ function Mainhand:SaveHUDTransferFallback(context, rows)
     for _, existing in ipairs(data.layouts) do
         local name = LayoutName(existing, "")
         if IsTransferFallbackName(name) and existing.interfaceStyle == layout.interfaceStyle
-            and SameLayoutData(existing.systems, layout.systems) then return true, name end
+            and SameLayoutData(existing.systems, layout.systems) then
+            RememberTransferSource(source, existing)
+            return true, name
+        end
     end
 
     local maximum = Constants and Constants.EditModeConsts and Constants.EditModeConsts.EditModeMaxLayoutsPerType
@@ -2398,7 +2456,10 @@ function Mainhand:SaveHUDTransferFallback(context, rows)
     called, result = pcall(C_EditMode.OnLayoutAdded, id, false, false)
     if not called or result == false then return false, "save" end
     local current = EditModeData()
-    if not current or current.activeLayout ~= expected then return false, "save" end
+    if not current or current.activeLayout ~= expected or LayoutName(current.layouts[index]) ~= name then
+        return false, "save"
+    end
+    RememberTransferSource(source, current.layouts[index])
     return true, name
 end
 
