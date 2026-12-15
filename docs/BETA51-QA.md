@@ -36,6 +36,21 @@ candidate. The helper experiment exercised the notification separately.
 The packaged transaction, backpack and workspace restart need fresh live
 checks before promotion.
 
+**Relog and cleanup.** On return from character selection the temporary
+fifth character layout was absent, the fallback was active at ID 5 and
+all five original layout names were present. The original character
+layout still matched its saved systems. The cause of the missing trial
+row is unknown. Future fallback tests should include a full logout and
+login after a new save, in addition to a UI reload.
+
+Reselected the original by name and removed only the remaining temporary
+account layout. Live readback showed one account and four character
+layouts, original active at ID 5. On normal exit the account cache matched
+the baseline. The character cache differed only in nine header values.
+Archived the post-test files, restored the local pre-test caches and
+addon settings, verified the hashes and removed the helper. No new
+BugGrabber entries appeared. Server persistence after cleanup is untested.
+
 ## December 15 | forever-15 ElvUI transfer replay
 
 The [provider replay](HUD-PROFILE-TRANSFER.md#reproduction-and-acceptance)
