@@ -294,6 +294,15 @@ local function ReadBack(c, slot)
     end
 end
 
+local function FreeCharacterIndex(c)
+    local limit = Constants and Constants.EditModeConsts and Constants.EditModeConsts.EditModeMaxLayoutsPerType
+    if type(limit) ~= "number" then return nil, "unavailable" end
+    local kind = Enum.EditModeLayoutType
+    local index = native.insertIndex(c.data.layouts, kind.Character, kind.Account, limit)
+    if not index then return nil, "full" end
+    return index
+end
+
 local function Apply(c, request)
     if EditModeManagerFrame:IsShown() or EditModeManagerFrame.editModeActive then return false, "dirty" end
     if c.problem then return false, c.problem end
@@ -303,10 +312,9 @@ local function Apply(c, request)
     local kind = Enum.EditModeLayoutType.Character
     local index = c.index
     if not index then
-        local limit = Constants and Constants.EditModeConsts and Constants.EditModeConsts.EditModeMaxLayoutsPerType
-        if type(limit) ~= "number" then return false, "unavailable" end
-        index = native.insertIndex(c.data.layouts, kind, Enum.EditModeLayoutType.Account, limit)
-        if not index then return false, "full" end
+        local reason
+        index, reason = FreeCharacterIndex(c)
+        if not index then return false, reason end
     end
     local slot = {name = c.slot and c.slot.name or NewSlotName(c), text = request.original, entry = request.name}
     row.layoutType, row.layoutName, row.layoutIndex = kind, slot.name, nil
@@ -383,11 +391,12 @@ function Library:Commit(request, name)
     return Store(c, request, name)
 end
 
--- A transition can offer a switch. Only the popup's Accept handler can apply it.
+-- Recovery can offer a switch. Only the popup's Accept handler can apply it.
 function Library:DisplayRequest()
     if not self:HasLinks() then return end
     local c = Context()
     if not c or not c.link or c.problem or c.link.profile ~= c.profile then return end
+    if not c.index and not FreeCharacterIndex(c) then return end
     local name = c.link.name
     local entry = c.db.entries[name]
     if not Matches(entry, c) then return end

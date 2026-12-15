@@ -89,11 +89,13 @@ function library:DismissDisplayOffer()
     Offhand:HidePopup("OFFHAND_DISPLAY_SWITCH")
 end
 
--- Observe settled transitions only. Do not select at login or on layout refresh.
-function library:ObserveDisplay(metrics)
+-- A missing verified slot can be offered once on login. Never select a
+-- layout without the player's confirmation or replace a surviving choice.
+function library:ObserveDisplay(metrics, recovering)
     if type(metrics.isSpanned) ~= "boolean" then return false end
     local mode = metrics.isSpanned and "span" or "single"
-    local changed = lastMode and mode ~= lastMode
+    local first = lastMode == nil
+    local changed = not first and mode ~= lastMode
     lastMode = mode
     if changed then
         declined = nil
@@ -105,7 +107,9 @@ function library:ObserveDisplay(metrics)
     local request, active = self:DisplayRequest()
     if not request or request.mode ~= mode then return false end
     if active or declined == request.link then return true end
-    if not changed or Offhand.Onboarding and Offhand.Onboarding:IsOpen()
+    local missing = first and not request.index and request.slot
+        and request.slot.entry == request.name and request.slot.text == request.original
+    if not (changed or recovering or missing) or Offhand.Onboarding and Offhand.Onboarding:IsOpen()
         or Offhand.Wizard and Offhand.Wizard:IsOpen() or Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey then
         return false
     end

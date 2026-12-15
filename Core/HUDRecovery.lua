@@ -471,9 +471,16 @@ function Recovery.Install(HUD)
         if library and library.ObserveDisplay then
             -- Init runs this again once the final dimensions are committed.
             if Offhand._displayGeometryTransitionActive and library:HasLinks() then return end
+            -- A Companion resize can leave the old recovery card occupying
+            -- the popup host. Retire only the opposite mode's stale card.
+            local prior = self.foreverRecoveryPromptShown
+            if library:HasLinks() and ((metrics.isSpanned == true and prior == "fallback")
+                or (metrics.isSpanned == false and prior == "restore")) then
+                Offhand:HideForeverLayoutRecoveryPrompt(prior)
+                self.foreverRecoveryPromptShown = nil
+            end
             if library:ObserveDisplay(metrics) then
-                local prior = self.foreverRecoveryPromptShown
-                if prior then Offhand:HideForeverLayoutRecoveryPrompt(prior) end
+                if self.foreverRecoveryPromptShown then Offhand:HideForeverLayoutRecoveryPrompt(prior) end
                 if prior or OffhandCharDB and OffhandCharDB.foreverEditModeRecovery then
                     self:CancelForeverRecoveryChoice()
                 end
@@ -525,11 +532,19 @@ function Recovery.Install(HUD)
                     fallbackLayoutID = fallbackID,
                     fallbackLayoutName = fallbackName,
                 }
-                OffhandCharDB.foreverEditModeRecovery = recovery
-                PersistForeverEditModeState()
             end
             if activeID == tonumber(recovery.restoreLayoutID)
                 and self.foreverRecoveryPromptShown ~= "fallback" then
+                -- The original spanned layout can return after a restart.
+                -- Prefer the linked single-screen copy over the stock preset.
+                if library and library.ObserveDisplay and library:ObserveDisplay(metrics, true) then
+                    if OffhandCharDB.foreverEditModeRecovery then self:CancelForeverRecoveryChoice() end
+                    return
+                end
+                if not OffhandCharDB.foreverEditModeRecovery then
+                    OffhandCharDB.foreverEditModeRecovery = recovery
+                    PersistForeverEditModeState()
+                end
                 self.foreverRecoveryPromptShown = "fallback"
                 if Offhand.ShowForeverLayoutRecoveryPrompt
                     and Offhand:ShowForeverLayoutRecoveryPrompt("fallback", recovery.restoreLayoutName, fallbackName, metrics) == false then
@@ -578,6 +593,10 @@ function Recovery.Install(HUD)
                 return
             end
             if self.foreverRecoveryPromptShown ~= "restore" then
+                if library and library.ObserveDisplay and library:ObserveDisplay(metrics, true) then
+                    self:CancelForeverRecoveryChoice()
+                    return
+                end
                 self.foreverRecoveryPromptShown = "restore"
                 if Offhand.ShowForeverLayoutRecoveryPrompt
                     and Offhand:ShowForeverLayoutRecoveryPrompt("restore", recovery.restoreLayoutName, fallbackName) == false then

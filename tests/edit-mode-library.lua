@@ -269,6 +269,8 @@ savePosition(22)
 module("Core/WorkspaceProfiles.lua")
 module("Core/HUDRecovery.lua")
 addon.HUDCompatibility.UsesForeverEditMode=function() return true end
+addon.HUDCompatibility.UsesNativeGamepadInterface=function() return pad end
+addon.GetForeverLayoutKeys=function() return "foreverEditModeLayoutName","foreverEditModeLayoutID" end
 addon.HUD={}
 addon.HUDRecovery.Install(addon.HUD)
 OffhandCharDB={activeProfile="Default"}
@@ -364,6 +366,54 @@ assert(message==L.LAYOUT_LIBRARY_COMBAT and select(2,panels:List())=="default")
 assert(apply("load","Single") and lib:SinglePanelPositions().WorldMapFrame.x==110)
 assert(apply("rename","Single","Solo") and OffhandLayoutDB.links["keyboard-single"].name=="Solo")
 assert(apply("rename","Solo","Single"))
+-- Login may return the original spanned layout and drop the fifth row.
+-- Only a confirmed click may recreate it. Prefer the linked copy when
+-- the grace timer would otherwise present Modern.
+selectLayout(5)
+local oldSlot=table.remove(data.layouts)
+local savedSlot=OffhandLayoutDB.slots.keyboard
+savedSlot.entry,savedSlot.text="Spanned",entries.Spanned.text
+OffhandCharDB.foreverEditModeLayoutName=data.layouts[2].layoutName
+OffhandCharDB.foreverEditModeLayoutID=5
+metrics.topologyStatus="MISMATCH"
+local legacy=0
+addon.ShowForeverLayoutRecoveryPrompt=function() legacy=legacy+1 end
+module("UI/EditModeLibrary.lua")
+before=saves
+addon.HUD:UpdateForeverRecoveryLayout(metrics)
+assert(legacy==0 and lib:HasDisplayOffer() and popup.req.name=="Single")
+assert(saves==before and data.activeLayout==5 and not OffhandCharDB.foreverEditModeRecovery)
+popup.dialog.OnCancel()
+addon.HUD:UpdateForeverRecoveryLayout(metrics)
+assert(not lib:HasDisplayOffer() and legacy==0 and saves==before)
+-- An outstanding legacy card from the previous mode must not swallow a span.
+addon._gamepadSafePopup={popupKey="OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT"}
+addon.HUD.foreverRecoveryPromptShown="fallback"
+addon.HideForeverLayoutRecoveryPrompt=function(_,kind)
+    assert(kind=="fallback")
+    addon._gamepadSafePopup.popupKey=nil
+end
+resize(true)
+addon.HUD:UpdateForeverRecoveryLayout(metrics)
+assert(lib:HasDisplayOffer() and popup.req.name=="Spanned" and not addon._gamepadSafePopup.popupKey)
+lib:DismissDisplayOffer()
+-- A cold start on the matching display can recover the last verified
+-- linked row only if there is room. An unrelated native choice stays put.
+resize(false)
+savedSlot.entry,savedSlot.text="Single",entries.Single.text
+module("UI/EditModeLibrary.lua")
+table.insert(data.layouts,row("Occupied",2,70))
+assert(not lib:ObserveDisplay(metrics))
+table.remove(data.layouts)
+module("UI/EditModeLibrary.lua")
+assert(lib:ObserveDisplay(metrics) and lib:HasDisplayOffer() and saves==before)
+popup.dialog.OnAccept({},popup.req)
+assert(saves==before+1 and data.activeLayout==sharedID)
+assert(data.layouts[sharedID-3].layoutName==oldSlot.layoutName)
+selectLayout(5)
+module("UI/EditModeLibrary.lua")
+assert(not lib:ObserveDisplay(metrics) and not lib:HasDisplayOffer())
+selectLayout(sharedID)
 local badPanel=assert(lib:Prepare("load","Single"))
 assert(panels:Activate("default"))
 assert(panels:Delete("local_1"))
