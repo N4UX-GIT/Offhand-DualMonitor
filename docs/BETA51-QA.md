@@ -1,5 +1,54 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-12 delayed backpack restore
+
+Tested `d992e73e`, private Beta 51 ZIP SHA-256
+`1a35a946ec7801314743a3551152464d8589ec81315c22689a5f3308cfd10ce5`.
+The installed Forever addon matched the package. No changes to the
+Companion, third-party addons or saved preference schema.
+
+**Regression.** Before the change, the saved backpack could reopen even
+when the player closed it during the 0.10 s lock or 1.5 s startup delay.
+The same timer could request bags after combat started. Forever now
+checks current intent, profile, display and provider ownership before
+opening. A combat-delayed request gets another check after combat.
+If a separate bag's toggle enters combat, the loop stops and leaves
+the remaining bags for the player to open.
+
+**Simulation.** Both timer delays cover withdrawal, changed profile,
+lost span, disabled restoration, reserved input, replacement provider,
+logout, combat and reentry. The separate-bag test enters combat on
+the first toggle. All 280 Lua suites and 56 Python tests passed.
+
+**Live, Forever 1.60.1.71427.** On a level 26 druid with DefaultUI++ 0.8.2
+and Baganator disabled, the populated native backpack returned on reload.
+Closed it with X. To exercise the timer deterministically, set the
+combined bag's open marker through `Canvas:SetWorkspacePanelOpen`, called
+`Canvas:RestorePersistentFrames("lock")` and immediately cleared the marker.
+The queue flag was true at 06:06:45. After the timer it was clear, the
+bag stayed closed and native requests stayed at one. Repeating without
+withdrawing the marker reopened the backpack and took requests to two.
+This controlled in-client check used Offhand methods. It did not require
+a human to click within the timer window.
+
+**[Backpack handoff](../tests/compatibility/forever-backpack-release.json)
+and [workspace restart](../tests/compatibility/forever-workspace-restart.json).**
+Re-enabled Baganator 874 for the character with the native backpack open.
+The populated replacement restored before bag input. B kept it open, X
+closed it across reload and B reopened it at the original position.
+The expanded OpenMap 0.8.19 window, quest header, backpack and detached
+Chattynator controls matched their earlier captures after quitting,
+relaunching via Battle.net and spanning with Companion 2.1.9-beta.7.
+Character stayed closed until C reopened it at its previous position.
+The addon list matched the backup byte for byte. Only the session count
+changed in BugGrabber (1761 to 1766). No blocked action was observed.
+
+**Limits.** No live combat, spell input, controller, collapsed map or
+ElvUI transfer in this pass. Normal automatic opening still uses the
+Blizzard bag API. The reported timeout remains unconfirmed. Use the
+[Spanish comparison steps](FOREVER-11-ES.md) to collect both traces on
+the same build and keep the full first warning for each.
+
 ## December 15 | forever-11 warning comparison
 
 Private Beta 51 ZIP SHA-256

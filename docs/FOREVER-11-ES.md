@@ -1,4 +1,8 @@
-# Prueba de Offhand Beta 51 forever-11
+# Prueba de Offhand Beta 51 (forever-11 y forever-12)
+
+Usa la misma versión para las dos pruebas. En forever-12, si entras en
+combate antes de que se abran las bolsas, Offhand puede aplazar la apertura.
+Indícanos si el aviso aparece al entrar en combate, durante el combate o al salir.
 
 Queremos comparar dos formas de abrir las bolsas de Blizzard. Si usas otro
 addon de bolsas, indícanos cuál y si también puedes reproducir el aviso
