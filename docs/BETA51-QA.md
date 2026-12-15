@@ -48,6 +48,24 @@ Copy and fallback with `ELLESMERE_HUD_NEED_NATIVE`. The original layout
 systems still matched. Reselecting the original at 65% returned ID 6
 while the extra account row was present.
 
+**Log comparison.** At 09:40:35 AccountData.log showed matching type 13
+timestamps. For type 14 the server still reported 1797321163 against
+1797323623 locally. WoW requested a download and loaded the older
+character payload at 09:40:40. This repeats the forever-15 behavior.
+The cause of the stale server timestamp is unresolved.
+
+**Exit and verification.** The test client exited normally. The character
+payload after the first 11 fields matched the original. The account cache
+retained the entire original payload followed by the temporary fallback.
+The original character layout was selected before exit. The temporary
+account layout remains pending cleanup. No further login was tested.
+Archived the helper and its samples outside AddOns. Verified the restored
+addon list and Offhand, ElvUI and DPP settings against the pre-test hashes.
+BugGrabber still held 107 entries with unchanged messages, times and counts.
+The installed ZIP check passed 280 Lua suites, 282 runtime Lua files and
+six manifests. All 56 Python tests passed. The backpack and workspace
+restart checks still require fresh live evidence for this ZIP.
+
 ## December 15 | ElvUI live transfer and forever-16 fallback fix
 
 **Live on forever-15.** Forever 1.60.1.71427, ElvUI 16.04, DPP and
