@@ -267,6 +267,16 @@ mismatch, a profile name collision during review, a second Copy after
 readback and an account layout quota. Blizzard storage is simulated.
 See the [Forever QA record](BETA51-QA.md) for separate in-game results.
 
+For DaylightUI, add `--daylight-addons <extracted-folder>` to the command.
+Use the folder containing both `DaylightUI` and `DaylightUI_ActionBars`
+from the [2.8.6 Forever archive](https://github.com/dayightt/DaylightUI/releases/tag/v2.8.6).
+The runner checks four more SHA-256 hashes before loading the profile and
+Edit Mode modules, the bundled layout and the Extra Abilities layout code.
+The [DaylightUI replay](../tests/support/daylight-profile-replay.lua) simulates
+Blizzard's layout decoder, database, talent slots and reloads. It tests
+Keep current, copy, activation, repeat Apply, reuse and capacity on four
+screen arrangements. Live placement and persistence require a client pass.
+
 Before promotion, test previews with each suite alone, overlapping
 providers, disabled modules, scaled parents, opposite portrait sides and
 stacked spans. Compare selected and skipped rows against the physical

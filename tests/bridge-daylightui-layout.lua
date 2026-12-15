@@ -236,6 +236,14 @@ local function Setup(options)
     return env.ns
 end
 
+-- Share the mock client with the optional, hash-checked provider replay.
+if ... == "daylight-replay" then
+    return function(options)
+        local bridge = Setup(options)
+        return bridge, env
+    end
+end
+
 local function PointOf(frame, index)
     local p = frame.points[index or 1]
     return p and p[1], p and p[2], p and p[3], p and p[4], p and p[5]

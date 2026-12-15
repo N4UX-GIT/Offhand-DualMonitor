@@ -1,5 +1,90 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-18 follow-up
+
+Same [forever-18 ZIP and source](#december-15--forever-18-elvui-recovery-and-dpp-restart)
+as below. Forever 1.60.1.71427, 65% HUD, keyboard and mouse, stock DPP
+0.8.2, Baganator 874 and OpenMap 0.8.19. ElvUI and DaylightUI were
+disabled. Companion 2.1.9-beta.7 spanned a 4000 × 2560 canvas with a
+1440 × 2560 portrait workspace on the left and Mainhand on the right.
+An external QA addon called the in-game APIs out of combat.
+
+**DPP Centered passed.** The probe selected only the main and upper
+action bars, compared two prepared snapshots and applied Fit to a new
+profile. The band met the bottom of Mainhand immediately and after
+Reload UI. The two measured bottom offsets went from 27.8974 and
+101.7436 to 4.9231 and 78.7692 UI units. At 1.21875 pixels per unit,
+each moved down 28 pixels. The main bar's remaining six pixels match
+the gap between the canvas and Mainhand edges. Comparing the saved
+profile tables after reload showed no changes to the source. The copy
+differed only in those bars' X and Y coordinates, with X differences
+below 0.0001 UI units. This exercised the transfer code directly.
+
+**Companion links passed.** The probe opened the setup download dialog
+and the What's New chooser. Both Windows and Linux buttons produced the
+expected [Store](https://apps.microsoft.com/detail/9PL4PW84Q90W) and
+[Linux install](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install)
+strings in both dialogs. Back returned to the reader. These checks
+covered the in-game controls only.
+
+**OpenMap.** The first client disconnected with `WOW51900319` after
+a pane toggle and before measurement. A fresh launch completed two
+cycles via the map's side panel toggle and OpenMap's widening option.
+The probe sampled each state after two seconds. Pixel widths below
+are rounded from the live rectangles.
+
+| Widen for log | Quest pane | First cycle | Second cycle |
+| --- | --- | ---: | ---: |
+| Off | Open at start | 1236 | 1094 |
+| Off | Closed | 1236 | 1094 |
+| On | Closed | 1236 | 1094 |
+| On | Open | 1411 | 1411 |
+| Off | Open at end | 1094 | 1094 |
+
+Auto-Fit reduced scale from 0.8823655 to 0.7810651 when opening the
+widened pane. The right edge reached 1425.4 pixels. The window stayed
+on Offhand and retained that smaller scale when widening was turned
+off. No further shrinkage occurred. Both saves retained the 1149 × 1568
+base size.
+
+**Native Character.** With DPP disabled and widening off, pressing C
+opened the native pane on the portrait workspace. Its lower left was
+at (98.9, 133.6) pixels and its size was 769.0 × 589.9. It overlapped
+the map by about 176 pixels vertically. The map stayed at (14.6, 547.8)
+and measured 1235.6 × 1686.2 before and during the test. Pressing C
+again closed Character. We collapsed the quest pane and confirmed
+both panes were closed before exiting.
+
+**Restart and cancellation.** We enabled DPP again before launching
+Forever, entered the world and spanned with Companion. Before any map
+input the quest pane was still collapsed and Character was closed.
+Expanding the pane restored the original view with widening off.
+All five map measurements across both launches matched exactly.
+The probe opened the DPP Fit review, went Back to selection, opened
+review again and closed it. The original profile stayed active.
+After exit all saved DPP profiles matched the pre-test tables.
+
+**Cleanup.** We archived both probes and their data outside AddOns,
+including 12 captures from the first series. After each series all 25
+checked settings, addon selection and layout files matched the pre-test
+backups. BugGrabber kept the same 107 entries with unchanged messages,
+counts and timestamps.
+
+**DaylightUI simulation.** The [provider replay](HUD-PROFILE-TRANSFER.md#reproduction-and-acceptance)
+passed against the extracted Offhand ZIP with the 2.8.6 Forever release
+(SHA-256 `22ec98be0eb8724b55f3c8cdd5b99d63c1ffcfc418ab81abd5aefdffd4976048`).
+It checked dismissal, main bar and Extra Abilities offsets, second
+talent set assignment, preservation of the first set and character
+layout, reuse and a full account layout list. The runner rejected
+2.8.5. Live 2.8.6 placement and reload remain open.
+
+**Outstanding.** The [paired spell test](FOREVER-13-ES.md) needs the
+same spell input with restored and manually opened Blizzard bags.
+Controller, combat, merchant and instance transitions still need live
+checks. ElvUI persistence with fewer character layouts, overlapping
+providers, talent changes, cancellation in other editors, EllesmereUI
+and additional physical monitor arrangements remain open.
+
 ## December 15 | forever-18 ElvUI recovery and DPP restart
 
 Offhand 2.1.5-beta.51, source `e09bc13c`, addon ZIP SHA-256
@@ -64,8 +149,7 @@ unchanged messages, times and counts.
 
 **Centered preview.** All nine DPP Fit previews proposed lowering both
 rows by 28 pixels. The native layout export round trip matched each
-time. We left the active layout alone. Visual confirmation of the
-applied correction remains open.
+time. The follow-up above covers activation and reload on a copy.
 
 **Character saves.** Both four-layout logins loaded type 14 from disk
 with matching server and local timestamps. The timestamp advanced from

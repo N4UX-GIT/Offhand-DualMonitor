@@ -1,10 +1,18 @@
 # Compatibility regression baseline
 
-See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the current candidate, Gamepad UI positioning pass and outstanding release checks.
+See the [Beta 51 QA record](BETA51-QA.md) for the current Forever candidate
+and the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for
+the earlier Gamepad UI positioning pass.
 
 ## Suite HUD editors
 
 ### December 15 Forever 71427
+
+On [forever-18](BETA51-QA.md), applying Fit to the two raised Centered
+rows in a disposable DPP profile lowered each by 28 pixels. The lower
+edge stayed flush after reload. The original profile matched its backup.
+See the same record for OpenMap quest pane tests, Companion links and
+the separate ElvUI character layout persistence issue.
 
 [Live results on forever-09 and forever-10](BETA51-QA.md#december-15--forever-160171427-suite-hud-checks)
 cover stock DefaultUI++ Centered, ElvUI Fit, the protected-parent editor
@@ -25,7 +33,7 @@ standard menu anchor, a nonzero Mainhand lower edge, end cap clearance,
 default row spacing, custom offsets and a second copy. Check in Forever
 with Centered active, select just the main and second bars, then compare
 the preview, activated profile and reload. Verify that Fit keeps the
-previous profile's saved positions. Client confirmation is pending.
+previous profile's saved positions. The December 15 run above covers this check.
 
 ### December 14 suite-hud-8
 
