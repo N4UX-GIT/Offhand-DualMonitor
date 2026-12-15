@@ -119,8 +119,9 @@ The normal slot and save checks apply. Login alone never triggers this
 recovery. Older saves without the backup cannot recover these anchors.
 Starting with forever-18, recovery keeps the saved anchors without fitting
 them a second time. The [live ElvUI test](BETA51-QA.md#december-15--forever-18-elvui-recovery)
-confirmed an exact match through Reload UI. WoW may still load older
-character data on a later login.
+confirmed an exact match through Reload UI and in the logout cache.
+On the next login WoW loaded older character data again. You may need
+to repeat the recovery if this happens.
 
 ## Shared implementation
 

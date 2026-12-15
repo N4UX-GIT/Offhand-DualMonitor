@@ -21,9 +21,24 @@ After the second rollback, forever-18 skipped fitting the validated
 export. Retry activated the fifth character layout and setup reported
 ready. The character export (2,722 bytes) and fallback (2,718 bytes)
 matched their backups immediately and after Reload UI. The original
-Main layout's systems matched the baseline throughout. The cause of
-the older character data remains open. This test covers explicit
-recovery through reload. Persistence across a further login is unverified.
+Main layout's systems matched the baseline throughout.
+
+**Next login.** After returning to the original Main layout at 65%, the
+logout cache still contained the recovered fifth layout. All 592 tokens
+of its saved layout data matched the first export on disk. On login,
+`AccountData.log` showed a type 14 download request with an older server
+save time than local. Five seconds later `EditMode.log` recorded a
+10,636-byte character load. The fifth layout was gone again and the
+unchanged account fallback was active. The reason for the older server
+timestamp remains unresolved.
+
+**Cleanup.** We selected Main and removed the remaining test account
+layout. In-game readback confirmed one account layout, four character
+layouts and Main active. After exit, the account cache matched exactly.
+Only the character cache header differed. We archived the QA helper
+outside AddOns and restored the pre-test settings. All 19 checked
+settings and layout files matched their backups. BugGrabber retained 107
+entries with unchanged messages, counts and times.
 
 **Package checks.** The 294-file ZIP matched the source revision. All
 280 Lua suites and 56 Python tests passed. DPP and ElvUI provider replays

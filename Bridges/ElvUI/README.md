@@ -55,3 +55,5 @@ the account fallback became active. The generated character row was gone.
 in forever-17 retained the player edit but moved six other anchors.
 The [forever-18 live retry](../../docs/BETA51-QA.md#december-15--forever-18-elvui-recovery)
 restored the entire character export exactly through Reload UI.
+The recovered layout was present in the logout cache but disappeared
+again at the next login.
