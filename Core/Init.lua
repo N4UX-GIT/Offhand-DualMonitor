@@ -1927,7 +1927,12 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if Offhand._loggingOut then return end
         if Offhand.Canvas then
-            if Offhand.isForever then RunCombatCleanup(Offhand.Canvas.ResetForeverMapZone, Offhand.Canvas, true) end
+            if Offhand.isForever then
+                RunCombatCleanup(Offhand.Canvas.ResetForeverMapZone, Offhand.Canvas, true)
+                local restoreBags = Offhand.Canvas.pendingNativeBagRestore
+                Offhand.Canvas.pendingNativeBagRestore = nil
+                if restoreBags then C_Timer.After(0.10, restoreBags) end
+            end
             RunCombatCleanup(Offhand.Canvas.ReleaseCombatPanelClamps, Offhand.Canvas)
         end
         ProcessCombatQueue()

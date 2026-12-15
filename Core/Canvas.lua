@@ -1275,11 +1275,23 @@ function Canvas:RestorePersistentFrames(mode)
             and Offhand.BagPersistence)
         and (not activeLockRestore or not self.activeLockBagRestoreQueued) then
         if activeLockRestore then self.activeLockBagRestoreQueued = true end
-        C_Timer.After(activeLockRestore and 0.10 or 1.5, function()
-            if activeLockRestore then Canvas.activeLockBagRestoreQueued = nil end
-            -- The player can change interface style during the delay.
+        local profile = Offhand.db
+        local function RestoreBags()
             if not CanManagePanelsFromAddon() then return end
-            if Offhand.isForever and Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon() then return end
+            if Offhand.isForever then
+                -- The delayed open can outlive the saved intent or the span.
+                -- Retry only this bag after combat, checking the same conditions.
+                if Offhand._loggingOut or profile ~= Offhand.db or not profile.enabled
+                    or profile.persistentWorkspacePanels == false or profile.restoreWorkspaceOnReload == false
+                    or not profile.savedWorkspacePositions or not IsSpannedLayoutActive()
+                    or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
+                    or (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon())
+                    or not IsNativeBackpackTrackedOpen() then return end
+                if Offhand.CanvasForeverBags.IsCombatRestricted() then
+                    Canvas.pendingNativeBagRestore = RestoreBags
+                    return
+                end
+            end
             -- Combined Backpack mode may never create ContainerFrame1 during
             -- startup, which makes the general compatibility heuristic report
             -- a false custom-bag positive. An explicit saved native root wins.
@@ -1335,6 +1347,10 @@ function Canvas:RestorePersistentFrames(mode)
                     ToggleAllBags()
                 end
             end
+        end
+        C_Timer.After(activeLockRestore and 0.10 or 1.5, function()
+            if activeLockRestore then Canvas.activeLockBagRestoreQueued = nil end
+            RestoreBags()
         end)
     end
 

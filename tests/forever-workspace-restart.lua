@@ -124,6 +124,57 @@ for _, spanned in ipairs({ false, true }) do
     restartWith(spanned, false, true, false)
 end
 
+-- A saved backpack can become stale between scheduling and the bag timer.
+local function delayedBagRestore(change, mode)
+    OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
+        savedWorkspacePositions={ContainerFrameCombinedBags={x=300, y=500}},
+        openWorkspacePanels={ContainerFrameCombinedBags=true}}
+    OffhandCharDB = {}
+    local dispatch, settle, metrics, addon = startSession(true)
+    local restricted, lockdown = false, false
+    local oldLockdown = InCombatLockdown
+    InCombatLockdown = function() return lockdown end
+    addon.MainhandGeometry = {IsPlayerCombatRestricted=function() return restricted or lockdown end}
+    addon.Canvas:RestorePersistentFrames(mode)
+    local function close()
+        addon.Canvas:SetWorkspacePanelOpen(ContainerFrameCombinedBags, false)
+    end
+    if change == "close" then close()
+    elseif change == "unspan" then metrics.isSpanned = false
+    elseif change == "profile" then
+        addon.db = {enabled=true, nativeBackpackWorkspaceOpen=true, savedWorkspacePositions={}}
+    elseif change == "off" then addon.db.restoreWorkspaceOnReload = false
+    elseif change == "input" then addon.IsBlizzardInputReserved = function() return true end
+    elseif change == "provider" then addon.HasCustomBagAddon = function() return true end
+    elseif change == "logout" then addon._loggingOut = true
+    elseif change == "unit" then restricted = true
+    else lockdown = true end
+    settle()
+    local function check(n)
+        assert(ContainerFrameCombinedBags.opens == n and (addon.Canvas.nativeBagRestoreRequests or 0) == n,
+            change .. " should leave " .. n .. " automatic bag opens")
+    end
+    check(0)
+    if change == "combat-close" then close() end
+    if change == "combat-provider" then addon.HasCustomBagAddon = function() return true end end
+    if change == "logout" then InCombatLockdown = oldLockdown return end
+    restricted, lockdown = false, false
+    dispatch("PLAYER_REGEN_ENABLED")
+    if change == "combat-reenter" then lockdown = true end
+    settle()
+    if change == "combat-reenter" then check(0) lockdown = false end
+    dispatch("PLAYER_REGEN_ENABLED")
+    settle()
+    check((change == "combat" or change == "unit" or change == "combat-reenter") and 1 or 0)
+    InCombatLockdown = oldLockdown
+end
+
+for _, change in ipairs({"close", "combat", "combat-close", "combat-provider", "combat-reenter",
+    "unit", "profile", "unspan", "off", "input", "provider", "logout"}) do
+    delayedBagRestore(change, "reload")
+    delayedBagRestore(change, "lock")
+end
+
 -- On restored-window login, OpenMap 0.8.15 can reset an unreachable saved
 -- title. Exercise the actual login, display debounce, reopen and vendor apply.
 local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosition, docked)

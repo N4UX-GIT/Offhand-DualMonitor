@@ -871,6 +871,17 @@ do
     assert(addon.Canvas.nativeBagRestoreRequests == beforeRestore + 1, "count only missing bags")
     assert(table.concat(toggled, ",") == "0" and nativeBagOpens == previousOpens,
         "session startup must open only missing saved bags and consume the request once")
+    do
+        local priorGeometry, priorToggle, priorOpen = addon.MainhandGeometry, ToggleBag, IsBagOpen
+        local restricted, count = false, 0
+        addon.MainhandGeometry = {IsPlayerCombatRestricted=function() return restricted end}
+        IsBagOpen = function() return false end
+        ToggleBag = function() count = count + 1; restricted = true end
+        addon.Canvas.pendingSeparateBagIDs = {0, 3}
+        addon.CanvasBackpackState.RestoreSeparateBagsAfterReload(addon.Canvas)
+        assert(count == 1, "the first bag can enter combat before the next saved ID")
+        addon.MainhandGeometry, ToggleBag, IsBagOpen = priorGeometry, priorToggle, priorOpen
+    end
     addon.CanvasBackpackState.CaptureSeparateBagsForReload(addon.Canvas)
     assert(#OffhandCharDB.separateWorkspaceBagIDs == 0, "closed bags must replace the old snapshot")
     ContainerFrame1:Show()

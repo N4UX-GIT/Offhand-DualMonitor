@@ -11,6 +11,8 @@ local function IsCombatRestricted()
     return InCombatLockdown and InCombatLockdown() or false
 end
 
+Adapter.IsCombatRestricted = IsCombatRestricted
+
 local function Near(a, b)
     return type(a) == "number" and math.abs(a - b) < 0.001
 end
