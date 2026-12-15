@@ -86,6 +86,7 @@ run("dungeon")
 assert(not next(registered) and has("Companion live") and has("instance=party") and has("bags=Bags")
     and has("Spell changes=10000 last=+3.00s") and has("opens=1 closes=1")
     and has("map=visible backpack=forbidden") and has("followReads=2 glideRequests=1"))
+assert(has("Shared timestamps=0 warnings=0 spell changes=0 peak warnings=0"))
 assert(metricReads==2 and has("Lua warnings (all)=100 first=+3.01s last=+4.00s")
     and has("Offhand ticks >50ms=2") and has("combined=visible") and has("otherContainersVisible=1"))
 ticks=25
@@ -142,6 +143,44 @@ event("CURRENT_SPELL_CAST_CHANGED")
 run("dungeon")
 assert(has("Lua warnings (all)=unavailable") and has("Spell changes=1")
     and has("Offhand ticks >50ms=unavailable") and not next(registered))
+assert(has("Shared timestamps=unavailable"))
+listener.RegisterEvent=register
+-- Warning and spell delivery order varies. Use the exact GetTime value,
+-- including the final group at Stop. Printed times can round to the same
+-- hundredth even when the samples were distinct.
+run("dungeon","capture")
+now=5
+for i=1,100 do listener:OnEvent("LUA_WARNING",payload) end
+event("CURRENT_SPELL_CAST_CHANGED")
+now=5.001
+event("CURRENT_SPELL_CAST_CHANGED")
+now=5.002
+event("LUA_WARNING")
+now=6
+event("CURRENT_SPELL_CAST_CHANGED")
+event("LUA_WARNING")
+event("BAG_OPEN")
+event("CURRENT_SPELL_CAST_CHANGED")
+event("LUA_WARNING")
+run("dungeon")
+local shared="Shared timestamps=2 warnings=102 spell changes=3 peak warnings=100"
+assert(has(shared) and has("Lua warnings (all)=103") and has("Spell changes=4"))
+run("dungeon")
+assert(has(shared), "rereading must not count the last group twice")
+run("dungeon","capture")
+event("CURRENT_SPELL_CAST_CHANGED")
+event("LUA_WARNING")
+timers[#timers][2]()
+run("dungeon")
+assert(has("Shared timestamps=1 warnings=1 spell changes=1 peak warnings=1"))
+listener.RegisterEvent=function(self,name)
+    if name=="CURRENT_SPELL_CAST_CHANGED" then return false end
+    return register(self,name)
+end
+run("dungeon","capture")
+event("LUA_WARNING")
+run("dungeon")
+assert(has("Shared timestamps=unavailable") and has("unsupported=CURRENT_SPELL_CAST_CHANGED"))
 -- Named trials inspect only the security state of visible native fields.
 listener.RegisterEvent=register
 local checks, secret=0, {}
@@ -194,7 +233,13 @@ addon.Canvas.nativeBagShows=2
 run("dungeon","manual")
 event("CURRENT_SPELL_CAST_CHANGED")
 run("dungeon")
-assert(has("bags=0/1/0/3") and has("req=1 shows=2"))
+assert(has("bags=0/1/0/3") and has("req=1 shows=2") and has("Manual trial includes"))
+addon.Canvas.nativeBagRestoreRequests=0
+run("dungeon","compare")
+assert(has("Manual trial includes"), "compare must use the recorded session count")
+run("dungeon","manual")
+run("dungeon")
+assert(not has("Manual trial includes") and has("req=0 shows=2"))
 root.size=nil
 run("dungeon","manual")
 run("dungeon")
@@ -211,6 +256,7 @@ local count=checks
 run("dungeon","compare")
 assert(#output==5 and has("restored") and has("manual") and has("closed") and has("gear")
     and has("spells=1000") and has("warnings=1") and checks==count)
+assert(has("Shared timestamps=1 warnings=1 spell changes=1000 peak warnings=1"))
 run("dungeon","manual")
 combat=true
 run("dungeon")

@@ -1,5 +1,88 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-11 warning comparison
+
+Private Beta 51 ZIP SHA-256
+`2b0c3d1a917c521de5295a898c696fcf1a90b83ac1f6b8ab86b5499189260cd0`.
+The only runtime difference from forever-10 is the opt-in Forever capture
+in `Core/InteractionDiagnostics.lua`. No change to how bags open or how
+the game dispatches item callbacks.
+
+When a dungeon capture includes warnings, **Shared timestamps** counts
+distinct `GetTime()` values observed on both a spell change and a Lua
+warning. The next two counts include only warnings and spell changes in
+those groups. Peak warnings is the largest warning count in a shared
+group. The events can arrive in either order. Equal displayed times
+rounded to two decimals can represent distinct samples. Event delivery
+can also span samples. The counts include warnings from any source and
+cannot assign a callback or prove causation. No arguments, keybindings,
+spell names, character IDs or error messages are read by the listener.
+
+Compare two fresh UI sessions as in the [native bag trial](#december-15--forever-71427-native-bag-comparison-on-forever-08).
+The manual trial now flags a restore request in that session even when
+the request preceded the capture. Check that `req=0` and that the visible
+bag counts match the restored trial. Keep a screenshot of each result
+before reloading. See the [Spanish test steps](FOREVER-11-ES.md).
+
+**Offline evidence.** All 280 Lua suites and 56 Python tests passed.
+The installed candidate matched the ZIP and the event replay passed on
+the extracted package. The event replay covers a 100-warning burst, either
+delivery order, interleaved bags, a timer stop, rereading, unavailable
+events and an earlier restore request. The pinned ElvUI 16.04 replay now
+runs Offhand Copy with a synthetic compatible layout through ElvUI's
+distributor and mover reader. The player frame and first bar transfer,
+the second bar stays excluded, the source remains intact and repeating
+Copy finds no moves. The fallback preview yields the expected anchors.
+No active Blizzard layout was changed. Live ElvUI Copy and fallback
+writes, a live warning trace and reporter confirmation remain open.
+
+## December 15 | Forever 1.60.1.71427 suite HUD checks
+
+Live on a level 26 druid with keyboard and mouse, Companion 2.1.9-beta.7,
+a 4000 × 2560 span and a 2560 × 1440 Mainhand on the right. Private
+Beta 51 packages matched their installations in the compatibility checker.
+
+| Build | ZIP SHA-256 |
+| --- | --- |
+| forever-09 | `3717fc54cd281f2fa6fdefcbfcc22f95c756f675c96bd31fb6045931c8e75afc` |
+| forever-10 | `89f902154c4ffa0c17af66ca05ad3d1dab309b356e88aef4ca8a09266056e967` |
+
+**DefaultUI++ 0.8.2 on forever-09.** In `/offhand dpp preview`, Fit
+accepted the Centered bars with about 28 pixels of space below them.
+Copy from Mainhand with only Action Bars 1 and 2 checked closed the gap
+on the new profile. After `/reload` both bars were flush and Copy proposed
+no repeat move for them. A separate Fit import of seven positions then
+reported 11 of 11 inside after reload. This includes hidden-unit estimates.
+The native editor opened via `/offhand dpp` with the guide centered on
+Mainhand. An earlier attempt encountered combat and the busy guard. The
+player recovered the character before testing resumed in a safe location.
+
+**ElvUI 16.04 on forever-09.** With DPP and Baganator disabled for the
+character, `/offhand elvui preview` proposed only Action Bar 4. Back left
+the source selected. Review warned of 115 excluded custom settings. A new
+Fit profile activated and all six visible rows reported inside after reload.
+Copy and Blizzard fallback both offered Resume HUD setup. The saved DPP
+layout matched geometry but failed the ownership check. No Blizzard layout
+was rewritten. Copy from Mainhand recognized the layout again on returning
+to DPP on forever-10.
+
+**ElvUI editor regression.** In `/offhand elvui`, select Loot / Alert
+Frames outside Mainhand and show the nudge panel. On forever-09 the Fit
+button was missing. Live `IsProtected()` returned false for AlertFrameMover
+and the panel, true for ElvUIParent. On forever-10 Offhand measures the
+parent separately. Fit appeared, moved the alert frame onto Mainhand and
+disappeared. Lock cleared the guide. The mover stayed at the same screen
+position after reload and reopening the editor. The protected Pet Frame
+still showed only the native nudge panel. The vendor code was unchanged.
+
+**Cleanup and limits.** Restored both source profiles and removed the
+disposable copies. Restored the DPP recents and ElvUI character history.
+Reopened Baganator and OpenMap, then exited the test client. The character
+addon list matched the backup byte for byte. BugGrabber changed only its
+session number (1747 to 1755). This run did not verify ElvUI Copy or fallback
+writes, hidden units in play, combat safety, the reported spell timeout
+or the backpack and workspace restart release scopes.
+
 ## December 15 | Forever 71427 native bag comparison on forever-08
 
 Live test on the selected level 26 druid, 4000 × 2560 span, portrait

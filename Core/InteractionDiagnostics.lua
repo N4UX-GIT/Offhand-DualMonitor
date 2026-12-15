@@ -111,13 +111,34 @@ local function TrialSample()
         tostring(canvas.nativeBagShows or "?"), ok and fields or "unavailable")
 end
 
+-- Match exact client clock samples in either event order. Keep only the
+-- current group and totals, even when a warning repeats thousands of times.
+local function FinishTimestamp(trace)
+    if trace.groupSpells > 0 and trace.groupWarnings > 0 then
+        trace.sharedTimes = trace.sharedTimes + 1
+        trace.sharedSpells = trace.sharedSpells + trace.groupSpells
+        trace.sharedWarnings = trace.sharedWarnings + trace.groupWarnings
+        trace.peakWarnings = math.max(trace.peakWarnings, trace.groupWarnings)
+    end
+    trace.groupSpells, trace.groupWarnings = 0, 0
+end
+
+local function SharedTimes(trace)
+    if trace.noSpellEvent or not trace.warnings then return "Shared timestamps=unavailable" end
+    if trace.warnings == 0 then return nil end
+    return string.format("Shared timestamps=%d warnings=%d spell changes=%d peak warnings=%d",
+        trace.sharedTimes, trace.sharedWarnings, trace.sharedSpells, trace.peakWarnings)
+end
+
 local function Stop(trace)
     if active ~= trace then return end
     active = nil
     listener:UnregisterAllEvents()
     trace.finished = GetTime()
+    if trace.mode == "dungeon" then FinishTimestamp(trace) end
     if trace.trial then
         trace.finalFields = TrialSample()
+        trace.hadRestore = ((Offhand.Canvas and Offhand.Canvas.nativeBagRestoreRequests) or 0) > 0
         comparisons[trace.trial] = trace
     end
     if trace.initialTicks then
@@ -196,17 +217,23 @@ end
 local function OnEvent(_, event)
     local trace = active
     if not trace then return end
-    if event == "LUA_WARNING" then
-        -- Synchronous, potentially repeated, and localized. Count every
-        -- source without reading text, formatting output or sampling frames.
-        trace.warnings = trace.warnings + 1
-        trace.lastWarning = GetTime() - trace.start
-        trace.firstWarning = trace.firstWarning or trace.lastWarning
-        return
-    end
-    if event == "CURRENT_SPELL_CAST_CHANGED" then
-        trace.spells = trace.spells + 1
-        trace.lastSpell = GetTime() - trace.start
+    if event == "LUA_WARNING" or event == "CURRENT_SPELL_CAST_CHANGED" then
+        -- Count every source without reading payloads or inspecting frames.
+        local now = GetTime()
+        if trace.groupTime ~= now then
+            FinishTimestamp(trace)
+            trace.groupTime = now
+        end
+        if event == "LUA_WARNING" then
+            trace.warnings = trace.warnings + 1
+            trace.groupWarnings = trace.groupWarnings + 1
+            trace.lastWarning = now - trace.start
+            trace.firstWarning = trace.firstWarning or trace.lastWarning
+        else
+            trace.spells = trace.spells + 1
+            trace.groupSpells = trace.groupSpells + 1
+            trace.lastSpell = now - trace.start
+        end
         return
     end
     if event == "BAG_OPEN" or event == "BAG_CLOSED" then
@@ -229,9 +256,13 @@ local function OnEvent(_, event)
 end
 
 local function PrintTrial(trace)
-    Offhand:Print("%s spells=%d warnings=%s ticks>50ms=%s | %s -> %s", trace.trial,
+    local shared = SharedTimes(trace)
+    Offhand:Print("%s spells=%d warnings=%s ticks>50ms=%s | %s -> %s%s", trace.trial,
         trace.spells, tostring(trace.warnings or "?"), tostring(trace.slowTicks or "?"),
-        trace.initialFields, trace.finalFields)
+        trace.initialFields, trace.finalFields, shared and (" | " .. shared) or "")
+    if trace.trial == "manual" and trace.hadRestore then
+        Offhand:Print("Manual trial includes an earlier restore request. Reload with native bags closed before opening them manually.")
+    end
 end
 
 local function PrintKey()
@@ -267,7 +298,8 @@ function Offhand:RunInteractionDiagnostics(mode, action)
         if mode == "dungeon" then
             if trial then trace.trial, trace.initialFields = trial, TrialSample() end
             trace.initialTicks = SlowTicks()
-            trace.warnings = 0
+            trace.warnings, trace.groupWarnings, trace.groupSpells = 0, 0, 0
+            trace.sharedTimes, trace.sharedWarnings, trace.sharedSpells, trace.peakWarnings = 0, 0, 0, 0
         end
         active, results[mode] = trace, trace
         local ok, context, detail = pcall(Context, trace)
@@ -277,6 +309,7 @@ function Offhand:RunInteractionDiagnostics(mode, action)
             local registered, result = pcall(listener.RegisterEvent, listener, event)
             if not registered or result == false then
                 if event == "LUA_WARNING" then trace.warnings = nil end
+                if event == "CURRENT_SPELL_CAST_CHANGED" then trace.noSpellEvent = true end
                 Record(trace, "unsupported=" .. event)
             end
         end
@@ -303,6 +336,10 @@ function Offhand:RunInteractionDiagnostics(mode, action)
             trace.firstWarning, trace.lastWarning) or ""
         self:Print("Lua warnings (all)=%s%s | Offhand ticks >50ms=%s",
             tostring(trace.warnings or "unavailable"), times, tostring(trace.slowTicks or "unavailable"))
+        if not trace.trial then
+            local shared = SharedTimes(trace)
+            if shared then self:Print("%s", shared) end
+        end
     end
     for _, line in ipairs(trace) do self:Print("%s", line) end
 end

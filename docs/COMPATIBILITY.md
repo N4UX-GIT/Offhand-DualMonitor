@@ -4,6 +4,15 @@ See the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the c
 
 ## Suite HUD editors
 
+### December 15 Forever 71427
+
+[Live results on forever-09 and forever-10](BETA51-QA.md#december-15--forever-160171427-suite-hud-checks)
+cover stock DefaultUI++ Centered, ElvUI Fit, the protected-parent editor
+regression and profile restoration. The [forever-11 provider replay](BETA51-QA.md#december-15--forever-11-warning-comparison)
+covers ElvUI Copy and fallback preview with synthetic frames. The live
+client kept its existing DefaultUI++ layout, so ElvUI transfer writes
+still need a matching native layout.
+
 ### December 14 suite-hud-9
 
 The reporter's Centered screenshot shows about 28 pixels of clearance
