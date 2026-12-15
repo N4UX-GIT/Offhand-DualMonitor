@@ -2,7 +2,14 @@
 
 ## December 15 | forever-21 display links
 
-Private test candidate for Forever 1.60.1.71427, interface 16001.
+Private test candidate `453dabaa` for Forever 1.60.1.71427, interface 16001.
+All 296 archive files matched the commit. The ZIP SHA-256 was
+`a2e9c8e9393fbd62f55a68b9cb799344758eeafe12ead3a35c1be52d7f300157`.
+The local installation matched the ZIP with CompanionTopology.lua and
+ForeverState.lua preserved. All 281 Lua suites, 56 Python tests, six manifests,
+Lua 5.1 syntax and the bridge audit passed. The simulated layout library suite
+also passed against the installed files. OpenMap matched v0.8.19.
+
 Follow [the two-copy setup](EDIT-MODE-LIBRARY.md#link-two-offhand-copies-in-forever-21)
 with a disposable character layout. Start with no links and check the existing
 Modern or Gamepad recovery flow. Then link both modes, first with the same panel
