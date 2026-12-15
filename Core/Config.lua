@@ -1148,6 +1148,18 @@ function Offhand:InitializeConfig()
     local equalDisk = validDisk and diskRevision > 0 and diskRevision == bridgeRevision
         and HasCompleteDiskPlacementProfile(initialAccount, diskState.character)
     local useForeverBridge = freshForeverBridge and not staleForeverBridge and not equalDisk
+    -- Companion can embed multiple character files in ForeverState.lua.
+    -- Older snapshots scope OffhandCharDB but assign OffhandLayoutDB globally.
+    -- Preserve even an empty local library. Only recover a snapshot when
+    -- the character file was missing and the library identifies this player.
+    if hasDiskCapture and bridgeVersion ~= "" then
+        local guid = UnitGUID and UnitGUID("player")
+        if diskState.layouts ~= nil or diskState.character ~= nil or not useForeverBridge
+            or type(guid) ~= "string" or guid == ""
+            or type(OffhandLayoutDB) ~= "table" or OffhandLayoutDB.guid ~= guid then
+            OffhandLayoutDB = diskState.layouts
+        end
+    end
     if hasDiskCapture and not useForeverBridge then
         if type(diskState.account) == "table" then OffhandDB = diskState.account end
         if type(diskState.character) == "table" or staleForeverBridge or bridgeVersion ~= "" then

@@ -91,6 +91,7 @@ if Offhand.isForever then
     Offhand.foreverDiskSavedVariables = {
         account = OffhandDB,
         character = OffhandCharDB,
+        layouts = OffhandLayoutDB,
     }
 end
 

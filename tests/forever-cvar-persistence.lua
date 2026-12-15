@@ -38,6 +38,27 @@ local function NewAddon(isForever, accountDB, characterDB, recoveryVersion, disk
     return addon
 end
 
+-- Companion 2.1.9-beta.7 embeds whole character files and scopes only
+-- OffhandCharDB. The last OffhandLayoutDB assignment can belong to an alt.
+do
+    local disk = {guid = "Player-Tester", entries = {current = {}}}
+    local other = {guid = "Player-Other", entries = {alt = {}}}
+    local older = {guid = disk.guid, entries = {stale = {}}}
+    local function recover(layout, snapshot, version, character)
+        OffhandLayoutDB = snapshot
+        NewAddon(true, {}, {characterGUID = disk.guid}, version, {layouts = layout, character = character})
+        return OffhandLayoutDB
+    end
+    assert(recover(disk, other, "alt-last") == disk)
+    assert(recover(disk, older, "old-copy") == disk)
+    assert(recover(nil, other, "no-disk") == nil)
+    assert(recover(nil, older, "empty-library", {characterGUID = disk.guid}) == nil)
+    assert(recover(nil, older, "missing-character") == older)
+    assert(recover(nil, older, "missing-character") == nil, "consumed bridge replayed on reload")
+    assert(recover(nil, {}, "unknown-owner") == nil)
+    OffhandLayoutDB, cvars = nil, {}
+end
+
 -- A restarted guide writes an explicit empty method in V3. Older fallback
 -- formats had no method field and must retain the SavedVariables choice.
 do

@@ -59,8 +59,10 @@ another layout manually can cancel the return prompt.
    optional panel preset. Accept the reload prompt if shown. Cancel leaves the
    current HUD selected. Check the active copy before editing.
 
-Offhand offers a switch on a change between these modes during the session.
-At login or if you miss the prompt, select the matching copy manually as in step 4.
+Offhand offers a switch when you change display modes. At login, it can also
+offer a matching linked copy if WoW lost the working slot or restored a layout
+for the other display mode. Offhand waits for **Apply** before changing the HUD.
+If you miss the prompt, select the matching copy manually as in step 4.
 If it's unavailable, check window size, input style, HUD addons and the active
 Offhand settings profile. If a preset disappeared, link another or choose
 **Remove display link** under the copy in **Manage layouts**.
@@ -70,10 +72,11 @@ copy replaces that choice. A link only applies inside the Offhand settings profi
 used to create it. Choose a preset for both modes if you want two different sets
 of panel rules. Keeping the current preset leaves whichever preset is active in use.
 
-If DefaultUI++ or another addon controls your action bars, its own profile
-still determines their position. A bar placed for two screens can sit outside
-the smaller window. Set up a separate one-screen profile in that addon and
-switch it when changing screens. Offhand leaves those profiles alone.
+DefaultUI++ and ElvUI keep their own profiles. A bar placed for two screens
+can sit outside the smaller window. An ElvUI minimap anchored for a tall
+desktop can appear halfway down a single screen. If that happens, set up
+a separate one-screen profile in that addon and switch it when changing screens.
+Offhand leaves those profiles alone.
 
 If WoW returns to a Blizzard layout after a restart, check **Offhand Layouts**
 before editing. Your named copies can survive even if **Offhand Library**
@@ -97,7 +100,10 @@ position for later.
 
 - Named copies live in the character's OffhandLayoutDB in SavedVariables. They have no
   five-copy limit. Back up the character's Offhand.lua before resetting settings or moving
-  machines. The Companion recovery snapshot excludes this library.
+  machines. Companion 2.1.9-beta.7 can include several characters' files in one
+  recovery snapshot. Offhand keeps the library WoW loaded for the character.
+  If the character data is missing, Offhand can use a fresh recovery copy only
+  when its character ID matches. Keep a separate backup for each character.
 - Blizzard still needs an active layout. The first application uses one character slot
   per input style, shared by subsequent selections. At capacity you can keep saving copies.
   Free a character slot yourself before the first application. Account slots stay untouched.

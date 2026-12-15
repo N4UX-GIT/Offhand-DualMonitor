@@ -38,7 +38,11 @@ C_EditMode = {
     SetActiveLayout = function(id) selections = selections + 1; data.activeLayout = id end,
 }
 local addon = {}
+local diskLayouts = {guid = guid, entries = {}, slots = {}, version = 1}
+OffhandLayoutDB = diskLayouts
 assert(loadfile("Core/Init.lua"))("Offhand", addon)
+assert(addon.foreverDiskSavedVariables.layouts == diskLayouts)
+OffhandLayoutDB = nil
 assert(loadfile("Core/ClientRuntime.lua"))("Offhand", addon)
 assert(loadfile("Locales/enUS.lua"))("Offhand", addon)
 assert(loadfile("Core/Config.lua"))("Offhand", addon)
