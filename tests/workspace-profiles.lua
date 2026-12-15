@@ -107,6 +107,11 @@ local compatibleID=store.active
 addon.db.workspacePanelRoutes={map="available"}
 addon.db.zoneMapDestination="@mainhand"
 assert(p:Activate(firstID))
+local choices, selected = p:DisplayPanels()
+assert(selected==firstID)
+local found={}
+for _, item in ipairs(choices) do found[item.name]=item.id end
+assert(found["Test C"]==compatibleID and not found["Test B"])
 p:RunCommand("next")
 assert(store.active==compatibleID and addon.db.zoneMapDestination=="@mainhand")
 addon.Viewport=nil

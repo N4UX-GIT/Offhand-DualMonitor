@@ -316,6 +316,19 @@ function Persistence.InstallDrag(Canvas, services)
 
         local onDeck = droppedOnWorkspace
 
+        local library = Offhand.EditModeLibrary
+        if m.isSpanned == false and library and library:SingleLink() then
+            if wasShown and not name:match("^ChatFrame%d+$")
+                and not IsForeverProfessionsPanel(frame, name) and not nativeContainerDrag
+                and frame.GetWidth and Offhand:IsWindowReachable(dragLeftInParent, dragTopInParent,
+                    frame:GetWidth() * dragScaleFactor, m) then
+                local positions = library:SinglePanelPositions(true)
+                if positions then positions[name] = {x = dragLeftInParent, y = dragTopInParent} end
+            end
+            SetPanelDragging(frame, false)
+            return
+        end
+
         if IsRetailEditModePrimaryChat(frame) and not onDeck then
             -- Mainhand ChatFrame1 belongs to Retail Edit Mode. Remove legacy
             -- Offhand coordinates without writing another anchor over Blizzard's.

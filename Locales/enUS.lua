@@ -14,6 +14,16 @@ local L = Offhand.L or setmetatable({}, {
 
 Offhand.L = L
 L.LAYOUT_LIBRARY_TITLE = "Offhand Layouts"
+L.LAYOUT_LIBRARY_SINGLE = "Link to one screen"
+L.LAYOUT_LIBRARY_SPAN = "Link to spanned screens"
+L.LAYOUT_LIBRARY_HUD_ONLY = "Keep current panel preset"
+L.LAYOUT_LIBRARY_PANEL = "Panel preset “%s”"
+L.LAYOUT_LIBRARY_LINK = "Offer “%s” when switching to this display mode? This replaces the previous link for this character and input type."
+L.LAYOUT_LIBRARY_UNLINK_BUTTON = "Remove display link"
+L.LAYOUT_LIBRARY_UNLINK = "Stop offering “%s” for this display mode? Your saved layouts will stay in place."
+L.LAYOUT_LIBRARY_LINKED = "%s (linked)"
+L.LAYOUT_LIBRARY_PANEL_MISSING = "The linked panel preset is unavailable. Choose another preset or remove the link."
+L.LAYOUT_LIBRARY_PANEL_FAILED = "The HUD switched but the panel preset could not be loaded."
 L.LAYOUT_LIBRARY_IMPORT_BUTTON = "Import Blizzard layouts"
 L.LAYOUT_LIBRARY_IMPORT = "Import compatible Blizzard account and character layouts for this character? Offhand will copy %s of them for your current setup and leave the originals unchanged."
 L.LAYOUT_LIBRARY_EMPTY = "No new compatible Blizzard layouts to import."

@@ -1,5 +1,25 @@
 # Beta 51 candidate | Forever QA
 
+## December 15 | forever-21 display links
+
+Private test candidate for Forever 1.60.1.71427, interface 16001.
+Follow [the two-copy setup](EDIT-MODE-LIBRARY.md#link-two-offhand-copies-in-forever-21)
+with a disposable character layout. Start with no links and check the existing
+Modern or Gamepad recovery flow. Then link both modes, first with the same panel
+preset and then with different compatible presets. Confirm two round trips with
+Restore Window and Span WoW Now. Record the selected copy, native working slot,
+panel preset, HUD positions, map, Character, bags and chat after each switch.
+
+Cancel an offer, resize while it is open, edit a single-screen panel and reopen
+it, then verify the original spanned coordinates. Check keyboard and controller,
+Save, Revert, reload, relog, combat deferral, a missing preset, a full slot list
+and a changed working row. Verify that unlinking restores the usual recovery
+flow. Check DPP and ElvUI ownership separately. Repeat the Forever backpack and
+workspace restart release pass on this exact ZIP.
+
+The Lua tests simulate these transitions with mocked client APIs. Live checks
+for this build and confirmation from the reporting player are outstanding.
+
 ## December 15 | forever-20 optional layout import
 
 Private addon build `ef503205` for Forever 1.60.1.71427, interface 16001.

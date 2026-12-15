@@ -2240,6 +2240,34 @@ assert(recoveryPoint and recoveryPoint[1] == "CENTER" and recoveryPoint[2] == UI
     "single-screen recovery must center reopened workspace panels")
 assert(addon.db.savedWorkspacePositions.RecoveryWorkspacePanel.x == 100,
     "temporary recovery anchors must not overwrite saved Offhand coordinates")
+do
+    local positions = {}
+    local previous, oldReachable, oldMetrics = addon.EditModeLibrary, addon.IsWindowReachable, addon.Viewport.GetMetrics
+    local single = {isSpanned=false, topologyStatus="MISMATCH", gameLeft=0, gameBottom=0,
+        gameRight=1920, gameTop=1080, screenWidth=1920, screenHeight=1080, deckWidth=0}
+    addon.Viewport.GetMetrics=function() return single end
+    addon.EditModeLibrary={SingleLink=function() return true end, SinglePanelPositions=function() return positions end}
+    addon.IsWindowReachable=function(_,x,y) return x>0 and x<1900 and y>16 and y<1080 end
+    local left, top = recoveryPanel.GetLeft, recoveryPanel.GetTop
+    recoveryPanel.GetLeft=function() return 176 end
+    recoveryPanel.GetTop=function() return 805 end
+    addon.Canvas.OnPanelDragStop(recoveryPanel,true)
+    recoveryPanel.GetLeft,recoveryPanel.GetTop=left,top
+    local saved=assert(positions.RecoveryWorkspacePanel)
+    assert(saved.x==176 and saved.y==805)
+    assert(addon.db.savedWorkspacePositions.RecoveryWorkspacePanel.x==100)
+    assert(addon.Canvas:PlaceForSingleScreenRecovery(recoveryPanel,single))
+    local point=recoveryPanel.points[#recoveryPanel.points]
+    assert(point[1]=="TOPLEFT" and point[4]==176 and point[5]==805)
+    single.topologyStatus="ABSENT"
+    assert(addon.Canvas:PlaceForSingleScreenRecovery(recoveryPanel,single))
+    saved.x=5000
+    assert(not addon.Canvas:PlaceForSingleScreenRecovery(recoveryPanel,single))
+    single.topologyStatus="MISMATCH"
+    assert(addon.Canvas:PlaceForSingleScreenRecovery(recoveryPanel,single))
+    assert(recoveryPanel.points[#recoveryPanel.points][1]=="CENTER")
+    addon.EditModeLibrary,addon.IsWindowReachable,addon.Viewport.GetMetrics=previous,oldReachable,oldMetrics
+end
 local chatPointCount = #recoveryChat.points
 do
     -- A fresh character can inherit workspace records from another profile.

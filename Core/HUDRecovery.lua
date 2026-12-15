@@ -399,6 +399,8 @@ function Recovery.Install(HUD)
 
     function HUD:IsForeverLayoutRecoveryHandlingSpan(metrics)
         if not UsesForeverEditMode() then return false end
+        local library = Offhand.EditModeLibrary
+        if library and library.HasDisplayOffer and library:HasDisplayOffer() then return true end
         if self.foreverRecoveryPromptShown then return true end
         if not IsForeverSingleScreenRecovery(metrics) then return false end
         -- The recovery prompt includes the span instructions. Keep the
@@ -465,6 +467,19 @@ function Recovery.Install(HUD)
         if not UsesForeverEditMode() or not Offhand.db or not Offhand.db.enabled
             or InCombatLockdown() or not metrics then return end
 
+        local library = Offhand.EditModeLibrary
+        if library and library.ObserveDisplay then
+            -- Init runs this again once the final dimensions are committed.
+            if Offhand._displayGeometryTransitionActive and library:HasLinks() then return end
+            if library:ObserveDisplay(metrics) then
+                local prior = self.foreverRecoveryPromptShown
+                if prior then Offhand:HideForeverLayoutRecoveryPrompt(prior) end
+                if prior or OffhandCharDB and OffhandCharDB.foreverEditModeRecovery then
+                    self:CancelForeverRecoveryChoice()
+                end
+                return
+            end
+        end
         local data = GetEditModeLayouts()
         if not data then
             ScheduleForeverRecoveryRetry(self, 2)

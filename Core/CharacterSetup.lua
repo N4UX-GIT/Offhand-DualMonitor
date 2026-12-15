@@ -222,7 +222,9 @@ function Setup:Refresh()
     local mainhand = Offhand.Mainhand
     if not mainhand or not mainhand.GetCharacterSetupLayoutStatus then return false end
     local wizard = Offhand.Wizard
-    local recovery = (Offhand.HUD and Offhand.HUD.foreverRecoveryPromptShown)
+    local library = Offhand.EditModeLibrary
+    local recovery = (library and library.HasDisplayOffer and library:HasDisplayOffer())
+        or (Offhand.HUD and Offhand.HUD.foreverRecoveryPromptShown)
         or (StaticPopup_Visible and (StaticPopup_Visible("OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT")
             or StaticPopup_Visible("OFFHAND_FOREVER_RESTORE_LAYOUT")))
     local guide = Offhand.Onboarding

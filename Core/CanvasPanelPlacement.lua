@@ -317,9 +317,13 @@ function Placement.InstallSingleScreen(Canvas, services)
     function Canvas:PlaceForSingleScreenRecovery(frame, metrics)
         if not frame or not Offhand.db or not Offhand.db.savedWorkspacePositions then return false end
         metrics = metrics or (Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics())
-        if not IsSingleScreenRecovery(metrics) then return false end
+        if not metrics or metrics.isSpanned ~= false then return false end
         local name = frame.GetName and frame:GetName()
-        if not name or not Offhand.db.savedWorkspacePositions[name] or IsContextBoundPanel(name)
+        local recovery = IsSingleScreenRecovery(metrics) and Offhand.db.savedWorkspacePositions[name]
+        local library = Offhand.EditModeLibrary
+        local positions = name and library and library:SinglePanelPositions(false, name)
+        local saved = positions and positions[name]
+        if not name or (not recovery and not saved) or IsContextBoundPanel(name)
             or IsForeverEditModeFrame(frame, name) or IsUnsafeForPanelMutation(frame, name) then return false end
         if Offhand.Bridges and Offhand.Bridges:ShouldPreserveSingleScreenPosition(frame, metrics) then return false end
 
@@ -328,6 +332,18 @@ function Placement.InstallSingleScreen(Canvas, services)
         if tostring(name):match("^ChatFrame%d+$") then return false end
 
         if Offhand.WorkspaceScale and not Offhand.WorkspaceScale:Apply(frame,false,metrics) then return false end
+        if type(saved) == "table" and IsPublicNumber(saved.x) and IsPublicNumber(saved.y)
+            and not InCombatLockdown() and frame.GetEffectiveScale and frame.GetWidth then
+            local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+            if scale > 0 and Offhand:IsWindowReachable(saved.x, saved.y, frame:GetWidth() * scale, metrics) then
+                return pcall(function()
+                    if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
+                    frame:ClearAllPoints()
+                    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", saved.x / scale, saved.y / scale)
+                end)
+            end
+        end
+        if not recovery then return false end
         if frame.SetClampedToScreen then pcall(frame.SetClampedToScreen, frame, true) end
         if frame.ClearAllPoints and frame.SetPoint then
             pcall(function()

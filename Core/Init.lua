@@ -1951,6 +1951,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         Offhand._displayGeometryGeneration = (Offhand._displayGeometryGeneration or 0) + 1
         local generation = Offhand._displayGeometryGeneration
         Offhand._displayGeometryTransitionActive = true
+        local library = Offhand.EditModeLibrary
+        if library and library.DismissDisplayOffer then library:DismissDisplayOffer() end
         if Offhand._displayDebounceTimer and Offhand._displayDebounceTimer.Cancel then
             Offhand._displayDebounceTimer:Cancel()
         end
@@ -1978,6 +1980,10 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 end
                 if generation == Offhand._displayGeometryGeneration then
                     Offhand._displayGeometryTransitionActive = false
+                    if library and library.ObserveDisplay and library:HasLinks() and Offhand.HUD
+                        and Offhand.HUD.UpdateForeverRecoveryLayout then
+                        Offhand.HUD:UpdateForeverRecoveryLayout(displayMetrics)
+                    end
                     if Offhand.isForever and Offhand.ScheduleControllerSpanCheck then Offhand:ScheduleControllerSpanCheck() end
                     if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
                         Offhand.Viewport:ScheduleSettledCompanionRefresh()

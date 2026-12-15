@@ -3,12 +3,16 @@ local _, Offhand = ...
 local library, L = Offhand.EditModeLibrary, Offhand.L
 if not library or not EventRegistry or not Menu or not Menu.ModifyMenu then return end
 
-local pending
+local pending, offered, lastMode, declined
 local function Report(code)
     Offhand:Print(L["LAYOUT_LIBRARY_" .. code:upper()])
 end
 
 local function Accept(frame, request)
+    if request.automatic then
+        if offered ~= request then return end
+        offered = nil
+    end
     local name
     if request.action == "create" or request.action == "rename" then
         local input = frame.EditBox or frame.editBox
@@ -28,10 +32,23 @@ local labels = {create = "PROFILES_BTN_CREATE", rename = "WORKSPACE_PROFILE_RENA
 local function Confirm(request)
     local action, name = request.action, request.name
     local input = action == "create" or action == "rename"
-    local key = "OFFHAND_LAYOUT_LIBRARY_" .. action:upper()
+    local key = request.automatic and "OFFHAND_DISPLAY_SWITCH" or "OFFHAND_LAYOUT_LIBRARY_" .. action:upper()
+    local text = L["LAYOUT_LIBRARY_" .. action:upper()]
+    if action == "link" or action == "load" and request.panelName then
+        text = text .. "\n\n" .. (request.panelName and L.LAYOUT_LIBRARY_PANEL or L.LAYOUT_LIBRARY_HUD_ONLY)
+    end
     StaticPopupDialogs[key] = {
-        text = L["LAYOUT_LIBRARY_" .. action:upper()],
-        button1 = action == "import" and ACCEPT or L[labels[action]], button2 = CANCEL, timeout = 0, hideOnEscape = true,
+        text = text,
+        button1 = labels[action] and L[labels[action]] or ACCEPT, button2 = CANCEL, timeout = 0, hideOnEscape = true,
+        OnCancel = function()
+            if offered == request then offered, declined = nil, request.link end
+        end,
+        OnHide = function(frame)
+            -- Gamepad popups can be replaced without invoking OnCancel.
+            if offered == request and frame == Offhand._gamepadSafePopup then
+                offered, declined = nil, request.link
+            end
+        end,
         hasEditBox = input, editBoxWidth = 245, maxLetters = 64,
         gamepadEditBoxText = input and (name or "") or nil,
         OnShow = function(frame)
@@ -46,11 +63,12 @@ local function Confirm(request)
         offhandAcceptBeforeHide = true, OnAccept = Accept,
     }
     local argument = request.plan and tostring(#request.plan) or name
-    if not Offhand:ShowPopup(key, argument, nil, request) then Report("unavailable") end
+    if not Offhand:ShowPopup(key, argument, request.panelName, request) then Report("unavailable"); return false end
+    return true
 end
 
-local function Choose(action, name)
-    local request, reason = library:Prepare(action, name)
+local function Choose(action, name, panel)
+    local request, reason = library:Prepare(action, name, panel)
     if not request then Report(reason); return end
     pending = nil
     if action == "load" then
@@ -60,6 +78,42 @@ local function Choose(action, name)
     else
         Confirm(request)
     end
+end
+
+function library:DismissDisplayOffer()
+    if not offered then return end
+    offered = nil
+    Offhand:HidePopup("OFFHAND_DISPLAY_SWITCH")
+end
+
+-- Observe settled transitions only. Do not select at login or on layout refresh.
+function library:ObserveDisplay(metrics)
+    if type(metrics.isSpanned) ~= "boolean" then return false end
+    local mode = metrics.isSpanned and "span" or "single"
+    local changed = lastMode and mode ~= lastMode
+    lastMode = mode
+    if changed then
+        declined = nil
+        self:DismissDisplayOffer()
+    end
+    if not self:HasLinks() then return false end
+    if offered then return true end
+    if Offhand._loggingOut or pending or EditModeManagerFrame and EditModeManagerFrame.editModeActive then return false end
+    local request, active = self:DisplayRequest()
+    if not request or request.mode ~= mode then return false end
+    if active or declined == request.link then return true end
+    if not changed or Offhand.Onboarding and Offhand.Onboarding:IsOpen()
+        or Offhand.Wizard and Offhand.Wizard:IsOpen() or Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey then
+        return false
+    end
+    request.automatic = true
+    offered = request
+    if not Confirm(request) then offered = nil; return false end
+    return true
+end
+
+function library:HasDisplayOffer()
+    return offered ~= nil
 end
 
 local function Populate(_, root)
@@ -84,14 +138,28 @@ local function Populate(_, root)
     if #entries == 0 then return end
     menu:CreateDivider()
     local manage = menu:CreateButton(L.LAYOUT_LIBRARY_MANAGE)
+    local panels = Offhand.WorkspaceProfiles and Offhand.WorkspaceProfiles:DisplayPanels() or {}
     menu:SetScrollMode(360)
     manage:SetScrollMode(360)
     for _, entry in ipairs(entries) do
         local name = entry.name
         local item = manage:CreateButton(name)
+        if entry.matches and entry.mode then
+            local link = item:CreateButton(entry.mode == "span" and L.LAYOUT_LIBRARY_SPAN or L.LAYOUT_LIBRARY_SINGLE)
+            link:SetScrollMode(320)
+            link:CreateButton(L.LAYOUT_LIBRARY_HUD_ONLY, function() Choose("link", name) end)
+            for _, panel in ipairs(panels) do
+                local id = panel.id
+                link:CreateButton(panel.name, function() Choose("link", name, id) end)
+            end
+        end
+        if entry.linked then
+            item:CreateButton(L.LAYOUT_LIBRARY_UNLINK_BUTTON, function() Choose("unlink", name) end)
+        end
         item:CreateButton(L.WORKSPACE_PROFILE_RENAME, function() Choose("rename", name) end)
         item:CreateButton(L.PROFILES_BTN_DELETE, function() Choose("delete", name) end)
         local label = entry.active and L.LAYOUT_LIBRARY_ACTIVE:format(name) or name
+        if entry.linked then label = L.LAYOUT_LIBRARY_LINKED:format(label) end
         local button = menu:CreateButton(label, function() Choose("load", name) end)
         if not entry.matches then
             button:SetEnabled(false)
@@ -103,6 +171,7 @@ local function Populate(_, root)
 end
 
 EventRegistry:RegisterCallback("EditMode.Enter", function()
+    library:DismissDisplayOffer()
     pending = nil
     library:BeginEdit()
 end, library)

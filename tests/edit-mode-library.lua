@@ -149,7 +149,7 @@ module("Locales/enUS.lua")
 module("UI/EditModeLibrary.lua")
 local function node(fn)
     return {click=fn,CreateButton=function(self,label,cb) self[label]=node(cb); return self[label] end,
-        CreateDivider=function() end, SetScrollMode=function() end}
+        CreateDivider=function() end, SetScrollMode=function() end, SetEnabled=function() end, SetTooltip=function() end}
 end
 local L=addon.L
 local root=node()
@@ -265,6 +265,111 @@ resize(true)
 assert(apply("load","Spanned") and data.activeLayout==sharedID)
 assert(manager:GetActiveLayoutInfo().systems[1].x==6)
 savePosition(22)
+-- Link both modes through the real menu without changing the live selection.
+module("Core/WorkspaceProfiles.lua")
+module("Core/HUDRecovery.lua")
+addon.HUDCompatibility.UsesForeverEditMode=function() return true end
+addon.HUD={}
+addon.HUDRecovery.Install(addon.HUD)
+OffhandCharDB={activeProfile="Default"}
+addon.db.savedWorkspacePositions={WorldMapFrame={x=44}}
+addon.db.savedMainPositions={}
+addon.HidePopup=function(_,key) assert(key=="OFFHAND_DISPLAY_SWITCH"); popup=nil end
+addon.Mainhand.PromptReload=function() message="reload" end
+local panels=addon.WorkspaceProfiles
+assert(panels:Create("Videos", true))
+addon.db.savedWorkspacePositions={}
+assert(panels:Activate("default"))
+local function manage(name)
+    manager.editModeActive=true
+    EventRegistry["EditMode.Enter"]()
+    local menuRoot=node()
+    populate(nil,menuRoot)
+    return menuRoot[L.LAYOUT_LIBRARY_TITLE][L.LAYOUT_LIBRARY_MANAGE][name]
+end
+local function closeMenu()
+    manager.editModeActive=false
+    EventRegistry["EditMode.Exit"]()
+end
+before=saves
+assert(not lib:ObserveDisplay(metrics))
+manage("Spanned")[L.LAYOUT_LIBRARY_SPAN].Default.click()
+assert(not OffhandLayoutDB.links)
+popup.dialog.OnAccept({},popup.req)
+closeMenu()
+resize(false)
+manage("Single")[L.LAYOUT_LIBRARY_SINGLE].Videos.click()
+popup.dialog.OnAccept({},popup.req)
+closeMenu()
+assert(saves==before and data.activeLayout==sharedID)
+addon._displayGeometryTransitionActive=true
+addon.HUD:UpdateForeverRecoveryLayout(metrics)
+assert(not lib:HasDisplayOffer())
+addon._displayGeometryTransitionActive=false
+addon.HUD:UpdateForeverRecoveryLayout(metrics)
+assert(lib:HasDisplayOffer() and addon.HUD:IsForeverLayoutRecoveryHandlingSpan(metrics))
+assert(popup.req.panelName=="Videos" and popup.req.name=="Single")
+popup.dialog.OnCancel()
+addon.HUD:UpdateForeverRecoveryLayout(metrics)
+assert(not lib:HasDisplayOffer() and saves==before)
+assert(select(2,panels:List())=="default")
+resize(true)
+lib:ObserveDisplay(metrics)
+resize(false)
+assert(lib:ObserveDisplay(metrics))
+local stale=popup
+addon._displayGeometryGeneration=42
+lib:DismissDisplayOffer()
+stale.dialog.OnAccept({},stale.req)
+assert(saves==before)
+resize(true)
+lib:ObserveDisplay(metrics)
+resize(false)
+assert(lib:ObserveDisplay(metrics))
+blocked=true
+popup.dialog.OnAccept({},popup.req)
+blocked=false
+assert(select(2,panels:List())=="default")
+assert(apply("load","Single"))
+assert(select(2,panels:List())=="local_1" and not addon.db.savedWorkspacePositions.WorldMapFrame)
+lib:SinglePanelPositions(true).WorldMapFrame={x=110,y=420}
+local priorProfile=assert(lib:Prepare("load","Single"))
+OffhandCharDB.activeProfile="Other"
+assert(not lib:SingleLink() and not lib:DisplayRequest())
+rejected("changed",lib:Commit(priorProfile))
+OffhandCharDB.activeProfile="Default"
+pad=true
+assert(not lib:SingleLink())
+pad=false
+resize(true)
+assert(lib:ObserveDisplay(metrics) and popup.req.panelName=="Default")
+popup.dialog.OnAccept({},popup.req)
+assert(message=="reload" and data.activeLayout==sharedID and not lib:SinglePanelPositions())
+assert(select(2,panels:List())=="default" and addon.db.savedWorkspacePositions.WorldMapFrame.x==44)
+resize(false)
+assert(lib:ObserveDisplay(metrics) and lib:HasDisplayOffer())
+combat=true
+popup.dialog.OnAccept({},popup.req)
+combat=false
+assert(message==L.LAYOUT_LIBRARY_COMBAT and select(2,panels:List())=="default")
+assert(apply("load","Single") and lib:SinglePanelPositions().WorldMapFrame.x==110)
+assert(apply("rename","Single","Solo") and OffhandLayoutDB.links["keyboard-single"].name=="Solo")
+assert(apply("rename","Solo","Single"))
+local badPanel=assert(lib:Prepare("load","Single"))
+assert(panels:Activate("default"))
+assert(panels:Delete("local_1"))
+rejected("panel_missing",lib:Commit(badPanel))
+rejected("panel_missing",lib:Prepare("load","Single"))
+manage("Single")[L.LAYOUT_LIBRARY_UNLINK_BUTTON].click()
+popup.dialog.OnAccept({},popup.req)
+closeMenu()
+assert(not OffhandLayoutDB.links["keyboard-single"] and entries.Single and not lib:SinglePanelPositions())
+assert(not lib:SingleLink() and lib:HasLinks())
+assert(apply("create",nil,"Temporary"))
+assert(apply("link","Temporary") and lib:SingleLink())
+assert(apply("delete","Temporary") and not lib:SingleLink() and not OffhandLayoutDB.links["keyboard-single"])
+resize(true)
+assert(apply("load","Spanned"))
 resize(false)
 -- Saving before switching changes the native row. Preserve the unclaimed
 -- edits and both verified copies until the player resolves the conflict.

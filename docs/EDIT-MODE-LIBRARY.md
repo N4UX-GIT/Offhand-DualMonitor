@@ -41,20 +41,47 @@ the spanned layout again. If Forever offers **Use Modern** and **Restore Saved
 Layout**, those buttons can take you to the built-in preset and back. Choosing
 another layout manually can cancel the return prompt.
 
-In the Forever-20 test build, you can also keep two Offhand copies using a single
-working slot. Save the spanned HUD while spanned. Restore the window, choose a
-suitable single-screen Blizzard layout and save a second copy there. Each time you
-switch, let the window settle, choose the matching copy under **Offhand Layouts**,
-close Edit Mode and confirm **Apply**. Reopen Edit Mode to make changes.
-Importing everything at one window size records that size for every imported copy.
+### Link two Offhand copies in Forever-21
+
+1. While spanned, use **Offhand Layouts > Save as new** to copy your saved HUD.
+   Give it a name such as **Two screens**.
+2. Open **Offhand Layouts > Manage layouts > Two screens > Link to spanned screens**.
+   Choose **Keep current panel preset** or a compatible preset from **Panel layouts**.
+   Confirm the link. Linking only records your choice.
+3. Use **Restore Window**. Select a suitable Blizzard layout for one screen before
+   changing any anchors. Save a separate Offhand copy named **One screen** and
+   repeat step 2 using **Link to one screen**. Importing everything at one window
+   size records that size for every imported copy.
+4. Select **One screen** in **Offhand Layouts**, close Edit Mode and confirm
+   **Apply**. Accept the reload prompt if shown. Now reopen Edit Mode to make changes.
+5. During play, use **Span WoW Now** or **Restore Window** and wait for the window
+   to settle. Confirm **Apply** in WoW to switch to the matching copy and its
+   optional panel preset. Accept the reload prompt if shown. Cancel leaves the
+   current HUD selected. Check the active copy before editing.
+
+Offhand offers a switch on a change between these modes during the session.
+At login or if you miss the prompt, select the matching copy manually as in step 4.
+If it's unavailable, check window size, input style, HUD addons and the active
+Offhand settings profile. If a preset disappeared, link another or choose
+**Remove display link** under the copy in **Manage layouts**.
+
+Each character can link one copy per display mode and input style. Linking a new
+copy replaces that choice. A link only applies inside the Offhand settings profile
+used to create it. Choose a preset for both modes if you want two different sets
+of panel rules. Keeping the current preset leaves whichever preset is active in use.
+
+While the linked one-screen copy is active, eligible panels dragged through
+Offhand remember their single-screen positions on reopen. These positions stay
+separate from spanned coordinates. Native bags, chat and third-party frames have
+their own placement rules. A link does not take over their drag handlers.
 
 If you saved changes to the shared slot at the wrong size, preserve them before
 switching. Export the changed layout and give the working layout a different
 name in Blizzard Edit Mode. Offhand can recreate its slot if space is available.
 
-This separates Edit Mode positions. Reopened panels can still appear in the middle
-of the restored window while Offhand keeps their second-screen positions for later.
-Panel layouts and third-party HUD profiles are separate from the library.
+Without a saved single-screen position, a reopened workspace panel can still
+appear in the middle of the restored window while Offhand keeps its second-screen
+position for later.
 
 ## Storage and recovery
 
