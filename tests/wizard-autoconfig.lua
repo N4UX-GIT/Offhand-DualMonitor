@@ -414,6 +414,19 @@ do
     assert(not restored.isSpanned and restored.topologyStatus == "MISMATCH"
         and addon:GetCompanionNoticeKind(restored) == "TOPOLOGY",
         "a stale span without a native Restore observation must still warn")
+    local priorLibrary = addon.EditModeLibrary
+    addon.EditModeLibrary = {HandlesDisplaySetup = function() return true end}
+    assert(not addon:GetCompanionNoticeKind(restored), "a linked single-screen HUD already explains Restore Window")
+    assert(addon:GetCompanionNoticeKind({isSpanned = true, topologyStatus = "MISMATCH"}) == "TOPOLOGY")
+    assert(addon:GetCompanionNoticeKind({isSpanned = false, topologyStatus = "MISMATCH",
+        manualCanvasState = "EXACT_REQUIRED"}) == "HANDOFF")
+    local priorRisk = addon.HasCompanionWindowModeRisk
+    addon.HasCompanionWindowModeRisk = function() return true end
+    assert(addon:GetCompanionNoticeKind(restored) == "WINDOW_MODE", "window mode risk takes priority")
+    addon.HasCompanionWindowModeRisk = priorRisk
+    addon.EditModeLibrary.HandlesDisplaySetup = function() return false end
+    assert(addon:GetCompanionNoticeKind(restored) == "TOPOLOGY", "unrelated window sizes still warn")
+    addon.EditModeLibrary = priorLibrary
     viewport.observedWrathRestore = companion
     for _, preference in ipairs({"AUTO", "EXACT"}) do
         assert(manual:SetGeometryPreference(preference))

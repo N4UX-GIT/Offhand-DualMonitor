@@ -2,7 +2,7 @@
 
 The public Beta 51 wizard already creates the Mainhand HUD when the player
 chooses **Create Mainhand HUD Layout**. Its optional library is Forever only.
-The private `layouts52-02` package uses the Beta 51 version for testing.
+The private `layouts52-03` package uses the Beta 51 version for testing.
 It adds the library to Retail keyboard and mouse and tests automatic pairing
 on Retail and Forever.
 
@@ -43,9 +43,31 @@ third-party addon profiles.
   The requested 4000 × 2560 span reported 2100 × 1339 and a topology
   mismatch. Placement did not complete. The original installation and saved
   settings were restored. The final capture guards were added after this run.
-- The final checkout passed 281 Lua suites and 18 checker tests. The
-  extracted package matched the checkout. The simulated two-way transitions
-  and wizard tests do not verify live activation or protected UI behavior.
+- On Retail 12.1.7.71423 with Companion Beta 7 and `layouts52-02`, the
+  first-run guide captured Modern at 2114 × 1353. A local QA helper invoked
+  the guide and wizard controls in game. With a stable 4000 × 2560 span,
+  the wizard created an account layout and linked **One screen** and
+  **Two screens** without consuming a character slot. The active export
+  matched **Two screens** after reload. The wizard recorded a partial fit
+  with 13 systems skipped. Visual placement still needs review.
+- **Restore Window** offered **One screen** again after a reload. Clicking
+  **Apply** used one character slot and the resulting export matched the
+  original Modern HUD. A second warning about the old span competed with
+  the offer. Candidate `layouts52-03` suppresses that warning for an active
+  or offered single-screen link. The active case passed live after reload.
+  The pending offer case still needs a repeat on this build.
+- Repeated attempts to span again briefly reported 4000 × 2560 in Companion
+  before Retail returned to 2114 × 1353. Companion reported that the span
+  did not remain valid. Offhand retained **One screen**. The reverse switch,
+  slot reuse and independent edits still need a stable second span.
+- After backing up both test exports, the QA helper selected Modern and
+  removed only the two matching test rows. The other four custom exports
+  were unchanged. Reload confirmed Modern and zero character slots in use.
+  The previous addon and saved settings were restored and the helper removed.
+- Candidate `layouts52-03` matched the temporary Retail installation and
+  passed 281 Lua suites and 18 checker tests. ZIP SHA-256
+  `1F850B7E36E5AED7A5A081C4417F2D714C8BDF0A049614B58F89312874835176`.
+  Simulations do not establish live combat or protected UI behavior.
 - Before release, run the steps above on both clients with the actual candidate.
   Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass),
   including backpack and workspace restart checks. Existing receipts refer

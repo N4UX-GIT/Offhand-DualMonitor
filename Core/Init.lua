@@ -1095,7 +1095,13 @@ function Offhand:GetCompanionNoticeKind(metrics, recoveryPromptActive)
         -- placement. Keep its instructions out of the single-window recovery.
         if not metrics.isSpanned and metrics.manualCanvasState == "MISMATCH"
             and Offhand.ManualCanvas and Offhand.ManualCanvas:GetGeometryPreference(true) == "MANUAL" then return nil end
-        return self:HasCompanionWindowModeRisk(metrics) and "WINDOW_MODE" or "TOPOLOGY"
+        if self:HasCompanionWindowModeRisk(metrics) then return "WINDOW_MODE" end
+        -- Restore Window can leave the previous span in the Companion file.
+        -- A verified single-screen HUD or its Apply prompt already accounts for it.
+        local library = self.EditModeLibrary
+        if metrics.isSpanned == false and library and library.HandlesDisplaySetup
+            and library:HandlesDisplaySetup() then return nil end
+        return "TOPOLOGY"
     end
 
     return nil
