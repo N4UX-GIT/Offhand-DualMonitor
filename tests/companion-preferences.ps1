@@ -30,12 +30,12 @@ try {
         $source -notmatch 'CompanionUpdatePolicy\.SelectLatest') {
         throw 'Companion update checks must use the official repository release list and channel policy.'
     }
-    if ($source -notmatch 'AssemblyInformationalVersion\("2\.1\.9-beta\.7"\)' -or
-        $source -notmatch 'AssemblyFileVersion\("2\.1\.9\.7"\)') {
+    if ($source -notmatch 'AssemblyInformationalVersion\("2\.1\.9-beta\.8"\)' -or
+        $source -notmatch 'AssemblyFileVersion\("2\.1\.9\.8"\)') {
         throw 'Companion binary metadata must identify the exact release build.'
     }
     $appManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Companion\Source\app.manifest') -Raw
-    if ($appManifest -notmatch '<assemblyIdentity version="2\.1\.9\.7" name="Offhand\.Companion\.App"/>') {
+    if ($appManifest -notmatch '<assemblyIdentity version="2\.1\.9\.8" name="Offhand\.Companion\.App"/>') {
         throw 'Companion application manifest must identify the exact release build.'
     }
     $candidateBuilder = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\scripts\New-CompanionReleaseCandidate.ps1') -Raw
@@ -86,7 +86,7 @@ try {
         $source -notmatch 'AutoScroll = true') {
         throw 'Companion must scale its 96-DPI dashboard geometry linearly and remain scrollable at enlarged display scales.'
     }
-    if ($source -notmatch 'AddLog\("Addon verification: " \+ status\.Reason\)') {
+    if ($source -notmatch 'AddLog\(Loc\.T\("Addon verification: "\) \+ status\.Reason\)') {
         throw 'The Activity Log must retain the complete client-specific addon verification diagnostic.'
     }
     if ($source -notmatch 'configLayout = CreateDashboardGrid' -or
@@ -95,7 +95,7 @@ try {
         $source -match 'RegisterHotKey|UnregisterHotKey|WM_HOTKEY|0x0312') {
         throw 'Companion configuration must use separate measured layout columns without restoring global hotkeys.'
     }
-    if ($source -notmatch 'Text = "Auto-span WoW on launch"') {
+    if ($source -notmatch 'Text = Loc\.T\("Auto-span WoW on launch"\)') {
         throw 'Companion auto-span caption must remain concise enough for enlarged DPI layouts.'
     }
     $packager = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\package.ps1') -Raw
@@ -170,16 +170,17 @@ try {
         throw 'Companion release archives must include their exact version in the filename.'
     }
     $releaseBase = 'https://github.com/N4UX-GIT/Offhand-DualMonitor/releases'
-    $publicPortable = '2.1.9-beta.7'
+    $publicPortable = '2.1.9-beta.8'
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Offhand.toc') -Raw
     $baseVersion = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Version:\s*(\S+)').Groups[1].Value
     $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
     if (-not $baseVersion -or -not $channel) { throw 'Missing paired Companion version in Offhand.toc.' }
-    $preparedVersion = "$baseVersion-$channel"
+    if ("$baseVersion-$channel" -ne '2.1.9-beta.7') { throw 'Beta 51 must retain the published Companion pairing.' }
+    $preparedVersion = $publicPortable
     $releasePrep = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\COMPANION-NEXT-RELEASE-PREPARATION.md') -Raw
     if (-not $releasePrep.Contains("Windows Companion $preparedVersion") -or
         -not $source.Contains("AssemblyInformationalVersion(`"$preparedVersion`")")) {
-        throw 'The preparation notes, executable and addon pairing must identify the same candidate.'
+        throw 'The preparation notes and executable must identify the same Companion candidate.'
     }
     $documentedVersions = @{ 'README.md' = $publicPortable; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable }
     foreach ($relativePath in $documentedVersions.Keys) {

@@ -12,7 +12,10 @@ function Get-ManifestVersion($versionKey, $releaseKey) {
     return (@($metadata[$versionKey], $metadata[$releaseKey]) -ne '') -join '-'
 }
 $addon = Get-ManifestVersion 'Version' 'X-Offhand-Addon-Release'
-$companion = Get-ManifestVersion 'X-Offhand-Companion-Version' 'X-Offhand-Companion-Release'
+$paired = Get-ManifestVersion 'X-Offhand-Companion-Version' 'X-Offhand-Companion-Release'
+# Validate the independent Companion update without republishing the addon.
+if ($paired -ne '2.1.9-beta.7') { throw "Review the addon pairing before packaging $paired." }
+$companion = '2.1.9-beta.8'
 # The packager checks ProductVersion, the portable ZIP inventory, and EXE parity
 # across the standalone, portable and complete packages against this build.
 & (Join-Path $root 'package.ps1') -Version $addon -CompanionChanged -UseExistingCompanion `

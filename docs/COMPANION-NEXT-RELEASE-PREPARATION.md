@@ -1,5 +1,151 @@
 # Next Companion release preparation
 
+## Windows Companion 2.1.9-beta.8
+
+Submitted to Microsoft on 16 December as [Submission 18](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md).
+Partner Center reached publishing (step 4 of 4). Verify delivery separately.
+The portable release uses the submitted executable. Beta 51 retains its original Beta 7 pairing and bundle.
+
+| Final portable artifact | SHA-256 |
+| --- | --- |
+| Offhand.exe | `2df1c0f59d726d29cc5f0451c017eb609d29d935562ab5cc07ffa0a9b538b79b` |
+| Offhand-Companion-v2.1.9-beta.8.zip | `e00199ec84d4b0e3b5302c4a75175c90dc89da5231fb477780e4df16d4c5a743` |
+
+### Dashboard changes after the live checks
+
+The Windows dashboard in `Companion/Source/Program.cs` now has a 13-step
+tour and a globe for language selection. The existing dismissal setting
+still applies. Returning users can replay the tour from **?** →
+**Start Companion tutorial**. The shared knowledge search for Offhand
+Companion covered other platforms. The Windows implementation and
+`tests/CompanionLayout.cs` and `tests/CompanionLocalization.cs` are the
+sources for this dashboard change.
+
+Automated WinForms checks covered all 13 steps in all 11 languages at
+420 pixels high, plus English navigation and state restoration at
+100–200% scale. The isolated preview showed the display map before
+the first poll. The interaction boundary, display preview, update notices,
+locale catalogs and compatibility checks passed.
+
+The package hashes and live checks below predate these changes. The Store
+submission record identifies the updated executable. The repackaged ZIP passed
+publication checks and the executable matched the submitted MSIX.
+
+### Local checks on 16 December 2026
+
+[Portable release notes](COMPANION-BETA8-NOTES.md) ·
+[Store submission record](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md)
+
+**Result.** Manual span and restore passed on both clients. On Forever,
+the native HUD fit the game monitor. The existing DefaultUI++ profile
+left the minimap and top bar outside it even after applying a linked HUD.
+No release, tag or Store submission was made.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Offhand.exe 2.1.9.8 | `64124692207b0634a5de3e4ffcbb3b72ddedbc202d7398bf62048b24aa7a9300` |
+| Offhand-Companion-v2.1.9-beta.8.zip | `62b82ee4f5a7cd93a710e4a6f6b991d814166e3385f4f13eaa288e0babba110a` |
+| Offhand-v2.1.5-beta.51.zip, unchanged public addon | `fec366f43f34b17ab660797dfe703f8a8a36690418e4e5d50f372d589f0b46c0` |
+
+**Live Windows checks.** English, keyboard and mouse, windowed, one
+client at a time, outside combat. The QA executable used a distinct
+filename to avoid launching another installed copy. Its hash matched
+the packaged executable. Left workspace 1440 × 2560, right game area
+2560 × 1440 at (1440, 6) on a 4000 × 2560 canvas, measured from the bottom.
+
+- Forever 1.60.1.71427, level 26 druid in Raven Hill Cemetery. The final
+  executable took over with the client already open. Cancel left the
+  window unchanged. A retry offered confirmation again. After confirmation
+  and `/reload`, the map, bags and chat were on the left and the game
+  was on the right. BugSack showed zero. The linked HUD offer was left
+  pending. The minimap and top bar were above the visible game area.
+  Restore returned the original 2116 × 1385 window. A second confirmed
+  span with **Don't ask again** saved `ConfirmBeforeSpan=False`.
+- Retail 12.1.7.71423, level 58 monk in Stormwind Embassy, existing
+  Beta 24 settings. Companion selected the new client. The saved opt-out
+  suppressed the reminder. After `/reload`, the game and action bar were
+  on the right. Map, bags, character sheet and chat were on the left with
+  some overlap. The old HUD left the minimap, buffs and objectives above
+  the right display. A second span without reload did not restore the
+  minimap. The [previous Beta 7 test](BETA51-RETAIL-QA.md) saw this until
+  Mainhand HUD creation. Both current BugGrabber sessions showed missing
+  ElvUI and MerathilisUI dependency warnings only. Restore returned the
+  original 2116 × 1385 window.
+- Closed both clients, restored and hash-checked the original Retail
+  addon and ten Offhand saved files. Returned to the previous private
+  Companion, original INI, Forever display configuration and launcher
+  selection. No linked HUD was applied or created in this pass.
+
+### Mixed-height HUD retest on 16 December
+
+Used the same Companion and addon builds, characters and displays as above.
+A temporary helper recorded frame bounds in UIParent units five seconds
+after entering the world or resizing. Screenshots covered the entire
+canvas, including the area above the right monitor. For each repeat span,
+restored the window and kept the two-screen layout available without
+accepting a different one-screen copy.
+
+- **Forever with DefaultUI++ 0.8.4.** Accepted the spanned Offhand Main
+  offer with **Apply** and **Reload UI**. The working layout was active
+  (ID 9, six custom layouts). WorldFrame matched the expected game area
+  at (1181.5, 4.9), size 2100.5 × 1181.5. The minimap bottom measured
+  1918.1 after reload and 1918.2 on repeat, above the visible top of
+  1186.4. The top data bar also stayed off screen. The main buttons
+  were visible in the span. No DefaultUI++ profile switch was tested.
+- **Forever with DefaultUI++ disabled for this character.** On relaunch
+  the client reported ID 5 and five custom layouts. The same viewport
+  now contained the minimap (top 1128.9), buffs (top 1176.4) and main
+  action bar (bottom 27.7). All three rectangles matched before reload,
+  after reload and on repeat. The objective tracker was hidden. Both the
+  active layout and addon selection differed between sessions, so this
+  comparison cannot isolate a single cause. Restored the original addon
+  selection and checked its hash.
+- **Retail.** After the initial geometry reload, layout 7 left the
+  minimap bottom at 1639.9 above a game area ending at 1101.7. The helper
+  opened Beta 51's existing confirmation dialog. This bypassed discovery
+  of the prompt. Clicked **Create Mainhand HUD Layout** and **Reload UI**.
+  Layout 6 brought the minimap, buffs and objective tracker inside the
+  game area (tops 993.7, 995.7 and 753.9). Restore selected layout 1.
+  Repeating the span without a reload selected 6 with the same four
+  custom layouts. All three rectangles, the main bar, map and combined
+  backpack matched their post-reload measurements to 0.1 UI units. The
+  saved workspace panels still overlapped. The last BugGrabber session
+  recorded the existing ElvUI and MerathilisUI dependency warnings.
+
+Neither helper log recorded blocked or forbidden actions. This was an
+out-of-combat check. Closed the clients, removed both temporary helpers,
+restored the original Retail installation, verified ten saved Offhand
+files per client against backups and returned the prior private Companion
+to the tray with its original settings. Native Edit Mode changes may
+persist separately from these files.
+
+**Automated evidence.** The 26 Companion PowerShell checks include
+synthetic rollback, memory thresholds, recovery, language selection,
+scaled dialogs and Store package validation. The packaged graphics
+recovery pass covered 142 assertions. The generated Forever snapshot
+ran against the published Beta 51 reader with two libraries in either
+file order. A Beta 7 fixture pins the consumed snapshot ID. See the
+[late identity limitation](ISSUES.md#windows-companion-beta-8-follow-up--forever-layout-recovery).
+Both installed comparisons passed against the Beta 51 ZIP. The Forever
+freshness check matched the existing release receipts. Its deferred
+cases remain deferred. The bridge audit and 281 Lua suites passed.
+Defender found no threats in the EXE, portable ZIP, local complete ZIP
+or unsigned MSIX. The complete ZIP is a QA artifact only.
+
+**Store version check on 16 December.** The [product overview](https://partner.microsoft.com/en-us/dashboard/products/9PL4PW84Q90W/overview)
+showed submission 17 live and **Start update**, with no pending product
+update displayed. [Current packages](https://partner.microsoft.com/en-us/dashboard/apps/9PL4PW84Q90W/managepackages)
+listed 2.1.907.0 x64 for submission 17 and 2.1.500.0 x64 for the internal
+QA flight. The locally installed Store package matched 2.1.907.0.
+No update was started. Scheduling and certification remain untested.
+
+**Before publication.** Keep the DefaultUI++ profile guidance in the
+release notes. Critical memory pressure, automatic
+startup, rollback and missing-library recovery were tested with fixtures.
+No deliberate system exhaustion or deletion of live libraries was used.
+Catalog and control checks do not establish translation quality in every
+locale. Keep the Store submission and any public link changes separate.
+
 ## Windows Companion 2.1.9-beta.7
 
 The [current local pair](BETA50-RELEASE-AUDIT.md) includes the rapid-relaunch

@@ -47,12 +47,9 @@ namespace Offhand.Companion
                             Button dismiss=null;
                             foreach(Control child in Children(notice)) {
                                 var text=child as RichTextBox;
-                                if(text!=null)Check(text.Text.Contains("Measure a manually positioned window")
-                                    &&text.Text.Contains("/reload") && text.Text.Contains("/offhand diag"),
-                                    "Manual window coverage instructions missing");
-                                if(text!=null)Check(text.Text.Contains("Test WoW Span") && text.Text.Contains("Start test")
-                                    && text.Text.Contains("Keep span") && text.Text.Contains("20 seconds") && text.Text.Contains("Undo, press Escape"),
-                                    "Timed span instructions missing");
+                                if(text!=null)Check(text.Text.Contains("/offhand guide") && text.Text.Contains("Don't ask again")
+                                    && text.Text.Contains("Memory warnings") && text.Text.Contains("11 languages")
+                                    && text.Text.Contains("Forever recovery"), "Beta 8 release guidance missing");
                                 if(child is Button && child.Text=="Got it")dismiss=(Button)child;
                             }
                             Check(dismiss!=null,"Notice cannot be dismissed");

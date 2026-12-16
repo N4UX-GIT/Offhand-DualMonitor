@@ -34,16 +34,16 @@ namespace Offhand.Companion
         private static Dictionary<string,object> Object(object value, params string[] keys)
         {
             var result=value as Dictionary<string,object>;
-            Require(result!=null && result.Count==keys.Length,"Incomplete or unsupported layout data.");
-            foreach(string key in keys) Require(result.ContainsKey(key),"Incomplete or unsupported layout data.");
+            Require(result!=null && result.Count==keys.Length,Loc.T("Incomplete or unsupported layout data."));
+            foreach(string key in keys) Require(result.ContainsKey(key),Loc.T("Incomplete or unsupported layout data."));
             return result;
         }
         private static int Integer(Dictionary<string,object> value,string key)
-        { Require(value[key] is int,"Layout dimensions must be whole 32-bit pixels."); return (int)value[key]; }
+        { Require(value[key] is int,Loc.T("Layout dimensions must be whole 32-bit pixels.")); return (int)value[key]; }
         private static string Text(Dictionary<string,object> value,string key)
-        { Require(value[key] is string,"Invalid layout text."); return (string)value[key]; }
+        { Require(value[key] is string,Loc.T("Invalid layout text.")); return (string)value[key]; }
         private static object[] Array(object value,int maximum)
-        { var result=value as object[]; Require(result!=null && result.Length>0 && result.Length<=maximum,"Invalid layout collection."); return result; }
+        { var result=value as object[]; Require(result!=null && result.Length>0 && result.Length<=maximum,Loc.T("Invalid layout collection.")); return result; }
         private static object RegionData(WorkspaceLayoutRegion region)
         {
             return new Dictionary<string,object>{{"id",region.Id},{"displayRole",region.DisplayRole},
@@ -63,14 +63,14 @@ namespace Offhand.Companion
                 {"role",monitor.Role},{"stableId",displays[MonitorSelection.FindDisplay(displays,monitor.StableId,null)].StableId},{"width",monitor.Resolution.Width},{"height",monitor.Resolution.Height}});
             string text=Json.Serialize(new Dictionary<string,object>{{"version",document.Version},{"id",document.Id},{"name",document.Name},
                 {"primaryWorkspaceId",document.PrimaryWorkspaceId},{"game",RegionData(document.Game)},{"workspaces",regions},{"displays",monitors}});
-            Require(Encoding.UTF8.GetByteCount(text)<=MaximumDocumentBytes,"The layout document is too large.");return text;
+            Require(Encoding.UTF8.GetByteCount(text)<=MaximumDocumentBytes,Loc.T("The layout document is too large."));return text;
         }
         internal static WorkspaceLayoutDocument Decode(string text)
         {
-            Require(text!=null && text.Length<=MaximumDocumentBytes && Encoding.UTF8.GetByteCount(text)<=MaximumDocumentBytes,"The layout document is missing or too large.");
+            Require(text!=null && text.Length<=MaximumDocumentBytes && Encoding.UTF8.GetByteCount(text)<=MaximumDocumentBytes,Loc.T("The layout document is missing or too large."));
             try {
                 var data=Object(Json.DeserializeObject(text),"version","id","name","primaryWorkspaceId","game","workspaces","displays");
-                Require(Integer(data,"version")==WorkspaceLayoutDocument.CurrentVersion,"Unsupported layout document version; the existing value was retained.");
+                Require(Integer(data,"version")==WorkspaceLayoutDocument.CurrentVersion,Loc.T("Unsupported layout document version; the existing value was retained."));
                 var document=new WorkspaceLayoutDocument{Id=Text(data,"id"),Name=Text(data,"name"),PrimaryWorkspaceId=Text(data,"primaryWorkspaceId"),Game=ReadRegion(data["game"])};
                 foreach(var region in Array(data["workspaces"],WorkspaceLayoutPlanner.MaximumWorkspaces))document.Workspaces.Add(ReadRegion(region));
                 foreach(var raw in Array(data["displays"],WorkspaceLayoutPlanner.MaximumDisplays)) {
@@ -79,23 +79,23 @@ namespace Offhand.Companion
                         Resolution=new Size(Integer(display,"width"),Integer(display,"height"))});
                 }
                 return document;
-            } catch(ArgumentException) {throw new InvalidOperationException("Saved flexible layout data could not be read. The existing value was retained.");}
+            } catch(ArgumentException) {throw new InvalidOperationException(Loc.T("Saved flexible layout data could not be read. The existing value was retained."));}
         }
         internal static WorkspaceLayoutDocument Read(IDictionary<string,string> settings)
-        { string text;Require(settings.TryGetValue(DocumentKey,out text),"A flexible layout document is missing.");return Decode(text); }
+        { string text;Require(settings.TryGetValue(DocumentKey,out text),Loc.T("A flexible layout document is missing."));return Decode(text); }
         private static Dictionary<string,string> ReadFallback(string text)
         {
-            Require(text!=null && text.Length<=32768,"The saved fallback layout is missing or too large.");
+            Require(text!=null && text.Length<=32768,Loc.T("The saved fallback layout is missing or too large."));
             try {
                 var data=Json.DeserializeObject(text) as Dictionary<string,object>;
-                Require(data!=null && data.Count<=64,"Invalid fallback layout.");
+                Require(data!=null && data.Count<=64,Loc.T("Invalid fallback layout."));
                 var result=new Dictionary<string,string>();
                 foreach(var pair in data) {
-                    Require(LegacyKey(pair.Key) && pair.Value is string && ((string)pair.Value).Length<=4096,"Unsupported fallback layout data; the existing value was retained.");
+                    Require(LegacyKey(pair.Key) && pair.Value is string && ((string)pair.Value).Length<=4096,Loc.T("Unsupported fallback layout data; the existing value was retained."));
                     result[pair.Key]=(string)pair.Value;
                 }
                 return result;
-            } catch(ArgumentException) {throw new InvalidOperationException("The fallback layout could not be read. Existing settings were retained.");}
+            } catch(ArgumentException) {throw new InvalidOperationException(Loc.T("The fallback layout could not be read. Existing settings were retained."));}
         }
         internal static Dictionary<string,string> Save(IDictionary<string,string> current,WorkspaceLayoutDocument document,IList<MonitorSelection.Display> displays)
         {
@@ -107,7 +107,7 @@ namespace Offhand.Companion
                 var original=new Dictionary<string,string>();foreach(var pair in current)if(LegacyKey(pair.Key))original[pair.Key]=pair.Value;
                 result[FallbackKey]=Json.Serialize(original);
                 ReadFallback(result[FallbackKey]);
-            } else Require(result.ContainsKey(FallbackKey),"The previous layout snapshot is missing; retain the current preferences and use Restore Window.");
+            } else Require(result.ContainsKey(FallbackKey),Loc.T("The previous layout snapshot is missing; retain the current preferences and use Restore Window."));
             result[EnabledKey]="True";result[DocumentKey]=encoded;result["AutoSpan"]="False";
             result["WorkspaceRegionsEnabled"]="False";result["PartialSpanEnabled"]="False";result["SecondaryAreaEnabled"]="False";result["SingleDisplaySplit"]="False";
             var identities=new List<string>();var devices=new List<string>();var indices=new List<string>();
@@ -121,7 +121,7 @@ namespace Offhand.Companion
         {
             var result=new Dictionary<string,string>(current);
             if(Enabled(current)) {
-                string text;Require(current.TryGetValue(FallbackKey,out text),"The previous layout snapshot is missing. Use Restore Window before changing modes.");
+                string text;Require(current.TryGetValue(FallbackKey,out text),Loc.T("The previous layout snapshot is missing. Use Restore Window before changing modes."));
                 var fallback=ReadFallback(text);
                 foreach(string key in new List<string>(result.Keys))if(LegacyKey(key))result.Remove(key);
                 foreach(var pair in fallback)result[pair.Key]=pair.Value;
