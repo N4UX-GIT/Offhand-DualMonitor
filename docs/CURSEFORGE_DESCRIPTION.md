@@ -6,13 +6,21 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are **Offhand 2.1.5 Beta 50**, **Windows Companion 2.1.9 Beta 7** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are [**Offhand 2.1.5 Beta 51**](https://www.curseforge.com/wow/addons/offhand/files/10351053), **Windows Companion 2.1.9 Beta 7** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
 ![A real Offhand desk setup with portrait UI workspace and landscape gameplay](https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/assets/offhand-irl.jpg)
 
 *A real desk setup: gameplay on Mainhand, with maps and other panels available on Offhand.*
+
+### Switch between one and two screens on WoW Forever
+
+Want your second monitor back for a video? Offhand Layouts lets you save more than five HUDs per character. In **Edit Mode → Layout → Offhand Layouts**, use **Save as new** once for each screen setup. In **Manage layouts**, link each HUD to its screen setup and optionally choose a panel preset.
+
+After **Restore Window** or **Span WoW Now**, wait for the window to settle, choose **Apply** in WoW and reload if prompted. Check the active copy before editing. On Forever, open **HUD preview** in Offhand’s recovery settings to review DefaultUI++ or ElvUI frame positions before creating a profile. Switch those profiles separately. With DaylightUI 2.8.6, **Apply and reload** creates or reuses a separate Mainhand profile.
+
+[Set up separate HUDs and import existing layouts](https://www.offhandwow.com/in-game-setup.html#offhand-layouts)
 
 ### Keep Discord or Netflix visible while you play
 
@@ -150,7 +158,7 @@ On macOS and Linux you can place the game manually or use a suitable window mana
 
 Offhand yields to external frame owners where appropriate. Compatibility varies by client and addon version:
 
-- **OpenMap:** use OpenMap's own title handle and controls for placement and scale. Offhand supports its map in the workspace on compatible Retail versions. On Forever with supported OpenMap versions, **Auto-Fit** fits the windowed map to the display you drag it onto.
+- **OpenMap:** use OpenMap's own title handle and controls for placement and scale. Offhand supports its map in the workspace on compatible Retail versions. On Forever, **Auto-Fit** supports both quest log widths in OpenMap 0.8.19. Use `/offhand recovermap` to bring the map back to Mainhand.
 - **Leatrix Maps:** retains its own map controls. If you combine map addons, avoid enabling competing movement and scale controls in more than one addon. On Forever, to hand control to Offhand, disable **Unlock map frame** and **Scale the map** in `/ltm`, reload, and choose **Use Offhand map controls**. [Troubleshoot dimmed Map Scale controls](https://www.offhandwow.com/in-game-setup.html#map-scale).
 - **Bag addons:** integration paths include Baganator, Bagnon, AdiBags, ArkInventory, BetterBags, and ElvUI. The bag addon owns its contents and opening logic; native gamepad focus can impose additional restrictions.
 - **Chattynator and Ellesmere UI:** Offhand respects recognized ownership of chat and other supported UI elements. Arrange externally owned chat windows through their addon's own controls.
@@ -184,7 +192,7 @@ If your settings return after `/reload` but not after a full restart, see the [C
 - **A supported window or HUD element is missing:** open `/offhand`, go to **Help & recovery → Recovery & Preview**, and choose **Recover Missing UI**. It targets fully off-screen supported elements; visible elements on either display stay where they are. Inactive abilities and interaction windows stay closed. Recovered elements may need adjustment, and HUD repairs may require a reload.
 - **You want workspace panels back on Mainhand:** **Move All Panels to Mainhand** (in **Help & recovery → Recovery & Preview**, or `/offhand gather`) is a broader gather action. Read its confirmation: it moves supported visible workspace windows and updates their saved placements, including windows that were already reachable.
 - **The protected HUD needs rebuilding:** leave combat and close Blizzard Edit Mode, then use **Create Mainhand HUD Layout**. This can replace edits in the generated Offhand layout and reposition visible HUD systems. Back up your layout first; use missing-only recovery when you want to preserve visible elements.
-- **Blizzard's custom-layout list is full:** open **Escape > Edit Mode**, use the layout dropdown to export a layout if needed, then delete only an unwanted custom layout. Close Edit Mode, reopen `/offhand wizard`, and retry. Offhand does not delete layouts for you.
+- **Blizzard's custom-layout list is full:** On Forever, **Import Blizzard layouts** makes optional copies even with all five character slots full. Your originals stay in place. Applying the first copy needs one free character slot, which Offhand reuses per input style. If you need space, export a backup before deleting an unwanted layout. For wizard setup, close Edit Mode and retry `/offhand wizard`.
 
 If the split or window size is wrong, correct the native window placement before rebuilding your HUD or saved panel positions. See the [illustrated recovery guide](https://www.offhandwow.com/in-game-setup.html#recovery).
 
