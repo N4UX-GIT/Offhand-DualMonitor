@@ -2,9 +2,9 @@
 
 ## Windows Companion 2.1.9-beta.8
 
-Private candidate for use with the released Beta 51 addon. The portable
-executable is 2.1.9.8. The proposed Store package is 2.1.908.0, above
-the active versions checked on 16 December. Keep the published Beta 51 manifests
+Submitted to Microsoft on 16 December as [Submission 18](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md).
+Partner Center confirmed pre-processing and automatic publication after
+certification for Store package 2.1.908.0. Keep the published Beta 51 manifests
 and download links unchanged until a separate release is approved.
 
 ### Dashboard changes after the live checks
@@ -23,13 +23,14 @@ Automated WinForms checks covered all 13 steps in all 11 languages at
 the first poll. The interaction boundary, display preview, update notices,
 locale catalogs and compatibility checks passed.
 
-The release package hashes and live checks below predate these changes. Rebuild the
-portable and Store packages and verify the final binaries before release.
+The package hashes and live checks below predate these changes. The Store
+submission record identifies the updated executable. Rebuild and verify
+the portable ZIP separately before a portable release.
 
 ### Local checks on 16 December 2026
 
 [Portable release notes](COMPANION-BETA8-NOTES.md) ·
-[Store submission draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md)
+[Store submission record](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md)
 
 **Result.** Manual span and restore passed on both clients. On Forever,
 the native HUD fit the game monitor. The existing DefaultUI++ profile
