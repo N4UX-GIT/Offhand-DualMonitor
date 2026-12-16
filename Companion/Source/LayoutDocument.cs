@@ -22,7 +22,7 @@ namespace Offhand.Companion
         internal WorkspaceLayoutDocument Copy()
         {
             if (Version != CurrentVersion || Workspaces == null || Displays == null)
-                throw new InvalidOperationException("Unsupported or incomplete layout document.");
+                throw new InvalidOperationException(Loc.T("Unsupported or incomplete layout document."));
             var copy = new WorkspaceLayoutDocument { Version = Version, Id = Id, Name = Name,
                 PrimaryWorkspaceId = PrimaryWorkspaceId, Game = Game == null ? null : Game.Copy() };
             foreach (var region in Workspaces) copy.Workspaces.Add(region == null ? null : region.Copy());
@@ -100,7 +100,7 @@ namespace Offhand.Companion
         {
             long x = (long)monitor.X + local.X, y = (long)monitor.Y + local.Y;
             Require(x >= int.MinValue && y >= int.MinValue && x + local.Width <= int.MaxValue
-                && y + local.Height <= int.MaxValue, "Layout coordinates exceed the desktop range.");
+                && y + local.Height <= int.MaxValue, Loc.T("Layout coordinates exceed the desktop range."));
             return new Rectangle((int)x, (int)y, local.Width, local.Height);
         }
         private static Rectangle Union(Rectangle a, Rectangle b)
@@ -109,7 +109,7 @@ namespace Offhand.Companion
             long right = Math.Max((long)a.X + a.Width, (long)b.X + b.Width);
             long bottom = Math.Max((long)a.Y + a.Height, (long)b.Y + b.Height);
             Require(right - left <= MaximumAxis && bottom - top <= MaximumAxis,
-                "The layout backing surface exceeds the supported dimensions.");
+                Loc.T("The layout backing surface exceeds the supported dimensions."));
             return new Rectangle((int)left, (int)top, (int)(right - left), (int)(bottom - top));
         }
 
@@ -117,47 +117,47 @@ namespace Offhand.Companion
             IList<MonitorSelection.Display> displays)
         {
             Require(document != null && document.Version == WorkspaceLayoutDocument.CurrentVersion,
-                "Unsupported layout document version.");
+                Loc.T("Unsupported layout document version."));
             Require(Id(document.Id) && !string.IsNullOrWhiteSpace(document.Name) && document.Name.Length <= 48,
-                "Choose a valid layout ID and name.");
-            foreach (char ch in document.Name) Require(!char.IsControl(ch) && ch != '|', "The layout name contains unsupported characters.");
-            Require(displays != null && displays.Count > 0 && displays.Count <= 64, "Connected displays are unavailable or ambiguous.");
+                Loc.T("Choose a valid layout ID and name."));
+            foreach (char ch in document.Name) Require(!char.IsControl(ch) && ch != '|', Loc.T("The layout name contains unsupported characters."));
+            Require(displays != null && displays.Count > 0 && displays.Count <= 64, Loc.T("Connected displays are unavailable or ambiguous."));
             Require(document.Displays != null && document.Displays.Count > 0 && document.Displays.Count <= MaximumDisplays,
-                "A layout needs one to four display roles.");
+                Loc.T("A layout needs one to four display roles."));
             Require(document.Game != null && document.Workspaces != null && document.Workspaces.Count >= 1
-                && document.Workspaces.Count <= MaximumWorkspaces, "Choose one game area and one to three workspaces.");
-            Require(document.Game.Id == "game", "The game region must retain its reserved ID.");
+                && document.Workspaces.Count <= MaximumWorkspaces, Loc.T("Choose one game area and one to three workspaces."));
+            Require(document.Game.Id == "game", Loc.T("The game region must retain its reserved ID."));
             var bindings = new Dictionary<string, WorkspaceLayoutBinding>(StringComparer.Ordinal);
             foreach (var binding in document.Displays)
             {
                 Require(binding != null && Id(binding.Role) && !string.IsNullOrWhiteSpace(binding.StableId)
                     && binding.StableId.Length <= 512 && !bindings.ContainsKey(binding.Role)
-                    && binding.Resolution.Width > 0 && binding.Resolution.Height > 0, "Invalid or duplicate display role.");
+                    && binding.Resolution.Width > 0 && binding.Resolution.Height > 0, Loc.T("Invalid or duplicate display role."));
                 bindings.Add(binding.Role, binding);
             }
             var usedRoles = new HashSet<string>(StringComparer.Ordinal);
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var indices = new List<int>();
             Func<WorkspaceLayoutRegion, bool, ResolvedWorkspaceRegion> resolve = (region, game) => {
-                Require(region != null && Id(region.Id) && ids.Add(region.Id), "Region IDs must be valid and unique.");
+                Require(region != null && Id(region.Id) && ids.Add(region.Id), Loc.T("Region IDs must be valid and unique."));
                 WorkspaceLayoutBinding binding;
                 Require(region.DisplayRole != null && bindings.TryGetValue(region.DisplayRole, out binding),
-                    "A region's display role is missing.");
+                    Loc.T("A region's display role is missing."));
                 binding = bindings[region.DisplayRole]; usedRoles.Add(binding.Role);
                 int found = MonitorSelection.FindDisplay(displays,binding.StableId,null);
-                Require(found != -2,"A display identity is ambiguous.");
-                Require(found >= 0, "A required display is disconnected. Review the layout before applying.");
+                Require(found != -2,Loc.T("A display identity is ambiguous."));
+                Require(found >= 0, Loc.T("A required display is disconnected. Review the layout before applying."));
                 var display = displays[found];
                 Require(!string.IsNullOrWhiteSpace(display.DeviceName) && display.Bounds.Size == binding.Resolution,
-                    "The display resolution or identity changed. Review the layout.");
+                    Loc.T("The display resolution or identity changed. Review the layout."));
                 Require(display.Bounds.Width<=32768 && display.Bounds.Height<=32768
                     && (long)display.Bounds.X+display.Bounds.Width<=int.MaxValue
                     && (long)display.Bounds.Y+display.Bounds.Height<=int.MaxValue,
-                    "The selected physical display exceeds the supported coordinate range.");
-                Require(Fits(region.Bounds, display.Bounds.Size), "Each region must fit wholly inside its display.");
+                    Loc.T("The selected physical display exceeds the supported coordinate range."));
+                Require(Fits(region.Bounds, display.Bounds.Size), Loc.T("Each region must fit wholly inside its display."));
                 Require(region.Bounds.Width >= (game ? 960 : 480) && region.Bounds.Height >= 600
                     && region.Bounds.Width <= MaximumAxis && region.Bounds.Height <= MaximumAxis,
-                    "The game needs at least 960x600 and each workspace at least 480x600 pixels.");
+                    Loc.T("The game needs at least 960x600 and each workspace at least 480x600 pixels."));
                 // The same resolved monitor may contain several non-overlapping regions.
                 if (!indices.Contains(found)) indices.Add(found);
                 return new ResolvedWorkspaceRegion(region.Id, found, Absolute(region.Bounds, display.Bounds));
@@ -169,20 +169,20 @@ namespace Offhand.Companion
             foreach (var region in document.Workspaces)
             {
                 var workspace = resolve(region, false);
-                Require(!Overlaps(workspace.Bounds, resolvedGame.Bounds), "A workspace overlaps the game area.");
+                Require(!Overlaps(workspace.Bounds, resolvedGame.Bounds), Loc.T("A workspace overlaps the game area."));
                 foreach (var existing in workspaces)
-                    Require(!Overlaps(workspace.Bounds, existing.Bounds), "Workspace areas overlap.");
+                    Require(!Overlaps(workspace.Bounds, existing.Bounds), Loc.T("Workspace areas overlap."));
                 bounds = Union(bounds, workspace.Bounds); workspaces.Add(workspace);
                 primaryFound |= workspace.Id == document.PrimaryWorkspaceId;
             }
-            Require(primaryFound && usedRoles.Count == bindings.Count, "Choose a primary workspace and remove unused display roles.");
+            Require(primaryFound && usedRoles.Count == bindings.Count, Loc.T("Choose a primary workspace and remove unused display roles."));
             MonitorSelection.ValidatePhysicalIdentities(displays,indices);
             for (int a = 0; a < indices.Count; a++) for (int b = a + 1; b < indices.Count; b++)
                 Require(!string.Equals(displays[indices[a]].DeviceName, displays[indices[b]].DeviceName, StringComparison.OrdinalIgnoreCase)
                     && !Overlaps(displays[indices[a]].Bounds, displays[indices[b]].Bounds),
-                    "Selected physical displays overlap or have ambiguous device names.");
+                    Loc.T("Selected physical displays overlap or have ambiguous device names."));
             Require((long)bounds.Width * bounds.Height <= (long)resolvedGame.Bounds.Width * resolvedGame.Bounds.Height * 4,
-                "The layout backing surface exceeds the supported game-area budget.");
+                Loc.T("The layout backing surface exceeds the supported game-area budget."));
             return new ResolvedWorkspaceLayout(bounds, resolvedGame, workspaces, indices, document.PrimaryWorkspaceId);
         }
 
@@ -194,11 +194,11 @@ namespace Offhand.Companion
             document = null; reason = null;
             try
             {
-                Require(plan != null && displays != null, "The legacy plan is unavailable.");
+                Require(plan != null && displays != null, Loc.T("The legacy plan is unavailable."));
                 var draft = new WorkspaceLayoutDocument { Id = id, Name = name };
                 var roles = new Dictionary<int, string>();
                 Func<string, int, Rectangle, WorkspaceLayoutRegion> local = (regionId, index, bounds) => {
-                    Require(index >= 0 && index < displays.Count && displays[index] != null, "A legacy display is unavailable.");
+                    Require(index >= 0 && index < displays.Count && displays[index] != null, Loc.T("A legacy display is unavailable."));
                     string role;
                     if (!roles.TryGetValue(index, out role))
                     {
@@ -208,7 +208,7 @@ namespace Offhand.Companion
                     }
                     var monitor = displays[index].Bounds;
                     long x = (long)bounds.X - monitor.X, y = (long)bounds.Y - monitor.Y;
-                    Require(x >= 0 && y >= 0 && x <= int.MaxValue && y <= int.MaxValue, "Invalid legacy region coordinates.");
+                    Require(x >= 0 && y >= 0 && x <= int.MaxValue && y <= int.MaxValue, Loc.T("Invalid legacy region coordinates."));
                     return new WorkspaceLayoutRegion { Id = regionId, DisplayRole = role,
                         Bounds = new Rectangle((int)x, (int)y, bounds.Width, bounds.Height) };
                 };
@@ -217,7 +217,7 @@ namespace Offhand.Companion
                 {
                     foreach (var workspace in plan.Workspaces)
                     {
-                        Require(workspace != null, "A legacy workspace is incomplete.");
+                        Require(workspace != null, Loc.T("A legacy workspace is incomplete."));
                         draft.Workspaces.Add(local(workspace.Id, workspace.DisplayIndex, workspace.Bounds));
                     }
                     draft.PrimaryWorkspaceId = plan.PrimaryWorkspaceId;

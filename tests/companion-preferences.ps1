@@ -86,7 +86,7 @@ try {
         $source -notmatch 'AutoScroll = true') {
         throw 'Companion must scale its 96-DPI dashboard geometry linearly and remain scrollable at enlarged display scales.'
     }
-    if ($source -notmatch 'AddLog\("Addon verification: " \+ status\.Reason\)') {
+    if ($source -notmatch 'AddLog\(Loc\.T\("Addon verification: "\) \+ status\.Reason\)') {
         throw 'The Activity Log must retain the complete client-specific addon verification diagnostic.'
     }
     if ($source -notmatch 'configLayout = CreateDashboardGrid' -or
@@ -95,7 +95,7 @@ try {
         $source -match 'RegisterHotKey|UnregisterHotKey|WM_HOTKEY|0x0312') {
         throw 'Companion configuration must use separate measured layout columns without restoring global hotkeys.'
     }
-    if ($source -notmatch 'Text = "Auto-span WoW on launch"') {
+    if ($source -notmatch 'Text = Loc\.T\("Auto-span WoW on launch"\)') {
         throw 'Companion auto-span caption must remain concise enough for enlarged DPI layouts.'
     }
     $packager = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\package.ps1') -Raw

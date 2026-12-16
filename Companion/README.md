@@ -2,6 +2,33 @@
 
 Native Windows desktop companion application for the Offhand World of Warcraft add-on. See [Linux.md](Linux.md) for native Linux tester packages and the experimental Wine path.
 
+## Language (Windows development build)
+
+Companion follows the Windows display language by default. Use **Language** on
+the dashboard to choose a different language, then select **Exit Companion**
+and reopen it. Closing the dashboard can leave Companion in the tray.
+Choose **Automatic (Windows)** to follow Windows again. This preference is
+independent of WoW's language and your display plans.
+
+The Windows build includes English, German, Spanish (Spain and Latin America),
+French, Italian, Korean, Brazilian Portuguese, Russian, Simplified Chinese and
+Traditional Chinese. English is the fallback for unsupported languages and
+missing text. Hover over the span and restore buttons to see their English
+names if your in-game guide uses those names. Commands and technical
+identifiers stay unchanged. Windows may show its own dialogs and errors in
+the system language.
+
+The initial catalogs include machine-assisted translations and still need
+native-speaker review. To correct a translation, edit the corresponding value
+in `Companion/Locales/<locale>.json`. Keep the English keys, placeholders,
+commands and line breaks intact. The normal `build.bat` embeds the catalogs
+in the executable. No additional language files or downloads are required.
+
+From the repository root, run `python tests/test_companion_localization.py`
+to check coverage and guide labels. On Windows, run
+`./tests/companion-localization.ps1` for language selection, profile controls
+and scaled dashboard and span dialog checks using isolated settings.
+
 ## Choose one setup method
 
 Use only one window-placement method: Companion (recommended on Windows),
