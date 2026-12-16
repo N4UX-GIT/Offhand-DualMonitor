@@ -16,7 +16,10 @@ choose **Show span confirmation again** from the tray menu.
 - Companion warns when Windows runs low on memory. Save your work, close
   unused apps and choose **Check again**. Critical pressure pauses automatic
   spanning. Companion leaves other applications running.
-- Choose **Language** to follow Windows or select one of 11 languages.
+- The 13-step tour now covers testing and restoring a span, workspace
+  profiles, auto-span and display diagnostics. Replay it from **?** →
+  **Start Companion tutorial**.
+- Click the globe to follow Windows or select one of 11 languages.
   Exit Companion from the tray and open it again to apply the change.
 - On WoW Forever, recovery keeps saved HUD libraries separate by character.
   If Companion cannot match the character safely, it skips that library.

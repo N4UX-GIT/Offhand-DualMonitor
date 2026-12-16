@@ -591,14 +591,18 @@ namespace Offhand.Companion
             if (savedScroll.Y >= 0) throw new Exception("The tutorial fixture must start with a scrolled dashboard.");
             var content=new System.Text.StringBuilder();
             form.StartDashboardTutorial();
-            for(int step=0;step<4;step++) {
+            const int steps = 13;
+            for(int step=0;step<steps;step++) {
                 var overlay=One<Panel>(form,panel=>panel.AccessibleName=="Companion tutorial");
                 var card=One<Panel>(overlay,panel=>panel.AccessibleName=="Tutorial explanation");
+                bool advanced = One<Button>(form,button=>button.AccessibleName=="Advanced tab").AccessibleDescription.StartsWith("Selected.");
+                if(advanced != (step >= 8 && step <= 11) || One<DisplayPreview>(form,preview=>true).Visible != (step == 11))
+                    throw new Exception("Tutorial did not reveal the expected dashboard section at step "+(step+1));
                 var highlight=(Rectangle)overlay.GetType().GetField("Highlight",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(overlay);
                 var snapshot=(Bitmap)overlay.GetType().GetField("Snapshot",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(overlay);
                 if(snapshot.GetPixel(0,0).ToArgb()!=form.BackColor.ToArgb())
                     throw new Exception("Tutorial snapshot included non-client window borders/title bar.");
-                if(highlight.IsEmpty||!overlay.ClientRectangle.Contains(highlight))
+                if(highlight.IsEmpty||!overlay.ClientRectangle.Contains(highlight)||highlight.IntersectsWith(card.Bounds))
                     throw new Exception("Tutorial target was not brought into view at step " + step + " at " + factor
                         + "x. Highlight=" + highlight + ", viewport=" + viewport.ClientSize
                         + ", scroll=" + viewport.AutoScrollPosition);
@@ -616,16 +620,20 @@ namespace Offhand.Companion
                 if(settings.Count!=before.Count || before.Any(pair=>!settings.ContainsKey(pair.Key)||settings[pair.Key]!=pair.Value))
                     throw new Exception("Tutorial navigation changed saved settings.");
                 var back=One<Button>(card,button=>button.Text=="Back");
-                var next=One<Button>(card,button=>button.Text==(step==3?"Finish":"Next"));
+                var next=One<Button>(card,button=>button.Text==(step==steps-1?"Finish":"Next"));
                 if(next.AccessibleName!=next.Text) throw new Exception("Tutorial final action must expose its visible Finish label.");
                 var skip=One<Button>(card,button=>button.Text=="Skip tour");
                 if(back.Enabled!=(step>0)||skip.Right>=back.Left||back.Right>=next.Left)
                     throw new Exception("Tutorial navigation buttons overlap or lose Back state.");
-                if(step<3) form.MoveDashboardTutorial(1);
+                if(step<steps-1) form.MoveDashboardTutorial(1);
             }
-            foreach(string text in new[]{"Span WoW Now","/reload","Windows Display Settings","Mainhand","/offhand guide","calibration"})
+            foreach(string text in new[]{"Language","WoW client","Span WoW Now","/reload","Windows Display Settings","Mainhand",
+                "/offhand guide","calibration","Test WoW Span","Restore Window","Workspace layout","Workspace profiles",
+                "Auto-span WoW on launch","Display Diagnostics","replay the tour"})
                 if(!content.ToString().Contains(text)) throw new Exception("Tutorial omitted a required action: "+text);
             form.MoveDashboardTutorial(-1);
+            if(!One<DisplayPreview>(form,preview=>true).Visible)
+                throw new Exception("Back from Help must reopen Display Diagnostics.");
             form.EndDashboardTutorial(false);
             if(!viewport.Enabled||viewport.AutoScrollPosition!=savedScroll||form.Bounds!=bounds||
                 settings.Count!=before.Count||before.Any(pair=>!settings.ContainsKey(pair.Key)||settings[pair.Key]!=pair.Value))
@@ -646,7 +654,7 @@ namespace Offhand.Companion
             if(!One<Button>(form,button=>button.AccessibleName=="Advanced tab").AccessibleDescription.StartsWith("Selected."))
                 throw new Exception("Replayed tutorial failed to restore the previous Advanced page.");
             form.StartDashboardTutorial();
-            for(int step=0;step<4;step++)form.MoveDashboardTutorial(1);
+            for(int step=0;step<steps;step++)form.MoveDashboardTutorial(1);
             if(Descendants(form).OfType<Panel>().Any(panel=>panel.AccessibleName=="Companion tutorial"))
                 throw new Exception("Finish did not close the tutorial.");
             form.Hide();

@@ -7484,6 +7484,10 @@ namespace Offhand.Companion
         }
 
         private Button btnSpanNow;
+        private Button btnRestoreNow;
+        private Button btnTrial;
+        private Button btnHelp;
+        private Button languageButton;
         private CheckBox chkControllerAim;
         private ToolStripMenuItem itemMonitor;
         private Button btnCheckUpdates;
@@ -8201,13 +8205,16 @@ namespace Offhand.Companion
             headerPanel.Controls.Add(curseForge);
             uiToolTips.SetToolTip(curseForge, Loc.T("Open the Offhand addon page on CurseForge in your default browser."));
 
-            Button languageButton = CreateButton(Loc.T("Language") + " ▾", 380, 86, 108, 25, cBtnBg, cText, cBorderDim);
+            languageButton = CreateButton("", 380, 86, 42, 25, cBtnBg, cGoldBright, cBorderDim);
             languageButton.Name = "Language";
             languageButton.AccessibleName = Loc.T("Language");
+            languageButton.AccessibleDescription = Loc.T("Companion follows Windows or lets you choose one of 11 languages. Exit and reopen Companion to apply a change.");
+            uiToolTips.SetToolTip(languageButton, languageButton.AccessibleName + "\r\n" + languageButton.AccessibleDescription);
+            languageButton.Paint += DrawLanguageGlobe;
             languageButton.Click += (s, e) => ShowLanguageMenu(languageButton);
             headerPanel.Controls.Add(languageButton);
 
-            Button btnHelp = CreateButton("?", 470, 12, 34, 34, cBtnPrimaryBg, cGoldBright, cGold);
+            btnHelp = CreateButton("?", 470, 12, 34, 34, cBtnPrimaryBg, cGoldBright, cGold);
             btnHelp.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnHelp.Font = new Font("Georgia", 14, FontStyle.Bold);
             btnHelp.AccessibleName = Loc.T("Companion Help and Setup Guide");
@@ -8335,7 +8342,7 @@ namespace Offhand.Companion
             sideRow.Controls.Add(cmbSingleSide);
             configRight.Controls.Add(sideRow);
 
-            Button btnTrial = CreateButton(Loc.T("Test WoW Span"), 0, 0, 220, 30, cBtnBg, cText, cBorder);
+            btnTrial = CreateButton(Loc.T("Test WoW Span"), 0, 0, 220, 30, cBtnBg, cText, cBorder);
             btnTrial.Margin = new Padding(0, 6, 0, 0);
             btnTrial.Click += (s, e) => InvokeSpanWindow(true, false, true);
             btnTrial.AccessibleDescription = Loc.T("Review the selected displays, then try the layout for 20 seconds. Undo returns WoW to its previous window.");
@@ -8587,7 +8594,7 @@ namespace Offhand.Companion
                 Loc.T("Select Windowed in WoW's Graphics settings before spanning. ") + FirstSetupSpanInstruction +
                 Loc.T(" After setup, type /reload once to load a new or changed layout."));
 
-            Button btnRestoreNow = CreateButton(Loc.T("Restore Window"), 182, 522, 158, DashboardActionHeight, cBtnBg, cText, cBorder);
+            btnRestoreNow = CreateButton(Loc.T("Restore Window"), 182, 522, 158, DashboardActionHeight, cBtnBg, cText, cBorder);
             btnRestoreNow.FlatAppearance.BorderColor = cBorderDim;
             btnRestoreNow.Font = new Font("Segoe UI", 9);
             btnRestoreNow.Click += (s, e) => { InvokeRestoreWindow(true); };
@@ -8723,14 +8730,30 @@ namespace Offhand.Companion
 
         private List<TutorialStep> CreateTutorialSteps()
         {
+            // The first-run tour pauses polling before the first display status update.
+            MonitorSelection.Plan plan = null;
+            try { plan = GetMonitorPlan(uiDisplays); }
+            catch (InvalidOperationException) { /* Show physical displays until the selection is confirmed. */ }
+            displayPreview.SetLayout(uiDisplays, plan);
             return new List<TutorialStep> {
+                new TutorialStep(languageButton.AccessibleName, languageButton.AccessibleDescription, languageButton),
+                new TutorialStep(cmbWowClient.AccessibleName, Loc.T("Log in to a character with Offhand enabled and select Windowed in WoW's Graphics settings. ") +
+                    uiToolTips.GetToolTip(cmbWowClient), cmbWowClient),
                 new TutorialStep(Loc.T("Select and identify displays"), IsCustomSelection()
                     ? Loc.T("A custom layout is active. Use Identify Displays to match the numbers to your desk. To change the selected displays, open Advanced > Workspace layout.")
                     : Loc.T("Use Identify Displays to match the numbers to your desk. Check the screens you want WoW to span. For a single ultrawide, select it and use the split option on the right."), clbMonitors),
                 new TutorialStep(Loc.T("Choose Mainhand and check alignment"), Loc.T("Mainhand is where you play. If the display positions differ from your desk, open Windows Display Settings. Choose Identify, drag the numbered displays into place, and select Apply."), cmbMainhand),
-                new TutorialStep(Loc.T("Span WoW and reload"), Loc.T("Log into a character with Offhand enabled and select Windowed in WoW's Graphics settings. Open /offhand guide and choose Companion. If several clients are open, select the window by title and PID. Click Span WoW Now. ") + FirstSetupSpanInstruction +
-                    Loc.T(" If WoW was already spanned before launch, /offhand guide can confirm right away; otherwise click Reload UI (or type /reload if prompted)."), btnSpanNow),
-                new TutorialStep(Loc.T("Finish setup in WoW"), Loc.T("Confirm and use this layout keeps your UI scale. For manual calibration, choose Adjust alignment and scale instead. Follow any prompts to create or select a Mainhand HUD layout (or finish later under Help & recovery > Recovery & Preview). You can replay this tour from Help."), dashboardHeader)
+                new TutorialStep(btnSpanNow.Text, Loc.T("For first-time setup, type /offhand guide, choose Use Companion and wait for the guide to ask you to span.") +
+                    " " + Loc.T("Click Span WoW Now and confirm when you're ready."), btnSpanNow),
+                new TutorialStep(Loc.T("Finish setup in WoW"), FirstSetupSpanInstruction + " " +
+                    Loc.T("For manual calibration, choose Adjust alignment and scale instead. Follow the prompts to create or select a Mainhand HUD layout."), spanExpectation),
+                new TutorialStep(btnTrial.Text, Loc.T("Try a layout for 20 seconds. Choose Keep span to keep it, or let the timer run out to restore the previous window."), btnTrial),
+                new TutorialStep(btnRestoreNow.Text, Loc.T("Return WoW to its previous window. Auto-span pauses for this session until you click Span WoW Now again."), btnRestoreNow),
+                new TutorialStep(Loc.T("Workspace layout"), Loc.T("Use a custom area only when you want an unequal split, only part of another monitor, or extra workspace regions. Two physical monitors alone do not require the two-monitor custom editor."), btnPartialSpan),
+                new TutorialStep(btnWorkspaceProfiles.Text, uiToolTips.GetToolTip(btnWorkspaceProfiles), btnWorkspaceProfiles),
+                new TutorialStep(chkAutoSpan.Text, uiToolTips.GetToolTip(chkAutoSpan), chkAutoSpan),
+                new TutorialStep(Loc.T("Display Diagnostics"), uiToolTips.GetToolTip(displayPreview), displayPreview),
+                new TutorialStep(btnHelp.AccessibleName, Loc.T("Choose Finish to return to the dashboard. Open Help with the ? button to replay the tour or troubleshoot a problem."), btnHelp)
             };
         }
 
@@ -8816,16 +8839,56 @@ namespace Offhand.Companion
                 Controls.Remove(overlay);
                 dashboardScroll.Enabled = dashboardFooter.Enabled = true;
                 var step = tutorialSteps[tutorialIndex];
-                LayoutDashboardCards();
-                Rectangle target = TutorialBounds(step.Target);
-                if (dashboardScroll.Contains(step.Target) && (target.Top < dashboardScroll.Top || target.Bottom > dashboardScroll.Bottom)) {
-                    int position = -dashboardScroll.AutoScrollPosition.Y;
-                    dashboardScroll.AutoScrollPosition = new Point(0,Math.Max(0,position+target.Top-dashboardScroll.Top-12));
-                    target = TutorialBounds(step.Target);
+                bool showAdvanced = advancedPanel.Contains(step.Target) || diagnosticsPanel.Contains(step.Target);
+                if (advancedPage != showAdvanced) SelectDashboardPage(showAdvanced);
+                foreach (var section in dashboardSections.Values) {
+                    bool expand = section.Panel.Contains(step.Target);
+                    if (section.CanCollapse && section.Expanded != expand)
+                        SetDashboardSectionExpanded(section.Panel, expand, false);
                 }
-                target.Intersect(ClientRectangle);
+                LayoutDashboardCards();
                 float scale = btnSpanNow.Height/(float)DashboardActionHeight;
                 int inset = (int)Math.Ceiling(14*scale), gap = (int)Math.Ceiling(10*scale);
+                tutorialProgress.Text = Loc.T("COMPANION TUTORIAL  ") + (tutorialIndex+1) + " / " + tutorialSteps.Count;
+                tutorialTitle.Text = step.Title;
+                tutorialBody.Text = step.Body;
+                int width = Math.Min((int)Math.Ceiling(440*scale),ClientSize.Width-2*gap);
+                int textWidth = Math.Max(1,width-2*inset), y = inset;
+                foreach (Label label in new[] { tutorialProgress,tutorialTitle,tutorialBody }) {
+                    int height = TextRenderer.MeasureText(label.Text,label.Font,new Size(textWidth,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
+                    label.SetBounds(inset,y,textWidth,height);
+                    y += height+gap;
+                }
+                int buttonHeight = (int)Math.Ceiling(32*scale), buttonGap = (int)Math.Ceiling(8*scale);
+                int nextWidth = (int)Math.Ceiling(92*scale), backWidth = (int)Math.Ceiling(76*scale);
+                int skipWidth = Math.Max((int)Math.Ceiling(86*scale), TextRenderer.MeasureText(tutorialSkip.Text, tutorialSkip.Font).Width + inset);
+                tutorialSkip.SetBounds(inset,y,skipWidth,buttonHeight);
+                tutorialNext.SetBounds(width-inset-nextWidth,y,nextWidth,buttonHeight);
+                tutorialBack.SetBounds(tutorialNext.Left-buttonGap-backWidth,y,backWidth,buttonHeight);
+                tutorialBack.Enabled = tutorialIndex > 0;
+                tutorialNext.Text = tutorialIndex == tutorialSteps.Count-1 ? Loc.T("Finish") : Loc.T("Next");
+                tutorialNext.AccessibleName = tutorialNext.Text;
+                int heightCard = y+buttonHeight+inset;
+                Rectangle target = TutorialBounds(step.Target);
+                int padding = (int)Math.Ceiling(3*scale);
+                int room = heightCard + 2*gap + padding;
+                if (dashboardScroll.Contains(step.Target) &&
+                    (target.Top < dashboardScroll.Top || target.Bottom > dashboardScroll.Bottom ||
+                     (target.Top < room && target.Bottom + room > ClientSize.Height))) {
+                    int position = -dashboardScroll.AutoScrollPosition.Y;
+                    int offset = position + target.Top - dashboardScroll.Top - gap;
+                    dashboardScroll.AutoScrollPosition = new Point(0, Math.Max(0, offset));
+                    target = TutorialBounds(step.Target);
+                    // A target near the end may not scroll high enough. Make room above it instead.
+                    if (target.Top < room && target.Bottom + room > ClientSize.Height) {
+                        position = -dashboardScroll.AutoScrollPosition.Y;
+                        dashboardScroll.AutoScrollPosition = new Point(0, Math.Max(0, position + target.Bottom - dashboardScroll.Bottom + gap));
+                        target = TutorialBounds(step.Target);
+                    }
+                }
+                // Keep the highlight border outside label text and native control edges.
+                if (!target.IsEmpty) target.Inflate(padding, padding);
+                target.Intersect(dashboardScroll.Bounds);
                 overlay.UiScale = scale;
                 overlay.Highlight = target;
                 var image = new Bitmap(ClientSize.Width,ClientSize.Height);
@@ -8840,25 +8903,6 @@ namespace Offhand.Companion
                 dashboardScroll.Enabled = dashboardFooter.Enabled = false;
                 if (trayIcon != null && trayIcon.ContextMenuStrip != null) trayIcon.ContextMenuStrip.Enabled = false;
                 overlay.Bounds = ClientRectangle;
-                tutorialProgress.Text = Loc.T("COMPANION TUTORIAL  ") + (tutorialIndex+1) + " / " + tutorialSteps.Count;
-                tutorialTitle.Text = step.Title;
-                tutorialBody.Text = step.Body;
-                int width = Math.Min((int)Math.Ceiling(440*scale),ClientSize.Width-2*gap);
-                int textWidth = Math.Max(1,width-2*inset), y = inset;
-                foreach (Label label in new[] { tutorialProgress,tutorialTitle,tutorialBody }) {
-                    int height = TextRenderer.MeasureText(label.Text,label.Font,new Size(textWidth,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height;
-                    label.SetBounds(inset,y,textWidth,height);
-                    y += height+gap;
-                }
-                int buttonHeight = (int)Math.Ceiling(32*scale), buttonGap = (int)Math.Ceiling(8*scale);
-                int nextWidth = (int)Math.Ceiling(92*scale), backWidth = (int)Math.Ceiling(76*scale), skipWidth = (int)Math.Ceiling(86*scale);
-                tutorialSkip.SetBounds(inset,y,skipWidth,buttonHeight);
-                tutorialNext.SetBounds(width-inset-nextWidth,y,nextWidth,buttonHeight);
-                tutorialBack.SetBounds(tutorialNext.Left-buttonGap-backWidth,y,backWidth,buttonHeight);
-                tutorialBack.Enabled = tutorialIndex > 0;
-                tutorialNext.Text = tutorialIndex == tutorialSteps.Count-1 ? Loc.T("Finish") : Loc.T("Next");
-                tutorialNext.AccessibleName = tutorialNext.Text;
-                int heightCard = y+buttonHeight+inset;
                 int left = Math.Max(gap,Math.Min(ClientSize.Width-width-gap,target.Left+(target.Width-width)/2));
                 int top = target.Bottom+gap;
                 if (top+heightCard > ClientSize.Height-gap) top = target.Top-gap-heightCard;
@@ -9724,6 +9768,25 @@ namespace Offhand.Companion
             catch (Exception ex) { AddLog(Loc.T("Could not show update notes. Read them from Help > What's new. ") + ex.Message); }
             finally { ResumeUiPolling(); }
             if (setupHelp) ShowHelpDialog();
+        }
+
+        private static void DrawLanguageGlobe(object sender, PaintEventArgs e)
+        {
+            var button = (Button)sender;
+            float size = Math.Min(button.ClientSize.Height * .64f, button.ClientSize.Width * .45f);
+            float x = button.ClientSize.Width / 2f - size * .8f, y = (button.ClientSize.Height - size) / 2f;
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var pen = new Pen(button.ForeColor, Math.Max(1.2f, size * .08f))) {
+                g.DrawEllipse(pen, x, y, size, size);
+                g.DrawEllipse(pen, x + size * .28f, y, size * .44f, size);
+                g.DrawLine(pen, x, y + size / 2, x + size, y + size / 2);
+                g.DrawLines(pen, new[] {
+                    new PointF(x + size * 1.22f, y + size * .42f),
+                    new PointF(x + size * 1.42f, y + size * .62f),
+                    new PointF(x + size * 1.62f, y + size * .42f)
+                });
+            }
         }
 
         private void ShowLanguageMenu(Button anchor)

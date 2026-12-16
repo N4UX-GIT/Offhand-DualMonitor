@@ -7,6 +7,25 @@ executable is 2.1.9.8. The proposed Store package is 2.1.908.0, above
 the active versions checked on 16 December. Keep the published Beta 51 manifests
 and download links unchanged until a separate release is approved.
 
+### Dashboard changes after the live checks
+
+The Windows dashboard in `Companion/Source/Program.cs` now has a 13-step
+tour and a globe for language selection. The existing dismissal setting
+still applies. Returning users can replay the tour from **?** →
+**Start Companion tutorial**. The shared knowledge search for Offhand
+Companion covered other platforms. The Windows implementation and
+`tests/CompanionLayout.cs` and `tests/CompanionLocalization.cs` are the
+sources for this dashboard change.
+
+Automated WinForms checks covered all 13 steps in all 11 languages at
+420 pixels high, plus English navigation and state restoration at
+100–200% scale. The isolated preview showed the display map before
+the first poll. The interaction boundary, display preview, update notices,
+locale catalogs and compatibility checks passed.
+
+The release package hashes and live checks below predate these changes. Rebuild the
+portable and Store packages and verify the final binaries before release.
+
 ### Local checks on 16 December 2026
 
 [Portable release notes](COMPANION-BETA8-NOTES.md) ·

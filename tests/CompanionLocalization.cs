@@ -87,10 +87,13 @@ namespace Offhand.Companion
                         Measure(form, code);
                         form.SelectDashboardPage(false);
                         Measure(form, code);
-                        Check(Children(form).OfType<Button>().Single(b => b.Name == "Language").AccessibleName == languageLabel,
-                            code + " selector");
+                        var globe = Children(form).OfType<Button>().Single(b => b.Name == "Language");
+                        Check(globe.Text == "" && globe.AccessibleName == languageLabel && globe.TabStop &&
+                            globe.AccessibleDescription == Loc.T("Companion follows Windows or lets you choose one of 11 languages. Exit and reopen Companion to apply a change."),
+                            code + " globe selector");
                         Check((Loc.T("Confirm span") == "Confirm span") == (code == "enUS"), code + " catalog");
                         Check(Loc.T("Missing key") == "Missing key", code + " fallback");
+                        if (scale == 1) CheckTutorial(form, code);
                     }
                     using (var profiles = new WorkspaceProfilesDialog(new Dictionary<string, string>(),
                         () => new List<MonitorSelection.Display>()))
@@ -121,6 +124,32 @@ namespace Offhand.Companion
             if (errors.Count != 0) return 1;
             Console.WriteLine("PASS Companion language resolution, embedded catalogs and scaled dashboard and span prompts");
             return 0;
+        }
+
+        private static void CheckTutorial(CompanionForm form, string code)
+        {
+            form.Opacity = 0;
+            form.ShowInTaskbar = false;
+            form.Show();
+            form.ClientSize = new Size(form.ClientSize.Width, 420);
+            form.StartDashboardTutorial();
+            for (int step = 1; step <= 13; step++)
+            {
+                var overlay = Children(form).OfType<Panel>().Single(p => p.AccessibleName == Loc.T("Companion tutorial"));
+                var card = overlay.Controls.OfType<Panel>().Single();
+                var highlight = (Rectangle)overlay.GetType().GetField("Highlight",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(overlay);
+                string detail = code + " step " + step;
+                Check(overlay.ClientRectangle.Contains(card.Bounds) && !highlight.IntersectsWith(card.Bounds),
+                    detail + " explanation covers target or leaves window");
+                Check(overlay.AccessibleDescription.Contains(step + " / 13"), detail + " progress");
+                foreach (Button button in card.Controls.OfType<Button>())
+                    Check(TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width - 4,
+                        detail + " clipped " + button.Text);
+                if (step < 13) form.MoveDashboardTutorial(1);
+            }
+            form.EndDashboardTutorial(false);
+            form.Hide();
         }
     }
 }
