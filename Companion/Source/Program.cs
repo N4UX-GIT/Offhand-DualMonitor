@@ -3358,6 +3358,24 @@ namespace Offhand.Companion
         }
     }
 
+    internal sealed class SpanStability
+    {
+        private long? since;
+        internal bool Observe(long elapsed, bool visible, ClassicGraphicsRecovery.Observation window,
+            Rectangle expected, bool clipMatches)
+        {
+            if (!visible || window == null || !window.Usable || window.Bounds != expected
+                || window.Client != expected.Size || !clipMatches
+                || (window.Style & (NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME)) != 0)
+            {
+                since = null;
+                return false;
+            }
+            if (!since.HasValue) since = elapsed;
+            return elapsed - since.Value >= 2000;
+        }
+    }
+
     internal static class StandardRespanCheck
     {
         internal const int SettleMilliseconds = 8000;
@@ -5141,6 +5159,85 @@ namespace Offhand.Companion
         internal const bool AutoSpanOnLaunch = false;
     }
 
+    internal static class SpanPreflight
+    {
+        internal const string Setting = "ConfirmBeforeSpan";
+        internal enum Pressure { Unknown, Normal, Low, Critical }
+        internal enum Readiness { Proceed, Confirm, WaitForUser }
+
+        internal static bool Ask(Dictionary<string, string> settings)
+        {
+            string value;
+            return !settings.TryGetValue(Setting, out value)
+                || !string.Equals(value, "False", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static Readiness BeforeSpan(Dictionary<string, string> settings, bool manual, bool recovery)
+        {
+            if (!Ask(settings) || (!manual && recovery)) return Readiness.Proceed;
+            return manual ? Readiness.Confirm : Readiness.WaitForUser;
+        }
+
+        // Windows system commit, in pages. No process handle or per-app data.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PerformanceInfo
+        {
+            internal uint Size;
+            internal UIntPtr CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable,
+                SystemCache, KernelTotal, KernelPaged, KernelNonpaged, PageSize;
+            internal uint HandleCount, ProcessCount, ThreadCount;
+        }
+
+        [DllImport("psapi.dll", ExactSpelling = true)]
+        private static extern bool GetPerformanceInfo(out PerformanceInfo info, uint size);
+
+        internal static Pressure Classify(ulong total, ulong limit, ulong pageSize)
+        {
+            if (limit == 0 || pageSize == 0) return Pressure.Unknown;
+            if (total >= limit) return Pressure.Critical;
+            // Provisional warning thresholds. Windows may grow its commit limit.
+            ulong pages = limit - total;
+            if (pages > ulong.MaxValue / pageSize) return Pressure.Unknown;
+            ulong bytes = pages * pageSize;
+            return bytes < (2UL << 30) ? Pressure.Critical : bytes < (4UL << 30) ? Pressure.Low : Pressure.Normal;
+        }
+
+        internal static Pressure Read()
+        {
+            try
+            {
+                PerformanceInfo info;
+                if (GetPerformanceInfo(out info, (uint)Marshal.SizeOf(typeof(PerformanceInfo))))
+                    return Classify(info.CommitTotal.ToUInt64(), info.CommitLimit.ToUInt64(), info.PageSize.ToUInt64());
+            }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+            return Pressure.Unknown;
+        }
+
+        internal static bool Warn(Pressure pressure)
+        {
+            return pressure == Pressure.Critical || pressure == Pressure.Low;
+        }
+
+        internal static bool AllowMemory(bool manual, Func<Pressure> read, Func<Pressure, DialogResult> prompt)
+        {
+            Pressure pressure = read();
+            if (!manual) return pressure != Pressure.Critical;
+            if (!Warn(pressure)) return true;
+            // Check again refreshes the warning. Only a deliberate confirmation proceeds.
+            while (true)
+            {
+                DialogResult answer = prompt(pressure);
+                if (answer != DialogResult.Retry) return answer == DialogResult.OK;
+                pressure = read();
+            }
+        }
+
+        internal const string LowMemoryAdvice =
+            "Windows is low on memory. Save your work and close unused apps before trying again.";
+    }
+
     internal static class AutoSpanAttemptPolicy
     {
         private const string TrialHoldPrefix = "UnconfirmedLayoutTrial.";
@@ -5887,7 +5984,7 @@ namespace Offhand.Companion
             return AddText(text, emphasisFont, 16);
         }
 
-        private Label AddText(string text, Font font, int bottomMargin)
+        protected Label AddText(string text, Font font, int bottomMargin)
         {
             var label = new Label { Text = text, AutoSize = true, UseMnemonic = false,
                 Font = font, MaximumSize = new Size(385, 0), Margin = new Padding(0, 0, 0, bottomMargin) };
@@ -5895,8 +5992,15 @@ namespace Offhand.Companion
             return label;
         }
 
+        protected void AddOption(CheckBox option)
+        {
+            option.AutoSize = true;
+            option.Margin = new Padding(0, 0, 0, 16);
+            body.Controls.Add(option);
+        }
+
         protected void AddActions(string dismissText, string dismissDescription, string proceedText,
-            string proceedDescription, Action proceed)
+            string proceedDescription, Action proceed, bool allowRetry = false)
         {
             var actions = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Anchor = AnchorStyles.Right, WrapContents = false, Margin = Padding.Empty };
@@ -5904,7 +6008,15 @@ namespace Offhand.Companion
                 AccessibleDescription = dismissDescription, DialogResult = DialogResult.Cancel, Margin = Padding.Empty };
             var accept = new Button { Text = proceedText, AutoSize = true, TabIndex = 1,
                 AccessibleDescription = proceedDescription, Margin = new Padding(8, 0, 0, 0) };
-            foreach (Button button in new[] { dismiss, accept })
+            var buttons = new List<Button> { dismiss };
+            if (allowRetry)
+            {
+                buttons.Add(new Button { Text = "Check again", AutoSize = true, TabIndex = 1,
+                    DialogResult = DialogResult.Retry, Margin = new Padding(8, 0, 0, 0) });
+                accept.TabIndex = 2;
+            }
+            buttons.Add(accept);
+            foreach (Button button in buttons)
             {
                 button.MinimumSize = new Size(96, 34);
                 if (!SystemInformation.HighContrast) CompanionUi.StyleButton(button, button == accept);
@@ -5921,6 +6033,42 @@ namespace Offhand.Companion
         {
             base.Dispose(disposing);
             if (disposing) { headingFont.Dispose(); emphasisFont.Dispose(); }
+        }
+    }
+
+    internal sealed class SpanReadyDialog : SpanTestPrompt
+    {
+        private readonly CheckBox skip = new CheckBox { Text = "Don't ask again" };
+        internal bool SkipNextTime { get { return DialogResult == DialogResult.OK && skip.Checked; } }
+
+        internal SpanReadyDialog(WoWClientWindow client, bool trial)
+            : base("Offhand Companion", "Are you in-game and ready to span?",
+                "Log in to a character with Offhand enabled and select Windowed in WoW's Graphics settings. " +
+                "For first-time setup, type /offhand guide, choose Use Companion and wait for the guide to ask you to span.")
+        {
+            AddDetail(client.ToString());
+            AddText("Cancel to leave WoW as it is. Auto-span waits for you unless you turn off this reminder. " +
+                "You can turn it back on in the tray menu.", Font, 12);
+            AddOption(skip);
+            AddActions("Cancel", "Leave WoW unchanged.", trial ? "Continue to test" : "Confirm span",
+                "I am in game and ready to continue.", () => DialogResult = DialogResult.OK);
+        }
+    }
+
+    internal sealed class SpanMemoryDialog : SpanTestPrompt
+    {
+        internal SpanMemoryDialog(SpanPreflight.Pressure pressure)
+            : base("Offhand Companion", SpanPreflight.Warn(pressure) ? "Windows is low on memory"
+                : pressure == SpanPreflight.Pressure.Normal ? "Memory warning cleared" : "Memory check unavailable",
+                SpanPreflight.Warn(pressure)
+                    ? "WoW may lose the span or reset its graphics. Save your work, close unused apps and check again."
+                    : "You can continue with the span or cancel to leave WoW unchanged.")
+        {
+            AddDetail(pressure == SpanPreflight.Pressure.Critical ? "Less than 2 GiB of Windows commit capacity remains."
+                : pressure == SpanPreflight.Pressure.Low ? "Less than 4 GiB of Windows commit capacity remains."
+                : "Companion checks system totals only.");
+            AddActions("Cancel", "Leave WoW unchanged.", pressure == SpanPreflight.Pressure.Normal ? "Continue" : "Span anyway",
+                "Proceed with this span.", () => DialogResult = DialogResult.OK, true);
         }
     }
 
@@ -7271,6 +7419,7 @@ namespace Offhand.Companion
         private readonly List<string> activityLogEntries = new List<string>();
         private NotifyIcon trayIcon;
         private ToolStripMenuItem itemAuto;
+        private ToolStripMenuItem itemRestoreSpanPrompt;
         private Timer monitorTimer;
         private ToolTip uiToolTips;
 
@@ -7293,8 +7442,8 @@ namespace Offhand.Companion
         private int spanTestGeneration;
 #endif
         private readonly HashSet<int> restoredPids = new HashSet<int>();
-        private Timer standardRespanTimer;
-        private SpanRollback pendingStandardRespan;
+        private Timer spanVerificationTimer;
+        private SpanRollback pendingSpanRollback;
         private bool spanInProgress;
         private Action cancelLayoutTrial;
         private readonly HashSet<int> failedAutoSpanPids = new HashSet<int>();
@@ -7376,7 +7525,7 @@ namespace Offhand.Companion
                 try
                 {
                     bool ok = action.RestoredBounds.HasValue ? InvokeRestoreWindow(false, false) : InvokeSpanWindow(false);
-                    AddLog(ok ? "CoA graphics restarted. Reapplied the selected window placement."
+                    AddLog(ok ? "CoA graphics restarted. Requested the selected window placement."
                         : "CoA graphics restarted. Window placement needs another attempt.");
                 }
                 finally { recoveringCoADisplay = false; }
@@ -7542,7 +7691,7 @@ namespace Offhand.Companion
                     monitorTimer.Dispose();
                     monitorTimer = null;
                 }
-                StopStandardRespanCheck();
+                StopSpanVerification();
                 if (trayIcon != null)
                 {
                     ContextMenuStrip menu = trayIcon.ContextMenuStrip;
@@ -8156,7 +8305,6 @@ namespace Offhand.Companion
                     appSettings[ForeverControllerAim.Setting] = previous.ToString();
                     return;
                 }
-                if (clientSelection.Current != null) failedAutoSpanPids.Remove(clientSelection.Current.Pid);
                 AddLog("Forever gamepad aim " + (chkControllerAim.Checked ? "on" : "off") + ". Click Span WoW Now to apply.");
             };
             configRight.Controls.Add(chkControllerAim);
@@ -8232,7 +8380,7 @@ namespace Offhand.Companion
             uiToolTips.SetToolTip(btnPartialSpan, "Edit a custom workspace or return to a standard display layout.");
 
             uiToolTips.SetToolTip(chkAutoSpan,
-                "Select Windowed in WoW's Graphics settings before enabling automatic spanning. Companion spans the selected WoW client after the delay. When several clients are open, choose one in the WoW client list. A custom layout auto-spans after you have spanned it once with Span WoW Now on the same monitors.");
+                "Select Windowed in WoW. To allow unattended spans after the delay, choose Don't ask again when you confirm Span WoW Now. Confirm custom layouts once on the same monitors.");
             uiToolTips.SetToolTip(lblDelay,
                 "Wait time before automatically spanning a newly detected WoW window. Use 0 for immediate pre-login spanning.");
             uiToolTips.SetToolTip(numDelaySpan,
@@ -8412,7 +8560,7 @@ namespace Offhand.Companion
             {
                 // Hiding removes the taskbar button without recreating the dashboard window.
                 this.Hide();
-                if (standardRespanTimer == null)
+                if (spanVerificationTimer == null)
                     trayIcon.ShowBalloonTip(2000, "Offhand Running in Tray", "Monitoring in background. Double-click tray icon to restore.", ToolTipIcon.Info);
             };
             this.Controls.Add(btnMinimize);
@@ -8443,7 +8591,7 @@ namespace Offhand.Companion
                     e.Cancel = true;
                     this.Hide();
                     if (tutorialOverlay != null) EndDashboardTutorial(true);
-                    if (standardRespanTimer == null)
+                    if (spanVerificationTimer == null)
                         trayIcon.ShowBalloonTip(1500, "Offhand Minimized", "Running in System Tray. Right-click or double-click to control.", ToolTipIcon.Info);
                 }
                 else if (!e.Cancel)
@@ -9300,7 +9448,7 @@ namespace Offhand.Companion
 
             AppendHelpSection(guide, sectionFont, "After calibration: check your next launch",
                 "Arrange supported panels in WoW. Exit WoW normally, relaunch it, apply your chosen span and confirm that the game, workspace panels and Mainhand HUD return.",
-                "You may then enable Auto-span WoW on launch and leave Companion in the tray. A custom layout auto-spans after you span it once by hand with Span WoW Now; after changing the layout or a monitor, span it by hand once more. The title-bar X minimizes to the tray; Exit Companion closes it and leaves the current span in place.",
+                "For unattended launches, select Don't ask again when confirming Span WoW Now, then enable Auto-span WoW on launch. The tray menu can restore the reminder. Confirm custom layouts again after changing the layout or a monitor. The title-bar X minimizes to the tray. Exit Companion leaves the current span in place.",
                 "Keep Companion running for automatic spanning, active display-disconnect recovery, the remembered Restore Window bounds or an indicated Forever recovery bridge. Restore Window at the top returns WoW to its pre-span window and suspends auto-span for that session. The tray menu provides Pause/Resume background monitoring; manual Span and Restore remain available.");
 
             AppendHelpSection(guide, sectionFont, "Optional: custom workspaces and saved plans",
@@ -9547,6 +9695,11 @@ namespace Offhand.Companion
             };
             trayMenu.Items.Add(itemAuto);
 
+            itemRestoreSpanPrompt = new ToolStripMenuItem("Show span confirmation again")
+                { Enabled = !SpanPreflight.Ask(appSettings) };
+            itemRestoreSpanPrompt.Click += (s, e) => SetSpanConfirmation(true);
+            trayMenu.Items.Add(itemRestoreSpanPrompt);
+
             itemMonitor = new ToolStripMenuItem("Pause background monitoring");
             itemMonitor.Click += (s, e) => { ToggleBackgroundMonitoring(); };
             trayMenu.Items.Add(itemMonitor);
@@ -9585,7 +9738,7 @@ namespace Offhand.Companion
             isExplicitExit = true;
             if (cancelLayoutTrial != null) cancelLayoutTrial();
             windowCoverage.Stop();
-            StopStandardRespanCheck();
+            StopSpanVerification();
             if (monitorTimer != null) monitorTimer.Stop();
             coaWindow.Clear();
             if (remoteSpan != null) InvokeRestoreWindow(false);
@@ -10044,7 +10197,7 @@ namespace Offhand.Companion
             Color displayStatusColor = cText;
             if (!local)
             {
-                lblDisplayInfo.Text = remoteSpan != null
+                lblDisplayInfo.Text = spanVerificationTimer != null ? CheckingSpan : remoteSpan != null
                     ? "Remote Desktop span active. Use Restore Window when done."
                     : session == RemoteDesktop.State.Active
                         ? "Remote Desktop: choose two displays with Span WoW Now."
@@ -10153,7 +10306,7 @@ namespace Offhand.Companion
                         if (!knownWindow)
                             appliedTopologies[proc.Id] = new AppliedTopology { Handle = observedHandle, LayoutKey = layoutKey };
                         selectedLayoutApplied = bridge == CompanionTopologyBridge.BridgeMatch.Current;
-                        if (!selectedLayoutApplied)
+                        if (!selectedLayoutApplied && spanVerificationTimer == null)
                         {
                             string topologyMessage;
                             selectedLayoutApplied = CompanionTopologyBridge.TryWrite(status.WowDir, currentDisplayPlan,
@@ -10179,8 +10332,8 @@ namespace Offhand.Companion
                     coaWindow.Observe(proc, clientSelection.Current, status.WowDir, coaDisplayAction.Plan, coaDisplayAction.RestoredBounds, true);
                 else coaWindow.Clear();
                 if (currentDisplayPlan != null)
-                    lblDisplayInfo.Text = DescribeDashboardLayout(currentDisplayPlan, selectedLayoutApplied,
-                        restored: restoredPids.Contains(proc.Id));
+                    lblDisplayInfo.Text = spanVerificationTimer != null ? CheckingSpan
+                        : DescribeDashboardLayout(currentDisplayPlan, selectedLayoutApplied, restored: restoredPids.Contains(proc.Id));
 
                 if (local) TryRecoverClassicSpan(proc, status, currentDisplayPlan, currentDisplays);
 
@@ -10227,7 +10380,7 @@ namespace Offhand.Companion
                         if (!InvokeSpanWindow(false))
                         {
                             failedAutoSpanPids.Add(proc.Id);
-                            AddLog("Automatic spanning is paused for this WoW process after a failed window operation. Review the diagnostic above, then use Span WoW Now to retry explicitly.");
+                            AddLog("Automatic spanning is paused for this WoW launch. Use Span WoW Now when ready.");
                         }
                     }
                 }
@@ -10554,7 +10707,7 @@ namespace Offhand.Companion
                 : IsRecoveryClient(status.WowDir, clientSelection.Current.WrathWindow))
                 || restoredPids.Contains(process.Id) || !spannedPids.Contains(process.Id) || plan == null)
             { classicRecovery.Remove(process.Id); return; }
-            if (recovery.RestoreToMainhand && standardRespanTimer != null) return;
+            if (spanVerificationTimer != null) return;
             try {
                 var observed = ReadRecoveryObservation(GetWoWWindowHandle(process));
                 bool wasConfirmed = recovery.Confirmed;
@@ -10587,7 +10740,7 @@ namespace Offhand.Companion
                 bool succeeded = InvokeSpanWindow(false, true);
                 recovery.CompleteAttempt(succeeded, DateTime.UtcNow);
                 if (succeeded)
-                    AddLog(RecoveryScope + " graphics recovery restored confirmed bounds, borderless style and clipping. Verifying stability and waiting 10 seconds before re-arming.");
+                    AddLog(RecoveryScope + " graphics recovery requested. Verifying stability and waiting 10 seconds before re-arming.");
                 else AddLog(RecoveryScope + " graphics recovery stopped. Use Span WoW Now or Restore Window; no automatic retry will run.");
             } catch (Exception ex) {
                 recovery.Spent = true;
@@ -10607,7 +10760,7 @@ namespace Offhand.Companion
         private bool InvokeRestoreWindow(bool manual, bool fillConnectedMainhand, ClassicGraphicsRecovery stranded = null)
         {
             if (spanInProgress && !isExplicitExit) return false;
-            StopStandardRespanCheck();
+            StopSpanVerification();
             Process proc = null;
             try
             {
@@ -10740,22 +10893,23 @@ namespace Offhand.Companion
             return InvokeSpanWindow(manual, false);
         }
 
-        private const string CheckingStandardRespan = "Checking whether WoW keeps the span…";
+        private const string CheckingSpan = "Checking whether WoW keeps the span…";
         private int standardDisplayModeGeneration;
         private WoWClientWindow standardRestoreOwner;
 
-        private void StopStandardRespanCheck()
+        private void StopSpanVerification()
         {
-            if (standardRespanTimer == null) return;
-            standardRespanTimer.Dispose();
-            standardRespanTimer = null;
-            pendingStandardRespan.Dispose();
-            pendingStandardRespan = null;
-            if (!IsDisposed && lblLayoutNotice.Text == CheckingStandardRespan) SetLayoutNotice(0, "");
+            if (spanVerificationTimer == null) return;
+            spanVerificationTimer.Dispose();
+            spanVerificationTimer = null;
+            pendingSpanRollback.Dispose();
+            pendingSpanRollback = null;
+            if (!IsDisposed && lblLayoutNotice.Text == CheckingSpan) SetLayoutNotice(0, "");
         }
 
-        private void WatchStandardRespan(WoWClientWindow client, MonitorSelection.Plan plan,
-            IList<MonitorSelection.Display> displays, Size restoredClient, SpanRollback rollback, bool canRestore)
+        private void WatchSpan(WoWClientWindow client, MonitorSelection.Plan plan,
+            IList<MonitorSelection.Display> displays, Size restoredClient, SpanRollback rollback,
+            RemoteDesktop.State session, bool standardRespan, bool canRestore, Action confirmed)
         {
             // WoW can reapply its windowed size after SetWindowPos succeeds.
             // Keep the pre-span window and topology available until WoW settles.
@@ -10766,55 +10920,58 @@ namespace Offhand.Companion
             IntPtr foreground = NativeMethods.GetForegroundWindow();
             uint foregroundOwner;
             NativeMethods.GetWindowThreadProcessId(foreground, out foregroundOwner);
-            canRestore = canRestore && (foregroundOwner == processId || foregroundOwner == currentProcessId);
+            canRestore = standardRespan && canRestore && (foregroundOwner == processId || foregroundOwner == currentProcessId);
             string colorModes = canRestore ? StandardRespanCheck.SelectedColorModes(plan, displays) : null;
             canRestore = canRestore && colorModes != null;
             var elapsed = Stopwatch.StartNew();
-            standardRespanTimer = new Timer { Interval = 250 };
-            pendingStandardRespan = rollback;
-            standardRespanTimer.Tick += (sender, args) =>
+            var stability = new SpanStability();
+            spanVerificationTimer = new Timer { Interval = 250 };
+            pendingSpanRollback = rollback;
+            spanVerificationTimer.Tick += (sender, args) =>
             {
                 try
                 {
                     uint owner;
                     NativeMethods.GetWindowThreadProcessId(handle, out owner);
                     if (IsDisposed || !client.SameWindow(clientSelection.Current) || owner != processId
-                        || generation != displaySelectionGeneration || RemoteDesktop.Read() != RemoteDesktop.State.Local
+                        || generation != displaySelectionGeneration || RemoteDesktop.Read() != session
                         || !spannedPids.Contains(processId))
                     {
-                        StopStandardRespanCheck();
+                        AddLog("Span verification cancelled because the window, session or display selection changed.");
+                        StopSpanVerification();
                         return;
                     }
                     var window = ReadRecoveryObservation(handle);
                     bool visible = NativeMethods.IsWindowVisible(handle);
                     if (NativeMethods.GetForegroundWindow() != foreground || standardDisplayModeGeneration != modeGeneration)
                         canRestore = false;
-                    bool reset = visible && StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient, SpanClipRegion.VisibleBounds(plan))
-                        && SpanClipRegion.Matches(handle, plan, plan.Bounds);
-                    if (StandardRespanCheck.Waiting(reset, canRestore, elapsed.ElapsedMilliseconds)) return;
+                    bool clipMatches = visible && SpanClipRegion.Matches(handle, plan, plan.Bounds);
+                    bool reset = standardRespan && clipMatches
+                        && StandardRespanCheck.MatchesReset(window, handle, plan.Bounds, restoredClient, SpanClipRegion.VisibleBounds(plan));
+                    bool stable = stability.Observe(elapsed.ElapsedMilliseconds, visible, window, plan.Bounds, clipMatches);
+                    if ((standardRespan || !stable) && StandardRespanCheck.Waiting(reset, canRestore, elapsed.ElapsedMilliseconds)) return;
                     using (Process process = OpenLiveClient(client))
                     {
                         if (process == null || process.Id != processId || GetWoWWindowHandle(process) != handle
                             || !MonitorSelection.SameDisplays(displays, ReadDisplays()))
                         {
-                            StopStandardRespanCheck();
+                            AddLog("Span verification cancelled because the client or displays changed.");
+                            StopSpanVerification();
                             return;
                         }
                     }
                     if (!visible || window == null || !window.Usable)
                     {
-                        AddLog("Standard span check ended without a usable visible window. No window change was made.");
-                        StopStandardRespanCheck();
+                        AddLog("Span check ended without a usable visible window.");
+                        StopSpanVerification();
+                        ReportSpanFailure(processId, false);
                         return;
                     }
-                    if (!reset && window.Bounds == plan.Bounds
-                        && (window.Style & (NativeMethods.WS_CAPTION | NativeMethods.WS_THICKFRAME)) == 0
-                        && window.Client == plan.Bounds.Size && SpanClipRegion.Matches(handle, plan, plan.Bounds))
+                    if (stable)
                     {
                         rollback.Commit();
-                        StopStandardRespanCheck();
-                        ReportSpanApplied(processId, plan.Bounds, true, false, false);
-                        RememberManualSpan(processId, plan, displays);
+                        StopSpanVerification();
+                        confirmed();
                         return;
                     }
                     bool restored = false;
@@ -10843,29 +11000,34 @@ namespace Offhand.Companion
                             restoredPids.Add(processId);
                         }
                     }
-                    string readback = "Delayed Standard span check after " + elapsed.ElapsedMilliseconds
+                    string readback = "Delayed span check after " + elapsed.ElapsedMilliseconds
                         + " ms; pre-span client=" + restoredClient + "; visible=" + visible
                         + "; exact reset=" + reset + ". "
                         + WindowInteropDiagnostics.SpanReadback(plan.Bounds, window.Bounds, 0, window);
                     lastSpanBoundsFailure = WindowInteropDiagnostics.FailedSpan(DateTime.UtcNow, plan, readback, outcome);
                     AddLog(readback + " " + outcome);
-                    StopStandardRespanCheck();
+                    StopSpanVerification();
                     ReportSpanFailure(processId, restored);
                 }
                 catch (Exception ex)
                 {
-                    StopStandardRespanCheck();
-                    AddLog("Could not verify the Standard re-span: " + ex.Message);
+                    StopSpanVerification();
+                    AddLog("Could not verify the span: " + ex.Message);
+                    ReportSpanFailure(processId, false);
                 }
             };
-            standardRespanTimer.Start();
+            spanVerificationTimer.Start();
         }
 
         private void ReportSpanFailure(int processId, bool restored)
         {
+            classicRecovery.Remove(processId);
+            failedAutoSpanPids.Add(processId);
             string notice = restored
                 ? "WoW shrank after spanning, so Companion restored your previous window. In WoW, type /reload and wait for it to finish. Then click Span WoW Now again."
-                : "WoW did not keep the span. Click Restore Window, then type /reload in WoW before spanning again.";
+                : "Could not verify the span. Check WoW and use Restore Window if needed.";
+            if (SpanPreflight.Warn(SpanPreflight.Read()))
+                notice = (restored ? "Previous window restored. " : "Check WoW and restore the window if needed. ") + SpanPreflight.LowMemoryAdvice;
             SetLayoutNotice(processId, notice, spanFailed: true);
             AddLog("Span failed. " + notice);
             uint foregroundOwner;
@@ -10937,9 +11099,44 @@ namespace Offhand.Companion
             }
         }
 
+        private void SetSpanConfirmation(bool enabled)
+        {
+            if (SpanPreflight.Ask(appSettings) == enabled) return;
+            string previous;
+            bool present = appSettings.TryGetValue(SpanPreflight.Setting, out previous);
+            appSettings[SpanPreflight.Setting] = enabled.ToString();
+            if (!SaveConfig())
+            {
+                if (present) appSettings[SpanPreflight.Setting] = previous;
+                else appSettings.Remove(SpanPreflight.Setting);
+                AddLog("Could not save the span reminder preference. The previous setting still applies.");
+                return;
+            }
+            itemRestoreSpanPrompt.Enabled = !enabled;
+            AddLog(enabled ? "Span confirmation enabled. Auto-span will wait for a manual confirmation."
+                : "Span confirmation disabled. Use Show span confirmation again in the tray menu to restore it.");
+        }
+
+        private DialogResult ShowSpanPrompt(SpanTestPrompt prompt)
+        {
+            if (Visible && WindowState != FormWindowState.Minimized) return prompt.ShowDialog(this);
+            prompt.StartPosition = FormStartPosition.CenterScreen;
+            prompt.ShowInTaskbar = true;
+            return prompt.ShowDialog();
+        }
+
+        private void DeferAutomaticSpan(int pid, string reason)
+        {
+            failedAutoSpanPids.Add(pid);
+            string message = reason + " Click Span WoW Now when ready.";
+            AddLog(message);
+            SetLayoutNotice(pid, message);
+            trayIcon.ShowBalloonTip(6000, "Offhand: Auto-span paused", message, ToolTipIcon.Info);
+        }
+
         private bool InvokeSpanWindow(bool manual, bool graphicsRecovery, bool trial = false)
         {
-            if (standardRespanTimer != null || spanInProgress) return false;
+            if (spanVerificationTimer != null || spanInProgress) return false;
             spanInProgress = true;
             Process proc = null;
             SpanRollback rollback = null;
@@ -10960,6 +11157,27 @@ namespace Offhand.Companion
                     : "Select a running WoW client in the Companion before spanning its window.");
                 WoWClientWindow confirmedClient = clientSelection.Current;
                 int confirmedGeneration = remoteGeneration;
+                // Keep a queued launch timer from overriding a cancellation, including X or Escape.
+                if (manual) failedAutoSpanPids.Add(proc.Id);
+                bool skipNextTime = false;
+                var readiness = SpanPreflight.BeforeSpan(appSettings, manual, graphicsRecovery || recoveringCoADisplay);
+                if (readiness == SpanPreflight.Readiness.WaitForUser)
+                {
+                    DeferAutomaticSpan(proc.Id, "Log in and follow /offhand guide for first-time setup.");
+                    return false;
+                }
+                if (readiness == SpanPreflight.Readiness.Confirm)
+                {
+                    using (var ready = new SpanReadyDialog(confirmedClient, trial))
+                    {
+                        if (ShowSpanPrompt(ready) != DialogResult.OK) return false;
+                        skipNextTime = ready.SkipNextTime;
+                    }
+                    if (isExplicitExit || IsDisposed || !confirmedClient.SameWindow(clientSelection.Current)
+                        || !IsLiveClient(proc, confirmedClient) || RemoteDesktop.Read() != session
+                        || confirmedGeneration != remoteGeneration)
+                        throw new InvalidOperationException("The WoW window or session changed. Review your selection and try again.");
+                }
                 List<MonitorSelection.Display> displays = ReadDisplays();
                 if (remote)
                 {
@@ -10970,7 +11188,6 @@ namespace Offhand.Companion
                 {
                     try { PreparePhysicalSpanSelection(manual, displays); }
                     catch (OperationCanceledException ex) { AddLog(ex.Message); return false; }
-                    if (manual && !trial) classicRecovery.Remove(proc.Id);
                     plan = null;
                 }
 
@@ -11035,8 +11252,6 @@ namespace Offhand.Companion
                 if (bounds.Width <= 0 || bounds.Height <= 0) throw new Exception("Invalid virtual desktop dimensions.");
                 if (trial)
                 {
-                    // A dismissed review must not immediately be replaced by a queued automatic span.
-                    failedAutoSpanPids.Add(proc.Id);
                     AppliedTopology previous;
                     if (trialKey != null && !(spannedPids.Contains(proc.Id) && appliedTopologies.TryGetValue(proc.Id, out previous)
                         && previous.Handle == handle && previous.LayoutKey == CompanionTopologyBridge.LayoutKey(plan, displays)))
@@ -11053,6 +11268,25 @@ namespace Offhand.Companion
                     if (confirmedGeneration != remoteGeneration || !MonitorSelection.SameDisplays(displays, ReadDisplays()))
                         throw new InvalidOperationException("The displays changed. Review the layout and try again.");
                 }
+
+                bool prompted = false;
+                if (!SpanPreflight.AllowMemory(manual, () =>
+                {
+                    var current = SpanPreflight.Read();
+                    if (!manual && current == SpanPreflight.Pressure.Low)
+                        AddLog("Windows has less than 4 GiB of commit capacity left. The automatic span may be unstable.");
+                    return current;
+                }, pressure =>
+                {
+                    prompted = true;
+                    using (var warning = new SpanMemoryDialog(pressure)) return ShowSpanPrompt(warning);
+                }))
+                {
+                    if (!manual) DeferAutomaticSpan(proc.Id, SpanPreflight.LowMemoryAdvice);
+                    return false;
+                }
+                if (prompted && (confirmedGeneration != remoteGeneration || !MonitorSelection.SameDisplays(displays, ReadDisplays())))
+                    throw new InvalidOperationException("The displays changed. Review the layout and try again.");
 
                 bool canRetryDpi = SpanDpiRetry.Allowed(GraphicsRecoveryTestBuild);
 #if GRAININESS_TEST
@@ -11071,6 +11305,7 @@ namespace Offhand.Companion
                 if (!remote && Array.Exists(plan.Indices, index => DisplayIdentity.IsMirror(displays[index].StableId))
                     && !MonitorSelection.SameDisplays(displays, ReadDisplays()))
                     throw new InvalidOperationException("Windows changed the mirrored displays. Review the current arrangement before spanning.");
+                if (manual && !trial && !remote) classicRecovery.Remove(proc.Id);
                 rollback = new SpanRollback(Path.Combine(status.WowDir, "Interface", "AddOns", "Offhand", "Core", "CompanionTopology.lua"), handle);
                 string topologyUpdate = rollback.PrepareTopology(status.WowDir, plan, displays, trial);
                 if (topologyUpdate != null) AddLog(topologyUpdate);
@@ -11369,24 +11604,32 @@ namespace Offhand.Companion
                 if (remote)
                     remoteSpan = new RemoteSpan { ProcessId = proc.Id, Handle = handle, Displays = displays, Topology = rollback.Topology };
                 SetTaskbarFullscreen(handle, true);
-                if (checkStandardRespan)
-                {
-                    if (!layoutNoticeIsFailure || layoutNoticeProcessId != proc.Id)
-                        SetLayoutNotice(proc.Id, CheckingStandardRespan);
-                    WatchStandardRespan(confirmedClient, plan, displays, oldClientSize, rollback, canRestoreStandard);
-                    rollback = null;
-                }
-                else
-                {
-                    rollback.Commit();
-                    ReportSpanApplied(proc.Id, bounds, manual, remote, plan.IsCustom);
-                    if (manual && !remote && !graphicsRecovery) RememberManualSpan(proc.Id, plan, displays, trialKey);
-                    if (manual && !remote && string.Equals(proc.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)
+                bool showCoAHint = manual && !remote && string.Equals(proc.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)
                         && !File.Exists(Path.Combine(status.WowDir, "Interface", "AddOns", "Offhand", "Core", "CoAWindowConfirm.lua"))
                         && plan.TopologySchema == 1 && !plan.SplitSingle
-                        && original.IsBorderlessOn(Screen.FromRectangle(original.Bounds)))
-                        SetLayoutNotice(proc.Id, "Type /reload in WoW. If the world still stretches across both displays, type /offhand coaspan.");
+                        && original.IsBorderlessOn(Screen.FromRectangle(original.Bounds));
+                int pid = proc.Id;
+                Action confirmed = () =>
+                {
+                    if (skipNextTime) SetSpanConfirmation(false);
+                    ReportSpanApplied(pid, bounds, manual, remote, plan.IsCustom);
+                    if (manual && !remote && !graphicsRecovery) RememberManualSpan(pid, plan, displays, trialKey);
+                    if (showCoAHint)
+                        SetLayoutNotice(pid, "Type /reload in WoW. If the world still stretches across both displays, type /offhand coaspan.");
+                };
+#if GRAININESS_TEST
+                // Bordered experiments have their own drawable-area validation.
+                if (SpanPresentationTest.Mode != SpanTestMode.Baseline)
+                {
+                    rollback.Commit();
+                    confirmed();
+                    return true;
                 }
+#endif
+                SetLayoutNotice(pid, CheckingSpan);
+                WatchSpan(confirmedClient, plan, displays, oldClientSize, rollback, session,
+                    checkStandardRespan, canRestoreStandard, confirmed);
+                rollback = null;
                 return true;
             }
             catch (Exception ex)
@@ -11395,11 +11638,14 @@ namespace Offhand.Companion
                 if (rollbackFailure != null) AddLog(rollbackFailure);
                 if (failedBoundsReadback != null)
                     lastSpanBoundsFailure = WindowInteropDiagnostics.FailedSpan(failedBoundsAt, plan, failedBoundsReadback, rollbackFailure);
-                AddLog(ex.Message);
-                if (manual)
+                string message = ex.Message;
+                if (rollback != null && rollback.WindowChanged && SpanPreflight.Warn(SpanPreflight.Read()))
                 {
-                    MessageBox.Show(ex.Message, "Offhand", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    message += " " + SpanPreflight.LowMemoryAdvice;
+                    if (!manual) DeferAutomaticSpan(proc.Id, SpanPreflight.LowMemoryAdvice);
                 }
+                AddLog(message);
+                if (manual) MessageBox.Show(message, "Offhand", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
             finally

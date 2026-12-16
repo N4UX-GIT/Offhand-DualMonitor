@@ -1,6 +1,8 @@
 param([string]$SourceDirectory = (Join-Path $PSScriptRoot '../Companion/Source'), [string]$OutputPath)
 $ErrorActionPreference='Stop'
 $allowed=@(
+ # System commit headroom at span time. Takes no process handle.
+ 'psapi.dll!GetPerformanceInfo',
  # Overlapped read notification on the CoA addon's own static TOC marker.
  'kernel32.dll!CreateFileW','kernel32.dll!DeviceIoControl','kernel32.dll!CancelIoEx','kernel32.dll!GetOverlappedResult',
  'uxtheme.dll!SetWindowTheme',

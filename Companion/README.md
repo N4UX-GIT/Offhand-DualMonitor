@@ -45,6 +45,36 @@ window. In the world, your character should be centered on Mainhand. If
 scenery and text both look blurry, click **Restore Window**, select
 **Windowed** in WoW's Graphics settings, then click **Span WoW Now** again.
 
+### Confirming a span (Windows development build)
+
+Open Companion whenever you like. When you first click **Span WoW Now** or
+**Test WoW Span**, check the selected WoW client in the reminder. Log in to
+a character with Offhand enabled, select **Windowed** in Graphics and follow
+`/offhand guide` → **Use Companion**. Choose **Confirm span** when the guide
+asks you to span. For a test, choose **Continue to test** and review the layout.
+**Cancel**, Escape or closing the reminder leaves the window unchanged.
+
+The reminder starts enabled, including on upgrade. **Don't ask again** takes
+effect after Companion verifies a successful span. For a test, you must also
+choose **Keep span**. To turn the reminder back on, right-click the Companion
+tray icon and choose **Show span confirmation again**.
+
+While the reminder is enabled, **Auto-span WoW on launch** waits for you to
+click **Span WoW Now**. For unattended launches, confirm a span with **Don't
+ask again** selected and enable Auto-span. Restoring a window is always
+available without this prompt.
+
+Companion checks how much more memory Windows can commit before resizing
+and can check again after a failed resize. This uses system totals only.
+The check runs locally, takes no game process handle and does not track
+other apps, close them or change Windows settings.
+
+With less than 4 GiB of commit capacity remaining, a manual span offers
+**Cancel**, **Check again** and **Span anyway**. Below 2 GiB, automatic
+spanning pauses for that launch. Save your work, close unused apps and
+try **Span WoW Now** when ready. These thresholds are provisional.
+The memory warning stays active even when the setup reminder is off.
+
 ## Start with standard layout
 
 **Standard layout is already selected for a new setup.** For two full monitors,
