@@ -2,7 +2,7 @@
 
 The public Beta 51 wizard already creates the Mainhand HUD when the player
 chooses **Create Mainhand HUD Layout**. Its optional library is Forever only.
-The private `layouts52-03` package uses the Beta 51 version for testing.
+The private `layouts52-05` package uses the Beta 51 version for testing.
 It adds the library to Retail keyboard and mouse and tests automatic pairing
 on Retail and Forever.
 

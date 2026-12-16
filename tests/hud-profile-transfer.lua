@@ -460,6 +460,16 @@ function Minimap:GetPoint() return "CENTER", seat end
 rows = assert(dpp:Preview("fit"))
 assert(#rows == 3 and rows[1].groupCurrent.width == 890 and rows[1].position.x >= 1530)
 assert(rows[2].position.y <= 990 and rows[3].position.y <= 1120 and rows[3].current.height == 320)
+-- A scaled 1x1 seat on Forever does not round-trip to exactly one.
+function seat:GetWidth() return 1.000109195709229 end
+function seat:GetHeight() return .99989 end
+assert(#dpp:Preview("fit") == 3)
+function seat:GetWidth() return 1.01 end
+assert(#dpp:Preview("fit") == 2)
+function seat:GetWidth() return 1 end
+function seat:GetHeight() return 2 end
+assert(#dpp:Preview("fit") == 2)
+function seat:GetHeight() return 1 end
 ghost = true
 function Minimap:GetPoint() return "TOP", UIParent end
 assert(#dpp:Preview("fit") == 1)

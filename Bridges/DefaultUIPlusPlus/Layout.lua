@@ -66,8 +66,12 @@ local function MinimapRow()
     local map = _G.Minimap
     local seat = Parent(map)
     local frame = Parent(seat)
-    if Parent(frame) ~= UIParent or not HUD.Bounds(map, true) or seat:GetWidth() ~= 1 or seat:GetHeight() ~= 1
+    if Parent(frame) ~= UIParent or not HUD.Bounds(map, true)
         or map:GetNumPoints() ~= 1 or seat:GetNumPoints() ~= 1 then return end
+    -- Forever 71427 reads a 1x1 seat back as 1.000109 at this UI scale.
+    local w, h = seat:GetWidth(), seat:GetHeight()
+    if not HUD.PublicNumber(w) or not HUD.PublicNumber(h)
+        or math.abs(w - 1) > .001 or math.abs(h - 1) > .001 then return end
     local point, relative = map:GetPoint()
     local anchor, host = seat:GetPoint()
     if point ~= "CENTER" or relative ~= seat or anchor ~= "CENTER" or host ~= frame then return end
