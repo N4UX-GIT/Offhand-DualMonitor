@@ -11,13 +11,13 @@ import zipfile
 
 from prepare_beta50 import EXE, HASHES as BETA50_HASHES, REPO, ROOT, VERIFIER, git
 
-SOURCE = "28c60076c68f3daad574208243da0268910be013"
+SOURCE = "87000e037c8b71de63900a1972cc1cb8c8feae06"
 TAG = "v2.1.5-beta.51"
 ADDON = f"Offhand-{TAG}.zip"
 COMPLETE = f"Offhand-Complete-{TAG}.zip"
 HASHES = {
-    ADDON: "e9cdc786d0014bb38c96e04ea8e5a06b99bc28fa4ee25555a4980f426b1b0c63",
-    COMPLETE: "384cec545409e44130e07b9f6da22b6a2a33cd245e96f4804e6f77c4705810a3",
+    ADDON: "fec366f43f34b17ab660797dfe703f8a8a36690418e4e5d50f372d589f0b46c0",
+    COMPLETE: "fa35961aca4d77d40b22e68e0eb3cefac983d510f1837dfd573f70565f0dff89",
 }
 # The locally installed copy and the previously published portable build differ.
 LIVE_EXE = "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7"

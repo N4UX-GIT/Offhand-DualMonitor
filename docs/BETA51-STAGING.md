@@ -1,21 +1,20 @@
 # Offhand Beta 51 release preparation
 
-## Local review on December 15, 2026
+## Local review on December 16, 2026
 
-The addon and Complete archives were built from `be805bde`. The reviewed
-revision `28c60076c68f3daad574208243da0268910be013` adds the [Forever test
-records](BETA51-QA.md) with the same 296 addon files. The staged copies
-passed a local simulation of the GitHub draft check. No remote draft or
-release was created during staging.
+The addon and Complete archives were built from `d67da008`. The reviewed
+revision `87000e037c8b71de63900a1972cc1cb8c8feae06` adds the [Forever test
+records](BETA51-QA.md) with the same 296 addon files. These archives replace the
+December 15 build after the Retail bag fix and guide expansion.
 
 | Archive | SHA-256 |
 | --- | --- |
-| Offhand-v2.1.5-beta.51.zip | `e9cdc786d0014bb38c96e04ea8e5a06b99bc28fa4ee25555a4980f426b1b0c63` |
-| Offhand-Complete-v2.1.5-beta.51.zip | `384cec545409e44130e07b9f6da22b6a2a33cd245e96f4804e6f77c4705810a3` |
+| Offhand-v2.1.5-beta.51.zip | `fec366f43f34b17ab660797dfe703f8a8a36690418e4e5d50f372d589f0b46c0` |
+| Offhand-Complete-v2.1.5-beta.51.zip | `fa35961aca4d77d40b22e68e0eb3cefac983d510f1837dfd573f70565f0dff89` |
 
 Complete contains the published Windows Companion 2.1.9 Beta 7. The
 executable matched its published hash. The [display switching test](BETA51-QA.md#december-15--published-windows-companion-beta-7-display-switching)
-passed with that executable. The earlier backpack and restart checks used a
+passed with that executable. The December 16 backpack and restart checks used a
 different local build of Beta 7. DPP's own main bar can remain outside the
 single-screen window. The game selected layout 5 at login. Applying the linked
 layout restored layout 9 through reload. The cause of the native selection
