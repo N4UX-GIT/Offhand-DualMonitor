@@ -2334,6 +2334,27 @@ local bagPoint = recoveryBag.points[#recoveryBag.points]
 assert(bagPoint and bagPoint[1] == "BOTTOMRIGHT" and bagPoint[3] == "BOTTOMRIGHT",
     "the backpack must recover above the lower-right action UI")
 do
+    local oldRetail, oldForever = addon.isRetail, addon.isForever
+    addon.isRetail, addon.isForever = true, false
+    local single = { topologyStatus = "MISMATCH", isSpanned = false }
+    for _, name in ipairs({"ContainerFrameCombinedBags", "ContainerFrame6", "ContainerFrame1"}) do
+        local saved = addon.db.savedWorkspacePositions[name]
+        local position = {x = 12, y = 900}
+        addon.db.savedWorkspacePositions[name] = position
+        local bag = makeMockFrame(name, 178, 346)
+        bag:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -450, 80)
+        local anchor = bag.points[1]
+        for attempt = 1, 2 do
+            assert(not addon.Canvas:PlaceForSingleScreenRecovery(bag, single)
+                and bag.points[1] == anchor and #bag.points == 1
+                and addon.db.savedWorkspacePositions[name] == position,
+                "Retail must retain native bag anchors on single-screen recovery and retry: " .. name)
+        end
+        addon.db.savedWorkspacePositions[name] = saved
+    end
+    addon.isRetail, addon.isForever = oldRetail, oldForever
+end
+do
     local previous = addon.Bridges
     local map = makeMockFrame("WorldMapFrame", 600, 400)
     local saved = addon.db.savedWorkspacePositions.WorldMapFrame

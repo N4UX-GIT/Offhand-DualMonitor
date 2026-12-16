@@ -1,5 +1,7 @@
 # Beta 51 candidate | Forever QA
 
+See the [Retail test and follow-up fix](BETA51-RETAIL-QA.md) for the separate December 16 run.
+
 ## December 15 | Published Windows Companion Beta 7 display switching
 
 **Passed for the linked HUD and panel switch on Forever 1.60.1.71427.**

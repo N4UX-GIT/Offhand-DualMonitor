@@ -344,13 +344,17 @@ function Placement.InstallSingleScreen(Canvas, services)
             end
         end
         if not recovery then return false end
+        -- Retail lays out the combined backpack and reagent bag together.
+        -- A shared fallback point would stack every saved bag on the same slots.
+        local nativeBag = name == "ContainerFrameCombinedBags" or tostring(name):match("^ContainerFrame%d+$")
+        if Offhand.isRetail and nativeBag then return false end
         if frame.SetClampedToScreen then pcall(frame.SetClampedToScreen, frame, true) end
         if frame.ClearAllPoints and frame.SetPoint then
             pcall(function()
                 frame:ClearAllPoints()
                 if name == "CharacterFrame" then
                     frame:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 24, -80)
-                elseif name == "ContainerFrameCombinedBags" or tostring(name):match("^ContainerFrame%d+$")
+                elseif nativeBag
                     or (Offhand.Bridges and Offhand.Bridges:MatchName("bagNamespace.recoveryAnchor", tostring(name))) then
                     frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", bagX, bagY)
                     local bags = Offhand.isForever and Offhand.BagPersistence

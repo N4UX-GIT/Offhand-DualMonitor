@@ -10,6 +10,9 @@ Existing Blizzard layouts stay in place. **Import Blizzard layouts** is optional
 
 ## Other changes
 
+- On Forever, use HUD preview in Offhand's recovery settings to review DefaultUI++ or ElvUI frame positions before creating a profile. Switching Offhand layouts leaves those addons' profiles selected.
+- Closing the backpack on Forever cancels pending attempts to reopen it. Offhand waits until combat ends before retrying a delayed restore.
+- On Retail, the reagent bag now opens beside the combined backpack after you return to one screen.
 - Forever keeps your character's layout library when reading Companion recovery data. Offhand also checks for workspace shifts after reloads and instance transitions.
 - OpenMap 0.8.19 supports both quest log width settings. Auto Fit can refit a widened quest log. Use `/offhand recovermap` to bring the window back to Mainhand.
 - On Forever with DaylightUI 2.8.6, **Apply and reload** creates or reuses a separate profile aligned to Mainhand. Thanks to Kintrok for [PR #211](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/211).

@@ -144,18 +144,32 @@ do
     Login()
     local notice = assert(frames.OffhandWhatsNewFrame)
     assert(notice:IsShown() and notice.heading.text==current.L.WHATS_NEW_51_LAYOUTS_TITLE)
-    assert(notice.body.text:find("Manage layouts",1,true) and #notice.pages==2)
+    assert(notice.body.text:find("Import Blizzard layouts",1,true) and notice.body.text:find("one free character slot",1,true))
+    assert(table.concat(notice.pages,",")=="LAYOUTS,DISPLAYS,HUD,PROFILES,ADDONS,FOREVER,BAGS")
     notice.next:Click()
-    assert(notice.heading.text==current.L.WHATS_NEW_51_FOREVER_TITLE)
-    assert(notice.body.text:find("OpenMap",1,true))
+    assert(notice.heading.text==current.L.WHATS_NEW_51_DISPLAYS_TITLE)
+    assert(notice.body.text:find("panel preset",1,true) and notice.body.text:find("Span WoW Now",1,true))
     notice.previous:Click()
-    assert(notice.page==1)
+    assert(notice.page==1 and notice.heading.text==current.L.WHATS_NEW_51_LAYOUTS_TITLE)
+    notice.next:Click()
+    for _, term in ipairs({"ElvUI", "Kintrok", "/offhand diag addons", "OpenMap", "/offhand diag merchant capture"}) do
+        notice.next:Click()
+        assert(notice.body.text:find(term,1,true), term)
+    end
+    notice.previous:Click()
+    assert(notice.page==6 and notice.heading.text==current.L.WHATS_NEW_51_FOREVER_TITLE)
     notice.next:Click()
     notice.next:Click()
     assert(not notice:IsShown() and OffhandDB.lastSeenRelease==current.fullVersion)
     current.isForever = false
     current.WhatsNew:Open(metrics)
-    assert(#notice.pages==1 and notice.pages[1]=="FOREVER")
+    assert(#notice.pages==1 and notice.pages[1]=="ADDONS")
+    assert(notice.heading.text==current.L.WHATS_NEW_51_ADDONS_TITLE)
+    notice.next:Click()
+    assert(not notice:IsShown())
+    current.isForever = true
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(notice:IsShown() and notice.page==1 and #notice.pages==7)
     current.WhatsNew:Dismiss()
 end
 
@@ -665,7 +679,7 @@ local function CheckTranslation(locale)
         if page > 1 then dialog.next:Click() end
         if addon.fullVersion == "2.1.5-beta.51" then
             local key = "WHATS_NEW_51_" .. dialog.pages[page]
-            assert(#dialog.pages == 2 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
+            assert(#dialog.pages == 7 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
             assert(dialog.body.text:find(addon.L[key .. "_BODY"],1,true), locale)
         elseif addon.fullVersion == "2.1.5-beta.50" then
             local key = "WHATS_NEW_50_" .. dialog.pages[page]

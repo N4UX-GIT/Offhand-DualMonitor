@@ -12,6 +12,8 @@
 
 ### Workspace and map
 
+- On Retail, the reagent bag opens beside the combined backpack when you return to a single window.
+- On Forever, closing the backpack cancels pending attempts to reopen it. Offhand waits for combat to end before retrying a delayed restore.
 - After a reload or instance transition, Offhand checks for a shifted workspace and realigns its background without changing your UI scale.
 - OpenMap scaling and recovery now recognize both quest log width settings in 0.8.19, including when the quest log starts closed. Offhand keeps the saved size intact when the active width setting conflicts with an older workspace snapshot.
 - With Auto Fit on, widening the quest log while OpenMap is open now refits the window if it spills off the monitor. `/offhand recovermap` brings the whole window onto Mainhand, including the bottom edge on shorter displays.
@@ -19,6 +21,7 @@
 
 ### Addon compatibility
 
+- On Forever, review DefaultUI++ and ElvUI frame positions in HUD preview before creating a profile. Display links leave each addon's profile selection alone.
 - Offhand now checks more addon window moves before remembering them. If an addon changes a window during placement, Offhand leaves the new position alone. Support can trace startup, layout and secondary window failures with `/offhand diag addons`.
 
 - Offhand pauses repeated failed background operations and retries them independently. The addon window browser flags changed identities and placement conflicts. Saved placements remain available for review when an addon replaces a window.
