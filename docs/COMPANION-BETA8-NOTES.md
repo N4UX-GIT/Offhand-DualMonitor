@@ -25,3 +25,8 @@ choose **Show span confirmation again** from the tray menu.
 This Windows update works with Offhand 2.1.5 Beta 51. You can keep your
 existing addon installation. If WoW offers a linked HUD after resizing,
 check the proposed layout before you apply it and reload if prompted.
+
+If the minimap or buffs sit above a shorter monitor, check that your HUD
+matches the current screen setup. For Blizzard's HUD, use **Create Mainhand
+HUD Layout** in Offhand while spanned and reload when prompted. If you use
+DefaultUI++, select the matching profile in that addon separately.

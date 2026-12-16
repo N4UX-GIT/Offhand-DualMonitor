@@ -12,8 +12,9 @@ and download links unchanged until a separate release is approved.
 [Portable release notes](COMPANION-BETA8-NOTES.md) ·
 [Store submission draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md)
 
-**Result.** Manual span and restore passed on both clients. A matching
-HUD still needs a separate check on this mixed-height arrangement.
+**Result.** Manual span and restore passed on both clients. On Forever,
+the native HUD fit the game monitor. The existing DefaultUI++ profile
+left the minimap and top bar outside it even after applying a linked HUD.
 No release, tag or Store submission was made.
 
 | Artifact | SHA-256 |
@@ -51,6 +52,49 @@ the packaged executable. Left workspace 1440 × 2560, right game area
   Companion, original INI, Forever display configuration and launcher
   selection. No linked HUD was applied or created in this pass.
 
+### Mixed-height HUD retest on 16 December
+
+Used the same Companion and addon builds, characters and displays as above.
+A temporary helper recorded frame bounds in UIParent units five seconds
+after entering the world or resizing. Screenshots covered the entire
+canvas, including the area above the right monitor. For each repeat span,
+restored the window and kept the two-screen layout available without
+accepting a different one-screen copy.
+
+- **Forever with DefaultUI++ 0.8.4.** Accepted the spanned Offhand Main
+  offer with **Apply** and **Reload UI**. The working layout was active
+  (ID 9, six custom layouts). WorldFrame matched the expected game area
+  at (1181.5, 4.9), size 2100.5 × 1181.5. The minimap bottom measured
+  1918.1 after reload and 1918.2 on repeat, above the visible top of
+  1186.4. The top data bar also stayed off screen. The main buttons
+  were visible in the span. No DefaultUI++ profile switch was tested.
+- **Forever with DefaultUI++ disabled for this character.** On relaunch
+  the client reported ID 5 and five custom layouts. The same viewport
+  now contained the minimap (top 1128.9), buffs (top 1176.4) and main
+  action bar (bottom 27.7). All three rectangles matched before reload,
+  after reload and on repeat. The objective tracker was hidden. Both the
+  active layout and addon selection differed between sessions, so this
+  comparison cannot isolate a single cause. Restored the original addon
+  selection and checked its hash.
+- **Retail.** After the initial geometry reload, layout 7 left the
+  minimap bottom at 1639.9 above a game area ending at 1101.7. The helper
+  opened Beta 51's existing confirmation dialog. This bypassed discovery
+  of the prompt. Clicked **Create Mainhand HUD Layout** and **Reload UI**.
+  Layout 6 brought the minimap, buffs and objective tracker inside the
+  game area (tops 993.7, 995.7 and 753.9). Restore selected layout 1.
+  Repeating the span without a reload selected 6 with the same four
+  custom layouts. All three rectangles, the main bar, map and combined
+  backpack matched their post-reload measurements to 0.1 UI units. The
+  saved workspace panels still overlapped. The last BugGrabber session
+  recorded the existing ElvUI and MerathilisUI dependency warnings.
+
+Neither helper log recorded blocked or forbidden actions. This was an
+out-of-combat check. Closed the clients, removed both temporary helpers,
+restored the original Retail installation, verified ten saved Offhand
+files per client against backups and returned the prior private Companion
+to the tray with its original settings. Native Edit Mode changes may
+persist separately from these files.
+
 **Automated evidence.** The 26 Companion PowerShell checks include
 synthetic rollback, memory thresholds, recovery, language selection,
 scaled dialogs and Store package validation. The packaged graphics
@@ -64,9 +108,10 @@ cases remain deferred. The bridge audit and 281 Lua suites passed.
 Defender found no threats in the EXE, portable ZIP, local complete ZIP
 or unsigned MSIX. The complete ZIP is a QA artifact only.
 
-**Before publication.** Retest with the linked Forever HUD applied and a
-matching Retail Mainhand HUD. Confirm the Store version against live and
-pending submissions before upload. Critical memory pressure, automatic
+**Before publication.** Keep the DefaultUI++ profile guidance in the
+release notes. The locally installed Store package is 2.1.907.0.
+Confirm the new version against live and pending submissions before
+upload. Critical memory pressure, automatic
 startup, rollback and missing-library recovery were tested with fixtures.
 No deliberate system exhaustion or deletion of live libraries was used.
 Catalog and control checks do not establish translation quality in every

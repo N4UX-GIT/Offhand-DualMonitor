@@ -20,14 +20,19 @@ This is a fixture result. No live character files were removed to force recovery
 
 ## Mixed-height displays | top HUD outside the visible game area
 
-During the [Beta 8 pass](COMPANION-NEXT-RELEASE-PREPARATION.md#local-checks-on-16-december-2026),
-the game and workspace occupied the intended displays. After reload,
-top-anchored HUD elements remained above the shorter right display with
-an older Retail layout and with a pending Forever layout offer. The
-[earlier Retail run](BETA51-RETAIL-QA.md) reproduced this on Beta 7 before
-creating a matching Mainhand HUD. Retest the offer and HUD creation paths
-with matching layouts before attributing this symptom to window sizing.
-Check minimap, buffs and tracker bounds after reload and a second span.
+The [Beta 8 retest](COMPANION-NEXT-RELEASE-PREPARATION.md#mixed-height-hud-retest-on-16-december)
+confirmed correct game and workspace bounds. As in the
+[Beta 7 run](BETA51-RETAIL-QA.md), creating a matching Retail Mainhand
+HUD brought the minimap, buffs and tracker into view across reload and
+a second span. Check whether returning users can find this action when
+their saved geometry changes.
+
+**Forever follow-up.** With DefaultUI++ 0.8.4 and the existing profile,
+applying the linked Blizzard copy left the minimap and top bar above
+the shorter display. The native minimap and buffs fit with DefaultUI++
+disabled, but login also changed the active layout from 9 to 5. Retest
+with the same working layout and a matching DefaultUI++ profile. Check
+the one-screen bar as well. Keep this separate from Companion window sizing.
 
 ## Retail housing décor right-click blocked
 
