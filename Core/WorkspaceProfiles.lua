@@ -108,15 +108,14 @@ function Profiles:List()
     return list, store and store.active
 end
 
-local function NextForDisplay(list, index, store)
+local function DisplayFilter(store)
     local m = Offhand.Viewport and Offhand.Viewport:GetMetrics()
     local topology = m and m.companionTopology and _G.OffhandCompanionTopology
     local linked = type(topology)=="table" and type(topology.workspaceProfileID)=="string"
         and "companion_"..topology.workspaceProfileID
     local regions = {}
     for _, region in ipairs(m and m.workspaceRegions or {}) do regions[region.id]=true end
-    for step=1,#list do
-        local item = list[(index-1+step) % #list+1]
+    return function(item)
         local compatible = not item.id:match("^companion_") or item.id==linked
         if compatible and m then
             local state=store.items[item.id].state
@@ -129,7 +128,29 @@ local function NextForDisplay(list, index, store)
                 if type(position)=="table" and position.regionId and not regions[position.regionId] then compatible=false end
             end
         end
-        if compatible then return item end
+        return compatible
+    end
+end
+
+-- Matching a display link is read-only. Do not create a default store on
+-- characters that have never used panel presets.
+function Profiles:DisplayPanels()
+    if not Offhand.db.workspaceProfiles then return {} end
+    local list, active = self:List()
+    if not active then return {} end
+    local compatible = DisplayFilter(Offhand.db.workspaceProfiles)
+    local result = {}
+    for _, item in ipairs(list) do
+        if compatible(item) then result[#result+1] = item end
+    end
+    return result, active
+end
+
+local function NextForDisplay(list, index, store)
+    local compatible = DisplayFilter(store)
+    for step=1,#list do
+        local item = list[(index-1+step) % #list+1]
+        if compatible(item) then return item end
     end
     return list[index]
 end

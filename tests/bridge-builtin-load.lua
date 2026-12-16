@@ -106,7 +106,10 @@ end
 
 local function Registered()
     local set = {}
-    for _, id in ipairs(Client.addon.Bridges:List()) do set[id] = true end
+    for _, id in ipairs(Client.addon.Bridges:List()) do
+        assert(Client.addon.AddonResilience:Registration(id)=="bridge", id .. " missed the common dispatch checks")
+        set[id] = true
+    end
     return set
 end
 

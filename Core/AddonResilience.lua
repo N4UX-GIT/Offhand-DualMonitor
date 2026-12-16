@@ -1,0 +1,226 @@
+-- Session-only observations. No inventory scans, timers, persistent versions
+-- or blanket enable/disable decisions. An addon may have several independent
+-- integrations, and its window objects may be replaced after a load screen.
+local _, Offhand = ...
+local R = {}
+Offhand.AddonResilience = R
+local registrations, faults, missing = {}, {}, {}
+local windows = setmetatable({}, {__mode="k"})
+local function Now()
+    return GetTime and GetTime() or 0
+end
+
+function R:Register(id, kind)
+    if kind == "bridge" or not registrations[id] then registrations[id] = kind end
+end
+
+function R:Registration(id)
+    return registrations[id]
+end
+
+-- Probe at the point of use, including after lazy module replacement.
+-- Only retain a failed requirement. Never cache a vendor function or DB.
+function R:Capability(id, feature, absent)
+    if absent then
+        missing[id] = missing[id] or {}
+        missing[id][feature] = absent
+    elseif missing[id] then
+        missing[id][feature] = nil
+        if not next(missing[id]) then missing[id] = nil end
+    end
+end
+
+-- Only automatically repeated work can pause. Explicit actions, predicates,
+-- ownership, release and cleanup must always get their normal dispatch.
+local function Failed(previous, retryable)
+    local failure = previous or {count=0}
+    failure.count = math.min(10, failure.count + 1)
+    if retryable and failure.count >= 3 and GetTime then
+        failure.retry = Now() + math.min(60, 5 * 2^(failure.count-3))
+    end
+    return failure
+end
+
+local function Result(id, operation, retryable, ok, ...)
+    local issues = faults[id]
+    if not ok then
+        issues = issues or {}
+        faults[id] = issues
+        issues[operation] = Failed(issues[operation], retryable)
+    elseif issues then
+        issues[operation] = nil
+        if not next(issues) then faults[id] = nil end
+    end
+    return ok, ...
+end
+
+function R:Call(id, operation, retryable, handler, ...)
+    local failure = faults[id] and faults[id][operation]
+    if retryable and failure and failure.retry and Now() < failure.retry then return nil end
+    return Result(id, operation, retryable, pcall(handler, ...))
+end
+
+-- Rule identity scopes failures to one profile and one placement. A new
+-- root, even with the same global name, has to pass the original checks.
+function R:Ready(record, frame)
+    if issecretvalue and issecretvalue(frame) then return false end
+    local state = windows[record]
+    if not state then return true end
+    if state.frame ~= frame then windows[record] = nil; return true end
+    return not state.retry or Now() >= state.retry
+end
+
+function R:Observe(record, frame, reason, retryable)
+    if type(record) ~= "table" then return end
+    if not reason then windows[record] = nil; return end
+    local state = windows[record]
+    if state and (state.frame ~= frame or state.reason ~= reason) then state = nil end
+    if retryable then state = Failed(state, true) end
+    state = state or {}
+    state.frame, state.reason = frame, reason
+    windows[record] = state
+end
+
+function R:Problem(record, frame)
+    if issecretvalue and issecretvalue(frame) then return "restricted" end
+    local state = windows[record]
+    if state and state.frame == frame then return state.reason end
+end
+
+-- Never erase a point written by another mover. A failed second SetPoint
+-- may leave just our first point, which is safe to roll back if unchanged.
+local function Matches(frame, index, point, tolerance)
+    local p, parent, rp, x, y = frame:GetPoint(index)
+    return p == point[1] and (parent or UIParent) == (point[2] or UIParent)
+        and rp == point[3] and math.abs(x-point[4]) < tolerance and math.abs(y-point[5]) < tolerance
+end
+
+local function Write(frame, point, second, tolerance, inPlace)
+    if not inPlace then
+        frame:ClearAllPoints()
+        if frame:GetNumPoints() ~= 0 then return false end
+    end
+    frame:SetPoint(unpack(point, 1, 5))
+    if frame:GetNumPoints() ~= 1 or not Matches(frame, 1, point, tolerance) then return false end
+    if not second then return true end
+    frame:SetPoint(unpack(second, 1, 5))
+    return frame:GetNumPoints() == 2 and
+        ((Matches(frame, 1, point, tolerance) and Matches(frame, 2, second, tolerance))
+        or (Matches(frame, 2, point, tolerance) and Matches(frame, 1, second, tolerance)))
+end
+
+local function Rollback(frame, original, previousSecond, target, second)
+    if second and frame:GetNumPoints() == 1 and Matches(frame, 1, target, .01) then
+        frame:ClearAllPoints()
+    end
+    if frame:GetNumPoints() ~= 0 then return end
+    frame:SetPoint(unpack(original, 1, 5))
+    if previousSecond and frame:GetNumPoints() == 1 and Matches(frame, 1, original, .01) then
+        frame:SetPoint(unpack(previousSecond, 1, 5))
+    end
+end
+
+function R:Anchor(frame, target, original, second, previousSecond, tolerance, inPlace)
+    local ok, accepted = pcall(Write, frame, target, second, tolerance or .01, inPlace)
+    if ok and accepted then return true end
+    pcall(Rollback, frame, original, previousSecond, target, second)
+    return false
+end
+
+function R:ApplyDefault(id, name, frame, target, original, second, previousSecond, inPlace, tolerance)
+    local operation = "anchor." .. name
+    local issues = faults[id]
+    local failure = issues and issues[operation]
+    if failure and failure.frame ~= frame then failure = nil end
+    if failure and failure.retry and Now() < failure.retry then return false end
+    if self:Anchor(frame, target, original, second, previousSecond, tolerance or .6, inPlace) then
+        if issues then
+            issues[operation] = nil
+            if not next(issues) then faults[id] = nil end
+        end
+        return true
+    end
+    issues = issues or {}
+    faults[id] = issues
+    failure = Failed(failure, true)
+    failure.frame = frame
+    issues[operation] = failure
+    return false
+end
+
+local function Version(id)
+    local getter = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    if getter then
+        local ok, value = pcall(getter, id, "Version")
+        if ok and not (issecretvalue and issecretvalue(value)) and type(value) == "string" then
+            return value:sub(1,48):gsub("[|%c]", "")
+        end
+    end
+    return "unknown"
+end
+
+-- Called on demand only. Report identities and decisions, never raw error
+-- messages, frame contents, user data, or the vendor's settings table.
+function R:Report(filter)
+    filter = (filter or ""):lower()
+    local rows, aliases, count, saved = {}, {}, 0, 0
+    local function Match(id)
+        return filter == "" or filter == id:lower() or aliases[id]
+    end
+    if filter ~= "" then
+        for _, id in ipairs(Offhand.Bridges:List()) do
+            local bridge = Offhand.Bridges:Get(id)
+            if type(bridge.addons) == "table" then
+                for _, name in ipairs(bridge.addons) do
+                    if type(name) == "string" and name:lower() == filter then aliases[id] = true end
+                end
+            end
+        end
+    end
+    local function Add(id, detail)
+        rows[#rows+1] = id .. " (" .. Version(id) .. ") " .. detail
+    end
+    for id, kind in pairs(registrations) do
+        if Match(id) then
+            count = count+1
+            if filter ~= "" then Add(id, kind .. " registered") end
+        end
+    end
+    for id, features in pairs(missing) do
+        if Match(id) then
+            for feature, requirement in pairs(features) do
+                Add(id, feature .. " missing=" .. requirement)
+            end
+        end
+    end
+    for id, issues in pairs(faults) do
+        if Match(id) then
+            for operation, issue in pairs(issues) do
+                local delay = math.max(0, math.ceil((issue.retry or 0)-Now()))
+                Add(id, operation .. " failed" .. (delay > 0 and (" retry in " .. delay .. "s") or ""))
+            end
+        end
+    end
+    local function List(records, kind)
+        if type(records) ~= "table" then return end
+        for name, record in pairs(records) do
+            local owner = type(record) == "table" and record.owner
+            if type(name) == "string" and type(owner) == "string" and Match(owner) then
+                saved = saved+1
+                local reason = self:Problem(record, _G[name])
+                if reason or filter ~= "" then
+                    Add(owner, kind .. " " .. name .. " " .. (reason or (_G[name] and "saved" or "not-created")))
+                end
+            end
+        end
+    end
+    local db = Offhand.db or {}
+    local scanner = type(db.addonScanner) == "table" and db.addonScanner or {}
+    List(db.learnedAddonWindows, "manual")
+    List(scanner.placements, "fixed")
+    List(scanner.rules, "scanner")
+    table.sort(rows)
+    Offhand:Print("Addon integrations=%d saved rules=%d details=%d", count, saved, #rows)
+    for i=1,math.min(#rows,24) do Offhand:Print("%s", rows[i]) end
+    if #rows > 24 then Offhand:Print("Filter with /offhand diag addons <folder>.") end
+end

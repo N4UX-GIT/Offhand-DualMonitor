@@ -66,7 +66,7 @@ EllesmereUI = {
     ImportProfileInteractive = function(options) importOptions = options; return true end,
 }
 
-dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/EllesmereUI/Layout.lua" })
+dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/Shared/HUDGeometry.lua", "Bridges/Shared/HUDPreview.lua", "Bridges/EllesmereUI/Layout.lua" })
 local transfer = assert(addon.HUDTransfer)
 local rows, name = transfer:Preview("ellesmere")
 assert(name == "Offhand" and snapshots == 0 and not importOptions, "preview must only read geometry")
@@ -441,13 +441,25 @@ local saves = 0
 C_EditMode.GetLayouts = function() return savedLayouts end
 C_EditMode.SaveLayouts = function(value) saves = saves + 1; savedLayouts = value end
 Constants = {EditModeConsts = {EditModeMaxLayoutsPerType = 2}}
+local blocked, reason = addon.Mainhand:SaveHUDTransferFallback(context, rows)
+assert(not blocked and reason == "save-api" and saves == 0, "missing layout registration must prevent a write")
+local notices = 0
+C_EditMode.OnLayoutAdded = function(id, activate, imported)
+    assert(id == 5 and not activate and not imported and saves == 1)
+    notices = notices + 1
+end
+local saveLayouts = C_EditMode.SaveLayouts
+C_EditMode.SaveLayouts = function() end
+assert(not addon.Mainhand:SaveHUDTransferFallback(context, rows) and notices == 0,
+    "a silently declined write must not register a nonexistent fallback")
+C_EditMode.SaveLayouts = saveLayouts
 local saved, fallbackName = addon.Mainhand:SaveHUDTransferFallback(context, rows)
 assert(saved and savedLayouts.activeLayout == 4 and #savedLayouts.layouts == 2
     and savedLayouts.layouts[2].layoutName == fallbackName
     and savedLayouts.layouts[2].systems[3].anchorInfo.offsetX == 1785
     and savedLayouts.layouts[1].systems[3].anchorInfo.offsetX == -300,
     "the reverse transfer must create an inactive copy and preserve the source layout")
-assert(addon.Mainhand:SaveHUDTransferFallback(context, rows) and saves == 1,
+assert(addon.Mainhand:SaveHUDTransferFallback(context, rows) and saves == 1 and notices == 1,
     "an identical fallback must reuse its slot even when the layout list is full")
 rows[3].anchor.offsetX = 1800
 local success, failure = addon.Mainhand:SaveHUDTransferFallback(context, rows)

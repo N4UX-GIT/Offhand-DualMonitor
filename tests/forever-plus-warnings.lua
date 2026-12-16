@@ -44,6 +44,7 @@ local function ReadSource(path)
     return text
 end
 assert(loadfile("Core/MainhandGeometry.lua"))("Offhand", addon)
+assert(loadfile("Core/AddonResilience.lua"))("Offhand", addon)
 assert(loadfile("Core/Bridges.lua"))("Offhand", addon)
 assert(loadfile("Core/HUDCompatibility.lua"))("Offhand", addon)
 assert(loadfile("Bridges/Shared/DefaultAnchors.lua"))("Offhand", addon)
@@ -178,6 +179,7 @@ assert(addon.Bridges.errors.ForeverPlus == nil, "the bridge must not raise throu
 -- Inert on a non-Forever client.
 GetBuildInfo = function() return "12.0.1", "70000", "Nov 1 2026", 120107 end
 local retail = {db = {enabled = true, seamRedirect = true}}
+assert(loadfile("Core/AddonResilience.lua"))("Offhand", retail)
 assert(loadfile("Core/Bridges.lua"))("Offhand", retail)
 assert(loadfile("Bridges/Shared/DefaultAnchors.lua"))("Offhand", retail)
 assert(loadfile("Bridges/ForeverPlus/Bridge.lua"))("Offhand", retail)

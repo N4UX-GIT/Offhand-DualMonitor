@@ -72,7 +72,7 @@ local fitter = Shared.NewAnchorFitter({
 
 -- D:ResetWindow (Decursive.lua) centres the list windows at 0,0 instead of their XML spots. A
 -- second fitter, so each fitter remembers its own spot for the same window.
-local resetFitter = Shared.NewAnchorFitter({
+local resetFitter = Shared.NewOwnedFitter("Decursive", {
     ["DecursivePriorityListFrame reset"] = { "CENTER", "CENTER", 0, 0, get = global("DecursivePriorityListFrame") },
     ["DecursiveSkipListFrame reset"] = { "CENTER", "CENTER", 0, 0, get = global("DecursiveSkipListFrame") },
     ["DecursivePopulateListFrame reset"] = { "CENTER", "CENTER", 0, 0, get = global("DecursivePopulateListFrame") },
@@ -163,4 +163,4 @@ function bridge:GetDiagnostics()
         .. " DecursiveRepairs=" .. tostring(repairs)
 end
 
-if Shared.Register("Decursive", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Decursive", bridge, fitter)

@@ -8,7 +8,7 @@ UIParent = {GetEffectiveScale = function() return 0.35 end,
 local combat = false
 InCombatLockdown = function() return combat end
 addon.Viewport = {GetMetrics = function() return m end}
-for _, name in ipairs({"Core/WorkspaceRegions.lua", "Core/MainhandGeometry.lua", "Core/Bridges.lua",
+for _, name in ipairs({"Core/WorkspaceRegions.lua", "Core/MainhandGeometry.lua", "Core/AddonResilience.lua", "Core/Bridges.lua",
     "Bridges/Shared/WrathActionBars.lua"}) do assert(loadfile(name))("Offhand", addon) end
 local function bar(id, x, y, factor)
     local f = {id = id, x = x, y = y, shown = true, writes = 0, parent = UIParent}
@@ -67,4 +67,9 @@ a.header = {IsVisible = function() return false end, GetAlpha = function() retur
 bars:Report()
 assert(table.concat(lines, "\n"):find("Dominos 1 | visible=false | alpha=0.00", 1, true))
 assert(a.writes == 2 and b.writes == 1)
+Bartender4.GetModule = function() error("provider changed") end
+bars:Update(m)
+assert(a.writes == 3, "a broken Bartender4 must not stop Dominos discovery")
+bars:Update()
+assert(a.writes == 4 and a.x == 0 and a.y == 0)
 print("PASS: stock Wrath Dominos and Bartender4 bar geometry, UI scale, ownership, combat and Restore")

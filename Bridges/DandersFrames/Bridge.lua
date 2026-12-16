@@ -116,4 +116,4 @@ function bridge:GetDiagnostics()
 end
 
 -- The load-on-demand options folder, whose windows are listed here.
-if Shared.Register("DandersFrames", bridge, fitter, { "DandersFrames_Options" }) then bridge:Refresh("load") end
+Shared.Start("DandersFrames", bridge, fitter, { "DandersFrames_Options" })

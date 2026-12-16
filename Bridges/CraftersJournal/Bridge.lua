@@ -66,4 +66,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("CraftersJournalAnchors", fitter)
 end
 
-if Shared.Register("CraftersJournal", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("CraftersJournal", bridge, fitter)

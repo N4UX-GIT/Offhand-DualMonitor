@@ -1176,7 +1176,9 @@ local function Fits(left, right, top, bottom, minLeft, maxRight, maxTop, minBott
     return left >= minLeft and right <= maxRight and top <= maxTop and bottom >= minBottom
 end
 
-local function SetWindowPoint(frame, point)
+local function SetWindowPoint(frame, point, owner)
+    if owner then return Offhand.API.PlaceBridgeWindow(owner, "options", frame, point) end
+    -- Older external v1 callers do not provide a bridge id.
     frame:ClearAllPoints()
     frame:SetPoint(unpack(point, 1, 5))
 end
@@ -1212,13 +1214,13 @@ local function AnchorShift(point, low, high, full, lowName, highName)
     return (low + high - full) / 2
 end
 
-local function FitPaddedWindow(frame, state, m)
+local function FitPaddedWindow(frame, state, m, owner)
     if not CanLayoutAddonOptions(frame) or not frame:IsShown()
         or (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then return end
     local owned = state.frame == frame and OwnsOptionsPoint(frame, state)
     if not owned then state.original, state.applied, state.frame = nil, nil, nil end
     if not (m and m.paddedDualDisplay) then
-        if owned then SetWindowPoint(frame, state.original); state.frame, state.original, state.applied = nil, nil, nil end
+        if owned and SetWindowPoint(frame, state.original, owner) ~= false then state.frame, state.original, state.applied = nil, nil, nil end
         return
     end
     local p = state.original or ReadWindowPoint(frame)
@@ -1241,16 +1243,16 @@ local function FitPaddedWindow(frame, state, m)
         if not Visible(dx, dy) then dx, dy = 0, 0 end
     end
     if dx == 0 and dy == 0 then
-        if owned then SetWindowPoint(frame, p); state.frame, state.original, state.applied = nil, nil, nil end
+        if owned and SetWindowPoint(frame, p, owner) ~= false then state.frame, state.original, state.applied = nil, nil, nil end
         return
     end
     local applied = {p[1], p[2], p[3], p[4] + dx / scale, p[5] + dy / scale}
     if owned and math.abs(applied[4]-state.applied[4]) < 0.01 and math.abs(applied[5]-state.applied[5]) < 0.01 then return end
-    SetWindowPoint(frame, applied)
+    if SetWindowPoint(frame, applied, owner) == false then return end
     state.frame, state.original, state.applied = frame, p, applied
 end
 
-local function FitAddonOptions(frame, state, metrics)
+local function FitAddonOptions(frame, state, metrics, owner)
     if not OwnsOptionsPoint(frame, state) then state.original, state.applied = nil, nil end
     local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
     if not left then return end
@@ -1272,7 +1274,7 @@ local function FitAddonOptions(frame, state, metrics)
         math.max(top, metrics.gameBottom + margin + height))
     local fromUI = uiScale / frameScale
     local applied = {"TOPLEFT", UIParent, "BOTTOMLEFT", newLeft * fromUI, newTop * fromUI}
-    SetWindowPoint(frame, applied)
+    if SetWindowPoint(frame, applied, owner) == false then return end
     state.original, state.applied = point, ReadWindowPoint(frame)
 end
 

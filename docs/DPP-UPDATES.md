@@ -1,0 +1,90 @@
+# Maintaining DefaultUI++ support across releases
+
+The Offhand addon handles in-game fitting. Developers check releases in CI.
+Companion has no DPP permissions or responsibilities. It does no discovery,
+file inspection, notifications, downloads, backups, patching or restoration
+for DPP.
+
+## Using the Forever candidate
+
+On Forever 1.60.1.71346 with DefaultUI++ 0.8.2, finish or close DPP setup
+with your preferred layout active. Open `/oh dpp preview` or use Step 6
+in `/oh wizard`. Choose **Fit HUD to Mainhand**. Compare the numbered
+frames, uncheck anything you want to leave alone and review the proposed
+import. Only **Create and activate** creates a profile. Select the original
+profile in DPP to go back. Revisit Fit after changing presets or displays.
+A version update never triggers an import.
+
+For a raised **Centered** bar from an earlier Offhand copy, review
+Action Bars 1 and 2 together in **Fit HUD to Mainhand**. In forever-17
+Fit recognizes profiles named `Offhand HUD` or `Offhand HUD <number>`
+when both saved vertical offsets still match the standard menu-relative
+band and default second row. It centers and lowers the pair together,
+keeping their spacing. A manually raised second row skips this correction.
+**Copy from Mainhand** remains available for a compatible Blizzard layout.
+Check the preview before creating the new profile.
+
+The [adapter](../Bridges/DefaultUIPlusPlus/Layout.lua) checks the DPP
+version, enabled module versions, profile export and required methods.
+With stock 0.8.2, Fit projects the active preset from the full canvas
+onto Mainhand. Other saved positions that fit stay put. The six regular layouts
+use the measured offsets from their respective screen edges or center.
+Focused uses the preset's 40 percent character height. Role presets
+retain the general containment check. A DPP screen matching Mainhand
+already gets the containment check, avoiding a second translation.
+
+The [preview](../Bridges/Shared/HUDPreview.lua) and
+[import review](../Bridges/Shared/HUDProfiles.lua) share the same proposed
+coordinates and revalidate before activation. Unknown versions or missing
+capabilities block the affected transfer. Use `/dpp move` for manual edits.
+
+## Limits
+
+- On stock 0.8.2, Fit also checks Target, Focus, Pet, Target of Target
+  and Target of Focus when no unit is present. A **hidden** row uses the
+  named frame's measured bounds checked against its screen or center
+  column anchor. Missing or inconsistent bounds stay unavailable. Check
+  these frames again when visible. If a unit appears during review, check
+  the refreshed preview before activating. Copy still uses visible units.
+- Custom bars, the raid grid, chat, cast bars, side bar reflow and collision
+  decisions outside these roots still need visual review. Bottom may retain
+  different spacing around chat than a fresh single-display solve.
+- Compact's stock loose XP holder has no public name. The preview labels
+  its default strip as estimated, centers it and reserves clearance for the
+  stance and pet row. The stock strip keeps its full width. Offhand skips
+  a user-positioned strip. Review the result if selecting only some rows.
+- The reporter confirmed positioning after [trial 3](COMPATIBILITY.md#december-14-defaultui-mainhand-trial-3).
+  That trial changes six DPP files and can disappear on reinstall with the
+  same TOC version. Stock DPP has no reviewed API for replacing its solver
+  viewport or miniature. Offhand leaves native `/dpp setup` unchanged.
+  The [patch tools](../scripts/dpp-mainhand-qa/README.md) remain developer QA only.
+  [CurseForge skips automatic updates](https://support.curseforge.com/support/solutions/articles/9000198422-addons-faq)
+  for Modified and Working Copy installations. Offhand requires no changes
+  to installed DPP files.
+
+## Reviewing an update
+
+1. [CI](../.github/workflows/ci.yml) checks the [publisher](https://www.defaultui.dev/)
+   version on ordinary CI runs and warns on a mismatch or unavailable metadata.
+   Run `python scripts/check-dpp-release.py` for a strict comparison. This
+   checks metadata only. Confirm the [release files](https://www.curseforge.com/wow/addons/defaultui/files/all)
+   and inspect source changes, including same-version repacks.
+2. Compare the stock solver, presets, frame registration, module versions,
+   status kits, profile schema, codec and import methods in isolation.
+   Update the adapter and reviewed test inputs together. Keep unreviewed
+   provider code out of the test runner and addon package.
+3. With a reviewed stock folder, run
+   `python scripts/dpp-mainhand-qa/stock.py <DefaultUIPlusPlus-folder>`.
+   For the QA installation, append `--originals <trial-3-backup>` to substitute
+   the six original files in temporary staging. The
+   [stock replay](../scripts/dpp-mainhand-qa/stock.lua) uses hash-checked
+   solver inputs, nominal kits, mock frames and synthetic profiles.
+   Run `python scripts/test-hud-profile-providers.py <Forever-AddOns-folder>`
+   for the separate pinned transfer replay. Run the project compatibility
+   and bridge checks. The patched replay cannot qualify stock DPP.
+4. On stock DPP compare all six layouts on clean and customized profiles.
+   Check hidden units, Player and Target, stance and XP clearance, left
+   and right displays, UI scales, cancellation, application, reload, combat
+   and unspan. Verify the original profile remains usable. Record simulation,
+   reporter and client evidence separately. Ship reviewed compatibility
+   changes with ordinary Offhand releases.

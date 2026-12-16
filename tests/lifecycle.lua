@@ -317,6 +317,13 @@ local reminderCharacter = OffhandCharDB
 local reminderEditMode = addon.HasBlizzardEditMode
 OffhandCharDB = {mainhandLayoutDeferred = true}
 addon.HasBlizzardEditMode = function() return true end
+do
+    local previous = addon.EditModeLibrary
+    addon.EditModeLibrary = {HandlesDisplaySetup = function() return true end}
+    assert(not addon:RefreshMainhandLayoutAttention() and not addon._hudSetupReminderShown
+        and OffhandCharDB.mainhandLayoutDeferred, "a display link defers the reminder without declining it")
+    addon.EditModeLibrary = previous
+end
 assert(addon:RefreshMainhandLayoutAttention() and prompt.popupKey == "OFFHAND_HUD_SETUP_REMINDER",
     "previously skipped HUD setup must offer recovery at the next entry check")
 assert(not addon:RefreshMainhandLayoutAttention(), "HUD reminders must not repeat in one UI session")
@@ -664,6 +671,17 @@ local originalRunOrQueueCombat = addon.RunOrQueueCombat
 local queuedDisplayWork = {}
 addon.RunOrQueueCombat = function(_, callback) queuedDisplayWork[#queuedDisplayWork + 1] = callback end
 local appliesBeforeQueue, restoresBeforeQueue = displayApplies, displayRestores
+local oldLibrary, oldHUD = addon.EditModeLibrary, addon.HUD
+local dismissals, offers = 0, 0
+addon.EditModeLibrary = {
+    HasLinks=function() return true end,
+    DismissDisplayOffer=function() dismissals=dismissals+1 end,
+    ObserveDisplay=function() end,
+}
+addon.HUD = {UpdateForeverRecoveryLayout=function()
+    assert(not addon._displayGeometryTransitionActive)
+    offers=offers+1
+end}
 initOnEvent(nil, "DISPLAY_SIZE_CHANGED")
 displayTimers[#displayTimers].fn()
 initOnEvent(nil, "DISPLAY_SIZE_CHANGED")
@@ -674,7 +692,10 @@ assert(displayApplies == appliesBeforeQueue and displayRestores == restoresBefor
         and addon._displayGeometryTransitionActive,
     "a superseded combat-queued resize must not restore layout or end the newer transition")
 assert(displayGuideRefreshes == 1, "stale queued geometry must not refresh guide readiness")
+assert(dismissals==2 and offers==0)
 queuedDisplayWork[2]()
+assert(offers==1)
+addon.EditModeLibrary,addon.HUD = oldLibrary,oldHUD
 assert(displayApplies == appliesBeforeQueue + 1 and displayRestores == restoresBeforeQueue + 1
         and not addon._displayGeometryTransitionActive,
     "only the latest combat-queued display reset may restore the settled layout")

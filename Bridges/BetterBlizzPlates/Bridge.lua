@@ -48,7 +48,7 @@ local fitter = Shared.NewAnchorFitter({
 
 -- shared/bbgPopup.lua: pooled dialogs "BBGPopup" .. lib.version .. "_" .. index on UIParent, made
 -- in order as they are first needed.
-local popups = Shared.NewAnchorFitter({},
+local popups = Shared.NewOwnedFitter("BetterBlizzPlates", {},
     type(API.IsPopupRedirectEnabled) == "function" and API.IsPopupRedirectEnabled or nil)
 
 local function PopupVersion()
@@ -89,4 +89,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("BetterBlizzPlatesAnchors", fitter) .. " " .. Shared.Describe("BBGPopups", popups)
 end
 
-if Shared.Register("BetterBlizzPlates", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("BetterBlizzPlates", bridge, fitter)

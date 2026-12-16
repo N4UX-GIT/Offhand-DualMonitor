@@ -68,4 +68,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("ForeverDungeonJournalAnchors", fitter)
 end
 
-if Shared.Register("ForeverDungeonJournalAnchors", bridge, fitter, { "ForeverDungeonJournal" }) then bridge:Refresh("load") end
+Shared.Start("ForeverDungeonJournalAnchors", bridge, fitter, { "ForeverDungeonJournal" })

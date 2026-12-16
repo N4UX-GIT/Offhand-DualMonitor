@@ -85,4 +85,4 @@ function bridge:GetDiagnostics()
     return "LibQTipLib=" .. version .. " LibQTipTooltips=" .. tostring(tooltips) .. " LibQTipQueued=" .. tostring(queued)
 end
 
-if Shared.Register("LibQTip", bridge) then bridge:Refresh("load") end
+Shared.Start("LibQTip", bridge)

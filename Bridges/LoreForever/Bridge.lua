@@ -59,10 +59,10 @@ local fitter = Shared.NewAnchorFitter({
     LoreForeverMoveBar = { "TOP", "TOP", 0, -40, refit = true },                   -- Move.lua SPOTS[1]
 })
 -- Move.lua SPOTS[2] and SPOTS[3]: the same bar, so a fitter each (as Decursive's resetFitter).
-local barCentre = Shared.NewAnchorFitter({
+local barCentre = Shared.NewOwnedFitter("LoreForever", {
     LoreForeverMoveBar = { "CENTER", "CENTER", 0, 60, refit = true },              -- Move.lua SPOTS[2]
 })
-local barBottom = Shared.NewAnchorFitter({
+local barBottom = Shared.NewOwnedFitter("LoreForever", {
     LoreForeverMoveBar = { "BOTTOM", "BOTTOM", 0, 220, refit = true },             -- Move.lua SPOTS[3]
 })
 local bridge = {}
@@ -78,4 +78,4 @@ function bridge:GetDiagnostics()
         .. " " .. Shared.Describe("LoreForeverMoveBarBottom", barBottom)
 end
 
-if Shared.Register("LoreForever", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("LoreForever", bridge, fitter)

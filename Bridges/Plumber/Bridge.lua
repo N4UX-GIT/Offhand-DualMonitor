@@ -68,8 +68,7 @@ local function place(frame)
     local k = uiScale / scale
     local nx, ny = base[2] + dx * k, base[3] + dy * k
     if Shared.Near(x, nx) and Shared.Near(y, ny) then return false end
-    frame:ClearAllPoints()
-    frame:SetPoint(base[1], UIParent, "CENTER", nx, ny)
+    if not API.PlaceBridgeWindow("Plumber", "loot", frame, {base[1], UIParent, "CENTER", nx, ny}) then return false end
     placed = { nx, ny }
     moves = moves + 1
     return true
@@ -96,4 +95,4 @@ function bridge:GetDiagnostics()
     return "PlumberLoot=" .. (hooked and tostring(moves) or "-")
 end
 
-if Shared.Register("Plumber", bridge) then bridge:Refresh("load") end
+Shared.Start("Plumber", bridge)

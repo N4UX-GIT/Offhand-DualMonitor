@@ -34,8 +34,17 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
   preserved.
 - **Edit Mode layout:** Shifts DaylightUI's Edit Mode layout anchors onto the
   game rectangle when rebuilt. Prompts first with **"Apply and reload"** (or
-  `/ohdaylight apply`) and supports both DaylightUI 2.2.3+ (`EditMode.Replace`)
-  and 2.2.1 (`EditMode.ImportLayout`).
+  `/ohdaylight apply`). DaylightUI 2.2.1 (`EditMode.ImportLayout`) and
+  2.2.3–2.8.5 (`EditMode.Replace`) have the current profile's layout replaced.
+  DaylightUI 2.8.6+ refuses profile replacement by other addons
+  (`Plugins.KeepsProfiles`), so the bridge adds a new profile instead
+  (`Profiles.Create`, then `EditMode.Install` with the moved layout, e.g.
+  "Main Offhand"), switches the character to it and leaves the current
+  profile unchanged. Offhand reuses a saved copy for the same original and
+  monitor setup when its layout still exists. A repeat on the aligned copy
+  does nothing. If creation, layout installation or selection fails, Offhand
+  stops without reloading or rewriting the original layout. DaylightUI may
+  retain an unused copy after a partial failure.
 - **Scenes, DataBar, loot rolls, and followers:** Fits DaylightUI's fishing and
   crafting scene, campfire and sleeping-bag scene, Last Light death scene
   (`DaylightUILastLight`: the shade, its fills, the pool of light, the return
@@ -57,7 +66,7 @@ holders (frame rule `parkedNativePanel`, reason `daylight-parked`), and
 
 ## Windows DaylightUI replaces or restyles
 
-Written against DaylightUI 2.5.3 and checked against DaylightUI 2.8.1
+Written against DaylightUI 2.5.3. The profile path was checked against [2.8.6 source](https://github.com/dayightt/DaylightUI/tree/bb647527736ffe6e856f74b305f63212990946e7). The bridge covers
 (`DaylightUI`, `DaylightUI_AuctionHouse`, `DaylightUI_Bags`,
 `DaylightUI_Skins`, `DaylightUI_Quests`). A *parked* game window is reparented
 under one of DaylightUI's holders (`Win.Followers.aside`: shown, alpha 0, scale
@@ -102,7 +111,7 @@ above with a follower definition) and `tests/bridge-daylightui-windows.lua`.
 ## Commands and storage
 
 - `/ohdaylight` — shows the game rectangle, layout status, map owner, and loot roll position.
-- `/ohdaylight apply` — prompts to rebuild DaylightUI's Edit Mode layout for the game rectangle and reload.
+- `/ohdaylight apply` prompts to align DaylightUI with the game rectangle. On 2.8.6+ it creates or reuses a separate profile for this monitor setup.
 - Stored inside `OffhandDB.bridges.DaylightUI` (account-wide), with one-time
   migration from legacy `DaylightOffhandDB.rect`. If the standalone
   `DaylightOffhand` addon is still enabled, the layout half stands down cleanly

@@ -52,7 +52,7 @@ Offhand.companionPortableDownloadUrl = "https://github.com/N4UX-GIT/Offhand-Dual
 Offhand.companionDownloadUrl = Offhand.companionStoreUrl
 Offhand.companionPlatforms = {
     { label = "Windows · Microsoft Store", url = Offhand.companionStoreUrl },
-    { label = "Linux · GitHub", url = "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases" },
+    { label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install" },
 }
 -- The addon only links to Microsoft's documentation. It does not inspect or
 -- depend on PowerToys; FancyZones is one optional way to place the WoW window.
@@ -91,6 +91,7 @@ if Offhand.isForever then
     Offhand.foreverDiskSavedVariables = {
         account = OffhandDB,
         character = OffhandCharDB,
+        layouts = OffhandLayoutDB,
     }
 end
 
@@ -1023,6 +1024,8 @@ function Offhand:RefreshMainhandLayoutAttention()
         and not OffhandCharDB.hudSetupReminderDeclined
     if pendingHUD
         and not self._hudSetupReminderShown and self.HasBlizzardEditMode and self:HasBlizzardEditMode() then
+        local library = self.EditModeLibrary
+        if library and library.HandlesDisplaySetup and library:HandlesDisplaySetup() then return false end
         self._hudSetupReminderShown = true
         self:ShowPopup("OFFHAND_HUD_SETUP_REMINDER")
         return true
@@ -1801,8 +1804,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         C_Timer.After(0.5, function()
             if Offhand._loggingOut then return end
             Offhand:ApplyFullLayout()
-            if shouldEvaluateNotices and Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
-                Offhand.Viewport:ScheduleSettledCompanionRefresh()
+            if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
+                Offhand.Viewport:ScheduleSettledCompanionRefresh(not shouldEvaluateNotices)
             end
             local entryMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
             if shouldEvaluateNotices and Offhand.isForever and Offhand.ScheduleControllerSpanCheck then
@@ -1927,7 +1930,12 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if Offhand._loggingOut then return end
         if Offhand.Canvas then
-            if Offhand.isForever then RunCombatCleanup(Offhand.Canvas.ResetForeverMapZone, Offhand.Canvas, true) end
+            if Offhand.isForever then
+                RunCombatCleanup(Offhand.Canvas.ResetForeverMapZone, Offhand.Canvas, true)
+                local restoreBags = Offhand.Canvas.pendingNativeBagRestore
+                Offhand.Canvas.pendingNativeBagRestore = nil
+                if restoreBags then C_Timer.After(0.10, restoreBags) end
+            end
             RunCombatCleanup(Offhand.Canvas.ReleaseCombatPanelClamps, Offhand.Canvas)
         end
         ProcessCombatQueue()
@@ -1946,6 +1954,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         Offhand._displayGeometryGeneration = (Offhand._displayGeometryGeneration or 0) + 1
         local generation = Offhand._displayGeometryGeneration
         Offhand._displayGeometryTransitionActive = true
+        local library = Offhand.EditModeLibrary
+        if library and library.DismissDisplayOffer then library:DismissDisplayOffer() end
         if Offhand._displayDebounceTimer and Offhand._displayDebounceTimer.Cancel then
             Offhand._displayDebounceTimer:Cancel()
         end
@@ -1973,6 +1983,10 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 end
                 if generation == Offhand._displayGeometryGeneration then
                     Offhand._displayGeometryTransitionActive = false
+                    if library and library.ObserveDisplay and library:HasLinks() and Offhand.HUD
+                        and Offhand.HUD.UpdateForeverRecoveryLayout then
+                        Offhand.HUD:UpdateForeverRecoveryLayout(displayMetrics)
+                    end
                     if Offhand.isForever and Offhand.ScheduleControllerSpanCheck then Offhand:ScheduleControllerSpanCheck() end
                     if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
                         Offhand.Viewport:ScheduleSettledCompanionRefresh()
@@ -2147,10 +2161,21 @@ SlashCmdList["OFFHAND"] = function(msg)
             Offhand:RunGamepadDiagnostics(reportAction)
             return
         end
+        if reportMode == "addons" and Offhand.AddonResilience then
+            Offhand.AddonResilience:Report(reportAction)
+            return
+        end
+        if (reportMode == "dungeon" or reportMode == "merchant") and Offhand.RunInteractionDiagnostics then
+            Offhand:RunInteractionDiagnostics(reportMode, reportAction)
+            return
+        end
         if (reportMode ~= "" and reportMode ~= "full" and reportMode ~= "chat"
             and reportMode ~= "tooltip" and reportMode ~= "panels" and reportMode ~= "debug")
             or (reportAction ~= "" and not (reportMode == "tooltip" and reportAction == "capture")) then
-            Offhand:Print("Use /offhand diag [full, chat, tooltip, panels, gamepad, debug]. To capture a hover: /offhand diag tooltip capture.")
+            Offhand:Print("Use /offhand diag [full, chat, tooltip, panels, gamepad, addons, debug]. To capture a hover: /offhand diag tooltip capture.")
+            if Offhand.RunInteractionDiagnostics then
+                Offhand:Print("Use /offhand diag dungeon capture or /offhand diag merchant capture for a short trace.")
+            end
             return
         end
         local debugDiagnostics = reportMode == "debug"

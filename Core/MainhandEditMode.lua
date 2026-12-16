@@ -1651,6 +1651,63 @@ function Mainhand:GetEditModeDiagnostics(compact)
         self:GetForeverGamepadLootDiagnostics()) .. fit
 end
 
+-- Forever can download an older character list while retaining the new
+-- account fallback. Keep one pair of native exports per character. Never
+-- restore on login, select by a stale ID or treat a fallback as a personal HUD.
+local function LayoutExport(layout)
+    local encode = C_EditMode.ConvertLayoutInfoToString
+    if type(encode) ~= "function" then return end
+    local ok, text = pcall(encode, layout)
+    if ok and type(text) == "string" and #text > 0 and #text <= 32768 then return text end
+end
+
+-- The library has its own ownership records. Share only the native codec,
+-- layout lookup and slot arithmetic, never the setup or transfer tickets.
+if Offhand.isForever then
+    Mainhand.LibraryNative = {
+        read = EditModeData, presets = Presets, active = ResolveActiveLayout,
+        encode = LayoutExport, copy = DeepCopy, owners = LayoutOwnershipSignature,
+        insertIndex = LayoutInsertIndex, insert = InsertNativeLayout,
+    }
+end
+
+local function RememberTransferSource(source, fallback)
+    if type(OffhandCharDB) ~= "table" then return end
+    OffhandCharDB.hudTransferBackup = nil
+    local record = CharacterModeRecord(false)
+    local guid = UnitGUID and UnitGUID("player")
+    if not guid or not record or record.ownerGUID ~= guid or record.generatedName ~= source.layoutName
+        or not ForeverCharacterLayoutType() or source.layoutType ~= ForeverCharacterLayoutType()
+        or not fallback or fallback.layoutType ~= Enum.EditModeLayoutType.Account
+        or type(C_EditMode.ConvertStringToLayoutInfo) ~= "function" then return end
+    local original, copy = LayoutExport(source), LayoutExport(fallback)
+    if original and copy then
+        OffhandCharDB.hudTransferBackup = {
+            version = 1, ownerGUID = guid, generatedName = source.layoutName,
+            geometrySignature = record.geometrySignature, ownershipSignature = record.ownershipSignature,
+            fallbackName = fallback.layoutName, fallback = copy, original = original,
+        }
+    end
+end
+
+-- Only an explicit setup retry with the exact saved fallback active may
+-- recreate the missing row. The usual free-slot and readback checks still run.
+local function RecoverTransferSource(record, active, geometry, guid)
+    local backup = OffhandCharDB.hudTransferBackup
+    if type(backup) ~= "table" or backup.version ~= 1 or not guid or backup.ownerGUID ~= guid
+        or record.ownerGUID ~= guid or backup.generatedName ~= record.generatedName
+        or backup.geometrySignature ~= record.geometrySignature or not GeometrySignaturesMatch(record.geometrySignature, geometry)
+        or record.ownershipSignature ~= backup.ownershipSignature or record.ownershipSignature ~= LayoutOwnershipSignature()
+        or active.layoutType ~= Enum.EditModeLayoutType.Account or active.layoutName ~= backup.fallbackName
+        or type(backup.original) ~= "string" or #backup.original > 32768
+        or type(backup.fallback) ~= "string" or LayoutExport(active) ~= backup.fallback
+        or type(C_EditMode.ConvertStringToLayoutInfo) ~= "function" then return end
+    local ok, row = pcall(C_EditMode.ConvertStringToLayoutInfo, backup.original)
+    if not ok or type(row) ~= "table" or type(row.systems) ~= "table" or #row.systems == 0 then return end
+    row.layoutName, row.layoutType = record.generatedName, ForeverCharacterLayoutType()
+    if LayoutExport(row) == backup.original then return row end
+end
+
 function Mainhand:CreateOrUpdateEditModeLayout(options)
     options = type(options) == "table" and options or nil
     local repairFrameName = options and options.repairFrameName or nil
@@ -1895,6 +1952,15 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
             end
         end
     end
+    local recoveredSource
+    if characterType and matchingRecord and not generated and not legacyLayout and not separateSpan
+        and not controllerLayout and not repairFrameName and not repairSystems and activeName
+        and IsTransferFallbackName(activeName) and IsNamedForPlayer(matchingRecord.generatedName, playerName, false)
+        and IsManualLayoutName(matchingRecord.generatedName) == IsManualSpannedGeometry()
+        and not FindNamedLayout(data, presets, matchingRecord.generatedName) then
+        recoveredSource = RecoverTransferSource(matchingRecord, activeSource, self:GetGeometrySignature(), playerGUID)
+        if recoveredSource then legacyLayout, generatedName = recoveredSource, matchingRecord.generatedName end
+    end
     if not generatedName then
         local manual = IsManualSpannedGeometry()
         local base = characterType and CharacterLayoutBaseName(playerName, controllerLayout, manual)
@@ -1996,7 +2062,9 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     -- entries byte-for-byte even if a requested repair traversed that group.
     for index, entry in pairs(externallyOwned) do layout.systems[index] = entry end
     local fitMoved, fitSkipped, fitStatus = 0, 0, "not-requested"
-    if not targeted and not selective and not controllerLayout then
+    -- The verified transfer export already contains the user's edits for
+    -- this geometry. Fitting against the active fallback can shift them.
+    if not recoveredSource and not targeted and not selective and not controllerLayout then
         fitMoved, fitSkipped, fitStatus = FitNativeHUDLayout(layout, rect, sourceDefaults)
         moved = moved + fitMoved
     end
@@ -2362,7 +2430,10 @@ function Mainhand:SaveHUDTransferFallback(context, rows)
     for _, existing in ipairs(data.layouts) do
         local name = LayoutName(existing, "")
         if IsTransferFallbackName(name) and existing.interfaceStyle == layout.interfaceStyle
-            and SameLayoutData(existing.systems, layout.systems) then return true, name end
+            and SameLayoutData(existing.systems, layout.systems) then
+            RememberTransferSource(source, existing)
+            return true, name
+        end
     end
 
     local maximum = Constants and Constants.EditModeConsts and Constants.EditModeConsts.EditModeMaxLayoutsPerType
@@ -2382,12 +2453,26 @@ function Mainhand:SaveHUDTransferFallback(context, rows)
     end
     layout.layoutName, layout.layoutIndex = name, nil
     if accountType then layout.layoutType = accountType end
+    -- Forever tracks the active ID separately. Match Edit Mode's insert,
+    -- save, notify sequence so it advances character IDs exactly once.
+    if type(C_EditMode.OnLayoutAdded) ~= "function" then return false, "save-api" end
+    local id = 3 + index
+    local expected = tonumber(data.activeLayout)
+    if not expected then return false, "save" end
+    if expected >= id then expected = expected + 1 end
     local save = DeepCopy(data)
-    InsertNativeLayout(save, index, 3 + index, layout)
+    table.insert(save.layouts, index, layout)
     local called, result = pcall(C_EditMode.SaveLayouts, save)
     if not called or result == false then return false, "save" end
+    local saved = EditModeData()
+    if not saved or LayoutName(saved.layouts[index]) ~= name then return false, "save" end
+    called, result = pcall(C_EditMode.OnLayoutAdded, id, false, false)
+    if not called or result == false then return false, "save" end
     local current = EditModeData()
-    if not current or not FindNamedLayout(current, presets, name) then return false, "save" end
+    if not current or current.activeLayout ~= expected or LayoutName(current.layouts[index]) ~= name then
+        return false, "save"
+    end
+    RememberTransferSource(source, current.layouts[index])
     return true, name
 end
 

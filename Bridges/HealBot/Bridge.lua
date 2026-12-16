@@ -40,4 +40,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("HealBotAnchors", fitter)
 end
 
-if Shared.Register("HealBot", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("HealBot", bridge, fitter)

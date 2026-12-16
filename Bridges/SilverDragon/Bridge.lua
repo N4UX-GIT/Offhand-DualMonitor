@@ -90,9 +90,9 @@ local function afterSave(lib, frame)
     local fx, fy = pointOf(spot[1], l, b, r, t)
     local ux, uy = pointOf(spot[2], 0, 0, UIParent:GetWidth(), UIParent:GetHeight())
     if not (Shared.Near(fx, ux * k + nx) and Shared.Near(fy, uy * k + ny)) then return end   -- moved by the player
+    if not API.PlaceBridgeWindow("SilverDragon", "save." .. label, frame,
+        {spot[1], UIParent, spot[2], spot[3], spot[4]}) then return end
     storage.point, storage.x, storage.y = spot[1], spot[3], spot[4]
-    frame:ClearAllPoints()
-    frame:SetPoint(spot[1], UIParent, spot[2], spot[3], spot[4])
     fitter:Fit(label)
     repairs = repairs + 1
 end
@@ -119,4 +119,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("SilverDragonAnchors", fitter) .. " SilverDragonRepairs=" .. tostring(repairs)
 end
 
-if Shared.Register("SilverDragon", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("SilverDragon", bridge, fitter)

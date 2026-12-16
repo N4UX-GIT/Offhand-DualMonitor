@@ -83,7 +83,7 @@ end
 local rect = Shared.NewRectFitter({
     Vignette = "Narci_Vignette",
     AlphaChannel = "Narci_FullScreenAlphaChannel",
-})
+}, "Narcissus")
 
 -- ---------------------------------------------------------------------
 -- The guide strip
@@ -132,9 +132,8 @@ local function fitBar(mask, bar, edge, height)
     end
     local anchor = height and mask or UIParent
     if target ~= anchor then
-        bar:ClearAllPoints()
-        bar:SetPoint(a, anchor, a, 0, 0)
-        bar:SetPoint(b, anchor, b, 0, 0)
+        if not API.PlaceBridgeWindow("Narcissus", "bar." .. edge, bar,
+            {a, anchor, a, 0, 0}, {b, anchor, b, 0, 0}) then return end
     end
     last.applied = height or last.original
     if not Shared.Near(current, last.applied) then bar:SetHeight(last.applied) end
@@ -203,9 +202,8 @@ local function fitGuide()
     local _, dyBottom = Shared.PointDelta("BOTTOM")
     local x, yTop, yBottom = dx * k, dyTop * k, dyBottom * k
     if not (Near(top[1], x) and Near(top[2], yTop) and Near(bottom[1], x) and Near(bottom[2], yBottom)) then
-        f:ClearAllPoints()                             -- the width Narcissus set stays
-        f:SetPoint("TOP", UIParent, "TOP", x, yTop)
-        f:SetPoint("BOTTOM", UIParent, "BOTTOM", x, yBottom)
+        if not API.PlaceBridgeWindow("Narcissus", "guide", f, {"TOP", UIParent, "TOP", x, yTop},
+            {"BOTTOM", UIParent, "BOTTOM", x, yBottom}) then return end
         guideFits = guideFits + 1
     end
     if Near(x, 0) and Near(yTop, 0) and Near(yBottom, 0) then
@@ -245,4 +243,4 @@ function bridge:GetDiagnostics()
         .. " NarcissusGuide=" .. guideState .. "/" .. tostring(guideFits)
 end
 
-if Shared.Register("Narcissus", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Narcissus", bridge, fitter)

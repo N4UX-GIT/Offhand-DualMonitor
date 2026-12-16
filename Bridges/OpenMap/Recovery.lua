@@ -166,7 +166,10 @@ function Recovery:ObserveUserDrag(map)
     if not panelShowHooked and type(ShowUIPanel) == "function" then
         hooksecurefunc("ShowUIPanel", function(frame)
             local shown = frame == _G.WorldMapFrame and dragObservers[frame]
-            if shown then shown.pendingRestore = restoreAttempts end
+            if shown then
+                shown.pendingRestore = restoreAttempts
+                shown.width, shown.height = nil, nil
+            end
         end)
         panelShowHooked = true
     end
@@ -331,18 +334,24 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
     if restore then
         scale, w, h = restore.scale, restore.w, restore.h
         factor = inherited * scale
-    elseif autoCurrent or (workspace and API.AutoFitsMapOnTransfer("OpenMap")) then
+    end
+    local autoFit = not restore and (autoCurrent or (workspace and API.AutoFitsMapOnTransfer("OpenMap")))
+    local overflow = w * factor > areaWidth or h * factor > areaHeight
+    if autoFit or (target == "MAINHAND" and overflow) then
+        if scaleOwner then return nil, "owner" end
         -- Match the scale control's Auto Fit: 24 UIParent units of clearance
         -- and the supported numeric range. Preserve logical map dimensions
         -- unless the frame would overflow even at the minimum scale.
-        scale = math.max(.5, math.min(1.6, (areaWidth - 24) / w / inherited, (areaHeight - 24) / h / inherited))
+        -- Mainhand recovery may shrink a numeric scale, never enlarge it.
+        local ceiling = autoFit and 1.6 or scale
+        scale = math.max(.5, math.min(ceiling, (areaWidth - 24) / w / inherited, (areaHeight - 24) / h / inherited))
         factor = inherited * scale
     end
-    if workspace and (w * factor > areaWidth or h * factor > areaHeight) then
+    if w * factor > areaWidth or h * factor > areaHeight then
         -- OpenMap's own corner grips bottom out at 480 x 320. Preserve its
         -- text scale where possible; reduce it only if the minimum frame
         -- cannot fit. A smaller, existing native frame need never grow.
-        local minW, minH = math.min(w, 480 + sidebarWidth), math.min(h, 320)
+        local minW, minH = math.min(w, Contract.GetMinimumWindowWidth(map, db, sidebarWidth)), math.min(h, 320)
         local keepNativeSize = not db.windowSize and map.QuestLog and map.QuestLog:IsShown()
         if keepNativeSize then
             -- No saved/live pair establishes the encoding of a first custom
@@ -371,7 +380,7 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
             and math.abs(fitX - dropLeft) < .000001 and math.abs(fitY - dropTop) < .000001 then return {alreadyFits=true} end
         anchor = {"TOPLEFT", "BOTTOMLEFT", fitX, fitY}
     else
-        local inset = workspace and math.min(24, areaHeight - h * factor) or 24
+        local inset = math.min(24, math.max(0, areaHeight - h * factor))
         anchor = {"TOP", "BOTTOMLEFT", (left + right) / 2 / factor, (top - inset) / factor}
     end
     return {map=map, db=db, points=points, factor=factor, anchor=anchor, scale=scale, w=w, h=h,
@@ -413,16 +422,12 @@ Place = function(workspace, droppedRegion, dropLeft, dropTop, source, target, au
         local titleTop = Number(map:GetTop())
         local mapLeft, mapWidth = Number(map:GetLeft()), Number(map:GetWidth())
         if not titleTop or not mapLeft or not mapWidth or mapWidth <= 0 then error("bounds unavailable") end
-        local titleX, titleY = (mapLeft + mapWidth / 2) * state.factor, titleTop * state.factor
-        if workspace then
-            local mapHeight = Number(map:GetHeight())
-            if not mapHeight or mapLeft * state.factor < state.left - .5
-                or (mapLeft + mapWidth) * state.factor > state.right + .5
-                or titleY > state.top + .5 or titleY - mapHeight * state.factor < state.bottom - .5 then
-                error("map outside workspace")
-            end
-        elseif titleX < state.left + 12 or titleX > state.right - 12
-            or titleY < state.bottom + 24 or titleY > state.top - 12 then error("title unreachable") end
+        local mapHeight = Number(map:GetHeight())
+        if not mapHeight or mapLeft * state.factor < state.left - .5
+            or (mapLeft + mapWidth) * state.factor > state.right + .5
+            or titleTop * state.factor > state.top + .5 or (titleTop - mapHeight) * state.factor < state.bottom - .5 then
+            error("map outside destination")
+        end
     end)
     if not moved then
         db.window, db.windowSize, db.windowScale = previous, previousSize, previousScale
@@ -469,7 +474,7 @@ function Recovery:FitCurrentWindow()
     return fitted, reason
 end
 
-local function CaptureSettledWorkspaceSnapshot(map)
+local function ObserveSettledWindow(map, observer)
     if not map or not API.IsEnabled() or not API.IsForeverClient() or API.IsLoggingOut()
         or (InCombatLockdown and InCombatLockdown()) or API.IsGamepadUIEnabled()
         or API.IsGeometryTransitionActive() or API.GetMapScaleOwner()
@@ -491,6 +496,18 @@ local function CaptureSettledWorkspaceSnapshot(map)
     if not localScale or math.abs(localScale - db.windowScale) > .001 then return end
     local left, top = map.GetLeft and Number(map:GetLeft()), map.GetTop and Number(map:GetTop())
     if not left or not top then return end
+    -- OpenMap can change the outer footprint without another Show (for
+    -- example when widening for the quest log). Only compare settled sizes
+    -- at the owner's point. Reuse the bounded reopen check on each change.
+    if observer then
+        local w, h = Number(map:GetWidth()), Number(map:GetHeight())
+        if not w or not h or Contract.GetWindowSidebarWidth(map, db) == nil then return end
+        if observer.width and (math.abs(w - observer.width) > .5 or math.abs(h - observer.height) > .5) then
+            observer.pendingRestore = restoreAttempts
+        end
+        observer.width, observer.height = w, h
+        if observer.pendingRestore then return end
+    end
     local target, rect = DragDestination(map, left, top)
     if target and target ~= "MAINHAND" and rect then
         namespace.SaveWorkspaceSnapshot(map, db, rect)
@@ -509,21 +526,27 @@ function Recovery:RestoreDragObservation(reason)
         end
         if db then Contract.GetWindowSidebarWidth(map, db, true) else Contract.ClearSizingObservation() end
     end
-    if reason == "tick" then CaptureSettledWorkspaceSnapshot(map) end
-    if not map or not API.IsForeverClient() or not API.AutoFitsMapOnTransfer("OpenMap") then return end
+    if not map or not API.IsForeverClient() then return end
+    if not API.AutoFitsMapOnTransfer("OpenMap") then
+        if reason == "tick" then ObserveSettledWindow(map) end
+        return
+    end
     if not dragObservers[map] then self:ObserveUserDrag(map) end
     local observer = dragObservers[map]
-    if not observer or reason ~= "tick" then return end
+    if reason ~= "tick" then return end
+    ObserveSettledWindow(map, observer)
+    if not observer or (map.IsForbidden and map:IsForbidden()) then return end
     local metrics = API.GetViewportMetrics()
     if not metrics or not metrics.isSpanned or not map:IsShown() or map:IsMaximized() then
         observer.wasShownSpanned = nil
+        observer.width, observer.height = nil, nil
         return
     end
     if not observer.wasShownSpanned then
         observer.wasShownSpanned, observer.pendingRestore = true, restoreAttempts
     end
     if observer.pendingRestore and not observer.drag and not API.IsGeometryTransitionActive()
-        and not InCombatLockdown() then
+        and not InCombatLockdown() and not (namespace.Provider and namespace.Provider:IsResizing()) then
         local _, why = Place(true, nil, nil, nil, nil, nil, "restore")
         if why == "settling" and observer.pendingRestore > 1 then
             observer.pendingRestore = observer.pendingRestore - 1

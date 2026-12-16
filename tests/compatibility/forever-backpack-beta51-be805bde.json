@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-backpack-release",
+  "client": "Forever 1.60.1.71427",
+  "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
+  "recorded_at": "2026-12-15",
+  "candidate": "be805bde",
+  "package_sha256": "e9cdc786d0014bb38c96e04ea8e5a06b99bc28fa4ee25555a4980f426b1b0c63",
+  "providers": {
+    "Offhand": "2.1.5-beta.51",
+    "Companion": "2.1.9-beta.7 local Windows build",
+    "Bags": "Blizzard combined, Baganator 874, Syndicator 295",
+    "Character": "DefaultUIPlusPlus 0.8.2",
+    "Chat": "Chattynator 249",
+    "Map": "OpenMap 0.8.19, API 1.7"
+  },
+  "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
+  "cases": {
+    "native-to-baganator": "The native combined bag was visible on Offhand at 17:15:05. With the merchant closed the helper enabled Baganator for the character. After reload the first sample at 17:15:27 showed Baganator visible and the native bag hidden before any bag input.",
+    "bag-key-keep-open": "Pressed B with keepBagToggleOpen enabled. The Baganator backpack remained visible at the same rectangle at 17:15:33 and 17:15:47.",
+    "closed-reload-and-reopen": "The helper invoked Baganator's visible CloseButton:Click(). Neither bag was visible before reload at 17:15:59 or after reload at 17:16:19. B reopened the bag on Offhand, measured at 17:16:35."
+  },
+  "observations": "Keyboard and mouse, Forever PID 47348 and local Companion PID 6960 on a 4000 x 2560 span. Lower left changed from (894, 15) pixels on handoff to (886, 27) on explicit reopen. No new BugGrabber entry or visible blocked action. Restored the character addon list and archived the helper outside AddOns.",
+  "deferred": [
+    "Controller, combat and merchant interactions."
+  ],
+  "evidence": "docs/BETA51-QA.md",
+  "previous_receipt": "tests/compatibility/forever-backpack-beta51-28e0e23c.json",
+  "source_fingerprints": {
+    "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
+    "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
+    "Core/AddonResilience.lua": "b6b86540dd4e0b099b09b87134eae9963a2ff6ac06c8df19a9624c78bc122438",
+    "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
+    "Core/Bridges.lua": "d3d448e060cf6eb35ed8d7380213ea66802f7f1e24d01cbd7c7e2a30ac33cf29",
+    "Core/Canvas.lua": "badee460d0b62bb885d794fa381af4f64b82ae77b58f4d4b459055316336e6a5",
+    "Core/CanvasBackpackState.lua": "8973b7b13252b87bb06f3a99e882483788be04c5a5e3b435cf6e0daede6a8148",
+    "Core/CanvasForeverBags.lua": "454bcbf7e859fe10dc84cf1c55e788ce73ed93b1b625de4787a99e6714a993ef",
+    "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
+    "Core/Init.lua": "3c2e57215ca2b86ba5bff1dca14e824fdc55ff99eba21514180b31e412721214",
+    "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
+    "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
+    "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
+    "Core/WorkspaceToggleKeys.lua": "e27997523325533b98bffafb15a2227ebcc2c4027a2a77d6991cffc6652e36e9"
+  }
+}

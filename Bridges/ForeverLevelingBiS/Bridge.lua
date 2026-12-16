@@ -49,4 +49,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("ForeverLevelingBiSAnchors", fitter)
 end
 
-if Shared.Register("ForeverLevelingBiS", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("ForeverLevelingBiS", bridge, fitter)

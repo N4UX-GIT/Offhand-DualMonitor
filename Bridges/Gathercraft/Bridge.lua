@@ -85,4 +85,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("GathercraftAnchors", fitter) .. " GathercraftPins=" .. tostring(holder.taken)
 end
 
-if Shared.Register("Gathercraft", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Gathercraft", bridge, fitter)

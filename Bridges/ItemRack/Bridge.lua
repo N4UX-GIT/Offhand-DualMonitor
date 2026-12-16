@@ -27,7 +27,7 @@ local helpers = API.GetOptionsWindowHelpers()
 if type(helpers) ~= "table" then return end
 
 local CanLayoutAddonOptions, ReadWindowPoint = helpers.CanLayoutAddonOptions, helpers.ReadWindowPoint
-local SetWindowPoint, OwnsOptionsPoint = helpers.SetWindowPoint, helpers.OwnsOptionsPoint
+local OwnsOptionsPoint = helpers.OwnsOptionsPoint
 local FitAddonOptions, GetOptionsBounds = helpers.FitAddonOptions, helpers.GetOptionsBounds
 local FrameBounds, Fits, PublicNumber = helpers.FrameBounds, helpers.Fits, helpers.PublicNumber
 local GetOptionsMetrics = API.GetOptionsMetrics
@@ -69,7 +69,11 @@ local function FitItemRackFlyout(rack)
     if point[1] ~= menuDock or point[3] ~= mainDock
         or math.abs(point[4] - nativeDock.xoff) > 0.01 or math.abs(point[5] - nativeDock.yoff) > 0.01 then
         -- ItemRack can rebuild an open menu without docking it again.
-        SetWindowPoint(menu, {menuDock, owner, mainDock, nativeDock.xoff, nativeDock.yoff})
+        if not API.PlaceBridgeWindow("ItemRack", "nativeDock", menu,
+            {menuDock, owner, mainDock, nativeDock.xoff, nativeDock.yoff}) then
+            RestoreItemRackFlyoutScale(menu)
+            return
+        end
     end
 
     local left, right, top, bottom, uiScale, menuScale = FrameBounds(menu)
@@ -85,7 +89,11 @@ local function FitItemRackFlyout(rack)
         local original = menu:GetScale()
         menu:SetScale(original * fit)
         itemRackFlyoutScale = {menu = menu, original = original, applied = menu:GetScale()}
-        SetWindowPoint(menu, {menuDock, owner, mainDock, nativeDock.xoff, nativeDock.yoff})
+        if not API.PlaceBridgeWindow("ItemRack", "nativeDock", menu,
+            {menuDock, owner, mainDock, nativeDock.xoff, nativeDock.yoff}) then
+            RestoreItemRackFlyoutScale(menu)
+            return
+        end
         left, right, top, bottom, uiScale, menuScale = FrameBounds(menu)
         if not left then return end
         width, height = right - left, top - bottom
@@ -110,7 +118,8 @@ local function FitItemRackFlyout(rack)
     if dock ~= nativeDock then
         -- Mirror the completed vendor layout around the slot. Keep its rows,
         -- item buttons and click handlers, including ItemRack's wrap choice.
-        SetWindowPoint(menu, {menuDock, owner, mainDock, dock.xoff, dock.yoff})
+        if not API.PlaceBridgeWindow("ItemRack", "mirror", menu,
+            {menuDock, owner, mainDock, dock.xoff, dock.yoff}) then return end
         for index = 1, #rack.Menu do
             local button = _G["ItemRackMenu" .. index]
             if CanLayoutAddonOptions(button) then
@@ -118,7 +127,7 @@ local function FitItemRackFlyout(rack)
                 if anchor and anchor[2] == menu and anchor[3] == originalMenuDock then
                     local x = dock.xstart + (anchor[4] - nativeDock.xstart) * dock.xdir / nativeDock.xdir
                     local y = dock.ystart + (anchor[5] - nativeDock.ystart) * dock.ydir / nativeDock.ydir
-                    SetWindowPoint(button, {anchor[1], menu, menuDock, x, y})
+                    API.PlaceBridgeWindow("ItemRack", "button." .. index, button, {anchor[1], menu, menuDock, x, y})
                 end
             end
         end
@@ -134,7 +143,7 @@ local function FitItemRackFlyout(rack)
         local ry = mainDock:find("TOP", 1, true) and ownerTop or ownerBottom
         local x = menuDock:find("LEFT", 1, true) and targetLeft or targetLeft + (right - left)
         local y = menuDock:find("TOP", 1, true) and targetTop or targetTop - (top - bottom)
-        SetWindowPoint(menu, {menuDock, owner, mainDock, (x - rx) * fromUI, (y - ry) * fromUI})
+        API.PlaceBridgeWindow("ItemRack", "clamp", menu, {menuDock, owner, mainDock, (x - rx) * fromUI, (y - ry) * fromUI})
     end
 end
 
@@ -153,7 +162,8 @@ local function RefreshItemRackOptions(frame, metrics, requestedScale)
     local native = state.nativeScale
     if not metrics or frame:GetParent() then
         if state.scale == current and current ~= native then frame:SetScale(native) end
-        if OwnsOptionsPoint(frame, state) then SetWindowPoint(frame, state.original) end
+        if OwnsOptionsPoint(frame, state) and not API.PlaceBridgeWindow("ItemRack", "restore",
+            frame, state.original) then return end
         addonOptions[frame] = nil
         return
     end
@@ -173,7 +183,7 @@ local function RefreshItemRackOptions(frame, metrics, requestedScale)
     if scale <= 0 then return end
     if math.abs(current - scale) > 0.0001 then frame:SetScale(scale) end
     state.scale = frame:GetScale()
-    FitAddonOptions(frame, state, metrics)
+    FitAddonOptions(frame, state, metrics, "ItemRack")
 end
 
 local bridge = { contract = API.BRIDGE_CONTRACT }

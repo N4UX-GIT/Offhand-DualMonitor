@@ -132,7 +132,5 @@ function bridge:GetDiagnostics()
     return Shared.Describe("DungeonsForeverAnchors", fitter)
 end
 
-if Shared.Register("DungeonsForever", bridge, fitter,
-    { "DungeonsForeverClass", "DungeonsForeverExplore", "DungeonsForeverProf", "DungeonsForeverSpell" }) then
-    bridge:Refresh("load")
-end
+Shared.Start("DungeonsForever", bridge, fitter,
+    { "DungeonsForeverClass", "DungeonsForeverExplore", "DungeonsForeverProf", "DungeonsForeverSpell" })

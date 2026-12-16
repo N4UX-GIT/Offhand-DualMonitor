@@ -52,7 +52,7 @@ local function place(pin, x, y)
             and Shared.Near(cx, nx) and Shared.Near(cy, ny) then return end
     end
     busy = true
-    local ok = pcall(pin.SetPoint, pin, "CENTER", UIParent, "CENTER", nx, ny)
+    local ok = API.UpdateBridgePoint("ShortestPathForever", "pin", pin, {"CENTER", UIParent, "CENTER", nx, ny})
     busy = false
     if ok and not (Shared.Near(nx, x) and Shared.Near(ny, y)) then shifts = shifts + 1 end
 end
@@ -91,4 +91,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("ShortestPathForeverAnchors", fitter) .. " ShortestPathForeverPin=" .. tostring(shifts)
 end
 
-if Shared.Register("ShortestPathForever", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("ShortestPathForever", bridge, fitter)

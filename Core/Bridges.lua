@@ -17,6 +17,11 @@ Offhand.API = Offhand.API or {}
 Offhand.API.BRIDGE_CONTRACT = Bridges.CONTRACT
 
 local registry, order = {}, {}
+local resilience = Offhand.AddonResilience
+local function ProtectedCall(id, operation, retryable, handler, ...)
+    if resilience then return resilience:Call(id, operation, retryable, handler, ...) end
+    return pcall(handler, ...)
+end
 -- Bridge id to the addon folders it covers besides its id (bridge.addons).
 local covers = {}
 local namespaces, fallbackStorage = {}, {}
@@ -74,6 +79,7 @@ function Bridges:Register(id, bridge)
         order[#order + 1] = id
     end
     bridge.id = id
+    if resilience then resilience:Register(id, "bridge") end
     covers[id] = nil
     if type(bridge.addons) == "table" then
         local folders = {}
@@ -134,7 +140,13 @@ local function Call(id, method, ...)
     local bridge = registry[id]
     local handler = bridge and bridge[method]
     if type(handler) ~= "function" then return false end
-    local ok, result = pcall(handler, bridge, ...)
+    local operation = method
+    if method == "Refresh" then
+        local reason = ...
+        if reason == "tick" or reason == "load" or reason == "geometry" then operation = "Refresh." .. reason end
+    end
+    local ok, result = ProtectedCall(id, operation, operation == "Refresh.tick", handler, bridge, ...)
+    if ok == nil then return false end
     if not ok then
         Bridges.errors[id] = tostring(result)
         return false
@@ -151,7 +163,7 @@ end
 local function CallBagProvider(entry, method, ...)
     local handler = entry.provider[method]
     if type(handler) ~= "function" then return false end
-    local ok, result = pcall(handler, ...)
+    local ok, result = ProtectedCall(entry.id, "bag." .. method, false, handler, ...)
     if not ok then
         Bridges.errors[entry.id] = tostring(result)
         return false
@@ -242,7 +254,7 @@ function Bridges:GetDebugDiagnostics()
     for _, id in ipairs(order) do
         local handler = registry[id].GetDebugDiagnostics
         if type(handler) == "function" then
-            local ok, label, text = pcall(handler, registry[id])
+            local ok, label, text = ProtectedCall(id, "GetDebugDiagnostics", false, handler, registry[id])
             if not ok then
                 self.errors[id] = tostring(label)
             elseif type(label) == "string" and label ~= "" then
@@ -479,6 +491,30 @@ function Bridges:GetHUDLayoutActions()
     return actions
 end
 
+-- Launch only on explicit user input. The optional return callback belongs
+-- to the UI that opened the editor, never to the third-party addon.
+function Offhand.API.OpenHUDEditor(editor, resume)
+    return Offhand.CenterGuide and Offhand.CenterGuide:Edit(editor, resume) or false
+end
+
+-- Standalone HUD previews can return to layout selection without saving.
+function Offhand.API.OpenHUDSetup()
+    if Offhand.Wizard and Offhand.Wizard.OpenHUDSetup then Offhand.Wizard:OpenHUDSetup() end
+end
+
+function Offhand.API.HUDEditorActions(editor)
+    if not editor.Available() then return end
+    local label = string.format(Offhand.L.HUD_EDITOR_OPEN, editor.name)
+    local help = string.format(Offhand.L[editor.helpKey or "HUD_EDITOR_HELP"], editor.name)
+    return {{
+        id = editor.name, title = label, status = help, primaryLabel = label, primaryTooltip = help,
+        editor = editor,
+        onPrimary = function()
+            if Offhand.API.OpenHUDEditor(editor) and Offhand.Options then Offhand.Options:Close() end
+        end,
+    }}
+end
+
 -- Addon names whose versions belong in the map integration diagnostics.
 function Bridges:GetMapAddons()
     local names, seen = {}, {}
@@ -531,7 +567,7 @@ function Bridges:RunSlashCommand(cmd, arg)
         local commands = registry[id].slashCommands
         local handler = type(commands) == "table" and commands[cmd]
         if type(handler) == "function" then
-            local ok, problem = pcall(handler, arg)
+            local ok, problem = ProtectedCall(id, "slash." .. cmd, false, handler, arg)
             if not ok then self.errors[id] = tostring(problem) end
             return true
         end
@@ -540,6 +576,7 @@ function Bridges:RunSlashCommand(cmd, arg)
 end
 
 local function MapResult(id, ok, ...)
+    if ok == nil then return end
     if not ok then
         Bridges.errors[id] = tostring((...))
         return
@@ -554,7 +591,8 @@ function Bridges:CallMap(owner, method, ...)
     local entry = owner ~= nil and mapProviders[owner]
     local handler = entry and entry.provider[method]
     if type(handler) ~= "function" then return end
-    return MapResult(entry.id, pcall(handler, entry.provider, ...))
+    return MapResult(entry.id, ProtectedCall(entry.id, "map." .. method, method == "UpdateFollow",
+        handler, entry.provider, ...))
 end
 
 -- ---------------------------------------------------------------------
@@ -585,9 +623,9 @@ local function NonEmpty(value)
 end
 
 -- A failing data function counts as false and is recorded under its addon.
-local function Guarded(addon, fn, ...)
+local function Guarded(addon, operation, fn, ...)
     if type(fn) ~= "function" then return false end
-    local ok, result = pcall(fn, ...)
+    local ok, result = ProtectedCall(addon, operation, false, fn, ...)
     if not ok then
         Bridges.errors[addon] = tostring(result)
         return false
@@ -622,7 +660,7 @@ local function Detect(spec, addon)
         end
         if not any then return false end
     end
-    if spec.active ~= nil then return Guarded(addon, spec.active) end
+    if spec.active ~= nil then return Guarded(addon, "detector", spec.active) end
     return true
 end
 
@@ -676,7 +714,7 @@ local function Matches(compiled, frame, name)
     if matcher.when ~= nil and not Detect(matcher.when, compiled.addon) then return false end
     if matcher.parent ~= nil and (type(frame) ~= "table" or type(frame.GetParent) ~= "function"
         or frame:GetParent() ~= _G[matcher.parent]) then return false end
-    if matcher.verify ~= nil then return Guarded(compiled.addon, matcher.verify, frame, name) end
+    if matcher.verify ~= nil then return Guarded(compiled.addon, "matcher", matcher.verify, frame, name) end
     return true
 end
 
@@ -872,6 +910,7 @@ function Bridges:MergeData(addon, data)
         return false, "pattern"
     end
     merged[data] = true
+    if resilience then resilience:Register(addon, "data") end
     if type(data.ownership) == "table" then
         for _, entry in ipairs(data.ownership) do
             if type(entry) == "table" and NonEmpty(entry.role) and NonEmpty(entry.name) then
@@ -1088,7 +1127,7 @@ local function CallWindow(id, frame, name, source)
     local bridge = registry[id]
     local handler = bridge and bridge.IdentifyWindow
     if type(handler) ~= "function" then return nil end
-    return WindowResult(id, pcall(handler, bridge, frame, name, source))
+    return WindowResult(id, ProtectedCall(id, "IdentifyWindow", false, handler, bridge, frame, name, source))
 end
 
 -- Identifies an addon window root: returns the owner folder and window role
@@ -1148,7 +1187,7 @@ function Bridges:ObserveWindowOpeners(kind, observe)
         for _, key in ipairs(openers.globals) do observe(_G, key) end
     elseif kind == "methods" then
         for _, method in ipairs(openers.methods) do
-            local ok, owner = pcall(method.get)
+            local ok, owner = ProtectedCall(method.addon, "opener." .. method.key, false, method.get)
             if ok then
                 observe(owner, method.key)
             else
@@ -1253,6 +1292,19 @@ function Offhand.API.RegisterBridge(id, bridge)
     return Bridges:Register(id, bridge)
 end
 
+-- Keep load and geometry callbacks under the same isolation as normal
+-- dispatch. Never fan out a single addon's callback to every integration.
+function Offhand.API.RefreshBridge(id, reason)
+    return Call(id, "Refresh", reason)
+end
+
+-- For a bridge's own hooks and independently refreshed components. Match
+-- pcall's result shape, including nil holes, and leave retry policy to core.
+function Offhand.API.CallBridgeFeature(id, feature, callback, ...)
+    if not NonEmpty(id) or not NonEmpty(feature) or type(callback) ~= "function" then return false end
+    return ProtectedCall(id, "feature." .. feature, false, callback, ...)
+end
+
 -- Facts about an addon without a bridge object: it never appears in
 -- Bridges:List() and needs no Refresh. Returns true, or false and one of
 -- "id", "data".
@@ -1260,13 +1312,92 @@ function Offhand.API.RegisterAddonData(addon, data)
     return Bridges:MergeData(addon, data)
 end
 
--- The one HUD layout transfer provider (an addon suite whose layout Offhand
--- can import). Returns true, or false and one of "provider", "duplicate".
-function Offhand.API.RegisterHUDTransfer(provider)
+-- Check only the methods needed by the current feature. The caller still
+-- checks ownership, schema and live geometry before permitting a write.
+function Offhand.API.HasBridgeMethods(id, feature, provider, ...)
+    if not NonEmpty(id) or not NonEmpty(feature) or select("#", ...) == 0 then return false end
+    local missing
+    for i = 1, select("#", ...) do
+        local method = select(i, ...)
+        if not NonEmpty(method) then return false end
+        if type(provider) ~= "table" or type(provider[method]) ~= "function" then
+            missing = method
+            break
+        end
+    end
+    if resilience then resilience:Capability(id, feature, missing) end
+    return missing == nil
+end
+
+-- Call after the adapter has established ownership and the default anchor.
+-- Snapshot the one or two original points just before the guarded write.
+local anchorNames = {CENTER=true, TOP=true, BOTTOM=true, LEFT=true, RIGHT=true,
+    TOPLEFT=true, TOPRIGHT=true, BOTTOMLEFT=true, BOTTOMRIGHT=true}
+local function ValidAnchor(point)
+    if type(point) ~= "table" then return false end
+    for i = 1, 5 do
+        if issecretvalue and issecretvalue(point[i]) then return false end
+    end
+    return anchorNames[point[1]] and anchorNames[point[3]]
+        and (point[2] == nil or type(point[2]) == "table")
+        and type(point[4]) == "number" and math.abs(point[4]) < math.huge
+        and type(point[5]) == "number" and math.abs(point[5]) < math.huge
+end
+
+local function PlaceBridgeWindow(id, feature, frame, target, second, inPlace)
+    if not ValidAnchor(target) or (second ~= nil and not ValidAnchor(second)) then return false end
+    if frame.IsForbidden and frame:IsForbidden() then return false end
+    if frame.IsProtected and frame:IsProtected() and (not InCombatLockdown or InCombatLockdown()) then return false end
+    if inPlace then
+        if not Offhand.API.HasBridgeMethods(id, feature, frame, "GetNumPoints", "GetPoint", "SetPoint") then return false end
+    elseif not Offhand.API.HasBridgeMethods(id, feature, frame, "GetNumPoints", "GetPoint",
+        "ClearAllPoints", "SetPoint") then return false end
+    local count = frame:GetNumPoints()
+    if issecretvalue and issecretvalue(count) then return false end
+    if count ~= 1 and count ~= 2 then return false end
+    local original = {frame:GetPoint(1)}
+    local other = count == 2 and {frame:GetPoint(2)} or nil
+    if not ValidAnchor(original) or (other and not ValidAnchor(other)) then return false end
+    if inPlace and (other or original[1] ~= target[1]) then return false end
+    return resilience:ApplyDefault(id, feature, frame, target, original, second, other, inPlace, .01)
+end
+
+local function GuardPlacement(id, feature, frame, target, second, inPlace)
+    if not resilience or not NonEmpty(id) or not NonEmpty(feature) or type(frame) ~= "table"
+        or (issecretvalue and (issecretvalue(frame) or issecretvalue(target) or issecretvalue(second))) then return false end
+    local ok, placed = ProtectedCall(id, "placement." .. feature, false, PlaceBridgeWindow,
+        id, feature, frame, target, second, inPlace)
+    return ok and placed == true
+end
+
+function Offhand.API.PlaceBridgeWindow(id, feature, frame, target, second)
+    return GuardPlacement(id, feature, frame, target, second, false)
+end
+
+-- A single same-point replacement preserves the prior anchor if SetPoint
+-- rejects the change. Never clear a secure bar to change its offset.
+function Offhand.API.UpdateBridgePoint(id, feature, frame, target)
+    return GuardPlacement(id, feature, frame, target, nil, true)
+end
+
+-- Legacy single-provider registrations still reject accidental replacements.
+-- Built-in suites opt into a selector that implements the same UI contract.
+function Offhand.API.RegisterHUDTransfer(provider, selector)
     if type(provider) ~= "table" or not NonEmpty(provider.id) then return false, "provider" end
-    if Offhand.HUDTransfer and Offhand.HUDTransfer ~= provider then return false, "duplicate" end
-    Offhand.HUDTransfer = provider
+    local prior = Offhand.HUDTransfer
+    if not prior or prior == provider then
+        Offhand.HUDTransfer = provider
+        return true
+    end
+    if not selector or type(selector.Add) ~= "function" then return false, "duplicate" end
+    if prior ~= selector and not selector:Add(prior) then return false, "duplicate" end
+    if not selector:Add(provider) then return false, "duplicate" end
+    Offhand.HUDTransfer = selector
     return true
+end
+
+function Offhand.API.IsHUDEditing()
+    return Bridges:IsEditModeActive()
 end
 
 -- The Mainhand Edit Mode layout a HUD transfer reads (read only): with
@@ -1508,8 +1639,8 @@ end
 
 -- The addon options window fitting helpers of Core/PopupBounds.lua (read
 -- only), or nil before it loads: CanLayoutAddonOptions(frame),
--- ReadWindowPoint(frame), SetWindowPoint(frame, point), OwnsOptionsPoint(frame,
--- state), FitAddonOptions(frame, state, metrics), GetOptionsBounds(frame,
+-- ReadWindowPoint(frame), SetWindowPoint(frame, point, owner), OwnsOptionsPoint(frame,
+-- state), FitAddonOptions(frame, state, metrics, owner), GetOptionsBounds(frame,
 -- metrics), FrameBounds(frame), Fits(left, right, top, bottom, minLeft,
 -- maxRight, maxTop, minBottom) and PublicNumber(value).
 function Offhand.API.GetOptionsWindowHelpers()
@@ -1523,6 +1654,12 @@ function Offhand.API.GetBridgeNamespace(id)
     if type(id) ~= "string" or id == "" then return {} end
     if not namespaces[id] then namespaces[id] = {} end
     return namespaces[id]
+end
+
+if resilience then
+    Offhand.API.GetBridgeNamespace("Shared").ApplyAnchor = function(id, ...)
+        return resilience:ApplyDefault(id or "Shared", ...)
+    end
 end
 
 -- Account-wide persistent storage for built-in bridges under OffhandDB.bridges,

@@ -39,7 +39,7 @@ local bridge = {}
 -- Modules/Expose.lua: the expose border fills UIParent (SetAllPoints()).
 local rect = Shared.NewRectFitter({
     Expose = "WIM_UIParent_Expose",
-})
+}, "WIM")
 
 function bridge:Refresh(reason)
     fitter:Refresh()
@@ -52,4 +52,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("WIMAnchors", fitter) .. " WIMExpose=" .. state .. "/" .. tostring(rect.fits)
 end
 
-if Shared.Register("WIM", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("WIM", bridge, fitter)

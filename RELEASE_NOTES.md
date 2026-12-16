@@ -1,28 +1,24 @@
-# Offhand 2.1.5 Beta 50 and Windows Companion 2.1.9 Beta 7
+# Offhand 2.1.5 Beta 51
 
-## Gamepad UI on Forever
+## Separate layouts for one and two screens on Forever
 
-- The loot list and its controls open together at the center of Mainhand. Navigation hints sit in the upper left of the game display. The action bar editor and preview stay on Mainhand.
-- The in-game Store fits on Mainhand. Use **B** to close it from the main catalog. From a product details page, **B** first returns to the catalog.
-- If Gamepad UI closes your persistent Baganator backpack in combat, Offhand can reopen it afterward while you control your character. Closing a merchant can also return control to your character when the backpack was already open on Offhand.
+Open **Edit Mode > Layout > Offhand Layouts** and choose **Save as new** for each setup. In **Manage layouts**, link each copy to one screen or spanned screens. You can include a panel preset for your windows.
 
-## Align Gamepad Aim
+After **Restore Window** or **Span WoW Now**, wait for the window to settle, choose **Apply** in WoW and reload if prompted. Check which copy is active before moving frames. If you miss the prompt, select the copy in Offhand Layouts and close Edit Mode.
 
-If the tooltip or Ping misses the white dot, open **Setup** in Companion Beta 7 and select **Align Gamepad Aim**. Review the proposed window size, then choose **OK**, click **Span WoW Now** and type `/reload` in WoW.
+Existing Blizzard layouts stay in place. **Import Blizzard layouts** is optional and works with all five character slots full. Applying the first copy requires a free character slot. Offhand reuses one working slot per input style. Back up your layouts first. DefaultUI++ and ElvUI keep their own profiles. See the [Forever layout guide](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/docs/EDIT-MODE-LIBRARY.md).
 
-The larger window can reduce FPS. Companion remembers the setting for manual spans and auto-span with two full displays or a full Mainhand and a saved Secondary Area. To return to the ordinary span, clear the option, span again and reload. Switching input modes in Forever can prompt you to re-span.
+## Other changes
 
-## Setup and window placement
+- On Forever, use HUD preview in Offhand's recovery settings to review DefaultUI++ or ElvUI frame positions before creating a profile. Switching Offhand layouts leaves those addons' profiles selected.
+- Closing the backpack on Forever cancels pending attempts to reopen it. Offhand waits until combat ends before retrying a delayed restore.
+- On Retail, the reagent bag now opens beside the combined backpack after you return to one screen.
+- Forever keeps your character's layout library when reading Companion recovery data. Offhand also checks for workspace shifts after reloads and instance transitions.
+- OpenMap 0.8.19 supports both quest log width settings. Auto Fit can refit a widened quest log. Use `/offhand recovermap` to bring the window back to Mainhand.
+- On Forever with DaylightUI 2.8.6, **Apply and reload** creates or reuses a separate profile aligned to Mainhand. Thanks to Kintrok for [PR #211](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/211).
+- Offhand checks more window moves before saving them. Use `/offhand diag addons` to review conflicts and failed placements.
+- To investigate timeouts or a missing merchant window, run `/offhand diag dungeon capture` before a pull or `/offhand diag merchant capture` before opening the vendor. Repeat the command without `capture` before reloading to see the results.
 
-- On Forever, incoming heals appear near your character on Mainhand. This update also addresses a combat text error that could interrupt healing numbers during combat.
-- Restart setup to switch methods. In **Display setup**, compare render scale and FPS on supported clients. Returning to a taller span restores the original character HUD layout.
-- If changing VSync shrinks Forever to a single window, Companion can return it to Mainhand. The Game Menu comes back into view. Choose **Span WoW Now** to return an open Baganator backpack to its Offhand position.
-- Auto-span can follow a quick restart of the same Forever client. If Companion cannot identify a single replacement safely, select the intended client and choose **Span WoW Now**.
-- On Forever, Guidelime keeps its default guide on the right and its arrow at the top of Mainhand. The Narcissus character view now fits its equipment and stats on Mainhand when Offhand is taller.
-- Offhand keeps more Forever addon windows away from the seam, including Questie’s My Journey and its note and import dialogs. OpenMap compatibility checks now include 0.8.18.
-- New Forever integrations also cover Auctioneer dialogs, DandersFrames and DandersMover settings, the ForeverThreat meter, Manners windows and TellMeWhen groups. Thanks to Kintrok for the addon updates and new integrations.
-- Wrath 3.3.5a gets chat, buff and action bar placement fixes. On Warmane, this includes support for Dominos and Bartender4.
+## Downloads
 
-## Installation
-
-For an addon-only update, extract the Offhand folder to the client's Interface/AddOns directory. The complete Windows ZIP also includes Companion Beta 7. Keep the portable app outside the WoW folder and exit any earlier copy before starting it. Type `/offhand whatsnew` to reopen the guide.
+Choose the addon ZIP for a regular update or the Complete ZIP for the addon and portable Windows Companion. Windows Companion remains at [2.1.9 Beta 7](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.7). If you already have it, update only the addon.

@@ -631,6 +631,30 @@ assert(settingsPoint and settingsPoint[1] == "CENTER" and settingsPoint[2] == UI
 assert(SettingsPanel.nativeHookCalls == settingsNativeHooks
         and SettingsPanel._OffhandMainhandHooked == nil,
     "native gamepad Settings recovery must not hook or annotate the Blizzard frame")
+-- Forever 71427 reports that bags cannot open during Settings and
+-- sometimes while returning to the Game Menu. Both repair paths must wait.
+do
+    local before = addon.Canvas.nativeBagRestoreRequests
+    local opens = nativeOpenCalls
+    local toggles, oldToggle = 0, ToggleAllBags
+    ToggleAllBags = function() toggles = toggles + 1 end
+    ContainerFrame_AllowedToOpenBags = function() return false end
+    bag:Hide()
+    assert(not addon.Canvas:RestoreTrackedWorkspaceBag())
+    for i=1,10 do controller.scripts.OnUpdate(controller, 1/60) end
+    assert(addon.Canvas.nativeBagRestoreRequests == before and nativeOpenCalls == opens
+        and toggles == 0 and addon.db.nativeBackpackWorkspaceOpen,
+        "a blocked panel must preserve intent without attempting opens or toggles")
+    ContainerFrame_AllowedToOpenBags = function() error("unreadable") end
+    assert(not addon.Canvas:RestoreTrackedWorkspaceBag() and nativeOpenCalls == opens)
+    ContainerFrame_AllowedToOpenBags = function() return true end
+    SettingsPanel:Hide()
+    controller.scripts.OnUpdate(controller, 1/60)
+    assert(bag:IsShown() and addon.Canvas.nativeBagRestoreRequests == before+1,
+        "panel exit must recover once permission returns")
+    ContainerFrame_AllowedToOpenBags, ToggleAllBags = nil, oldToggle
+    SettingsPanel:Show()
+end
 nativeOpenerDeclinesHiddenLogicalState = true
 bag:Hide()
 controller.scripts.OnUpdate(controller, 0.001)
@@ -639,6 +663,57 @@ assert(bag:IsShown(),
 SettingsPanel:Hide()
 
 AddonList = makeFrame("AddonList", 500, 600)
+-- A failed system-panel restoration can leave a request across frames.
+-- Change ownership or intent before the next update, while the panel stays up.
+do
+    local function poll() controller.scripts.OnUpdate(controller, 1/60) end
+    local function retry(change)
+        local db = addon.db
+        local custom = addon.HasCustomBagAddon
+        local before = addon.Canvas.nativeBagRestoreRequests or 0
+        if change == "both" then ContainerFrame1 = makeFrame("ContainerFrame1") end
+        AddonList:Show()
+        nativePanelBlocksBagAPIs = true
+        bag:Hide()
+        poll()
+        local first = addon.Canvas.nativeBagRestoreRequests - before
+        assert(first == 1, change .. " expected one attempt per update, got " .. first)
+        nativePanelBlocksBagAPIs = false
+        if change == "withdraw" then addon.Canvas:SetWorkspacePanelOpen(bag, false)
+        elseif change == "profile" then
+            addon.db = {}
+            for key,value in pairs(db) do addon.db[key] = value end
+            addon.db.openWorkspacePanels = {ContainerFrameCombinedBags=true}
+            addon.Canvas._foreverNativeBagExplicitCloseObserved = true
+        elseif change == "gamepad" then
+            addon.Mainhand = {IsNativeGamepadInterface=function() return true end}
+        elseif change == "logout" then addon._loggingOut = true
+        elseif change == "unspan" then metrics.isSpanned = false
+        elseif change == "provider" then addon.HasCustomBagAddon = function() return true end
+        end
+        poll()
+        if change == "both" then
+            assert(bag:IsShown() and addon.Canvas.nativeBagRestoreRequests == before + 2)
+        else
+            assert(addon.Canvas.nativeBagRestoreRequests == before + 1, change .. " replayed stale bag request")
+            if change == "profile" then
+                assert(addon.db.nativeBackpackWorkspaceOpen, "old retry cleared the new profile")
+            end
+            if change == "gamepad" then addon.Mainhand = nil end
+            addon._loggingOut, metrics.isSpanned, addon.HasCustomBagAddon = nil, true, custom
+            poll()
+            assert(not bag:IsShown(), change .. " left a stale retry queued")
+        end
+        ContainerFrame1, addon.db = nil, db
+        bag:Show()
+        AddonList:Hide()
+        poll()
+    end
+    for _, change in ipairs({"withdraw", "profile", "logout", "unspan", "provider", "gamepad", "both"}) do
+        retry(change)
+    end
+end
+
 AddonList:Show()
 nativePanelBlocksBagAPIs = true
 bag:Hide()
@@ -848,15 +923,26 @@ bag:Show()
 controller.scripts.OnUpdate(controller,.001)
 assert(bag:GetLeft()<metrics.workspaceRight,'settled combat exit must restore the existing saved position')
 local originalOpen, originalToggle = OpenAllBags, ToggleAllBags
+local beforeRestore = addon.Canvas.nativeBagRestoreRequests or 0
 local fallbackCalls=0
 bag:Hide()
 OpenAllBags=function() unitCombat=true end
 ToggleAllBags=function() fallbackCalls=fallbackCalls+1 end
 assert(not addon.Canvas:RestoreTrackedWorkspaceBag(), 'a native callback entering combat must stop recovery')
+assert(addon.Canvas.nativeBagRestoreRequests == beforeRestore + 1, "a request need not open a bag")
 assert(fallbackCalls==0 and addon.Canvas:GetNativeBackpackWorkspacePosition()
     and not addon.Canvas._restoringWorkspaceBagFromEscape,
     'combat entered during native opening must stop fallback toggles and retain intent')
 unitCombat=false
+do
+    local allowed = true
+    ContainerFrame_AllowedToOpenBags = function() return allowed end
+    OpenAllBags = function() allowed = false end
+    addon.Canvas._systemPanelOpeningToken = {}
+    assert(not addon.Canvas:RestoreTrackedWorkspaceBag() and fallbackCalls == 0,
+        "do not toggle after a new panel blocks the first open")
+    addon.Canvas._systemPanelOpeningToken, ContainerFrame_AllowedToOpenBags = nil, nil
+end
 OpenAllBags,ToggleAllBags=originalOpen,originalToggle
 assert(addon.Canvas:RestoreTrackedWorkspaceBag(),'the same pending intent must recover after combat settles')
 

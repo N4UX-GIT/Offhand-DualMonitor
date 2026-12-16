@@ -48,4 +48,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("AngleurAnchors", fitter)
 end
 
-if Shared.Register("Angleur", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Angleur", bridge, fitter)

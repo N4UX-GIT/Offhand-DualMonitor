@@ -9,6 +9,10 @@ file disagree, `Core/Bridges.lua` is authoritative.
 Bridge architecture originally contributed by **Kintrok (`@DCtheGeek`)** in
 PR #136 and adapted for single-folder packaging inside `Offhand/`.
 
+For the Forever candidate, see [HUD fitting and profile transfer](HUD-PROFILE-TRANSFER.md).
+The guided editors operate on the current profile. The transfer preview
+creates a separate suite profile or an inactive native layout.
+
 ## 1. What a bridge is
 
 A bridge adapts one third-party addon to Offhand. It holds everything Offhand
@@ -47,6 +51,11 @@ External third-party addons can still register against the exact same
 `Offhand.API.RegisterBridge(id, bridge)` contract (version `1`).
 
 ## 3. Registration
+
+Follow the [resilience standard](ADDON-RESILIENCE.md) for every integration.
+Use `RegisterAddonData` for facts alone. Use `Shared.Start` for built-in
+default anchors and the registry below for other providers. Keep all new
+folders in the [checked bridge inventory](BRIDGE-AUDIT.md).
 
 ```lua
 local Offhand = _G.Offhand
@@ -218,10 +227,12 @@ Added by `Core/Bridges.lua`:
 - `Offhand.API.GetGroupLootSpot(height)`: center `x, y` for group loot roll slots on the game rectangle, or `nil` when unspanned
 - `Offhand.API.IsPopupRedirectEnabled()`: whether Offhand is enabled with its popup and alert redirection on; a bridge that re-anchors a vendor's alerts releases them when this is false
 - `Offhand.API.GetMainhandPixelHeightRatio()`: Mainhand's game pixel height over the physical window height while spanned, else `1`; a bridge multiplies a vendor's native frame scale by it
-- `Offhand.API.GetOptionsWindowHelpers()`: the generic addon options window fitting helpers of `Core/PopupBounds.lua` (read only): `CanLayoutAddonOptions`, `ReadWindowPoint`, `SetWindowPoint`, `OwnsOptionsPoint`, `FitAddonOptions(frame, state, metrics)`, `FitPaddedWindow(frame, state, metrics)`, `GetOptionsBounds`, `FrameBounds`, `Fits` and `PublicNumber`; `nil` before that file loads
+- `Offhand.API.GetOptionsWindowHelpers()`: the generic addon options window fitting helpers of `Core/PopupBounds.lua` (read only): `CanLayoutAddonOptions`, `ReadWindowPoint`, `SetWindowPoint`, `OwnsOptionsPoint`, `FitAddonOptions(frame, state, metrics, id)`, `FitPaddedWindow(frame, state, metrics, id)`, `GetOptionsBounds`, `FrameBounds`, `Fits` and `PublicNumber`; `nil` before that file loads
 - `Offhand.API.QueuePopupBounds(frame, getAttachedFrame, fitScale, spillOnly)`: queues a tooltip-like frame for Offhand's popup bounds pass, which fits it inside the game rectangle once shown; `true` when queued. With `spillOnly` it moves the frame only when the pointer is on the game monitor and the frame crosses an edge of the game rectangle (one wholly elsewhere, wholly inside or larger than the game rectangle stays put)
 - `Offhand.API.RegisterAddonData(addon, data)` and the settings services of section 3.1
-- `Offhand.API.RegisterHUDTransfer(provider)`: sets `Offhand.HUDTransfer` to the one HUD layout transfer provider (`provider.id` required); `false, "provider"` or `false, "duplicate"` otherwise. Core reads `IsAvailable()`, `ShowPreview(direction, onDismiss)` (its presence adds the setup wizard's transfer step after the HUD step, with the same step number, sizes and order as before), `HasPendingReload()`, `PromptImportReload()`, `addon` (the folder whose load and enable state show the Options controls and whose `ADDON_LOADED` refreshes them), `reloadPopup` (its import reload popup gets Offhand's controller-safe popup), `copyDirection` (the preview direction that copies Offhand's native layout into the suite) and `text` (locale keys by name: `title`, `stage`, `wizardIntro`, `wizardBody`, `wizardSelect`, `wizardReload`, `wizardExisting`, `wizardSelectManual`, `setupDesc`, `finishCurrent`, `finishReload`, `importReady`, `savedInactive`, `busy`, `previewDesc`, `helpBody`, `characterReview`; a missing name shows empty text)
+- `GetHUDLayoutActions()` contributes optional settings actions. A bridge can return `Offhand.API.HUDEditorActions(editor)` to add its editor to both Recovery & Preview and the wizard HUD step. The editor provides a display `name` and functions `Available()`, `Open()` and `IsActive()`. Opening must report success and the active state immediately. Optional `Update()` and `Finish()` manage editor-specific controls. Expose the same active state through `IsEditModeActive()` so window selection yields during native editing.
+- `Offhand.API.OpenHUDEditor(editor, resume)` starts a guided session on user request. It requires an enabled span and checks for combat, input reservations, display transitions and other editors. The optional callback receives true after a normal close or false on interruption. An editor can run without an Edit Mode layout or transfer provider. See the [Forever editor checks](COMPATIBILITY.md#suite-hud-editors).
+- `Offhand.API.RegisterHUDTransfer(provider, selector)` requires a provider id. A single provider is exposed directly as `Offhand.HUDTransfer`. A second provider without a selector is still rejected. Built-in suite adapters in [HUDProfiles.lua](../Bridges/Shared/HUDProfiles.lua) supply a shared selector that routes to the available provider or asks the player to choose. Core reads `IsAvailable()`, `ShowPreview(direction, onDismiss)` (its presence adds the setup wizard's transfer step after the HUD step, with the same step number, sizes and order as before), `HasPendingReload()`, `PromptImportReload()`, `addon` (the folder whose load and enable state show the Options controls and whose `ADDON_LOADED` refreshes them), `reloadPopup` (its import reload popup gets Offhand's controller-safe popup), `copyDirection` (the preview direction that copies Offhand's native layout into the suite) and `text` (locale keys by name: `title`, `stage`, `wizardIntro`, `wizardBody`, `wizardSelect`, `wizardReload`, `wizardExisting`, `wizardSelectManual`, `setupDesc`, `finishCurrent`, `finishReload`, `importReady`, `savedInactive`, `busy`, `previewDesc`, `helpBody`, `characterReview`; a missing name shows empty text)
 - HUD transfer services: `GetHUDTransferSource(geometryOnly, targetSizes)` (the Mainhand Edit Mode layout to transfer, read only), `SaveHUDTransferFallback(context, rows)` (saves the rows as a separate inactive native layout: `true, name` or `false, reason`), `GetGeometrySignature(rect)`, `GetLayoutFailureText(reason)`
 - Map services: `GetViewportMetrics()` (the live viewport metrics, enabled or not), `GetWorkspaceRegion(metrics)` (the workspace region those metrics resolve to), `KeepsWorkspacePanelsOpen()` (false only when the player turned workspace panel persistence off)
 - Core state, read as core reads it: `IsEnabled()`, `IsForeverClient()`, `IsInputReserved()`, `IsControllerOwned()` (an owner of the `hud.controller` role is present), `IsGamepadUIEnabled()`, `IsNativeGamepadInterface()`, `IsGeometryTransitionActive()`, `IsLoggingOut()`, `GetExternalMapOwner()`, `GetOptionsMetrics()` (viewport metrics while enabled and spanned, else `nil`)
@@ -273,10 +284,12 @@ fills `Offhand.API.GetBridgeNamespace("Shared")`:
 | `fitter:KeepSaved(name)` | While the fitter holds the frame and `saved.read` returns the offsets the fitter last gave it, writes the addon's own default offsets back through `saved.write` (counted in `fitter.saves`) and returns `true`. A window the player dragged is never touched. `Refresh` runs it for every spot with `saved`; a bridge may also call it from a post-hook of the addon's save function (an addon that saves at logout). `Count()` has no side effect, `Holds(name)` forgets a frame that moved |
 | `NewPopupStack(nameOf, spot, max)` | For an addon's own pooled dialogs `<Prefix>1`, `<Prefix>2`, ... whose head sits at one spot on `UIParent`, the rest under it. `nameOf` is the prefix or `function(i)` returning the name (in `pcall`; anything but a string ends the scan), `spot` is `{ point, relativePoint, x, y }` (default `{ "TOP", "TOP", 0, -135 }`), `max` defaults to 16. Returns an anchor fitter that follows `IsPopupRedirectEnabled`, with `Learn()`: every dialog made so far, up to the first missing name, is added with `refit = true`. `Refresh()` learns, then fits. Only a dialog anchored to `UIParent` at the spot moves |
 | `NewPairFitter(spots, enabled)` | `spots = { [name] = { { point, relativePoint, x, y }, { point, relativePoint, x, y } } }`: a frame the addon anchors with exactly two points on `UIParent` (`TOP` and `BOTTOM` for a full-height strip, `TOPLEFT` and `BOTTOMRIGHT` with insets), which the anchor fitter skips. The frame moves only while it has exactly those two points, in either order, each at its default or where the fitter last put it; each is shifted by its own point. A spot may carry `get` and `refit = true` (a half-written pair, one point, is not fitted). `Refresh()`, `Fit(name)`, `Watch(name)`, `Holds(name)`, `Count()`, `moves` and `refits` as on the anchor fitter, so `Describe` works on it |
-| `NewRectFitter(frames)` | `frames = { [label] = "GlobalName" or { name = "GlobalName" or get = function, regions = { "key", ... } } }`: frames the addon fills `UIParent` with (`SetAllPoints`). While spanned each is anchored to the game rectangle, when not spanned it gets `SetAllPoints(UIParent)` back; `regions` (keys of textures on the frame) that fill `UIParent` fill the frame instead while it is on the game rectangle. `Refresh()`, `Fit(label)` and `State(label)` give `game`, `screen`, `other` (re-anchored by someone else: forgotten and left alone), `wait` (protected in combat), `-` (no frame, or a bad scale) or `error`; `fits` counts the anchor writes; `Describe(prefix)` is `"<prefix>Label=state ... <prefix>Fills=<fits>"`, labels sorted. Each unprotected frame gets one `OnShow` hook that fits it |
+| `NewRectFitter(frames, id)` | `frames = { [label] = "GlobalName" or { name = "GlobalName" or get = function, regions = { "key", ... } } }`: frames the addon fills `UIParent` with (`SetAllPoints`). While spanned each is anchored to the game rectangle, when not spanned it gets `SetAllPoints(UIParent)` back; `regions` (keys of textures on the frame) that fill `UIParent` fill the frame instead while it is on the game rectangle. `Refresh()`, `Fit(label)` and `State(label)` give `game`, `screen`, `other` (re-anchored by someone else: forgotten and left alone), `wait` (protected in combat), `-` (no frame, or a bad scale) or `error`; `fits` counts the anchor writes; `Describe(prefix)` is `"<prefix>Label=state ... <prefix>Fills=<fits>"`, labels sorted. Each unprotected frame gets one `OnShow` hook that fits it |
 | `HookOnce(owner, method, key, fn)` | Post-hooks `owner[method]` (a global function when `owner` is nil) at most once per owner, method and key; `fn` gets the arguments and runs in `pcall`. `true` when the hook is in place, `false` while the method is not there yet. `key` names the caller; put a library's version in it to hook again after an upgrade. Never compare `owner[method]` with a remembered function instead: two bridges doing that on one function re-hook each other forever |
 | `NewParentHolder(name)` | A named 1x1 frame with `Adopt(frame)`: an adopted frame that is sent back to `UIParent` goes under the holder instead |
-| `Register(id, bridge, fitter, addons)` | `RegisterBridge` plus a geometry callback that calls `bridge:Refresh("geometry")`. `fitter` sets `bridge.defaultAnchors`; `addons` (a table) sets `bridge.addons` when the bridge has none |
+| `Start(id, bridge, fitter, addons)` | Register the bridge and dispatch protected startup and geometry refreshes. The primary fitter supplies default anchors and the optional addon list supplies folder aliases. |
+| `NewOwnedFitter(id, spots, enabled)` | Give each secondary fitter its registration ID so a fault identifies the responsible integration. |
+| `Register(id, bridge, fitter, addons)` | Lower-level registration for staged initialization. BigWigs installs its hooks before `Shared.Refresh(bridge, "load")`. |
 | `Describe(label, fitter)` | `"<label>=<moved>/<total>"` for `GetDiagnostics` |
 
 The fitter moves a frame only while it has exactly one anchor, on `UIParent`,
@@ -559,6 +572,10 @@ the `Leatrix` bridge, both with unchanged behaviour and a README.
 
 ## 7. Error isolation and tests
 
+See [Addon resilience](ADDON-RESILIENCE.md) for session diagnostics,
+operation-specific retries, capability checks, placement verification and
+the regression cases required when changing these paths.
+
 Every core-to-bridge callback runs inside `pcall`. Failing bridges stay
 registered, record their latest error in `Offhand.Bridges.errors[id]`, and
 surface `Bridge:<id>=error` in compatibility diagnostics without breaking
@@ -569,5 +586,5 @@ Regression suites:
 - `tests/bridge-<name>.lua` for each bridge of the popular Forever addons and the two library bridges, with the same cases; `tests/bridge-builtin-load.lua` loads every manifest bridge together, with no addon, off Forever, and with every addon present.
 - `tests/bridge-beastfinder.lua`, `bridge-easyfishing.lua`, `bridge-foreverledger.lua`, `bridge-gathercraft.lua`, `bridge-mobinfo2.lua`, `bridge-questie.lua`, `bridge-rarescanner.lua`: each bridge's inert load, default spots, dragged frames, unspanned release and addon-specific parts, on the mock client in `tests/support/bridge-client.lua`.
 - `tests/bridges-contract.lua`: registry, storage, dispatch, isolation, public API, and core purity.
-- `tests/bridge-daylightui-layout.lua`: built-in DaylightUI bridge inert load, layout, Edit Mode (`Replace` 2.2.3+ and `ImportLayout` 2.2.1), scenes, rolls, and legacy `DaylightOffhand` stand-down.
+- `tests/bridge-daylightui-layout.lua`: built-in DaylightUI bridge inert load, layout, Edit Mode (`Replace` 2.2.3+, `ImportLayout` 2.2.1, and the 2.8.6+ new-profile path via `Profiles.Create` and `EditMode.Install`), scenes, rolls, and legacy `DaylightOffhand` stand-down.
 - `tests/bridge-daylightui-map.lua`: DaylightUI world map mover stand-down (mock and optional live vendor `MapMove.lua`).

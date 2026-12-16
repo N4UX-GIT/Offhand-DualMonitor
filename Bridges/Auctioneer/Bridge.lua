@@ -83,6 +83,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("AuctioneerAnchors", fitter)
 end
 
-if Shared.Register("Auctioneer", bridge, fitter, { "!Swatter", "Stubby", "Auc-Advanced", "Enchantrix", "Informant" }) then
-    bridge:Refresh("load")
-end
+Shared.Start("Auctioneer", bridge, fitter, { "!Swatter", "Stubby", "Auc-Advanced", "Enchantrix", "Informant" })

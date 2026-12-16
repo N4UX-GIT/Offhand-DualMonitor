@@ -6,6 +6,17 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
+The revised Beta 51 guide has seven pages on Forever. The first explains
+how to save and import Offhand Layouts and when a free character slot is
+needed. The second covers linking HUDs and panel presets to display modes
+and confirming a switch. The remaining pages cover DefaultUI++ and ElvUI
+previews, DaylightUI profiles, addon window conflicts, workspace and OpenMap
+fixes, and backpack recovery.
+Other clients see only the addon window page. The Companion stays on Beta 7.
+The December 15 archive contains the earlier two-page Forever guide.
+Readers who already dismissed Beta 51 can replay the revised guide with
+`/offhand whatsnew` once they install a build containing it.
+
 Beta 50 has five pages covering setup and performance, Forever addons,
 Gamepad UI, incoming heals and Wrath placement, and Windows Companion
 Beta 7. The source contains matching titles and bodies in all 11 locales.

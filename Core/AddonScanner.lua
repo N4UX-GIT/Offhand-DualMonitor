@@ -6,6 +6,7 @@ local modernInventory = C_AddOns and type(C_AddOns.GetNumAddOns) == "function"
 if not (modernInventory or legacyInventory) then return end
 
 local Windows = Offhand.LearnedAddonWindows
+local resilience = Offhand.AddonResilience
 local Scanner = { inventoryOnly = not (Windows and Windows.supportsPlacement) }
 Offhand.AddonScanner = Scanner
 local ownFolder = addonFolder:lower()
@@ -192,9 +193,11 @@ local function Observe(frame, metrics, s)
     local recovery = last and last.recovery
     if recovery and (recovery.frame ~= frame or recovery.store ~= s
         or last.owner ~= owner or last.file ~= selection.file) then recovery = nil end
+    local problem
     if Manual(name) then status = "MANUAL"
     elseif HasBridge(owner, name) or Offhand.HUDCompatibility.IsExternallyOwnedHUDFrame(frame, name) then status = "BRIDGE"
-    elseif rule and (type(rule) ~= "table" or rule.owner ~= owner or rule.file ~= selection.file) then status = "CHANGED"
+    elseif rule and (type(rule) ~= "table" or rule.owner ~= owner or rule.file ~= selection.file) then
+        status, problem = "CHANGED", "changed"
     elseif rule and rule.policy == "ignore" then status = "IGNORED"
     else
         local state = active[name]
@@ -209,7 +212,9 @@ local function Observe(frame, metrics, s)
             if not rule then
                 status = "FULL"
             elseif rule.policy == "mainhand" then
-                local ok, newState = Windows:ScanPosition(selection, metrics, state or recovery, true)
+                if resilience and not resilience:Ready(rule, frame) then return false, nil, true end
+                local ok, newState, reason = Windows:ScanPosition(selection, metrics, state or recovery, true)
+                problem = reason
                 if newState then
                     newState.store, newState.rule = s, rule
                     newState.left, newState.right = metrics.gameLeft, metrics.gameRight
@@ -219,8 +224,9 @@ local function Observe(frame, metrics, s)
                 status = ok and "RULE" or "REVIEW"
             end
         end
-        if state and not eligible then active[name] = nil end
+        if state and not eligible then active[name], problem = nil, "yielded" end
     end
+    if resilience and rule then resilience:Observe(rule, frame, problem, problem=="anchor-rejected") end
     if not (last and last.owner == owner and last.file == selection.file and last.status == status) and Room(seen, name) then
         seen[name] = {owner = owner, file = selection.file, status = status}
     end
@@ -233,7 +239,8 @@ local function Observe(frame, metrics, s)
         end
         row.recovery = nil
     end
-    return s.mode == "mainhand" and status == "RULE" and active[name] ~= nil
+    return s.mode == "mainhand" and status == "RULE" and active[name] ~= nil, nil,
+        problem == "anchor-rejected" or problem == "yielded" or problem == "changed"
 end
 
 -- Called before generic popup recovery writes a center or rescues a window.
@@ -242,15 +249,16 @@ function Scanner:BeforeRescue(frame, metrics)
     local s = Store()
     if not s or self:Mode() == "off" or not Windows:CanScan() then return false end
     SyncProfile()
-    local ok, moved, reviewed = pcall(Observe, frame, metrics, s)
-    if ok then return moved, reviewed, s end
+    local ok, moved, reviewed, blocked = pcall(Observe, frame, metrics, s)
+    if ok then return moved, reviewed, s, blocked end
+    return false, nil, nil, true
 end
 
 -- Record only the anchor written by Offhand's popup recovery. A custom position
 -- at discovery time has no such record and stays under the addon's control.
 function Scanner:CenterRescuedPopup(frame, metrics, x, y)
-    local moved, reviewed, store = self:BeforeRescue(frame, metrics)
-    if moved then return end
+    local moved, reviewed, store, blocked = self:BeforeRescue(frame, metrics)
+    if moved or blocked then return end
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
     if reviewed then
@@ -352,7 +360,8 @@ function Scanner:WindowsFor(owner)
     local byName, rows = {}, {}
     local function Add(name, record, status)
         if type(record) == "table" and record.owner == owner and type(name) == "string" then
-            byName[name] = {name = name, owner = owner, file = record.file, status = status, profile = Offhand.db}
+            byName[name] = {name = name, owner = owner, file = record.file, status = status, profile = Offhand.db,
+                problem = resilience and resilience:Problem(record, _G[name])}
         end
     end
     local s = Store()
@@ -389,6 +398,12 @@ function Scanner:WindowsFor(owner)
         end
     end
     for name, row in pairs(byName) do
+        if resilience and not row.problem and s and type(s.rules) == "table" and not Manual(name) then
+            local rule = s.rules[name]
+            if type(rule) == "table" and rule.owner == owner and not row.side then
+                row.problem = resilience:Problem(rule, _G[name])
+            end
+        end
         local state = active[name]
         if row.status == "RULE" and state and state.store == s and s.mode == "mainhand"
             and Offhand.db.enabled and state.frame == _G[name]

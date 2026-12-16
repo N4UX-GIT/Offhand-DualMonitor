@@ -42,4 +42,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("AuctionatorAnchors", fitter)
 end
 
-if Shared.Register("Auctionator", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Auctionator", bridge, fitter)

@@ -399,6 +399,8 @@ function Recovery.Install(HUD)
 
     function HUD:IsForeverLayoutRecoveryHandlingSpan(metrics)
         if not UsesForeverEditMode() then return false end
+        local library = Offhand.EditModeLibrary
+        if library and library.HasDisplayOffer and library:HasDisplayOffer() then return true end
         if self.foreverRecoveryPromptShown then return true end
         if not IsForeverSingleScreenRecovery(metrics) then return false end
         -- The recovery prompt includes the span instructions. Keep the
@@ -465,6 +467,26 @@ function Recovery.Install(HUD)
         if not UsesForeverEditMode() or not Offhand.db or not Offhand.db.enabled
             or InCombatLockdown() or not metrics then return end
 
+        local library = Offhand.EditModeLibrary
+        if library and library.ObserveDisplay then
+            -- Init runs this again once the final dimensions are committed.
+            if Offhand._displayGeometryTransitionActive and library:HasLinks() then return end
+            -- A Companion resize can leave the old recovery card occupying
+            -- the popup host. Retire only the opposite mode's stale card.
+            local prior = self.foreverRecoveryPromptShown
+            if library:HasLinks() and ((metrics.isSpanned == true and prior == "fallback")
+                or (metrics.isSpanned == false and prior == "restore")) then
+                Offhand:HideForeverLayoutRecoveryPrompt(prior)
+                self.foreverRecoveryPromptShown = nil
+            end
+            if library:ObserveDisplay(metrics) then
+                if self.foreverRecoveryPromptShown then Offhand:HideForeverLayoutRecoveryPrompt(prior) end
+                if prior or OffhandCharDB and OffhandCharDB.foreverEditModeRecovery then
+                    self:CancelForeverRecoveryChoice()
+                end
+                return
+            end
+        end
         local data = GetEditModeLayouts()
         if not data then
             ScheduleForeverRecoveryRetry(self, 2)
@@ -510,11 +532,19 @@ function Recovery.Install(HUD)
                     fallbackLayoutID = fallbackID,
                     fallbackLayoutName = fallbackName,
                 }
-                OffhandCharDB.foreverEditModeRecovery = recovery
-                PersistForeverEditModeState()
             end
             if activeID == tonumber(recovery.restoreLayoutID)
                 and self.foreverRecoveryPromptShown ~= "fallback" then
+                -- The original spanned layout can return after a restart.
+                -- Prefer the linked single-screen copy over the stock preset.
+                if library and library.ObserveDisplay and library:ObserveDisplay(metrics, true) then
+                    if OffhandCharDB.foreverEditModeRecovery then self:CancelForeverRecoveryChoice() end
+                    return
+                end
+                if not OffhandCharDB.foreverEditModeRecovery then
+                    OffhandCharDB.foreverEditModeRecovery = recovery
+                    PersistForeverEditModeState()
+                end
                 self.foreverRecoveryPromptShown = "fallback"
                 if Offhand.ShowForeverLayoutRecoveryPrompt
                     and Offhand:ShowForeverLayoutRecoveryPrompt("fallback", recovery.restoreLayoutName, fallbackName, metrics) == false then
@@ -563,6 +593,10 @@ function Recovery.Install(HUD)
                 return
             end
             if self.foreverRecoveryPromptShown ~= "restore" then
+                if library and library.ObserveDisplay and library:ObserveDisplay(metrics, true) then
+                    self:CancelForeverRecoveryChoice()
+                    return
+                end
                 self.foreverRecoveryPromptShown = "restore"
                 if Offhand.ShowForeverLayoutRecoveryPrompt
                     and Offhand:ShowForeverLayoutRecoveryPrompt("restore", recovery.restoreLayoutName, fallbackName) == false then
@@ -645,10 +679,10 @@ function Recovery.Install(HUD)
 
     -- Opt-in support snapshot only. Never show, move or alter protected action
     -- controls to diagnose a missing quest button, and avoid secret combat data.
-    function HUD:GetInteractionVisibilityDiagnostics(metrics)
+    function HUD:GetInteractionVisibilityDiagnostics(metrics, onlyRoot)
         if InCombatLockdown() then return { "deferred:combat" } end
         local reports = {}
-        for _, name in ipairs({ "MinimapCluster", "Minimap", "PVEFrame", "GroupFinderFrame", "LFDParentFrame",
+        for _, name in ipairs(onlyRoot and {onlyRoot} or { "MinimapCluster", "Minimap", "PVEFrame", "GroupFinderFrame", "LFDParentFrame",
             "LFGListApplicationDialog", "LFGListInviteDialog", "LFGDungeonReadyPopup", "RolePollPopup",
             "LFDRoleCheckPopup", "LFGReadyCheckPopup", "LFGInvitePopup", "PVPReadyPopup", "PetBattleQueueReadyFrame",
             "ChallengesKeystoneFrame", "ChallengeModeCompleteBanner", "EventToastManagerFrame", "EventToastManagerSideDisplay",
@@ -666,6 +700,13 @@ function Recovery.Install(HUD)
                 if frame.IsVisible and not frame:IsVisible() then return "shown,parent-hidden" end
                 local alpha = frame.GetEffectiveAlpha and frame:GetEffectiveAlpha() or nil
                 local prefix = "shown,alpha=" .. (alpha and string.format("%.2f", alpha) or "unknown")
+                if onlyRoot and frame.GetPoint then
+                    local point, relative, relativePoint = frame:GetPoint(1)
+                    local owner = "other"
+                    if relative == UIParent then owner = "UIParent"
+                    elseif not relative then owner = "none" end
+                    prefix = string.format("%s,anchor=%s/%s/%s", prefix, point or "none", owner, relativePoint or "none")
+                end
                 if not frame.GetLeft or not frame.GetBottom or not frame.GetWidth or not frame.GetHeight then
                     return prefix .. ",bounds=unknown"
                 end
@@ -675,7 +716,7 @@ function Recovery.Install(HUD)
                     / (UIParent:GetEffectiveScale() or 1)
                 local width, height = frame:GetWidth() * factor, frame:GetHeight() * factor
                 left, bottom = left * factor, bottom * factor
-                local location = "unknown"
+                local location, fit = "unknown", "unknown"
                 if metrics and metrics.gameLeft and metrics.workspaceLeft then
                     local function Overlaps(l, b, r, t)
                         return l and b and r and t and width > 0 and height > 0
@@ -687,12 +728,25 @@ function Recovery.Install(HUD)
                     for _,r in ipairs(metrics.workspaceRegions or {}) do workspace=workspace or Overlaps(r.x,r.y,r.x+r.width,r.y+r.height) end
                     location = game and (workspace and "both" or "mainhand")
                         or (workspace and "workspace" or "outside")
+                    if onlyRoot then
+                        local function Fits(l, b, r, t)
+                            return l and b and r and t and width > 0 and height > 0 and left >= l
+                                and bottom >= b and left+width <= r and bottom+height <= t
+                        end
+                        local contained = Fits(metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop)
+                            or Fits(metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop)
+                        for _, r in ipairs(metrics.workspaceRegions or {}) do
+                            contained = contained or Fits(r.x, r.y, r.x+r.width, r.y+r.height)
+                        end
+                        fit = contained and "full" or (location == "outside" and "outside" or "partial")
+                    end
                 end
                 return string.format("%s,rect=%.0f/%.0f/%.0f/%.0f,overlap=%s",
-                    prefix, left, bottom, width, height, location)
+                    prefix, left, bottom, width, height, location) .. (onlyRoot and ",fit=" .. fit or "")
             end)
             reports[#reports + 1] = name .. "=" .. (ok and status or "unavailable")
         end
+        if onlyRoot then return reports end
         if Offhand.isRetail then
             -- A hidden container can retain a valid anchor while no quest action
             -- exists. Read native availability and ownership separately from the

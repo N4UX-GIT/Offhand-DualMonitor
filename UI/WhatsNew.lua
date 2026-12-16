@@ -8,6 +8,8 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.51"] = { pages = {"ADDONS"}, prefix = "WHATS_NEW_51_",
+        foreverPages = {"LAYOUTS", "DISPLAYS", "HUD", "PROFILES", "ADDONS", "FOREVER", "BAGS"} },
     ["2.1.5-beta.50"] = { pages = {"SETUP", "ADDONS", "GAMEPAD", "HUD", "COMPANION"}, prefix = "WHATS_NEW_50_" },
     ["2.1.5-beta.49"] = { pages = {"FOREVER", "HUD", "GAMEPAD"}, prefix = "WHATS_NEW_49_" },
     ["2.1.5-beta.48"] = { pages = {"FOREVER", "MANUAL", "SETTINGS"}, prefix = "WHATS_NEW_48_" },
@@ -411,7 +413,7 @@ local function CreateDialog()
     chooser.platforms, chooser.order = {}, {}
     local platforms = Offhand.companionPlatforms or {
         {label = "Windows · Microsoft Store", url = Offhand.companionStoreUrl},
-        {label = "Linux · GitHub", url = "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases"},
+        {label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install"},
     }
     for _, platform in ipairs(platforms) do
         local button = Button(platform.label, "TOP", 0, function(self)
@@ -513,6 +515,9 @@ function WhatsNew:Open(metrics)
     Controls.StyleSurface(dialog, "window")
     dialog.release = release
     dialog.pages = release and release.pages
+    if release and release.foreverPages and Offhand.isForever then
+        dialog.pages = release.foreverPages
+    end
     local coaPage = CoAPage(release)
     if coaPage then dialog.pages = {coaPage, unpack(release.pages)} end
     local paged = dialog.pages

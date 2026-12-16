@@ -4,8 +4,8 @@
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.50
-## X-Offhand-Addon-Release: beta.50
+## X-Offhand-Release: beta.51
+## X-Offhand-Addon-Release: beta.51
 ## X-Offhand-Companion-Version: 2.1.9
 ## X-Offhand-Companion-Release: beta.7
 ## X-Offhand-Companion-Protocol: 1
@@ -19,7 +19,7 @@
 ## OptionalDeps: DaylightUI, AnglersJournal, Beastfinder, DialogueUI, EasyFishing, ForeverLedger, ForeverPlus, Gathercraft, MobInfo2, Questie, QuestieTrace, RareScanner, AllTheThings, Atlas, AtlasLootClassic, AtlasLootContinued, Attune, Auctionator, BetterBlizzFrames, BetterBlizzPlates, BigWigs, BtWQuests, CooldownManagerCentered, DBM-Core, Decursive, EnhanceQoL, FojjiCore, ForeverAuras, ForeverCore, ForeverLevelingBiS, Gargul, GatherLite, GearQuestForever, GlowingBars, HandyNotes, HealBot, LFGForever, MRT, MaxDps, MiniAuras, MinimapButtonButton, NorthernSkyRaidTools, NovaInstanceTracker, Pawn, Plater
 ## OptionalDeps: Plumber, Polestar, Prat-3.0, ShortestPathForever, SilverDragon, Simulationcraft, SkillUpForever, SpeedyAutoLoot, Spoken, ThreatClassic2, TidyPlates_ThreatPlates, VuhDo, WIM, WhatsTraining, ForeverDungeonJournal, ForeverDungeonRoutes, BeastTrainingTracker, WaypointUI, Achievements, Angleur, Capping, CraftersJournal, CraftProfit, DarkMode, DoesItDie, UsefulPlatesAndTooltips, MountRoutePlanner, Myslot, PallyPower, RareNet, Skillwright, SpellActivationOverlay, TrainerSpells, Books_on_map_Forever, DungeonsForever, Grid2, Guidelime, LoreForever, OpenXP, social_diary, totalRP3, WhisperMessenger, Narcissus, !Swatter, Stubby, DandersFrames, DandersMover, ForeverThreat, Manners, TellMeWhen
 ## SavedVariables: OffhandDB
-## SavedVariablesPerCharacter: OffhandCharDB
+## SavedVariablesPerCharacter: OffhandCharDB, OffhandLayoutDB
 
 # Core Subsystems
 Core\LegacyWrathCompat.lua
@@ -32,6 +32,7 @@ Core\CoADisplay.lua
 Core\Init.lua
 Core\ClientRuntime.lua
 Core\GamepadDiagnostics.lua
+Core\InteractionDiagnostics.lua
 Core\ForeverState.lua
 Core\Config.lua
 Core\UserMedia.lua
@@ -62,6 +63,7 @@ Core\HUDRecovery.lua
 Core\HUDTransientFrames.lua
 Core\SeamRedirect.lua
 Core\PanelMotion.lua
+Core\AddonResilience.lua
 Core\AddonWindowCatalog.lua
 Core\CanvasAddonEscape.lua
 Core\CanvasCompatibility.lua
@@ -104,6 +106,8 @@ Locales\ptBR.lua
 Locales\ruRU.lua
 Locales\zhCN.lua
 Locales\zhTW.lua
+Core\EditModeLibrary.lua
+UI\EditModeLibrary.lua
 
 # UI & Themes
 UI\AddonScannerOptions.lua
@@ -183,11 +187,18 @@ Bridges\DungeonsForever\Bridge.lua
 Bridges\EasyFishing\Bridge.lua
 Bridges\EllesmereUI\Bridge.lua
 Bridges\EllesmereUI\Bags.lua
+Bridges\Shared\HUDGeometry.lua
+Bridges\Shared\HUDPreview.lua
+Bridges\Shared\HUDProfiles.lua
 Bridges\EllesmereUI\Layout.lua
 Bridges\EllesmereUI\Preview.lua
 Bridges\EllesmereUI\Scale.lua
 Bridges\EllesmereUI\Windows.lua
+Bridges\DefaultUIPlusPlus\Bridge.lua
+Bridges\DefaultUIPlusPlus\Layout.lua
 Bridges\ElvUI\Bridge.lua
+Bridges\ElvUI\Editor.lua
+Bridges\ElvUI\Layout.lua
 Bridges\ElvUI\Bags.lua
 Bridges\EnhanceQoL\Bridge.lua
 Bridges\FlareUI\Bridge.lua

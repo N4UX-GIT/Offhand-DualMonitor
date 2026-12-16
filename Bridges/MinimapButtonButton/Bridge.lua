@@ -31,4 +31,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("MinimapButtonButtonAnchors", fitter)
 end
 
-if Shared.Register("MinimapButtonButton", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("MinimapButtonButton", bridge, fitter)

@@ -102,7 +102,7 @@ end
 -- ---------------------------------------------------------------------
 
 -- DBM-Flash.lua: SetAllPoints(UIParent).
-local rect = Shared.NewRectFitter({ Flash = "DBMFlash" })
+local rect = Shared.NewRectFitter({ Flash = "DBMFlash" }, "DBM")
 
 -- A save at logout or on a click (no drag) would write the moved spot into the profile.
 local function onSave()
@@ -129,4 +129,4 @@ function bridge:GetDiagnostics()
         .. " DBMFlash=" .. (rect:State("Flash") == "game" and "game" or "-")
 end
 
-if Shared.Register("DBM", bridge, fitter, { "DBM-Core", "DBM-StatusBarTimers", "DBM-GUI" }) then bridge:Refresh("load") end
+Shared.Start("DBM", bridge, fitter, { "DBM-Core", "DBM-StatusBarTimers", "DBM-GUI" })

@@ -133,5 +133,5 @@ if Shared.Register("BigWigs", bridge, fitter, { PLUGINS }) then
         events:RegisterEvent("ADDON_LOADED")
         events:SetScript("OnEvent", onEvent)
     end
-    bridge:Refresh("load")
+    Shared.Refresh(bridge, "load")
 end

@@ -32,4 +32,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("BtWQuestsAnchors", fitter)
 end
 
-if Shared.Register("BtWQuests", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("BtWQuests", bridge, fitter)

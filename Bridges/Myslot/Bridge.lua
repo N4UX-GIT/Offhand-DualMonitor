@@ -44,4 +44,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("MyslotAnchors", fitter)
 end
 
-if Shared.Register("Myslot", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Myslot", bridge, fitter)

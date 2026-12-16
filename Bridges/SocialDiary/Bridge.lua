@@ -75,4 +75,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("SocialDiaryAnchors", fitter)
 end
 
-if Shared.Register("SocialDiary", bridge, fitter, { "social_diary" }) then bridge:Refresh("load") end
+Shared.Start("SocialDiary", bridge, fitter, { "social_diary" })

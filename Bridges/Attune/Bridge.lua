@@ -93,4 +93,4 @@ function bridge:GetDiagnostics()
         .. " AttuneTooltips=" .. tostring(tips)
 end
 
-if Shared.Register("Attune", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Attune", bridge, fitter)

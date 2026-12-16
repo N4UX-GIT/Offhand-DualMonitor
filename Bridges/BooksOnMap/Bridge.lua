@@ -94,4 +94,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("BooksOnMapAnchors", fitter) .. " BooksOnMapHomes=" .. homes
 end
 
-if Shared.Register("BooksOnMap", bridge, fitter, { "Books_on_map_Forever" }) then bridge:Refresh("load") end
+Shared.Start("BooksOnMap", bridge, fitter, { "Books_on_map_Forever" })

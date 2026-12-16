@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## [2.1.5-beta.51]
+
+### Forever layouts
+
+- Save separate HUD copies under **Edit Mode > Layout > Offhand Layouts**. Link a copy and optional panel preset to each display mode. After resizing, confirm **Apply** before editing. Reload when prompted.
+- Importing existing layouts is optional. Original Blizzard layouts stay in place. Applying copies uses one shared character slot per input style. If the working slot disappears on login, Offhand can offer the linked copy again.
+- Offhand keeps the character's saved layout library when loading Companion recovery data. DefaultUI++ and ElvUI continue to manage their own profiles.
+
+### Workspace and map
+
+- On Retail, the reagent bag opens beside the combined backpack when you return to a single window.
+- On Forever, closing the backpack cancels pending attempts to reopen it. Offhand waits for combat to end before retrying a delayed restore.
+- After a reload or instance transition, Offhand checks for a shifted workspace and realigns its background without changing your UI scale.
+- OpenMap scaling and recovery now recognize both quest log width settings in 0.8.19, including when the quest log starts closed. Offhand keeps the saved size intact when the active width setting conflicts with an older workspace snapshot.
+- With Auto Fit on, widening the quest log while OpenMap is open now refits the window if it spills off the monitor. `/offhand recovermap` brings the whole window onto Mainhand, including the bottom edge on shorter displays.
+- For support, run `/offhand diag dungeon capture` before a pull or `/offhand diag merchant capture` before speaking to a vendor. Repeat the command without `capture` to read the results before reloading. The trace stays in memory for this session. These diagnostics are for investigating timeouts and missing merchant windows.
+
+### Addon compatibility
+
+- On Forever, review DefaultUI++ and ElvUI frame positions in HUD preview before creating a profile. Display links leave each addon's profile selection alone.
+- Offhand now checks more addon window moves before remembering them. If an addon changes a window during placement, Offhand leaves the new position alone. Support can trace startup, layout and secondary window failures with `/offhand diag addons`.
+
+- Offhand pauses repeated failed background operations and retries them independently. The addon window browser flags changed identities and placement conflicts. Saved placements remain available for review when an addon replaces a window.
+- Use `/offhand diag addons` to check recent integration problems or add a folder name for a focused report.
+- On DaylightUI 2.8.6 for Forever, **Apply and reload** creates or reuses a separate profile aligned to Mainhand. If DaylightUI cannot switch profiles, Offhand stops without rewriting your original layout. Thanks to Kintrok for [PR #211](https://github.com/N4UX-GIT/Offhand-DualMonitor/pull/211).
+
 ## [2.1.5-beta.50]
 
 Paired with Windows Companion **2.1.9-beta.7**.

@@ -47,6 +47,10 @@ jobs:
       - name: Validate addon load paths and compatibility evidence
         shell: pwsh
         run: |
+          python -m unittest discover -s tests -p test_bridge_audit.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge audit tests failed.' }
+          python scripts/audit-addon-bridges.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge resilience audit failed.' }
           python -m unittest discover -s tests -p test_compatibility_check.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Compatibility checker tests failed.' }
           python scripts/check-compatibility.py --skip-lua-tests --report dist/compatibility-check.json
@@ -68,6 +72,13 @@ jobs:
             --checksums dist/checksums-addon-vci-sha256.txt
           if ($LASTEXITCODE -ne 0) { throw 'Addon ZIP verification failed.' }
 
+      - name: Check DefaultUI++ release metadata for the Forever adapter
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p test_dpp_release.py
+          if ($LASTEXITCODE -ne 0) { throw 'DefaultUI++ release checker tests failed.' }
+          python scripts/check-dpp-release.py --warn-only
+
       - name: Replay reviewed OpenMap versions with the Offhand bridge
         shell: pwsh
         run: |
@@ -76,7 +87,7 @@ jobs:
           if ($env:GITHUB_BASE_REF -eq 'main' -and $env:GITHUB_HEAD_REF -like 'addon/rc/*') {
             python scripts/test-openmap-providers.py --check-latest
           } else {
-            python scripts/test-openmap-providers.py
+            python scripts/test-openmap-providers.py --warn-latest
           }
           if ($LASTEXITCODE -ne 0) { throw 'OpenMap compatibility check failed.' }
 

@@ -127,4 +127,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("MiniAurasAnchors", fitter) .. " MiniAurasDisplays=" .. tostring(displays)
 end
 
-if Shared.Register("MiniAuras", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("MiniAuras", bridge, fitter)

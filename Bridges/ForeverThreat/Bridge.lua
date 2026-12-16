@@ -39,4 +39,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("ForeverThreatAnchors", fitter)
 end
 
-if Shared.Register("ForeverThreat", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("ForeverThreat", bridge, fitter)

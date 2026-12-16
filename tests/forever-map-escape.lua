@@ -106,8 +106,13 @@ local function makeMap()
         self.setScriptWrites = self.setScriptWrites + 1
         self.scripts[event] = fn
     end
-    function map:ClearAllPoints() end
+    function map:GetNumPoints() return self.cleared and 0 or 1 end
+    function map:GetPoint()
+        if not self.cleared then return "TOPLEFT", UIParent, "BOTTOMLEFT", self.left, self.bottom + self.height end
+    end
+    function map:ClearAllPoints() self.cleared = true end
     function map:SetPoint(_, _, _, x, y)
+        self.cleared = nil
         self.left = x or self.left
         self.bottom = (y or (self.bottom + self.height)) - self.height
     end
@@ -858,12 +863,25 @@ do
     ContainerFrame2:Hide()
     local toggled = {}
     IsBagOpen = function(id) return id == 3 end
+    local beforeRestore = addon.Canvas.nativeBagRestoreRequests or 0
     ToggleBag = function(id) toggled[#toggled + 1] = id end
     addon.Canvas.workspaceRestorePending = true
     addon.Canvas:RestorePersistentFrames()
     addon.Canvas:RestorePersistentFrames()
+    assert(addon.Canvas.nativeBagRestoreRequests == beforeRestore + 1, "count only missing bags")
     assert(table.concat(toggled, ",") == "0" and nativeBagOpens == previousOpens,
         "session startup must open only missing saved bags and consume the request once")
+    do
+        local priorGeometry, priorToggle, priorOpen = addon.MainhandGeometry, ToggleBag, IsBagOpen
+        local restricted, count = false, 0
+        addon.MainhandGeometry = {IsPlayerCombatRestricted=function() return restricted end}
+        IsBagOpen = function() return false end
+        ToggleBag = function() count = count + 1; restricted = true end
+        addon.Canvas.pendingSeparateBagIDs = {0, 3}
+        addon.CanvasBackpackState.RestoreSeparateBagsAfterReload(addon.Canvas)
+        assert(count == 1, "the first bag can enter combat before the next saved ID")
+        addon.MainhandGeometry, ToggleBag, IsBagOpen = priorGeometry, priorToggle, priorOpen
+    end
     addon.CanvasBackpackState.CaptureSeparateBagsForReload(addon.Canvas)
     assert(#OffhandCharDB.separateWorkspaceBagIDs == 0, "closed bags must replace the old snapshot")
     ContainerFrame1:Show()

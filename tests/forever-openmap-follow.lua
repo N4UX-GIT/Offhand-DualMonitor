@@ -2,7 +2,7 @@ local base = arg[1] or "."
 local combat, mouse, onWorkspace = false, false, true
 local px, py, cx, cy, zoom = 0.5, 0.4, 0.5, 0.4, 20
 local moves, version, owner = 0, "v0.8.13", "OpenMap"
-local zone, positionReads = 1455, 0
+local zone, positionReads, playerReads = 1455, 0, 0
 local glide
 local function advanceCamera(elapsed)
     if not glide then return end
@@ -23,6 +23,7 @@ IsMouseButtonDown = function() return mouse end
 C_Map = {
     GetBestMapForUnit = function() positionReads = positionReads + 1; return zone end,
     GetPlayerMapPosition = function()
+        playerReads = playerReads + 1
         positionReads = positionReads + 1
         return {GetXY = function() return px, py end}
     end,
@@ -167,4 +168,32 @@ tick()
 combat = false
 tick(); tick()
 assert(cx == 0.18 and moves == movesBeforeCombat + 1, "preserve a view panned and zoomed during combat")
+
+-- Start an explicit recenter just before a dungeon transition. Exercise
+-- both sides of each pull, even while the map remains visible on Offhand.
+local inParty = true
+IsInInstance = function() return inParty, inParty and "party" or "none" end
+for _, patch in ipairs({"v0.8.17", "v0.8.18", "v0.8.19"}) do
+    version = patch
+    follow.set(false)
+    follow.set(true)
+    local beforeReads, beforeMoves = positionReads, moves
+    for pull = 1, 10 do
+        for _, fighting in ipairs({false, true, false}) do
+            combat = fighting
+            px = px + .001
+            tick()
+        end
+    end
+    assert(positionReads == beforeReads and moves == beforeMoves,
+        "Offhand follow sampled player position or requested a camera move in a dungeon")
+    local reads, requests, enabled = addon.Bridges:CallMap(owner, "GetFollowDiagnostics")
+    assert(enabled and reads == playerReads and requests == moves, "follow counters drifted from actual calls")
+    inParty = false
+    tick()
+    assert(moves == beforeMoves + 1 and positionReads > beforeReads,
+        "positive control: pending recenter must run when outdoor tracking becomes eligible")
+    inParty = true
+end
+print("PASS: Offhand follow makes no player position reads or glide requests in simulated party instances")
 print("PASS: OpenMap checkbox, camera glide, combat resumption, zone transition, wheel zoom, browsing and ownership")

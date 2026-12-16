@@ -85,6 +85,7 @@ hooksecurefunc = function(target, method, callback)
 end
 
 assert(loadfile("Core/MainhandGeometry.lua"))("Offhand", addon)
+assert(loadfile("Core/AddonResilience.lua"))("Offhand", addon)
 assert(loadfile("Core/Bridges.lua"))("Offhand", addon)
 
 -- Without the bridge contract the file does nothing.
@@ -95,6 +96,7 @@ assert(loadfile("Bridges/DialogueUI/Bridge.lua"))("Offhand", {})
 -- after Offhand is still attached). It hooks nothing until then.
 do
     local early = {}
+    assert(loadfile("Core/AddonResilience.lua"))("Offhand", early)
     assert(loadfile("Core/Bridges.lua"))("Offhand", early)
     early.API.GetMainhandFrame = function() end
     assert(loadfile("Bridges/DialogueUI/Bridge.lua"))("Offhand", early)

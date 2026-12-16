@@ -123,7 +123,7 @@ function Offhand:OpenCompanionDownloadDialog(onClose)
     local dialog = self.CompanionDownloadDialog
     local platforms = self.companionPlatforms or {
         { label = "Windows · Microsoft Store", url = self.companionStoreUrl or COMPANION_DOWNLOAD_URL },
-        { label = "Linux · GitHub", url = "https://github.com/Abysmal-Kabal/offhand-linux-companion-releases/releases" },
+        { label = "Linux · GitHub", url = "https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install" },
     }
     if not dialog then
         dialog = CreateFrame("Frame", "OffhandCompanionDownloadDialog", UIParent,
@@ -2313,7 +2313,7 @@ function Options:CreateFloatingPanel()
         transferPreview:SetSize(220, 26)
         transferPreview:SetText(HUDTransferText("title"))
         transferPreview:SetScript("OnClick", function()
-            if IsIntegrationActive(transfer.addon) then transfer:ShowPreview() end
+            if transfer:IsAvailable() then transfer:ShowPreview() end
         end)
     end
 
@@ -2452,8 +2452,12 @@ function Options:CreateFloatingPanel()
     compatDesc:SetWordWrap(true)
     local function RefreshWindowCompatibility()
         alertsExtras.Layout()
-        local hasTransfer = transfer and transfer.ShowPreview and IsIntegrationActive(transfer.addon)
-            and transfer:IsAvailable() and true or false
+        local hasTransfer = transfer and transfer.ShowPreview and transfer:IsAvailable()
+            and IsIntegrationActive(transfer.addon) and true or false
+        if hasTransfer and transferPreview then
+            transferCaption:SetText(HUDTransferText("previewDesc"))
+            transferPreview:SetText(HUDTransferText("title"))
+        end
         if recoveryCard.RefreshIntegration then recoveryCard.RefreshIntegration(hasTransfer) end
         if tab5.RefreshTransferHelp then tab5.RefreshTransferHelp(hasTransfer) end
         local bagAddon = Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon()
@@ -3354,7 +3358,7 @@ function Options:CreateFloatingPanel()
     RefreshWindowCompatibility()
     configFrame:RegisterEvent("ADDON_LOADED")
     configFrame:SetScript("OnEvent", function(_, _, addonName)
-        if alertsExtras.addons[addonName] or (transfer and addonName == transfer.addon) then
+        if alertsExtras.addons[addonName] or (transfer and (addonName == transfer.addon or (transfer.addons and transfer.addons[addonName]))) then
             RefreshWindowCompatibility()
         end
     end)

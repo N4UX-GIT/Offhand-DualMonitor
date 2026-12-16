@@ -341,6 +341,33 @@ VendorDrag("OpenMap",1250,1000)
 assert(Inside(1097.14,3047.62,4.57,1101.71), "a Mainhand drop below its bottom edge also needs fitting")
 assert(recovery:Run() and recovery:Run(true) and Inside(0,1097.14,0,1950.48))
 
+-- Forever 71346: a reachable title still left the bottom 80px off Mainhand.
+do
+    local previous = metrics
+    local oldPoint,oldScale,oldSize=db.window,db.windowScale,db.windowSize
+    local oldAnchor,oldW,oldH=map.point,map.width,map.height
+    metrics={isSpanned=true,gameLeft=1181.54,gameRight=3282.05,gameBottom=4.92,gameTop=1186.46}
+    UIParent.GetWidth=function() return 3282.05 end
+    addon.db.externalMapAutoFitOwner=false
+    local custom={1149,1568}
+    map:SetSize(unpack(custom))
+    map:SetScale(.78)
+    db.windowSize,db.windowScale=custom,.78
+    assert(recovery:Run() and Inside(1181.54,3282.05,4.92,1186.46), "Mainhand clipped a tall custom map")
+    assert(db.windowScale<.78 and db.windowSize==custom and addon.db.externalMapAutoFitOwner==false)
+    map:SetScale(.75)
+    db.windowScale=.75
+    assert(recovery:Run() and Inside(1181.54,3282.05,4.92,1186.46) and db.windowScale==.75,
+        "reduce the title inset before changing a scale that already fits")
+    metrics.gameTop=149
+    Refuses("workspace-fit")
+    map.point,map.width,map.height,map.scale=oldAnchor,oldW,oldH,oldScale
+    db.window,db.windowScale,db.windowSize=oldPoint,oldScale,oldSize
+    metrics=previous
+    UIParent.GetWidth=function() return 3047.62 end
+    addon.db.externalMapAutoFitOwner="OpenMap"
+end
+
 -- Opting in, then logging in with that preference, cannot depend on the
 -- Escape observer or which addon loaded the map root first.
 local function FreshMap() return setmetatable({}, {__index=map}) end
@@ -474,6 +501,45 @@ do
         m:ApplySavedWindow()
         assert(m:GetWidth()==1000 and m:GetLeft()>=0 and m:GetLeft()+m:GetWidth()<=1000,
             "the provider's reopened map must fit the selected monitor")
+    end
+    -- 0.8.19: the minimum includes the log even when its width is
+    -- already part of the saved window. Shrink scale before squeezing it.
+    do
+        local fixed = ProviderWindow("v0.8.19", 0)
+        local defaults = module.defaults
+        module.defaults = {widenForLog=false}
+        db.widenForLog = false
+        metrics.workspaceRight = 720
+        assert(provider:Recover(true))
+        assert(fixed:GetWidth() == 813 and math.abs(db.windowScale - 720/813) < .001)
+        assert(db.windowSize[1] == 813, "fixed-width mode double-counted the log")
+        metrics.workspaceRight, db.widenForLog, module.defaults = 1000, nil, defaults
+    end
+    -- A future tag with the declared switch works before the log is ever
+    -- opened. A leftover preference alone must never authorize a write.
+    do
+        local future = ProviderWindow("v0.12.0-test", 0)
+        future.QuestLog.shown=false
+        future:ApplySavedWindow()
+        local defaults = module.defaults
+        db.widenForLog = false
+        assert(not provider:ReadScaleOption() and not provider:Recover(true))
+        module.defaults = {widenForLog=false}
+        for _, mode in ipairs({false,true}) do
+            db.widenForLog = mode
+            assert(provider:ReadScaleOption() and provider:Recover(true))
+        end
+        db.widenForLog = "false"
+        assert(not provider:ReadScaleOption() and not provider:Recover(true))
+        db.widenForLog = true
+        future.QuestLog.shown=true
+        future.paneFraction=.5
+        future:ApplySavedWindow()
+        local oldSize, oldPoint = db.windowSize, db.window
+        SettleSizing()
+        assert(not provider:ReadScaleOption() and not provider:Recover(true))
+        assert(db.windowSize==oldSize and db.window==oldPoint)
+        module.defaults, db.widenForLog = defaults, nil
     end
     -- A repacked build can still report the reviewed tag. Its idle hidden
     -- frame even retains the old body-plus-pane width from before login.
@@ -758,6 +824,28 @@ do
                 reviewed .. " must restore saved Offhand scale and custom size")
         end
     end
+
+    local oldDefaults = module.defaults
+    module.defaults = {widenForLog=false}
+    -- Switching the 0.8.19 option between logins keeps anchor and scale,
+    -- but a snapshot in the other width convention cannot seed custom size.
+    OpenMap.version = "v0.8.19"
+    for _, widen in ipairs({false,true}) do
+        db.widenForLog = widen
+        for _, same in ipairs({false,true}) do
+            storage.workspaceSnapshot = {
+                x=14, y=2080, width=1000, height=1500, canvasLeft=0, canvasBottom=0,
+                canvasWidth=1181.5, canvasHeight=2101, windowScale=.85, windowSize={800,1200},
+                version=OpenMap.version, widthRule=(widen == same) and "body" or "outer",
+            }
+            db.window, db.windowScale, db.windowSize = false, 1, false
+            m.shown, m.scale, m.width, m.height = false, 1, 1337, 689
+            provider:PrepareWorkspaceReopen(m, nil, resolve)
+            assert(db.window and db.windowScale == .85 and (not not db.windowSize) == same,
+                "size snapshot must match the current widening option")
+        end
+    end
+    db.widenForLog, module.defaults = nil, oldDefaults
 
     -- An unreviewed future update right after upgrading from v0.8.17 has no matching
     -- version size rule after ResetWindow(), but must still restore Offhand position and scale

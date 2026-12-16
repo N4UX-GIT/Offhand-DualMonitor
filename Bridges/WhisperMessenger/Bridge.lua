@@ -73,7 +73,7 @@ local fitter = Shared.NewAnchorFitter({
 
 -- CompactDock.Center puts the same window at its corner spot. A second fitter, so each fitter
 -- remembers its own spot for the same window.
-local resetFitter = Shared.NewAnchorFitter({
+local resetFitter = Shared.NewOwnedFitter("WhisperMessenger", {
     ["WhisperMessengerWindow compact reset"] = { "TOPLEFT", "CENTER", -180, 320,   -- UI/MessengerWindow/MessengerWindow/CompactDock.lua
         get = function() return _G.WhisperMessengerWindow end },
 })
@@ -88,4 +88,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("WhisperMessengerAnchors", fitter) .. " " .. Shared.Describe("WhisperMessengerResets", resetFitter)
 end
 
-if Shared.Register("WhisperMessenger", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("WhisperMessenger", bridge, fitter)

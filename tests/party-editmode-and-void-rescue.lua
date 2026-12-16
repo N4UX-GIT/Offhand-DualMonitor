@@ -1545,6 +1545,16 @@ assert(OffhandCharDB.editModeLayoutName == nil,
     "Forever must not create a character layout preference during ordinary login")
 assert(addon.HUD.editModeGuidanceShown,
     "Forever must guide the player to configure an unpositioned Offhand Edit Mode layout")
+do
+    local previous = addon.EditModeLibrary
+    addon.EditModeLibrary = {HandlesDisplaySetup = function() return true end}
+    addon.HUD.editModeGuidanceShown, addon.HUD.editModeLoadScheduled = nil, nil
+    addon.HUD:HookFrames()
+    flushTimers()
+    assert(not addon.HUD.editModeGuidanceShown and not selectedLayout,
+        "a verified display link should not trigger legacy Mainhand guidance")
+    addon.EditModeLibrary = previous
+end
 
 -- A mixed-height span can place the Edit Mode manager in the physical void.
 -- Keep the opt-out manual path covered before exercising automatic recovery.
@@ -2240,6 +2250,34 @@ assert(recoveryPoint and recoveryPoint[1] == "CENTER" and recoveryPoint[2] == UI
     "single-screen recovery must center reopened workspace panels")
 assert(addon.db.savedWorkspacePositions.RecoveryWorkspacePanel.x == 100,
     "temporary recovery anchors must not overwrite saved Offhand coordinates")
+do
+    local positions = {}
+    local previous, oldReachable, oldMetrics = addon.EditModeLibrary, addon.IsWindowReachable, addon.Viewport.GetMetrics
+    local single = {isSpanned=false, topologyStatus="MISMATCH", gameLeft=0, gameBottom=0,
+        gameRight=1920, gameTop=1080, screenWidth=1920, screenHeight=1080, deckWidth=0}
+    addon.Viewport.GetMetrics=function() return single end
+    addon.EditModeLibrary={SingleLink=function() return true end, SinglePanelPositions=function() return positions end}
+    addon.IsWindowReachable=function(_,x,y) return x>0 and x<1900 and y>16 and y<1080 end
+    local left, top = recoveryPanel.GetLeft, recoveryPanel.GetTop
+    recoveryPanel.GetLeft=function() return 176 end
+    recoveryPanel.GetTop=function() return 805 end
+    addon.Canvas.OnPanelDragStop(recoveryPanel,true)
+    recoveryPanel.GetLeft,recoveryPanel.GetTop=left,top
+    local saved=assert(positions.RecoveryWorkspacePanel)
+    assert(saved.x==176 and saved.y==805)
+    assert(addon.db.savedWorkspacePositions.RecoveryWorkspacePanel.x==100)
+    assert(addon.Canvas:PlaceForSingleScreenRecovery(recoveryPanel,single))
+    local point=recoveryPanel.points[#recoveryPanel.points]
+    assert(point[1]=="TOPLEFT" and point[4]==176 and point[5]==805)
+    single.topologyStatus="ABSENT"
+    assert(addon.Canvas:PlaceForSingleScreenRecovery(recoveryPanel,single))
+    saved.x=5000
+    assert(not addon.Canvas:PlaceForSingleScreenRecovery(recoveryPanel,single))
+    single.topologyStatus="MISMATCH"
+    assert(addon.Canvas:PlaceForSingleScreenRecovery(recoveryPanel,single))
+    assert(recoveryPanel.points[#recoveryPanel.points][1]=="CENTER")
+    addon.EditModeLibrary,addon.IsWindowReachable,addon.Viewport.GetMetrics=previous,oldReachable,oldMetrics
+end
 local chatPointCount = #recoveryChat.points
 do
     -- A fresh character can inherit workspace records from another profile.
@@ -2295,6 +2333,27 @@ assert(addon.Canvas:PlaceForSingleScreenRecovery(recoveryBag,
 local bagPoint = recoveryBag.points[#recoveryBag.points]
 assert(bagPoint and bagPoint[1] == "BOTTOMRIGHT" and bagPoint[3] == "BOTTOMRIGHT",
     "the backpack must recover above the lower-right action UI")
+do
+    local oldRetail, oldForever = addon.isRetail, addon.isForever
+    addon.isRetail, addon.isForever = true, false
+    local single = { topologyStatus = "MISMATCH", isSpanned = false }
+    for _, name in ipairs({"ContainerFrameCombinedBags", "ContainerFrame6", "ContainerFrame1"}) do
+        local saved = addon.db.savedWorkspacePositions[name]
+        local position = {x = 12, y = 900}
+        addon.db.savedWorkspacePositions[name] = position
+        local bag = makeMockFrame(name, 178, 346)
+        bag:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -450, 80)
+        local anchor = bag.points[1]
+        for attempt = 1, 2 do
+            assert(not addon.Canvas:PlaceForSingleScreenRecovery(bag, single)
+                and bag.points[1] == anchor and #bag.points == 1
+                and addon.db.savedWorkspacePositions[name] == position,
+                "Retail must retain native bag anchors on single-screen recovery and retry: " .. name)
+        end
+        addon.db.savedWorkspacePositions[name] = saved
+    end
+    addon.isRetail, addon.isForever = oldRetail, oldForever
+end
 do
     local previous = addon.Bridges
     local map = makeMockFrame("WorldMapFrame", 600, 400)

@@ -270,8 +270,12 @@ assert(captures == 2, "debug snapshot must not start capture")
 local oldCapture = addon.Viewport.CaptureDiagnostics
 addon.Viewport.CaptureDiagnostics = function() error("invalid mode collected state") end
 local usage = run("diag nonsense")
-assert(usage:find("Use /offhand diag [full, chat, tooltip, panels, gamepad, debug]", 1, true),
+assert(usage:find("Use /offhand diag [full, chat, tooltip, panels, gamepad, addons, debug]", 1, true),
     'usage separators must survive native chat escape parsing')
+local previous = addon.AddonResilience
+addon.AddonResilience = {Report=function(_, folder) addon:Print("addon filter %s",folder) end}
+assert(run("diag addons Example"):find("addon filter example",1,true))
+addon.AddonResilience = previous
 assert(run("diag full capture"):find("Use /offhand diag", 1, true))
 addon.Viewport.CaptureDiagnostics = oldCapture
 local originalRisk = addon.HasCompanionWindowModeRisk

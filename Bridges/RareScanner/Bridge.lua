@@ -123,8 +123,8 @@ local function refitSavedButton()
         or not Shared.Near(x + width / 2, sw * k / 2)) then return end
     local nx, ny = (l + r) * k / 2 - width / 2, b * k + 128
     if Shared.Near(x, nx) and Shared.Near(y, ny) then return end
-    button:ClearAllPoints()
-    button:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", nx, ny)
+    if not API.PlaceBridgeWindow("RareScanner", "button", button,
+        {"BOTTOMLEFT", UIParent, "BOTTOMLEFT", nx, ny}) then return end
     legacyDone = true
     writeSpot(button, data, profileName)
 end
@@ -144,4 +144,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("RareScannerAnchors", fitter) .. " RareScannerSaves=" .. tostring(saves)
 end
 
-if Shared.Register("RareScanner", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("RareScanner", bridge, fitter)

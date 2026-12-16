@@ -125,6 +125,36 @@ function Canvas:CreateFrames()
     Offhand.canvas = rootCanvas
 end
 
+local function AnchorWorkspace(canvas, left, bottom, right, top)
+    canvas:ClearAllPoints()
+    canvas:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+    canvas:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", right, top)
+end
+
+-- A late UIParent scale change can leave WorldFrame correct and these
+-- UIParent-relative offsets stale. Only touch our visible backgrounds.
+function Canvas:RepairWorkspaceBounds(metrics)
+    if not rootCanvas or not rootCanvas:IsShown() or not metrics.isSpanned
+        or not metrics.companionTopology or metrics.topologyStatus ~= "READY"
+        or InCombatLockdown() then return end
+    local tolerance = metrics.screenHeight / metrics.physicalHeight -- one physical pixel
+    local function Check(canvas, left, bottom, right, top)
+        if not canvas or not canvas:IsShown() or not canvas.GetRect then return end
+        local x, y, w, h = canvas:GetRect()
+        if not x or not y or not w or not h then return end
+        if math.abs(x-left) > tolerance or math.abs(y-bottom) > tolerance
+            or math.abs(x+w-right) > tolerance or math.abs(y+h-top) > tolerance then
+            AnchorWorkspace(canvas, left, bottom, right, top)
+        end
+    end
+    Check(rootCanvas, metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop)
+    for _, region in ipairs(metrics.workspaceRegions or {}) do
+        if region.id ~= metrics.primaryWorkspaceRegion then
+            Check(regionCanvases[region.id], region.x, region.y, region.x+region.width, region.y+region.height)
+        end
+    end
+end
+
 function Canvas:UpdateLayout()
     if Offhand.Bridges then Offhand.Bridges:Refresh("layout") end
     if not rootCanvas then self:CreateFrames() end
@@ -144,9 +174,7 @@ function Canvas:UpdateLayout()
     end
 
     rootCanvas:Show()
-    rootCanvas:ClearAllPoints()
-    rootCanvas:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", metrics.workspaceLeft, metrics.workspaceBottom)
-    rootCanvas:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", metrics.workspaceRight, metrics.workspaceTop)
+    AnchorWorkspace(rootCanvas, metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop)
 
     -- Apply clean, dark backdrop theme to the workspace
     Offhand.canvases = nil
@@ -167,9 +195,7 @@ function Canvas:UpdateLayout()
                     canvas.bgTexture:SetAllPoints(canvas)
                     regionCanvases[r.id]=canvas
                 end
-                canvas:ClearAllPoints()
-                canvas:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",r.x,r.y)
-                canvas:SetPoint("TOPRIGHT",UIParent,"BOTTOMLEFT",r.x+r.width,r.y+r.height)
+                AnchorWorkspace(canvas, r.x, r.y, r.x+r.width, r.y+r.height)
                 Offhand.canvases[r.id]=canvas
                 if Offhand.Themes and Offhand.Themes.ApplyCanvasTheme then Offhand.Themes:ApplyCanvasTheme(canvas,r.id) end
                 canvas:Show()
@@ -1249,11 +1275,23 @@ function Canvas:RestorePersistentFrames(mode)
             and Offhand.BagPersistence)
         and (not activeLockRestore or not self.activeLockBagRestoreQueued) then
         if activeLockRestore then self.activeLockBagRestoreQueued = true end
-        C_Timer.After(activeLockRestore and 0.10 or 1.5, function()
-            if activeLockRestore then Canvas.activeLockBagRestoreQueued = nil end
-            -- The player can change interface style during the delay.
+        local profile = Offhand.db
+        local function RestoreBags()
             if not CanManagePanelsFromAddon() then return end
-            if Offhand.isForever and Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon() then return end
+            if Offhand.isForever then
+                -- The delayed open can outlive the saved intent or the span.
+                -- Retry only this bag after combat, checking the same conditions.
+                if Offhand._loggingOut or profile ~= Offhand.db or not profile.enabled
+                    or profile.persistentWorkspacePanels == false or profile.restoreWorkspaceOnReload == false
+                    or not profile.savedWorkspacePositions or not IsSpannedLayoutActive()
+                    or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
+                    or (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon())
+                    or not IsNativeBackpackTrackedOpen() then return end
+                if Offhand.CanvasForeverBags.IsCombatRestricted() then
+                    Canvas.pendingNativeBagRestore = RestoreBags
+                    return
+                end
+            end
             -- Combined Backpack mode may never create ContainerFrame1 during
             -- startup, which makes the general compatibility heuristic report
             -- a false custom-bag positive. An explicit saved native root wins.
@@ -1298,6 +1336,9 @@ function Canvas:RestorePersistentFrames(mode)
             end
 
             if not isAlreadyOpen then
+                if Offhand.isForever and not hasCustomBagAddon and (OpenAllBags or ToggleAllBags) then
+                    Canvas.nativeBagRestoreRequests = (Canvas.nativeBagRestoreRequests or 0) + 1
+                end
                 if not hasCustomBagAddon and OpenAllBags then
                     OpenAllBags()
                 elseif ToggleAllBags then
@@ -1306,6 +1347,10 @@ function Canvas:RestorePersistentFrames(mode)
                     ToggleAllBags()
                 end
             end
+        end
+        C_Timer.After(activeLockRestore and 0.10 or 1.5, function()
+            if activeLockRestore then Canvas.activeLockBagRestoreQueued = nil end
+            RestoreBags()
         end)
     end
 

@@ -87,7 +87,9 @@ local function InstallBaganatorCallbacks(services)
     if callbacksInstalled or not IsBaganatorLoaded() then return callbacksInstalled end
     local vendor = _G.Baganator
     local registry = type(vendor) == "table" and vendor.CallbackRegistry
-    if not registry or not registry.RegisterCallback then return nil end
+    if API.HasBridgeMethods then
+        if not API.HasBridgeMethods("Baganator", "backpack-events", registry, "RegisterCallback") then return nil end
+    elseif not registry or type(registry.RegisterCallback) ~= "function" then return nil end
     callbacksInstalled = true
     registry:RegisterCallback("BackpackFrameChanged", function(_, frame)
         combatCloseTime = nil
@@ -218,7 +220,9 @@ local function RefreshPaddedBackpacks(_, reason)
     if not paddedRoots then
         if not (paddedMetrics and paddedMetrics.paddedDualDisplay and IsVendorGlobal()) then return end
         local skins = Baganator and Baganator.API and Baganator.API.Skins
-        if not skins or not skins.GetAllFrames or not skins.RegisterListener then return end
+        if API.HasBridgeMethods then
+            if not API.HasBridgeMethods("Baganator", "skins", skins, "GetAllFrames", "RegisterListener") then return end
+        elseif not skins or type(skins.GetAllFrames) ~= "function" or type(skins.RegisterListener) ~= "function" then return end
         paddedRoots = {}
         for _, info in ipairs(skins.GetAllFrames()) do ObserveSkinFrame(info) end
         skins.RegisterListener(ObserveSkinFrame)
@@ -227,7 +231,7 @@ local function RefreshPaddedBackpacks(_, reason)
     if helpers then
         for frame, state in pairs(paddedRoots) do
             if state.applied or (paddedMetrics and paddedMetrics.paddedDualDisplay) then
-                helpers.FitPaddedWindow(frame, state, paddedMetrics)
+                helpers.FitPaddedWindow(frame, state, paddedMetrics, "Baganator")
             end
         end
     end

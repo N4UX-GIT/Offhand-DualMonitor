@@ -99,10 +99,10 @@ local fitter = Shared.NewAnchorFitter({
 })
 -- Core.lua ns.POSITION_PRESETS "Under the minimap" and "Middle of the screen": the same prompt,
 -- so a fitter each.
-local promptMinimap = Shared.NewAnchorFitter({
+local promptMinimap = Shared.NewOwnedFitter("Manners", {
     MannersPrompt = { "TOPRIGHT", "TOPRIGHT", default = scaled(-20, -220), get = prompt },   -- Prompt/Panel.lua ApplyStyle
 })
-local promptCentre = Shared.NewAnchorFitter({
+local promptCentre = Shared.NewOwnedFitter("Manners", {
     MannersPrompt = { "CENTER", "CENTER", default = scaled(0, -140), get = prompt },         -- Prompt/Panel.lua ApplyStyle
 })
 local bridge = {}
@@ -118,4 +118,4 @@ function bridge:GetDiagnostics()
         .. " " .. Shared.Describe("MannersPromptCentre", promptCentre)
 end
 
-if Shared.Register("Manners", bridge, fitter, { "Manners_MyBuffs" }) then bridge:Refresh("load") end
+Shared.Start("Manners", bridge, fitter, { "Manners_MyBuffs" })

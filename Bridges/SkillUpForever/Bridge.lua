@@ -33,4 +33,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("SkillUpForeverAnchors", fitter)
 end
 
-if Shared.Register("SkillUpForever", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("SkillUpForever", bridge, fitter)

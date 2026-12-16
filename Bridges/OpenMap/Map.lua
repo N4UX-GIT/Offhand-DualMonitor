@@ -62,6 +62,10 @@ function namespace.FollowsPlayer()
 end
 
 local centerOnEnable = false
+local positionReads, glideRequests = 0, 0
+function Provider:GetFollowDiagnostics()
+    return positionReads, glideRequests, namespace.FollowsPlayer()
+end
 function namespace.SetFollow(enabled)
     enabled = enabled == true
     if enabled ~= namespace.FollowsPlayer() and API.SetBridgeSetting("OpenMap", "followPlayerWithOpenMap", enabled) then
@@ -71,8 +75,11 @@ end
 
 function namespace.SupportsFollow()
     local api = _G.OpenMapAPI
-    return type(api) == "table" and api.major == 1
-        and type(api.GetView) == "function" and type(api.WorldFromMap) == "function"
+    if type(api) ~= "table" or api.major ~= 1 then return false end
+    if API.HasBridgeMethods then
+        return API.HasBridgeMethods("OpenMap", "follow", api, "GetView", "WorldFromMap", "ShowWorld", "IsStitched")
+    end
+    return type(api.GetView) == "function" and type(api.WorldFromMap) == "function"
         and type(api.ShowWorld) == "function" and type(api.IsStitched) == "function"
 end
 
@@ -101,6 +108,7 @@ function Provider:UpdateFollow(map, state)
     end
     local id = C_Map.GetBestMapForUnit("player")
     if not Finite(id) then return true end
+    positionReads = positionReads + 1
     local position = C_Map.GetPlayerMapPosition(id, "player")
     if (issecretvalue and issecretvalue(position)) or not position then return true end
     local x, y = position:GetXY()
@@ -123,6 +131,7 @@ function Provider:UpdateFollow(map, state)
     if not state.u and not centerOnEnable and offset > 0.015 then return true end
     centerOnEnable = false
     if offset > 0.0005 then
+        glideRequests = glideRequests + 1
         if not api.ShowWorld(u, v) then state.u = nil; return true end
         cu, cv = u, v
     end
@@ -158,8 +167,10 @@ function Provider:ReadScaleOption(allowNativeSize)
     -- Reviewed internal contract, not a public setter API. No mod:Refresh:
     -- rebuilding MapCanvas data providers is outside this settings action.
     local module, ownerDB = Contract.GetOpenMapWindowModule()
-    if not module or not Number(ownerDB.windowScale)
-        or type(module.WindowOptions) ~= "function" then return end
+    if not module or not Number(ownerDB.windowScale) then return end
+    if API.HasBridgeMethods then
+        if not API.HasBridgeMethods("OpenMap", "scale", module, "WindowOptions") then return end
+    elseif type(module.WindowOptions) ~= "function" then return end
     if not (allowNativeSize and not ownerDB.windowSize)
         and Contract.GetWindowSidebarWidth(_G.WorldMapFrame, ownerDB) == nil then return end
     local options = {}
@@ -253,7 +264,7 @@ function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
     local restoreSize
     if sidebar == nil then
         if not db.windowSize then
-            if wasReset and snap and snap.version == (_G.OpenMap and _G.OpenMap.version)
+            if wasReset and snap and Contract.CanRestoreSnapshotSize(db, snap)
                 and IsValidSize(snap.windowSize)
                 and (snap.widthRule == "body" or snap.widthRule == "outer")
                 and Contract.GetSidebarWidthForRule then
@@ -293,7 +304,7 @@ function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
             scale = snap.windowScale
         end
         if not restoreSize and not allowNativeSize and IsValidSize(snap.windowSize)
-            and snap.version == (_G.OpenMap and _G.OpenMap.version) then
+            and Contract.CanRestoreSnapshotSize(db, snap) then
             restoreSize = { snap.windowSize[1], snap.windowSize[2] }
         end
     end
@@ -422,4 +433,6 @@ function Provider:GetOwnerDiagnostics()
     return string.format("OpenMap=%s | MapFPSCap=%s | maxFPS=%s | OpenMapWindow=%s | OpenMapContract=%s",
         version, cap or "unavailable", current or "unavailable",
         type(db.window) == "table" and "saved" or "none", contract)
+        .. (contract == "ok" and (" | width=" .. Contract.GetSizingStatus(db)
+            .. " | API=1." .. tostring(_G.OpenMapAPI.version)) or "")
 end

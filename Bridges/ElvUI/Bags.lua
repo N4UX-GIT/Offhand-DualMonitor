@@ -87,11 +87,12 @@ local function RefreshElvUIEscape(services)
     end
 end
 
-API.RegisterBridge("ElvUI", {
-    contract = API.BRIDGE_CONTRACT,
-    bagProvider = {
-        order = 50,
-        RefreshEscape = RefreshElvUIEscape,
-        GetToggleFrame = function() return _G.ElvUI_ContainerFrame end,
-    },
-})
+-- The optional editor and the existing bag adapter share one bridge ID.
+local bridge = API.GetBridgeNamespace and API.GetBridgeNamespace("ElvUI").editorBridge or {}
+bridge.contract = API.BRIDGE_CONTRACT
+bridge.bagProvider = {
+    order = 50,
+    RefreshEscape = RefreshElvUIEscape,
+    GetToggleFrame = function() return _G.ElvUI_ContainerFrame end,
+}
+API.RegisterBridge("ElvUI", bridge)

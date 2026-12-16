@@ -98,9 +98,11 @@ local function Fits(left, right, top, bottom, minLeft, maxRight, maxTop, minBott
     return left >= minLeft and right <= maxRight and top <= maxTop and bottom >= minBottom
 end
 
-local function SetWindowPoint(frame, point)
-    frame:ClearAllPoints()
-    frame:SetPoint(unpack(point, 1, 5))
+local function SetWindowPoint(frame, name, point, before, scale)
+    if scale ~= before then frame:SetScale(scale) end
+    if API.PlaceBridgeWindow("EllesmereUI", name, frame, point) then return true end
+    if scale ~= before and frame:GetScale() == scale then frame:SetScale(before) end
+    return false
 end
 
 local function OwnsEllesmerePlacement(frame, placement)
@@ -115,9 +117,10 @@ end
 
 local function RestoreEllesmereWindow(frame, placement)
     if OwnsEllesmerePlacement(frame, placement) then
-        if placement.scale ~= placement.originalScale then frame:SetScale(placement.originalScale) end
-        SetWindowPoint(frame, placement.original)
+        return SetWindowPoint(frame, "restore." .. placement.name, placement.original,
+            placement.scale, placement.originalScale)
     end
+    return true
 end
 
 local function GetUnlockToolbar(overlay)
@@ -140,7 +143,7 @@ local function RefreshEllesmereUnlockToolbar(metrics)
     local frame = overlay:IsVisible() and GetUnlockToolbar(overlay) or unlockToolbar
     if not frame or frame:IsForbidden() or frame:IsProtected() then return end
     if not metrics or not frame:IsVisible() then
-        if unlockPlacement then RestoreEllesmereWindow(frame, unlockPlacement) end
+        if unlockPlacement and not RestoreEllesmereWindow(frame, unlockPlacement) then return end
         unlockPlacement = nil
         return
     end
@@ -161,7 +164,7 @@ local function RefreshEllesmereUnlockToolbar(metrics)
         end
         if same then return end
         -- Refit from the vendor's original size, never from our shrunken size.
-        RestoreEllesmereWindow(frame, unlockPlacement)
+        if not RestoreEllesmereWindow(frame, unlockPlacement) then return end
     end
     unlockPlacement = nil
 
@@ -193,9 +196,9 @@ local function RefreshEllesmereUnlockToolbar(metrics)
     if ratio <= 0 or not PublicNumber(scale) or scale <= 0 then return end
     local offset = ((minLeft + maxRight - screenWidth) / 2) * uiScale / (frameScale * ratio)
     local applied = {"TOP", UIParent, "TOP", offset, 0}
-    if ratio < 1 then frame:SetScale(scale * ratio) end
-    SetWindowPoint(frame, applied)
+    if not SetWindowPoint(frame, "toolbar", applied, scale, scale * ratio) then return end
     unlockPlacement = {
+        name = "toolbar",
         original = {point, relative, relativePoint, x, y},
         originalScale = scale, scale = frame:GetScale(), applied = applied, geometry = geometry,
     }
@@ -329,7 +332,7 @@ local function GetEllesmereMetrics()
     return API.GetOptionsMetrics() or false
 end
 
-local function FitEllesmereWindow(frame, metrics)
+local function FitEllesmereWindow(frame, metrics, name)
     local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
     if not left or right <= left or top <= bottom then return end
     if Fits(left, right, top, bottom, metrics.gameLeft, metrics.gameRight, metrics.gameTop, metrics.gameBottom)
@@ -351,9 +354,9 @@ local function FitEllesmereWindow(frame, metrics)
     local newLeft = math.max(minLeft, math.min(left, maxRight - width * ratio))
     local newTop = math.min(maxTop, math.max(top, minBottom + height * ratio))
     local applied = {"TOPLEFT", UIParent, "BOTTOMLEFT", newLeft * fromUI, newTop * fromUI}
-    if ratio < 1 then frame:SetScale(scale * ratio) end
-    SetWindowPoint(frame, applied)
+    if not SetWindowPoint(frame, name, applied, scale, scale * ratio) then return end
     return {
+        name = name,
         original = {point, relative or UIParent, relativePoint or point, x, y},
         originalScale = scale, scale = frame:GetScale(), applied = applied,
     }
@@ -378,9 +381,8 @@ function Windows:Refresh()
             if visible or placement then
                 if metrics == nil then metrics = GetEllesmereMetrics() end
                 if metrics and visible then
-                    if not placement then ellesmerePlacement[frame] = FitEllesmereWindow(frame, metrics) end
-                elseif placement then
-                    RestoreEllesmereWindow(frame, placement)
+                    if not placement then ellesmerePlacement[frame] = FitEllesmereWindow(frame, metrics, name) end
+                elseif placement and RestoreEllesmereWindow(frame, placement) then
                     ellesmerePlacement[frame] = nil
                 end
             end
@@ -410,7 +412,7 @@ end
 -- A bar with a saved point, linked in Unlock Mode, or any bar while Unlock Mode
 -- is open is never touched; the vendor's saved variables are only read.
 local Shared = API.GetBridgeNamespace("Shared")
-local dataBars = type(Shared.NewAnchorFitter) == "function" and Shared.NewAnchorFitter({}) or nil
+local dataBars = type(Shared.NewOwnedFitter) == "function" and Shared.NewOwnedFitter("EllesmereUI", {}) or nil
 
 local function DataBarsProfile()
     local lite = _G.EllesmereUI and _G.EllesmereUI.Lite
@@ -492,6 +494,9 @@ if API.RegisterBridge("EllesmereUI", bridge) then
     ns.Windows = Windows
     ns.DataBars = dataBars
     if dataBars and type(API.RegisterGeometryCallback) == "function" then
-        API.RegisterGeometryCallback(dataBars, function() pcall(RefreshDataBars); return true end)
+        API.RegisterGeometryCallback(dataBars, function()
+            API.CallBridgeFeature("EllesmereUI", "dataBars", RefreshDataBars)
+            return true
+        end)
     end
 end

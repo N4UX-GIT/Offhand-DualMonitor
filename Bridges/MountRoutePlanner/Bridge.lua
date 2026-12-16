@@ -55,4 +55,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("MountRoutePlannerAnchors", fitter)
 end
 
-if Shared.Register("MountRoutePlanner", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("MountRoutePlanner", bridge, fitter)

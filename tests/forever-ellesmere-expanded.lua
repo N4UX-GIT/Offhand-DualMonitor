@@ -28,7 +28,7 @@ EllesmereUI={_unlockRegisteredElements=elements,IsUnlockAnchored=function() retu
     SnapshotAllAddons=function() return {addons={EllesmereUICooldownManager={style='keep'},EllesmereUIResourceBars={castBar={enabled=true}}}} end,
     _ModuleNS={EllesmereUICooldownManager={GetActiveSpecKey=function() return specKey end,
         GetTrackedBuffBars=function() return spec.trackedBuffBars end,TBBBarGroupID=function(cfg) return cfg.group end}}}
-dofile('tests/support/core-bridges.lua').Load(addon,{'Bridges/EllesmereUI/Layout.lua'})
+dofile('tests/support/core-bridges.lua').Load(addon,{"Bridges/Shared/HUDGeometry.lua", "Bridges/Shared/HUDPreview.lua", 'Bridges/EllesmereUI/Layout.lua'})
 local transfer=addon.HUDTransfer
 local rows=transfer:Preview('fit')
 assert(rows[1].reason=='ELLESMERE_HUD_ENABLE_MODULE' and rows[1].reasonArgs[1]=='EllesmereUIActionBars')

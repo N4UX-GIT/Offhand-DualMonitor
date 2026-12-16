@@ -275,6 +275,7 @@ end
 
 function Client.LoadOffhand()
     local addon = { AddonWindowCatalog = {} }
+    assert(loadfile("Core/AddonResilience.lua"))("Offhand", addon)
     assert(loadfile("Core/Bridges.lua"))("Offhand", addon)
     addon.MainhandGeometry = { GetCurrentRect = CurrentRect }
     function addon.API.RegisterGeometryCallback(owner, callback)

@@ -48,7 +48,7 @@ local fitter = Shared.NewAnchorFitter({
 
 -- The target frame options' reset button (TargetFrame.lua) centres it at 0,0 instead. A second
 -- fitter, so each fitter remembers its own spot for the same frame.
-local resetFitter = Shared.NewAnchorFitter({
+local resetFitter = Shared.NewOwnedFitter("TotalRP3", {
     ["TRP3_TargetFrame reset"] = { "CENTER", "CENTER", 0, 0, refit = true,
         get = function() return _G.TRP3_TargetFrame end },
 })
@@ -67,4 +67,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("TotalRP3Anchors", fitter) .. " " .. Shared.Describe("TotalRP3Resets", resetFitter)
 end
 
-if Shared.Register("TotalRP3", bridge, fitter, { "totalRP3" }) then bridge:Refresh("load") end
+Shared.Start("TotalRP3", bridge, fitter, { "totalRP3" })

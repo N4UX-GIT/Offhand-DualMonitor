@@ -49,12 +49,15 @@ function BackpackState.RestoreSeparateBagsAfterReload(canvas)
     canvas.pendingSeparateBagIDs = nil
     if not ids or not BackpackState.UsesForeverSeparateBags() or not ToggleBag or not IsBagOpen then return end
     for _, id in ipairs(ids) do
+        -- A preceding ToggleBag can run callbacks before the next ID.
+        if Offhand.CanvasForeverBags.IsCombatRestricted() then return end
         if type(id) == "number" and id >= 0 and id <= (NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5)
             and id == math.floor(id) and not IsBagOpen(id) then
+            canvas.nativeBagRestoreRequests = (canvas.nativeBagRestoreRequests or 0) + 1
             ToggleBag(id)
         end
     end
-    if #ids > 0 and not IsBagOpen(0) then
+    if #ids > 0 and not Offhand.CanvasForeverBags.IsCombatRestricted() and not IsBagOpen(0) then
         canvas:PlaceRemainingSeparateBags()
     end
 end

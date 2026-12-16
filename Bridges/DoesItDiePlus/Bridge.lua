@@ -44,4 +44,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("DoesItDiePlusAnchors", fitter)
 end
 
-if Shared.Register("DoesItDiePlus", bridge, fitter, { "UsefulPlatesAndTooltips" }) then bridge:Refresh("load") end
+Shared.Start("DoesItDiePlus", bridge, fitter, { "UsefulPlatesAndTooltips" })

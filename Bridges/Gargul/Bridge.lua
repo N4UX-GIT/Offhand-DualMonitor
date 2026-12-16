@@ -73,8 +73,7 @@ local function place(f)
     local k = uiScale / scale
     local nx, ny = dx * k, dy * k
     if not (Shared.Near(x, nx) and Shared.Near(y, ny)) then
-        f:ClearAllPoints()
-        f:SetPoint("CENTER", UIParent, "CENTER", nx, ny)
+        if not API.PlaceBridgeWindow("Gargul", "item", f, {"CENTER", UIParent, "CENTER", nx, ny}) then return end
         moves = moves + 1
     end
     if not (Shared.Near(nx, 0) and Shared.Near(ny, 0)) then placed[f] = { nx, ny } end
@@ -116,4 +115,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("GargulAnchors", fitter) .. " GargulWindows=" .. (hooked and (held .. "/" .. moves) or "-")
 end
 
-if Shared.Register("Gargul", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Gargul", bridge, fitter)

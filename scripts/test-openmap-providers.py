@@ -19,6 +19,8 @@ REVIEWED = {
                 "ef9cd60a481d5de6f04662e99a973104988a302f9b849757879341e52af3f99e"),
     "v0.8.18": ("c57b2f83c0ed986cc2c2aefb5cff3a64d1e4faee",
                 "9412325fc889b9986a1d0e8f8239e7484cd34a2ea61b25a8d9caa096afd1e8d6"),
+    "v0.8.19": ("bd241ab0569f8c37ac732295188cbb5a3e70d43f",
+                "eee6c836a7850dcefd8d1d72253af1df9606df28f30cd313d8158eeda94eb2e6"),
 }
 
 
@@ -31,7 +33,7 @@ def fetch(url):
     ).stdout
 
 
-def check_published_release():
+def check_published_release(*, warn_only=False):
     """Read release metadata only. A newly published file needs review before replay."""
     receipt = ROOT / "tests/compatibility/forever-workspace-restart.json"
     tested = json.loads(receipt.read_text(encoding="utf-8"))["openmap_provider"]["version"]
@@ -44,6 +46,12 @@ def check_published_release():
             if release["draft"] or release["prerelease"]:
                 continue
             if any(asset["name"] == f"OpenMap-{tag}-forever.zip" for asset in release["assets"]):
+                if warn_only:
+                    if tag not in REVIEWED:
+                        print(f"::warning::OpenMap {tag} for Forever needs source review and a pinned replay.")
+                    elif tag != tested:
+                        print(f"::notice::OpenMap {tag} is reviewed. The last Forever live check used {tested}.")
+                    return
                 if tag != tested or tag not in REVIEWED:
                     raise ValueError(f"OpenMap has published {tag} for Forever. Last live check: {tested}. "
                                      "Review the window changes and run the OpenMap release checks.")
@@ -56,11 +64,19 @@ def check_published_release():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check-latest", action="store_true",
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--check-latest", action="store_true",
                         help="Also compare the newest published stable Forever ZIP with the tested version")
+    checks.add_argument("--warn-latest", action="store_true",
+                        help="Flag new Forever releases in ordinary CI without executing unreviewed code")
     args = parser.parse_args()
     if args.check_latest:
         check_published_release()
+    elif args.warn_latest:
+        try:
+            check_published_release(warn_only=True)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            print(f"::warning::Could not check OpenMap release metadata ({type(exc).__name__}).")
     for tag, (revision, digest) in REVIEWED.items():
         url = f"https://raw.githubusercontent.com/{REPOSITORY}/{revision}/OpenMap/Map/Window.lua"
         source = fetch(url)
@@ -70,8 +86,10 @@ def main():
             path = Path(directory, "Map", "Window.lua")
             path.parent.mkdir()
             path.write_bytes(source)
-            subprocess.run(["lua", "tests/support/openmap-provider-replay.lua", directory, tag],
-                           cwd=ROOT, check=True)
+            command = ["lua", "tests/support/openmap-provider-replay.lua", directory, tag]
+            subprocess.run(command, cwd=ROOT, check=True)
+            if tag == "v0.8.19":
+                subprocess.run([*command, "widenForLog"], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

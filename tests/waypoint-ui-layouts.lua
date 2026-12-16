@@ -56,7 +56,10 @@ hooksecurefunc = function(target, method, fn)
 end
 
 local namespaces, callback = {}, nil
-local api = {BRIDGE_CONTRACT = 1,
+local host = {}
+assert(loadfile("Core/AddonResilience.lua"))("Offhand", host)
+assert(loadfile("Core/Bridges.lua"))("Offhand", host)
+local api = setmetatable({BRIDGE_CONTRACT = 1,
     RegisterBridge = function() return true end,
     RegisterGeometryCallback = function(_, fn) callback = fn end,
     GetBridgeNamespace = function(name) namespaces[name] = namespaces[name] or {}; return namespaces[name] end,
@@ -65,7 +68,7 @@ local api = {BRIDGE_CONTRACT = 1,
         for key, value in pairs(rect) do copy[key] = value end
         return copy
     end,
-    GetMainhandFrame = function() return mainhand end}
+    GetMainhandFrame = function() return mainhand end}, {__index = host.API})
 assert(loadfile("Bridges/Shared/DefaultAnchors.lua"))("Offhand", {API = api})
 
 WUIFrame = NewFrame(UIParent)

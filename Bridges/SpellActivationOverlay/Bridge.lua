@@ -33,4 +33,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("SpellActivationOverlayAnchors", fitter)
 end
 
-if Shared.Register("SpellActivationOverlay", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("SpellActivationOverlay", bridge, fitter)

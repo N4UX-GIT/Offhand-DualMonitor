@@ -34,7 +34,7 @@ local bridge = {}
 local FLASH = "Tc2FlashFrame"
 local rect = Shared.NewRectFitter({
     Flash = { name = FLASH, regions = { "texture" } },
-})
+}, "ThreatClassic2")
 
 function bridge:Refresh(reason)
     fitter:Refresh()
@@ -48,4 +48,4 @@ function bridge:GetDiagnostics()
         .. " ThreatClassic2FlashFits=" .. tostring(rect.fits)
 end
 
-if Shared.Register("ThreatClassic2", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("ThreatClassic2", bridge, fitter)

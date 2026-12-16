@@ -89,8 +89,7 @@ local function fitPopup(frame, nativeX, nativeY, geometryChanged)
     local topOffset = owned and last.topOffset or nativeY / k - sh
     local nx, ny = (l + r) * k / 2, (t + topOffset) * k
     if Shared.Near(x, nx) and Shared.Near(y, ny) then return end
-    frame:ClearAllPoints()
-    frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", nx, ny)
+    if not API.PlaceBridgeWindow("Questie", "popup", frame, {"TOP", UIParent, "BOTTOMLEFT", nx, ny}) then return end
     fitted[frame] = { x = nx, y = ny, nativeX = nativeX, nativeY = nativeY, topOffset = topOffset }
 end
 
@@ -281,4 +280,4 @@ function bridge:GetDiagnostics()
         .. " QuestieTooltips=" .. tostring(tooltipFixes)
 end
 
-if Shared.Register("Questie", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Questie", bridge, fitter)

@@ -11,6 +11,11 @@ breaks.
 
 ## What it does
 
+- In OpenMap 0.8.19, the minimum map width includes the visible quest
+  log in both modes. Offhand accounts for that space when fitting a narrow
+  workspace. If the window still reflects the previous widening option,
+  Offhand waits for the current dimensions before saving a new size.
+
 - Enabling camera follow centers the outdoor map on the player at its current
   zoom the next time the stitched window is on the workspace and combat has
   ended. Panning away pauses tracking. Middle-click the map to resume.
@@ -24,7 +29,8 @@ breaks.
   step 0.05) on Forever, and the card shows "(OpenMap)", the OpenMap help, the
   workspace help and the two recovery buttons.
 - **Recover OpenMap title** and **Move OpenMap to Offhand** also work in
-  windowed dungeon views. The first brings the title back to Mainhand. The
+  windowed dungeon views. The first fits the whole window on Mainhand,
+  reducing scale only if it would overflow. The
   second fits the whole window on the primary workspace. OpenMap’s saved
   anchor and dimensions are updated before its frame hooks reapply them.
   The equivalent commands are `/offhand recovermap` and `/offhand recovermap offhand`.
@@ -37,7 +43,10 @@ breaks.
   hidden map with a custom size can finish opening before a late-span restore.
 - **Auto-Fit** is enabled by default for new profiles (`externalMapAutoFitOwner = "AUTO"`).
   It anchors the whole window in its current monitor and enables fitting on
-  subsequent monitor transfers. A numeric scale cancels automatic
+  subsequent monitor transfers. While the map stays open the existing
+  observer checks for a settled change in outer size, including a quest
+  log width change. It only refits an overflowing window at OpenMap's own
+  saved point. A numeric scale cancels automatic
   transfer fitting (`false`). Both OpenMap's title and OneForAll's window mover save
   the released point. With Auto-Fit active, dropping within eight UI units
   of a workspace edge snaps the map to it. A corner can snap on both axes.

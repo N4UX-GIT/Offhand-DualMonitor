@@ -18,7 +18,10 @@ local CoreBridges = {}
 
 function CoreBridges.Load(addon, files)
     assert(type(addon) == "table", "CoreBridges.Load needs the suite's addon table")
-    if addon.Bridges == nil then assert(loadfile("Core/Bridges.lua"))("Offhand", addon) end
+    if addon.Bridges == nil then
+        assert(loadfile("Core/AddonResilience.lua"))("Offhand", addon)
+        assert(loadfile("Core/Bridges.lua"))("Offhand", addon)
+    end
     for _, path in ipairs(files or {}) do
         assert(loadfile(path), path .. " must parse")("Offhand", addon)
     end

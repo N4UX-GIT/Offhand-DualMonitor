@@ -5,8 +5,8 @@
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
-## X-Offhand-Release: beta.50
-## X-Offhand-Addon-Release: beta.50
+## X-Offhand-Release: beta.51
+## X-Offhand-Addon-Release: beta.51
 ## X-Offhand-Companion-Version: 2.1.9
 ## X-Offhand-Companion-Release: beta.7
 ## X-Offhand-Companion-Protocol: 1
@@ -31,6 +31,7 @@ Core\CoADisplay.lua
 Core\Init.lua
 Core\ClientRuntime.lua
 Core\GamepadDiagnostics.lua
+Core\InteractionDiagnostics.lua
 Core\ForeverState.lua
 Core\Config.lua
 Core\UserMedia.lua
@@ -61,6 +62,7 @@ Core\HUDRecovery.lua
 Core\HUDTransientFrames.lua
 Core\SeamRedirect.lua
 Core\PanelMotion.lua
+Core\AddonResilience.lua
 Core\AddonWindowCatalog.lua
 Core\CanvasAddonEscape.lua
 Core\CanvasCompatibility.lua
@@ -103,6 +105,8 @@ Locales\ptBR.lua
 Locales\ruRU.lua
 Locales\zhCN.lua
 Locales\zhTW.lua
+Core\EditModeLibrary.lua
+UI\EditModeLibrary.lua
 
 # UI & Themes
 UI\AddonScannerOptions.lua
@@ -182,11 +186,18 @@ Bridges\DungeonsForever\Bridge.lua
 Bridges\EasyFishing\Bridge.lua
 Bridges\EllesmereUI\Bridge.lua
 Bridges\EllesmereUI\Bags.lua
+Bridges\Shared\HUDGeometry.lua
+Bridges\Shared\HUDPreview.lua
+Bridges\Shared\HUDProfiles.lua
 Bridges\EllesmereUI\Layout.lua
 Bridges\EllesmereUI\Preview.lua
 Bridges\EllesmereUI\Scale.lua
 Bridges\EllesmereUI\Windows.lua
+Bridges\DefaultUIPlusPlus\Bridge.lua
+Bridges\DefaultUIPlusPlus\Layout.lua
 Bridges\ElvUI\Bridge.lua
+Bridges\ElvUI\Editor.lua
+Bridges\ElvUI\Layout.lua
 Bridges\ElvUI\Bags.lua
 Bridges\EnhanceQoL\Bridge.lua
 Bridges\FlareUI\Bridge.lua

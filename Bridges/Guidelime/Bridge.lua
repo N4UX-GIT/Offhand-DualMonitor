@@ -99,4 +99,4 @@ function bridge:GetDiagnostics()
     return Shared.Describe("GuidelimeAnchors", fitter)
 end
 
-if Shared.Register("Guidelime", bridge, fitter) then bridge:Refresh("load") end
+Shared.Start("Guidelime", bridge, fitter)
