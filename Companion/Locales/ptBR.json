@@ -1027,5 +1027,10 @@
   "Automatic (Windows)": "Automático (Windows)",
   "The language will change the next time you open Companion. Choose Exit Companion in the dashboard and reopen the app. Your WoW window will stay as it is.": "O idioma mudará na próxima inicialização. Selecione “Sair do Companion” e abra o Companion de novo. A janela do WoW ficará como está.",
   "Could not save your language. Check that your settings folder is writable.": "Você não pode salvar sua língua. Verifique se sua pasta de configurações é escrita.",
-  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "O Offhand Companion já está em execução. Para usar esta versão, escolha “Sair do Companion” no aplicativo aberto. O ícone pode estar na área de notificação do Windows."
+  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "O Offhand Companion já está em execução. Para usar esta versão, escolha “Sair do Companion” no aplicativo aberto. O ícone pode estar na área de notificação do Windows.",
+  "When /offhand guide asks you to span, confirm in Companion. Auto-span waits until you choose Don't ask again and complete a span.": "Quando /offhand guide pedir para expandir a janela, confirme no Companion. A expansão automática aguarda até você marcar “Não perguntar novamente” e concluir uma expansão.",
+  "Memory warnings": "Avisos de memória",
+  "Companion warns you when Windows is low on memory. Save your work, close unused apps and check again. Critical pressure pauses auto-span.": "O Companion avisa quando há pouca memória no Windows. Salve seu trabalho, feche os aplicativos sem uso e verifique novamente. Em caso crítico, a expansão automática é pausada.",
+  "Companion follows Windows or lets you choose one of 11 languages. Exit and reopen Companion to apply a change.": "O Companion usa o idioma do Windows ou permite escolher entre 11 idiomas. Saia do Companion e abra-o novamente para aplicar a mudança.",
+  "Forever recovery now keeps each character's saved HUD library separate. Keep a backup of your layouts.": "A recuperação do Forever agora separa os layouts da interface de cada personagem. Guarde uma cópia de segurança dos layouts."
 }

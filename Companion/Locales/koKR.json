@@ -1027,5 +1027,10 @@
   "Automatic (Windows)": "자동 (Windows)",
   "The language will change the next time you open Companion. Choose Exit Companion in the dashboard and reopen the app. Your WoW window will stay as it is.": "다음 실행부터 언어가 변경됩니다. ‘Companion 종료’를 선택한 뒤 Companion을 다시 여세요. WoW 창은 그대로 유지됩니다.",
   "Could not save your language. Check that your settings folder is writable.": "당신의 언어를 구할 수 없습니다. 설정 폴더가 쓸 수 있는지 확인합니다.",
-  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "Offhand Companion이 이미 실행 중입니다. 이 버전을 사용하려면 실행 중인 앱에서 ‘Companion 종료’를 선택하세요. Windows 알림 영역에 앱 아이콘이 있을 수 있습니다."
+  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "Offhand Companion이 이미 실행 중입니다. 이 버전을 사용하려면 실행 중인 앱에서 ‘Companion 종료’를 선택하세요. Windows 알림 영역에 앱 아이콘이 있을 수 있습니다.",
+  "When /offhand guide asks you to span, confirm in Companion. Auto-span waits until you choose Don't ask again and complete a span.": "게임에서 /offhand guide 안내에 따라 Companion에서 창 확장을 확인하세요. ‘다시 묻지 않기’을 선택하고 창 확장을 완료할 때까지 자동 확장이 대기합니다.",
+  "Memory warnings": "메모리 경고",
+  "Companion warns you when Windows is low on memory. Save your work, close unused apps and check again. Critical pressure pauses auto-span.": "Windows 메모리가 부족하면 Companion이 알려줍니다. 작업을 저장하고 사용하지 않는 앱을 닫은 후 다시 확인하세요. 메모리가 매우 부족하면 자동 확장이 일시 중지됩니다.",
+  "Companion follows Windows or lets you choose one of 11 languages. Exit and reopen Companion to apply a change.": "Windows 언어를 따르거나 11개 언어 중 하나를 선택하세요. 언어를 변경하려면 Companion을 종료한 후 다시 여세요.",
+  "Forever recovery now keeps each character's saved HUD library separate. Keep a backup of your layouts.": "Forever 복구 시 캐릭터별 HUD 배치를 따로 보관합니다. 배치 백업도 유지하세요."
 }

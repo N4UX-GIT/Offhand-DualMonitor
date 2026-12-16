@@ -24,6 +24,27 @@ namespace Offhand.Companion
             File.WriteAllText(path, value);
         }
 
+        private static void RunLua(string lua, string driver, string expected)
+        {
+            var start = new ProcessStartInfo(lua, "\"" + driver + "\"")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using (var process = Process.Start(start))
+            {
+                string output = process.StandardOutput.ReadToEnd();
+                string error = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                Check(process.ExitCode == 0 && output.Contains(expected),
+                    "Generated Lua recovery failed for " + expected + ": " + output + error);
+                Console.Write(output);
+            }
+        }
+
+        private static string Character(string name)
+        {
+            return "OffhandCharDB = { characterGUID = 'Player-" + name + "', activeProfile = '" + name + "' }\n"
+                + "OffhandLayoutDB = { guid = 'Player-" + name + "', marker = '" + name + "' }\n";
+        }
+
         public static void Main(string[] args)
         {
 #if PACKAGED_COMPANION
@@ -88,6 +109,11 @@ namespace Offhand.Companion
                 File.Delete(Path.Combine(wow, "Wow.exe"));
                 Check(refresh(wow, out message), message);
                 string bridge = File.ReadAllText(bridgePath);
+                // The same Windows fixture written by Beta 7. A different ID
+                // would re-enable a snapshot that WoW had already consumed.
+                const string legacyId = "203728b3aa903178f8128c406d990fb4797a554e53601fb7c2dcf9484525702e";
+                Check(bridge.Contains("OffhandForeverStateBridgeVersion = \"" + legacyId + "\""),
+                    "Changed Beta 7 recovery ID for unchanged input");
                 Check(bridge.Contains("schema = 1") && bridge.Contains("local OffhandCharDB"), "Missing scoped payload");
                 Check(bridge.Contains("Player-Moon") && bridge.Contains("Player-Naux"), "Lost a character record");
                 Check(!bridge.Contains("OTHER_CHARACTER") && !bridge.Contains("OTHER_ACCOUNT")
@@ -117,17 +143,7 @@ namespace Offhand.Companion
                         (expected == "Default" ? "assert(OffhandCharDB == disk, 'discarded current disk character')\n" : "assert(OffhandCharDB.characterGUID == " + LuaString("Player-" + expected) + ")\n") +
                         (name != "Retail" ? "assert(OffhandForeverCharacterRecovery == nil, 'retained other characters in memory')\n" : "") +
                         "print('PASS: generated bridge " + name + "')\n");
-                    var start = new ProcessStartInfo(args[0], "\"" + driver + "\"")
-                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                    using (var process = Process.Start(start))
-                    {
-                        string output = process.StandardOutput.ReadToEnd();
-                        string error = process.StandardError.ReadToEnd();
-                        process.WaitForExit();
-                        Check(process.ExitCode == 0 && output.Contains("PASS: generated bridge " + name),
-                            "Generated Lua recovery failed for " + name + ": " + output + error);
-                        Console.Write(output);
-                    }
+                    RunLua(args[0], driver, "PASS: generated bridge " + name);
                 }
 
                 string previous = bridge;
@@ -135,6 +151,20 @@ namespace Offhand.Companion
                 Check(refresh(wow, out message), message);
                 Check(File.ReadAllText(bridgePath) != previous && File.ReadAllText(bridgePath + ".bak") == previous,
                     "Changed character state did not update atomically with a backup");
+                foreach (string scenario in new[] { "forward", "reverse", "mismatch", "noOwner", "noCharacter", "duplicate" })
+                {
+                    string first = Character(scenario == "reverse" ? "Naux" : "Moon");
+                    if (scenario == "mismatch") first = first.Replace("guid = 'Player-Moon'", "guid = 'Player-Naux'");
+                    if (scenario == "noOwner") first = first.Replace("guid = 'Player-Moon'", "guid = nil");
+                    if (scenario == "noCharacter") first = first.Replace("characterGUID = 'Player-Moon'", "characterGUID = nil");
+                    Write(moon, first);
+                    Write(naux, Character(scenario == "reverse" || scenario == "duplicate" ? "Moon" : "Naux"));
+                    Check(refresh(wow, out message), message);
+                    string driver = Path.Combine(root, "layouts.lua");
+                    File.WriteAllText(driver, "assert(loadfile(" + LuaString(args[args.Length - 1]) + "))("
+                        + LuaString(bridgePath) + "," + LuaString(args[1]) + "," + LuaString(scenario) + ")\n");
+                    RunLua(args[0], driver, "PASS: layout recovery " + scenario);
+                }
                 File.Delete(moon);
                 File.Delete(naux);
                 Check(refresh(wow, out message), "Account-only recovery failed");

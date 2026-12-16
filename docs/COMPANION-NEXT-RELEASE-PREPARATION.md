@@ -1,5 +1,77 @@
 # Next Companion release preparation
 
+## Windows Companion 2.1.9-beta.8
+
+Private candidate for use with the released Beta 51 addon. The portable
+executable is 2.1.9.8. The proposed Store package is 2.1.908.0, pending
+verification against Partner Center. Keep the published Beta 51 manifests
+and download links unchanged until a separate release is approved.
+
+### Local checks on 16 December 2026
+
+[Portable release notes](COMPANION-BETA8-NOTES.md) ·
+[Store submission draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md)
+
+**Result.** Manual span and restore passed on both clients. A matching
+HUD still needs a separate check on this mixed-height arrangement.
+No release, tag or Store submission was made.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Offhand.exe 2.1.9.8 | `64124692207b0634a5de3e4ffcbb3b72ddedbc202d7398bf62048b24aa7a9300` |
+| Offhand-Companion-v2.1.9-beta.8.zip | `62b82ee4f5a7cd93a710e4a6f6b991d814166e3385f4f13eaa288e0babba110a` |
+| Offhand-v2.1.5-beta.51.zip, unchanged public addon | `fec366f43f34b17ab660797dfe703f8a8a36690418e4e5d50f372d589f0b46c0` |
+
+**Live Windows checks.** English, keyboard and mouse, windowed, one
+client at a time, outside combat. The QA executable used a distinct
+filename to avoid launching another installed copy. Its hash matched
+the packaged executable. Left workspace 1440 × 2560, right game area
+2560 × 1440 at (1440, 6) on a 4000 × 2560 canvas, measured from the bottom.
+
+- Forever 1.60.1.71427, level 26 druid in Raven Hill Cemetery. The final
+  executable took over with the client already open. Cancel left the
+  window unchanged. A retry offered confirmation again. After confirmation
+  and `/reload`, the map, bags and chat were on the left and the game
+  was on the right. BugSack showed zero. The linked HUD offer was left
+  pending. The minimap and top bar were above the visible game area.
+  Restore returned the original 2116 × 1385 window. A second confirmed
+  span with **Don't ask again** saved `ConfirmBeforeSpan=False`.
+- Retail 12.1.7.71423, level 58 monk in Stormwind Embassy, existing
+  Beta 24 settings. Companion selected the new client. The saved opt-out
+  suppressed the reminder. After `/reload`, the game and action bar were
+  on the right. Map, bags, character sheet and chat were on the left with
+  some overlap. The old HUD left the minimap, buffs and objectives above
+  the right display. A second span without reload did not restore the
+  minimap. The [previous Beta 7 test](BETA51-RETAIL-QA.md) saw this until
+  Mainhand HUD creation. Both current BugGrabber sessions showed missing
+  ElvUI and MerathilisUI dependency warnings only. Restore returned the
+  original 2116 × 1385 window.
+- Closed both clients, restored and hash-checked the original Retail
+  addon and ten Offhand saved files. Returned to the previous private
+  Companion, original INI, Forever display configuration and launcher
+  selection. No linked HUD was applied or created in this pass.
+
+**Automated evidence.** The 26 Companion PowerShell checks include
+synthetic rollback, memory thresholds, recovery, language selection,
+scaled dialogs and Store package validation. The packaged graphics
+recovery pass covered 142 assertions. The generated Forever snapshot
+ran against the published Beta 51 reader with two libraries in either
+file order. A Beta 7 fixture pins the consumed snapshot ID. See the
+[late identity limitation](ISSUES.md#windows-companion-beta-8-follow-up--forever-layout-recovery).
+Both installed comparisons passed against the Beta 51 ZIP. The Forever
+freshness check matched the existing release receipts. Its deferred
+cases remain deferred. The bridge audit and 281 Lua suites passed.
+Defender found no threats in the EXE, portable ZIP, local complete ZIP
+or unsigned MSIX. The complete ZIP is a QA artifact only.
+
+**Before publication.** Retest with the linked Forever HUD applied and a
+matching Retail Mainhand HUD. Confirm the Store version against live and
+pending submissions before upload. Critical memory pressure, automatic
+startup, rollback and missing-library recovery were tested with fixtures.
+No deliberate system exhaustion or deletion of live libraries was used.
+Catalog and control checks do not establish translation quality in every
+locale. Keep the Store submission and any public link changes separate.
+
 ## Windows Companion 2.1.9-beta.7
 
 The [current local pair](BETA50-RELEASE-AUDIT.md) includes the rapid-relaunch

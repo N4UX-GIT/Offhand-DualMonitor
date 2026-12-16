@@ -30,12 +30,12 @@ try {
         $source -notmatch 'CompanionUpdatePolicy\.SelectLatest') {
         throw 'Companion update checks must use the official repository release list and channel policy.'
     }
-    if ($source -notmatch 'AssemblyInformationalVersion\("2\.1\.9-beta\.7"\)' -or
-        $source -notmatch 'AssemblyFileVersion\("2\.1\.9\.7"\)') {
+    if ($source -notmatch 'AssemblyInformationalVersion\("2\.1\.9-beta\.8"\)' -or
+        $source -notmatch 'AssemblyFileVersion\("2\.1\.9\.8"\)') {
         throw 'Companion binary metadata must identify the exact release build.'
     }
     $appManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Companion\Source\app.manifest') -Raw
-    if ($appManifest -notmatch '<assemblyIdentity version="2\.1\.9\.7" name="Offhand\.Companion\.App"/>') {
+    if ($appManifest -notmatch '<assemblyIdentity version="2\.1\.9\.8" name="Offhand\.Companion\.App"/>') {
         throw 'Companion application manifest must identify the exact release build.'
     }
     $candidateBuilder = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\scripts\New-CompanionReleaseCandidate.ps1') -Raw
@@ -175,11 +175,12 @@ try {
     $baseVersion = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Version:\s*(\S+)').Groups[1].Value
     $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
     if (-not $baseVersion -or -not $channel) { throw 'Missing paired Companion version in Offhand.toc.' }
-    $preparedVersion = "$baseVersion-$channel"
+    if ("$baseVersion-$channel" -ne $publicPortable) { throw 'Beta 51 must retain the published Companion pairing.' }
+    $preparedVersion = '2.1.9-beta.8'
     $releasePrep = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\COMPANION-NEXT-RELEASE-PREPARATION.md') -Raw
     if (-not $releasePrep.Contains("Windows Companion $preparedVersion") -or
         -not $source.Contains("AssemblyInformationalVersion(`"$preparedVersion`")")) {
-        throw 'The preparation notes, executable and addon pairing must identify the same candidate.'
+        throw 'The preparation notes and executable must identify the same Companion candidate.'
     }
     $documentedVersions = @{ 'README.md' = $publicPortable; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable }
     foreach ($relativePath in $documentedVersions.Keys) {

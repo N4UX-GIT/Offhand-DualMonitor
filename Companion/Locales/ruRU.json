@@ -1027,5 +1027,10 @@
   "Automatic (Windows)": "Автоматически (Windows)",
   "The language will change the next time you open Companion. Choose Exit Companion in the dashboard and reopen the app. Your WoW window will stay as it is.": "Язык изменится при следующем запуске. Нажмите «Выйти» и откройте Companion снова. Окно WoW не изменится.",
   "Could not save your language. Check that your settings folder is writable.": "Я не мог спасти свой язык. Убедитесь, что ваша папка настроек написана.",
-  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "Offhand Companion уже запущен. Чтобы открыть эту версию, выберите «Выйти» в работающем приложении. Значок может находиться в области уведомлений Windows."
+  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "Offhand Companion уже запущен. Чтобы открыть эту версию, выберите «Выйти» в работающем приложении. Значок может находиться в области уведомлений Windows.",
+  "When /offhand guide asks you to span, confirm in Companion. Auto-span waits until you choose Don't ask again and complete a span.": "Когда /offhand guide предложит растянуть окно, подтвердите действие в Companion. Автоматическое растягивание ждёт, пока вы не выберете «Больше не спрашивать» и успешно не растянете окно.",
+  "Memory warnings": "Предупреждения о памяти",
+  "Companion warns you when Windows is low on memory. Save your work, close unused apps and check again. Critical pressure pauses auto-span.": "Companion предупредит, если в Windows мало памяти. Сохраните работу, закройте ненужные приложения и повторите проверку. При критической нехватке памяти автоматическое растягивание приостанавливается.",
+  "Companion follows Windows or lets you choose one of 11 languages. Exit and reopen Companion to apply a change.": "Companion использует язык Windows или один из 11 языков на выбор. Чтобы сменить язык, выйдите из Companion и откройте его снова.",
+  "Forever recovery now keeps each character's saved HUD library separate. Keep a backup of your layouts.": "При восстановлении в Forever макеты интерфейса каждого персонажа теперь хранятся отдельно. Сохраняйте резервные копии макетов."
 }

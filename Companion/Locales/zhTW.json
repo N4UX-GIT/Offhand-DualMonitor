@@ -1027,5 +1027,10 @@
   "Automatic (Windows)": "自動（Windows）",
   "The language will change the next time you open Companion. Choose Exit Companion in the dashboard and reopen the app. Your WoW window will stay as it is.": "語言將在下次啟動時更改。請選擇“退出 Companion”，然後重新開啟 Companion。WoW 視窗將保持不變。",
   "Could not save your language. Check that your settings folder is writable.": "無法挽救你的語言。 檢查你的設定資料夾是可寫的。",
-  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "Offhand Companion 已在執行中。若要使用這個版本，請在已開啟的應用程式中選擇「退出 Companion」。圖示可能位於 Windows 通知區域。"
+  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "Offhand Companion 已在執行中。若要使用這個版本，請在已開啟的應用程式中選擇「退出 Companion」。圖示可能位於 Windows 通知區域。",
+  "When /offhand guide asks you to span, confirm in Companion. Auto-span waits until you choose Don't ask again and complete a span.": "當 /offhand guide 提示延伸視窗時，請在 Companion 中確認。勾選「不再詢問」並成功延伸視窗後，自動延伸才會繼續。",
+  "Memory warnings": "記憶體警告",
+  "Companion warns you when Windows is low on memory. Save your work, close unused apps and check again. Critical pressure pauses auto-span.": "Windows 記憶體不足時，Companion 會提醒你。請儲存工作，關閉未使用的應用程式，然後重新檢查。記憶體嚴重不足時會暫停自動延伸。",
+  "Companion follows Windows or lets you choose one of 11 languages. Exit and reopen Companion to apply a change.": "Companion 預設使用 Windows 的語言，也可從 11 種語言中選擇。請退出並重新開啟 Companion 以套用變更。",
+  "Forever recovery now keeps each character's saved HUD library separate. Keep a backup of your layouts.": "Forever 現在會為每個角色分別儲存可復原的介面配置。請保留配置備份。"
 }

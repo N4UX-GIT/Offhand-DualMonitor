@@ -1027,5 +1027,10 @@
   "Automatic (Windows)": "Automático (Windows)",
   "The language will change the next time you open Companion. Choose Exit Companion in the dashboard and reopen the app. Your WoW window will stay as it is.": "El idioma cambiará al reiniciar Companion. Elige «Salir de Companion» y vuelve a abrir la aplicación. La ventana de WoW no cambiará.",
   "Could not save your language. Check that your settings folder is writable.": "No podía salvar su lenguaje. Compruebe que su carpeta de configuración es escritible.",
-  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "Offhand Companion ya está en ejecución. Para usar esta versión, elige «Salir de Companion» en la aplicación abierta. Puedes encontrarla en el área de notificación de Windows."
+  "Offhand Companion is already running. To use this version, choose Exit Companion in the running app. It may be in the Windows notification area.": "Offhand Companion ya está en ejecución. Para usar esta versión, elige «Salir de Companion» en la aplicación abierta. Puedes encontrarla en el área de notificación de Windows.",
+  "When /offhand guide asks you to span, confirm in Companion. Auto-span waits until you choose Don't ask again and complete a span.": "Cuando /offhand guide te pida extender la ventana, confirma en Companion. La extensión automática espera hasta que elijas «No volver a preguntar» y extiendas la ventana correctamente.",
+  "Memory warnings": "Avisos de memoria",
+  "Companion warns you when Windows is low on memory. Save your work, close unused apps and check again. Critical pressure pauses auto-span.": "Companion te avisa si queda poca memoria en Windows. Guarda tu trabajo, cierra las aplicaciones que no uses y vuelve a comprobarlo. Si queda muy poca memoria, se pausa la extensión automática.",
+  "Companion follows Windows or lets you choose one of 11 languages. Exit and reopen Companion to apply a change.": "Companion usa el idioma de Windows o te permite elegir entre 11 idiomas. Sal de Companion y vuelve a abrirlo para aplicar el cambio.",
+  "Forever recovery now keeps each character's saved HUD library separate. Keep a backup of your layouts.": "La recuperación de Forever ahora separa los diseños de interfaz de cada personaje. Conserva una copia de seguridad de tus diseños."
 }

@@ -12,7 +12,8 @@ INSTALLATION
    /offhand guide, choose Use Companion and start Offhand.exe.
 3. Review the selected displays and use Identify Displays before enabling
    automatic spanning.
-4. Click Span WoW Now. Return to the guide and click Reload UI. Type /reload
+4. When the guide asks, click Span WoW Now and confirm you are in game.
+   Return to the guide and click Reload UI. Type /reload
    in chat if prompted. Check the diagram and click Confirm and use this layout,
    or choose Adjust alignment and scale.
 5. Follow any prompts for Create Mainhand HUD Layout outside combat with
@@ -20,6 +21,19 @@ INSTALLATION
 6. After the span is applied, you may select Exit Companion. Leave it running
    for manual window checks, automatic spanning, active monitor recovery, topology repair, or
    the optional Forever compatibility bridge.
+
+BEFORE SPANNING
+---------------
+The reminder starts on, including after an upgrade. Auto-span waits until
+you select Don't ask again and complete a span. For a timed test, choose
+Keep span to save that choice. Use Show span confirmation again in the
+tray menu to bring the reminder back.
+
+Low Windows memory can disrupt a span. Save your work, close unused apps
+and choose Check again. Critical memory pressure pauses automatic spanning.
+
+Use Language on the dashboard to override the Windows display language.
+Choose Exit Companion and reopen the app to apply the change.
 
 TEST A WOW SPAN
 ---------------

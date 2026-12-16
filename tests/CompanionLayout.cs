@@ -766,6 +766,12 @@ namespace Offhand.Companion
                         throw new Exception("Help body text must use the regular guide style.");
                     if (!troubleshooting)
                     {
+                        foreach (string sectionText in new[] { "Keep span", "Undo", "Span displays", "Workspace layout",
+                            "physical pixels", "Copy Display Diagnostics", "matching earlier Restore Window", "macOS and Linux",
+                            "Offhand Discord", "title-bar X hides", "Exit Companion from the tray menu to stop monitoring",
+                            "Measure a manually positioned window", "Auto-span can stay off", "/offhand wizard", "/offhand diag",
+                            "Display Diagnostics", "Improved display alignment", "If a Forever span shrinks" })
+                            if (!guide.Text.Contains(sectionText)) throw new Exception("Missing setup help: " + sectionText);
                         string[] orderedSections = { "First-time setup:", "click Reload UI", "click Confirm and use this layout", "Adjust alignment and scale", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
                         int previous = -1;
                         foreach (string expected in orderedSections)
@@ -789,13 +795,9 @@ namespace Offhand.Companion
                 var guide=One<RichTextBox>(dialog, control=>true);
                 var close=One<Button>(dialog, button=>button.Text=="Got it");
                 var heading=One<Label>(dialog, label=>true);
-                if (!heading.Text.Contains(CompanionForm.BaseVersion) || !guide.Text.Contains("manually positioned")
-                    || !guide.Text.Contains("Auto-span can stay off") || !guide.Text.Contains("/reload")
-                    || !guide.Text.Contains("/offhand wizard") || !guide.Text.Contains("/offhand diag")
-                    || !guide.Text.Contains("Display Diagnostics"))
-                    throw new Exception("Update notes must explain manual window checks and display alignment.");
-                string[] sections = { "New features", "Measure a manually positioned window", "Improved display alignment",
-                    "If a Forever span shrinks", "Bug fixes", "Close the dashboard or exit Companion", "Try Companion on macOS or Linux" };
+                if (!heading.Text.Contains(CompanionForm.BaseVersion) || !guide.Text.Contains("/offhand guide"))
+                    throw new Exception("Update notes must explain how to start spanning.");
+                string[] sections = { "New features", "Memory warnings", "Language", "Bug fixes" };
                 if (guide.Text.Contains("Conquest of Azeroth")) throw new Exception("Release guide must keep the platform test-build notice separate from client support documentation.");
                 int previousHeading = -1;
                 foreach (string section in sections) {
@@ -808,9 +810,7 @@ namespace Offhand.Companion
                 if (!guide.ReadOnly || !guide.TabStop || dialog.ActiveControl != guide || !guide.WordWrap ||
                     guide.ScrollBars != RichTextBoxScrollBars.Vertical || string.IsNullOrEmpty(guide.AccessibleName))
                     throw new Exception("Update notes must allow keyboard reading and vertical scrolling on opening.");
-                foreach (string action in new[] { "Keep span", "Undo", "Span displays", "Workspace layout", "physical pixels",
-                    "Copy Display Diagnostics", "matching earlier Restore Window", "macOS and Linux", "Offhand Discord",
-                    "title-bar X hides", "Exit Companion from the tray menu to stop monitoring", "Exiting now releases the tray menu" })
+                foreach (string action in new[] { "Don't ask again", "pauses auto-span", "11 languages", "Exit and reopen", "Forever recovery", "backup" })
                     if (!guide.Text.Contains(action)) throw new Exception("Update notes missing the player action: " + action);
                 if (BoundsInside(guide,dialog).Top<=heading.Bottom || BoundsInside(guide,dialog).Bottom>=BoundsInside(close,dialog).Top
                     || dialog.AcceptButton!=close || dialog.CancelButton!=close)

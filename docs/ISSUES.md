@@ -4,21 +4,30 @@ Stable IDs for reports that require follow-up across test sessions.
 
 ## Windows Companion Beta 8 follow-up | Forever layout recovery
 
-**Deferred to the next substantial Companion update.** Beta 7's
-`ForeverStateBridge` in [Program.cs](../Companion/Source/Program.cs) scopes
-`OffhandCharDB` locally for each embedded character file. Each file can also
-assign `OffhandLayoutDB` globally. A later character's assignment can replace
-an earlier recovery candidate. [Beta 51](EDIT-MODE-LIBRARY.md#storage-and-recovery)
-preserves the library loaded from disk and checks ownership before recovery.
+**Writer fixed in the private Beta 8 candidate.** The
+[writer](../Companion/Source/Program.cs) scopes both saved tables per
+character, keeps the schema 1 character array and indexes eligible libraries
+by GUID. The [reader replay](../tests/fixtures/companion-layout-recovery.lua)
+uses generated Lua and the released Beta 51 reader. It covers file order,
+ambiguous ownership, existing disk data and stale or consumed snapshots.
 
-For Beta 8, scope both tables per character in the generated snapshot and
-retain each library with its matching character ID. Preserve the Beta 7
-character record format for existing readers. Test two distinct libraries in
-both file orders, missing and mismatched IDs, an unavailable player ID at
-load, empty or existing disk libraries, and stale or consumed snapshots.
-Confirm that recovery can find either character's missing library without
-changing the other character's saved layouts. Coordinate any new snapshot
-reader with the addon and keep support for Beta 7 snapshots.
+**Addon follow-up.** When the player GUID first becomes available after
+the generated file runs, [Beta 51](EDIT-MODE-LIBRARY.md#storage-and-recovery)
+can recover character settings but skips the missing library. Keep the
+conservative fallback until the addon can look up the matching library
+after identity resolves. Preserve disk precedence and Beta 7 compatibility.
+This is a fixture result. No live character files were removed to force recovery.
+
+## Mixed-height displays | top HUD outside the visible game area
+
+During the [Beta 8 pass](COMPANION-NEXT-RELEASE-PREPARATION.md#local-checks-on-16-december-2026),
+the game and workspace occupied the intended displays. After reload,
+top-anchored HUD elements remained above the shorter right display with
+an older Retail layout and with a pending Forever layout offer. The
+[earlier Retail run](BETA51-RETAIL-QA.md) reproduced this on Beta 7 before
+creating a matching Mainhand HUD. Retest the offer and HUD creation paths
+with matching layouts before attributing this symptom to window sizing.
+Check minimap, buffs and tracker bounds after reload and a second span.
 
 ## Retail housing décor right-click blocked
 
