@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "esMX" then return end
 local L = Offhand.L
+L.LAYOUT_LIBRARY_ONE_NAME = "Una pantalla"
+L.LAYOUT_LIBRARY_TWO_NAME = "Dos pantallas"
 L.LAYOUT_LIBRARY_TITLE = "Diseños de Offhand"
 L.LAYOUT_LIBRARY_SINGLE = "Vincular a una pantalla"
 L.LAYOUT_LIBRARY_SPAN = "Vincular a varias pantallas"

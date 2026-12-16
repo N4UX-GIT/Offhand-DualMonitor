@@ -18,7 +18,7 @@
 ## IconTexture: Interface\AddOns\Offhand\Media\OffhandLogo64x64.blp
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: OffhandDB
-## SavedVariablesPerCharacter: OffhandCharDB
+## SavedVariablesPerCharacter: OffhandCharDB, OffhandLayoutDB
 
 # Core Subsystems
 Core\LegacyWrathCompat.lua

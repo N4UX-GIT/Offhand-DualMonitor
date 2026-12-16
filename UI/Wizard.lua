@@ -1130,7 +1130,7 @@ function Wizard:CreateFrame()
         end
     end
 
-    local function CompleteSetup(deferMainhandLayout, needsReload)
+    local function CompleteSetup(deferMainhandLayout, needsReload, generatedName)
         if not ValidateTopology() then return end
         ActivateCalibration()
         if type(OffhandCharDB) == "table" then
@@ -1152,6 +1152,8 @@ function Wizard:CreateFrame()
             and type(Offhand.Mainhand.SetEditModeLayoutDeferred) == "function" then
             Offhand.Mainhand:SetEditModeLayoutDeferred(deferMainhandLayout == true)
         end
+        local library = Offhand.EditModeLibrary
+        if library and library.FinishSetup then library:FinishSetup(generatedName) end
         if Offhand.MarkSetupComplete then
             Offhand:MarkSetupComplete()
         elseif Offhand.db then
@@ -1214,7 +1216,7 @@ function Wizard:CreateFrame()
                 f:LayoutStep()
             else
                 local needsReload = transfer.HasPendingReload and transfer:HasPendingReload()
-                if CompleteSetup(false, needsReload) and needsReload and transfer.PromptImportReload then
+                if CompleteSetup(false, needsReload, layout.generated.layoutName) and needsReload and transfer.PromptImportReload then
                     transfer:PromptImportReload()
                 end
             end
@@ -1288,7 +1290,7 @@ function Wizard:CreateFrame()
             SaveReloadStep(TRANSFER_STEP)
             Wizard:Close()
         else
-            CompleteSetup(false, true)
+            CompleteSetup(false, true, value)
         end
         PromptNativeHUD(activation, value, transfer ~= nil)
     end

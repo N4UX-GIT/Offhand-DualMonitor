@@ -14,6 +14,8 @@ local L = Offhand.L or setmetatable({}, {
 
 Offhand.L = L
 L.LAYOUT_LIBRARY_TITLE = "Offhand Layouts"
+L.LAYOUT_LIBRARY_ONE_NAME = "One screen"
+L.LAYOUT_LIBRARY_TWO_NAME = "Two screens"
 L.LAYOUT_LIBRARY_SINGLE = "Link to one screen"
 L.LAYOUT_LIBRARY_SPAN = "Link to spanned screens"
 L.LAYOUT_LIBRARY_HUD_ONLY = "Keep current panel preset"

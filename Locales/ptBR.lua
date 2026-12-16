@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "ptBR" then return end
 local L = Offhand.L
+L.LAYOUT_LIBRARY_ONE_NAME = "Uma tela"
+L.LAYOUT_LIBRARY_TWO_NAME = "Duas telas"
 L.LAYOUT_LIBRARY_TITLE = "Layouts do Offhand"
 L.LAYOUT_LIBRARY_SINGLE = "Vincular a uma tela"
 L.LAYOUT_LIBRARY_SPAN = "Vincular a várias telas"

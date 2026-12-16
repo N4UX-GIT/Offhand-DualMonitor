@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "zhCN" then return end
 local L = Offhand.L
+L.LAYOUT_LIBRARY_ONE_NAME = "单屏"
+L.LAYOUT_LIBRARY_TWO_NAME = "双屏"
 L.LAYOUT_LIBRARY_TITLE = "Offhand 布局"
 L.LAYOUT_LIBRARY_SINGLE = "关联单屏模式"
 L.LAYOUT_LIBRARY_SPAN = "关联跨屏模式"

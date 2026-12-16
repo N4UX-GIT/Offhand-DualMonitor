@@ -1,7 +1,7 @@
--- Forever keeps only a few native layouts. Keep named exports independent of
+-- Edit Mode keeps only a few native layouts. Keep named exports independent of
 -- setup, account fallbacks and the size-limited Companion recovery snapshot.
 local _, Offhand = ...
-if not Offhand.isForever then return end
+if not (Offhand.isForever or Offhand.isRetail) then return end
 
 local Mainhand, Geometry = Offhand.Mainhand, Offhand.MainhandGeometry
 local native = Mainhand.LibraryNative
@@ -13,7 +13,7 @@ local function ValidName(name)
 end
 
 local function Compatible(row, pad)
-    local styles = Enum.InputDeviceInterfaceType
+    local styles = Enum.InputDeviceInterfaceType or {}
     return type(row) == "table" and (pad and row.interfaceStyle == styles.Gamepad
         or not pad and (row.interfaceStyle == nil or row.interfaceStyle == styles.Mkb))
 end
@@ -49,11 +49,13 @@ function Library:Available()
         and type(C_EditMode.ConvertLayoutInfoToString) == "function"
         and type(C_EditMode.ConvertStringToLayoutInfo) == "function"
         and Enum and Enum.EditModeLayoutType and Enum.EditModeLayoutType.Character
-        and Enum.InputDeviceInterfaceType and Enum.InputDeviceInterfaceType.Gamepad ~= nil
+        and (not Offhand.isForever or (Enum.InputDeviceInterfaceType and Enum.InputDeviceInterfaceType.Gamepad ~= nil))
 end
 
-local function Context()
-    if not Library:Available() or not Offhand.db or not Offhand.db.enabled
+local function Context(beforeCalibration)
+    -- The guide reads the source while the viewport is still disabled.
+    -- All menu actions and native writes require the enabled profile.
+    if not Library:Available() or not Offhand.db or (not beforeCalibration and not Offhand.db.enabled)
         or Offhand._displayGeometryTransitionActive or Offhand:IsBlizzardInputReserved()
         or Offhand.Bridges:HasRole("hud.controller") or Offhand.GetHUDLayoutProvider() then
         return nil, "unavailable"
@@ -71,13 +73,14 @@ local function Context()
         or type(db.entries) ~= "table" or type(db.slots) ~= "table"
         or (db.links ~= nil and type(db.links) ~= "table"))) then return nil, "conflict" end
     local data, presets = native.read(), native.presets()
-    if not data or #presets ~= 3 then return nil, "unavailable" end
+    if not data or #presets == 0 or (Offhand.isForever and #presets ~= 3) then return nil, "unavailable" end
     for _, row in ipairs(data.layouts) do
         if type(row) ~= "table" or type(row.layoutName) ~= "string" then return nil, "unavailable" end
     end
     local active, id = native.active(data, presets)
     local pad = Mainhand:IsNativeGamepadInterface() == true
-    if not Compatible(active, pad) or manager.layoutInfo.activeLayout ~= id then return nil, "unavailable" end
+    if (pad and not Offhand.isForever) or not Compatible(active, pad)
+        or not id or id < 1 or id > #presets + #data.layouts or manager.layoutInfo.activeLayout ~= id then return nil, "unavailable" end
     local shown = manager:GetActiveLayoutInfo()
     if not shown or shown.layoutName ~= active.layoutName then return nil, "unavailable" end
     local style = pad and "gamepad" or "keyboard"
@@ -103,6 +106,73 @@ local function Context()
     return c
 end
 
+-- The guide can reload between placement and calibration. Stage just the
+-- original export on this character. Never infer a single-screen HUD from a
+-- spanned window, or seed a library that someone already uses.
+local function EmptyLibrary(db)
+    return not next(db.entries) and not next(db.slots) and not (db.links and next(db.links))
+end
+
+function Library:CaptureSetup()
+    if not self.ObserveDisplay or not Offhand.IsSetupComplete or Offhand:IsSetupComplete()
+        or not OffhandCharDB or OffhandCharDB.mainhandLayout
+        or (type(OffhandLayoutDB) == "table" and OffhandLayoutDB.setup) then return end
+    local c = Context(true)
+    if not c or c.mode ~= "single" or not EmptyLibrary(c.db)
+        or EditModeManagerFrame.editModeActive then return end
+    -- Safe fallback metrics can also describe an unconfirmed span.
+    local rect, metrics = Geometry.GetCurrentRect()
+    if not metrics or metrics.topologyStatus == "MISMATCH" or metrics.manualCanvasState == "EXACT_REQUIRED"
+        or rect.isSpanned or rect.width <= 0 or rect.height <= 0 then return end
+    local text = native.encode(c.active)
+    if not Decode(text, c.pad) then return end
+    c.db.setup = {style = c.style, profile = c.profile, owners = c.owners,
+        geometry = Geometry.Signature(rect), text = text}
+    OffhandLayoutDB = c.db
+end
+
+-- Only the wizard completes this transaction. Read back the generated row
+-- directly because the manager can still show the source until reload.
+function Library:FinishSetup(name)
+    local db = OffhandLayoutDB
+    if type(db) ~= "table" or type(db.setup) ~= "table" then return end
+    local single = db.setup
+    db.setup = nil
+    local record = OffhandCharDB and OffhandCharDB.mainhandLayout
+    if not name or type(record) ~= "table" or record.generatedName ~= name or Offhand:IsSetupComplete()
+        or not Offhand.db or not Offhand.db.enabled
+        or not self.ObserveDisplay or not self:Available() or Offhand._displayGeometryTransitionActive
+        or Geometry.IsPlayerCombatRestricted() or Offhand:IsBlizzardInputReserved()
+        or Offhand.Bridges:HasRole("hud.controller") or Offhand.GetHUDLayoutProvider()
+        or not db.guid or db.guid ~= UnitGUID("player") or db.version ~= 1
+        or type(db.entries) ~= "table" or type(db.slots) ~= "table"
+        or (db.links and type(db.links) ~= "table") or not EmptyLibrary(db)
+        or (record.ownerGUID and record.ownerGUID ~= db.guid)
+        or single.profile ~= (OffhandCharDB.activeProfile or "Default")
+        or single.owners ~= native.owners() or type(single.geometry) ~= "string" then return end
+    local rect = Geometry.GetCurrentRect()
+    local pad = Mainhand:IsNativeGamepadInterface() == true
+    if not rect.isSpanned or single.style ~= (pad and "gamepad" or "keyboard")
+        or not Geometry.SignaturesMatch(record.geometrySignature, Geometry.Signature(rect))
+        or not Decode(single.text, pad) then return end
+    local data, presets = native.read(), native.presets()
+    if not data or type(record.generatedID) ~= "number" or #presets == 0 or (Offhand.isForever and #presets ~= 3) then return end
+    local row = data.layouts[record.generatedID - #presets]
+    if not Compatible(row, pad) or row.layoutName ~= name then return end
+    local text = native.encode(row)
+    if not Decode(text, pad) then return end
+    local one, two = Offhand.L.LAYOUT_LIBRARY_ONE_NAME, Offhand.L.LAYOUT_LIBRARY_TWO_NAME
+    local style, profile = single.style, single.profile
+    db.entries[one] = {style = style, owners = single.owners, geometry = single.geometry, text = single.text}
+    db.entries[two] = {style = style, owners = single.owners, geometry = record.geometrySignature,
+        text = text, generated = name}
+    db.links = {
+        [style .. "-single"] = {name = one, profile = profile},
+        [style .. "-span"] = {name = two, profile = profile},
+    }
+    return true
+end
+
 local function Matches(entry, c)
     return type(entry) == "table" and entry.style == c.style and entry.owners == c.owners
         and Geometry.SignaturesMatch(entry.geometry, c.geometry)
@@ -110,6 +180,24 @@ end
 
 local function Linked(c, name)
     return c.link and c.link.name == name and c.link.profile == c.profile
+end
+
+-- The generated Mainhand row stays authoritative until the first load.
+-- Follow confirmed edits to it, but never grant the library write access to it.
+local function ActiveEntry(c)
+    if c.slot then
+        if c.index and c.id == c.index + c.offset then return c.slot.entry end
+    elseif c.mode == "span" and c.link and c.link.profile == c.profile then
+        local entry = c.db.entries[c.link.name]
+        local record = OffhandCharDB and OffhandCharDB.mainhandLayout
+        if Matches(entry, c) and entry.generated and c.active.layoutName == entry.generated
+            and type(record) == "table" and record.generatedName == entry.generated
+            and record.generatedID == c.id and c.id > c.offset then return c.link.name end
+    end
+end
+
+local function ActiveText(c)
+    return c.slot and c.slot.text or native.encode(c.active)
 end
 
 local function Panel(id)
@@ -123,11 +211,10 @@ end
 function Library:List()
     local c, why = Context()
     if not c then return nil, why end
-    local rows = {}
+    local rows, current = {}, ActiveEntry(c)
     for name, entry in pairs(c.db.entries) do
         if ValidName(name) and type(entry) == "table" then
-            local active = not c.problem and c.index and c.id == c.index + c.offset
-                and c.slot.entry == name and c.slot.text == entry.text
+            local active = not c.problem and current == name and ActiveText(c) == entry.text
             rows[#rows + 1] = {name = name, active = active, matches = Matches(entry, c),
                 mode = c.mode, linked = Linked(c, name)}
         end
@@ -402,8 +489,17 @@ function Library:DisplayRequest()
     if not Matches(entry, c) then return end
     local request = Prepare(c, "load", name)
     if not request then return end
-    local active = c.index and c.id == c.index + c.offset and c.slot.entry == name
-        and c.slot.text == entry.text and (not request.panel or request.panel == request.activePanel)
+    -- Restore Window can be followed by a reload before any resize callback.
+    -- Only recognize the untouched wizard HUD, never a user's other selection.
+    if not c.slot and c.mode == "single" then
+        local link = c.db.links[c.style .. "-span"]
+        local span = type(link) == "table" and link.profile == c.profile and c.db.entries[link.name]
+        local record = OffhandCharDB and OffhandCharDB.mainhandLayout
+        request.fromSetup = type(span) == "table" and span.generated == request.source
+            and type(record) == "table" and record.generatedName == request.source
+            and record.generatedID == c.id and c.id > c.offset and span.text == request.active
+    end
+    local active = ActiveEntry(c) == name and ActiveText(c) == entry.text and (not request.panel or request.panel == request.activePanel)
     return request, active
 end
 
@@ -447,10 +543,10 @@ function Library:BeginEdit()
     editing = nil
     if not OffhandLayoutDB then return end
     local c = Context()
-    if not c or c.problem or not c.index or c.id ~= c.index + c.offset then return end
-    local entry = c.db.entries[c.slot.entry]
-    if Matches(entry, c) and entry.text == c.slot.text then
-        editing = {slot = c.slot, guid = c.guid, style = c.style, entry = entry}
+    if not c or c.problem then return end
+    local entry = c.db.entries[ActiveEntry(c)]
+    if Matches(entry, c) and entry.text == ActiveText(c) then
+        editing = {slot = c.slot, guid = c.guid, style = c.style, entry = entry, text = entry.text}
     end
 end
 
@@ -458,13 +554,14 @@ function Library:Saved()
     if not editing then return end
     local c = Context()
     if not c or c.guid ~= editing.guid or c.style ~= editing.style or c.slot ~= editing.slot
-        or not c.index or c.id ~= c.index + c.offset or not EditModeManagerFrame.editModeActive then return end
-    local entry = c.db.entries[c.slot.entry]
-    if entry ~= editing.entry or not Matches(entry, c) or entry.text ~= c.slot.text then return end
+        or not EditModeManagerFrame.editModeActive then return end
+    local entry = c.db.entries[ActiveEntry(c)]
+    if entry ~= editing.entry or not Matches(entry, c) or entry.text ~= editing.text then return end
     local text = native.encode(c.active)
     if text ~= entry.text and text == native.encode(EditModeManagerFrame:GetActiveLayoutInfo())
         and Decode(text, c.pad) then
-        entry.text, c.slot.text = text, text
+        entry.text, editing.text = text, text
+        if c.slot then c.slot.text = text end
     end
 end
 

@@ -19,6 +19,7 @@ local function Accept(frame, request)
         name = input and input:GetText()
     end
     local ok, code = library:Commit(request, name)
+    if ok and request.action == "link" and not lastMode then lastMode = request.mode end
     if ok and code == "reload" then
         Offhand.Mainhand:PromptReload()
     else
@@ -92,7 +93,7 @@ end
 -- A missing verified slot can be offered once on login. Never select a
 -- layout without the player's confirmation or replace a surviving choice.
 function library:ObserveDisplay(metrics, recovering)
-    if type(metrics.isSpanned) ~= "boolean" then return false end
+    if Offhand._displayGeometryTransitionActive or type(metrics.isSpanned) ~= "boolean" then return false end
     local mode = metrics.isSpanned and "span" or "single"
     local first = lastMode == nil
     local changed = not first and mode ~= lastMode
@@ -109,7 +110,10 @@ function library:ObserveDisplay(metrics, recovering)
     if active or declined == request.link then return true end
     local missing = first and not request.index and request.slot
         and request.slot.entry == request.name and request.slot.text == request.original
-    if not (changed or recovering or missing) or Offhand.Onboarding and Offhand.Onboarding:IsOpen()
+    local otherMode = first and Offhand.isRetail and not Offhand.isForever and (request.fromSetup or request.index
+        and request.slot.entry ~= request.name and request.active == request.slot.text
+        and request.source == request.slot.name)
+    if not (changed or recovering or missing or otherMode) or Offhand.Onboarding and Offhand.Onboarding:IsOpen()
         or Offhand.Wizard and Offhand.Wizard:IsOpen() or Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey then
         return false
     end

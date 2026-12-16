@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "ruRU" then return end
 local L = Offhand.L
+L.LAYOUT_LIBRARY_ONE_NAME = "Один экран"
+L.LAYOUT_LIBRARY_TWO_NAME = "Два экрана"
 L.LAYOUT_LIBRARY_TITLE = "Макеты Offhand"
 L.LAYOUT_LIBRARY_SINGLE = "Связать с одним экраном"
 L.LAYOUT_LIBRARY_SPAN = "Связать с несколькими экранами"

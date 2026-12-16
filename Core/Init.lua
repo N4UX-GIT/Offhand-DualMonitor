@@ -1983,9 +1983,12 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 end
                 if generation == Offhand._displayGeometryGeneration then
                     Offhand._displayGeometryTransitionActive = false
-                    if library and library.ObserveDisplay and library:HasLinks() and Offhand.HUD
-                        and Offhand.HUD.UpdateForeverRecoveryLayout then
-                        Offhand.HUD:UpdateForeverRecoveryLayout(displayMetrics)
+                    if library and library.ObserveDisplay and library:HasLinks() then
+                        if Offhand.isRetail and not Offhand.isForever then
+                            Offhand.Mainhand:UpdateWindowModeLayout(displayMetrics)
+                        elseif Offhand.HUD and Offhand.HUD.UpdateForeverRecoveryLayout then
+                            Offhand.HUD:UpdateForeverRecoveryLayout(displayMetrics)
+                        end
                     end
                     if Offhand.isForever and Offhand.ScheduleControllerSpanCheck then Offhand:ScheduleControllerSpanCheck() end
                     if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then

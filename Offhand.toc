@@ -17,7 +17,7 @@
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: OffhandDB
 ## OptionalDeps: AnglersJournal, WaypointUI
-## SavedVariablesPerCharacter: OffhandCharDB
+## SavedVariablesPerCharacter: OffhandCharDB, OffhandLayoutDB
 
 # Core Subsystems
 Core\LegacyWrathCompat.lua

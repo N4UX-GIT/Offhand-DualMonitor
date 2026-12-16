@@ -1,6 +1,8 @@
 local _, Offhand = ...
 if GetLocale() ~= "koKR" then return end
 local L = Offhand.L
+L.LAYOUT_LIBRARY_ONE_NAME = "화면 하나"
+L.LAYOUT_LIBRARY_TWO_NAME = "화면 두 개"
 L.LAYOUT_LIBRARY_TITLE = "Offhand 배치"
 L.LAYOUT_LIBRARY_SINGLE = "단일 화면에 연결"
 L.LAYOUT_LIBRARY_SPAN = "확장 화면에 연결"

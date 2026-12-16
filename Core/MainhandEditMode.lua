@@ -1510,6 +1510,14 @@ end
 -- transition. The return ticket is character-scoped and survives /reload.
 local selectingWindowLayout = false
 function Mainhand:UpdateWindowModeLayout(metrics)
+    -- Give a verified Retail link first refusal before the legacy selector
+    -- changes the source HUD. Forever arbitrates this in HUDRecovery.
+    local library = Offhand.isRetail and not Offhand.isForever and Offhand.EditModeLibrary
+    if metrics and library and library.ObserveDisplay and library:HasLinks()
+        and Offhand.db and Offhand.db.enabled then
+        if Offhand._displayGeometryTransitionActive or Geometry.IsPlayerCombatRestricted()
+            or library:ObserveDisplay(metrics) then return true, "library" end
+    end
     if Offhand.isForever or Offhand.isLegacyWrath or HasExternalController() or NativeGamepadInterface()
         or type(OffhandCharDB) ~= "table" then return false, "unsupported" end
     local record = OffhandCharDB.mainhandLayout
@@ -1663,7 +1671,7 @@ end
 
 -- The library has its own ownership records. Share only the native codec,
 -- layout lookup and slot arithmetic, never the setup or transfer tickets.
-if Offhand.isForever then
+if Offhand.isForever or Offhand.isRetail then
     Mainhand.LibraryNative = {
         read = EditModeData, presets = Presets, active = ResolveActiveLayout,
         encode = LayoutExport, copy = DeepCopy, owners = LayoutOwnershipSignature,

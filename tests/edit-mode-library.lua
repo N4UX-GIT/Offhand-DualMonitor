@@ -440,3 +440,108 @@ assert(manager:GetActiveLayoutInfo().systems[1].x==99)
 assert(entries.Single.text=="0 11" and entries.Spanned.text=="0 22")
 assert(data.layouts[2].systems[1].x==5 and data.layouts[3].systems[1].x==6)
 print("PASS: Forever library copies, slot ownership, confirmed switching, native edits, menu callbacks and window sizes")
+
+-- Fresh wizard flow, including a reload between the guide and HUD creation.
+-- Exercise the same native adapters with different preset counts and IDs.
+for _, retail in ipairs({false, true}) do
+    addon.isRetail, addon.isForever = retail, not retail
+    if retail then table.remove(presets) end
+    local offset = #presets
+    manager.GetActiveLayoutInfo = function()
+        return presets[data.activeLayout] or data.layouts[data.activeLayout-offset]
+    end
+    local complete = false
+    addon.IsSetupComplete = function() return complete end
+    local function restart()
+        module("Core/MainhandEditMode.lua")
+        module("Core/EditModeLibrary.lua")
+        module("UI/EditModeLibrary.lua")
+        lib = addon.EditModeLibrary
+        addon.Mainhand.PromptReload = function() message="reload" end
+    end
+    restart()
+    data={activeLayout=1,layouts={}}
+    manager.layoutInfo=data
+    OffhandLayoutDB,OffhandCharDB,popup=nil,{activeProfile="Default"},nil
+    local beforeSetup=saves
+    resize(true)
+    lib:CaptureSetup()
+    assert(not OffhandLayoutDB, "never guess the original while already spanned")
+    resize(false)
+    complete=true
+    lib:CaptureSetup()
+    assert(not OffhandLayoutDB, "no automatic migration")
+    complete=false
+    combat=true
+    lib:CaptureSetup()
+    combat=false
+    assert(not OffhandLayoutDB)
+    lib:CaptureSetup()
+    assert(OffhandLayoutDB.setup and not next(OffhandLayoutDB.entries))
+    lib:FinishSetup(nil)
+    assert(not OffhandLayoutDB.setup and not lib:HasLinks(), "skipped HUD")
+    lib:CaptureSetup()
+    OffhandCharDB.activeProfile="Other"
+    resize(true)
+    local function generated()
+        OffhandCharDB.mainhandLayout={generatedName="Offhand",generatedID=offset+1,ownerGUID=guid,
+            geometrySignature=getSignature(addon.Mainhand)}
+        data.layouts[1]=row("Offhand",retail and 1 or 2,21)
+        data.activeLayout=offset+1
+    end
+    generated()
+    assert(not lib:FinishSetup("Offhand") and not lib:HasLinks(), "changed profile")
+    OffhandCharDB={activeProfile="Default"}
+    data.layouts,data.activeLayout={},1
+    resize(false)
+    addon.db.enabled=false
+    rejected("unavailable",lib:Prepare("create"))
+    metrics.topologyStatus="MISMATCH"
+    lib:CaptureSetup()
+    assert(not OffhandLayoutDB.setup, "unconfirmed span must not become the original HUD")
+    metrics.topologyStatus="RESTORED"
+    lib:CaptureSetup()
+    assert(OffhandLayoutDB.setup, "first-run viewport is initially disabled")
+    local original=OffhandLayoutDB.setup
+    restart()
+    metrics.w=2100
+    lib:CaptureSetup()
+    assert(OffhandLayoutDB.setup==original, "guide reload during resize must preserve the first capture")
+    addon.db.enabled=true
+    resize(true)
+    generated()
+    assert(lib:FinishSetup("Offhand"))
+    complete=true
+    assert(saves==beforeSetup and #data.layouts==1 and not OffhandLayoutDB.slots.keyboard)
+    assert(OffhandLayoutDB.links["keyboard-single"].name=="One screen")
+    assert(OffhandLayoutDB.links["keyboard-span"].name=="Two screens")
+    assert(lib:ObserveDisplay(metrics) and not popup, "no switch after first setup")
+    savePosition(23)
+    assert(OffhandLayoutDB.entries["Two screens"].text=="0 23")
+    resize(false)
+    if retail then restart() end -- reload before the first Restore Window callback
+    local function observe()
+        if retail then return addon.Mainhand:UpdateWindowModeLayout(metrics) end
+        return lib:ObserveDisplay(metrics)
+    end
+    addon._displayGeometryTransitionActive=true
+    observe()
+    assert(not popup and data.activeLayout==offset+1)
+    addon._displayGeometryTransitionActive=false
+    assert(observe() and popup.req.name=="One screen" and saves==beforeSetup)
+    popup.dialog.OnAccept({},popup.req)
+    popup=nil
+    assert(data.activeLayout==offset+2 and #data.layouts==2 and data.layouts[1].systems[1].x==23)
+    assert(manager:GetActiveLayoutInfo().systems[1].x==1)
+    savePosition(8)
+    assert(OffhandLayoutDB.entries["One screen"].text=="0 8")
+    resize(true)
+    if retail then restart() end -- verify working slot identity across a cold start
+    assert(observe() and popup.req.name=="Two screens")
+    popup.dialog.OnAccept({},popup.req)
+    popup=nil
+    assert(#data.layouts==2 and data.activeLayout==offset+2 and manager:GetActiveLayoutInfo().systems[1].x==23)
+    assert(presets[1].systems[1].x==1 and data.layouts[1].systems[1].x==23)
+    assert(not OffhandLayoutDB.setup and not OffhandLayoutDB.links["keyboard-single"].panel)
+    print("PASS: first-run layout pair and confirmed switching on "..(retail and "Retail" or "Forever"))
+end

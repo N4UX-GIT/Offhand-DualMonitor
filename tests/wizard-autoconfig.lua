@@ -1449,7 +1449,14 @@ do
     wizardFrame.finishBtn.scripts.OnClick()
     assert(wizardFrame.step == 5 and not addon:IsSetupComplete())
     addon:SetEnabled(false)
+    local previousLibrary, paired = addon.EditModeLibrary
+    addon.EditModeLibrary = {FinishSetup=function(_, name)
+        assert(name == "Offhand" and created == 1 and addon.db.enabled and not addon:IsSetupComplete())
+        paired = true
+    end}
     wizardFrame.finishBtn.scripts.OnClick()
+    addon.EditModeLibrary = previousLibrary
+    assert(paired, "wizard must pass the generated layout to the library before marking setup complete")
     assert(addon.db.enabled and created == 1 and addon:IsSetupComplete() and not wizardFrame:IsShown(),
         "fresh manual setup must complete the HUD transaction without the recommendation action")
     addon.Options.CreateMainhandHUDLayout, addon.Mainhand.PromptReload = savedCreate, savedPrompt

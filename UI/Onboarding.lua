@@ -1276,6 +1276,10 @@ function Onboarding:CreateFrame()
         if nextPage == 5 then nextPage = 6 end
         local pageChanged = nextPage ~= self.page
         if pageChanged then self.helpExpanded = false end
+        local library = Offhand.EditModeLibrary
+        if pageChanged and nextPage <= 4 and library and library.CaptureSetup then
+            library:CaptureSetup()
+        end
         if nextPage ~= 2 then self.methodDetails = nil end
         self.page = nextPage
         if self.page ~= 1 then self.calibrationResumeStep = nil end
