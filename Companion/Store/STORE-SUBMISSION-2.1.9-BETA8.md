@@ -12,6 +12,8 @@ The dashboard and language picker work without a game account. Select Language a
 
 ## Private submission checklist
 
+Read-only Partner Center check on 16 December 2026 found submission 17 live at 2.1.907.0 and the internal QA flight at 2.1.500.0. The overview offered **Start update** and showed no pending product update. Candidate 2.1.908.0 exceeds both active versions. No submission was created.
+
 - Existing product `9PL4PW84Q90W`, package identity `N4UX.OffhandCompanion`.
 - Check live, pending and flight versions and release scheduling in Partner Center before using 2.1.908.0. If a higher number is required, rebuild and verify the MSIX and update its hash here.
 - Unsigned x64 Store candidate `Offhand-Companion_2_1_908_0_x64.msix`, SHA-256 `c75b3213d41f1f18cf81cc18d2fc6ef8392fb1ce32ab79bb869f9f2abf8d072b`. Keep it out of public ZIPs and releases.

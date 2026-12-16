@@ -3,8 +3,8 @@
 ## Windows Companion 2.1.9-beta.8
 
 Private candidate for use with the released Beta 51 addon. The portable
-executable is 2.1.9.8. The proposed Store package is 2.1.908.0, pending
-verification against Partner Center. Keep the published Beta 51 manifests
+executable is 2.1.9.8. The proposed Store package is 2.1.908.0, above
+the active versions checked on 16 December. Keep the published Beta 51 manifests
 and download links unchanged until a separate release is approved.
 
 ### Local checks on 16 December 2026
@@ -108,10 +108,15 @@ cases remain deferred. The bridge audit and 281 Lua suites passed.
 Defender found no threats in the EXE, portable ZIP, local complete ZIP
 or unsigned MSIX. The complete ZIP is a QA artifact only.
 
+**Store version check on 16 December.** The [product overview](https://partner.microsoft.com/en-us/dashboard/products/9PL4PW84Q90W/overview)
+showed submission 17 live and **Start update**, with no pending product
+update displayed. [Current packages](https://partner.microsoft.com/en-us/dashboard/apps/9PL4PW84Q90W/managepackages)
+listed 2.1.907.0 x64 for submission 17 and 2.1.500.0 x64 for the internal
+QA flight. The locally installed Store package matched 2.1.907.0.
+No update was started. Scheduling and certification remain untested.
+
 **Before publication.** Keep the DefaultUI++ profile guidance in the
-release notes. The locally installed Store package is 2.1.907.0.
-Confirm the new version against live and pending submissions before
-upload. Critical memory pressure, automatic
+release notes. Critical memory pressure, automatic
 startup, rollback and missing-library recovery were tested with fixtures.
 No deliberate system exhaustion or deletion of live libraries was used.
 Catalog and control checks do not establish translation quality in every
