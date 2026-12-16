@@ -46,6 +46,14 @@ The [preview](../Bridges/Shared/HUDPreview.lua) and
 coordinates and revalidate before activation. Unknown versions or missing
 capabilities block the affected transfer. Use `/dpp move` for manual edits.
 
+## Switching back to one screen
+
+Keep your original profile for one screen. After **Restore Window**, select
+that profile in DefaultUI++. Its two-screen copy can put the minimap and
+action bars outside the smaller window. Applying the linked Blizzard HUD
+does not switch DefaultUI++ profiles. Select the fitted copy again after
+spanning. See the [live findings](BETA52-LAYOUTS.md#forever-mixed-height-check-on-1617-december-2026).
+
 ## Limits
 
 - Fit also checks Target, Focus, Pet, Target of Target

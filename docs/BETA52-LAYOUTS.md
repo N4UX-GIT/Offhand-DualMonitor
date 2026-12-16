@@ -131,6 +131,40 @@ recognizes three reviewed versions and offers a top info bar adjustment
 when Mainhand is shorter. See [the DPP notes](DPP-UPDATES.md). Source
 replays and simulated geometry alone do not establish live compatibility.
 
+## Forever mixed-height check on 16–17 December 2026
+
+On Forever 1.60.1.71427, Companion Beta 8 portable and stock DefaultUI++
+0.8.4, the left workspace was 1440 × 2560. The right Mainhand was
+2560 × 1440 at (1440, 6) in bottom-left canvas coordinates. Companion
+confirmed the span. The gameplay area and HUD preview were on Mainhand.
+The linked Blizzard layout was offered on span, reload and return to one
+screen. These offers were cancelled to isolate DefaultUI++.
+
+1. With the existing Centered profile, the minimap and info bar were
+   outside Mainhand. On `layouts52-04`, open `/oh dpp preview`, choose
+   **Fit HUD to Mainhand**, review and activate the copy. The player frame,
+   bottom action bars and top info bar were visible after reload. The
+   preview omitted the minimap.
+2. Temporary Offhand diagnostics measured the map's centered parent at
+   1.000109 × 1.000109 UI units. The exact size check rejected it. The
+   diagnostic was removed before retesting.
+3. Checked the installed files against `layouts52-05` (commit `09a842c5`,
+   ZIP SHA-256 `34fcb0c5eb6cb6901239abbd7739f825fb23b98d8d9b51f4a05e77c61b68c32f`).
+   After reload the new preview proposed just the minimap. Review and
+   activate a second copy. The minimap, zone label and clock appeared
+   at the upper right and remained there after another reload. BugSack
+   displayed zero. No current taint log was available.
+4. **Restore Window** returned WoW to the original window size. The
+   two-screen DPP copy left frames outside that window. Select the original
+   one-screen profile in DPP when switching back. Offhand does not change
+   it automatically. After normal exit the original addon, DPP profile,
+   Offhand settings, layout files and Companion preferences were restored
+   from verified backups. No DPP source changes were made.
+
+This was a two-stage fit across two candidates. Repeat a single import
+from the original profile on the final package. The other DPP versions
+have source replay coverage only for these changes.
+
 ## Before release
 
 Repeat the remaining cases above, including full slots, cancellation,
