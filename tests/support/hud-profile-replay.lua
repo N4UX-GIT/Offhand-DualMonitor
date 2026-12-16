@@ -14,7 +14,7 @@ local function copy(t)
     return result
 end
 
-do
+for _, version in ipairs({"v0.8.2", "v0.8.4", "v0.8.5"}) do
     local function placement(x)
         return { zone = "Screen", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = x, y = 140 }
     end
@@ -57,7 +57,7 @@ do
             end,
         },
     }
-    local C_AddOns = { GetAddOnMetadata = function() return "v0.8.2" end }
+    C_AddOns = { GetAddOnMetadata = function() return version end }
     -- LOAD Schema
     -- LOAD ProfileText
     -- LOAD Transfer
@@ -99,7 +99,7 @@ do
     local job = assert(adapter:Prepare({profile = "Original", template = "centered"},
         {{map = {key = "unit.player"}, position = placement(1500)}}))
     assert(job.apply() and profiles["Offhand HUD"].layouts.role_healer["unit.target"].x == 120)
-    print("PASS DefaultUI++ 0.8.2: bridge import, sibling replacement, preset markers, invalid offset")
+    print("PASS DefaultUI++ " .. version .. ": bridge import, sibling replacement, preset markers, invalid offset")
 end
 
 do

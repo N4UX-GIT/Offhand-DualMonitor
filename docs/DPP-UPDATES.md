@@ -7,7 +7,7 @@ for DPP.
 
 ## Using the Forever candidate
 
-On Forever 1.60.1.71346 with DefaultUI++ 0.8.2, finish or close DPP setup
+For the private Beta 52 candidate on Forever, finish or close DPP setup
 with your preferred layout active. Open `/oh dpp preview` or use Step 6
 in `/oh wizard`. Choose **Fit HUD to Mainhand**. Compare the numbered
 frames, uncheck anything you want to leave alone and review the proposed
@@ -26,7 +26,15 @@ Check the preview before creating the new profile.
 
 The [adapter](../Bridges/DefaultUIPlusPlus/Layout.lua) checks the DPP
 version, enabled module versions, profile export and required methods.
-With stock 0.8.2, Fit projects the active preset from the full canvas
+The candidate recognizes stock 0.8.2, 0.8.4 and 0.8.5. Each module and
+the exported profile must match the running core. Other versions need review.
+On a shorter Mainhand below the top of the canvas, Fit offers to center
+the default top info bar at the top of Mainhand. Its preview size is an
+estimate because the bar grows with its feeds. A custom placement or a
+right-side bar is left alone. Review the minimap separately. The older
+0.8.2 file patch trial is unnecessary and does not support newer releases.
+
+With these versions, Fit projects the active preset from the full canvas
 onto Mainhand. Other saved positions that fit stay put. The six regular layouts
 use the measured offsets from their respective screen edges or center.
 Focused uses the preset's 40 percent character height. Role presets
@@ -40,7 +48,7 @@ capabilities block the affected transfer. Use `/dpp move` for manual edits.
 
 ## Limits
 
-- On stock 0.8.2, Fit also checks Target, Focus, Pet, Target of Target
+- Fit also checks Target, Focus, Pet, Target of Target
   and Target of Focus when no unit is present. A **hidden** row uses the
   named frame's measured bounds checked against its screen or center
   column anchor. Missing or inconsistent bounds stay unavailable. Check

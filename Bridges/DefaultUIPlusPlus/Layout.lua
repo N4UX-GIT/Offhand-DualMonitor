@@ -3,9 +3,16 @@ local API = Offhand.API
 if not API or API.BRIDGE_CONTRACT ~= 1 or not API.IsForeverClient() then return end
 local HUD = API.GetBridgeNamespace("HUD")
 
--- DefaultUI++ 0.8.2. Limit placement writes to names and roots that can be
+-- DefaultUI++ 0.8.2, 0.8.4 and 0.8.5. Limit placement writes to names and roots that can be
 -- matched through both OptionsAPI and the reviewed frame hierarchy.
-local transfer = {id = "DefaultUIPlusPlus", addon = "DefaultUIPlusPlus", name = "DefaultUI++", version = "0.8.2"}
+local transfer = {id = "DefaultUIPlusPlus", addon = "DefaultUIPlusPlus", name = "DefaultUI++", version = "0.8.5"}
+transfer.previousVersions = {["0.8.2"] = true, ["0.8.4"] = true}
+
+local function Version(folder)
+    local value = C_AddOns.GetAddOnMetadata(folder, "Version")
+    return type(value) == "string" and value:gsub("^v", "") or nil
+end
+
 local maps = {}
 for _, unit in ipairs({"Player", "Target", "Focus"}) do
     maps[#maps + 1] = HUD.Unit("unit." .. unit:lower(), unit)
@@ -87,7 +94,7 @@ function transfer:ManualHelp()
     if not ok or not available then return "DPP_HUD_MANUAL" end
 end
 
-local folders = {unitframes = "UnitFrames", actionbars = "ActionBars", minimap = "Minimap", statusbars = "StatusBars"}
+local folders = {unitframes = "UnitFrames", actionbars = "ActionBars", minimap = "Minimap", statusbars = "StatusBars", infobar = "InfoBar"}
 local templates = {classic = true, centered = true, bottom = true, side = true, focused = true, compact = true,
     role_tank = true, role_healer = true, role_damage = true}
 
@@ -108,13 +115,13 @@ function transfer:Inspect(direction)
     end
     local talents = profiles.talents or {}
     if talents.enabled then state.block = "HUD_PROFILE_SPEC" end
-    local ids, enabled = {template, tostring(talents.active)}, {}
+    local core = Version(self.addon)
+    local ids, enabled = {core, template, tostring(talents.active)}, {}
     for _, m in ipairs(api:Modules()) do
         if m.state == "pendingReload" then return nil, "HUD_EDITOR_BUSY" end
         enabled[m.key] = m.state == "enabled"
         if enabled[m.key] and folders[m.key] then
-            local version = C_AddOns.GetAddOnMetadata(self.addon .. "_" .. folders[m.key], "Version")
-            if version ~= self.version and version ~= "v" .. self.version then return nil, "DPP_HUD_MANUAL" end
+            if Version(self.addon .. "_" .. folders[m.key]) ~= core then return nil, "DPP_HUD_MANUAL" end
         end
         ids[#ids + 1] = m.key .. "=" .. m.state
     end
@@ -125,6 +132,7 @@ function transfer:Inspect(direction)
         end
         return result
     end
+    if direction == "fit" then state.infoTop = Registered("infobar")["info.top"] end
     if direction == "fit" and template == "compact" then
         state.loose = Registered("statusbars")["status.loose"]
     end
@@ -235,6 +243,11 @@ end
 
 function transfer:Encode(row, x, y)
     if math.abs(x) > 10000 or math.abs(y) > 10000 then return end
+    if row.map.key == "info.top" then
+        local center, top = x + row.current.width / 2, y + row.current.height
+        if center > 10000 or top > 10000 then return end
+        return {zone = "Screen", point = "TOP", relPoint = "BOTTOMLEFT", x = center, y = top}, x, y
+    end
     if row.map.key == "status.loose" then
         local center = x + row.current.width / 2
         if center > 10000 then return end
@@ -256,7 +269,7 @@ local function Read(api)
     local data = codec.DeserializeCBOR(raw)
     if type(data) ~= "table" or type(data.schema) ~= "table" or type(data.layout) ~= "table"
         or (data.layouts ~= nil and type(data.layouts) ~= "table") then return end
-    if data.addonVersion ~= transfer.version and data.addonVersion ~= "v" .. transfer.version then return end
+    if type(data.addonVersion) ~= "string" or data.addonVersion:gsub("^v", "") ~= Version(transfer.addon) then return end
     return data
 end
 
@@ -389,6 +402,17 @@ function transfer:PlanFit(context)
             end
             if x then row.fit = {left = b.left + r.left + x * dx, bottom = b.bottom + r.bottom + y * dy} end
         end
+    end
+    -- The anonymous top strip changes width with its feeds. Preview the
+    -- stock kit size, but save its TOP anchor so the actual width and scale
+    -- never affect centering. Leave custom positions and info.right alone.
+    if type(state.infoTop) == "string" and not saved["info.top"] and r.top < r.screenHeight - 1 then
+        local label = string.format(API.GetText("DPP_HUD_ESTIMATE"), state.infoTop)
+        state.rows[#state.rows + 1] = {
+            map = {key = "info.top", displayLabel = label},
+            current = {left = r.screenWidth / 2 - 280, bottom = r.screenHeight - 18, width = 560, height = 18},
+            fit = {left = r.left + r.width / 2 - 280, bottom = r.top - 18},
+        }
     end
     -- Compact's loose strips have an anonymous holder. Stock 0.8.2
     -- requests the absent status.xp width, so it uses the full four-strip

@@ -636,6 +636,44 @@ do
     function GetPhysicalScreenSize() return 4000, 2560 end
     function UIParent:GetHeight() return rect.screenHeight end
     local screen = api.Screen
+    -- Mainhand ends 1114 physical pixels below the canvas top. The
+    -- minimap has a measured holder, while the anonymous info strip
+    -- should use a size-independent TOP anchor in an explicit Fit.
+    do
+        local modules, elements = api.Modules, api.Elements
+        function api:Modules()
+            return {{key = "minimap", state = "enabled"}, {key = "infobar", state = "enabled"}}
+        end
+        function api:Elements(module)
+            if module == "minimap" then return {{key = "minimap"}} end
+            return {{key = "info.top", label = "Info Bar"}}
+        end
+        function Minimap:GetPoint() return "CENTER", seat end
+        rect.bottom, rect.top = 6, 1446
+        for _, v in ipairs({"v0.8.2", "v0.8.4", "v0.8.5"}) do
+            versions.DefaultUIPlusPlus, data.addonVersion = v, v
+            for _, left in ipairs({0, 1440}) do
+                rect.left, rect.right = left, left + 2560
+                local fit = assert(dpp:Preview("fit"))
+                assert(#fit == 2 and fit[1].map.key == "minimap")
+                assert(fit[1].position.x == rect.right - 300 and fit[1].position.y == 1126)
+                local strip = fit[2].position
+                assert(fit[2].map.displayLabel:find("estimated") and strip.point == "TOP")
+                assert(strip.x == left + 1280 and strip.y == 1446 and strip.relPoint == "BOTTOMLEFT")
+                data.layouts.centered["info.top"] = strip
+                assert(#dpp:Preview("fit") == 1, "respect the saved top strip")
+                data.layouts.centered["info.top"] = nil
+            end
+        end
+        versions.DefaultUIPlusPlus_InfoBar = "v0.8.4"
+        assert(not dpp:Preview("fit"), "mixed package versions")
+        versions.DefaultUIPlusPlus_InfoBar = nil
+        data.addonVersion = "v0.8.4"
+        assert(not dpp:Preview("fit"), "export must match the running core")
+        versions.DefaultUIPlusPlus, data.addonVersion = "v0.8.2", "v0.8.2"
+        rect.bottom, rect.top = 0, 1440
+        api.Modules, api.Elements = modules, elements
+    end
     function api:Modules()
         return {{key = "unitframes", state = "enabled"}, {key = "actionbars", state = "enabled"},
             {key = "statusbars", state = "enabled"}}
@@ -790,6 +828,8 @@ do
 
     local solve = arg and arg[1] == "--stock" and assert(loadfile("scripts/dpp-mainhand-qa/stock.lua"))(arg[2])
     if solve then
+        versions.DefaultUIPlusPlus = "v" .. arg[3]
+        data.addonVersion = versions.DefaultUIPlusPlus
         local function near(a, b) assert(math.abs(a - b) < .01, template .. " " .. a .. " vs " .. b) end
         local elements = api.Elements
         local units = {"Target", "Focus", "Pet", "Targettarget", "Focustarget"}
@@ -846,7 +886,7 @@ do
                 end
             end
         end
-        print("PASS: stock DPP 0.8.2 solver and Offhand preview, six presets, two sides, two scales")
+        print("PASS: stock DPP " .. arg[3] .. " solver and Offhand preview, six presets, two sides, two scales")
     end
 end
 print("PASS: suite preview, verified activation, stale review, inactive fallback and DPP bar centering")

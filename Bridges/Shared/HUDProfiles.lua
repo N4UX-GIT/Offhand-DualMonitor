@@ -328,7 +328,11 @@ function HUD.Register(p)
     function p:IsAvailable()
         if not API.IsEnabled() or not C_AddOns or not C_AddOns.GetAddOnMetadata then return false end
         local version = C_AddOns.GetAddOnMetadata(self.addon, "Version")
-        return (version == self.version or version == "v" .. self.version) and self:Ready()
+        local supported = version == self.version or version == "v" .. self.version
+        if not supported and self.previousVersions and type(version) == "string" then
+            supported = self.previousVersions[version:gsub("^v", "")] == true
+        end
+        return supported and self:Ready()
     end
     HUD.AttachPreview(p)
     if API.RegisterHUDTransfer(p, selector) then API.GetBridgeNamespace(p.id).Transfer = p end
