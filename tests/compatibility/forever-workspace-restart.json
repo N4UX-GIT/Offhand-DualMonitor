@@ -4,21 +4,21 @@
   "id": "forever-workspace-restart",
   "client": "Forever 1.60.1.71427",
   "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
-  "recorded_at": "2026-12-15",
-  "candidate": "be805bde",
-  "package_sha256": "e9cdc786d0014bb38c96e04ea8e5a06b99bc28fa4ee25555a4980f426b1b0c63",
+  "recorded_at": "2026-12-16",
+  "candidate": "d67da008",
+  "package_sha256": "fec366f43f34b17ab660797dfe703f8a8a36690418e4e5d50f372d589f0b46c0",
   "providers": {
     "Offhand": "2.1.5-beta.51",
     "Companion": "2.1.9-beta.7 local Windows build",
     "Map": "OpenMap 0.8.19, API 1.7",
     "Bags": "Baganator 874, Syndicator 295",
     "Chat": "Chattynator 249",
-    "Character": "DefaultUIPlusPlus 0.8.2"
+    "Character": "DefaultUIPlusPlus 0.8.3"
   },
   "companion_sha256": "6a700241e2306347625ea7dd6ca8220439c7564b1cf862c91fb3ad97799564c7",
   "cases": [
-    "PID 47348. Measured the map with quest pane, Baganator, Chattynator host and DPP Character at 17:16:35. Closed Character with C and measured again at 17:16:49. Exited normally and verified process termination.",
-    "PID 34132. Logged into the same druid. Left Alternate HUD pending and used Span WoW Now with Companion PID 6960. Measured before input at 17:19:48. Applied Offhand Main with Test and observed ID 9 at 17:20:14, then again at 17:20:35 after Reload UI. Reopened Character using C, measured at 17:20:49, closed it and exited normally."
+    "PID 39316. Measured OpenMap with quest log, Baganator, Chattynator and DPP Character at 08:54:40. Closed Character with C, measured again at 08:54:52 and quit. Confirmed process termination.",
+    "PID 32436. Logged into the same druid, left Alternate HUD pending and used Span WoW Now in Companion PID 46576. Measured at 08:56:48 before input. Applied Offhand Main with Test via the visible confirmation button. Observed ID 9 at 08:57:05 and after reload at 08:57:30. Reopened Character with C at 08:57:43, closed it and quit."
   ],
   "observations": {
     "span_pixels": [
@@ -38,14 +38,15 @@
       "widenForLog": false,
       "quest_open": true
     },
-    "comparison": "OpenMap and Baganator matched the pre-exit rectangles before Apply and after reload. The detached chat host differed by less than 0.001 physical pixel before Apply and matched exactly after reload. Character stayed closed and returned to its exact rectangle when reopened. No new BugGrabber entry or visible blocked action. Login selected ID 5 and explicit Apply restored ID 9."
+    "comparison": "Map and bag matched the pre-exit rectangles before Apply and after reload. Detached chat differed by less than 0.001 physical pixel. Character stayed closed until C reopened it at the original Mainhand rectangle. Login selected ID 5 and Apply restored ID 9. No new BugGrabber entry or visible blocked action in either measured session."
   },
   "deferred": [
     "Collapsed quest pane, other monitor layouts, controller, combat and instance transitions.",
-    "Native Character pane with DPP disabled, ElvUI profile transfer and reporter acceptance."
+    "Native Character pane with DPP disabled, ElvUI profile transfer and reporter acceptance.",
+    "DefaultUI++ 0.8.3 profile transfer. This run measured its Character pane only."
   ],
   "evidence": "docs/BETA51-QA.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-28e0e23c.json",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-be805bde.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/Chattynator/Bridge.lua": "d8a8f7b5da00ba0d742686cba9c11006fbdc86493afd8e7737c1ca29faa51ed9",
@@ -70,7 +71,7 @@
     "Core/CanvasMapPresentation.lua": "bb517505c285819f6db535639348317b1e748e1b4e7cbddcc73eac461a1459a7",
     "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
     "Core/CanvasPanelMotion.lua": "e39411d0089d0233241b10aab95126ba94711324b0d94e1e3c65cf695f6db2a3",
-    "Core/CanvasPanelPlacement.lua": "9f098b61810df19c843605502f763d13c1400e76bc44bef891d57e79d36f69a8",
+    "Core/CanvasPanelPlacement.lua": "97823c91a29ead02a1c3b8c780305ef84a756e659c7c297631501fe0201b9aa8",
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
     "Core/CanvasPersistence.lua": "cf5a1fdcd34f179762a9a3c18896437a5ba4c14eba4436060c672f6e7ba28132",
     "Core/ClientRuntime.lua": "fc894ca7db42e1ed4077fad0b4f4ff4d2496bbff94d5f850475783ad49c6ddf3",

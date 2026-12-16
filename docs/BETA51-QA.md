@@ -2,6 +2,36 @@
 
 See the [Retail test and follow-up fix](BETA51-RETAIL-QA.md) for the separate December 16 run.
 
+## December 16 | Final addon ZIP
+
+Tested `d67da008` on Forever 1.60.1.71427 after the Retail bag fix and
+the expanded guide. Addon ZIP SHA-256
+`fec366f43f34b17ab660797dfe703f8a8a36690418e4e5d50f372d589f0b46c0`.
+Used keyboard and mouse, a portrait workspace on the left, Mainhand on the
+right and the installed Windows Companion Beta 7 (PID 46576). Complete
+still bundles the published Beta 7 binary tested separately on December 15.
+
+* The [backpack check](../tests/compatibility/forever-backpack-release.json)
+  passed on PID 39316. Baganator opened before bag input and B kept it in
+  place. Closing it persisted across reload. Reopening moved it eight
+  pixels left and twelve up, as in the previous run.
+* The [restart check](../tests/compatibility/forever-workspace-restart.json)
+  passed on PID 32436. OpenMap with quests and Baganator matched before
+  Apply and after reload. Chat differed by less than 0.001 pixel. Character
+  stayed closed and reopened at its original Mainhand position. This
+  tested the DefaultUI++ 0.8.3 Character pane. HUD transfer retains its
+  version check for 0.8.2.
+* The client saved 13,504 bytes of character Edit Mode data and loaded
+  10,636 on restart. Login selected layout 5. Confirming the linked
+  Offhand Main layout with the Test preset restored layout 9 through reload.
+
+A preliminary run exposed a timer error in the local screenshot helper.
+Corrected the helper and restarted before measuring. Neither measured
+session added a BugGrabber error or showed a blocked action. The helper
+invoked the visible Apply and bag close buttons on manual key presses.
+Archived it outside AddOns and verified the original character addon list
+byte for byte. These runs did not exercise combat or the reported timeout.
+
 ## December 15 | Published Windows Companion Beta 7 display switching
 
 **Passed for the linked HUD and panel switch on Forever 1.60.1.71427.**
