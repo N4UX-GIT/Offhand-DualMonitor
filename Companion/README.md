@@ -2,6 +2,33 @@
 
 Native Windows desktop companion application for the Offhand World of Warcraft add-on. See [Linux.md](Linux.md) for native Linux tester packages and the experimental Wine path.
 
+## Language (Windows development build)
+
+Companion follows the Windows display language by default. Use **Language** on
+the dashboard to choose a different language, then select **Exit Companion**
+and reopen it. Closing the dashboard can leave Companion in the tray.
+Choose **Automatic (Windows)** to follow Windows again. This preference is
+independent of WoW's language and your display plans.
+
+The Windows build includes English, German, Spanish (Spain and Latin America),
+French, Italian, Korean, Brazilian Portuguese, Russian, Simplified Chinese and
+Traditional Chinese. English is the fallback for unsupported languages and
+missing text. Hover over the span and restore buttons to see their English
+names if your in-game guide uses those names. Commands and technical
+identifiers stay unchanged. Windows may show its own dialogs and errors in
+the system language.
+
+The initial catalogs include machine-assisted translations and still need
+native-speaker review. To correct a translation, edit the corresponding value
+in `Companion/Locales/<locale>.json`. Keep the English keys, placeholders,
+commands and line breaks intact. The normal `build.bat` embeds the catalogs
+in the executable. No additional language files or downloads are required.
+
+From the repository root, run `python tests/test_companion_localization.py`
+to check coverage and guide labels. On Windows, run
+`./tests/companion-localization.ps1` for language selection, profile controls
+and scaled dashboard and span dialog checks using isolated settings.
+
 ## Choose one setup method
 
 Use only one window-placement method: Companion (recommended on Windows),
@@ -44,6 +71,36 @@ WoW draws login, character selection and loading screens across its full
 window. In the world, your character should be centered on Mainhand. If
 scenery and text both look blurry, click **Restore Window**, select
 **Windowed** in WoW's Graphics settings, then click **Span WoW Now** again.
+
+### Confirming a span (Windows development build)
+
+Open Companion whenever you like. When you first click **Span WoW Now** or
+**Test WoW Span**, check the selected WoW client in the reminder. Log in to
+a character with Offhand enabled, select **Windowed** in Graphics and follow
+`/offhand guide` → **Use Companion**. Choose **Confirm span** when the guide
+asks you to span. For a test, choose **Continue to test** and review the layout.
+**Cancel**, Escape or closing the reminder leaves the window unchanged.
+
+The reminder starts enabled, including on upgrade. **Don't ask again** takes
+effect after Companion verifies a successful span. For a test, you must also
+choose **Keep span**. To turn the reminder back on, right-click the Companion
+tray icon and choose **Show span confirmation again**.
+
+While the reminder is enabled, **Auto-span WoW on launch** waits for you to
+click **Span WoW Now**. For unattended launches, confirm a span with **Don't
+ask again** selected and enable Auto-span. Restoring a window is always
+available without this prompt.
+
+Companion checks how much more memory Windows can commit before resizing
+and can check again after a failed resize. This uses system totals only.
+The check runs locally, takes no game process handle and does not track
+other apps, close them or change Windows settings.
+
+With less than 4 GiB of commit capacity remaining, a manual span offers
+**Cancel**, **Check again** and **Span anyway**. Below 2 GiB, automatic
+spanning pauses for that launch. Save your work, close unused apps and
+try **Span WoW Now** when ready. These thresholds are provisional.
+The memory warning stays active even when the setup reminder is off.
 
 ## Start with standard layout
 

@@ -346,6 +346,96 @@ namespace Offhand.Companion
             throw new Exception("Missing explicit proceed action.");
         }
 
+        private static void CheckSpanPreflight(string root)
+        {
+            var settings = new Dictionary<string, string> { { "AutoSpan", "True" } };
+            Check(SpanPreflight.BeforeSpan(settings, true, false) == SpanPreflight.Readiness.Confirm, "first manual span asks");
+            Check(SpanPreflight.BeforeSpan(settings, false, false) == SpanPreflight.Readiness.WaitForUser, "auto launch waits without a modal");
+            Check(SpanPreflight.BeforeSpan(settings, false, true) == SpanPreflight.Readiness.Proceed, "owned graphics recovery can continue");
+            settings[SpanPreflight.Setting] = "invalid";
+            Check(SpanPreflight.Ask(settings), "corrupt preference asks");
+            settings[SpanPreflight.Setting] = "False";
+            string path = Path.Combine(root, "span-prompt.ini");
+            PreferenceFile.Write(path, settings);
+            settings = PreferenceFile.Read(path);
+            Check(SpanPreflight.BeforeSpan(settings, false, false) == SpanPreflight.Readiness.Proceed
+                && SpanPreflight.BeforeSpan(settings, true, false) == SpanPreflight.Readiness.Proceed, "opt-out survives restart");
+            settings[SpanPreflight.Setting] = "True";
+            PreferenceFile.Write(path, settings);
+            Check(SpanPreflight.Ask(PreferenceFile.Read(path)), "tray preference restored");
+
+            const ulong gib = 262144;
+            Check(SpanPreflight.Classify(0, 0, 0) == SpanPreflight.Pressure.Unknown, "unavailable counters");
+            Check(SpanPreflight.Classify(9, 8, 4096) == SpanPreflight.Pressure.Critical, "no underflow at limit");
+            Check(SpanPreflight.Classify(6*gib+1, 8*gib, 4096) == SpanPreflight.Pressure.Critical, "below 2 GiB");
+            Check(SpanPreflight.Classify(6*gib, 8*gib, 4096) == SpanPreflight.Pressure.Low, "2 GiB");
+            Check(SpanPreflight.Classify(4*gib, 8*gib, 4096) == SpanPreflight.Pressure.Normal, "4 GiB");
+            Check(SpanPreflight.Read() != SpanPreflight.Pressure.Unknown, "Windows system commit query");
+            foreach (SpanPreflight.Pressure pressure in Enum.GetValues(typeof(SpanPreflight.Pressure)))
+            {
+                int prompts = 0;
+                Func<SpanPreflight.Pressure, DialogResult> cancel = p => { prompts++; return DialogResult.Cancel; };
+                Check(SpanPreflight.AllowMemory(false, () => pressure, cancel) == (pressure != SpanPreflight.Pressure.Critical)
+                    && prompts == 0, "silent automatic memory guard " + pressure);
+                Check(SpanPreflight.AllowMemory(true, () => pressure, cancel) == !SpanPreflight.Warn(pressure)
+                    && prompts == (SpanPreflight.Warn(pressure) ? 1 : 0), "manual warning " + pressure);
+            }
+            int reads = 0;
+            Check(!SpanPreflight.AllowMemory(true,
+                () => ++reads == 1 ? SpanPreflight.Pressure.Critical : SpanPreflight.Pressure.Normal,
+                p => p == SpanPreflight.Pressure.Critical ? DialogResult.Retry : DialogResult.Cancel)
+                && reads == 2, "recheck still needs consent");
+            Check(SpanPreflight.AllowMemory(true, () => SpanPreflight.Pressure.Critical, p => DialogResult.OK),
+                "explicit override for one attempt");
+
+            var target = new Rectangle(-1440, -1114, 4000, 2560);
+            var window = new ClassicGraphicsRecovery.Observation { Usable = true, Bounds = target, Client = target.Size };
+            var stability = new SpanStability();
+            Check(!stability.Observe(0, true, window, target, true), "first readback is provisional");
+            Check(!stability.Observe(2000, true, window, target, false), "wrong clip resets settling");
+            Check(!stability.Observe(2250, true, window, target, true), "wait after a reset");
+            Check(stability.Observe(4250, true, window, target, true), "stable geometry");
+            window.Client = new Size(2560,1440);
+            Check(!stability.Observe(4500, true, window, target, true), "late client shrink");
+            window.Client = target.Size;
+            window.Style = NativeMethods.WS_CAPTION;
+            Check(!stability.Observe(6750, true, window, target, true), "unexpected borders");
+        }
+
+        private static void CheckReadyDialogs()
+        {
+            var client = new WoWClientWindow(123, 42, IntPtr.Zero, "World of Warcraft", "Wow");
+            foreach (var action in new[] { "confirm", "remember", "cancel", "enter", "escape", "close" })
+            using (var dialog = new SpanReadyDialog(client, action == "confirm"))
+            {
+                Check(dialog.AcceptButton == dialog.CancelButton && dialog.ActiveControl == dialog.CancelButton, "cancel is the default");
+                CheckBox skip = null;
+                foreach (Control item in dialog.Controls[0].Controls) if (item is CheckBox) skip = (CheckBox)item;
+                Check(skip != null && !skip.Checked, "opt-out is explicit");
+                dialog.Opacity = 0;
+                dialog.Shown += (s, e) => dialog.BeginInvoke(new Action(() => {
+                    skip.Checked = action != "confirm";
+                    if (action == "close") dialog.Close();
+                    else if (action == "escape") { OtherAction(dialog).Select(); DialogKey(dialog, Keys.Escape); }
+                    else if (action == "enter") DialogKey(dialog, Keys.Enter);
+                    else if (action == "cancel") dialog.CancelButton.PerformClick();
+                    else OtherAction(dialog).PerformClick();
+                }));
+                Check(dialog.ShowDialog() == (action == "confirm" || action == "remember" ? DialogResult.OK : DialogResult.Cancel),
+                    "readiness decision " + action);
+                Check(dialog.SkipNextTime == (action == "remember"), "dismissals never suppress readiness " + action);
+            }
+            foreach (var pressure in new[] { SpanPreflight.Pressure.Low, SpanPreflight.Pressure.Critical, SpanPreflight.Pressure.Normal })
+            using (var warning = new SpanMemoryDialog(pressure))
+            {
+                var row = ((Button)warning.CancelButton).Parent;
+                Check(row.Controls.Count == 3 && warning.AcceptButton == warning.CancelButton, "warning has three choices and defaults to cancel");
+                warning.Opacity = 0;
+                warning.Shown += (s, e) => warning.BeginInvoke(new Action(() => ((Button)row.Controls[1]).PerformClick()));
+                Check(warning.ShowDialog() == DialogResult.Retry, "check again returns to preflight");
+            }
+        }
+
         private static void CheckReview(MonitorSelection.Plan plan)
         {
             var current = new Size(1600, 1000);
@@ -618,6 +708,7 @@ namespace Offhand.Companion
             Directory.CreateDirectory(root);
             try
             {
+                CheckSpanPreflight(root);
                 CheckSilentTrial(root, null);
                 if (args.Length == 1 && args[0] == "--trial-headless")
                 {
@@ -627,6 +718,7 @@ namespace Offhand.Companion
                 // This fixture verifies that the native window is responsive.
                 // Run it before the lengthy cases that do not pump UI messages.
                 CheckRestoreDpiResize();
+                CheckReadyDialogs();
                 CheckWrathWindowPublication(root);
                 CheckLayoutTrials(root);
                 CheckStandardRespanRollback(root);

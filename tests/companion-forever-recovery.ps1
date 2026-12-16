@@ -28,6 +28,7 @@ try {
     }
     & $compiler /nologo /target:exe /main:Offhand.Companion.ForeverRecoveryTest "/out:$testExe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll @sources
     if ($LASTEXITCODE -ne 0) { throw 'Companion recovery fixture compilation failed' }
+    $fixtureArgs += (Join-Path $PSScriptRoot 'fixtures/companion-layout-recovery.lua')
     & $testExe @fixtureArgs
     if ($LASTEXITCODE -ne 0) { throw 'Companion recovery regression failed' }
 } finally {
