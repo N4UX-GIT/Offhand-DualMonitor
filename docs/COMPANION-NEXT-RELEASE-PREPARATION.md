@@ -3,9 +3,13 @@
 ## Windows Companion 2.1.9-beta.8
 
 Submitted to Microsoft on 16 December as [Submission 18](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md).
-Partner Center confirmed pre-processing and automatic publication after
-certification for Store package 2.1.908.0. Keep the published Beta 51 manifests
-and download links unchanged until a separate release is approved.
+Partner Center reached publishing (step 4 of 4). Verify delivery separately.
+The portable release uses the submitted executable. Beta 51 retains its original Beta 7 pairing and bundle.
+
+| Final portable artifact | SHA-256 |
+| --- | --- |
+| Offhand.exe | `2df1c0f59d726d29cc5f0451c017eb609d29d935562ab5cc07ffa0a9b538b79b` |
+| Offhand-Companion-v2.1.9-beta.8.zip | `e00199ec84d4b0e3b5302c4a75175c90dc89da5231fb477780e4df16d4c5a743` |
 
 ### Dashboard changes after the live checks
 
@@ -24,8 +28,8 @@ the first poll. The interaction boundary, display preview, update notices,
 locale catalogs and compatibility checks passed.
 
 The package hashes and live checks below predate these changes. The Store
-submission record identifies the updated executable. Rebuild and verify
-the portable ZIP separately before a portable release.
+submission record identifies the updated executable. The repackaged ZIP passed
+publication checks and the executable matched the submitted MSIX.
 
 ### Local checks on 16 December 2026
 

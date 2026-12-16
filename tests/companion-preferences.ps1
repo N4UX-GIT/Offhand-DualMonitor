@@ -170,13 +170,13 @@ try {
         throw 'Companion release archives must include their exact version in the filename.'
     }
     $releaseBase = 'https://github.com/N4UX-GIT/Offhand-DualMonitor/releases'
-    $publicPortable = '2.1.9-beta.7'
+    $publicPortable = '2.1.9-beta.8'
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Offhand.toc') -Raw
     $baseVersion = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Version:\s*(\S+)').Groups[1].Value
     $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
     if (-not $baseVersion -or -not $channel) { throw 'Missing paired Companion version in Offhand.toc.' }
-    if ("$baseVersion-$channel" -ne $publicPortable) { throw 'Beta 51 must retain the published Companion pairing.' }
-    $preparedVersion = '2.1.9-beta.8'
+    if ("$baseVersion-$channel" -ne '2.1.9-beta.7') { throw 'Beta 51 must retain the published Companion pairing.' }
+    $preparedVersion = $publicPortable
     $releasePrep = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\COMPANION-NEXT-RELEASE-PREPARATION.md') -Raw
     if (-not $releasePrep.Contains("Windows Companion $preparedVersion") -or
         -not $source.Contains("AssemblyInformationalVersion(`"$preparedVersion`")")) {
