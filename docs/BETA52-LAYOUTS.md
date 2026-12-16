@@ -54,12 +54,10 @@ third-party addon profiles.
   **Apply** used one character slot and the resulting export matched the
   original Modern HUD. A second warning about the old span competed with
   the offer. Candidate `layouts52-03` suppresses that warning for an active
-  or offered single-screen link. The active case passed live after reload.
-  The pending offer case still needs a repeat on this build.
+  or offered single-screen link. Both cases passed in the repeat below.
 - Repeated attempts to span again briefly reported 4000 × 2560 in Companion
   before Retail returned to 2114 × 1353. Companion reported that the span
-  did not remain valid. Offhand retained **One screen**. The reverse switch,
-  slot reuse and independent edits still need a stable second span.
+  did not remain valid. Offhand retained **One screen** during those failures.
 - After backing up both test exports, the QA helper selected Modern and
   removed only the two matching test rows. The other four custom exports
   were unchanged. Reload confirmed Modern and zero character slots in use.
@@ -68,7 +66,61 @@ third-party addon profiles.
   passed 281 Lua suites and 18 checker tests. ZIP SHA-256
   `1F850B7E36E5AED7A5A081C4417F2D714C8BDF0A049614B58F89312874835176`.
   Simulations do not establish live combat or protected UI behavior.
-- Before release, run the steps above on both clients with the actual candidate.
-  Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass),
-  including backpack and workspace restart checks. Existing receipts refer
-  to older code and a different ZIP.
+
+## Retail span investigation and repeat
+
+On 16 December, the 10:34 to 10:58 Retail session recorded ten failed
+Direct3D 12 texture allocations (`0x8007000E`) in `Logs/gx.log`. Each led
+to a graphics restart for `DeviceRecovery`. Within 502 to 909 ms of each
+failure, Windows recorded System event 2004 from
+`Microsoft-Windows-Resource-Exhaustion-Detector`. Remaining system commit
+at those events was only 160 to 251 MiB. The immediate failure was consistent
+with Windows running out of committed memory. The log did not establish
+that the GPU had exhausted its dedicated memory.
+
+After closing accumulated background capture processes, we launched the
+same Retail 12.1.7.71423 client with the same graphics settings and Companion
+Beta 7. From 11:06 to 11:18, all three spans and restores succeeded without
+a graphics restart or low-memory event. The lowest sampled commit headroom
+was 5,990 MiB across 666 samples. This was a fresh process, so the test
+cannot isolate the contribution of any single background application.
+
+### Observed on layouts52-03
+
+- From Modern, a separate test addon sampled the UI and activated the
+  first-run guide and wizard controls. The wizard created both links.
+  Before calibration the entire canvas rendered the world. After confirmation
+  the world occupied the right monitor. The first span held for over six minutes.
+- On the 4000 × 2560 canvas, measured from the bottom left, WorldFrame
+  started at (1440, 6) and measured 2560 × 1440. The 6 px offset matches
+  the monitors' bottom edges. The main action bar centered at x = 2720.
+  The World Map covered x = 258 to 1331 inside the 1440 px portrait display.
+- After each resize the prior HUD stayed visible until **Apply**. Reloading
+  before accepting offered the matching copy in both directions without a
+  second topology warning. The helper clicked the visible **Apply** button.
+  Both copies used character row 9 after the first load. Each export matched
+  after reload. The restored window measured 2114 × 1353.
+- In Blizzard Edit Mode we changed the single-screen minimap from 100% to
+  90% and saved. The two-screen export remained byte-for-byte identical.
+  Applying it restored its 260 px minimap. Returning to one screen restored
+  the edited 201 px minimap, down from 223 px, including after reload.
+- The original Modern preset and four custom layouts were restored. Both
+  test exports were backed up and only matching test rows removed. The
+  client closed normally, the QA helper was removed and the original addon
+  and four saved settings files were restored. No blocked addon action was
+  recorded. BugSack showed an unrelated missing ElvUI dependency for
+  MerathilisUI. The wizard reported 13 skipped systems, so this verifies
+  the measured frames only.
+
+For a similar report, preserve the affected session's `Logs/gx.log` before
+relaunch. Compare failures with event 2004 and its `SystemCommitLimit`
+minus `SystemCommitCharge`. Check the settled in-game dimensions separately.
+On this build the graphics log printed the preceding size during a resize.
+
+## Before release
+
+Repeat the remaining cases above, including full slots, cancellation,
+existing links and skipped setup. Run the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
+with the actual candidate, including backpack and workspace restart checks.
+Existing receipts refer to older code and a different ZIP. Combat, controller
+and taint checks remain separate.
