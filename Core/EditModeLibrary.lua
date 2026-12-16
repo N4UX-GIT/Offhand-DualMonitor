@@ -483,7 +483,6 @@ function Library:DisplayRequest()
     if not self:HasLinks() then return end
     local c = Context()
     if not c or not c.link or c.problem or c.link.profile ~= c.profile then return end
-    if not c.index and not FreeCharacterIndex(c) then return end
     local name = c.link.name
     local entry = c.db.entries[name]
     if not Matches(entry, c) then return end
@@ -500,6 +499,12 @@ function Library:DisplayRequest()
             and record.generatedID == c.id and c.id > c.offset and span.text == request.active
     end
     local active = ActiveEntry(c) == name and ActiveText(c) == entry.text and (not request.panel or request.panel == request.activePanel)
+    -- An active wizard HUD needs no extra slot. For a switch, keep
+    -- the existing fallback available when the character list is full.
+    if not active and not c.index then
+        local free, reason = FreeCharacterIndex(c)
+        if not free then return nil, false, reason end
+    end
     return request, active
 end
 

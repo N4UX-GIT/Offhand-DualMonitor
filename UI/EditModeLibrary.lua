@@ -105,12 +105,15 @@ function library:ObserveDisplay(metrics, recovering)
     if not self:HasLinks() then return false end
     if offered then return true end
     if Offhand._loggingOut or pending or EditModeManagerFrame and EditModeManagerFrame.editModeActive then return false end
-    local request, active = self:DisplayRequest()
+    local request, active, reason = self:DisplayRequest()
+    if reason == "full" and (first or changed) then Report(reason) end
     if not request or request.mode ~= mode then return false end
     if active or declined == request.link then return true end
     local missing = first and not request.index and request.slot
         and request.slot.entry == request.name and request.slot.text == request.original
-    local otherMode = first and Offhand.isRetail and not Offhand.isForever and (request.fromSetup or request.index
+    -- Either client may reload before it observes a resize. Only offer
+    -- the switch from the verified wizard row or the intact working slot.
+    local otherMode = first and (request.fromSetup or request.index
         and request.slot.entry ~= request.name and request.active == request.slot.text
         and request.source == request.slot.name)
     if not (changed or recovering or missing or otherMode) or Offhand.Onboarding and Offhand.Onboarding:IsOpen()

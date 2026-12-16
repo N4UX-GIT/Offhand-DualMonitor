@@ -117,6 +117,20 @@ relaunch. Compare failures with event 2004 and its `SystemCommitLimit`
 minus `SystemCommitCharge`. Check the settled in-game dimensions separately.
 On this build the graphics log printed the preceding size during a resize.
 
+## Private candidate layouts52-04
+
+A reload before the resize callback can offer the linked HUD on Forever
+as well as Retail. The switch still requires confirmation. If loading needs
+a free character slot, the first observation or a change of screen mode
+reports a full list once. An active generated HUD can stay in use without
+a spare slot. Existing links are preserved.
+
+Automated tests cover both clients, reload and cancellation, full slots,
+skipped setup and links created during setup. DefaultUI++ fitting now
+recognizes three reviewed versions and offers a top info bar adjustment
+when Mainhand is shorter. See [the DPP notes](DPP-UPDATES.md). Source
+replays and simulated geometry alone do not establish live compatibility.
+
 ## Before release
 
 Repeat the remaining cases above, including full slots, cancellation,

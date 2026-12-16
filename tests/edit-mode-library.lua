@@ -510,16 +510,37 @@ for _, retail in ipairs({false, true}) do
     addon.db.enabled=true
     resize(true)
     generated()
+    local staged = OffhandLayoutDB.setup
+    local custom = {name="Personal", profile="Default"}
+    OffhandLayoutDB.links={["keyboard-span"]=custom}
+    assert(not lib:FinishSetup("Offhand") and OffhandLayoutDB.links["keyboard-span"]==custom)
+    assert(not next(OffhandLayoutDB.entries) and not OffhandLayoutDB.setup)
+    OffhandLayoutDB.links,OffhandLayoutDB.setup=nil,staged
     assert(lib:FinishSetup("Offhand"))
     complete=true
     assert(saves==beforeSetup and #data.layouts==1 and not OffhandLayoutDB.slots.keyboard)
     assert(OffhandLayoutDB.links["keyboard-single"].name=="One screen")
     assert(OffhandLayoutDB.links["keyboard-span"].name=="Two screens")
+    local generatedCount=#data.layouts
+    for i=1,retail and 5 or 4 do table.insert(data.layouts,row("User"..i,2,i+100)) end
+    assert(lib:ObserveDisplay(metrics) and not popup and lib:HandlesDisplaySetup(), "active wizard HUD needs no slot")
+    resize(false)
+    message=nil
+    assert(not lib:ObserveDisplay(metrics) and not popup and message==L.LAYOUT_LIBRARY_FULL)
+    message=nil
+    assert(not lib:ObserveDisplay(metrics) and not message, "report capacity once")
+    rejected("full",apply("load","One screen"))
+    assert(saves==beforeSetup and data.activeLayout==offset+1 and not OffhandLayoutDB.slots.keyboard)
+    for i=#data.layouts,generatedCount+1,-1 do
+        assert(data.layouts[i].systems[1].x==100+i-generatedCount)
+        table.remove(data.layouts)
+    end
+    resize(true)
     assert(lib:ObserveDisplay(metrics) and not popup, "no switch after first setup")
     savePosition(23)
     assert(OffhandLayoutDB.entries["Two screens"].text=="0 23")
     resize(false)
-    if retail then restart() end -- reload before the first Restore Window callback
+    restart() -- reload before the first Restore Window callback
     local function observe()
         if retail then return addon.Mainhand:UpdateWindowModeLayout(metrics) end
         return lib:ObserveDisplay(metrics)
@@ -529,6 +550,14 @@ for _, retail in ipairs({false, true}) do
     assert(not popup and data.activeLayout==offset+1)
     addon._displayGeometryTransitionActive=false
     assert(observe() and popup.req.name=="One screen" and saves==beforeSetup)
+    popup.dialog.OnCancel()
+    popup=nil
+    assert(observe() and not popup and saves==beforeSetup and data.activeLayout==offset+1)
+    assert(not OffhandLayoutDB.slots.keyboard and OffhandLayoutDB.entries["Two screens"].text=="0 23")
+    resize(true)
+    assert(observe() and not popup)
+    resize(false)
+    assert(observe() and popup.req.name=="One screen")
     popup.dialog.OnAccept({},popup.req)
     popup=nil
     assert(data.activeLayout==offset+2 and #data.layouts==2 and data.layouts[1].systems[1].x==23)
@@ -536,7 +565,7 @@ for _, retail in ipairs({false, true}) do
     savePosition(8)
     assert(OffhandLayoutDB.entries["One screen"].text=="0 8")
     resize(true)
-    if retail then restart() end -- verify working slot identity across a cold start
+    restart() -- verify working slot identity across a cold start
     assert(observe() and popup.req.name=="Two screens")
     popup.dialog.OnAccept({},popup.req)
     popup=nil
