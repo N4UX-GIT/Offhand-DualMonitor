@@ -161,14 +161,51 @@ screen. These offers were cancelled to isolate DefaultUI++.
    Offhand settings, layout files and Companion preferences were restored
    from verified backups. No DPP source changes were made.
 
-This was a two-stage fit across two candidates. Repeat a single import
-from the original profile on the final package. The other DPP versions
-have source replay coverage only for these changes.
+## Combined Forever run on 17 December 2026
+
+Used the same `layouts52-05` ZIP and displays listed above with the
+portable Companion Beta 8. A separate local test addon measured visible
+frame rectangles, invoked the Baganator close button and recorded layout
+IDs at reload. It is outside the release ZIP.
+
+- **Backpack**. Enabled Baganator 874 for the test character while the
+  combined Blizzard bag was open on Offhand with the merchant closed.
+  After reload only Baganator was visible there before any bag input.
+  Pressing **B** with keep-open enabled preserved its rectangle. Closing
+  via its X and reloading kept it closed. **B** opened it again on Offhand.
+  See the [backpack measurements](../tests/compatibility/forever-backpack-release.json).
+- **Full restart**. Closed the DefaultUI++ Character pane, quit Forever and
+  relaunched the same character. Left the one-screen offer pending and
+  spanned in game. OpenMap with its quest log and Baganator matched their
+  pre-exit rectangles before choosing **Apply**. Detached Chattynator
+  differed by less than 0.001 pixel. Applying the existing Mainhand link
+  changed the active layout from 5 to 9. After reload it remained 9 and
+  **C** reopened Character at its original position. See the
+  [restart measurements](../tests/compatibility/forever-workspace-restart.json).
+- **Single import**. On stock DefaultUI++ 0.8.4, `/oh dpp preview` proposed
+  11 changes to the original Centered profile, including the minimap and
+  estimated info bar. Created one new copy. After reload, the minimap
+  was at the upper right, info bar at the top, player frame fully in view
+  and main bar at the bottom edge of Mainhand. BugSack showed zero.
+  Hidden frames were included in the proposal but not visually verified.
+- **One screen**. After **Restore Window**, the two-screen copy left the
+  minimap and info bar outside the window and clipped the player frame.
+  Cancelled the linked Blizzard layout offer. In `/dpp` → **Profiles** →
+  **Current profile**, selecting the original profile brought all three
+  back immediately. This did not establish that the original profile
+  places every action bar inside the window. The two-screen copy and
+  Blizzard layout are separate choices.
+
+After normal exit, removed the temporary helper and its data from the
+client. Verified the original 297 Offhand files, 65 saved settings files
+and Companion preferences against the backups. The installed candidate
+and ZIP passed `--require-fresh-live` before restoration.
 
 ## Before release
 
-Repeat the remaining cases above, including full slots, cancellation,
-existing links and skipped setup. Run the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
-with the actual candidate, including backpack and workspace restart checks.
-Existing receipts refer to older code and a different ZIP. Combat, controller
-and taint checks remain separate.
+The combined backpack and restart checks above cover this private ZIP.
+Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
+if the ZIP or relevant sources change. Test full slots, skipped setup and
+first-run pairing separately. Check other DefaultUI++ layouts and versions
+before extending the Centered result to them. Combat, controller, taint and
+reporter acceptance remain separate. There was no current taint log.

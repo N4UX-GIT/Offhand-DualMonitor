@@ -11,11 +11,11 @@ Used keyboard and mouse, a portrait workspace on the left, Mainhand on the
 right and the installed Windows Companion Beta 7 (PID 46576). Complete
 still bundles the published Beta 7 binary tested separately on December 15.
 
-* The [backpack check](../tests/compatibility/forever-backpack-release.json)
+* The [backpack check](../tests/compatibility/forever-backpack-beta51-d67da008.json)
   passed on PID 39316. Baganator opened before bag input and B kept it in
   place. Closing it persisted across reload. Reopening moved it eight
   pixels left and twelve up, as in the previous run.
-* The [restart check](../tests/compatibility/forever-workspace-restart.json)
+* The [restart check](../tests/compatibility/forever-workspace-restart-beta51-d67da008.json)
   passed on PID 32436. OpenMap with quests and Baganator matched before
   Apply and after reload. Chat differed by less than 0.001 pixel. Character
   stayed closed and reopened at its original Mainhand position. This
@@ -72,12 +72,12 @@ Its SHA-256 is `e9cdc786d0014bb38c96e04ea8e5a06b99bc28fa4ee25555a4980f426b1b0c63
 The installation retained both generated Companion files. The changes from
 Forever-24 covered the release label, guide, translations and documentation.
 
-* [Backpack](../tests/compatibility/forever-backpack-release.json). The native
+* [Backpack](../tests/compatibility/forever-backpack-beta51-be805bde.json). The native
   combined bag handed off to Baganator before keyboard input. B kept it
   open at the same position. The helper invoked the visible close button.
   The bag stayed closed through reload. B reopened it on Offhand, eight
   pixels left and twelve pixels higher than at handoff.
-* [Workspace restart](../tests/compatibility/forever-workspace-restart.json).
+* [Workspace restart](../tests/compatibility/forever-workspace-restart-beta51-be805bde.json).
   Exited PID 47348 and started PID 34132. Before Apply, the map with quest
   log and backpack matched their pre-exit rectangles and the detached chat
   anchor differed by less than 0.001 pixel. All three matched exactly after
@@ -345,7 +345,7 @@ Companion 2.1.9-beta.7 spanned the 1440 × 2560 portrait display on the left
 and the 2560 × 1440 Mainhand on the right. A temporary addon recorded frame
 rectangles and game screenshots out of combat.
 
-**[Backpack](../tests/compatibility/forever-backpack-release.json) passed.**
+**[Backpack](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/f5930c5668b4dd948c18b50a0b1513a09a51ed1d/tests/compatibility/forever-backpack-release.json) passed.**
 Enabling Baganator with the combined Blizzard bag open restored Baganator
 on Offhand after reload. The expanded quest log covered part of the bag
 title, leaving the X accessible. With keep-open enabled, B left the bag
@@ -353,7 +353,7 @@ in place. Closing it with X kept it closed through reload. B reopened it
 in front of the map, eight pixels left and twelve pixels up from the
 initial handoff position.
 
-**[Full restart](../tests/compatibility/forever-workspace-restart.json) passed.**
+**[Full restart](https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/f5930c5668b4dd948c18b50a0b1513a09a51ed1d/tests/compatibility/forever-workspace-restart.json) passed.**
 After exiting the client, relaunching and spanning in world, the map and
 bag rectangles matched the pre-exit measurements. Samples matched in all
 six screenshot regions, including the detached chat controls. Character

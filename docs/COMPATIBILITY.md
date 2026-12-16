@@ -1,8 +1,10 @@
 # Compatibility regression baseline
 
-See the [Beta 51 QA record](BETA51-QA.md) for the current Forever candidate
-and the [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for
-the earlier Gamepad UI positioning pass.
+The [private Beta 52 run](BETA52-LAYOUTS.md#combined-forever-run-on-17-december-2026)
+covers the current Forever backpack and workspace restart checks. See the
+[Beta 51 QA record](BETA51-QA.md) for the published addon and the
+[Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the
+earlier Gamepad UI positioning pass.
 
 ## Suite HUD editors
 

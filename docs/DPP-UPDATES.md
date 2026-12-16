@@ -48,11 +48,15 @@ capabilities block the affected transfer. Use `/dpp move` for manual edits.
 
 ## Switching back to one screen
 
-Keep your original profile for one screen. After **Restore Window**, select
-that profile in DefaultUI++. Its two-screen copy can put the minimap and
-action bars outside the smaller window. Applying the linked Blizzard HUD
-does not switch DefaultUI++ profiles. Select the fitted copy again after
-spanning. See the [live findings](BETA52-LAYOUTS.md#forever-mixed-height-check-on-1617-december-2026).
+Before activating a fitted copy, note the original profile name shown in
+**Review profile import**. After **Restore Window**, type `/dpp` and choose
+**Profiles → Current profile**. Select the original one-screen profile.
+Use the same menu to select the fitted copy after spanning again.
+
+The two-screen copy can place the minimap and action bars outside a smaller
+window. Applying a linked Blizzard HUD leaves the DefaultUI++ profile in
+place. **Copy From** copies settings and is unnecessary for switching.
+See the [live findings](BETA52-LAYOUTS.md#combined-forever-run-on-17-december-2026).
 
 ## Limits
 

@@ -78,7 +78,9 @@ DefaultUI++ and ElvUI keep their own profiles. A bar placed for two screens
 can sit outside the smaller window. An ElvUI minimap anchored for a tall
 desktop can appear halfway down a single screen. If that happens, set up
 a separate one-screen profile in that addon and switch it when changing screens.
-Offhand leaves those profiles alone.
+Offhand leaves those profiles alone. For [DefaultUI++](DPP-UPDATES.md#switching-back-to-one-screen),
+type `/dpp`, open **Profiles → Current profile** and choose the original
+one-screen profile or the fitted two-screen copy.
 
 If WoW returns to a Blizzard layout after a restart, check **Offhand Layouts**
 before editing. Your named copies can survive even if **Offhand Library**
