@@ -60,7 +60,7 @@ extension NativeGameFixture {
         XCTAssertTrue(projector.ready, projector.diagnosticDetail)
         let source = window.frame
         for role in ["Mainhand", "Workspace"] {
-            let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.title == "Offhand Â· " + role })
+            let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.title == "Offhand · " + role })
             let view = try XCTUnwrap(panel.contentView)
             view.layoutSubtreeIfNeeded()
             let bridge = try XCTUnwrap(projector.projectionTargets().first { $0.role == role })

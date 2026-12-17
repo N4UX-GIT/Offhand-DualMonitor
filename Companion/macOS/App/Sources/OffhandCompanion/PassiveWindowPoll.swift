@@ -34,20 +34,21 @@ final class PassiveWindowPoll {
         busy = true
         let token = generation
         let start = ProcessInfo.processInfo.systemUptime
+        let finish: @MainActor @Sendable (PassiveWindowSample?, TimeInterval) -> Void = { value, duration in
+            self.busy = false
+            self.peak = max(self.peak, duration)
+            guard token == self.generation else { return }
+            guard ProcessInfo.processInfo.systemUptime - start < 1.5 else {
+                self.expired += 1
+                deliver(nil)
+                return
+            }
+            deliver(value)
+        }
         queue.async {
             let value = read()
             let duration = ProcessInfo.processInfo.systemUptime - start
-            DispatchQueue.main.async {
-                self.busy = false
-                self.peak = max(self.peak, duration)
-                guard token == self.generation else { return }
-                guard ProcessInfo.processInfo.systemUptime - start < 1.5 else {
-                    self.expired += 1
-                    deliver(nil)
-                    return
-                }
-                deliver(value)
-            }
+            DispatchQueue.main.async { finish(value, duration) }
         }
     }
 }
