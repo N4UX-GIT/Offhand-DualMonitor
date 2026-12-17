@@ -29,6 +29,22 @@ public struct ProjectionTiming {
         }
     }
 
+    // Keep one matched interval instead of correlating unrelated peaks.
+    private struct Gap {
+        let time, elapsed, firstArrival, newestWait: TimeInterval
+        let source: TimeInterval?
+        let complete, idle: Int
+
+        var summary: String {
+            func ms(_ value: Double) -> String { String(format: "%.1f", value * 1000) }
+            return "gapMs=\(ms(time)) endSec=\(String(format: "%.2f", elapsed)) firstCallbackMs=\(ms(firstArrival)) firstSourceStepMs=\(source.map(ms) ?? "unknown") newestWaitMs=\(ms(newestWait)) arrivals=\(complete) idleSamples=\(idle)"
+        }
+    }
+    private var longestGap: Gap?
+    private var firstPendingEntry: TimeInterval?, firstPendingStep: TimeInterval?
+    private var deliveredCaptureCount = 0, deliveredIdleCount = 0
+    public var gapSummary: String { longestGap?.summary ?? "no interval yet" }
+
     private var first: TimeInterval?
     private var source = Stage(), capture = Stage(), delivery = Stage(), queueWait = Stage()
     private var poll = Stage(), pendingWait = Stage()
@@ -75,6 +91,12 @@ public struct ProjectionTiming {
             if let previousPTS, pts.isFinite, pts >= previousPTS,
                (entry - last) - (pts - previousPTS) >= 0.050 { excess += 1 }
         }
+        if pendingSince == nil {
+            firstPendingEntry = entry
+            if let previousPTS, pts.isFinite, pts >= previousPTS {
+                firstPendingStep = pts - previousPTS
+            } else { firstPendingStep = nil }
+        }
         previousPTS = pts.isFinite ? pts : nil
         previousCallback = entry
         idleSinceComplete = false
@@ -87,6 +109,17 @@ public struct ProjectionTiming {
         guard let arrival = lastArrival, let start = first else { return }
         lastArrival = nil
         delivered += 1
+        if let prior = delivery.previous, let entry = firstPendingEntry,
+           now - prior > (longestGap?.time ?? 0) {
+            // A callback may have entered before the preceding dequeue
+            // and only published the sample afterwards.
+            longestGap = Gap(time: now - prior, elapsed: now - start,
+                             firstArrival: entry - prior, newestWait: now - arrival,
+                             source: firstPendingStep, complete: captured - deliveredCaptureCount,
+                             idle: idle - deliveredIdleCount)
+        }
+        deliveredCaptureCount = captured
+        deliveredIdleCount = idle
         delivery.tick(now, elapsed: now - start)
         queueWait.record(now - arrival, elapsed: now - start)
         // Replacements refresh lastArrival even while the main thread is blocked.
@@ -109,6 +142,6 @@ public struct ProjectionTiming {
     }
 
     public var summary: String {
-        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls) watchdogCheck=\(validation.summary) bridgeGeometry=\(geometry.summary) anySample=\(sample.summary) prepare=\(preparation.summary) present=\(presentation.summary) idle=\(idle) other=\(other) gapsWithIdle=\(callbacksWithIdle) callbackExcess50=\(excess)"
+        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls) watchdogCheck=\(validation.summary) bridgeGeometry=\(geometry.summary) anySample=\(sample.summary) prepare=\(preparation.summary) present=\(presentation.summary) idle=\(idle) other=\(other) gapsWithIdle=\(callbacksWithIdle) callbackExcess50=\(excess) longestDelivery[\(gapSummary)]"
     }
 }

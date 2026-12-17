@@ -120,7 +120,7 @@ if CommandLine.arguments.contains("--animate") {
 }
 
 var sequence = 0
-let deadline = ProcessInfo.processInfo.systemUptime + (CommandLine.arguments.contains("--animate") ? 120 : 60)
+let deadline = ProcessInfo.processInfo.systemUptime + (CommandLine.arguments.contains("--animate") ? 165 : 60)
 @MainActor func poll() {
     if ProcessInfo.processInfo.systemUptime > deadline || !FileManager.default.fileExists(atPath: directory.path) {
         NSApp.terminate(nil)
