@@ -141,6 +141,16 @@ public struct ProjectionTiming {
         }
     }
 
+    // A timeout can close projection before the main queue drains the
+    // newest sample, so the last unfinished interval has no dequeue record.
+    public func currentWait(at now: TimeInterval) -> String {
+        func age(_ time: TimeInterval?) -> String {
+            guard let time else { return "none" }
+            return String(format: "%.1f", max(0, now - time) * 1000)
+        }
+        return "currentWaitMs[lastDequeue=\(age(delivery.previous)) firstPending=\(age(pendingSince)) latestComplete=\(age(previousCallback)) arrivals=\(captured - deliveredCaptureCount)]"
+    }
+
     public var summary: String {
         "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls) watchdogCheck=\(validation.summary) bridgeGeometry=\(geometry.summary) anySample=\(sample.summary) prepare=\(preparation.summary) present=\(presentation.summary) idle=\(idle) other=\(other) gapsWithIdle=\(callbacksWithIdle) callbackExcess50=\(excess) longestDelivery[\(gapSummary)]"
     }

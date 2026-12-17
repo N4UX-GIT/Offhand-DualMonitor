@@ -53,20 +53,25 @@ struct GameWindow: Sendable {
         stage(.windowInfo)
         let info = CGWindowListCopyWindowInfo(options, windowID ?? kCGNullWindowID)
         stage(.windowMatch)
+        guard let info else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
+        if let windowID {
+            // The known-window path needs just these fields. Avoid bridging
+            // every WindowServer dictionary and its values to Swift on each read.
+            let pid = app.processIdentifier
+            for case let entry as NSDictionary in (info as NSArray) {
+                guard (entry[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                      (entry[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID,
+                      (entry[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                      !requireOnScreen || (entry[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue != false,
+                      let bounds = entry[kCGWindowBounds as String] as? NSDictionary,
+                      let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+                else { continue }
+                return GameWindow(pid: pid, id: windowID, launched: launch, frame: rect, bundle: bundle)
+            }
+            throw ProbeError("Cannot identify the confirmed visible game window (PID \(pid), windowID \(windowID)).")
+        }
         guard let entries = info as? [[String:Any]]
         else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
-        if let windowID {
-            guard let entry = entries.first(where: {
-                ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier &&
-                ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == windowID &&
-                ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 &&
-                (!requireOnScreen || ($0[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue != false)
-            }),
-            let bounds = entry[kCGWindowBounds as String] as? [String:Any],
-            let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
-            else { throw ProbeError("Cannot identify the confirmed visible game window (PID \(app.processIdentifier), windowID \(windowID)).") }
-            return GameWindow(pid: app.processIdentifier, id: windowID, launched: launch, frame: rect, bundle: bundle)
-        }
         let matches = entries.filter {
             guard ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier,
                   ($0[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,

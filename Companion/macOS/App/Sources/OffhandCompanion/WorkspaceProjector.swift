@@ -66,7 +66,6 @@ import WorkspaceProjection
     // Run the original synchronous path only during the paired runner trial.
     var synchronousProbe = false
     var mainTapProbe = false
-    var compareTapSchedule = false
     var previousDeliveryProbe = false
 
     func setTapForProbe(enabled: Bool, deferToWatchdog: Bool = false) {
@@ -148,15 +147,7 @@ import WorkspaceProjection
         guard frames.session == session, let reader else { return }
         let started = uptime
         watchdogTicks += 1
-        #if DEBUG
-        // Matched ABBA blocks keep the same live client, stream, CPU load,
-        // polling rate and one-second deadline under both schedules.
-        let deferredTap = compareTapSchedule && ready && (1...2).contains((watchdogTicks - 1) % 4)
-        let alreadyPending = tapPending
-        if !deferredTap { checkTap(session: session) }
-        #else
         checkTap(session: session)
-        #endif
         peak("tap", uptime - started)
         guard ready, let game = target else {
             if frames.timedOut(at: uptime) {
@@ -187,12 +178,6 @@ import WorkspaceProjection
             }) { [weak self] result in
                 guard let self, self.frames.session == session, self.target === game else { return }
                 let resumed = self.uptime
-                #if DEBUG
-                if self.compareTapSchedule, let report = reader.lastReport {
-                    print("SCHEDULE-PROBE mode=\(deferredTap ? "after" : "same") priorTap=\(alreadyPending) \(report.summary)")
-                    if deferredTap && !report.expired { self.checkTap(session: session) }
-                }
-                #endif
                 if let report = reader.lastReport,
                    report.expired || report.elapsed > (self.slowestValidation?.elapsed ?? 0) {
                     self.slowestValidation = report
@@ -1489,7 +1474,10 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         return timing
     }
 
-    var timingSummary: String { timingSnapshot.summary }
+    var timingSummary: String {
+        let sample = timingSnapshot
+        return sample.summary + " " + sample.currentWait(at: ProcessInfo.processInfo.systemUptime)
+    }
     private let onFrame: @MainActor @Sendable (UUID, CMSampleBuffer, IOSurface) -> Void
     private let onHeartbeat: @MainActor @Sendable (UUID) -> Void
     private let onError: @Sendable (UUID, String) -> Void
