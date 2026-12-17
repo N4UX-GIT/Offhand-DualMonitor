@@ -51,6 +51,22 @@ func checkProjectionTiming() {
     check(paired.gapSummary.contains("firstCallbackMs=18.0 firstSourceStepMs=20.0") &&
           paired.gapSummary.contains("newestWaitMs=10.0 arrivals=2 idleSamples=0"),
           "do not blame a later source gap when a frame was already waiting")
+    check(paired.summary.contains("delivery50[pending=1 idleBefore=1 callbackExcess=0 sourceStep=0 mixed=0 ge100=2"),
+          "idle and blocked intervals count once each even after a replacement")
+    var slow = ProjectionTiming()
+    for (pts, arrival, dequeue) in [(0.0, 0.0, 0.0), (0.02, 0.12, 0.13), (0.24, 0.34, 0.35),
+                                    (Double.nan, 0.44, 0.45), (0.4, 0.49, 0.52)] {
+        slow.received(pts: pts, at: arrival, replacing: false)
+        slow.dequeued(at: dequeue)
+    }
+    check(slow.summary.contains("delivery50[pending=0 idleBefore=0 callbackExcess=1 sourceStep=1 mixed=2"),
+          "match callback excess, widely spaced source timestamps, missing PTS and split delays")
+    slow.received(pts: 0.42, at: 0.55, replacing: false)
+    slow.heartbeat(at: 0.56, unchanged: true)
+    slow.received(pts: 0.45, at: 0.57, replacing: true)
+    slow.dequeued(at: 0.65)
+    check(slow.summary.contains("delivery50[pending=1 idleBefore=0") && slow.summary.contains("0.65/130/pending"),
+          "later idle callbacks do not hide main-thread wait")
     var upstream = ProjectionTiming()
     var blocked = ProjectionTiming()
     blocked.received(pts: 0, at: 10, replacing: false)
@@ -72,6 +88,10 @@ func checkProjectionTiming() {
     check(upstream.summary.contains("sourcePTS=3000ms/6@[9.00,12.00,15.00,18.00]") &&
           upstream.summary.contains("callback=3000ms/6@") && upstream.summary.contains("queueWait=0ms/0@[]"),
           "recurring upstream gaps retain bounded history and do not imply main-queue delay")
+    upstream.received(pts: 18.25, at: 23.25, replacing: false)
+    upstream.dequeued(at: 23.25)
+    check(upstream.summary.contains("ge100=7 recentSecMsKind=[6.00/3000/source") &&
+          upstream.summary.contains("18.25/250/source]"), "retain the most recent six large delivery gaps")
     upstream.received(pts: .nan, at: 25, replacing: false)
     check(upstream.summary.contains("sourcePTS=3000ms/6@"), "ignore unavailable presentation timestamps")
 }

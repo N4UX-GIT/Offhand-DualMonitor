@@ -5,7 +5,8 @@ final class ClientView: NSView {
     var systemEvents: [ProbeInput] = []
     var replayEvents: [ProbeInput] = []
     private var replaying = false
-    var tick = 0
+    var animated = false
+    private var shade: UInt8 = 0
     var draws = 0, longDrawGaps = 0
     var lastDraw: TimeInterval?
     var peakDrawGap: TimeInterval = 0
@@ -25,8 +26,11 @@ final class ClientView: NSView {
         halves.slice.fill()
         NSColor.red.setFill()
         halves.remainder.fill()
-        if tick > 0 {
-            (tick.isMultiple(of: 2) ? NSColor.white : NSColor.black).setFill()
+        if animated {
+            // Coalesced timer ticks must not redraw identical pixels. Keep
+            // the sequence independent of observation counter resets.
+            shade &+= 97
+            NSColor(deviceWhite: CGFloat(shade) / 255, alpha: 1).setFill()
             NSRect(x: 20, y: 20, width: 80, height: 80).fill()
             NSRect(x: bounds.maxX - 100, y: 20, width: 80, height: 80).fill()
         }
@@ -111,7 +115,7 @@ if CommandLine.arguments.contains("--animate") {
     #endif
     let animation = Timer(timeInterval: 1.0 / rate, repeats: true) { _ in
         MainActor.assumeIsolated {
-            view.tick += 1
+            view.animated = true
             view.setNeedsDisplay(NSRect(x: 20, y: 20, width: 80, height: 80))
             view.setNeedsDisplay(NSRect(x: view.bounds.maxX - 100, y: 20, width: 80, height: 80))
         }
@@ -120,7 +124,7 @@ if CommandLine.arguments.contains("--animate") {
 }
 
 var sequence = 0
-let deadline = ProcessInfo.processInfo.systemUptime + (CommandLine.arguments.contains("--animate") ? 165 : 60)
+let deadline = ProcessInfo.processInfo.systemUptime + (CommandLine.arguments.contains("--animate") ? 250 : 60)
 @MainActor func poll() {
     if ProcessInfo.processInfo.systemUptime > deadline || !FileManager.default.fileExists(atPath: directory.path) {
         NSApp.terminate(nil)

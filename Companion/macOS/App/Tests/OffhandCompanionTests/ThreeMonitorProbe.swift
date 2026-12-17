@@ -167,7 +167,7 @@ final class ThreeMonitorProbe {
         // Use a separate stream for the forced delay. Alternate the two
         // Quartz reads only within the sustained debug benchmark.
         #if DEBUG
-        let trials: [Path] = width == 3834 ? [.recovery, .sustained] + modes : modes
+        let trials: [Path] = width == 3834 ? [.capture, .recovery, .sustained] + modes : modes
         #else
         let trials: [Path] = width == 3834 ? [.sustained] + modes : modes
         #endif
@@ -190,6 +190,12 @@ final class ThreeMonitorProbe {
                 print("PHASE-PROBE mode=\(mode.rawValue) width=\(width) \(projector.validationSummary)")
             }
             #if DEBUG
+            if mode == .capture {
+                try await compareCapture(projector, client: client, frame: frame)
+                projector.stop()
+                try await pause(300)
+                continue
+            }
             if mode == .recovery {
                 try await delayedLookup(projector, client: client, frame: frame)
                 projector.stop()
@@ -240,9 +246,36 @@ final class ThreeMonitorProbe {
         }
     }
 
-    private enum Path: String { case synchronous, baseline, tapWorker, combined, sustained, recovery }
+    private enum Path: String { case synchronous, baseline, tapWorker, combined, sustained, recovery, capture }
 
     #if DEBUG
+    @available(macOS 14.0, *)
+    private func compareCapture(_ projector: WorkspaceProjector, client: ClientProcess, frame: CGRect) async throws {
+        // Change one setting at a time. Reverse the order for a second
+        // pass so progressive host load does not always favor one setting.
+        let settings = [(5, false), (3, false), (8, false), (5, true)]
+        let clock = ProcessInfo.processInfo
+        for pass in 1...2 {
+            for (depth, uncapped) in pass == 1 ? settings : Array(settings.reversed()) {
+                try await projector.configureCaptureProbe(depth: depth, uncapped: uncapped)
+                try await pause(1000)
+                _ = try await client.observe()
+                projector.resetCaptureProbeTiming()
+                let start = clock.systemUptime
+                while clock.systemUptime - start < 6 { try await pause(20) }
+                let sample = try XCTUnwrap(projector.timingSnapshot, projector.diagnosticDetail)
+                let ms = Int(((clock.systemUptime - start) * 1000).rounded())
+                let source = try await client.observe()
+                print("CAPTURE-PROBE pass=\(pass) depth=\(depth) cap=\(uncapped ? 0 : 60) ms=\(ms) draws=\(source.draws) drawGap=\(source.peakDrawGapMS)ms/\(source.longDrawGaps) \(sample.summary)")
+                XCTAssertEqual(source.frame, frame)
+                XCTAssertTrue(projector.ready && projector.cursorBridgeActive, projector.diagnosticDetail)
+                XCTAssertGreaterThan(source.draws, 5)
+                XCTAssertGreaterThan(sample.delivered, 5)
+                XCTAssertLessThanOrEqual(sample.delivered, sample.captured)
+            }
+        }
+    }
+
     private func delayedLookup(_ projector: WorkspaceProjector, client: ClientProcess, frame: CGRect) async throws {
         let pid = client.process.processIdentifier
         var withdrawals = 0

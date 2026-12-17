@@ -40,6 +40,52 @@ public struct ProjectionTiming {
             return "gapMs=\(ms(time)) endSec=\(String(format: "%.2f", elapsed)) firstCallbackMs=\(ms(firstArrival)) firstSourceStepMs=\(source.map(ms) ?? "unknown") newestWaitMs=\(ms(newestWait)) arrivals=\(complete) idleSamples=\(idle)"
         }
     }
+    // Group each long delivery once, using the first frame available for
+    // that dequeue. These are observations, not a diagnosis of GPU load.
+    private struct DeliveryGaps {
+        var waiting = 0, idle = 0, excess = 0, spaced = 0, mixed = 0
+        var severe = 0
+        var recent: [(TimeInterval, TimeInterval, String)] = []
+
+        mutating func record(_ gap: Gap, waitingFor: TimeInterval, idleBeforeFirst: Bool,
+                             callbackStep: TimeInterval?) {
+            let label: String
+            if waitingFor >= 0.050 {
+                waiting += 1
+                label = "pending"
+            } else if gap.firstArrival < 0.050 {
+                mixed += 1
+                label = "mixed"
+            } else if idleBeforeFirst {
+                idle += 1
+                label = "idle"
+            } else if let callbackStep, let step = gap.source, callbackStep - step >= 0.050 {
+                excess += 1
+                label = "callback"
+            } else if let step = gap.source, step >= 0.050 {
+                spaced += 1
+                label = "source"
+            } else {
+                mixed += 1
+                label = "mixed"
+            }
+            if gap.time >= 0.100 {
+                severe += 1
+                if recent.count == 6 { recent.removeFirst() }
+                recent.append((gap.elapsed, gap.time, label))
+            }
+        }
+
+        var summary: String {
+            let history = recent.map {
+                String(format: "%.2f/%.0f/", $0.0, $0.1 * 1000) + $0.2
+            }.joined(separator: ",")
+            return "pending=\(waiting) idleBefore=\(idle) callbackExcess=\(excess) sourceStep=\(spaced) mixed=\(mixed) ge100=\(severe) recentSecMsKind=[\(history)]"
+        }
+    }
+    private var deliveryGaps = DeliveryGaps()
+    private var firstCallbackStep: TimeInterval?
+    private var idleBeforeFirst = false
     private var longestGap: Gap?
     private var firstPendingEntry: TimeInterval?, firstPendingStep: TimeInterval?
     private var deliveredCaptureCount = 0, deliveredIdleCount = 0
@@ -93,6 +139,8 @@ public struct ProjectionTiming {
         }
         if pendingSince == nil {
             firstPendingEntry = entry
+            firstCallbackStep = previousCallback.map { entry - $0 }
+            idleBeforeFirst = idle > deliveredIdleCount
             if let previousPTS, pts.isFinite, pts >= previousPTS {
                 firstPendingStep = pts - previousPTS
             } else { firstPendingStep = nil }
@@ -109,14 +157,18 @@ public struct ProjectionTiming {
         guard let arrival = lastArrival, let start = first else { return }
         lastArrival = nil
         delivered += 1
-        if let prior = delivery.previous, let entry = firstPendingEntry,
-           now - prior > (longestGap?.time ?? 0) {
+        if let prior = delivery.previous, let entry = firstPendingEntry {
             // A callback may have entered before the preceding dequeue
             // and only published the sample afterwards.
-            longestGap = Gap(time: now - prior, elapsed: now - start,
-                             firstArrival: entry - prior, newestWait: now - arrival,
-                             source: firstPendingStep, complete: captured - deliveredCaptureCount,
-                             idle: idle - deliveredIdleCount)
+            let gap = Gap(time: now - prior, elapsed: now - start,
+                          firstArrival: entry - prior, newestWait: now - arrival,
+                          source: firstPendingStep, complete: captured - deliveredCaptureCount,
+                          idle: idle - deliveredIdleCount)
+            if gap.time > (longestGap?.time ?? 0) { longestGap = gap }
+            if gap.time >= 0.050, let pendingSince {
+                deliveryGaps.record(gap, waitingFor: now - pendingSince, idleBeforeFirst: idleBeforeFirst,
+                                    callbackStep: firstCallbackStep)
+            }
         }
         deliveredCaptureCount = captured
         deliveredIdleCount = idle
@@ -152,6 +204,6 @@ public struct ProjectionTiming {
     }
 
     public var summary: String {
-        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls) watchdogCheck=\(validation.summary) bridgeGeometry=\(geometry.summary) anySample=\(sample.summary) prepare=\(preparation.summary) present=\(presentation.summary) idle=\(idle) other=\(other) gapsWithIdle=\(callbacksWithIdle) callbackExcess50=\(excess) longestDelivery[\(gapSummary)]"
+        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls) watchdogCheck=\(validation.summary) bridgeGeometry=\(geometry.summary) anySample=\(sample.summary) prepare=\(preparation.summary) present=\(presentation.summary) idle=\(idle) other=\(other) gapsWithIdle=\(callbacksWithIdle) callbackExcess50=\(excess) longestDelivery[\(gapSummary)] delivery50[\(deliveryGaps.summary)]"
     }
 }
