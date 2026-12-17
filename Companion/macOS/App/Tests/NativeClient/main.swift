@@ -102,7 +102,14 @@ window.orderFrontRegardless()
 
 // Change pixels independently of Companion and its event loop.
 if CommandLine.arguments.contains("--animate") {
-    let animation = Timer(timeInterval: 1.0 / 60.0, repeats: true) { _ in
+    // Limit only the Intel fixture's redraw demand. The real stream
+    // configuration and validation deadlines are unchanged.
+    #if arch(x86_64)
+    let rate = 30.0
+    #else
+    let rate = 60.0
+    #endif
+    let animation = Timer(timeInterval: 1.0 / rate, repeats: true) { _ in
         MainActor.assumeIsolated {
             view.tick += 1
             view.setNeedsDisplay(NSRect(x: 20, y: 20, width: 80, height: 80))

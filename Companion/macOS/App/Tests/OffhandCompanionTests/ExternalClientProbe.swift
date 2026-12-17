@@ -124,6 +124,16 @@ extension NativeGameFixture {
         }
         let restored = try await client.observe(frame: original.frame)
         XCTAssertEqual(restored.frame, original.frame)
+        // AppKit confirms its local frame before WindowServer necessarily
+        // publishes the move. Require the same acknowledgement as on span.
+        let back = ScreenRect(x: original.frame.minX, y: original.frame.minY,
+                              width: original.frame.width, height: original.frame.height)
+            .topLeft(primaryHeight: Screens.primaryHeight)
+        for _ in 0..<40 {
+            if WindowIdentity.visibleID(ownerPID: moved.pid, frame: back) == moved.windowID { break }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertEqual(WindowIdentity.visibleID(ownerPID: moved.pid, frame: back), moved.windowID)
         XCTAssertThrowsError(try game.validateCapture(), "A restored client must invalidate the old projection")
         let stale = try game.captureCheck()
         let rejected = await Task.detached { (try? stale.read()) == nil }.value
