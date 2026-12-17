@@ -88,10 +88,11 @@ func checkProjectionTiming() {
     check(upstream.summary.contains("sourcePTS=3000ms/6@[9.00,12.00,15.00,18.00]") &&
           upstream.summary.contains("callback=3000ms/6@") && upstream.summary.contains("queueWait=0ms/0@[]"),
           "recurring upstream gaps retain bounded history and do not imply main-queue delay")
-    upstream.received(pts: 18.25, at: 23.25, replacing: false)
-    upstream.dequeued(at: 23.25)
-    check(upstream.summary.contains("ge100=7 recentSecMsKind=[6.00/3000/source") &&
-          upstream.summary.contains("18.25/250/source]"), "retain the most recent six large delivery gaps")
+    var history = upstream
+    history.received(pts: 18.25, at: 23.25, replacing: false)
+    history.dequeued(at: 23.25)
+    check(history.summary.contains("ge100=7 recentSecMsKind=[6.00/3000/source") &&
+          history.summary.contains("18.25/250/source]"), "retain the most recent six large delivery gaps")
     upstream.received(pts: .nan, at: 25, replacing: false)
     check(upstream.summary.contains("sourcePTS=3000ms/6@"), "ignore unavailable presentation timestamps")
 }
