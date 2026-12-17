@@ -74,6 +74,18 @@ import WorkspaceProjection
     var delayNextLookup: DispatchGroup?
     var compareWindowReads = false
 
+    // Keep the window filter, targets and buffers on the same live stream.
+    @available(macOS 14.0, *)
+    func configureCaptureProbe(depth: Int, uncapped: Bool) async throws {
+        guard let stream, let target else { throw ProjectionError("No active capture stream") }
+        let config = Self.captureConfiguration(width: target.bitmapWidth, height: target.bitmapHeight)
+        config.queueDepth = depth
+        if uncapped { config.minimumFrameInterval = .zero }
+        try await stream.updateConfiguration(config)
+    }
+
+    func resetCaptureProbeTiming() { streamOutput?.resetProbeTiming() }
+
     func setTapForProbe(enabled: Bool, deferToWatchdog: Bool = false) {
         cursorBridge?.deferTapRepairForProbe = deferToWatchdog
         if let tap = cursorBridge?.currentTap { CGEvent.tapEnable(tap: tap.port, enable: enabled) }
@@ -1517,6 +1529,16 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private var heartbeatScheduled = false
     private let previousDelivery: Bool
     private var timing = ProjectionTiming()
+
+    #if DEBUG
+    func resetProbeTiming() {
+        lock.lock()
+        // Ignore any pre-interval frame already enqueued. Never flush the
+        // actual pending buffer or reset the projection safety deadlines.
+        timing = ProjectionTiming()
+        lock.unlock()
+    }
+    #endif
 
     func recordWatchdog(started: TimeInterval, validated: TimeInterval, refreshed: TimeInterval?) {
         lock.lock()
