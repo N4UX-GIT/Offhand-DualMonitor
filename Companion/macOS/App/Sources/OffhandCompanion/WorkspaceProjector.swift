@@ -1474,7 +1474,10 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         return timing
     }
 
-    var timingSummary: String { timingSnapshot.summary }
+    var timingSummary: String {
+        let sample = timingSnapshot
+        return sample.summary + " " + sample.currentWait(at: ProcessInfo.processInfo.systemUptime)
+    }
     private let onFrame: @MainActor @Sendable (UUID, CMSampleBuffer, IOSurface) -> Void
     private let onHeartbeat: @MainActor @Sendable (UUID) -> Void
     private let onError: @Sendable (UUID, String) -> Void

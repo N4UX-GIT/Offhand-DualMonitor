@@ -44,7 +44,10 @@ func checkProjectionTiming() {
           paired.gapSummary.contains("arrivals=1 idleSamples=1"), "pair source spacing with one delivery gap")
     paired.received(pts: 0.42, at: 10.42, replacing: false)
     paired.received(pts: 1.2, at: 11.2, replacing: true)
+    check(paired.currentWait(at: 11.21).contains("firstPending=790.0 latestComplete=10.0 arrivals=2"),
+          "capture an unfinished wait and replacements if projection stops before dequeue")
     paired.dequeued(at: 11.21)
+    check(paired.currentWait(at: 11.22).contains("firstPending=none"), "drain clears outstanding wait")
     check(paired.gapSummary.contains("firstCallbackMs=18.0 firstSourceStepMs=20.0") &&
           paired.gapSummary.contains("newestWaitMs=10.0 arrivals=2 idleSamples=0"),
           "do not blame a later source gap when a frame was already waiting")
