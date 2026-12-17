@@ -87,6 +87,7 @@ import WorkspaceProjection
             "\n" + $0 + " watchdogPeak=\(Int((watchdogPeak * 1000).rounded()))ms"
         } ?? ""
         return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)" + timing
+            + (cursorBridge.map { "\n" + $0.diagnosticDetail } ?? "")
     }
 
     nonisolated override init() { super.init() }
@@ -131,9 +132,11 @@ import WorkspaceProjection
                         try self.checkSelection()
                         try activeGame.validateCapture()
                         _ = self.frames.presented(for: current, at: self.uptime)
-                        if self.watchdogTicks % 4 == 0 {
-                            self.refreshBridgeGeometry()
-                        }
+                        let validated = self.uptime
+                        let refresh = self.watchdogTicks % 4 == 0
+                        if refresh { self.refreshBridgeGeometry() }
+                        self.streamOutput?.recordWatchdog(started: started, validated: validated,
+                                                          refreshed: refresh ? self.uptime : nil)
                     } catch {
                         self.stop(error.localizedDescription)
                     }
@@ -792,7 +795,7 @@ private final class ProjectionPanel: NSPanel {
             if let norm = mirroredNormalized, fitted.width > 0, fitted.height > 0 {
                 pointerPoint = CGPoint(x: fitted.minX + norm.x * fitted.width,
                                        y: fitted.maxY - norm.y * fitted.height)
-            } else if let pt = hoverPoint, surface.pixel(at: pt, in: bounds) != nil {
+            } else if !bridgeActive, let pt = hoverPoint, surface.pixel(at: pt, in: bounds) != nil {
                 pointerPoint = pt
             }
         }
@@ -928,6 +931,17 @@ final class CursorBridge {
         var returnPoint: CGPoint?
         var cooldownUntil: TimeInterval = 0
         var lastOverlayUptime: TimeInterval = 0
+        var lastOverlayRole: String?
+        var bounces = 0
+        var outsideMoves = 0
+        var topReleases = 0
+        var tapTimeouts = 0
+
+        func overlay(at point: CGPoint) -> (String?, CGPoint?) {
+            guard let pr = projections.first(where: { $0.sourceRect.contains(point) }) else { return (nil, nil) }
+            return (pr.role, CGPoint(x: (point.x - pr.sourceRect.minX) / pr.sourceRect.width,
+                                     y: (point.y - pr.sourceRect.minY) / pr.sourceRect.height))
+        }
     }
 
     private let lock = NSLock()
@@ -1034,10 +1048,22 @@ final class CursorBridge {
         lock.unlock()
     }
 
+    var diagnosticDetail: String {
+        lock.lock()
+        defer { lock.unlock() }
+        let role = state.caged ? state.lastInsidePos.flatMap { state.overlay(at: $0).0 } : nil
+        return "Cursor bridge: region=\(role ?? "none") topReleases=\(state.topReleases) uncagedBounces=\(state.bounces) outsideWhileCaged=\(state.outsideMoves) tapTimeouts=\(state.tapTimeouts)"
+    }
+
     func setShowMirroredPointer(_ enabled: Bool) {
         lock.lock()
         state.showMirroredPointer = enabled
+        let point = enabled && state.caged ? state.lastInsidePos : nil
+        let current = point.map { state.overlay(at: $0) }
+        state.lastOverlayRole = current?.0
         lock.unlock()
+        // A stationary cursor may not emit another move after the toggle.
+        if let current { onMirroredPointer(current.0, current.1) }
     }
 
     func setInputEnabled(_ enabled: Bool, warpBack: Bool = true) {
@@ -1070,6 +1096,7 @@ final class CursorBridge {
             guard let (targetPt, normalized) = pr.mapping(at: pos) else { continue }
             state.caged = true
             state.lastInsidePos = targetPt
+            state.lastOverlayRole = pr.role
             state.returnPoint = pos
             let showOverlay = state.showMirroredPointer
             lock.unlock()
@@ -1093,6 +1120,7 @@ final class CursorBridge {
     private func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
+            if type == .tapDisabledByTimeout { state.tapTimeouts += 1 }
             let port = machPort
             lock.unlock()
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
@@ -1138,6 +1166,7 @@ final class CursorBridge {
 
         // Bounce accidental edge drift off the invisible virtual screen when input is not caged there.
         if vs.contains(p) && !state.caged {
+            state.bounces += 1
             let bounce = CGPoint(x: state.defaultExit.x, y: min(max(state.defaultExit.y - 100, p.y), state.defaultExit.y + 100))
             lock.unlock()
             redirect(event, to: bounce)
@@ -1151,6 +1180,7 @@ final class CursorBridge {
 
         if vs.contains(p) && state.caged {
             if p.y < wc.minY {
+                state.topReleases += 1
                 let topExit = state.topExitPoint
                 let exitPt = topExit ?? state.defaultExit
                 state.caged = false
@@ -1167,19 +1197,14 @@ final class CursorBridge {
             let clamped = CGPoint(x: cx, y: cy)
             let movedBack = abs(cx - p.x) >= 1 || abs(cy - p.y) >= 1
             state.lastInsidePos = clamped
-            var matchedRole: String?
-            var matchedNorm: CGPoint?
-            let showOverlay = state.showMirroredPointer
-            if showOverlay {
-                for pr in state.projections where pr.sourceRect.contains(clamped) {
-                    matchedRole = pr.role
-                    matchedNorm = CGPoint(x: (clamped.x - pr.sourceRect.minX) / pr.sourceRect.width,
-                                          y: (clamped.y - pr.sourceRect.minY) / pr.sourceRect.height)
-                    break
-                }
+            let (matchedRole, matchedNorm) = state.showMirroredPointer ? state.overlay(at: clamped) : (nil, nil)
+            // The last move of a quick crossing must reach the other panel.
+            let shouldUpdateOverlay = state.showMirroredPointer &&
+                (state.lastOverlayRole != matchedRole || now - state.lastOverlayUptime >= 1.0 / 60.0)
+            if shouldUpdateOverlay {
+                state.lastOverlayUptime = now
+                state.lastOverlayRole = matchedRole
             }
-            let shouldUpdateOverlay = showOverlay && (now - state.lastOverlayUptime) >= (1.0 / 60.0)
-            if shouldUpdateOverlay { state.lastOverlayUptime = now }
             lock.unlock()
             if movedBack { redirect(event, to: clamped) }
             if shouldUpdateOverlay { onMirroredPointer(matchedRole, matchedNorm) }
@@ -1187,6 +1212,7 @@ final class CursorBridge {
         }
 
         if state.caged, let last = state.lastInsidePos {
+            state.outsideMoves += 1
             lock.unlock()
             redirect(event, to: last)
             return Unmanaged.passUnretained(event)
@@ -1197,6 +1223,7 @@ final class CursorBridge {
                 guard let (targetPt, normalized) = pr.mapping(at: p) else { continue }
                 state.caged = true
                 state.lastInsidePos = targetPt
+                state.lastOverlayRole = pr.role
                 state.returnPoint = p
                 let showOverlay = state.showMirroredPointer
                 lock.unlock()
@@ -1222,6 +1249,12 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private var pendingFrame: (CMSampleBuffer, IOSurface)?
     private var deliveryScheduled = false
     private var timing = ProjectionTiming()
+
+    func recordWatchdog(started: TimeInterval, validated: TimeInterval, refreshed: TimeInterval?) {
+        lock.lock()
+        timing.watchdog(started: started, validated: validated, refreshed: refreshed)
+        lock.unlock()
+    }
 
     func recordStatusPoll(started: TimeInterval, ended: TimeInterval) {
         lock.lock()

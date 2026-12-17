@@ -1,4 +1,5 @@
 import AppKit
+import ScreenCaptureKit
 import OffhandCore
 import WorkspaceProjection
 import XCTest
@@ -42,9 +43,11 @@ final class ThreeMonitorProbe {
                 guard !initial.contains(id), !ids.contains(id) else { throw ProjectionError("Display identity collision") }
                 ids.append(id)
             }
-            for onLeft in [false, true] {
-                try await arrange(ids, onLeft: onLeft)
-                try await exercise(ids, bundle: bundle, onLeft: onLeft)
+            // Earlier successful session, then both later 11-point shortfalls.
+            for (left, width) in [(1994, 3834), (1905, 3829), (-631, 3829)] {
+                print("DESKTOP-PROBE lowerLeft=\(left) measured=\(width)x1108")
+                try await arrange(ids, left: CGFloat(left))
+                try await exercise(ids, bundle: bundle, width: width)
             }
         } catch {
             try await removeDisplays()
@@ -65,9 +68,9 @@ final class ThreeMonitorProbe {
         }
     }
 
-    private func arrange(_ ids: [UInt32], onLeft: Bool) async throws {
+    private func arrange(_ ids: [UInt32], left: CGFloat) async throws {
         let base = CGDisplayBounds(CGMainDisplayID()).maxY
-        let left: CGFloat = onLeft ? -631 : 1905
+        let onLeft = left < 0
         let rects = [
             CGRect(x: 0, y: base, width: 2560, height: 1080),
             CGRect(x: left, y: base + 1080, width: 1920, height: 1080),
@@ -103,13 +106,13 @@ final class ThreeMonitorProbe {
         NativeRegistrationTests.pumpEvents()
     }
 
-    private func exercise(_ ids: [UInt32], bundle: URL, onLeft: Bool) async throws {
+    private func exercise(_ ids: [UInt32], bundle: URL, width: Int) async throws {
         let displays = Screens.read()
         let source = try XCTUnwrap(displays.first { $0.id == ids[3] })
         let desired = try Planner.plan(displays: displays, mainhand: source.number, workspace: source.number,
                                        titleBar: 28, layout: .split(gameOnLeft: false))
         var measured = source.frame
-        measured.width = 3829
+        measured.width = Double(width)
         let plan = try desired.readingWindow(measured, on: displays, workAreas: [source.id: source.frame],
                                             nativeSourceID: source.id)
         let fm = FileManager.default
@@ -129,9 +132,9 @@ final class ThreeMonitorProbe {
         XCTAssertEqual(moved.frame, frame)
         try await pause(250)
         let game = try ProjectedGame(contents: data, layoutURL: layout, pid: moved.pid, windowID: moved.windowID,
-            displayID: source.id, width: 3829, height: 1080,
-            game: CGRect(x: 1914, y: 0, width: 1915, height: 1080),
-            work: CGRect(x: 0, y: 0, width: 1914, height: 1080),
+            displayID: source.id, width: width, height: 1080,
+            game: CGRect(x: width / 2, y: 0, width: width - width / 2, height: 1080),
+            work: CGRect(x: 0, y: 0, width: width / 2, height: 1080),
             isGame: { URL(fileURLWithPath: $0).resolvingSymlinksInPath() == executable.resolvingSymlinksInPath() })
         defaults.set(true, forKey: "projection.borderless")
         defaults.set(false, forKey: "projection.pointerOverlay")
@@ -148,13 +151,14 @@ final class ThreeMonitorProbe {
         defer { projector.stop() }
         for _ in 0..<100 where !projector.ready { try await pause(100) }
         guard projector.ready, projector.cursorBridgeActive else { throw ProjectionError(projector.diagnosticDetail) }
-        try await measure(model, pid: moved.pid)
+        try await measure(model, pid: moved.pid, width: width)
         try await checkPointer(projector, client: client, game: game, ids: ids)
+        print("POINTER-PROBE " + projector.diagnosticDetail)
         projector.stop()
         try await pause(250)
     }
 
-    private func measure(_ model: AppModel, pid: pid_t) async throws {
+    private func measure(_ model: AppModel, pid: pid_t, width: Int) async throws {
         let projector = model.projector
         let worker = PassiveWindowPoll()
         let clock = ProcessInfo.processInfo
@@ -167,7 +171,7 @@ final class ThreeMonitorProbe {
             let began = clock.systemUptime
             model.pollStatus()
             let coverage = try XCTUnwrap(projector.validatedCoverage(pid: pid), projector.diagnosticDetail)
-            XCTAssertEqual(coverage.frame.width, 3829)
+            XCTAssertEqual(coverage.frame.width, Double(width))
             let elapsed = (clock.systemUptime - began) * 1000
             let sample = try XCTUnwrap(projector.timingSnapshot)
             print("CADENCE-PROBE poll=\(index) elapsedMs=\(elapsed) delivered=\(sample.delivered) replaced=\(sample.replaced) longPending=\(sample.longPendingCount)")
@@ -193,6 +197,36 @@ final class ThreeMonitorProbe {
 
     private static func simulateStall() { Thread.sleep(forTimeInterval: 0.3) }
 
+    // Inspect the actual projected panel with screenshot cursor compositing off.
+    // The center of this fixture is flat blue, and animation is confined to corners.
+    @available(macOS 14, *)
+    private func workspacePixels() async throws -> [UInt8] {
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.title.hasSuffix(" Workspace") && $0.isVisible })
+        let inventory = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        let target = try XCTUnwrap(inventory.windows.first { $0.windowID == CGWindowID(panel.windowNumber) })
+        let config = WorkspaceProjector.captureConfiguration(width: 1920, height: 1080)
+        config.showsCursor = false
+        let image = try await SCScreenshotManager.captureImage(
+            contentFilter: SCContentFilter(desktopIndependentWindow: target), configuration: config)
+        let center = try XCTUnwrap(image.cropping(to: CGRect(x: 920, y: 500, width: 80, height: 80)))
+        var bytes = [UInt8](repeating: 0, count: 80 * 80 * 4)
+        try bytes.withUnsafeMutableBytes { raster in
+            let context = try XCTUnwrap(CGContext(data: raster.baseAddress, width: 80, height: 80,
+                bitsPerComponent: 8, bytesPerRow: 320, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(center, in: CGRect(x: 0, y: 0, width: 80, height: 80))
+        }
+        XCTAssertGreaterThan(bytes[2], 150, "No blue Workspace image in the projected panel")
+        return bytes
+    }
+
+    private func changedPixels(_ baseline: [UInt8], _ sample: [UInt8]) -> Int {
+        stride(from: 0, to: baseline.count, by: 4).filter { offset in
+            (0..<3).contains { abs(Int(baseline[offset + $0]) - Int(sample[offset + $0])) > 48 }
+        }.count
+    }
+
+    @available(macOS 14, *)
     private func checkPointer(_ projector: WorkspaceProjector, client: ClientProcess,
                               game: ProjectedGame, ids: [UInt32]) async throws {
         let targets = projector.projectionTargets()
@@ -224,12 +258,18 @@ final class ThreeMonitorProbe {
         _ = CGWarpMouseCursorPosition(CGPoint(x: upper.midX, y: upper.midY))
         projector.toggleInput()
         XCTAssertTrue(projector.inputEnabled, projector.diagnosticDetail)
+        let empty = try await workspacePixels()
         let entry = try await move(left.imageRect.midX, left.imageRect.midY)
         XCTAssertTrue(left.sourceRect.contains(entry), "\(entry)")
         XCTAssertTrue(overlays().isEmpty)
+        let native = try await workspacePixels()
         projector.togglePointerOverlay()
         try await pause(100)
-        print("POINTER-PROBE overlay toggled at rest \(overlays())")
+        XCTAssertEqual(overlays(), ["Workspace"])
+        let overlay = try await workspacePixels()
+        let difference = changedPixels(native, overlay)
+        print("POINTER-PROBE center pixels changed native=\(changedPixels(empty, native)) overlay=\(changedPixels(empty, overlay)) addedByToggle=\(difference) atRest=\(overlays())")
+        XCTAssertGreaterThan(changedPixels(empty, overlay), 8, "Pointer overlay must be visible in the rendered panel")
         for target in [left, right, left] {
             let x = target.role == "Mainhand" ? target.sourceRect.minX + 3 : target.sourceRect.maxX - 3
             let observed = try await move(x, target.sourceRect.midY)

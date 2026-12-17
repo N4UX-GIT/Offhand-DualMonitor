@@ -33,6 +33,7 @@ public struct ProjectionTiming {
     private var source = Stage(), capture = Stage(), delivery = Stage(), queueWait = Stage()
     private var poll = Stage(), pendingWait = Stage()
     private var pendingSince: TimeInterval?
+    private var validation = Stage(), geometry = Stage()
     private var polls = 0
     private var lastArrival: TimeInterval?
     public private(set) var captured = 0, delivered = 0, replaced = 0
@@ -68,7 +69,15 @@ public struct ProjectionTiming {
         poll.record(ended - started, elapsed: ended - first)
     }
 
+    public mutating func watchdog(started: TimeInterval, validated: TimeInterval, refreshed: TimeInterval?) {
+        guard let first, started >= first, validated >= started else { return }
+        validation.record(validated - started, elapsed: validated - first)
+        if let refreshed, refreshed >= validated {
+            geometry.record(refreshed - validated, elapsed: refreshed - first)
+        }
+    }
+
     public var summary: String {
-        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls)"
+        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls) watchdogCheck=\(validation.summary) bridgeGeometry=\(geometry.summary)"
     }
 }

@@ -9,6 +9,10 @@ func checkProjectionTiming() {
     }
     check(timing.summary.contains("sourcePTS=22ms/0@[] callback=22ms/0@[] mainDequeue=22ms/0@[]"),
           "steady 46 FPS stays below the diagnostic gap threshold")
+    timing.watchdog(started: 10.4, validated: 10.52, refreshed: 10.6)
+    timing.watchdog(started: 10.7, validated: 10.702, refreshed: nil)
+    check(timing.summary.contains("watchdogCheck=120ms/1@[0.52] bridgeGeometry=80ms/1@[0.60]"),
+          "separate capture validation from bridge geometry on the same frame-session clock")
     // Capture continues while the main queue stalls. Two newer frames replace the queued one.
     for i in 9...11 {
         let t = Double(i) / 46
