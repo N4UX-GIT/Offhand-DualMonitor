@@ -236,13 +236,48 @@ at exit the active ID, five names, types and exports matched the baseline.
 We removed the helper, restored the addon and settings from the verified
 backups and confirmed DefaultUI++ was enabled again.
 
+## Forever linked HUD round trip on 17 December 2026
+
+Retested `layouts52-05` on Forever 1.60.1.71427 with Companion Beta 8,
+DefaultUI++ enabled and existing keyboard links to two different HUDs
+and panel presets. A temporary test addon compared Blizzard exports and
+clicked the visible **Apply** button only for the matching linked copy.
+The client returned three presets, one account row and four character
+rows. The remembered library row was missing. Active ID 5 already
+matched the two-screen export.
+
+1. At 2114 × 1353 the old span data reported `MISMATCH`. The existing
+   one-screen link was offered. ID 5 stayed active until **Apply** created
+   the working row at ID 9. Its export matched the one-screen copy after
+   `/reload`.
+2. **Span WoW Now** settled at 4000 × 2560 with `READY`. The one-screen
+   copy stayed active until **Apply**. ID 9 then matched the two-screen
+   copy, including after reload.
+3. **Restore Window** returned to 2114 × 1353. Reloading before **Apply**
+   offered the one-screen copy again and kept the two-screen export.
+   Accepting and reloading restored the one-screen export in ID 9.
+   The requests named the respective panel presets. This check compared
+   HUD exports only, without measuring individual addon frames.
+
+All 41 samples matched the five original names, types and exports and both
+linked copies. For cleanup the helper selected ID 5 and verified the
+inactive test row against the saved export. It removed only that row from
+a copy of the native list using `C_EditMode.SaveLayouts` followed by
+`C_EditMode.OnLayoutDeleted(9)`. After reload and at exit, ID 5 and
+all originals still matched. This was a test procedure outside Offhand.
+We closed the client and Companion, removed the helper and verified the
+original 297 addon files, 65 settings files and Companion preferences.
+The graphics log showed no allocation failure with code `0x8007000E`
+or device recovery during the test. No current taint log was available.
+
 ## Before release
 
 The combined backpack and restart checks above cover this private ZIP.
 Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
 if the ZIP or relevant sources change. On Forever, repeat first-run setup
-with at least two character slots free to check working-slot reuse and
-independent edits in both directions. Check skipping setup and starting
-with all slots occupied. Test other DefaultUI++ layouts and versions
+with at least two character slots free to check the first load of an
+automatically paired HUD and independent edits in both directions.
+Check skipping HUD creation and starting with all slots occupied in the
+live client. Test other DefaultUI++ layouts and versions
 before extending the Centered result to them. Combat, controller, taint
 and reporter acceptance remain separate. There was no current taint log.

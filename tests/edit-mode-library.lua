@@ -410,6 +410,40 @@ assert(lib:ObserveDisplay(metrics) and lib:HasDisplayOffer() and saves==before)
 popup.dialog.OnAccept({},popup.req)
 assert(saves==before+1 and data.activeLayout==sharedID)
 assert(data.layouts[sharedID-3].layoutName==oldSlot.layoutName)
+-- Forever 71427, restored working row in the last character slot. Reload
+-- once after the span and once before accepting the return to one screen.
+do
+    local allocations=added
+    local function checkSlot(text, panel, writes)
+        assert(added==allocations and saves==before+writes and #data.layouts==6)
+        assert(data.activeLayout==sharedID and OffhandLayoutDB.slots.keyboard.text==text)
+        assert(C_EditMode.ConvertLayoutInfoToString(manager:GetActiveLayoutInfo())==text)
+        assert(select(2,panels:List())==panel and legacy==0)
+        assert(entries.Single.text=="0 11" and entries.Spanned.text=="0 22")
+    end
+    resize(true)
+    metrics.topologyStatus="READY"
+    addon.HUD:UpdateForeverRecoveryLayout(metrics)
+    assert(lib:HasDisplayOffer() and popup.req.name=="Spanned")
+    checkSlot("0 11","local_1",1)
+    popup.dialog.OnAccept({},popup.req)
+    module("UI/EditModeLibrary.lua")
+    addon.HUD:UpdateForeverRecoveryLayout(metrics)
+    assert(not lib:HasDisplayOffer() and lib:HandlesDisplaySetup())
+    checkSlot("0 22","default",2)
+    resize(false)
+    metrics.topologyStatus="MISMATCH"
+    addon.HUD:UpdateForeverRecoveryLayout(metrics)
+    assert(lib:HasDisplayOffer() and popup.req.name=="Single")
+    local pendingOffer=popup
+    module("UI/EditModeLibrary.lua")
+    addon.HUD:UpdateForeverRecoveryLayout(metrics)
+    assert(lib:HasDisplayOffer() and popup~=pendingOffer and popup.req.name=="Single")
+    checkSlot("0 22","default",2)
+    popup.dialog.OnAccept({},popup.req)
+    checkSlot("0 11","local_1",3)
+    assert(lib:SinglePanelPositions().WorldMapFrame.x==110)
+end
 selectLayout(5)
 module("UI/EditModeLibrary.lua")
 assert(not lib:ObserveDisplay(metrics) and not lib:HasDisplayOffer())

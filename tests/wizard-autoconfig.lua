@@ -1748,6 +1748,11 @@ wizardFrame:Show()
 wizardFrame:SetStep(5)
 local skipCharacter = OffhandCharDB
 OffhandCharDB = {}
+local previousLibrary, finishedWithoutHUD = addon.EditModeLibrary, false
+addon.EditModeLibrary = {FinishSetup=function(_, name)
+    assert(name == nil and not finishedWithoutHUD and not addon:IsSetupComplete())
+    finishedWithoutHUD = true
+end}
 local skipPopup
 local skipPopupShow = StaticPopup_Show
 StaticPopup_Show = function(key, text, _, callback)
@@ -1758,12 +1763,14 @@ if addon._gamepadSafePopup and addon._gamepadSafePopup.popupKey then
     skipPopup = { key = addon._gamepadSafePopup.popupKey, callback = addon._gamepadSafePopup.data }
 end
 assert(skipPopup and skipPopup.key == "OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT"
-        and not addon:IsSetupComplete() and not mainhandLayoutDeferred,
+        and not addon:IsSetupComplete() and not mainhandLayoutDeferred and not finishedWithoutHUD,
     "skipping HUD generation must require confirmation before changing setup state")
 local skipPrint, skipMessages = addon.Print, {}
 addon.Print = function(_, message) skipMessages[#skipMessages + 1] = message end
 addon._gamepadSafePopup.accept.scripts.OnClick()
 addon.Print = skipPrint
+addon.EditModeLibrary = previousLibrary
+assert(finishedWithoutHUD, "confirmed skip must discard the staged export before completing setup")
 assert(#skipMessages == 2 and skipMessages[1] == addon.L.WIZARD_SKIP_HUD_COMPLETE
         and skipMessages[2] == addon.L.WIZARD_SKIP_HUD_NEXT,
     "HUD skip must report pending work without completed-HUD messaging")
