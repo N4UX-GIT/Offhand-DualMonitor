@@ -1,4 +1,5 @@
 import AppKit
+import CoreMedia
 import ScreenCaptureKit
 import OffhandCore
 import WorkspaceProjection
@@ -167,7 +168,7 @@ final class ThreeMonitorProbe {
         // Use a separate stream for the forced delay. Alternate the two
         // Quartz reads only within the sustained debug benchmark.
         #if DEBUG
-        let trials: [Path] = width == 3834 ? [.capture, .recovery, .sustained] + modes : modes
+        let trials: [Path] = width == 3834 ? [.capture, .recovery, .sustained, .automatic] + modes : modes
         #else
         let trials: [Path] = width == 3834 ? [.sustained] + modes : modes
         #endif
@@ -175,11 +176,14 @@ final class ThreeMonitorProbe {
             defaults.set(false, forKey: "projection.pointerOverlay")
             let model = AppModel(demo: false)
             let projector = model.projector
+            XCTAssertFalse(projector.systemCaptureRate)
+            let systemRate = mode == .automatic || mode == .recovery
+            projector.setSystemCaptureRate(systemRate)
             #if DEBUG
             projector.synchronousProbe = mode == .synchronous
             projector.mainTapProbe = mode == .baseline || mode == .synchronous
             projector.previousDeliveryProbe = mode == .baseline || mode == .synchronous || mode == .tapWorker
-            projector.compareWindowReads = mode == .sustained
+            projector.compareWindowReads = mode.sustainedRun
             #endif
             projector.start(game: game, source: source.id, selectionCurrent: { !client.process.isTerminated })
             defer { projector.stop() }
@@ -192,6 +196,9 @@ final class ThreeMonitorProbe {
             guard projector.ready, projector.cursorBridgeActive, projector.timingSnapshot != nil else {
                 throw ProjectionError(projector.diagnosticDetail)
             }
+            projector.setSystemCaptureRate(!systemRate)
+            XCTAssertEqual(projector.systemCaptureRate, systemRate, "Cannot change pacing during projection")
+            XCTAssertTrue(projector.diagnosticDetail.contains(systemRate ? "captureRate=system" : "captureRate=60fps"))
             defer {
                 // Capture failures even when a stopped stream has no live snapshot.
                 print("PHASE-PROBE mode=\(mode.rawValue) width=\(width) \(projector.validationSummary)")
@@ -253,7 +260,10 @@ final class ThreeMonitorProbe {
         }
     }
 
-    private enum Path: String { case synchronous, baseline, tapWorker, combined, sustained, recovery, capture }
+    private enum Path: String {
+        case synchronous, baseline, tapWorker, combined, sustained, automatic, recovery, capture
+        var sustainedRun: Bool { self == .sustained || self == .automatic }
+    }
 
     #if DEBUG
     @available(macOS 14.0, *)
@@ -262,6 +272,12 @@ final class ThreeMonitorProbe {
         // pass so progressive host load does not always favor one setting.
         let settings = [(5, false), (3, false), (8, false), (5, true)]
         let clock = ProcessInfo.processInfo
+        let capped = WorkspaceProjector.captureConfiguration(width: 3834, height: 1108)
+        let automatic = WorkspaceProjector.captureConfiguration(width: 3834, height: 1108, systemRate: true)
+        XCTAssertEqual(capped.minimumFrameInterval.seconds, 1.0 / 60, accuracy: 0.000001)
+        XCTAssertEqual(automatic.minimumFrameInterval.seconds, 0)
+        XCTAssertEqual(capped.queueDepth, 5)
+        XCTAssertEqual(automatic.queueDepth, 5)
         for pass in 1...2 {
             for (depth, uncapped) in pass == 1 ? settings : Array(settings.reversed()) {
                 try await projector.configureCaptureProbe(depth: depth, uncapped: uncapped)
@@ -353,9 +369,9 @@ final class ThreeMonitorProbe {
         // The Intel host draws the 4K scene at a much lower cadence.
         // Extend every comparison equally, preserving the frame requirement.
         #if arch(x86_64)
-        let pollCount = mode == .sustained ? 15 : 7
+        let pollCount = mode.sustainedRun ? 15 : 7
         #else
-        let pollCount = mode == .sustained ? 15 : 5
+        let pollCount = mode.sustainedRun ? 15 : 5
         #endif
         for index in 1...pollCount {
             let deadline = start + Double(index) * 2
@@ -385,16 +401,16 @@ final class ThreeMonitorProbe {
             let elapsed = (clock.systemUptime - began) * 1000
             let sample = try XCTUnwrap(projector.timingSnapshot, "\(mode.rawValue) poll \(index) \(projector.diagnosticDetail)")
             print("CADENCE-PROBE poll=\(index) elapsedMs=\(elapsed) delivered=\(sample.delivered) replaced=\(sample.replaced) longPending=\(sample.longPendingCount)")
-            if mode == .sustained && index.isMultiple(of: 3) {
-                print("LOAD-PROBE elapsed=\(clock.systemUptime - start) \(sample.summary) \(projector.validationSummary)")
+            if mode.sustainedRun && index.isMultiple(of: 3) {
+                print("LOAD-PROBE mode=\(mode.rawValue) elapsed=\(clock.systemUptime - start) \(sample.summary) \(projector.validationSummary)")
             }
-            if index == 2 && mode != .sustained {
+            if index == 2 && !mode.sustainedRun {
                 worker.start(read: { Thread.sleep(forTimeInterval: 1.04); return nil }) { _ in }
             }
         }
         let baseline = try XCTUnwrap(projector.timingSnapshot)
         XCTAssertFalse(worker.busy)
-        if mode != .sustained { XCTAssertGreaterThanOrEqual(worker.peak, 1) }
+        if !mode.sustainedRun { XCTAssertGreaterThanOrEqual(worker.peak, 1) }
         XCTAssertGreaterThan(baseline.delivered, 50, "Moving client must supply a sustained stream")
         let watchdog = projector.watchdogSummary
         let source = try await client.observe()

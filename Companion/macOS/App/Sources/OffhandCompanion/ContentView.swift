@@ -177,6 +177,12 @@ struct ContentView: View {
                 if !source.status.isEmpty { Text(source.status).font(.caption).textSelection(.enabled) }
                 Text("Keep a layout with Mainhand and one Workspace on the same extended virtual display. Move the two projection windows onto your monitors (positions are remembered).")
                     .font(.caption)
+                Toggle("Use system capture rate", isOn: Binding(
+                    get: { projector.systemCaptureRate },
+                    set: { projector.setSystemCaptureRate($0) }
+                )).disabled(projector.running)
+                Text("Removes the 60 fps limit until you quit Companion. May use more power. Stop projection to change this setting.")
+                    .font(.caption).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button(projector.running ? "Stop Projection" : "Open Projection") {
                         if projector.running { projector.stop() } else { start() }

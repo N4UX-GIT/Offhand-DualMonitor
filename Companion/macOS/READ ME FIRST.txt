@@ -83,6 +83,10 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   left/right clicks, drags, scroll wheel, and modifier clicks in both the
   Mainhand and Workspace projection windows. Option+Esc releases input.
   Closing either view stops both.
+  If movement looks uneven, stop projection, turn on Use system capture rate
+  in Advanced and open projection again. This lets macOS choose the maximum
+  capture rate and may use more power. Turn it off the same way or quit
+  Companion to restore the 60 fps limit. This does not change WoW settings.
   Stop projection and restore WoW to a physical display. In Advanced, choose
   Disconnect Source. Quitting Companion removes the macOS Native display.
   Create it again when you reopen Companion. BetterDisplay keeps its source

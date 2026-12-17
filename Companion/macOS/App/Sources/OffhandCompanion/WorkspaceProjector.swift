@@ -13,6 +13,14 @@ import WorkspaceProjection
     @Published private(set) var ready = false
     @Published private(set) var inputEnabled = false
     @Published private(set) var verifyingWindow = false
+    // Session-only experiment. Changing pacing must never reconfigure
+    // the live capture while the cursor bridge is active.
+    @Published private(set) var systemCaptureRate = false
+    func setSystemCaptureRate(_ enabled: Bool) {
+        guard !running else { return }
+        systemCaptureRate = enabled
+    }
+
     var withdrawCoverage: (() -> Void)?
     private(set) var viewOnlyEntries = 0
     private(set) var freshRecoveries = 0
@@ -78,9 +86,9 @@ import WorkspaceProjection
     @available(macOS 14.0, *)
     func configureCaptureProbe(depth: Int, uncapped: Bool) async throws {
         guard let stream, let target else { throw ProjectionError("No active capture stream") }
-        let config = Self.captureConfiguration(width: target.bitmapWidth, height: target.bitmapHeight)
+        let config = Self.captureConfiguration(width: target.bitmapWidth, height: target.bitmapHeight,
+                                               systemRate: uncapped)
         config.queueDepth = depth
-        if uncapped { config.minimumFrameInterval = .zero }
         try await stream.updateConfiguration(config)
     }
 
@@ -322,11 +330,12 @@ import WorkspaceProjection
             ? (cursorBridge?.isActive == true ? "tap" : "fallback")
             : "idle(last=\(lastBridgeMode))"
         let caged = cursorBridge?.isCaged == true ? "yes" : "no"
+        let rate = systemCaptureRate ? "system" : "60fps"
         let overlay = showPointerOverlay ? "on" : "off"
         let timing = (streamOutput?.timingSummary ?? lastTiming).map {
             "\n" + $0 + " watchdogPeak=\(Int((watchdogPeak * 1000).rounded()))ms"
         } ?? ""
-        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), verifyingWindow=\(verifyingWindow), viewOnly=\(viewOnlyEntries), recovered=\(freshRecoveries), status=\(msg)" + timing
+        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), captureRate=\(rate), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), verifyingWindow=\(verifyingWindow), viewOnly=\(viewOnlyEntries), recovered=\(freshRecoveries), status=\(msg)" + timing
             + (cursorBridge.map { "\n" + $0.diagnosticDetail } ?? "")
             + (completedChecks > 0 || slowestValidation != nil ? "\n" + watchdogSummary : "")
             + (slowestValidation == nil ? "" : "\n" + validationSummary)
@@ -388,7 +397,8 @@ import WorkspaceProjection
                 let filter = SCContentFilter(desktopIndependentWindow: window)
                 guard filter.contentRect.size == game.frame.size, Double(filter.pointPixelScale) == game.scale
                 else { throw ProjectionError("The captured window size or Retina scale differs from the kept layout.") }
-                let config = Self.captureConfiguration(width: game.bitmapWidth, height: game.bitmapHeight)
+                let config = Self.captureConfiguration(width: game.bitmapWidth, height: game.bitmapHeight,
+                                                       systemRate: self.systemCaptureRate)
                 let output = StreamOutput(
                     session: current,
                     expectedWidth: game.bitmapWidth,
@@ -425,11 +435,11 @@ import WorkspaceProjection
     }
 
     @available(macOS 14.0, *)
-    static func captureConfiguration(width: Int, height: Int) -> SCStreamConfiguration {
+    static func captureConfiguration(width: Int, height: Int, systemRate: Bool = false) -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
         config.width = width
         config.height = height
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        config.minimumFrameInterval = systemRate ? .zero : CMTime(value: 1, timescale: 60)
         config.queueDepth = 5
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.ignoreShadowsSingleWindow = true
