@@ -82,6 +82,8 @@ final class NativeRegistrationTests: XCTestCase {
         try await waitUntilFinished(reopened)
         XCTAssertEqual(try onlineIDs(), initialOnline)
         XCTAssertEqual(screenIDs(), initialScreens)
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["OFFHAND_PROBE_CLIENT"])
+        try await ThreeMonitorProbe().run(bundle: URL(fileURLWithPath: path))
     }
 
     @MainActor

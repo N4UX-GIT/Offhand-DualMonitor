@@ -1,0 +1,264 @@
+import AppKit
+import OffhandCore
+import WorkspaceProjection
+import XCTest
+@testable import OffhandCompanion
+
+/// Extra screens exist only on the disposable registration runner. Its real
+/// display stays primary, above the translated copy of the reported desktop.
+@MainActor
+final class ThreeMonitorProbe {
+    private let displays = [
+        NativeVirtualDisplay(displayName: "Probe Upper", serial: 101),
+        NativeVirtualDisplay(displayName: "Probe Left", serial: 102),
+        NativeVirtualDisplay(displayName: "Probe Right", serial: 103),
+        NativeVirtualDisplay()
+    ]
+    private let defaults = UserDefaults.standard
+    private let keys = ["projection.Mainhand.screen", "projection.Workspace.screen",
+                        "projection.borderless", "projection.pointerOverlay"]
+
+    func run(bundle: URL) async throws {
+        let initial = Set(Screens.read().map(\.id))
+        let preferences = keys.map { defaults.object(forKey: $0) }
+        let cursor = try XCTUnwrap(CGEvent(source: nil)?.location)
+        defer {
+            for (key, value) in zip(keys, preferences) { defaults.set(value, forKey: key) }
+            _ = CGWarpMouseCursorPosition(cursor)
+        }
+        do {
+            var ids: [UInt32] = []
+            for (display, width) in zip(displays, [2560, 1920, 1920, 3840]) {
+                let mode = try SourceDisplayMode(width: width, height: width == 3840 ? 1108 : 1080)
+                let id = try await Task.detached {
+                    try display.connect(mode, ready: { id, mode in
+                        DispatchQueue.main.sync { VirtualSourceController.matches(id, mode) }
+                    }, configureDisplay: { id, mode in
+                        DispatchQueue.main.sync { VirtualSourceController.applyLoDPIMode(id, mode) }
+                    }, inspect: { id in
+                        DispatchQueue.main.sync { VirtualSourceController.inspectDisplay(id) }
+                    }, pause: { Thread.sleep(forTimeInterval: 0.5) })
+                }.value
+                guard !initial.contains(id), !ids.contains(id) else { throw ProjectionError("Display identity collision") }
+                ids.append(id)
+            }
+            for onLeft in [false, true] {
+                try await arrange(ids, onLeft: onLeft)
+                try await exercise(ids, bundle: bundle, onLeft: onLeft)
+            }
+        } catch {
+            try await removeDisplays()
+            throw error
+        }
+        try await removeDisplays()
+        XCTAssertEqual(Set(Screens.read().map(\.id)), initial)
+        print("DESKTOP-PROBE restored original display inventory")
+    }
+
+    private func removeDisplays() async throws {
+        for display in displays.reversed() {
+            try await Task.detached {
+                try display.disconnect(checkRemoval: { _ in }, online: { id in
+                    DispatchQueue.main.sync { VirtualSourceController.stillListed(id) }
+                }, pause: { Thread.sleep(forTimeInterval: 0.25) })
+            }.value
+        }
+    }
+
+    private func arrange(_ ids: [UInt32], onLeft: Bool) async throws {
+        let base = CGDisplayBounds(CGMainDisplayID()).maxY
+        let left: CGFloat = onLeft ? -631 : 1905
+        let rects = [
+            CGRect(x: 0, y: base, width: 2560, height: 1080),
+            CGRect(x: left, y: base + 1080, width: 1920, height: 1080),
+            CGRect(x: left + 1920, y: base + 1080, width: 1920, height: 1080),
+            CGRect(x: onLeft ? -4471 : 2560, y: base - 28, width: 3840, height: 1108)
+        ]
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success else { throw ProjectionError("Begin arrangement") }
+        for (id, rect) in zip(ids, rects) {
+            guard CGConfigureDisplayOrigin(config, id, Int32(rect.minX), Int32(rect.minY)) == .success else {
+                CGCancelDisplayConfiguration(config)
+                throw ProjectionError("Arrange probe screen \(id)")
+            }
+        }
+        guard CGCompleteDisplayConfiguration(config, .forSession) == .success else { throw ProjectionError("Commit arrangement") }
+        for _ in 0..<50 {
+            try await pause(100)
+            let screens = Screens.read()
+            if zip(ids, rects).allSatisfy({ id, rect in
+                guard let d = screens.first(where: { $0.id == id }), d.scale == 1 else { return false }
+                let r = d.frame.topLeft(primaryHeight: Screens.primaryHeight)
+                return CGDisplayBounds(id) == rect && CGRect(x: r.x, y: r.y, width: r.width, height: r.height) == rect
+            }) {
+                print("DESKTOP-PROBE sourceLeft=\(onLeft) verified Quartz/AppKit \(rects)")
+                return
+            }
+        }
+        throw ProjectionError("Expected \(rects), actual \(ids.map { CGDisplayBounds($0) })")
+    }
+
+    private func pause(_ milliseconds: UInt64) async throws {
+        try await Task.sleep(nanoseconds: milliseconds * 1_000_000)
+        NativeRegistrationTests.pumpEvents()
+    }
+
+    private func exercise(_ ids: [UInt32], bundle: URL, onLeft: Bool) async throws {
+        let displays = Screens.read()
+        let source = try XCTUnwrap(displays.first { $0.id == ids[3] })
+        let desired = try Planner.plan(displays: displays, mainhand: source.number, workspace: source.number,
+                                       titleBar: 28, layout: .split(gameOnLeft: false))
+        var measured = source.frame
+        measured.width = 3829
+        let plan = try desired.readingWindow(measured, on: displays, workAreas: [source.id: source.frame],
+                                            nativeSourceID: source.id)
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        let layout = directory.appendingPathComponent("Interface/AddOns/Offhand/Core/CompanionTopology.lua")
+        try fm.createDirectory(at: layout.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: directory) }
+        let app = directory.appendingPathComponent(bundle.lastPathComponent)
+        try fm.copyItem(at: bundle, to: app)
+        let executable = app.appendingPathComponent("Contents/MacOS/ProjectionClient")
+        let data = Data(TopologyWriter.lua(plan, generatedAt: TopologyWriter.timestamp()).utf8)
+        try data.write(to: layout, options: .atomic)
+        let client = try await ClientProcess(app: app, directory: directory, animate: true)
+        defer { client.stop() }
+        let frame = CGRect(x: measured.x, y: measured.y, width: measured.width, height: measured.height)
+        let moved = try await client.observe(frame: frame)
+        XCTAssertEqual(moved.frame, frame)
+        try await pause(250)
+        let game = try ProjectedGame(contents: data, layoutURL: layout, pid: moved.pid, windowID: moved.windowID,
+            displayID: source.id, width: 3829, height: 1080,
+            game: CGRect(x: 1914, y: 0, width: 1915, height: 1080),
+            work: CGRect(x: 0, y: 0, width: 1914, height: 1080),
+            isGame: { URL(fileURLWithPath: $0).resolvingSymlinksInPath() == executable.resolvingSymlinksInPath() })
+        defaults.set(true, forKey: "projection.borderless")
+        defaults.set(false, forKey: "projection.pointerOverlay")
+        for (role, id) in [("Mainhand", ids[2]), ("Workspace", ids[1])] {
+            let screen = try XCTUnwrap(NSScreen.screens.first {
+                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
+            })
+            defaults.set(try XCTUnwrap(WorkspaceProjector.screenIdentifier(screen)), forKey: "projection.\(role).screen")
+        }
+        let model = AppModel(demo: false)
+        let projector = model.projector
+        guard #available(macOS 14, *) else { throw ProjectionError("Requires ScreenCaptureKit") }
+        projector.start(game: game, source: source.id, selectionCurrent: { !client.process.isTerminated })
+        defer { projector.stop() }
+        for _ in 0..<100 where !projector.ready { try await pause(100) }
+        guard projector.ready, projector.cursorBridgeActive else { throw ProjectionError(projector.diagnosticDetail) }
+        try await measure(model, pid: moved.pid)
+        try await checkPointer(projector, client: client, game: game, ids: ids)
+        projector.stop()
+        try await pause(250)
+    }
+
+    private func measure(_ model: AppModel, pid: pid_t) async throws {
+        let projector = model.projector
+        let worker = PassiveWindowPoll()
+        let clock = ProcessInfo.processInfo
+        let start = clock.systemUptime
+        // Use the external client's PID explicitly. It is deliberately not
+        // registered as a game or permitted to touch an installed addon.
+        for index in 1...5 {
+            let deadline = start + Double(index) * 2
+            while clock.systemUptime < deadline { try await pause(20) }
+            let began = clock.systemUptime
+            model.pollStatus()
+            let coverage = try XCTUnwrap(projector.validatedCoverage(pid: pid), projector.diagnosticDetail)
+            XCTAssertEqual(coverage.frame.width, 3829)
+            let elapsed = (clock.systemUptime - began) * 1000
+            let sample = try XCTUnwrap(projector.timingSnapshot)
+            print("CADENCE-PROBE poll=\(index) elapsedMs=\(elapsed) delivered=\(sample.delivered) replaced=\(sample.replaced) longPending=\(sample.longPendingCount)")
+            if index == 2 {
+                worker.start(read: { Thread.sleep(forTimeInterval: 1.04); return nil }) { _ in }
+            }
+        }
+        let baseline = try XCTUnwrap(projector.timingSnapshot)
+        XCTAssertFalse(worker.busy)
+        XCTAssertGreaterThanOrEqual(worker.peak, 1)
+        XCTAssertGreaterThan(baseline.delivered, 50, "Moving client must supply a sustained stream")
+        print("CADENCE-PROBE baseline \(projector.diagnosticDetail) \(model.pollSummary)")
+        // Positive control, separate from baseline. A blocked UI queue should
+        // age the pending delivery while the capture worker replaces frames.
+        Self.simulateStall()
+        try await pause(500)
+        let blocked = try XCTUnwrap(projector.timingSnapshot)
+        print("CADENCE-PROBE after 300ms control \(blocked.summary)")
+        XCTAssertGreaterThan(blocked.longPendingCount, baseline.longPendingCount)
+        XCTAssertGreaterThan(blocked.replaced, baseline.replaced)
+        XCTAssertTrue(projector.ready, projector.diagnosticDetail)
+    }
+
+    private static func simulateStall() { Thread.sleep(forTimeInterval: 0.3) }
+
+    private func checkPointer(_ projector: WorkspaceProjector, client: ClientProcess,
+                              game: ProjectedGame, ids: [UInt32]) async throws {
+        let targets = projector.projectionTargets()
+        let left = try XCTUnwrap(targets.first { $0.role == "Workspace" })
+        let right = try XCTUnwrap(targets.first { $0.role == "Mainhand" })
+        for (target, id) in [(left, ids[1]), (right, ids[2])] {
+            let bounds = CGDisplayBounds(id)
+            XCTAssertEqual(target.imageRect.midX, bounds.midX, accuracy: 1)
+            XCTAssertEqual(target.imageRect.midY, bounds.midY, accuracy: 1)
+        }
+        let source = CGEventSource(stateID: .hidSystemState)
+        source?.localEventsSuppressionInterval = 0
+        func move(_ x: CGFloat, _ y: CGFloat) async throws -> CGPoint {
+            let event = try XCTUnwrap(CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                                              mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left))
+            event.setIntegerValueField(.mouseEventDeltaX, value: 1)
+            event.post(tap: .cghidEventTap)
+            try await pause(130)
+            let seen = try await client.observe().cursor
+            return CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
+        }
+        func overlays() -> [String] {
+            NSApp.windows.filter { panel in
+                panel.isVisible && panel.title.hasPrefix("Offhand") &&
+                panel.contentView?.layer?.sublayers?.contains(where: { $0 is CAShapeLayer && !$0.isHidden }) == true
+            }.compactMap { $0.title.components(separatedBy: " ").last }
+        }
+        let upper = CGDisplayBounds(ids[0])
+        _ = CGWarpMouseCursorPosition(CGPoint(x: upper.midX, y: upper.midY))
+        projector.toggleInput()
+        XCTAssertTrue(projector.inputEnabled, projector.diagnosticDetail)
+        let entry = try await move(left.imageRect.midX, left.imageRect.midY)
+        XCTAssertTrue(left.sourceRect.contains(entry), "\(entry)")
+        XCTAssertTrue(overlays().isEmpty)
+        projector.togglePointerOverlay()
+        try await pause(100)
+        print("POINTER-PROBE overlay toggled at rest \(overlays())")
+        for target in [left, right, left] {
+            let x = target.role == "Mainhand" ? target.sourceRect.minX + 3 : target.sourceRect.maxX - 3
+            let observed = try await move(x, target.sourceRect.midY)
+            XCTAssertEqual(observed.x, x, accuracy: 1)
+            XCTAssertEqual(overlays(), [target.role])
+            print("POINTER-PROBE seam \(observed) overlay=\(overlays())")
+        }
+        let content = game.contentQuartzFrame
+        let bottom = try await move(content.midX, content.maxY - 1)
+        let beyond = try await move(right.imageRect.midX, right.imageRect.minY + 8)
+        XCTAssertTrue(content.contains(beyond))
+        XCTAssertEqual(beyond.y, bottom.y, accuracy: 1)
+        let released = try await move(content.midX, content.minY - 5)
+        XCTAssertFalse(game.displayFrame.contains(released))
+        XCTAssertFalse(targets.contains { $0.imageRect.contains(released) })
+        XCTAssertTrue(overlays().isEmpty)
+        print("POINTER-PROBE bottom \(bottom) held \(beyond) top release \(released)")
+        try await pause(550)
+        let reentered = try await move(right.imageRect.midX, right.imageRect.midY)
+        XCTAssertTrue(right.sourceRect.contains(reentered))
+        XCTAssertEqual(overlays(), ["Mainhand"])
+        projector.disarm()
+        try await pause(100)
+        let cursor = try await client.observe().cursor
+        let returned = CGPoint(x: cursor.x, y: Screens.primaryHeight - cursor.y)
+        XCTAssertTrue(right.imageRect.contains(returned))
+        XCTAssertTrue(overlays().isEmpty)
+        let drift = try await move(content.midX, content.maxY - 4)
+        XCTAssertFalse(game.displayFrame.contains(drift))
+        print("POINTER-PROBE reentry \(reentered) disarm \(returned) disarmed drift \(drift)")
+    }
+}

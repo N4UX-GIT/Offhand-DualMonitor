@@ -35,7 +35,8 @@ public struct ProjectionTiming {
     private var pendingSince: TimeInterval?
     private var polls = 0
     private var lastArrival: TimeInterval?
-    private var captured = 0, delivered = 0, replaced = 0
+    public private(set) var captured = 0, delivered = 0, replaced = 0
+    public var longPendingCount: Int { pendingWait.longCount }
 
     public init() {}
 

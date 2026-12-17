@@ -322,7 +322,7 @@ final class VirtualSourceController: ObservableObject {
 
     /// A released display ID can keep answering per-ID queries after WindowServer removes it.
     /// Wait for it to disappear from both lists. A failed inventory read cannot confirm removal.
-    @MainActor private static func stillListed(_ id: CGDirectDisplayID) -> Bool {
+    @MainActor static func stillListed(_ id: CGDirectDisplayID) -> Bool {
         var ids = [CGDirectDisplayID](repeating: 0, count: 128)
         var count: UInt32 = 0
         guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success,
@@ -333,14 +333,14 @@ final class VirtualSourceController: ObservableObject {
         }
     }
 
-    @MainActor private static func matches(_ id: UInt32, _ mode: SourceDisplayMode) -> Bool {
+    @MainActor static func matches(_ id: UInt32, _ mode: SourceDisplayMode) -> Bool {
         guard CGDisplayIsActive(id) != 0, CGDisplayIsInMirrorSet(id) == 0 else { return false }
         return Screens.read().contains {
             $0.id == id && $0.scale == 1 && $0.pixelWidth == mode.width && $0.pixelHeight == mode.height
         }
     }
 
-    @MainActor private static func applyLoDPIMode(_ id: UInt32, _ mode: SourceDisplayMode) {
+    @MainActor static func applyLoDPIMode(_ id: UInt32, _ mode: SourceDisplayMode) {
         if CGDisplayIsInMirrorSet(id) != 0 {
             var config: CGDisplayConfigRef?
             if CGBeginDisplayConfiguration(&config) == .success, let config {
@@ -358,7 +358,7 @@ final class VirtualSourceController: ObservableObject {
         _ = CGDisplaySetDisplayMode(id, chosen, nil)
     }
 
-    @MainActor private static func inspectDisplay(_ id: UInt32) -> String {
+    @MainActor static func inspectDisplay(_ id: UInt32) -> String {
         let online = CGDisplayIsOnline(id) != 0 ? 1 : 0
         let active = CGDisplayIsActive(id) != 0 ? 1 : 0
         let mirror = CGDisplayIsInMirrorSet(id) != 0 ? 1 : 0

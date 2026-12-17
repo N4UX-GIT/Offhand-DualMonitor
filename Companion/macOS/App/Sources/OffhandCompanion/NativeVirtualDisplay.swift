@@ -6,7 +6,14 @@ import OffhandCore
 /// Runtime wrapper around CoreGraphics' CGVirtualDisplay classes (macOS 11+), requiring no private headers
 /// or external provider app. Runs serially under VirtualSourceController's directory lock.
 final class NativeVirtualDisplay: @unchecked Sendable {
-    let displayName = "Offhand Virtual Display"
+    let displayName: String
+    private let serial: UInt32
+
+    // Test display fixtures need distinct identities when several are online.
+    init(displayName: String = "Offhand Virtual Display", serial: UInt32 = 1) {
+        self.displayName = displayName
+        self.serial = serial
+    }
     private var displayObject: AnyObject?
     private var displayQueue: DispatchQueue?
     private(set) var currentDisplayID: CGDirectDisplayID?
@@ -181,10 +188,10 @@ final class NativeVirtualDisplay: @unchecked Sendable {
         Self.callVoidCGPoint(descriptor, "setWhitePoint:", CGPoint(x: 0.3127, y: 0.3290))
         try Self.callVoidUInt32(descriptor, "setVendorID:", 0x4E34)
         try Self.callVoidUInt32(descriptor, "setProductID:", 0x0F4D)
-        try Self.callVoidUInt32(descriptor, "setSerialNum:", 0x0001)
+        try Self.callVoidUInt32(descriptor, "setSerialNum:", serial)
         // Newer descriptors expose a second serial field. Both identify this same managed display.
         let modernSerial = class_getInstanceMethod(object_getClass(descriptor), NSSelectorFromString("setSerialNumber:")) != nil
-        if modernSerial { try Self.callVoidUInt32(descriptor, "setSerialNumber:", 0x0001) }
+        if modernSerial { try Self.callVoidUInt32(descriptor, "setSerialNumber:", serial) }
         let queue = DispatchQueue(label: "offhand.virtual-display")
         if !Self.setOptionalObject(descriptor, "setDispatchQueue:", queue as AnyObject) {
             _ = Self.setOptionalObject(descriptor, "setQueue:", queue as AnyObject)

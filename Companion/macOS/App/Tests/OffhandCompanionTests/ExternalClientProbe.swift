@@ -6,18 +6,19 @@ import XCTest
 @testable import OffhandCompanion
 
 @MainActor
-private final class ClientProcess {
+final class ClientProcess {
     let process: NSRunningApplication
     private let commands: URL
     private let reply: URL
     private var sequence = 0
 
-    init(app: URL, directory: URL) async throws {
+    init(app: URL, directory: URL, animate: Bool = false) async throws {
         commands = directory.appendingPathComponent("command.json")
         reply = directory.appendingPathComponent("observation.json")
         // LaunchServices supplies the bundle and launch date used by GameWindow.
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
+        if animate { config.arguments = ["--animate"] }
         process = try await NSWorkspace.shared.openApplication(at: app, configuration: config)
         print("CLIENT-PROBE launched \(process.processIdentifier) bundle=\(String(describing: process.bundleURL)) date=\(String(describing: process.launchDate))")
     }

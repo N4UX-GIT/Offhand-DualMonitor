@@ -5,6 +5,7 @@ final class ClientView: NSView {
     var systemEvents: [ProbeInput] = []
     var replayEvents: [ProbeInput] = []
     private var replaying = false
+    var tick = 0
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -14,6 +15,11 @@ final class ClientView: NSView {
         halves.slice.fill()
         NSColor.red.setFill()
         halves.remainder.fill()
+        if tick > 0 {
+            (tick.isMultiple(of: 2) ? NSColor.white : NSColor.black).setFill()
+            NSRect(x: 20, y: 20, width: 80, height: 80).fill()
+            NSRect(x: bounds.maxX - 100, y: 20, width: 80, height: 80).fill()
+        }
         NSColor.green.setFill()
         bounds.divided(atDistance: 28, from: .maxYEdge).slice.fill()
     }
@@ -83,6 +89,18 @@ window.hasShadow = false
 let view = ClientView(frame: window.frame)
 window.contentView = view
 window.orderFrontRegardless()
+
+// Change pixels independently of Companion and its event loop.
+if CommandLine.arguments.contains("--animate") {
+    let animation = Timer(timeInterval: 1.0 / 60.0, repeats: true) { _ in
+        MainActor.assumeIsolated {
+            view.tick += 1
+            view.setNeedsDisplay(NSRect(x: 20, y: 20, width: 80, height: 80))
+            view.setNeedsDisplay(NSRect(x: view.bounds.maxX - 100, y: 20, width: 80, height: 80))
+        }
+    }
+    RunLoop.main.add(animation, forMode: .common)
+}
 
 var sequence = 0
 let deadline = ProcessInfo.processInfo.systemUptime + 60

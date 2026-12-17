@@ -73,6 +73,8 @@ import WorkspaceProjection
         )
     }
 
+    var timingSnapshot: ProjectionTiming? { streamOutput?.timingSnapshot }
+
     var diagnosticDetail: String {
         let err = lastInputError.isEmpty ? "none" : lastInputError
         let msg = status.isEmpty ? "idle" : status
@@ -222,7 +224,7 @@ import WorkspaceProjection
         }
     }
 
-    private static func screenIdentifier(_ screen: NSScreen) -> String? {
+    static func screenIdentifier(_ screen: NSScreen) -> String? {
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         guard let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value else { return nil }
         if let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() {
@@ -1227,12 +1229,13 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         lock.unlock()
     }
 
-    var timingSummary: String {
+    var timingSnapshot: ProjectionTiming {
         lock.lock()
-        let snapshot = timing
-        lock.unlock()
-        return snapshot.summary
+        defer { lock.unlock() }
+        return timing
     }
+
+    var timingSummary: String { timingSnapshot.summary }
     private let onFrame: @MainActor @Sendable (UUID, CMSampleBuffer, IOSurface) -> Void
     private let onHeartbeat: @Sendable (UUID) -> Void
     private let onError: @Sendable (UUID, String) -> Void
