@@ -92,7 +92,7 @@ import WorkspaceProjection
         try await stream.updateConfiguration(config)
     }
 
-    func resetCaptureProbeTiming() { streamOutput?.resetProbeTiming() }
+    func resetCaptureProbeTiming(trace: Bool = false) { streamOutput?.resetProbeTiming(trace: trace) }
 
     func setTapForProbe(enabled: Bool, deferToWatchdog: Bool = false) {
         cursorBridge?.deferTapRepairForProbe = deferToWatchdog
@@ -1541,11 +1541,12 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private var timing = ProjectionTiming()
 
     #if DEBUG
-    func resetProbeTiming() {
+    func resetProbeTiming(trace: Bool) {
         lock.lock()
         // Ignore any pre-interval frame already enqueued. Never flush the
         // actual pending buffer or reset the projection safety deadlines.
         timing = ProjectionTiming()
+        if trace { timing.beginProbeTrace() }
         lock.unlock()
     }
     #endif

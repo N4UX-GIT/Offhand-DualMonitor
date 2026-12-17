@@ -12,13 +12,14 @@ final class ClientProcess {
     private let reply: URL
     private var sequence = 0
 
-    init(app: URL, directory: URL, animate: Bool = false) async throws {
+    init(app: URL, directory: URL, animate: Bool = false, scene: Bool = false) async throws {
         commands = directory.appendingPathComponent("command.json")
         reply = directory.appendingPathComponent("observation.json")
         // LaunchServices supplies the bundle and launch date used by GameWindow.
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
-        if animate { config.arguments = ["--animate"] }
+        if scene { config.arguments = ["--scene"] }
+        else if animate { config.arguments = ["--animate"] }
         process = try await NSWorkspace.shared.openApplication(at: app, configuration: config)
         print("CLIENT-PROBE launched \(process.processIdentifier) bundle=\(String(describing: process.bundleURL)) date=\(String(describing: process.launchDate))")
     }
@@ -27,9 +28,9 @@ final class ClientProcess {
         if !process.isTerminated { process.terminate() }
     }
 
-    func observe(frame: CGRect? = nil, replay: [ProbeInput] = []) async throws -> ProbeReply {
+    func observe(frame: CGRect? = nil, replay: [ProbeInput] = [], control: Bool = false) async throws -> ProbeReply {
         sequence += 1
-        let request = ProbeCommand(sequence: sequence, frame: frame, replay: replay)
+        let request = ProbeCommand(sequence: sequence, frame: frame, control: control, replay: replay)
         try JSONEncoder().encode(request).write(to: commands, options: .atomic)
         let limit = ProcessInfo.processInfo.systemUptime + 5
         while !process.isTerminated && ProcessInfo.processInfo.systemUptime < limit {

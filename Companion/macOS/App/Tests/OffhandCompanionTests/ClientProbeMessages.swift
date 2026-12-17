@@ -12,6 +12,7 @@ struct ProbeInput: Codable, Equatable {
 struct ProbeCommand: Codable {
     let sequence: Int
     var frame: CGRect?
+    var control: Bool = false
     var replay: [ProbeInput] = []
 }
 
@@ -23,6 +24,8 @@ struct ProbeReply: Codable {
     let cursor: CGPoint
     let systemEvents: [ProbeInput]
     let replayEvents: [ProbeInput]
+    let renderer: String
+    let submissions: [Double]
     let draws: Int
     let peakDrawGapMS: Int
     let longDrawGaps: Int

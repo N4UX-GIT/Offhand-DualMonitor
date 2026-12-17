@@ -6,6 +6,32 @@ final class ClientView: NSView {
     var replayEvents: [ProbeInput] = []
     private var replaying = false
     var animated = false
+    var scene: SceneRenderer?
+    var sceneStart: Double?
+    var controlStart: Double?
+    var submissions: [Double] = []
+
+    func startScene() {
+        scene = SceneRenderer(view: self)
+        sceneStart = ProcessInfo.processInfo.systemUptime
+        let animation = Timer(timeInterval: 1.0 / 46, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.renderScene() }
+        }
+        RunLoop.main.add(animation, forMode: .common)
+    }
+
+    private func renderScene() {
+        guard let sceneStart else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // Positive control only. Do not block the event loop or Companion.
+        if let controlStart, now - controlStart >= 3,
+           (now - controlStart).truncatingRemainder(dividingBy: 3) < 0.28 { return }
+        if let scene {
+            if scene.render(now - sceneStart, size: bounds.size) {
+                submissions.append(ProcessInfo.processInfo.systemUptime)
+            }
+        } else { needsDisplay = true }
+    }
     private var shade: UInt8 = 0
     var draws = 0, longDrawGaps = 0
     var lastDraw: TimeInterval?
@@ -15,6 +41,13 @@ final class ClientView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let now = ProcessInfo.processInfo.systemUptime
+        if let sceneStart {
+            if scene == nil {
+                SceneRenderer.drawFallback(now - sceneStart, bounds: bounds)
+                submissions.append(ProcessInfo.processInfo.systemUptime)
+            }
+            return
+        }
         if let lastDraw {
             peakDrawGap = max(peakDrawGap, now - lastDraw)
             if now - lastDraw >= 0.050 { longDrawGaps += 1 }
@@ -124,7 +157,8 @@ if CommandLine.arguments.contains("--animate") {
 }
 
 var sequence = 0
-let deadline = ProcessInfo.processInfo.systemUptime + (CommandLine.arguments.contains("--animate") ? 250 : 60)
+let runScene = CommandLine.arguments.contains("--scene")
+let deadline = ProcessInfo.processInfo.systemUptime + (runScene || CommandLine.arguments.contains("--animate") ? 250 : 60)
 @MainActor func poll() {
     if ProcessInfo.processInfo.systemUptime > deadline || !FileManager.default.fileExists(atPath: directory.path) {
         NSApp.terminate(nil)
@@ -138,12 +172,16 @@ let deadline = ProcessInfo.processInfo.systemUptime + (CommandLine.arguments.con
     if let frame = command.frame {
         window.setFrame(frame, display: true)
         window.orderFrontRegardless()
+        if runScene && view.sceneStart == nil { view.startScene() }
     }
+    if command.control { view.controlStart = ProcessInfo.processInfo.systemUptime }
     command.replay.forEach(view.replay)
     let report = ProbeReply(sequence: command.sequence, pid: ProcessInfo.processInfo.processIdentifier,
         windowID: UInt32(window.windowNumber), frame: window.frame, cursor: NSEvent.mouseLocation,
         systemEvents: view.systemEvents, replayEvents: view.replayEvents,
-        draws: view.draws, peakDrawGapMS: Int((view.peakDrawGap * 1000).rounded()), longDrawGaps: view.longDrawGaps)
+        renderer: runScene ? (view.scene == nil ? "AppKit" : "Metal") : "patch",
+        submissions: view.submissions, draws: view.draws, peakDrawGapMS: Int((view.peakDrawGap * 1000).rounded()), longDrawGaps: view.longDrawGaps)
+    view.submissions.removeAll(keepingCapacity: true)
     view.draws = 0
     view.longDrawGaps = 0
     view.peakDrawGap = 0

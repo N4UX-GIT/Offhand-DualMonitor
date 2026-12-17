@@ -105,6 +105,13 @@ public struct ProjectionTiming {
     public private(set) var captured = 0, delivered = 0, replaced = 0
     public var longPendingCount: Int { pendingWait.longCount }
 
+    #if DEBUG
+    // The runner exports aligned process uptime readings. Disabled by default
+    // and bounded even if a trial never finishes.
+    public private(set) var probeFrames: [[Double]]?
+    public mutating func beginProbeTrace() { probeFrames = [] }
+    #endif
+
     public init() {}
 
     // Unchanged windows can deliver idle samples between complete frames.
@@ -157,6 +164,12 @@ public struct ProjectionTiming {
         guard let arrival = lastArrival, let start = first else { return }
         lastArrival = nil
         delivered += 1
+        #if DEBUG
+        if let count = probeFrames?.count, count < 8192 {
+            probeFrames?.append([now, firstPendingEntry ?? arrival, firstPendingStep ?? -1,
+                                 pendingSince ?? arrival, arrival, Double(captured - deliveredCaptureCount)])
+        }
+        #endif
         if let prior = delivery.previous, let entry = firstPendingEntry {
             // A callback may have entered before the preceding dequeue
             // and only published the sample afterwards.

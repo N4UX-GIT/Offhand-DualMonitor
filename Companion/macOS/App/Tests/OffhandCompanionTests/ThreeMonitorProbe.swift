@@ -50,6 +50,13 @@ final class ThreeMonitorProbe {
                 try await arrange(ids, left: CGFloat(left))
                 try await exercise(ids, bundle: bundle, width: width)
             }
+            #if DEBUG
+            // Reuse the verified left-hand source with a fresh process.
+            if ProcessInfo.processInfo.environment["OFFHAND_SCENE_OUTPUT"] != nil {
+                try await pause(750)
+                try await exercise(ids, bundle: bundle, width: 3829, scene: true)
+            }
+            #endif
         } catch {
             print("DESKTOP-PROBE exercise failed before cleanup: \(error)")
             try await removeDisplays()
@@ -116,7 +123,7 @@ final class ThreeMonitorProbe {
         NativeRegistrationTests.pumpEvents()
     }
 
-    private func exercise(_ ids: [UInt32], bundle: URL, width: Int) async throws {
+    private func exercise(_ ids: [UInt32], bundle: URL, width: Int, scene: Bool = false) async throws {
         let displays = Screens.read()
         let source = try XCTUnwrap(displays.first { $0.id == ids[3] })
         let desired = try Planner.plan(displays: displays, mainhand: source.number, workspace: source.number,
@@ -135,7 +142,7 @@ final class ThreeMonitorProbe {
         let executable = app.appendingPathComponent("Contents/MacOS/ProjectionClient")
         let data = Data(TopologyWriter.lua(plan, generatedAt: TopologyWriter.timestamp()).utf8)
         try data.write(to: layout, options: .atomic)
-        let client = try await ClientProcess(app: app, directory: directory, animate: true)
+        let client = try await ClientProcess(app: app, directory: directory, animate: true, scene: scene)
         defer { client.stop() }
         let frame = CGRect(x: measured.x, y: measured.y, width: measured.width, height: measured.height)
         let moved = try await client.observe(frame: frame)
@@ -168,7 +175,8 @@ final class ThreeMonitorProbe {
         // Use a separate stream for the forced delay. Alternate the two
         // Quartz reads only within the sustained debug benchmark.
         #if DEBUG
-        let trials: [Path] = width == 3834 ? [.capture, .recovery, .sustained, .automatic] + modes : modes
+        let trials: [Path] = scene ? [.sceneDefault, .sceneSystem] :
+            (width == 3834 ? [.capture, .recovery, .sustained, .automatic] + modes : modes)
         #else
         let trials: [Path] = width == 3834 ? [.sustained] + modes : modes
         #endif
@@ -177,7 +185,7 @@ final class ThreeMonitorProbe {
             let model = AppModel(demo: false)
             let projector = model.projector
             XCTAssertFalse(projector.systemCaptureRate)
-            let systemRate = mode == .automatic || mode == .recovery
+            let systemRate = mode == .automatic || mode == .recovery || mode == .sceneSystem
             projector.setSystemCaptureRate(systemRate)
             #if DEBUG
             projector.synchronousProbe = mode == .synchronous
@@ -204,6 +212,19 @@ final class ThreeMonitorProbe {
                 print("PHASE-PROBE mode=\(mode.rawValue) width=\(width) \(projector.validationSummary)")
             }
             #if DEBUG
+            if scene {
+                if systemRate {
+                    try await measureScene(model, client: client, frame: frame, name: "systemQuiet", poll: false)
+                    try await measureScene(model, client: client, frame: frame, name: "systemPoll", poll: true)
+                    try await measureScene(model, client: client, frame: frame, name: "control", poll: false, control: true)
+                } else {
+                    try await measureScene(model, client: client, frame: frame, name: "defaultPoll", poll: true)
+                    try await measureScene(model, client: client, frame: frame, name: "defaultQuiet", poll: false)
+                }
+                projector.stop()
+                try await pause(300)
+                continue
+            }
             if mode == .capture {
                 try await compareCapture(projector, client: client, frame: frame)
                 projector.stop()
@@ -262,10 +283,72 @@ final class ThreeMonitorProbe {
 
     private enum Path: String {
         case synchronous, baseline, tapWorker, combined, sustained, automatic, recovery, capture
+        case sceneDefault, sceneSystem
         var sustainedRun: Bool { self == .sustained || self == .automatic }
     }
 
     #if DEBUG
+    // Keep both halves of each pacing comparison on the same SCStream.
+    // The production watchdog stays active, including during quiet intervals.
+    private func measureScene(_ model: AppModel, client: ClientProcess, frame: CGRect,
+                              name: String, poll: Bool, control: Bool = false) async throws {
+        let projector = model.projector
+        let clock = ProcessInfo.processInfo
+        try await pause(1200)
+        let before = try await client.observe(control: control)
+        projector.resetCaptureProbeTiming(trace: true)
+        let start = clock.systemUptime
+        let duration = control ? 17.0 : 30.0
+        var polls: [[Double]] = []
+        var next = start + 2
+        while clock.systemUptime < start + duration {
+            guard projector.running else { throw ProjectionError(projector.diagnosticDetail) }
+            if poll && clock.systemUptime >= next {
+                let began = clock.systemUptime
+                model.pollStatus()
+                // The demo model skips addon writes. Exercise its coverage
+                // request explicitly against the external simulation PID.
+                projector.requestCoverage { result in
+                    if let result { XCTAssertEqual(result.pid, before.pid) }
+                }
+                polls.append([began, clock.systemUptime])
+                next += 2
+            }
+            try await pause(10)
+        }
+        let sample = try XCTUnwrap(projector.timingSnapshot, projector.diagnosticDetail)
+        let stop = clock.systemUptime
+        let trace = try XCTUnwrap(sample.probeFrames)
+        let source = try await client.observe()
+        let draws = source.submissions.filter { $0 >= start && $0 <= stop }
+        let events = trace.map { $0[0] }
+        let large = zip(events, events.dropFirst()).filter { $0.1 - $0.0 >= 0.1 }
+        let sourceHolds = zip(draws, draws.dropFirst()).filter { $0.1 - $0.0 >= 0.25 }
+        let directory = try XCTUnwrap(ProcessInfo.processInfo.environment["OFFHAND_SCENE_OUTPUT"])
+        let file = URL(fileURLWithPath: directory).appendingPathComponent("scene-\(name).json")
+        let record: [String: Any] = [
+            "name": name, "renderer": source.renderer, "systemRate": projector.systemCaptureRate,
+            "control": control, "width": frame.width, "start": start, "stop": stop,
+            "submissions": draws, "polls": polls, "frames": trace,
+            "columns": ["dequeue", "firstCallback", "firstSourceStep", "pending", "latest", "arrivals"],
+            "summary": sample.summary
+        ]
+        try JSONSerialization.data(withJSONObject: record).write(to: file, options: .atomic)
+        print("SCENE-PROBE \(name) renderer=\(source.renderer) draws=\(draws.count) polls=\(polls.count) gaps100=\(large.count) holds250=\(sourceHolds.count) \(sample.summary)")
+        XCTAssertEqual(source.frame, frame)
+        XCTAssertEqual(source.windowID, before.windowID)
+        XCTAssertEqual(trace.count, sample.delivered)
+        XCTAssertGreaterThan(draws.count, 50)
+        XCTAssertGreaterThan(trace.count, 50)
+        XCTAssertTrue(projector.running && projector.ready, projector.diagnosticDetail)
+        if poll { XCTAssertGreaterThanOrEqual(polls.count, 13) }
+        if control {
+            // Require the independent source pauses as well as real delivery gaps.
+            XCTAssertGreaterThanOrEqual(sourceHolds.count, 4)
+            XCTAssertGreaterThanOrEqual(large.count, 4)
+        }
+    }
+
     @available(macOS 14.0, *)
     private func compareCapture(_ projector: WorkspaceProjector, client: ClientProcess, frame: CGRect) async throws {
         // Change one setting at a time. Reverse the order for a second

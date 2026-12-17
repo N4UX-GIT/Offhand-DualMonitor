@@ -74,17 +74,30 @@ jobs:
           plutil -insert CFBundleExecutable -string ProjectionClient "$app/Contents/Info.plist"
           plutil -insert CFBundleIdentifier -string test.offhand.ProjectionClient "$app/Contents/Info.plist"
           plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
-          swiftc Tests/OffhandCompanionTests/ClientProbeMessages.swift Tests/NativeClient/main.swift \
+          swiftc Tests/OffhandCompanionTests/ClientProbeMessages.swift Tests/NativeClient/*.swift \
             -o "$app/Contents/MacOS/ProjectionClient"
           codesign --force --sign - "$app"
 
       - name: Test native projection, separate client input, restore and reconnect
-        timeout-minutes: 8
+        timeout-minutes: 12
         working-directory: Companion/macOS/App
         env:
           OFFHAND_NATIVE_PROBE: '1'
           OFFHAND_PROBE_CLIENT: ${{ runner.temp }}/ProjectionClient.app
+          OFFHAND_SCENE_OUTPUT: ${{ runner.temp }}
         run: swift test
+
+      - name: Compare camera motion, status polls and injected source pauses
+        run: python3 Companion/macOS/App/Tests/NativeClient/cadence.py "$RUNNER_TEMP"
+
+      - name: Save synthetic frame timing traces
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: projection-traces-${{ matrix.os }}
+          path: ${{ runner.temp }}/scene-*.json
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Check native window placement and interrupted trial recovery
         timeout-minutes: 5
