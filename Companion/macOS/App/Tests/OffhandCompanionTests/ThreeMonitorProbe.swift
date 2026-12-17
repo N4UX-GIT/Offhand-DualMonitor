@@ -183,8 +183,15 @@ final class ThreeMonitorProbe {
             #endif
             projector.start(game: game, source: source.id, selectionCurrent: { !client.process.isTerminated })
             defer { projector.stop() }
-            for _ in 0..<100 where !projector.ready { try await pause(100) }
-            guard projector.ready, projector.cursorBridgeActive else { throw ProjectionError(projector.diagnosticDetail) }
+            // The first callback may precede startCapture returning. Wait
+            // for both presentation and publication of the active stream.
+            for _ in 0..<100 {
+                if !projector.running || (projector.ready && projector.timingSnapshot != nil) { break }
+                try await pause(100)
+            }
+            guard projector.ready, projector.cursorBridgeActive, projector.timingSnapshot != nil else {
+                throw ProjectionError(projector.diagnosticDetail)
+            }
             defer {
                 // Capture failures even when a stopped stream has no live snapshot.
                 print("PHASE-PROBE mode=\(mode.rawValue) width=\(width) \(projector.validationSummary)")
