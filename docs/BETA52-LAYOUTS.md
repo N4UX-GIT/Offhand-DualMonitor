@@ -270,6 +270,35 @@ original 297 addon files, 65 settings files and Companion preferences.
 The graphics log showed no allocation failure with code `0x8007000E`
 or device recovery during the test. No current taint log was available.
 
+## Forever HUD deferral at capacity on 17 December 2026
+
+On Forever 1.60.1.71427 we used `layouts52-05`, Companion Beta 8 and
+isolated Offhand settings with DefaultUI++ disabled. The guide captured
+the original HUD at 2114 × 1353. A temporary helper filled the fifth
+character slot with a verified duplicate before advancing the guide.
+A client restart interrupted placement. The guide resumed with the same
+export, but the duplicate was absent. We recreated it and verified five
+occupied character slots after spanning to 4000 × 2560 and reloading.
+
+**Create Mainhand HUD Layout** showed **Make room in Blizzard Edit Mode**.
+**Back to HUD setup** retained the staged HUD. Choosing to skip kept setup
+incomplete until **Finish Anyway**. The wizard then cleared the staged
+export, completed workspace setup and left HUD setup pending. The character
+HUD reminder appeared after reload. No generated HUD, paired copies,
+display links or working slot appeared.
+
+**Restore Window** returned to 2114 × 1353 and offered the one-screen
+fallback. We removed only the matching duplicate. After reload, four
+character slots were occupied again. All 45 samples matched the original
+active ID and all five original custom layout names, types and exports.
+We removed the helper and verified the 297 original addon files,
+65 settings files and Companion preferences against the backups.
+
+The automated tests also cover backing out of the capacity warning and
+confirming deferral. In the Retail and Forever simulations we saved
+distinct edits to both copies, reloaded before each switch and checked
+that both edits survived reuse of the same slot.
+
 ## Before release
 
 The combined backpack and restart checks above cover this private ZIP.
@@ -277,7 +306,7 @@ Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
 if the ZIP or relevant sources change. On Forever, repeat first-run setup
 with at least two character slots free to check the first load of an
 automatically paired HUD and independent edits in both directions.
-Check skipping HUD creation and starting with all slots occupied in the
-live client. Test other DefaultUI++ layouts and versions
+The capacity run filled the last slot after capture. A first login
+with all slots already occupied remains untested. Test other DefaultUI++ layouts and versions
 before extending the Centered result to them. Combat, controller, taint
 and reporter acceptance remain separate. There was no current taint log.

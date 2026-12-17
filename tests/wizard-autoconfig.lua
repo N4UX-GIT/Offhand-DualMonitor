@@ -1753,6 +1753,19 @@ addon.EditModeLibrary = {FinishSetup=function(_, name)
     assert(name == nil and not finishedWithoutHUD and not addon:IsSetupComplete())
     finishedWithoutHUD = true
 end}
+-- At capacity the player can back out and defer HUD creation without
+-- opening Edit Mode, retrying the write or consuming the staged export.
+do
+    local previousResult, attempts = createMainhandLayoutResult, createMainhandLayoutCount
+    createMainhandLayoutResult = {false, "maximum"}
+    wizardFrame.finishBtn.scripts.OnClick()
+    assert(wizardFrame.recoveryReason == "maximum" and wizardFrame.recoveryBackButton:IsShown()
+        and not finishedWithoutHUD and not addon:IsSetupComplete())
+    wizardFrame.recoveryBackButton.scripts.OnClick()
+    assert(not wizardFrame.recoveryReason and wizardFrame.skipLayoutBtn:IsShown()
+        and not finishedWithoutHUD and createMainhandLayoutCount == attempts + 1)
+    createMainhandLayoutResult = previousResult
+end
 local skipPopup
 local skipPopupShow = StaticPopup_Show
 StaticPopup_Show = function(key, text, _, callback)

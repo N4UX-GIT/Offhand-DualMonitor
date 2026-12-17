@@ -615,6 +615,21 @@ for _, retail in ipairs({false, true}) do
     popup.dialog.OnAccept({},popup.req)
     popup=nil
     assert(#data.layouts==2 and data.activeLayout==offset+2 and manager:GetActiveLayoutInfo().systems[1].x==23)
+    -- Both copies now use the same working slot. Editing the spanned copy
+    -- must leave the one-screen edit and the wizard's original row intact.
+    savePosition(37)
+    local allocations = added
+    for _, target in ipairs({{"One screen", 8}, {"Two screens", 37}}) do
+        resize(target[1]=="Two screens")
+        restart()
+        assert(observe() and popup.req.name==target[1])
+        popup.dialog.OnAccept({},popup.req)
+        popup=nil
+        assert(added==allocations and #data.layouts==2 and data.activeLayout==offset+2)
+        assert(manager:GetActiveLayoutInfo().systems[1].x==target[2])
+        assert(OffhandLayoutDB.entries["One screen"].text=="0 8"
+            and OffhandLayoutDB.entries["Two screens"].text=="0 37")
+    end
     assert(presets[1].systems[1].x==1 and data.layouts[1].systems[1].x==23)
     assert(not OffhandLayoutDB.setup and not OffhandLayoutDB.links["keyboard-single"].panel)
     print("PASS: first-run layout pair and confirmed switching on "..(retail and "Retail" or "Forever"))
