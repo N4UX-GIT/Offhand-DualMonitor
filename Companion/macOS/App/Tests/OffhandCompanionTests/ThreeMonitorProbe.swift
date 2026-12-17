@@ -171,13 +171,24 @@ final class ThreeMonitorProbe {
             try await measure(model, client: client, pid: moved.pid, width: width, mode: mode)
             if mode == .combined {
                 #if DEBUG
-                let repairs = projector.tapRepairs
+                // The normal callback may re-enable the tap before the first poll.
                 projector.setTapForProbe(enabled: false)
+                XCTAssertFalse(projector.tapEnabledForProbe)
+                for _ in 0..<20 {
+                    try await pause(100)
+                    if projector.tapEnabledForProbe { break }
+                }
+                XCTAssertTrue(projector.tapEnabledForProbe, projector.diagnosticDetail)
+                print("TAP-PROBE normal \(projector.tapDetailForProbe) repairs=\(projector.tapRepairs)")
+                // Now suppress just that callback repair to exercise the fallback.
+                let repairs = projector.tapRepairs
+                projector.setTapForProbe(enabled: false, deferToWatchdog: true)
                 XCTAssertFalse(projector.tapEnabledForProbe)
                 for _ in 0..<40 where projector.tapRepairs == repairs { try await pause(75) }
                 XCTAssertGreaterThan(projector.tapRepairs, repairs, projector.diagnosticDetail)
-                XCTAssertTrue(projector.tapEnabledForProbe)
-                print("TAP-PROBE disabled port recovered before pointer test \(projector.watchdogSummary)")
+                XCTAssertTrue(projector.tapEnabledForProbe, projector.diagnosticDetail)
+                projector.resumeCallbackForProbe()
+                print("TAP-PROBE watchdog \(projector.tapDetailForProbe) \(projector.watchdogSummary)")
                 #endif
                 try await checkPointer(projector, client: client, game: game, ids: ids)
                 print("POINTER-PROBE " + projector.diagnosticDetail)
@@ -319,8 +330,12 @@ final class ThreeMonitorProbe {
         }
         let upper = CGDisplayBounds(ids[0])
         _ = CGWarpMouseCursorPosition(CGPoint(x: upper.midX, y: upper.midY))
+        // Require a new delivered frame after the blocking tap query and warp.
+        let delivered = try XCTUnwrap(projector.timingSnapshot).delivered
+        for _ in 0..<100 where projector.timingSnapshot?.delivered == delivered { try await pause(20) }
+        XCTAssertGreaterThan(try XCTUnwrap(projector.timingSnapshot).delivered, delivered)
         projector.toggleInput()
-        XCTAssertTrue(projector.inputEnabled, projector.diagnosticDetail)
+        guard projector.inputEnabled else { throw ProjectionError(projector.diagnosticDetail) }
         let empty = try await workspacePixels()
         let entry = try await move(left.imageRect.midX, left.imageRect.midY)
         XCTAssertTrue(left.sourceRect.contains(entry), "\(entry)")

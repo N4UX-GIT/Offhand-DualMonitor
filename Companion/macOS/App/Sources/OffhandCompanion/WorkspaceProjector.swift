@@ -65,9 +65,14 @@ import WorkspaceProjection
     var mainTapProbe = false
     var previousDeliveryProbe = false
 
-    func setTapForProbe(enabled: Bool) {
+    func setTapForProbe(enabled: Bool, deferToWatchdog: Bool = false) {
+        cursorBridge?.deferTapRepairForProbe = deferToWatchdog
         if let tap = cursorBridge?.currentTap { CGEvent.tapEnable(tap: tap.port, enable: enabled) }
     }
+
+    func resumeCallbackForProbe() { cursorBridge?.deferTapRepairForProbe = false }
+
+    var tapDetailForProbe: String { cursorBridge?.diagnosticDetail ?? "missing bridge" }
 
     var tapEnabledForProbe: Bool {
         cursorBridge?.currentTap?.enabled == true
@@ -1108,6 +1113,7 @@ final class CursorBridge {
         var outsideMoves = 0
         var topReleases = 0
         var tapTimeouts = 0
+        var disabledCallbacks = 0
 
         func overlay(at point: CGPoint) -> (String?, CGPoint?) {
             guard let pr = projections.first(where: { $0.sourceRect.contains(point) }) else { return (nil, nil) }
@@ -1118,6 +1124,10 @@ final class CursorBridge {
 
     private let lock = NSLock()
     private var state = State()
+    #if DEBUG
+    // Set only by the runner on the tap's main run loop, before disabling.
+    var deferTapRepairForProbe = false
+    #endif
     private var machPort: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
@@ -1229,7 +1239,7 @@ final class CursorBridge {
         lock.lock()
         defer { lock.unlock() }
         let role = state.caged ? state.lastInsidePos.flatMap { state.overlay(at: $0).0 } : nil
-        return "Cursor bridge: region=\(role ?? "none") topReleases=\(state.topReleases) uncagedBounces=\(state.bounces) outsideWhileCaged=\(state.outsideMoves) tapTimeouts=\(state.tapTimeouts)"
+        return "Cursor bridge: region=\(role ?? "none") topReleases=\(state.topReleases) uncagedBounces=\(state.bounces) outsideWhileCaged=\(state.outsideMoves) tapTimeouts=\(state.tapTimeouts) disabledCallbacks=\(state.disabledCallbacks)"
     }
 
     func setShowMirroredPointer(_ enabled: Bool) {
@@ -1298,8 +1308,12 @@ final class CursorBridge {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
             if type == .tapDisabledByTimeout { state.tapTimeouts += 1 }
+            state.disabledCallbacks += 1
             let port = machPort
             lock.unlock()
+            #if DEBUG
+            if deferTapRepairForProbe { return Unmanaged.passUnretained(event) }
+            #endif
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return Unmanaged.passUnretained(event)
         }
