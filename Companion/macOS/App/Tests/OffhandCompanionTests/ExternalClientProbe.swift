@@ -83,6 +83,10 @@ extension NativeGameFixture {
             game: rect(plan.game), work: rect(plan.workspaceRect),
             isGame: { URL(fileURLWithPath: $0).resolvingSymlinksInPath() == executable.resolvingSymlinksInPath() })
         try game.validateCapture()
+        #if DEBUG
+        let direct = try game.captureCheck()
+        _ = try await Task.detached { try direct.read(byID: true) }.value
+        #endif
         if capture {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             let clientWindow = try XCTUnwrap(content.windows.first {
@@ -138,6 +142,10 @@ extension NativeGameFixture {
         let stale = try game.captureCheck()
         let rejected = await Task.detached { (try? stale.read()) == nil }.value
         XCTAssertTrue(rejected, "Worker must also reject the restored window")
+        #if DEBUG
+        let alternateRejected = await Task.detached { (try? stale.read(byID: true)) == nil }.value
+        XCTAssertTrue(alternateRejected, "Direct ID query must reject the restored window")
+        #endif
     }
 
     private func checkCursor(client: ClientProcess, game: ProjectedGame,
