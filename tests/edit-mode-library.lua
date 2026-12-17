@@ -499,7 +499,13 @@ for _, retail in ipairs({false, true}) do
     metrics.topologyStatus="MISMATCH"
     lib:CaptureSetup()
     assert(not OffhandLayoutDB.setup, "unconfirmed span must not become the original HUD")
-    metrics.topologyStatus="RESTORED"
+    -- A guide resumed at placement can require exact geometry even with
+    -- the packaged (empty) bridge. Never save its fallback canvas as a HUD.
+    metrics.topologyStatus,metrics.manualCanvasState="ABSENT","EXACT_REQUIRED"
+    restart()
+    lib:CaptureSetup()
+    assert(not OffhandLayoutDB.setup and saves==beforeSetup)
+    metrics.topologyStatus,metrics.manualCanvasState="RESTORED",nil
     lib:CaptureSetup()
     assert(OffhandLayoutDB.setup, "first-run viewport is initially disabled")
     local original=OffhandLayoutDB.setup
@@ -529,6 +535,11 @@ for _, retail in ipairs({false, true}) do
     assert(not lib:ObserveDisplay(metrics) and not popup and message==L.LAYOUT_LIBRARY_FULL)
     message=nil
     assert(not lib:ObserveDisplay(metrics) and not message, "report capacity once")
+    restart()
+    assert(not lib:ObserveDisplay(metrics) and message==L.LAYOUT_LIBRARY_FULL and not popup,
+        "reloading with a full list must keep the stock fallback available")
+    assert(OffhandLayoutDB.entries["One screen"].text==original.text
+        and OffhandLayoutDB.entries["Two screens"].text=="0 21")
     rejected("full",apply("load","One screen"))
     assert(saves==beforeSetup and data.activeLayout==offset+1 and not OffhandLayoutDB.slots.keyboard)
     for i=#data.layouts,generatedCount+1,-1 do

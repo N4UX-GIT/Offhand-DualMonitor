@@ -201,11 +201,48 @@ client. Verified the original 297 Offhand files, 65 saved settings files
 and Companion preferences against the backups. The installed candidate
 and ZIP passed `--require-fresh-live` before restoration.
 
+## Forever first-run pairing and full slots on 17 December 2026
+
+Used `layouts52-05`, Forever 1.60.1.71427 and Companion Beta 8 with the
+same portrait-left and landscape-right monitors. We isolated Offhand's
+saved settings and disabled DefaultUI++ for the character. A temporary
+test addon operated the guide and wizard buttons and compared exports
+from Blizzard's layout API. It started with three presets, one account
+layout and four character layouts. A custom character HUD was active.
+
+1. An old Companion span on disk produced `MISMATCH` on one screen.
+   Loading the packaged empty bridge and resuming at placement still
+   required exact geometry. Neither case captured a starting HUD.
+   With the packaged bridge still in place, `/oh guide restart` on one
+   screen captured the original export. Restarting alone with the old
+   bridge still present was not tested.
+2. After **Span WoW Now**, a UI reload and placement confirmation, the
+   wizard used the last character slot for Mainhand. **One screen**
+   matched the initial export and **Two screens** matched the new HUD
+   exactly. Both keyboard links survived reload. The right monitor showed
+   the minimap at the upper right and the main bar at the bottom.
+3. **Restore Window** reported the need for a free character slot in
+   chat. The popup offered Modern, reload or keeping the current HUD.
+   **Keep Current Layout** left both copies intact. After reload the
+   fallback appeared again. All five original custom exports still
+   matched and the library had allocated no working slot.
+
+**Cleanup precaution.** Selecting the original HUD preserved all exports.
+Calling Blizzard's `EditModeManagerFrame:DeleteLayout` on the inactive
+test row then changed the active HUD's exported coordinates on one
+screen. Back up the active HUD before native cleanup. We restored the
+affected systems from the verified original export. After reload and
+at exit the active ID, five names, types and exports matched the baseline.
+We removed the helper, restored the addon and settings from the verified
+backups and confirmed DefaultUI++ was enabled again.
+
 ## Before release
 
 The combined backpack and restart checks above cover this private ZIP.
 Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
-if the ZIP or relevant sources change. Test full slots, skipped setup and
-first-run pairing separately. Check other DefaultUI++ layouts and versions
-before extending the Centered result to them. Combat, controller, taint and
-reporter acceptance remain separate. There was no current taint log.
+if the ZIP or relevant sources change. On Forever, repeat first-run setup
+with at least two character slots free to check working-slot reuse and
+independent edits in both directions. Check skipping setup and starting
+with all slots occupied. Test other DefaultUI++ layouts and versions
+before extending the Centered result to them. Combat, controller, taint
+and reporter acceptance remain separate. There was no current taint log.
