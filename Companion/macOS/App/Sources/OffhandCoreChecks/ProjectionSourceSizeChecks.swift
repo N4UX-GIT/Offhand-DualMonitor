@@ -62,7 +62,33 @@ func checkProjectionSourceSizing() {
               "publish measured geometry to the addon and input helper")
         check((try? split.readingWindow(observed, on: screens, workAreas: areas)) == nil,
               "physical splits still require the requested width")
-        for bad in [ScreenRect(x: 2560, y: 0, width: 3833, height: 1108),
+        for x in [2560.0, -4471.0] {
+            let source = monitor(4, ScreenRect(x: x, y: 0, width: 3840, height: 1108))
+            let monitors = [upper, source]
+            let work = [source.id: source.frame]
+            let plan = try Planner.plan(displays: monitors, mainhand: 4, workspace: 4, titleBar: 28,
+                                        layout: .split(gameOnLeft: false))
+            for gap in 1...16 {
+                let width = 3840 - gap
+                let rect = ScreenRect(x: x, y: 0, width: Double(width), height: 1108)
+                let read = try plan.readingWindow(rect, on: monitors, workAreas: work, nativeSourceID: 4)
+                check(read.physicalWidth == width && read.physicalHeight == 1080 &&
+                      read.workspaceRect == PixelRect(x: 0, y: 0, width: width / 2, height: 1080) &&
+                      read.game == PixelRect(x: width / 2, y: 0, width: width - width / 2, height: 1080),
+                      "measured native split covers every column once")
+                check(plan.alreadyPlaced(rect, on: monitors, workAreas: work, nativeSourceID: 4),
+                      "repeat placement accepts the same measured width")
+                if gap == 11 {
+                    let file = TopologyWriter.lua(read, generatedAt: TopologyWriter.timestamp())
+                    check(file.contains("physicalWidth = 3829, physicalHeight = 1080") &&
+                          file.contains("game = { x = 1914, y = 0, width = 1915, height = 1080 }"),
+                          "odd native window publishes measured canvas and seam")
+                }
+            }
+        }
+        for bad in [ScreenRect(x: 2560, y: 0, width: 3823, height: 1108),
+                    ScreenRect(x: 2560, y: 0, width: 3829.5, height: 1108),
+                    ScreenRect(x: 2560, y: 0, width: 3724, height: 1077),
                     ScreenRect(x: 2561, y: 0, width: 3834, height: 1108),
                     ScreenRect(x: 2560, y: 0, width: 3834, height: 1070)] {
             check((try? split.readingWindow(bad, on: screens, workAreas: areas, nativeSourceID: native.id)) == nil,

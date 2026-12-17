@@ -68,6 +68,20 @@ final class AppModel: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var statusTimer: Timer?
     private var statusPollPeak: TimeInterval = 0
+    private var pollPeaks: [String: TimeInterval] = [:]
+    private let passivePoll = PassiveWindowPoll()
+
+    private func timedPoll(_ name: String, _ work: () -> Void) {
+        let start = ProcessInfo.processInfo.systemUptime
+        work()
+        pollPeaks[name] = max(pollPeaks[name] ?? 0, ProcessInfo.processInfo.systemUptime - start)
+    }
+
+    var pollSummary: String {
+        let stages = pollPeaks.keys.sorted().map { "\($0)=\(Int(((pollPeaks[$0] ?? 0) * 1000).rounded()))" }
+        return "Poll stage peaks since launch (ms): " + stages.joined(separator: " ")
+            + " backgroundAX=\(Int((passivePoll.peak * 1000).rounded())) skipped=\(passivePoll.skipped) expired=\(passivePoll.expired)"
+    }
     private var launchTimer: Timer?
     private var displayTimer: Timer?
     private var launchApp: NSRunningApplication?
@@ -84,7 +98,7 @@ final class AppModel: ObservableObject {
     private let windowCoverage = WindowCoverage()
     private var lastFailedPlacement: [String] = []
     private var lastVerifiedRestore: WowWindow?
-    private var placementID: UUID?
+    private var placementID: UUID? { didSet { passivePoll.invalidate() } }
     private var trial: PendingTrial?
     private var trialDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Offhand Companion/Window Trial", isDirectory: true)
@@ -159,6 +173,7 @@ final class AppModel: ObservableObject {
             self?.endProjection?()
             self?.stopObservingPlacement()
             self?.undoTrial()
+            self?.passivePoll.invalidate()
             try? self?.windowCoverage.withdraw()
         })
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
@@ -166,6 +181,7 @@ final class AppModel: ObservableObject {
                 self?.endProjection?()
                 self?.stopObservingPlacement()
                 self?.stopGraphicsRecovery()
+                self?.passivePoll.invalidate()
                 try? self?.windowCoverage.withdraw()
             })
         }
@@ -237,6 +253,7 @@ final class AppModel: ObservableObject {
         endProjection?()
         monitoringPaused.toggle()
         defaults.set(monitoringPaused, forKey: Keys.monitoringPaused)
+        passivePoll.invalidate()
         monitoringGeneration = UUID()
         launchTimer?.invalidate()
         launchApp = nil
@@ -323,18 +340,41 @@ final class AppModel: ObservableObject {
             let allowed = Accessibility.isTrusted()
             if trusted != allowed { trusted = allowed }
             if !allowed && projector.inputEnabled { projector.disarm(statusMessage: "Allow Accessibility to resume input.") }
-            observeWindowCoverage()
+            timedPoll("projectedCoverage") { observeWindowCoverage() }
             projector.recordStatusPoll(started: started)
         } else {
-            refreshStatus()
-            repairConfirmedSpanIfNeeded()
-            checkGraphicsReset()
-            observeWindowCoverage()
+            timedPoll("clientsAndAddon") { refreshStatus(readWindow: false) }
+            timedPoll("repair") { repairConfirmedSpanIfNeeded() }
+            timedPoll("graphics") { checkGraphicsReset() }
+            pollWindow()
         }
         statusPollPeak = max(statusPollPeak, ProcessInfo.processInfo.systemUptime - started)
     }
 
-    func refreshStatus() {
+    @MainActor private func pollWindow() {
+        guard !demoTitleBar else { return }
+        guard trusted, let app = selectedWowApp(), placementID == nil, trial == nil, !hasInterruptedTrial else {
+            passivePoll.invalidate()
+            try? windowCoverage.withdraw()
+            return
+        }
+        let session = holdID(app)
+        passivePoll.start(read: { PassiveWindowSample.read(app) }) { [weak self] sample in
+            guard let self, !self.projector.running, self.placementID == nil, self.trial == nil,
+                  !self.hasInterruptedTrial, let current = self.selectedWowApp(),
+                  self.holdID(current) == session, !app.isTerminated, self.trusted, Accessibility.isTrusted()
+            else { return }
+            self.timedPoll("coverageAndStatus") {
+                self.showWindow(frame: sample?.frame, titled: sample?.titled == true)
+                self.observeWindowCoverage(sample: sample)
+            }
+        }
+    }
+
+    func refreshStatus() { refreshStatus(readWindow: true) }
+
+    private func refreshStatus(readWindow: Bool) {
+        if readWindow { passivePoll.invalidate() }
         guard !demoTitleBar else { return } // the example state for --render-screens stays as it is
         trusted = Accessibility.isTrusted()
         separateSpaces = Screens.separateSpaces
@@ -351,9 +391,18 @@ final class AppModel: ObservableObject {
             updatePlan()
         }
         wowRunning = selectedWowApp() != nil
-        if wowRunning, let w = selectedWowWindow(), let f = w.frame {
+        if !wowRunning || !trusted {
+            showWindow(frame: nil, titled: false)
+        } else if readWindow {
+            let window = selectedWowWindow()
+            showWindow(frame: window?.frame, titled: window?.hasTitleBar == true)
+        }
+    }
+
+    private func showWindow(frame: ScreenRect?, titled: Bool) {
+        if let f = frame {
             wowWindow = "\(Geometry.format(f.width)) x \(Geometry.format(f.height)) points"
-                + (w.hasTitleBar ? ", windowed" : ", borderless")
+                + (titled ? ", windowed" : ", borderless")
         } else {
             if wowRunning, trusted, !CGPreflightScreenCaptureAccess() {
                 wowWindow = "no window yet. " + Self.recordingGuidance
@@ -543,25 +592,24 @@ final class AppModel: ObservableObject {
                                       sessions: Set(sameInstall.map { $0.choice.id }))
     }
 
-    @MainActor private func coverageWindow() -> (app: NSRunningApplication, frame: ScreenRect, title: Double)? {
+    @MainActor private func coverageWindow(_ sample: PassiveWindowSample?) -> (app: NSRunningApplication, frame: ScreenRect, title: Double)? {
         if projector.running {
             guard let app = selectedWowApp(), let measured = projector.validatedCoverage(pid: app.processIdentifier)
             else { return nil }
             return (app, measured.frame, measured.title)
         }
-        guard let window = selectedWowWindow(), window.isVisibleStandardWindow,
-              let frame = window.frame, let titled = window.observedTitleBar else { return nil }
-        let title = titled ? TitleBarHeight.forBundle(window.app.bundleURL, systemStandard: WowWindow.standardTitleBar,
+        guard let sample, sample.standard, let titled = sample.titled, let app = selectedWowApp() else { return nil }
+        let title = titled ? TitleBarHeight.forBundle(app.bundleURL, systemStandard: WowWindow.standardTitleBar,
                                                      assumeCompatibilityWhenUnknown: true) : 0
-        return (window.app, frame, title)
+        return (app, sample.frame, title)
     }
 
-    @MainActor private func observeWindowCoverage() {
+    @MainActor private func observeWindowCoverage(sample: PassiveWindowSample? = nil) {
         let console = CGSessionCopyCurrentDictionary() as? [String: Any]
         guard !demoTitleBar, !monitoringPaused, trusted, placementID == nil, trial == nil, !hasInterruptedTrial,
               console?[kCGSessionOnConsoleKey] as? Bool == true, console?[kCGSessionLoginDoneKey] as? Bool == true,
               ProcessInfo.processInfo.environment["SSH_CONNECTION"] == nil,
-              let install = install, addon?.installed == true, let window = coverageWindow(),
+              let install = install, addon?.installed == true, let window = coverageWindow(sample),
               let folder = window.app.bundleURL.flatMap(AddonInstall.clientFolder(forBundle:)),
               folder.resolvingSymlinksInPath().standardizedFileURL.path ==
                   install.wowFolder.resolvingSymlinksInPath().standardizedFileURL.path,
@@ -859,7 +907,8 @@ final class AppModel: ObservableObject {
                 endPlacement()
             } catch PlanError.windowCoverage {
                 let hint = desired.nativeMenuHint(workArea: workAreas[desired.mainhand.id], sourceID: sourceID)
-                reject(hint ?? PlanError.windowCoverage.localizedDescription)
+                let measured = ScreenRect.fromTopLeft(actual, primaryHeight: primaryHeight)
+                reject(hint ?? desired.nativeSizeHint(measured, sourceID: sourceID) ?? PlanError.windowCoverage.localizedDescription)
             } catch {
                 reject(error.localizedDescription)
             }
@@ -981,6 +1030,7 @@ final class AppModel: ObservableObject {
             let client = selectedClientID, folder = wowFolder, settings = layoutSettings
             let main = mainhandID, workspace = workspaceID
             let expectedLayout = plan
+            passivePoll.invalidate()
             statusPollPeak = 0
             projector.start(game: game, source: plan.mainhand.id) { [weak self] in
                 guard let self else { return false }
@@ -1497,6 +1547,7 @@ final class AppModel: ObservableObject {
     }
 
     private func displaysChanged() {
+        passivePoll.invalidate()
         endProjection?()
         displayTimer?.invalidate()
         refreshDisplays()
@@ -1843,6 +1894,7 @@ final class AppModel: ObservableObject {
             "Background monitoring \(monitoringPaused ? "paused" : "active")",
             "Accessibility \(allowed ? "allowed" : "unavailable"), separate Spaces \(separateSpaces ? "on" : "off"), span test \(trialPending ? "pending" : "inactive")",
             "Status poll peak since projection start or launch: \(Int((statusPollPeak * 1000).rounded())) ms",
+            pollSummary,
             "Screen Recording: \(CGPreflightScreenCaptureAccess() ? "allowed" : "not granted")",
             "WoW title bar estimate: \(Geometry.format(bar)) pt (AppKit standard \(Geometry.format(WowWindow.standardTitleBar)) pt)",
         ]

@@ -38,9 +38,10 @@ struct WowWindow {
     }
 
     /// WoW's main window, else its first
-    static func find(app: NSRunningApplication) -> WowWindow? {
+    static func find(app: NSRunningApplication, readTimeout: Float? = nil) -> WowWindow? {
         guard !app.isTerminated else { return nil }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        if let readTimeout { AXUIElementSetMessagingTimeout(axApp, readTimeout) }
         var value: CFTypeRef?
         if AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &value) == .success,
            let v = value, CFGetTypeID(v) == AXUIElementGetTypeID() {

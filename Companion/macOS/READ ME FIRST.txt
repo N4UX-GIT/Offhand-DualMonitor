@@ -59,7 +59,13 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   Display on the right. To ask macOS to remember it, tick Set as Default
   if available, then click Choose Display. If asked again, choose Extended
   Display each time.
-  Wait for Connected, then choose the displayed Offhand source in Setup.
+  Wait for Connected. To keep a preferred macOS Native position, move the
+  virtual display in System Settings > Displays > Arrange, then choose
+  Remember Position in Advanced. Companion tries to restore it on creation
+  with matching monitors and dimensions. Forget Position clears that choice.
+  Choose the displayed Offhand source in Setup. With Split a display on
+  macOS Native, Companion can fit a small right-edge gap using the actual
+  window size. An odd width gives Mainhand the extra pixel.
   You can also use an extended virtual display you have already configured.
   Keep a single-display layout with Mainhand and one Workspace on that source.
   If macOS reserves space at the top and WoW shrinks, try System Settings >

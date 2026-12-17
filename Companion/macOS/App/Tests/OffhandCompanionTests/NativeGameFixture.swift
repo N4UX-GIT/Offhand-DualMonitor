@@ -30,7 +30,7 @@ final class NativeGameFixture {
         let original = window.frame
         let before = try await settledFrame()
         let target = desired.frame
-        // Simulate either the exact requested bounds or the six-point right edge gap.
+        // Simulate the requested bounds and measured right-edge gaps.
         window.setFrame(CGRect(x: target.x, y: target.y, width: target.width - Double(shortfall),
                                height: target.height), display: true)
         defer { window.setFrame(original, display: true) }
@@ -145,6 +145,8 @@ final class NativeGameFixture {
         XCTAssertEqual(result, .completed)
         do {
             model.pollStatus()
+            XCTAssertTrue(model.pollSummary.contains("projectedCoverage="))
+            XCTAssertFalse(model.pollSummary.contains("clientsAndAddon="))
             let coverage = try XCTUnwrap(projector.validatedCoverage(pid: game.pid))
             XCTAssertEqual(coverage.frame, plan.frame.topLeft(primaryHeight: Screens.primaryHeight))
             XCTAssertEqual(coverage.title, 28)

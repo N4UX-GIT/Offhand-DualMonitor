@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import OffhandCore
 @testable import OffhandCompanion
 
 final class NativeRegistrationTests: XCTestCase {
@@ -13,11 +14,14 @@ final class NativeRegistrationTests: XCTestCase {
         let fixture = NativeGameFixture()
         defer { fixture.window.close() }
         let pid = ProcessInfo.processInfo.processIdentifier
-        let controller = VirtualSourceController(runningGamePIDs: { [pid] })
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = VirtualSourceController(positionDefaults: defaults, runningGamePIDs: { [pid] })
         controller.provider = .native
         let initialScreens = screenIDs()
         let initialOnline = try onlineIDs()
-        for (width, height, shortfall) in [(1920, 1080, 0), (3840, 1108, 0), (3840, 1108, 6)] {
+        for (width, height, shortfall) in [(1920, 1080, 0), (3840, 1108, 0), (3840, 1108, 6), (3840, 1108, 11)] {
             controller.connect(width: String(width), height: String(height), allowed: {})
             try await waitUntilFinished(controller)
             print("DISPLAY-PROBE Companion \(width)x\(height) \(controller.lastDiagnostic)")
@@ -43,6 +47,18 @@ final class NativeRegistrationTests: XCTestCase {
                     print("DISPLAY-PROBE protected occupied source \(id)")
                 }
             }
+            if shortfall == 11 {
+                let snapshot = try XCTUnwrap(NativeSourcePosition.snapshot(id))
+                var moved = snapshot.source
+                moved.frame.x = -moved.frame.width
+                moved.frame.y = Screens.primaryHeight - moved.frame.height
+                let position = try XCTUnwrap(NativeSourcePosition(source: moved, others: snapshot.others))
+                let result = position.restore(id)
+                print("DISPLAY-PROBE manual arrangement \(result)")
+                try await waitForLeftPosition(id)
+                controller.rememberPosition()
+                XCTAssertTrue(controller.hasPosition, controller.status)
+            }
             controller.disconnect(allowed: {})
             try await waitUntilFinished(controller)
             XCTAssertNil(controller.activeNativeDisplayID, controller.removalDiagnostic)
@@ -51,6 +67,58 @@ final class NativeRegistrationTests: XCTestCase {
             XCTAssertEqual(screenIDs(), initialScreens)
             print("DISPLAY-PROBE Companion disconnected id=\(id) \(controller.lastDiagnostic)")
         }
+        let reopened = VirtualSourceController(positionDefaults: defaults, runningGamePIDs: { [pid] })
+        reopened.provider = .native
+        XCTAssertTrue(reopened.hasPosition)
+        reopened.connect(width: "3840", height: "1108", allowed: {})
+        try await waitUntilFinished(reopened)
+        print("DISPLAY-PROBE reconnect \(reopened.lastDiagnostic)")
+        let newID = try XCTUnwrap(reopened.activeNativeDisplayID)
+        XCTAssertTrue(reopened.lastDiagnostic.contains("saved position"), reopened.lastDiagnostic)
+        try await waitForLeftPosition(newID)
+        reopened.forgetPosition()
+        XCTAssertFalse(reopened.hasPosition)
+        reopened.disconnect(allowed: {})
+        try await waitUntilFinished(reopened)
+        XCTAssertEqual(try onlineIDs(), initialOnline)
+        XCTAssertEqual(screenIDs(), initialScreens)
+    }
+
+    @MainActor
+    private func waitForLeftPosition(_ id: CGDirectDisplayID) async throws {
+        for _ in 0..<50 {
+            Self.pumpEvents()
+            if let snapshot = NativeSourcePosition.snapshot(id), snapshot.source.frame.x == -3840,
+               CGDisplayBounds(id).origin == CGPoint(x: -3840, y: 0) { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTFail("Quartz and AppKit did not agree on saved left position: \(CGDisplayBounds(id))")
+    }
+
+    func testPositionFollowsCornerWithNewIDsAndRejectsOverlap() throws {
+        func screen(_ id: UInt32, _ x: Double, _ y: Double, _ width: Double) -> Display {
+            Display(number: Int(id), id: id, name: "Panel",
+                    frame: ScreenRect(x: x, y: y, width: width, height: id == 4 ? 1108 : 1080),
+                    scale: 1, isPrimary: id == 1, persistentID: String(id))
+        }
+        let main = screen(1, 0, 0, 2560)
+        var left = screen(3, -631, -1080, 1920)
+        var right = screen(2, 1289, -1080, 1920)
+        var source = screen(4, -4471, 0, 3840)
+        let saved = try XCTUnwrap(NativeSourcePosition(source: source, others: [main, left, right]))
+        source.id = 26
+        source.frame.x = 2560
+        left.id = 14
+        XCTAssertEqual(saved.target(source: source, others: [right, main, left])?.x, -4471)
+        left.frame.x = -641
+        XCTAssertEqual(saved.target(source: source, others: [main, left, right])?.x, -4481)
+        XCTAssertNil(saved.target(source: source, others: [main, left]))
+        right.frame.x = -2561
+        right.frame.y = 0
+        XCTAssertNil(saved.target(source: source, others: [main, left, right]))
+        right.frame.y = -1080
+        right.persistentID = left.persistentID
+        XCTAssertNil(saved.target(source: source, others: [main, left, right]))
     }
 
     @MainActor

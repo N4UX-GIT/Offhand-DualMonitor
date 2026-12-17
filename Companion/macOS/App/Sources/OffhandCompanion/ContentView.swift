@@ -163,6 +163,16 @@ struct ContentView: View {
                         .disabled(!source.canDisconnectSource)
                 }
                 .disabled(source.busy || projector.running)
+                if source.provider == .native && (source.activeNativeDisplayID != nil || source.hasPosition) {
+                    HStack {
+                        Button("Remember Position") { source.rememberPosition() }
+                            .disabled(source.activeNativeDisplayID == nil)
+                        Button("Forget Position") { source.forgetPosition() }
+                            .disabled(!source.hasPosition)
+                    }.disabled(source.busy || projector.running)
+                    Text("Move the virtual display in System Settings > Displays > Arrange, then remember its position. Companion will try to restore it when you reconnect with the same monitors and size.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                }
                 if let name = source.name { Text(name).font(.caption).textSelection(.enabled) }
                 if !source.status.isEmpty { Text(source.status).font(.caption).textSelection(.enabled) }
                 Text("Keep a layout with Mainhand and one Workspace on the same extended virtual display. Move the two projection windows onto your monitors (positions are remembered).")

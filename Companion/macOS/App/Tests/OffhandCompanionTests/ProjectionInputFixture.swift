@@ -58,20 +58,20 @@ final class FixtureDestination: ProjectionDestination {
 extension NativeGameFixture {
     func verifyProjectionInput(projector: WorkspaceProjector, pattern: GamePattern, width: Int) throws {
         XCTAssertTrue(projector.ready, projector.diagnosticDetail)
-        let half = width / 2
         let source = window.frame
         for role in ["Mainhand", "Workspace"] {
-            let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.title == "Offhand · " + role })
+            let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.title == "Offhand Â· " + role })
             let view = try XCTUnwrap(panel.contentView)
             view.layoutSubtreeIfNeeded()
             let bridge = try XCTUnwrap(projector.projectionTargets().first { $0.role == role })
-            let origin = role == "Mainhand" ? half : 0
+            let origin = role == "Mainhand" ? width / 2 : 0
+            let regionWidth = role == "Mainhand" ? width - origin : width / 2
             let image = bridge.imageRect
             XCTAssertEqual(bridge.sourceRect, CGRect(x: source.minX + CGFloat(origin),
-                y: Screens.primaryHeight - source.maxY + 28, width: CGFloat(half), height: 1080))
+                y: Screens.primaryHeight - source.maxY + 28, width: CGFloat(regionWidth), height: 1080))
             // Pixel centers exercise both sides of the seam and the outermost canvas columns.
             func sample(_ x: Int, _ y: Int) throws -> (local: CGPoint, expected: CGPoint) {
-                let screen = CGPoint(x: image.minX + (CGFloat(x) + 0.5) * image.width / CGFloat(half),
+                let screen = CGPoint(x: image.minX + (CGFloat(x) + 0.5) * image.width / CGFloat(regionWidth),
                                      y: image.maxY - (CGFloat(y) + 0.5) * image.height / 1080)
                 let expected = CGPoint(x: source.minX + CGFloat(origin + x) + 0.5,
                                        y: Screens.primaryHeight - source.minY - CGFloat(y) - 0.5)
@@ -107,8 +107,8 @@ extension NativeGameFixture {
             }
 
             let first = try sample(0, 37)
-            let last = try sample(half - 1, 1042)
-            let middle = try sample(half / 2, 504)
+            let last = try sample(regionWidth - 1, 1042)
+            let middle = try sample(regionWidth / 2, 504)
             let start = pattern.events.count
             try mouse(.leftMouseDown, first.local)
             XCTAssertEqual(pattern.events.count, start, "Input starts disabled")
@@ -143,7 +143,7 @@ extension NativeGameFixture {
                 XCTAssertEqual(event.location.y, point.expected.y, accuracy: 0.01, "\(role) \(event.type)")
             }
             XCTAssertTrue(events[0].flags.contains(.maskShift))
-            XCTAssertEqual(events[5].getIntegerValueField(.mouseEventDeltaX), Int64(half / 2))
+            XCTAssertEqual(events[5].getIntegerValueField(.mouseEventDeltaX), Int64(regionWidth / 2))
             XCTAssertEqual(events[5].getIntegerValueField(.mouseEventDeltaY), -467)
             XCTAssertEqual(events[4].getIntegerValueField(.mouseEventNumber), events[7].getIntegerValueField(.mouseEventNumber))
             XCTAssertEqual(events[10].getIntegerValueField(.mouseEventNumber), events[12].getIntegerValueField(.mouseEventNumber))
@@ -151,7 +151,7 @@ extension NativeGameFixture {
             XCTAssertEqual(events[8].getIntegerValueField(.scrollWheelEventDeltaAxis2), -1)
             XCTAssertEqual(events[9].getIntegerValueField(.scrollWheelEventDeltaAxis1), -3)
             XCTAssertEqual(events[9].getIntegerValueField(.scrollWheelEventDeltaAxis2), 1)
-            print("INPUT-PROBE \(role) width=\(width) x=\(origin)...\(origin + half - 1) received=\(events.count) clicks, drag, scroll, cancel")
+            print("INPUT-PROBE \(role) width=\(width) x=\(origin)...\(origin + regionWidth - 1) received=\(events.count) clicks, drag, scroll, cancel")
         }
     }
 }

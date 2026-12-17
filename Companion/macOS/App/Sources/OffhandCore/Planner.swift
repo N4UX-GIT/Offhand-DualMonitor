@@ -69,6 +69,17 @@ public struct SpanPlan {
         return false
     }
 
+    // Allow up to 0.5% at 1x, preserving the previous six-point allowance
+    // on small displays and never accepting more than 16 missing columns.
+    private var nativeWidthAllowance: Double { min(16, max(6, floor(frame.width / 200))) }
+
+    public func nativeSizeHint(_ observed: ScreenRect, sourceID: UInt32?) -> String? {
+        guard isNativeSplit(sourceID: sourceID) else { return nil }
+        let size = "\(Geometry.format(observed.width)) x \(Geometry.format(observed.height))"
+        let requested = "\(Geometry.format(frame.width)) x \(Geometry.format(frame.height))"
+        return "WoW reached \(size) of \(requested) pt. Keep the window aligned at full height with at most \(Int(nativeWidthAllowance)) pt missing on the right."
+    }
+
     public func nativeMenuHint(workArea: ScreenRect?, sourceID: UInt32?) -> String? {
         guard isNativeSplit(sourceID: sourceID), let workArea,
               workArea.top < frame.top, workArea.y == frame.y,
@@ -98,7 +109,7 @@ public struct SpanPlan {
         var coverageFrame = frame
         if isNativeSplit(sourceID: nativeSourceID),
            observed.x == frame.x, observed.y == frame.y, observed.height == frame.height,
-           (1...6).contains(frame.width - observed.width), observed.width.rounded() == observed.width {
+           (1...nativeWidthAllowance).contains(frame.width - observed.width), observed.width.rounded() == observed.width {
             coverageFrame.width = observed.width
         }
         guard selected.allSatisfy(displays.contains), visible.count == selected.count,

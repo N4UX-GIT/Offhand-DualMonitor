@@ -44,12 +44,39 @@ final class VirtualSourceController: ObservableObject {
         activeNativeDisplayID != nil || (provider == .betterDisplay && name != nil)
     }
 
+    private static let positionKey = "nativeSourcePositionV1"
+    private let positionDefaults: UserDefaults
+    @Published private(set) var hasPosition: Bool
+
+    @MainActor func rememberPosition() {
+        guard !busy, let id = activeNativeDisplayID,
+              let snapshot = NativeSourcePosition.snapshot(id),
+              let saved = NativeSourcePosition(source: snapshot.source, others: snapshot.others),
+              let data = try? JSONEncoder().encode(saved) else {
+            status = "Cannot identify this arrangement. Check Displays > Arrange and try again."
+            return
+        }
+        positionDefaults.set(data, forKey: Self.positionKey)
+        hasPosition = true
+        status = "Saved this virtual display position for future connections."
+    }
+
+    @MainActor func forgetPosition() {
+        guard !busy else { return }
+        positionDefaults.removeObject(forKey: Self.positionKey)
+        hasPosition = false
+        status = "Forgot the saved position. The current display stays where it is."
+    }
+
     private let nativeDisplay = NativeVirtualDisplay()
     private let runningGamePIDs: () throws -> Set<Int32>
     private let directory: URL
     private var record: URL { directory.appendingPathComponent("source-id") }
 
-    init(runningGamePIDs: @escaping () throws -> Set<Int32> = MacWoWProcesses.runningPIDs) {
+    init(positionDefaults: UserDefaults = .standard,
+         runningGamePIDs: @escaping () throws -> Set<Int32> = MacWoWProcesses.runningPIDs) {
+        self.positionDefaults = positionDefaults
+        self.hasPosition = positionDefaults.data(forKey: Self.positionKey) != nil
         self.runningGamePIDs = runningGamePIDs
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Offhand Companion/Virtual Display", isDirectory: true)
@@ -102,6 +129,8 @@ final class VirtualSourceController: ObservableObject {
                                           allowed: @escaping @MainActor () throws -> Void) {
         let directory = self.directory
         let native = self.nativeDisplay
+        let savedPosition = positionDefaults.data(forKey: Self.positionKey)
+            .flatMap { try? JSONDecoder().decode(NativeSourcePosition.self, from: $0) }
         let actionLabel = mode.map { "connect \($0.resolution)" } ?? "disconnect"
         DispatchQueue.global(qos: .userInitiated).async {
             let message: String
@@ -120,13 +149,22 @@ final class VirtualSourceController: ObservableObject {
                         }, pause: {
                             Thread.sleep(forTimeInterval: 0.5)
                         })
+                        var placement = ""
+                        if newActiveID == nil, let savedPosition {
+                            placement = DispatchQueue.main.sync {
+                                do { try allowed() }
+                                catch { return " Position unchanged. " + error.localizedDescription }
+                                return " " + savedPosition.restore(display)
+                            }
+                            diagnostic += ", position=\(placement)"
+                        }
                         let label = DispatchQueue.main.sync {
                             Screens.read().first(where: { $0.id == display })?.summary ?? "display ID \(display)"
                         }
                         newActiveID = display
                         newName = native.displayName
                         diagnostic += ", result=connected displayID \(display)"
-                        return "Connected at \(mode.resolution) (1x). In Setup select \(label) for Mainhand and one Workspace."
+                        return "Connected at \(mode.resolution) (1x). In Setup select \(label) for Mainhand and one Workspace.\(placement)"
                     }
                     try native.disconnect(checkRemoval: { id in
                         let gamePIDs = try self.runningGamePIDs()
