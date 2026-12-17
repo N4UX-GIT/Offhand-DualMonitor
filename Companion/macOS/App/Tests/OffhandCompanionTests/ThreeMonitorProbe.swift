@@ -252,7 +252,7 @@ final class ThreeMonitorProbe {
                 }
             }
             let elapsed = (clock.systemUptime - began) * 1000
-            let sample = try XCTUnwrap(projector.timingSnapshot)
+            let sample = try XCTUnwrap(projector.timingSnapshot, "\(mode.rawValue) poll \(index) \(projector.diagnosticDetail)")
             print("CADENCE-PROBE poll=\(index) elapsedMs=\(elapsed) delivered=\(sample.delivered) replaced=\(sample.replaced) longPending=\(sample.longPendingCount)")
             if index == 2 {
                 worker.start(read: { Thread.sleep(forTimeInterval: 1.04); return nil }) { _ in }
