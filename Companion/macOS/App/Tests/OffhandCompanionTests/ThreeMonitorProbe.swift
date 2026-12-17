@@ -50,9 +50,12 @@ final class ThreeMonitorProbe {
                 try await exercise(ids, bundle: bundle, width: width)
             }
         } catch {
+            print("DESKTOP-PROBE exercise failed before cleanup: \(error)")
             try await removeDisplays()
             throw error
         }
+        print("DESKTOP-PROBE waiting for fixture windows to close")
+        try await pause(750)
         try await removeDisplays()
         XCTAssertEqual(Set(Screens.read().map(\.id)), initial)
         print("DESKTOP-PROBE restored original display inventory")
@@ -60,11 +63,17 @@ final class ThreeMonitorProbe {
 
     private func removeDisplays() async throws {
         for display in displays.reversed() {
-            try await Task.detached {
-                try display.disconnect(checkRemoval: { _ in }, online: { id in
-                    DispatchQueue.main.sync { VirtualSourceController.stillListed(id) }
-                }, pause: { Thread.sleep(forTimeInterval: 0.25) })
-            }.value
+            do {
+                try await Task.detached {
+                    try display.disconnect(checkRemoval: { _ in }, online: { id in
+                        DispatchQueue.main.sync { VirtualSourceController.stillListed(id) }
+                    }, pause: { Thread.sleep(forTimeInterval: 0.5) })
+                }.value
+                print("DESKTOP-PROBE disconnected a fixture display")
+            } catch {
+                print("DESKTOP-PROBE disconnect failed: \(error)")
+                throw error
+            }
         }
     }
 
@@ -222,7 +231,10 @@ final class ThreeMonitorProbe {
         let start = clock.systemUptime
         // Use the external client's PID explicitly. It is deliberately not
         // registered as a game or permitted to touch an installed addon.
-        for index in 1...5 {
+        // The Intel host draws the 4K scene at a much lower cadence.
+        // Extend every comparison equally, preserving the frame requirement.
+        let pollCount = 7
+        for index in 1...pollCount {
             let deadline = start + Double(index) * 2
             while clock.systemUptime < deadline { try await pause(20) }
             let began = clock.systemUptime
@@ -255,8 +267,8 @@ final class ThreeMonitorProbe {
         XCTAssertGreaterThan(source.draws, 50)
         XCTAssertGreaterThan(projector.tapChecks, 0)
         print("PAIRED-PROBE mode=\(mode.rawValue) width=\(width) draws=\(source.draws) drawGap=\(source.peakDrawGapMS)ms/\(source.longDrawGaps) \(baseline.summary) \(watchdog)")
-        for _ in 0..<80 where replies < 5 && projector.running { try await pause(25) }
-        XCTAssertEqual(replies, 5, projector.diagnosticDetail)
+        for _ in 0..<80 where replies < pollCount && projector.running { try await pause(25) }
+        XCTAssertEqual(replies, pollCount, projector.diagnosticDetail)
         if mode != .combined { return }
         // Positive control, separate from baseline. A blocked UI queue should
         // age the pending delivery while the capture worker replaces frames.
@@ -360,7 +372,15 @@ final class ThreeMonitorProbe {
         let beyond = try await move(right.imageRect.midX, right.imageRect.minY + 8)
         XCTAssertTrue(content.contains(beyond))
         XCTAssertEqual(beyond.y, bottom.y, accuracy: 1)
-        let released = try await move(content.midX, content.minY - 5)
+        var released = try await move(content.midX, content.minY - 5)
+        // Only post the motion once. Observe the destination process until
+        // the tap and the overlay have both processed that event.
+        for _ in 0..<12 {
+            if !game.displayFrame.contains(released) && overlays().isEmpty { break }
+            try await pause(40)
+            let cursor = try await client.observe().cursor
+            released = CGPoint(x: cursor.x, y: Screens.primaryHeight - cursor.y)
+        }
         XCTAssertFalse(game.displayFrame.contains(released))
         XCTAssertFalse(targets.contains { $0.imageRect.contains(released) })
         XCTAssertTrue(overlays().isEmpty)
