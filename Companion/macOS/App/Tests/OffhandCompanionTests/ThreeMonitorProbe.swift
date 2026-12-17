@@ -173,6 +173,7 @@ final class ThreeMonitorProbe {
             let projector = model.projector
             #if DEBUG
             projector.synchronousProbe = mode == .synchronous
+            projector.compareTapSchedule = mode == .sustained
             projector.mainTapProbe = mode == .baseline || mode == .synchronous
             projector.previousDeliveryProbe = mode != .combined && mode != .sustained
             #endif
