@@ -34,6 +34,20 @@ func checkProjectionTiming() {
     check(capture.summary.contains("anySample=120ms/1@") && capture.summary.contains("callbackExcess50=1") &&
           capture.summary.contains("prepare=65ms/1@") && capture.summary.contains("present=80ms/1@"),
           "separate excess callback spacing, sample preparation and UI presentation")
+    var paired = ProjectionTiming()
+    paired.received(pts: 0, at: 10, replacing: false)
+    paired.dequeued(at: 10)
+    paired.heartbeat(at: 10.1, unchanged: true)
+    paired.received(pts: 0.4, at: 10.4, replacing: false)
+    paired.dequeued(at: 10.402)
+    check(paired.gapSummary.contains("firstCallbackMs=400.0 firstSourceStepMs=400.0") &&
+          paired.gapSummary.contains("arrivals=1 idleSamples=1"), "pair source spacing with one delivery gap")
+    paired.received(pts: 0.42, at: 10.42, replacing: false)
+    paired.received(pts: 1.2, at: 11.2, replacing: true)
+    paired.dequeued(at: 11.21)
+    check(paired.gapSummary.contains("firstCallbackMs=18.0 firstSourceStepMs=20.0") &&
+          paired.gapSummary.contains("newestWaitMs=10.0 arrivals=2 idleSamples=0"),
+          "do not blame a later source gap when a frame was already waiting")
     var upstream = ProjectionTiming()
     var blocked = ProjectionTiming()
     blocked.received(pts: 0, at: 10, replacing: false)

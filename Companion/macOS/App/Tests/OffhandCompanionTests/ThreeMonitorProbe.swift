@@ -164,19 +164,26 @@ final class ThreeMonitorProbe {
         #else
         let modes: [Path] = [.combined]
         #endif
-        for mode in modes {
+        // Run the unchanged production path continuously before any
+        // artificial stalls or expensive debug controls on the 3834 client.
+        let trials: [Path] = width == 3834 ? [.sustained] + modes : modes
+        for mode in trials {
             defaults.set(false, forKey: "projection.pointerOverlay")
             let model = AppModel(demo: false)
             let projector = model.projector
             #if DEBUG
             projector.synchronousProbe = mode == .synchronous
             projector.mainTapProbe = mode == .baseline || mode == .synchronous
-            projector.previousDeliveryProbe = mode != .combined
+            projector.previousDeliveryProbe = mode != .combined && mode != .sustained
             #endif
             projector.start(game: game, source: source.id, selectionCurrent: { !client.process.isTerminated })
             defer { projector.stop() }
             for _ in 0..<100 where !projector.ready { try await pause(100) }
             guard projector.ready, projector.cursorBridgeActive else { throw ProjectionError(projector.diagnosticDetail) }
+            defer {
+                // Capture failures even when a stopped stream has no live snapshot.
+                print("PHASE-PROBE mode=\(mode.rawValue) width=\(width) \(projector.validationSummary)")
+            }
             try await measure(model, client: client, pid: moved.pid, width: width, mode: mode)
             if mode == .combined {
                 #if DEBUG
@@ -220,7 +227,7 @@ final class ThreeMonitorProbe {
         }
     }
 
-    private enum Path: String { case synchronous, baseline, tapWorker, combined }
+    private enum Path: String { case synchronous, baseline, tapWorker, combined, sustained }
 
     private func measure(_ model: AppModel, client: ClientProcess, pid: pid_t, width: Int, mode: Path) async throws {
         _ = try await client.observe()
@@ -234,14 +241,15 @@ final class ThreeMonitorProbe {
         // The Intel host draws the 4K scene at a much lower cadence.
         // Extend every comparison equally, preserving the frame requirement.
         #if arch(x86_64)
-        let pollCount = 7
+        let pollCount = mode == .sustained ? 15 : 7
         #else
-        let pollCount = 5
+        let pollCount = mode == .sustained ? 15 : 5
         #endif
         for index in 1...pollCount {
             let deadline = start + Double(index) * 2
             while clock.systemUptime < deadline { try await pause(20) }
             let began = clock.systemUptime
+            guard projector.running else { throw ProjectionError("\(mode.rawValue) before poll \(index) \(projector.diagnosticDetail)") }
             model.pollStatus()
             guard projector.running else { throw ProjectionError("\(mode.rawValue) poll \(index) \(projector.diagnosticDetail)") }
             if mode == .synchronous {
@@ -259,19 +267,23 @@ final class ThreeMonitorProbe {
             let elapsed = (clock.systemUptime - began) * 1000
             let sample = try XCTUnwrap(projector.timingSnapshot, "\(mode.rawValue) poll \(index) \(projector.diagnosticDetail)")
             print("CADENCE-PROBE poll=\(index) elapsedMs=\(elapsed) delivered=\(sample.delivered) replaced=\(sample.replaced) longPending=\(sample.longPendingCount)")
-            if index == 2 {
+            if mode == .sustained && index.isMultiple(of: 3) {
+                print("LOAD-PROBE elapsed=\(clock.systemUptime - start) \(sample.summary) \(projector.validationSummary)")
+            }
+            if index == 2 && mode != .sustained {
                 worker.start(read: { Thread.sleep(forTimeInterval: 1.04); return nil }) { _ in }
             }
         }
         let baseline = try XCTUnwrap(projector.timingSnapshot)
         XCTAssertFalse(worker.busy)
-        XCTAssertGreaterThanOrEqual(worker.peak, 1)
+        if mode != .sustained { XCTAssertGreaterThanOrEqual(worker.peak, 1) }
         XCTAssertGreaterThan(baseline.delivered, 50, "Moving client must supply a sustained stream")
         let watchdog = projector.watchdogSummary
         let source = try await client.observe()
         XCTAssertGreaterThan(source.draws, 50)
         XCTAssertGreaterThan(projector.tapChecks, 0)
         print("PAIRED-PROBE mode=\(mode.rawValue) width=\(width) draws=\(source.draws) drawGap=\(source.peakDrawGapMS)ms/\(source.longDrawGaps) \(baseline.summary) \(watchdog)")
+        print("MEASURED-PHASE mode=\(mode.rawValue) width=\(width) \(projector.validationSummary)")
         for _ in 0..<80 where replies < pollCount && projector.running { try await pause(25) }
         XCTAssertEqual(replies, pollCount, projector.diagnosticDetail)
         if mode != .combined { return }

@@ -57,6 +57,9 @@ import WorkspaceProjection
     private var reader: WatchdogReader?
     private var stagePeaks: [String: TimeInterval] = [:]
     private var completedChecks = 0
+    private var slowestValidation: WatchdogTrace.Report?
+    var validationSummary: String { slowestValidation?.summary ?? "no worker report" }
+    private var stoppedSkips = 0
     private var uiSeconds: TimeInterval = 0
     private var launchCost: TimeInterval = 0
     #if DEBUG
@@ -130,7 +133,7 @@ import WorkspaceProjection
         let fields = stagePeaks.keys.sorted().map { key in
             "\(key)=\(String(format: "%.2f", (stagePeaks[key] ?? 0) * 1000))"
         }
-        return "Watchdog (ms): checks=\(completedChecks) skipped=\(reader?.skipped ?? 0) tapChecks=\(tapChecks) tapRepairs=\(tapRepairs) mainTotal=\(Int((uiSeconds * 1000).rounded())) peaks " + fields.joined(separator: " ")
+        return "Watchdog (ms): checks=\(completedChecks) skipped=\(reader?.skipped ?? stoppedSkips) tapChecks=\(tapChecks) tapRepairs=\(tapRepairs) mainTotal=\(Int((uiSeconds * 1000).rounded())) peaks " + fields.joined(separator: " ")
     }
 
     private func recordCheck(_ durations: CaptureCheck.Durations) {
@@ -170,9 +173,15 @@ import WorkspaceProjection
             let snapshot = try game.captureCheck()
             let launched = uptime
             let requestID = coverageRequest?.id
-            let accepted = reader.submit(read: { try snapshot.read() }) { [weak self] result in
+            let accepted = reader.submit(read: { trace in
+                try snapshot.read(stage: trace.enter)
+            }) { [weak self] result in
                 guard let self, self.frames.session == session, self.target === game else { return }
                 let resumed = self.uptime
+                if let report = reader.lastReport,
+                   report.expired || report.elapsed > (self.slowestValidation?.elapsed ?? 0) {
+                    self.slowestValidation = report
+                }
                 do {
                     let durations = try result.get()
                     self.peak("workerRoundTrip", resumed - launched)
@@ -256,7 +265,8 @@ import WorkspaceProjection
         } ?? ""
         return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)" + timing
             + (cursorBridge.map { "\n" + $0.diagnosticDetail } ?? "")
-            + (completedChecks > 0 ? "\n" + watchdogSummary : "")
+            + (completedChecks > 0 || slowestValidation != nil ? "\n" + watchdogSummary : "")
+            + (slowestValidation == nil ? "" : "\n" + validationSummary)
     }
 
     nonisolated override init() { super.init() }
@@ -283,6 +293,8 @@ import WorkspaceProjection
         tapChecks = 0
         tapRepairs = 0
         completedChecks = 0
+        stoppedSkips = 0
+        slowestValidation = nil
         uiSeconds = 0
         stagePeaks.removeAll()
         lastTiming = nil
@@ -826,6 +838,7 @@ import WorkspaceProjection
         Task { try? await activeStream?.stopCapture() }
         watchdog?.invalidate()
         watchdog = nil
+        if let reader { stoppedSkips = reader.skipped }
         reader?.invalidate()
         reader = nil
         let pending = coverageRequest

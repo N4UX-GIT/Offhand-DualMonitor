@@ -43,11 +43,17 @@ struct GameWindow: Sendable {
     }
 
     static func readWindow(of app: NSRunningApplication, windowID: CGWindowID? = nil,
-                           requireOnScreen: Bool = true) throws -> GameWindow {
+                           requireOnScreen: Bool = true,
+                           stage: (CaptureCheck.Phase) -> Void = { _ in }) throws -> GameWindow {
         let options: CGWindowListOption = windowID == nil ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionIncludingWindow
+        stage(.application)
         guard let launch = app.launchDate, let bundle = app.bundleURL,
-              !app.isTerminated, (!requireOnScreen || !app.isHidden),
-              let entries = CGWindowListCopyWindowInfo(options, windowID ?? kCGNullWindowID) as? [[String:Any]]
+              !app.isTerminated, (!requireOnScreen || !app.isHidden)
+        else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
+        stage(.windowInfo)
+        let info = CGWindowListCopyWindowInfo(options, windowID ?? kCGNullWindowID)
+        stage(.windowMatch)
+        guard let entries = info as? [[String:Any]]
         else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
         if let windowID {
             guard let entry = entries.first(where: {
@@ -97,13 +103,18 @@ public struct CaptureCheck: Sendable {
         public let process, window, display, layout: TimeInterval
     }
 
-    public func read() throws -> Durations {
+    public enum Phase: String, Sendable {
+        case process, application, windowInfo, windowMatch, display, layout
+    }
+
+    public func read(stage: (Phase) -> Void = { _ in }) throws -> Durations {
+        stage(.process)
         let clock = ProcessInfo.processInfo
         let start = clock.systemUptime
         guard let app = NSRunningApplication(processIdentifier: window.pid),
               !app.isTerminated, let path = app.executableURL?.path, isGame(path)
         else { throw ProbeError("Show the selected WoW client on the virtual screen.") }
-        return try read(app: app, start: start)
+        return try read(app: app, start: start, stage: stage)
     }
 
     #if DEBUG
@@ -118,18 +129,21 @@ public struct CaptureCheck: Sendable {
     }
     #endif
 
-    private func read(app: NSRunningApplication, start: TimeInterval) throws -> Durations {
+    private func read(app: NSRunningApplication, start: TimeInterval,
+                      stage: (Phase) -> Void = { _ in }) throws -> Durations {
         let clock = ProcessInfo.processInfo
         let found = clock.systemUptime
-        let now = try GameWindow.readWindow(of: app, windowID: window.id, requireOnScreen: true)
+        let now = try GameWindow.readWindow(of: app, windowID: window.id, requireOnScreen: true, stage: stage)
         guard window.sameIdentity(now), window.frame == now.frame else {
             throw ProbeError("The confirmed game window changed. Check it before projecting again.")
         }
         let measured = clock.systemUptime
+        stage(.display)
         guard CGDisplayIsActive(display) != 0, CGDisplayIsInMirrorSet(display) == 0,
               CGDisplayBounds(display) == bounds
         else { throw ProbeError("The source display changed. Check the layout before projecting again.") }
         let checked = clock.systemUptime
+        stage(.layout)
         _ = try layoutData(url, digest: digest)
         return Durations(process: found - start, window: measured - found,
                          display: checked - measured, layout: clock.systemUptime - checked)
