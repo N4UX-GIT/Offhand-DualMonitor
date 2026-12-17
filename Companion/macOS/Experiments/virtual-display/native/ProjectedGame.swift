@@ -59,7 +59,7 @@ public final class ProjectedGame {
     }
 
     public convenience init(contents: Data, layoutURL: URL, pid: pid_t, windowID: CGWindowID, displayID: CGDirectDisplayID,
-                width: Int, height: Int, game: CGRect, work: CGRect, isGame: @escaping (String) -> Bool) throws {
+                width: Int, height: Int, game: CGRect, work: CGRect, isGame: @escaping @Sendable (String) -> Bool) throws {
         let digest = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
         let t = try GameTarget(digest: digest, isGame: isGame, requestInput: false, pid: pid, windowID: windowID)
         let g = t.geometry
@@ -80,6 +80,16 @@ public final class ProjectedGame {
         self.target = target
         self.mainhand = mainhand
         self.workspace = workspace
+    }
+
+    @MainActor public func captureCheck() throws -> CaptureCheck {
+        guard let game = target as? GameTarget else { throw ProbeError("No live projection target.") }
+        return game.captureCheck
+    }
+
+    @MainActor public func validateScreenScale() throws {
+        guard let game = target as? GameTarget, GameTarget.scale(of: game.display) == game.geometry.scale
+        else { throw ProbeError("The source display scale changed.") }
     }
 
     public func validateCapture() throws { try target.validateCapture() }

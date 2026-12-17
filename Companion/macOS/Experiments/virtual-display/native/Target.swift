@@ -18,7 +18,7 @@ private func layoutData(_ url: URL, digest: String) throws -> Data {
     return bytes
 }
 
-struct GameWindow {
+struct GameWindow: Sendable {
     let pid: pid_t, id: CGWindowID, launched: Date, frame: CGRect, bundle: URL
 
     static func find(isGame: (String) -> Bool, pid: pid_t? = nil, windowID: CGWindowID? = nil) throws -> GameWindow {
@@ -83,6 +83,59 @@ struct GameWindow {
     }
 }
 
+/// Immutable inputs only. The worker has no access to gesture state, the
+/// projector, or the live digest. Input still uses synchronous validation.
+public struct CaptureCheck: Sendable {
+    let window: GameWindow
+    let display: CGDirectDisplayID
+    let bounds: CGRect
+    let url: URL
+    let digest: String
+    let isGame: @Sendable (String) -> Bool
+
+    public struct Durations: Sendable {
+        public let process, window, display, layout: TimeInterval
+    }
+
+    public func read() throws -> Durations {
+        let clock = ProcessInfo.processInfo
+        let start = clock.systemUptime
+        guard let app = NSRunningApplication(processIdentifier: window.pid),
+              !app.isTerminated, let path = app.executableURL?.path, isGame(path)
+        else { throw ProbeError("Show the selected WoW client on the virtual screen.") }
+        return try read(app: app, start: start)
+    }
+
+    #if DEBUG
+    // The paired runner control uses the original workspace enumeration.
+    @MainActor public func readSynchronously() throws -> Durations {
+        let start = ProcessInfo.processInfo.systemUptime
+        guard let app = NSWorkspace.shared.runningApplications.first(where: {
+            !$0.isTerminated && $0.processIdentifier == window.pid &&
+            ($0.executableURL?.path).map(isGame) == true
+        }) else { throw ProbeError("Show the selected WoW client on the virtual screen.") }
+        return try read(app: app, start: start)
+    }
+    #endif
+
+    private func read(app: NSRunningApplication, start: TimeInterval) throws -> Durations {
+        let clock = ProcessInfo.processInfo
+        let found = clock.systemUptime
+        let now = try GameWindow.readWindow(of: app, windowID: window.id, requireOnScreen: true)
+        guard window.sameIdentity(now), window.frame == now.frame else {
+            throw ProbeError("The confirmed game window changed. Check it before projecting again.")
+        }
+        let measured = clock.systemUptime
+        guard CGDisplayIsActive(display) != 0, CGDisplayIsInMirrorSet(display) == 0,
+              CGDisplayBounds(display) == bounds
+        else { throw ProbeError("The source display changed. Check the layout before projecting again.") }
+        let checked = clock.systemUptime
+        _ = try layoutData(url, digest: digest)
+        return Durations(process: found - start, window: measured - found,
+                         display: checked - measured, layout: clock.systemUptime - checked)
+    }
+}
+
 final class GameTarget {
     static let syntheticEventTag: Int64 = 0x4F464648
     let window: GameWindow, geometry: SourceGeometry
@@ -93,9 +146,9 @@ final class GameTarget {
         digest = newDigest
     }
 
-    private let isGame: (String) -> Bool
+    private let isGame: @Sendable (String) -> Bool
 
-    init(digest: String, isGame: @escaping (String) -> Bool, requestInput: Bool = true,
+    init(digest: String, isGame: @escaping @Sendable (String) -> Bool, requestInput: Bool = true,
          pid: pid_t? = nil, windowID: CGWindowID? = nil) throws {
         self.isGame = isGame
         guard !requestInput || CGPreflightPostEventAccess() || CGRequestPostEventAccess() else {
@@ -150,6 +203,11 @@ final class GameTarget {
     func validate() throws {
         guard CGPreflightPostEventAccess() else { throw ProbeError("Accessibility permission changed.") }
         try validateCapture()
+    }
+
+    var captureCheck: CaptureCheck {
+        CaptureCheck(window: window, display: display, bounds: displayFrame, url: layoutURL,
+                     digest: digest, isGame: isGame)
     }
 
     func validateCapture() throws {

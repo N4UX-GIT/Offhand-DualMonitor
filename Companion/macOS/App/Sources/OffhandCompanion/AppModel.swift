@@ -340,7 +340,15 @@ final class AppModel: ObservableObject {
             let allowed = Accessibility.isTrusted()
             if trusted != allowed { trusted = allowed }
             if !allowed && projector.inputEnabled { projector.disarm(statusMessage: "Allow Accessibility to resume input.") }
-            timedPoll("projectedCoverage") { observeWindowCoverage() }
+            timedPoll("projectedCoverage") {
+                guard !demoTitleBar else { return }
+                projector.requestCoverage { [weak self] coverage in
+                    guard let self else { return }
+                    self.timedPoll("publishCoverage") {
+                        self.observeWindowCoverage(projected: coverage)
+                    }
+                }
+            }
             projector.recordStatusPoll(started: started)
         } else {
             timedPoll("clientsAndAddon") { refreshStatus(readWindow: false) }
@@ -592,9 +600,10 @@ final class AppModel: ObservableObject {
                                       sessions: Set(sameInstall.map { $0.choice.id }))
     }
 
-    @MainActor private func coverageWindow(_ sample: PassiveWindowSample?) -> (app: NSRunningApplication, frame: ScreenRect, title: Double)? {
+    @MainActor private func coverageWindow(_ sample: PassiveWindowSample?, projected: WorkspaceProjector.Coverage?)
+        -> (app: NSRunningApplication, frame: ScreenRect, title: Double)? {
         if projector.running {
-            guard let app = selectedWowApp(), let measured = projector.validatedCoverage(pid: app.processIdentifier)
+            guard let measured = projected, let app = selectedWowApp(), app.processIdentifier == measured.pid
             else { return nil }
             return (app, measured.frame, measured.title)
         }
@@ -604,12 +613,13 @@ final class AppModel: ObservableObject {
         return (app, sample.frame, title)
     }
 
-    @MainActor private func observeWindowCoverage(sample: PassiveWindowSample? = nil) {
+    @MainActor private func observeWindowCoverage(sample: PassiveWindowSample? = nil,
+                                                  projected: WorkspaceProjector.Coverage? = nil) {
         let console = CGSessionCopyCurrentDictionary() as? [String: Any]
         guard !demoTitleBar, !monitoringPaused, trusted, placementID == nil, trial == nil, !hasInterruptedTrial,
               console?[kCGSessionOnConsoleKey] as? Bool == true, console?[kCGSessionLoginDoneKey] as? Bool == true,
               ProcessInfo.processInfo.environment["SSH_CONNECTION"] == nil,
-              let install = install, addon?.installed == true, let window = coverageWindow(sample),
+              let install = install, addon?.installed == true, let window = coverageWindow(sample, projected: projected),
               let folder = window.app.bundleURL.flatMap(AddonInstall.clientFolder(forBundle:)),
               folder.resolvingSymlinksInPath().standardizedFileURL.path ==
                   install.wowFolder.resolvingSymlinksInPath().standardizedFileURL.path,
@@ -1026,7 +1036,7 @@ final class AppModel: ObservableObject {
             let game = try ProjectedGame(contents: span.contents, layoutURL: p.install.topologyFile,
                 pid: p.window.app.processIdentifier, windowID: windowID, displayID: plan.mainhand.id,
                 width: plan.physicalWidth, height: plan.physicalHeight,
-                game: rect(plan.game), work: rect(plan.workspaceRect), isGame: MacWoWProcesses.isGameExecutable)
+                game: rect(plan.game), work: rect(plan.workspaceRect), isGame: { MacWoWProcesses.isGameExecutable($0) })
             let client = selectedClientID, folder = wowFolder, settings = layoutSettings
             let main = mainhandID, workspace = workspaceID
             let expectedLayout = plan

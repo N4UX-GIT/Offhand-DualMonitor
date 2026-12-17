@@ -46,6 +46,121 @@ import WorkspaceProjection
     private var globalMouseUpMonitor: Any?
     private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
+    // A coverage request is consumed by a check started after the request.
+    // Never use a previously validated frame to authorize a new observation.
+    struct Coverage {
+        let pid: pid_t
+        let frame: ScreenRect
+        let title: Double
+    }
+    private var coverageRequest: (id: UUID, deliver: (Coverage?) -> Void)?
+    private var reader: WatchdogReader?
+    private var stagePeaks: [String: TimeInterval] = [:]
+    private var completedChecks = 0
+    private var uiSeconds: TimeInterval = 0
+    private var launchCost: TimeInterval = 0
+    #if DEBUG
+    // Run the original synchronous path only during the paired runner trial.
+    var synchronousProbe = false
+    #endif
+
+    func requestCoverage(_ completion: @escaping (Coverage?) -> Void) {
+        guard running, ready, reader != nil else { completion(nil); return }
+        coverageRequest = (UUID(), completion)
+    }
+
+    private func peak(_ name: String, _ seconds: TimeInterval) {
+        stagePeaks[name] = max(stagePeaks[name] ?? 0, seconds)
+    }
+
+    var watchdogSummary: String {
+        let fields = stagePeaks.keys.sorted().map { key in
+            "\(key)=\(String(format: "%.2f", (stagePeaks[key] ?? 0) * 1000))"
+        }
+        return "Watchdog (ms): checks=\(completedChecks) skipped=\(reader?.skipped ?? 0) mainTotal=\(Int((uiSeconds * 1000).rounded())) peaks " + fields.joined(separator: " ")
+    }
+
+    private func recordCheck(_ durations: CaptureCheck.Durations) {
+        peak("process", durations.process)
+        peak("window", durations.window)
+        peak("display", durations.display)
+        peak("layout", durations.layout)
+    }
+
+    private func tick(session: UUID) {
+        guard frames.session == session, let reader else { return }
+        let started = uptime
+        watchdogTicks += 1
+        cursorBridge?.ensureEnabled()
+        peak("tap", uptime - started)
+        guard ready, let game = target else {
+            if frames.timedOut(at: uptime) {
+                stop("WoW capture stopped updating. Check the window and start again.")
+            }
+            return
+        }
+        do {
+            let selectionStart = uptime
+            try checkSelection()
+            peak("selection", uptime - selectionStart)
+            let refresh = watchdogTicks % 4 == 0
+            #if DEBUG
+            if synchronousProbe {
+                recordCheck(try game.captureCheck().readSynchronously())
+                let scaleStart = uptime
+                try game.validateScreenScale()
+                peak("scale", uptime - scaleStart)
+                completeTick(session: session, refresh: refresh, mainStart: started, launchCost: 0)
+                return
+            }
+            #endif
+            let snapshot = try game.captureCheck()
+            let launched = uptime
+            let requestID = coverageRequest?.id
+            let accepted = reader.submit(read: { try snapshot.read() }) { [weak self] result in
+                guard let self, self.frames.session == session, self.target === game else { return }
+                let resumed = self.uptime
+                do {
+                    let durations = try result.get()
+                    self.peak("workerRoundTrip", resumed - launched)
+                    self.recordCheck(durations)
+                    try self.checkSelection()
+                    let scaleStart = self.uptime
+                    try game.validateScreenScale()
+                    self.peak("scale", self.uptime - scaleStart)
+                    self.completeTick(session: session, refresh: refresh,
+                                      mainStart: resumed, launchCost: self.launchCost)
+                    if let pending = self.coverageRequest, pending.id == requestID {
+                        self.coverageRequest = nil
+                        let r = game.frame
+                        pending.deliver(Coverage(pid: game.pid,
+                            frame: ScreenRect(x: r.minX, y: r.minY, width: r.width, height: r.height),
+                            title: game.contentQuartzFrame.minY - r.minY))
+                    }
+                } catch {
+                    self.stop(error.localizedDescription)
+                }
+            }
+            if accepted { launchCost = uptime - started }
+        } catch { stop(error.localizedDescription) }
+    }
+
+    private func completeTick(session: UUID, refresh: Bool,
+                              mainStart: TimeInterval, launchCost: TimeInterval) {
+        _ = frames.presented(for: session, at: uptime)
+        let validated = uptime
+        if refresh { refreshBridgeGeometry() }
+        let end = uptime
+        completedChecks += 1
+        if refresh { peak("geometry", end - validated) }
+        let cost = end - mainStart + launchCost
+        uiSeconds += cost
+        watchdogPeak = max(watchdogPeak, cost)
+        // Keep the session clock at actual completion, excluding worker wait.
+        streamOutput?.recordWatchdog(started: mainStart - launchCost, validated: validated,
+                                     refreshed: refresh ? end : nil)
+    }
+
     var cursorBridgeActive: Bool { cursorBridge?.isActive == true }
 
     func validatedCoverage(pid: pid_t) -> (frame: ScreenRect, title: Double)? {
@@ -88,6 +203,7 @@ import WorkspaceProjection
         } ?? ""
         return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)" + timing
             + (cursorBridge.map { "\n" + $0.diagnosticDetail } ?? "")
+            + (completedChecks > 0 ? "\n" + watchdogSummary : "")
     }
 
     nonisolated override init() { super.init() }
@@ -110,6 +226,9 @@ import WorkspaceProjection
         let current = frames.begin(at: uptime)
         watchdogTicks = 0
         watchdogPeak = 0
+        completedChecks = 0
+        uiSeconds = 0
+        stagePeaks.removeAll()
         lastTiming = nil
         let bitmapSize = CGSize(width: game.bitmapWidth, height: game.bitmapHeight)
         openOutputs(mainhand: game.mainhand, workspace: game.workspace, bitmapSize: bitmapSize, screens: physicalScreens)
@@ -120,32 +239,9 @@ import WorkspaceProjection
     func start(game: ProjectedGame, source: CGDirectDisplayID, selectionCurrent: @escaping () -> Bool) {
         guard let current = beginProjection(game: game, source: source, selectionCurrent: selectionCurrent) else { return }
         installBridge()
+        reader = WatchdogReader()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self, self.frames.session == current else { return }
-                let started = self.uptime
-                defer { self.watchdogPeak = max(self.watchdogPeak, self.uptime - started) }
-                self.watchdogTicks += 1
-                self.cursorBridge?.ensureEnabled()
-                if self.ready, let activeGame = self.target {
-                    do {
-                        try self.checkSelection()
-                        try activeGame.validateCapture()
-                        _ = self.frames.presented(for: current, at: self.uptime)
-                        let validated = self.uptime
-                        let refresh = self.watchdogTicks % 4 == 0
-                        if refresh { self.refreshBridgeGeometry() }
-                        self.streamOutput?.recordWatchdog(started: started, validated: validated,
-                                                          refreshed: refresh ? self.uptime : nil)
-                    } catch {
-                        self.stop(error.localizedDescription)
-                    }
-                    return
-                }
-                if self.frames.timedOut(at: self.uptime) {
-                    self.stop("WoW capture stopped updating. Check the window and start again.")
-                }
-            }
+            Task { @MainActor in self?.tick(session: current) }
         }
         watchdog = timer
         RunLoop.main.add(timer, forMode: .common)
@@ -216,6 +312,7 @@ import WorkspaceProjection
     }
 
     func updateLayout(contents: Data) {
+        reader?.invalidate()
         target?.updateLayout(contents: contents)
     }
 
@@ -651,6 +748,11 @@ import WorkspaceProjection
         Task { try? await activeStream?.stopCapture() }
         watchdog?.invalidate()
         watchdog = nil
+        reader?.invalidate()
+        reader = nil
+        let pending = coverageRequest
+        coverageRequest = nil
+        pending?.deliver(nil)
         disarm()
         cursorBridge?.stop()
         cursorBridge = nil

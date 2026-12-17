@@ -125,6 +125,9 @@ extension NativeGameFixture {
         let restored = try await client.observe(frame: original.frame)
         XCTAssertEqual(restored.frame, original.frame)
         XCTAssertThrowsError(try game.validateCapture(), "A restored client must invalidate the old projection")
+        let stale = try game.captureCheck()
+        let rejected = await Task.detached { (try? stale.read()) == nil }.value
+        XCTAssertTrue(rejected, "Worker must also reject the restored window")
     }
 
     private func checkCursor(client: ClientProcess, game: ProjectedGame,
