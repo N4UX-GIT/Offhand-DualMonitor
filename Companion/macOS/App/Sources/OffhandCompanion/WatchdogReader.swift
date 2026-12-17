@@ -69,36 +69,72 @@ final class WatchdogReader {
     private let queue = DispatchQueue(label: "Offhand.ProjectionValidation", qos: .userInitiated)
     private var generation = 0
     private var ticket = 0
+    private var delayedTicket: Int?
     private(set) var busy = false
     private(set) var skipped = 0
     private(set) var lastReport: WatchdogTrace.Report?
 
     func invalidate() { generation &+= 1 }
 
+    // One retry only. Never use a late success to authorize coverage or
+    // input. The original operation must finish before the fresh read starts.
     @discardableResult
     func submit<T: Sendable>(timeout: TimeInterval = 1,
+                             onWindowDelay: (@MainActor @Sendable (WatchdogTrace.Report) -> Bool)? = nil,
                              read: @escaping @Sendable (WatchdogTrace) throws -> T,
                              completion: @escaping @MainActor @Sendable (Result<T, Error>) -> Void) -> Bool {
         guard !busy else { skipped += 1; return false }
         busy = true
+        let start = DispatchTime.now()
+        attempt(start: start, timeout: timeout, limit: start + timeout * 3,
+                onWindowDelay: onWindowDelay, read: read, completion: completion)
+        return true
+    }
+
+    private func attempt<T: Sendable>(
+        start: DispatchTime, timeout: TimeInterval, limit: DispatchTime,
+        onWindowDelay: (@MainActor @Sendable (WatchdogTrace.Report) -> Bool)?,
+        read: @escaping @Sendable (WatchdogTrace) throws -> T,
+        completion: @escaping @MainActor @Sendable (Result<T, Error>) -> Void
+    ) {
         ticket &+= 1
         let number = ticket
         let version = generation
-        let start = DispatchTime.now()
-        let deadline = start + timeout
+        let deadline = min(start + timeout, limit)
         let trace = WatchdogTrace(start: start, deadline: deadline)
         let finish: @MainActor @Sendable (Result<T, Error>?) -> Void = { [weak self] result in
             guard let self, self.busy, self.ticket == number else { return }
-            self.busy = false
-            guard version == self.generation else { return }
+            guard version == self.generation else { self.busy = false; return }
             let report = trace.report()
             self.lastReport = report
-            guard let result, !report.expired else {
-                // Late work can never refresh coverage or keep input active.
-                completion(.failure(ProjectionError("Checking the projection took too long. Check the WoW window and start projection again.")))
+            if let result, !report.expired {
+                self.busy = false
+                completion(result)
                 return
             }
-            completion(result)
+            // A known invalid window, display or digest always takes priority.
+            if let result, case .failure(let error) = result {
+                self.busy = false
+                completion(.failure(error))
+                return
+            }
+            if let onWindowDelay, DispatchTime.now() < limit,
+               report.atDeadline == "windowInfo" || report.atDeadline == "windowMatch",
+               self.delayedTicket == number || onWindowDelay(report) {
+                self.delayedTicket = number
+                guard version == self.generation else { self.busy = false; return }
+                // The deadline timer may win the race. Keep the slot occupied
+                // until the worker returns or the independent hard limit fires.
+                guard result != nil else { return }
+                let next = DispatchTime.now()
+                if next < limit {
+                    self.attempt(start: next, timeout: timeout, limit: limit,
+                                 onWindowDelay: nil, read: read, completion: completion)
+                    return
+                }
+            }
+            self.busy = false
+            completion(.failure(ProjectionError("Checking the projection took too long. Check the WoW window and start projection again.")))
         }
         queue.async {
             trace.started()
@@ -107,6 +143,8 @@ final class WatchdogReader {
             DispatchQueue.main.async { finish(result) }
         }
         DispatchQueue.main.asyncAfter(deadline: deadline) { finish(nil) }
-        return true
+        if onWindowDelay != nil {
+            DispatchQueue.main.asyncAfter(deadline: limit) { finish(nil) }
+        }
     }
 }

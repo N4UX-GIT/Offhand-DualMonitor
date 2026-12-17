@@ -19,6 +19,94 @@ final class WatchdogReaderTests: XCTestCase {
         XCTAssertNil(WatchdogTrace.describe(sequence, deadline: base + 2, now: base + 1.4).atDeadline)
     }
 
+    private final class ReadCount: @unchecked Sendable {
+        // Only accessed from the serial watchdog queue.
+        var value = 0
+    }
+
+    @MainActor
+    func testWindowDelayRequiresANewRead() async throws {
+        let reader = WatchdogReader()
+        let done = expectation(description: "Fresh validation")
+        let gate = DispatchSemaphore(value: 0)
+        let calls = ReadCount()
+        var notices = 0
+        reader.submit(timeout: 0.25, onWindowDelay: { report in
+            notices += 1
+            XCTAssertEqual(report.atDeadline, "windowInfo")
+            XCTAssertTrue(reader.busy)
+            gate.signal()
+            return true
+        }, read: { trace in
+            calls.value += 1
+            trace.enter(.windowInfo)
+            if calls.value == 1 { _ = gate.wait(timeout: .now() + 2) }
+            return calls.value
+        }) { result in
+            XCTAssertEqual(try? result.get(), 2)
+            XCTAssertEqual(notices, 1)
+            done.fulfill()
+        }
+        await fulfillment(of: [done], timeout: 3)
+    }
+
+    @MainActor
+    func testDelayCannotHideMismatchOrRefreshForever() async throws {
+        for scenario in ["lateMismatch", "movedOnRetry", "hung", "layout"] {
+            let reader = WatchdogReader()
+            let done = expectation(description: scenario)
+            let gate = DispatchSemaphore(value: 0)
+            let calls = ReadCount()
+            var notices = 0
+            reader.submit(timeout: 0.25, onWindowDelay: { _ in
+                notices += 1
+                if scenario != "hung" { gate.signal() }
+                return true
+            }, read: { trace -> Bool in
+                calls.value += 1
+                trace.enter(scenario == "layout" ? .layout : .windowMatch)
+                if calls.value == 1 { _ = gate.wait(timeout: .now() + 3) }
+                if scenario == "lateMismatch" || (scenario == "movedOnRetry" && calls.value == 2) {
+                    throw ProjectionError("Window moved")
+                }
+                return true
+            }) { result in
+                if case .failure(let error) = result {
+                    let mismatch = scenario == "movedOnRetry" || scenario == "lateMismatch"
+                    XCTAssertEqual(error.localizedDescription.contains("Window moved"), mismatch)
+                    if scenario == "hung" { XCTAssertGreaterThanOrEqual(reader.lastReport?.elapsed ?? 0, 740) }
+                } else { XCTFail("Accepted \(scenario)") }
+                XCTAssertEqual(notices, scenario == "layout" ? 0 : 1)
+                gate.signal()
+                done.fulfill()
+            }
+            await fulfillment(of: [done], timeout: 4)
+        }
+    }
+
+    @MainActor
+    func testInvalidationDuringWaitCannotStartRetry() async throws {
+        let reader = WatchdogReader()
+        let gate = DispatchSemaphore(value: 0)
+        let delayed = expectation(description: "Awaiting window")
+        let calls = ReadCount()
+        reader.submit(timeout: 0.25, onWindowDelay: { _ in
+            delayed.fulfill()
+            return true
+        }, read: { trace in
+            calls.value += 1
+            XCTAssertEqual(calls.value, 1)
+            trace.enter(.windowInfo)
+            _ = gate.wait(timeout: .now() + 2)
+            return true
+        }) { _ in XCTFail("Closed session received a result") }
+        await fulfillment(of: [delayed], timeout: 2)
+        reader.invalidate()
+        gate.signal()
+        for _ in 0..<100 where reader.busy { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertFalse(reader.busy)
+    }
+
     private static func holdMainQueue() { Thread.sleep(forTimeInterval: 0.4) }
 
     @MainActor

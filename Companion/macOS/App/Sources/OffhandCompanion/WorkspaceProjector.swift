@@ -12,6 +12,10 @@ import WorkspaceProjection
     @Published private(set) var running = false
     @Published private(set) var ready = false
     @Published private(set) var inputEnabled = false
+    @Published private(set) var verifyingWindow = false
+    var withdrawCoverage: (() -> Void)?
+    private(set) var viewOnlyEntries = 0
+    private(set) var freshRecoveries = 0
     @Published private(set) var borderless = UserDefaults.standard.bool(forKey: WorkspaceProjector.borderlessDefaultsKey)
     @Published private(set) var showPointerOverlay = UserDefaults.standard.bool(forKey: WorkspaceProjector.pointerOverlayDefaultsKey)
     @Published private(set) var status = ""
@@ -67,6 +71,8 @@ import WorkspaceProjection
     var synchronousProbe = false
     var mainTapProbe = false
     var previousDeliveryProbe = false
+    var delayNextLookup: DispatchGroup?
+    var compareWindowReads = false
 
     func setTapForProbe(enabled: Bool, deferToWatchdog: Bool = false) {
         cursorBridge?.deferTapRepairForProbe = deferToWatchdog
@@ -121,7 +127,7 @@ import WorkspaceProjection
     }
 
     func requestCoverage(_ completion: @escaping (Coverage?) -> Void) {
-        guard running, ready, reader != nil else { completion(nil); return }
+        guard running, ready, !verifyingWindow, reader != nil else { completion(nil); return }
         coverageRequest = (UUID(), completion)
     }
 
@@ -141,6 +147,22 @@ import WorkspaceProjection
         peak("window", durations.window)
         peak("display", durations.display)
         peak("layout", durations.layout)
+    }
+
+    // The stream is still bound to the original SCWindow. Keep its panels
+    // visible, but relinquish cursor control and all window measurement claims.
+    private func waitForWindow(_ report: WatchdogTrace.Report) -> Bool {
+        guard running, ready, streamOutput != nil, let game = target,
+              !game.isDragging, selectionCurrent?() == true else { return false }
+        verifyingWindow = true
+        viewOnlyEntries += 1
+        slowestValidation = report
+        disarm(statusMessage: "Checking the WoW window. Projection is view only until the check finishes.")
+        let pending = coverageRequest
+        coverageRequest = nil
+        pending?.deliver(nil)
+        withdrawCoverage?()
+        return running && verifyingWindow
     }
 
     private func tick(session: UUID) {
@@ -173,11 +195,30 @@ import WorkspaceProjection
             let snapshot = try game.captureCheck()
             let launched = uptime
             let requestID = coverageRequest?.id
-            let accepted = reader.submit(read: { trace in
-                try snapshot.read(stage: trace.enter)
+            #if DEBUG
+            let hold = delayNextLookup
+            let alternate = compareWindowReads && (1...2).contains((watchdogTicks - 1) % 4)
+            #endif
+            let accepted = reader.submit(onWindowDelay: { [weak self] report in
+                guard let self, self.frames.session == session, self.target === game else { return false }
+                return self.waitForWindow(report)
+            }, read: { trace in
+                #if DEBUG
+                return try snapshot.read(byID: alternate) { phase in
+                    trace.enter(phase)
+                    if phase == .windowInfo, let hold { _ = hold.wait(timeout: .now() + 5) }
+                }
+                #else
+                return try snapshot.read(stage: trace.enter)
+                #endif
             }) { [weak self] result in
                 guard let self, self.frames.session == session, self.target === game else { return }
                 let resumed = self.uptime
+                #if DEBUG
+                if self.compareWindowReads, let report = reader.lastReport {
+                    print("LOOKUP-PROBE path=\(alternate ? "id" : "list") \(report.summary)")
+                }
+                #endif
                 if let report = reader.lastReport,
                    report.expired || report.elapsed > (self.slowestValidation?.elapsed ?? 0) {
                     self.slowestValidation = report
@@ -189,6 +230,11 @@ import WorkspaceProjection
                     try self.checkSelection()
                     let scaleStart = self.uptime
                     try game.validateScreenScale()
+                    if self.verifyingWindow {
+                        self.verifyingWindow = false
+                        self.freshRecoveries += 1
+                        self.status = "WoW window verified. Choose Enable Input to resume control."
+                    }
                     self.peak("scale", self.uptime - scaleStart)
                     self.completeTick(session: session, refresh: refresh,
                                       mainStart: resumed, launchCost: self.launchCost)
@@ -203,7 +249,12 @@ import WorkspaceProjection
                     self.stop(error.localizedDescription)
                 }
             }
-            if accepted { launchCost = uptime - started }
+            if accepted {
+                #if DEBUG
+                delayNextLookup = nil
+                #endif
+                launchCost = uptime - started
+            }
         } catch { stop(error.localizedDescription) }
     }
 
@@ -226,7 +277,7 @@ import WorkspaceProjection
     var cursorBridgeActive: Bool { cursorBridge?.isActive == true }
 
     func validatedCoverage(pid: pid_t) -> (frame: ScreenRect, title: Double)? {
-        guard running, ready, let target, target.pid == pid else { return nil }
+        guard running, ready, !verifyingWindow, let target, target.pid == pid else { return nil }
         do {
             try checkSelection()
             try target.validateCapture()
@@ -263,7 +314,7 @@ import WorkspaceProjection
         let timing = (streamOutput?.timingSummary ?? lastTiming).map {
             "\n" + $0 + " watchdogPeak=\(Int((watchdogPeak * 1000).rounded()))ms"
         } ?? ""
-        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), status=\(msg)" + timing
+        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), verifyingWindow=\(verifyingWindow), viewOnly=\(viewOnlyEntries), recovered=\(freshRecoveries), status=\(msg)" + timing
             + (cursorBridge.map { "\n" + $0.diagnosticDetail } ?? "")
             + (completedChecks > 0 || slowestValidation != nil ? "\n" + watchdogSummary : "")
             + (slowestValidation == nil ? "" : "\n" + validationSummary)
@@ -294,6 +345,8 @@ import WorkspaceProjection
         tapRepairs = 0
         completedChecks = 0
         stoppedSkips = 0
+        viewOnlyEntries = 0
+        freshRecoveries = 0
         slowestValidation = nil
         uiSeconds = 0
         stagePeaks.removeAll()
@@ -379,6 +432,10 @@ import WorkspaceProjection
     }
 
     func updateLayout(contents: Data) {
+        if verifyingWindow {
+            stop("The layout changed while checking the WoW window. Start projection again.")
+            return
+        }
         reader?.invalidate()
         target?.updateLayout(contents: contents)
     }
@@ -743,6 +800,7 @@ import WorkspaceProjection
     }
 
     func toggleInput() {
+        guard !verifyingWindow else { return }
         if inputEnabled { disarm(); return }
         guard ready, let target else { return }
         do {
@@ -827,6 +885,10 @@ import WorkspaceProjection
 
     func stop(_ reason: String = "") {
         let wasActive = running || stream != nil
+        verifyingWindow = false
+        #if DEBUG
+        delayNextLookup = nil
+        #endif
         frames.stop()
         capture?.cancel()
         capture = nil

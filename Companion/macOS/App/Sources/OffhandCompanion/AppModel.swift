@@ -1005,6 +1005,7 @@ final class AppModel: ObservableObject {
 
     @available(macOS 14.0, *)
     @MainActor func openProjection() {
+        projector.withdrawCoverage = { [weak self] in try? self?.windowCoverage.withdraw() }
         if projector.onLog == nil {
             projector.onLog = { [weak self] line in self?.note("Projection: " + line) }
         }

@@ -43,7 +43,7 @@ struct GameWindow: Sendable {
     }
 
     static func readWindow(of app: NSRunningApplication, windowID: CGWindowID? = nil,
-                           requireOnScreen: Bool = true,
+                           requireOnScreen: Bool = true, byID: Bool = false,
                            stage: (CaptureCheck.Phase) -> Void = { _ in }) throws -> GameWindow {
         let options: CGWindowListOption = windowID == nil ? [.optionOnScreenOnly, .excludeDesktopElements] : .optionIncludingWindow
         stage(.application)
@@ -51,7 +51,22 @@ struct GameWindow: Sendable {
               !app.isTerminated, (!requireOnScreen || !app.isHidden)
         else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
         stage(.windowInfo)
-        let info = CGWindowListCopyWindowInfo(options, windowID ?? kCGNullWindowID)
+        let info: CFArray?
+        #if DEBUG
+        if byID, let windowID, windowID != kCGNullWindowID {
+            // Quartz consumes unboxed window IDs, not NSNumber objects.
+            // No callbacks may retain or dereference the integer as an object.
+            var value: UnsafeRawPointer? = UnsafeRawPointer(bitPattern: UInt(windowID))
+            guard let ids = CFArrayCreate(nil, &value, 1, nil) else {
+                throw ProbeError("Cannot create the window ID list.")
+            }
+            info = CGWindowListCreateDescriptionFromArray(ids)
+        } else {
+            info = CGWindowListCopyWindowInfo(options, windowID ?? kCGNullWindowID)
+        }
+        #else
+        info = CGWindowListCopyWindowInfo(options, windowID ?? kCGNullWindowID)
+        #endif
         stage(.windowMatch)
         guard let info else { throw ProbeError("Show one windowed WoW client on the virtual screen.") }
         if let windowID {
@@ -112,14 +127,14 @@ public struct CaptureCheck: Sendable {
         case process, application, windowInfo, windowMatch, display, layout
     }
 
-    public func read(stage: (Phase) -> Void = { _ in }) throws -> Durations {
+    public func read(byID: Bool = false, stage: (Phase) -> Void = { _ in }) throws -> Durations {
         stage(.process)
         let clock = ProcessInfo.processInfo
         let start = clock.systemUptime
         guard let app = NSRunningApplication(processIdentifier: window.pid),
               !app.isTerminated, let path = app.executableURL?.path, isGame(path)
         else { throw ProbeError("Show the selected WoW client on the virtual screen.") }
-        return try read(app: app, start: start, stage: stage)
+        return try read(app: app, start: start, byID: byID, stage: stage)
     }
 
     #if DEBUG
@@ -134,11 +149,11 @@ public struct CaptureCheck: Sendable {
     }
     #endif
 
-    private func read(app: NSRunningApplication, start: TimeInterval,
+    private func read(app: NSRunningApplication, start: TimeInterval, byID: Bool = false,
                       stage: (Phase) -> Void = { _ in }) throws -> Durations {
         let clock = ProcessInfo.processInfo
         let found = clock.systemUptime
-        let now = try GameWindow.readWindow(of: app, windowID: window.id, requireOnScreen: true, stage: stage)
+        let now = try GameWindow.readWindow(of: app, windowID: window.id, requireOnScreen: true, byID: byID, stage: stage)
         guard window.sameIdentity(now), window.frame == now.frame else {
             throw ProbeError("The confirmed game window changed. Check it before projecting again.")
         }

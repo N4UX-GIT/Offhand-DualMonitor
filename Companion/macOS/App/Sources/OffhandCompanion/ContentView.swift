@@ -192,7 +192,7 @@ struct ContentView: View {
                     if projector.ready {
                         Button(projector.inputEnabled ? "Disable Input (Ctrl+Opt+Cmd+O)" : "Enable Input (Ctrl+Opt+Cmd+O)") {
                             projector.toggleInput()
-                        }
+                        }.disabled(projector.verifyingWindow)
                     }
                 }
                 if !projector.status.isEmpty {

@@ -164,9 +164,13 @@ final class ThreeMonitorProbe {
         #else
         let modes: [Path] = [.combined]
         #endif
-        // Run the unchanged production path continuously before any
-        // artificial stalls or expensive debug controls on the 3834 client.
+        // Use a separate stream for the forced delay. Alternate the two
+        // Quartz reads only within the sustained debug benchmark.
+        #if DEBUG
+        let trials: [Path] = width == 3834 ? [.recovery, .sustained] + modes : modes
+        #else
         let trials: [Path] = width == 3834 ? [.sustained] + modes : modes
+        #endif
         for mode in trials {
             defaults.set(false, forKey: "projection.pointerOverlay")
             let model = AppModel(demo: false)
@@ -174,7 +178,8 @@ final class ThreeMonitorProbe {
             #if DEBUG
             projector.synchronousProbe = mode == .synchronous
             projector.mainTapProbe = mode == .baseline || mode == .synchronous
-            projector.previousDeliveryProbe = mode != .combined && mode != .sustained
+            projector.previousDeliveryProbe = mode == .baseline || mode == .synchronous || mode == .tapWorker
+            projector.compareWindowReads = mode == .sustained
             #endif
             projector.start(game: game, source: source.id, selectionCurrent: { !client.process.isTerminated })
             defer { projector.stop() }
@@ -184,6 +189,14 @@ final class ThreeMonitorProbe {
                 // Capture failures even when a stopped stream has no live snapshot.
                 print("PHASE-PROBE mode=\(mode.rawValue) width=\(width) \(projector.validationSummary)")
             }
+            #if DEBUG
+            if mode == .recovery {
+                try await delayedLookup(projector, client: client, frame: frame)
+                projector.stop()
+                try await pause(300)
+                continue
+            }
+            #endif
             try await measure(model, client: client, pid: moved.pid, width: width, mode: mode)
             if mode == .combined {
                 #if DEBUG
@@ -227,7 +240,66 @@ final class ThreeMonitorProbe {
         }
     }
 
-    private enum Path: String { case synchronous, baseline, tapWorker, combined, sustained }
+    private enum Path: String { case synchronous, baseline, tapWorker, combined, sustained, recovery }
+
+    #if DEBUG
+    private func delayedLookup(_ projector: WorkspaceProjector, client: ClientProcess, frame: CGRect) async throws {
+        let pid = client.process.processIdentifier
+        var withdrawals = 0
+        projector.withdrawCoverage = { withdrawals += 1 }
+        let primary = CGDisplayBounds(CGMainDisplayID())
+        _ = CGWarpMouseCursorPosition(CGPoint(x: primary.midX, y: primary.midY))
+        try await pause(150)
+        projector.toggleInput()
+        guard projector.inputEnabled else { throw ProjectionError(projector.diagnosticDetail) }
+        let gate = DispatchGroup()
+        gate.enter()
+        projector.delayNextLookup = gate
+        for _ in 0..<160 where projector.running && !projector.verifyingWindow { try await pause(25) }
+        guard projector.verifyingWindow else {
+            gate.leave()
+            throw ProjectionError("Delayed check did not suspend input. \(projector.diagnosticDetail)")
+        }
+        let before = try XCTUnwrap(projector.timingSnapshot).delivered
+        XCTAssertFalse(projector.inputEnabled)
+        XCTAssertEqual(withdrawals, 1)
+        XCTAssertNil(projector.validatedCoverage(pid: pid))
+        projector.toggleInput()
+        XCTAssertFalse(projector.inputEnabled)
+        var refused = false
+        projector.requestCoverage { refused = $0 == nil }
+        XCTAssertTrue(refused)
+        try await pause(150)
+        gate.leave()
+        for _ in 0..<100 where projector.verifyingWindow { try await pause(25) }
+        guard projector.ready, projector.running else { throw ProjectionError(projector.diagnosticDetail) }
+        XCTAssertEqual(projector.freshRecoveries, 1)
+        XCTAssertFalse(projector.inputEnabled)
+        var confirmed = false
+        projector.requestCoverage { confirmed = $0?.pid == pid }
+        for _ in 0..<100 where !confirmed { try await pause(25) }
+        XCTAssertTrue(confirmed)
+        XCTAssertGreaterThan(try XCTUnwrap(projector.timingSnapshot).delivered, before)
+        print("RECOVERY-PROBE input disarmed, coverage withdrawn, same stream recovered after fresh read \(projector.validationSummary)")
+
+        let blocked = DispatchGroup()
+        blocked.enter()
+        projector.delayNextLookup = blocked
+        for _ in 0..<160 where projector.running && !projector.verifyingWindow { try await pause(25) }
+        XCTAssertTrue(projector.verifyingWindow, projector.diagnosticDetail)
+        let moved = try await client.observe(frame: frame.offsetBy(dx: 2, dy: 0))
+        XCTAssertNotEqual(moved.frame, frame)
+        blocked.leave()
+        for _ in 0..<120 where projector.running { try await pause(25) }
+        XCTAssertFalse(projector.running, projector.diagnosticDetail)
+        XCTAssertFalse(projector.inputEnabled)
+        XCTAssertEqual(projector.freshRecoveries, 1)
+        XCTAssertTrue(projector.status.contains("window changed"), projector.diagnosticDetail)
+        let restored = try await client.observe(frame: frame)
+        XCTAssertEqual(restored.frame, frame)
+        print("RECOVERY-PROBE moved window rejected \(projector.status)")
+    }
+    #endif
 
     private func measure(_ model: AppModel, client: ClientProcess, pid: pid_t, width: Int, mode: Path) async throws {
         _ = try await client.observe()
@@ -258,6 +330,12 @@ final class ThreeMonitorProbe {
                 replies += 1
             } else {
                 projector.requestCoverage { coverage in
+                    if coverage == nil && projector.verifyingWindow {
+                        XCTAssertFalse(projector.inputEnabled)
+                        print("COVERAGE-PROBE withheld during view-only verification")
+                        replies += 1
+                        return
+                    }
                     XCTAssertEqual(coverage?.pid, pid)
                     XCTAssertEqual(coverage?.frame.width, Double(width))
                     XCTAssertEqual(coverage?.title, 28)
