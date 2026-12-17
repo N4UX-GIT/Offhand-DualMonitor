@@ -22,6 +22,18 @@ func checkProjectionTiming() {
     check(timing.summary.contains("complete=12 dequeued=10 replaced=2"), "count coalesced frames")
     check(timing.summary.contains("mainDequeue=135ms/1@") && timing.summary.contains("queueWait=71ms/1@"),
           "main-thread delay is visible even after replacement")
+    var capture = ProjectionTiming()
+    capture.received(pts: 100, at: 1, replacing: false)
+    for i in 1...4 { capture.heartbeat(at: 1 + Double(i) * 0.02, unchanged: true) }
+    capture.received(pts: 100.10, at: 1.101, replacing: true, entered: 1.10)
+    check(capture.summary.contains("anySample=20ms/0@") &&
+          capture.summary.contains("idle=4 other=0 gapsWithIdle=1 callbackExcess50=0"),
+          "idle samples explain a complete-frame gap without a callback interruption")
+    capture.received(pts: 100.12, at: 1.285, replacing: true, entered: 1.22)
+    capture.presented(started: 1.30, ended: 1.38)
+    check(capture.summary.contains("anySample=120ms/1@") && capture.summary.contains("callbackExcess50=1") &&
+          capture.summary.contains("prepare=65ms/1@") && capture.summary.contains("present=80ms/1@"),
+          "separate excess callback spacing, sample preparation and UI presentation")
     var upstream = ProjectionTiming()
     var blocked = ProjectionTiming()
     blocked.received(pts: 0, at: 10, replacing: false)

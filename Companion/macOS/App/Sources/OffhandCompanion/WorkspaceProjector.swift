@@ -62,7 +62,55 @@ import WorkspaceProjection
     #if DEBUG
     // Run the original synchronous path only during the paired runner trial.
     var synchronousProbe = false
+    var mainTapProbe = false
+    var previousDeliveryProbe = false
+
+    func setTapForProbe(enabled: Bool) {
+        if let tap = cursorBridge?.currentTap { CGEvent.tapEnable(tap: tap.port, enable: enabled) }
+    }
+
+    var tapEnabledForProbe: Bool {
+        cursorBridge?.currentTap?.enabled == true
+    }
     #endif
+
+    private let tapQueue = DispatchQueue(label: "Offhand.CursorTapHealth", qos: .userInitiated)
+    private var tapPending = false
+    private(set) var tapChecks = 0
+    private(set) var tapRepairs = 0
+
+    // Only query the port off-main. The callback and any repairs stay on
+    // the same run loop as installation and teardown.
+    private func checkTap(session: UUID) {
+        guard !tapPending, let tap = cursorBridge?.currentTap else { return }
+        #if DEBUG
+        if mainTapProbe {
+            tapChecks += 1
+            if !tap.enabled { CGEvent.tapEnable(tap: tap.port, enable: true) }
+            return
+        }
+        #endif
+        tapPending = true
+        tapQueue.async { [weak self] in
+            let start = ProcessInfo.processInfo.systemUptime
+            let enabled = tap.enabled
+            let elapsed = ProcessInfo.processInfo.systemUptime - start
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.frames.session == session else { return }
+                let resumed = self.uptime
+                defer { self.uiSeconds += self.uptime - resumed }
+                self.tapPending = false
+                guard self.cursorBridge?.currentTap?.port === tap.port else { return }
+                self.tapChecks += 1
+                self.peak("tapReadWorker", elapsed)
+                guard !enabled, CFMachPortIsValid(tap.port) else { return }
+                let repair = self.uptime
+                CGEvent.tapEnable(tap: tap.port, enable: true)
+                self.tapRepairs += 1
+                self.peak("tapRepair", self.uptime - repair)
+            }
+        }
+    }
 
     func requestCoverage(_ completion: @escaping (Coverage?) -> Void) {
         guard running, ready, reader != nil else { completion(nil); return }
@@ -77,7 +125,7 @@ import WorkspaceProjection
         let fields = stagePeaks.keys.sorted().map { key in
             "\(key)=\(String(format: "%.2f", (stagePeaks[key] ?? 0) * 1000))"
         }
-        return "Watchdog (ms): checks=\(completedChecks) skipped=\(reader?.skipped ?? 0) mainTotal=\(Int((uiSeconds * 1000).rounded())) peaks " + fields.joined(separator: " ")
+        return "Watchdog (ms): checks=\(completedChecks) skipped=\(reader?.skipped ?? 0) tapChecks=\(tapChecks) tapRepairs=\(tapRepairs) mainTotal=\(Int((uiSeconds * 1000).rounded())) peaks " + fields.joined(separator: " ")
     }
 
     private func recordCheck(_ durations: CaptureCheck.Durations) {
@@ -91,7 +139,7 @@ import WorkspaceProjection
         guard frames.session == session, let reader else { return }
         let started = uptime
         watchdogTicks += 1
-        cursorBridge?.ensureEnabled()
+        checkTap(session: session)
         peak("tap", uptime - started)
         guard ready, let game = target else {
             if frames.timedOut(at: uptime) {
@@ -226,6 +274,9 @@ import WorkspaceProjection
         let current = frames.begin(at: uptime)
         watchdogTicks = 0
         watchdogPeak = 0
+        tapPending = false
+        tapChecks = 0
+        tapRepairs = 0
         completedChecks = 0
         uiSeconds = 0
         stagePeaks.removeAll()
@@ -260,14 +311,13 @@ import WorkspaceProjection
                     session: current,
                     expectedWidth: game.bitmapWidth,
                     expectedHeight: game.bitmapHeight,
+                    previousDelivery: self.previousDelivery,
                     onFrame: { [weak self] session, sampleBuffer, surface in
                         self?.present(session: session, sampleBuffer: sampleBuffer, surface: surface)
                     },
                     onHeartbeat: { [weak self] session in
-                        Task { @MainActor in
-                            guard let self, self.frames.session == session else { return }
-                            _ = self.frames.presented(for: session, at: self.uptime)
-                        }
+                        guard let self, self.frames.session == session else { return }
+                        _ = self.frames.presented(for: session, at: self.uptime)
                     },
                     onError: { [weak self] session, message in
                         Task { @MainActor in
@@ -397,9 +447,32 @@ import WorkspaceProjection
         }
     }
 
+    private var previousDelivery: Bool {
+        #if DEBUG
+        return previousDeliveryProbe
+        #else
+        return false
+        #endif
+    }
+
     private func displayFrame(_ sampleBuffer: CMSampleBuffer, surface: IOSurface) {
         activeSampleBuffer = sampleBuffer
+        #if DEBUG
+        if previousDelivery {
+            for view in views {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                view.show(surface)
+                CATransaction.commit()
+            }
+            return
+        }
+        #endif
+        // Submit both crops together while retaining the same backing frame.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         for view in views { view.show(surface) }
+        CATransaction.commit()
     }
 
     private func borderlessTargetFrame(for screen: NSScreen) -> CGRect {
@@ -875,10 +948,7 @@ private final class ProjectionPanel: NSPanel {
     }
 
     func show(_ ioSurface: IOSurface) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         videoLayer.contents = ioSurface
-        CATransaction.commit()
     }
 
     func setMirroredNormalized(_ point: CGPoint?) {
@@ -1127,13 +1197,18 @@ final class CursorBridge {
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
     }
 
-    func ensureEnabled() {
+    // Retain the exact port during the query. Invalidation on stop is
+    // independent of lifetime and a replacement gets a different identity.
+    struct Tap: @unchecked Sendable {
+        let port: CFMachPort
+        var enabled: Bool { CFMachPortIsValid(port) && CGEvent.tapIsEnabled(tap: port) }
+    }
+
+    var currentTap: Tap? {
         lock.lock()
-        let port = machPort
-        lock.unlock()
-        if let port, !CGEvent.tapIsEnabled(tap: port) {
-            CGEvent.tapEnable(tap: port, enable: true)
-        }
+        defer { lock.unlock() }
+        guard let machPort else { return nil }
+        return Tap(port: machPort)
     }
 
     func updateGeometry(virtualScreen: CGRect, wowContent: CGRect, defaultExit: CGPoint,
@@ -1350,6 +1425,8 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
     private let lock = NSLock()
     private var pendingFrame: (CMSampleBuffer, IOSurface)?
     private var deliveryScheduled = false
+    private var heartbeatScheduled = false
+    private let previousDelivery: Bool
     private var timing = ProjectionTiming()
 
     func recordWatchdog(started: TimeInterval, validated: TimeInterval, refreshed: TimeInterval?) {
@@ -1372,29 +1449,46 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
 
     var timingSummary: String { timingSnapshot.summary }
     private let onFrame: @MainActor @Sendable (UUID, CMSampleBuffer, IOSurface) -> Void
-    private let onHeartbeat: @Sendable (UUID) -> Void
+    private let onHeartbeat: @MainActor @Sendable (UUID) -> Void
     private let onError: @Sendable (UUID, String) -> Void
 
     init(session: UUID, expectedWidth: Int, expectedHeight: Int,
+         previousDelivery: Bool = false,
          onFrame: @escaping @MainActor @Sendable (UUID, CMSampleBuffer, IOSurface) -> Void,
-         onHeartbeat: @escaping @Sendable (UUID) -> Void,
+         onHeartbeat: @escaping @MainActor @Sendable (UUID) -> Void,
          onError: @escaping @Sendable (UUID, String) -> Void) {
         self.session = session
         self.expectedWidth = expectedWidth
         self.expectedHeight = expectedHeight
         self.onFrame = onFrame
+        self.previousDelivery = previousDelivery
         self.onHeartbeat = onHeartbeat
         self.onError = onError
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, sampleBuffer.isValid else { return }
-        guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[String: Any]],
-              let rawStatus = attachments.first?[SCStreamFrameInfo.status.rawValue] as? Int,
-              let status = SCFrameStatus(rawValue: rawStatus) else { return }
+        let entered = ProcessInfo.processInfo.systemUptime
+        guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) else { return }
+        let rawStatus: Int?
+        if previousDelivery {
+            rawStatus = (attachments as? [[String: Any]])?.first?[SCStreamFrameInfo.status.rawValue] as? Int
+        } else {
+            // Read just the status without bridging the whole metadata dictionary.
+            let info = (attachments as NSArray).firstObject as? NSDictionary
+            rawStatus = info?[SCStreamFrameInfo.status.rawValue] as? Int
+        }
+        guard let rawStatus, let status = SCFrameStatus(rawValue: rawStatus) else { return }
         switch status {
         case .idle, .blank, .suspended, .started:
-            onHeartbeat(session)
+            lock.lock()
+            timing.heartbeat(at: entered, unchanged: status == .idle)
+            let schedule = previousDelivery || !heartbeatScheduled
+            heartbeatScheduled = true
+            lock.unlock()
+            if schedule {
+                Task { @MainActor [weak self] in self?.drainHeartbeat() }
+            }
             return
         case .stopped:
             return
@@ -1413,9 +1507,13 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         guard let surfaceRef = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return }
         let surface = unsafeBitCast(surfaceRef, to: IOSurface.self)
 
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
         lock.lock()
-        timing.received(pts: CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds,
-                        at: ProcessInfo.processInfo.systemUptime, replacing: pendingFrame != nil)
+        timing.received(pts: pts, at: ProcessInfo.processInfo.systemUptime,
+                        replacing: pendingFrame != nil, entered: entered)
+        // A superseded buffer may release an IOSurface. Keep that out of
+        // the critical section shared with the main thread.
+        let replaced = previousDelivery ? nil : pendingFrame
         pendingFrame = (sampleBuffer, surface)
         let shouldSchedule = !deliveryScheduled
         if shouldSchedule { deliveryScheduled = true }
@@ -1426,6 +1524,15 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
                 self?.drainFrame()
             }
         }
+        withExtendedLifetime(replaced) {}
+    }
+
+    @MainActor
+    private func drainHeartbeat() {
+        lock.lock()
+        heartbeatScheduled = false
+        lock.unlock()
+        onHeartbeat(session)
     }
 
     @MainActor
@@ -1437,7 +1544,12 @@ final class StreamOutput: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked
         deliveryScheduled = false
         lock.unlock()
         if let next {
+            let start = ProcessInfo.processInfo.systemUptime
             onFrame(session, next.0, next.1)
+            let end = ProcessInfo.processInfo.systemUptime
+            lock.lock()
+            timing.presented(started: start, ended: end)
+            lock.unlock()
         }
     }
 

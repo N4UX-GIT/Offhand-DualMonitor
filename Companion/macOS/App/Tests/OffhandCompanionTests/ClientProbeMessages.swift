@@ -23,4 +23,7 @@ struct ProbeReply: Codable {
     let cursor: CGPoint
     let systemEvents: [ProbeInput]
     let replayEvents: [ProbeInput]
+    let draws: Int
+    let peakDrawGapMS: Int
+    let longDrawGaps: Int
 }

@@ -145,25 +145,40 @@ final class ThreeMonitorProbe {
             defaults.set(try XCTUnwrap(WorkspaceProjector.screenIdentifier(screen)), forKey: "projection.\(role).screen")
         }
         guard #available(macOS 14, *) else { throw ProjectionError("Requires ScreenCaptureKit") }
-        // Same running client, displays and animated scene. Alternate order to
-        // avoid always measuring the worker after a warm-up run.
+        // Rotate the previous release candidate, tap-only change and both
+        // changes across the three layouts. Retain the old synchronous
+        // validation control separately at the end of each trial.
         #if DEBUG
-        let modes = measured.x < 0 ? [false, true] : [true, false]
+        let order: [Path] = [.baseline, .tapWorker, .combined]
+        let offset = width == 3834 ? 0 : (measured.x < 0 ? 2 : 1)
+        let modes = Array(order.dropFirst(offset)) + Array(order.prefix(offset)) + [.synchronous]
         #else
-        let modes = [false]
+        let modes: [Path] = [.combined]
         #endif
-        for synchronous in modes {
+        for mode in modes {
+            defaults.set(false, forKey: "projection.pointerOverlay")
             let model = AppModel(demo: false)
             let projector = model.projector
             #if DEBUG
-            projector.synchronousProbe = synchronous
+            projector.synchronousProbe = mode == .synchronous
+            projector.mainTapProbe = mode == .baseline || mode == .synchronous
+            projector.previousDeliveryProbe = mode != .combined
             #endif
             projector.start(game: game, source: source.id, selectionCurrent: { !client.process.isTerminated })
             defer { projector.stop() }
             for _ in 0..<100 where !projector.ready { try await pause(100) }
             guard projector.ready, projector.cursorBridgeActive else { throw ProjectionError(projector.diagnosticDetail) }
-            try await measure(model, pid: moved.pid, width: width, synchronous: synchronous)
-            if !synchronous {
+            try await measure(model, client: client, pid: moved.pid, width: width, mode: mode)
+            if mode == .combined {
+                #if DEBUG
+                let repairs = projector.tapRepairs
+                projector.setTapForProbe(enabled: false)
+                XCTAssertFalse(projector.tapEnabledForProbe)
+                for _ in 0..<40 where projector.tapRepairs == repairs { try await pause(75) }
+                XCTAssertGreaterThan(projector.tapRepairs, repairs, projector.diagnosticDetail)
+                XCTAssertTrue(projector.tapEnabledForProbe)
+                print("TAP-PROBE disabled port recovered before pointer test \(projector.watchdogSummary)")
+                #endif
                 try await checkPointer(projector, client: client, game: game, ids: ids)
                 print("POINTER-PROBE " + projector.diagnosticDetail)
                 // Superseding a digest must invalidate pending work. Then
@@ -185,7 +200,10 @@ final class ThreeMonitorProbe {
         }
     }
 
-    private func measure(_ model: AppModel, pid: pid_t, width: Int, synchronous: Bool) async throws {
+    private enum Path: String { case synchronous, baseline, tapWorker, combined }
+
+    private func measure(_ model: AppModel, client: ClientProcess, pid: pid_t, width: Int, mode: Path) async throws {
+        _ = try await client.observe()
         let projector = model.projector
         var replies = 0
         let worker = PassiveWindowPoll()
@@ -198,7 +216,7 @@ final class ThreeMonitorProbe {
             while clock.systemUptime < deadline { try await pause(20) }
             let began = clock.systemUptime
             model.pollStatus()
-            if synchronous {
+            if mode == .synchronous {
                 let coverage = try XCTUnwrap(projector.validatedCoverage(pid: pid), projector.diagnosticDetail)
                 XCTAssertEqual(coverage.frame.width, Double(width))
                 replies += 1
@@ -221,10 +239,14 @@ final class ThreeMonitorProbe {
         XCTAssertFalse(worker.busy)
         XCTAssertGreaterThanOrEqual(worker.peak, 1)
         XCTAssertGreaterThan(baseline.delivered, 50, "Moving client must supply a sustained stream")
-        print("PAIRED-PROBE mode=\(synchronous ? "sync" : "worker") width=\(width) \(baseline.summary) \(projector.watchdogSummary)")
+        let watchdog = projector.watchdogSummary
+        let source = try await client.observe()
+        XCTAssertGreaterThan(source.draws, 50)
+        XCTAssertGreaterThan(projector.tapChecks, 0)
+        print("PAIRED-PROBE mode=\(mode.rawValue) width=\(width) draws=\(source.draws) drawGap=\(source.peakDrawGapMS)ms/\(source.longDrawGaps) \(baseline.summary) \(watchdog)")
         for _ in 0..<80 where replies < 5 && projector.running { try await pause(25) }
         XCTAssertEqual(replies, 5, projector.diagnosticDetail)
-        if synchronous { return }
+        if mode != .combined { return }
         // Positive control, separate from baseline. A blocked UI queue should
         // age the pending delivery while the capture worker replaces frames.
         Self.simulateStall()

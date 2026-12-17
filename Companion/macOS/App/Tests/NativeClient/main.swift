@@ -6,10 +6,20 @@ final class ClientView: NSView {
     var replayEvents: [ProbeInput] = []
     private var replaying = false
     var tick = 0
+    var draws = 0, longDrawGaps = 0
+    var lastDraw: TimeInterval?
+    var peakDrawGap: TimeInterval = 0
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastDraw {
+            peakDrawGap = max(peakDrawGap, now - lastDraw)
+            if now - lastDraw >= 0.050 { longDrawGaps += 1 }
+        }
+        lastDraw = now
+        draws += 1
         let halves = bounds.divided(atDistance: bounds.midX, from: .minXEdge)
         NSColor.blue.setFill()
         halves.slice.fill()
@@ -103,7 +113,7 @@ if CommandLine.arguments.contains("--animate") {
 }
 
 var sequence = 0
-let deadline = ProcessInfo.processInfo.systemUptime + 60
+let deadline = ProcessInfo.processInfo.systemUptime + (CommandLine.arguments.contains("--animate") ? 120 : 60)
 @MainActor func poll() {
     if ProcessInfo.processInfo.systemUptime > deadline || !FileManager.default.fileExists(atPath: directory.path) {
         NSApp.terminate(nil)
@@ -121,7 +131,12 @@ let deadline = ProcessInfo.processInfo.systemUptime + 60
     command.replay.forEach(view.replay)
     let report = ProbeReply(sequence: command.sequence, pid: ProcessInfo.processInfo.processIdentifier,
         windowID: UInt32(window.windowNumber), frame: window.frame, cursor: NSEvent.mouseLocation,
-        systemEvents: view.systemEvents, replayEvents: view.replayEvents)
+        systemEvents: view.systemEvents, replayEvents: view.replayEvents,
+        draws: view.draws, peakDrawGapMS: Int((view.peakDrawGap * 1000).rounded()), longDrawGaps: view.longDrawGaps)
+    view.draws = 0
+    view.longDrawGaps = 0
+    view.peakDrawGap = 0
+    view.lastDraw = nil
     do {
         try JSONEncoder().encode(report).write(to: reply, options: .atomic)
     } catch { fatalError("Cannot publish client observation: \(error)") }

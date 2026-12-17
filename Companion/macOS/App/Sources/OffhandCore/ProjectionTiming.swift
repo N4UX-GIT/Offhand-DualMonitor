@@ -32,6 +32,10 @@ public struct ProjectionTiming {
     private var first: TimeInterval?
     private var source = Stage(), capture = Stage(), delivery = Stage(), queueWait = Stage()
     private var poll = Stage(), pendingWait = Stage()
+    private var sample = Stage(), preparation = Stage(), presentation = Stage()
+    private var idle = 0, other = 0, callbacksWithIdle = 0, excess = 0
+    private var idleSinceComplete = false
+    private var previousPTS: TimeInterval?, previousCallback: TimeInterval?
     private var pendingSince: TimeInterval?
     private var validation = Stage(), geometry = Stage()
     private var polls = 0
@@ -41,13 +45,40 @@ public struct ProjectionTiming {
 
     public init() {}
 
-    public mutating func received(pts: TimeInterval, at now: TimeInterval, replacing: Bool) {
+    // Unchanged windows can deliver idle samples between complete frames.
+    // Measure callback spacing separately from pixel updates and UI work.
+    public mutating func heartbeat(at now: TimeInterval, unchanged: Bool) {
+        if unchanged {
+            idle += 1
+            idleSinceComplete = true
+        } else { other += 1 }
+        if let first { sample.tick(now, elapsed: now - first) }
+    }
+
+    public mutating func presented(started: TimeInterval, ended: TimeInterval) {
+        guard let first, ended >= started else { return }
+        presentation.record(ended - started, elapsed: ended - first)
+    }
+
+    public mutating func received(pts: TimeInterval, at now: TimeInterval, replacing: Bool, entered: TimeInterval? = nil) {
         let start = first ?? now
         first = start
         captured += 1
         if replacing { replaced += 1 }
         source.tick(pts, elapsed: now - start)
-        capture.tick(now, elapsed: now - start)
+        let entry = entered ?? now
+        sample.tick(entry, elapsed: entry - start)
+        preparation.record(now - entry, elapsed: now - start)
+        if let last = previousCallback, entry - last >= 0.050 {
+            if idleSinceComplete { callbacksWithIdle += 1 }
+            // Compare intervals only. The clocks need not share an epoch.
+            if let previousPTS, pts.isFinite, pts >= previousPTS,
+               (entry - last) - (pts - previousPTS) >= 0.050 { excess += 1 }
+        }
+        previousPTS = pts.isFinite ? pts : nil
+        previousCallback = entry
+        idleSinceComplete = false
+        capture.tick(entry, elapsed: entry - start)
         lastArrival = now
         if pendingSince == nil { pendingSince = now }
     }
@@ -78,6 +109,6 @@ public struct ProjectionTiming {
     }
 
     public var summary: String {
-        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls) watchdogCheck=\(validation.summary) bridgeGeometry=\(geometry.summary)"
+        "Projection timing: complete=\(captured) dequeued=\(delivered) replaced=\(replaced); peak/count>=50ms@[last session seconds]: sourcePTS=\(source.summary) callback=\(capture.summary) mainDequeue=\(delivery.summary) queueWait=\(queueWait.summary) pendingWait=\(pendingWait.summary) projectionPoll=\(poll.summary) polls=\(polls) watchdogCheck=\(validation.summary) bridgeGeometry=\(geometry.summary) anySample=\(sample.summary) prepare=\(preparation.summary) present=\(presentation.summary) idle=\(idle) other=\(other) gapsWithIdle=\(callbacksWithIdle) callbackExcess50=\(excess)"
     }
 }
