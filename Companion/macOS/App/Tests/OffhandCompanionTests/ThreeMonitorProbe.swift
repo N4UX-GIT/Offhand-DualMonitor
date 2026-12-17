@@ -233,12 +233,17 @@ final class ThreeMonitorProbe {
         // registered as a game or permitted to touch an installed addon.
         // The Intel host draws the 4K scene at a much lower cadence.
         // Extend every comparison equally, preserving the frame requirement.
+        #if arch(x86_64)
         let pollCount = 7
+        #else
+        let pollCount = 5
+        #endif
         for index in 1...pollCount {
             let deadline = start + Double(index) * 2
             while clock.systemUptime < deadline { try await pause(20) }
             let began = clock.systemUptime
             model.pollStatus()
+            guard projector.running else { throw ProjectionError("\(mode.rawValue) poll \(index) \(projector.diagnosticDetail)") }
             if mode == .synchronous {
                 let coverage = try XCTUnwrap(projector.validatedCoverage(pid: pid), projector.diagnosticDetail)
                 XCTAssertEqual(coverage.frame.width, Double(width))
@@ -272,12 +277,23 @@ final class ThreeMonitorProbe {
         if mode != .combined { return }
         // Positive control, separate from baseline. A blocked UI queue should
         // age the pending delivery while the capture worker replaces frames.
-        Self.simulateStall()
-        try await pause(500)
-        let blocked = try XCTUnwrap(projector.timingSnapshot)
-        print("CADENCE-PROBE after 300ms control \(blocked.summary)")
-        XCTAssertGreaterThan(blocked.longPendingCount, baseline.longPendingCount)
-        XCTAssertGreaterThan(blocked.replaced, baseline.replaced)
+        var exercised = false
+        for _ in 0..<3 {
+            let before = try XCTUnwrap(projector.timingSnapshot)
+            Self.simulateStall()
+            let during = try XCTUnwrap(projector.timingSnapshot)
+            try await pause(500)
+            let blocked = try XCTUnwrap(projector.timingSnapshot)
+            let arrivals = during.captured - before.captured
+            print("CADENCE-PROBE 300ms arrived=\(arrivals) after control \(blocked.summary)")
+            // With fewer than two arrivals there is nothing to replace.
+            guard arrivals >= 2 else { continue }
+            exercised = true
+            XCTAssertGreaterThan(blocked.longPendingCount, before.longPendingCount)
+            XCTAssertGreaterThan(during.replaced, before.replaced)
+            break
+        }
+        XCTAssertTrue(exercised, "No stall received enough frames to exercise replacement")
         XCTAssertTrue(projector.ready, projector.diagnosticDetail)
     }
 
@@ -325,14 +341,21 @@ final class ThreeMonitorProbe {
         }
         let source = CGEventSource(stateID: .hidSystemState)
         source?.localEventsSuppressionInterval = 0
-        func move(_ x: CGFloat, _ y: CGFloat) async throws -> CGPoint {
+        func move(_ x: CGFloat, _ y: CGFloat, until arrived: (CGPoint) -> Bool) async throws -> CGPoint {
             let event = try XCTUnwrap(CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
                                               mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left))
             event.setIntegerValueField(.mouseEventDeltaX, value: 1)
             event.post(tap: .cghidEventTap)
             try await pause(130)
-            let seen = try await client.observe().cursor
-            return CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
+            // A slow WindowServer can return the pre-event position. Never
+            // repost the event. Verify the result in the other process.
+            let deadline = ProcessInfo.processInfo.systemUptime + 1.5
+            while true {
+                let seen = try await client.observe().cursor
+                let point = CGPoint(x: seen.x, y: Screens.primaryHeight - seen.y)
+                if arrived(point) || ProcessInfo.processInfo.systemUptime >= deadline { return point }
+                try await pause(40)
+            }
         }
         func overlays() -> [String] {
             NSApp.windows.filter { panel in
@@ -349,7 +372,7 @@ final class ThreeMonitorProbe {
         projector.toggleInput()
         guard projector.inputEnabled else { throw ProjectionError(projector.diagnosticDetail) }
         let empty = try await workspacePixels()
-        let entry = try await move(left.imageRect.midX, left.imageRect.midY)
+        let entry = try await move(left.imageRect.midX, left.imageRect.midY) { left.sourceRect.contains($0) }
         XCTAssertTrue(left.sourceRect.contains(entry), "\(entry)")
         XCTAssertTrue(overlays().isEmpty)
         let native = try await workspacePixels()
@@ -362,31 +385,32 @@ final class ThreeMonitorProbe {
         XCTAssertGreaterThan(changedPixels(empty, overlay), 8, "Pointer overlay must be visible in the rendered panel")
         for target in [left, right, left] {
             let x = target.role == "Mainhand" ? target.sourceRect.minX + 3 : target.sourceRect.maxX - 3
-            let observed = try await move(x, target.sourceRect.midY)
+            let observed = try await move(x, target.sourceRect.midY) {
+                abs($0.x - x) <= 1 && overlays() == [target.role]
+            }
             XCTAssertEqual(observed.x, x, accuracy: 1)
             XCTAssertEqual(overlays(), [target.role])
             print("POINTER-PROBE seam \(observed) overlay=\(overlays())")
         }
         let content = game.contentQuartzFrame
-        let bottom = try await move(content.midX, content.maxY - 1)
-        let beyond = try await move(right.imageRect.midX, right.imageRect.minY + 8)
+        let bottom = try await move(content.midX, content.maxY - 1) { abs($0.y - (content.maxY - 1)) <= 1 }
+        XCTAssertEqual(bottom.y, content.maxY - 1, accuracy: 1)
+        let beyond = try await move(right.imageRect.midX, right.imageRect.minY + 8) {
+            content.contains($0) && abs($0.y - bottom.y) <= 1
+        }
         XCTAssertTrue(content.contains(beyond))
         XCTAssertEqual(beyond.y, bottom.y, accuracy: 1)
-        var released = try await move(content.midX, content.minY - 5)
-        // Only post the motion once. Observe the destination process until
-        // the tap and the overlay have both processed that event.
-        for _ in 0..<12 {
-            if !game.displayFrame.contains(released) && overlays().isEmpty { break }
-            try await pause(40)
-            let cursor = try await client.observe().cursor
-            released = CGPoint(x: cursor.x, y: Screens.primaryHeight - cursor.y)
+        let released = try await move(content.midX, content.minY - 5) {
+            !game.displayFrame.contains($0) && overlays().isEmpty
         }
         XCTAssertFalse(game.displayFrame.contains(released))
         XCTAssertFalse(targets.contains { $0.imageRect.contains(released) })
         XCTAssertTrue(overlays().isEmpty)
         print("POINTER-PROBE bottom \(bottom) held \(beyond) top release \(released)")
         try await pause(550)
-        let reentered = try await move(right.imageRect.midX, right.imageRect.midY)
+        let reentered = try await move(right.imageRect.midX, right.imageRect.midY) {
+            right.sourceRect.contains($0) && overlays() == ["Mainhand"]
+        }
         XCTAssertTrue(right.sourceRect.contains(reentered))
         XCTAssertEqual(overlays(), ["Mainhand"])
         projector.disarm()
@@ -395,7 +419,7 @@ final class ThreeMonitorProbe {
         let returned = CGPoint(x: cursor.x, y: Screens.primaryHeight - cursor.y)
         XCTAssertTrue(right.imageRect.contains(returned))
         XCTAssertTrue(overlays().isEmpty)
-        let drift = try await move(content.midX, content.maxY - 4)
+        let drift = try await move(content.midX, content.maxY - 4) { !game.displayFrame.contains($0) }
         XCTAssertFalse(game.displayFrame.contains(drift))
         print("POINTER-PROBE reentry \(reentered) disarm \(returned) disarmed drift \(drift)")
     }
