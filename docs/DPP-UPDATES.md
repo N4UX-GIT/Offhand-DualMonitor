@@ -7,6 +7,14 @@ for DPP.
 
 ## Using the Forever candidate
 
+With stock 0.8.5, Offhand also follows DPP's six standard keyboard and
+mouse layout previews on a calibrated span. The bridge adjusts verified
+frame anchors temporarily, including the raid container, and checks again
+after DPP finishes placing the grid and bar art. Returning to one screen
+releases those adjustments. DPP retains ownership of manual positions.
+The separate profile review below is still available for saved changes
+and estimates such as the anonymous info strip.
+
 For the private Beta 52 candidate on Forever, finish or close DPP setup
 with your preferred layout active. Open `/oh dpp preview` or use Step 6
 in `/oh wizard`. Choose **Fit HUD to Mainhand**. Compare the numbered

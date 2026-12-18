@@ -5,6 +5,34 @@ local API = Offhand.API
 if not API or API.BRIDGE_CONTRACT ~= 1 or not API.IsForeverClient() then return end
 
 local options, moving
+local pending, queued, settling
+local function RefreshPreset()
+    if InCombatLockdown() then pending = true; return end
+    local provider = API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer
+    pending = provider and provider.RefreshPreset and not provider:RefreshPreset(moving)
+end
+local function Schedule()
+    pending = true
+    if queued or not C_Timer or not C_Timer.After or InCombatLockdown() then return end
+    queued = true
+    C_Timer.After(0, function()
+        queued = false
+        RefreshPreset()
+    end)
+end
+-- The grid and band can finish their own deferred placement after
+-- LAYOUT_CHANGED. Coalesce rapid previews and check the latest solve once.
+local function PresetChanged()
+    Schedule()
+    if not C_Timer or not C_Timer.After or InCombatLockdown() then return end
+    if settling then settling:Cancel() end
+    if C_Timer.NewTimer then
+        settling = C_Timer.NewTimer(.2, function()
+            settling = nil
+            RefreshPreset()
+        end)
+    end
+end
 local running = {}
 local function StateChanged(key, state)
     -- A pending profile switch can mean either enabling or disabling at
@@ -22,8 +50,12 @@ local function Connect()
     if type(modules) ~= "table" then return end
     for _, row in ipairs(modules) do StateChanged(row.key, row.state) end
     api:On("MODULE_STATE_CHANGED", StateChanged)
-    api:On("MOVER_TOGGLED", function(active) moving = active == true end)
+    api:On("MOVER_TOGGLED", function(active) moving = active == true; Schedule() end)
+    api:On("LAYOUT_CHANGED", PresetChanged)
+    api:On("LAYOUT_STORED", Schedule)
+    api:On("PROFILE_CHANGED", Schedule)
     options = api
+    Schedule()
     return api
 end
 
@@ -75,7 +107,10 @@ API.RegisterBridge("DefaultUIPlusPlus", {
             suitePrefix = "defaultuiplusplus", hud = {position = "addon", close = "native"},
         }},
     },
-    Refresh = function() if not options then Connect() end end,
+    Refresh = function(_, reason)
+        if not options then Connect() end
+        if options and (pending or reason == "geometry" or reason == "layout") then Schedule() end
+    end,
     IsEditModeActive = editor.IsActive,
     GetHUDLayoutActions = function() return API.HUDEditorActions(editor) end,
     slashCommands = {dpp = function(arg)

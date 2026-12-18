@@ -1,5 +1,27 @@
 # Offhand Layouts Beta 52 verification
 
+## Stock DPP follow-up on Forever 1.60.1.71542
+
+Local working tree, DPP 0.8.5, keyboard and mouse, no custom Edit Mode
+rows. Used a private measurement addon on a druid out of combat. The
+first pass exposed missing context for hidden units. DPP then reset the
+band or grid after some immediate placements. Repeated with the corrected
+context and a coalesced delayed check. Companion 2.1.9-beta.8 supplied a
+4000 × 2560 canvas with a 2560 × 1440 Mainhand at (1440, 6) from bottom left.
+
+The helper invoked DPP's TryPack and EndTry with discard for Classic,
+Centered, Bottom, Side, Focused and Compact. With no extra corrective call
+from the helper, each preview placed the main band center at x=2720 and
+the lowest measured artwork edge at y=6 to within one pixel. The player
+and raid rectangles stayed inside Mainhand. Centered stayed aligned after
+reload. Restore Window returned the center to x=1057 within one pixel,
+with zero bottom gap on a 2114 × 1353 client. All three characters showed
+zero custom layouts. Removed the helper and reset the test settings.
+
+This exercise covers the live preview API. It does not establish mouse
+hover timing, committed profile reloads for each preset, combat behavior
+or the complete release pass.
+
 The public Beta 51 wizard already creates the Mainhand HUD when the player
 chooses **Create Mainhand HUD Layout**. Its optional library is Forever only.
 Beta 52 adds the library to Retail keyboard and mouse and supports automatic

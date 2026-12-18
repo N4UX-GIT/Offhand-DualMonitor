@@ -735,8 +735,23 @@ do
         assert(proposal[3].position.y == 5 and proposal[4].position.y == 79)
         assert(proposal[3].position.x == 2464 and proposal[4].position.x == 2471)
         assert(bucket["bar.main"].y > 27, "preview must leave the original profile alone")
+        local withSource = addon.Mainhand.GetHUDTransferSource
+        local orphan = clone(native)
+        orphan.systems[2].anchorInfo = {point="BOTTOM", relativePoint="TOP", relativeTo="MainActionBar",
+            offsetX=22, offsetY=50}
+        function addon.Mainhand:GetHUDTransferSource(fit)
+            if fit then return {rect=rect} end
+            return {rect=rect, generated=orphan, generatedActive=true}
+        end
+        local restored = assert(dpp:Preview("fit"))
+        assert(restored[3].position.y == 5 and restored[4].position.y == 79,
+            "a lost source at login must not reinstate the old menu gap")
+        bucket["bar.bottomleft"].x = 2490
+        assert(not dpp:Preview("fit")[3].position, "keep manually shifted rows")
+        bucket["bar.bottomleft"].x = 2471
         bucket["bar.bottomleft"].y = 115
         assert(not dpp:Preview("fit")[3].position, "respect a customized stack")
+        addon.Mainhand.GetHUDTransferSource = withSource
         bucket["bar.bottomleft"].y, bucket["bar.main"].y = 79, 5
         main.y, upper.y = 5, 79
         assert(not dpp:Preview("fit")[3].position, "do not move the fitted profile again")
@@ -746,6 +761,70 @@ do
         main.x, main.y, upper.x, upper.y = 1744, 0, 1751, 90
     end
     assert(not data.layouts.centered["unit.player"])
+    do
+        local originalModules, originalElements, originalChoice = api.Modules, api.Elements, api.Choice
+        local function zoneFrame(f, zone, point, rel, x, y)
+            local ox, oy = f.x - x, f.y - y
+            function f:GetPoint() return point, zone, rel, self.x - ox, self.y - oy end
+            function f:SetPoint(pt, parent, rp, tx, ty)
+                assert(not combat and pt == point and parent == zone and rel == rp)
+                self.x, self.y = ox + tx, oy + ty
+            end
+        end
+        local screen = child(UIParent, 0, 0, 4000, 2560)
+        local bandZone = child(UIParent, 1488, 0, 1024, 53)
+        local lower = DefaultUIPlusPlusBarMainButton1:GetParent():GetParent()
+        local grid = child(UIParent, 1900, 155, 200, 100)
+        DefaultUIPlusPlusGroupRaid1 = child(grid, 0, 0, 100, 100)
+        zoneFrame(grid, screen, "BOTTOM", "BOTTOM", 0, 155)
+        zoneFrame(lower, bandZone, "BOTTOM", "BOTTOM", 0, 0)
+        zoneFrame(DefaultUIPlusPlusUnitPlayer, screen, "TOPLEFT", "BOTTOMLEFT", 1550, 480)
+        function api:Modules()
+            local list = originalModules(self)
+            list[#list+1] = {key="groupframes", state="enabled"}
+            return list
+        end
+        function api:Elements(module)
+            if module == "groupframes" then return {{key="group.raid",label="Raid"}} end
+            return originalElements(self,module)
+        end
+        versions.DefaultUIPlusPlus, data.addonVersion = "v0.8.5", "v0.8.5"
+        rect.bottom, rect.top = 6, 1446
+        function api:Choice() return {layout="classic", trying={layout="centered"}} end
+        local target = DefaultUIPlusPlusUnitTarget
+        local priorRelative = target.relative
+        target.visible, target.relative = false, screen
+        function target:SetPoint(point, parent, rel, tx, ty)
+            assert(point == "BOTTOMLEFT" and parent == screen and rel == point)
+            self.x, self.y = tx, ty
+        end
+        local before = clone(data)
+        for i=1,3 do
+            assert(dpp:RefreshPreset(false))
+            assert(lower.x == 2464 and lower.y == 6 and grid.x == 2620 and grid.y == 161)
+            assert(DefaultUIPlusPlusUnitPlayer.x == 2270 and DefaultUIPlusPlusUnitPlayer.y == 406)
+        end
+        api.Choice = originalChoice
+        local projectedRows = assert(dpp:Preview("fit"))
+        assert(projectedRows[3].position.x == 2464 and projectedRows[3].position.y == 6)
+        assert(projectedRows[6].position.point == "BOTTOM" and projectedRows[6].position.x == 2720)
+        combat = true
+        rect.isSpanned = false
+        assert(not dpp:RefreshPreset(false) and lower.x == 2464)
+        combat = false
+        assert(dpp:RefreshPreset(false) and lower.x == 1744 and lower.y == 0 and grid.x == 1900)
+        rect.isSpanned = true
+        assert(dpp:RefreshPreset(false))
+        grid.x = 999
+        assert(dpp:RefreshPreset(true) and grid.x == 999 and lower.x == 1744)
+        target.visible, target.relative = true, priorRelative
+        target.SetPoint = nil
+        assert(data.layouts.centered["bar.main"] == before.layouts.centered["bar.main"])
+        DefaultUIPlusPlusGroupRaid1 = nil
+        versions.DefaultUIPlusPlus, data.addonVersion = "v0.8.2", "v0.8.2"
+        rect.bottom, rect.top = 0, 1440
+        api.Modules, api.Elements = originalModules, originalElements
+    end
     data.layouts.centered["unit.player"] = clone(rows[1].position)
     assert(not dpp:Preview("fit")[1].position, "preserve a saved in-bounds unit")
     api.Screen = function() return {width = 2560, height = 1440} end

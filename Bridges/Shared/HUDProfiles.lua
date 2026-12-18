@@ -217,6 +217,7 @@ local function Project(p, row, context, direction)
     row.proposed = {left = tx, bottom = ty, width = b.width, height = b.height}
     if row.groupCurrent then row.groupProposed = group end
 end
+HUD.Project = Project
 
 local function Preview(self, direction)
     if not self:IsAvailable() then return nil, "HUD_PROFILE_UNAVAILABLE" end
