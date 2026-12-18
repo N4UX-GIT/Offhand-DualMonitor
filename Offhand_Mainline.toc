@@ -8,7 +8,7 @@
 ## X-Offhand-Release: beta.52
 ## X-Offhand-Addon-Release: beta.52
 ## X-Offhand-Companion-Version: 2.1.9
-## X-Offhand-Companion-Release: beta.8
+## X-Offhand-Companion-Release: beta.9
 ## X-Offhand-Companion-Protocol: 1
 ## X-Offhand-Topology-Schemas: 1,2,3
 ## X-Offhand-Max-Workspaces: 3

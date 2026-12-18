@@ -10,11 +10,11 @@ Existing layouts and links stay in place. To add your own copies, open **Edit Mo
 
 ## Forever
 
-- On monitors of different heights, **HUD preview** in recovery settings can fit the built-in DefaultUI++ top bar to the shorter game screen. Review the proposed moves and activate the new profile. Offhand supports matching DefaultUI++ modules on 0.8.2, 0.8.4 and 0.8.5. DefaultUI++ and ElvUI still manage their own profiles.
+- Choose **Align DefaultUI++** in the guide or type `/oh dpp`. Compare your current HUD with the proposed positions, including the top Info Bar on a shorter game screen. Choose **Review profile import**, then **Create and activate** to save a separate profile for the span. Keep a separate profile for single-screen play. Offhand supports matching DefaultUI++ modules on 0.8.2, 0.8.4 and 0.8.5. DefaultUI++ and ElvUI still manage their own profiles.
 - Restoring the window can show the one-screen offer while the last setup tip is open. Logging out or quitting closes the offer so you can use Blizzard’s countdown.
 
 ## Windows Companion
 
-[Companion 2.1.9 Beta 8](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.8) asks before the first span and can pause it if Windows is low on memory. Use the globe to change languages and **?** to replay the 13-step tour.
+[Companion 2.1.9 Beta 9](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.9) can reselect a single matching WoW Forever window after a quick restart. Leave monitoring on. With auto-span off, wait for your character to load and click **Span WoW Now**.
 
 Choose the addon ZIP for an addon update or the Complete ZIP to include the portable Windows Companion.

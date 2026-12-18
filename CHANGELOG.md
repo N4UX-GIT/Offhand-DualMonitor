@@ -17,7 +17,7 @@
 
 ### Windows Companion
 
-- The Complete bundle pairs the addon with Windows Companion 2.1.9 Beta 8. It adds a first-span confirmation, a low-memory check, a 13-step tour and a globe for language selection. The minimum supported Companion version is unchanged.
+- The Complete bundle pairs the addon with Windows Companion 2.1.9 Beta 9. With monitoring on, it can reselect a single matching Forever client after a quick restart. It includes a first-span confirmation, a low-memory check, a 13-step tour and a globe for language selection. The minimum supported Companion version is unchanged.
 
 ## [2.1.5-beta.51]
 

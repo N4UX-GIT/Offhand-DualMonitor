@@ -11,7 +11,7 @@ or separate keyboard and mouse layouts on Retail. Both explain automatic
 pairing during setup, copying an existing layout and the free character
 slot needed on first use. Forever also covers fitting DefaultUI++ to a
 shorter screen and fixes for restoring the window and logging out.
-Windows Companion Beta 8 closes the guide and is the only page on other
+Windows Companion Beta 9 closes the guide and is the only page on other
 clients. That gives six pages on Forever and four on Retail. The first-run
 guide still takes priority. The staged RC2 archives predate these revisions.
 

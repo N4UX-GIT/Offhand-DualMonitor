@@ -1,5 +1,17 @@
 # Next Companion release preparation
 
+## Windows Companion 2.1.9-beta.9
+
+Standalone Forever client selection fix for manual spanning. Keep the published addon and its original dependency metadata unchanged.
+
+[Portable release notes](COMPANION-BETA9-NOTES.md) - [Store package](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA9.md)
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Offhand.exe | 71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329 |
+| Offhand-Companion-v2.1.9-beta.9.zip | 6d277244a22c3772d3edceb2da6f778a194526557063538220582e8912369414 |
+| Offhand-Companion_2_1_909_0_x64.msix | 95e4d99b387d496014d09e00e49df465d61c8d49b66434e0143da0220ededa83 |
+
 ## Windows Companion 2.1.9-beta.8
 
 Submitted to Microsoft on 16 December as [Submission 18](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md).

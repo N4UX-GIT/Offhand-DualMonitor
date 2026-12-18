@@ -1,4 +1,6 @@
 {
+  "With monitoring on and auto-span off, Companion can reselect WoW Forever after a restart. If more than one client is open, choose one yourself. Span when you are ready.": "开启监测并关闭自动跨屏后，重启 WoW Forever 时，Companion 可以重新选中该客户端。若打开了多个客户端，请手动选择。准备好后再跨屏。",
+  "WoW Forever": "WoW Forever",
   "Unknown flexible layout preset.": "未知的灵活屏幕布局预设。",
   "Enable flexible layout prototype": "启用灵活的屏幕布局原型",
   "Use Workspace 2": "使用工作空间2",

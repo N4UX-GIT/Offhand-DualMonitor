@@ -1,4 +1,6 @@
 {
+  "With monitoring on and auto-span off, Companion can reselect WoW Forever after a restart. If more than one client is open, choose one yourself. Span when you are ready.": "모니터링을 켜고 자동 확장을 끄면 WoW Forever를 다시 시작할 때 Companion이 해당 클라이언트를 다시 선택할 수 있습니다. 여러 클라이언트가 열려 있다면 직접 선택하세요. 준비되면 창을 확장하세요.",
+  "WoW Forever": "WoW Forever",
   "Unknown flexible layout preset.": "익숙하지 않은 유연한 화면 레이아웃 프리셋.",
   "Enable flexible layout prototype": "유연한 스크린 레이아웃 프로토 타입을 가능하게 하기",
   "Use Workspace 2": "워크스페이스 2 사용하기",

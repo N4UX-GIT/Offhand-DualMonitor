@@ -49,7 +49,8 @@ namespace Offhand.Companion
                                 var text=child as RichTextBox;
                                 if(text!=null)Check(text.Text.Contains("/offhand guide") && text.Text.Contains("Don't ask again")
                                     && text.Text.Contains("Memory warnings") && text.Text.Contains("11 languages")
-                                    && text.Text.Contains("Forever recovery"), "Beta 8 release guidance missing");
+                                    && text.Text.Contains("Forever recovery") && text.Text.Contains("reselect WoW Forever")
+                                    && text.Text.Contains("auto-span off"), "Beta 9 release guidance missing");
                                 if(child is Button && child.Text=="Got it")dismiss=(Button)child;
                             }
                             Check(dismiss!=null,"Notice cannot be dismissed");

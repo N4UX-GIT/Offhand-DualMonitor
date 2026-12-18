@@ -805,7 +805,7 @@ namespace Offhand.Companion
                 var heading=One<Label>(dialog, label=>true);
                 if (!heading.Text.Contains(CompanionForm.BaseVersion) || !guide.Text.Contains("/offhand guide"))
                     throw new Exception("Update notes must explain how to start spanning.");
-                string[] sections = { "New features", "Memory warnings", "Language", "Bug fixes" };
+                string[] sections = { "WoW Forever", "New features", "Memory warnings", "Language", "Bug fixes" };
                 if (guide.Text.Contains("Conquest of Azeroth")) throw new Exception("Release guide must keep the platform test-build notice separate from client support documentation.");
                 int previousHeading = -1;
                 foreach (string section in sections) {

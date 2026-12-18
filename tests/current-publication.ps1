@@ -13,7 +13,7 @@ function Get-ManifestVersion($versionKey, $releaseKey) {
 }
 $addon = Get-ManifestVersion 'Version' 'X-Offhand-Addon-Release'
 $paired = Get-ManifestVersion 'X-Offhand-Companion-Version' 'X-Offhand-Companion-Release'
-$companion = '2.1.9-beta.8'
+$companion = '2.1.9-beta.9'
 if ($paired -ne $companion) { throw "Review the addon pairing before packaging $paired." }
 # The packager checks ProductVersion, the portable ZIP inventory, and EXE parity
 # across the standalone, portable and complete packages against this build.

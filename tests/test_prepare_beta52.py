@@ -19,7 +19,7 @@ class Beta52Tests(test_prepare_beta51.Beta51Tests):
     candidate = prepare_beta52.release
 
     def test_companion_version_in_draft(self):
-        self.assertIn("<!-- offhand-companion-version: 2.1.9-beta.8 -->", self.draft["body"])
+        self.assertIn("<!-- offhand-companion-version: 2.1.9-beta.9 -->", self.draft["body"])
 
 
 class ReleaseChecks(unittest.TestCase):
