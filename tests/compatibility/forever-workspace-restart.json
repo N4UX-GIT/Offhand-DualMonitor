@@ -5,20 +5,20 @@
   "client": "Forever 1.60.1.71542",
   "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
   "recorded_at": "2026-12-18",
-  "candidate": "Offhand 2.1.5-beta.52 RC2",
-  "package_sha256": "165ab850414d0503dc7dddf38701ad66ee664dd538e89b8db307e03958316244",
+  "candidate": "Offhand 2.1.5-beta.52 RC4",
+  "package_sha256": "eff790df6c45c648f54cd85924e30a824ad21af25b08edd293049c39a559d913",
   "providers": {
     "Offhand": "2.1.5-beta.52",
-    "Companion": "2.1.9-beta.8 portable",
+    "Companion": "2.1.9-beta.9 portable",
     "Map": "OpenMap 0.8.19.1, API 1.7",
     "Bags": "Baganator 874, Syndicator 295",
     "Chat": "Chattynator 250",
     "Character": "DefaultUIPlusPlus 0.8.5"
   },
-  "companion_sha256": "2df1c0f59d726d29cc5f0451c017eb609d29d935562ab5cc07ffa0a9b538b79b",
+  "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
   "cases": [
-    "PID 33836, Companion 47144. First span started with ABSENT and needed a UI reload. Measured all four windows at 08:49:34, closed Character with C and verified it remained closed after reload through 08:50:01. Escape dismissed the linked HUD offer and the unread guide appeared. Restored the window, ran /quit with Alternate HUD pending and verified full exit.",
-    "PID 39844, same Companion and character. Reselected the new client in Companion. The manual span restored map, Baganator and chat without panel input or reload at 08:55:18 and 08:55:23. Character stayed closed until C. Sampled it at 08:56:00 through 08:56:06 and closed it again. It remained closed after reload through 08:56:25. Restored the window and ran /logout. Alternate HUD disappeared, the native countdown was clear and the client reached character selection."
+    "PID 50156, Companion 18752. Measured the four windows at 15:26:12. Closed Character with C and confirmed it remained closed after reload through 15:26:37. Restored the original window and ran /quit. Confirmed process exit before relaunch.",
+    "PID 49584, same character. Companion reselected the new client. Manual span restored map, Baganator and detached chat at 15:29:09 without panel input or reload. Character stayed closed until C and matched at 15:29:15 through 15:29:20. Closed Character with C and checked it stayed closed after reload through 15:29:48. Closed map and bag, restored original keep-open preference and reloaded."
   ],
   "observations": {
     "span_pixels": [
@@ -38,16 +38,16 @@
       "widenForLog": false,
       "quest_open": true
     },
-    "comparison": "Maximum absolute difference in physical x, y, width or height versus sample 40 (08:49:34) was under 0.001 pixel for all four panels. Layout 5. The original DPP profile still clipped the player frame and raised the bar. Level 2 recorded the OffhandGamepadSafePopup global read on Escape, with no blocked action or new BugGrabber message."
+    "comparison": "Maximum absolute difference in physical x, y, width or height from sample 65 was 0.000161 pixel or less across all four panels. Layout 4, Offhand HUD 2. Character opened at the left edge of Mainhand. No new BugGrabber messages. No fresh taint log."
   },
   "deferred": [
     "Collapsed quest pane, other monitor layouts, controller, combat and instance transitions.",
     "Native Character pane with DPP disabled, ElvUI profile transfer and reporter acceptance.",
-    "Applying the linked HUD and fitting the DPP player frame on this exact ZIP. The earlier layouts52-07 run separately checked a fitted Centered profile.",
+    "Linked HUD switching and creating another DPP profile on this exact ZIP. The separate wizard pass used the earlier preview build.",
     "Minimal addon controls and popup keys other than the automatic display offer."
   ],
   "evidence": "docs/BETA52-LAYOUTS.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-layouts52-07.json",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-rc2.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/Chattynator/Bridge.lua": "d8a8f7b5da00ba0d742686cba9c11006fbdc86493afd8e7737c1ca29faa51ed9",
@@ -63,7 +63,7 @@
     "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
     "Core/Bridges.lua": "d3d448e060cf6eb35ed8d7380213ea66802f7f1e24d01cbd7c7e2a30ac33cf29",
     "Core/Canvas.lua": "badee460d0b62bb885d794fa381af4f64b82ae77b58f4d4b459055316336e6a5",
-    "Core/CanvasBackpackState.lua": "8973b7b13252b87bb06f3a99e882483788be04c5a5e3b435cf6e0daede6a8148",
+    "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
     "Core/CanvasChat.lua": "b2bd23eec864c8bd51f3c131694a5fb8408ad1b2743ee1ea920ddb103def1cf0",
     "Core/CanvasCompatibility.lua": "cd104b660ffe85024433f1401b4aebd65837acf27a68d2f2fd7505ff42786011",
     "Core/CanvasForeverBags.lua": "454bcbf7e859fe10dc84cf1c55e788ce73ed93b1b625de4787a99e6714a993ef",
@@ -76,9 +76,9 @@
     "Core/CanvasPanelRegistry.lua": "6569cf9dcb4528c2014d0b18ac919fc2f43000e5de5b50fac152408445c80220",
     "Core/CanvasPersistence.lua": "cf5a1fdcd34f179762a9a3c18896437a5ba4c14eba4436060c672f6e7ba28132",
     "Core/ClientRuntime.lua": "fc894ca7db42e1ed4077fad0b4f4ff4d2496bbff94d5f850475783ad49c6ddf3",
-    "Core/Config.lua": "54538ffbd7bd0886264a5c8a25395a66fc290a3ac876208977af53c0a27668ff",
+    "Core/Config.lua": "d6a8f9e3e652b2a3dd92ecc843f6e14c15c4be70710d16e5e19379326e18f596",
     "Core/HUDTransientFrames.lua": "2570e9ec6d8b5c06808ed633baebf5e2107184f6b7e3dbb6a578839ef7dddc4f",
-    "Core/Init.lua": "8b43da1b6a299ab2e05446939cb9eebd1ea0b923c09be516f497df582f395c30",
+    "Core/Init.lua": "3c54e4a818c3976a753f3e4df1ec6a0cd4e55b34cceccdc281793e0c00848a56",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/ManualCanvas.lua": "a1298707f8ce67b61f8bb6880577706c6e1f47519ea66bb4c46eb7731f5c70dd",
     "Core/MapScale.lua": "5c5707dce1583de21bd33647fa4315d2d12474d709b86a0cfbac0ddb5e37ab7c",

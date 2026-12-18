@@ -700,6 +700,34 @@ stop. The reported picker retained the closed PID while offering a
 client. The 60 offline selection checks passed on x64 and x86. They
 cannot determine the process overlap in this session.
 
+## Beta 52 RC4 on 18 December 2026
+
+On Forever 1.60.1.71542, enabling Baganator with the combined Blizzard
+backpack open in its original Offhand position left the bag closed after
+reload on RC3. There was no saved drag position. The fix in
+Core/CanvasBackpackState.lua records the visible rectangle for this
+handoff without saving a manual position. The new Lua case reproduced
+the failure before the fix and passed afterwards.
+
+On the [reviewed ZIP](BETA52-STAGING.md), Baganator opened after reload
+without another keypress. The keep-open setting, explicit close, reload
+and reopen checks passed. See the [backpack results](../tests/compatibility/forever-backpack-release.json).
+
+Companion 2.1.9 Beta 9 reselected the new client after a full exit.
+Following a manual span, OpenMap, Baganator and detached chat returned
+to the portrait display. Character stayed closed until C reopened it on
+Mainhand. All four rectangles matched the pre-exit measurements within
+0.001 physical pixel. Closing Character persisted across another reload.
+The [restart results](../tests/compatibility/forever-workspace-restart.json)
+record the measurements. The original bag setting and addon selection
+were restored. BugGrabber recorded no new error messages.
+
+The separate [Centered wizard run](DPP-WIZARD-LIVE-20261218.md) covers
+activation and two UI reloads with stock DefaultUI++ 0.8.5 on the
+earlier preview. It does not cover all presets or the missing-source
+case above. These findings use the installed source and live measurements.
+The shared knowledge search did not establish this combination of builds.
+
 ## Before release
 
 Repeat the

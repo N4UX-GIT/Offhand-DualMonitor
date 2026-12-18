@@ -5,28 +5,28 @@
   "client": "Forever 1.60.1.71542",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-18",
-  "candidate": "Offhand 2.1.5-beta.52 RC2",
-  "package_sha256": "165ab850414d0503dc7dddf38701ad66ee664dd538e89b8db307e03958316244",
+  "candidate": "Offhand 2.1.5-beta.52 RC4",
+  "package_sha256": "eff790df6c45c648f54cd85924e30a824ad21af25b08edd293049c39a559d913",
   "providers": {
     "Offhand": "2.1.5-beta.52",
-    "Companion": "2.1.9-beta.8 portable",
+    "Companion": "2.1.9-beta.9 portable",
     "Bags": "Blizzard combined, Baganator 874, Syndicator 295",
     "Character": "DefaultUIPlusPlus 0.8.5",
     "Chat": "Chattynator 250",
     "Map": "OpenMap 0.8.19.1, API 1.7"
   },
-  "companion_sha256": "2df1c0f59d726d29cc5f0451c017eb609d29d935562ab5cc07ffa0a9b538b79b",
+  "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
   "cases": {
-    "native-to-baganator": "PID 33836. Enabled Baganator with the combined Blizzard backpack visible and merchant closed at 08:48:36. Only Baganator appeared after reload at 08:48:51, before bag input.",
-    "bag-key-keep-open": "B with keepBagToggleOpen enabled left the bag at the same position through 08:49:04.",
-    "closed-reload-and-reopen": "Used the QA control to click the Baganator CloseButton at 08:49:05. Both backpacks stayed closed after reload at 08:49:19. B reopened Baganator at 08:49:21."
+    "native-to-baganator": "PID 50156. Enabled Baganator while the undragged Blizzard combined bag was open and the merchant closed at 15:19:45. Only Baganator was visible at 15:20:04 after reload, before bag input.",
+    "bag-key-keep-open": "B with keepBagToggleOpen enabled kept the backpack in place at 15:20:08 and on a second key test at 15:25:37.",
+    "closed-reload-and-reopen": "The QA button clicked the visible Baganator CloseButton at 15:25:42. Both bags stayed closed through 15:25:57 after reload. B opened Baganator at 15:25:58."
   },
-  "observations": "Keyboard and mouse, Companion PID 47144, 4000 x 2560. Native backpack at (901, 20), Baganator at (894, 15) after handoff and (886, 27) on reopen in physical pixels. Linked layout pending. No new BugGrabber messages or Offhand blocked actions logged.",
+  "observations": "Keyboard and mouse, Companion PID 18752, 4000 x 2560. Native bag bottom left (859.9, 15.7), Baganator (852.0, 15.8) on handoff, (646.5, 28.6) on manual reopen, all in physical pixels. Restored original settings. No new BugGrabber messages. No fresh taint log.",
   "deferred": [
     "Controller, combat and merchant interactions."
   ],
   "evidence": "docs/BETA52-LAYOUTS.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-release-layouts52-07.json",
+  "previous_receipt": "tests/compatibility/forever-backpack-release-rc2.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -34,10 +34,10 @@
     "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
     "Core/Bridges.lua": "d3d448e060cf6eb35ed8d7380213ea66802f7f1e24d01cbd7c7e2a30ac33cf29",
     "Core/Canvas.lua": "badee460d0b62bb885d794fa381af4f64b82ae77b58f4d4b459055316336e6a5",
-    "Core/CanvasBackpackState.lua": "8973b7b13252b87bb06f3a99e882483788be04c5a5e3b435cf6e0daede6a8148",
+    "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
     "Core/CanvasForeverBags.lua": "454bcbf7e859fe10dc84cf1c55e788ce73ed93b1b625de4787a99e6714a993ef",
     "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
-    "Core/Init.lua": "8b43da1b6a299ab2e05446939cb9eebd1ea0b923c09be516f497df582f395c30",
+    "Core/Init.lua": "3c54e4a818c3976a753f3e4df1ec6a0cd4e55b34cceccdc281793e0c00848a56",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
     "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
