@@ -331,7 +331,7 @@ function BackpackState.CaptureNativeBagHandoff(canvas, metrics)
         or (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller")) then
         return
     end
-    if not compat or #compat.GetActiveBagOwners() ~= 0 then return end
+    if not compat then return end
     if not position then
         -- The default combined bag has no player-saved position. Like the
         -- Gamepad mover, pass its visible rectangle once without saving it.
@@ -339,6 +339,7 @@ function BackpackState.CaptureNativeBagHandoff(canvas, metrics)
             local frame = _G[name]
             if (not canManage or name == "ContainerFrameCombinedBags")
                 and read(frame, "IsVisible") and read(frame, canvas.IsFrameOnWorkspace) then
+                if #compat.GetActiveBagOwners() ~= 0 then return end
                 local x, y = read(frame, "GetLeft"), read(frame, "GetTop")
                 local scale, parent = read(frame, "GetEffectiveScale"), read(UIParent, "GetEffectiveScale")
                 if not x or not y or not scale or not parent or parent <= 0 then return end
@@ -354,6 +355,7 @@ function BackpackState.CaptureNativeBagHandoff(canvas, metrics)
         end
         return
     end
+    if #compat.GetActiveBagOwners() ~= 0 then return end
     for _, name in ipairs(BackpackState.RootNames) do
         local frame = _G[name]
         if frame and read(frame, "IsShown") and not read(frame, canvas.IsFrameOnWorkspace) then return end
