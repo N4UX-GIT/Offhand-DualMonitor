@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.1.5-beta.53]
+
+- Label all configured workspaces and keep Character on its chosen side of a seam.
+- Fit all nine DefaultUI++ 0.8.5 presets on Forever, including the role Info Bar, group frames and hidden pet bars. Apply group placement immediately.
+
 ## [2.1.5-beta.52]
 
 ### HUD layouts on Retail and Forever

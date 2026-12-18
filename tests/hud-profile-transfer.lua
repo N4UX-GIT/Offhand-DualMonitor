@@ -863,6 +863,61 @@ do
         assert(dpp:RefreshPreset(false))
         grid.x = 999
         assert(dpp:RefreshPreset(true) and grid.x == 999 and lower.x == 1744)
+        -- A saved group anchor can be identical to the temporary projection.
+        -- Exercise the refresh after import without recreating the frames.
+        local priorImport, priorCheck = api.ImportProfile, api.CheckImport
+        function api:ImportProfile(text, name)
+            data.layouts = clone(memory[text:sub(6)].layouts)
+            selected = name
+            return true, name
+        end
+        function api:CheckImport()
+            return {positions = 1, skipped = 0, failed = 0, missing = {}, modules = {}}
+        end
+        for _, name in ipairs({"bottom", "side", "compact", "role_tank", "role_healer", "role_damage"}) do
+            role = name:match("^role_(.+)")
+            template = role and "centered" or name
+            data, selected = clone(before), "Original"
+            local side = name == "side"
+            grid.x, grid.y = side and 1400 or 302, side and 1692 or 850
+            if side then zoneFrame(grid, screen, "TOPRIGHT", "BOTTOMLEFT", 1600, 1792)
+            else zoneFrame(grid, screen, "BOTTOMLEFT", "BOTTOMLEFT", 302, 850) end
+            assert(dpp:RefreshPreset(false))
+            local x, y = side and 2120 or 1742, side and 914 or 856
+            assert(grid.x == x and grid.y == y, name .. " projection")
+            local fit, _, context = dpp:Preview("fit")
+            local raid
+            for _, row in ipairs(fit) do if row.map.key == "group.raid" then raid = row end end
+            assert(raid and raid.position and raid.position.x == x + (side and 200 or 0))
+            local job = assert(dpp:Prepare(context.state, {raid}))
+            assert(job.apply() and data.layouts[name]["group.raid"])
+            assert(dpp:RefreshPreset(false) and grid.x == x and grid.y == y, name .. " saved grid restored")
+            assert(dpp:RefreshPreset(true) and grid.x == x and grid.y == y and lower.x == 1744)
+        end
+        data, selected, template, role = before, "Original", "centered", nil
+        api.ImportProfile, api.CheckImport = priorImport, priorCheck
+        -- A solo character can have a measured, hidden pet header on
+        -- DPP's short bottom band. Only accept a centered bottom zone.
+        local header = child(UIParent, 1040, 50, 488, 39)
+        header.visible = false
+        DefaultUIPlusPlusBarPetButton1 = child(header)
+        zoneFrame(header, bandZone, "BOTTOMRIGHT", "BOTTOM", -472, 50)
+        function api:Elements(module)
+            local list = originalElements(self, module)
+            if module == "actionbars" then list[#list+1] = {key="bar.pet", label="Pet Bar"} end
+            return list
+        end
+        local function petRow()
+            for _, row in ipairs(dpp:Preview("fit")) do
+                if row.map.key == "bar.pet" then return row end
+            end
+        end
+        local pet = petRow()
+        assert(pet and pet.position and pet.position.x == 1760, "hidden pet on bottom band")
+        bandZone.x = bandZone.x + 20
+        assert(not petRow(), "unrecognized pet zone")
+        bandZone.x = bandZone.x - 20
+        DefaultUIPlusPlusBarPetButton1 = nil
         target.visible, target.relative = true, priorRelative
         target.SetPoint = nil
         assert(data.layouts.centered["bar.main"] == before.layouts.centered["bar.main"])

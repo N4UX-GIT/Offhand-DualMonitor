@@ -77,6 +77,24 @@ addon._displayGeometryTransitionActive = true
 identify:Show()
 assert(first.title.text == "IDENTIFY_WINDOW" and not second.shown)
 addon._displayGeometryTransitionActive = nil
+local original=metrics
+addon.L.WORKSPACE_REGION_NUMBER="Workspace %d"
+metrics={isSpanned=true,companionTopology=true,physicalWidth=6000,physicalHeight=2000,
+    gamePixelLeft=1600,gamePixelBottom=0,gamePixelWidth=2400,gamePixelHeight=1440,
+    primaryWorkspaceRegion="right",workspacePixelLeft=4000,workspacePixelBottom=0,
+    workspacePixelWidth=2000,workspacePixelHeight=1200,
+    workspaceRegions={{id="left",pixelX=0,pixelY=200,pixelWidth=1600,pixelHeight=1800},
+        {id="right",pixelX=4000,pixelY=0,pixelWidth=2000,pixelHeight=1200},
+        {id="above",pixelX=1600,pixelY=1440,pixelWidth=2400,pixelHeight=560}}}
+local all=identify:GetRegions(metrics)
+assert(#all==4 and all[2].title=="Workspace 1" and all[2].x==0 and all[3].x==800)
+assert(all[4].title=="Workspace 3" and all[4].y==1440*768/2000)
+assert(identify:Show() and frames[10].shown and frames[14].shown)
+metrics.workspaceRegions[2].pixelWidth=2011
+assert(#identify:GetRegions(metrics)==1,"malformed custom plan must not produce partial labels")
+metrics=original
+assert(identify:Show() and not frames[10].shown and not frames[14].shown)
+identify:Hide()
 combat = true
 assert(not identify:Show() and addon.message == "IDENTIFY_COMBAT" and not first.shown)
 combat = false

@@ -170,7 +170,11 @@ function transfer:Inspect(direction, live)
                 local map = {key = key, system = "ActionBar", displayLabel = registered[key],
                     button = "DefaultUIPlusPlusBar" .. kind:sub(1, 1):upper() .. kind:sub(2) .. "Button1"}
                 local ok, row = pcall(BarRow, map)
-                if ok and row then state.rows[#state.rows + 1] = row end
+                if ok and row then
+                    state.rows[#state.rows + 1] = row
+                elseif ok and key == "bar.pet" and core == "0.8.5" then
+                    state.hiddenPetBar = map
+                end
             end
         end
     end
@@ -290,14 +294,17 @@ end
 -- so moving Target alone can leave Target of Target on the other display.
 -- Accept only a resolved rectangle that agrees with a single anchor on
 -- the stock Screen or CenterColumn. Never show or move a secure frame.
-local function ZoneBounds(frame, rect, epsilon)
+local function ZoneBounds(frame, rect, epsilon, petBar)
     local b = HUD.Bounds(frame, false)
     if not b or frame:GetNumPoints() ~= 1 then return end
     local point, zone, relative, x, y = frame:GetPoint()
     if Parent(zone) ~= UIParent or zone:GetName() or not HUD.PublicNumber(x) or not HUD.PublicNumber(y)
         or type(point) ~= "string" or type(relative) ~= "string" then return end
     local z = HUD.Bounds(zone, true)
-    if not z or math.abs(z.bottom) > epsilon or math.abs(z.height - rect.screenHeight) > epsilon
+    -- Some presets anchor the pet header to the short action bar band.
+    -- Its bottom center coincides with the Screen zone's bottom center.
+    local band = petBar and relative == "BOTTOM" and z and z.height < rect.screenHeight
+    if not z or math.abs(z.bottom) > epsilon or (not band and math.abs(z.height - rect.screenHeight) > epsilon)
         or z.width > rect.screenWidth + epsilon
         or math.abs(z.left + z.width / 2 - rect.screenWidth / 2) > epsilon then return end
     local rx, ry = HUD.PointOrigin(relative, z.left, z.bottom, z.left + z.width, z.bottom + z.height)
@@ -409,7 +416,10 @@ end
 -- A Mainhand-aware solver reports the game display via Screen already.
 function transfer:PlanFit(context)
     local r, state = context.rect, context.state
-    if not r.isSpanned or state.template:match("^role_") then return end
+    if not r.isSpanned then return end
+    -- Stock 0.8.5 solves the role templates through the same zones as
+    -- Bottom and Centered. Keep earlier role versions containment-only.
+    if state.template:match("^role_") and Version(self.addon) ~= "0.8.5" then return end
     local api = Options()
     if type(GetPhysicalScreenSize) ~= "function" then return "DPP_HUD_MANUAL" end
     local screen = api:Screen()
@@ -430,6 +440,20 @@ function transfer:PlanFit(context)
     saved = saved or {}
     IncludeUnitFrames(context)
     IncludeGroups(state, r)
+    -- The pet header can be hidden on a character without a pet. Only
+    -- include a brought, registered bar with a verifiable zone anchor.
+    local pet = state.hiddenPetBar
+    if pet then
+        local frame = Parent(_G[pet.button])
+        if Parent(frame) == UIParent and frame:GetEffectiveAlpha() > 0 then
+            local ok, bounds, hidden = pcall(ZoneBounds, frame, r, state.copyTolerance or .01, true)
+            if ok and bounds and hidden then
+                pet.displayLabel = string.format(API.GetText("DPP_HUD_HIDDEN"), pet.displayLabel)
+                state.rows[#state.rows + 1] = {map = pet, frame = frame, current = bounds}
+                context.identity = context.identity .. "|hidden=" .. pet.key
+            end
+        end
+    end
     -- Reconstruct the unmodified DPP solve for a repeat preview. A
     -- subsequent placement by DPP or Move Frames supersedes our offset.
     for _, row in ipairs(state.rows) do
@@ -562,7 +586,7 @@ function transfer:RefreshPreset(moving)
     if context and not context.controller and context.rect.isSpanned then
         local state = self:Inspect("fit", true)
         context.state, context.identity = state, state and state.identity
-        if state and not state.block and not state.template:match("^role_") and not self:PlanFit(context) then
+        if state and not state.block and not self:PlanFit(context) then
             for _, row in ipairs(state.rows) do
                 -- A saved placement stays with DPP. Only untouched preset
                 -- anchors and a recognized legacy dock pair have row.fit.
@@ -622,8 +646,16 @@ function transfer:Prepare(state, rows)
             local ok, actual, size = api:ImportProfile(text, name)
             if not ok or actual ~= name or api:ProfileName() ~= name or size then return false end
             local saved = Read(api)
-            return saved and HUD.Same(saved.layout, data.layout)
-                and HUD.Same(saved.layouts or {}, payload.layouts or data.layouts or {})
+            if not saved or not HUD.Same(saved.layout, data.layout)
+                or not HUD.Same(saved.layouts or {}, payload.layouts or data.layouts or {}) then return false end
+            -- DPP can commit exactly the temporary zone offsets (notably
+            -- Bottom, Side and Compact groups). Restore must never undo
+            -- those anchors on the next layout event. Unchecked rows still
+            -- belong to the reversible preview.
+            for _, row in ipairs(rows) do
+                if row.frame and row.position then projected[row.frame] = nil end
+            end
+            return true
         end}
 end
 

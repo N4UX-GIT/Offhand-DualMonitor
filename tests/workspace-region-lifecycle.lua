@@ -68,6 +68,21 @@ addon,frame=boot(initial,full);addon.Canvas:RestoreWorkspacePosition(frame)
 assert(frame.x==2100 and frame.y==300,'Initial region restore failed')
 addon.BagPersistence:Capture();assert(addon.db.savedWorkspacePositions[name].regionId=='right')
 local flipped=copy(full);flipped.primaryWorkspace='right'
+-- The paper doll centre is on the left display. Including the side tabs
+-- in a second destination check would push that centre over the seam.
+do
+    local a,c,e=boot(initial,flipped,'CharacterFrame')
+    a.isForever=true
+    e.CharacterFrame=c
+    e.CharacterFrameModeTabs={IsShown=function()return true end,GetWidth=function()return 50 end}
+    c.x,c.y,c.w,c.h=510,500,400,400
+    a.Canvas.OnPanelDragStop(c)
+    local p=a.db.savedWorkspacePositions.CharacterFrame
+    assert(p and p.regionId=='left' and c.x==258,'Side tabs changed the dropped Character destination')
+    c.x=1100
+    a.Canvas:RestoreWorkspacePosition(c)
+    assert(c.x==258,'Character lost its secondary region on reopen')
+end
 addon,frame=boot(initial,flipped);addon.Canvas:RestoreWorkspacePosition(frame)
 assert(frame.x==2100,'Primary change reassigned an existing region')
 local missing=copy(full);missing.physicalWidth=4000;table.remove(missing.workspaces,2)

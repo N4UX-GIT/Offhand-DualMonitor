@@ -8,6 +8,8 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.53"] = { pages = {"REGIONS"}, prefix = "WHATS_NEW_53_",
+        foreverPages = {"REGIONS", "DPP"} },
     ["2.1.5-beta.52"] = { pages = {"COMPANION"}, prefix = "WHATS_NEW_52_",
         retailPages = {"RETAIL", "PAIR", "SWITCH", "COMPANION"},
         foreverPages = {"FOREVER", "PAIR", "SWITCH", "DPP", "FIXES", "COMPANION"} },
