@@ -1,21 +1,18 @@
-# Offhand 2.1.5 Beta 52
+# Offhand 2.1.5 Beta 53
 
-## Set up two HUDs in one pass
+## Multiple workspaces
 
-Offhand Layouts now works on Retail with a keyboard and mouse. On both Retail and Forever, save your HUD on one screen and start the guide. Span WoW when prompted, confirm placement and choose **Create Mainhand HUD Layout**. If your library is empty and Offhand can read both HUDs, it saves and links **One screen** and **Two screens** automatically.
+- **Show WoW regions** labels every configured workspace. The numbers match the order in **Where panels open**.
+- Dropping the Character window near a seam now keeps it on the workspace you chose. Offhand leaves room for the side tabs without choosing a different screen. If the full window is too large for that workspace, it can still return to Mainhand.
 
-After **Restore Window** or **Span WoW Now**, wait for the window to settle. Choose **Apply** in WoW and reload if prompted before editing. Creating the Mainhand layout needs space in Edit Mode. Applying your first copy needs one free character slot. Offhand reuses that slot for other copies with the same input style.
+## DefaultUI++ on Forever
 
-Existing layouts and links stay in place. To add your own copies, open **Edit Mode > Layout > Offhand Layouts**. Choose **Save as new** for each setup and link each copy under **Manage layouts**. Back up your layouts before freeing any slots.
+With DefaultUI++ 0.8.5, **Fit HUD to Mainhand** now includes the top Info Bar and group frames for Tank, Healer and Damage. Bottom, Side and Compact place the group grid as soon as you activate the profile. Offhand also accounts for hidden pet bars.
 
-## Forever
-
-- Choose **Align DefaultUI++** in the guide or type `/oh dpp`. Compare your current HUD with the proposed positions, including the top Info Bar on a shorter game screen. Choose **Review profile import**, then **Create and activate** to save a separate profile for the span. Keep a separate profile for single-screen play. Offhand supports matching DefaultUI++ modules on 0.8.2, 0.8.4 and 0.8.5. DefaultUI++ and ElvUI still manage their own profiles.
-- On Forever, if you enable Baganator while the combined Blizzard backpack is open on Offhand, Baganator now opens there after reload even if you never moved the backpack.
-- Restoring the window can show the one-screen offer while the last setup tip is open. Logging out or quitting closes the offer so you can use Blizzard’s countdown.
+Type `/oh dpp`, check the proposed positions, then choose **Review profile import** and **Create and activate**. Keep your original profile for single-screen play. DefaultUI++ may ask you to reload when changing its enabled modules before fitting.
 
 ## Windows Companion
 
-[Companion 2.1.9 Beta 9](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.9) can reselect a single matching WoW Forever window after a quick restart. Leave monitoring on. With auto-span off, wait for your character to load and click **Span WoW Now**.
+[Companion 2.1.9 Beta 9](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.9) is unchanged.
 
-Choose the addon ZIP for an addon update or the Complete ZIP to include the portable Windows Companion.
+Choose the addon ZIP to update Offhand or the Complete ZIP to include the portable Windows Companion.

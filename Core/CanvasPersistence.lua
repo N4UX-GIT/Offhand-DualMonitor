@@ -908,7 +908,9 @@ end
 
 function Persistence.CreateWorkspacePosition(metrics, x, y, frameWidth, frameHeight, isChat,
         fallbackHeight)
-    if metrics and metrics.workspaceRegions and Offhand.WorkspaceRegions then
+    -- A drag already chose the workspace using the original frame. Scaling
+    -- or including Character's side tabs can move its centre across a seam.
+    if metrics and metrics.workspaceRegions and not metrics.workspaceRegionID and Offhand.WorkspaceRegions then
         local id=Offhand.WorkspaceRegions:Destination(metrics,x,y,frameWidth or 192,frameHeight or 192)
         metrics=Offhand.WorkspaceRegions:ForRegion(metrics,id ~= "MAINHAND" and id or nil)
     end

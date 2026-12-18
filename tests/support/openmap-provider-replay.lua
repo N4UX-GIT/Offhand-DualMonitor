@@ -13,6 +13,7 @@ local expected = {
         or {api=7, initial=1152, fitted=1152, collapsed=1152},
 }
 expected["v0.8.19.1"] = expected["v0.8.19"] -- identical Window.lua
+expected["v0.8.19.2"] = expected["v0.8.19"] -- identical Window.lua
 local sizes = assert(expected[version], "pass a reviewed OpenMap version")
 assert(root, "pass the OpenMap addon folder")
 
@@ -82,7 +83,7 @@ map.UpdateSpacerFrameAnchoring = noop
 -- units when OpenMap uses Blizzard's questLogWidth.
 map.QuestLog:SetSize(330, 1547)
 map.questLogWidth = 333
-local variableWidth = version == "v0.8.19" or version == "v0.8.19.1"
+local variableWidth = version == "v0.8.19" or version == "v0.8.19.1" or version == "v0.8.19.2"
 local coldProbe = variableWidth or version == "v0.8.18"
 map.QuestLog:SetShown(not coldProbe)
 map:SetSize(1000, 900)

@@ -138,6 +138,20 @@ end
 local normalMetrics = metrics
 -- The current candidate opens the localized guide once on upgrade.
 do
+    local current = Load({lastSeenRelease="2.1.5-beta.52", onboarding={welcomeDismissed=true, setupComplete=true}})
+    assert(current.fullVersion=="2.1.5-beta.53")
+    current.isForever = true
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and table.concat(notice.pages,",")=="REGIONS,DPP")
+    notice.next:Click()
+    assert(notice.body.text:find("/oh dpp",1,true))
+    notice.next:Click()
+    assert(not notice:IsShown() and not current.WhatsNew:HasUnseenRelease())
+end
+metadata["X-Offhand-Release"] = "beta.52"
+metadata["X-Offhand-Addon-Release"] = "beta.52"
+do
     local current = Load({lastSeenRelease="2.1.5-beta.51", onboarding={welcomeDismissed=true, setupComplete=true}})
     assert(current.fullVersion=="2.1.5-beta.52")
     current.isForever = true
@@ -798,7 +812,8 @@ local function CheckTranslation(locale)
     addon = Load()
     assert(loadfile("Locales/" .. locale .. ".lua"))("Offhand", addon)
     metrics = {isSpanned = true, gameLeft = 20, gameBottom = 100, gameWidth = 380, gameHeight = 340}
-    if addon.fullVersion == "2.1.5-beta.51" or addon.fullVersion == "2.1.5-beta.52" then addon.isForever = true end
+    if addon.fullVersion == "2.1.5-beta.51" or addon.fullVersion == "2.1.5-beta.52"
+        or addon.fullVersion == "2.1.5-beta.53" then addon.isForever = true end
     if addon.fullVersion == "2.1.5-beta.52" then OffhandCompanionTopology = {companionVersion="2.1.9-beta.7"} end
     addon.WhatsNew:Open(metrics)
     OffhandCompanionTopology = nil
@@ -810,7 +825,11 @@ local function CheckTranslation(locale)
     end
     for page = 1, #dialog.pages do
         if page > 1 then dialog.next:Click() end
-        if addon.fullVersion == "2.1.5-beta.52" then
+        if addon.fullVersion == "2.1.5-beta.53" then
+            local key = "WHATS_NEW_53_" .. dialog.pages[page]
+            assert(#dialog.pages == 2 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
+            assert(dialog.body.text == addon.L[key .. "_BODY"], locale)
+        elseif addon.fullVersion == "2.1.5-beta.52" then
             assert(#dialog.pages == 7, locale)
             if page == 1 then
                 assert(dialog.heading.text == addon.L.WHATS_NEW_SPAN_VERSION_TITLE, locale)
@@ -857,4 +876,8 @@ metadata["X-Offhand-Release"] = "beta.52"
 metadata["X-Offhand-Addon-Release"] = "beta.52"
 CheckTranslations()
 assert(addon.fullVersion == "2.1.5-beta.52")
+metadata["X-Offhand-Release"] = "beta.53"
+metadata["X-Offhand-Addon-Release"] = "beta.53"
+CheckTranslations()
+assert(addon.fullVersion == "2.1.5-beta.53")
 print("PASS: release login, acknowledgement, replay, Store handoff and deferrals")

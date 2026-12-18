@@ -50,21 +50,32 @@ function Identify:GetRegions(m)
             title = L["IDENTIFY_WINDOW"], detail = L[detail] }}
     end
     local result = {}
-    for _, entry in ipairs({{"game", "IDENTIFY_MAINHAND"}, {"workspace", "IDENTIFY_OFFHAND"}}) do
-        local prefix = entry[1]
-        local x, y = m[prefix .. "PixelLeft"], m[prefix .. "PixelBottom"]
-        local w, h = m[prefix .. "PixelWidth"], m[prefix .. "PixelHeight"]
+    local function Add(title, x, y, w, h)
         if type(x) == "number" and type(y) == "number" and x >= 0 and y >= 0
             and Positive(w) and Positive(h) and x + w <= m.physicalWidth + 2
             and y + h <= m.physicalHeight + 2 then
             result[#result + 1] = {x = x * sw / m.physicalWidth,
                 y = y * sh / m.physicalHeight, width = w * sw / m.physicalWidth,
-                height = h * sh / m.physicalHeight, title = L[entry[2]],
+                height = h * sh / m.physicalHeight, title = title,
                 detail = L[m.companionTopology and "IDENTIFY_EXACT" or "IDENTIFY_CONFIGURED"],
                 pixelWidth = w, pixelHeight = h}
         end
     end
-    if #result ~= 2 then
+    Add(L.IDENTIFY_MAINHAND, m.gamePixelLeft, m.gamePixelBottom, m.gamePixelWidth, m.gamePixelHeight)
+    local regions = m.workspaceRegions
+    local count = 1
+    if regions then
+        count = #regions
+        if count < 1 or count > 3 then return self:GetRegions(nil) end
+        -- Match the order in Where panels open, including non-primary displays.
+        for i, r in ipairs(regions) do
+            if type(r) ~= "table" then return self:GetRegions(nil) end
+            Add(string.format(L.WORKSPACE_REGION_NUMBER, i), r.pixelX, r.pixelY, r.pixelWidth, r.pixelHeight)
+        end
+    else
+        Add(L.IDENTIFY_OFFHAND, m.workspacePixelLeft, m.workspacePixelBottom, m.workspacePixelWidth, m.workspacePixelHeight)
+    end
+    if #result ~= count + 1 then
         return self:GetRegions(nil)
     end
     return result

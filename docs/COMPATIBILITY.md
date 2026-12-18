@@ -1,8 +1,8 @@
 # Compatibility regression baseline
 
-The [Beta 52 RC2 run](BETA52-LAYOUTS.md#beta-52-rc2-on-18-december-2026)
-covers the current Forever backpack and workspace restart checks. See the
-[Beta 51 QA record](BETA51-QA.md) for the published addon and the
+The [Beta 53 live run](BETA53-LIVE.md) covers the current Forever backpack
+and workspace restart checks, including the OpenMap 0.8.19.2 upgrade.
+See the [Beta 52 history](BETA52-LAYOUTS.md) for earlier layout checks and the
 [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the
 earlier Gamepad UI positioning pass.
 
@@ -1450,11 +1450,11 @@ other branches; do not overwrite the entire installed addon as a shortcut.
 
 The [Beta 51 checklist](BETA51-QA.md) covers both OpenMap 0.8.19 modes,
 the workspace alignment check and the opt-in diagnostic commands. The
-0.8.18 restart receipt remains the last live record.
+[Beta 53 restart](BETA53-LIVE.md) covers the upgrade to 0.8.19.2.
 
 The synthetic cases in [openmap-recovery.lua](../tests/openmap-recovery.lua) and [map-scale-settings.lua](../tests/map-scale-settings.lua) exercise changes a future provider could make while retaining the same API and saved fields. One provider saves the whole window width with the quest pane open. Another saves the map body width while the pane grows from 300 to 375 units. A third adds only half the pane width. For that third provider, the tests check that recovery, Auto-Fit, drag completion and the scale control preserve its saved layout. They also cover a pane awaiting a deferred resize, a cold hidden map, and a repackaged build with the same version number. These are simulations. The Forever restart record identifies the version used in-game.
 
-Run `python scripts/test-openmap-providers.py` to replay the window code from OpenMap 0.8.15 through 0.8.19.1 with the current Offhand bridge. The runner downloads each reviewed `Window.lua` at its exact upstream revision, verifies its SHA-256 and runs it in Lua 5.1 with simulated WoW frames. It starts with the same saved width in each version. It checks that the map and quest pane fit together after moving to portrait Offhand, that repeated pane toggles and map reopen preserve the saved dimensions and anchor, and that a late span uses the right footprint at 75% scale. For 0.8.19 and 0.8.19.1 the replay runs both width settings, starts with the quest pane closed and switches the preference while open. The 0.8.16 replay also acquires two docking holds, checks that recovery yields after the first holder releases, and confirms that placement resumes after the last release. The old Beta 48 candidate passed the 0.8.15 replay and failed the 0.8.16 move. Both pass with the corrected candidate. [Replay](../tests/support/openmap-provider-replay.lua) · [Reviewed sources and runner](../scripts/test-openmap-providers.py)
+Run `python scripts/test-openmap-providers.py` to replay the window code from OpenMap 0.8.15 through 0.8.19.2 with the current Offhand bridge. The runner downloads each reviewed `Window.lua` at its exact upstream revision, verifies its SHA-256 and runs it in Lua 5.1 with simulated WoW frames. It starts with the same saved width in each version. It checks that the map and quest pane fit together after moving to portrait Offhand, that repeated pane toggles and map reopen preserve the saved dimensions and anchor, and that a late span uses the right footprint at 75% scale. For 0.8.19 through 0.8.19.2 the replay runs both width settings, starts with the quest pane closed and switches the preference while open. The 0.8.16 replay also acquires two docking holds, checks that recovery yields after the first holder releases, and confirms that placement resumes after the last release. The old Beta 48 candidate passed the 0.8.15 replay and failed the 0.8.16 move. Both pass with the corrected candidate. [Replay](../tests/support/openmap-provider-replay.lua) · [Reviewed sources and runner](../scripts/test-openmap-providers.py)
 
 Use `--check-latest` on that command when preparing a release. It checks GitHub for the newest stable OpenMap release with a Forever ZIP. Promotion PRs from an addon release-candidate branch to main run this check. An unfamiliar release prompts review before its code is added to the replay. To update coverage, inspect the vendor change, add the reviewed revision and digest, and give the replay an expected result based on the vendor behavior. Keep coverage for players upgrading from the older saved format.
 
