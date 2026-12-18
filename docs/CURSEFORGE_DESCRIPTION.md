@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are [**Offhand 2.1.5 Beta 51**](https://www.curseforge.com/wow/addons/offhand/files/10351053), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are [**Offhand 2.1.5 Beta 52**](https://www.curseforge.com/wow/addons/offhand/files/10412688), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
@@ -14,11 +14,15 @@ Stretching World of Warcraft across two monitors normally leaves the camera cent
 
 *A real desk setup: gameplay on Mainhand, with maps and other panels available on Offhand.*
 
-### Switch between one and two screens on WoW Forever
+### Switch between one and two screens on Forever and Retail
 
-Want your second monitor back for a video? Offhand Layouts lets you save more than five HUDs per character. In **Edit Mode → Layout → Offhand Layouts**, use **Save as new** once for each screen setup. In **Manage layouts**, link each HUD to its screen setup and optionally choose a panel preset.
+**New in Beta 52.** Use Offhand Layouts on Forever or on Retail with a keyboard and mouse. Save your one-screen HUD, start the guide and span WoW when prompted. Confirm placement and choose **Create Mainhand HUD Layout**. With an empty library and two readable HUDs, Offhand saves and links **One screen** and **Two screens** automatically.
 
-After **Restore Window** or **Span WoW Now**, wait for the window to settle, choose **Apply** in WoW and reload if prompted. Check the active copy before editing. On Forever, open **HUD preview** in Offhand’s recovery settings to review DefaultUI++ or ElvUI frame positions before creating a profile. Switch those profiles separately. With DaylightUI 2.8.6, **Apply and reload** creates or reuses a separate Mainhand profile.
+Already have layouts? Use **Edit Mode → Layout → Offhand Layouts → Save as new** for each setup. Link each copy under **Manage layouts**. After **Restore Window** or **Span WoW Now**, wait for the window to settle, choose **Apply** in WoW and reload if prompted. Check the active copy before editing.
+
+**DefaultUI++ on Forever.** Choose **Align DefaultUI++** in the guide or type `/oh dpp`. Compare positions, check the frames you want, then choose **Review profile import** and **Create and activate**. Finish setup and check the new profile after `/reload`. Keep a separate profile for one screen. DefaultUI++ and ElvUI manage their own profile switches. With DaylightUI 2.8.6, **Apply and reload** creates or reuses a separate Mainhand profile.
+
+**Bags on Forever.** Enable Baganator with the combined Blizzard backpack open on Offhand and reload. Baganator now opens there even if you never dragged the backpack.
 
 [Set up separate HUDs and import existing layouts](https://www.offhandwow.com/in-game-setup.html#offhand-layouts)
 
