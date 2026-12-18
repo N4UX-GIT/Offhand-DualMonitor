@@ -581,6 +581,57 @@ test client, we removed the QA helper and restored 588 account files,
 297 addon files and both configuration files. Their hashes matched the
 backups. We reopened the original Store Companion Beta 7.
 
+## Full restart control on 18 December 2026
+
+On Forever 1.60.1.71542 a second character started with four persistent
+character layouts and one account layout. We compared the names, types
+and native exports from `C_EditMode.GetLayouts()` on one screen. The Store
+Companion Beta 7 stayed open with automatic spanning off.
+
+| Fifth character layout | At logout | After a full restart |
+| --- | --- | --- |
+| Native API via a temporary helper with RC2 enabled | 5/5 | 4/5 on guide page 1 |
+| Blizzard New Layout with RC2 enabled | 5/5 | 4/5 on guide page 1 |
+| Blizzard New Layout with Offhand and the writing helper disabled for both sessions | 5/5 | 4/5 after the character layouts loaded |
+
+Both New Layout saves changed coordinates in the previously active
+layout. All six custom exports matched across those two saves. After
+each restart the original five exports and selection matched the baseline
+again. In the disabled control, only the account row was available at
+`PLAYER_ENTERING_WORLD`. Three seconds later the four character rows
+were present and remained unchanged through logout.
+
+The missing fifth row reproduced without the Offhand addon. The cause is
+unknown. The first-run wizard still needs a character that independently
+retains five character layouts across a full restart to test this case.
+
+## Corrected Combat Text control and character login
+
+The temporary addon filter disabled Blizzard_CombatText while the account
+had floating combat text enabled. Both BugGrabber counters reached six,
+including the runs without Offhand. Future reduced-addon runs must preserve
+the original Blizzard module states and check for unlisted addons that WoW
+can enable on first load.
+
+Build 71542 registers floating combat text before spell alert opacity.
+With no CombatText_LoadUI bootstrap, the settings watcher calls a missing
+function. Registration stops before opacity is set up, so the overlay
+receives nil when settings finish loading. This is a source-based diagnosis.
+With the Blizzard modules preserved, RC2 reported a callable loader and
+opacity 0.65 after entering the world. BugGrabber stayed at 125 records
+with neither error across login, UI reload and another character login.
+
+In that run a temporary helper added a fifth character layout. It survived
+UI reload and was in the 13,312-byte character cache after normal logout.
+Logging back into the same character in the same process moved that file
+to the backup and restored the previous 10,636-byte cache. Both file
+hashes matched their corresponding snapshots. After three seconds the
+four original character exports and one account export matched, with the
+original selected. This isolates the transition to character login. It
+does not tell us why the client used older data or establish a server limit.
+We removed both helpers, restored the original selection and verified
+588 account files, 297 addon files and both configuration files.
+
 ## Additional capacity regression
 
 The [Mainhand test](../tests/mainhand-placement.lua) starts Forever setup
@@ -591,6 +642,63 @@ selection. This simulation covers the list returned to the addon. It
 cannot establish which rows Forever will return after a client restart.
 The [live observations](#beta-52-rc2-on-18-december-2026) and the
 earlier five-slot reload remain separate.
+
+## Reported five-step wizard with DefaultUI++ 0.8.5
+
+The post-test Forever installation had Offhand Beta 51, DefaultUI++ 0.8.5
+and a Companion Beta 8 handoff for a 4000 × 2560 canvas. The game rectangle
+started at x = 1440 with width 2560. Its center was x = 2720. The reported
+raid frame was at x = 2000, the canvas center.
+
+The installed Beta 51 provider required 0.8.2. Its version check in
+`Bridges/Shared/HUDProfiles.lua` excluded the provider and `UI/Wizard.lua`
+showed five steps with manual help. Stock 0.8.5 uses `UIParent:GetSize()`
+in `Layout/Zones.lua` for its native preset preview. Offhand's profile fit
+runs separately after leaving that preview.
+
+The Beta 52 stock solver and provider replays passed against installed
+0.8.5, as did the wizard simulation. The earlier live Centered result
+used a helper to enter the preview. Still verify entry through the actual
+wizard on the final build, from a saved Centered preset to Step 6, import,
+reload and inspection of the player frame, action bars and raid grid.
+The grid is outside the current fit adapter's coverage.
+
+## Beta 52 manual restart report on 18 December 2026
+
+Keep the Centered restart case open. The Forever 1.60.1.71542 installation
+matched the local review ZIP outside the five runtime state files. The
+shared compatibility inventory recorded the 0.8.4 to 0.8.5 update on
+17 December. Stock 0.8.5 still solves setup against UIParent. The
+[six-layout trial](COMPATIBILITY.md#december-14-defaultui-mainhand-trial-3)
+used patched DPP files. The stock six-preset tests simulate an explicit
+Fit of one active preset at a time. Neither establishes live stock setup
+alignment across presets.
+
+The reported span placed Mainhand at (1440, 6) from the canvas bottom
+left with size 2560 × 1440. The Centered band was horizontally centered
+but about 28 physical pixels high. The profile saved before the later
+import and the newly imported copy both contain Screen offsets of 27.7
+and 101.9231 UI units for the main and upper rows. The copy added a
+player position. The screenshot predates that import.
+
+The character record referenced Offhand Library as its source. That row
+was present in the previous character cache and absent in the current
+character and account caches. The generated layout retained a secondary
+bar relative to MainActionBar. Without the source, HUDTransferLayout
+cannot reconstruct default rows. DockCenteredCopy then skips the pair
+to protect manual placements. Replaying that state in the HUD transfer
+fixture retained both rows while offering player placement. Restoring
+the matching projected defaults in the simulation docked both rows.
+The cache is indirect evidence. The live API result during Fit and
+the reason the row disappeared were not captured.
+
+Retest with the source missing and present, including a deliberately
+moved upper row, visible end caps, reload, a full restart and return to
+the one-screen profile. Check the raid grid separately. In Companion
+Beta 8, reproduce a quick restart with Auto-span off as well as a clean
+stop. The reported picker retained the closed PID while offering a
+client. The 60 offline selection checks passed on x64 and x86. They
+cannot determine the process overlap in this session.
 
 ## Before release
 

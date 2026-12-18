@@ -11,10 +11,12 @@ license and portable readme match the published Companion archive.
 | Offhand-v2.1.5-beta.52.zip | `165ab850414d0503dc7dddf38701ad66ee664dd538e89b8db307e03958316244` |
 | Offhand-Complete-v2.1.5-beta.52.zip | `d9bbdee410f4cfde48236c0c20dd913f0862caa44bd4acdd61ce88fabd789fcf` |
 
-The full-slot test passed after a UI reload on layouts52-07. Three full
-restarts returned only two temporary character layouts. A Lua test covers
-setup and retry when all five are present. A full login with five persistent
-character layouts remains unverified. Keep that limitation in the QA record.
+The full-slot test passed after a UI reload on layouts52-07. A Lua test
+covers setup and retry with five occupied character slots. In the
+[RC2 restart checks](BETA52-LAYOUTS.md#full-restart-control-on-18-december-2026)
+the fifth layout disappeared even with the Offhand addon disabled.
+First setup after a full restart with five persistent character layouts
+remains unverified.
 
 ## Local checks
 

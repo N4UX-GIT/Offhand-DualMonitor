@@ -1670,6 +1670,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "PLAYER_LOGIN" then
         if Offhand.EnsureCharacterIdentity then Offhand:EnsureCharacterIdentity() end
+        if Offhand.WhatsNew and Offhand.WhatsNew.RememberSpanWriter then
+            Offhand.WhatsNew:RememberSpanWriter()
+        end
         if Offhand.Canvas and Offhand.Canvas.ResetSeparateBagVisibilityAtLogin then
             Offhand.Canvas:ResetSeparateBagVisibilityAtLogin()
         end

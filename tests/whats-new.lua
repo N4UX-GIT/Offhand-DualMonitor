@@ -143,9 +143,9 @@ do
     current.isForever = true
     Login()
     local notice = assert(frames.OffhandWhatsNewFrame)
-    assert(notice:IsShown() and table.concat(notice.pages,",")=="PAIR,SWITCH,DPP,FIXES,COMPANION")
-    assert(notice.body.text:find(current.L.MAINHAND_LAYOUT_CREATE,1,true))
-    for _, term in ipairs({current.L.LAYOUT_LIBRARY_TITLE, current.L.HUD_PROFILE_TITLE, "logout", "13"}) do
+    assert(notice:IsShown() and table.concat(notice.pages,",")=="FOREVER,PAIR,SWITCH,DPP,FIXES,COMPANION")
+    assert(notice.body.text:find(current.L.BTN_APPLY_SHORT,1,true))
+    for _, term in ipairs({current.L.MAINHAND_LAYOUT_CREATE, current.L.LAYOUT_LIBRARY_TITLE, current.L.HUD_PROFILE_TITLE, "log out", "13"}) do
         notice.next:Click()
         assert(notice.body.text:find(term,1,true), term)
     end
@@ -156,7 +156,7 @@ do
     assert(not notice:IsShown() and not current.WhatsNew:HasUnseenRelease())
     current.isForever, current.isRetail = false, true
     SlashCmdList.OFFHAND("whatsnew")
-    assert(notice.page==1 and table.concat(notice.pages,",")=="PAIR,SWITCH,COMPANION")
+    assert(notice.page==1 and table.concat(notice.pages,",")=="RETAIL,PAIR,SWITCH,COMPANION")
     current.WhatsNew:Dismiss()
     current.isRetail = false
     current.WhatsNew:Open(metrics)
@@ -164,6 +164,80 @@ do
     notice.notesButton:Click()
     assert(notice.link.text=="https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.52")
     current.WhatsNew:Dismiss()
+end
+
+-- The handoff is read at login even when there is no release dialog. Updating
+-- the addon may replace it with the empty packaged file before the next login.
+do
+    local old, paired = "2.1.9-beta.7", "2.1.9-beta.8"
+    local account = {lastSeenRelease="2.1.5-beta.52", onboarding={welcomeDismissed=true, setupComplete=true}}
+    OffhandCompanionTopology = {companionVersion=old}
+    local current = Load(account)
+    Login()
+    assert(not frames.OffhandWhatsNewFrame and account.lastWindowsSpanVersion==old)
+    account.lastSeenRelease = "2.1.5-beta.51"
+    OffhandCompanionTopology = nil
+    current = Load(account)
+    current.isForever = true
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    local hint = current.L.WHATS_NEW_SPAN_VERSION:format(old,paired,current.L.WHATS_NEW_UPDATES)
+    assert(table.concat(notice.pages,",")=="SPAN_VERSION,FOREVER,PAIR,SWITCH,DPP,FIXES,COMPANION")
+    assert(notice.heading.text==current.L.WHATS_NEW_SPAN_VERSION_TITLE and notice.body.text==hint)
+    assert(notice.updateButton.uiPrimary and notice.progress.text==current.L.WHATS_NEW_PAGE_COUNT:format(1,7))
+    notice.updateButton:Click()
+    notice.chooser.back:Click()
+    assert(notice.page==1 and notice.body.text==hint)
+    notice.next:Click()
+    assert(notice.body.text==current.L.WHATS_NEW_52_FOREVER_BODY and not notice.updateButton.uiPrimary)
+    notice.previous:Click()
+    assert(notice.updateButton.uiPrimary and notice.body.text==hint)
+    for page=2,#notice.pages do
+        notice.next:Click()
+        assert(notice.progress.text==current.L.WHATS_NEW_PAGE_COUNT:format(page,7))
+        assert(not notice.body.text:find(old,1,true))
+        assert(not notice.body.text:find(current.L.WHATS_NEW_COMPANION_CHECK,1,true))
+    end
+    current.WhatsNew:Dismiss()
+    assert(not current.WhatsNew:HasUnseenRelease())
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(notice.page==1 and #notice.pages==7 and notice.body.text==hint)
+    current.WhatsNew:Dismiss()
+    current.isForever, current.isRetail = false, true
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(table.concat(notice.pages,",")=="SPAN_VERSION,RETAIL,PAIR,SWITCH,COMPANION")
+    notice.next:Click()
+    assert(notice.body.text==current.L.WHATS_NEW_52_RETAIL_BODY)
+    current.WhatsNew:Dismiss()
+    OffhandCompanionTopology = {companionVersion=paired}
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(#notice.pages==4 and notice.body.text==current.L.WHATS_NEW_52_RETAIL_BODY)
+    assert(not notice.updateButton.uiPrimary)
+    current.WhatsNew:Dismiss()
+
+    for _, case in ipairs({
+        {paired,false}, {"2.1.9-beta.10",false}, {"2.1.9",false}, {"2.2.0",false},
+        {"2.1.8",true}, {"v2.1.9-beta.6",true}, {"2.1.9-beta.4",false,"Linux"},
+        {"macOS helper 0.1.0",false}, {"2.1.8.1",false}, {"bad",false}, {42,false}, {nil,false},
+    }) do
+        account.lastWindowsSpanVersion = old
+        OffhandCompanionTopology = {companionVersion=case[1], companionPlatform=case[3]}
+        current = Load(account)
+        current.isForever, current.isRetail = false, false
+        Login()
+        assert(not frames.OffhandWhatsNewFrame, "changing the writer must not open another popup")
+        SlashCmdList.OFFHAND("whatsnew")
+        notice = assert(frames.OffhandWhatsNewFrame)
+        assert(#notice.pages==(case[2] and 2 or 1) and (not not notice.updateButton.uiPrimary)==case[2], tostring(case[1]))
+        assert((notice.body.text:find(paired,1,true)~=nil)==case[2])
+        if case[2] then notice.next:Click() end
+        assert(notice.body.text==current.L.WHATS_NEW_52_COMPANION_BODY and notice.next.text==current.L.WHATS_NEW_DONE)
+        assert(not notice.body.text:find(current.L.WHATS_NEW_COMPANION_CHECK,1,true))
+        current.WhatsNew:Dismiss()
+        assert(account.lastWindowsSpanVersion~=old, "new evidence must supersede the saved version")
+    end
+    OffhandCompanionTopology = nil
+    assert(account.lastWindowsSpanVersion==nil)
 end
 
 -- Keep the Beta 51 Forever guide available for earlier builds.
@@ -725,7 +799,9 @@ local function CheckTranslation(locale)
     assert(loadfile("Locales/" .. locale .. ".lua"))("Offhand", addon)
     metrics = {isSpanned = true, gameLeft = 20, gameBottom = 100, gameWidth = 380, gameHeight = 340}
     if addon.fullVersion == "2.1.5-beta.51" or addon.fullVersion == "2.1.5-beta.52" then addon.isForever = true end
+    if addon.fullVersion == "2.1.5-beta.52" then OffhandCompanionTopology = {companionVersion="2.1.9-beta.7"} end
     addon.WhatsNew:Open(metrics)
+    OffhandCompanionTopology = nil
     dialog = assert(frames.OffhandWhatsNewFrame)
     local function CheckBounds()
         local bottom = dialog.point[5] * dialog:GetScale()
@@ -735,9 +811,16 @@ local function CheckTranslation(locale)
     for page = 1, #dialog.pages do
         if page > 1 then dialog.next:Click() end
         if addon.fullVersion == "2.1.5-beta.52" then
-            local key = "WHATS_NEW_52_" .. dialog.pages[page]
-            assert(#dialog.pages == 5 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
-            assert(dialog.body.text:find(addon.L[key .. "_BODY"],1,true), locale)
+            assert(#dialog.pages == 7, locale)
+            if page == 1 then
+                assert(dialog.heading.text == addon.L.WHATS_NEW_SPAN_VERSION_TITLE, locale)
+                assert(dialog.body.text == addon.L.WHATS_NEW_SPAN_VERSION:format(
+                    "2.1.9-beta.7", addon.companionFullVersion, addon.L.WHATS_NEW_UPDATES), locale)
+            else
+                local key = "WHATS_NEW_52_" .. dialog.pages[page]
+                assert(dialog.heading.text == addon.L[key .. "_TITLE"], locale)
+                assert(dialog.body.text == addon.L[key .. "_BODY"], locale)
+            end
         elseif addon.fullVersion == "2.1.5-beta.51" then
             local key = "WHATS_NEW_51_" .. dialog.pages[page]
             assert(#dialog.pages == 7 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)

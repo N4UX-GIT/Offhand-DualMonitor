@@ -47,7 +47,9 @@ was selected for placement. Review and Create both showed the gold outline
 and arrow during this session. The client disconnected during the final
 repeat of Review. Companion restored the single-display window. No new
 profile was activated. The Step 5 shortcut and activation were exercised
-in Lua tests. Live activation and persistence still need a separate pass.
+in Lua tests. A [second live session](DPP-WIZARD-LIVE-20261218.md)
+verified the Step 5 shortcut, profile activation and all 15 frame positions
+across two UI reloads.
 
 For a raised **Centered** bar from an earlier Offhand copy, review
 Action Bars 1 and 2 together in **Fit HUD to Mainhand**. In forever-17

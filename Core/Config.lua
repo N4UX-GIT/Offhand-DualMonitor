@@ -1191,7 +1191,7 @@ function Offhand:InitializeConfig()
         OffhandDB.profiles["Default"] = {}
         for k, v in pairs(OffhandDB) do
             if k ~= "profiles" and k ~= "onboarding" and k ~= "compatibility" and k ~= "lastSeenRelease"
-                and k ~= "lastSeenCoARelease" and k ~= "bridges" then
+                and k ~= "lastSeenCoARelease" and k ~= "lastWindowsSpanVersion" and k ~= "bridges" then
                 OffhandDB.profiles["Default"][k] = v
                 OffhandDB[k] = nil
             end
