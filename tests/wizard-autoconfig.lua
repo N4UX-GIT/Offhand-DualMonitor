@@ -414,6 +414,19 @@ do
     assert(not restored.isSpanned and restored.topologyStatus == "MISMATCH"
         and addon:GetCompanionNoticeKind(restored) == "TOPOLOGY",
         "a stale span without a native Restore observation must still warn")
+    local priorLibrary = addon.EditModeLibrary
+    addon.EditModeLibrary = {HandlesDisplaySetup = function() return true end}
+    assert(not addon:GetCompanionNoticeKind(restored), "a linked single-screen HUD already explains Restore Window")
+    assert(addon:GetCompanionNoticeKind({isSpanned = true, topologyStatus = "MISMATCH"}) == "TOPOLOGY")
+    assert(addon:GetCompanionNoticeKind({isSpanned = false, topologyStatus = "MISMATCH",
+        manualCanvasState = "EXACT_REQUIRED"}) == "HANDOFF")
+    local priorRisk = addon.HasCompanionWindowModeRisk
+    addon.HasCompanionWindowModeRisk = function() return true end
+    assert(addon:GetCompanionNoticeKind(restored) == "WINDOW_MODE", "window mode risk takes priority")
+    addon.HasCompanionWindowModeRisk = priorRisk
+    addon.EditModeLibrary.HandlesDisplaySetup = function() return false end
+    assert(addon:GetCompanionNoticeKind(restored) == "TOPOLOGY", "unrelated window sizes still warn")
+    addon.EditModeLibrary = priorLibrary
     viewport.observedWrathRestore = companion
     for _, preference in ipairs({"AUTO", "EXACT"}) do
         assert(manual:SetGeometryPreference(preference))
@@ -1449,7 +1462,14 @@ do
     wizardFrame.finishBtn.scripts.OnClick()
     assert(wizardFrame.step == 5 and not addon:IsSetupComplete())
     addon:SetEnabled(false)
+    local previousLibrary, paired = addon.EditModeLibrary
+    addon.EditModeLibrary = {FinishSetup=function(_, name)
+        assert(name == "Offhand" and created == 1 and addon.db.enabled and not addon:IsSetupComplete())
+        paired = true
+    end}
     wizardFrame.finishBtn.scripts.OnClick()
+    addon.EditModeLibrary = previousLibrary
+    assert(paired, "wizard must pass the generated layout to the library before marking setup complete")
     assert(addon.db.enabled and created == 1 and addon:IsSetupComplete() and not wizardFrame:IsShown(),
         "fresh manual setup must complete the HUD transaction without the recommendation action")
     addon.Options.CreateMainhandHUDLayout, addon.Mainhand.PromptReload = savedCreate, savedPrompt
@@ -1728,6 +1748,24 @@ wizardFrame:Show()
 wizardFrame:SetStep(5)
 local skipCharacter = OffhandCharDB
 OffhandCharDB = {}
+local previousLibrary, finishedWithoutHUD = addon.EditModeLibrary, false
+addon.EditModeLibrary = {FinishSetup=function(_, name)
+    assert(name == nil and not finishedWithoutHUD and not addon:IsSetupComplete())
+    finishedWithoutHUD = true
+end}
+-- At capacity the player can back out and defer HUD creation without
+-- opening Edit Mode, retrying the write or consuming the staged export.
+do
+    local previousResult, attempts = createMainhandLayoutResult, createMainhandLayoutCount
+    createMainhandLayoutResult = {false, "maximum"}
+    wizardFrame.finishBtn.scripts.OnClick()
+    assert(wizardFrame.recoveryReason == "maximum" and wizardFrame.recoveryBackButton:IsShown()
+        and not finishedWithoutHUD and not addon:IsSetupComplete())
+    wizardFrame.recoveryBackButton.scripts.OnClick()
+    assert(not wizardFrame.recoveryReason and wizardFrame.skipLayoutBtn:IsShown()
+        and not finishedWithoutHUD and createMainhandLayoutCount == attempts + 1)
+    createMainhandLayoutResult = previousResult
+end
 local skipPopup
 local skipPopupShow = StaticPopup_Show
 StaticPopup_Show = function(key, text, _, callback)
@@ -1738,12 +1776,14 @@ if addon._gamepadSafePopup and addon._gamepadSafePopup.popupKey then
     skipPopup = { key = addon._gamepadSafePopup.popupKey, callback = addon._gamepadSafePopup.data }
 end
 assert(skipPopup and skipPopup.key == "OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT"
-        and not addon:IsSetupComplete() and not mainhandLayoutDeferred,
+        and not addon:IsSetupComplete() and not mainhandLayoutDeferred and not finishedWithoutHUD,
     "skipping HUD generation must require confirmation before changing setup state")
 local skipPrint, skipMessages = addon.Print, {}
 addon.Print = function(_, message) skipMessages[#skipMessages + 1] = message end
 addon._gamepadSafePopup.accept.scripts.OnClick()
 addon.Print = skipPrint
+addon.EditModeLibrary = previousLibrary
+assert(finishedWithoutHUD, "confirmed skip must discard the staged export before completing setup")
 assert(#skipMessages == 2 and skipMessages[1] == addon.L.WIZARD_SKIP_HUD_COMPLETE
         and skipMessages[2] == addon.L.WIZARD_SKIP_HUD_NEXT,
     "HUD skip must report pending work without completed-HUD messaging")
@@ -3920,6 +3960,26 @@ do
     assert(wizardFrame.recommendedButton == wizardFrame.finishBtn
         and wizardFrame.finishBtn:GetText() == addon.L.ELLESMERE_HUD_VISUAL,
         "preview must be the recommended action before profile review")
+    do
+        local original = addon.Bridges
+        local shortcut = {preview=addon.HUDTransfer, primaryLabel="Align DefaultUI++",
+            title="Align DefaultUI++", primaryTooltip="Fit"}
+        addon.Bridges = setmetatable({GetHUDLayoutActions=function() return {shortcut} end}, {__index=original})
+        wizardFrame:SetStep(5)
+        local align = wizardFrame.pages[5].editorButtons[1]
+        assert(align:IsShown())
+        characterOwned = false
+        align.scripts.OnClick(align)
+        assert(wizardFrame:IsShown() and not align:IsShown() and not reopen)
+        characterOwned = true
+        wizardFrame:SetStep(5)
+        align.scripts.OnClick(align)
+        assert(reopen and not wizardFrame:IsShown())
+        addon.Bridges = original
+        reopen()
+        reopen = nil
+        assert(wizardFrame:IsShown() and wizardFrame.step == 6)
+    end
     local transferTab = wizardFrame.progressRail.cells[6]
     assert(transferTab.text:GetText() == addon.L.SETUP_STAGE_ELLESMERE,
         "the progress tab must use the short product label")
@@ -4308,9 +4368,28 @@ do
         local before = reloads
         onboardingFrame.actionButton.scripts.OnClick()
         assert(reloads == before + 1 and addon.SetupPlacement:GetStage() == "RELOAD")
+        assert(onboardingFrame.modeIllustration.kind == "POSITION" and not addon.db.enabled)
         assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
         onboardingFrame:SetPage(4)
         assert(onboardingFrame.nextButton.enabled and onboardingFrame.nextButton:GetText() == addon.L.QUICK_CONFIRM)
+        local art = onboardingFrame.modeIllustration
+        assert(art.kind == "PREVIEW" and not art.plan.example and not addon.db.enabled
+            and addon.SetupPlacement:GetStage() == "CONFIRM" and addon.db.hudScale == 0.873,
+            "review must leave the real viewport, scale and confirmation checkpoint alone")
+        assert(onboardingFrame.pageTitle:GetText() == addon.L.QUICK_PENDING
+            and onboardingFrame.pageBody:GetText() == string.format(addon.L.QUICK_PENDING_BODY,
+                "|cffffbd0aMainhand|r", "|cff26a8c4Offhand|r"))
+        assert(art.before:IsShown() and art.before:GetText() == addon.L.SETUP_VISUAL_NOW
+            and art.caption:GetText() == addon.L.SETUP_VISUAL_PREVIEW
+            and not art.legend:GetText():find(addon.L.SETUP_VISUAL_CONFIGURED, 1, true))
+        for i = 1, 2 do
+            local game, work = art.boxes[i*2-1], art.boxes[i*2]
+            assert(game:IsShown() and work:IsShown() and game:GetWidth() > game:GetHeight()
+                and work:GetWidth() < work:GetHeight() and game.points.BOTTOMLEFT.x > work.points.BOTTOMLEFT.x,
+                "both diagrams must keep the detected portrait workspace to the left of the game")
+        end
+        assert(art.boxes[1]:GetWidth() == art.boxes[3]:GetWidth() and art.boxes[2]:GetHeight() == art.boxes[4]:GetHeight())
+        for _, bar in ipairs(art.bars) do assert(not bar:IsShown(), "no promises about HUD placement") end
         if choice == "use" then
             local checkpoint, resume = addon:GetPlacementCheckpoint(), addon:GetOnboardingResumeStep()
             local verify = onboardingFrame.tertiaryActionButton
@@ -4332,6 +4411,8 @@ do
             onboardingFrame.nextButton.scripts.OnClick()
             assert(not addon.db.enabled and addon.SetupPlacement:GetStage() == "SPAN"
                 and not onboardingFrame.nextButton.enabled, "reject a changed workspace on the same canvas")
+            assert(art.kind == "POSITION" and not art.before:IsShown() and art.caption.points.TOP,
+                "discard the comparison when the monitor plan changes")
         elseif choice == "adjust" then
             onboardingFrame.secondaryActionButton.scripts.OnClick()
             assert(addon.db.enabled and wizardFrame:IsShown() and wizardFrame.step == 3
@@ -4354,6 +4435,10 @@ do
         end
         assert(addon.db.hudScale == 0.873, "the Companion handoff must preserve the exact saved scale")
     end
+    onboardingFrame:SetPage(4)
+    assert(onboardingFrame.modeIllustration.kind == "POSITION" and not onboardingFrame.modeIllustration.before:IsShown()
+        and onboardingFrame.pageTitle:GetText() == addon.L.QUICK_CHECK
+        and onboardingFrame.pageBody:GetText() == addon.L.QUICK_REVIEW, "already active workspaces must not be described as hidden")
     print("PASS: two-click Companion placement, changed workspace, manual adjustment, scale and HUD branches")
 end
 

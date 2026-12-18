@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## [2.1.5-beta.52]
+
+### HUD layouts on Retail and Forever
+
+- Retail players using keyboard and mouse can now save and link HUD copies under **Edit Mode > Layout > Offhand Layouts**.
+- On either client, start the guide on one screen with your HUD saved. After spanning, choose **Create Mainhand HUD Layout**. If both HUDs can be captured and the library is empty, Offhand saves and links **One screen** and **Two screens** automatically. Existing libraries and Blizzard layouts stay in place.
+- After resizing, confirm **Apply** before editing. The first load needs a free Blizzard character slot. Offhand reuses that slot for other copies with the same input style. DefaultUI++ and ElvUI keep their own profiles.
+- Restoring the window while the final setup tip is still open now shows the linked one-screen offer.
+- On Forever, if you enable Baganator while the combined Blizzard backpack is open on Offhand, Baganator now opens there after reload even if you never moved the backpack.
+- On Forever, starting logout or quitting dismisses the pending layout offer so Blizzard can handle the countdown and its **Cancel** button.
+
+### DefaultUI++ on Forever
+
+- The fitted HUD preview now supports matching DefaultUI++ modules on 0.8.4 and 0.8.5 as well as 0.8.2. It tolerates small rounding differences when reading the minimap anchor. If the game display ends below the top of the span, it also proposes centering the default info bar at the top of that display. Custom info bar positions stay put.
+- Review the proposed moves and activate a new profile to use them. Switching Offhand layouts leaves the selected DefaultUI++ profile in place.
+
+### Windows Companion
+
+- The Complete bundle pairs the addon with Windows Companion 2.1.9 Beta 9. With monitoring on, it can reselect a single matching Forever client after a quick restart. It includes a first-span confirmation, a low-memory check, a 13-step tour and a globe for language selection. The minimum supported Companion version is unchanged.
 
 ## [2.1.5-beta.51]
 

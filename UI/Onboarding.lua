@@ -936,7 +936,11 @@ function Onboarding:CreateFrame()
         self.reviewSignature = phase == 3 and ready and signature or nil
         local phaseTitleKey = phase == 1 and "ONBOARD_PLACE_TITLE"
             or (phase == 2 and "ONBOARD_RELOAD_PHASE_TITLE" or "ONBOARD_CONFIRM_PHASE_TITLE")
-        self.pageTitle:SetText(companion and L[phase == 3 and "QUICK_CHECK" or phaseTitleKey] or L[phaseTitleKey])
+        -- The first activation changes UIParent scale and frame positions.
+        -- Show the planned split here and leave activation to the user's click.
+        local review = companion and phase == 3
+        self.previewSplit = review and ready and not (Offhand.db and Offhand.db.enabled)
+        self.pageTitle:SetText(L[self.previewSplit and "QUICK_PENDING" or review and "QUICK_CHECK" or phaseTitleKey])
         local wrathAwaitingSpan = false
         if IsWrathCompanionSetup() then
             local m = Metrics()
@@ -945,10 +949,8 @@ function Onboarding:CreateFrame()
         local key = needsSpan and ("ONBOARD_SPAN_" .. (method or "MANUAL"))
             or (stage == "RELOAD" and (manualReload and "SETUP_MANUAL_RELOAD" or "ONBOARD_RELOAD_TASK")
                 or "ONBOARD_CONFIRM_TASK")
-        if companion and phase == 3 then key = "QUICK_REVIEW" end
         local buttonKey = needsSpan and (companion and "ONBOARD_RELOAD_UI" or "ONBOARD_SPAN_ACK")
             or stage == "RELOAD" and "ONBOARD_RELOAD_UI" or "ONBOARD_CONFIRM_PLACEMENT"
-        if companion and phase == 3 then buttonKey = "QUICK_CONFIRM" end
         local nextLabel = "|cffffd100" .. L[buttonKey] .. "|r"
         local checkLabel = "|cffffd100" .. L["DISPLAY_CHECK_TITLE"] .. "|r"
         local text
@@ -961,6 +963,10 @@ function Onboarding:CreateFrame()
             elseif not mac and (method == "FANCYZONES" or (method == "MANUAL" and self.helpExpanded)) then
                 text = L["ONBOARD_WINDOWS_DISPLAY_PLACEMENT"] .. "\n\n" .. text
             end
+        elseif review then
+            -- The optional clarity check still has its own button below the diagram.
+            text = self.previewSplit and string.format(L["QUICK_PENDING_BODY"],
+                "|cffffbd0aMainhand|r", "|cff26a8c4Offhand|r") or L["QUICK_REVIEW"]
         else
             text = ClarityHint() .. "\n\n" .. string.format(L[key], nextLabel)
         end
@@ -1116,7 +1122,9 @@ function Onboarding:CreateFrame()
         if self.page==4 then
             local phase=self.placementPhase or 1
             local manualSide = (Offhand:GetOnboardingSetupMethod() == "MANUAL" and phase == 1) and self.manualOffhandSide or nil
-            if phase > 1 and Offhand:GetOnboardingSetupMethod() ~= "COMPANION" then
+            if self.previewSplit then
+                self.modeIllustration:Update("PREVIEW", Metrics(), phase)
+            elseif phase > 1 and Offhand:GetOnboardingSetupMethod() ~= "COMPANION" then
                 kind="RELOAD"
                 self.modeIllustration:Update(kind,Metrics(),phase)
             else self.modeIllustration:Update(kind,Metrics(),phase,manualSide) end
@@ -1276,6 +1284,10 @@ function Onboarding:CreateFrame()
         if nextPage == 5 then nextPage = 6 end
         local pageChanged = nextPage ~= self.page
         if pageChanged then self.helpExpanded = false end
+        local library = Offhand.EditModeLibrary
+        if pageChanged and nextPage <= 4 and library and library.CaptureSetup then
+            library:CaptureSetup()
+        end
         if nextPage ~= 2 then self.methodDetails = nil end
         self.page = nextPage
         if self.page ~= 1 then self.calibrationResumeStep = nil end

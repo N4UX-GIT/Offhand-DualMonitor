@@ -2860,6 +2860,33 @@ do
     C_EditMode.SetActiveLayout = function(id) layoutData.activeLayout=id end
     Constants.EditModeConsts.EditModeMaxLayoutsPerType = 5
 
+    -- Simulate a first setup where the native list is already full before
+    -- Offhand has any saved ownership. Use a real custom row as the source.
+    do
+        local priorData, priorDB, priorChar = layoutData, OffhandDB, OffhandCharDB
+        OffhandDB, OffhandCharDB = {}, {}
+        layoutData = {activeLayout=#presetLayouts+6, layouts={copyTable(accountRows[1])}}
+        for i=1,5 do
+            local row = copyTable(preset)
+            row.layoutType, row.layoutName = 2, "Personal " .. i
+            row.systems[1].anchorInfo.offsetX = 100+i
+            table.insert(layoutData.layouts, row)
+        end
+        for attempt=1,2 do
+            local ok, reason = addon.Mainhand:CreateOrUpdateEditModeLayout()
+            assert(not ok and reason == "maximum" and writes == 0 and additions == 0
+                and not OffhandCharDB.mainhandLayout and layoutData.activeLayout == #presetLayouts+6,
+                "a full first setup and its retry must defer without writing or claiming any layout")
+            assert(#layoutData.layouts == 6 and layoutData.layouts[1].layoutName == "Account 1")
+            for i=1,5 do
+                local row = layoutData.layouts[i+1]
+                assert(row.layoutType == 2 and row.layoutName == "Personal " .. i
+                    and row.systems[1].anchorInfo.offsetX == 100+i)
+            end
+        end
+        layoutData, OffhandDB, OffhandCharDB = priorData, priorDB, priorChar
+    end
+
     local legacyContext = addon.Mainhand:GetHUDTransferSource()
     assert(legacyContext.generatedActive and legacyContext.characterOwned == false,
         "a shared layout remains available for preview, but must not skip character HUD creation")

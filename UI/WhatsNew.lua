@@ -8,6 +8,9 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.52"] = { pages = {"COMPANION"}, prefix = "WHATS_NEW_52_",
+        retailPages = {"RETAIL", "PAIR", "SWITCH", "COMPANION"},
+        foreverPages = {"FOREVER", "PAIR", "SWITCH", "DPP", "FIXES", "COMPANION"} },
     ["2.1.5-beta.51"] = { pages = {"ADDONS"}, prefix = "WHATS_NEW_51_",
         foreverPages = {"LAYOUTS", "DISPLAYS", "HUD", "PROFILES", "ADDONS", "FOREVER", "BAGS"} },
     ["2.1.5-beta.50"] = { pages = {"SETUP", "ADDONS", "GAMEPAD", "HUD", "COMPANION"}, prefix = "WHATS_NEW_50_" },
@@ -71,12 +74,43 @@ local function LegacyMessage(release)
     return table.concat(lines, "\n\n")
 end
 
-local function SuggestStore()
-    -- Only the last span writer is known, independently of the paired beta.
+local function WindowsSpanVersion()
     local bridge = _G.OffhandCompanionTopology
-    local lastUsed = type(bridge) == "table" and bridge.companionVersion
-    local order = Compare(lastUsed, storeVersion)
-    return order ~= nil and order < 0
+    local version
+    if bridge == nil then
+        -- Addon updates can replace the generated file with the packaged stub.
+        version = OffhandDB and OffhandDB.lastWindowsSpanVersion
+    elseif type(bridge) == "table" and (bridge.companionPlatform == nil or bridge.companionPlatform == "Windows") then
+        -- Linux reports a protocol compatibility version on a separate release track.
+        version = bridge.companionVersion
+    end
+    if type(version) ~= "string" or #version > 40 then return end
+    local normalized = version:lower()
+    if normalized:match("^v?%d+%.%d+%.%d+$") or normalized:match("^v?%d+%.%d+%.%d+%-beta%.%d+$") then
+        return version
+    end
+end
+
+function WhatsNew:RememberSpanWriter()
+    -- Capture even after dismissal or during onboarding. A different platform
+    -- or an unreadable new handoff invalidates the previous Windows hint.
+    if OffhandDB and _G.OffhandCompanionTopology ~= nil then
+        OffhandDB.lastWindowsSpanVersion = WindowsSpanVersion()
+    end
+end
+
+local function CompanionSuggestion()
+    local lastUsed = WindowsSpanVersion()
+    if not lastUsed then return end
+    if (Compare(Offhand.fullVersion, "2.1.5-beta.52") or -1) >= 0 then
+        local paired = Offhand.companionFullVersion
+        if Compare(lastUsed, paired) == -1 then
+            return L.WHATS_NEW_SPAN_VERSION:format(lastUsed, paired, L.WHATS_NEW_UPDATES)
+        end
+    else
+        -- Archived notices only advertised a confirmed Microsoft Store release.
+        return nil, Compare(lastUsed, storeVersion) == -1
+    end
 end
 
 local function FitReader(f, inner, top, limit)
@@ -202,17 +236,25 @@ local function SetPage(f, page, metrics)
     local release = f.release
     local pages = f.pages
     f.page = page
+    local reminder = pages and pages[page] == "SPAN_VERSION"
     local message
     if pages then
-        local key = release.prefix .. pages[page]
-        f.heading:SetText(L[key .. "_TITLE"])
+        if reminder then
+            f.heading:SetText(L.WHATS_NEW_SPAN_VERSION_TITLE)
+            message = f.spanReminder
+        else
+            local key = release.prefix .. pages[page]
+            f.heading:SetText(L[key .. "_TITLE"])
+            message = L[key .. "_BODY"]
+        end
         f.progress:SetText(L.WHATS_NEW_PAGE_COUNT:format(page, #pages))
         f.previous:SetEnabled(page > 1)
         f.next:SetText(page == #pages and L.WHATS_NEW_DONE or L.WHATS_NEW_NEXT)
-        message = L[key .. "_BODY"]
     else
         message = LegacyMessage(release)
     end
+    f.updateButton.uiPrimary = reminder or f.suggestStore or nil
+    Controls.StyleSurface(f.updateButton, "button")
     if f.suggestStore and (pages and pages[page] == "COMPANION" or not pages and not (release and release.highlightsOnly)) then
         message = message .. "\n\n" .. L.WHATS_NEW_COMPANION_CHECK
     end
@@ -291,7 +333,7 @@ function WhatsNew:Dismiss()
     if not dialog or not dialog:IsShown() then return end
     if self:HasUnseenRelease() then
         OffhandDB.lastSeenRelease = Offhand.fullVersion
-        if dialog.release and dialog.pages and dialog.pages[1] == dialog.release.coaPage then
+        if dialog.coaPage then
             OffhandDB.lastSeenCoARelease = Offhand.fullVersion
         end
     end
@@ -310,11 +352,20 @@ function WhatsNew:Interrupt()
 end
 
 local recoveryChoices = { OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT = true, OFFHAND_FOREVER_RESTORE_LAYOUT = true }
-local nativeRecovery
+local nativeRecovery, displayOffer
 local function RecoveryChoiceVisible()
     local card = Offhand._gamepadSafePopup
     return nativeRecovery and nativeRecovery:IsShown()
-        or card and recoveryChoices[card.popupKey] and card:IsShown()
+        or displayOffer and displayOffer:IsShown()
+        or card and (recoveryChoices[card.popupKey] or card.popupKey == "OFFHAND_MAINHAND_LAYOUT_RELOAD")
+            and card:IsShown()
+end
+
+-- The linked HUD offer is created on demand and may use either popup host.
+function WhatsNew:DisplayOfferChanged(frame, shown)
+    if shown then displayOffer = frame
+    elseif displayOffer == frame then displayOffer = nil end
+    self:RefreshForeverRecovery()
 end
 
 function WhatsNew:RefreshForeverRecovery()
@@ -517,15 +568,18 @@ function WhatsNew:Open(metrics)
     dialog.pages = release and release.pages
     if release and release.foreverPages and Offhand.isForever then
         dialog.pages = release.foreverPages
+    elseif release and release.retailPages and Offhand.isRetail then
+        dialog.pages = release.retailPages
     end
-    local coaPage = CoAPage(release)
-    if coaPage then dialog.pages = {coaPage, unpack(release.pages)} end
+    dialog.coaPage = CoAPage(release)
+    if dialog.coaPage then dialog.pages = {dialog.coaPage, unpack(dialog.pages)} end
+    dialog.spanReminder, dialog.suggestStore = CompanionSuggestion()
+    if dialog.spanReminder and dialog.pages then
+        dialog.pages = {"SPAN_VERSION", unpack(dialog.pages)}
+    end
     local paged = dialog.pages
-    dialog.suggestStore = SuggestStore()
     dialog.readerInset = nil
     dialog.reader:Show()
-    dialog.updateButton.uiPrimary = dialog.suggestStore or nil
-    Controls.StyleSurface(dialog.updateButton, "button")
     for _, control in ipairs({dialog.heading, dialog.previous, dialog.next, dialog.progress}) do
         if paged then control:Show() else control:Hide() end
     end

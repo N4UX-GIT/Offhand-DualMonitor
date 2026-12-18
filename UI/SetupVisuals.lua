@@ -193,6 +193,9 @@ function Visuals:CreateIllustration(parent, width)
     art:SetSize(width, 150)
     art.caption = Text(art, width - 24)
     art.caption:SetPoint("TOP", art, "TOP", 0, -10)
+    local half = (width - 36) / 2
+    art.before = Text(art, half)
+    art.before:SetPoint("TOPLEFT", art, "TOPLEFT", 12, -10)
     art.legend = Text(art, width - 24)
     art.legend:SetPoint("BOTTOM", art, "BOTTOM", 0, 10)
     art.boxes, art.bars = {}, {}
@@ -218,8 +221,24 @@ function Visuals:CreateIllustration(parent, width)
         for _, f in ipairs(self.bars) do f:Hide() end
         self.placement:Hide()
         local caption = L["SETUP_VISUAL_" .. kind]
+        local compare = kind == "PREVIEW"
+        local captionWidth = compare and half or self:GetWidth()-24
+        self.caption:ClearAllPoints()
+        self.caption:SetWidth(captionWidth)
+        if compare then
+            self.caption:SetPoint("TOPRIGHT", self, "TOPRIGHT", -12, -10)
+            self.before:SetText(L.SETUP_VISUAL_NOW)
+            self.before:Show()
+        else
+            self.caption:SetPoint("TOP", self, "TOP", 0, -10)
+            self.before:Hide()
+        end
         self.caption:SetText(caption)
-        local captionHeight = Controls.MeasureWrappedText(self.caption, caption, self:GetWidth()-24)
+        local captionHeight = Controls.MeasureWrappedText(self.caption, caption, captionWidth)
+        if compare then
+            captionHeight = math.max(captionHeight, Controls.MeasureWrappedText(self.before, L.SETUP_VISUAL_NOW, half))
+            self.before:SetHeight(captionHeight)
+        end
         self.caption:SetHeight(captionHeight)
         self.legend:SetText("")
         self:SetHeight(130 + captionHeight)
@@ -239,7 +258,24 @@ function Visuals:CreateIllustration(parent, width)
             bar:SetSize(math.max(1,w),math.max(1,h))
             bar:SetBackdropColor(r,g,b,1);bar:SetBackdropBorderColor(r,g,b,1);bar:Show()
         end
-        if kind == "RELOAD" then
+        if compare then
+            -- Use identical geometry on both sides. No mock HUD or panel
+            -- positions, since those are chosen separately after confirmation.
+            local plan = Visuals:Plan(metrics, half, 90)
+            self.plan = plan
+            for i, rect in ipairs({plan.game, plan.workspace}) do
+                local x, y = rect.x + 12, rect.y + baseY
+                Box(i, x, y, rect.w, rect.h, .57, .63, .71):SetBackdropColor(.19, .24, .31, 1)
+                local nextX = x + half + 12
+                if i == 1 then
+                    Box(3, nextX, y, rect.w, rect.h, 1, .741, .04):SetBackdropColor(.31, .22, .06, 1)
+                else
+                    Box(4, nextX, y, rect.w, rect.h, .15, .66, .77):SetBackdropColor(.05, .24, .30, 1)
+                end
+            end
+            self.legend:SetText((plan.example and L.SETUP_VISUAL_EXAMPLE .. "  " or "")
+                .. "|cffffbd0a" .. L.IDENTIFY_MAINHAND .. "|r  |cff26a8c4" .. L.IDENTIFY_OFFHAND .. "|r")
+        elseif kind == "RELOAD" then
             self.placement:Update(phase or 2,{L.SETUP_STAGE_PLACE,L.ONBOARD_RELOAD_UI,L.ONBOARD_CONFIRM_PLACEMENT})
             self.placement:Show()
             self:SetHeight(math.max(self:GetHeight(),captionHeight+self.placement:GetHeight()+54))

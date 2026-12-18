@@ -106,7 +106,7 @@ function HUD.AttachPreview(Transfer)
         for i, marker in ipairs(map.markers) do
             local row = rows[i + offset]
             marker.number:SetText(i + offset)
-            local b = row and (row.groupCurrent or row.current)
+            local b = row and (row.liveBounds or row.groupCurrent or row.current)
             local proposed = row and selected[row.followKey or row.map.key] ~= false and (row.groupProposed or row.proposed)
             if after then b = proposed or (direction ~= "blizzard" and b) end
             marker:Hide()
@@ -141,7 +141,7 @@ function HUD.AttachPreview(Transfer)
                 signature[#signature + 1] = string.format("%s,%s,%s,%.6f,%.6f", row.map.key, pos.point,
                     pos.relPoint or pos.relativePoint, pos.x or pos.offsetX, pos.y or pos.offsetY)
             end
-            for _, bounds in ipairs({row.groupCurrent or row.current or {}, row.groupProposed or row.proposed or {}}) do
+            for _, bounds in ipairs({row.liveBounds or row.groupCurrent or row.current or {}, row.groupProposed or row.proposed or {}}) do
                 signature[#signature + 1] = string.format("%s,%s,%s,%s", tostring(bounds.left),
                     tostring(bounds.bottom), tostring(bounds.width), tostring(bounds.height))
             end
@@ -192,9 +192,10 @@ function HUD.AttachPreview(Transfer)
         -- The placeholder for a missing name is an em dash (its UTF-8 bytes).
         local profile = context and context.profileName
         if profile and context.state and context.state.label then profile = profile .. " · " .. context.state.label end
-        dialog.subtitle:SetText(context and string.format(L["ELLESMERE_HUD_VISUAL_SOURCE"],
+        local profileOnly = direction == "fit" and Transfer.name and profile
+        dialog.subtitle:SetText(profileOnly or context and string.format(L["ELLESMERE_HUD_VISUAL_SOURCE"],
             profile or "\226\128\148", plan.source or "\226\128\148") or L[reason])
-        dialog.guide:SetText(L[modeGuidance[direction]])
+        dialog.guide:SetText(L[profileOnly and plan.changed == 0 and "HUD_PROFILE_HELP" or modeGuidance[direction]])
         local pages = math.max(1, math.ceil(#rows / #colors))
         dialog.page = math.min(dialog.page or 1, pages)
         local offset = (dialog.page - 1) * #colors
@@ -268,6 +269,7 @@ function HUD.AttachPreview(Transfer)
             end
         end
         dialog.status:SetText(summary)
+        if Transfer.name then Controls.SetRecommendedButton(dialog.apply, dialog.nextAction ~= "copy") end
     end
 
     local function Apply()
@@ -445,7 +447,10 @@ function HUD.AttachPreview(Transfer)
         end)
         frame.close = close
         close:SetPoint("BOTTOMRIGHT", -18, 18)
-        frame.apply = Button(frame, "ELLESMERE_HUD_REVIEW_IMPORT", 228, Apply)
+        frame.apply = Button(frame, "ELLESMERE_HUD_REVIEW_IMPORT", 228, function()
+            Apply()
+            if Transfer.name and not frame.apply:IsEnabled() then Controls.SetRecommendedButton(frame.apply, false) end
+        end)
         frame.apply:SetPoint("RIGHT", close, "LEFT", -8, 0)
         frame.status = Label(frame, "GameFontHighlightSmall")
         frame.status:SetPoint("TOPLEFT", 20, -550)

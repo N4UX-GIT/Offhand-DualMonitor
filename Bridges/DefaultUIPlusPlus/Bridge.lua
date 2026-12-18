@@ -5,6 +5,34 @@ local API = Offhand.API
 if not API or API.BRIDGE_CONTRACT ~= 1 or not API.IsForeverClient() then return end
 
 local options, moving
+local pending, queued, settling
+local function RefreshPreset()
+    if InCombatLockdown() then pending = true; return end
+    local provider = API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer
+    pending = provider and provider.RefreshPreset and not provider:RefreshPreset(moving)
+end
+local function Schedule()
+    pending = true
+    if queued or not C_Timer or not C_Timer.After or InCombatLockdown() then return end
+    queued = true
+    C_Timer.After(0, function()
+        queued = false
+        RefreshPreset()
+    end)
+end
+-- The grid and band can finish their own deferred placement after
+-- LAYOUT_CHANGED. Coalesce rapid previews and check the latest solve once.
+local function PresetChanged()
+    Schedule()
+    if not C_Timer or not C_Timer.After or InCombatLockdown() then return end
+    if settling then settling:Cancel() end
+    if C_Timer.NewTimer then
+        settling = C_Timer.NewTimer(.2, function()
+            settling = nil
+            RefreshPreset()
+        end)
+    end
+end
 local running = {}
 local function StateChanged(key, state)
     -- A pending profile switch can mean either enabling or disabling at
@@ -22,8 +50,12 @@ local function Connect()
     if type(modules) ~= "table" then return end
     for _, row in ipairs(modules) do StateChanged(row.key, row.state) end
     api:On("MODULE_STATE_CHANGED", StateChanged)
-    api:On("MOVER_TOGGLED", function(active) moving = active == true end)
+    api:On("MOVER_TOGGLED", function(active) moving = active == true; Schedule() end)
+    api:On("LAYOUT_CHANGED", PresetChanged)
+    api:On("LAYOUT_STORED", Schedule)
+    api:On("PROFILE_CHANGED", Schedule)
     options = api
+    Schedule()
     return api
 end
 
@@ -40,6 +72,19 @@ function editor.Open()
 end
 function editor.IsActive()
     return moving == true
+end
+
+-- DPP 0.8.5 computes mover hit boxes from its saved placements and the
+-- full UIParent. Moving only the artwork would detach it from those boxes.
+-- Use the measured Fit preview wherever profile review is supported.
+local function AlignmentActions()
+    local provider = API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer
+    if not provider or not provider:IsAvailable() then return API.HUDEditorActions(editor) end
+    local label = string.format(API.GetText("HUD_EDITOR_OPEN"), editor.name)
+    local help = API.GetText("HUD_PROFILE_HELP")
+    return {{id = editor.name, title = label, primaryLabel = label, status = help,
+        primaryTooltip = help, preview = provider,
+        onPrimary = function() provider:PreviewFromCommand() end}}
 end
 
 local ownership = {}
@@ -75,12 +120,15 @@ API.RegisterBridge("DefaultUIPlusPlus", {
             suitePrefix = "defaultuiplusplus", hud = {position = "addon", close = "native"},
         }},
     },
-    Refresh = function() if not options then Connect() end end,
+    Refresh = function(_, reason)
+        if not options then Connect() end
+        if options and (pending or reason == "geometry" or reason == "layout") then Schedule() end
+    end,
     IsEditModeActive = editor.IsActive,
-    GetHUDLayoutActions = function() return API.HUDEditorActions(editor) end,
+    GetHUDLayoutActions = AlignmentActions,
     slashCommands = {dpp = function(arg)
         local provider = API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer
-        if (arg or ""):match("^%s*preview%s*$") and provider then
+        if provider and ((arg or ""):match("^%s*preview%s*$") or provider:IsAvailable()) then
             provider:PreviewFromCommand()
         else
             API.OpenHUDEditor(editor)

@@ -187,14 +187,20 @@ local function Project(p, row, context, direction)
         if not row.anchor then return "ELLESMERE_HUD_NO_ANCHOR" end
         return
     end
-    if direction == "fit" and not row.fit and HUD.Fits(g, rect) then return "ELLESMERE_HUD_KEEP" end
+    -- Pixel-snapped DPP artwork can read back a fraction below the edge.
+    -- Only tolerate that on existing positions. New targets must fit exactly.
+    if direction == "fit" and not row.fit and g.width <= rect.width and g.height <= rect.height
+        and HUD.Fits(g, rect, context.state.copyTolerance) then return "ELLESMERE_HUD_KEEP" end
     if g.width > rect.width or g.height > rect.height then return "ELLESMERE_HUD_GROUP_TOO_LARGE" end
+    -- Compute the insets first. Adding a full screen coordinate and
+    -- subtracting it again can put a flush target just outside the edge.
+    local insetX, insetY = b.left - g.left, b.bottom - g.bottom
     local x, y
     if direction == "fit" and row.fit then
         x, y = row.fit.left, row.fit.bottom
     elseif direction == "fit" then
-        x = Fit(rect.left, rect.right, rect.screenWidth, g.left, g.width) + b.left - g.left
-        y = Fit(rect.bottom, rect.top, rect.screenHeight, g.bottom, g.height) + b.bottom - g.bottom
+        x = Fit(rect.left, rect.right, rect.screenWidth, g.left, g.width) + insetX
+        y = Fit(rect.bottom, rect.top, rect.screenHeight, g.bottom, g.height) + insetY
     else
         local pos, px, py = HUD.Position(context, map, row.frame)
         if not pos then return "ELLESMERE_HUD_NO_ANCHOR" end
@@ -202,12 +208,12 @@ local function Project(p, row, context, direction)
         x, y = px - dx, py - dy
         if p.CopyPosition then x, y = p:CopyPosition(context, row, x, y) end
     end
-    local left, bottom = rect.left + b.left - g.left, rect.bottom + b.bottom - g.bottom
-    local right, top = left + rect.width - g.width, bottom + rect.height - g.height
+    local left, bottom = rect.left + insetX, rect.bottom + insetY
+    local right, top = rect.right - g.width + insetX, rect.top - g.height + insetY
     local position, tx, ty = p:Encode(row, math.max(left, math.min(right, x)),
         math.max(bottom, math.min(top, y)), left, bottom, right, top)
     if not position then return "ELLESMERE_HUD_NO_ANCHOR" end
-    local group = {left = g.left + tx - b.left, bottom = g.bottom + ty - b.bottom, width = g.width, height = g.height}
+    local group = {left = tx - insetX, bottom = ty - insetY, width = g.width, height = g.height}
     if not HUD.Fits(group, rect) then return "ELLESMERE_HUD_GROUP_TOO_LARGE" end
     local tolerance = (direction == "copy" or row.fit) and context.state.copyTolerance or .01
     if math.abs(tx - b.left) < tolerance and math.abs(ty - b.bottom) < tolerance and HUD.Fits(g, rect) then
@@ -217,6 +223,7 @@ local function Project(p, row, context, direction)
     row.proposed = {left = tx, bottom = ty, width = b.width, height = b.height}
     if row.groupCurrent then row.groupProposed = group end
 end
+HUD.Project = Project
 
 local function Preview(self, direction)
     if not self:IsAvailable() then return nil, "HUD_PROFILE_UNAVAILABLE" end
@@ -328,7 +335,11 @@ function HUD.Register(p)
     function p:IsAvailable()
         if not API.IsEnabled() or not C_AddOns or not C_AddOns.GetAddOnMetadata then return false end
         local version = C_AddOns.GetAddOnMetadata(self.addon, "Version")
-        return (version == self.version or version == "v" .. self.version) and self:Ready()
+        local supported = version == self.version or version == "v" .. self.version
+        if not supported and self.previousVersions and type(version) == "string" then
+            supported = self.previousVersions[version:gsub("^v", "")] == true
+        end
+        return supported and self:Ready()
     end
     HUD.AttachPreview(p)
     if API.RegisterHUDTransfer(p, selector) then API.GetBridgeNamespace(p.id).Transfer = p end

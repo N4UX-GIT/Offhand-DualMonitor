@@ -3,9 +3,16 @@ local API = Offhand.API
 if not API or API.BRIDGE_CONTRACT ~= 1 or not API.IsForeverClient() then return end
 local HUD = API.GetBridgeNamespace("HUD")
 
--- DefaultUI++ 0.8.2. Limit placement writes to names and roots that can be
+-- DefaultUI++ 0.8.2, 0.8.4 and 0.8.5. Limit placement writes to names and roots that can be
 -- matched through both OptionsAPI and the reviewed frame hierarchy.
-local transfer = {id = "DefaultUIPlusPlus", addon = "DefaultUIPlusPlus", name = "DefaultUI++", version = "0.8.2"}
+local transfer = {id = "DefaultUIPlusPlus", addon = "DefaultUIPlusPlus", name = "DefaultUI++", version = "0.8.5"}
+transfer.previousVersions = {["0.8.2"] = true, ["0.8.4"] = true}
+
+local function Version(folder)
+    local value = C_AddOns.GetAddOnMetadata(folder, "Version")
+    return type(value) == "string" and value:gsub("^v", "") or nil
+end
+
 local maps = {}
 for _, unit in ipairs({"Player", "Target", "Focus"}) do
     maps[#maps + 1] = HUD.Unit("unit." .. unit:lower(), unit)
@@ -59,8 +66,12 @@ local function MinimapRow()
     local map = _G.Minimap
     local seat = Parent(map)
     local frame = Parent(seat)
-    if Parent(frame) ~= UIParent or not HUD.Bounds(map, true) or seat:GetWidth() ~= 1 or seat:GetHeight() ~= 1
+    if Parent(frame) ~= UIParent or not HUD.Bounds(map, true)
         or map:GetNumPoints() ~= 1 or seat:GetNumPoints() ~= 1 then return end
+    -- Forever 71427 reads a 1x1 seat back as 1.000109 at this UI scale.
+    local w, h = seat:GetWidth(), seat:GetHeight()
+    if not HUD.PublicNumber(w) or not HUD.PublicNumber(h)
+        or math.abs(w - 1) > .001 or math.abs(h - 1) > .001 then return end
     local point, relative = map:GetPoint()
     local anchor, host = seat:GetPoint()
     if point ~= "CENTER" or relative ~= seat or anchor ~= "CENTER" or host ~= frame then return end
@@ -87,17 +98,18 @@ function transfer:ManualHelp()
     if not ok or not available then return "DPP_HUD_MANUAL" end
 end
 
-local folders = {unitframes = "UnitFrames", actionbars = "ActionBars", minimap = "Minimap", statusbars = "StatusBars"}
+local folders = {unitframes = "UnitFrames", actionbars = "ActionBars", minimap = "Minimap", statusbars = "StatusBars", infobar = "InfoBar", groupframes = "GroupFrames"}
 local templates = {classic = true, centered = true, bottom = true, side = true, focused = true, compact = true,
     role_tank = true, role_healer = true, role_damage = true}
 
-function transfer:Inspect(direction)
+function transfer:Inspect(direction, live)
     local api = Options()
     local choice, profiles = api:Choice(), api:Profiles()
-    if choice.trying or api:Trying() or api:Unsaved() or (api.Size and api:Size().trial) then
+    if (not live and (choice.trying or api:Trying() or api:Unsaved())) or (api.Size and api:Size().trial) then
         return nil, "HUD_EDITOR_BUSY"
     end
-    local template = choice.preset and ("role_" .. choice.preset) or choice.layout
+    local active = live and choice.trying or choice
+    local template = active.preset and ("role_" .. active.preset) or active.layout
     if not templates[template] or not profiles.current or profiles.current ~= api:ProfileName() then return end
     local state = {rows = {}, profile = profiles.current, template = template, label = choice.label or template}
     -- LayoutMath.SnapOffsets rounds Screen edges to physical pixels.
@@ -108,13 +120,13 @@ function transfer:Inspect(direction)
     end
     local talents = profiles.talents or {}
     if talents.enabled then state.block = "HUD_PROFILE_SPEC" end
-    local ids, enabled = {template, tostring(talents.active)}, {}
+    local core = Version(self.addon)
+    local ids, enabled = {core, template, tostring(talents.active)}, {}
     for _, m in ipairs(api:Modules()) do
         if m.state == "pendingReload" then return nil, "HUD_EDITOR_BUSY" end
         enabled[m.key] = m.state == "enabled"
         if enabled[m.key] and folders[m.key] then
-            local version = C_AddOns.GetAddOnMetadata(self.addon .. "_" .. folders[m.key], "Version")
-            if version ~= self.version and version ~= "v" .. self.version then return nil, "DPP_HUD_MANUAL" end
+            if Version(self.addon .. "_" .. folders[m.key]) ~= core then return nil, "DPP_HUD_MANUAL" end
         end
         ids[#ids + 1] = m.key .. "=" .. m.state
     end
@@ -124,6 +136,10 @@ function transfer:Inspect(direction)
             for _, element in ipairs(api:Elements(module)) do result[element.key] = element.label or true end
         end
         return result
+    end
+    if direction == "fit" then
+        state.infoTop = Registered("infobar")["info.top"]
+        if core == "0.8.5" then state.groupLabels = Registered("groupframes") end
     end
     if direction == "fit" and template == "compact" then
         state.loose = Registered("statusbars")["status.loose"]
@@ -235,6 +251,15 @@ end
 
 function transfer:Encode(row, x, y)
     if math.abs(x) > 10000 or math.abs(y) > 10000 then return end
+    if row.map.groupPoint then
+        local px, py = HUD.PointOrigin(row.map.groupPoint, x, y, x + row.current.width, y + row.current.height)
+        return {zone = "Screen", point = row.map.groupPoint, relPoint = "BOTTOMLEFT", x = px, y = py}, x, y
+    end
+    if row.map.key == "info.top" then
+        local center, top = x + row.current.width / 2, y + row.current.height
+        if center > 10000 or top > 10000 then return end
+        return {zone = "Screen", point = "TOP", relPoint = "BOTTOMLEFT", x = center, y = top}, x, y
+    end
     if row.map.key == "status.loose" then
         local center = x + row.current.width / 2
         if center > 10000 then return end
@@ -256,7 +281,7 @@ local function Read(api)
     local data = codec.DeserializeCBOR(raw)
     if type(data) ~= "table" or type(data.schema) ~= "table" or type(data.layout) ~= "table"
         or (data.layouts ~= nil and type(data.layouts) ~= "table") then return end
-    if data.addonVersion ~= transfer.version and data.addonVersion ~= "v" .. transfer.version then return end
+    if type(data.addonVersion) ~= "string" or data.addonVersion:gsub("^v", "") ~= Version(transfer.addon) then return end
     return data
 end
 
@@ -323,16 +348,59 @@ local function DockCenteredCopy(state, saved, band, upper, rect)
     end
     if not saved[band.map.key] or not saved[upper.map.key] then return end
     local native = API.GetHUDTransferSource(false)
-    if not native or not native.generated or not StockBand(native) or not IsDefaultBar(native, upper.map) then return end
-    local main, _, y = HUD.Position(native, band.map, band.frame)
-    local second, _, stacked = HUD.Position(native, upper.map, upper.frame)
-    if not main or not second or second.point ~= "BOTTOM"
-        or not Matches(band, y) or not Matches(upper, stacked) then return end
+    if native and native.generated and native.transferLayout then
+        if not StockBand(native) or not IsDefaultBar(native, upper.map) then return end
+        local main, _, y = HUD.Position(native, band.map, band.frame)
+        local second, _, stacked = HUD.Position(native, upper.map, upper.frame)
+        if not main or not second or second.point ~= "BOTTOM"
+            or not Matches(band, y) or not Matches(upper, stacked) then return end
+    else
+        -- Forever can lose the source row at restart. Only recognize the
+        -- exact old export pair, in UI units before DPP's pixel rounding.
+        -- These are identifiers, never destination offsets.
+        if not Matches(band, 27.7) or not Matches(upper, 101.9231)
+            or (native and native.generated and not StockBand(native)) then return end
+        local lower, higher = saved[band.map.key], saved[upper.map.key]
+        if not HUD.PublicNumber(lower.x) or not HUD.PublicNumber(higher.x)
+            or math.abs(higher.x - lower.x - 7) > .001 then return end
+    end
     local shift = rect.bottom - (band.groupCurrent or band.current).bottom
     local center = (rect.left + rect.right) / 2
     for _, row in ipairs({band, upper}) do
         row.fit = {left = center - row.current.width / 2, bottom = row.current.bottom + shift}
     end
+end
+
+-- The first secure raid header anchors to the anonymous grid container.
+-- Preserve its growth point. Never move its individual cells.
+local function IncludeGroups(state, rect)
+    if not state.groupLabels then return end
+    local raid = _G.DefaultUIPlusPlusGroupRaid1
+    local function Add(key, frame)
+        local label = state.groupLabels[key]
+        if type(label) ~= "string" or Parent(frame) ~= UIParent then return end
+        local ok, b = pcall(ZoneBounds, frame, rect, state.copyTolerance or .01)
+        if ok and b then
+            local point = frame:GetPoint()
+            state.rows[#state.rows+1] = {frame = frame, current = b,
+                map = {key = key, displayLabel = label, groupPoint = point}}
+        end
+    end
+    if raid and not (raid.IsForbidden and raid:IsForbidden()) and raid:GetNumPoints() == 1 then
+        local _, container = raid:GetPoint()
+        if container and not container:GetName() then Add("group.raid", container) end
+    end
+    Add("group.party", _G.DefaultUIPlusPlusGroupParty)
+end
+
+local projected = {}
+local function Original(frame)
+    local p = projected[frame]
+    if not p or frame:GetNumPoints() ~= 1 then return end
+    local point, zone, relative, x, y = frame:GetPoint()
+    if point == p.point and zone == p.zone and relative == p.relative
+        and HUD.PublicNumber(x) and HUD.PublicNumber(y)
+        and math.abs(x - p.x) < .001 and math.abs(y - p.y) < .001 then return p end
 end
 
 -- DPP 0.8.2 places generated anchors on the entire UIParent. Move a
@@ -361,6 +429,22 @@ function transfer:PlanFit(context)
     if saved ~= nil and type(saved) ~= "table" then return "DPP_HUD_MANUAL" end
     saved = saved or {}
     IncludeUnitFrames(context)
+    IncludeGroups(state, r)
+    -- Reconstruct the unmodified DPP solve for a repeat preview. A
+    -- subsequent placement by DPP or Move Frames supersedes our offset.
+    for _, row in ipairs(state.rows) do
+        local p = row.current and Original(row.frame)
+        if p then
+            -- Keep measured artwork for the diagram. Only the solver needs
+            -- the underlying preset coordinates to avoid a second shift.
+            row.liveBounds = row.groupCurrent or row.current
+            local function Undo(b)
+                return {left = b.left - p.dx, bottom = b.bottom - p.dy, width = b.width, height = b.height}
+            end
+            row.current = Undo(row.current)
+            if row.groupCurrent then row.groupCurrent = Undo(row.groupCurrent) end
+        end
+    end
     local dx, dy = r.width - r.screenWidth, r.height - r.screenHeight
     local placement = state.units and api:Values("unitframes").placement or nil
     local topLeft = placement == "topleft" or (placement == nil and state.template == "classic")
@@ -377,6 +461,10 @@ function transfer:PlanFit(context)
                 -- Other rows reserve a fixed stack below the unit family.
                 if topLeft then x, y = 0, 1
                 else x, y = .5, state.template == "focused" and .4 or 0 end
+            elseif key == "group.raid" and state.template == "side" and map.groupPoint == "TOPRIGHT" then
+                x, y = .5, .7
+            elseif map.groupPoint then
+                x, y = HUD.PointOrigin(map.groupPoint, 0, 0, 1, 1)
             elseif map.system == "Minimap" then
                 x, y = 1, 1
             elseif key == "bar.stance" or key == "bar.pet" then
@@ -387,8 +475,24 @@ function transfer:PlanFit(context)
             elseif key == "bar.right1" or key == "bar.right2" then
                 x, y = 1, .5
             end
-            if x then row.fit = {left = b.left + r.left + x * dx, bottom = b.bottom + r.bottom + y * dy} end
+            if x then
+                row.fit = {left = b.left + r.left + x * dx, bottom = b.bottom + r.bottom + y * dy}
+                if key == "bar.main" and row.groupCurrent then
+                    row.fit.bottom = r.bottom + b.bottom - row.groupCurrent.bottom
+                end
+            end
         end
+    end
+    -- The anonymous top strip changes width with its feeds. Preview the
+    -- stock kit size, but save its TOP anchor so the actual width and scale
+    -- never affect centering. Leave custom positions and info.right alone.
+    if type(state.infoTop) == "string" and not saved["info.top"] and r.top < r.screenHeight - 1 then
+        local label = string.format(API.GetText("DPP_HUD_ESTIMATE"), state.infoTop)
+        state.rows[#state.rows + 1] = {
+            map = {key = "info.top", displayLabel = label},
+            current = {left = r.screenWidth / 2 - 280, bottom = r.screenHeight - 18, width = 560, height = 18},
+            fit = {left = r.left + r.width / 2 - 280, bottom = r.top - 18},
+        }
     end
     -- Compact's loose strips have an anonymous holder. Stock 0.8.2
     -- requests the absent status.xp width, so it uses the full four-strip
@@ -419,6 +523,63 @@ function transfer:PlanFit(context)
             end
         end
     end
+end
+
+-- Preview stock presets on the game display, including installer hovers.
+-- Change only the offset of a verified DPP zone anchor, never its parent,
+-- frame scale, click handlers, profile or protected button attributes.
+local function ApplyRow(row)
+    local f, target = row.frame, row.proposed
+    if not f or not target or f:GetNumPoints() ~= 1 or InCombatLockdown() then return end
+    local point, zone, relative, x, y = f:GetPoint()
+    if not zone or Parent(zone) ~= UIParent or zone:GetName()
+        or not HUD.PublicNumber(x) or not HUD.PublicNumber(y) then return end
+    local old = Original(f)
+    if old then x, y = old.originalX, old.originalY end
+    local scale = HUD.Scale(f) / HUD.Scale(UIParent)
+    local dx, dy = target.left - row.current.left, target.bottom - row.current.bottom
+    local tx, ty = x + dx / scale, y + dy / scale
+    if not old or math.abs(tx - old.x) > .001 or math.abs(ty - old.y) > .001 then
+        f:SetPoint(point, zone, relative, tx, ty)
+    end
+    projected[f] = {point=point, zone=zone, relative=relative, originalX=x, originalY=y,
+        x=tx, y=ty, dx=dx, dy=dy}
+    return true
+end
+
+local function Restore(frame)
+    local p = Original(frame)
+    if p and not InCombatLockdown() then
+        frame:SetPoint(p.point, p.zone, p.relative, p.originalX, p.originalY)
+    end
+end
+
+function transfer:RefreshPreset(moving)
+    if InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() then return false end
+    local keep = {}
+    local context = not moving and self:IsAvailable() and Version(self.addon) == "0.8.5"
+        and API.GetHUDTransferSource(true)
+    if context and not context.controller and context.rect.isSpanned then
+        local state = self:Inspect("fit", true)
+        context.state, context.identity = state, state and state.identity
+        if state and not state.block and not state.template:match("^role_") and not self:PlanFit(context) then
+            for _, row in ipairs(state.rows) do
+                -- A saved placement stays with DPP. Only untouched preset
+                -- anchors and a recognized legacy dock pair have row.fit.
+                if row.fit and row.frame then
+                    HUD.Project(self, row, context, "fit")
+                    if ApplyRow(row) then keep[row.frame] = true end
+                end
+            end
+        end
+    end
+    for frame in pairs(projected) do
+        if not keep[frame] then
+            Restore(frame)
+            projected[frame] = nil
+        end
+    end
+    return true
 end
 
 function transfer:Prepare(state, rows)
@@ -477,7 +638,8 @@ function transfer:WizardFitSummary(context, kept, total)
 end
 
 HUD.Register(transfer)
+transfer.labels.ELLESMERE_HUD_GUIDE_FIT = "DPP_HUD_FIT"
 transfer.text = setmetatable({
     setupDesc = "DPP_HUD_SETUP", wizardExisting = "DPP_HUD_SETUP",
-    wizardBody = "ELLESMERE_HUD_GUIDE_FIT",
+    wizardBody = "DPP_HUD_FIT",
 }, {__index = transfer.text})

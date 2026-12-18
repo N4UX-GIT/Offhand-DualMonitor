@@ -221,6 +221,45 @@ addon.Viewport = { GetMetrics = function() return {
 } end }
 assert(loadfile("UI/Controls.lua"))("Offhand", addon)
 addon.UIControls.FitDialog = function() return 0.8 end
+do
+    local originalForever = addon.isForever
+    local oldSpecial = UISpecialFrames
+    UISpecialFrames = {"OtherPanel"}
+    addon.isForever = true
+    local key, applied, cancelled = "OFFHAND_DISPLAY_SWITCH", 0, 0
+    local request = {}
+    StaticPopupDialogs[key] = {
+        text = "Load %s?", button1 = "Apply", button2 = "Cancel",
+        offhandAcceptBeforeHide = true,
+        OnAccept = function(frame, data)
+            assert(frame.shown and request == data)
+            applied = applied + 1
+        end,
+        OnCancel = function() cancelled = cancelled + 1 end,
+    }
+    local offer = addon:ShowPopup(key, "One screen", nil, request)
+    assert(offer == safePrompt and staticShows == 0, "Forever display offer entered Blizzard popup pool")
+    assert(UISpecialFrames[2] == offer.name, "keyboard display offers must still close on Escape")
+    offer.accept.scripts.OnClick()
+    assert(applied == 1 and not offer.shown and #UISpecialFrames == 1)
+    addon:ShowPopup(key, "Two screens", nil, request).cancel.scripts.OnClick()
+    assert(cancelled == 1 and not offer.shown)
+    addon:ShowPopup(key, "One screen", nil, request)
+    addon:HidePopup(key)
+    assert(not offer.shown and staticHides == 0 and staticShows == 0)
+    for _, event in ipairs({"PLAYER_CAMPING", "PLAYER_QUITING"}) do
+        addon.WhatsNew = {afterRecovery = function() error("guide during countdown") end}
+        addon:ShowPopup(key, "One screen", nil, request)
+        events.OnEvent(nil, event)
+        assert(not addon.WhatsNew.afterRecovery)
+        addon.WhatsNew = nil
+        assert(not offer.shown and applied == 1 and #UISpecialFrames == 1)
+        assert(UISpecialFrames[1] == "OtherPanel" and staticHides == 0)
+    end
+    UISpecialFrames = oldSpecial
+    StaticPopupDialogs[key] = nil
+    addon.isForever = originalForever
+end
 StaticPopupDialogs.OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT = {
     text = 'Confirm', button1 = 'Finish', button2 = 'Back',
     OnAccept = function(_, callback) callback() end,
@@ -233,6 +272,8 @@ assert(prompt.strata == 'TOOLTIP' and staticShows == 0 and prompt.width == 440
     "short confirmations should size to their text and action row")
 assert(prompt.points[1][2] == UIParent and prompt.points[1][4] == 2072 / 0.8,
     'setup confirmation must use Mainhand geometry, not a stale anchor')
+events.OnEvent(nil, "PLAYER_CAMPING")
+assert(prompt.shown, "the logout handler must leave unrelated prompts alone")
 prompt.accept.scripts.OnClick()
 assert(confirmed == 1 and not prompt.shown, 'owned setup confirmation must preserve callback data')
 -- Guide placement and the HUD completion/reload prompts must never enter the

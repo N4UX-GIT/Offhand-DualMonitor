@@ -151,9 +151,9 @@ def read(root, path, digest=None):
     return data
 
 
-def replay(root, patched, *, stock=False):
+def replay(root, patched, *, stock=False, hashes=INPUT):
     presets = sorted((root / "Layout/Presets").glob("*.lua"))
-    inputs = {n: read(root, n, h) for n, h in INPUT.items()}
+    inputs = {n: read(root, n, h) for n, h in hashes.items()}
     definitions = {p.relative_to(root).as_posix(): read(root, p.relative_to(root)) for p in presets}
     # Base is separately pinned in EDIT. Validate the remaining definitions even
     # when verifying a patched install, where Base no longer has its stock bytes.
@@ -167,7 +167,7 @@ def replay(root, patched, *, stock=False):
             if n.endswith(".lua"):
                 subprocess.run(["luac", "-p", str(path)], check=True)
         if stock:
-            subprocess.run(["lua", "tests/hud-profile-transfer.lua", "--stock", stage],
+            subprocess.run(["lua", "tests/hud-profile-transfer.lua", "--stock", stage, stock],
                            cwd=HERE.parents[1], check=True)
         else:
             subprocess.run(["lua", str(HERE / "replay.lua")], cwd=stage, check=True)

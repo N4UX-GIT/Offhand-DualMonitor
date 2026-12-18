@@ -6,6 +6,38 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
+The Beta 52 source guide opens with switching linked layouts on Forever
+or separate keyboard and mouse layouts on Retail. Both explain automatic
+pairing during setup, copying an existing layout and the free character
+slot needed on first use. Forever also covers fitting DefaultUI++ to a
+shorter screen and fixes for restoring the window and logging out.
+Windows Companion Beta 9 closes the guide and is the only page on other
+clients. That gives six pages on Forever and four on Retail. The first-run
+guide still takes priority. The staged RC2 archives predate these revisions.
+
+### Companion reminder
+
+Starting with Beta 52, an older recorded Windows span adds a separate
+**Check your version** page before the usual guide. Only this page highlights
+**Companion updates**. It shows the recorded version and the recommendation,
+bringing the total to seven pages on Forever, five on Retail and two elsewhere.
+The recommendation comes from the paired Companion
+metadata in the addon manifests. The minimum supported version and its
+compatibility warning are independent. Dismissal follows the usual release
+rules. Updating Companion alone never triggers a new dialog.
+
+At login, `UI/WhatsNew.lua` remembers the version from
+`OffhandCompanionTopology.companionVersion` in `OffhandDB.lastWindowsSpanVersion`,
+even during first setup or after dismissal. The Windows writer in
+`Companion/Source/Program.cs` can refresh the recorded layout. The addon
+cannot tell which executable is installed now. It uses the saved version
+only when the generated file is absent or reset to the packaged
+`Core/CompanionTopology.lua` stub. If an upgrade erased the file before the
+first recording, there is no suggestion until a version is known.
+An unreadable version or another platform clears the Windows record.
+`Companion/Linux/offhand_companion/topology.py` identifies Linux explicitly
+and writes a separate platform version alongside a compatibility version.
+
 The revised Beta 51 guide has seven pages on Forever. The first explains
 how to save and import Offhand Layouts and when a free character slot is
 needed. The second covers linking HUDs and panel presets to display modes
@@ -59,8 +91,8 @@ blank where a Unicode arrow appears. Apply this convention in every locale.
    which client or addon the advice applies to. A short notice can use a
    single `highlights` entry. Link to the full notes on the matching release.
 2. For a paired release with several pages, put the Companion version,
-   changes and download options in the guide. The `COMPANION` page also shows
-   the Windows Store suggestion when the player's last span qualifies. For a paired
+   changes and download options in the guide. Keep the conditional first-page
+   reminder separate from the general Companion feature description. For a paired
    single-page notice, use `companion` and a localized `companionNote`.
 3. Update `storeVersion` only after verifying public Microsoft Store
    availability. A paired release, portable ZIP, Store submission, or private
@@ -75,9 +107,9 @@ blank where a Unicode arrow appears. Apply this convention in every locale.
    guide, check Previous, Next, Done, scrolling and dismissal mid-guide. The
    slash command should reopen the guide on its first page.
 
-The dialog compares the published Store version with the Companion that last
-wrote the display handoff. Only a known older handoff adds a suggestion to
-check the Store. The addon uses packaged version information. **Companion updates** opens a platform chooser with copyable addresses for the
+Guides before Beta 52 use the confirmed Store version for their Store hint.
+The current recommendation makes no claim about Store availability.
+**Companion updates** opens a platform chooser with copyable addresses for the
 Windows Microsoft Store listing and the public Linux GitHub releases. Verify
 each destination while signed out before adding a platform. Back returns to
 the current page. **Release notes** provides the matching release URL.

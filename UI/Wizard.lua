@@ -964,8 +964,8 @@ function Wizard:CreateFrame()
     layoutStatus:SetJustifyH("CENTER")
     f.mainhandLayoutStatus = layoutStatus
 
-    -- Optional suite editors can be used before a Blizzard layout exists.
-    -- Keep the normal HUD step, including any pending layout selection.
+    -- Manual editors can run before a Blizzard layout exists. A shortcut
+    -- into profile review needs the same active layout as Step 6.
     local function LayoutEditors(top)
         local actions = Offhand.Bridges and Offhand.Bridges.GetHUDLayoutActions
             and Offhand.Bridges:GetHUDLayoutActions() or {}
@@ -973,7 +973,8 @@ function Wizard:CreateFrame()
         card5.editorButtons = buttons
         local count = 0
         for _, action in ipairs(actions) do
-            if action.editor then
+            local layout = action.preview and not pendingHUDReload and TransferNativeLayout()
+            if action.editor or (layout and layout.generatedActive and not layout.controller) then
                 count = count + 1
                 local button = buttons[count]
                 if not button then
@@ -981,6 +982,7 @@ function Wizard:CreateFrame()
                     buttons[count] = button
                     button:SetSize(260, 28)
                     button:SetScript("OnClick", function(self)
+                        if self.preview then return f:OpenTransferPreview(self.preview) end
                         local function Resume(ready)
                             if Wizard.previewReturn ~= Resume then return end
                             Wizard.previewReturn = nil
@@ -992,12 +994,12 @@ function Wizard:CreateFrame()
                         end
                     end)
                 end
-                if Offhand.SetTooltip and button.editor ~= action.editor then
+                if Offhand.SetTooltip and (button.editor ~= action.editor or button.preview ~= action.preview) then
                     button:SetScript("OnEnter", nil)
                     button:SetScript("OnLeave", nil)
                     Offhand:SetTooltip(button, action.title, action.primaryTooltip)
                 end
-                button.editor = action.editor
+                button.editor, button.preview = action.editor, action.preview
                 button:SetText(action.primaryLabel)
                 button:ClearAllPoints()
                 button:SetPoint("TOPLEFT", card5, "TOPLEFT", 14 + ((count - 1) % 2) * 270,
@@ -1018,9 +1020,10 @@ function Wizard:CreateFrame()
     local previewBtn = CreateFrame("Button", nil, card6, "UIPanelButtonTemplate")
     previewBtn:SetText(TransferText("title"))
     previewBtn:SetSize(260, 28)
-    local function OpenTransferPreview()
+    function f:OpenTransferPreview(provider)
         local transfer, layout = HUDTransfer(), TransferNativeLayout()
-        if not transfer or not layout or NeedsLayoutSelection(layout) then
+        if not transfer or pendingHUDReload or not layout or NeedsLayoutSelection(layout)
+            or (provider and (layout.controller or not provider:IsAvailable())) then
             f:SetStep(HUD_STEP)
             return
         end
@@ -1037,11 +1040,12 @@ function Wizard:CreateFrame()
         -- Preview directions: "fit" places the suite's HUD in Mainhand; the
         -- provider's copyDirection copies the native layout into its profile.
         local direction = (layout.controller or layout.transferReview) and transfer.copyDirection or "fit"
-        if not transfer:ShowPreview(direction, ReturnToWizard, not layout.controller) then
+        local preview = provider or transfer
+        if not preview:ShowPreview(provider and "fit" or direction, ReturnToWizard, not layout.controller) then
             ReturnToWizard()
         end
     end
-    previewBtn:SetScript("OnClick", OpenTransferPreview)
+    previewBtn:SetScript("OnClick", function() f:OpenTransferPreview() end)
 
     -- ========================================================================
     -- FOOTER ACTIONS
@@ -1130,7 +1134,7 @@ function Wizard:CreateFrame()
         end
     end
 
-    local function CompleteSetup(deferMainhandLayout, needsReload)
+    local function CompleteSetup(deferMainhandLayout, needsReload, generatedName)
         if not ValidateTopology() then return end
         ActivateCalibration()
         if type(OffhandCharDB) == "table" then
@@ -1152,6 +1156,8 @@ function Wizard:CreateFrame()
             and type(Offhand.Mainhand.SetEditModeLayoutDeferred) == "function" then
             Offhand.Mainhand:SetEditModeLayoutDeferred(deferMainhandLayout == true)
         end
+        local library = Offhand.EditModeLibrary
+        if library and library.FinishSetup then library:FinishSetup(generatedName) end
         if Offhand.MarkSetupComplete then
             Offhand:MarkSetupComplete()
         elseif Offhand.db then
@@ -1214,7 +1220,7 @@ function Wizard:CreateFrame()
                 f:LayoutStep()
             else
                 local needsReload = transfer.HasPendingReload and transfer:HasPendingReload()
-                if CompleteSetup(false, needsReload) and needsReload and transfer.PromptImportReload then
+                if CompleteSetup(false, needsReload, layout.generated.layoutName) and needsReload and transfer.PromptImportReload then
                     transfer:PromptImportReload()
                 end
             end
@@ -1288,12 +1294,12 @@ function Wizard:CreateFrame()
             SaveReloadStep(TRANSFER_STEP)
             Wizard:Close()
         else
-            CompleteSetup(false, true)
+            CompleteSetup(false, true, value)
         end
         PromptNativeHUD(activation, value, transfer ~= nil)
     end
     finishBtn:SetScript("OnClick", function()
-        if keepTransferBtn:IsShown() then OpenTransferPreview()
+        if keepTransferBtn:IsShown() then f:OpenTransferPreview()
         else Advance(false) end
     end)
     keepTransferBtn:SetScript("OnClick", function() Advance(false) end)

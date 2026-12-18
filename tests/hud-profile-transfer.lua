@@ -65,6 +65,8 @@ end
 function widget:IsShown() return self.shown end
 function widget:SetShown(v) self.shown = v end
 function widget:SetEnabled(v) self.enabled = v end
+function widget:IsEnabled() return self.enabled end
+function widget:SetPoint(...) self.point = {...} end
 function widget:Disable() self.enabled = false end
 function widget:SetChecked(v) self.checked = v end
 function widget:GetChecked() return self.checked end
@@ -75,7 +77,10 @@ CreateFrame = function(_, name)
     if name then frames[name] = obj end
     return obj
 end
-addon.UIControls = {CreateFrame = CreateFrame, StyleSurface = function() end, FitDialog = function() return 1 end}
+assert(loadfile("UI/Controls.lua"))("Offhand", addon)
+addon.UIControls.CreateFrame = CreateFrame
+addon.UIControls.StyleSurface = function() end
+addon.UIControls.FitDialog = function() return 1 end
 assert(loadfile("Locales/enUS.lua"))("Offhand", addon)
 -- Require the shipped Forever manifest to supply each preview dependency
 -- in working order, including the bridge which registers the slash command.
@@ -386,13 +391,22 @@ assert(chooser:IsShown() and chooser.buttons[1].text == "DefaultUI++")
 chooser.buttons[1]:OnClick()
 dialog = frames.OffhandDefaultUIPlusPlusPreviewFrame
 assert(dialog.plan and dialog.direction == "copy" and not dialog.plan.rows[2].position)
+assert(dialog.apply.uiPrimary and dialog.apply.recommendationArrow:IsShown())
+dialog.checkboxes[1]:SetChecked(false)
+dialog.checkboxes[1]:OnClick()
+assert(not dialog.apply.enabled and not dialog.apply.uiPrimary and not dialog.apply.recommendationArrow:IsShown())
+dialog.checkboxes[1]:SetChecked(true)
+dialog.checkboxes[1]:OnClick()
 failed = true
 click()
 assert(not dialog.review)
 failed = false
 click()
 assert(dialog.confirmation:IsShown() and not dialog.selection:IsShown() and writes == 0)
+assert(dialog.apply.text == addon.L.HUD_PROFILE_ACTIVATE and dialog.apply.uiPrimary
+    and dialog.apply.recommendationArrow:IsShown())
 dialog.confirmation.back:OnClick()
+assert(dialog.apply.uiPrimary and not dialog.close.uiPrimary and not dialog.next.uiPrimary)
 assert(not dialog.review and not dialog.confirmation:IsShown() and dialog.selection:IsShown())
 assert(writes == 0 and dialog.apply.text == addon.L.ELLESMERE_HUD_REVIEW_IMPORT)
 click()
@@ -428,6 +442,7 @@ assert(dpp:ShowPreview("copy", function(result) dismissed, outcome = dismissed +
 click()
 click()
 assert(dialog:IsShown() and not dialog.apply.enabled and dismissed == 1)
+assert(not dialog.apply.uiPrimary and not dialog.apply.recommendationArrow:IsShown())
 assert(dialog.status.text == string.format(addon.L.HUD_PROFILE_FAILED, "Offhand HUD", "Original"))
 dialog:Hide()
 assert(dismissed == 2 and outcome == nil)
@@ -460,6 +475,16 @@ function Minimap:GetPoint() return "CENTER", seat end
 rows = assert(dpp:Preview("fit"))
 assert(#rows == 3 and rows[1].groupCurrent.width == 890 and rows[1].position.x >= 1530)
 assert(rows[2].position.y <= 990 and rows[3].position.y <= 1120 and rows[3].current.height == 320)
+-- A scaled 1x1 seat on Forever does not round-trip to exactly one.
+function seat:GetWidth() return 1.000109195709229 end
+function seat:GetHeight() return .99989 end
+assert(#dpp:Preview("fit") == 3)
+function seat:GetWidth() return 1.01 end
+assert(#dpp:Preview("fit") == 2)
+function seat:GetWidth() return 1 end
+function seat:GetHeight() return 2 end
+assert(#dpp:Preview("fit") == 2)
+function seat:GetHeight() return 1 end
 ghost = true
 function Minimap:GetPoint() return "TOP", UIParent end
 assert(#dpp:Preview("fit") == 1)
@@ -636,6 +661,54 @@ do
     function GetPhysicalScreenSize() return 4000, 2560 end
     function UIParent:GetHeight() return rect.screenHeight end
     local screen = api.Screen
+    -- Mainhand ends 1114 physical pixels below the canvas top. The
+    -- minimap has a measured holder, while the anonymous info strip
+    -- should use a size-independent TOP anchor in an explicit Fit.
+    do
+        local modules, elements = api.Modules, api.Elements
+        function api:Modules()
+            return {{key = "minimap", state = "enabled"}, {key = "infobar", state = "enabled"}}
+        end
+        function api:Elements(module)
+            if module == "minimap" then return {{key = "minimap"}} end
+            return {{key = "info.top", label = "Info Bar"}}
+        end
+        function Minimap:GetPoint() return "CENTER", seat end
+        rect.bottom, rect.top = 6, 1446
+        for _, v in ipairs({"v0.8.2", "v0.8.4", "v0.8.5"}) do
+            versions.DefaultUIPlusPlus, data.addonVersion = v, v
+            for _, left in ipairs({0, 1440}) do
+                rect.left, rect.right = left, left + 2560
+                local fit = assert(dpp:Preview("fit"))
+                assert(#fit == 2 and fit[1].map.key == "minimap")
+                assert(fit[1].position.x == rect.right - 300 and fit[1].position.y == 1126)
+                local strip = fit[2].position
+                assert(fit[2].map.displayLabel:find("estimated") and strip.point == "TOP")
+                assert(strip.x == left + 1280 and strip.y == 1446 and strip.relPoint == "BOTTOMLEFT")
+                data.layouts.centered["info.top"] = strip
+                assert(#dpp:Preview("fit") == 1, "respect the saved top strip")
+                data.layouts.centered["info.top"] = nil
+            end
+        end
+        -- Fractional UI units on the 4000 x 2560 span. Subtracting the
+        -- source after adding the destination used to overshoot the top.
+        local physical = clone(rect)
+        for k, v in pairs(rect) do
+            if type(v) == "number" then rect[k] = v * (16 / 21) end
+        end
+        local top = dpp:Preview("fit")[2]
+        assert(top.position and top.position.y == rect.top and top.position.point == "TOP",
+            "the estimated info strip must fit exactly on a fractional Mainhand edge")
+        for k, v in pairs(physical) do rect[k] = v end
+        versions.DefaultUIPlusPlus_InfoBar = "v0.8.4"
+        assert(not dpp:Preview("fit"), "mixed package versions")
+        versions.DefaultUIPlusPlus_InfoBar = nil
+        data.addonVersion = "v0.8.4"
+        assert(not dpp:Preview("fit"), "export must match the running core")
+        versions.DefaultUIPlusPlus, data.addonVersion = "v0.8.2", "v0.8.2"
+        rect.bottom, rect.top = 0, 1440
+        api.Modules, api.Elements = modules, elements
+    end
     function api:Modules()
         return {{key = "unitframes", state = "enabled"}, {key = "actionbars", state = "enabled"},
             {key = "statusbars", state = "enabled"}}
@@ -687,17 +760,117 @@ do
         assert(proposal[3].position.y == 5 and proposal[4].position.y == 79)
         assert(proposal[3].position.x == 2464 and proposal[4].position.x == 2471)
         assert(bucket["bar.main"].y > 27, "preview must leave the original profile alone")
+        local withSource = addon.Mainhand.GetHUDTransferSource
+        local orphan = clone(native)
+        orphan.systems[2].anchorInfo = {point="BOTTOM", relativePoint="TOP", relativeTo="MainActionBar",
+            offsetX=22, offsetY=50}
+        function addon.Mainhand:GetHUDTransferSource(fit)
+            if fit then return {rect=rect} end
+            return {rect=rect, generated=orphan, generatedActive=true}
+        end
+        local restored = assert(dpp:Preview("fit"))
+        assert(restored[3].position.y == 5 and restored[4].position.y == 79,
+            "a lost source at login must not reinstate the old menu gap")
+        bucket["bar.bottomleft"].x = 2490
+        assert(not dpp:Preview("fit")[3].position, "keep manually shifted rows")
+        bucket["bar.bottomleft"].x = 2471
         bucket["bar.bottomleft"].y = 115
         assert(not dpp:Preview("fit")[3].position, "respect a customized stack")
+        addon.Mainhand.GetHUDTransferSource = withSource
         bucket["bar.bottomleft"].y, bucket["bar.main"].y = 79, 5
         main.y, upper.y = 5, 79
         assert(not dpp:Preview("fit")[3].position, "do not move the fitted profile again")
+        main.y = 5 - .000001
+        assert(dpp:Preview("fit")[3].reason == "ELLESMERE_HUD_KEEP",
+            "a rounded edge must not propose a second profile")
+        main.y = 4
+        assert(dpp:Preview("fit")[3].position, "a full pixel outside Mainhand still needs fitting")
         addon.Mainhand.GetHUDTransferSource = previous
         selected, rect.bottom, rect.top = "Original", 0, 1440
         bucket["bar.main"], bucket["bar.bottomleft"] = nil, nil
         main.x, main.y, upper.x, upper.y = 1744, 0, 1751, 90
     end
     assert(not data.layouts.centered["unit.player"])
+    do
+        local originalModules, originalElements, originalChoice = api.Modules, api.Elements, api.Choice
+        local function zoneFrame(f, zone, point, rel, x, y)
+            local ox, oy = f.x - x, f.y - y
+            function f:GetPoint() return point, zone, rel, self.x - ox, self.y - oy end
+            function f:SetPoint(pt, parent, rp, tx, ty)
+                assert(not combat and pt == point and parent == zone and rel == rp)
+                self.x, self.y = ox + tx, oy + ty
+            end
+        end
+        local screen = child(UIParent, 0, 0, 4000, 2560)
+        local bandZone = child(UIParent, 1488, 0, 1024, 53)
+        local lower = DefaultUIPlusPlusBarMainButton1:GetParent():GetParent()
+        local grid = child(UIParent, 1900, 155, 200, 100)
+        DefaultUIPlusPlusGroupRaid1 = child(grid, 0, 0, 100, 100)
+        zoneFrame(grid, screen, "BOTTOM", "BOTTOM", 0, 155)
+        zoneFrame(lower, bandZone, "BOTTOM", "BOTTOM", 0, 0)
+        zoneFrame(DefaultUIPlusPlusUnitPlayer, screen, "TOPLEFT", "BOTTOMLEFT", 1550, 480)
+        function api:Modules()
+            local list = originalModules(self)
+            list[#list+1] = {key="groupframes", state="enabled"}
+            return list
+        end
+        function api:Elements(module)
+            if module == "groupframes" then return {{key="group.raid",label="Raid"}} end
+            return originalElements(self,module)
+        end
+        versions.DefaultUIPlusPlus, data.addonVersion = "v0.8.5", "v0.8.5"
+        rect.bottom, rect.top = 6, 1446
+        function api:Choice() return {layout="classic", trying={layout="centered"}} end
+        local target = DefaultUIPlusPlusUnitTarget
+        local priorRelative = target.relative
+        target.visible, target.relative = false, screen
+        function target:SetPoint(point, parent, rel, tx, ty)
+            assert(point == "BOTTOMLEFT" and parent == screen and rel == point)
+            self.x, self.y = tx, ty
+        end
+        local before = clone(data)
+        for i=1,3 do
+            assert(dpp:RefreshPreset(false))
+            assert(lower.x == 2464 and lower.y == 6 and grid.x == 2620 and grid.y == 161)
+            assert(DefaultUIPlusPlusUnitPlayer.x == 2270 and DefaultUIPlusPlusUnitPlayer.y == 406)
+        end
+        api.Choice = originalChoice
+        local projectedRows = assert(dpp:Preview("fit"))
+        assert(projectedRows[3].position.x == 2464 and projectedRows[3].position.y == 6)
+        assert(projectedRows[6].position.point == "BOTTOM" and projectedRows[6].position.x == 2720)
+        local action = bridges:Get("DefaultUIPlusPlus"):GetHUDLayoutActions()[1]
+        assert(action.preview == dpp and not action.editor)
+        action.onPrimary()
+        assert(dialog:IsShown() and dialog.direction == "fit" and dialog.apply.uiPrimary)
+        assert(dialog.subtitle.text == selected .. " · " .. dialog.plan.context.state.label)
+        local function center(marker)
+            return marker.point[4] * 2560 / 200
+        end
+        assert(center(dialog.before.markers[3]) == 2720 and center(dialog.after.markers[3]) == 2720)
+        assert(center(dialog.before.markers[6]) == 2720 and center(dialog.after.markers[6]) == 2720)
+        dialog.checkboxes[3]:SetChecked(false)
+        dialog.checkboxes[3]:OnClick()
+        assert(center(dialog.after.markers[3]) == 2720 and lower.x == 2464)
+        dialog:Hide()
+        assert(bridges:RunSlashCommand("dpp") and dialog:IsShown() and dialog.direction == "fit")
+        dialog:Hide()
+        combat = true
+        rect.isSpanned = false
+        assert(not dpp:RefreshPreset(false) and lower.x == 2464)
+        combat = false
+        assert(dpp:RefreshPreset(false) and lower.x == 1744 and lower.y == 0 and grid.x == 1900)
+        rect.isSpanned = true
+        assert(dpp:RefreshPreset(false))
+        grid.x = 999
+        assert(dpp:RefreshPreset(true) and grid.x == 999 and lower.x == 1744)
+        target.visible, target.relative = true, priorRelative
+        target.SetPoint = nil
+        assert(data.layouts.centered["bar.main"] == before.layouts.centered["bar.main"])
+        DefaultUIPlusPlusGroupRaid1 = nil
+        versions.DefaultUIPlusPlus, data.addonVersion = "v0.8.2", "v0.8.2"
+        rect.bottom, rect.top = 0, 1440
+        api.Modules, api.Elements = originalModules, originalElements
+    end
     data.layouts.centered["unit.player"] = clone(rows[1].position)
     assert(not dpp:Preview("fit")[1].position, "preserve a saved in-bounds unit")
     api.Screen = function() return {width = 2560, height = 1440} end
@@ -790,6 +963,8 @@ do
 
     local solve = arg and arg[1] == "--stock" and assert(loadfile("scripts/dpp-mainhand-qa/stock.lua"))(arg[2])
     if solve then
+        versions.DefaultUIPlusPlus = "v" .. arg[3]
+        data.addonVersion = versions.DefaultUIPlusPlus
         local function near(a, b) assert(math.abs(a - b) < .01, template .. " " .. a .. " vs " .. b) end
         local elements = api.Elements
         local units = {"Target", "Focus", "Pet", "Targettarget", "Focustarget"}
@@ -846,7 +1021,7 @@ do
                 end
             end
         end
-        print("PASS: stock DPP 0.8.2 solver and Offhand preview, six presets, two sides, two scales")
+        print("PASS: stock DPP " .. arg[3] .. " solver and Offhand preview, six presets, two sides, two scales")
     end
 end
 print("PASS: suite preview, verified activation, stale review, inactive fallback and DPP bar centering")

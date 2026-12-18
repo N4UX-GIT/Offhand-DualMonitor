@@ -319,18 +319,27 @@ function BackpackState.CaptureNativeBagHandoff(canvas, metrics)
     if not db or not db.enabled or db.persistentWorkspacePanels == false or db.restoreWorkspaceOnReload == false
         or not metrics or not metrics.isSpanned then return end
     local canManage = canvas.CanManagePanelsFromAddon()
-    if canManage and not BackpackState.IsTrackedOpen(db) then return end
     local compat = Offhand.CanvasCompatibility
     local read = Offhand.CanvasFrameState.ReadForTransition
-    if not canManage then
-        -- The Gamepad mover does not maintain the keyboard bag open flag.
-        -- Only a readable, currently visible workspace root can hand off.
-        if not Offhand.IsGamepadUIEnabled or not Offhand:IsGamepadUIEnabled()
-            or (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
-            or not compat or #compat.GetActiveBagOwners() ~= 0 then return end
+    local position
+    if canManage then
+        local main = db.savedMainPositions
+        if main and (main.ContainerFrame1 or main.ContainerFrameCombinedBags) then return end
+        position = CopyPosition(BackpackState.GetWorkspacePosition(db))
+        if position and not BackpackState.IsTrackedOpen(db) then return end
+    elseif not Offhand.IsGamepadUIEnabled or not Offhand:IsGamepadUIEnabled()
+        or (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller")) then
+        return
+    end
+    if not compat then return end
+    if not position then
+        -- The default combined bag has no player-saved position. Like the
+        -- Gamepad mover, pass its visible rectangle once without saving it.
         for _, name in ipairs(BackpackState.RootNames) do
             local frame = _G[name]
-            if read(frame, "IsVisible") and read(frame, canvas.IsFrameOnWorkspace) then
+            if (not canManage or name == "ContainerFrameCombinedBags")
+                and read(frame, "IsVisible") and read(frame, canvas.IsFrameOnWorkspace) then
+                if #compat.GetActiveBagOwners() ~= 0 then return end
                 local x, y = read(frame, "GetLeft"), read(frame, "GetTop")
                 local scale, parent = read(frame, "GetEffectiveScale"), read(UIParent, "GetEffectiveScale")
                 if not x or not y or not scale or not parent or parent <= 0 then return end
@@ -346,10 +355,7 @@ function BackpackState.CaptureNativeBagHandoff(canvas, metrics)
         end
         return
     end
-    local main = db.savedMainPositions
-    if main and (main.ContainerFrame1 or main.ContainerFrameCombinedBags) then return end
-    local position = CopyPosition(BackpackState.GetWorkspacePosition(db))
-    if not position or not compat or #compat.GetActiveBagOwners() ~= 0 then return end
+    if #compat.GetActiveBagOwners() ~= 0 then return end
     for _, name in ipairs(BackpackState.RootNames) do
         local frame = _G[name]
         if frame and read(frame, "IsShown") and not read(frame, canvas.IsFrameOnWorkspace) then return end

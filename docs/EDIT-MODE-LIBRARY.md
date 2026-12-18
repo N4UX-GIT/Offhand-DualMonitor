@@ -1,7 +1,21 @@
-# Offhand Layouts for Forever
+# Offhand Layouts for Retail and Forever
 
 Upgrading leaves Blizzard layouts in place. The library starts empty for a character
 who has never used it. Opening Edit Mode or logging in does not start an import.
+
+## First setup
+
+On Retail, use a keyboard and mouse. Save your Blizzard HUD on one screen
+and begin the guide before spanning. When prompted, span WoW, confirm
+placement and choose **Create Mainhand HUD Layout**. If both exports are
+available and the library is empty, Offhand saves and links **One screen**
+and **Two screens**. Linking these copies needs no extra Blizzard slots.
+
+Creating the Mainhand layout still needs room in Blizzard Edit Mode. The
+first **Apply** also needs one free character slot for a shared working
+layout. After resizing, confirm **Apply** and reload if asked before you
+move frames. Check the active copy before saving. If you already have a
+library or started with the window spanned, use the manual options below.
 
 ## Copy existing layouts
 
@@ -78,7 +92,9 @@ DefaultUI++ and ElvUI keep their own profiles. A bar placed for two screens
 can sit outside the smaller window. An ElvUI minimap anchored for a tall
 desktop can appear halfway down a single screen. If that happens, set up
 a separate one-screen profile in that addon and switch it when changing screens.
-Offhand leaves those profiles alone.
+Offhand leaves those profiles alone. For [DefaultUI++](DPP-UPDATES.md#switching-back-to-one-screen),
+type `/dpp`, open **Profiles → Current profile** and choose the original
+one-screen profile or the fitted two-screen copy.
 
 If WoW returns to a Blizzard layout after a restart, check **Offhand Layouts**
 before editing. Your named copies can survive even if **Offhand Library**

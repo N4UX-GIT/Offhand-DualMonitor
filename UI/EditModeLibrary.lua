@@ -19,6 +19,7 @@ local function Accept(frame, request)
         name = input and input:GetText()
     end
     local ok, code = library:Commit(request, name)
+    if ok and request.action == "link" and not lastMode then lastMode = request.mode end
     if ok and code == "reload" then
         Offhand.Mainhand:PromptReload()
     else
@@ -51,6 +52,7 @@ local function Confirm(request)
             if offered == request and frame == Offhand._gamepadSafePopup then
                 offered, declined = nil, request.link
             end
+            if request.automatic and Offhand.WhatsNew then Offhand.WhatsNew:DisplayOfferChanged(frame, false) end
         end,
         hasEditBox = input, editBoxWidth = 245, maxLetters = 64,
         gamepadEditBoxText = input and (name or "") or nil,
@@ -66,7 +68,9 @@ local function Confirm(request)
         offhandAcceptBeforeHide = true, OnAccept = Accept,
     }
     local argument = request.plan and tostring(#request.plan) or name
-    if not Offhand:ShowPopup(key, argument, request.panelName, request) then Report("unavailable"); return false end
+    local frame = Offhand:ShowPopup(key, argument, request.panelName, request)
+    if not frame then Report("unavailable"); return false end
+    if request.automatic and Offhand.WhatsNew then Offhand.WhatsNew:DisplayOfferChanged(frame, true) end
     return true
 end
 
@@ -92,7 +96,7 @@ end
 -- A missing verified slot can be offered once on login. Never select a
 -- layout without the player's confirmation or replace a surviving choice.
 function library:ObserveDisplay(metrics, recovering)
-    if type(metrics.isSpanned) ~= "boolean" then return false end
+    if Offhand._displayGeometryTransitionActive or type(metrics.isSpanned) ~= "boolean" then return false end
     local mode = metrics.isSpanned and "span" or "single"
     local first = lastMode == nil
     local changed = not first and mode ~= lastMode
@@ -104,15 +108,28 @@ function library:ObserveDisplay(metrics, recovering)
     if not self:HasLinks() then return false end
     if offered then return true end
     if Offhand._loggingOut or pending or EditModeManagerFrame and EditModeManagerFrame.editModeActive then return false end
-    local request, active = self:DisplayRequest()
+    local request, active, reason = self:DisplayRequest()
+    if reason == "full" and (first or changed) then Report(reason) end
     if not request or request.mode ~= mode then return false end
     if active or declined == request.link then return true end
     local missing = first and not request.index and request.slot
         and request.slot.entry == request.name and request.slot.text == request.original
-    if not (changed or recovering or missing) or Offhand.Onboarding and Offhand.Onboarding:IsOpen()
-        or Offhand.Wizard and Offhand.Wizard:IsOpen() or Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey then
+    -- Either client may reload before it observes a resize. Only offer
+    -- the switch from the verified wizard row or the intact working slot.
+    local otherMode = first and (request.fromSetup or request.index
+        and request.slot.entry ~= request.name and request.active == request.slot.text
+        and request.source == request.slot.name)
+    if not (changed or recovering or missing or otherMode) or Offhand.Onboarding and Offhand.Onboarding:IsOpen()
+        or Offhand.Wizard and Offhand.Wizard:IsOpen() then
         return false
     end
+    -- Restore Window can arrive while the wizard's final, span-only tip
+    -- still occupies the popup host. Keep all other dialogs in place.
+    local host = Offhand._gamepadSafePopup
+    if mode == "single" and host and host.popupKey == "OFFHAND_WORKSPACE_READY" then
+        Offhand:HidePopup("OFFHAND_WORKSPACE_READY")
+    end
+    if Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey then return false end
     request.automatic = true
     offered = request
     if not Confirm(request) then offered = nil; return false end

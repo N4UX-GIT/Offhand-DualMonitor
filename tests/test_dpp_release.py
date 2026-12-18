@@ -20,7 +20,7 @@ class DPPReleaseTests(unittest.TestCase):
                 release.published(invalid)
 
     def test_changed_release_requires_review(self):
-        self.assertEqual(release.reviewed(), "0.8.2")
+        self.assertEqual(release.reviewed(), "0.8.5")
         response = io.BytesIO(b'<div data-project="1823748" data-latest="v0.8.3">')
         with patch.object(release, "urlopen", return_value=response):
             with self.assertRaisesRegex(ValueError, "0.8.3 differs"):

@@ -15,7 +15,11 @@ Standalone Forever client selection fix for manual spanning. Keep the published 
 ## Windows Companion 2.1.9-beta.8
 
 Submitted to Microsoft on 16 December as [Submission 18](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA8.md).
-Partner Center reached publishing (step 4 of 4). Verify delivery separately.
+Partner Center confirmed publication of 2.1.908.0 with five English gallery
+images. On 17 December the local Store installation still reported
+2.1.907.0 and winget offered no update. The
+[portable Beta 8 release](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.8)
+was downloaded and verified against the hashes below.
 The portable release uses the submitted executable. Beta 51 retains its original Beta 7 pairing and bundle.
 
 | Final portable artifact | SHA-256 |

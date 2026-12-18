@@ -12,6 +12,7 @@ local expected = {
     ["v0.8.19"] = widen and {api=7, initial=1485, fitted=1181, collapsed=848}
         or {api=7, initial=1152, fitted=1152, collapsed=1152},
 }
+expected["v0.8.19.1"] = expected["v0.8.19"] -- identical Window.lua
 local sizes = assert(expected[version], "pass a reviewed OpenMap version")
 assert(root, "pass the OpenMap addon folder")
 
@@ -81,14 +82,14 @@ map.UpdateSpacerFrameAnchoring = noop
 -- units when OpenMap uses Blizzard's questLogWidth.
 map.QuestLog:SetSize(330, 1547)
 map.questLogWidth = 333
-local variableWidth = version == "v0.8.19"
+local variableWidth = version == "v0.8.19" or version == "v0.8.19.1"
 local coldProbe = variableWidth or version == "v0.8.18"
 map.QuestLog:SetShown(not coldProbe)
 map:SetSize(1000, 900)
 map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 15.179, 2078)
 
 local db = {enabled=true, windowScale=1, windowSize={1152,1547}, window={"TOPLEFT","BOTTOMLEFT",15.179,2078}}
-if version == "v0.8.19" then db.widenForLog = widen end
+if variableWidth then db.widenForLog = widen end
 local module = {db=db, defaults={}, Skipped=function(feature) return feature == "WindowGrips" end}
 local ns = {version=version, L={}, RegisterEvent=noop, Safe={}}
 function ns:GetModule(name) assert(name=="worldmap"); return module end
@@ -301,7 +302,7 @@ if sizes.api >= 6 then
             "numeric scale must keep control after live widening")
     end
 end
-local mode = version == "v0.8.19" and (" widenForLog=" .. tostring(widen)) or ""
+local mode = variableWidth and (" widenForLog=" .. tostring(widen)) or ""
 if variableWidth then
     addon.db.externalMapAutoFitOwner = false
     -- Native window after ResetWindow. No saved/live pair to infer from.

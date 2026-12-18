@@ -7,13 +7,49 @@ for DPP.
 
 ## Using the Forever candidate
 
-On Forever 1.60.1.71346 with DefaultUI++ 0.8.2, finish or close DPP setup
+With stock 0.8.5, Offhand also follows DPP's six standard keyboard and
+mouse layout previews on a calibrated span. The bridge adjusts verified
+frame anchors temporarily, including the raid container, and checks again
+after DPP finishes placing the grid and bar art. Returning to one screen
+releases those adjustments. DPP retains ownership of manual positions.
+The separate profile review below is still available for saved changes
+and estimates such as the anonymous info strip.
+
+For the private Beta 52 candidate on Forever, finish or close DPP setup
 with your preferred layout active. Open `/oh dpp preview` or use Step 6
 in `/oh wizard`. Choose **Fit HUD to Mainhand**. Compare the numbered
 frames, uncheck anything you want to leave alone and review the proposed
 import. Only **Create and activate** creates a profile. Select the original
 profile in DPP to go back. Revisit Fit after changing presets or displays.
 A version update never triggers an import.
+
+With a supported provider, **Align DefaultUI++** and `/oh dpp` open the
+same Fit preview. Step 5 offers this shortcut once the character's
+keyboard and mouse layout is active. **Next** still leads to Step 6.
+**Current HUD** includes temporary adjustments. The two diagrams can
+match when an import would save positions that Offhand already displays.
+**Review profile import** lists the selected positions across all pages.
+Use **Back** to revise them or **Close** to leave the profile untouched.
+
+Stock 0.8.5 computes drag targets from its own placement data in
+`Layout/Mover.lua` (`rectOf`, `sync`, `mountCanvas`). Its independent
+`/dpp move` editor still uses the full window. Offhand releases temporary
+offsets there to keep frames under their drag handles. For a repeat Fit,
+allow DPP's pixel snapping tolerance on existing bounds only. A saved
+bottom edge of 4.571428 against 4.571429 UI units on Forever 1.60.1.71542
+previously produced an unnecessary 2.430961-unit move.
+
+On December 18, 2026, a live Forever 1.60.1.71542 check with stock DPP
+0.8.5 used a 4000 × 2560 span and a right-hand 2560 × 1440 Mainhand.
+After reload, `/oh dpp` showed the fitted HUD on Mainhand. All 14 previously
+imported elements fit, including Action Bar 1. Only the estimated Info Bar
+was selected for placement. Review and Create both showed the gold outline
+and arrow during this session. The client disconnected during the final
+repeat of Review. Companion restored the single-display window. No new
+profile was activated. The Step 5 shortcut and activation were exercised
+in Lua tests. A [second live session](DPP-WIZARD-LIVE-20261218.md)
+verified the Step 5 shortcut, profile activation and all 15 frame positions
+across two UI reloads.
 
 For a raised **Centered** bar from an earlier Offhand copy, review
 Action Bars 1 and 2 together in **Fit HUD to Mainhand**. In forever-17
@@ -26,7 +62,15 @@ Check the preview before creating the new profile.
 
 The [adapter](../Bridges/DefaultUIPlusPlus/Layout.lua) checks the DPP
 version, enabled module versions, profile export and required methods.
-With stock 0.8.2, Fit projects the active preset from the full canvas
+The candidate recognizes stock 0.8.2, 0.8.4 and 0.8.5. Each module and
+the exported profile must match the running core. Other versions need review.
+On a shorter Mainhand below the top of the canvas, Fit offers to center
+the default top info bar at the top of Mainhand. Its preview size is an
+estimate because the bar grows with its feeds. A custom placement or a
+right-side bar is left alone. Review the minimap separately. The older
+0.8.2 file patch trial is unnecessary and does not support newer releases.
+
+With these versions, Fit projects the active preset from the full canvas
 onto Mainhand. Other saved positions that fit stay put. The six regular layouts
 use the measured offsets from their respective screen edges or center.
 Focused uses the preset's 40 percent character height. Role presets
@@ -38,9 +82,21 @@ The [preview](../Bridges/Shared/HUDPreview.lua) and
 coordinates and revalidate before activation. Unknown versions or missing
 capabilities block the affected transfer. Use `/dpp move` for manual edits.
 
+## Switching back to one screen
+
+Before activating a fitted copy, note the original profile name shown in
+**Review profile import**. After **Restore Window**, type `/dpp` and choose
+**Profiles → Current profile**. Select the original one-screen profile.
+Use the same menu to select the fitted copy after spanning again.
+
+The two-screen copy can place the minimap and action bars outside a smaller
+window. Applying a linked Blizzard HUD leaves the DefaultUI++ profile in
+place. **Copy From** copies settings and is unnecessary for switching.
+See the [live findings](BETA52-LAYOUTS.md#combined-forever-run-on-17-december-2026).
+
 ## Limits
 
-- On stock 0.8.2, Fit also checks Target, Focus, Pet, Target of Target
+- Fit also checks Target, Focus, Pet, Target of Target
   and Target of Focus when no unit is present. A **hidden** row uses the
   named frame's measured bounds checked against its screen or center
   column anchor. Missing or inconsistent bounds stay unavailable. Check
