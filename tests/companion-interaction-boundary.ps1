@@ -28,6 +28,7 @@ try {
  Reject ($source.Replace('RelaunchProcess.Open(Current, out path)','CompanionForm.OpenLiveClient(Current)')) 'Managed process handle';$checks++
  Reject ($source+"`nvoid ExtraCall() { OpenProcess(0x1F0FFF, false, 1); }") 'access changed';$checks++
  Reject ($source.Replace('EntryPoint = "GetMonitorInfoW"','EntryPoint = "DifferentExport"')) 'entry point';$checks++
+ Reject ($source.Replace('SPI_GETCLIENTAREAANIMATION = 0x1042','SPI_GETCLIENTAREAANIMATION = 0x1043')) 'Animation preference query changed';$checks++
  Reject ($source+"`n[DllImport(`"user32.dll`")] private static extern void SendInput();") 'Restricted';$checks++
  Reject ($source+"`n[DllImport(`"kernel32.dll`")] private static extern void WriteProcessMemory();") 'Restricted';$checks++
  Reject ($source+"`n[DllImport(`"kernel32.dll`")] private static extern void NewUnreviewedExport();") 'Unreviewed native import';$checks++

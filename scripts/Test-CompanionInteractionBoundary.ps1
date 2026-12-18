@@ -6,6 +6,8 @@ $allowed=@(
  # Overlapped read notification on the CoA addon's own static TOC marker.
  'kernel32.dll!CreateFileW','kernel32.dll!DeviceIoControl','kernel32.dll!CancelIoEx','kernel32.dll!GetOverlappedResult',
  'uxtheme.dll!SetWindowTheme',
+ # Read the Windows client-area animation preference for the update button.
+ 'user32.dll!SystemParametersInfoW',
  'user32.dll!GetSystemMetricsForDpi','user32.dll!GetDpiForWindow',
  'kernel32.dll!GetCurrentPackageFullName','kernel32.dll!GetCurrentPackageFamilyName',
  'kernel32.dll!MoveFileEx','user32.dll!GetDisplayConfigBufferSizes','user32.dll!QueryDisplayConfig',
@@ -49,6 +51,11 @@ foreach($file in Get-ChildItem -LiteralPath $SourceDirectory -Filter '*.cs' -Fil
  $files+=[ordered]@{path=$file.Name;sha256=(Get-FileHash -LiteralPath $file.FullName).Hash}
 }
 if(-not $files.Count){throw 'No Companion source found.'}
+if ([regex]::Matches($allSource,'\bSystemParametersInfoW\b').Count -ne 2 -or
+    $allSource -cnotmatch 'const uint SPI_GETCLIENTAREAANIMATION = 0x1042;' -or
+    $allSource -cnotmatch 'SystemParametersInfoW\(SPI_GETCLIENTAREAANIMATION, 0, out motion, 0\)'){
+ throw 'Animation preference query changed and requires review.'
+}
 $calls=[regex]::Matches($allSource,'NativeMethods\.OpenProcess\(').Count
 $allProcessReferences=[regex]::Matches($allSource,'\bOpenProcess\s*\(').Count
 $limited=[regex]::Matches($allSource,'NativeMethods\.OpenProcess\(\s*NativeMethods\.PROCESS_QUERY_LIMITED_INFORMATION\s*,\s*false\s*,\s*process\.Id\s*\)').Count

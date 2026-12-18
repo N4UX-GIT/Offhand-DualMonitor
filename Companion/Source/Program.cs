@@ -7653,6 +7653,9 @@ namespace Offhand.Companion
         private Label lblControllerAimStatus;
         private ToolStripMenuItem itemMonitor;
         private Button btnCheckUpdates;
+        private bool updateAvailable;
+        private Timer updatePulse;
+        private readonly Stopwatch updatePulseClock = new Stopwatch();
         private RichTextBox logBox;
         private readonly List<string> activityLogEntries = new List<string>();
         private NotifyIcon trayIcon;
@@ -7849,9 +7852,11 @@ namespace Offhand.Companion
             const int WM_ENTERSIZEMOVE = 0x0231;
             const int WM_EXITSIZEMOVE = 0x0232;
             const int WM_DISPLAYCHANGE = 0x007E;
+            const int WM_SETTINGCHANGE = 0x001A;
             if (m.Msg == WM_DISPLAYCHANGE) standardDisplayModeGeneration++;
             if (m.Msg == WM_ENTERSIZEMOVE) SuspendUiPolling();
             base.WndProc(ref m);
+            if (m.Msg == WM_SETTINGCHANGE && updateAvailable) RefreshUpdatePulse();
             if (m.Msg == WM_EXITSIZEMOVE) ResumeUiPolling();
         }
 
@@ -7924,6 +7929,7 @@ namespace Offhand.Companion
         {
             if (disposing)
             {
+                if (updatePulse != null) updatePulse.Dispose();
                 if (monitorTimer != null)
                 {
                     monitorTimer.Dispose();
@@ -8038,6 +8044,7 @@ namespace Offhand.Companion
 
             if (updateCheckInProgress) return;
             updateCheckInProgress = true;
+            SetUpdateAvailable(false);
             if (btnCheckUpdates != null) btnCheckUpdates.Enabled = false;
             AddLog(Loc.T("Checking GitHub for Companion updates (requested by user)..."));
 
@@ -8062,6 +8069,7 @@ namespace Offhand.Companion
                         {
                             if (latest.Version.CompareTo(current) > 0)
                             {
+                                SetUpdateAvailable(true);
                                 AddLog(Loc.T("UPDATE AVAILABLE: ") + latest.Version.Display);
                                 if (MessageBox.Show("Offhand Companion " + latest.Version.Display + Loc.T(" is available.\n\nOpen the official GitHub release page?"), Loc.T("Update Available"), MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                                     System.Diagnostics.Process.Start(latest.Url ?? "https://github.com/N4UX-GIT/Offhand-DualMonitor/releases");
@@ -8149,7 +8157,7 @@ namespace Offhand.Companion
             btnCheckUpdates.Text = CompanionDistribution.UpdateButtonText(true, state);
             btnCheckUpdates.AccessibleName = btnCheckUpdates.Text;
             btnCheckUpdates.AccessibleDescription = tip;
-            btnCheckUpdates.ForeColor = state == StoreUpdateState.Available ? cGoldBright : cText;
+            SetUpdateAvailable(state == StoreUpdateState.Available);
             uiToolTips.SetToolTip(btnCheckUpdates, tip);
             if (lblStoreUpdateInfo != null) {
                 lblStoreUpdateInfo.Visible = true;
@@ -8159,6 +8167,64 @@ namespace Offhand.Companion
             if (itemCheckUpdates != null) itemCheckUpdates.Text = state == StoreUpdateState.Available
                 ? Loc.T("Update available in Microsoft Store…") : CompanionDistribution.UpdateMenuText(true);
             if (itemCheckUpdates != null) itemCheckUpdates.ToolTipText = tip;
+        }
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        private static extern bool SystemParametersInfoW(uint action, uint param, out bool enabled, uint flags);
+
+        private void SetUpdateAvailable(bool available)
+        {
+            updateAvailable = available;
+            btnCheckUpdates.ForeColor = available ? cGoldBright : cText;
+            RefreshUpdatePulse();
+        }
+
+        private void RefreshUpdatePulse()
+        {
+            if (Disposing || IsDisposed || btnCheckUpdates == null || btnCheckUpdates.IsDisposed) return;
+            bool motion;
+            const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+            SetUpdatePulseRunning(updateAvailable && btnCheckUpdates.Visible && WindowState != FormWindowState.Minimized
+                && !SystemInformation.HighContrast
+                && SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, out motion, 0) && motion);
+        }
+
+        private void SetUpdatePulseRunning(bool animate)
+        {
+            if (animate)
+            {
+                if (updatePulse == null)
+                {
+                    updatePulse = new Timer { Interval = 40 };
+                    updatePulse.Tick += (s, e) => PaintUpdatePulse(updatePulseClock.Elapsed.TotalSeconds);
+                }
+                if (updatePulse.Enabled) return;
+                updatePulseClock.Restart();
+                PaintUpdatePulse(0);
+                updatePulse.Start();
+            }
+            else
+            {
+                if (updatePulse != null) updatePulse.Stop();
+                updatePulseClock.Reset();
+                btnCheckUpdates.BackColor = cBtnBg;
+                btnCheckUpdates.FlatAppearance.BorderColor = updateAvailable ? cGoldBright : cBorder;
+            }
+        }
+
+        // One slow breath every three seconds. Keep the label and focus cues steady.
+        private void PaintUpdatePulse(double seconds)
+        {
+            double amount = (1 - Math.Cos(seconds * (2 * Math.PI / 3))) / 2;
+            btnCheckUpdates.BackColor = BlendUpdateColor(cBtnBg, Color.FromArgb(85, 61, 22), amount);
+            btnCheckUpdates.FlatAppearance.BorderColor = BlendUpdateColor(cBorder, cGoldBright, amount);
+        }
+
+        private static Color BlendUpdateColor(Color from, Color to, double amount)
+        {
+            return Color.FromArgb(from.R + (int)Math.Round((to.R - from.R) * amount),
+                from.G + (int)Math.Round((to.G - from.G) * amount),
+                from.B + (int)Math.Round((to.B - from.B) * amount));
         }
 
         protected override void OnLoad(EventArgs e)
@@ -8824,6 +8890,7 @@ namespace Offhand.Companion
 
             btnCheckUpdates = CreateButton(CompanionDistribution.UpdateButtonText(isStorePackage), 182, 1000, 158, 30, cBtnBg, cText, cBorder);
             btnCheckUpdates.Click += (s, e) => { CheckForUpdates(); };
+            VisibleChanged += (s, e) => RefreshUpdatePulse();
             this.Controls.Add(btnCheckUpdates);
             uiToolTips.SetToolTip(btnCheckUpdates, isStorePackage
                 ? CompanionDistribution.StoreUpdateTip(StoreUpdateState.NotChecked)
@@ -9095,6 +9162,7 @@ namespace Offhand.Companion
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            if (updateAvailable) RefreshUpdatePulse();
             if (tutorialOverlay != null) RenderDashboardTutorial();
         }
 
