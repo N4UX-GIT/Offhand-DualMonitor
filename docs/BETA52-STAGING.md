@@ -1,15 +1,15 @@
 # Offhand 2.1.5 Beta 52
 
-The reviewed source is `2056ce80cb18061c2afe22f48476593b1f8084fe`.
-The [Forever checks](BETA52-LAYOUTS.md#beta-52-rc2-on-18-december-2026)
+The reviewed source is `b849cb14e98360ffa172c59db5ac4362b9fee4b5`.
+The [Forever checks](BETA52-LAYOUTS.md#beta-52-rc4-on-18-december-2026)
 used the addon ZIP below and the published portable Windows Companion
-2.1.9 Beta 8. Complete contains the same 296 addon files. Its executable,
+2.1.9 Beta 9. Complete contains the same 296 addon files. Its executable,
 license and portable readme match the published Companion archive.
 
 | Archive | SHA-256 |
 | --- | --- |
-| Offhand-v2.1.5-beta.52.zip | `165ab850414d0503dc7dddf38701ad66ee664dd538e89b8db307e03958316244` |
-| Offhand-Complete-v2.1.5-beta.52.zip | `d9bbdee410f4cfde48236c0c20dd913f0862caa44bd4acdd61ce88fabd789fcf` |
+| Offhand-v2.1.5-beta.52.zip | `eff790df6c45c648f54cd85924e30a824ad21af25b08edd293049c39a559d913` |
+| Offhand-Complete-v2.1.5-beta.52.zip | `970c45755537d834e741597419cbc59865900b2f80f0dabe681d19b26af2c17b` |
 
 The full-slot test passed after a UI reload on layouts52-07. A Lua test
 covers setup and retry with five occupied character slots. In the

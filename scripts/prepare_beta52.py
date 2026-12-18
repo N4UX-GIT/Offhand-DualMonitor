@@ -1,14 +1,14 @@
-"""Review Beta 52 RC2 with the published portable Companion Beta 8."""
+"""Review Beta 52 RC4 with the published portable Companion Beta 9."""
 
 from reviewed_addon import ReviewedAddon
 
 release = ReviewedAddon(
     beta=52,
-    source="2056ce80cb18061c2afe22f48476593b1f8084fe",
-    addon="165ab850414d0503dc7dddf38701ad66ee664dd538e89b8db307e03958316244",
-    complete="d9bbdee410f4cfde48236c0c20dd913f0862caa44bd4acdd61ce88fabd789fcf",
-    companion="2.1.9-beta.8",
-    executable="2df1c0f59d726d29cc5f0451c017eb609d29d935562ab5cc07ffa0a9b538b79b",
+    source="b849cb14e98360ffa172c59db5ac4362b9fee4b5",
+    addon="eff790df6c45c648f54cd85924e30a824ad21af25b08edd293049c39a559d913",
+    complete="970c45755537d834e741597419cbc59865900b2f80f0dabe681d19b26af2c17b",
+    companion="2.1.9-beta.9",
+    executable="71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
 )
 
 if __name__ == "__main__":
