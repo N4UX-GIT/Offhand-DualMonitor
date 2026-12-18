@@ -7,15 +7,15 @@ for DPP.
 
 ## Using the Forever candidate
 
-With stock 0.8.5, Offhand also follows DPP's six standard keyboard and
-mouse layout previews on a calibrated span. The bridge adjusts verified
+With stock 0.8.5, Offhand follows the six standard layouts and the Tank,
+Healer and Damage previews on a calibrated span. The bridge adjusts verified
 frame anchors temporarily, including the raid container, and checks again
 after DPP finishes placing the grid and bar art. Returning to one screen
 releases those adjustments. DPP retains ownership of manual positions.
 The separate profile review below is still available for saved changes
 and estimates such as the anonymous info strip.
 
-For the private Beta 52 candidate on Forever, finish or close DPP setup
+For this post-Beta 52 candidate on Forever, finish or close DPP setup
 with your preferred layout active. Open `/oh dpp preview` or use Step 6
 in `/oh wizard`. Choose **Fit HUD to Mainhand**. Compare the numbered
 frames, uncheck anything you want to leave alone and review the proposed
@@ -51,6 +51,10 @@ in Lua tests. A [second live session](DPP-WIZARD-LIVE-20261218.md)
 verified the Step 5 shortcut, profile activation and all 15 frame positions
 across two UI reloads.
 
+The [nine-preset live pass](DPP-PRESET-LIVE.md) checked this candidate
+from activation through reload. All 140 saved positions fit immediately,
+including the role presets and the Bottom, Side and Compact group grids.
+
 For a raised **Centered** bar from an earlier Offhand copy, review
 Action Bars 1 and 2 together in **Fit HUD to Mainhand**. In forever-17
 Fit recognizes profiles named `Offhand HUD` or `Offhand HUD <number>`
@@ -73,8 +77,10 @@ right-side bar is left alone. Review the minimap separately. The older
 With these versions, Fit projects the active preset from the full canvas
 onto Mainhand. Other saved positions that fit stay put. The six regular layouts
 use the measured offsets from their respective screen edges or center.
-Focused uses the preset's 40 percent character height. Role presets
-retain the general containment check. A DPP screen matching Mainhand
+Focused uses the preset's 40 percent character height. Role presets use
+the same zone checks on 0.8.5 and retain the general containment check
+on earlier supported builds. Once DPP confirms the saved offsets, closing
+the preview releases only the remaining temporary placements. A DPP screen matching Mainhand
 already gets the containment check, avoiding a second translation.
 
 The [preview](../Bridges/Shared/HUDPreview.lua) and
