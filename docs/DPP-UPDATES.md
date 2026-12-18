@@ -23,6 +23,32 @@ import. Only **Create and activate** creates a profile. Select the original
 profile in DPP to go back. Revisit Fit after changing presets or displays.
 A version update never triggers an import.
 
+With a supported provider, **Align DefaultUI++** and `/oh dpp` open the
+same Fit preview. Step 5 offers this shortcut once the character's
+keyboard and mouse layout is active. **Next** still leads to Step 6.
+**Current HUD** includes temporary adjustments. The two diagrams can
+match when an import would save positions that Offhand already displays.
+**Review profile import** lists the selected positions across all pages.
+Use **Back** to revise them or **Close** to leave the profile untouched.
+
+Stock 0.8.5 computes drag targets from its own placement data in
+`Layout/Mover.lua` (`rectOf`, `sync`, `mountCanvas`). Its independent
+`/dpp move` editor still uses the full window. Offhand releases temporary
+offsets there to keep frames under their drag handles. For a repeat Fit,
+allow DPP's pixel snapping tolerance on existing bounds only. A saved
+bottom edge of 4.571428 against 4.571429 UI units on Forever 1.60.1.71542
+previously produced an unnecessary 2.430961-unit move.
+
+On December 18, 2026, a live Forever 1.60.1.71542 check with stock DPP
+0.8.5 used a 4000 × 2560 span and a right-hand 2560 × 1440 Mainhand.
+After reload, `/oh dpp` showed the fitted HUD on Mainhand. All 14 previously
+imported elements fit, including Action Bar 1. Only the estimated Info Bar
+was selected for placement. Review and Create both showed the gold outline
+and arrow during this session. The client disconnected during the final
+repeat of Review. Companion restored the single-display window. No new
+profile was activated. The Step 5 shortcut and activation were exercised
+in Lua tests. Live activation and persistence still need a separate pass.
+
 For a raised **Centered** bar from an earlier Offhand copy, review
 Action Bars 1 and 2 together in **Fit HUD to Mainhand**. In forever-17
 Fit recognizes profiles named `Offhand HUD` or `Offhand HUD <number>`

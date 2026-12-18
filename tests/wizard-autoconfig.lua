@@ -3960,6 +3960,26 @@ do
     assert(wizardFrame.recommendedButton == wizardFrame.finishBtn
         and wizardFrame.finishBtn:GetText() == addon.L.ELLESMERE_HUD_VISUAL,
         "preview must be the recommended action before profile review")
+    do
+        local original = addon.Bridges
+        local shortcut = {preview=addon.HUDTransfer, primaryLabel="Align DefaultUI++",
+            title="Align DefaultUI++", primaryTooltip="Fit"}
+        addon.Bridges = setmetatable({GetHUDLayoutActions=function() return {shortcut} end}, {__index=original})
+        wizardFrame:SetStep(5)
+        local align = wizardFrame.pages[5].editorButtons[1]
+        assert(align:IsShown())
+        characterOwned = false
+        align.scripts.OnClick(align)
+        assert(wizardFrame:IsShown() and not align:IsShown() and not reopen)
+        characterOwned = true
+        wizardFrame:SetStep(5)
+        align.scripts.OnClick(align)
+        assert(reopen and not wizardFrame:IsShown())
+        addon.Bridges = original
+        reopen()
+        reopen = nil
+        assert(wizardFrame:IsShown() and wizardFrame.step == 6)
+    end
     local transferTab = wizardFrame.progressRail.cells[6]
     assert(transferTab.text:GetText() == addon.L.SETUP_STAGE_ELLESMERE,
         "the progress tab must use the short product label")

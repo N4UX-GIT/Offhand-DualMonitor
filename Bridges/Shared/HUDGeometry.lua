@@ -143,9 +143,10 @@ local function Position(context, map, target, offsetScale)
     return {point = anchor.point, relPoint = relativePoint, x = x * ratio, y = y * ratio}, x + screenX, y + screenY
 end
 
-local function Fits(b, rect)
-    return rect and b.left >= rect.left and b.bottom >= rect.bottom
-        and b.left + b.width <= rect.right and b.bottom + b.height <= rect.top
+local function Fits(b, rect, tolerance)
+    local margin = tolerance or 0
+    return rect and b.left >= rect.left - margin and b.bottom >= rect.bottom - margin
+        and b.left + b.width <= rect.right + margin and b.bottom + b.height <= rect.top + margin
 end
 
 local function GetWorkspaceRect()

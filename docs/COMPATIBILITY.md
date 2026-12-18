@@ -268,8 +268,14 @@ was left unchanged. The workspace restart receipt needs a new run because
 `Core/Bridges.lua` changed. Installed OpenMap 0.8.19 also differs from the
 0.8.18 receipt. Recheck its size, quest pane and placement across restarts.
 
-Open the HUD step of the setup wizard or **Recovery & Preview** and choose
-**Align DefaultUI++** (`/offhand dpp`) or **Align ElvUI** (`/offhand elvui`).
+With a supported DefaultUI++ provider, check **Align DefaultUI++**
+(`/offhand dpp`) against the [Fit preview](DPP-UPDATES.md). Check both
+diagrams and the highlighted review and activation actions. Verify that
+closing before activation preserves the profile. Repeat with a fitted
+profile after reload and check for spurious proposals at screen edges.
+
+For manual placement, use **Align ElvUI** (`/offhand elvui`) or the
+DefaultUI++ manual fallback when profile review is unavailable.
 The teal outline marks Mainhand. The gold lines cross at its center. Drag frames
 in the suite's own editor. Changes affect the active profile, so use a copy
 if you want to keep your single-screen layout. Close the editor to return to
@@ -279,7 +285,7 @@ For ElvUI, click a mover outside Mainhand to show its nudge controls.
 Hover **Fit frame to Mainhand** to see the proposed position, then click
 to move just that frame through ElvUI. Check for overlap before leaving the
 editor. The button skips linked, protected, differently scaled, oversized
-or already contained movers. DefaultUI++ uses manual placement. Neither
+or already contained movers. Neither manual
 editor imports profiles or creates a Blizzard fallback layout.
 
 ### Suite transfer candidate

@@ -1650,6 +1650,7 @@ L["HUD_EDITOR_BUSY"] = "다른 편집기를 닫고 전투를 종료하세요. �
 L["HUD_EDITOR_NUDGE_HELP"] = "Mainhand 안내선을 따라 %s에서 프레임을 옮기세요. Mainhand 밖의 프레임을 클릭하고 화살표 옆 이동 버튼에 마우스를 올려 위치를 미리 보세요. 버튼을 클릭하면 현재 프로필에 위치가 저장됩니다."
 L["HUD_EDITOR_FIT"] = "Mainhand로 이동"
 L["DPP_HUD_SETUP"] = "이 단계에서는 블리자드 HUD를 준비합니다. 6단계에서는 DefaultUI++ 배치를 변경하지 않고 확인합니다."
+L["DPP_HUD_FIT"] = "현재 HUD에는 주 화면에 맞춘 임시 조정도 표시됩니다. ‘가져올 프로필 검토’를 눌러 새 프로필에 저장될 위치를 확인하세요."
 L["DPP_HUD_MANUAL"] = "Offhand에서 이 DefaultUI++ 설정을 확인할 수 없습니다. /dpp move 명령어로 프레임을 직접 이동하세요."
 L["DPP_HUD_HIDDEN"] = "%s (숨김)"
 L["DPP_HUD_ESTIMATE"] = "%s (예상)"

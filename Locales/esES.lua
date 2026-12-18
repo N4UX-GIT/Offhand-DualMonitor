@@ -1647,6 +1647,7 @@ L["HUD_EDITOR_BUSY"] = "Cierra los demás editores y sal del combate. Comprueba 
 L["HUD_EDITOR_NUDGE_HELP"] = "Mueve los marcos en %s con las guías de Mainhand. Haz clic en un marco fuera de Mainhand y pasa el cursor sobre el botón de ajuste junto a las flechas para ver la vista previa. Haz clic para guardar la posición en tu perfil activo."
 L["HUD_EDITOR_FIT"] = "Colocar en Mainhand"
 L["DPP_HUD_SETUP"] = "Este paso prepara la interfaz de Blizzard. El paso 6 comprueba tu diseño de DefaultUI++ sin modificarlo."
+L["DPP_HUD_FIT"] = "La vista actual puede incluir ajustes temporales de Mainhand. Elige Revisar importación del perfil para ver qué posiciones se guardarán en un perfil nuevo."
 L["DPP_HUD_MANUAL"] = "Offhand no puede verificar esta configuración de DefaultUI++. Usa /dpp move para mover los marcos manualmente."
 L["DPP_HUD_HIDDEN"] = "%s (oculto)"
 L["DPP_HUD_ESTIMATE"] = "%s (estimado)"

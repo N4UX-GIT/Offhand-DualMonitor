@@ -74,6 +74,19 @@ function editor.IsActive()
     return moving == true
 end
 
+-- DPP 0.8.5 computes mover hit boxes from its saved placements and the
+-- full UIParent. Moving only the artwork would detach it from those boxes.
+-- Use the measured Fit preview wherever profile review is supported.
+local function AlignmentActions()
+    local provider = API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer
+    if not provider or not provider:IsAvailable() then return API.HUDEditorActions(editor) end
+    local label = string.format(API.GetText("HUD_EDITOR_OPEN"), editor.name)
+    local help = API.GetText("HUD_PROFILE_HELP")
+    return {{id = editor.name, title = label, primaryLabel = label, status = help,
+        primaryTooltip = help, preview = provider,
+        onPrimary = function() provider:PreviewFromCommand() end}}
+end
+
 local ownership = {}
 local function Module(key, folder, roles, report)
     local detect = {global = "DefaultUIPlusPlus", active = function()
@@ -112,10 +125,10 @@ API.RegisterBridge("DefaultUIPlusPlus", {
         if options and (pending or reason == "geometry" or reason == "layout") then Schedule() end
     end,
     IsEditModeActive = editor.IsActive,
-    GetHUDLayoutActions = function() return API.HUDEditorActions(editor) end,
+    GetHUDLayoutActions = AlignmentActions,
     slashCommands = {dpp = function(arg)
         local provider = API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer
-        if (arg or ""):match("^%s*preview%s*$") and provider then
+        if provider and ((arg or ""):match("^%s*preview%s*$") or provider:IsAvailable()) then
             provider:PreviewFromCommand()
         else
             API.OpenHUDEditor(editor)

@@ -1650,6 +1650,7 @@ L["HUD_EDITOR_BUSY"] = "請關閉其他編輯器並脫離戰鬥，確認插件�
 L["HUD_EDITOR_NUDGE_HELP"] = "參照 Mainhand 輔助線在 %s 中拖曳框架。點選 Mainhand 外的框架，將滑鼠移到微調箭頭旁的移動按鈕上即可預覽新位置。點選按鈕可將位置儲存至目前的設定檔。"
 L["HUD_EDITOR_FIT"] = "移至 Mainhand"
 L["DPP_HUD_SETUP"] = "此步驟會準備暴雪介面。第 6 步會檢查你的 DefaultUI++ 配置，不會變更配置。"
+L["DPP_HUD_FIT"] = "目前介面包含主螢幕的暫時位置調整。點選「檢查要匯入的設定檔」，查看將儲存到新設定檔的框架位置。"
 L["DPP_HUD_MANUAL"] = "Offhand 無法驗證此 DefaultUI++ 設定。請使用 /dpp move 手動移動框架。"
 L["DPP_HUD_HIDDEN"] = "%s（隱藏）"
 L["DPP_HUD_ESTIMATE"] = "%s（估計）"

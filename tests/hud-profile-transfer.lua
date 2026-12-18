@@ -65,6 +65,8 @@ end
 function widget:IsShown() return self.shown end
 function widget:SetShown(v) self.shown = v end
 function widget:SetEnabled(v) self.enabled = v end
+function widget:IsEnabled() return self.enabled end
+function widget:SetPoint(...) self.point = {...} end
 function widget:Disable() self.enabled = false end
 function widget:SetChecked(v) self.checked = v end
 function widget:GetChecked() return self.checked end
@@ -75,7 +77,10 @@ CreateFrame = function(_, name)
     if name then frames[name] = obj end
     return obj
 end
-addon.UIControls = {CreateFrame = CreateFrame, StyleSurface = function() end, FitDialog = function() return 1 end}
+assert(loadfile("UI/Controls.lua"))("Offhand", addon)
+addon.UIControls.CreateFrame = CreateFrame
+addon.UIControls.StyleSurface = function() end
+addon.UIControls.FitDialog = function() return 1 end
 assert(loadfile("Locales/enUS.lua"))("Offhand", addon)
 -- Require the shipped Forever manifest to supply each preview dependency
 -- in working order, including the bridge which registers the slash command.
@@ -386,13 +391,22 @@ assert(chooser:IsShown() and chooser.buttons[1].text == "DefaultUI++")
 chooser.buttons[1]:OnClick()
 dialog = frames.OffhandDefaultUIPlusPlusPreviewFrame
 assert(dialog.plan and dialog.direction == "copy" and not dialog.plan.rows[2].position)
+assert(dialog.apply.uiPrimary and dialog.apply.recommendationArrow:IsShown())
+dialog.checkboxes[1]:SetChecked(false)
+dialog.checkboxes[1]:OnClick()
+assert(not dialog.apply.enabled and not dialog.apply.uiPrimary and not dialog.apply.recommendationArrow:IsShown())
+dialog.checkboxes[1]:SetChecked(true)
+dialog.checkboxes[1]:OnClick()
 failed = true
 click()
 assert(not dialog.review)
 failed = false
 click()
 assert(dialog.confirmation:IsShown() and not dialog.selection:IsShown() and writes == 0)
+assert(dialog.apply.text == addon.L.HUD_PROFILE_ACTIVATE and dialog.apply.uiPrimary
+    and dialog.apply.recommendationArrow:IsShown())
 dialog.confirmation.back:OnClick()
+assert(dialog.apply.uiPrimary and not dialog.close.uiPrimary and not dialog.next.uiPrimary)
 assert(not dialog.review and not dialog.confirmation:IsShown() and dialog.selection:IsShown())
 assert(writes == 0 and dialog.apply.text == addon.L.ELLESMERE_HUD_REVIEW_IMPORT)
 click()
@@ -428,6 +442,7 @@ assert(dpp:ShowPreview("copy", function(result) dismissed, outcome = dismissed +
 click()
 click()
 assert(dialog:IsShown() and not dialog.apply.enabled and dismissed == 1)
+assert(not dialog.apply.uiPrimary and not dialog.apply.recommendationArrow:IsShown())
 assert(dialog.status.text == string.format(addon.L.HUD_PROFILE_FAILED, "Offhand HUD", "Original"))
 dialog:Hide()
 assert(dismissed == 2 and outcome == nil)
@@ -675,6 +690,16 @@ do
                 data.layouts.centered["info.top"] = nil
             end
         end
+        -- Fractional UI units on the 4000 x 2560 span. Subtracting the
+        -- source after adding the destination used to overshoot the top.
+        local physical = clone(rect)
+        for k, v in pairs(rect) do
+            if type(v) == "number" then rect[k] = v * (16 / 21) end
+        end
+        local top = dpp:Preview("fit")[2]
+        assert(top.position and top.position.y == rect.top and top.position.point == "TOP",
+            "the estimated info strip must fit exactly on a fractional Mainhand edge")
+        for k, v in pairs(physical) do rect[k] = v end
         versions.DefaultUIPlusPlus_InfoBar = "v0.8.4"
         assert(not dpp:Preview("fit"), "mixed package versions")
         versions.DefaultUIPlusPlus_InfoBar = nil
@@ -755,6 +780,11 @@ do
         bucket["bar.bottomleft"].y, bucket["bar.main"].y = 79, 5
         main.y, upper.y = 5, 79
         assert(not dpp:Preview("fit")[3].position, "do not move the fitted profile again")
+        main.y = 5 - .000001
+        assert(dpp:Preview("fit")[3].reason == "ELLESMERE_HUD_KEEP",
+            "a rounded edge must not propose a second profile")
+        main.y = 4
+        assert(dpp:Preview("fit")[3].position, "a full pixel outside Mainhand still needs fitting")
         addon.Mainhand.GetHUDTransferSource = previous
         selected, rect.bottom, rect.top = "Original", 0, 1440
         bucket["bar.main"], bucket["bar.bottomleft"] = nil, nil
@@ -808,6 +838,22 @@ do
         local projectedRows = assert(dpp:Preview("fit"))
         assert(projectedRows[3].position.x == 2464 and projectedRows[3].position.y == 6)
         assert(projectedRows[6].position.point == "BOTTOM" and projectedRows[6].position.x == 2720)
+        local action = bridges:Get("DefaultUIPlusPlus"):GetHUDLayoutActions()[1]
+        assert(action.preview == dpp and not action.editor)
+        action.onPrimary()
+        assert(dialog:IsShown() and dialog.direction == "fit" and dialog.apply.uiPrimary)
+        assert(dialog.subtitle.text == selected .. " · " .. dialog.plan.context.state.label)
+        local function center(marker)
+            return marker.point[4] * 2560 / 200
+        end
+        assert(center(dialog.before.markers[3]) == 2720 and center(dialog.after.markers[3]) == 2720)
+        assert(center(dialog.before.markers[6]) == 2720 and center(dialog.after.markers[6]) == 2720)
+        dialog.checkboxes[3]:SetChecked(false)
+        dialog.checkboxes[3]:OnClick()
+        assert(center(dialog.after.markers[3]) == 2720 and lower.x == 2464)
+        dialog:Hide()
+        assert(bridges:RunSlashCommand("dpp") and dialog:IsShown() and dialog.direction == "fit")
+        dialog:Hide()
         combat = true
         rect.isSpanned = false
         assert(not dpp:RefreshPreset(false) and lower.x == 2464)

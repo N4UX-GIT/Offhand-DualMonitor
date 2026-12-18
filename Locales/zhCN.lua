@@ -1650,6 +1650,7 @@ L["HUD_EDITOR_BUSY"] = "请关闭其他编辑器并脱离战斗，确认插件�
 L["HUD_EDITOR_NUDGE_HELP"] = "参照 Mainhand 辅助线在 %s 中拖动框体。点击 Mainhand 外的框体，将鼠标悬停在微调箭头旁的移动按钮上可预览新位置。点击按钮即可将位置保存到当前配置文件。"
 L["HUD_EDITOR_FIT"] = "移至 Mainhand"
 L["DPP_HUD_SETUP"] = "此步骤会准备暴雪界面。第 6 步会检查你的 DefaultUI++ 布局，不会更改布局。"
+L["DPP_HUD_FIT"] = "当前界面包含主屏的临时位置调整。点击“检查要导入的配置”，查看将保存到新配置中的框体位置。"
 L["DPP_HUD_MANUAL"] = "Offhand 无法验证此 DefaultUI++ 配置。请使用 /dpp move 手动移动框体。"
 L["DPP_HUD_HIDDEN"] = "%s（隐藏）"
 L["DPP_HUD_ESTIMATE"] = "%s（估算）"

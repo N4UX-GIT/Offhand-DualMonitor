@@ -1647,6 +1647,7 @@ L["HUD_EDITOR_BUSY"] = "Fermez les autres éditeurs et quittez le combat. Vérif
 L["HUD_EDITOR_NUDGE_HELP"] = "Déplacez les cadres dans %s à l’aide des repères de Mainhand. Cliquez sur un cadre hors de Mainhand et survolez le bouton de placement près des flèches pour voir l’aperçu. Cliquez pour enregistrer la position dans le profil actif."
 L["HUD_EDITOR_FIT"] = "Placer sur Mainhand"
 L["DPP_HUD_SETUP"] = "Cette étape prépare l’interface de Blizzard. L’étape 6 vérifie votre agencement DefaultUI++ sans le modifier."
+L["DPP_HUD_FIT"] = "L’interface actuelle inclut les ajustements temporaires de Mainhand. Choisissez « Vérifier l’importation du profil » pour voir les positions à enregistrer dans un nouveau profil."
 L["DPP_HUD_MANUAL"] = "Offhand ne peut pas vérifier cette configuration de DefaultUI++. Utilisez /dpp move pour déplacer les cadres manuellement."
 L["DPP_HUD_HIDDEN"] = "%s (masqué)"
 L["DPP_HUD_ESTIMATE"] = "%s (estimation)"

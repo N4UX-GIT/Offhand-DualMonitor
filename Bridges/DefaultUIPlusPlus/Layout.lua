@@ -435,9 +435,14 @@ function transfer:PlanFit(context)
     for _, row in ipairs(state.rows) do
         local p = row.current and Original(row.frame)
         if p then
-            local function Undo(b) b.left, b.bottom = b.left - p.dx, b.bottom - p.dy end
-            Undo(row.current)
-            if row.groupCurrent and row.groupCurrent ~= row.current then Undo(row.groupCurrent) end
+            -- Keep measured artwork for the diagram. Only the solver needs
+            -- the underlying preset coordinates to avoid a second shift.
+            row.liveBounds = row.groupCurrent or row.current
+            local function Undo(b)
+                return {left = b.left - p.dx, bottom = b.bottom - p.dy, width = b.width, height = b.height}
+            end
+            row.current = Undo(row.current)
+            if row.groupCurrent then row.groupCurrent = Undo(row.groupCurrent) end
         end
     end
     local dx, dy = r.width - r.screenWidth, r.height - r.screenHeight
@@ -633,7 +638,8 @@ function transfer:WizardFitSummary(context, kept, total)
 end
 
 HUD.Register(transfer)
+transfer.labels.ELLESMERE_HUD_GUIDE_FIT = "DPP_HUD_FIT"
 transfer.text = setmetatable({
     setupDesc = "DPP_HUD_SETUP", wizardExisting = "DPP_HUD_SETUP",
-    wizardBody = "ELLESMERE_HUD_GUIDE_FIT",
+    wizardBody = "DPP_HUD_FIT",
 }, {__index = transfer.text})
