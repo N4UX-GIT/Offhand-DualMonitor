@@ -1,4 +1,6 @@
 {
+  "With monitoring on and auto-span off, Companion can reselect WoW Forever after a restart. If more than one client is open, choose one yourself. Span when you are ready.": "Если отслеживание включено, а автоматическое расширение отключено, Companion может снова выбрать WoW Forever после перезапуска. Если открыто несколько клиентов, выберите нужный. Расширьте окно, когда будете готовы.",
+  "WoW Forever": "WoW Forever",
   "Unknown flexible layout preset.": "Неизвестный гибкий экран layout.",
   "Enable flexible layout prototype": "Гибкий прототип экрана",
   "Use Workspace 2": "Используйте рабочее пространство 2",

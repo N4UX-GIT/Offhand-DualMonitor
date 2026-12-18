@@ -77,8 +77,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyFileVersion("2.1.2.20")]
 [assembly: AssemblyInformationalVersion("2.1.2-beta.20")]
 #else
-[assembly: AssemblyFileVersion("2.1.9.8")]
-[assembly: AssemblyInformationalVersion("2.1.9-beta.8")]
+[assembly: AssemblyFileVersion("2.1.9.9")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.9")]
 #endif
 
 namespace Offhand.Companion
@@ -4976,6 +4976,7 @@ namespace Offhand.Companion
         private string restoredCoAPath;
         private Process priorForever;
         private ForeverRelaunch restart;
+        private bool pickerWatch;
         private WoWClientWindow pendingForever;
 
         internal void ForgetForeverRelaunch()
@@ -4986,9 +4987,9 @@ namespace Offhand.Companion
             pendingForever = null;
         }
 
-        private void WatchForeverRelaunch()
+        private void WatchForeverRelaunch(bool pickerOnly)
         {
-            if (!pinned || Current == null || Current.WrathWindow) return;
+            if ((!pickerOnly && !pinned) || Current == null || Current.WrathWindow) return;
             var process = CompanionForm.OpenLiveClient(Current);
             if (process == null) return;
             try
@@ -5000,6 +5001,7 @@ namespace Offhand.Companion
                 if (process.Handle == IntPtr.Zero || process.HasExited
                     || process.StartTime.ToUniversalTime().Ticks != Current.StartedUtcTicks) return;
                 restart = new ForeverRelaunch(Current, path);
+                pickerWatch = pickerOnly;
                 priorForever = process;
             }
             catch (System.ComponentModel.Win32Exception) { }
@@ -5021,9 +5023,12 @@ namespace Offhand.Companion
         }
 
         // Resolve runs first. Discovery includes processes without a window.
-        internal bool FollowForeverRelaunch(IList<WoWClientWindow> processes, bool enabled, bool spanned)
+        internal bool FollowForeverRelaunch(IList<WoWClientWindow> processes, bool enabled, bool spanned, bool pickerOnly = false)
         {
-            if (!enabled || processes == null || processes.Count == 0 || explicitDeselection)
+            // A manual selection may follow a verified restart, even before a
+            // first span. Never turn that observation into a pending auto-span.
+            if (!enabled || processes == null || processes.Count == 0 || explicitDeselection ||
+                (restart != null && pickerWatch != pickerOnly) || (PendingForever && pickerOnly))
             {
                 CancelForeverRelaunch();
                 return false;
@@ -5036,7 +5041,8 @@ namespace Offhand.Companion
             }
             if (restart == null)
             {
-                if (spanned && processes.Count == 1) WatchForeverRelaunch();
+                if ((pickerOnly || spanned) && processes.Count == 1 && Current != null &&
+                    Current.SameWindow(processes[0])) WatchForeverRelaunch(pickerOnly);
                 return false;
             }
             try
@@ -5058,7 +5064,8 @@ namespace Offhand.Companion
                             StringComparison.OrdinalIgnoreCase))
                         {
                             ForgetForeverRelaunch();
-                            Current = pendingForever = next;
+                            Current = next;
+                            if (!pickerOnly) pendingForever = next;
                             explicitChoice = pinned = waitForChoice = false;
                             return true;
                         }
@@ -6559,7 +6566,7 @@ namespace Offhand.Companion
 #elif RDP_TEST
         internal const string BaseVersion = "2.1.3";
 #else
-        internal const string BaseVersion = "2.1.9-beta.8";
+        internal const string BaseVersion = "2.1.9-beta.9";
 #endif
 #if UI_PREVIEW
         internal const string ReleaseLabel = "UI Preview 5";
@@ -9714,6 +9721,8 @@ namespace Offhand.Companion
             {
                 if (whatsNew)
                 {
+                    AppendHelpSection(guide, sectionFont, Loc.T("WoW Forever"),
+                        Loc.T("With monitoring on and auto-span off, Companion can reselect WoW Forever after a restart. If more than one client is open, choose one yourself. Span when you are ready."));
                     AppendHelpSection(guide, sectionFont, Loc.T("New features"),
                         Loc.T("When /offhand guide asks you to span, confirm in Companion. Auto-span waits until you choose Don't ask again and complete a span."));
                     AppendHelpSection(guide, sectionFont, Loc.T("Memory warnings"),
@@ -10696,10 +10705,13 @@ namespace Offhand.Companion
             anyRecognizedProcess = processCount > 0 || processes == null;
             var selected = clientSelection.Resolve(clients, anyRecognizedProcess);
             bool watching = clientSelection.WatchingForever;
+            bool pickerOnly = chkAutoSpan != null && !chkAutoSpan.Checked;
             if (clientSelection.FollowForeverRelaunch(processes,
-                isMonitoring && chkAutoSpan != null && chkAutoSpan.Checked && RemoteDesktop.Read() == RemoteDesktop.State.Local,
-                selected != null && spannedPids.Contains(selected.Pid) && !restoredPids.Contains(selected.Pid)))
-                AddLog(Loc.T("Verified a new launch of the same Forever installation. Waiting for the auto-span delay."));
+                isMonitoring && chkAutoSpan != null && RemoteDesktop.Read() == RemoteDesktop.State.Local,
+                selected != null && spannedPids.Contains(selected.Pid) && !restoredPids.Contains(selected.Pid), pickerOnly))
+            {
+                if (!pickerOnly) AddLog(Loc.T("Verified a new launch of the same Forever installation. Waiting for the auto-span delay."));
+            }
             else if (!watching && clientSelection.WatchingForever)
                 AddLog(Loc.T("Tracking the selected Forever window for a possible restart."));
             else if (watching && !clientSelection.WatchingForever && anyRecognizedProcess && clientSelection.Current == null)

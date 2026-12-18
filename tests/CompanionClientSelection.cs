@@ -140,6 +140,16 @@ namespace Offhand.Companion
             var different = new WoWClientSelection();
             var deselected = new WoWClientSelection();
             var disabled = new WoWClientSelection();
+            var manual = new WoWClientSelection();
+            var unspanned = new WoWClientSelection();
+            var changedMode = new WoWClientSelection();
+            foreach (var test in new[] { manual, unspanned, changedMode })
+            {
+                test.Resolve(new[] { first }, true);
+                if (test == manual) test.Pin();
+                test.FollowForeverRelaunch(new[] { first }, true, test == manual, true);
+                Check(test.WatchingForever, "Manual mode tracks a single verified Forever installation");
+            }
             foreach (var test in new[] { normal, late, different, deselected, disabled })
             {
                 test.Resolve(new[] { first }, true);
@@ -155,11 +165,17 @@ namespace Offhand.Companion
             Check(!process.HasExited, "Window destroyed before process shutdown");
             normal.Resolve(empty, true);
             normal.FollowForeverRelaunch(new[] { hidden }, true, false);
+            manual.Resolve(empty, true);
+            manual.FollowForeverRelaunch(new[] { hidden }, true, false, true);
             Thread.Sleep(40);
             var next = StartWindow(children, "Wow", exe);
             Check(!process.HasExited && normal.Resolve(new[] { next }, true) == null &&
                 !normal.FollowForeverRelaunch(new[] { hidden, next }, true, false), "Wait through overlapping process shutdown");
             Check(process.WaitForExit(5000), "Old process fully exited");
+            Check(manual.Resolve(new[] { next }, true) == null &&
+                manual.FollowForeverRelaunch(new[] { next }, true, false, true) &&
+                next.SameWindow(manual.Current) && !manual.PendingForever,
+                "A manual span refreshes only the picker after verified exit");
             Check(normal.FollowForeverRelaunch(new[] { next }, true, false) && normal.PendingForever &&
                 next.SameWindow(normal.Current), "Only follow after verified teardown");
             normal.FollowForeverRelaunch(new[] { next, hidden }, true, false);
@@ -169,6 +185,14 @@ namespace Offhand.Companion
             different.Resolve(new[] { wrong }, true);
             Check(!different.FollowForeverRelaunch(new[] { wrong }, true, false), "Reject another installation");
             var fresh = StartWindow(children, "Wow", exe);
+            unspanned.Resolve(new[] { fresh }, true);
+            Check(unspanned.FollowForeverRelaunch(new[] { fresh }, true, false, true) &&
+                fresh.SameWindow(unspanned.Current) && !unspanned.PendingForever,
+                "Manual selection recovers a missed stop before the first span");
+            changedMode.Resolve(new[] { fresh }, true);
+            Check(!changedMode.FollowForeverRelaunch(new[] { fresh }, true, false) &&
+                changedMode.Current == null && !changedMode.PendingForever,
+                "A manual watch never authorizes an automatic handoff");
             late.Resolve(new[] { fresh }, true);
             Check(late.FollowForeverRelaunch(new[] { fresh }, true, false) && fresh.SameWindow(late.Current),
                 "Retained process exit time verifies a missed zero-process poll");
