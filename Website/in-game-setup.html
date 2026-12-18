@@ -83,7 +83,7 @@
         <section class="content-section" id="edit-mode">
             <div class="section-header"><p class="eyebrow">PART 2 · SETTINGS &amp; TROUBLESHOOTING REFERENCE</p><h2 class="section-title guide-section-title">Optional: adjust your HUD after setup</h2><p class="section-subtitle">If the wizard already created your Mainhand HUD layout, keep it and use Blizzard Edit Mode only for personal adjustments. Offhand manages ordinary workspace windows; Blizzard Edit Mode owns protected combat controls.</p></div>
             <div class="ownership-grid">
-                <article class="faq-card guide-panel"><h3>Offhand manages workspace windows</h3><p>World Map, Character panel, combined backpack, chat, and supported addon panels can live on the Offhand Monitor. Drag supported frames by their headers and let Offhand remember their positions.</p></article>
+                <article class="faq-card guide-panel"><h3>Offhand manages workspace windows</h3><p>World Map, Character panel, combined backpack, chat, and supported addon panels can live on the Offhand Monitor. Drag supported frames by their headers and let Offhand remember their positions. On Forever, if you enable Baganator with the combined Blizzard backpack open on Offhand, Baganator opens there after reload even if you never moved the backpack.</p></article>
                 <article class="faq-card guide-panel"><h3>Edit Mode manages protected HUD controls</h3><p>Action bars, unit frames, stance and pet bars, party and raid frames, and other protected combat UI remain under Blizzard ownership. Customize these through Edit Mode after Offhand creates the Mainhand-safe layout.</p></article>
             </div>
             <details class="faq-card workspace-detail"><summary>HUD creation and designation reference</summary><div class="faq-body">
@@ -104,9 +104,9 @@
 
         <section class="content-section" id="offhand-layouts">
             <div class="section-header">
-                <p class="eyebrow">OPTIONAL AFTER SETUP · WOW FOREVER ONLY</p>
+                <p class="eyebrow">WOW FOREVER · RETAIL WITH KEYBOARD AND MOUSE</p>
                 <h2 class="section-title guide-section-title">Switch between one and two screens</h2>
-                <p class="section-subtitle"><strong>Setting up for the first time?</strong> Follow the <a href="#finish-calibration">calibration wizard</a>. When offered, click <strong>Create Mainhand HUD Layout</strong>. Offhand arranges the supported HUD elements for you. Reload if prompted. You can skip all four steps below.</p>
+                <p class="section-subtitle"><strong>Setting up for the first time?</strong> Save your one-screen HUD and start the <a href="#finish-calibration">calibration wizard</a> before spanning WoW. Span when prompted, confirm placement and choose <strong>Create Mainhand HUD Layout</strong>. If your library is empty and Offhand can read both HUDs, it saves and links <strong>One screen</strong> and <strong>Two screens</strong> automatically. Reload if prompted. Use the manual steps below for existing libraries or missing links.</p>
                 <p class="section-subtitle">Use <strong>Offhand Layouts</strong> if you want separate HUDs for each window size or more than five saved copies per character. Back up your Blizzard layouts and save or revert pending edits first.</p>
             </div>
             <div class="edit-mode-sequence">
@@ -116,10 +116,11 @@
                 <article><span>4</span><div><h3>Apply before editing</h3><p>Select <strong>One screen</strong> in <strong>Offhand Layouts</strong>, close Edit Mode and confirm <strong>Apply</strong>. Reload if prompted. Reopen Edit Mode and check the active copy before adjusting your HUD.</p></div></article>
             </div>
             <div class="guide-callout"><strong>Next time you switch</strong> with <strong>Span WoW Now</strong> or <strong>Restore Window</strong>, wait for the window to settle. Check the offered layout, choose <strong>Apply</strong> in WoW and reload if prompted. If you missed the prompt, repeat step 4 with the matching copy.</div>
+            <article class="faq-card guide-panel"><h3>Align DefaultUI++ on Forever</h3><p>Choose <strong>Align DefaultUI++</strong> in the guide or enter <code>/oh dpp</code>. Compare the current HUD with the proposed placement, including the Info Bar. Check the frames you want, choose <strong>Review profile import</strong>, then <strong>Create and activate</strong>. Finish setup and check the new profile after <code>/reload</code>. Keep your original profile for one screen and switch profiles in DefaultUI++. Its <code>/dpp move</code> editor shows the full WoW canvas.</p></article>
             <details class="faq-card workspace-detail"><summary>What happens to my existing layouts and addon profiles?</summary><div class="faq-body">
                 <p>Upgrading leaves Blizzard layouts in place. <strong>Import Blizzard layouts</strong> copies compatible custom layouts even with all five character slots full. Import records your current screen setup for every copy. Applying your first copy needs one free character slot. Offhand reuses it for other copies with the same input style.</p>
                 <p>Links apply to this character, input style and Offhand settings profile. Choose a preset for each setup if you want different panel rules. Native bags, chat and third-party windows have their own placement rules.</p>
-                <p>For DefaultUI++ or ElvUI, use <strong>HUD preview</strong> in Offhand’s recovery settings to review frame positions before creating a profile. Switch profiles in those addons separately. With DaylightUI 2.8.6, <strong>Apply and reload</strong> creates or reuses a separate Mainhand profile for your display setup.</p>
+                <p>On Forever, use <strong>HUD preview</strong> in recovery settings for ElvUI. Switch ElvUI and DefaultUI++ profiles separately. With DaylightUI 2.8.6, <strong>Apply and reload</strong> creates or reuses a separate Mainhand profile for your display setup.</p>
                 <p><a href="https://github.com/N4UX-GIT/Offhand-DualMonitor/blob/main/docs/EDIT-MODE-LIBRARY.md">Read the full layout and recovery guide</a></p>
             </div></details>
         </section>
