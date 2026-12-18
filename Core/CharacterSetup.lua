@@ -107,9 +107,16 @@ function Setup:InitializePopups(statusKey, layoutName)
         end
     end
     local baseText = review and L[statusKey] or L.CHARACTER_SETUP_TEXT
+    local reviewButton
+    if review then
+        local transfer = Offhand.HUDTransfer
+        -- The chooser has no single provider until the player picks one.
+        local name = transfer.name or (not transfer.providers and transfer.id)
+        reviewButton = name and string.format(L.CHARACTER_SETUP_REVIEW, name) or L.HUD_PROFILE_TITLE
+    end
     StaticPopupDialogs.OFFHAND_CHARACTER_SETUP = {
         text = contextLines and (baseText .. "\n\n" .. contextLines) or baseText,
-        button1 = review and L.CHARACTER_SETUP_REVIEW or refresh and L.CHARACTER_SETUP_REFRESH_BUTTON
+        button1 = reviewButton or refresh and L.CHARACTER_SETUP_REFRESH_BUTTON
             or offerReuse and L.CHARACTER_SETUP_USE or L.CHARACTER_SETUP_CUSTOMIZE,
         button2 = L.CHARACTER_SETUP_LATER,
         button3 = offerReuse and L.CHARACTER_SETUP_CUSTOMIZE or nil,

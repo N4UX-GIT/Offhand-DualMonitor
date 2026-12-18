@@ -36,8 +36,12 @@ local function Available()
 end
 
 setmetatable(selector, {__index = function(_, key)
-    if key == "text" or key == "addon" then
+    if key == "text" or key == "addon" or key == "name" then
         local list = Available()
+        if key == "name" then
+            if #list == 1 then return list[1].name or list[1].id end
+            return nil
+        end
         if key == "text" then return #list == 1 and list[1].text or text end
         return list[1] and list[1].addon
     end
@@ -328,6 +332,9 @@ function HUD.Register(p)
         ELLESMERE_HUD_GUIDE_COPY = "HUD_PROFILE_HELP", ELLESMERE_HUD_GUIDE_FALLBACK = "HUD_PROFILE_FALLBACK",
         ELLESMERE_HUD_NEW_PROFILE_NAME = "HUD_PROFILE_HELP", ELLESMERE_HUD_UNAVAILABLE = "HUD_PROFILE_UNAVAILABLE",
         ELLESMERE_HUD_BLOCKED_ROWS = "HUD_PROFILE_BLOCKED", ELLESMERE_HUD_BOUNDS_HELP = "HUD_PROFILE_UNAVAILABLE",
+        ELLESMERE_HUD_MODULE_GUIDANCE = "HUD_PROFILE_UNAVAILABLE",
+        ELLESMERE_HUD_MODULE_MISSING = "HUD_PROFILE_UNAVAILABLE",
+        ELLESMERE_HUD_SCREEN_EDGE_HELP = "HUD_PROFILE_UNAVAILABLE",
         ELLESMERE_HUD_GROUP_TOO_LARGE_HELP = "ELLESMERE_HUD_GROUP_TOO_LARGE",
         ELLESMERE_HUD_LINK_HELP = "ELLESMERE_HUD_LINKED", ELLESMERE_HUD_ANCHOR_GRAPH_HELP = "ELLESMERE_HUD_LINKED",
     }

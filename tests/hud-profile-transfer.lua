@@ -576,8 +576,10 @@ do
     -- A player's DPP setup predates Offhand. Its bar deliberately differs
     -- from the Blizzard anchor, and two units are currently hidden.
     local priorChoice, priorVersion = api.Choice, versions.ElvUI
-    assert(not router:GetWizardFit(), "multiple providers must require a choice")
+    assert(not router:GetWizardFit() and not router.name, "multiple providers must require a choice")
     versions.ElvUI = nil
+    assert(router.name == "DefaultUI++")
+    assert(dpp.labels.ELLESMERE_HUD_MODULE_GUIDANCE == "HUD_PROFILE_UNAVAILABLE")
     api.Choice = function() return {layout = "side", label = "Side"} end
     sideFrame.x = 3800
     local fit = assert(router:GetWizardFit())
