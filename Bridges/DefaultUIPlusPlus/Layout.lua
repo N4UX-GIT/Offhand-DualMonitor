@@ -105,7 +105,7 @@ local templates = {classic = true, centered = true, bottom = true, side = true, 
 function transfer:Inspect(direction, live)
     local api = Options()
     local choice, profiles = api:Choice(), api:Profiles()
-    if (not live and (choice.trying or api:Trying() or api:Unsaved())) or (api.Size and api:Size().trial) then
+    if not live and (choice.trying or api:Trying() or api:Unsaved() or (api.Size and api:Size().trial)) then
         return nil, "HUD_EDITOR_BUSY"
     end
     local active = live and choice.trying or choice
@@ -169,6 +169,10 @@ function transfer:Inspect(direction, live)
         local kinds = {"stance", "pet"}
         local screen = core == "0.8.5" and api:Screen()
         if type(screen) == "table" and screen.aspect == "32:9" then
+            state.live = live
+            if enabled.tooltips and Version(self.addon .. "_Tooltips") == core then
+                state.tooltip = Registered("tooltips").tooltip
+            end
             kinds = {"stance", "pet", "micro", "bags"}
             if enabled.damagemeter and Version(self.addon .. "_DamageMeter") == core then
                 state.meter = Registered("damagemeter")["meter.window"]
@@ -530,6 +534,45 @@ local function Column(frame, r, epsilon)
     end
 end
 
+-- DPP 0.8.5 Window.lua and Tooltips/Module.lua use unnamed holders.
+-- Inspect only at a solve. Require a unique match, never a name guess
+-- or a write to GameTooltip (which also serves cursor and owner anchors).
+local function Holders(state, r)
+    if not UIParent.GetChildren or InCombatLockdown() then return end
+    local found, duplicate = {}, {}
+    local function Inspect(f)
+        if f:IsForbidden() or f:IsProtected() or f:GetName() or f:GetFrameStrata() ~= "MEDIUM"
+            or f:GetNumPoints() ~= 1 or f:IsMouseEnabled() then return end
+        local point, zone, relative = f:GetPoint()
+        if point ~= "BOTTOMRIGHT" or (relative ~= point and relative ~= "BOTTOMLEFT") then return end
+        local b = ZoneBounds(f, r, state.copyTolerance or .01)
+        if not b then return end
+        local key
+        if state.tooltip and f:GetNumChildren() == 0 and math.abs(f:GetWidth() - 250) < .01
+            and math.abs(f:GetHeight() - 150) < .01 and relative == point
+            and math.abs(zone:GetWidth() - r.screenWidth) < 1 then
+            key = "tooltip"
+        elseif state.meter and f:GetNumChildren() == 1 and b.width > 100 then
+            local window = f:GetChildren()
+            if window:IsForbidden() or window:GetName() or window:GetNumPoints() ~= 2
+                or not window:GetScript("OnMouseWheel") or not window:GetScript("OnMouseUp") then return end
+            for i, corner in ipairs({"BOTTOMLEFT", "BOTTOMRIGHT"}) do
+                local p, parent, rel = window:GetPoint(i)
+                if parent ~= f or p ~= corner or rel ~= p then return end
+            end
+            key = "meter"
+        end
+        if not key then return end
+        if found[key] then duplicate[key] = true end
+        found[key] = {frame = f, current = b}
+    end
+    local ok, children = pcall(function() return {UIParent:GetChildren()} end)
+    if not ok then return end
+    for _, f in ipairs(children) do pcall(Inspect, f) end
+    for key in pairs(duplicate) do found[key] = nil end
+    return found.meter, found.tooltip
+end
+
 local function Translate(row, r, source, saved, point, x, y)
     local b, key = row.current, row.map.key
     local left, bottom = b.left, b.bottom
@@ -602,7 +645,7 @@ function transfer:PlanFit(context)
     end
     -- Reconstruct the unmodified DPP solve for a repeat preview. A
     -- subsequent placement by DPP or Move Frames supersedes our offset.
-    for _, row in ipairs(state.rows) do
+    local function UndoProjection(row)
         local p = row.current and Original(row.frame)
         if p then
             -- Keep measured artwork for the diagram. Only the solver needs
@@ -617,6 +660,7 @@ function transfer:PlanFit(context)
             if row.groupCurrent then row.groupCurrent = Undo(row.groupCurrent) end
         end
     end
+    for _, row in ipairs(state.rows) do UndoProjection(row) end
     local reference
     if Version(self.addon) == "0.8.5" then
         state.display = {left = r.left, bottom = r.bottom, width = r.width, height = r.height}
@@ -680,9 +724,34 @@ function transfer:PlanFit(context)
         menu.fit = {left = r.right - menu.current.width - 4, bottom = r.bottom + 2}
         bags.fit = {left = r.right - bags.current.width - 4, bottom = menu.fit.bottom + menu.current.height + 4}
     end
-    -- Reserve the space left of the corner block. Leave Compact's
-    -- combat-only meter and Focused's separate dock alone.
-    if stock and state.template ~= "compact" and state.template ~= "focused" and type(state.meter) == "string"
+    local meter, tooltip
+    if stock and (state.meter or (state.live and state.tooltip)) then
+        meter, tooltip = Holders(state, r)
+        if meter then UndoProjection(meter) end
+        if tooltip then UndoProjection(tooltip) end
+    end
+    -- Reserve only the part of the right edge occupied at this height.
+    local function RightEdge(bottom, top)
+        local right = r.right - 4
+        for _, row in ipairs(state.rows) do
+            if row.map.key == "bar.right1" or row.map.key == "bar.right2" then
+                local at = row.fit or row.current
+                if at and at.left > r.right - r.width / 4 and at.bottom < top
+                    and at.bottom + row.current.height > bottom then
+                    right = math.min(right, at.left - 6)
+                end
+            end
+        end
+        return right
+    end
+    local mirror = state.template == "bottom" or state.template == "role_tank" or state.template == "role_healer"
+    local dedicated = state.template == "compact" or state.template == "focused"
+    local foot = 4
+    if stock and mirror then
+        local bags = corner["bar.bags"]
+        foot = (bags.fit and bags.fit.bottom - r.bottom or bags.current.bottom) + bags.current.height + 1
+    end
+    if stock and (not dedicated or (state.live and meter)) and type(state.meter) == "string"
         and (not saved["meter.window"] or (reference and reference("meter.window", "BOTTOMRIGHT"))) then
         local inset, edge = 0, nil
         for _, row in pairs(corner) do
@@ -702,16 +771,42 @@ function transfer:PlanFit(context)
                 inset = math.max(inset, row.current.width - x * HUD.Scale(row.frame) / HUD.Scale(UIParent))
             end
         end
-        if edge and inset + 238 < (r.width - (band and band.current and band.current.width or 1024)) / 2 then
-            local old = saved["meter.window"]
-            state.rows[#state.rows + 1] = {
-                map = {key = "meter.window", groupPoint = "BOTTOMRIGHT",
-                    displayLabel = string.format(API.GetText("DPP_HUD_ESTIMATE"), state.meter)},
-                current = {left = (old and old.x or edge - inset) - 238, bottom = old and old.y or 4,
-                    width = 238, height = 76},
-                fit = {left = r.right - inset - 238, bottom = r.bottom + 4},
-            }
+        if mirror then
+            local height = meter and meter.current.height or 195
+            inset = r.right - RightEdge(r.bottom + foot, r.bottom + foot + height)
         end
+        if dedicated then
+            local original = Original(meter.frame)
+            local _, _, _, x = meter.frame:GetPoint()
+            inset = math.max(inset, -(original and original.originalX or x) * HUD.Scale(meter.frame) / HUD.Scale(UIParent))
+        end
+        local width = meter and meter.current.width or 238
+        if edge and inset + width < (r.width - (band and band.current and band.current.width or 1024)) / 2 then
+            local old = saved["meter.window"]
+            local row = meter or {
+                current = {left = (old and old.x or edge - inset) - width, bottom = old and old.y or 4,
+                    width = width, height = 76},
+            }
+            row.map = {key = "meter.window", groupPoint = "BOTTOMRIGHT",
+                displayLabel = meter and state.meter or string.format(API.GetText("DPP_HUD_ESTIMATE"), state.meter)}
+            row.fit = {left = r.right - inset - width, bottom = r.bottom + foot}
+            state.rows[#state.rows + 1] = row
+        end
+    end
+    if state.live and tooltip and not saved.tooltip then
+        local bags = corner["bar.bags"]
+        local bottom = (bags.fit and bags.fit.bottom or r.bottom + bags.current.bottom) + bags.current.height + 8
+        -- Leave the whole side-bar stack clear, including for tall tooltips.
+        local right = RightEdge(bottom, r.top)
+        if meter and meter.frame:IsVisible() then
+            local at = meter.fit or meter.current
+            if at.left < right and at.left + meter.current.width > right - tooltip.current.width then
+                bottom = math.max(bottom, at.bottom + meter.current.height + 8)
+            end
+        end
+        tooltip.map = {key = "tooltip"}
+        tooltip.fit = {left = right - tooltip.current.width, bottom = bottom}
+        state.rows[#state.rows + 1] = tooltip
     end
     -- The bare Compact band includes the lift above the loose XP strip.
     -- Clear the top of that holder when stacking the second row.

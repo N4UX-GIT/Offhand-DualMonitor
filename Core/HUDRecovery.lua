@@ -655,7 +655,7 @@ function Recovery.Install(HUD)
         if kind == "fallback" then self.foreverMismatchDeclined = true end
     end
 
-    local function FrameFitsPhysicalDisplay(frame, metrics, requireBounds)
+    local function FrameFitsPhysicalDisplay(frame, metrics, requireBounds, allowSeam)
         if not frame or not metrics or not frame.GetLeft or not frame.GetBottom
             or not frame.GetWidth or not frame.GetHeight then return not requireBounds end
         local ok, left, bottom, width, height = pcall(function()
@@ -672,6 +672,17 @@ function Recovery.Install(HUD)
             return l and b and r and t and left >= l - 1 and bottom >= b - 1
                 and right <= r + 1 and top <= t + 1
         end
+        -- Raid warnings span the canvas center. A seam is reachable where
+        -- both adjoining monitors cover the entire height of the banner.
+        if allowSeam and metrics.workspaceRight and metrics.workspaceLeft
+            and metrics.workspaceBottom and metrics.workspaceTop
+            and metrics.gameLeft and metrics.gameRight and metrics.gameBottom and metrics.gameTop
+            and (math.abs(metrics.workspaceRight - metrics.gameLeft) <= 1
+                or math.abs(metrics.gameRight - metrics.workspaceLeft) <= 1)
+            and Fits(math.min(metrics.gameLeft, metrics.workspaceLeft),
+                math.max(metrics.gameBottom, metrics.workspaceBottom),
+                math.max(metrics.gameRight, metrics.workspaceRight),
+                math.min(metrics.gameTop, metrics.workspaceTop)) then return true end
         return Fits(metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop)
             or Fits(metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop)
             or (Offhand.WorkspaceRegions and metrics.workspaceRegions and Offhand.WorkspaceRegions:ContainsFrame(metrics,frame,true))
@@ -1188,6 +1199,7 @@ function Recovery.Install(HUD)
     -- authoritative. Unlike the status-bar proxies below, a genuinely unreachable
     -- minimap remains eligible for recovery.
     local function ProtectedHUDPresentationFits(name, frame, metrics)
+        if name == "RaidWarningFrame" then return FrameFitsPhysicalDisplay(frame, metrics, true, true) end
         if name ~= "MinimapCluster" then return false end
         local minimap = _G.Minimap
         if FrameIsActuallyVisible(minimap) and (FrameFitsPhysicalDisplay(minimap, metrics)
@@ -1297,7 +1309,7 @@ function Recovery.Install(HUD)
                 -- Exiting Edit Mode can revert an unsaved preview position.
                 -- Keep hidden previews eligible, but clear a visibly reachable root.
                 local frame = _G[outsideName]
-                if FrameIsActuallyVisible(frame) and FrameFitsPhysicalDisplay(frame, metrics, true) then
+                if FrameIsActuallyVisible(frame) and FrameFitsPhysicalDisplay(frame, metrics, true, outsideName == "RaidWarningFrame") then
                     outsideName = nil
                 end
             end

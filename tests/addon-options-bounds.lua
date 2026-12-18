@@ -71,6 +71,47 @@ assert(loadfile("Core/PopupBounds.lua"))("Offhand", addon)
 dofile("tests/support/core-bridges.lua").Load(addon, {"Bridges/ItemRack/Bridge.lua", "Bridges/Questie/Options.lua"})
 addon.PopupBounds:Initialize()
 
+-- Settings already loaded, Setup created on demand by the same DPP factory.
+do
+    local settings, setup = frame(UIParent,1,800,600,600,900), frame(UIParent,1,700,540,650,870)
+    local widgets = {SettingsOutside=function() end, SettingsParts=function(_, f)
+        if f==settings or f==setup then return {dragon=true,search=f==settings} end
+    end}
+    for _, f in ipairs({settings,setup}) do
+        function f:HookScript(name, cb) self[name]=cb end
+        function f:IsMovable() return self==settings end
+        function f:SetMovable(v) self.movable=v end
+        function f:RegisterForDrag(b) self.button=b end
+        function f:StartMoving() self.drag=true end
+        function f:StopMovingOrSizing() self.drag=false end
+    end
+    function UIParent:GetChildren() return settings end
+    DefaultUIPlusPlus={OptionsAPI=function() return {style={Widgets=widgets},
+        Modules=function() return {} end, On=function() end} end}
+    assert(loadfile("Bridges/DefaultUIPlusPlus/Bridge.lua"))("Offhand",addon)
+    local bridge=addon.Bridges:Get("DefaultUIPlusPlus")
+    bridge:Refresh("load")
+    assert(settings.anchor[4]==1600)
+    widgets:SettingsOutside(setup)
+    assert(setup.movable and setup.button=="LeftButton")
+    setup:OnShow()
+    assert(setup.anchor[4]==1650)
+    setup:OnDragStart()
+    setup.left=50
+    setup:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",50,870)
+    setup:OnDragStop()
+    assert(setup.drag==false and setup.anchor[4]==50)
+    settings.left=600
+    settings:SetPoint("CENTER",UIParent,"CENTER",0,0)
+    addon.PopupBounds:RefreshAddonOptions()
+    assert(settings.anchor[4]==1600 and setup.anchor[4]==50)
+    metrics.isSpanned=false
+    addon.PopupBounds:RefreshAddonOptions()
+    assert(settings.anchor[1]=="CENTER" and setup.anchor[4]==50)
+    metrics.isSpanned=true
+    UIParent.GetChildren=nil
+end
+
 -- ItemRackOptions loads on demand and resets its scale every time it opens.
 ItemRackOptFrame = frame(nil, 1, 288, 348, 780, 750)
 ItemRackUser = {OptScale = 1}

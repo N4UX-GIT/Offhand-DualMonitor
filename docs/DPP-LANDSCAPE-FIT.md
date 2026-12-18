@@ -58,9 +58,40 @@ BugGrabber remained at 112 entries and 2166 occurrences. The original
 profile was reselected before normal exit. The helper and temporary
 profiles were removed. Original DPP settings, local layout caches and
 Offhand settings were restored with the updated persistence revision.
-The QA build remains installed. To keep a migrated copy, run `/oh dpp`
+To keep a migrated copy, run `/oh dpp`
 and review Fit from the original profile.
 
 Combat and controller were deferred. This run excludes a mirrored setup,
 populated raid, five occupied slots and a post-cleanup cold start.
 Historical backpack and workspace restart receipts do not cover this ZIP.
+
+## Follow-up candidate · landscape-windows
+
+**Installed, awaiting in-game verification.** The earlier table covers
+`landscape-fit` only. The follow-up ZIP has SHA-256
+`D4C48F3065CF308A6AEBB170FECEB5F9F3D4835C86E3D5B53ABF5A7A5102AC5E`.
+The installed baseline matched `landscape-labels` except for generated
+Companion files. Only three Lua files and six manifests changed. The
+checkout, package and installed comparison passed. OpenMap is 0.8.19.1,
+while the historical workspace restart receipt used 0.8.19.2.
+
+The report shows DPP's own Setup hovering Bottom. That path shows the
+live preset before any Offhand profile import. DPP 0.8.5 registers
+`meter.window` and `tooltip` but exposes only their labels through
+OptionsAPI. Temporary placement uses unique matching zone holders, keeps
+the existing one-point anchor and yields to Move Frames. The tooltip
+holder belongs to DPP. Offhand does not reanchor GameTooltip directly.
+Bottom, Tank and Healer place the meter above the bags with space for
+the vertical bars. The other layouts keep the meter beside the corner
+block. Settings and Setup use the shared options fitter.
+
+All 281 Lua suites, the stock 0.8.5 solver replay, 18 compatibility
+checker tests and four bridge audit tests passed. The nine hover cases
+are simulations. The client was left running without input.
+
+For the next live check, reload and open `/dpp` and Setup. Check initial
+placement, dragging and seam recovery. Hover each preset, then select it
+and compare the visible meter and an NPC tooltip against the corner bars.
+Check the activated profile again after reload. Exit Edit Mode with all
+previews on and check that a reachable RaidWarningFrame produces no
+repair prompt. Combat and controller remain deferred.

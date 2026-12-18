@@ -48,6 +48,16 @@ local metrics={isSpanned=true,gameLeft=1920,gameBottom=0,gameRight=5760,gameTop=
 assert(loadfile('Core/HUDRecovery.lua'))('Offhand',addon)
 local hud={}
 addon.HUDRecovery.Install(hud)
+RaidWarningFrame={IsShown=function() return true end,
+    GetLeft=function() return 1700 end, GetBottom=function() return 1500 end,
+    GetWidth=function() return 440 end, GetHeight=function() return 60 end}
+metrics.workspaceTop=2160
+hud:UpdateForeverPartyFrameRecovery(metrics)
+assert(not hud.foreverPartyFrameOutsideDisplays, 'reachable raid warning across a seam')
+metrics.workspaceTop=1080
+hud:UpdateForeverPartyFrameRecovery(metrics)
+assert(hud.foreverPartyFrameOutsideDisplays=='RaidWarningFrame', 'part of warning in physical void')
+RaidWarningFrame=nil
 hud:UpdateForeverPartyFrameRecovery(metrics)
 assert(not hud.foreverPartyFrameOutsideDisplays,
     'dormant EncounterBar/widget ownership roots must not request repair')

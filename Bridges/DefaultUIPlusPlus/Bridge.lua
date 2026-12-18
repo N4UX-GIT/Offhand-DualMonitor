@@ -5,6 +5,81 @@ local API = Offhand.API
 if not API or API.BRIDGE_CONTRACT ~= 1 or not API.IsForeverClient() then return end
 
 local options, moving
+local panels, discover = {}
+local function FitPanels()
+    if discover and not InCombatLockdown() then discover() end
+    if not next(panels) or InCombatLockdown() or API.IsGeometryTransitionActive() then return end
+    local helpers, metrics = API.GetOptionsWindowHelpers(), API.GetOptionsMetrics()
+    if not helpers then return end
+    for frame, state in pairs(panels) do
+        if helpers.CanLayoutAddonOptions(frame) and not state.dragging then
+            if metrics and frame:IsShown() then
+                helpers.FitAddonOptions(frame, state, metrics, "DefaultUIPlusPlus")
+            elseif not metrics and state.original and helpers.OwnsOptionsPoint(frame, state)
+                and API.PlaceBridgeWindow("DefaultUIPlusPlus", "release", frame, state.original) then
+                state.original, state.applied = nil, nil
+            end
+        end
+    end
+end
+
+-- Both anonymous options panels ask for the dragon's extents before
+-- centering. SettingsParts only returns data for DPP's own widgets.
+local function BindPanels(api)
+    local widgets = api.style and api.style.Widgets
+    if not widgets or not widgets.SettingsOutside or not widgets.SettingsParts
+        or not hooksecurefunc or not API.GetOptionsWindowHelpers then return end
+    local function Guard(fn)
+        return function(...)
+            API.CallBridgeFeature("DefaultUIPlusPlus", "panels", fn, ...)
+        end
+    end
+    local function Bind(_, frame)
+        if not frame or panels[frame] then return end
+        local parts = widgets:SettingsParts(frame)
+        if not parts or not parts.dragon or frame:IsForbidden() or frame:IsProtected()
+            or frame:GetParent() ~= UIParent then return end
+        if InCombatLockdown() then return end
+        local state = {}
+        panels[frame] = state
+        frame:HookScript("OnShow", Guard(FitPanels))
+        if frame:IsMovable() then
+            frame:HookScript("OnDragStart", function() state.dragging = true end)
+            frame:HookScript("OnDragStop", Guard(function() state.dragging = nil; FitPanels() end))
+            frame:HookScript("OnHide", function() state.dragging = nil end)
+        elseif not parts.search then
+            frame:SetMovable(true)
+            frame:RegisterForDrag("LeftButton")
+            frame:HookScript("OnDragStart", Guard(function()
+                if not InCombatLockdown() then
+                    frame:StartMoving()
+                    state.dragging = true
+                end
+            end))
+            local function Stop()
+                if not state.dragging then return end
+                state.dragging = nil
+                frame:StopMovingOrSizing()
+                FitPanels()
+            end
+            frame:HookScript("OnDragStop", Guard(Stop))
+            frame:HookScript("OnHide", Guard(Stop))
+        end
+    end
+    -- Options may already have loaded ahead of Offhand.
+    local function Scan()
+        discover = nil
+        local ok, children = pcall(function() return {UIParent:GetChildren()} end)
+        if ok then
+            for _, frame in ipairs(children) do Bind(widgets, frame) end
+        end
+    end
+    hooksecurefunc(widgets, "SettingsOutside", Guard(function(_, frame)
+        if InCombatLockdown() then discover = Scan else Bind(widgets, frame) end
+    end))
+    discover = Scan
+    FitPanels()
+end
 local pending, queued, settling
 local function RefreshPreset()
     if InCombatLockdown() then pending = true; return end
@@ -55,6 +130,7 @@ local function Connect()
     api:On("LAYOUT_STORED", Schedule)
     api:On("PROFILE_CHANGED", Schedule)
     options = api
+    BindPanels(api)
     Schedule()
     return api
 end
@@ -122,8 +198,10 @@ API.RegisterBridge("DefaultUIPlusPlus", {
     },
     Refresh = function(_, reason)
         if not options then Connect() end
+        if reason ~= "tick" or discover then FitPanels() end
         if options and (pending or reason == "geometry" or reason == "layout") then Schedule() end
     end,
+    RefreshAddonOptions = FitPanels,
     IsEditModeActive = editor.IsActive,
     GetHUDLayoutActions = AlignmentActions,
     slashCommands = {dpp = function(arg)

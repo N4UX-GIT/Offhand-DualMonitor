@@ -1031,7 +1031,7 @@ do
         function api:Screen() return {width=5120, height=1440, aspect="32:9"} end
         function api:Modules()
             local list = modules(self)
-            for _, k in ipairs({"infobar", "groupframes", "minimap", "damagemeter"}) do
+            for _, k in ipairs({"infobar", "groupframes", "minimap", "damagemeter", "tooltips"}) do
                 list[#list+1] = {key=k, state="enabled"}
             end
             return list
@@ -1041,6 +1041,7 @@ do
             if module == "groupframes" then return {{key="group.raid",label="Raid"}} end
             if module == "minimap" then return {{key="minimap"}} end
             if module == "damagemeter" then return {{key="meter.window",label="Meter"}} end
+            if module == "tooltips" then return {{key="tooltip",label="Tooltip"}} end
             local list = elements(self, module)
             if module == "actionbars" then
                 for _, key in ipairs({"bar.right1", "bar.right2", "bar.micro", "bar.bags"}) do
@@ -1068,6 +1069,29 @@ do
             return anchor(f, column, "BOTTOMRIGHT", "BOTTOMRIGHT", -4, y)
         end
         local micro, bags = corner(4), corner(44)
+        local function holder(parent,w,h,x,y)
+            local f = anchor(child(UIParent,1.5*width-4-w,y,w,h),parent,"BOTTOMRIGHT","BOTTOMRIGHT",x,y)
+            function f:IsForbidden() return false end
+            f.IsMouseEnabled, f.IsProtected = f.IsForbidden, f.IsForbidden
+            function f:GetFrameStrata() return "MEDIUM" end
+            function f:GetWidth() return w end
+            function f:GetHeight() return h end
+            function f:GetNumChildren() return self.window and 1 or 0 end
+            function f:GetChildren() return self.window end
+            return f
+        end
+        function zone:GetWidth() return width*2 end
+        local tip = holder(zone,250,150,-width/2-4,84)
+        local meter = holder(column,237,195,-4,82)
+        meter.window = child(meter)
+        function meter.window:IsForbidden() return false end
+        function meter.window:GetNumPoints() return 2 end
+        function meter.window:GetScript() return self.GetPoint end
+        function meter.window:GetPoint(i)
+            local p = i==1 and "BOTTOMLEFT" or "BOTTOMRIGHT"
+            return p,meter,p
+        end
+        function UIParent:GetChildren() return meter,tip end
         DefaultUIPlusPlusBarMicroButton1, DefaultUIPlusPlusBarBagsButton1 = child(micro), child(bags)
         local function pos(x,y,point)
             return {zone="Screen", point=point or "BOTTOMLEFT", relPoint="BOTTOMLEFT", x=x, y=y}
@@ -1123,6 +1147,9 @@ do
                 near(main.x+256,mid)
                 near(grid.x+58,mid)
                 near(micro.x+244,rect.right)
+                near(meter.x+237,rect.right-244)
+                assert(tip.x+250 <= rect.right-4 and tip.x > mid+300)
+                assert(tip.y > meter.y+195)
                 near(bags.x+244,rect.right)
                 near(DefaultUIPlusPlusUnitPlayer.x,mid-525.71)
                 near(DefaultUIPlusPlusUnitTarget.x,mid+345.91)
@@ -1147,6 +1174,47 @@ do
             near(main.x,t["bar.main"].x)
             selected = "Offhand HUD 3"
         end
+        local priorChoice = api.Choice
+        for _, name in ipairs({"classic","centered","bottom","side","focused","compact","role_damage","role_healer","role_tank"}) do
+            function api:Choice() return {layout="centered",trying={layout=name}} end
+            for i=1,2 do
+                assert(dpp:RefreshPreset(false))
+                local above = name=="bottom" or name=="role_tank" or name=="role_healer"
+                near(meter.x+237,rect.right-(above and 4 or 244))
+                near(meter.y,above and 81 or 4)
+                assert(tip.x+250 <= rect.right-4 and tip.x > rect.right-500)
+            end
+            assert(dpp:RefreshPreset(true))
+            near(meter.x+237,1.5*width-4)
+            near(tip.x+250,1.5*width-4)
+        end
+        -- Bottom's full-height meter reaches the side bars in this solve.
+        -- The stored profile target and live preview must clear them equally.
+        local rightBar = DefaultUIPlusPlusBarRight2Button1:GetParent()
+        local oldLeft, oldBottom = rightBar.x, rightBar.y
+        rightBar.x, rightBar.y = rect.right-86, 230
+        function api:Choice() return {layout="bottom"} end
+        assert(dpp:RefreshPreset(false))
+        near(meter.x+237,rect.right-92)
+        near(tip.x+250,rect.right-92)
+        local measured
+        for _, row in ipairs(dpp:Preview("fit")) do
+            if row.map.key=="meter.window" then measured=row end
+        end
+        assert(measured and measured.position and measured.frame==meter)
+        near(measured.position.x,meter.x+237)
+        near(measured.position.y,meter.y)
+        assert(dpp:RefreshPreset(true))
+        rightBar.x, rightBar.y = oldLeft, oldBottom
+        local priorBottom = data.layouts.bottom
+        data.layouts.bottom = {tooltip=pos(100,200), ["meter.window"]=pos(100,100)}
+        assert(dpp:RefreshPreset(false))
+        near(meter.x+237,1.5*width-4)
+        near(tip.x+250,1.5*width-4)
+        data.layouts.bottom = priorBottom
+        function UIParent:GetChildren() error("too many children") end
+        assert(dpp:RefreshPreset(false) and dpp:RefreshPreset(true))
+        api.Choice, UIParent.GetChildren = priorChoice, nil
         -- A Blizzard copy can move the main band first. A following
         -- containment-only Fit leaves the two DPP-only rows offset.
         local t = data.layouts.centered
