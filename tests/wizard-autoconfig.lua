@@ -4348,9 +4348,28 @@ do
         local before = reloads
         onboardingFrame.actionButton.scripts.OnClick()
         assert(reloads == before + 1 and addon.SetupPlacement:GetStage() == "RELOAD")
+        assert(onboardingFrame.modeIllustration.kind == "POSITION" and not addon.db.enabled)
         assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
         onboardingFrame:SetPage(4)
         assert(onboardingFrame.nextButton.enabled and onboardingFrame.nextButton:GetText() == addon.L.QUICK_CONFIRM)
+        local art = onboardingFrame.modeIllustration
+        assert(art.kind == "PREVIEW" and not art.plan.example and not addon.db.enabled
+            and addon.SetupPlacement:GetStage() == "CONFIRM" and addon.db.hudScale == 0.873,
+            "review must leave the real viewport, scale and confirmation checkpoint alone")
+        assert(onboardingFrame.pageTitle:GetText() == addon.L.QUICK_PENDING
+            and onboardingFrame.pageBody:GetText() == string.format(addon.L.QUICK_PENDING_BODY,
+                "|cffffbd0aMainhand|r", "|cff26a8c4Offhand|r"))
+        assert(art.before:IsShown() and art.before:GetText() == addon.L.SETUP_VISUAL_NOW
+            and art.caption:GetText() == addon.L.SETUP_VISUAL_PREVIEW
+            and not art.legend:GetText():find(addon.L.SETUP_VISUAL_CONFIGURED, 1, true))
+        for i = 1, 2 do
+            local game, work = art.boxes[i*2-1], art.boxes[i*2]
+            assert(game:IsShown() and work:IsShown() and game:GetWidth() > game:GetHeight()
+                and work:GetWidth() < work:GetHeight() and game.points.BOTTOMLEFT.x > work.points.BOTTOMLEFT.x,
+                "both diagrams must keep the detected portrait workspace to the left of the game")
+        end
+        assert(art.boxes[1]:GetWidth() == art.boxes[3]:GetWidth() and art.boxes[2]:GetHeight() == art.boxes[4]:GetHeight())
+        for _, bar in ipairs(art.bars) do assert(not bar:IsShown(), "no promises about HUD placement") end
         if choice == "use" then
             local checkpoint, resume = addon:GetPlacementCheckpoint(), addon:GetOnboardingResumeStep()
             local verify = onboardingFrame.tertiaryActionButton
@@ -4372,6 +4391,8 @@ do
             onboardingFrame.nextButton.scripts.OnClick()
             assert(not addon.db.enabled and addon.SetupPlacement:GetStage() == "SPAN"
                 and not onboardingFrame.nextButton.enabled, "reject a changed workspace on the same canvas")
+            assert(art.kind == "POSITION" and not art.before:IsShown() and art.caption.points.TOP,
+                "discard the comparison when the monitor plan changes")
         elseif choice == "adjust" then
             onboardingFrame.secondaryActionButton.scripts.OnClick()
             assert(addon.db.enabled and wizardFrame:IsShown() and wizardFrame.step == 3
@@ -4394,6 +4415,10 @@ do
         end
         assert(addon.db.hudScale == 0.873, "the Companion handoff must preserve the exact saved scale")
     end
+    onboardingFrame:SetPage(4)
+    assert(onboardingFrame.modeIllustration.kind == "POSITION" and not onboardingFrame.modeIllustration.before:IsShown()
+        and onboardingFrame.pageTitle:GetText() == addon.L.QUICK_CHECK
+        and onboardingFrame.pageBody:GetText() == addon.L.QUICK_REVIEW, "already active workspaces must not be described as hidden")
     print("PASS: two-click Companion placement, changed workspace, manual adjustment, scale and HUD branches")
 end
 
