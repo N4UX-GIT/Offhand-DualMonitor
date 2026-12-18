@@ -169,7 +169,7 @@ end
 -- The handoff is read at login even when there is no release dialog. Updating
 -- the addon may replace it with the empty packaged file before the next login.
 do
-    local old, paired = "2.1.9-beta.7", "2.1.9-beta.8"
+    local old, paired = "2.1.9-beta.8", "2.1.9-beta.9"
     local account = {lastSeenRelease="2.1.5-beta.52", onboarding={welcomeDismissed=true, setupComplete=true}}
     OffhandCompanionTopology = {companionVersion=old}
     local current = Load(account)
