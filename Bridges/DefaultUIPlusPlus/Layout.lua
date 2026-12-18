@@ -164,14 +164,30 @@ function transfer:Inspect(direction, live)
     -- DPP gives these headers their own positions. They don't have a
     -- Blizzard copy mapping. Use DPP's localized name in the fit preview.
     if direction == "fit" then
-        for _, kind in ipairs({"stance", "pet"}) do
+        -- With both corner rows stored, DPP changes its band layout.
+        -- Translate their verified headers temporarily as a pair instead.
+        local kinds = {"stance", "pet"}
+        local screen = core == "0.8.5" and api:Screen()
+        if type(screen) == "table" and screen.aspect == "32:9" then
+            kinds = {"stance", "pet", "micro", "bags"}
+            if enabled.damagemeter and Version(self.addon .. "_DamageMeter") == core then
+                state.meter = Registered("damagemeter")["meter.window"]
+            end
+        end
+        for _, kind in ipairs(kinds) do
             local key = "bar." .. kind
             if type(registered[key]) == "string" and api:Values("actionbars", key).brought ~= false then
                 local map = {key = key, system = "ActionBar", displayLabel = registered[key],
                     button = "DefaultUIPlusPlusBar" .. kind:sub(1, 1):upper() .. kind:sub(2) .. "Button1"}
                 local ok, row = pcall(BarRow, map)
                 if ok and row then
-                    state.rows[#state.rows + 1] = row
+                    if kind == "micro" or kind == "bags" then
+                        state.corner = state.corner or {}
+                        state.corner[key] = row
+                        if live then state.rows[#state.rows + 1] = row end
+                    else
+                        state.rows[#state.rows + 1] = row
+                    end
                 elseif ok and key == "bar.pet" and core == "0.8.5" then
                     state.hiddenPetBar = map
                 end
@@ -410,6 +426,133 @@ local function Original(frame)
         and math.abs(x - p.x) < .001 and math.abs(y - p.y) < .001 then return p end
 end
 
+-- DPP stores absolute Screen points. Keep the source display for each
+-- verified import, so a later side/scale change can translate the original
+-- offsets as a set. A Move Frames edit invalidates only the edited row.
+local function History()
+    local db = API.GetBridgeStorage and API.GetBridgeStorage(transfer.id)
+    if not db then return end
+    db.imports = db.imports or {}
+    return db.imports
+end
+
+local function ScreenPoint(p, point)
+    return type(p) == "table" and p.zone == "Screen" and p.relPoint == "BOTTOMLEFT"
+        and p.point == point and HUD.PublicNumber(p.x) and HUD.PublicNumber(p.y)
+end
+
+-- Old Centered imports predate the display record. Require corroborating
+-- anchors, not just a generated profile name. The TOP strip identifies
+-- the old midpoint and the right bar sits eight units inside its edge.
+-- Older Fit could squeeze only the outlying rows into one half of a
+-- dual landscape span. Undo that pass only if both band rows agree.
+local function LegacyDisplay(state, saved, r, rows)
+    if state.template ~= "centered" or not (state.profile == "Offhand HUD"
+        or state.profile:match("^Offhand HUD %d+$")) then return end
+    local info, main, upper, edge = saved["info.top"], saved["bar.main"], saved["bar.bottomleft"], saved["bar.right1"]
+    if not ScreenPoint(info, "TOP") or not ScreenPoint(main, "BOTTOMLEFT")
+        or not ScreenPoint(upper, "BOTTOMLEFT") or not ScreenPoint(edge, "BOTTOMLEFT")
+        or upper.y <= main.y or info.y <= upper.y then return end
+    local function Width(key)
+        local row = rows[key]
+        return row and row.current and row.current.width
+    end
+    local mw, uw, ew = Width("bar.main"), Width("bar.bottomleft"), Width("bar.right1")
+    if not mw or not uw or not ew then return end
+    local function Centered(x, width, center) return math.abs(x + width / 2 - center) < 4 end
+    local function recover(x) return x end
+    if not Centered(main.x, mw, info.x) or not Centered(upper.x, uw, info.x) then
+        if math.abs(r.screenWidth - 2 * r.width) > 1 or math.abs(r.screenHeight - r.height) > 1
+            or r.width <= math.max(mw, uw, ew) then return end
+        local low = main.x >= r.width and r.width or 0
+        local center = low + r.width / 2
+        -- Copy from Blizzard can already have repaired the band and the
+        -- edge bar, leaving the DPP-only grid and forms on the old side.
+        -- Require both displaced together before centering that pair.
+        if Centered(main.x, mw, center) and Centered(upper.x, uw, center)
+            and math.abs(edge.x + ew + 8 - low - r.width) < 2 then
+            local raid, stance, sw = saved["group.raid"], saved["bar.stance"], Width("bar.stance")
+            local split = sw and ScreenPoint(raid, "BOTTOM") and ScreenPoint(stance, "BOTTOMLEFT")
+                and math.abs(raid.x - center) > r.width / 8
+                and math.abs(raid.x - stance.x - sw / 2) < sw
+            return {left = low, bottom = 0, width = r.width, height = r.height, split = split}
+        end
+        recover = function(x, width)
+            if x < low or x + width > low + r.width or width >= r.width then return x end
+            local source = (x - low) * (r.screenWidth - width) / (r.width - width)
+            -- Fit left an axis alone if it already fit on that side.
+            if source >= low and source + width <= low + r.width then return x end
+            return source
+        end
+        if not Centered(recover(main.x, mw), mw, info.x)
+            or not Centered(recover(upper.x, uw), uw, info.x) then return end
+    end
+    local right = recover(edge.x, ew) + ew + 8
+    local left = 2 * info.x - right
+    local party = saved["group.party"]
+    if ScreenPoint(party, "TOPLEFT") and math.abs(party.x - 16 - left) < 2 then left = party.x - 16 end
+    if left < -2 or info.x - left < mw / 2 or main.y < -1 then return end
+    if math.abs(left - r.left) < 1 and math.abs(right - r.right) < 1
+        and math.abs(main.y - r.bottom) < 1 and math.abs(info.y - r.top) < 1 then return end
+    return {left = left, bottom = main.y, width = 2 * (info.x - left), height = info.y - main.y,
+        recover = recover}
+end
+
+local function Reference(state, saved, r)
+    local history = History()
+    local prior = history and history[state.profile]
+    local known = prior and prior[state.template]
+    local rows = {}
+    for _, row in ipairs(state.rows) do rows[row.map.key] = row end
+    local legacy = not prior and LegacyDisplay(state, saved, r, rows)
+    return function(key, point)
+        local p = saved[key]
+        if not ScreenPoint(p, point) then return end
+        local entry = known and known[key]
+        if entry and HUD.Same(entry.position, p) then return entry.rect end
+        return legacy
+    end
+end
+
+-- At 32:9 DPP places some families relative to CenterColumn. For edge
+-- anchors use that zone's actual extent, not the entire spanned canvas.
+local function Column(frame, r, epsilon)
+    if not frame or not frame.GetNumPoints or frame:GetNumPoints() ~= 1 then return end
+    local _, zone = frame:GetPoint()
+    if Parent(zone) ~= UIParent or zone:GetName() then return end
+    local z = HUD.Bounds(zone, true)
+    if z and math.abs(z.bottom) <= epsilon and math.abs(z.height - r.screenHeight) <= epsilon
+        and z.width < r.screenWidth and math.abs(z.left + z.width / 2 - r.screenWidth / 2) <= epsilon then
+        return z
+    end
+end
+
+local function Translate(row, r, source, saved, point, x, y)
+    local b, key = row.current, row.map.key
+    local left, bottom = b.left, b.bottom
+    local ox, oy = source and source.left or 0, source and source.bottom or 0
+    local dx = r.width - (source and source.width or r.screenWidth)
+    local dy = r.height - (source and source.height or r.screenHeight)
+    if saved then
+        local ax, ay = HUD.PointOrigin(point, 0, 0, b.width, b.height)
+        left, bottom = saved.x - ax, saved.y - ay
+        local centered = ox + (source.width - b.width) / 2
+        if source.split and (key == "bar.stance" or key == "group.raid") then
+            left = centered
+        elseif source.recover then
+            local restored = source.recover(left, b.width)
+            if key == "bar.main" or key == "bar.bottomleft" or key == "group.raid"
+                or (key == "bar.stance" and math.abs(restored - centered) < 4) then
+                left = centered
+            elseif restored >= ox - 1 and restored + b.width <= ox + source.width + 1
+                and (key ~= "group.party" or math.abs(restored - ox - 16) < 2) then
+                left = restored
+            end
+        end
+    end
+    return {left = left - ox + r.left + x * dx, bottom = bottom - oy + r.bottom + y * dy}
+end
+
 -- DPP 0.8.2 places generated anchors on the entire UIParent. Move a
 -- preset's stack together even when some members already fit on Mainhand.
 -- Explicit Move Frames positions keep the shared containment-only policy.
@@ -462,14 +605,20 @@ function transfer:PlanFit(context)
             -- Keep measured artwork for the diagram. Only the solver needs
             -- the underlying preset coordinates to avoid a second shift.
             row.liveBounds = row.groupCurrent or row.current
+            local ratio = HUD.Scale(row.frame) / HUD.Scale(UIParent)
             local function Undo(b)
-                return {left = b.left - p.dx, bottom = b.bottom - p.dy, width = b.width, height = b.height}
+                return {left = b.left - (p.x - p.originalX) * ratio, bottom = b.bottom - (p.y - p.originalY) * ratio,
+                    width = b.width, height = b.height}
             end
             row.current = Undo(row.current)
             if row.groupCurrent then row.groupCurrent = Undo(row.groupCurrent) end
         end
     end
-    local dx, dy = r.width - r.screenWidth, r.height - r.screenHeight
+    local reference
+    if Version(self.addon) == "0.8.5" then
+        state.display = {left = r.left, bottom = r.bottom, width = r.width, height = r.height}
+        reference = Reference(state, saved, r)
+    end
     local placement = state.units and api:Values("unitframes").placement or nil
     local topLeft = placement == "topleft" or (placement == nil and state.template == "classic")
     local band, upper, small = nil, nil, {}
@@ -478,7 +627,9 @@ function transfer:PlanFit(context)
         local key = map.key
         if key == "bar.main" then band = row end
         if key == "bar.bottomleft" then upper = row end
-        if b and not saved[key] then
+        local point = map.groupPoint or "BOTTOMLEFT"
+        local source = reference and reference(key, point)
+        if b and (not saved[key] or source) then
             local x, y
             if map.system == "UnitFrame" then
                 -- Focused tracks character feet. Classic uses the top left.
@@ -491,6 +642,13 @@ function transfer:PlanFit(context)
                 x, y = HUD.PointOrigin(map.groupPoint, 0, 0, 1, 1)
             elseif map.system == "Minimap" then
                 x, y = 1, 1
+            elseif key == "bar.micro" or key == "bar.bags" then
+                local point, _, relative = row.frame:GetPoint()
+                if point == "BOTTOMRIGHT" and relative == "BOTTOMRIGHT" then
+                    x, y = 1, 0
+                else
+                    x, y = .5, 0
+                end
             elseif key == "bar.stance" or key == "bar.pet" then
                 x, y = .5, 0
                 small[#small + 1] = row
@@ -500,21 +658,58 @@ function transfer:PlanFit(context)
                 x, y = 1, .5
             end
             if x then
-                row.fit = {left = b.left + r.left + x * dx, bottom = b.bottom + r.bottom + y * dy}
+                local zone = source or (screen.aspect == "32:9" and Column(row.frame, r, state.copyTolerance or .01))
+                row.fit = Translate(row, r, zone, source and saved[key], point, x, y)
                 if key == "bar.main" and row.groupCurrent then
                     row.fit.bottom = r.bottom + b.bottom - row.groupCurrent.bottom
                 end
             end
         end
     end
+    -- Centered places the anonymous meter immediately left of the
+    -- menu/bag block. Only offer the estimated BOTTOMRIGHT anchor on
+    -- a verified stock corner. Its actual width varies with the style.
+    local corner = state.corner
+    if state.template == "centered" and type(state.meter) == "string" and corner
+        and corner["bar.micro"] and corner["bar.bags"] and not saved["bar.micro"] and not saved["bar.bags"]
+        and (not saved["meter.window"] or (reference and reference("meter.window", "BOTTOMRIGHT"))) then
+        local inset, edge = 0, nil
+        for _, row in pairs(corner) do
+            local z = Column(row.frame, r, state.copyTolerance or .01)
+            local point, _, relative, x = row.frame:GetPoint()
+            if not z or point ~= "BOTTOMRIGHT" or relative ~= point or not HUD.PublicNumber(x) then
+                edge = nil
+                break
+            end
+            local temporary = Original(row.frame)
+            if temporary then x = temporary.originalX end
+            edge = z.left + z.width
+            inset = math.max(inset, row.current.width - x * HUD.Scale(row.frame) / HUD.Scale(UIParent))
+        end
+        if edge and inset + 238 < (r.width - (band and band.groupCurrent and band.groupCurrent.width or 1024)) / 2 then
+            local old = saved["meter.window"]
+            state.rows[#state.rows + 1] = {
+                map = {key = "meter.window", groupPoint = "BOTTOMRIGHT",
+                    displayLabel = string.format(API.GetText("DPP_HUD_ESTIMATE"), state.meter)},
+                current = {left = (old and old.x or edge - inset) - 238, bottom = old and old.y or 4,
+                    width = 238, height = 76},
+                fit = {left = r.right - inset - 238, bottom = r.bottom + 4},
+            }
+        end
+    end
     -- The anonymous top strip changes width with its feeds. Preview the
     -- stock kit size, but save its TOP anchor so the actual width and scale
     -- never affect centering. Leave custom positions and info.right alone.
-    if type(state.infoTop) == "string" and not saved["info.top"] and r.top < r.screenHeight - 1 then
+    local oldTop = reference and reference("info.top", "TOP") and saved["info.top"]
+    local mid = r.left + r.width / 2
+    if type(state.infoTop) == "string" and (oldTop or not saved["info.top"])
+        and (math.abs(mid - (oldTop and oldTop.x or r.screenWidth / 2)) > .5
+            or math.abs(r.top - (oldTop and oldTop.y or r.screenHeight)) > .5) then
         local label = string.format(API.GetText("DPP_HUD_ESTIMATE"), state.infoTop)
         state.rows[#state.rows + 1] = {
             map = {key = "info.top", displayLabel = label},
-            current = {left = r.screenWidth / 2 - 280, bottom = r.screenHeight - 18, width = 560, height = 18},
+            current = {left = (oldTop and oldTop.x or r.screenWidth / 2) - 280,
+                bottom = (oldTop and oldTop.y or r.screenHeight) - 18, width = 560, height = 18},
             fit = {left = r.left + r.width / 2 - 280, bottom = r.top - 18},
         }
     end
@@ -522,11 +717,13 @@ function transfer:PlanFit(context)
     -- requests the absent status.xp width, so it uses the full four-strip
     -- kit. Estimate only the untouched default and never claim a measured
     -- fit for this row. Anchor its center independently of kit width.
-    if type(state.loose) == "string" and not saved["status.loose"] then
+    local oldLoose = reference and reference("status.loose", "BOTTOM") and saved["status.loose"]
+    if type(state.loose) == "string" and (oldLoose or not saved["status.loose"]) then
         local label = string.format(API.GetText("DPP_HUD_ESTIMATE"), state.loose)
         state.rows[#state.rows + 1] = {
             map = {key = "status.loose", displayLabel = label},
-            current = {left = r.screenWidth / 2 - 512, bottom = 4, width = 1024, height = 18},
+            current = {left = (oldLoose and oldLoose.x or r.screenWidth / 2) - 512,
+                bottom = oldLoose and oldLoose.y or 4, width = 1024, height = 18},
             fit = {left = r.left + r.width / 2 - 512, bottom = r.bottom + 4},
         }
         -- Keep the entire small row above both strips, including a pet.
@@ -567,7 +764,7 @@ local function ApplyRow(row)
         f:SetPoint(point, zone, relative, tx, ty)
     end
     projected[f] = {point=point, zone=zone, relative=relative, originalX=x, originalY=y,
-        x=tx, y=ty, dx=dx, dy=dy}
+        x=tx, y=ty}
     return true
 end
 
@@ -588,8 +785,8 @@ function transfer:RefreshPreset(moving)
         context.state, context.identity = state, state and state.identity
         if state and not state.block and not self:PlanFit(context) then
             for _, row in ipairs(state.rows) do
-                -- A saved placement stays with DPP. Only untouched preset
-                -- anchors and a recognized legacy dock pair have row.fit.
+                -- Project only stock anchors and recognized Offhand copies.
+                -- Anonymous estimates require explicit import.
                 if row.fit and row.frame then
                     HUD.Project(self, row, context, "fit")
                     if ApplyRow(row) then keep[row.frame] = true end
@@ -648,6 +845,20 @@ function transfer:Prepare(state, rows)
             local saved = Read(api)
             if not saved or not HUD.Same(saved.layout, data.layout)
                 or not HUD.Same(saved.layouts or {}, payload.layouts or data.layouts or {}) then return false end
+            if state.display then
+                local history = History()
+                if history then
+                    local inherited = history[state.profile] or {}
+                    local record, bucket = {}, {}
+                    for template, entries in pairs(inherited) do record[template] = entries end
+                    for key, entry in pairs(inherited[state.template] or {}) do bucket[key] = entry end
+                    for _, row in ipairs(rows) do
+                        if row.position then bucket[row.map.key] = {position = row.position, rect = state.display} end
+                    end
+                    record[state.template] = bucket
+                    history[name] = record
+                end
+            end
             -- DPP can commit exactly the temporary zone offsets (notably
             -- Bottom, Side and Compact groups). Restore must never undo
             -- those anchors on the next layout event. Unchecked rows still

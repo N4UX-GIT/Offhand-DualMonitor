@@ -1016,6 +1016,175 @@ do
     assert(not dpp:Preview("fit")[2].map.displayLabel)
     dialog:Hide()
 
+    -- Portrait workspace -> two 2560 x 1440 landscapes. Reproduce both
+    -- the previous fit and the mixed coordinates left by a second Fit
+    -- (some rows stayed inside the left display, others were compressed).
+    do
+        local oldRect, modules, elements = clone(rect), api.Modules, api.Elements
+        local oldImport, oldPhysical = api.CheckImport, GetPhysicalScreenSize
+        local oldPlayer, oldTarget = DefaultUIPlusPlusUnitPlayer, DefaultUIPlusPlusUnitTarget
+        local oldVersion = versions.DefaultUIPlusPlus
+        versions.DefaultUIPlusPlus = "v0.8.5"
+        function GetPhysicalScreenSize() return 5120, 1440 end
+        function api:Screen() return {width=5120, height=1440, aspect="32:9"} end
+        function api:Modules()
+            local list = modules(self)
+            for _, k in ipairs({"infobar", "groupframes", "minimap", "damagemeter"}) do
+                list[#list+1] = {key=k, state="enabled"}
+            end
+            return list
+        end
+        function api:Elements(module)
+            if module == "infobar" then return {{key="info.top", label="Info Bar"}} end
+            if module == "groupframes" then return {{key="group.raid",label="Raid"}} end
+            if module == "minimap" then return {{key="minimap"}} end
+            if module == "damagemeter" then return {{key="meter.window",label="Meter"}} end
+            local list = elements(self, module)
+            if module == "actionbars" then
+                for _, key in ipairs({"bar.right1", "bar.right2", "bar.micro", "bar.bags"}) do
+                    list[#list+1] = {key=key, label=key}
+                end
+            end
+            return list
+        end
+        local width, height = 2560/1.21875, 1440/1.21875
+        rect.bottom, rect.top, rect.height = 0, height, height
+        rect.width, rect.screenWidth, rect.screenHeight = width, 2*width, height
+        local zone = child(UIParent, 0, 0, width*2, height)
+        local column = child(UIParent, width/2, 0, width, height)
+        local function anchor(f, parent, point, rel, dx, dy)
+            local ox, oy = f.x-dx, f.y-dy
+            function f:GetPoint() return point, parent, rel, self.x-ox, self.y-oy end
+            function f:SetPoint(pt, p, rp, x, y)
+                assert(pt == point and p == parent and rp == rel)
+                self.x, self.y = ox+x, oy+y
+            end
+            return f
+        end
+        local function corner(y)
+            local f = child(UIParent, 1.5*width-244, y, 240, 36)
+            return anchor(f, column, "BOTTOMRIGHT", "BOTTOMRIGHT", -4, y)
+        end
+        local micro, bags = corner(4), corner(44)
+        DefaultUIPlusPlusBarMicroButton1, DefaultUIPlusPlusBarBagsButton1 = child(micro), child(bags)
+        local function pos(x,y,point)
+            return {zone="Screen", point=point or "BOTTOMLEFT", relPoint="BOTTOMLEFT", x=x, y=y}
+        end
+        local function loadFrames(t)
+            local function root(key, w, h)
+                local p = t[key]
+                local f = child(UIParent, p.x, p.y, w, h)
+                return anchor(f, zone, p.point, p.relPoint, p.x, p.y)
+            end
+            DefaultUIPlusPlusUnitPlayer = root("unit.player",203,70)
+            DefaultUIPlusPlusUnitTarget = root("unit.target",203,70)
+            local main = root("bar.main",512,53)
+            function main:GetRegions() end
+            DefaultUIPlusPlusBarMainButton1 = child(child(main,main.x,main.y,512,53))
+            DefaultUIPlusPlusBarBottomleftButton1 = child(root("bar.bottomleft",498,36))
+            DefaultUIPlusPlusBarStanceButton1 = child(root("bar.stance",104,30))
+            DefaultUIPlusPlusBarRight1Button1 = child(root("bar.right1",36,530))
+            DefaultUIPlusPlusBarRight2Button1 = child(root("bar.right2",36,530))
+            local grid = t["group.raid"]
+            local container = child(UIParent,grid.x-58,grid.y,116,85)
+            DefaultUIPlusPlusGroupRaid1 = child(anchor(container,zone,"BOTTOM","BOTTOMLEFT",grid.x,grid.y))
+            local holder = root("minimap",210,190)
+            local parent = child(holder,0,0,1,1)
+            function parent:GetPoint() return "CENTER",holder end
+            function parent:GetWidth() return 1 end
+            parent.GetHeight = parent.GetWidth
+            Minimap = child(parent,0,0,150,150)
+            function Minimap:GetPoint() return "CENTER",parent end
+            return main, container
+        end
+        local function near(a,b) assert(math.abs(a-b)<1, a.." vs "..b) end
+        for _, compressed in ipairs({false,true}) do
+            selected, data = "Offhand HUD 3", clone(original)
+            data.addonVersion = versions.DefaultUIPlusPlus
+            local t = {
+                ["unit.player"]=pos(1546.67,254.57), ["unit.target"]=pos(compressed and 1147.64 or 2418.29,254.57),
+                ["bar.main"]=pos(compressed and 783.116 or 1816.38,4.57),
+                ["bar.bottomleft"]=pos(compressed and 789.705 or 1824.76,77.71),
+                ["bar.stance"]=pos(compressed and 984.81 or 2020.57,121.9),
+                ["bar.right1"]=pos(compressed and 1488.97 or 3004,192),
+                ["bar.right2"]=pos(compressed and 1467.82 or 2961.33,192),
+                ["minimap"]=pos(compressed and 1335.45 or 2819.05,906.67),
+                ["group.raid"]=pos(compressed and 1038.37 or 2072.29,159,"BOTTOM"),
+                ["info.top"]=pos(2072.38,1101.71,"TOP"),
+            }
+            data.layouts.centered = t
+            local main, grid = loadFrames(t)
+            for _, left in ipairs({0,width,0,width}) do
+                rect.left, rect.right = left, left+width
+                local mid = left+width/2
+                assert(dpp:RefreshPreset(false))
+                near(main.x+256,mid)
+                near(grid.x+58,mid)
+                near(micro.x+244,rect.right)
+                near(bags.x+244,rect.right)
+                near(DefaultUIPlusPlusUnitPlayer.x,mid-525.71)
+                near(DefaultUIPlusPlusUnitTarget.x,mid+345.91)
+                local fit, _, context = dpp:Preview("fit")
+                local byKey = {}
+                for _, row in ipairs(fit) do byKey[row.map.key] = assert(row.position,row.map.key) end
+                near(byKey["bar.right1"].x,rect.right-44)
+                near(byKey["bar.right2"].x,rect.right-86.67)
+                near(byKey["bar.stance"].x+52,mid)
+                near(byKey["minimap"].x,rect.right-228.57)
+                near(byKey["group.raid"].x,mid)
+                near(byKey["info.top"].x,mid)
+                near(byKey["info.top"].y,height)
+                near(byKey["meter.window"].x,rect.right-244)
+                assert(not byKey["bar.micro"] and not byKey["bar.bags"])
+                assert(dpp:RefreshPreset(true))
+                near(main.x,t["bar.main"].x)
+                near(micro.x+244,1.5*width)
+            end
+            selected = "Personal"
+            assert(dpp:RefreshPreset(false))
+            near(main.x,t["bar.main"].x)
+            selected = "Offhand HUD 3"
+        end
+        -- A Blizzard copy can move the main band first. A following
+        -- containment-only Fit leaves the two DPP-only rows offset.
+        local t = data.layouts.centered
+        local copied = clone(t)
+        copied["bar.main"] = pos(1.5*width-256,0)
+        copied["bar.bottomleft"] = pos(1.5*width-249,73)
+        copied["bar.right1"] = pos(2*width-44,230)
+        copied["bar.stance"] = pos(2580,122)
+        copied["group.raid"] = pos(2700,159,"BOTTOM")
+        data.layouts.centered = copied
+        local _, grid = loadFrames(copied)
+        assert(dpp:RefreshPreset(false))
+        near(grid.x+58,1.5*width)
+        near(DefaultUIPlusPlusBarStanceButton1:GetParent().x+52,1.5*width)
+        assert(dpp:RefreshPreset(true))
+        data.layouts.centered = t
+        loadFrames(t)
+        local fit, _, context = dpp:Preview("fit")
+        function api:CheckImport() return {positions=#fit,skipped=0,failed=0,missing={},modules={}} end
+        assert(assert(dpp:Prepare(context.state,fit)).apply())
+        local imported = data.layouts.centered
+        loadFrames(imported)
+        for _,row in ipairs(assert(dpp:Preview("fit"))) do
+            assert(not row.position, "repeat import "..row.map.key)
+        end
+        imported["unit.player"].x = 650
+        loadFrames(imported)
+        rect.left, rect.right = 0,width
+        assert(dpp:RefreshPreset(false))
+        near(DefaultUIPlusPlusUnitPlayer.x,650)
+        near(DefaultUIPlusPlusUnitTarget.x,width/2+345.91)
+        near(DefaultUIPlusPlusBarRight2Button1:GetParent().x,width-86.67)
+        assert(dpp:RefreshPreset(true))
+        api.Screen, api.Modules, api.Elements, api.CheckImport = screen, modules, elements, oldImport
+        GetPhysicalScreenSize, versions.DefaultUIPlusPlus = oldPhysical, oldVersion
+        selected, data = "Original", clone(original)
+        DefaultUIPlusPlusUnitPlayer, DefaultUIPlusPlusUnitTarget = oldPlayer, oldTarget
+        for k,v in pairs(oldRect) do rect[k]=v end
+    end
+
     local solve = arg and arg[1] == "--stock" and assert(loadfile("scripts/dpp-mainhand-qa/stock.lua"))(arg[2])
     if solve then
         versions.DefaultUIPlusPlus = "v" .. arg[3]
@@ -1029,54 +1198,67 @@ do
             for _, unit in ipairs(units) do list[#list + 1] = {key = "unit." .. unit:lower(), label = unit} end
             return list
         end
-        for _, px in ipairs({1, 1.21875}) do
-            for _, x in ipairs({0, 1440}) do
-                rect.left, rect.right, rect.bottom, rect.top = x/px, (x+2560)/px, 6/px, 1446/px
-                rect.width, rect.height = 2560/px, 1440/px
-                rect.screenWidth, rect.screenHeight = 4000/px, 2560/px
-                for _, name in ipairs({"classic", "centered", "bottom", "side", "focused", "compact"}) do
-                    template = name
-                    local expected = solve(name, 2560, 1440, px)
-                    local input, anchors = solve(name, 4000, 2560, px)
-                    place(input)
-                    for _, unit in ipairs(units) do
-                        local key, scale = "unit." .. unit:lower(), .9
-                        local a, b = assert(anchors[key], name .. " " .. key), input[key]
-                        local z = a.zone
-                        local parent = child(UIParent, z.left, z.bottom, z.right - z.left, z.top - z.bottom)
-                        local f = frame(b[1]/scale, b[2]/scale, b[3]/scale, b[4]/scale, parent, nil, scale)
-                        f.visible = false
-                        function f:GetPoint() return a.point, parent, a.relative, a.x/scale, a.y/scale end
-                        _G["DefaultUIPlusPlusUnit" .. unit] = f
-                    end
-                    rows = assert(dpp:Preview("fit"))
-                    assert(#rows == (name == "compact" and 10 or 9))
-                    for i, row in ipairs(rows) do
-                        local b = row.proposed or row.current
-                        assert(b.left >= rect.left - .01 and b.bottom >= rect.bottom - .01)
-                        assert(b.left + b.width <= rect.right + .01 and b.bottom + b.height <= rect.top + .01)
-                        local unit = row.map.system == "UnitFrame"
-                        if unit and i > 1 then assert(row.map.displayLabel:find("hidden")) end
-                        if row.map.key == "bar.main" then near(b.left + b.width / 2, (x + 1280) / px) end
-                        -- Bottom's independent solve can slide around a simulated
-                        -- chat obstacle. Offhand preserves the stock row instead.
-                        if unit and name == "bottom" then
-                            local b0 = input[row.map.key]
-                            near(b.left - b0[1], (x - 720) / px)
-                            near(b.bottom - b0[2], rect.bottom)
-                        elseif unit or row.map.number then
-                            local ref = expected[row.map.key]
-                            near(b.left, ref[1] + rect.left)
-                            near(b.bottom, ref[2] + rect.bottom)
+        for _, span in ipairs({{4000, 2560, 6}, {5120, 1440, 0}}) do
+            local sw, sh, bottom = unpack(span)
+            function GetPhysicalScreenSize() return sw, sh end
+            function api:Screen() return {width = sw, height = sh, aspect = sw == 5120 and "32:9" or "16:10"} end
+            local names = {"classic", "centered", "bottom", "side", "focused", "compact"}
+            if arg[3] == "0.8.5" then
+                for _, key in ipairs({"role_healer", "role_damage", "role_tank"}) do names[#names+1] = key end
+            end
+            for _, px in ipairs({1, 1.21875}) do
+                for _, x in ipairs({0, sw - 2560}) do
+                    rect.left, rect.right, rect.bottom, rect.top = x/px, (x+2560)/px, bottom/px, (bottom+1440)/px
+                    rect.width, rect.height = 2560/px, 1440/px
+                    rect.screenWidth, rect.screenHeight = sw/px, sh/px
+                    for _, name in ipairs(names) do
+                        template = name
+                        local expected = solve(name, 2560, 1440, px)
+                        local input, anchors = solve(name, sw, sh, px)
+                        place(input)
+                        local column = anchors["unit.player"].zone
+                        DefaultUIPlusPlusUnitPlayer.relative = child(UIParent, column.left, column.bottom,
+                            column.right - column.left, column.top - column.bottom)
+                        for _, unit in ipairs(units) do
+                            local key, scale = "unit." .. unit:lower(), .9
+                            local a, b = assert(anchors[key], name .. " " .. key), input[key]
+                            local z = a.zone
+                            local parent = child(UIParent, z.left, z.bottom, z.right - z.left, z.top - z.bottom)
+                            local f = frame(b[1]/scale, b[2]/scale, b[3]/scale, b[4]/scale, parent, nil, scale)
+                            f.visible = false
+                            function f:GetPoint() return a.point, parent, a.relative, a.x/scale, a.y/scale end
+                            _G["DefaultUIPlusPlusUnit" .. unit] = f
                         end
-                    end
-                    if name == "compact" then
-                        assert(rows[6].proposed.bottom >= rows[10].proposed.bottom + 26)
+                        rows = assert(dpp:Preview("fit"))
+                        assert(#rows == (name == "compact" and 10 or 9))
+                        for i, row in ipairs(rows) do
+                            local b = row.proposed or row.current
+                            assert(b.left >= rect.left - .01 and b.bottom >= rect.bottom - .01)
+                            assert(b.left + b.width <= rect.right + .01 and b.bottom + b.height <= rect.top + .01)
+                            local unit = row.map.system == "UnitFrame"
+                            if unit and i > 1 then assert(row.map.displayLabel:find("hidden")) end
+                            if row.map.key == "bar.main" then near(b.left + b.width / 2, (x + 1280) / px) end
+                            -- Bottom's independent solve can slide around a simulated
+                            -- chat obstacle. Offhand preserves the stock row instead.
+                            if unit and (name == "bottom" or name == "role_tank"
+                                or (name == "role_healer" and sh ~= 1440)) then
+                                local b0 = input[row.map.key]
+                                near(b.left - b0[1], (x - (sw - 2560) / 2) / px)
+                                near(b.bottom - b0[2], rect.bottom)
+                            elseif unit or row.map.number then
+                                local ref = expected[row.map.key]
+                                near(b.left, ref[1] + rect.left)
+                                near(b.bottom, ref[2] + rect.bottom)
+                            end
+                        end
+                        if name == "compact" then
+                            assert(rows[6].proposed.bottom >= rows[10].proposed.bottom + 26)
+                        end
                     end
                 end
             end
         end
-        print("PASS: stock DPP " .. arg[3] .. " solver and Offhand preview, six presets, two sides, two scales")
+        print("PASS: stock DPP " .. arg[3] .. " solver and Offhand preview, portrait and dual landscape, two sides, two scales")
     end
 end
 print("PASS: suite preview, verified activation, stale review, inactive fallback and DPP bar centering")

@@ -23,6 +23,30 @@ import. Only **Create and activate** creates a profile. Select the original
 profile in DPP to go back. Revisit Fit after changing presets or displays.
 A version update never triggers an import.
 
+### Changing monitors with an existing profile
+
+The dual-landscape QA build remembers the Mainhand rectangle for each
+position saved by a verified Fit import. Changing sides or scale can
+then preserve each frame's distance from its original edge or center.
+Moving a frame in DPP takes that position out of automatic adjustment.
+Older Centered copies have no rectangle. Offhand checks the saved band,
+upper bar, right bar and Info Bar together before inferring one. If the
+preview still looks wrong, select the original DPP profile from before
+the first import and run **Fit HUD to Mainhand** from there.
+
+At 32:9, DPP 0.8.5 uses a center column for some anchors. The menu and
+bags follow their verified anchors temporarily. Saving both would change
+the band arrangement. Review the estimated Info Bar and, for a recognized
+Centered corner, damage meter before activating a new profile.
+
+The offline stock replay covers both sides of 5120 × 1440 and 4000 × 2560
+at two scales across all nine 0.8.5 presets. Synthetic cases cover switching
+from a portrait workspace, an already compressed Centered copy, displaced
+raid and stance rows, repeat Fit and manual edits. Live verification still
+needs calibration, DPP setup, profile activation and a reload on the new
+two-landscape setup. The December 18 portrait pass below covers the earlier
+build only.
+
 With a supported provider, **Align DefaultUI++** and `/oh dpp` open the
 same Fit preview. Step 5 offers this shortcut once the character's
 keyboard and mouse layout is active. **Next** still leads to Step 6.
