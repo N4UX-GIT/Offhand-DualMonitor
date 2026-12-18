@@ -33,10 +33,10 @@ end
 
 -- The named LAB button belongs to a secure header. Only the main header
 -- fills a separate artwork frame (ActionBars/Module.lua, buildBand).
-local function BarRow(map)
+local function BarRow(map, mouseover)
     local button = _G[map.button]
     local header = Parent(button)
-    if not header or not HUD.Bounds(header, true) or header:GetEffectiveAlpha() <= 0 then return end
+    if not header or not HUD.Bounds(header, true) or (not mouseover and header:GetEffectiveAlpha() <= 0) then return end
     local frame = map.number == 1 and Parent(header) or header
     if not frame or Parent(frame) ~= UIParent then return end
     local b = HUD.Bounds(frame, true)
@@ -176,10 +176,12 @@ function transfer:Inspect(direction, live)
         end
         for _, kind in ipairs(kinds) do
             local key = "bar." .. kind
-            if type(registered[key]) == "string" and api:Values("actionbars", key).brought ~= false then
+            -- Compact keeps mouseover headers with brought off.
+            local mouseover = template == "compact" and (kind == "micro" or kind == "bags")
+            if type(registered[key]) == "string" and (mouseover or api:Values("actionbars", key).brought ~= false) then
                 local map = {key = key, system = "ActionBar", displayLabel = registered[key],
                     button = "DefaultUIPlusPlusBar" .. kind:sub(1, 1):upper() .. kind:sub(2) .. "Button1"}
-                local ok, row = pcall(BarRow, map)
+                local ok, row = pcall(BarRow, map, mouseover)
                 if ok and row then
                     if kind == "micro" or kind == "bags" then
                         state.corner = state.corner or {}
@@ -443,7 +445,7 @@ end
 
 -- Old Centered imports predate the display record. Require corroborating
 -- anchors, not just a generated profile name. The TOP strip identifies
--- the old midpoint and the right bar sits eight units inside its edge.
+-- the old midpoint and Blizzard copies can use a five-unit inset.
 -- Older Fit could squeeze only the outlying rows into one half of a
 -- dual landscape span. Undo that pass only if both band rows agree.
 local function LegacyDisplay(state, saved, r, rows)
@@ -469,8 +471,9 @@ local function LegacyDisplay(state, saved, r, rows)
         -- Copy from Blizzard can already have repaired the band and the
         -- edge bar, leaving the DPP-only grid and forms on the old side.
         -- Require both displaced together before centering that pair.
+        local inset = low + r.width - edge.x - ew
         if Centered(main.x, mw, center) and Centered(upper.x, uw, center)
-            and math.abs(edge.x + ew + 8 - low - r.width) < 2 then
+            and (math.abs(inset - 8) < 2 or math.abs(inset - 5) < .5) then
             local raid, stance, sw = saved["group.raid"], saved["bar.stance"], Width("bar.stance")
             local split = sw and ScreenPoint(raid, "BOTTOM") and ScreenPoint(stance, "BOTTOMLEFT")
                 and math.abs(raid.x - center) > r.width / 8
@@ -666,27 +669,40 @@ function transfer:PlanFit(context)
             end
         end
     end
-    -- Centered places the anonymous meter immediately left of the
-    -- menu/bag block. Only offer the estimated BOTTOMRIGHT anchor on
-    -- a verified stock corner. Its actual width varies with the style.
     local corner = state.corner
-    if state.template == "centered" and type(state.meter) == "string" and corner
-        and corner["bar.micro"] and corner["bar.bags"] and not saved["bar.micro"] and not saved["bar.bags"]
+    local stock = corner and corner["bar.micro"] and corner["bar.bags"]
+        and not saved["bar.micro"] and not saved["bar.bags"]
+    local classic = stock and state.template == "classic"
+    if classic then
+        -- Classic anchors both headers inside the full band. Stack them
+        -- together at the outside edge when the band moves to Mainhand.
+        local menu, bags = corner["bar.micro"], corner["bar.bags"]
+        menu.fit = {left = r.right - menu.current.width - 4, bottom = r.bottom + 2}
+        bags.fit = {left = r.right - bags.current.width - 4, bottom = menu.fit.bottom + menu.current.height + 4}
+    end
+    -- Reserve the space left of the corner block. Leave Compact's
+    -- combat-only meter and Focused's separate dock alone.
+    if stock and state.template ~= "compact" and state.template ~= "focused" and type(state.meter) == "string"
         and (not saved["meter.window"] or (reference and reference("meter.window", "BOTTOMRIGHT"))) then
         local inset, edge = 0, nil
         for _, row in pairs(corner) do
-            local z = Column(row.frame, r, state.copyTolerance or .01)
-            local point, _, relative, x = row.frame:GetPoint()
-            if not z or point ~= "BOTTOMRIGHT" or relative ~= point or not HUD.PublicNumber(x) then
-                edge = nil
-                break
+            if classic then
+                inset = math.max(inset, row.current.width + 4)
+                edge = r.screenWidth / 2
+            else
+                local z = Column(row.frame, r, state.copyTolerance or .01)
+                local point, _, relative, x = row.frame:GetPoint()
+                if not z or point ~= "BOTTOMRIGHT" or relative ~= point or not HUD.PublicNumber(x) then
+                    edge = nil
+                    break
+                end
+                local temporary = Original(row.frame)
+                if temporary then x = temporary.originalX end
+                edge = z.left + z.width
+                inset = math.max(inset, row.current.width - x * HUD.Scale(row.frame) / HUD.Scale(UIParent))
             end
-            local temporary = Original(row.frame)
-            if temporary then x = temporary.originalX end
-            edge = z.left + z.width
-            inset = math.max(inset, row.current.width - x * HUD.Scale(row.frame) / HUD.Scale(UIParent))
         end
-        if edge and inset + 238 < (r.width - (band and band.groupCurrent and band.groupCurrent.width or 1024)) / 2 then
+        if edge and inset + 238 < (r.width - (band and band.current and band.current.width or 1024)) / 2 then
             local old = saved["meter.window"]
             state.rows[#state.rows + 1] = {
                 map = {key = "meter.window", groupPoint = "BOTTOMRIGHT",
@@ -696,6 +712,11 @@ function transfer:PlanFit(context)
                 fit = {left = r.right - inset - 238, bottom = r.bottom + 4},
             }
         end
+    end
+    -- The bare Compact band includes the lift above the loose XP strip.
+    -- Clear the top of that holder when stacking the second row.
+    if state.template == "compact" and band and band.fit and upper and upper.fit then
+        upper.fit.bottom = math.max(upper.fit.bottom, band.fit.bottom + band.current.height + 4)
     end
     -- The anonymous top strip changes width with its feeds. Preview the
     -- stock kit size, but save its TOP anchor so the actual width and scale
@@ -741,6 +762,18 @@ function transfer:PlanFit(context)
             if f.left < at.left + b.width and f.left + size.width > at.left
                 and f.bottom + size.height > at.bottom and f.bottom < at.bottom + b.height + 8 then
                 f.bottom = at.bottom + b.height + 8
+            end
+        end
+        -- The old split profile kept the grid at its old height even
+        -- when the copied second bar pushed the forms row upwards.
+        for _, grid in ipairs(state.rows) do
+            if grid.map.key == "group.raid" and grid.fit and saved["group.raid"] then
+                local source = reference and reference(grid.map.key, grid.map.groupPoint)
+                if source and source.split then
+                    for _, row in ipairs(small) do
+                        grid.fit.bottom = math.max(grid.fit.bottom, row.fit.bottom + row.current.height + 4)
+                    end
+                end
             end
         end
     end

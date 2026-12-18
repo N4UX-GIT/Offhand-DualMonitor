@@ -36,8 +36,9 @@ the first import and run **Fit HUD to Mainhand** from there.
 
 At 32:9, DPP 0.8.5 uses a center column for some anchors. The menu and
 bags follow their verified anchors temporarily. Saving both would change
-the band arrangement. Review the estimated Info Bar and, for a recognized
-Centered corner, damage meter before activating a new profile.
+the band arrangement. Review the estimated Info Bar and damage meter
+before activating a new profile. Focused keeps its separate meter dock.
+Compact keeps its combat-only meter and moves its mouseover menu and bags.
 
 The offline stock replay covers both sides of 5120 × 1440 and 4000 × 2560
 at two scales across all nine 0.8.5 presets. Synthetic cases cover switching
@@ -45,7 +46,8 @@ from a portrait workspace, an already compressed Centered copy, displaced
 raid and stance rows, repeat Fit and manual edits. The [dual-landscape live
 pass](DPP-DUAL-LANDSCAPE-LIVE.md) confirmed activation and reload persistence
 on all nine fresh profiles. It also reproduced a missed legacy Centered
-repair and frame overlaps in seven presets. The portrait pass below covers
+repair and frame overlaps in seven presets. The [landscape-fit retest](DPP-LANDSCAPE-FIT.md)
+verified the corrections on the same setup. The portrait pass below covers
 the earlier build only.
 
 With a supported provider, **Align DefaultUI++** and `/oh dpp` open the

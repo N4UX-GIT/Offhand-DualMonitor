@@ -1151,15 +1151,17 @@ do
         local copied = clone(t)
         copied["bar.main"] = pos(1.5*width-256,0)
         copied["bar.bottomleft"] = pos(1.5*width-249,73)
-        copied["bar.right1"] = pos(2*width-44,230)
-        copied["bar.stance"] = pos(2580,122)
-        copied["group.raid"] = pos(2700,159,"BOTTOM")
-        data.layouts.centered = copied
-        local _, grid = loadFrames(copied)
-        assert(dpp:RefreshPreset(false))
-        near(grid.x+58,1.5*width)
-        near(DefaultUIPlusPlusBarStanceButton1:GetParent().x+52,1.5*width)
-        assert(dpp:RefreshPreset(true))
+        for _, inset in ipairs({8, 5}) do
+            copied["bar.right1"] = pos(2*width-36-inset,230)
+            copied["bar.stance"] = pos(2580,122)
+            copied["group.raid"] = pos(2700,159,"BOTTOM")
+            data.layouts.centered = copied
+            local _, grid = loadFrames(copied)
+            assert(dpp:RefreshPreset(false))
+            near(grid.x+58,1.5*width)
+            near(DefaultUIPlusPlusBarStanceButton1:GetParent().x+52,1.5*width)
+            assert(dpp:RefreshPreset(true))
+        end
         data.layouts.centered = t
         loadFrames(t)
         local fit, _, context = dpp:Preview("fit")
