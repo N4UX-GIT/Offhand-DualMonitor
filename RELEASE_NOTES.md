@@ -11,6 +11,7 @@ Existing layouts and links stay in place. To add your own copies, open **Edit Mo
 ## Forever
 
 - Choose **Align DefaultUI++** in the guide or type `/oh dpp`. Compare your current HUD with the proposed positions, including the top Info Bar on a shorter game screen. Choose **Review profile import**, then **Create and activate** to save a separate profile for the span. Keep a separate profile for single-screen play. Offhand supports matching DefaultUI++ modules on 0.8.2, 0.8.4 and 0.8.5. DefaultUI++ and ElvUI still manage their own profiles.
+- On Forever, if you enable Baganator while the combined Blizzard backpack is open on Offhand, Baganator now opens there after reload even if you never moved the backpack.
 - Restoring the window can show the one-screen offer while the last setup tip is open. Logging out or quitting closes the offer so you can use Blizzard’s countdown.
 
 ## Windows Companion

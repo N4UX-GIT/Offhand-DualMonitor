@@ -8,6 +8,7 @@
 - On either client, start the guide on one screen with your HUD saved. After spanning, choose **Create Mainhand HUD Layout**. If both HUDs can be captured and the library is empty, Offhand saves and links **One screen** and **Two screens** automatically. Existing libraries and Blizzard layouts stay in place.
 - After resizing, confirm **Apply** before editing. The first load needs a free Blizzard character slot. Offhand reuses that slot for other copies with the same input style. DefaultUI++ and ElvUI keep their own profiles.
 - Restoring the window while the final setup tip is still open now shows the linked one-screen offer.
+- On Forever, if you enable Baganator while the combined Blizzard backpack is open on Offhand, Baganator now opens there after reload even if you never moved the backpack.
 - On Forever, starting logout or quitting dismisses the pending layout offer so Blizzard can handle the countdown and its **Cancel** button.
 
 ### DefaultUI++ on Forever

@@ -328,6 +328,12 @@ local function reloadWithBaganator(nativeState, newOwner, previousOwner)
         OffhandDB.nativeBackpackWorkspacePosition = position
         OffhandDB.savedWorkspacePositions[native:GetName()] = position
         OffhandDB.openWorkspacePanels[native:GetName()] = true
+    elseif nativeState == "default" or nativeState == "defaultClosed" then
+        function native:GetLeft() return self.x end
+        function native:GetTop() return self.y end
+        native.GetEffectiveScale = UIParent.GetEffectiveScale
+        native:Show()
+        if nativeState == "defaultClosed" then native:Hide() end
     elseif nativeState == "mainhand" then
         native.x = 1740
         OffhandDB.savedMainPositions[native:GetName()] = {x = native.x, y = native.y}
@@ -342,6 +348,10 @@ local function reloadWithBaganator(nativeState, newOwner, previousOwner)
         end
     end
     logout("PLAYER_LOGOUT")
+    if nativeState == "default" then
+        assert(not OffhandDB.nativeBackpackWorkspacePosition and not OffhandDB.savedWorkspacePositions[native:GetName()],
+            "a one-time handoff must not save a default placement")
+    end
     local event, settle, metrics, shows = startBagSession(newOwner, false)
     event("PLAYER_ENTERING_WORLD", false, true)
     settle()
@@ -352,7 +362,7 @@ local function reloadWithBaganator(nativeState, newOwner, previousOwner)
         bag:Hide()
         settle()
     end
-    local expected = nativeState == "open" and newOwner == "Baganator"
+    local expected = (nativeState == "open" or nativeState == "default") and newOwner == "Baganator"
     local waitedForCharacter = false
     if expected then
         Syndicator.API.GetCurrentCharacter = function() waitedForCharacter = true end
@@ -381,6 +391,8 @@ local function reloadWithBaganator(nativeState, newOwner, previousOwner)
     end
 end
 
+reloadWithBaganator("default", "Baganator")
+reloadWithBaganator("defaultClosed", "Baganator")
 reloadWithBaganator("open", "Baganator")
 reloadWithBaganator("closedWhileWaiting", "Baganator")
 reloadWithBaganator("closed", "Baganator")
