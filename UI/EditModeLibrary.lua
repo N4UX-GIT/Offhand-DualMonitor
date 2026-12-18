@@ -52,6 +52,7 @@ local function Confirm(request)
             if offered == request and frame == Offhand._gamepadSafePopup then
                 offered, declined = nil, request.link
             end
+            if request.automatic and Offhand.WhatsNew then Offhand.WhatsNew:DisplayOfferChanged(frame, false) end
         end,
         hasEditBox = input, editBoxWidth = 245, maxLetters = 64,
         gamepadEditBoxText = input and (name or "") or nil,
@@ -67,7 +68,9 @@ local function Confirm(request)
         offhandAcceptBeforeHide = true, OnAccept = Accept,
     }
     local argument = request.plan and tostring(#request.plan) or name
-    if not Offhand:ShowPopup(key, argument, request.panelName, request) then Report("unavailable"); return false end
+    local frame = Offhand:ShowPopup(key, argument, request.panelName, request)
+    if not frame then Report("unavailable"); return false end
+    if request.automatic and Offhand.WhatsNew then Offhand.WhatsNew:DisplayOfferChanged(frame, true) end
     return true
 end
 
@@ -117,9 +120,16 @@ function library:ObserveDisplay(metrics, recovering)
         and request.slot.entry ~= request.name and request.active == request.slot.text
         and request.source == request.slot.name)
     if not (changed or recovering or missing or otherMode) or Offhand.Onboarding and Offhand.Onboarding:IsOpen()
-        or Offhand.Wizard and Offhand.Wizard:IsOpen() or Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey then
+        or Offhand.Wizard and Offhand.Wizard:IsOpen() then
         return false
     end
+    -- Restore Window can arrive while the wizard's final, span-only tip
+    -- still occupies the popup host. Keep all other dialogs in place.
+    local host = Offhand._gamepadSafePopup
+    if mode == "single" and host and host.popupKey == "OFFHAND_WORKSPACE_READY" then
+        Offhand:HidePopup("OFFHAND_WORKSPACE_READY")
+    end
+    if Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey then return false end
     request.automatic = true
     offered = request
     if not Confirm(request) then offered = nil; return false end

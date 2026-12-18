@@ -1,10 +1,10 @@
-# Offhand Layouts private test
+# Offhand Layouts Beta 52 verification
 
 The public Beta 51 wizard already creates the Mainhand HUD when the player
 chooses **Create Mainhand HUD Layout**. Its optional library is Forever only.
-The private `layouts52-05` package uses the Beta 51 version for testing.
-It adds the library to Retail keyboard and mouse and tests automatic pairing
-on Retail and Forever.
+Beta 52 adds the library to Retail keyboard and mouse and supports automatic
+pairing on Retail and Forever. Earlier private builds through `layouts52-07`
+carried the Beta 51 version. The final package checks below use Beta 52.
 
 ## Expected behavior
 
@@ -173,7 +173,7 @@ IDs at reload. It is outside the release ZIP.
   After reload only Baganator was visible there before any bag input.
   Pressing **B** with keep-open enabled preserved its rectangle. Closing
   via its X and reloading kept it closed. **B** opened it again on Offhand.
-  See the [backpack measurements](../tests/compatibility/forever-backpack-release.json).
+  See the [backpack measurements](../tests/compatibility/forever-backpack-release-layouts52-05.json).
 - **Full restart**. Closed the DefaultUI++ Character pane, quit Forever and
   relaunched the same character. Left the one-screen offer pending and
   spanned in game. OpenMap with its quest log and Baganator matched their
@@ -181,7 +181,7 @@ IDs at reload. It is outside the release ZIP.
   differed by less than 0.001 pixel. Applying the existing Mainhand link
   changed the active layout from 5 to 9. After reload it remained 9 and
   **C** reopened Character at its original position. See the
-  [restart measurements](../tests/compatibility/forever-workspace-restart.json).
+  [restart measurements](../tests/compatibility/forever-workspace-restart-layouts52-05-0819.json).
 - **Single import**. On stock DefaultUI++ 0.8.4, `/oh dpp preview` proposed
   11 changes to the original Centered profile, including the minimap and
   estimated info bar. Created one new copy. After reload, the minimap
@@ -299,14 +299,283 @@ confirming deferral. In the Retail and Forever simulations we saved
 distinct edits to both copies, reloaded before each switch and checked
 that both edits survived reuse of the same slot.
 
+## Forever restart after provider updates, 17 December 2026
+
+Retested the private `layouts52-05` ZIP on Forever 1.60.1.71427 with portable
+Companion 2.1.9-beta.8, OpenMap 0.8.19.1, Baganator 874, Syndicator 295,
+Chattynator 250 and DefaultUI++ 0.8.5. Companion warned on a manual attempt
+with 2.74 GiB of remaining Windows commit capacity. We cancelled that attempt. After Opera exited,
+the same check permitted the span. The first client had no loaded display
+layout and showed a misplaced HUD until `/reload`. Both subsequent launches
+recognized the saved layout after an in-world span without a reload.
+
+The [new restart measurements](../tests/compatibility/forever-workspace-restart-layouts52-05.json)
+cover the 1440 x 2560 left workspace and 2560 x 1440 right Mainhand.
+A separate local probe recorded visible frame rectangles with the HUD offer
+pending. On both fresh launches the map and backpack returned to the same
+rectangles before any panel input. OpenMap kept 816 UI units for the map
+and 333 for the quest pane. Character stayed closed until reopened with
+**C** and then matched its original rectangle. Across the restarts, an
+extra restore/span cycle and a spanned reload, the largest measured change
+in any visible panel coordinate or dimension was under 0.001 physical pixel,
+including the detached chat anchor. Character stayed closed on reload.
+The installed package comparison and both live evidence checks passed.
+
+The player unit frame crossed the left edge of Mainhand while the linked
+HUD offer was pending. This run did not apply the link or import a fitted
+DPP profile. Recheck that edge separately with the Centered profile on 0.8.5.
+No new taint log was available.
+
+In a separate one-screen control, the map body shrank from 1004 to 702 UI
+units after toggling the quest pane with widening off, both with Offhand
+installed and with its folder removed. The saved off-screen position and
+1149-unit width had reset on opening. The cause of the 702-unit width
+remains open. Repeat with a clean OpenMap profile and an on-screen anchor
+before attributing the change to a particular addon.
+
+## Retail first restore on 17 December 2026
+
+On Retail 12.1.7.71423 with Companion 2.1.9-beta.8 and fresh Offhand
+settings, we reproduced a missed first switch on `layouts52-05`. Leaving
+**Offhand workspace ready** open during **Restore Window** blocked the
+linked offer. Retail selected the original preset and showed a display
+mismatch warning. Later restores worked once the message was gone.
+
+The `layouts52-06` ZIP (SHA-256
+`887b338058ca1bdab036a1b558e8e02f7c0cb3361ddfe3b82083e5e6338d7cc2`)
+matched the installed candidate. Its display handler dismisses the obsolete
+workspace tip when offering the linked one-screen layout. A Lua regression
+failed before the change and passed afterward for both simulated clients.
+
+In a second Retail session, a separate QA addon recorded the active
+Blizzard export and invoked the guide and Apply controls on keypress.
+Companion resized the actual game window. With the tip still open, the
+first restore offered **One screen** and left the wizard HUD active until
+confirmation. The first Apply created one character working slot. Returning
+to **Two screens** reused it. Both exports matched after reload and a second
+restore loaded **One screen** again. The spanned WorldFrame measured
+2560 × 1440 at (1440, 6) on a 4000 × 2560 canvas, matching Companion.
+The restored window measured 2114 × 1353.
+
+All four existing account layouts retained their names, types and exports
+across 54 samples. We selected the starting preset, removed only the two
+test rows and verified the original addon and settings files by hash.
+BugGrabber reported missing ElvUI and a dependent plugin in this setup.
+This run covers the native HUD, outside combat. It does not test ElvUI.
+
+## Windows commit headroom during Retail spans
+
+On this PC with Opera open, 730 system samples at roughly one-second
+intervals covered three manual spans on `layouts52-05`. The Windows
+commit limit was 44,692 MiB. All three spans succeeded without a memory
+warning. The minimum is the lowest sample in the first 16 readings after
+the resize. Shorter spikes can fall between readings.
+
+| Span | Immediately before (MiB) | Minimum (MiB) | Drop (MiB) |
+| --- | ---: | ---: | ---: |
+| First setup | 5,498 | 4,206 | 1,292 |
+| Return to span | 4,975 | 3,595 | 1,380 |
+| Linked HUD | 5,043 | 2,430 | 2,613 |
+
+These are system-wide changes. They cannot isolate WoW's cost or predict
+warning frequency across users. Browser playback and tab count were
+uncontrolled. Keep the provisional manual warning below 4 GiB and automatic
+pause below 2 GiB. A repeat of the largest drop from a 2.74 GiB starting
+point would leave about 190 MiB. That is a risk estimate, not a failed test.
+
+## Provider replays on 17 December 2026
+
+The published OpenMap 0.8.19.1 check and all eight window replays passed.
+The [0.8.19.1 window source](https://github.com/openmap-world/openmap/blob/1d70890763aa555546198888dfd4add5400a4cae/OpenMap/Map/Window.lua)
+matched the 0.8.19 digest. The updated replay checks both width settings.
+DaylightUI 3.0.2 passed four simulated spans. Compared with 3.0.1,
+Profiles and the exercised Extra Abilities block are unchanged after
+newline normalization. The [repeat driver](https://github.com/dayightt/DaylightUI/blob/c183343e6965be9ca9e8c519862bb9f362a9a168/Core.lua#L605-L645)
+handles held controls in Movers and Pad. The simulation does not exercise
+those controls or live preset switching. The separate DPP 0.8.5 and
+ElvUI 16.04 import simulations passed.
+
+## Forever combined retest on layouts52-06
+
+On 17 December, the installed ZIP matched Forever 1.60.1.71427 and
+passed the two required [compatibility checks](COMPATIBILITY.md#forever-release-pass).
+The first span had no saved topology and needed a UI reload. Baganator
+874 replaced Blizzard's visible combined bag before any bag input.
+With keep-open enabled, B preserved its rectangle. Closing the bag with
+its X persisted across reload. B reopened it on the portrait display.
+See the [backpack measurements](../tests/compatibility/forever-backpack-release-layouts52-06.json).
+
+After restoring the window, quitting completely and manually spanning
+again, the map, Baganator and detached chat returned before panel input.
+The DPP Character window stayed closed until reopened with C. It stayed
+closed across a second reload. All four rectangles were within 0.001
+physical pixel of their pre-restart measurements. The HUD offer remained
+pending. This measures the Character window, not the player frame.
+See the [restart results](../tests/compatibility/forever-workspace-restart-layouts52-06.json).
+
+### Forever logout investigation
+
+After restoring one screen with an Alternate HUD offer still pending,
+BugGrabber recorded one blocked `CancelLogout()` attributed to Offhand.
+The countdown reached character selection. The recorded dialog was
+`StaticPopup1`, `CAMP`, `timeleft=0`. The [71427 timeout handler](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_StaticPopup/StaticPopup.lua#L481-L492)
+invokes [CAMP's cancellation callback](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_StaticPopup_Game/GameDialogDefs.lua#L245-L258)
+on timeout. The stack does not identify the first insecure write. No
+current taint log was available. The earlier geometry checks still stand.
+
+On 18 December Battle.net and the installed executable reported Forever
+1.60.1.71542. The CurseForge inventory still listed 71427. Each trial
+used a fresh client, matching copies of the original account files, the
+installed addon mix, Companion Beta 8, keyboard input and level 2 taint
+logging. At Raven Hill Cemetery, close the news panel, leave the linked
+single-screen HUD offer pending on login and run `/logout`.
+
+* **layouts52-06** reached selection after 20 seconds. Both the taint
+  log and BugGrabber recorded the blocked CancelLogout. No span, reload
+  or Restore Window was needed. The first relevant log line pointed at
+  [the countdown check](https://github.com/Gethe/wow-ui-source/blob/d3c9f5a2632e742b0314bd01ac547abf30d4b8f5/Interface/AddOns/Blizzard_StaticPopup/StaticPopup.lua#L481-L492).
+* **logout52-owned** changed only the automatic display offer's host and
+  candidate labels. It reached selection with no matching block in either
+  log. Its Apply and Cancel buttons remained visible below the countdown.
+  The comparison implicates the shared popup path. It does not identify
+  the first insecure write or rule out interactions with other addons.
+* **layouts52-07** uses Offhand's own card for this Forever offer. On
+  71542, the timer expired normally. On the next login, starting logout
+  dismissed the offer and left only Blizzard's Cancel button. Clicking
+  Cancel kept the character in the world past the 20-second deadline.
+  Escape then opened the game menu. Neither the level 2 log nor BugGrabber
+  recorded a CancelLogout block. This covers the installed addon mix
+  with a pending offer on one screen. Other prompts and Retail retain
+  their previous routing.
+
+## Forever combined retest on layouts52-07
+
+On 18 December, the strict check matched the installed addon and both
+live records to the private ZIP on Forever 1.60.1.71542. Its SHA-256 is
+`d57edcdac5b9e6b0d2c03b0f1dc285b569209ec9e4da1ff2cdba8bde3a42a7ec`.
+All 281 Lua suites and 63 Python tests passed.
+
+* [Backpack](../tests/compatibility/forever-backpack-release-layouts52-07.json) passed
+  the native handoff to Baganator 874, keep-open with B, closing across
+  reload and reopening with B.
+* [Workspace restart](../tests/compatibility/forever-workspace-restart-layouts52-07.json)
+  used portable Companion Beta 8 with the portrait display on the left.
+  The initial span needed a reload. After a full restart, the next manual
+  span restored OpenMap 0.8.19.1 with its quest pane, Baganator and
+  detached Chattynator without input. Character stayed closed until C
+  reopened it. All four rectangles matched within 0.001 physical pixel.
+  Character stayed closed after closing it again and reloading.
+* After Restore Window, both `/quit` and `/logout` dismissed the pending
+  single-screen offer. The first client exited and the second reached
+  selection. Neither run added a BugGrabber message or a blocked action
+  in the level 2 log.
+
+With the linked HUD still pending, the DefaultUI++ 0.8.5 player frame
+was clipped at the left edge of Mainhand and the action bar sat above
+the bottom edge. The fitted profile comparison below isolates both symptoms.
+
+## Forever paired HUD edits on 18 December 2026
+
+Tested `layouts52-07` on Forever 1.60.1.71542 with portable Companion
+Beta 8, a portrait monitor on the left and the shorter Mainhand on
+the right. A temporary helper operated the guide, wizard and Apply
+buttons outside combat. The character started on preset 1 with one
+account layout and all five character slots free.
+
+1. With packaged display files the guide captured the starting export.
+   After spanning, reloading and confirming placement, **Create Mainhand
+   HUD Layout** created character row 1 (ID 5). The two linked copies
+   matched the starting and generated exports respectively.
+2. **Restore Window** replaced the workspace tip with a one-screen offer.
+   **Apply** created the working row (ID 6). A helper moved the player frame
+   17 units right and clicked Blizzard's Edit Mode Save button. Only the
+   one-screen export changed. After spanning and applying, the original
+   two-screen export loaded in ID 6. A second edit of 33 units changed
+   only the two-screen export.
+3. Restoring and spanning again, applying and reloading each time, matched
+   the corresponding edited exports byte for byte. The original account
+   row was unchanged. Both switches reused ID 6. This exercises saving,
+   not mouse dragging or controller input.
+
+## Forever capacity check on 18 December 2026
+
+Three full restarts brought back only two test rows even though five
+were visible before exit. The cause is unresolved. For a separate
+UI reload check the helper cleared the test character's staged library
+before reloading on guide page 1 with all five slots already occupied.
+Offhand captured a fresh starting HUD. After spanning, reloading and
+confirming placement, **Create Mainhand HUD Layout** returned `maximum`.
+The wizard stayed on step 5 with the staged export. No generated row,
+pair or working slot appeared. All six custom names, types and exports
+matched the pre-reload snapshot. After cleanup and reload the original
+preset and sole account row remained, with zero character rows.
+
+An earlier helper-only logout call was blocked and removed. The later
+run used the game's own exit command. The helper is outside the ZIP.
+
+## DefaultUI++ Centered on 18 December 2026
+
+On the same Forever build and span with the usual addon mix, the existing
+DefaultUI++ 0.8.5 Centered profile clipped the player frame and left roughly
+28 pixels below the action bar. A temporary helper opened the fitted HUD
+preview and exercised **Review profile import** and **Create and activate**
+with 11 changes. After reload, the active profile was the new copy. The
+player frame was fully inside the shorter display, the action bar was
+centered against its bottom edge, the info bar was at the top center and
+the minimap was at the upper right. The separate Blizzard HUD offer was
+still pending. Changing Offhand Layouts alone does not switch this profile.
+
+No DefaultUI++ files were patched. After normal logout and closing the
+client, the original account and addon trees and both configuration files
+matched their backups. The test helper was removed.
+
+## Beta 52 RC2 on 18 December 2026
+
+On Forever 1.60.1.71542, RC1 let a linked HUD prompt cover What's New.
+RC2 defers the guide until the choice closes. On the 4000 × 2560 span,
+Escape dismissed the offer and revealed page 1 of 5. Restoring the window
+gave the single-screen offer priority again. With that offer pending,
+`/quit` exited the first client and `/logout` left the second client's
+countdown clear through character selection. The level 2 log recorded
+Blizzard reading OffhandGamepadSafePopup during Escape. Neither session
+logged a blocked action or added a BugGrabber message.
+
+Tested the addon ZIP with SHA-256
+`165ab850414d0503dc7dddf38701ad66ee664dd538e89b8db307e03958316244`
+and portable Companion Beta 8. The first span needed a UI reload to
+pick up the display information. The [backpack checks](../tests/compatibility/forever-backpack-release.json)
+passed with Baganator 874. After a [full restart](../tests/compatibility/forever-workspace-restart.json),
+selecting the new client and spanning again restored OpenMap 0.8.19.1
+with its quest pane, Baganator and detached chat without another reload.
+Character stayed closed until C and stayed closed across reload after
+the second close. All four rectangles matched within 0.001 physical pixel.
+These checks used the original DefaultUI++ profile. The fitted profile
+and first-run checks above were on earlier builds.
+
+The strict compatibility check matched both records, the ZIP and the
+installed files. All 281 Lua suites, 63 Python tests and reviewed OpenMap
+replays passed. After reselecting the original character and exiting the
+test client, we removed the QA helper and restored 588 account files,
+297 addon files and both configuration files. Their hashes matched the
+backups. We reopened the original Store Companion Beta 7.
+
+## Additional capacity regression
+
+The [Mainhand test](../tests/mainhand-placement.lua) starts Forever setup
+with no Offhand ownership, one account layout and five character layouts,
+with the last character layout active. Creation and a retry both returned
+`maximum` without a native save, additional row or change to the active
+selection. This simulation covers the list returned to the addon. It
+cannot establish which rows Forever will return after a client restart.
+The [live observations](#beta-52-rc2-on-18-december-2026) and the
+earlier five-slot reload remain separate.
+
 ## Before release
 
-The combined backpack and restart checks above cover this private ZIP.
-Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
-if the ZIP or relevant sources change. On Forever, repeat first-run setup
-with at least two character slots free to check the first load of an
-automatically paired HUD and independent edits in both directions.
-The capacity run filled the last slot after capture. A first login
-with all slots already occupied remains untested. Test other DefaultUI++ layouts and versions
+Repeat the
+[Forever release pass](COMPATIBILITY.md#forever-release-pass)
+if the ZIP or relevant sources change.
+Repeat the capacity check on a character with five persistent rows at
+cold login. Test other DefaultUI++ layouts and versions
 before extending the Centered result to them. Combat, controller, taint
-and reporter acceptance remain separate. There was no current taint log.
+and reporter acceptance remain separate.

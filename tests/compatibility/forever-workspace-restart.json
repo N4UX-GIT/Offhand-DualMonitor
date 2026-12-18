@@ -2,23 +2,23 @@
   "schema": 1,
   "hash_mode": "utf8-lf",
   "id": "forever-workspace-restart",
-  "client": "Forever 1.60.1.71427",
+  "client": "Forever 1.60.1.71542",
   "scope": "Keyboard UI workspace across a full Forever client restart and manual in-world span, portrait Offhand on the left and Mainhand on the right",
-  "recorded_at": "2026-12-17",
-  "candidate": "09a842c5",
-  "package_sha256": "34fcb0c5eb6cb6901239abbd7739f825fb23b98d8d9b51f4a05e77c61b68c32f",
+  "recorded_at": "2026-12-18",
+  "candidate": "Offhand 2.1.5-beta.52 RC2",
+  "package_sha256": "165ab850414d0503dc7dddf38701ad66ee664dd538e89b8db307e03958316244",
   "providers": {
-    "Offhand": "2.1.5-beta.51 layouts52-05",
+    "Offhand": "2.1.5-beta.52",
     "Companion": "2.1.9-beta.8 portable",
-    "Map": "OpenMap 0.8.19, API 1.7",
+    "Map": "OpenMap 0.8.19.1, API 1.7",
     "Bags": "Baganator 874, Syndicator 295",
-    "Chat": "Chattynator 249",
-    "Character": "DefaultUIPlusPlus 0.8.4"
+    "Chat": "Chattynator 250",
+    "Character": "DefaultUIPlusPlus 0.8.5"
   },
   "companion_sha256": "2df1c0f59d726d29cc5f0451c017eb609d29d935562ab5cc07ffa0a9b538b79b",
   "cases": [
-    "PID 22480. Recorded OpenMap with quest log, Baganator, detached Chattynator and DPP Character at 00:37:04. Closed Character with C, measured at 00:37:10, quit and confirmed process termination.",
-    "PID 52792. Logged into the same druid, left the one-screen offer pending and spanned in game with Companion PID 52596. Recorded positions at 00:40:17 before panel input. Applied the existing Mainhand link with Test via its confirmation button. Observed layout 9 at 00:40:29 and after reload at 00:40:47. Reopened Character with C at 00:40:59. Tested DPP profile import separately afterward."
+    "PID 33836, Companion 47144. First span started with ABSENT and needed a UI reload. Measured all four windows at 08:49:34, closed Character with C and verified it remained closed after reload through 08:50:01. Escape dismissed the linked HUD offer and the unread guide appeared. Restored the window, ran /quit with Alternate HUD pending and verified full exit.",
+    "PID 39844, same Companion and character. Reselected the new client in Companion. The manual span restored map, Baganator and chat without panel input or reload at 08:55:18 and 08:55:23. Character stayed closed until C. Sampled it at 08:56:00 through 08:56:06 and closed it again. It remained closed after reload through 08:56:25. Restored the window and ran /logout. Alternate HUD disappeared, the native countdown was clear and the client reached character selection."
   ],
   "observations": {
     "span_pixels": [
@@ -38,15 +38,16 @@
       "widenForLog": false,
       "quest_open": true
     },
-    "comparison": "Map and backpack rectangles matched before Apply and after reload. Detached chat differed by less than 0.001 physical pixel. Character stayed closed until C reopened it at the same Mainhand rectangle. The active layout changed from 5 to 9 on Apply. No current taint log."
+    "comparison": "Maximum absolute difference in physical x, y, width or height versus sample 40 (08:49:34) was under 0.001 pixel for all four panels. Layout 5. The original DPP profile still clipped the player frame and raised the bar. Level 2 recorded the OffhandGamepadSafePopup global read on Escape, with no blocked action or new BugGrabber message."
   },
   "deferred": [
     "Collapsed quest pane, other monitor layouts, controller, combat and instance transitions.",
     "Native Character pane with DPP disabled, ElvUI profile transfer and reporter acceptance.",
-    "Other DefaultUI++ layouts and versions. The subsequent Centered fit on 0.8.4 is documented separately."
+    "Applying the linked HUD and fitting the DPP player frame on this exact ZIP. The earlier layouts52-07 run separately checked a fitted Centered profile.",
+    "Minimal addon controls and popup keys other than the automatic display offer."
   ],
   "evidence": "docs/BETA52-LAYOUTS.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta51-d67da008.json",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-layouts52-07.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/Chattynator/Bridge.lua": "d8a8f7b5da00ba0d742686cba9c11006fbdc86493afd8e7737c1ca29faa51ed9",
@@ -77,7 +78,7 @@
     "Core/ClientRuntime.lua": "fc894ca7db42e1ed4077fad0b4f4ff4d2496bbff94d5f850475783ad49c6ddf3",
     "Core/Config.lua": "54538ffbd7bd0886264a5c8a25395a66fc290a3ac876208977af53c0a27668ff",
     "Core/HUDTransientFrames.lua": "2570e9ec6d8b5c06808ed633baebf5e2107184f6b7e3dbb6a578839ef7dddc4f",
-    "Core/Init.lua": "97122d48c72eecd8b57edfa0f2c44a0b3e04f9115970c4f0c0f9c9f8ac7edec8",
+    "Core/Init.lua": "8b43da1b6a299ab2e05446939cb9eebd1ea0b923c09be516f497df582f395c30",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/ManualCanvas.lua": "a1298707f8ce67b61f8bb6880577706c6e1f47519ea66bb4c46eb7731f5c70dd",
     "Core/MapScale.lua": "5c5707dce1583de21bd33647fa4315d2d12474d709b86a0cfbac0ddb5e37ab7c",
@@ -88,10 +89,10 @@
     "Core/WorkspaceToggleKeys.lua": "e27997523325533b98bffafb15a2227ebcc2c4027a2a77d6991cffc6652e36e9"
   },
   "openmap_provider": {
-    "version": "v0.8.19",
-    "upstream_commit": "bd241ab0569f8c37ac732295188cbb5a3e70d43f",
+    "version": "v0.8.19.1",
+    "upstream_commit": "1d70890763aa555546198888dfd4add5400a4cae",
     "source_fingerprints": {
-      "OpenMap.toc": "de1653703c18df5a403b7fb9417f7f17d8b869eb5a48a87d1c8e58edb1733b2d",
+      "OpenMap.toc": "21cd358cd36953bc5a890a46478b08ba4e27691b5e973ee9a611fc4cca57ca6d",
       "API.lua": "6faac44e93463091b2a03e66821f75ffc6ae60959a64fe38eebe72cf782f5eb1",
       "Core.lua": "322f16f12cba02376a0d7cfcbdc26e85a53f09ba5352ed26b9144377fa58face",
       "Init.lua": "30dfc5d2262760f9b11ad1e44f0ef476d12f971a0be30c950a9181d8a94efbcc",

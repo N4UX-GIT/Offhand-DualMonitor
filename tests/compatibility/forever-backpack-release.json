@@ -2,31 +2,31 @@
   "schema": 1,
   "hash_mode": "utf8-lf",
   "id": "forever-backpack-release",
-  "client": "Forever 1.60.1.71427",
+  "client": "Forever 1.60.1.71542",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
-  "recorded_at": "2026-12-17",
-  "candidate": "09a842c5",
-  "package_sha256": "34fcb0c5eb6cb6901239abbd7739f825fb23b98d8d9b51f4a05e77c61b68c32f",
+  "recorded_at": "2026-12-18",
+  "candidate": "Offhand 2.1.5-beta.52 RC2",
+  "package_sha256": "165ab850414d0503dc7dddf38701ad66ee664dd538e89b8db307e03958316244",
   "providers": {
-    "Offhand": "2.1.5-beta.51 layouts52-05",
+    "Offhand": "2.1.5-beta.52",
     "Companion": "2.1.9-beta.8 portable",
     "Bags": "Blizzard combined, Baganator 874, Syndicator 295",
-    "Character": "DefaultUIPlusPlus 0.8.4",
-    "Chat": "Chattynator 249",
-    "Map": "OpenMap 0.8.19, API 1.7"
+    "Character": "DefaultUIPlusPlus 0.8.5",
+    "Chat": "Chattynator 250",
+    "Map": "OpenMap 0.8.19.1, API 1.7"
   },
   "companion_sha256": "2df1c0f59d726d29cc5f0451c017eb609d29d935562ab5cc07ffa0a9b538b79b",
   "cases": {
-    "native-to-baganator": "With Blizzard combined bags visible on Offhand and no merchant open, enabled Baganator for this character. Native bag visible at 00:36:08 before reload. Only Baganator was visible on Offhand at 00:36:22, before bag input.",
-    "bag-key-keep-open": "With keepBagToggleOpen enabled, pressed the bound B key between 00:36:27 and 00:36:34. The visible backpack rectangle did not change.",
-    "closed-reload-and-reopen": "The local helper used the visible Baganator CloseButton. Neither bag was visible at 00:36:39 before reload or at 00:36:54 after reload. B reopened Baganator on Offhand at 00:36:58."
+    "native-to-baganator": "PID 33836. Enabled Baganator with the combined Blizzard backpack visible and merchant closed at 08:48:36. Only Baganator appeared after reload at 08:48:51, before bag input.",
+    "bag-key-keep-open": "B with keepBagToggleOpen enabled left the bag at the same position through 08:49:04.",
+    "closed-reload-and-reopen": "Used the QA control to click the Baganator CloseButton at 08:49:05. Both backpacks stayed closed after reload at 08:49:19. B reopened Baganator at 08:49:21."
   },
-  "observations": "Forever PID 22480, Companion PID 52596. Keyboard and mouse on a 4000 x 2560 span. Baganator lower left was (894, 15) pixels at handoff and (886, 27) after reopening.",
+  "observations": "Keyboard and mouse, Companion PID 47144, 4000 x 2560. Native backpack at (901, 20), Baganator at (894, 15) after handoff and (886, 27) on reopen in physical pixels. Linked layout pending. No new BugGrabber messages or Offhand blocked actions logged.",
   "deferred": [
     "Controller, combat and merchant interactions."
   ],
   "evidence": "docs/BETA52-LAYOUTS.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-beta51-d67da008.json",
+  "previous_receipt": "tests/compatibility/forever-backpack-release-layouts52-07.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "be598e6e30f3636ede52ba8817cab334842068058437683fb9e427f8d0ca62c3",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -37,7 +37,7 @@
     "Core/CanvasBackpackState.lua": "8973b7b13252b87bb06f3a99e882483788be04c5a5e3b435cf6e0daede6a8148",
     "Core/CanvasForeverBags.lua": "454bcbf7e859fe10dc84cf1c55e788ce73ed93b1b625de4787a99e6714a993ef",
     "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
-    "Core/Init.lua": "97122d48c72eecd8b57edfa0f2c44a0b3e04f9115970c4f0c0f9c9f8ac7edec8",
+    "Core/Init.lua": "8b43da1b6a299ab2e05446939cb9eebd1ea0b923c09be516f497df582f395c30",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
     "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",

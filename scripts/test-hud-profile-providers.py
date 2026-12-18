@@ -15,11 +15,19 @@ REVIEWED = {
     "ElvUI/Game/Shared/General/Movers.lua": "3f131ccb3282025ffd9b9d80987a5d901ced07c94b0120f5edcd76a22fdc6cbb",
 }
 
-DAYLIGHT = {
+DAYLIGHT_BASE = {
     "DaylightUI/EditMode.lua": "f486dbd7ff3f4b5290e6655d7b3cdc05f0ad2473e4d68791d38e24e84b0f856c",
     "DaylightUI/EditModeBase.lua": "e7e37d62790289c4218d3e301bcfa6863fce133c1865279f90a9c4bd33abdaec",
-    "DaylightUI/Profiles.lua": "065bdc9949e3d8e3bd6eef654109c62ff3ebdffc39e74b7f8480fb7270082ca6",
-    "DaylightUI_ActionBars/Bars.lua": "837a62f9895dd635f60d2445c8d2cde8379a2d2370d7881b162694fdf3d98ce2",
+}
+# Match complete reviewed sets. Mixing Profiles and Bars from different
+# versions could otherwise pass a per-file allowlist.
+DAYLIGHT = {
+    "2.8.6": ("065bdc9949e3d8e3bd6eef654109c62ff3ebdffc39e74b7f8480fb7270082ca6",
+              "837a62f9895dd635f60d2445c8d2cde8379a2d2370d7881b162694fdf3d98ce2"),
+    "3.0.1": ("5260471f1f2b44988c212940a0942391335e043bb4634690dbc8ceac312bfc9b",
+              "907d147c4d421fdf3a7b342035ddb0d7424d4a171fce61cad73a63a191ff2e6b"),
+    "3.0.2": ("5260471f1f2b44988c212940a0942391335e043bb4634690dbc8ceac312bfc9b",
+              "b3bc71ea5afa37ac4764227371a9c3a0b37f9a4c9632309415aca33369ab9f5a"),
 }
 
 
@@ -34,14 +42,23 @@ def reviewed_sources(folder, digests):
 
 
 def replay_daylight(folder, offhand):
-    sources = reviewed_sources(folder, DAYLIGHT)
+    toc = (folder / "DaylightUI/DaylightUI.toc").read_text(encoding="utf-8-sig")
+    version = re.findall(r"^## Version:\s*(\S+)", toc, re.M)
+    if len(version) != 1 or version[0] not in DAYLIGHT:
+        raise SystemExit("Unreviewed DaylightUI version. Review before updating the replay.")
+    profiles_hash, bars_hash = DAYLIGHT[version[0]]
+    sources = reviewed_sources(folder, {
+        **DAYLIGHT_BASE,
+        "DaylightUI/Profiles.lua": profiles_hash,
+        "DaylightUI_ActionBars/Bars.lua": bars_hash,
+    })
     # Only load the Extra Abilities layout part. Bars.Build needs live frames.
     bars = sources.pop("Bars")
     extra = bars[bars.index("local function extraEntry("):bars.index("function Bars.Enable(")]
     modules = [f"local function load{name}(...)\n{source}\nend" for name, source in sources.items()]
     modules.append("local function loadExtra(DUI, ns, Bars)\n" + extra + "\nend")
     fixture = (ROOT / "tests/support/daylight-profile-replay.lua").read_text(encoding="utf-8")
-    subprocess.run(["lua", "-", str(ROOT)], input="\n".join([*modules, fixture]).encode("utf-8"),
+    subprocess.run(["lua", "-", str(ROOT), version[0]], input="\n".join([*modules, fixture]).encode("utf-8"),
                    cwd=offhand, check=True)
 
 
@@ -51,7 +68,7 @@ def main():
     parser.add_argument("--offhand", type=Path, default=ROOT,
                         help="Offhand folder to exercise (defaults to the checkout)")
     parser.add_argument("--daylight-addons", type=Path,
-                        help="Also replay DaylightUI 2.8.6 from an extracted Forever release")
+                        help="Also replay a reviewed DaylightUI release (" + ", ".join(DAYLIGHT) + ")")
     args = parser.parse_args()
     sources = reviewed_sources(args.addons, REVIEWED)
 

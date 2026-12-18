@@ -21,6 +21,8 @@ REVIEWED = {
                 "9412325fc889b9986a1d0e8f8239e7484cd34a2ea61b25a8d9caa096afd1e8d6"),
     "v0.8.19": ("bd241ab0569f8c37ac732295188cbb5a3e70d43f",
                 "eee6c836a7850dcefd8d1d72253af1df9606df28f30cd313d8158eeda94eb2e6"),
+    "v0.8.19.1": ("1d70890763aa555546198888dfd4add5400a4cae",
+                  "eee6c836a7850dcefd8d1d72253af1df9606df28f30cd313d8158eeda94eb2e6"),
 }
 
 
@@ -88,7 +90,7 @@ def main():
             path.write_bytes(source)
             command = ["lua", "tests/support/openmap-provider-replay.lua", directory, tag]
             subprocess.run(command, cwd=ROOT, check=True)
-            if tag == "v0.8.19":
+            if tag in ("v0.8.19", "v0.8.19.1"):
                 subprocess.run([*command, "widenForLog"], cwd=ROOT, check=True)
 
 

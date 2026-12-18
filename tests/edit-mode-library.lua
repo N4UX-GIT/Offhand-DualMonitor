@@ -601,8 +601,19 @@ for _, retail in ipairs({false, true}) do
     assert(not OffhandLayoutDB.slots.keyboard and OffhandLayoutDB.entries["Two screens"].text=="0 23")
     resize(true)
     assert(observe() and not popup)
+    -- The post-wizard message can still be open on the first restore.
+    -- It must yield to Apply before Retail's legacy selector changes rows.
+    local hidePopup = addon.HidePopup
+    addon._gamepadSafePopup = {popupKey="OFFHAND_WORKSPACE_READY"}
+    addon.HidePopup = function(_, key)
+        assert(key=="OFFHAND_WORKSPACE_READY")
+        addon._gamepadSafePopup.popupKey=nil
+    end
+    assert(observe() and addon._gamepadSafePopup.popupKey=="OFFHAND_WORKSPACE_READY")
     resize(false)
-    assert(observe() and popup.req.name=="One screen")
+    assert(observe() and popup and popup.req.name=="One screen", "first restore lost its Apply offer")
+    assert(not addon._gamepadSafePopup.popupKey and data.activeLayout==offset+1 and saves==beforeSetup)
+    addon.HidePopup,addon._gamepadSafePopup=hidePopup,nil
     popup.dialog.OnAccept({},popup.req)
     popup=nil
     assert(data.activeLayout==offset+2 and #data.layouts==2 and data.layouts[1].systems[1].x==23)

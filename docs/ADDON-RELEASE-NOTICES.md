@@ -6,6 +6,13 @@ and character swaps do not repeat the notice. Downgrades preserve a newer
 acknowledgement. A saved setup handoff takes priority on that login; the notice
 remains unread. The player can always reopen it with `/offhand whatsnew`.
 
+Beta 52 shows automatic first-run pairing, switching HUDs and Windows
+Companion Beta 8 on Retail. Forever adds a DefaultUI++ profile page and
+a page on the setup tip and logout fixes before the Companion page.
+Other clients see only the Companion page. The first-run guide still
+takes priority. The layout pages describe conditions for automatic
+pairing and the separate free slot needed to apply a saved copy.
+
 The revised Beta 51 guide has seven pages on Forever. The first explains
 how to save and import Offhand Layouts and when a free character slot is
 needed. The second covers linking HUDs and panel presets to display modes

@@ -675,10 +675,21 @@ local function GetGamepadSafePopup()
     alternate:SetScript("OnClick", function() Finish("OnAlt") end)
     frame:SetScript("OnHide", function(self)
         local definition = self.definition
+        local layoutReload = self.popupKey == "OFFHAND_MAINHAND_LAYOUT_RELOAD"
+        if self.displayEscape then
+            self.displayEscape = nil
+            for i = #UISpecialFrames, 1, -1 do
+                if UISpecialFrames[i] == "OffhandGamepadSafePopup" then
+                    table.remove(UISpecialFrames, i)
+                    break
+                end
+            end
+        end
         self.popupKey, self.definition, self.data = nil, nil, nil
         if definition and type(definition.OnHide) == "function" then
             definition.OnHide(self)
         end
+        if layoutReload and Offhand.WhatsNew then Offhand.WhatsNew:RefreshForeverRecovery() end
         if Offhand._layoutRecoveryDeferred then Offhand:RefreshSetupRecoveryPriority() end
     end)
     frame:Hide()
@@ -690,6 +701,9 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
     local recoveryPopup = popupKey == "OFFHAND_CONFIRM_RECOVERY"
     local helpPopup = popupKey == "OFFHAND_SETTINGS_HELP"
     local readyPopup = popupKey == "OFFHAND_WORKSPACE_READY"
+    -- Forever reuses a shared popup for CAMP. A pending display offer can
+    -- taint its countdown and block CancelLogout when the timer expires.
+    local displayOffer = self.isForever and popupKey == "OFFHAND_DISPLAY_SWITCH"
     local definition = StaticPopupDialogs and StaticPopupDialogs[popupKey]
     local setupPopup = popupKey == "OFFHAND_DOWNLOAD_LINK" or popupKey == "OFFHAND_POWERTOYS_LINK"
         or popupKey == "OFFHAND_SETUP_MANUAL_RELOAD"
@@ -709,6 +723,7 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         or popupKey == "OFFHAND_CHARACTER_SETUP"
         or (popupKey ~= nil and Offhand.HUDTransfer and Offhand.HUDTransfer.reloadPopup == popupKey)
         or readyPopup
+        or displayOffer
         or (definition and definition.offhandAltBeforeHide)
     if not self:IsGamepadUIEnabled() and not setupPopup and not recoveryPopup and not helpPopup then
         if StaticPopup_Show then return StaticPopup_Show(popupKey, textArg1, textArg2, data) end
@@ -787,6 +802,11 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         left = left + buttonWidth + gap
     end
     PositionGamepadSafeFrame(frame, placementBounds)
+    -- Only this keyboard prompt replaces a native hideOnEscape dialog.
+    if displayOffer and UISpecialFrames and not self:IsGamepadUIEnabled() then
+        table.insert(UISpecialFrames, "OffhandGamepadSafePopup")
+        frame.displayEscape = true
+    end
     frame:Show()
     if setupPopup and not self:IsGamepadUIEnabled() and editValue ~= nil then
         if frame.EditBox.HighlightText then frame.EditBox:HighlightText() end
@@ -1610,6 +1630,8 @@ if Offhand.isRetail or Offhand.isForever then eventFrame:RegisterEvent("PLAY_MOV
 if Offhand.isForever then
     eventFrame:RegisterEvent("INPUT_DEVICE_INTERFACE_TRANSITION")
     eventFrame:RegisterEvent("CVAR_UPDATE")
+    eventFrame:RegisterEvent("PLAYER_CAMPING")
+    eventFrame:RegisterEvent("PLAYER_QUITING")
 end
 eventFrame:RegisterEvent("PLAYER_CONTROL_LOST")
 eventFrame:RegisterEvent("PLAYER_CONTROL_GAINED")
@@ -1702,6 +1724,14 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             Offhand:Print(L["MSG_LOADED"], Offhand.fullVersion or Offhand.version)
         end
 
+    elseif event == "PLAYER_CAMPING" or event == "PLAYER_QUITING" then
+        -- Leave only Blizzard's Cancel button during the countdown. The
+        -- player can still cancel logout, so don't begin teardown here.
+        local card = Offhand._gamepadSafePopup
+        if card and card.popupKey == "OFFHAND_DISPLAY_SWITCH" then
+            if Offhand.WhatsNew then Offhand.WhatsNew.afterRecovery = nil end
+            card:Hide()
+        end
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
             Offhand.Canvas:ResetForeverMapZone(false)

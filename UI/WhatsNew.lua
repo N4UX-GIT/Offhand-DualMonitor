@@ -8,6 +8,9 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.52"] = { pages = {"COMPANION"}, prefix = "WHATS_NEW_52_",
+        retailPages = {"PAIR", "SWITCH", "COMPANION"},
+        foreverPages = {"PAIR", "SWITCH", "DPP", "FIXES", "COMPANION"} },
     ["2.1.5-beta.51"] = { pages = {"ADDONS"}, prefix = "WHATS_NEW_51_",
         foreverPages = {"LAYOUTS", "DISPLAYS", "HUD", "PROFILES", "ADDONS", "FOREVER", "BAGS"} },
     ["2.1.5-beta.50"] = { pages = {"SETUP", "ADDONS", "GAMEPAD", "HUD", "COMPANION"}, prefix = "WHATS_NEW_50_" },
@@ -310,11 +313,20 @@ function WhatsNew:Interrupt()
 end
 
 local recoveryChoices = { OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT = true, OFFHAND_FOREVER_RESTORE_LAYOUT = true }
-local nativeRecovery
+local nativeRecovery, displayOffer
 local function RecoveryChoiceVisible()
     local card = Offhand._gamepadSafePopup
     return nativeRecovery and nativeRecovery:IsShown()
-        or card and recoveryChoices[card.popupKey] and card:IsShown()
+        or displayOffer and displayOffer:IsShown()
+        or card and (recoveryChoices[card.popupKey] or card.popupKey == "OFFHAND_MAINHAND_LAYOUT_RELOAD")
+            and card:IsShown()
+end
+
+-- The linked HUD offer is created on demand and may use either popup host.
+function WhatsNew:DisplayOfferChanged(frame, shown)
+    if shown then displayOffer = frame
+    elseif displayOffer == frame then displayOffer = nil end
+    self:RefreshForeverRecovery()
 end
 
 function WhatsNew:RefreshForeverRecovery()
@@ -517,6 +529,8 @@ function WhatsNew:Open(metrics)
     dialog.pages = release and release.pages
     if release and release.foreverPages and Offhand.isForever then
         dialog.pages = release.foreverPages
+    elseif release and release.retailPages and Offhand.isRetail then
+        dialog.pages = release.retailPages
     end
     local coaPage = CoAPage(release)
     if coaPage then dialog.pages = {coaPage, unpack(release.pages)} end

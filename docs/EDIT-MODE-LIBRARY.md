@@ -1,7 +1,21 @@
-# Offhand Layouts for Forever
+# Offhand Layouts for Retail and Forever
 
 Upgrading leaves Blizzard layouts in place. The library starts empty for a character
 who has never used it. Opening Edit Mode or logging in does not start an import.
+
+## First setup
+
+On Retail, use a keyboard and mouse. Save your Blizzard HUD on one screen
+and begin the guide before spanning. When prompted, span WoW, confirm
+placement and choose **Create Mainhand HUD Layout**. If both exports are
+available and the library is empty, Offhand saves and links **One screen**
+and **Two screens**. Linking these copies needs no extra Blizzard slots.
+
+Creating the Mainhand layout still needs room in Blizzard Edit Mode. The
+first **Apply** also needs one free character slot for a shared working
+layout. After resizing, confirm **Apply** and reload if asked before you
+move frames. Check the active copy before saving. If you already have a
+library or started with the window spanned, use the manual options below.
 
 ## Copy existing layouts
 
