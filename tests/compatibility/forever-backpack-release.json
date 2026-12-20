@@ -6,34 +6,34 @@
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-20",
   "candidate": "Offhand 2.1.5-beta.54",
-  "package_sha256": "ed94d9841ff18848fb88bb99d3bb388630036f53ff86230fe0526afd879e265d",
+  "package_sha256": "13c08fae1694bd123842e86eab10aab0b3374bef08472de2a58b4a4a60e43d88",
   "providers": {
     "Offhand": "2.1.5-beta.54",
     "Companion": "2.1.9-beta.9",
-    "Map": "OpenMap 0.8.19.2 with widenForLog enabled and quest pane expanded",
+    "Map": "OpenMap 0.8.19.2 loaded with the map closed",
     "Bags": "Blizzard combined bags to Baganator 876 with Syndicator 296",
     "Chat": "Blizzard primary chat",
     "Character": "Blizzard CharacterFrame"
   },
   "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
   "cases": {
-    "native-to-baganator": "At 16:27:15 the combined Blizzard backpack was open at 2030,14 516x416. After enabling Baganator and reloading, Baganator alone was visible at 2022,14 523x574 at 16:27:31 before the first bag key.",
-    "bag-key-keep-open": "With keep-open enabled the B key left the bag visible at 2022,14 523x574 at 16:27:33.",
-    "closed-reload-and-reopen": "The Baganator close button dismissed the bag at 16:27:35. It stayed closed through reload at 16:27:49. B reopened it on Offhand at 2037,26 523x574 at 16:27:50."
+    "native-to-baganator": "At 18:02:28 the combined Blizzard bag was open at 2030,14 516x416. After enabling Baganator and reloading, only Baganator was visible at 2022,14 523x574 at 18:02:46 before the first bag key.",
+    "bag-key-keep-open": "With keep-open enabled, pressing B left the bag at 2022,14 523x574 at 18:03:00.",
+    "closed-reload-and-reopen": "The close button hid the bag at 18:03:02. At 18:03:18 it was still closed after reload. Pressing B restored it to Offhand at 2037,26 523x574 at 18:03:28."
   },
-  "observations": "Two 2560x1440 landscape displays, Mainhand right. Physical pixels from lower left. Out of combat. A temporary test addon changed provider selection, invoked the close button and recorded positions. B was actual keyboard input. No recorded Lua errors.",
+  "observations": "Two 2560x1440 displays with Mainhand right. Out of combat. Coordinates in physical pixels from lower left. A temporary helper switched providers, invoked the close button and recorded bounds. B was a keyboard input. The trace recorded no Lua errors.",
   "deferred": [
-    "Merchant and bank interactions, controller input, combat and right-click item use."
+    "Merchant and bank sessions, controller input, item interactions and combat."
   ],
-  "evidence": "docs/BETA54-RC.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-release-hud97.json",
+  "evidence": "docs/BETA54-RC4.md",
+  "previous_receipt": "tests/compatibility/forever-backpack-release-beta54-rc2.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "60749a5032f67781b28bdcd2e3cf6eacfb671533ec24ad16b628110953d404ba",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
     "Core/AddonResilience.lua": "b6b86540dd4e0b099b09b87134eae9963a2ff6ac06c8df19a9624c78bc122438",
     "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
     "Core/Bridges.lua": "d3f2526232426c2c938f9b38186224041211d9dc05c0f417a6daa1420fd32259",
-    "Core/Canvas.lua": "16b2940107b15ab8233012f0aec4dfcc9f3f04f162b324150235f7eff6e3d09d",
+    "Core/Canvas.lua": "4ccf3c92aaa814292d7685240353dd0016a53b7bc33678e52a3b8aa8f3141134",
     "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
     "Core/CanvasForeverBags.lua": "d06c649d670744ed6132da58a5d7a48adecb2e3fce2c2fb8c55f3ca0308028e9",
     "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",

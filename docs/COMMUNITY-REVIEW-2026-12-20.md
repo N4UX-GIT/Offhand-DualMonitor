@@ -78,7 +78,7 @@ The bug forum also surfaced controller reticle centering, native combat text wit
 
 ## Group and loot prompts above Mainhand during combat
 
-**Reproduced offline and patched after RC2. Live confirmation remains open.**
+**Patched in RC4. Real combat and reporter confirmation remain open.**
 The [support channel](https://discord.com/channels/1491522138371391691/1551335554787057694)
 report at 16:08 and 16:16 described hearing an invitation while the buttons
 appeared in the gap above Mainhand. The report also mentioned requests to join
@@ -128,9 +128,18 @@ join during combat. Check that both buttons are visible immediately and that
 the native response works. Repeat for role selection and both loot prompts
 with an expendable item, including cancellation, expiration where applicable
 and a second open dialog. Check for blocked actions, Lua errors and taint.
-No response or item action was automated. The RC2 archive and installed addon
-exclude this patch. Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
-on the combined candidate, including a fresh workspace restart.
+No response or item action was automated. The [RC4 release pass](BETA54-RC4.md)
+included the patch, two out-of-combat neutral popup measurements and a full
+client restart. Both measurements placed the popup at Mainhand's horizontal
+center. They cannot establish visibility or button behavior during combat.
+
+## Beta 54 RC4 follow-up
+
+The release pass caught an additional persistence issue. Closing Group Finder
+with I left its saved open flag set on RC3. On RC4, the keyboard shortcut
+and the close button both kept Group Finder closed across reload. Switching
+tabs preserved its open state. Shift+P also kept Collections closed across
+reload. The [RC4 report](BETA54-RC4.md) records the live scope and limitations.
 
 ## Beta 54 RC2 follow-up
 

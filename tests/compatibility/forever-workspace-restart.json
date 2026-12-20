@@ -6,28 +6,28 @@
   "scope": "Workspace panels across a full Forever client exit, relaunch and span",
   "recorded_at": "2026-12-20",
   "candidate": "Offhand 2.1.5-beta.54",
-  "package_sha256": "ed94d9841ff18848fb88bb99d3bb388630036f53ff86230fe0526afd879e265d",
+  "package_sha256": "13c08fae1694bd123842e86eab10aab0b3374bef08472de2a58b4a4a60e43d88",
   "providers": {
     "Offhand": "2.1.5-beta.54",
     "Companion": "2.1.9-beta.9",
-    "Map": "OpenMap 0.8.19.2 with widenForLog enabled and quest pane expanded",
+    "Map": "OpenMap 0.8.19.2 with widenForLog disabled and quest pane visible",
     "Bags": "Baganator 876 with Syndicator 296",
     "Chat": "Chattynator 250 detached window via hyperlink handler",
     "Character": "Blizzard CharacterFrame"
   },
   "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
   "cases": [
-    "At 16:28:10 the expanded map was at 14,71 2531x1340, Baganator at 2022,26 523x574, detached chat at 1979,36 521x1380, Character at 120,709 757x581, Group Finder at 120,648 550x642 and Collections at 120,563 844x727. All six matched after reload at 16:28:27.",
-    "C closed Character at 16:28:29. At 16:28:45 after another reload, Character stayed closed and the other five retained those bounds.",
-    "After Restore Window, maximizing, exiting Forever and launching the same character in a new client, the first manual check after re-spanning at 16:31:58 found five matching windows and Character still closed. C restored Character at 16:31:59 and all six rectangles matched."
+    "At 18:06:05 OpenMap was at 314,50 1932x1361, Baganator at 2022,26 523x574, Chattynator at 1979,36 521x1380, Character at 120,709 757x581 and Group Finder at 120,648 550x642. All five matched after reload at 18:06:20.",
+    "I closed Group Finder. It stayed closed through a second reload at 18:06:42, with all four other windows unchanged.",
+    "Restored the window, maximized, exited normally and relaunched. After spanning again at 18:09:23 the same four windows matched, with Group Finder and Collections still closed. I reopened Group Finder and all five matched at 18:09:32."
   ],
-  "observations": "Mainhand right, 5120x1440 span. Same character, out of combat, default redirection. The private test helper recorded physical pixels, submitted placements to the addon and switched addon selection. The Companion and native bindings were operated through the desktop. No recorded Lua errors.",
+  "observations": "Same character out of combat. Mainhand right on a 5120x1440 span. Physical pixels from lower left. A temporary helper recorded bounds, called placement and provider functions and invoked close buttons. Native keyboard bindings and the Companion were exercised on the desktop. No recorded Lua errors.",
   "deferred": [
-    "Restart on other monitor topologies, character switches, combat and controllers.",
-    "Other users’ saved placements, MoveAny and different provider versions."
+    "Other topologies, character switches, other provider versions and MoveAny.",
+    "Real combat prompts and controller input."
   ],
-  "evidence": "docs/BETA54-RC.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-hud97.json",
+  "evidence": "docs/BETA54-RC4.md",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta54-rc2.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "60749a5032f67781b28bdcd2e3cf6eacfb671533ec24ad16b628110953d404ba",
     "Bridges/Chattynator/Bridge.lua": "793b9d8d09616426c3c8ccefe04a621c28ecb44b9e729b3e326dbf78622857dc",
@@ -42,7 +42,7 @@
     "Core/AddonResilience.lua": "b6b86540dd4e0b099b09b87134eae9963a2ff6ac06c8df19a9624c78bc122438",
     "Core/BagPersistence.lua": "c293b8adc42d6c85fe8823ddfb92f66e04be10e2cad04f5905be559a00ed5f35",
     "Core/Bridges.lua": "d3f2526232426c2c938f9b38186224041211d9dc05c0f417a6daa1420fd32259",
-    "Core/Canvas.lua": "16b2940107b15ab8233012f0aec4dfcc9f3f04f162b324150235f7eff6e3d09d",
+    "Core/Canvas.lua": "4ccf3c92aaa814292d7685240353dd0016a53b7bc33678e52a3b8aa8f3141134",
     "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
     "Core/CanvasChat.lua": "a46bad6018f5e7f1cb37f6413668fb01c03df74370db8a3c871cdd611a3731a9",
     "Core/CanvasCompatibility.lua": "cd104b660ffe85024433f1401b4aebd65837acf27a68d2f2fd7505ff42786011",
@@ -57,7 +57,7 @@
     "Core/CanvasPersistence.lua": "7e14c21c5a84381f393e8f34df0a8aaed1e2337c05c505db53db495a88c4b029",
     "Core/ClientRuntime.lua": "fc894ca7db42e1ed4077fad0b4f4ff4d2496bbff94d5f850475783ad49c6ddf3",
     "Core/Config.lua": "6e53babcca8c071b75b8fdc190b4ab053c07db2afbf31496832061b900bf562b",
-    "Core/HUDTransientFrames.lua": "121c4631de8f75e6557eedf661ed707d632abb542b491c33232f54a29c15420f",
+    "Core/HUDTransientFrames.lua": "3fad41ad4f13d4716427ec5bac64ebcedb467cdce49bd89109664fd44ceadeea",
     "Core/Init.lua": "93ef4b04f24316c8ff851321ec5c2327935a5ed103fb8690f36bd77277a034a6",
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/ManualCanvas.lua": "a1298707f8ce67b61f8bb6880577706c6e1f47519ea66bb4c46eb7731f5c70dd",
@@ -83,6 +83,6 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 26708,
-  "after_pid": 5392
+  "before_pid": 40600,
+  "after_pid": 15300
 }
