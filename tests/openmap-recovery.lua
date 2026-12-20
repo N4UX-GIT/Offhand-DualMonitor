@@ -80,7 +80,7 @@ OpenMapDB.worldmap={}; Refuses("contract"); OpenMapDB.worldmap=db
 map.shown=false; Refuses("hidden"); map.shown=true
 map.forbidden=true; Refuses("unavailable"); map.forbidden=false
 map.maximized=true; Refuses("maximized"); map.maximized=false
-db.windowScale=.6; Refuses("unavailable"); db.windowScale=.5
+db.windowScale=.6; Refuses("scale-mismatch"); db.windowScale=.5
 db.windowSize={800,700}; Refuses("unavailable"); db.windowSize=oldSize
 local valid=db.window; db.window={}; Refuses("contract"); db.window=valid
 IsInInstance=function() return true, "arena" end; Refuses("blizzard")

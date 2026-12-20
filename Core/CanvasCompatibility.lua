@@ -458,6 +458,7 @@ local notifiedConflicts = {}
 function Compatibility.FormatConflictMessage(conflict)
     local L = Offhand.L or {}
     if conflict.kind == "worldmap-mover" then
+        if conflict.messageKey then return L[conflict.messageKey] end
         local fmt = L["COMPAT_CONFLICT_WORLDMAP_MOVER"]
             or "Conflict: %s is moving the World Map ahead of %s. Disable %s's window movement option if the map snaps back."
         return string.format(fmt, conflict.mover, conflict.owner, conflict.mover)

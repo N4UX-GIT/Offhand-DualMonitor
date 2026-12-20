@@ -2571,6 +2571,10 @@ SlashCmdList["OFFHAND"] = function(msg)
                 Offhand:Print("Compatibility diagnostics: %s.", compatibility)
             end
         end
+        if fullDiagnostics and Offhand.HUD and Offhand.HUD.GetForeverInviteDiagnostics then
+            local invites = Offhand.HUD:GetForeverInviteDiagnostics()
+            if invites then Offhand:Print("Invite placement: %s.", invites) end
+        end
         if fullDiagnostics and Offhand.CanvasCompatibility then
             Offhand:Print("Map integrations: %s.", Offhand.CanvasCompatibility.GetMapIntegrationDiagnostics())
             local placement = Offhand.CanvasCompatibility.GetMapPlacementDiagnostics

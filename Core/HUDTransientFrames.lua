@@ -215,6 +215,55 @@ function Transient.Install(HUD, services)
         end
     end
 
+    -- Requested only by detailed diagnostics while a prompt is still visible.
+    -- Use known frame identities, never invite text, sender names or popup data.
+    function HUD:GetForeverInviteDiagnostics()
+        if not Offhand.isForever then return end
+        local function Label(frame)
+            if frame == UIParent then return "UIParent" end
+            if frame then
+                for _, name in ipairs(specialPopupNames) do
+                    if frame == _G[name] then return name end
+                end
+            end
+            return "other"
+        end
+        local function Inspect(frame)
+            local forbidden = frame:IsForbidden()
+            if not IsPlainValue(forbidden) or forbidden then return end
+            local shown = frame:IsShown()
+            if not IsPlainValue(shown) or not shown then return end
+            if not frame.IsAnchoringRestricted or not frame.IsAnchoringSecret then return "anchor=unavailable" end
+            local restricted, secret = frame:IsAnchoringRestricted(), frame:IsAnchoringSecret()
+            if not IsPlainValue(restricted) or restricted or not IsPlainValue(secret) or secret then
+                return "anchor=restricted"
+            end
+            local p, scale, parent = ReadPopupPoint(frame), frame:GetEffectiveScale(), frame:GetParent()
+            if not p or not OrdinaryNumber(scale) or not IsPlainValue(parent) then return "anchor=unavailable" end
+            local gate = frame == _G.GuildInviteFrame and "deferred" or (CanMoveCombatPopup(frame) and "pass" or "blocked")
+            return string.format("parent=%s scale=%.3f anchor=%s/%s/%s(%.1f,%.1f) combatChecks=%s",
+                Label(parent), scale, p[1], Label(p[2]), p[3], p[4], p[5], gate)
+        end
+        local reports = {}
+        local function Add(kind, frame)
+            if not IsPlainValue(frame) or not frame then return end
+            local ok, info = pcall(Inspect, frame)
+            if ok and info then reports[#reports+1] = kind .. " " .. info end
+        end
+        if StaticPopup_FindVisible then
+            for _, kind in ipairs({"PARTY_INVITE", "GROUP_INVITE_CONFIRMATION"}) do
+                local ok, frame = pcall(StaticPopup_FindVisible, kind)
+                if ok then Add(kind, frame) end
+            end
+        end
+        Add("LFGInvitePopup", _G.LFGInvitePopup)
+        Add("GuildInviteFrame", _G.GuildInviteFrame)
+        if #reports > 0 then
+            return "redirect=" .. (Offhand.db and Offhand.db.seamRedirect and "on" or "off")
+                .. " | " .. table.concat(reports, " | ")
+        end
+    end
+
     local function PositionForeverCombatPopups()
         if Offhand._loggingOut or not InCombatLockdown()
             or not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect then return end

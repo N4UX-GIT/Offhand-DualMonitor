@@ -1,7 +1,8 @@
 # Compatibility regression baseline
 
 The [Beta 54 OpenMap investigation](BETA54-OPENMAP.md) covers mixed-height
-workspace recovery, UI scale changes and interrupted corner resizing.
+workspace recovery, closed-map HUD scale changes, Shifter pins and zoom,
+interrupted corner resizing and left-Mainhand invite placement.
 Its local candidate needs new live evidence.
 
 The [Beta 54 RC2 run](BETA54-RC.md) covers the current Forever backpack and

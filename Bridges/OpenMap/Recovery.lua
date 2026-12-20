@@ -358,8 +358,12 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
     local restoring = autoCurrent == "restore"
     local scaleOwner = API.GetMapScaleOwner()
     if scaleOwner and (autoCurrent or localScale ~= db.windowScale) then return nil, "owner" end
-    if not localScale or math.abs(localScale - db.windowScale) > .001
-        or not mapWidth or not mapHeight or mapWidth <= 0 or mapHeight <= 0 then
+    if localScale and math.abs(localScale - db.windowScale) > .001 then
+        -- A disabled mover can leave its zoom on the visible frame until
+        -- OpenMap opens again. Don't turn that transient scale into a save.
+        return nil, restoring and "settling" or "scale-mismatch"
+    end
+    if not localScale or not mapWidth or not mapHeight or mapWidth <= 0 or mapHeight <= 0 then
         return nil, restoring and "settling" or nil
     end
     local sidebarWidth = Contract.GetWindowSidebarWidth(map, db)
@@ -706,6 +710,7 @@ local reasonKeys = {
     unspanned="OPENMAP_RECOVERY_UNSPANNED", owner="OPENMAP_RECOVERY_OWNER", busy="OPENMAP_RECOVERY_BUSY",
     contract="OPENMAP_RECOVERY_CONTRACT", blizzard="OPENMAP_RECOVERY_BLIZZARD", disabled="OPENMAP_RECOVERY_DISABLED",
     gamepad="OPENMAP_RECOVERY_GAMEPAD", ["workspace-fit"]="OPENMAP_WORKSPACE_FIT",
+    ["scale-mismatch"]="OPENMAP_RECOVERY_SCALE_MISMATCH",
 }
 
 function Recovery:ReportFailure(reason)

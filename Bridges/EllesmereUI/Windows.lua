@@ -599,6 +599,20 @@ function bridge:OwnsFeature(feature)
     return feature == "chatBubbles" and EllesmereOwnsChatBubbles()
 end
 
+-- A Character pin alone can dock a visible map, but is not a persistent map
+-- override. Keep it in diagnostics and avoid warning every Shifter user.
+function bridge:GetOwnershipConflicts()
+    if not API.IsForeverClient() or not ns.ShifterSettings or API.IsGamepadUIEnabled() then return end
+    local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+    if not loaded or not loaded("EllesmereUIQoL") then return end
+    local positions, scales = ns.ShifterSettings()
+    if not positions or not (positions.WorldMapFrame or scales.WorldMapFrame) then return end
+    return {{
+        id = "worldmap-mover:EllesmereUIShifter", order = 21,
+        kind = "worldmap-mover", messageKey = "COMPAT_CONFLICT_SHIFTER_MAP",
+    }}
+end
+
 -- Before the span on Forever, advise exporting the EllesmereUI profile while
 -- EllesmereUI can export it.
 function bridge:GetSetupNotes(context)

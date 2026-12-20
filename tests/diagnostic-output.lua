@@ -137,7 +137,8 @@ addon.Canvas = {
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/BlizzMove/Bridge.lua", "Bridges/ClassicUIForever/Bridge.lua",
     "Bridges/Leatrix/Maps.lua", "Bridges/MapUtils/Bridge.lua", "Bridges/MapWise/Data.lua", "Bridges/MoveAny/Bridge.lua",
     "Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua", "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua",
-    "Bridges/OpenMap/Init.lua", "Bridges/SegundaPantalla/Bridge.lua", "Bridges/EllesmereUI/Bridge.lua" })
+    "Bridges/OpenMap/Init.lua", "Bridges/SegundaPantalla/Bridge.lua", "Bridges/EllesmereUI/Bridge.lua",
+    "Bridges/EllesmereUI/Windows.lua" })
 local dialogueProbe = probe("dialogue", "animation")
 addon.Bridges.GetDebugDiagnostics = function()
     local reports = {}
@@ -237,8 +238,38 @@ WorldMapFrame = {
 local placement = run("diag full")
 assert(placement:find("savedScale=0.850 anchor=TOPLEFT(2300.0,900.0)",1,true)
     and placement:find("rectUI(L/T/W/H)=1955.0/765.0/935.0/510.0 anchorMatch=yes",1,true)
-    and placement:find("EllesmereShifter=on mapPoint=yes mapScale=no characterPoint=no",1,true),placement)
-EllesmereUIDB.shifterEnabled=false
+    and placement:find("EllesmereShifter=on mapPoint=yes mapScale=no characterPoint=no guildInvitePoint=no",1,true),placement)
+do
+    local compat, pins = addon.CanvasCompatibility, EllesmereUIDB.shifterPositions
+    local function mapWarning()
+        for _, c in ipairs(compat.GetOwnershipConflicts()) do
+            if c.id == "worldmap-mover:EllesmereUIShifter" then return compat.FormatConflictMessage(c) end
+        end
+    end
+    addon.HUD.GetForeverInviteDiagnostics = function() return "redirect=on | PARTY_INVITE parent=UIParent" end
+    assert(run("diag full"):find("Invite placement: redirect=on | PARTY_INVITE",1,true))
+    assert(not run("diag"):find("Invite placement:",1,true))
+    addon.HUD.GetForeverInviteDiagnostics = nil
+    local oldLocale = addon.L
+    addon.L = { COMPAT_CONFLICT_SHIFTER_MAP = "Shifter notice" }
+    assert(mapWarning() == "Shifter notice" and compat.GetWorldMapExternalOwner() == "OpenMap")
+    loadedMapAddons.OpenMap = nil
+    assert(mapWarning() == "Shifter notice" and not compat.GetWorldMapExternalOwner())
+    pins.WorldMapFrame, pins.CharacterFrame, pins.GuildInviteFrame = nil, {}, {}
+    assert(not mapWarning() and run("diag full"):find("characterPoint=yes guildInvitePoint=yes",1,true))
+    EllesmereUIDB.shifterScales = {WorldMapFrame=.9}
+    assert(mapWarning() == "Shifter notice")
+    local oldGamepad = addon.IsGamepadUIEnabled
+    addon.IsGamepadUIEnabled = function() return true end
+    assert(not mapWarning())
+    addon.IsGamepadUIEnabled = oldGamepad
+    loadedMapAddons.EllesmereUIQoL = nil
+    assert(not mapWarning())
+    loadedMapAddons.OpenMap, loadedMapAddons.EllesmereUIQoL = true, true
+    EllesmereUIDB.shifterEnabled = false
+    assert(not mapWarning() and pins.GuildInviteFrame and EllesmereUIDB.shifterScales.WorldMapFrame==.9)
+    addon.L = oldLocale
+end
 OpenMapDB.worldmap.window[3]=2500
 placement=run("diag full")
 assert(placement:find("anchorMatch=no",1,true) and placement:find("EllesmereShifter=off",1,true))

@@ -437,6 +437,31 @@ if testGrips then
     checkRight(2300,900)
     pin=false
 
+    -- A second mover restores its own zoom while the provider's grip has
+    -- suspended normal placement. Disabling it leaves that scale on screen.
+    openRight()
+    local zoom
+    vendor.hooksecurefunc(map,"SetScale",function()
+        if zoom and map:GetScale()~=zoom then map:SetScale(zoom) end
+    end)
+    local saved = db.window
+    down=true
+    grips[1].scripts.OnMouseDown[1]()
+    zoom=.9
+    map:SetScale(1)
+    down=false
+    grips[1].scripts.OnMouseUp[1]()
+    zoom=nil
+    local ok, reason=provider:Recover(true)
+    assert(not ok and reason=="scale-mismatch" and db.window==saved and db.windowScale==1
+        and map:GetScale()==.9, "recovery must leave a competing zoom alone")
+    reopen()
+    assert(provider:Recover(true))
+    local recoveredX,recoveredY=map:GetLeft()*map:GetScale(),map:GetTop()*map:GetScale()
+    panel()
+    reopen()
+    checkRight(recoveredX,recoveredY)
+
     openRight()
     local size = db.windowSize
     for i,s in ipairs({.85,1,1.5,.85}) do
@@ -460,30 +485,38 @@ if testGrips then
         metrics.workspaceWidth,metrics.workspaceHeight=1920*k,1080*k
     end
     assert(loadfile("Core/CanvasPersistence.lua"))("Offhand",addon)
-    local function upgrade(moved)
+    local function changeRootScale(before,after,x,y,moved,reopenAtLogin)
         map:SetShown(false)
-        geometry(.70)
-        db.window,db.windowScale={"TOPLEFT","BOTTOMLEFT",2010,800},1
+        geometry(before)
+        db.window,db.windowScale={"TOPLEFT","BOTTOMLEFT",x,y},1
         addon.db.externalMapAutoFitOwner=false
         map:SetShown(true)
         tick()
-        checkRight(2010,800)
+        checkRight(x,y)
         local snapshot=addon.API.GetBridgeNamespace("OpenMap").GetWorkspaceSnapshot()
-        assert(snapshot and snapshot.x==2010)
+        assert(snapshot and snapshot.x==x)
         map:SetShown(false)
-        geometry(.62)
+        geometry(after)
         if moved then db.window={"TOPLEFT","BOTTOMLEFT",300,750} end
-        provider:PrepareWorkspaceReopen(map,nil,addon.CanvasPersistence.ResolveWorkspacePosition)
+        if reopenAtLogin then
+            provider:PrepareWorkspaceReopen(map,nil,addon.CanvasPersistence.ResolveWorkspacePosition)
+        else
+            tick()
+            assert(not map:IsShown() and db.window[3]==x and db.window[4]==y, "closed map moved during setup")
+        end
         map:SetShown(true)
         tick()
         panel()
         reopen()
         assert(db.windowSize==size and db.windowScale==1)
         if moved then assert(map:GetLeft()==300 and map:GetTop()==750, "new owner anchor must win")
-        else checkRight(2010*.70/.62,800*.70/.62) end
+        else checkRight(x*before/after,y*before/after) end
     end
-    upgrade(true)
-    upgrade(false)
+    -- Wizard Balanced to Compact with a previously placed map closed.
+    -- The next opening is manual, without the login restore callback.
+    changeRootScale(.65,.56,2200,850,false,false)
+    changeRootScale(.70,.62,2010,800,true,true)
+    changeRootScale(.70,.62,2010,800,false,true)
 
     -- A player already stuck at the seam on Beta 54 needs a one-time
     -- recovery. Confirm the title remains centered through later scaling.

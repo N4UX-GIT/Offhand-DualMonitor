@@ -202,6 +202,7 @@ assert(StaticPopupSpecial_Show(GuildInviteFrame) == "native-show")
 assert(GuildInviteFrame.points[1][3] == "TOP", "wait for native focus handling")
 flush()
 assert(GuildInviteFrame.points[1][4] == 2925 and GuildInviteFrame.points[1][5] == 962)
+assert(hud:GetForeverInviteDiagnostics():find("GuildInviteFrame parent=UIParent",1,true))
 assert(ShowUIPanel(ChatConfigFrame) == "native-panel")
 flush()
 assert(GetUIPanelAttribute == nil, "the Forever panel manager's attribute reader is private")
@@ -361,6 +362,47 @@ flush()
 leaveCombat()
 StaticPopup_Hide()
 flush()
+
+-- Mixed 2560 + 1920 span, left Mainhand. The stock span center sits near
+-- the right edge of the game. Only eligible prompts can move in combat.
+do
+    local parentScale, parentWidth, parentHeight = UIParent.GetEffectiveScale, UIParent.GetWidth, UIParent.GetHeight
+    for _, scale in ipairs({.65, .56, .62}) do
+        local k = 768 / 1440 / scale
+        UIParent.GetEffectiveScale = function() return scale end
+        UIParent.GetWidth = function() return 4480*k end
+        UIParent.GetHeight = function() return 1440*k end
+        metrics.gameLeft, metrics.gameRight, metrics.gameTop = 0, 2560*k, 1440*k
+        for _, mode in ipairs({"normal","combat","restricted"}) do
+            combat = mode ~= "normal"
+            StaticPopup1.scale, StaticPopup1.allowCombatPlacement = scale, mode ~= "restricted"
+            local popup = StaticPopup_Show("PARTY_INVITE")
+            flush()
+            local writesBefore = popup.writes
+            local detail = hud:GetForeverInviteDiagnostics()
+            assert(detail:find("redirect=on | PARTY_INVITE parent=UIParent",1,true))
+            if mode == "restricted" then
+                assert(detail:find("anchor=TOP/UIParent/TOP(0.0,-135.0) combatChecks=blocked",1,true))
+                assert(math.abs(UIParent:GetWidth()/2/k - 2240) < .001)
+            else
+                assert(detail:find("anchor=TOP/UIParent/BOTTOMLEFT",1,true))
+            end
+            popup.secret = true
+            assert(hud:GetForeverInviteDiagnostics():find("anchor=restricted",1,true))
+            popup.secret, popup.forbidden = false, true
+            assert(not hud:GetForeverInviteDiagnostics())
+            popup.forbidden = false
+            assert(popup.writes == writesBefore, "diagnostics must never reposition an invite")
+            if combat then leaveCombat() end
+            assert(popup.points[1][3]=="BOTTOMLEFT" and math.abs(popup.points[1][4]/k-1280)<.001)
+            StaticPopup_Hide()
+            flush()
+            assert(not hud:GetForeverInviteDiagnostics())
+        end
+    end
+    UIParent.GetEffectiveScale, UIParent.GetWidth, UIParent.GetHeight = parentScale, parentWidth, parentHeight
+    StaticPopup1.scale, StaticPopup1.allowCombatPlacement = .7, true
+end
 
 -- A bottom-aligned landscape game with a taller portrait workspace. At
 -- 1x the native y=1785 is in the gap above the 1080-high game.
