@@ -76,6 +76,62 @@ or platform-specific testing channel. No messages were sent.
 
 The bug forum also surfaced controller reticle centering, native combat text with unequal heights, EllesmereUI hunter target data, vendor exit and vertically stacked layouts. Only the last has direct stacked-display confirmation in the reviewed CurseForge thread. Keep the other behaviors unverified pending specific reproductions. The visible Testing channel ended with the November [platform directory](https://discord.com/channels/1491522138371391691/1551335556179427348/1575879310332395632).
 
+## Group and loot prompts above Mainhand during combat
+
+**Reproduced offline and patched after RC2. Live confirmation remains open.**
+The [support channel](https://discord.com/channels/1491522138371391691/1551335554787057694)
+report at 16:08 and 16:16 described hearing an invitation while the buttons
+appeared in the gap above Mainhand. The report also mentioned requests to join
+and loot that binds on pickup. The follow-up requested diagnostics. The last
+visible reply anticipated a fix. There was no reporter retest or confirmation
+of the client build, exact dialog or monitor geometry.
+
+Forever 1.60.1.71542 places its [native popup stack](https://github.com/Gethe/wow-ui-source/blob/d3c9f5a2632e742b0314bd01ac547abf30d4b8f5/Interface/AddOns/Blizzard_StaticPopup/StaticPopup.lua#L896-L955)
+relative to the entire window. RC2 already moved eligible direct invites in
+combat. It waited until combat ended for four related prompts. A rejected
+placement could also prevent a later invite on a different frame from moving
+during that fight.
+
+The change keeps the stock inset on Mainhand and preserves the links between
+dialogs when Blizzard reorders them. A rejected move suppresses retries on
+that root for the rest of combat. Blizzard still handles the buttons, dialog
+data, timeouts and dismissal. Automatic redirection must be enabled. Protected,
+restricted, secret, user-placed and unrecognized anchors do not qualify.
+
+### Offline comparison
+
+The replay ran the pinned Blizzard stack code with simulated frames, permissions,
+combat and timers. Each case was checked at show, after the first update, after
+a second dialog appeared and after combat. The 3000 × 1920 simulated window had a
+bottom-aligned 1920 × 1080 Mainhand and a 1080 × 1920 workspace on either side.
+At unit scale the stock top anchor was (1500, 1785), above the game. The corrected
+points were (960, 945) with Mainhand left and (2040, 945) with Mainhand right.
+
+| Dialog | RC2 during combat | Patched during combat |
+| --- | --- | --- |
+| Direct party invite | Mainhand when eligible | Mainhand when eligible |
+| Request or suggestion to join | Gap | Mainhand |
+| Role selection invite | Gap | Mainhand |
+| Bind on pickup | Gap | Mainhand |
+| Confirm loot roll | Gap | Mainhand |
+| Quest acceptance, separate control | Gap | Gap |
+
+All six reached Mainhand after combat if still open. The
+[regression suite](../tests/forever-native-dialogs.lua) also covers different
+scales, expired dialogs, failed writes, a change of root during combat, custom
+anchors, disabled redirection and single-screen operation.
+
+### Remaining checks
+
+On a spanned client, have a player receive a real invitation and a request to
+join during combat. Check that both buttons are visible immediately and that
+the native response works. Repeat for role selection and both loot prompts
+with an expendable item, including cancellation, expiration where applicable
+and a second open dialog. Check for blocked actions, Lua errors and taint.
+No response or item action was automated. The RC2 archive and installed addon
+exclude this patch. Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
+on the combined candidate, including a fresh workspace restart.
+
 ## Beta 54 RC2 follow-up
 
 The [RC2 report](BETA54-RC.md) covers the default UI after disabling DPP, the DPP chat timing improvement and two live Forever release checks. The Baganator handoff and full workspace restart passed with the tested ZIP. OpenMap, Character and the detached Chattynator window returned to their saved positions on the same character. These runs leave the separate controller, Retail, MoveAny and character-switch reports open. The Decursive fix has regression coverage only.

@@ -1943,6 +1943,26 @@ local function HookPanelCloseButton(frame, name)
     end)
 end
 
+-- Forever's I and Shift+P bindings can dismiss the panel without a button
+-- click. Check the result synchronously so switching tabs or a subsequent
+-- UIPanel eviction cannot be mistaken for closing a saved window.
+local foreverToggleHooks = {}
+local function HookForeverPanelClose(toggle, name)
+    if foreverToggleHooks[toggle] or not hooksecurefunc or type(_G[toggle]) ~= "function" then return end
+    hooksecurefunc(toggle, function()
+        local db, frame = Offhand.db, _G[name]
+        if not db or not db.enabled or not (db.openWorkspacePanels and db.openWorkspacePanels[name])
+            or not (db.savedWorkspacePositions and db.savedWorkspacePositions[name])
+            or Offhand._loggingOut or Offhand._openPanelsCapturedForTransition
+            or Offhand._displayGeometryTransitionActive or not IsSpannedLayoutActive()
+            or not CanManagePanelsFromAddon() then return end
+        if FrameState.ReadForTransition(frame, "IsShown") == false and not IsPanelEvicting(frame) then
+            Canvas:SetWorkspacePanelOpen(name, false)
+        end
+    end)
+    foreverToggleHooks[toggle] = true
+end
+
 -- An external map owner whose map.owner entry sets bootstrapsAnchor can
 -- intentionally yield Retail's WorldMapFrame when another addon has made it
 -- movable. If both addons then decline the live frame, Blizzard's M/L toggle
@@ -2527,6 +2547,12 @@ function Canvas:EnableFreeDragging()
     -- either panel repairs the other panel's saved Mainhand/Offhand anchor in
     -- the same UI turn, before Blizzard's shared left-slot reflow is rendered.
     HookSocialCommunityPanelToggles()
+
+    -- The Vanilla-style Group Finder loads on demand.
+    if Offhand.isForever then
+        HookForeverPanelClose("LFGVanilla_ToggleFrame", "LFGParentFrame")
+        HookForeverPanelClose("ToggleCollectionsJournal", "CollectionsJournal")
+    end
 
     if not Offhand.isForever and hooksecurefunc and ToggleQuestLog and Canvas._syncExplicitPanelToggle
         and not Canvas._toggleQuestLogPersistenceHooked then

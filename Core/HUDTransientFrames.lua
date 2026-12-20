@@ -142,16 +142,20 @@ function Transient.Install(HUD, services)
             (left + right) / 2 * factor + (original[4] or 0), top * factor + (mainhandInset or original[5] or 0) }
     end
 
-    -- Some addons show a pooled Forever StaticPopup, then re-anchor it to the
-    -- centre of the spanned UIParent. Keep their offsets from the game centre.
-    local function IsCenteredAddonPopup(frame, original)
-        if (original[2] ~= UIParent and original[2] ~= nil)
-            or original[1] ~= "CENTER" or original[3] ~= "CENTER"
-            or (original[4] or 0) ~= 0 then return false end
+    local function IsPooledPopup(frame)
+        if not frame then return false end
         for index = 1, 4 do
             if frame == _G["StaticPopup" .. index] then return true end
         end
         return false
+    end
+
+    -- Some addons show a pooled Forever StaticPopup, then re-anchor it to the
+    -- centre of the spanned UIParent. Keep their offsets from the game centre.
+    local function IsCenteredAddonPopup(frame, original)
+        return (original[2] == UIParent or original[2] == nil)
+            and original[1] == "CENTER" and original[3] == "CENTER"
+            and (original[4] or 0) == 0 and IsPooledPopup(frame)
     end
 
     local function CenteredAddonPopupPoint(frame, original, m)
@@ -165,52 +169,64 @@ function Transient.Install(HUD, services)
             (left + right) / 2 * factor + (original[4] or 0), (bottom + top) / 2 * factor + (original[5] or 0) }
     end
 
-    local combatInvitePlacementFailed
-    local function PositionForeverCombatPartyInvite()
-        if Offhand._loggingOut or not InCombatLockdown() or combatInvitePlacementFailed
-            or not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect
-            or not StaticPopup_FindVisible then return end
-        pcall(function()
-            local m = Offhand.Viewport and Offhand.Viewport:GetMetrics()
-            if not m or not m.isSpanned then return end
-            local invite = StaticPopup_FindVisible("PARTY_INVITE")
-            if not IsPlainValue(invite) or not invite then return end
-            local shown = invite:IsShown()
-            if not IsPlainValue(shown) or not shown then return end
-            local pooled = {}
-            for i = 1, 4 do
-                local frame = _G["StaticPopup" .. i]
-                if frame then pooled[frame] = true end
-            end
-            -- Move the stock root of the invite's stack. Its native links and
-            -- buttons remain untouched, even when another popup precedes it.
-            local root = invite
-            for _ = 1, 4 do
-                if not pooled[root] or not CanMoveCombatPopup(root) then return end
-                local original = ReadPopupPoint(root)
-                if not original or original[1] ~= "TOP" then return end
-                if original[2] == UIParent then
-                    if original[3] ~= "TOP" or original[4] ~= 0 or original[5] ~= -135 then return end
-                    local desired = MainhandPopupPoint(root, original, m)
-                    if not desired then return end
-                    local function Apply(point)
-                        root:ClearAllPoints()
-                        root:SetPoint(unpack(point))
-                    end
-                    local wrote = pcall(Apply, desired)
-                    local read, actual = pcall(ReadPopupPoint, root)
-                    if wrote and read and SamePopupPoint(actual, desired) then
-                        specialPopupPoints[root] = { original = original, applied = desired }
-                    else
-                        combatInvitePlacementFailed = true
-                        if not read or not SamePopupPoint(actual, original) then pcall(Apply, original) end
-                    end
-                    return
+    -- Forever 71542 uses distinct prompts for an invitation, a request to
+    -- join, looting a bound item and confirming a roll. Role invites use a
+    -- special frame sorted after the four ordinary dialogs.
+    local combatPopupKinds = {
+        PARTY_INVITE = true, GROUP_INVITE_CONFIRMATION = true,
+        LOOT_BIND = true, CONFIRM_LOOT_ROLL = true,
+    }
+    local failedCombatRoots
+    local function PositionCombatPopup(dialog)
+        local shown = dialog:IsShown()
+        if not IsPlainValue(shown) or not shown then return end
+        local root = dialog
+        for depth = 1, 5 do
+            if not IsPooledPopup(root) and not (depth == 1 and root == _G.LFGInvitePopup) then return end
+            if not CanMoveCombatPopup(root) then return end
+            local original = ReadPopupPoint(root)
+            if not original or original[1] ~= "TOP" then return end
+            if original[2] == UIParent then
+                -- A rejected root can become a child on the next reflow.
+                -- Suppress retries only on the frame we would write.
+                if failedCombatRoots and failedCombatRoots[root] then return end
+                if original[3] ~= "TOP" or original[4] ~= 0 or original[5] ~= -135 then return end
+                local m = Offhand.Viewport and Offhand.Viewport:GetMetrics()
+                if not m or not m.isSpanned then return end
+                local desired = MainhandPopupPoint(root, original, m)
+                if not desired then return end
+                local function Apply(point)
+                    root:ClearAllPoints()
+                    root:SetPoint(unpack(point))
                 end
-                if original[3] ~= "BOTTOM" or original[4] ~= 0 or original[5] ~= 0 then return end
-                root = original[2]
+                local wrote = pcall(Apply, desired)
+                local read, actual = pcall(ReadPopupPoint, root)
+                if wrote and read and SamePopupPoint(actual, desired) then
+                    specialPopupPoints[root] = { original = original, applied = desired }
+                else
+                    failedCombatRoots = failedCombatRoots or {}
+                    failedCombatRoots[root] = true
+                    if not read or not SamePopupPoint(actual, original) then pcall(Apply, original) end
+                end
+                return
             end
-        end)
+            if original[3] ~= "BOTTOM" or original[4] ~= 0 or original[5] ~= 0 then return end
+            root = original[2]
+        end
+    end
+
+    local function PositionForeverCombatPopups()
+        if Offhand._loggingOut or not InCombatLockdown()
+            or not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect then return end
+        -- SetUpPosition can replace the root under an already visible
+        -- prompt. Preserve every native link and leave button handling alone.
+        if StaticPopup_FindVisible then
+            for which in pairs(combatPopupKinds) do
+                local ok, dialog = pcall(StaticPopup_FindVisible, which)
+                if ok and IsPlainValue(dialog) and dialog then pcall(PositionCombatPopup, dialog) end
+            end
+        end
+        if _G.LFGInvitePopup then pcall(PositionCombatPopup, _G.LFGInvitePopup) end
     end
 
     function HUD:PositionPremadeGroupDialogs(m, preparing)
@@ -432,7 +448,7 @@ function Transient.Install(HUD, services)
             end
             return
         end
-        combatInvitePlacementFailed = nil
+        failedCombatRoots = nil
         local popupPending, tradePending = foreverPopupPending, foreverTradePending
         foreverPopupPending, foreverTradePending = nil, nil
         if tradePending and Offhand.MenuPlacement then Offhand.MenuPlacement:RecoverForeverTrade() end
@@ -445,8 +461,8 @@ function Transient.Install(HUD, services)
             specialPopupHooks.StaticPopup_Show = true
             hooksecurefunc("StaticPopup_Show", function(which)
                 if not IsPlainValue(which) then return end
-                if which == "PARTY_INVITE" then
-                    PositionForeverCombatPartyInvite()
+                if combatPopupKinds[which] then
+                    PositionForeverCombatPopups()
                 elseif type(which) == "string" and which:match("^OFFHAND_")
                     and StaticPopupDialogs and StaticPopupDialogs[which]
                     and StaticPopupDialogs[which].offhandPlaceOnShow then
@@ -466,7 +482,10 @@ function Transient.Install(HUD, services)
                 specialPopupHooks[name] = true
                 hooksecurefunc(name, function(dialog)
                     if Offhand.isForever then
-                        if name == "StaticPopup_SetUpPosition" then PositionForeverCombatPartyInvite() end
+                        if name == "StaticPopup_SetUpPosition" or (name == "StaticPopupSpecial_Show"
+                            and IsPlainValue(dialog) and dialog and dialog == _G.LFGInvitePopup) then
+                            PositionForeverCombatPopups()
+                        end
                         if Offhand._loggingOut or not C_Timer or not C_Timer.After then return end
                         local trade = _G.TradeFrame
                         if updatesPanels or togglesPanel then

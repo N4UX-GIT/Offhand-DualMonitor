@@ -8,8 +8,10 @@ Start with your preferred layout on one screen. After spanning, select the match
 
 ## Maps and windows on Forever
 
+- With automatic redirection enabled, Offhand moves group invites, requests to join, role selection and loot confirmations to Mainhand during combat when WoW allows it. Restricted prompts may have to wait until combat ends.
 - OpenMap remembers its workspace after a reload, including when you collapse the quest log.
 - Switching from Blizzard bags to Baganator keeps an open backpack on Offhand.
+- Closing Group Finder or Collections with its keyboard shortcut keeps it closed after a reload. Its saved workspace position is still available when you reopen it.
 - If the Character window and side tabs are too wide, look in chat for a suggested scale. Adjust it under **Map & windows** and drag the window back.
 - Empty boss containers no longer trigger an unreachable-frame warning.
 

@@ -1049,6 +1049,54 @@ assert(not addon.Canvas._closeAllBagsEscapeHooked
 assert(not addon.Canvas._toggleQuestLogPersistenceHooked,
     "Forever's L-key path must stay outside Blizzard's protected toggle stack")
 
+-- Both globals can arrive after the initial hook pass. The same native
+-- toggle may switch tabs, close its panel, or be followed by a passive hide.
+do
+    for toggle, name in pairs({LFGVanilla_ToggleFrame="LFGParentFrame", ToggleCollectionsJournal="CollectionsJournal"}) do
+        local panel = makePanel(name, true, 120, 648, 550, 642)
+        local pos = {x=100, y=1075}
+        local opened = addon.db.openWorkspacePanels
+        addon.db.savedWorkspacePositions[name], opened[name] = pos, true
+        _G[name] = panel
+        local tab = 2
+        _G[toggle] = function(requested)
+            if panel:IsShown() and tab == requested then panel:Hide()
+            else tab = requested; panel:Show() end
+        end
+        addon.Canvas:EnableFreeDragging()
+        local hooked = _G[toggle]
+        addon.Canvas:EnableFreeDragging()
+        assert(_G[toggle] == hooked, "repeated setup must not duplicate toggle hooks")
+        hooked(1)
+        assert(panel:IsShown() and opened[name], "switching tabs must preserve open intent")
+        panel:Hide()
+        flushTimers()
+        assert(opened[name], "a passive hide after a tab switch is not a user close")
+        panel:Show()
+        hooked(1)
+        assert(not panel:IsShown() and not opened[name] and addon.db.savedWorkspacePositions[name] == pos,
+            toggle .. " must clear open intent without forgetting where the panel belongs")
+        opened[name] = true
+        for _, flag in ipairs({"_displayGeometryTransitionActive", "_openPanelsCapturedForTransition", "_loggingOut"}) do
+            addon[flag] = true
+            panel:Show()
+            hooked(1)
+            addon[flag] = nil
+            assert(opened[name], flag .. " must preserve the last workspace snapshot")
+        end
+        metrics.isSpanned = false
+        panel:Show()
+        hooked(1)
+        metrics.isSpanned = true
+        assert(opened[name], "single-window actions cannot erase workspace intent")
+        panel.IsShown = function() return nil end
+        hooked(1)
+        assert(opened[name], "an unreadable frame state is not a close")
+        _G[toggle], _G[name] = nil, nil
+        addon.db.savedWorkspacePositions[name], opened[name] = nil, nil
+    end
+end
+
 local toggleWorkspaceMap = addon.db.savedWorkspacePositions.WorldMapFrame
 local toggleWorkspaceCharacter = addon.db.savedWorkspacePositions.CharacterFrame
 addon.db.savedWorkspacePositions.WorldMapFrame = nil

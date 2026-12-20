@@ -4,6 +4,8 @@
 
 ### Forever
 
+- Keep eligible group invitations, requests to join and loot confirmations on Mainhand in combat, even when the other display is taller.
+- Remember when you close Group Finder or Collections with its keyboard shortcut, while keeping its saved position.
 - Keep the player frame, chat, personal resources and spell alerts on Mainhand when changing displays or returning to Blizzard's Modern preset from DefaultUI++.
 - Improve cooldown and small map placement for DefaultUI++ and preserve the selected DaylightUI and EllesmereUI layouts when fitting the HUD.
 - Restore OpenMap to its saved workspace after a reload and keep the backpack on its chosen screen when switching to Baganator.
