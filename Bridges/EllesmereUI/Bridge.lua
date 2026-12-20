@@ -251,6 +251,15 @@ API.RegisterAddonData("EllesmereUI", {
             fallback = "EllesmereUI controls its enabled HUD modules. Position them in EllesmereUI's own unlock/layout settings instead of Blizzard Edit Mode." },
     },
     diagnostics = {
+        { slot = "mapPlacement", order = 20, label = "EllesmereShifter",
+            detect = { loaded = "EllesmereUIQoL", forever = true }, value = function()
+                local db = _G.EllesmereUIDB
+                if type(db) ~= "table" or not db.shifterEnabled then return "off" end
+                local positions, scales = db.shifterPositions or {}, db.shifterScales or {}
+                return string.format("on mapPoint=%s mapScale=%s characterPoint=%s",
+                    positions.WorldMapFrame and "yes" or "no", scales.WorldMapFrame and "yes" or "no",
+                    positions.CharacterFrame and "yes" or "no")
+            end },
         { slot = "compat.head", order = 10, label = "EllesmereTarget",
             detect = { loaded = "EllesmereUIUnitFrames", forever = true }, value = TargetDiagnostics },
         { slot = "compat.head", order = 11, label = "EllesmereTargetLayers",

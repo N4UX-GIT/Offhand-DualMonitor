@@ -137,7 +137,7 @@ addon.Canvas = {
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/BlizzMove/Bridge.lua", "Bridges/ClassicUIForever/Bridge.lua",
     "Bridges/Leatrix/Maps.lua", "Bridges/MapUtils/Bridge.lua", "Bridges/MapWise/Data.lua", "Bridges/MoveAny/Bridge.lua",
     "Bridges/OpenMap/Data.lua", "Bridges/OpenMap/Contract.lua", "Bridges/OpenMap/Recovery.lua", "Bridges/OpenMap/Map.lua",
-    "Bridges/OpenMap/Init.lua", "Bridges/SegundaPantalla/Bridge.lua" })
+    "Bridges/OpenMap/Init.lua", "Bridges/SegundaPantalla/Bridge.lua", "Bridges/EllesmereUI/Bridge.lua" })
 local dialogueProbe = probe("dialogue", "animation")
 addon.Bridges.GetDebugDiagnostics = function()
     local reports = {}
@@ -221,6 +221,32 @@ assert(fallback:find("Graphics: FPS=unavailable | VSync=1", 1, true)
     "full diagnostics lost the legacy VSync fallback or OpenMap version")
 assert(fallback:find("ffxAntiAliasingMode=0", 1, true) and fallback:find("OffhandAntiShimmer=on", 1, true),
     "full diagnostics must reflect current settings on each invocation")
+-- A successful viewport check alone cannot distinguish a vendor save from
+-- the map's current position or an optional Shifter override.
+loadedMapAddons = {OpenMap=true, EllesmereUIQoL=true}
+EllesmereUIDB = {shifterEnabled=true,shifterPositions={WorldMapFrame={}}}
+OpenMapDB = {worldmap={windowScale=.85,window={"TOPLEFT","BOTTOMLEFT",2300,900}}}
+WorldMapFrame = {
+    IsShown=function() return true end, IsMaximized=function() return false end,
+    GetPoint=function() return "TOPLEFT",UIParent,"BOTTOMLEFT",2300,900 end,
+    GetNumPoints=function() return 1 end, GetScale=function() return .85 end,
+    GetEffectiveScale=function() return .85*.7 end, GetLeft=function() return 2300 end,
+    GetTop=function() return 900 end, GetWidth=function() return 1100 end, GetHeight=function() return 600 end,
+    SetPoint=unexpectedCall, SetScale=unexpectedCall,
+}
+local placement = run("diag full")
+assert(placement:find("savedScale=0.850 anchor=TOPLEFT(2300.0,900.0)",1,true)
+    and placement:find("rectUI(L/T/W/H)=1955.0/765.0/935.0/510.0 anchorMatch=yes",1,true)
+    and placement:find("EllesmereShifter=on mapPoint=yes mapScale=no characterPoint=no",1,true),placement)
+EllesmereUIDB.shifterEnabled=false
+OpenMapDB.worldmap.window[3]=2500
+placement=run("diag full")
+assert(placement:find("anchorMatch=no",1,true) and placement:find("EllesmereShifter=off",1,true))
+WorldMapFrame.IsForbidden=function() return true end
+WorldMapFrame.GetLeft=unexpectedCall
+assert(run("diag full"):find("2500.0,900.0) hidden",1,true))
+assert(not run("diag"):find("Map placement:",1,true))
+WorldMapFrame,OpenMapDB,EllesmereUIDB=nil,nil,nil
 loadedMapAddons = {MapWise = true}
 canvasStatus = nil
 values.useMaxFPS, values.useMaxFPSBk = nil, secret

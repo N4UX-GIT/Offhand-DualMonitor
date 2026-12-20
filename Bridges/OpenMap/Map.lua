@@ -163,7 +163,7 @@ end
 
 -- OpenMap's windowScale settings action on Forever: the option, the settings
 -- it writes, their current scale and the setting's key, or nothing.
-function Provider:ReadScaleOption(allowNativeSize)
+function Provider:ReadScaleOption(allowNativeSize, restoring)
     -- Reviewed internal contract, not a public setter API. No mod:Refresh:
     -- rebuilding MapCanvas data providers is outside this settings action.
     local module, ownerDB = Contract.GetOpenMapWindowModule()
@@ -181,6 +181,20 @@ function Provider:ReadScaleOption(allowNativeSize)
     if type(option) ~= "table" or option.min ~= .5 or option.max ~= 1.6
         or option.step ~= .05 or type(option.set) ~= "function"
         or type(option.disabled) ~= "function" or option.disabled() then return end
+    if restoring then return option, ownerDB, ownerDB.windowScale, "windowScale" end
+    -- WindowOptions builds a fresh options table for this settings action.
+    -- Leave the vendor's own settings and late-span restore untouched.
+    local apply = option.set
+    option.set = function(info, value)
+        if self:IsResizing() or Recovery:IsDragging(_G.WorldMapFrame) or API.IsGeometryTransitionActive() then
+            return false
+        end
+        local placement = value ~= ownerDB.windowScale and Recovery:WindowPlacement()
+        if placement and placement.db == ownerDB then
+            return Recovery:ApplyWindowPlacement(placement, value, apply, info)
+        end
+        return apply(info, value)
+    end
     return option, ownerDB, ownerDB.windowScale, "windowScale"
 end
 
@@ -294,7 +308,7 @@ function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
             return
         end
     end
-    local option, _, scale = self:ReadScaleOption(allowNativeSize)
+    local option, _, scale = self:ReadScaleOption(allowNativeSize, true)
     if not option then return end
     local frameScale = Number(map:GetScale())
     local parentScale, effective = Number(UIParent:GetEffectiveScale()), Number(map:GetEffectiveScale())
@@ -370,8 +384,17 @@ local function ObserveResizeGrip()
     if gripResizing ~= nil or not API.IsForeverClient() or type(hooksecurefunc) ~= "function" then return end
     local module = Contract.GetOpenMapWorldMapModule()
     if not module or type(module.BeginResize) ~= "function" or type(module.EndResize) ~= "function" then return end
-    hooksecurefunc(module, "BeginResize", function() gripResizing = true end)
-    hooksecurefunc(module, "EndResize", function() gripResizing = false end)
+    local start
+    hooksecurefunc(module, "BeginResize", function()
+        gripResizing = true
+        local ok, placement = pcall(Recovery.WindowPlacement, Recovery)
+        start = ok and placement or nil
+    end)
+    hooksecurefunc(module, "EndResize", function()
+        local before = start
+        gripResizing, start = false, nil
+        if before then pcall(Recovery.FinishResize, Recovery, before) end
+    end)
     gripResizing = false
 end
 

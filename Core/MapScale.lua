@@ -138,7 +138,7 @@ function Scale:Set(value)
     if state.option then
         -- Invoke the owner's narrow Apply closure with a DB-only setter.
         -- Its existing Hold hook, reopen and reload paths now agree with it.
-        state.option.set({state.optionKey}, requested)
+        if state.option.set({state.optionKey}, requested) == false then return false end
         if Offhand.db.externalMapAutoFitOwner == state.owner or Offhand.db.externalMapAutoFitOwner == "AUTO" then
             Offhand.db.externalMapAutoFitOwner = false
         end

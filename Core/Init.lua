@@ -2573,6 +2573,9 @@ SlashCmdList["OFFHAND"] = function(msg)
         end
         if fullDiagnostics and Offhand.CanvasCompatibility then
             Offhand:Print("Map integrations: %s.", Offhand.CanvasCompatibility.GetMapIntegrationDiagnostics())
+            local placement = Offhand.CanvasCompatibility.GetMapPlacementDiagnostics
+                and Offhand.CanvasCompatibility.GetMapPlacementDiagnostics()
+            if placement then Offhand:Print("Map placement: %s.", placement) end
         end
         if panelDiagnostics and Offhand.Canvas and Offhand.Canvas.GetPanelControllerDiagnostics then
             Offhand:Print("Panel controller diagnostics: %s.",

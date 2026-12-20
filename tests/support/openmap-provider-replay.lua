@@ -40,7 +40,14 @@ Frame.IsVisible = Frame.IsShown
 Frame.IsForbidden, Frame.IsMaximized = no, no
 Frame.EnableMouse, Frame.RegisterForDrag, Frame.SetFrameLevel = noop, noop, noop
 function Frame:GetFrameLevel() return 1 end
+function Frame:GetFrameStrata() return "MEDIUM" end
+Frame.SetFrameStrata = noop
 function Frame:GetHeight() return self.height end
+function Frame:GetSize() return self.width, self.height end
+Frame.SetHitRectInsets, Frame.SetNormalTexture, Frame.SetHighlightTexture, Frame.SetPushedTexture = noop,noop,noop,noop
+Frame.SetClampedToScreen, Frame.SetClampRectInsets, Frame.SetTexCoord = noop,noop,noop
+function Frame:GetNormalTexture() return self end
+Frame.GetHighlightTexture, Frame.GetPushedTexture = Frame.GetNormalTexture, Frame.GetNormalTexture
 function Frame:GetWidth() return self.width end
 function Frame:SetHeight(height) self.height = height end
 function Frame:SetSize(width, height) self.width, self.height = width, height end
@@ -91,7 +98,10 @@ map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 15.179, 2078)
 
 local db = {enabled=true, windowScale=1, windowSize={1152,1547}, window={"TOPLEFT","BOTTOMLEFT",15.179,2078}}
 if variableWidth then db.widenForLog = widen end
-local module = {db=db, defaults={}, Skipped=function(feature) return feature == "WindowGrips" end}
+local grips, cursorX, cursorY, down = {}, 0, 0, false
+local testGrips = version == "v0.8.19.2"
+local module = {db=db, defaults={}, BeginResize=noop, EndResize=noop,
+    Skipped=function(feature) return feature == "WindowGrips" and not testGrips end}
 local ns = {version=version, L={}, RegisterEvent=noop, Safe={}}
 function ns:GetModule(name) assert(name=="worldmap"); return module end
 function ns.Safe.Finite(...)
@@ -101,11 +111,21 @@ function ns.Safe.Finite(...)
     return true
 end
 
-local vendor = {
+local vendor
+vendor = {
     type=type, next=next, pairs=pairs, ipairs=ipairs, pcall=pcall, setmetatable=setmetatable, math=math,
-    UIParent=UIParent, CreateFrame=newFrame, InCombatLockdown=InCombatLockdown,
+    UIParent=UIParent, InCombatLockdown=InCombatLockdown,
+    GetCursorPosition=function() return cursorX, cursorY end, IsMouseButtonDown=function() return down end,
+    CreateFrame=function(kind, _, parent)
+        local f = newFrame()
+        if kind=="Button" and parent==map then grips[#grips+1]=f end
+        return f
+    end,
+    UpdateUIPanelPositions=noop,
+    HideUIPanel=function(f) f:SetShown(false) end, ShowUIPanel=function(f) f:SetShown(true) end,
     C_Timer={After=function(delay, fn) assert(delay==0); timers[#timers+1]=fn end},
     hooksecurefunc=function(obj, name, fn)
+        if type(obj)=="string" then obj, name, fn = vendor, obj, name end
         local original = assert(obj[name])
         obj[name] = function(self, ...)
             original(self, ...)
@@ -319,5 +339,174 @@ if variableWidth then
     assert(provider:Recover(true), "workspace recovery failed after reset")
     assert(map:GetRight()*map:GetScale()<=metrics.workspaceRight+.01 and not db.windowSize,
         "fit a native window using scale without inventing a saved width")
+end
+if testGrips then
+    -- Forever 71427 report: physical 4480x1440, right 1920x1080 at (2560,2).
+    -- Only the display geometry is reported. The initial map rectangle is a fixture.
+    local unit = 768 / 1440 / .62
+    UIParent:SetSize(4480*unit,1440*unit)
+    function UIParent:GetEffectiveScale() return .62 end
+    metrics = {isSpanned=true, gameLeft=0,gameRight=2560*unit,gameBottom=0,gameTop=1440*unit,
+        workspaceLeft=2560*unit,workspaceRight=4480*unit,workspaceBottom=2*unit,workspaceTop=1082*unit}
+    addon.Canvas = {IsFrameOnWorkspace=function() return map:GetLeft()*map:GetScale()>=metrics.workspaceLeft end}
+    assert(loadfile("Core/MapScale.lua"))("Offhand",addon)
+    local function tick()
+        for i=1,3 do addon.Bridges:Refresh("tick"); settle() end
+        assert(not next(addon.Bridges.errors), addon.Bridges.errors.OpenMap)
+    end
+    local function openRight()
+        map:SetShown(false)
+        addon.db.externalMapAutoFitOwner="AUTO"
+        db.widenForLog=widen
+        db.window,db.windowScale,db.windowSize={"TOPLEFT","BOTTOMLEFT",2300,900},1,{widen and 767 or 1100,600}
+        map:SetShown(true)
+        tick()
+        assert(map:GetWidth()==1100 and map:GetLeft()==2300 and map:GetTop()==900,
+            ("unexpected initial map %.3f at %.3f,%.3f, scale %.3f"):format(map:GetWidth(),map:GetLeft(),map:GetTop(),map:GetScale()))
+    end
+    local function panel()
+        map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",1600,880)
+        vendor.UpdateUIPanelPositions()
+    end
+    local function reopen()
+        map:SetShown(false)
+        db.window={unpack(db.window)}
+        map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",1600,880)
+        map:SetShown(true)
+        tick()
+    end
+    local function checkRight(x,y)
+        local s = map:GetScale()
+        local left,top = map:GetLeft()*s,map:GetTop()*s
+        assert(math.abs(left-x)<.01 and math.abs(top-y)<.01,
+            ("expected %.2f,%.2f on right workspace, got %.2f,%.2f"):format(x,y,left,top))
+        assert(left>=metrics.workspaceLeft-.01 and top<=metrics.workspaceTop+.01
+            and map:GetRight()*s<=metrics.workspaceRight+.01 and map:GetBottom()*s>=metrics.workspaceBottom-.01)
+    end
+    openRight()
+    panel()
+    checkRight(2300,900)
+    assert(#grips==2 and not provider:IsResizing())
+    -- Model a second mover that synchronously reapplies a saved position.
+    -- This tests hook ordering, independent of any particular addon version.
+    local pin, applying
+    local function ApplyPin()
+        if not pin or applying then return end
+        applying=true
+        map:ClearAllPoints()
+        map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",1700,880)
+        applying=false
+    end
+    vendor.hooksecurefunc(map,"SetPoint",ApplyPin)
+    map:HookScript("OnShow",ApplyPin)
+    local function resize(grip,delta,interrupted)
+        down=true
+        grip.scripts.OnMouseDown[1]()
+        assert(provider:IsResizing())
+        assert(not addon.MapScale:Set(.85) and db.windowScale==1
+            and addon.db.externalMapAutoFitOwner=="AUTO", "mid-grip setting took over the gesture")
+        cursorX,cursorY=cursorX+delta*.62,cursorY-50*.62
+        grip.scripts.OnUpdate[1]()
+        if pin then assert(map:GetLeft()==1700, "second mover never interrupted the grip") end
+        if interrupted then panel() end
+        down=false
+        grip.scripts.OnMouseUp[1]()
+        assert(not provider:IsResizing())
+        if pin then checkRight(2300,900) end
+        tick()
+        assert(db.windowSize[1]==(widen and 767 or 1100)+math.abs(delta) and db.windowSize[2]==650)
+        panel()
+        reopen()
+    end
+    resize(grips[1],80,false)
+    checkRight(2300,900)
+    openRight()
+    resize(grips[2],-40,false)
+    checkRight(2260,900)
+    openRight()
+    resize(grips[1],80,true)
+    checkRight(2300,900)
+    openRight()
+    resize(grips[2],-40,true)
+    checkRight(2300,900)
+    openRight()
+    pin=true
+    resize(grips[1],80,false)
+    checkRight(2300,900)
+    assert(addon.MapScale:Set(.85))
+    checkRight(2300,900)
+    pin=false
+
+    openRight()
+    local size = db.windowSize
+    for i,s in ipairs({.85,1,1.5,.85}) do
+        assert(addon.MapScale:Set(s))
+        assert(#timers==0, "OpenMap queued a window reset during scale change")
+        settle()
+        panel()
+        reopen()
+        assert(db.windowSize==size and db.windowScale==s and addon.db.externalMapAutoFitOwner==false)
+        checkRight(i<=2 and 2300 or metrics.workspaceRight-1650, i<=2 and 900 or 900+metrics.workspaceBottom)
+    end
+    -- A legacy profile at 70% can open on a 62% native root after upgrading.
+    -- The saved map still fits the whole desktop, but no longer fits its monitor.
+    local function geometry(scale)
+        local k=768/1440/scale
+        function UIParent:GetEffectiveScale() return scale end
+        UIParent:SetSize(4480*k,1440*k)
+        metrics.gameRight,metrics.gameTop=2560*k,1440*k
+        metrics.workspaceLeft,metrics.workspaceRight=2560*k,4480*k
+        metrics.workspaceBottom,metrics.workspaceTop=2*k,1082*k
+        metrics.workspaceWidth,metrics.workspaceHeight=1920*k,1080*k
+    end
+    assert(loadfile("Core/CanvasPersistence.lua"))("Offhand",addon)
+    local function upgrade(moved)
+        map:SetShown(false)
+        geometry(.70)
+        db.window,db.windowScale={"TOPLEFT","BOTTOMLEFT",2010,800},1
+        addon.db.externalMapAutoFitOwner=false
+        map:SetShown(true)
+        tick()
+        checkRight(2010,800)
+        local snapshot=addon.API.GetBridgeNamespace("OpenMap").GetWorkspaceSnapshot()
+        assert(snapshot and snapshot.x==2010)
+        map:SetShown(false)
+        geometry(.62)
+        if moved then db.window={"TOPLEFT","BOTTOMLEFT",300,750} end
+        provider:PrepareWorkspaceReopen(map,nil,addon.CanvasPersistence.ResolveWorkspacePosition)
+        map:SetShown(true)
+        tick()
+        panel()
+        reopen()
+        assert(db.windowSize==size and db.windowScale==1)
+        if moved then assert(map:GetLeft()==300 and map:GetTop()==750, "new owner anchor must win")
+        else checkRight(2010*.70/.62,800*.70/.62) end
+    end
+    upgrade(true)
+    upgrade(false)
+
+    -- A player already stuck at the seam on Beta 54 needs a one-time
+    -- recovery. Confirm the title remains centered through later scaling.
+    map:SetShown(false)
+    db.window,db.windowScale={"TOPLEFT","BOTTOMLEFT",2300,900},.85
+    map:SetShown(true)
+    panel()
+    assert(map:GetLeft()*.85 < metrics.workspaceLeft and map:GetRight()*.85 > metrics.workspaceLeft)
+    strtrim=function(value) return value:match("^%s*(.-)%s*$") end
+    assert(addon.Bridges:RunSlashCommand("recovermap","offhand"))
+    local cx,cy=(metrics.workspaceLeft+metrics.workspaceRight)/2,metrics.workspaceTop-24
+    for _,s in ipairs({.85,1,.8}) do
+        assert(addon.MapScale:Set(s))
+        panel()
+        reopen()
+        checkRight(cx-550*s,cy)
+    end
+    assert(provider:Recover(false))
+    assert(addon.MapScale:Set(1.1))
+    panel()
+    reopen()
+    assert(math.abs((map:GetLeft()+550)*1.1-metrics.gameRight/2)<.01
+        and not addon.API.GetBridgeNamespace("OpenMap").GetWorkspaceSnapshot(),
+        "a deliberate move to Mainhand must survive the next scale change")
 end
 print("PASS: OpenMap " .. version .. mode .. " Window.lua placement, quest toggle, reopen and late span")

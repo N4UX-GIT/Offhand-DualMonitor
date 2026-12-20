@@ -99,6 +99,18 @@ for _, profile in ipairs({{}, {hudScale = 0.70}}) do
     check(addon, 0.64)
     metrics.isSpanned = true
 end
+-- Beta 54 report on Forever 71427. A pre-flag 70% setting can move
+-- the boundary in UI units while the completed setup survives reload.
+root = .62
+metrics.physicalWidth = 4480
+local existing = loadProfile({hudScale=.70,firstRunComplete=true})
+assert(existing:IsSetupComplete() and existing:IsWelcomeDismissed())
+check(existing,.62)
+local boundary = metrics.gamePixelWidth*768/metrics.physicalHeight
+assert(boundary/.70 < 2010 and boundary/root > 2010)
+local reloaded=loadProfile(OffhandDB)
+assert(reloaded:IsSetupComplete() and reloaded:IsWelcomeDismissed() and not reloaded:GetOnboardingResumeStep())
+check(reloaded,.62)
 check(loadProfile({hudScale = 0.65}), 0.65)
 root = 0.64
 check(loadProfile({}, false), 0.70)

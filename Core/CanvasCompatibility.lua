@@ -299,6 +299,11 @@ local function DiagnosticParts(parts, slot, ...)
     return parts
 end
 
+function Compatibility.GetMapPlacementDiagnostics()
+    local parts = DiagnosticParts({}, "mapPlacement")
+    if #parts > 0 then return table.concat(parts, " | ") end
+end
+
 -- A report.bags owner whose entry says yieldsToNativeGamepad is left out on
 -- Forever while the native Gamepad interface is in use.
 local function AcceptsBagOwner(entry)
