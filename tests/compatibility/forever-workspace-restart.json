@@ -6,7 +6,7 @@
   "scope": "Workspace panels across a full Forever client exit, relaunch and span",
   "recorded_at": "2026-12-20",
   "candidate": "Offhand 2.1.5-beta.54",
-  "package_sha256": "13c08fae1694bd123842e86eab10aab0b3374bef08472de2a58b4a4a60e43d88",
+  "package_sha256": "9201a0712eea21a281185892b98a90f430bbb6820a29f02cf50ff3b8e1286be7",
   "providers": {
     "Offhand": "2.1.5-beta.54",
     "Companion": "2.1.9-beta.9",
@@ -17,17 +17,17 @@
   },
   "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
   "cases": [
-    "At 18:06:05 OpenMap was at 314,50 1932x1361, Baganator at 2022,26 523x574, Chattynator at 1979,36 521x1380, Character at 120,709 757x581 and Group Finder at 120,648 550x642. All five matched after reload at 18:06:20.",
-    "I closed Group Finder. It stayed closed through a second reload at 18:06:42, with all four other windows unchanged.",
-    "Restored the window, maximized, exited normally and relaunched. After spanning again at 18:09:23 the same four windows matched, with Group Finder and Collections still closed. I reopened Group Finder and all five matched at 18:09:32."
+    "At 18:55:44 the workspace held OpenMap at 314,50 1932x1361, Baganator at 2022,26 523x574, Chattynator at 1979,36 521x1380, Character at 120,709 757x581 and Group Finder at 120,648 550x642. All matched after reload at 18:55:58.",
+    "Closing Group Finder by keyboard and reloading retained the other four windows and left Group Finder and Collections closed at 18:56:24.",
+    "After restoring, maximizing, exiting normally, starting Forever again and spanning, the same four positions and sizes matched at 18:59:05. Group Finder and Collections were closed. Reopening Group Finder restored the fifth window at its saved bounds at 18:59:14."
   ],
   "observations": "Same character out of combat. Mainhand right on a 5120x1440 span. Physical pixels from lower left. A temporary helper recorded bounds, called placement and provider functions and invoked close buttons. Native keyboard bindings and the Companion were exercised on the desktop. No recorded Lua errors.",
   "deferred": [
     "Other topologies, character switches, other provider versions and MoveAny.",
     "Real combat prompts and controller input."
   ],
-  "evidence": "docs/BETA54-RC4.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta54-rc2.json",
+  "evidence": "docs/BETA54-RC5.md",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-beta54-rc4.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "60749a5032f67781b28bdcd2e3cf6eacfb671533ec24ad16b628110953d404ba",
     "Bridges/Chattynator/Bridge.lua": "793b9d8d09616426c3c8ccefe04a621c28ecb44b9e729b3e326dbf78622857dc",
@@ -83,6 +83,6 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 40600,
-  "after_pid": 15300
+  "before_pid": 46912,
+  "after_pid": 28464
 }

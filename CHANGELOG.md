@@ -2,15 +2,47 @@
 
 ## [2.1.5-beta.54]
 
-### Forever
+### Forever display changes and setup
 
-- Keep eligible group invitations, requests to join and loot confirmations on Mainhand in combat, even when the other display is taller.
-- Remember when you close Group Finder or Collections with its keyboard shortcut, while keeping its saved position.
-- Keep the player frame, chat, personal resources and spell alerts on Mainhand when changing displays or returning to Blizzard's Modern preset from DefaultUI++.
-- Improve cooldown and small map placement for DefaultUI++ and preserve the selected DaylightUI and EllesmereUI layouts when fitting the HUD.
-- Restore OpenMap to its saved workspace after a reload and keep the backpack on its chosen screen when switching to Baganator.
-- Suggest a scale when the Character window and its tabs cannot fit. Ignore empty boss containers when checking for unreachable frames.
-- Avoid calling the restricted LibQTip hook used by Decursive tooltips.
+- Use WoW’s one-screen UI scale by default with a keyboard and mouse. The **WoW** button under **Display setup** and **Reset** in setup restore that behavior. To keep a fixed 70% from an older profile, select 70% again.
+- Keep the native scale as the starting point when displays have different heights. Correct oversized dialog fonts and World Map navigation labels after resizing without changing the player’s text size setting.
+- Wait for the display size and scale to agree before applying the layout. Reduce duplicate adjustments to nameplates, world text and HUD frames during a resize.
+- Name the active HUD addon in character setup and profile review. Avoid offering a saved copy from the wrong HUD addon after a switch.
+- Offer **Use Modern** for a recognized layout whose addon is disabled. On a matching span, offer the remembered Mainhand copy where available. When Blizzard takes over more frames, offer **Restore and refresh** with a backup alongside **Restore Saved Layout**.
+- Keep recovery prompts at a usable size, let Escape dismiss a keyboard restore offer and avoid showing span guidance on one screen.
+
+### Blizzard Modern and Edit Mode on Forever
+
+- Fit Modern’s action bar rows, right-side bars, bag and menu area, side columns, party controls and unit frames to the game display. Preserve the native spacing of linked rows and respect manual positions when refreshing recognized copies.
+- Keep default player and chat positions on Mainhand while a layout refresh is pending after disabling DefaultUI++. Recheck placement after changing layouts and leaving Edit Mode.
+- Recenter spell alerts, personal resources, external defensives and supported cooldown viewers. Keep the Edit Mode manager and cooldown layout and import dialogs within reach.
+- Correct misplaced zone names, boss banners, event and loot alerts, combat text, ready checks, role prompts and countdown effects. Release temporary adjustments on return to one screen.
+- Reduce false repair warnings for empty boss frames and raid warnings fully visible across adjacent monitors. Clarify when **Repair HUD** and **Not Now** are appropriate.
+
+### HUD addons on Forever
+
+- **DefaultUI++** adds support for 0.8.7. On reviewed 0.8.5 and 0.8.7 modules, adapt supported preset positions to display changes. Track the screen used for fitted positions, recognize older Centered copies and leave manually moved positions under DefaultUI++ control.
+- Improve the nine DefaultUI++ layouts across monitor sides, scales and wide spans. Correct overlaps involving unit frames, bars, group grids, the Info Bar, Dispel, meters, loot and tooltips. Keep Move Frames, options panels and their controls reachable.
+- Reduce repeated DefaultUI++ layout calculations during chat resizing. Improve chat width and placement on wide spans and reduce jumps on layout changes and Edit Mode exit. Recheck cooldowns when DefaultUI++ loads them late or changes their size.
+- Realign the DefaultUI++ small map’s terrain after a display or HUD change without resetting zoom or follow settings. The small map can still hide while the full map is open.
+- **DaylightUI** uses its own profile and account layout during setup. **Apply and reload** creates or reuses a Mainhand copy. Keep DPS/Tank and Healer arrangements distinct. Improve units, raid groups, chat, cooldowns, leader tools, loot, combat text, alerts, editor handles and the unlock toolbar.
+- **EllesmereUI** preserves the selected Forever Classic, Classic Center, Healer Hub, Low Profile or Wide Angle layout more closely. Improve linked bars and units, raid frames, meters, chat, reminders, the setup window and Unlock Mode. Reuse recognized profile copies and avoid applying the same display offset twice.
+- Reduce stale chat positions when a HUD addon takes control or hands chat back to Blizzard.
+
+### Pop-ups and panels on Forever
+
+- With popup redirection on, extend combat placement to group join requests, role selection, binding loot and confirming loot rolls. Keep stacked prompts together. One blocked frame no longer prevents a different eligible invitation from moving. Protected or restricted prompts may wait for combat to end.
+- Return the Blizzard map to its single-window position and scale after restoring WoW. Respect map addons that manage their own scale.
+- Remember an explicit **OpenMap** move to Offhand even if the Blizzard map previously had a saved Mainhand position. Recover the workspace with the quest log expanded or collapsed.
+- Reduce the combined Blizzard backpack’s initial jump to the wrong screen. Improve **Baganator** placement when the bag loads late, takes over an open bag or reopens across the seam. Respect a new manual drag.
+- Keep detached **Chattynator** windows in reach after restoring a smaller window without replacing their saved workspace positions.
+- Remember keyboard closes for Group Finder and Collections across reloads while retaining their positions. Switching tabs keeps the panel open. Recognize number pad bindings for the map and bag keep-open settings.
+- Suggest a scale in chat when the Character window and side tabs cannot fit and a smaller supported size will work. Set **Map & windows > Character window scale**, then drag the window back.
+- Avoid the LibQTip hook behind a **Decursive** tooltip error.
+
+### Known limitation
+
+Resizing after opening Collections can pause Forever on some DirectX 12 systems. Closing Collections and running `/reload` before resizing helped on the affected test PC. Windows Companion 2.1.9 Beta 9 is unchanged.
 
 ## [2.1.5-beta.53]
 

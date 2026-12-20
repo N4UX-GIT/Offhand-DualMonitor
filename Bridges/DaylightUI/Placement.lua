@@ -1382,10 +1382,11 @@ end
 -- The wizard button is the confirmation. Use Daylight's account layout and
 -- profile assignment together, never the legacy in-place Write path.
 if guardsProfiles() then
+    local L = Offhand.L or {}
     ns.wizard = {
-        title = "DaylightUI HUD",
-        help = "Create or reuse a DaylightUI profile for Mainhand and switch this character to it. Your original profile stays unchanged.",
-        finish = "Apply and reload",
+        title = L["DAYLIGHT_WIZARD_TITLE"] or "DaylightUI HUD",
+        help = L["DAYLIGHT_WIZARD_HELP"] or "Use a separate DaylightUI profile for Mainhand. Your original profile stays unchanged.",
+        finish = L["DAYLIGHT_WIZARD_FINISH"] or "Apply and reload",
         apply = function(onReady)
             if type(onReady) ~= "function" or not guardsProfiles() or not Offhand.API.IsForeverClient()
                 or _G.DaylightUI ~= DUI then return false end

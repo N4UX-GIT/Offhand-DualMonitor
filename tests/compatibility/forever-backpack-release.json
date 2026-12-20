@@ -6,7 +6,7 @@
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-20",
   "candidate": "Offhand 2.1.5-beta.54",
-  "package_sha256": "13c08fae1694bd123842e86eab10aab0b3374bef08472de2a58b4a4a60e43d88",
+  "package_sha256": "9201a0712eea21a281185892b98a90f430bbb6820a29f02cf50ff3b8e1286be7",
   "providers": {
     "Offhand": "2.1.5-beta.54",
     "Companion": "2.1.9-beta.9",
@@ -17,16 +17,16 @@
   },
   "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
   "cases": {
-    "native-to-baganator": "At 18:02:28 the combined Blizzard bag was open at 2030,14 516x416. After enabling Baganator and reloading, only Baganator was visible at 2022,14 523x574 at 18:02:46 before the first bag key.",
-    "bag-key-keep-open": "With keep-open enabled, pressing B left the bag at 2022,14 523x574 at 18:03:00.",
-    "closed-reload-and-reopen": "The close button hid the bag at 18:03:02. At 18:03:18 it was still closed after reload. Pressing B restored it to Offhand at 2037,26 523x574 at 18:03:28."
+    "native-to-baganator": "The combined Blizzard backpack measured 2030,14 516x416 at 18:52:08. After enabling Baganator and reloading, only Baganator was open at 2022,14 523x574 at 18:52:30 before pressing the bag key.",
+    "bag-key-keep-open": "With keep-open enabled, B left Baganator at 2022,14 523x574 at 18:52:38.",
+    "closed-reload-and-reopen": "X closed the bag by 18:52:40. It remained closed after reload at 18:52:55. B reopened it on Offhand at 2037,26 523x574 at 18:53:05."
   },
   "observations": "Two 2560x1440 displays with Mainhand right. Out of combat. Coordinates in physical pixels from lower left. A temporary helper switched providers, invoked the close button and recorded bounds. B was a keyboard input. The trace recorded no Lua errors.",
   "deferred": [
     "Merchant and bank sessions, controller input, item interactions and combat."
   ],
-  "evidence": "docs/BETA54-RC4.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-release-beta54-rc2.json",
+  "evidence": "docs/BETA54-RC5.md",
+  "previous_receipt": "tests/compatibility/forever-backpack-release-beta54-rc4.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "60749a5032f67781b28bdcd2e3cf6eacfb671533ec24ad16b628110953d404ba",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",

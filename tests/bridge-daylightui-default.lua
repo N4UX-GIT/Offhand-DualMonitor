@@ -481,11 +481,20 @@ end
 -- Wizard step 5 must own the only confirmation. Starting it after
 -- Daylight's timer was queued or its popup was shown is equivalent.
 do
-    local ns, mock = setup({guardedProfiles = true, gameRect = rect})
+    local ns, mock = setup({guardedProfiles = true, gameRect = rect, before = {function()
+        local original = GetLocale
+        GetLocale = function() return "frFR" end
+        Offhand.L = {}
+        assert(loadfile("Locales/frFR.lua"))("Offhand", Offhand)
+        GetLocale = original
+    end}})
     local addon, mode = mock.addon, DaylightUI.EditMode
     addon.isForever = true
     local wizard = addon.Bridges:GetRoleEntry("hud.layoutSignature", "DaylightUI").wizard
     assert(wizard and wizard.title and wizard.help and wizard.finish and wizard.apply)
+    assert(wizard.title == addon.L.DAYLIGHT_WIZARD_TITLE and wizard.help == addon.L.DAYLIGHT_WIZARD_HELP
+        and wizard.finish == addon.L.DAYLIGHT_WIZARD_FINISH and wizard.help:find(wizard.finish, 1, true),
+        "Bridges/DaylightUI/Placement.lua must use the localized wizard instructions and button together")
     local setupOpen, active, installer, approved = false, nil, false, true
     local base, copy = "DPS/Tank", "DPS/Tank Offhand"
     local notifications, expectedReload = 0, true
