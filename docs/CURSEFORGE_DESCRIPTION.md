@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are [**Offhand 2.1.5 Beta 53**](https://www.curseforge.com/wow/addons/offhand/files/10418551), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are [**Offhand 2.1.5 Beta 54**](https://www.curseforge.com/wow/addons/offhand/files/10475545), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
@@ -16,15 +16,21 @@ Stretching World of Warcraft across two monitors normally leaves the camera cent
 
 ### Switch between one and two screens on Forever and Retail
 
-**New in Beta 53.** **Show WoW regions** labels every workspace in the order shown in **Where panels open**. When you drop Character near a seam, Offhand keeps the window and its side tabs on the chosen workspace if they fit.
+**New in Beta 54 for WoW Forever.** Keep your player frame, chat and spell alerts on Mainhand as you switch screens. If you changed HUD addons and frames are misplaced, **Restore and refresh** backs up your layout and fits the frames Blizzard now controls. **Restore Saved Layout** keeps your saved positions unchanged. [Read the Beta 54 release notes](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.54).
+
+**HUD size changed?** On Forever with a keyboard and mouse, Offhand now follows WoW’s UI scale by default. Open `/offhand` → **Display setup → Game alignment & UI scale**. Select **70%** again to keep the old default or **WoW** to follow the game. Other saved percentages stay in place.
+
+**Group and loot prompts.** In **Game HUD → Pop-ups & alerts**, enable **Keep supported pop-ups and dialogs on Mainhand**. WoW may block a move until combat ends.
 
 **Offhand Layouts.** Use Offhand Layouts on Forever or on Retail with a keyboard and mouse. Save your one-screen HUD, start the guide and span WoW when prompted. Confirm placement and choose **Create Mainhand HUD Layout**. With an empty library and two readable HUDs, Offhand saves and links **One screen** and **Two screens** automatically.
 
-Already have layouts? Use **Edit Mode → Layout → Offhand Layouts → Save as new** for each setup. Link each copy under **Manage layouts**. After **Restore Window** or **Span WoW Now**, wait for the window to settle, choose **Apply** in WoW and reload if prompted. Check the active copy before editing.
+Already have layouts? Use **Edit Mode → Layout → Offhand Layouts → Save as new** for each setup. Link each copy under **Manage layouts**. After **Restore Window** or **Span WoW Now**, wait for the window to settle, confirm the offered layout in WoW and reload if prompted. Check the active copy before editing.
 
-**DefaultUI++ on Forever.** Choose **Align DefaultUI++** in the guide or type `/oh dpp`. Compare positions, check the frames you want, then choose **Review profile import** and **Create and activate**. With DefaultUI++ 0.8.5, Tank, Healer and Damage include the Info Bar and group frames. Bottom, Side and Compact place the grid on activation. Changing enabled modules may still require a reload before fitting. Keep a separate profile for one screen. DefaultUI++ and ElvUI manage their own profile switches. With DaylightUI 2.8.6, **Apply and reload** creates or reuses a separate Mainhand profile.
+**DefaultUI++ on Forever.** Choose **Align DefaultUI++** in the guide or type `/oh dpp`. Compare positions, check the frames you want, then choose **Review profile import** and **Create and activate**. Offhand supports all nine presets in DefaultUI++ 0.8.5 and 0.8.7. Keep a separate profile for one screen and switch profiles in DefaultUI++. After changing modules, you may need to reload before fitting.
 
-**Bags on Forever.** Enable Baganator with the combined Blizzard backpack open on Offhand and reload. Baganator now opens there even if you never dragged the backpack.
+**DaylightUI and EllesmereUI on Forever.** For DaylightUI’s shared DPS/Tank layout or separate Healer layout, **Apply and reload** creates or reuses a Mainhand copy and keeps your original profile. Offhand also fits EllesmereUI’s Forever Classic, Classic Center, Healer Hub, Low Profile and Wide Angle presets.
+
+**Maps, bags and chat.** OpenMap remembers its workspace after a reload, even with the quest log collapsed. Baganator and detached Chattynator windows fit their screens more reliably. Use **Show WoW regions** to identify each workspace under **Where panels open**.
 
 [Set up separate HUDs and import existing layouts](https://www.offhandwow.com/in-game-setup.html#offhand-layouts)
 
@@ -190,6 +196,10 @@ A larger WoW render canvas may increase GPU load compared with a single-screen w
 WoW draws login, character selection and loading artwork across the entire game window. It can cross the bezel or look cropped while spanned. This is a game-engine limitation. Addons currently cannot confine these screens to Mainhand. A wide loading screen can appear again when you travel or reload. When the world returns, gameplay should return to your chosen screen. If you prefer single-screen artwork and already use Companion, you can select **Restore Window** before loading and **Span WoW Now** after returning to the world. For single-screen startup, turn off **Auto-span WoW on launch** and span manually once in game. To keep automatic spanning but allow more time, increase **Auto-span delay (sec)** in Companion’s **Advanced** tab. A queue can outlast the timer. [See the photos and auto-span options](https://www.offhandwow.com/in-game-setup.html#loading-screen).
 
 If a border remains inside Mainhand after loading, check window placement, Windows scaling, and bezel settings, then include those details in your report.
+
+### Brief pause when resizing after opening Collections
+
+On one Windows system using DirectX 12, resizing WoW after opening Collections caused a pause even with Offhand disabled. If this happens, close Collections with **X** and run `/reload` before resizing. If you already used **Restore Window**, try `/reload` before maximizing.
 
 ### WoW Forever persistence
 
