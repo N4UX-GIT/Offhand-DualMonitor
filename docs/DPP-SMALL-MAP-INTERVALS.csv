@@ -1,0 +1,8 @@
+run,milliseconds,observer_update,frame_left,viewport_left,viewport_width,terrain_left,terrain_right,horizontal_scroll
+span,0,225,34,40,504,-1056,758,605.44
+span,269,226,2594,2600,504,1503,3317,605.455
+replay,0,1189,2594,2600,504,690,2504,1054.552
+replay,201,1201,2594,2600,504,1503,3317,605.455
+switch-span,0,229,2594,2600,504,1503,3317,605.455
+switch-replay,0,1123,2594,2600,504,690,2504,1054.552
+switch-replay,199,1135,2594,2600,504,1503,3317,605.455

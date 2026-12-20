@@ -247,7 +247,10 @@ local function ReadNonNegativeCVar(name)
 end
 
 local function WriteNumericCVar(name, value)
-    local _, setter = ReadCVarNumber(name, false)
+    local current, setter = ReadCVarNumber(name, false)
+    -- An equal-height span normally leaves world text untouched. Avoid
+    -- dispatching another CVar change while the window is being restored.
+    if current and tonumber(value) and math.abs(current - tonumber(value)) < 0.00001 then return true end
     setter = setter or SetCVar or (C_CVar and C_CVar.SetCVar)
     if not setter or not value then return false end
     return pcall(setter, name, string.format("%.6f", value))
@@ -398,6 +401,28 @@ local function FrameIsForbidden(frame)
     return not ok or forbidden and true or false
 end
 
+function Viewport:CanUseNativeHUDScale()
+    local compatibility = Offhand.MainhandCompatibility
+    return Offhand.isForever and not (compatibility and compatibility.IsControllerMode
+        and compatibility.IsControllerMode())
+end
+
+-- Return the one-screen scale before applying any topology compensation.
+-- Forever's live root can be 0.64 with a uiScale CVar of 1. Observe the
+-- root itself and never feed our own reduced scale back into the next pass.
+function Viewport:GetHUDScale()
+    local db = Offhand.db
+    local configured = Number(db and db.hudScale, 0.70, 0.25, 1.25)
+    if not db or db.hudScaleExplicit ~= false or math.abs(configured - 0.70) > 0.00001
+        or not self:CanUseNativeHUDScale() then return configured end
+    local native = UIParent and UIParent.GetScale and UIParent:GetScale()
+    if not ValidPositive(native) then return configured end
+    if self.appliedScale and self.originalScale and math.abs(native - self.appliedScale) < 0.00001 then
+        native = self.originalScale
+    end
+    return native
+end
+
 local function DesiredHUDScale(metrics)
     if type(metrics) ~= "table" then return nil end
     local physicalHeight = math.max(1, tonumber(metrics.physicalHeight) or 1)
@@ -405,8 +430,7 @@ local function DesiredHUDScale(metrics)
     local gameWidth = math.max(0, tonumber(metrics.gamePixelWidth) or 0)
     local geometryScale = math.min(gameHeight / physicalHeight,
         gameWidth * 768 / (1100 * physicalHeight))
-    return math.max(0.05, geometryScale
-        * Number(Offhand.db and Offhand.db.hudScale, 0.70, 0.25, 1.25))
+    return math.max(0.05, geometryScale * Viewport:GetHUDScale())
 end
 
 local function WorldTextCompensationRatio(metrics)
@@ -545,7 +569,9 @@ function Viewport:ScheduleNamePlateVisualScale()
     self.namePlateVisualScheduled = true
     local function apply()
         Viewport.namePlateVisualScheduled = nil
-        if Offhand._loggingOut then return end
+        -- ApplyGlobalScale handles every plate once with the settled geometry.
+        -- Still release removed units immediately before the pool reuses them.
+        if Offhand._loggingOut or Offhand._displayGeometryTransitionActive then return end
         local metrics = Offhand.db and Offhand.db.enabled and Viewport:GetMetrics() or nil
         Viewport:ApplyNamePlateVisualScale(metrics)
     end
@@ -807,6 +833,30 @@ function Viewport:GetMetrics(allowUnconfirmedManual)
     return CalculateMetrics(self, allowUnconfirmedManual, sw, sh, pw, ph)
 end
 
+-- Only shorten the resize wait for an exact single-to-dual transition.
+-- GetMetrics can accept stale physical readings on some clients. During a
+-- burst require both sources to agree and use the read-only geometry path.
+function Viewport:ReadSpanCandidate()
+    -- Mainhand:Update runs on each event and may have already seen the
+    -- larger canvas. Only the last completed layout describes the origin.
+    local plan = _G.OffhandCompanionTopology
+    if not Offhand.isForever or not Offhand.db or not Offhand.db.enabled
+        or Offhand._settledDisplaySpanned ~= false or InCombatLockdown()
+        or type(plan) ~= "table" or plan.schema ~= 1 or plan.mode ~= "DUAL_DISPLAY" then return end
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    local scale = UIParent:GetEffectiveScale()
+    local pw, ph = GetPhysicalScreenSize()
+    if not (pw and ph and sw and sh and scale and pw > 0 and ph > 0 and sw > 0 and sh > 0 and scale > 0)
+        or pw ~= plan.physicalWidth or ph ~= plan.physicalHeight
+        or math.abs(sw / sh - pw / ph) > .001 then return end
+    if Offhand.ManualCanvas and Offhand.ManualCanvas:GetGeometryPreference(true) == "MANUAL" then return end
+    local m = CalculateMetrics(self, false, sw, sh, pw, ph, {})
+    if m.isSpanned and m.companionTopology and m.topologyStatus == "READY"
+        and not m.companionFallbackFromManual then
+        return table.concat({sw, sh, scale, pw, ph, m.gameLeft, m.gameBottom, m.gameRight, m.gameTop}, ":")
+    end
+end
+
 function Viewport:GetManualPreviewMetrics(useWindowEstimate)
     local preview = self:GetMetrics(true)
     local manual = Offhand.ManualCanvas
@@ -821,6 +871,86 @@ function Viewport:GetManualPreviewMetrics(useWindowEstimate)
     return preview
 end
 
+-- Forever 71542 can change accessibility font heights during a window resize
+-- without changing the player's text size or the underlying GameFont family.
+-- Refresh through Blizzard only when both dialog styles drift together.
+local function AccessibilityFontRatio(manager, name, parent, scale)
+    local font = _G[name]
+    if not font or not font.GetFont or not parent or not parent.GetFont then return end
+    local file, height, flags = font:GetFont()
+    local family, size, style = parent:GetFont()
+    local base = manager:GetFontBaseHeight(name)
+    if issecretvalue and (issecretvalue(file) or issecretvalue(height) or issecretvalue(flags)
+        or issecretvalue(family) or issecretvalue(size) or issecretvalue(style) or issecretvalue(base)) then return end
+    if not file or file ~= family or flags ~= style or not ValidPositive(height)
+        or not ValidPositive(base) or not ValidPositive(size) or math.abs(base - size) > .01 then return end
+    return height / (base * scale)
+end
+
+-- Forever's stock NavButtonTemplate inherits GameFontNormal. Already-created
+-- labels can lose that binding on resize, even while the map is closed.
+-- NavBar_Reset pools the buttons and AddButton reuses the stale text width.
+local mapStyles = setmetatable({}, {__mode = "k"})
+local function RefreshMapLabel(bar, button, ratio)
+    if button:IsForbidden() or button:IsProtected() or button:GetParent() ~= bar then return end
+    local label = button.text
+    if not label or label:IsForbidden() or label:GetFontObject() then return end
+    local file, height, flags = label:GetFont()
+    local family, size, style = GameFontNormal:GetFont()
+    if issecretvalue and (issecretvalue(file) or issecretvalue(height) or issecretvalue(flags)
+        or issecretvalue(family) or issecretvalue(size) or issecretvalue(style)) then return end
+    if not file or not ValidPositive(height) then return end
+    if not ratio then
+        mapStyles[label] = {file, height, flags}
+    elseif file == family and flags == style and ValidPositive(size) and math.abs(height / size - ratio) < .001 then
+        label:SetFontObject(GameFontNormal)
+    else
+        -- A skin may assign a file directly. Require the very same label,
+        -- file, flags and measured resize ratio. Keep the skin's own face.
+        local old = mapStyles[label]
+        if old and old[1] == file and old[3] == flags and math.abs(height / old[2] - ratio) < .001 then
+            label:SetFontHeight(old[2])
+        end
+    end
+end
+
+local function RefreshMapLabels(ratio)
+    local map = _G.WorldMapFrame
+    if not map or map:IsForbidden() or map:IsProtected() then return end
+    local bar = map.NavBar
+    if not bar or bar:IsForbidden() or bar:IsProtected() or bar.template ~= "NavButtonTemplate" then return end
+    for _, button in ipairs(bar.navList or {}) do pcall(RefreshMapLabel, bar, button, ratio) end
+    for _, button in ipairs(bar.freeButtons or {}) do pcall(RefreshMapLabel, bar, button, ratio) end
+end
+
+if Offhand.isForever and EventRegistry and EventRegistry.RegisterCallback then
+    local function RememberMapLabels()
+        if Offhand.db and Offhand.db.enabled and not Offhand._displayGeometryTransitionActive
+            and not Offhand._loggingOut and not InCombatLockdown() then
+            pcall(RefreshMapLabels)
+        end
+    end
+    EventRegistry:RegisterCallback("WorldMapOnShow", RememberMapLabels, Viewport)
+    EventRegistry:RegisterCallback("WorldMapOnHide", RememberMapLabels, Viewport)
+end
+
+function Viewport:RefreshForeverTextSize()
+    local manager = _G.TextSizeManager
+    if not Offhand.isForever or not Offhand.db or not Offhand.db.enabled or Offhand._loggingOut
+        or InCombatLockdown() or not manager or not manager.GetScale
+        or not manager.GetFontBaseHeight or not manager.UpdateFonts then return end
+    pcall(function()
+        local scale = manager:GetScale()
+        if (issecretvalue and issecretvalue(scale)) or not ValidPositive(scale) then return end
+        local normal = AccessibilityFontRatio(manager, "UserScaledFontGameNormal", GameFontNormal, scale)
+        local highlight = AccessibilityFontRatio(manager, "UserScaledFontGameHighlight", GameFontHighlight, scale)
+        if normal and highlight and math.abs(normal - 1) > .01 and math.abs(normal - highlight) < .001 then
+            manager:UpdateFonts()
+            RefreshMapLabels(normal)
+        end
+    end)
+end
+
 -- This is the sole scale owner. Never call it from HUD/frame-position hooks.
 function Viewport:ApplyGlobalScale()
     if Offhand._loggingOut or InCombatLockdown() or self.scaling then return end
@@ -831,6 +961,9 @@ function Viewport:ApplyGlobalScale()
     -- preference once, then leave subsequent choices entirely to the player.
     RestoreLegacyFriendlyPlayerNames(db)
     if not db.enabled or (metrics and not metrics.isSpanned) then
+        if Offhand.isForever and Offhand.Mainhand and Offhand.Mainhand.UpdateModernRoots then
+            Offhand.Mainhand:UpdateModernRoots(nil)
+        end
         if self.originalScale or self.originalWorldScale or db.originalUiScale
             or db.originalWorldTextScale or db.originalNameplateSize then
             self.scaling=true
@@ -887,7 +1020,9 @@ function Viewport:ApplyGlobalScale()
     local m=metrics or self:GetMetrics()
     local desired=DesiredHUDScale(m)
     
-    if WorldFrame and WorldFrame.GetScale and not self.originalWorldScale then
+    -- Forever does not scale WorldFrame. Do not enqueue a redundant SetScale
+    -- on restore or overwrite a native scale change made during the span.
+    if not Offhand.isForever and WorldFrame and WorldFrame.GetScale and not self.originalWorldScale then
         self.originalWorldScale = WorldFrame:GetScale()
     end
     local currentWorldTextScale, worldTextScaleCVar = ReadWorldTextScale()

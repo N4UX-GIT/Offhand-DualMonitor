@@ -171,6 +171,7 @@ function Mainhand:Update(reason)
     if pass == layoutPass and Offhand.Bridges and Offhand.Bridges.UpdateWorkspaceGeometry then
         Offhand.Bridges:UpdateWorkspaceGeometry(metrics, reason)
     end
+    if pass == layoutPass and self.RefreshModernRoots then self:RefreshModernRoots() end
     return changed
 end
 
@@ -185,6 +186,149 @@ end
 
 function Mainhand:GetGeometryRevision()
     return geometryRevision
+end
+
+-- The two managed columns are not Edit Mode systems. Leave their native
+-- anchors and child stacks intact and constrain only displaced edges.
+local columnClamps = setmetatable({}, { __mode = "k" })
+local watchedClamps = setmetatable({}, { __mode = "k" })
+
+-- On resize Forever silently contracts insets which no longer fit the
+-- canvas. A Lua writer taking over the same frame must still win.
+local function WatchClamp(frame)
+    if watchedClamps[frame] or not hooksecurefunc then return end
+    watchedClamps[frame] = pcall(hooksecurefunc, frame, "SetClampRectInsets", function()
+        local state = columnClamps[frame]
+        if state and not state.writing then state.yielded = true end
+    end)
+end
+
+local function WriteInsets(frame, state, insets)
+    state.writing = true
+    local ok = pcall(frame.SetClampRectInsets, frame, unpack(insets))
+    state.writing = nil
+    return ok
+end
+
+local function SameInsets(a, b, factor)
+    for i = 1, 4 do
+        if type(a[i]) ~= "number" or math.abs(a[i] - b[i] * (factor or 1)) > 0.01 then return false end
+    end
+    return true
+end
+
+local function RightClearance(bar, rect, parentScale)
+    if not bar or not bar.GetPoint or (bar.IsShown and not bar:IsShown())
+        or (bar.IsForbidden and bar:IsForbidden()) then return 0 end
+    local point, relative, corner, x = bar:GetPoint(1)
+    -- Only account for the columns serialized by RefineForeverRightBars.
+    if relative ~= UIParent or point ~= "RIGHT" or corner ~= "BOTTOMLEFT" then return 0 end
+    local gap = rect.right - x * bar:GetEffectiveScale() / parentScale
+    local width = bar:GetWidth() * bar:GetEffectiveScale() / parentScale
+    if gap < 0 or gap > 2 * width + 10 then return 0 end
+    return gap + width + 5
+end
+
+local function ColumnInsets(frame, rect, original, side)
+    if not rect or frame:GetNumPoints() ~= 1 or (frame.IsUserPlaced and frame:IsUserPlaced()) then return end
+    local point, relative, corner, x, y = frame:GetPoint(1)
+    if relative ~= UIParent or corner ~= point then return end
+    local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local width = frame:GetWidth()
+    if scale <= 0 or parentScale <= 0 or width <= 0 then return end
+    local factor = parentScale / scale
+    if width > (rect.right - rect.left) * factor then return end
+    local desired = {unpack(original)}
+    if side then
+        if point ~= "TOPRIGHT" or x > .1 or y > .1 then return end
+        -- The manager can drop its own bar inset when the columns become
+        -- explicit Edit Mode entries on a left or mixed-height Mainhand.
+        local inset = math.max(-x, RightClearance(_G.MultiBarRight, rect, parentScale) * factor,
+            RightClearance(_G.MultiBarLeft, rect, parentScale) * factor)
+        desired[2] = (UIParent:GetWidth() - rect.right) * factor + inset
+        desired[3] = (UIParent:GetHeight() - rect.top) * factor - y
+    else
+        if point ~= "BOTTOM" or math.abs(x) > .1 then return end
+        local center = (rect.left + rect.right) / 2
+        if center > UIParent:GetWidth()/2 + .1 then
+            desired[1] = -center * factor + width/2
+        elseif center < UIParent:GetWidth()/2 - .1 then
+            desired[2] = (UIParent:GetWidth() - center) * factor - width/2
+        end
+        -- A stack already raised by the main bar retains its dynamic offset.
+        if y < rect.bottom * factor then desired[4] = -rect.bottom * factor - y end
+    end
+    if not SameInsets(original, desired) then return desired end
+end
+
+local function UpdateColumnClamp(frame, rect, side)
+    if (frame.IsForbidden and frame:IsForbidden())
+        or (frame.IsProtected and frame:IsProtected()
+            and not (frame.CanChangeProtectedState and frame:CanChangeProtectedState())) then return end
+    local state = columnClamps[frame]
+    if state and state.yielded then
+        if not rect then columnClamps[frame] = nil end
+        return
+    end
+    local current, clamped = {frame:GetClampRectInsets()}, frame:IsClampedToScreen()
+    local scale = frame:GetEffectiveScale()
+    local resized = state and watchedClamps[frame] and (
+        (UIParent:GetWidth() < state.screenWidth and math.max(-state.applied[1],state.applied[2])
+            > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)
+        or (UIParent:GetHeight() < state.screenHeight and math.max(state.applied[3],-state.applied[4])
+            > UIParent:GetHeight() * UIParent:GetEffectiveScale() / scale))
+    if state and (not clamped or not (resized or SameInsets(current, state.applied)
+        or (scale > 0 and SameInsets(current, state.applied, state.scale / scale)))) then
+        -- An external clamp policy takes precedence for the rest of the span.
+        columnClamps[frame] = rect and {yielded = true} or nil
+        return
+    end
+    if type(clamped) ~= "boolean" or not SameInsets(current, current) then return end
+    local desired = ColumnInsets(frame, rect, state and state.original or current, side)
+    if not desired then
+        if state then
+            if not WriteInsets(frame, state, state.original) then return end
+            if not state.wasClamped then frame:SetClampedToScreen(false) end
+            columnClamps[frame] = nil
+        end
+        return
+    end
+    WatchClamp(frame)
+    state = state or {original = current, wasClamped = clamped}
+    if not SameInsets(current, desired) and not WriteInsets(frame, state, desired) then return end
+    if not clamped and not pcall(frame.SetClampedToScreen, frame, true) then
+        WriteInsets(frame, state, current)
+        return
+    end
+    state.screenWidth, state.screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
+    -- Read the actual native representation. A root-scale transition can
+    -- report these same insets in the new frame's coordinate system.
+    state.applied, state.scale = {frame:GetClampRectInsets()}, scale
+    columnClamps[frame] = state
+end
+
+function Mainhand:UpdateModernRoots(rect, provider)
+    if not Offhand.isForever or Geometry.IsPlayerCombatRestricted() then return end
+    if rect and (not rect.isSpanned or rect.left < -.1 or rect.right <= rect.left
+        or rect.bottom < -.1 or rect.top <= rect.bottom or rect.top > UIParent:GetHeight()+.1
+        or rect.right > UIParent:GetWidth()+.1) then rect = nil end
+    local bottom = rect and (_G.BottomManagedFrameContainer or _G.UIParentBottomManagedFrameContainer)
+    local side = rect and not provider and (rect.right < UIParent:GetWidth()-.1
+        or rect.top < UIParent:GetHeight()-.1 or rect.bottom > .1)
+        and (_G.RightManagedFrameContainer or _G.UIParentRightManagedFrameContainer)
+    for frame in pairs(columnClamps) do
+        if frame ~= bottom and frame ~= side then pcall(UpdateColumnClamp, frame, nil) end
+    end
+    if bottom then pcall(UpdateColumnClamp, bottom, rect) end
+    if side then pcall(UpdateColumnClamp, side, rect, true) end
+
+    -- The existing party dock clips the folded 200-unit drawer and tracks
+    -- both native offsets. A screen clamp alone would expose it on Offhand.
+    local drawer = rect and _G.CompactRaidFrameManager
+    if drawer and self.RefreshLeaderTools and not (drawer.IsForbidden and drawer:IsForbidden())
+        and not (drawer.IsProtected and drawer:IsProtected()) and drawer:GetParent() == UIParent then
+        self:RefreshLeaderTools()
+    end
 end
 
 function Offhand.API.GetMainhandFrame()

@@ -247,6 +247,10 @@ local fitForeverPanel={CollectionsJournal=true,SocialUIFrame=true,ProfessionsFra
 function Scale:Apply(f,onWorkspace,m)
     if Combat() then return false end
     local name=Name(f)
+    if Offhand.isForever and f==_G.WorldMapFrame and m and m.isSpanned==false then
+        -- Single-screen placement measures the panel before the full refresh.
+        return self:ReleaseMap(f)
+    end
     if ((Offhand.isForever and name=="CharacterFrame") or (Offhand.isLegacyWrath and name=="AscensionCharacterFrame"))
         and Offhand.WorkspaceBehavior then
         Offhand.WorkspaceBehavior:RefreshCharacterScale(m,onWorkspace)
@@ -390,14 +394,35 @@ function Scale:RestoreAll()
         local state=self.state[f]
         self:Release(f,state and state.owner==f and not (Name(f) or ""):match("^ChatFrame"))
     end
-    for f,state in pairs(self.maps) do
-        if self:Allowed(f) and Near(Number(Read(f,"GetScale")),state.applied) then self:WriteKeepingTopLeft(f,state.native) end
-        self.maps[f]=nil
-    end
+    for f in pairs(self.maps) do self:ReleaseMap(f) end
 end
-function Scale:RememberMap(f,native,applied)
+function Scale:ReleaseMap(f)
+    local state=self.maps[f]
+    if not state then return true end
+    self.maps[f]=nil
+    if not self:Allowed(f) or not Near(Number(Read(f,"GetScale")),state.applied) then return true end
+    if not Offhand.isForever then return self:WriteKeepingTopLeft(f,state.native) end
+    if f~=_G.WorldMapFrame or Read(f,"IsMaximized")
+        or Offhand.CanvasCompatibility.HasWorldMapConfigurationOwner()
+        or (Offhand.Bridges and Offhand.Bridges:HasRole("map.scaleOwner")) then return true end
+    -- A suite that scales Blizzard's map again on the next panel update
+    -- needs the unscaled base. Only undo a confirmed matching multiplier.
+    if Offhand.Bridges and Offhand.Bridges:HasRole("map.nativeScaleMultiplier",function(entry)
+        local ok,matches=pcall(entry.matches,state.native)
+        return ok and matches==true
+    end) then return self:Write(f,1) end
+    -- Blizzard owns the native single-window anchors, including while hidden.
+    return self:Write(f,state.native)
+end
+function Scale:RememberMap(f,native,applied,before)
     if not Near(Number(Read(f,"GetScale")),applied) then self.lastFailure=Name(f);return end
-    self.maps[f]=not Near(native,applied) and {native=native,applied=applied} or nil
+    if Offhand.isForever and f==_G.WorldMapFrame then
+        -- Both Mainhand and Workspace sizes belong to the span. Keep the
+        -- pre-span scale across repeat fits and changes of destination.
+        local prior=self.maps[f]
+        native=prior and Near(before,prior.applied) and prior.native or Number(before)
+    end
+    self.maps[f]=native and not Near(native,applied) and {native=native,applied=applied} or nil
 end
 function Scale:InstallChatHooks()
     if not hooksecurefunc then return end

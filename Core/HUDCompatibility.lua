@@ -243,6 +243,7 @@ function Compatibility.IsExternallyOwnedEditModeSystem(entry)
         return Compatibility.HasCustomChatAddon()
     elseif system == systems.CooldownViewer then
         return HasRole("hud.cooldownViewer")
+            or (entry.isInDefaultPosition == true and HasRole("hud.defaultCooldownViewer"))
     elseif system == systems.ObjectiveTracker then
         return HasRole("hud.objectiveTracker")
     elseif system == systems.UnitFrame then

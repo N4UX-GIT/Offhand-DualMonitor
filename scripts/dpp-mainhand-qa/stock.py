@@ -9,6 +9,7 @@ from patch import EDIT, INPUT, read, replay
 # stock solvers share source bytes and differ in the package metadata.
 TOCS = {
     "9209051ba26bd4ed982d68ca011aea7e6e7f9a47f83c69e34bf236d6d393920d": "0.8.4",
+    "666c87742d679cbb6f2eeb487b4269404153499a0c7cfd2ad5d3befc15c0e560": "0.8.7",
     "81c7acd211d54c17645e267d4db64ac7aa5ff200c3e15e625049875f785df58b": "0.8.5",
 }
 NEW_INPUT = {

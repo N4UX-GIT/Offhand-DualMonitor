@@ -142,16 +142,20 @@ function Transient.Install(HUD, services)
             (left + right) / 2 * factor + (original[4] or 0), top * factor + (mainhandInset or original[5] or 0) }
     end
 
-    -- Some addons show a pooled Forever StaticPopup, then re-anchor it to the
-    -- centre of the spanned UIParent. Keep their offsets from the game centre.
-    local function IsCenteredAddonPopup(frame, original)
-        if (original[2] ~= UIParent and original[2] ~= nil)
-            or original[1] ~= "CENTER" or original[3] ~= "CENTER"
-            or (original[4] or 0) ~= 0 then return false end
+    local function IsPooledPopup(frame)
+        if not frame then return false end
         for index = 1, 4 do
             if frame == _G["StaticPopup" .. index] then return true end
         end
         return false
+    end
+
+    -- Some addons show a pooled Forever StaticPopup, then re-anchor it to the
+    -- centre of the spanned UIParent. Keep their offsets from the game centre.
+    local function IsCenteredAddonPopup(frame, original)
+        return (original[2] == UIParent or original[2] == nil)
+            and original[1] == "CENTER" and original[3] == "CENTER"
+            and (original[4] or 0) == 0 and IsPooledPopup(frame)
     end
 
     local function CenteredAddonPopupPoint(frame, original, m)
@@ -165,52 +169,64 @@ function Transient.Install(HUD, services)
             (left + right) / 2 * factor + (original[4] or 0), (bottom + top) / 2 * factor + (original[5] or 0) }
     end
 
-    local combatInvitePlacementFailed
-    local function PositionForeverCombatPartyInvite()
-        if Offhand._loggingOut or not InCombatLockdown() or combatInvitePlacementFailed
-            or not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect
-            or not StaticPopup_FindVisible then return end
-        pcall(function()
-            local m = Offhand.Viewport and Offhand.Viewport:GetMetrics()
-            if not m or not m.isSpanned then return end
-            local invite = StaticPopup_FindVisible("PARTY_INVITE")
-            if not IsPlainValue(invite) or not invite then return end
-            local shown = invite:IsShown()
-            if not IsPlainValue(shown) or not shown then return end
-            local pooled = {}
-            for i = 1, 4 do
-                local frame = _G["StaticPopup" .. i]
-                if frame then pooled[frame] = true end
-            end
-            -- Move the stock root of the invite's stack. Its native links and
-            -- buttons remain untouched, even when another popup precedes it.
-            local root = invite
-            for _ = 1, 4 do
-                if not pooled[root] or not CanMoveCombatPopup(root) then return end
-                local original = ReadPopupPoint(root)
-                if not original or original[1] ~= "TOP" then return end
-                if original[2] == UIParent then
-                    if original[3] ~= "TOP" or original[4] ~= 0 or original[5] ~= -135 then return end
-                    local desired = MainhandPopupPoint(root, original, m)
-                    if not desired then return end
-                    local function Apply(point)
-                        root:ClearAllPoints()
-                        root:SetPoint(unpack(point))
-                    end
-                    local wrote = pcall(Apply, desired)
-                    local read, actual = pcall(ReadPopupPoint, root)
-                    if wrote and read and SamePopupPoint(actual, desired) then
-                        specialPopupPoints[root] = { original = original, applied = desired }
-                    else
-                        combatInvitePlacementFailed = true
-                        if not read or not SamePopupPoint(actual, original) then pcall(Apply, original) end
-                    end
-                    return
+    -- Forever 71542 uses distinct prompts for an invitation, a request to
+    -- join, looting a bound item and confirming a roll. Role invites use a
+    -- special frame sorted after the four ordinary dialogs.
+    local combatPopupKinds = {
+        PARTY_INVITE = true, GROUP_INVITE_CONFIRMATION = true,
+        LOOT_BIND = true, CONFIRM_LOOT_ROLL = true,
+    }
+    local failedCombatRoots
+    local function PositionCombatPopup(dialog)
+        local shown = dialog:IsShown()
+        if not IsPlainValue(shown) or not shown then return end
+        local root = dialog
+        for depth = 1, 5 do
+            if not IsPooledPopup(root) and not (depth == 1 and root == _G.LFGInvitePopup) then return end
+            if not CanMoveCombatPopup(root) then return end
+            local original = ReadPopupPoint(root)
+            if not original or original[1] ~= "TOP" then return end
+            if original[2] == UIParent then
+                -- A rejected root can become a child on the next reflow.
+                -- Suppress retries only on the frame we would write.
+                if failedCombatRoots and failedCombatRoots[root] then return end
+                if original[3] ~= "TOP" or original[4] ~= 0 or original[5] ~= -135 then return end
+                local m = Offhand.Viewport and Offhand.Viewport:GetMetrics()
+                if not m or not m.isSpanned then return end
+                local desired = MainhandPopupPoint(root, original, m)
+                if not desired then return end
+                local function Apply(point)
+                    root:ClearAllPoints()
+                    root:SetPoint(unpack(point))
                 end
-                if original[3] ~= "BOTTOM" or original[4] ~= 0 or original[5] ~= 0 then return end
-                root = original[2]
+                local wrote = pcall(Apply, desired)
+                local read, actual = pcall(ReadPopupPoint, root)
+                if wrote and read and SamePopupPoint(actual, desired) then
+                    specialPopupPoints[root] = { original = original, applied = desired }
+                else
+                    failedCombatRoots = failedCombatRoots or {}
+                    failedCombatRoots[root] = true
+                    if not read or not SamePopupPoint(actual, original) then pcall(Apply, original) end
+                end
+                return
             end
-        end)
+            if original[3] ~= "BOTTOM" or original[4] ~= 0 or original[5] ~= 0 then return end
+            root = original[2]
+        end
+    end
+
+    local function PositionForeverCombatPopups()
+        if Offhand._loggingOut or not InCombatLockdown()
+            or not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect then return end
+        -- SetUpPosition can replace the root under an already visible
+        -- prompt. Preserve every native link and leave button handling alone.
+        if StaticPopup_FindVisible then
+            for which in pairs(combatPopupKinds) do
+                local ok, dialog = pcall(StaticPopup_FindVisible, which)
+                if ok and IsPlainValue(dialog) and dialog then pcall(PositionCombatPopup, dialog) end
+            end
+        end
+        if _G.LFGInvitePopup then pcall(PositionCombatPopup, _G.LFGInvitePopup) end
     end
 
     function HUD:PositionPremadeGroupDialogs(m, preparing)
@@ -303,12 +319,41 @@ function Transient.Install(HUD, services)
         return false
     end
 
-    function HUD:PositionForeverCenteredRoots(m)
+    -- Before the player accepts recovery, Modern is still anchored to the
+    -- whole window. Translate only unmodified, unprotected preset points.
+    -- Only a provider-confirmed single-screen copy may opt in as well.
+    local function ModernPendingPoint(frame, point, allowModernPreview)
+        local manager, presets = _G.EditModeManagerFrame, _G.EditModePresetLayoutManager
+        if not point or frame:GetParent() ~= UIParent or not manager or not presets then return false end
+        -- Only the stock Modern reconciliation can translate a preview.
+        -- Leave provider copies and ordinary transient passes out of Edit Mode.
+        if manager:IsShown() and not (allowModernPreview and manager:IsActiveLayoutPreset()) then return false end
+        local map = presets:GetModernSystemMap()
+        local row, expected
+        if frame == _G.ExternalDefensivesFrame then
+            local auras = map[Enum.EditModeSystem.AuraFrame]
+            row, expected = auras and auras[Enum.EditModeAuraFrameSystemIndices.ExternalDefensivesFrame], "TOP"
+        else
+            row, expected = map[Enum.EditModeSystem.PersonalResourceDisplay], "BOTTOM"
+        end
+        local anchor = row and row.anchorInfo
+        if not anchor or anchor.relativeTo ~= "UIParent" or anchor.point ~= expected
+            or not SamePopupPoint(point, {anchor.point, UIParent, anchor.relativePoint, anchor.offsetX, anchor.offsetY})
+            then return false end
+        if manager:IsActiveLayoutPreset() then
+            local layout = manager:GetActiveLayoutInfo()
+            return layout and layout.layoutIndex == Enum.EditModePresetLayouts.Modern
+        end
+        local bridges = Offhand.Bridges
+        return bridges and bridges.HasRole and bridges:HasRole("hud.singleResource")
+    end
+
+    function HUD:PositionForeverCenteredRoots(m, names, allowModernPreview)
         if Offhand._loggingOut or not Offhand.isForever or InCombatLockdown() then return end
         m = m or (Offhand.Viewport and Offhand.Viewport:GetMetrics())
         local active = Offhand.db and Offhand.db.enabled and Offhand.db.seamRedirect
             and m and m.isSpanned
-        for _, name in ipairs(centeredRootNames) do
+        for _, name in ipairs(names or centeredRootNames) do
             local frame = _G[name]
             if CanPositionMainhandTransient(frame) and frame.GetNumPoints and frame.GetPoint
                 and frame.GetEffectiveScale then
@@ -317,15 +362,47 @@ function Transient.Install(HUD, services)
                     local current = ReadPopupPoint(frame)
                     local userPlaced = frame.IsUserPlaced and frame:IsUserPlaced()
                     local owned = state and not userPlaced and SamePopupPoint(current, state.applied)
+                    local original = owned and state.original or current
+                    local preset = name == "PersonalResourceDisplayFrame" or name == "ExternalDefensivesFrame"
+                    local viewer = name == "EssentialCooldownViewer" and "hud.singleCooldown"
+                        or name == "BuffIconCooldownViewer" and "hud.singleBuffIcons"
+                    if viewer and active then
+                        -- Clamp insets alone leave this independent viewer on
+                        -- the seam. Require the provider's exact native point
+                        -- for acquisition, then track only our own translation.
+                        local bridges = Offhand.Bridges
+                        if not bridges or not bridges.HasRole or not bridges:HasRole(
+                            owned and "hud.singleResource" or viewer) then
+                            if owned and ReplaceCenteredRootPoint(frame, current, state.original) then
+                                centeredRootPoints[frame] = nil
+                            elseif not owned then centeredRootPoints[frame] = nil end
+                            return
+                        end
+                        if EditModeManagerFrame and EditModeManagerFrame:IsShown() then return end
+                    end
+                    if preset and active and not ModernPendingPoint(frame, original, allowModernPreview) then
+                        if not owned then centeredRootPoints[frame] = nil end
+                        return
+                    end
                     if not active then
                         if owned and not ReplaceCenteredRootPoint(frame, current, state.original) then return end
                         centeredRootPoints[frame] = nil
                         return
                     end
-                    local original = owned and state.original or current
                     if not owned then centeredRootPoints[frame] = nil end
+                    -- Preserve reachable native centers on Mainhand. A larger
+                    -- workspace can contain the entire window center, and an
+                    -- old offset can fit the wrong display after a side swap.
+                    if not owned and (frame == _G.CooldownViewerLayoutDialog
+                        or frame == _G.CooldownViewerImportLayoutDialog)
+                        and self:CooldownDialogFitsMainhand(frame, m) then return end
+                    -- Only take the native, unshifted proc anchor. Camera
+                    -- addons can intentionally move the art vertically.
+                    if name == "SpellActivationOverlayFrame" and (not original
+                        or original[1] ~= "CENTER" or original[5] ~= 0
+                        or frame:GetParent() ~= UIParent) then return end
                     if not original or userPlaced or (original[2] ~= UIParent and original[2] ~= nil)
-                        or original[1] ~= original[3] or original[4] ~= 0
+                        or original[1] ~= original[3] or (not preset and not viewer and original[4] ~= 0)
                         or (original[1] ~= "TOP" and original[1] ~= "BOTTOM" and original[1] ~= "CENTER") then
                         return
                     end
@@ -339,7 +416,11 @@ function Transient.Install(HUD, services)
                     local edge = (original[1] == "TOP" and top) or (original[1] == "BOTTOM" and bottom)
                         or (bottom + top) / 2
                     local desired = { original[1], UIParent, "BOTTOMLEFT",
-                        (left + right) / 2 * factor, edge * factor + original[5] }
+                        (left + right) / 2 * factor + original[4], edge * factor + original[5] }
+                    if (preset or viewer) and frame.GetWidth then
+                        local half = frame:GetWidth() / 2
+                        if desired[4] - half < left * factor or desired[4] + half > right * factor then return end
+                    end
                     if ReplaceCenteredRootPoint(frame, current, desired) then
                         centeredRootPoints[frame] = { original = original, applied = desired }
                     end
@@ -367,7 +448,7 @@ function Transient.Install(HUD, services)
             end
             return
         end
-        combatInvitePlacementFailed = nil
+        failedCombatRoots = nil
         local popupPending, tradePending = foreverPopupPending, foreverTradePending
         foreverPopupPending, foreverTradePending = nil, nil
         if tradePending and Offhand.MenuPlacement then Offhand.MenuPlacement:RecoverForeverTrade() end
@@ -379,7 +460,17 @@ function Transient.Install(HUD, services)
         if Offhand.isForever and type(StaticPopup_Show) == "function" and not specialPopupHooks.StaticPopup_Show then
             specialPopupHooks.StaticPopup_Show = true
             hooksecurefunc("StaticPopup_Show", function(which)
-                if IsPlainValue(which) and which == "PARTY_INVITE" then PositionForeverCombatPartyInvite() end
+                if not IsPlainValue(which) then return end
+                if combatPopupKinds[which] then
+                    PositionForeverCombatPopups()
+                elseif type(which) == "string" and which:match("^OFFHAND_")
+                    and StaticPopupDialogs and StaticPopupDialogs[which]
+                    and StaticPopupDialogs[which].offhandPlaceOnShow then
+                    -- Our prompts do not re-anchor after Show. Blizzard has
+                    -- already sized the stack, so place it before the first
+                    -- update. Keep the deferred check for later native writes.
+                    HUD:PositionPremadeGroupDialogs()
+                end
             end)
         end
         for _, name in ipairs({ "StaticPopup_SetUpPosition", "StaticPopupSpecial_Show",
@@ -391,7 +482,10 @@ function Transient.Install(HUD, services)
                 specialPopupHooks[name] = true
                 hooksecurefunc(name, function(dialog)
                     if Offhand.isForever then
-                        if name == "StaticPopup_SetUpPosition" then PositionForeverCombatPartyInvite() end
+                        if name == "StaticPopup_SetUpPosition" or (name == "StaticPopupSpecial_Show"
+                            and IsPlainValue(dialog) and dialog and dialog == _G.LFGInvitePopup) then
+                            PositionForeverCombatPopups()
+                        end
                         if Offhand._loggingOut or not C_Timer or not C_Timer.After then return end
                         local trade = _G.TradeFrame
                         if updatesPanels or togglesPanel then
@@ -1191,18 +1285,21 @@ function Transient.Install(HUD, services)
         return ok
     end
 
-    local function ReleasePetBattleBounds()
-        local frame = _G.PetBattleFrame
+    -- Even empty roots can carry absolute span offsets into the next
+    -- window. Restore only our last placement, including native edge
+    -- anchors that must follow the size of UIParent again.
+    local function ReleaseSecureTransient(spec)
+        local frame = ResolveMainhandTransient(spec)
         local state = frame and secureTransientPoints[frame]
         if not state then return end
-        if frame.IsForbidden and frame:IsForbidden() then
-            secureTransientPoints[frame], secureTransientOwned[frame] = nil, nil
-            petBattleConflict = nil
-            return
-        end
-        if not (frame.IsUserPlaced and frame:IsUserPlaced())
+        if spec.groupLootRows then groupLootRowMover.active = false end
+        if secureTransientOwned[frame] and CanPositionMainhandTransient(frame, spec)
+            and not (frame.IsUserPlaced and frame:IsUserPlaced())
             and SameSecurePoints(frame, state.applied)
             and not SameSecurePoints(frame, state.original) then
+            -- Loot is preloaded without an anchor. Wait until Blizzard
+            -- hides the container before returning it to that state.
+            if #state.original == 0 and LootVisibility(frame) ~= "hidden" then return end
             local positioner = EnsureSecureTransientPositioner()
             if not positioner then return end
             local ok = pcall(function()
@@ -1230,7 +1327,7 @@ function Transient.Install(HUD, services)
             if not ok then return end
         end
         secureTransientPoints[frame], secureTransientOwned[frame] = nil, nil
-        petBattleConflict = nil
+        if spec.petBattleBounds then petBattleConflict = nil end
     end
 
     local function IsRetailChatSettlementActive(frame)
@@ -1602,7 +1699,8 @@ function Transient.Install(HUD, services)
 
     local actionStatusUpdating = false
     local actionStatusMethodHooks = setmetatable({}, { __mode = "k" })
-    local overlayCastPoints = setmetatable({}, { __mode = "k" })
+    local temporaryPoints = setmetatable({}, { __mode = "k" })
+    local timerBounds = setmetatable({}, { __mode = "k" })
 
     local function RestoreActionStatus(frame)
         if not frame or not frame._OffhandMainhandActionStatus
@@ -1645,43 +1743,61 @@ function Transient.Install(HUD, services)
         end
     end
 
-    local function RestoreOverlayCastBars()
-        for _, spec in ipairs(mainhandTransientFrames) do
-            if spec.uiParentCenterOnly then
-                local frame = ResolveMainhandTransient(spec)
-                local state = frame and overlayCastPoints[frame]
-                if state and CanPositionMainhandTransient(frame, spec) then
-                    local userPlaced = frame.IsUserPlaced and frame:IsUserPlaced()
-                    local current = frame.GetNumPoints and frame:GetNumPoints() == 1 and ReadPopupPoint(frame)
-                    if not userPlaced and SamePopupPoint(current, state.applied) then
-                        Points(frame, state.original)
-                    end
-                end
-                if frame then overlayCastPoints[frame] = nil end
-            end
+    -- Only the reviewed Forever roots with native UIParent anchors. An
+    -- empty alert stack still determines where the next alert appears.
+    local foreverPointRoots = {
+        ZoneTextFrame = true, SubZoneTextFrame = true, BossBanner = true,
+        EventToastManagerFrame = true, AlertFrame = true, ReadyCheckFrame = true,
+        RolePollPopup = true, LFGDungeonReadyPopup = true,
+        CombatText = true, HousingControlsFrame = true,
+    }
+
+    local function UsesTemporaryPoint(spec)
+        return spec.uiParentCenterOnly or (Offhand.isForever and foreverPointRoots[spec.name])
+    end
+
+    local function CanMoveTemporary(frame)
+        return not (frame.IsUserPlaced and frame:IsUserPlaced())
+            and not (frame.IsAnchoringRestricted and frame:IsAnchoringRestricted())
+            and not (frame.IsAnchoringSecret and frame:IsAnchoringSecret())
+    end
+
+    local function IsNativePoint(current, spec)
+        if not current or (current[2] and current[2] ~= UIParent) then return false end
+        if spec.uiParentCenterOnly then
+            return current[1] == "CENTER" and (not current[3] or current[3] == "CENTER")
+        end
+        -- StaticPopupSpecial_Show supplies the first popup's point. Leave
+        -- any later member attached to its predecessor in the native stack.
+        if spec.retailSpecialPopup then
+            return SamePopupPoint(current, {"TOP", UIParent, "TOP", 0, -135})
+        end
+        return SamePopupPoint(current, {spec.point, UIParent, spec.point, spec.x, spec.y})
+    end
+
+    local function RestoreTemporaryPoint(spec)
+        local frame = ResolveMainhandTransient(spec)
+        local state = frame and temporaryPoints[frame]
+        if not state then return end
+        temporaryPoints[frame] = nil
+        if CanPositionMainhandTransient(frame, spec) and CanMoveTemporary(frame)
+            and SamePopupPoint(ReadPopupPoint(frame), state.applied) then
+            Points(frame, state.original)
         end
     end
 
-    local function PositionOverlayCastBar(frame, spec, m)
+    local function PositionTemporaryPoint(frame, spec, m)
         if not frame.GetNumPoints or not frame.GetPoint or not frame.GetEffectiveScale then return end
-        local state = overlayCastPoints[frame]
-        local userPlaced = frame.IsUserPlaced and frame:IsUserPlaced()
-        if userPlaced then
-            overlayCastPoints[frame] = nil
-            return
-        end
-        local current = frame:GetNumPoints() == 1 and ReadPopupPoint(frame) or nil
+        local state = temporaryPoints[frame]
+        if not CanMoveTemporary(frame) then temporaryPoints[frame] = nil; return end
+        local current = ReadPopupPoint(frame)
         local owned = state and SamePopupPoint(current, state.applied)
-        local original
-        if owned then
-            original = state.original
-        elseif current and (current[2] == nil or current[2] == UIParent)
-            and current[1] == "CENTER" and (current[3] == nil or current[3] == "CENTER") then
-            original = current
-        else
-            overlayCastPoints[frame] = nil
+        if not owned and not IsNativePoint(current, spec) then
+            temporaryPoints[frame] = nil
             return
         end
+        local original = owned and state.original or current
+        if spec.normalizeScale then NormalizeMainhandTransientScale(frame) end
         local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
         if not OrdinaryNumber(scale) or not OrdinaryNumber(parentScale)
             or scale <= 0 or parentScale <= 0 then
@@ -1689,44 +1805,103 @@ function Transient.Install(HUD, services)
         end
         local factor = parentScale / scale
         local px = (m.gameLeft + m.gameRight) / 2 + (spec.x or 0) * (m.hudScale or 1)
-        local py = (m.gameBottom + m.gameTop) / 2 + (spec.y or 0) * (m.hudScale or 1)
-        local desired = { spec.point or "CENTER", UIParent, "BOTTOMLEFT", px * factor, py * factor }
+        local py = spec.point == "TOP" and m.gameTop or spec.point == "BOTTOM" and m.gameBottom
+            or (m.gameBottom + m.gameTop) / 2
+        py = py + (spec.y or 0) * (m.hudScale or 1)
+        local desired = { spec.point, UIParent, "BOTTOMLEFT", px * factor, py * factor }
         Prepare(frame, m)
-        overlayCastPoints[frame] = { original = original, applied = desired }
         Points(frame, desired)
+        temporaryPoints[frame] = { original = original, applied = desired }
     end
+
+    -- Forever can enumerate TOPRIGHT first even when written last. Compare
+    -- both named corners without changing their native enumeration order.
+    local function SameTimerBounds(actual, expected)
+        if not expected or #actual ~= 2 then return false end
+        local first, second = actual[1], actual[2]
+        if first[1] ~= expected[1][1] then first, second = second, first end
+        return SamePopupPoint(first, expected[1]) and SamePopupPoint(second, expected[2])
+    end
+
+    -- Forever's Timer.xml anchors the completion texture to UIParent, not
+    -- its timer. The native glow follows the texture. Leave other movers'
+    -- anchors alone, including a pre-existing anchor to TimerTracker itself.
+    local nativeGoPoint = { "CENTER", UIParent, "CENTER", 0, 0 }
+    local goOwners = setmetatable({}, { __mode = "k" })
+    local function UpdateTimerTextures(frame, active)
+        if type(frame.timerList) ~= "table" then return end
+        local center = { "CENTER", frame, "CENTER", 0, 0 }
+        for _, timer in pairs(frame.timerList) do
+            local go = timer and timer.GoTexture
+            if CanPositionMainhandTransient(go) and CanMoveTemporary(go) then
+                local current = ReadPopupPoint(go)
+                if not Offhand.isForever then
+                    if active and not SamePopupPoint(current, center) then WriteCenteredRootPoint(go, center) end
+                elseif active and SamePopupPoint(current, nativeGoPoint) then
+                    if ReplaceCenteredRootPoint(go, current, center) then goOwners[go] = frame end
+                elseif goOwners[go] == frame then
+                    if not SamePopupPoint(current, center) then
+                        goOwners[go] = nil
+                    elseif not active and ReplaceCenteredRootPoint(go, current, nativeGoPoint) then
+                        goOwners[go] = nil
+                    end
+                end
+            end
+        end
+    end
+
+    local function ReleaseTimerTracker(frame)
+        local applied = frame and timerBounds[frame]
+        if not applied then return end
+        timerBounds[frame] = nil
+        if not CanPositionMainhandTransient(frame) then return end
+        if CanMoveTemporary(frame) and frame.SetAllPoints and SameTimerBounds(CaptureSecurePoints(frame), applied) then
+            frame:ClearAllPoints()
+            frame:SetAllPoints(frame.GetParent and frame:GetParent() or UIParent)
+        end
+        frame._OffhandMainhandTimerTracker = nil
+        UpdateTimerTextures(frame, false)
+    end
+
+    -- TimerTracker is declared with setAllPoints="true". Require that
+    -- fill or the rectangle we last applied before changing its bounds.
+    local nativeTimerFill = {
+        {"TOPLEFT", UIParent, "TOPLEFT", 0, 0},
+        {"BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 0, 0},
+    }
 
     local function PositionTimerTracker(frame, m)
         local parent = frame.GetParent and frame:GetParent()
         if parent and parent ~= UIParent then
             -- Commentator mode reparents TimerTracker to WorldFrame. Restore native
             -- fill behavior if Offhand previously bounded it, then yield ownership.
-            if frame._OffhandMainhandTimerTracker and frame.SetAllPoints then
-                frame:ClearAllPoints()
-                frame:SetAllPoints(parent)
-                frame._OffhandMainhandTimerTracker = nil
-            end
+            ReleaseTimerTracker(frame)
             return
         end
 
+        if not CanMoveTemporary(frame) then ReleaseTimerTracker(frame); return end
+        local actual = CaptureSecurePoints(frame)
+        if Offhand.isForever and not SameTimerBounds(actual, timerBounds[frame])
+            and not SameTimerBounds(actual, nativeTimerFill) then
+            ReleaseTimerTracker(frame)
+            return
+        end
+        Prepare(frame, m)
+        NormalizeMainhandTransientScale(frame)
         local factor = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
-        Points(frame,
+        local desired = {
             {"BOTTOMLEFT", UIParent, "BOTTOMLEFT", m.gameLeft * factor, m.gameBottom * factor},
-            {"TOPRIGHT", UIParent, "BOTTOMLEFT", m.gameRight * factor, m.gameTop * factor})
+            {"TOPRIGHT", UIParent, "BOTTOMLEFT", m.gameRight * factor, m.gameTop * factor},
+        }
+        if not SameTimerBounds(actual, desired) then
+            Points(frame, unpack(desired))
+            actual = CaptureSecurePoints(frame)
+            if not SameTimerBounds(actual, desired) then timerBounds[frame] = nil; return end
+        end
+        timerBounds[frame] = actual
         frame._OffhandMainhandTimerTracker = true
 
-        -- The final "Go" texture is explicitly anchored to UIParent in Blizzard's
-        -- XML instead of TimerTracker. Reattach only that presentation texture;
-        -- its glow remains natively anchored to the texture.
-        if type(frame.timerList) == "table" then
-            for _, timer in pairs(frame.timerList) do
-                local goTexture = timer and timer.GoTexture
-                if goTexture and goTexture.ClearAllPoints and goTexture.SetPoint then
-                    goTexture:ClearAllPoints()
-                    goTexture:SetPoint("CENTER", frame, "CENTER", 0, 0)
-                end
-            end
-        end
+        UpdateTimerTextures(frame, true)
     end
 
     function HUD:PositionMainhandTransientFrames(m)
@@ -1750,9 +1925,12 @@ function Transient.Install(HUD, services)
         m = m or Offhand.Viewport:GetMetrics()
         if not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect
             or not m or not m.isSpanned then
-            ReleasePetBattleBounds()
+            for _, spec in ipairs(mainhandTransientFrames) do
+                if spec.secure then pcall(ReleaseSecureTransient, spec)
+                elseif UsesTemporaryPoint(spec) then pcall(RestoreTemporaryPoint, spec) end
+            end
+            pcall(ReleaseTimerTracker, _G.TimerTracker)
             RestoreActionStatus(_G.ActionStatus)
-            RestoreOverlayCastBars()
             return
         end
 
@@ -1764,15 +1942,15 @@ function Transient.Install(HUD, services)
                 pcall(function()
                     if spec.secure then
                         PositionSecureMainhandTransient(frame, spec, m)
-                    elseif spec.uiParentCenterOnly then
-                        PositionOverlayCastBar(frame, spec, m)
+                    elseif UsesTemporaryPoint(spec) then
+                        PositionTemporaryPoint(frame, spec, m)
+                    elseif spec.bounds then
+                        PositionTimerTracker(frame, m)
                     else
                         Prepare(frame, m)
                         if spec.normalizeScale then NormalizeMainhandTransientScale(frame) end
                         if spec.actionStatusBounds then
                             PositionActionStatus(frame, m)
-                        elseif spec.bounds then
-                            PositionTimerTracker(frame, m)
                         else
                             Anchor(frame, spec.point, m, spec.x, spec.y, true)
                         end

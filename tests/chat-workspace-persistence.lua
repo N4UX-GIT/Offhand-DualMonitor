@@ -1425,6 +1425,37 @@ do
     chat.buttonFrame.GetLeft = function() return chat:GetLeft() - 34 end
     chat.buttonFrame.GetBottom = function() return chat:GetBottom() end
 
+    do
+        local oldEnum, oldPresets = Enum, EditModePresetLayoutManager
+        Enum = {EditModePresetLayouts={Modern=1}, EditModeSystem={ChatFrame=12}}
+        EditModePresetLayoutManager = {GetModernSystemMap=function()
+            return {[12]={anchorInfo={point="BOTTOMLEFT", relativePoint="BOTTOMLEFT",
+                relativeTo="UIParent", offsetX=35, offsetY=145}}}
+        end}
+        local modern = true
+        EditModeManagerFrame.IsActiveLayoutPreset = function() return modern end
+        EditModeManagerFrame.GetActiveLayoutInfo = function() return {layoutIndex=1} end
+        portraitSpan.companionTopology, portraitSpan.topologyStatus = true, "READY"
+        place(35,145)
+        local function update() addon.CanvasChat.UpdateMainhandBounds(portraitSpan) end
+        update(); update()
+        assert(math.abs(chat:GetLeft()-583.571)<.01 and math.abs(chat:GetBottom()-266.905)<.01)
+        addon.CanvasChat.UpdateMainhandBounds({isSpanned=false})
+        assert(chat:GetLeft()==35 and chat:GetBottom()==145)
+        update()
+        modern=false
+        addon.CanvasChat.UpdateMainhandBounds({isSpanned=false})
+        assert(math.abs(chat:GetLeft()-583.571)<.01, "the new layout now owns this same point")
+        place(35,145); update()
+        assert(chat:GetLeft()==35, "matching custom layout must survive")
+        modern=true
+        place(36,145); update()
+        assert(chat:GetLeft()==36, "never infer Modern from a nearby drop")
+        portraitSpan.companionTopology, portraitSpan.topologyStatus = nil, nil
+        EditModeManagerFrame.IsActiveLayoutPreset, EditModeManagerFrame.GetActiveLayoutInfo = nil, nil
+        Enum, EditModePresetLayoutManager = oldEnum, oldPresets
+    end
+
     -- Moving ChatFrame1 from Mainhand to Offhand in Edit Mode and exiting must
     -- keep it on Offhand even when buttonFrame/EditBox/Tab overhang an edge.
     local offhandDrops = {
@@ -1597,6 +1628,150 @@ do
     span.paddedDualDisplay = false
     bridge:Refresh("layout")
     assert(chat:GetLeft() == 1550 and chat:GetBottom() == 1800, "respect the player's new visible anchor")
+
+    -- Chattynator 250's saved workspace point at the right edge of the left
+    -- display, restored into a maximized 2560 x 1369 client (physical px).
+    local oldMap, oldDPP, oldAddons = Minimap, DefaultUIPlusPlus, C_AddOns
+    local oldPlayer, oldBags = DefaultUIPlusPlusUnitPlayer, DefaultUIPlusPlusBarBagsButton1
+    local single = {screenWidth=2560, screenHeight=1369, isSpanned=false}
+    local oldWidth, oldHeight = UIParent.GetWidth, UIParent.GetHeight
+    local view = single
+    UIParent.GetWidth = function() return view.screenWidth end
+    UIParent.GetHeight = function() return view.screenHeight end
+    local version, available, writes, reject = "250", true, 0
+    fixture.db = {enabled=true}
+    fixture.API.GetViewportMetrics = function() return single end
+    fixture.API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer = {IsAvailable=function() return available end}
+    local dppVersion = "v0.8.5"
+    C_AddOns = {GetAddOnMetadata=function(folder) return folder == "Chattynator" and version or dppVersion end}
+    DefaultUIPlusPlus = {}
+    local function hud(name, x, y, width, height)
+        local f = makeMockFrame(name, width, height)
+        f.IsForbidden = function() return false end
+        f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+        return f
+    end
+    Minimap = hud("Minimap", 2346, 1166, 176, 176)
+    local bags = hud("ProviderBags", 2286, 48, 269, 44)
+    DefaultUIPlusPlusBarBagsButton1 = {IsForbidden=function() return false end, GetParent=function() return bags end}
+    DefaultUIPlusPlusUnitPlayer = hud("DefaultUIPlusPlusUnitPlayer", 680, 285, 232, 80)
+    chat.ScrollingMessages, chat.ButtonsBar, chat.TabsBar = {}, {}, {}
+    chat:SetSize(496, 1306)
+    chat.GetBottom = function(self) return single.screenHeight + self.points[1][5] - self.height end
+    chat.insets = {0, 0, 5, -7}
+    chat.GetClampRectInsets = function(self) return unpack(self.insets) end
+    chat.IsClampedToScreen = function(self) return self.clamped end
+    -- In Forever, updating the stored insets can leave the rendered rect
+    -- unchanged until a native clamp or display update.
+    chat.SetClampedToScreen = function(self, clamped)
+        self.clamped = clamped
+        self.renderedInset = clamped and self.insets[2] or 0
+    end
+    chat.SetClampRectInsets = function(self, ...)
+        if not reject then
+            writes = writes + 1
+            self.insets = {...}
+        end
+    end
+    chat.StartSizing = function() end
+    chat.SetPoint = function() error("Chattynator saves temporary points on resize") end
+    chat.GetLeft = function(self)
+        return math.min(self.points[1][4], view.screenWidth - self.width - (self.renderedInset or 0))
+    end
+    chat.points = {{"TOPLEFT", UIParent, "TOPLEFT", 1881, -34}}
+    local wide = span
+    span = nil
+    bridge:Refresh("layout")
+    assert(writes == 0, "ordinary single screens must keep the provider anchor")
+    single.topologyStatus = "MISMATCH"
+    bags:Hide()
+    bridge:Refresh("layout")
+    assert(writes == 0, "a minimap intersection alone is insufficient")
+    bags:Show()
+    DefaultUIPlusPlusUnitPlayer.points[1][4] = 380
+    bridge:Refresh("tick")
+    assert(writes == 0, "do not cover a left-side unit frame")
+    DefaultUIPlusPlusUnitPlayer.points[1][4] = 680
+    version = "251"
+    bridge:Refresh("tick")
+    version, available = "250", false
+    bridge:Refresh("tick")
+    available, chat.clamped = true, false
+    bridge:Refresh("tick")
+    chat.clamped, chat.insets[2] = true, 20
+    bridge:Refresh("tick")
+    chat.insets[2], reject = 0, true
+    bridge:Refresh("tick")
+    assert(writes == 0, "unsupported owners and rejected points must yield")
+    reject = false
+    dppVersion = "v0.8.6"
+    bridge:Refresh("tick")
+    assert(writes == 0, "unknown DPP builds must yield")
+    dppVersion = "v0.8.7"
+    bridge:Refresh("tick")
+    bridge:Refresh("tick")
+    assert(writes == 1 and chat:GetLeft() == 12 and chat:GetTop() == 1335 and chat.height == 1306,
+        "the full-height chat keeps its size and vertical anchor after a confirmed collision")
+    local saved = {chat:GetPoint(1)} -- Chattynator 250 SavePosition on a client resize
+    assert(saved[4] == 1881 and saved[5] == -34, "the workspace point must remain readable during a correction")
+    span = wide
+    bridge:Refresh("layout")
+    assert(writes == 2 and chat:GetLeft() == 1881 and chat.insets[2] == 0 and chat.insets[3] == 5
+        and chat.insets[4] == -7, "restore the exact native clamp when spanning again")
+    chat.points = {saved}
+    span, single.topologyStatus = nil, "RESTORED"
+    bridge:Refresh("layout")
+    assert(writes == 3 and chat:GetLeft() == 12)
+    chat:StartMoving()
+    assert(writes == 4 and chat.insets[2] == 0, "a manual drag must be free of the temporary clamp")
+    chat.points[1][4] = 1895
+    bridge:Refresh("tick")
+    bridge:Refresh("layout")
+    span = wide
+    bridge:Refresh("layout")
+    assert(writes == 4 and chat:GetLeft() == 1895, "a custom anchor wins even if it still overlaps")
+    span = nil
+    bridge:Refresh("layout")
+    assert(writes == 5)
+    chat.insets[2] = 30
+    bridge:Refresh("tick")
+    span = wide
+    bridge:Refresh("layout")
+    assert(writes == 5 and chat.insets[2] == 30, "another owner's insets survive release")
+
+    -- Raw values from the 2560 x 1369 -> 5120 x 1440 transition. Only a
+    -- ticker follows the layout dispatch inside the geometry transition.
+    span, chat.insets, chat.renderedInset = nil, {0, 0, 0, 0}, 0
+    local scale = 1369 / 1200
+    single.screenWidth, single.screenHeight = 2560 / scale, 1200
+    for _, f in ipairs({bags, Minimap, DefaultUIPlusPlusUnitPlayer}) do f.effectiveScale = 1 / scale end
+    chat:SetSize(495.53047 / scale, 1306 / scale)
+    chat.points = {{"TOPLEFT", UIParent, "TOPLEFT", 1649.231079101563, -20.51259994506836}}
+    bridge:Refresh("layout")
+    assert(math.abs(chat.insets[2] - 1797.615234375) < .01 and math.abs(chat:GetLeft() - 12) < .01)
+    chat.insets[2] = 1797.615234375
+    bridge:Refresh("tick")
+    view = {screenWidth=5120/1.21875, screenHeight=1440/1.21875, isSpanned=true}
+    fixture._displayGeometryTransitionActive = true
+    chat.insets[2], chat.renderedInset = 3130.997802734375, 3130.997802734375
+    chat.points[1][4] = 1649.23095703125
+    bridge:Refresh("layout")
+    fixture._displayGeometryTransitionActive = false
+    bridge:Refresh("tick") -- stale restored metrics must not keep the old clamp
+    assert(chat.insets[2] == 0 and math.abs(chat:GetLeft() * 1.21875 - 2010) < .01
+        and select(4, chat:GetPoint(1)) == 1649.23095703125, "drop rescaled insets without touching Chattynator's saved anchor")
+    span = wide
+    bridge:Refresh("layout")
+    view, span = single, nil
+    bridge:Refresh("tick")
+    assert(math.abs(chat:GetLeft() - 12) < .01, "ticker sees a new single-screen window")
+    chat:SetClampRectInsets(0, 3130.997802734375, 0, 0)
+    view, span = wide, wide
+    bridge:Refresh("tick")
+    assert(chat.insets[2] == 3130.997802734375, "an explicit foreign inset change supersedes the resize correction")
+    UIParent.GetWidth, UIParent.GetHeight = oldWidth, oldHeight
+    Minimap, DefaultUIPlusPlus, C_AddOns = oldMap, oldDPP, oldAddons
+    DefaultUIPlusPlusUnitPlayer, DefaultUIPlusPlusBarBagsButton1 = oldPlayer, oldBags
     Chattynator = nil
 
     local namespace, observe = {}

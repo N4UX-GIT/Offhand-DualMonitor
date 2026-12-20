@@ -1,6 +1,6 @@
 -- Only stock.py supplies a temporary tree of hash-checked inputs. Keep
 -- vendor code in a separate environment from Offhand's UI and profiles.
-local root = ...
+local root, configure = ...
 local function idle() end
 local ns = {
     CORE = "core", DB = {db = {profile = {layout = {}, layouts = {}}}}, StyleRegistry = {kit = {}},
@@ -31,6 +31,7 @@ loadSource("Pure/MoverMath")
 for _, name in ipairs({"Base", "Classic", "Centered", "Bottom", "Focused", "Side", "Compact",
                        "RoleTank", "RoleHealer", "RoleDamage"}) do loadSource("Layout/Presets/" .. name) end
 loadSource("Layout/Zones")
+if configure then configure(ns) end
 loadSource("Layout/Layout")
 local layout = ns.Layout
 layout.Scale = {GameScale = parent.GetEffectiveScale, PixelsPerUnit = function() return scale end}
@@ -52,5 +53,6 @@ return function(name, width, height, px)
             anchors[key] = {zone = solved.zones[p.zone], point = p.point, relative = p.relPoint, x = p.x, y = p.y}
         end
     end
-    return result, anchors
+    -- Match Core/Bridge.lua's api:Screen() on narrow and stacked spans.
+    return result, anchors, ns.Pure.LayoutMath.AspectClass(width, height)
 end

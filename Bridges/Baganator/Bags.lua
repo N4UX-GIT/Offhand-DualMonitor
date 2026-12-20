@@ -80,17 +80,18 @@ local function DiscoverBaganatorRoots(register, deep, services)
     return discovered
 end
 
-local callbacksInstalled
+local callbackServices
 local combatCloseTime
+local FitOpenedBackpack
 
 local function InstallBaganatorCallbacks(services)
-    if callbacksInstalled or not IsBaganatorLoaded() then return callbacksInstalled end
+    if callbackServices or not IsBaganatorLoaded() then return callbackServices ~= nil end
     local vendor = _G.Baganator
     local registry = type(vendor) == "table" and vendor.CallbackRegistry
     if API.HasBridgeMethods then
         if not API.HasBridgeMethods("Baganator", "backpack-events", registry, "RegisterCallback") then return nil end
     elseif not registry or type(registry.RegisterCallback) ~= "function" then return nil end
-    callbacksInstalled = true
+    callbackServices = services
     registry:RegisterCallback("BackpackFrameChanged", function(_, frame)
         combatCloseTime = nil
         if not services.DiscoverEnabled() or not frame or not frame.GetName then return end
@@ -98,13 +99,23 @@ local function InstallBaganatorCallbacks(services)
     end)
     registry:RegisterCallback("BagShow", function()
         if not services.DiscoverEnabled() then return end
+        local known
         for name in pairs(services.GetRoots()) do
-            if IsBaganatorRootName(name) then return end
+            if IsBaganatorRootName(name) then known = true; break end
         end
-        -- Fallback for load orders where Baganator creates its first frame
-        -- after Offhand's PLAYER_LOGIN handler. This runs at most until the
-        -- first root is found, never on a timer.
-        C_Timer.After(0, function() services.Discover(true) end)
+        if not known then
+            -- Baganator can create its first frame after PLAYER_LOGIN.
+            -- Only request deep discovery until the first root is known.
+            C_Timer.After(0, function() services.Discover(true) end)
+        end
+        if API.IsForeverClient() then
+            -- The vendor may show and size the view before or after our listener.
+            local function Fit()
+                API.CallBridgeFeature("Baganator", "workspaceSeam", FitOpenedBackpack, services)
+            end
+            if known then Fit() end
+            C_Timer.After(0, Fit)
+        end
     end)
     if API.IsForeverClient() then
         registry:RegisterCallback("CloseAll", function()
@@ -120,6 +131,76 @@ local function GetVisibleBaganatorBackpack(roots)
     for name, frame in pairs(roots) do
         if _G[name] == frame and not (frame.IsForbidden and frame:IsForbidden())
             and IsBaganatorBackpackRoot(name, frame) and frame:IsVisible() then return frame end
+    end
+end
+
+-- Baganator 876 reopens closed backpacks at its own UIParent corner.
+-- Keep that corner and its saved offsets. Only move a workspace backpack
+-- that overlaps Mainhand, and relinquish the adjustment after a title drag.
+local fitted = {}
+local function CanFit()
+    return not InCombatLockdown() and not API.IsLoggingOut() and not API.IsInputReserved()
+        and not API.IsGeometryTransitionActive() and not (IsMouseButtonDown and IsMouseButtonDown("LeftButton"))
+end
+
+FitOpenedBackpack = function(services, opened)
+    if not CanFit() or not IsVendorGlobal() or not services.TrackEnabled() then return end
+    local frame = GetVisibleBaganatorBackpack(services.GetRoots())
+    if opened and opened ~= frame then return end
+    local helpers = frame and API.GetOptionsWindowHelpers()
+    if not helpers or not helpers.CanLayoutAddonOptions(frame) then return end
+    local state = fitted[frame]
+    if state and helpers.OwnsOptionsPoint(frame, state) then return end
+    fitted[frame] = nil
+    local m = API.GetOptionsMetrics()
+    if not m or m.topologyMode ~= "DUAL_DISPLAY" or m.paddedDualDisplay or m.workspaceRegions then return end
+    local p = helpers.ReadWindowPoint(frame)
+    if not p or p[2] ~= UIParent or p[1] ~= p[3] then return end
+    local l, r, t, b, us, fs = helpers.FrameBounds(frame)
+    if not l or l >= r or b >= t or r <= m.gameLeft or l >= m.gameRight
+        or t <= m.gameBottom or b >= m.gameTop then return end
+    -- Leave an exactly divided window to its owner as well.
+    local cx, cy = (l + r) / 2, (t + b) / 2
+    if cx <= m.workspaceLeft or cx >= m.workspaceRight or cy <= m.workspaceBottom or cy >= m.workspaceTop then return end
+    local dx, dy = m.workspaceRight - r, m.workspaceTop - t
+    local left, bottom = m.workspaceLeft - l, m.workspaceBottom - b
+    if left > dx or bottom > dy then return end
+    dx, dy = math.max(left, math.min(0, dx)), math.max(bottom, math.min(0, dy))
+    local applied = {p[1], UIParent, p[3], p[4] + dx * us / fs, p[5] + dy * us / fs}
+    if API.UpdateBridgePoint("Baganator", "workspaceSeam", frame, applied) then
+        fitted[frame] = {original = p, applied = applied, left = m.workspaceLeft, bottom = m.workspaceBottom,
+            right = m.workspaceRight, top = m.workspaceTop}
+    end
+end
+
+-- Baganator 876's B binding uses SetShown directly, without BagShow.
+-- The vendor sizes the bag after OnShow. Queue before core's capture,
+-- without replacing its scripts or touching points inside the show stack.
+local function ObserveBackpack(name, frame)
+    if not API.IsForeverClient() or not frame.HookScript or not frame.IsProtected
+        or frame:IsProtected() or (frame.IsForbidden and frame:IsForbidden()) then return end
+    frame:HookScript("OnShow", function()
+        if not callbackServices or InCombatLockdown() or API.IsLoggingOut() then return end
+        C_Timer.After(0, function()
+            if _G[name] == frame then
+                API.CallBridgeFeature("Baganator", "workspaceSeam", FitOpenedBackpack, callbackServices, frame)
+            end
+        end)
+    end)
+end
+
+local function ReleaseWorkspaceFit()
+    if not next(fitted) or not CanFit() then return end
+    local helpers, m = API.GetOptionsWindowHelpers(), API.GetOptionsMetrics()
+    if not helpers then return end
+    for frame, state in pairs(fitted) do
+        if not m or m.workspaceLeft ~= state.left or m.workspaceBottom ~= state.bottom
+            or m.workspaceRight ~= state.right or m.workspaceTop ~= state.top then
+            if helpers.CanLayoutAddonOptions(frame) and helpers.OwnsOptionsPoint(frame, state) then
+                API.UpdateBridgePoint("Baganator", "workspaceSeam", frame, state.original)
+            end
+            fitted[frame] = nil
+        end
     end
 end
 
@@ -239,6 +320,7 @@ end
 
 API.RegisterBridge("Baganator", {
     Refresh = RefreshPaddedBackpacks,
+    DisplaySettled = ReleaseWorkspaceFit,
     contract = API.BRIDGE_CONTRACT,
     bagProvider = {
         order = 90,
@@ -248,6 +330,10 @@ API.RegisterBridge("Baganator", {
         loadAddon = "Baganator",
         deepDiscovery = true,
         InstallCallbacks = InstallBaganatorCallbacks,
+        hookScripts = function(name, frame)
+            API.CallBridgeFeature("Baganator", "observeBackpack", ObserveBackpack, name, frame)
+            return true
+        end,
         -- Baganator owns its native Escape registration and its anchor.
         IsDirectEscapeRoot = IsBaganatorRootName,
         escapeOrder = 10,

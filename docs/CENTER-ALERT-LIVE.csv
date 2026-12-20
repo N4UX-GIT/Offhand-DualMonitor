@@ -1,0 +1,56 @@
+provider,layout,candidate,sample,check,width,height,active_native_id,native_alert_center_x,native_alert_center_y,provider_anchor_x,provider_anchor_y,dpp_art_x,dpp_art_y,dpp_mover_x,eui_movement_x,eui_time_spiral_x,eui_gateway_shard_x,eui_loot_rolls_x,chat_left,visible_suite_handles
+DPP,centered,hud-recovery-57,12,alert,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,,,,,,40.0,0
+DPP,classic,hud-recovery-57,16,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,55
+DPP,centered,hud-recovery-57,19,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,54
+DPP,bottom,hud-recovery-57,22,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,55
+DPP,side,hud-recovery-57,25,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,55
+DPP,focused,hud-recovery-57,28,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,55
+DPP,compact,hud-recovery-57,31,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,53
+DPP,role_tank,hud-recovery-57,34,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,53
+DPP,role_healer,hud-recovery-57,37,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,52
+DPP,role_damage,hud-recovery-57,40,move,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,1280.0,,,,,40.0,53
+DPP,role_damage,hud-recovery-57,42,resize,5120,1440,1,3840.0,720.0,3840.2,827.6,3840.2,719.6,,,,,,2602.0,0
+DPP,role_damage,hud-recovery-57,49,alert,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,,,,,,2602.0,0
+DPP,role_damage,hud-recovery-57,51,blizz,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,,,,,,2602.0,0
+DPP,classic,hud-recovery-57,59,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,55
+DPP,centered,hud-recovery-57,62,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,54
+DPP,bottom,hud-recovery-57,65,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,55
+DPP,side,hud-recovery-57,68,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,55
+DPP,focused,hud-recovery-57,71,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,55
+DPP,compact,hud-recovery-57,74,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,53
+DPP,role_tank,hud-recovery-57,77,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,53
+DPP,role_healer,hud-recovery-57,80,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,52
+DPP,role_damage,hud-recovery-57,83,move,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,3840.2,,,,,2602.0,53
+DPP,role_damage,hud-recovery-57,86,settled,5120,1440,8,3840.0,720.0,3840.2,827.6,,,,,,,,2602.0,0
+DPP,centered,hud-recovery-57,90,alert,5120,1440,8,3840.0,720.0,3840.2,827.6,3840.2,719.6,,,,,,2602.0,0
+DPP,centered,hud-recovery-57,94,manual,2560,1369,1,1280.0,684.5,1280.32,787.14,1280.32,684.47,,,,,,40.0,0
+DPP,centered,hud-recovery-57,105,manual,2560,1369,1,1280.0,684.5,1280.32,787.14,,,,,,,,40.0,0
+DaylightUI,DPS/Tank Offhand 2,hud-recovery-57,11,alert,2560,1369,6,1280.0,684.5,1280.0,684.5,,,,,,,,17.13,0
+DaylightUI,DPS/Tank Offhand 2,hud-recovery-57,13,blizz,2560,1369,6,1280.0,684.5,1280.0,684.5,,,,,,,,17.13,0
+DaylightUI,DPS/Tank Offhand 2,hud-recovery-57,15,move,2560,1369,6,1280.0,684.5,1280.0,684.5,,,,,,,,17.13,53
+DaylightUI,DPS/Tank Offhand,hud-recovery-57,23,alert,5120,1440,5,3840.0,720.0,3840.0,720.0,,,,,,,,2577.6,0
+DaylightUI,DPS/Tank Offhand,hud-recovery-57,25,blizz,5120,1440,5,3840.0,720.0,3840.0,720.0,,,,,,,,2577.6,0
+DaylightUI,DPS/Tank Offhand,hud-recovery-57,27,move,5120,1440,5,3840.0,720.0,3840.0,720.0,,,,,,,,2577.6,53
+DaylightUI,DPS/Tank Offhand 2,hud-recovery-57,35,manual,2560,1369,6,1280.0,684.5,1280.0,684.5,,,,,,,,17.13,0
+DaylightUI,Healer,hud-recovery-57,39,alert,2560,1369,7,1280.0,684.5,1280.0,684.5,,,,,,,,30.82,0
+DaylightUI,Healer,hud-recovery-57,41,blizz,2560,1369,7,1280.0,684.5,1280.0,684.5,,,,,,,,30.82,0
+DaylightUI,Healer,hud-recovery-57,43,move,2560,1369,7,1280.0,684.5,1280.0,684.5,,,,,,,,30.82,55
+DaylightUI,Healer Offhand,hud-recovery-57,50,alert,5120,1440,8,3840.0,720.0,3840.0,720.0,,,,,,,,2592.0,0
+DaylightUI,Healer Offhand,hud-recovery-57,52,blizz,5120,1440,8,3840.0,720.0,3840.0,720.0,,,,,,,,2592.0,0
+DaylightUI,Healer Offhand,hud-recovery-57,54,move,5120,1440,8,3840.0,720.0,3840.0,720.0,,,,,,,,2592.0,55
+DaylightUI,Healer,hud-recovery-57,60,manual,2560,1369,7,1280.0,684.5,1280.0,684.5,,,,,,,,30.82,0
+Blizzard,Modern,hud-recovery-57,8,manual,2560,1369,1,1280.0,684.5,,,,,,,,,,39.93,0
+Blizzard,Modern,hud-recovery-57,23,manual,5120,1440,9,3840.0,720.0,,,,,,,,,,2602.0,0
+Blizzard,Modern,hud-recovery-57,27,manual,5120,1440,9,3840.0,720.0,,,,,,,,,,2602.0,0
+Blizzard,Modern,hud-recovery-57,32,manual,2560,1369,1,1280.0,684.5,,,,,,,,,,39.93,0
+Blizzard,Modern,hud-recovery-57,37,manual,2560,1369,1,1280.0,684.5,,,,,,,,,,39.93,0
+EllesmereUI,Existing,hud-recovery-57,14,move,2560,1369,1,1280.0,684.5,1280.0,570.42,,,,1280.0,1280.0,1280.0,1280.0,68.22,30
+EllesmereUI,Classic Center,hud-recovery-62,167,manual,5120,1440,7,3840.0,720.0,3840.0,600.0,,,,3840.0,3840.0,3840.0,3840.0,2632.34,0
+EllesmereUI,Forever Classic,hud-recovery-62,176,move,5120,1440,7,3840.0,720.0,3840.0,600.0,,,,3840.0,3840.0,3840.0,3840.0,2632.34,30
+EllesmereUI,Wide Angle,hud-recovery-62,185,move,5120,1440,7,3840.0,720.0,3840.0,600.0,,,,3840.0,3840.0,3840.0,3840.0,2632.34,31
+EllesmereUI,Low Profile,hud-recovery-62,194,move,5120,1440,7,3840.0,720.0,3840.0,600.0,,,,3840.0,3840.0,3840.0,3840.0,2632.34,28
+EllesmereUI,Healer Hub,hud-recovery-62,203,move,5120,1440,7,3840.0,720.0,3840.0,600.0,,,,3840.0,3840.0,3840.0,3840.0,2632.34,27
+EllesmereUI,Classic Center,hud-recovery-62,211,move,5120,1440,7,3840.0,720.0,3840.0,600.0,,,,3840.0,3840.0,3840.0,3840.0,2632.34,29
+EllesmereUI,Classic Center,hud-recovery-62,218,move,2560,1369,1,1280.0,684.5,1280.0,570.42,,,,1280.0,1280.0,1280.0,1280.0,68.22,29
+EllesmereUI,Classic Center,hud-recovery-62,233,move,2560,1369,1,1280.0,684.5,1280.0,570.42,,,,1280.0,1280.0,1280.0,1280.0,68.22,29
+EllesmereUI,Classic Center,hud-recovery-62,235,manual,2560,1369,1,1280.0,684.5,1280.0,570.42,,,,1280.0,1280.0,1280.0,1280.0,68.22,0

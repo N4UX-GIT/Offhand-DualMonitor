@@ -168,8 +168,12 @@ ToggleAllBags = function()
         CloseAllBags()
     end
 end
+local onNativeOpen
 ToggleBackpack = function()
-    if bag:IsShown() then bag:Hide() else bag:Show() end
+    if bag:IsShown() then bag:Hide() else
+        bag:Show()
+        if onNativeOpen then onNativeOpen() end
+    end
 end
 local targetSelected = false
 UnitExists = function(unit) assert(unit == "target"); return targetSelected end
@@ -1210,3 +1214,141 @@ assert(reagentWrites == 2 and reagentPoint[2] == UIParent and reagent.left == 22
     "Standalone Reagent Bag opened while Combined Backpack is closed must relocate to Offhand workspace")
 ContainerFrame6, ContainerFrameContainer, ContainerFrameSettingsManager = nil, nil, nil
 print("PASS: Forever Combined Backpack Reagent Bag stays on Offhand when backpack closes or opens standalone")
+
+-- The native open does its own layout before the binding returns. Check
+-- the first observable point separately from the controller's later pass.
+local function nativeCorner()
+    bag:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", 3700, 300)
+end
+onNativeOpen = nativeCorner
+do
+    local function deferred(reason)
+        ToggleBackpack()
+        assert(bag:GetLeft() == 3700 and bag:GetTop() == 300, reason)
+        ToggleBackpack()
+    end
+    unitCombat = true
+    deferred("a combat open must defer to the controller")
+    unitCombat = false
+    addon._displayGeometryTransitionActive = true
+    deferred("a display transition must not use stale geometry")
+    addon._displayGeometryTransitionActive = nil
+    metrics.isSpanned = false
+    deferred("single-screen bag anchors belong to Blizzard")
+    metrics.isSpanned = true
+    addon.db.enabled = false
+    deferred("disabled workspace placement must be inert")
+    addon.db.enabled = true
+    local gamepad = addon.IsGamepadUIEnabled
+    addon.IsGamepadUIEnabled = function() return true end
+    deferred("the gamepad adapter owns bag movement")
+    addon.IsGamepadUIEnabled = gamepad
+    local scaleSetting = sizing.GetSetting
+    sizing.GetSetting = function() return 1.25 end
+    deferred("a scaled workspace must fit and position the bag in one controller pass")
+    sizing.GetSetting = scaleSetting
+    local custom = addon.HasCustomBagAddon
+    addon.HasCustomBagAddon = function() return true end
+    deferred("replacement bag owners must be left alone")
+    addon.HasCustomBagAddon = custom
+    local protected = bag.IsProtected
+    bag.IsProtected = function() return true end
+    deferred("a protected root cannot be moved by the post-toggle observer")
+    bag.IsProtected = protected
+    onNativeOpen = function() bag:SetPoint("BOTTOMRIGHT", makeFrame(nil), "BOTTOMRIGHT", 3700, 300) end
+    deferred("an unknown owner must not lose its anchor on open")
+    onNativeOpen = nativeCorner
+    local snapshots = profileSnapshotWrites
+    local profile = addon.db
+    addon.db = {enabled = true}
+    ToggleBackpack()
+    assert(bag:GetLeft() == metrics.workspaceRight - bag:GetWidth() - 12
+        and bag:GetTop() == metrics.workspaceBottom + bag:GetHeight() + 12,
+        "a fresh profile must use the default workspace corner before the controller runs")
+    assert(not addon.db.savedWorkspacePositions, "the default corner must not become a saved drag")
+    ToggleBackpack()
+    addon.db = profile
+    ToggleBackpack()
+    assert(bag:GetLeft() == 220 and bag:GetTop() == 900, "native toggle returned with the full-span anchor")
+    assert(profileSnapshotWrites == snapshots, "early placement must not write panel ownership")
+    local point = bag.points[1]
+    controller.scripts.OnUpdate(controller, .016)
+    assert(point == bag.points[1], "the first poll rewrote a settled bag anchor")
+end
+print("PASS: native combined bag toggles return at the workspace anchor before the first controller update")
+
+-- DefaultUI++ 0.8.5 Compat/Bags.First accepts anchors to the window's
+-- parent or its own holder. Dress.arrange runs both at Blizzard layout
+-- and on the deferred art refresh from the window's show and resize.
+do
+    local api, events, holder = {}, {}, makeFrame(nil)
+    function holder:GetParent() return UIParent end
+    function holder:IsForbidden() return false end
+    local version, registered, reads = "v0.8.5", true, 0
+    function api:Modules() return {{key="bags", state="enabled"}} end
+    function api:On(name, callback) events[name] = callback end
+    function api:Elements(key)
+        assert(key == "bags")
+        reads = reads + 1
+        return registered and {{key="bags.window"}} or {}
+    end
+    C_AddOns = {GetAddOnMetadata = function(folder)
+        return folder == "DefaultUIPlusPlus" and "v0.8.5" or version
+    end}
+    DefaultUIPlusPlus = {OptionsAPI = function() return api end}
+    dofile("tests/support/core-bridges.lua").Load(addon, {"Bridges/DefaultUIPlusPlus/Bridge.lua"})
+    local function dress()
+        local _, relative = bag:GetPoint()
+        if bag:IsShown() and (relative == bag:GetParent() or relative == holder) then
+            bag:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 0, 0)
+        end
+    end
+    local function reopen()
+        if bag:IsShown() then
+            ToggleBackpack()
+            controller.scripts.OnUpdate(controller, .016)
+            assert(not bag:IsShown(), "explicit backpack close must stick")
+        end
+        onNativeOpen = function()
+            nativeCorner()
+            dress()
+        end
+        ToggleBackpack()
+        assert(bag:IsShown())
+        if registered and version == "v0.8.5" and addon.Bridges:HasRole("bags.nativeWindowAnchor") then
+            assert(bag:GetLeft() == 220 and bag:GetTop() == 900, "DPP toggle returned at its initial holder")
+        end
+        controller.scripts.OnUpdate(controller, .016)
+        assert(bag:GetLeft() == 220 and bag:GetTop() == 900)
+    end
+    local origin
+    for i = 1, 3 do
+        reopen()
+        dress()
+        assert(bag:GetLeft() == 220 and bag:GetTop() == 900,
+            "deferred dressing returned the combined backpack to Mainhand after the first Offhand placement")
+        local point, relative, relativePoint = bag:GetPoint()
+        assert(point == "TOPLEFT" and relativePoint == "BOTTOMLEFT" and relative.parent == UIParent
+            and not next(relative.scripts) and bag:GetParent() == UIParent,
+            "the origin must be an inert sibling, with the bag still parented to UIParent")
+        local base, parent, anchor, x, y = relative:GetPoint()
+        assert(base == "BOTTOMLEFT" and parent == UIParent and anchor == base and x == 0 and y == 0,
+            "the origin must preserve the exact UIParent coordinate system")
+        assert(not origin or origin == relative, "reopening must reuse the same origin")
+        origin = relative
+    end
+    local priorReads = reads
+    for i = 1, 30 do controller.scripts.OnUpdate(controller, .016) end
+    assert(priorReads > 0 and reads == priorReads, "settled bags must not poll the vendor's layout")
+    registered = false
+    reopen()
+    assert(bag.points[1][2] == UIParent, "the Forever card has no vendor bag window")
+    registered, version = true, "v0.9.0"
+    reopen()
+    assert(bag.points[1][2] == UIParent, "unreviewed bag module must keep normal placement")
+    version = "v0.8.5"
+    events.MODULE_STATE_CHANGED("bags", "off")
+    reopen()
+    assert(bag.points[1][2] == UIParent, "a disabled bag module must keep normal placement")
+end
+print("PASS: DefaultUI++ deferred bag dressing preserves Offhand placement on each reopen")

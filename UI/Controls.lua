@@ -500,6 +500,42 @@ function Controls.EnsureScrollVisible(scroll, top, height)
     return Controls.SetScrollOffset(scroll, offset)
 end
 
+function Controls.GetHUDScale()
+    local viewport = Offhand.Viewport
+    if viewport and viewport.GetHUDScale then return viewport:GetHUDScale() end
+    return (Offhand.db and Offhand.db.hudScale) or 0.70
+end
+
+function Controls.SetHUDScale(value)
+    Offhand.db.hudScale = value or 0.70
+    if Offhand.isForever then Offhand.db.hudScaleExplicit = value ~= nil end
+end
+
+function Controls.SelectHUDScale(slider, value)
+    if not Controls.IsSliderEnabled(slider) then return end
+    -- A preset can match the native thumb position. WoW need not emit
+    -- OnValueChanged in that case, but the player's choice must persist.
+    if Offhand.isForever and slider:GetValue() == value and not Offhand.db.hudScaleExplicit then
+        Controls.SetHUDScale(value)
+        Offhand:ApplyFullLayout()
+        return
+    end
+    slider._isDirect = true
+    slider:SetValue(value)
+    slider._isDirect = nil
+end
+
+function Controls.BindNativeHUDScaleReset(button, refresh)
+    button:SetScript("OnClick", function()
+        Controls.SetHUDScale(nil)
+        Offhand:ApplyFullLayout()
+        refresh()
+    end)
+    if Offhand.SetTooltip then
+        Offhand:SetTooltip(button, Offhand.L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"], Offhand.L["HUD_SCALE_NATIVE_HELP"])
+    end
+end
+
 function Controls.CreateNativeSlider(parent, text, minVal, maxVal, step, getVal, setVal, formatStr, tooltipTitle, tooltipText, fineInput)
     local L = Offhand.L or setmetatable({}, { __index = function(_, key) return key end })
     local function BackdropTemplate()

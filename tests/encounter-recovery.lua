@@ -48,6 +48,16 @@ local metrics={isSpanned=true,gameLeft=1920,gameBottom=0,gameRight=5760,gameTop=
 assert(loadfile('Core/HUDRecovery.lua'))('Offhand',addon)
 local hud={}
 addon.HUDRecovery.Install(hud)
+RaidWarningFrame={IsShown=function() return true end,
+    GetLeft=function() return 1700 end, GetBottom=function() return 1500 end,
+    GetWidth=function() return 440 end, GetHeight=function() return 60 end}
+metrics.workspaceTop=2160
+hud:UpdateForeverPartyFrameRecovery(metrics)
+assert(not hud.foreverPartyFrameOutsideDisplays, 'reachable raid warning across a seam')
+metrics.workspaceTop=1080
+hud:UpdateForeverPartyFrameRecovery(metrics)
+assert(hud.foreverPartyFrameOutsideDisplays=='RaidWarningFrame', 'part of warning in physical void')
+RaidWarningFrame=nil
 hud:UpdateForeverPartyFrameRecovery(metrics)
 assert(not hud.foreverPartyFrameOutsideDisplays,
     'dormant EncounterBar/widget ownership roots must not request repair')
@@ -86,4 +96,38 @@ gamepad,editMode=false,true
 hud:UpdateForeverPartyFrameRecovery(metrics)
 assert(hud.foreverPartyFrameOutsideDisplays=='MainActionBar',
     'a native action bar must remain eligible when no replacement owns it')
+-- Boss previews can collapse when Edit Mode closes. An empty root cannot
+-- establish a problem, but collapse must not erase a real clipped preview.
+externalBars,content=true,false
+local bossName='BossTargetFrameContainer'
+local width,height=0,305
+x,y=200,1500
+BossTargetFrameContainer={
+    IsVisible=function() return true end,
+    GetLeft=function() return x end, GetBottom=function() return y end,
+    GetWidth=function() return width end, GetHeight=function() return height end,
+    ClearAllPoints=EncounterBar.ClearAllPoints, SetPoint=EncounterBar.SetPoint,
+}
+local function checkBoss(expected)
+    hud:UpdateForeverPartyFrameRecovery(metrics)
+    assert(hud.foreverPartyFrameOutsideDisplays==expected, 'unexpected boss preview candidate')
+    local outside=hud:GetForeverProtectedHUDDiagnostics(metrics)
+    assert(outside:find('Outside='..(expected or 'none')..' |',1,true), outside)
+end
+checkBoss(nil)
+width,height=214,0
+checkBoss(nil)
+height=305
+checkBoss(bossName) -- wholly above the shorter monitor
+x,y=1810,300
+checkBoss(bossName) -- crosses a visible seam
+x=2100
+checkBoss(nil)
+x=metrics.gameRight-width+2
+checkBoss(bossName) -- two units of actual clipping
+local prompted
+addon.ShowForeverPartyFrameRecoveryPrompt=function(_, name) prompted=name end
+width,editMode=0,false
+hud:UpdateForeverPartyFrameRecovery(metrics)
+assert(prompted==bossName, 'empty post-edit bounds erased the clipped boss preview')
 print('PASS: EncounterBar preview/content detection, dormant-root exclusion and reload lifecycle')

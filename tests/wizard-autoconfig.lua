@@ -662,21 +662,23 @@ do
         "choosing Modern must keep the single-screen session free of another span prompt")
     metrics = spanned
     Refresh()
-    assert(#shown == 2 and shown[2] == restore, "the returning span must offer the saved layout")
+    local card = assert(addon._gamepadSafePopup, "the returning span must use Offhand's scaled restore card")
+    assert(#shown == 1 and card.popupKey == restore and card:IsShown() and card:GetParent() == UIParent
+        and card:GetScale() == 1 and card.accept:GetText() == addon.L.FOREVER_RESTORE_SAVED_LAYOUT,
+        "ordinary keyboard restore must inherit the HUD scale without entering the native popup stack")
     local priorWizardOpen = addon.Wizard.IsOpen
     addon.Wizard.IsOpen = function() return true end
     addon:RefreshSetupRecoveryPriority()
-    assert(not visible[restore] and OffhandCharDB.foreverEditModeRecovery,
+    assert(not card:IsShown() and OffhandCharDB.foreverEditModeRecovery,
         "opening calibration after HUD recovery must preserve the choice and hide the card")
     Refresh()
-    assert(not visible[restore], "a layout refresh must not cover the open wizard")
+    assert(not card:IsShown(), "a layout refresh must not cover the open wizard")
     addon.Wizard.IsOpen = priorWizardOpen
     addon:RefreshSetupRecoveryPriority()
     RunTimer()
-    assert(visible[restore] and layout.activeLayout == 1,
+    assert(card:IsShown() and card.popupKey == restore and layout.activeLayout == 1,
         "closing calibration must offer the pending choice without selecting it")
-    StaticPopup_Hide(restore)
-    StaticPopupDialogs[restore].OnAccept()
+    card.accept.scripts.OnClick()
     assert(layout.activeLayout == 4)
 
     metrics = missing
@@ -723,9 +725,8 @@ do
     assert(layout.activeLayout == 3, "native Gamepad recovery must select the matching preset")
     metrics = spanned
     Refresh()
-    assert(visible[restore] and StaticPopupDialogs[restore].offhandAcceptBeforeHide)
-    StaticPopup_Hide(restore)
-    StaticPopupDialogs[restore].OnAccept()
+    assert(card:IsShown() and card.popupKey == restore and StaticPopupDialogs[restore].offhandAcceptBeforeHide)
+    card.accept.scripts.OnClick()
     assert(layout.activeLayout == 5, "the saved Gamepad HUD must be restored by the same hardware click path")
     addon.Mainhand, Enum = oldMainhand, oldEnum
     expectedHUD = "Saved Offhand"
@@ -770,6 +771,42 @@ do
         "recovery must distinguish loading a new layout from reusing the loaded layout")
     popup.alternate.scripts.OnClick()
     assert(calls == 1 and not popup:IsShown(), "the hardware click should request one reload and close the popup")
+    do
+        local prior, main, hud = OffhandCharDB, addon.Mainhand, addon.HUD
+        OffhandCharDB = {foreverEditModeRecovery={restoreLayoutID=6,restoreLayoutName="Saved Offhand"}}
+        local choice, approval
+        addon.Mainhand = {CanRefreshRestoredLayout=function(_,name,preflight)
+            return name=="Saved Offhand" and preflight
+        end}
+        addon.HUD = {ApplyForeverRecoveryChoice=function(_,kind,data) choice, approval = kind, data end}
+        addon:ShowForeverLayoutRecoveryPrompt("restore", "Saved Offhand", "Modern")
+        assert(popup.accept:GetText()==addon.L.FOREVER_RESTORE_REFRESH and popup.alternate:IsShown())
+        popup.accept.scripts.OnClick()
+        assert(choice=="restore" and approval.name=="Saved Offhand" and approval.id==6)
+        addon:ShowForeverLayoutRecoveryPrompt("restore", "Saved Offhand", "Modern")
+        popup.alternate.scripts.OnClick()
+        assert(choice=="restore" and approval==false, "restore-only choice must not approve a layout write")
+        OffhandCharDB = {}
+        local session = {restoreLayoutID=6, restoreLayoutName="Saved Offhand"}
+        addon:ShowForeverLayoutRecoveryPrompt("restore", "Saved Offhand", "Modern", nil, session)
+        assert(popup.accept:GetText()==addon.L.FOREVER_RESTORE_REFRESH and popup.alternate:IsShown())
+        popup.accept.scripts.OnClick()
+        assert(approval.session == session and approval.id == 6 and approval.name == "Saved Offhand")
+        addon:ShowForeverLayoutRecoveryPrompt("restore", "Saved Offhand", "Modern", nil, session)
+        popup.alternate.scripts.OnClick()
+        assert(approval.session == session and approval.restoreOnly)
+        session.restoreOnly = true
+        addon:ShowForeverLayoutRecoveryPrompt("restore", "Saved Offhand", "Modern", nil, session)
+        assert(popup.accept:GetText()==addon.L.FOREVER_RESTORE_SAVED_LAYOUT and not popup.alternate:IsShown())
+        popup.accept.scripts.OnClick()
+        assert(approval.session == session and not OffhandCharDB.foreverEditModeRecovery)
+        addon:ShowForeverLayoutRecoveryPrompt("restore", "Other", "Modern")
+        local d = StaticPopupDialogs.OFFHAND_FOREVER_RESTORE_LAYOUT
+        assert(d.button1==addon.L.FOREVER_RESTORE_SAVED_LAYOUT and not d.button3 and not d.OnAlt
+            and not d.offhandAltBeforeHide and d.offhandAcceptBeforeHide)
+        addon:HideForeverLayoutRecoveryPrompt("restore")
+        OffhandCharDB, addon.Mainhand, addon.HUD = prior, main, hud
+    end
     InCombatLockdown = function() return true end
     addon:ShowForeverLayoutRecoveryPrompt("fallback", "Saved Offhand", "Modern", {manualCanvasState = "EXACT_REQUIRED"})
     assert(not StaticPopupDialogs.OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT.button3
@@ -1472,6 +1509,31 @@ do
     assert(paired, "wizard must pass the generated layout to the library before marking setup complete")
     assert(addon.db.enabled and created == 1 and addon:IsSetupComplete() and not wizardFrame:IsShown(),
         "fresh manual setup must complete the HUD transaction without the recommendation action")
+    -- A full-suite profile has its own activation and reload transaction.
+    -- A stale callback cannot complete setup after the player navigates away.
+    do
+        local previousBridges, ready = addon.Bridges
+        local entry = {suitePattern="^Example$", wizard={
+            title="Example HUD", help="Confirm the Example profile.", finish="Apply and reload",
+            apply=function(callback) ready=callback; return true end,
+        }}
+        addon.Bridges = setmetatable({GetRoleOwners=function(_, role, accept)
+            if role=="hud.layoutSignature" and accept(entry) then return {"Example"}, {entry} end
+            return {}, {}
+        end}, {__index=previousBridges})
+        OffhandDB.onboarding.setupComplete = false
+        addon.db.firstRunComplete = false
+        addon.Wizard:Open(5)
+        assert(wizardFrame.finishBtn:GetText()==entry.wizard.finish and wizardFrame.mainhandLayoutHelp:GetText()==entry.wizard.help)
+        wizardFrame.finishBtn.scripts.OnClick()
+        assert(ready and created==1 and not addon:IsSetupComplete())
+        wizardFrame:SetStep(4)
+        assert(not ready("Stale",true) and not addon:IsSetupComplete())
+        wizardFrame:SetStep(5)
+        wizardFrame.finishBtn.scripts.OnClick()
+        assert(ready("Example profile",false) and not wizardFrame:IsShown() and addon:IsSetupComplete() and created==1)
+        addon.Bridges = previousBridges
+    end
     addon.Options.CreateMainhandHUDLayout, addon.Mainhand.PromptReload = savedCreate, savedPrompt
     OffhandDB.onboarding.setupComplete = false
     addon.db.firstRunComplete = false

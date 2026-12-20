@@ -520,6 +520,7 @@ end
 EllesmereUIFrame = ellesmereWindow(830, 3170, 2130, 430)
 EUIFirstInstallPopup = ellesmereWindow(50, 950, 2210, 1710)
 EUIConfirmPopup = ellesmereWindow(1650, 2350, 1690, 1490)
+EUISetupWizardPopup = ellesmereWindow(1550, 2450, 1640, 920)
 EUIInfoPopup = ellesmereWindow(1650, 2350, 1690, 1490)
 EUIInfoPopup.protected = true
 InCombatLockdown = function() return true end
@@ -538,6 +539,9 @@ assert(EUIFirstInstallPopup.points[1][1] == "CENTER" and EUIInfoPopup.points[1][
     "visible workspace and protected popup anchors must be preserved")
 assert(EUIConfirmPopup.points[1][1] == "TOPLEFT" and EUIConfirmPopup:GetScale() == 1,
     "modal in the physical void must be recovered without shrinking it")
+local wizard = EUISetupWizardPopup.points[1]
+assert(wizard[1] == "TOPLEFT" and wizard[4] == 2270 and wizard[5] == 1080,
+    "the centered setup wizard must be centered on Mainhand")
 ellesmereWindows:Refresh()
 assert(EllesmereUIFrame.points[1] == settingsPoint, "refresh must not repeat an active placement")
 
@@ -548,6 +552,8 @@ span.isSpanned = false
 ellesmereWindows:Refresh()
 assert(EllesmereUIFrame.points[1][4] == 1600, "Offhand must yield to a later Ellesmere placement")
 assert(EUIConfirmPopup.points[1][1] == "CENTER", "hidden modal must recover its original anchor")
+assert(EUISetupWizardPopup.points[1][1] == "CENTER", "restore the stock wizard anchor on single")
+EUISetupWizardPopup = nil
 
 EllesmereUIFrame = ellesmereWindow(830, 3170, 2130, 430)
 span.isSpanned = true

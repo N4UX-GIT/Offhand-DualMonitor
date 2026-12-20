@@ -3692,4 +3692,92 @@ do
     assert(not succeeded and reason == "span" and writes == beforeWrites, "unsettled geometry must block layout saving")
     addon._displayGeometryTransitionActive = nil
     print("PASS: native HUD fitting transaction preserves source/generated edits, supports explicit Modern rebase, snapshots and failed-save guards")
+
+    -- Forever 1.60.1.71542, two 2560 x 1440 monitors at scale 1.21875.
+    -- Layout 6 was generated while the DPP bridge owned the unit frames.
+    -- The saved player and target still use the center of the whole window.
+    UIParent.GetWidth = function() return 5120 / 1.21875 end
+    UIParent.GetHeight = function() return 1440 / 1.21875 end
+    metrics = {isSpanned=true, gameLeft=UIParent:GetWidth()/2, gameBottom=0,
+        gameRight=UIParent:GetWidth(), gameTop=UIParent:GetHeight()}
+    addon.Mainhand:Update("forever-restore-blizzard")
+    OffhandDB, OffhandCharDB = {}, {}
+    layoutData = {activeLayout=1, layouts={copyTable(playerSource), {layoutName="Other", layoutType=2}}}
+    local unit = Enum.EditModeSystem.UnitFrame
+    local player, targetFrame = frame("PlayerFrame"), frame("TargetFrame")
+    local oldAPI, oldChat, oldChatSystem = addon.API, ChatFrame1, Enum.EditModeSystem.ChatFrame
+    Enum.EditModeSystem.ChatFrame = 508
+    ChatFrame1 = frame("ChatFrame1")
+    ChatFrame1:SetSize(430, 170)
+    addon.API = {IsFrameOnWorkspace = function(f) return f == ChatFrame1 end}
+    player:SetSize(232, 94)
+    targetFrame:SetSize(232, 94)
+    EditModeManagerFrame.GetRegisteredSystemFrame = function(_, system, index)
+        if system == unit then return index == 0 and player or targetFrame end
+        if system == 508 then return ChatFrame1 end
+        if system == 501 then return map end
+    end
+    local external = true
+    addon.HUDCompatibility.IsExternallyOwnedEditModeSystem = function(entry)
+        return (entry.system == unit or entry.system == 508) and external
+    end
+    for index = 0, 1 do
+        modern.systems[#modern.systems+1] = {system=unit,systemIndex=index,isInDefaultPosition=true,
+            anchorInfo={point=index==0 and "BOTTOMRIGHT" or "BOTTOMLEFT",relativeTo="UIParent",
+                relativePoint="BOTTOM",offsetX=index==0 and -300 or 300,offsetY=250}}
+    end
+    modern.systems[#modern.systems+1] = {system=508, isInDefaultPosition=true,
+        anchorInfo={point="BOTTOMLEFT",relativeTo="UIParent",relativePoint="BOTTOMLEFT",offsetX=35,offsetY=145}}
+    rejectSave = false
+    local ok, savedName = addon.Mainhand:CreateOrUpdateEditModeLayout()
+    assert(ok and layoutData.activeLayout == 6)
+    local saved = layoutData.layouts[3]
+    saved.systems[1].anchorInfo.offsetX = -73
+    local prior = OffhandCharDB.mainhandLayout
+    prior.ownershipSignature = "Chattynator:DefaultUIPlusPlus_UnitFrames"
+    assert(not addon.Mainhand:CanRefreshRestoredLayout(savedName), "active frame provider must retain ownership")
+    external = false
+    local beforeRefresh = writes
+    layoutData.activeLayout = 1
+    assert(not addon.Mainhand:CanRefreshRestoredLayout(savedName), "Modern must never be the refresh target")
+    local oldRecovery = OffhandCharDB.foreverEditModeRecovery
+    OffhandCharDB.foreverEditModeRecovery = {restoreLayoutName=savedName, restoreLayoutID=6, fallbackLayoutID=1}
+    assert(addon.Mainhand:CanRefreshRestoredLayout(savedName, true) and writes == beforeRefresh)
+    OffhandCharDB.foreverEditModeRecovery.restoreLayoutID = 5
+    assert(not addon.Mainhand:CanRefreshRestoredLayout(savedName, true))
+    OffhandCharDB.foreverEditModeRecovery = oldRecovery
+    layoutData.activeLayout = 6
+    saved.layoutType = 2
+    assert(not addon.Mainhand:CanRefreshRestoredLayout(savedName), "a shared row is not a personal refresh target")
+    saved.layoutType = 3
+    assert(not addon.Mainhand:CanRefreshRestoredLayout("Other"))
+    local priorTransfer, priorBridges = addon.HUDTransfer, addon.Bridges
+    addon.HUDTransfer = { IsAvailable = function() return true end }
+    assert(not addon.Mainhand:CanRefreshRestoredLayout(savedName), "a different transfer suite owns setup")
+    addon.HUDTransfer = { IsAvailable = function() return false end }
+    addon.Bridges = { HasRole = function() return false end,
+        GetHUDLayoutActions = function() return {{id="suite"}} end }
+    assert(not addon.Mainhand:CanRefreshRestoredLayout(savedName), "suite layout actions own setup")
+    addon.Bridges, addon.HUDTransfer = priorBridges, priorTransfer
+    assert(addon.Mainhand:CanRefreshRestoredLayout(savedName) and writes == beforeRefresh,
+        "a restored generated HUD with newly native defaults must offer a read-only review")
+    assert(addon.Mainhand:CreateOrUpdateEditModeLayout())
+    local refreshed = layoutData.layouts[3].systems
+    local shift = UIParent:GetWidth() / 4
+    assert(math.abs(refreshed[2].anchorInfo.offsetX - (shift-300)) < .01
+        and math.abs(refreshed[3].anchorInfo.offsetX - (shift+300)) < .01
+        and refreshed[2].isInDefaultPosition == false and refreshed[3].isInDefaultPosition == false,
+        "regained player and target must use Mainhand center and keep their original spacing")
+    assert(refreshed[4].isInDefaultPosition and refreshed[4].anchorInfo.offsetX == 35
+        and refreshed[4].anchorInfo.offsetY == 145,
+        "refresh must leave workspace chat clear of the bottom action buttons")
+    assert(refreshed[1].anchorInfo.offsetX == -73 and layoutData.activeLayout == 6
+        and #layoutData.layouts == 3 and writes == beforeRefresh + 1
+        and OffhandCharDB.mainhandLayoutBackups[savedName].layout.systems[2].anchorInfo.offsetX == -300,
+        "explicit refresh must preserve player edits, back up the row and reuse its slot")
+    assert(not addon.Mainhand:CanRefreshRestoredLayout(savedName))
+    assert(addon.Mainhand:CreateOrUpdateEditModeLayout() and writes == beforeRefresh+1,
+        "repeat refresh must not double-shift the player or resave an unchanged layout")
+    addon.API, ChatFrame1, Enum.EditModeSystem.ChatFrame = oldAPI, oldChat, oldChatSystem
+    print("PASS: Forever restored suite layout refreshes native units and preserves workspace chat")
 end

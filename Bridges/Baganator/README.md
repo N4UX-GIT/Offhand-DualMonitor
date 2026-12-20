@@ -29,6 +29,17 @@ bridge contract with unchanged behaviour.
   its drag-stop reconciles ownership before the next Escape
   (`dragStopCapture`). While Offhand protects a workspace root, the native
   bags parked with the combined backpack are closed.
+- On an ordinary Forever two-display span, Baganator 876 can reopen a
+  backpack from its own corner after an explicit close and reload.
+  If its centre is inside Offhand and the frame overlaps Mainhand, the
+  bridge shifts the live anchor just enough to fit. It leaves Mainhand
+  bags, oversized bags, active drags and the vendor's saved position
+  alone. A later native drag takes precedence over the temporary offset.
+  Baganator's direct bag key toggles visibility without sending `BagShow`.
+  The root's `OnShow` observer queues a check after the vendor has sized
+  the backpack, ahead of the normal workspace position capture.
+  [Offline seam coverage](../../tests/bridge-baganator-seam.lua) includes
+  scaled and stacked displays and both callback orders.
 - It is preserved through the Options panel only, opens through the shared
   bag toggle and claims that toggle, so a second claimant (EllesmereUI on
   Forever) blocks the toggle. A visible root without a rectangle keeps its

@@ -8,7 +8,7 @@
 -- This file finds the library through LibStub and post-hooks lib:Acquire. Acquire returns the
 -- tooltip, which a post-hook cannot see, so the hook reads it where Acquire stores it,
 -- lib.activeTooltips[key]. Every tooltip frame seen (also the ones already in activeTooltips,
--- swept on non-tick refreshes) gets one OnShow hook that asks Offhand to keep it on the game
+-- swept on non-tick refreshes) gets one OnShow observer that asks Offhand to keep it on the game
 -- monitor: QueuePopupBounds with spillOnly, so Offhand moves it one frame later only when the
 -- pointer is on the game monitor and the tooltip crosses an edge of the game rectangle. A tooltip
 -- already shown when first seen (a new frame is shown from creation, and a tooltip acquired again
@@ -43,11 +43,21 @@ local function queue(tip)
 end
 
 local function watch(tip)
-    if type(tip) ~= "table" or watched[tip] or type(tip.HookScript) ~= "function" then return end
+    if type(tip) ~= "table" or watched[tip] then return end
     if tip.IsForbidden and tip:IsForbidden() then return end
+    -- LibQTip 49 (Decursive) overrides HookScript to call geterrorhandler()
+    -- directly. Observe its permanent ScrollFrame child instead. It follows the
+    -- tooltip's visibility through release and reuse without touching owner scripts.
+    local observer = tip
+    if tip.HookScript ~= UIParent.HookScript then
+        observer = tip.scrollFrame
+        if type(observer) ~= "table" or (observer.IsForbidden and observer:IsForbidden())
+            or type(observer.GetParent) ~= "function" or observer:GetParent() ~= tip then return end
+    end
+    if type(observer.HookScript) ~= "function" or observer.HookScript ~= UIParent.HookScript then return end
+    observer:HookScript("OnShow", function() pcall(queue, tip) end)
     watched[tip] = true
     tooltips = tooltips + 1
-    tip:HookScript("OnShow", function(self) pcall(queue, self) end)
     if type(tip.IsShown) == "function" and tip:IsShown() then queue(tip) end
 end
 

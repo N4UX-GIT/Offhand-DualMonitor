@@ -209,6 +209,7 @@ local function Setup(options)
     end
 
     local addon = { db = { enabled = true }, AddonWindowCatalog = {} }
+    addon.GetReloadUIFunction = function() return ReloadUI end
     addon.ForeverPersistence = { SaveProfileSnapshot = function(_, inc) if inc then env.flushes = env.flushes + 1 end end }
     addon.MainhandGeometry = { GetCurrentRect = function()
         if env.spanned then
@@ -1030,6 +1031,131 @@ do
     StaticPopupDialogs.OFFHAND_DAYLIGHTUI_APPLY.OnAccept()
     assert(dbChat.dismissedRect == nil and dbChat.rect == nsChat.signature(),
         "Apply must clear dismissedRect and record the aligned rect")
+end
+
+-- DaylightUI 3.0.2 Unlock and raid test. Replay the observed 5120x1440
+-- client, then the maximized 2560x1369 client, with scaled UIParent units.
+do
+    local scale = 1.21875
+    local rect = { left = 2560 / scale, bottom = 0, right = 5120 / scale, top = 1440 / scale,
+        screenWidth = 5120 / scale, screenHeight = 1440 / scale, isSpanned = true }
+    local root = { unlockBarSpot = { 565.3327, -924.2821 } }
+    local leader = { db = { leader = { opens = "auto" } }, Side = function() return "left", true end }
+    local window = { Place = function() end }
+    local lock = {}
+    local function box(w, h, k)
+        local frame = Frame(nil, UIParent)
+        frame.width, frame.height = w, h
+        function frame:GetEffectiveScale() return scale * (k or 1) end
+        function frame:IsShown() return true end
+        function frame:GetCenter()
+            local _, _, on, x, y = self:GetPoint()
+            if on == "CENTER" then
+                x, y = x + UIParent.width / (2 * (k or 1)), y + UIParent.height / (2 * (k or 1))
+            end
+            -- A proxy over a hidden frame with no centre starts at (0,0).
+            return math.max(w / 2, x), math.max(h / 2, y)
+        end
+        return frame
+    end
+    Setup({gameRect = rect, before = {function()
+        UIParent.width, UIParent.height = rect.right, rect.top
+        function UIParent:GetEffectiveScale() return scale end
+        DaylightUI.DB = { Root = function() return root end }
+        DaylightUI.GetModule = function(_, name)
+            if name == "UnitFrames" then return { ns = { Leader = leader } } end
+            if name == "Bags" then return { ns = { Window = window } } end
+        end
+        DaylightUI.Movers.PlaceHandle = function() end
+        DaylightUI.Movers.LockButton = function() return lock end
+        DaylightUI.TestBox = { Place = function() end, frame = box(644, 146), Unlock = { frame = box(694, 124) } }
+        lock.bar = box(730, 46)
+        lock.bar:SetPoint("TOP", UIParent, "TOP", unpack(root.unlockBarSpot))
+        env.addon.Viewport = { GetMetrics = function()
+            return {isSpanned = true, workspaceLeft = 0, workspaceBottom = 0,
+                workspaceRight = rect.left, workspaceTop = rect.top}
+        end }
+    end}})
+    local movers = DaylightUI.Movers
+    local function xPixel(frame) return frame:GetCenter() * frame:GetEffectiveScale() end
+    local function near(a, b) return math.abs(a - b) < .2 end
+    local function savedUnit(key, saved, k)
+        local frame = box(16, 44, k)
+        frame.protected = true
+        movers.Register(frame, key, "", nil)
+        frame:SetPoint("CENTER", UIParent, "CENTER", saved[1] / k, saved[2] / k)
+        env.on.MoverApplied(key)
+        return frame
+    end
+    local saved = { -828.3419, 522.4251 }
+    leader.tab = savedUnit("unitframes.leader", saved, 1)
+    assert(near(xPixel(leader.tab), 3840 + saved[1] * scale), "leader tab must use Mainhand centre")
+    env.on.MoverApplied("unitframes.leader")
+    assert(near(xPixel(leader.tab), 3840 + saved[1] * scale) and saved[1] == -828.3419)
+    assert(leader.Side(leader.tab) == "right", "the automatic drawer must open into Mainhand")
+    leader.db.leader.opens = "left"
+    assert(leader.Side(leader.tab) == "left", "keep the explicit side")
+    assert(near(xPixel(savedUnit("unitframes.player", {-215, -40}, 1.25)), 3840 - 215 * scale))
+    assert(near(xPixel(savedUnit("unitframes.player", {700, -40}, 1)), 2560 + 700 * scale))
+    env.combat = true
+    assert(near(xPixel(savedUnit("unitframes.target", {-200, -40}, 1)), 2560 - 200 * scale))
+    env.combat = false
+    movers.unlocked = true
+    env.on.UnlockChanged(true)
+    local function proxy(key, x, y, w, h, visible)
+        local handle = box(w, h)
+        handle:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+        local native = {IsVisible = function() return visible end}
+        movers.PlaceHandle({key = key, proxy = true, frame = native}, handle, true)
+        return xPixel(handle)
+    end
+    for _, kind in ipairs({"bank", "viewer"}) do
+        local f = box(540, 160)
+        f.kind = kind
+        movers.Register(f, "bags." .. kind, "", nil, {proxy = true})
+        local x = kind == "viewer" and 2560 or 2708
+        f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, 875)
+        window.Place(f)
+        assert(near(xPixel(f), x + 1280), "window must agree with corrected handle")
+        assert(near(proxy("bags." .. kind, x, 1120, 540, 160), xPixel(f)))
+        assert(near(proxy("bags." .. kind, 600, 1120, 540, 160), 600), "preserve workspace window")
+    end
+    assert(near(proxy("bags.bag", 1161, 355, 429, 582), 1161))
+    assert(near(proxy("game.MirrorTimerContainer", 2560, 1300, 220, 30), 3840))
+    assert(near(proxy("game.MirrorTimerContainer", 2560, 1300, 220, 30, true), 2560))
+    assert(near(proxy("game.TicketStatusFrame", 0, 0, 200, 40), 2560 + scale * 100))
+    local function checkPanels()
+        DaylightUI.testMode = true
+        DaylightUI.TestBox.Place()
+        local _, rel, _, x, y = lock.bar:GetPoint()
+        assert(rel == UIParent and near(x, root.unlockBarSpot[1]) and UIParent.height + y >= 46 + 124 + 146 + 12 - .01,
+            "the test panel must fit below the lock bar and filters")
+        DaylightUI.testMode = false
+        env.on.TestModeChanged(false)
+        assert(near(select(5, lock.bar:GetPoint()), -924.2821) and root.unlockBarSpot[2] == -924.2821,
+            "closing the test must restore the saved unlock bar")
+    end
+    checkPanels()
+    env.spanned = false
+    scale = 1369 / 1200
+    UIParent.width, UIParent.height = 2560 / scale, 1200
+    checkPanels()
+    assert(near(xPixel(savedUnit("unitframes.leader", saved, 1)), 1280 + saved[1] * scale))
+    root.unlockBarSpot = {565.333, -924}
+    lock.bar:SetPoint("TOP", UIParent, "TOP", unpack(root.unlockBarSpot))
+    env.spanned = true
+    scale = 1.21875
+    UIParent.width, UIParent.height = rect.screenWidth, rect.screenHeight
+    lock.bar:SetPoint("TOP", UIParent, "TOP", unpack(root.unlockBarSpot))
+    assert(near(select(4, lock.bar:GetPoint()), 1280 / scale + 565.333), "single-window toolbar follows Mainhand centre")
+    local originalRight = rect.right
+    rect.left, rect.right = 0, rect.left
+    lock.bar:SetPoint("TOP", UIParent, "TOP", unpack(root.unlockBarSpot))
+    assert(near(select(4, lock.bar:GetPoint()), -1280 / scale + 565.333), "same saved toolbar follows left Mainhand")
+    rect.left, rect.right = rect.right, originalRight
+    root.unlockBarSpot = {-800, -200}
+    lock.bar:SetPoint("TOP", UIParent, "TOP", unpack(root.unlockBarSpot))
+    assert(near(select(4, lock.bar:GetPoint()), -800), "a new toolbar drag stays in the workspace")
 end
 
 -- DaylightUI 2.2.6 stores the Timer Bars mover as a center offset in UIParent

@@ -45,6 +45,48 @@ placement.RefreshNativeMainhandOrigin(metrics, true)
 placement.RefreshNativeMainhandOrigin({isSpanned=false}, true)
 assert(offsets.LEFT_OFFSET == 16 and offsets.TOP_OFFSET == -116 and offsets.RIGHT_OFFSET_BUFFER == 80)
 
+-- A Restore Window resize reflows an already open native map while LEFT_OFFSET
+-- still includes the workspace. No second size change is guaranteed.
+do
+    local oldMap, oldBridges = WorldMapFrame, addon.Bridges
+    local restored, refreshes = {isSpanned=false, topologyStatus="RESTORED"}, 0
+    local spanned = {isSpanned=true, gameLeft=2072, gameRight=3048, gameTop=1950}
+    local map = {IsShown=function() return true end}
+    WorldMapFrame = map
+    local function resize()
+        map.left = offsets.LEFT_OFFSET * 1.143
+    end
+    UpdateUIPanelPositions = function()
+        refreshes = refreshes + 1
+        resize()
+    end
+    placement.RefreshNativeMainhandOrigin(spanned, true)
+    resize()
+    assert(map.left + 1167 > 2530 and refreshes == 0)
+    combat = true
+    placement.RefreshNativeMainhandOrigin(restored, true)
+    combat = false
+    assert(refreshes == 0, "a locked panel must wait")
+    placement.RefreshNativeMainhandOrigin(restored, true)
+    assert(refreshes == 1 and map.left + 1167 <= 2530,
+        "restoring native offsets must also reflow existing panels at the new origin")
+    placement.RefreshNativeMainhandOrigin(restored, true)
+    assert(refreshes == 1, "an unchanged single display must not reflow again")
+    placement.RefreshNativeMainhandOrigin(spanned, true)
+    offsets.LEFT_OFFSET = 43
+    placement.RefreshNativeMainhandOrigin(restored, true)
+    assert(offsets.LEFT_OFFSET == 43 and refreshes == 1, "a competing owner keeps its offset")
+    offsets.LEFT_OFFSET = 16
+    placement.RefreshNativeMainhandOrigin(spanned, true)
+    map.left = 19
+    addon.Bridges = {ShouldPreserveSingleScreenPosition=function(_, frame, m)
+        return frame == map and m == restored
+    end}
+    placement.RefreshNativeMainhandOrigin(restored, true)
+    assert(map.left == 19 and refreshes == 1, "keep DaylightUI's restored map spot")
+    WorldMapFrame, addon.Bridges, UpdateUIPanelPositions = oldMap, oldBridges, nil
+end
+
 addon.CanvasFrameState = {IsDragging=function() return false end}
 addon.CanvasCompatibility = {HasPanelSlotRepairOwner=function() return false end, HasPanelManagementOwner=function() return false end}
 addon.CanvasPanelRegistry = {

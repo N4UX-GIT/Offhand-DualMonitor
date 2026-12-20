@@ -1425,6 +1425,21 @@ function Canvas:RecordExternalPanelDrag(frame)
         and Offhand.Bridges:IsParkedNativePanel(frame) then
         return false
     end
+    if Offhand.isForever and frame == _G.WorldMapFrame and IsExternallyPositionedWorldMap(name) then
+        -- Only an explicit transfer supersedes a dormant native Mainhand
+        -- anchor. It would veto the owner's workspace reopen on next login.
+        -- Never route the externally placed map through native drag handling.
+        if Offhand._loggingOut or Offhand._openPanelsCapturedForTransition
+            or Offhand._displayGeometryTransitionActive or not frame:IsVisible()
+            or IsWorldMapMaximized(frame) then return false end
+        local db = Offhand.db
+        local wasOpen = db.openWorkspacePanels and db.openWorkspacePanels[name] == true
+        local open = self:SetWorkspacePanelOpen(frame, IsFrameOnWorkspace(frame))
+        local retire = open and db.savedMainPositions and db.savedMainPositions[name]
+        if retire then db.savedMainPositions[name] = nil end
+        if retire or open ~= wasOpen then SaveForeverPanelOwnership() end
+        return true
+    end
     if IsUnsafeForPanelMutation(frame, name) then return false end
     OnPanelDragStop(frame, true)
     return true
@@ -1926,6 +1941,26 @@ local function HookPanelCloseButton(frame, name)
     closeButton:HookScript("PreClick", function()
         Canvas:SetWorkspacePanelOpen(frame, false)
     end)
+end
+
+-- Forever's I and Shift+P bindings can dismiss the panel without a button
+-- click. Check the result synchronously so switching tabs or a subsequent
+-- UIPanel eviction cannot be mistaken for closing a saved window.
+local foreverToggleHooks = {}
+local function HookForeverPanelClose(toggle, name)
+    if foreverToggleHooks[toggle] or not hooksecurefunc or type(_G[toggle]) ~= "function" then return end
+    hooksecurefunc(toggle, function()
+        local db, frame = Offhand.db, _G[name]
+        if not db or not db.enabled or not (db.openWorkspacePanels and db.openWorkspacePanels[name])
+            or not (db.savedWorkspacePositions and db.savedWorkspacePositions[name])
+            or Offhand._loggingOut or Offhand._openPanelsCapturedForTransition
+            or Offhand._displayGeometryTransitionActive or not IsSpannedLayoutActive()
+            or not CanManagePanelsFromAddon() then return end
+        if FrameState.ReadForTransition(frame, "IsShown") == false and not IsPanelEvicting(frame) then
+            Canvas:SetWorkspacePanelOpen(name, false)
+        end
+    end)
+    foreverToggleHooks[toggle] = true
 end
 
 -- An external map owner whose map.owner entry sets bootstrapsAnchor can
@@ -2512,6 +2547,12 @@ function Canvas:EnableFreeDragging()
     -- either panel repairs the other panel's saved Mainhand/Offhand anchor in
     -- the same UI turn, before Blizzard's shared left-slot reflow is rendered.
     HookSocialCommunityPanelToggles()
+
+    -- The Vanilla-style Group Finder loads on demand.
+    if Offhand.isForever then
+        HookForeverPanelClose("LFGVanilla_ToggleFrame", "LFGParentFrame")
+        HookForeverPanelClose("ToggleCollectionsJournal", "CollectionsJournal")
+    end
 
     if not Offhand.isForever and hooksecurefunc and ToggleQuestLog and Canvas._syncExplicitPanelToggle
         and not Canvas._toggleQuestLogPersistenceHooked then

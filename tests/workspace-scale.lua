@@ -249,3 +249,52 @@ assert(not character:IsShown(),"anticipating the open size must leave Character 
 character.hidden=false
 character.w,character.h=631,484
 near(character.h*character.scale,433)
+
+-- Forever 1.60.1.71542 measured 757 px of paper doll and 77 px of
+-- tabs. Replay the drop on a secondary 800 px region at 1.2 px/UI unit.
+S:Apply(character,false,m)
+social.hidden=true
+UIParent.GetEffectiveScale=function() return 1.2 end
+function character:GetEffectiveScale() return self.scale*UIParent:GetEffectiveScale() end
+a.CanvasCompatibility={IsForeverSelfManagedBag=function() return false end,
+    ShouldYieldFrameToExternalOwner=function() return false end}
+assert(loadfile('Locales/enUS.lua'))('Offhand',a)
+local message
+function a:Print(text,...) message=string.format(text,...) end
+m.workspaceRegions={{id='a',x=1000,y=0,width=1000,height=900},
+    {id='b',x=2000,y=0,width=800/1.2,height=1080/1.2}}
+local previous=a.db.savedWorkspacePositions.CharacterFrame
+local function drop(scale)
+    a.db.characterWorkspaceScale=scale
+    message=nil
+    character.x,character.y=2010/character.scale,850/character.scale
+    drag(character)
+    near(a.db.characterWorkspaceScale,scale)
+end
+for _,scale in ipairs({1,.95,1.25}) do
+    drop(scale)
+    assert(message and message:find('Character Window Scale',1,true) and message:find('90%',1,true),
+        'Expected the largest fitting Character slider step, got '..tostring(message))
+    assert(character.x<1000 and a.db.savedWorkspacePositions.CharacterFrame==previous)
+    near(character.scale,1)
+end
+drop(.90)
+assert(not message and a.db.savedWorkspacePositions.CharacterFrame.regionId=='b')
+near(character.scale,.90)
+character.h=1000
+drop(.90)
+assert(message:find('85%',1,true),'Height must also constrain the suggestion')
+character.h=3000
+drop(.90)
+assert(message==a.L.WORKSPACE_PANEL_TOO_LARGE,'Do not recommend a scale below the slider minimum')
+character.h=484
+a.CanvasCompatibility.ShouldYieldFrameToExternalOwner=function() return true end
+drop(1)
+assert(message==a.L.WORKSPACE_PANEL_TOO_LARGE,'Do not offer a slider that Offhand cannot apply')
+a.CanvasCompatibility.ShouldYieldFrameToExternalOwner=function() return false end
+character:SetScale(1.1)
+S:Apply(character,false,m)
+drop(1)
+assert(message:find('80%',1,true),'The slider multiplies the native Character scale')
+near(character.scale,1.1)
+print('PASS: rejected Character drops suggest a fitting scale without changing user settings or saved placement')

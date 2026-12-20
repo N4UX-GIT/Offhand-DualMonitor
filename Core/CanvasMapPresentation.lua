@@ -307,7 +307,7 @@ function Map.FitWindow(map, m, isWorkspaceMap)
     -- the map. A wide, short workspace can need a much smaller height fit.
     if math.abs(desiredScale - currentScale) > .00001 then map:SetScale(desiredScale) end
     if Offhand.WorkspaceScale then
-        Offhand.WorkspaceScale:RememberMap(map, nativeWorkspaceScale or desiredScale, desiredScale)
+        Offhand.WorkspaceScale:RememberMap(map, nativeWorkspaceScale or desiredScale, desiredScale, currentScale)
     end
 end
 

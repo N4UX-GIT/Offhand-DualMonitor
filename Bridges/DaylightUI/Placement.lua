@@ -27,6 +27,7 @@ if type(Movers.DEFAULTS) == "table" then
         local d = centreDefaults[key]
         if type(d) ~= "table" then return d end
         local dx, dy = pointDelta("CENTER")
+        if dx == 0 and dy == 0 then return d end
         if type(d.ax) == "number" and type(d.ay) == "number" then
             return { at = d.at, ax = d.ax + dx, ay = d.ay + dy }
         end
@@ -50,11 +51,389 @@ local function onArea(d)
     return d
 end
 
-local function areaDefault(default)
+-- Both the size-specific raid handles and the free raid pet group
+-- derive their CENTER offsets from the live raid holder (DUI 3.0.2).
+local followsRaid = {
+    ["unitframes.raid20"] = true, ["unitframes.raid40"] = true, ["unitframes.raidPets"] = true,
+}
+
+local function areaDefault(default, key)
+    -- 3.0's DefaultSpot and AreaX need the original UIParent-relative
+    -- definition to compute size and play-area insets on a single screen.
+    if type(Movers.DefaultSpot) == "function" and default ~= nil then
+        -- UnitFrames/Units.lua writes pm.default[5] before Blizzard.Apply
+        -- parks the replaced frames. Keep the table writable on both
+        -- displays, and select only its relative frame at lookup time.
+        if type(default) == "table" then
+            if default[2] and default[2] ~= "UIParent" and default[2] ~= UIParent then return default end
+            local d = {}
+            for i, value in pairs(default) do if i ~= 2 then d[i] = value end end
+            return setmetatable(d, {__index = function(_, index)
+                if index == 2 then
+                    local l, b, r, t, sw, sh = gameRect()
+                    if l ~= 0 or b ~= 0 or r ~= sw or t ~= sh then return AREA end
+                    return default[2]
+                end
+            end})
+        end
+        if type(default) ~= "function" then return default end
+        return function()
+            local d = default()
+            local l, b, r, t, sw, sh = gameRect()
+            if l == 0 and b == 0 and r == sw and t == sh then return d end
+            -- Only the TOPLEFT fallback still needs translation.
+            if followsRaid[key]
+                and type(d) == "table" and d[1] == "CENTER" and d[3] == "CENTER" then return d end
+            return onArea(d)
+        end
+    end
     if type(default) == "function" then
         return function() return onArea(default()) end
     end
     return onArea(default)
+end
+
+-- DaylightUI stores unit positions from the full screen's centre. A spot
+-- saved on a single display can land on the workspace when the span opens.
+-- Only adjust the live anchor, never the profile or the mover's drag state.
+local function frameScale(frame)
+    return frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+end
+
+local function fits(x, y, w, h, l, b, r, t)
+    return x - w / 2 >= l - .5 and x + w / 2 <= r + .5
+        and y - h / 2 >= b - .5 and y + h / 2 <= t + .5
+end
+
+local function fitCentre(pos, half, low, high)
+    if high - low < 2 * half then return (low + high) / 2 end
+    return math.max(low + half, math.min(high - half, pos))
+end
+
+local function standardProfile()
+    local db = DUI.DB
+    if not db or type(db.ActiveName) ~= "function" or type(db.DEFAULT) ~= "string" then return end
+    local name = db.ActiveName()
+    local positions = DUI.Profiles and DUI.Profiles.PRESET_POSITIONS
+    local healer = positions and type(positions.Healer) == "table"
+    if name == db.DEFAULT or (healer and name == "Healer") then return name, name end
+    local copies = ns.DB().profiles
+    if name and type(copies) == "table" then
+        for _, names in pairs(copies) do
+            if type(names) == "table" then
+                if names[db.DEFAULT] == name then return name, db.DEFAULT end
+                if healer and names.Healer == name then return name, "Healer" end
+            end
+        end
+    end
+end
+ns.standardProfile = standardProfile
+
+local function isSpanned(l, b, r, t, sw, sh)
+    return l > .5 or b > .5 or sw - r > .5 or sh - t > .5
+end
+ns.isSpanned = isSpanned
+
+-- A reset DPS/Tank profile in 3.0.2 can still carry older, oversized
+-- centre offsets. The client clamps them into the bottom corners on one
+-- monitor. Reproduce that clamp on Mainhand only when BOTH axes overrun
+-- the single-monitor bounds. Keep in-range placements and the saves intact.
+local function fitCorner(frame, key)
+    if frame.moving or frame.glide or (frame.IsForbidden and frame:IsForbidden())
+        or frame:GetNumPoints() ~= 1 then return end
+    local l, b, r, t, sw, sh = gameRect()
+    if not isSpanned(l, b, r, t, sw, sh) then return end
+    local at, rel, on, x, y = frame:GetPoint(1)
+    if rel ~= UIParent or on ~= "CENTER" or not standardProfile() then return end
+    local k = frameScale(frame)
+    local corner
+    if key == "chat" and at == "CENTER" and (x - frame:GetWidth() / 2) * k < -(r - l) / 2
+        and (y - frame:GetHeight() / 2) * k < -(t - b) / 2 then
+        corner = "BOTTOMLEFT"
+    elseif key == "tooltip" and at == "BOTTOMRIGHT" and x * k > (r - l) / 2 and y * k < -(t - b) / 2 then
+        corner = "BOTTOMRIGHT"
+    end
+    if corner then
+        Offhand.API.PlaceBridgeWindow("DaylightUI", "mover." .. key, frame, { corner, area, corner, 0, 0 })
+    end
+end
+
+-- Profiles.ReadyData stores Healer's six defaults as saved CENTER offsets,
+-- bypassing Movers.DEFAULTS. Both halves have to move together, even when
+-- one is already wholly on Mainhand. Match the provider's fitToScreen
+-- sizing with Mainhand bounds, preserving the saved values and user edits.
+local function healerSpot(key, x, y, width, height, sw, sh)
+    local profiles = DUI.Profiles
+    local spots = profiles and profiles.PRESET_POSITIONS and profiles.PRESET_POSITIONS.Healer
+    local spot = spots and spots[key]
+    if not spot or select(2, standardProfile()) ~= "Healer" then return end
+    local ref = profiles.PRESET_SCREEN
+    local over = profiles.PRESET_OVER and profiles.PRESET_OVER.Healer
+    if not ref or not over then return end
+    local function fitted(w, h)
+        local px, py = spot[1], spot[2] + math.max(0, ref[2] - h) / 2
+        if w < ref[1] - 1 then
+            px = px * w / ref[1]
+            for _, rowKey in ipairs(over.keys) do
+                if rowKey == key then
+                    py = py + math.max(0, spots[over.under][2] + over.rise - spots[over.keys[1]][2])
+                    break
+                end
+            end
+        end
+        return px, py
+    end
+    local function matches(px, py)
+        return math.abs(px - x) < .05 and math.abs(py - y) < .05
+    end
+    local tx, ty = fitted(width, height)
+    if matches(spot[1], spot[2]) or matches(tx, ty) or matches(fitted(sw, sh)) then return tx, ty end
+end
+
+local function fitMover(frame, key, edge, allowWorkspace)
+    if InCombatLockdown() or not frame or not frame.GetCenter or not frame.GetEffectiveScale
+        or (frame.IsForbidden and frame:IsForbidden()) or frame.moving or frame.glide then return end
+    local l, b, r, t, sw, sh = gameRect()
+    if l == 0 and b == 0 and r == sw and t == sh then return end
+    local point, rel, on, x, y = frame:GetPoint(1)
+    if rel ~= UIParent or frame:GetNumPoints() ~= 1 then return end
+    local cx, cy = frame:GetCenter()
+    local k = frameScale(frame)
+    if not cx or not cy or k <= 0 then return end
+    cx, cy = cx * k, cy * k
+    local w, h = frame:GetWidth() * k, frame:GetHeight() * k
+    if w <= 0 or h <= 0 then return end
+    if point == "CENTER" and on == "CENTER" then
+        local px, py = healerSpot(key, x * k, y * k, r - l, t - b, sw, sh)
+        if px then
+            Offhand.API.UpdateBridgePoint("DaylightUI", "mover." .. key, frame,
+                {point, area, on, px / k, py / k})
+            return
+        end
+    end
+    if fits(cx, cy, w, h, l, b, r, t) then return end
+    if allowWorkspace and Offhand.API.GetWorkspaceRects then
+        for _, ws in ipairs(Offhand.API.GetWorkspaceRects()) do
+            if fits(cx, cy, w, h, ws.left, ws.bottom, ws.right, ws.top) then return end
+        end
+    end
+    local dx, dy = pointDelta(edge)
+    -- DEFAULTS already includes the monitor delta. On a smaller Mainhand
+    -- the focus frame or buff bar may still need a clamp, never a second
+    -- translation towards the opposite edge.
+    local default = Movers.DEFAULTS and Movers.DEFAULTS[key]
+    if point == "CENTER" and on == "CENTER" and type(default) == "table"
+        and type(default[1]) == "number" and type(default[2]) == "number"
+        and math.abs(x * k - default[1]) < .05 and math.abs(y * k - default[2]) < .05 then
+        dx, dy = 0, 0
+    elseif key == "buffs.buff" then
+        return
+    end
+    -- The wider raid-size spot straddles the edge by a few units when
+    -- it follows Raid 10. Its centre is already on Mainhand.
+    if followsRaid[key]
+        and cx >= l and cx <= r and cy >= b and cy <= t then dx, dy = 0, 0 end
+    local tx = fitCentre(cx + dx, w / 2, l, r)
+    local ty = fitCentre(cy + dy, h / 2, b, t)
+    -- A hidden proxy can report a clamped centre even though the anchor
+    -- is still at (0, 0). Use the target centre itself for these anchors.
+    if point == "CENTER" and (on == "BOTTOMLEFT" or on == "CENTER") then
+        x = (tx - (on == "CENTER" and sw / 2 or 0)) / k
+        y = (ty - (on == "CENTER" and sh / 2 or 0)) / k
+    else
+        x, y = x + (tx - cx) / k, y + (ty - cy) / k
+    end
+    Offhand.API.UpdateBridgePoint("DaylightUI", "mover." .. key, frame,
+        { point, UIParent, on, x, y })
+end
+
+-- Keep auto-opening leader tools facing into the same monitor as their
+-- tab. Explicit left/right choices remain DaylightUI's.
+local function installLeaderSide()
+    local mod = DUI.GetModule and DUI:GetModule("UnitFrames")
+    local leader = mod and mod.ns and mod.ns.Leader
+    if not leader or type(leader.Side) ~= "function" then return end
+    local side = leader.Side
+    function leader.Side(tab)
+        local direction, down = side(tab)
+        if tab ~= leader.tab or not tab then return direction, down end
+        local l, b, r, t, sw, sh = gameRect()
+        if l == 0 and b == 0 and r == sw and t == sh then return direction, down end
+        local x, y = tab:GetCenter()
+        if not x or not y then return direction, down end
+        local k = frameScale(tab)
+        local pick = leader.db and leader.db.leader and leader.db.leader.opens
+        if pick ~= "left" and pick ~= "right" then
+            direction = x * k <= (l + r) / 2 and "right" or "left"
+        end
+        return direction, y * k >= (b + t) / 2
+    end
+end
+
+local bagWindows = { ["bags.bag"] = true, ["bags.bank"] = true, ["bags.viewer"] = true }
+local proxyEdges = { ["game.MirrorTimerContainer"] = "TOP", ["game.TicketStatusFrame"] = "BOTTOMLEFT" }
+
+-- DaylightUI 3.0.2 Movers.Apply reads a saved centre offset before
+-- consulting the mover default. A saved copy of the stock point can
+-- therefore leave the flare or combat text streams at the span centre.
+-- Use the same anchor as a fresh profile only for matching offsets.
+local function fitOverlay(frame, key, d)
+    if type(d) ~= "table" or d[1] ~= "CENTER" or d[3] ~= "CENTER" or d[2] ~= AREA
+        or type(d[4]) ~= "number" or type(d[5]) ~= "number" or frame.moving or frame.glide
+        or frame:GetNumPoints() ~= 1 then return end
+    local at, rel, on, x, y = frame:GetPoint(1)
+    if at ~= "CENTER" or rel ~= UIParent or on ~= "CENTER" then return end
+    local k = frameScale(frame)
+    if k > 0 and math.abs(x * k - d[4]) < .05 and math.abs(y * k - d[5]) < .05 then
+        Offhand.API.UpdateBridgePoint("DaylightUI", "mover." .. key, frame, {at, area, on, x, y})
+    end
+end
+
+if type(DUI.On) == "function" and type(Movers.Get) == "function" then
+    DUI.On("MoverApplied", function(key)
+        if InCombatLockdown() or type(key) ~= "string" then return end
+        local corner = key == "chat" or key == "tooltip"
+        local overlay = key == "procs.anchor" or key:find("^combattext%.")
+            or key == "buffs.reminders" or key == "qol.bgcount" or key == "welcome"
+        if not corner and not overlay and key ~= "buffs.buff" and not key:find("^unitframes%.") then return end
+        local e = Movers.Get(key)
+        if e and not e.proxy and not e.suspended and e.frame and e.frame.GetPoint
+            and not (e.frame.IsForbidden and e.frame:IsForbidden())
+            and select(3, e.frame:GetPoint(1)) == "CENTER" then
+            if overlay then
+                Offhand.API.CallBridgeFeature("DaylightUI", "overlay", fitOverlay, e.frame, key, e.default)
+            elseif corner then
+                Offhand.API.CallBridgeFeature("DaylightUI", "corner", fitCorner, e.frame, key)
+            else
+                Offhand.API.CallBridgeFeature("DaylightUI", "unitMover", fitMover, e.frame, key, "CENTER")
+            end
+        end
+    end)
+end
+
+-- Window.Place stores absolute UIParent coordinates. A saved TOPLEFT
+-- made on one display has the same numbers as a parked workspace window.
+-- Only a position actually saved while spanned identifies the latter.
+local watchedBags = setmetatable({}, { __mode = "k" })
+local function recordBagSpot(frame, value)
+    local name = standardProfile()
+    if not name then return end
+    local l, b, r, t, sw, sh = gameRect()
+    local db = ns.DB()
+    local pins = db.windowPins or {}
+    local spots = pins[name] or {}
+    if isSpanned(l, b, r, t, sw, sh) and type(value) == "table"
+        and type(value[1]) == "number" and type(value[2]) == "number" then
+        spots[frame.kind] = {value[1], value[2], at = value.at, sig = signature()}
+    elseif spots[frame.kind] then
+        spots[frame.kind] = nil
+    else
+        return
+    end
+    pins[name] = spots
+    db.windowPins = pins
+    ns.FlushDB()
+end
+
+local function placeBag(frame, key, handle)
+    local target = handle or frame
+    if InCombatLockdown() or not target or target.moving or target.glide
+        or (target.IsForbidden and target:IsForbidden()) then return end
+    local l, b, r, t, sw, sh = gameRect()
+    local name = standardProfile()
+    if frame and (key == "bags.bank" or key == "bags.bag") and type(frame.Setting) == "function"
+        and name and isSpanned(l, b, r, t, sw, sh) and not frame.moving and not frame.glide then
+        local pos = frame.Setting("position")
+        local at, rel, on = frame:GetPoint(1)
+        local k = frameScale(frame)
+        if pos == nil and frame.defaultPoint and rel == UIParent and at == frame.defaultPoint[1]
+            and on == frame.defaultPoint[2] then
+            local d = frame.defaultPoint
+            Offhand.API.UpdateBridgePoint("DaylightUI", "mover." .. key, frame,
+                {at, area, on, d[3], d[4]})
+        elseif type(pos) == "table" and (pos.at or "TOPLEFT") == "TOPLEFT"
+            and type(pos[1]) == "number" and type(pos[2]) == "number"
+            and at == "TOPLEFT" and rel == UIParent and on == "BOTTOMLEFT" then
+            local db = ns.DB()
+            local pins = db.windowPins and db.windowPins[name]
+            local pin = pins and pins[frame.kind]
+            if pin and pin[1] == pos[1] and pin[2] == pos[2] and pin.at == pos.at
+                and (not pin.sig or pin.sig == signature()) then return end
+            local w, h = frame:GetWidth() * k, frame:GetHeight() * k
+            local x = fitCentre(l + pos[1] + w / 2, w / 2, l, r)
+            local y = fitCentre(b + pos[2] - h / 2, h / 2, b, t)
+            Offhand.API.UpdateBridgePoint("DaylightUI", "mover." .. key, frame,
+                {at, UIParent, on, (x - w / 2) / k, (y + h / 2) / k})
+        end
+        if handle and select(3, handle:GetPoint(1)) == "BOTTOMLEFT" then
+            local x, y = frame:GetCenter()
+            if x and y then
+                local ratio = k / frameScale(handle)
+                Offhand.API.UpdateBridgePoint("DaylightUI", "proxy." .. key, handle,
+                    {"CENTER", UIParent, "BOTTOMLEFT", x * ratio, y * ratio})
+            end
+        end
+        return
+    end
+    if key ~= "bags.bag" then fitMover(target, key, "CENTER", true) end
+end
+
+local hookedWindow
+local function installBagWindows(frame)
+    if frame and type(frame.Set) == "function" and not watchedBags[frame]
+        and (frame.kind == "bank" or frame.kind == "bag") then
+        hooksecurefunc(frame, "Set", function(key, value)
+            if key == "position" then Offhand.API.CallBridgeFeature("DaylightUI", "bagSpot", recordBagSpot, frame, value) end
+        end)
+        watchedBags[frame] = true
+    end
+    local mod = DUI.GetModule and DUI:GetModule("Bags")
+    local window = mod and mod.ns and mod.ns.Window
+    if window and window ~= hookedWindow and type(window.Place) == "function" then
+        hooksecurefunc(window, "Place", function(frame)
+            if frame and bagWindows["bags." .. tostring(frame.kind)] then
+                Offhand.API.CallBridgeFeature("DaylightUI", "bagWindow", placeBag, frame, "bags." .. frame.kind)
+            end
+        end)
+        hookedWindow = window
+    end
+end
+
+-- The optional modules may load later than the main DaylightUI addon.
+local function registerModuleHooks(key, frame)
+    if key == "unitframes.leader" then
+        Offhand.API.CallBridgeFeature("DaylightUI", "leaderSide", installLeaderSide)
+    elseif bagWindows[key] and type(hooksecurefunc) == "function" then
+        Offhand.API.CallBridgeFeature("DaylightUI", "bagWindows", installBagWindows, frame)
+    end
+end
+
+-- For the game's hidden timer and ticket frames only the handle belongs to DUI.
+if type(hooksecurefunc) == "function" and type(Movers.PlaceHandle) == "function" then
+    hooksecurefunc(Movers, "PlaceHandle", function(e, handle)
+        if not e or not e.proxy or not Movers.unlocked then return end
+        local bag, edge = bagWindows[e.key], proxyEdges[e.key]
+        -- The login toast hangs left of chat. The 260-unit loot handle
+        -- extends 20 units beyond its native 220-unit frame. Clamp only
+        -- the unsaved unlock handles at the same edge as on one screen.
+        if (e.key == "game.ChatAlertFrame" or e.key == "game.LootFrame") and standardProfile() then
+            local l, b, r, t, sw, sh = gameRect()
+            if isSpanned(l, b, r, t, sw, sh) and type(DUI.GameMovers) == "table"
+                and type(DUI.GameMovers.Spot) == "function" and not DUI.GameMovers.Spot(e.key:sub(6)) then
+                -- The underlying frame has moved already. Clamp the wider
+                -- handle to that edge without translating either axis twice.
+                Offhand.API.CallBridgeFeature("DaylightUI", "proxy", fitMover, handle, e.key)
+            end
+            return
+        end
+        if not bag and not edge then return end
+        if not bag and e.frame and e.frame.IsVisible and e.frame:IsVisible() then return end
+        if bag then
+            Offhand.API.CallBridgeFeature("DaylightUI", "bagProxy", placeBag, e.frame, e.key, handle)
+        else
+            Offhand.API.CallBridgeFeature("DaylightUI", "proxy", fitMover, handle, e.key, edge)
+        end
+    end)
 end
 
 -- ActionBars can register its holders while its files load, before the
@@ -66,9 +445,10 @@ if type(Movers.Keys) == "function" and type(Movers.Get) == "function" then
     for _, key in ipairs(Movers.Keys()) do
         local entry = Movers.Get(key)
         if type(entry) == "table" and type(entry.frame) == "table" then
+            registerModuleHooks(key, entry.frame)
             placed[entry.frame] = true
             if not entry.proxy then
-                entry.default = areaDefault(entry.default)
+                entry.default = areaDefault(entry.default, key)
             end
         end
     end
@@ -78,6 +458,7 @@ if type(Movers.Register) == "function" then
     local register = Movers.Register
     function Movers.Register(frame, key, label, default, opts)
         Refresh()
+        registerModuleHooks(key, frame)
         if type(frame) == "table" then
             placed[frame] = true
         end
@@ -94,7 +475,7 @@ if type(Movers.Register) == "function" then
                 end
             end
         end
-        return register(frame, key, label, areaDefault(default), opts)
+        return register(frame, key, label, areaDefault(default, key), opts)
     end
 end
 
@@ -259,12 +640,12 @@ end
 -- its default spot (or if a saved spot lands inside an L/T-shaped dead void),
 -- preserve user-dragged spots on visible monitors, and keep b.tab on the area.
 -- Falls back to moving b directly on older DaylightUI (2.2.1) without b.bar.
-local function hasSavedUnlockBarSpot()
+local function savedUnlockBarSpot()
     local db = DUI.DB
-    if type(db) ~= "table" or type(db.Root) ~= "function" then return false end
+    if type(db) ~= "table" or type(db.Root) ~= "function" then return end
     local ok, root = pcall(db.Root)
     local spot = ok and type(root) == "table" and root.unlockBarSpot
-    return type(spot) == "table" and type(spot[1]) == "number" and type(spot[2]) == "number"
+    if type(spot) == "table" and type(spot[1]) == "number" and type(spot[2]) == "number" then return spot end
 end
 
 local function isPointVisible(x, y)
@@ -280,21 +661,95 @@ end
 local unlockBarHooked = {}
 local unlockBarRedirecting = false
 
+-- The unlock toolbar stores a TOP offset from the *whole* client. A
+-- position saved on one screen is still visible on the span, but appears
+-- half a monitor too far left. Remember the area where that offset was
+-- first observed. A later drag on either monitor takes precedence.
+local function singleUnlockSpot(spot)
+    local db = ns.DB()
+    local last = db.unlockSpot
+    if not spot then db.unlockSpot = nil; return false end
+    if type(last) ~= "table" or last.x ~= spot[1] or last.y ~= spot[2] then
+        local l, b, r, t, sw, sh = gameRect()
+        last = {x = spot[1], y = spot[2], single = l == 0 and b == 0 and r == sw and t == sh}
+        db.unlockSpot = last
+    end
+    return last.single == true
+end
+
+-- The two checkbox panels hang below the saved lock bar. Fit the whole
+-- stack on its monitor, including in a restored window. Recalculate from
+-- the original spot when the panels close, without saving the adjustment.
+local function fitUnlockStack(bar, spot)
+    local boxes = DUI.TestBox
+    if not Movers.unlocked or Movers.barHidden or bar.dragging or bar.slideY
+        or not boxes or not bar.GetEffectiveScale then return end
+    local l, b, r, t, sw, sh = gameRect()
+    local k = frameScale(bar)
+    local x, y = sw / 2 + spot[1] * k, sh + spot[2] * k
+    if singleUnlockSpot(spot) and isSpanned(l, b, r, t, sw, sh) then
+        x, y = (l + r) / 2 + spot[1] * k, t + spot[2] * k
+    elseif not fits(x, y, 0, 0, l, b, r, t) and Offhand.API.GetWorkspaceRects then
+        for _, ws in ipairs(Offhand.API.GetWorkspaceRects()) do
+            if fits(x, y, 0, 0, ws.left, ws.bottom, ws.right, ws.top) then
+                l, b, r, t = ws.left, ws.bottom, ws.right, ws.top
+                break
+            end
+        end
+    end
+    local w, h = bar:GetWidth() * k, bar:GetHeight() * k
+    local function include(frame)
+        local s = frameScale(frame)
+        w = math.max(w, frame:GetWidth() * s)
+        h = h + (frame:GetHeight() + 6) * s
+    end
+    local lock = Movers.LockButton()
+    local setup = lock and lock.setup and lock.setup.bar
+    if setup and setup:IsShown() then include(setup) end
+    local filters = boxes.Unlock and boxes.Unlock.frame
+    local test = boxes.frame
+    local testing = test and DUI.testMode and not boxes.closed and not DUI.testSolo
+    if filters and (testing or filters:IsShown() or (boxes.Unlock.Wanted and boxes.Unlock.Wanted())) then
+        include(filters)
+        if testing then include(test) end
+    end
+    x = fitCentre(x, w / 2, l, r)
+    y = math.min(t, math.max(b + h, y))
+    return (x - sw / 2) / k, (y - sh) / k
+end
+
 local function redirectUnlockBar(bar)
     if unlockBarRedirecting or InCombatLockdown() then return end
     local point, rel, relPoint, x, y = bar:GetPoint(1)
     if point ~= "TOP" or rel ~= UIParent or relPoint ~= "TOP" then return end
-    if hasSavedUnlockBarSpot() then
+    local spot = savedUnlockBarSpot()
+    local target = area
+    if spot then
         local _, _, _, _, sw, sh = gameRect()
-        if isPointVisible(sw / 2 + (x or 0), sh + (y or 0)) then return end
-        x, y = 0, -16
+        if isPointVisible(sw / 2 + (x or 0), sh + (y or 0))
+            or (DUI.TestBox and singleUnlockSpot(spot) and isSpanned(gameRect())) then
+            local ok, tx, ty = Offhand.API.CallBridgeFeature("DaylightUI", "unlockStack", fitUnlockStack, bar, spot)
+            if not ok or not tx or (math.abs(x - tx) < .5 and math.abs(y - ty) < .5) then return end
+            target, x, y = UIParent, tx, ty
+        else
+            x, y = 0, -16
+        end
     end
     unlockBarRedirecting = true
-    Offhand.API.PlaceBridgeWindow("DaylightUI", "unlock", bar, {"TOP", area, "TOP", x or 0, y or -16})
+    Offhand.API.PlaceBridgeWindow("DaylightUI", "unlock", bar, {"TOP", target, "TOP", x or 0, y or -16})
     unlockBarRedirecting = false
 end
 
 if type(DUI.On) == "function" and type(Movers.LockButton) == "function" then
+    if DUI.TestBox and type(DUI.TestBox.Place) == "function" and type(hooksecurefunc) == "function" then
+        local function refit()
+            if not Movers.unlocked or InCombatLockdown() then return end
+            local lock = Movers.LockButton()
+            if lock and lock.bar then redirectUnlockBar(lock.bar) end
+        end
+        hooksecurefunc(DUI.TestBox, "Place", refit)
+        DUI.On("TestModeChanged", refit)
+    end
     DUI.On("UnlockChanged", function(unlocked)
         if not unlocked or InCombatLockdown() then return end
         local b = Movers.LockButton()
@@ -365,6 +820,42 @@ if type(EditMode.Anchor) == "function" then
     end
 end
 
+-- Daylight's bundled layout contains the author's fixed loot position.
+-- Until the user picks one, match the reset profile's native loot anchor.
+-- Only the newly decoded copy is changed. FillEdit still owns a saved spot.
+local function usePresetLoot(entry, systems)
+    local a = entry.anchorInfo
+    if not systems.LootFrame or entry.system ~= systems.LootFrame or type(a) ~= "table"
+        or a.point ~= "BOTTOM" or a.relativePoint ~= "BOTTOM" or a.relativeTo ~= "UIParent"
+        or a.offsetX ~= 340 or a.offsetY ~= 502 or type(EditMode.PresetSystem) ~= "function" then return end
+    local gm = DUI.GameMovers
+    if gm and type(gm.Spot) == "function" and gm.Spot("LootFrame") then return end
+    local preset = EditMode.PresetSystem(systems.LootFrame, entry.systemIndex)
+    local anchor = preset and preset.anchorInfo
+    if type(anchor) ~= "table" or anchor.relativeTo ~= "UIParent" or preset.anchorInfo2 then return end
+    local copy = {}
+    for key, value in pairs(anchor) do copy[key] = value end
+    entry.anchorInfo, entry.isInDefaultPosition = copy, true
+end
+
+-- The other native systems keep Blizzard's relative links. In particular
+-- CastBar, SwingTimer and Utility are children of the managed bottom root.
+local function nativeScreenAnchor(entry, systems)
+    local kind = entry.system
+    if kind == nil then return false end
+    if kind == systems.UnitFrame then
+        local units = Enum.EditModeUnitFrameSystemIndices
+        return units and (entry.systemIndex == units.Player or entry.systemIndex == units.Target
+            or entry.systemIndex == units.Focus)
+    elseif kind == systems.CooldownViewer then
+        local viewers = Enum.EditModeCooldownViewerSystemIndices
+        return viewers and entry.systemIndex == viewers.BuffBar
+    end
+    return kind == systems.AuraFrame or kind == systems.PersonalResourceDisplay
+        or kind == systems.LossOfControl or kind == systems.LootFrame or kind == systems.TimerBars
+        or kind == systems.RaidWarning or kind == systems.EncounterEvents or kind == systems.MicroMenu
+end
+
 -- The bundled layout, built on a single screen: everything it places
 -- against the screen moves onto the game rectangle.
 if type(EditMode.Base) == "function" then
@@ -372,18 +863,81 @@ if type(EditMode.Base) == "function" then
     function EditMode.Base()
         local layout, bundled = base()
         if bundled and type(layout) == "table" then
+            local systems = Enum and Enum.EditModeSystem
+            local standard = systems and standardProfile() and type(Movers.DefaultSpot) == "function"
+                and not (DUI.DB.PadUI and DUI.DB.PadUI())
+            local project = standard and isSpanned(gameRect())
             for _, entry in ipairs(layout.systems or {}) do
+                if standard then usePresetLoot(entry, systems) end
                 local a = entry.anchorInfo
-                if entry.isInDefaultPosition == false and type(a) == "table" and a.relativeTo == "UIParent"
+                local native = project and not entry.anchorInfo2 and nativeScreenAnchor(entry, systems)
+                if (entry.isInDefaultPosition == false or native) and type(a) == "table" and a.relativeTo == "UIParent"
                     and type(a.relativePoint) == "string"
                     and type(a.offsetX) == "number" and type(a.offsetY) == "number" then
                     local dx, dy = pointDelta(a.relativePoint)
                     a.offsetX, a.offsetY = a.offsetX + dx, a.offsetY + dy
+                    if dx ~= 0 or dy ~= 0 then entry.isInDefaultPosition = false end
                 end
             end
         end
         return layout, bundled
     end
+end
+
+-- This role belongs only to the selected, assigned copy for this span.
+-- Restoring a single display or activating another layout releases it.
+function ns.UsesModernRoots()
+    local name, role = standardProfile()
+    if not name or not isSpanned(gameRect()) or type(EditMode.IsActive) ~= "function" then return false end
+    local db, sig = ns.DB(), signature()
+    local copies = type(db.profiles) == "table" and db.profiles[sig]
+    return db.rect == sig and type(copies) == "table" and copies[role] == name
+        and EditMode.IsActive(name) == true
+end
+
+-- A full UIParent stays the same anchor space when a single window is
+-- maximized or restored. Never treat a smaller game region as a full one.
+local function singleScreen(sig)
+    if type(sig) ~= "string" then return false end
+    local w, h, sw, sh = sig:match("^0%.0:0%.0:(%d+%.%d):(%d+%.%d):(%d+%.%d):(%d+%.%d)$")
+    return w ~= nil and w == sw and h == sh and tonumber(w) > 0 and tonumber(h) > 0
+end
+
+local function sameArea(first, second)
+    return first == second or (singleScreen(first) and singleScreen(second))
+end
+ns.sameArea = sameArea
+
+-- Until Apply and reload, Daylight can still have the single-screen
+-- copy selected. Only vouch for a recorded, active copy of a stock role.
+function ns.UsesSingleResource()
+    local db = ns.DB()
+    if not singleScreen(db.rect) or type(EditMode.IsActive) ~= "function"
+        or (DUI.DB and DUI.DB.PadUI and DUI.DB.PadUI()) then return false end
+    local name, role = standardProfile()
+    local copies = type(db.profiles) == "table" and db.profiles[db.rect]
+    return name and name ~= role and type(copies) == "table" and copies[role] == name
+        and EditMode.IsActive(name) == true
+end
+
+local function mainBar(layout)
+    local AB = Enum and Enum.EditModeSystem and Enum.EditModeSystem.ActionBar
+    local idx = Enum and Enum.EditModeActionBarSystemIndices and Enum.EditModeActionBarSystemIndices.MainBar
+    local entry = layout and AB ~= nil and idx ~= nil and type(EditMode.FindSystem) == "function"
+        and EditMode.FindSystem(layout, AB, idx)
+    return entry and entry.anchorInfo
+end
+
+-- Forever can return to Modern (global ID 1) between suites. Offer a
+-- recorded Daylight copy its native layout, leaving custom rows alone.
+local function onModernPreset()
+    local api = Offhand.API
+    if type(api.IsForeverClient) ~= "function" or not api.IsForeverClient() then return false end
+    if not C_EditMode or type(C_EditMode.GetLayouts) ~= "function" then return false end
+    if api.IsGamepadUIEnabled and api.IsGamepadUIEnabled() then return false end
+    if DUI.DB and type(DUI.DB.PadUI) == "function" and DUI.DB.PadUI() then return false end
+    local ok, info = pcall(C_EditMode.GetLayouts)
+    return ok and type(info) == "table" and info.activeLayout == 1
 end
 
 -- Whether the layout in use was written for another rectangle: the one we
@@ -395,23 +949,46 @@ end
 local function layoutStale()
     if type(EditMode.IsActive) ~= "function" or type(EditMode.Ours) ~= "function" then return false end
     local ok, active = pcall(EditMode.IsActive)
-    if not (ok and active) then return false end
+    if not ok then return false end
+    if not active then
+        -- A prior add can leave the right profile assigned but its previous
+        -- Daylight layout selected. Leave unrelated user layouts alone.
+        local db = ns.DB()
+        if not DUI.Profiles or type(DUI.Profiles.Current) ~= "function" then return false end
+        local modern = onModernPreset()
+        if not modern and not (type(EditMode.AnyActive) == "function" and EditMode.AnyActive()) then return false end
+        local current = DUI.Profiles.Current()
+        -- A fresh Offhand installation has no recorded copies. Daylight
+        -- can finish its guide on Modern without installing a native row.
+        -- Offer a copy for a span only after the guide has been accepted.
+        if modern and type(current) == "string" and DUI.DB
+            and (current == DUI.DB.DEFAULT or (current == "Healer" and standardProfile() == current))
+            and DUI.Plugins and type(DUI.Plugins.KeepsProfiles) == "function"
+            and DUI.Installer and type(DUI.Installer.State) == "function"
+            and DUI.Installer.State() == "installed" and not singleScreen(signature()) then return true end
+        if type(db.profiles) == "table" then
+            for _, names in pairs(db.profiles) do
+                if type(names) == "table" then
+                    for _, name in pairs(names) do
+                        if name == current and EditMode.Ours(name) then return true end
+                    end
+                end
+            end
+        end
+        return false
+    end
     local ours = EditMode.Ours()
     if not ours then return false end
     local db = ns.DB()
     local rect = db.rect
     local unproven = false
     if rect then
-        if rect ~= signature() then return true end
+        if not sameArea(rect, signature()) then return true end
     else
         local l, b, r, t, sw, sh = gameRect()
         if l ~= 0 or b ~= 0 or r ~= sw or t ~= sh then unproven = true end
     end
-    local AB = Enum and Enum.EditModeSystem and Enum.EditModeSystem.ActionBar
-    local idx = Enum and Enum.EditModeActionBarSystemIndices and Enum.EditModeActionBarSystemIndices.MainBar
-    local entry = AB ~= nil and idx ~= nil and type(EditMode.FindSystem) == "function"
-        and EditMode.FindSystem(ours, AB, idx)
-    local a = entry and entry.anchorInfo
+    local a = mainBar(ours)
     if type(a) == "table" and a.point == "BOTTOM" and a.relativePoint == "BOTTOM" and type(a.offsetX) == "number" then
         local dx, dy = pointDelta("BOTTOM")
         -- When Mainhand sits on the bottom of a vertical stack (dx == 0, dy == 0,
@@ -459,6 +1036,23 @@ local function hasProfile(Profiles, name)
     return false
 end
 
+local function otherSingleCopy(copies, base, current)
+    if type(EditMode.Ours) ~= "function" then return end
+    local candidate
+    for sig, names in pairs(copies) do
+        local name = singleScreen(sig) and type(names) == "table" and names[base]
+        if type(name) == "string" and hasProfile(DUI.Profiles, name) then
+            local a = mainBar(EditMode.Ours(name))
+            if a and a.point == "BOTTOM" and a.relativePoint == "BOTTOM" and a.relativeTo == "UIParent"
+                and type(a.offsetX) == "number" and math.abs(a.offsetX) <= 1 then
+                if name == current then return name end
+                if candidate == nil then candidate = name elseif candidate ~= name then candidate = false end
+            end
+        end
+    end
+    return candidate or nil
+end
+
 -- DB.Pick gives an explicitly selected controller profile priority over
 -- CurrentSlot. Never silently fall back to assigning the whole character.
 local function profileSlot(Profiles, current)
@@ -486,6 +1080,46 @@ local function layoutsFull()
         if type(saved) == "table" and saved.layoutType == types.Account then count = count + 1 end
     end
     return count >= max
+end
+
+-- The two stock profiles and three monitor copies can fill Forever's
+-- account slots. A recorded span copy may return to its own original
+-- on a full window. Compare against the unprojected provider bundle:
+-- a bottom-centred bar alone cannot distinguish a bottom stacked span.
+local function originalSingleProfile(copies, base, current)
+    if not Offhand.API.IsForeverClient() or Offhand.API.IsGamepadUIEnabled()
+        or (DUI.DB and DUI.DB.PadUI and DUI.DB.PadUI())
+        or (base ~= "DPS/Tank" and base ~= "Healer") or select(2, standardProfile()) ~= base
+        or not hasProfile(DUI.Profiles, base) or type(EditMode.Ours) ~= "function"
+        or type(EditMode.FromText) ~= "function" or type(EditMode.Name) ~= "function" then return end
+    local linked = false
+    for sig, names in pairs(copies) do
+        local copy = type(names) == "table" and names[base]
+        if type(copy) == "string" and copy ~= base and not singleScreen(sig)
+            and (copy == current or current == base) then
+            linked = true
+            break
+        end
+    end
+    if not linked then return end
+    local row = EditMode.Ours(base)
+    if not row or row.layoutName ~= EditMode.Name(base) or row.layoutType ~= Enum.EditModeLayoutType.Account
+        or not mainBar(row) then return end
+    local reference = EditMode.FromText(EditMode.BASE)
+    if not reference or not mainBar(reference) then return end
+    local systems, top = Enum.EditModeSystem, false
+    for _, entry in ipairs(reference.systems) do
+        local a = entry.anchorInfo
+        if a and a.relativeTo == "UIParent" and (entry.system == systems.ActionBar or nativeScreenAnchor(entry, systems)) then
+            local found = EditMode.FindSystem(row, entry.system, entry.systemIndex)
+            local b = found and found.anchorInfo
+            if not b or found.anchorInfo2 or b.relativeTo ~= a.relativeTo or b.point ~= a.point
+                or b.relativePoint ~= a.relativePoint or type(b.offsetX) ~= "number" or type(b.offsetY) ~= "number"
+                or math.abs(b.offsetX - a.offsetX) > .1 or math.abs(b.offsetY - a.offsetY) > .1 then return end
+            if a.relativePoint == "TOP" then top = true end
+        end
+    end
+    if top then return base end
 end
 
 -- "<base> Offhand", then "<base> Offhand 2" to 9, the first DaylightUI
@@ -551,7 +1185,14 @@ local function ApplyAsProfile()
     local copies = type(db.profiles) == "table" and db.profiles or {}
     local base = profileBase(copies, current)
     local made = type(copies[sig]) == "table" and copies[sig] or {}
-    local earlier = made[base]
+    local earlier, full = made[base], nil
+    if not earlier and singleScreen(sig) then
+        earlier = otherSingleCopy(copies, base, current)
+        if not earlier then
+            full = layoutsFull()
+            if full then earlier = originalSingleProfile(copies, base, current) end
+        end
+    end
     local wasActive = EditMode.IsActive(current)
     if type(earlier) == "string" and hasProfile(Profiles, earlier) and EditMode.Exists(earlier) then
         if earlier ~= current or not wasActive then
@@ -561,15 +1202,18 @@ local function ApplyAsProfile()
                 return
             end
             if not selectProfile(slot, current, earlier, wasActive) then return end
-            Print("switched this character to the DaylightUI profile " .. earlier .. " made earlier for this monitor setup.")
-            return true
+            return {slot = slot, name = earlier, previous = current, wasActive = wasActive, sig = sig}
+        elseif earlier == base and full then
+            -- The user already returned via Daylight's own selector.
+            db.rect, db.dismissedRect = sig, nil
+            if ns.FlushDB then ns.FlushDB() end
+            return {name = current, unchanged = true}
         elseif not layoutStale() then
-            Print("already on the DaylightUI profile " .. current .. " made for this monitor setup. There is nothing to move.")
-            return
+            return {name = current, unchanged = true}
         end
     end
 
-    if layoutsFull() then
+    if full or (full == nil and layoutsFull()) then
         Print("the game has no room for another Edit Mode layout. Free a slot in Edit Mode and try /ohdaylight apply again.")
         return
     end
@@ -598,18 +1242,170 @@ local function ApplyAsProfile()
     made[base] = name
     copies[sig] = made
     db.profiles = copies
+    -- Profiles.Create copies window offsets verbatim. Carry their provenance
+    -- with the copy so the first reload does not claim a parked bag.
+    local pins = db.windowPins
+    if type(pins) == "table" and type(pins[current]) == "table" then
+        pins[name] = {}
+        for kind, spot in pairs(pins[current]) do
+            if type(spot) == "table" then pins[name][kind] = {spot[1], spot[2], at = spot.at, sig = spot.sig} end
+        end
+    end
     if not selectProfile(slot, current, name, wasActive) then return end
-    Print("added the DaylightUI profile " .. name .. " and switched this character to it. Your profile " .. current .. " is unchanged.")
-    return true
+    return {slot = slot, name = name, previous = current, wasActive = wasActive, sig = sig, added = true}
 end
 
--- Remembers the rectangle the layout now fits, and reloads.
-local function recordAndReload()
+-- Current() is cached until reload. The newly selected slot and the
+-- native row are the authority while the reload confirmation is open.
+local pendingWizardReload
+local function waitingForReload()
+    local change = pendingWizardReload
+    if not change then return false end
+    local read, chosen = profileCall("Chosen", change.slot)
+    local ok, active = pcall(EditMode.IsActive, change.name)
+    if read and chosen == change.name and ok and active and sameArea(change.sig, signature()) then return true end
+    pendingWizardReload = nil
+    return false
+end
+
+-- CompleteSetup closes the wizard, ending its click permission on Forever.
+-- Existing rows have no layout-added confirmation. Give the player a fresh
+-- click, with the reload performed before Offhand hides that button.
+local function promptWizardReload(change)
+    local api = Offhand.API
+    pendingWizardReload = change
+    StaticPopupDialogs.OFFHAND_DAYLIGHTUI_HUD_RELOAD = {
+        text = "DaylightUI selected %s. Reload the UI to apply this profile, or type /reload later.",
+        button1 = api.GetText("ONBOARD_RELOAD_UI") or "Reload UI",
+        button2 = LATER or "Later",
+        offhandSetupPopup = true, offhandAcceptBeforeHide = true,
+        OnAccept = function()
+            if pendingWizardReload ~= change or not waitingForReload() then return end
+            local reload = api.GetReloadFunction()
+            if reload and not InCombatLockdown() and not api.IsNativeGamepadInterface() then
+                reload()
+            else
+                Print("leave combat if needed, then type /reload to apply the DaylightUI profile.")
+            end
+        end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+    }
+    if not api.ShowPopup("OFFHAND_DAYLIGHTUI_HUD_RELOAD", change.name) then
+        Print("use /reload to finish applying the DaylightUI profile.")
+    end
+end
+
+local function recordAndReload(wizardReuse)
     local db = ns.DB()
     db.rect = signature()
     db.dismissedRect = nil
     if ns.FlushDB then ns.FlushDB() end
-    ReloadUI()
+    if wizardReuse then return promptWizardReload(wizardReuse) end
+    local getter = Offhand.API.GetReloadFunction
+    local reload = type(getter) == "function" and getter()
+    if not getter then reload = ReloadUI end
+    if type(reload) == "function" then
+        reload()
+    else
+        Print("use /reload to finish applying the DaylightUI profile.")
+    end
+end
+
+-- OnLayoutAdded can return before the new row becomes active. UseProfile
+-- selects it explicitly after assignment, and marks Daylight's login
+-- check complete. Never call it on a missing row (it would create one).
+local pendingActivation
+local function confirmActivation(change, onReady)
+    local asynchronous = C_EditMode and type(C_EditMode.OnLayoutAdded) == "function"
+        and C_Timer and type(C_Timer.After) == "function"
+    pendingActivation = change
+    local function check(attempt)
+        if pendingActivation ~= change then return end
+        local name = change.name
+        local read, chosen = profileCall("Chosen", change.slot)
+        local valid = read and chosen == name and not InCombatLockdown() and sameArea(change.sig, signature())
+        local ok, found = pcall(EditMode.Exists, name)
+        local checked, active = pcall(EditMode.IsActive, name)
+        local ready = valid and ok and found == true
+        if ready and (not checked or not active or (change.added and asynchronous and attempt == 0)) and attempt < 2 then
+            local called, used = activateProfile(name)
+            checked, active = pcall(EditMode.IsActive, name)
+            ready = called and used == true
+        end
+        ready = ready and checked and active == true
+        -- Existing rows have no pending add event. Keep a verified switch
+        -- and its reload together in the user's Apply click.
+        if valid and asynchronous and attempt < 2 and (not ready or (change.added and attempt == 0)) then
+            C_Timer.After(.25, function() check(attempt + 1) end)
+            return true
+        end
+        pendingActivation = nil
+        if ready then
+            if onReady and onReady(name, true) ~= true then return false end
+            if change.added then
+                Print("added the DaylightUI profile " .. name .. " and switched this character to it. Your profile " .. change.previous .. " is unchanged.")
+            else
+                Print("switched this character to the existing DaylightUI profile " .. name .. ".")
+            end
+            recordAndReload(onReady and not change.added and change)
+            return true
+        end
+        if read and chosen == name and change.previous ~= name then
+            profileCall("Assign", change.slot, change.previous)
+            if change.wasActive and not InCombatLockdown() and EditMode.Exists(change.previous) then
+                activateProfile(change.previous)
+            end
+        end
+        Print("couldn't confirm the native Edit Mode layout for " .. name .. ". Check the selected profile and retry /ohdaylight apply.")
+        return false
+    end
+    return check(0)
+end
+
+local function applyProfile(onReady)
+    local ok, change = Offhand.API.CallBridgeFeature("DaylightUI", "profile.apply", ApplyAsProfile)
+    if not ok then
+        Print("couldn't complete the DaylightUI profile change. Check /offhand diag addons DaylightUI.")
+    elseif change then
+        if not change.unchanged then return confirmActivation(change, onReady) end
+        if onReady then return onReady(change.name, false) == true end
+        Print("already on the DaylightUI profile " .. change.name .. " made for this monitor setup. There is nothing to move.")
+    end
+    return false
+end
+
+local function installerShown()
+    local guide = DUI.InstallerUI
+    return guide and type(guide.IsShown) == "function" and guide.IsShown()
+end
+
+-- The wizard button is the confirmation. Use Daylight's account layout and
+-- profile assignment together, never the legacy in-place Write path.
+if guardsProfiles() then
+    local L = Offhand.L or {}
+    ns.wizard = {
+        title = L["DAYLIGHT_WIZARD_TITLE"] or "DaylightUI HUD",
+        help = L["DAYLIGHT_WIZARD_HELP"] or "Use a separate DaylightUI profile for Mainhand. Your original profile stays unchanged.",
+        finish = L["DAYLIGHT_WIZARD_FINISH"] or "Apply and reload",
+        apply = function(onReady)
+            if type(onReady) ~= "function" or not guardsProfiles() or not Offhand.API.IsForeverClient()
+                or _G.DaylightUI ~= DUI then return false end
+            if pendingActivation then
+                Print("waiting for DaylightUI to activate the layout.")
+                return false
+            end
+            if InCombatLockdown() or installerShown() or Movers.unlocked then
+                Print("finish DaylightUI setup, lock the frames and leave combat before applying the layout.")
+                return false
+            end
+            if Offhand.API.IsGamepadUIEnabled() or (DUI.DB and DUI.DB.PadUI and DUI.DB.PadUI()) then
+                Print("the DaylightUI setup wizard leaves controller profiles unchanged.")
+                return false
+            end
+            Refresh()
+            return applyProfile(onReady)
+        end,
+    }
 end
 
 -- Rebuilds DaylightUI's layout for the rectangle: the bundled layout
@@ -618,17 +1414,13 @@ end
 -- Supports DaylightUI 2.8.6+ (a new profile, above), 2.2.3+ (EditMode.Replace)
 -- and 2.2.1 (EditMode.ImportLayout).
 local function Apply()
+    if pendingActivation then return end
     if InCombatLockdown() then
         Print("can't change the layout in combat.")
         return
     end
     if guardsProfiles() then
-        local ok, switched = Offhand.API.CallBridgeFeature("DaylightUI", "profile.apply", ApplyAsProfile)
-        if not ok then
-            Print("couldn't complete the DaylightUI profile change. Check /offhand diag addons DaylightUI.")
-        elseif switched then
-            recordAndReload()
-        end
+        applyProfile()
         return
     end
     local layout, bundled
@@ -689,6 +1481,7 @@ local function Ask()
     dialog.button3 = "Keep current"
     dialog.OnAccept = Apply
     dialog.OnAlt = DismissForCurrentArea
+    dialog.offhandPlaceOnShow = true
     dialog.timeout = 0
     dialog.whileDead = true
     dialog.hideOnEscape = true
@@ -720,30 +1513,51 @@ local function AskResetMovers()
         text = "Reset all manually dragged DaylightUI frame positions back to their Mainhand defaults? (Equivalent to /dui reset.)",
         button1 = RESET or "Reset", button2 = CANCEL or "Cancel",
         OnAccept = ResetMoversNow,
+        offhandPlaceOnShow = true,
         timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
     }
     StaticPopup_Show("OFFHAND_DAYLIGHTUI_RESET_MOVERS")
 end
 ns.ResetMovers = AskResetMovers
 
--- Once in the world and the rectangle has stopped changing (Offhand sets
--- the UI's scale as it starts): ask, once a session.
-local asked, checking = false, false
+-- Check again after each settled geometry change, including a return
+-- to an area used earlier in this session.
+local checkedArea, checkToken
+
+-- A standalone offer may already be open or waiting for stable geometry
+-- when the wizard starts. Leave the area eligible for a check after cancel.
+local function setupOpen()
+    if not (Offhand.API.IsHUDSetupOpen and Offhand.API.IsHUDSetupOpen()) then return false end
+    checkedArea, checkToken = nil, nil
+    if StaticPopup_Visible and StaticPopup_Hide and StaticPopup_Visible("OFFHAND_DAYLIGHTUI_APPLY") then
+        StaticPopup_Hide("OFFHAND_DAYLIGHTUI_APPLY")
+    end
+    return true
+end
 
 function ns.Check()
-    if asked or checking then return end
-    checking = true
+    if setupOpen() then return end
+    local sig = signature()
+    if checkedArea == sig then return end
+    checkedArea, checkToken = sig, {}
+    local token = checkToken
     C_Timer.After(SETTLE[1], function()
+        if token ~= checkToken then return end
         local before = signature()
         C_Timer.After(SETTLE[2], function()
-            checking = false
+            if token ~= checkToken or setupOpen() then return end
             Refresh()
-            if asked or InCombatLockdown() or signature() ~= before then return end
-            if ns.DB().dismissedRect == before then return end
-            if layoutStale() then
-                asked = true
-                Ask()
+            if token ~= checkToken then return end
+            if signature() ~= before then ns.Check(); return end
+            if pendingActivation or InCombatLockdown() then checkedArea = nil; return end
+            if waitingForReload() then return end
+            if DUI.TestBox then singleUnlockSpot(savedUnlockBarSpot()) end
+            if sameArea(ns.DB().dismissedRect, before) then return end
+            if installerShown() then
+                checkedArea = nil
+                return
             end
+            if layoutStale() then Ask() end
         end)
     end)
 end

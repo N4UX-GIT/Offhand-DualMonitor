@@ -109,6 +109,9 @@ function Recovery.Install(HUD)
 
     local function SelectEditModeLayout(layoutID)
         if not layoutID or not C_EditMode or not C_EditMode.SetActiveLayout then return false end
+        if Offhand.Mainhand and Offhand.Mainhand.ActivateNativeLayout then
+            return Offhand.Mainhand:ActivateNativeLayout(layoutID)
+        end
         return pcall(C_EditMode.SetActiveLayout, layoutID)
     end
 
@@ -312,6 +315,23 @@ function Recovery.Install(HUD)
         local preferredName = OffhandCharDB[nameKey]
         local preferredID, preferredLayout = ResolveForeverLayoutID(
             data, OffhandCharDB[idKey], preferredName)
+        -- A persisted fallback belongs to the suite that created it. If the
+        -- player changed HUDs while on Modern, offer only the new suite's row.
+        -- Its numeric slot may have shifted after an account layout was added.
+        local main = Offhand.Mainhand
+        local ticket = OffhandCharDB.foreverEditModeRecovery
+        if preferredLayout and metrics and metrics.isSpanned and metrics.companionTopology
+            and activeID == FOREVER_MODERN_LAYOUT_ID and not UsesNativeGamepadInterface()
+            and main and main.MatchRecoverySuite
+            and (not ticket or (type(ticket) == "table" and ticket.restoreLayoutName == preferredName)) then
+            local _, replacement, id = main:MatchRecoverySuite(preferredName, data)
+            if replacement and id then
+                preferredID, preferredLayout = id, GetForeverLayoutByID(data, id)
+                main:RememberRecoverySuite(replacement, id)
+                if ticket then ticket.restoreLayoutName, ticket.restoreLayoutID = replacement.generatedName, id end
+                changed = true
+            end
+        end
         if preferredLayout then
             if preferredName ~= preferredLayout.layoutName or preferredID ~= OffhandCharDB[idKey] then
                 OffhandCharDB[nameKey] = preferredLayout.layoutName
@@ -457,6 +477,87 @@ function Recovery.Install(HUD)
         end)
     end
 
+    local function OfferRestoredLayoutRefresh(name)
+        if not Offhand.Mainhand or not Offhand.Mainhand.CanRefreshRestoredLayout
+            or not Offhand.ShowPopup or not C_Timer or not C_Timer.After then return end
+        -- Let the Restore popup finish closing. No protected write is made
+        -- until the player explicitly chooses Refresh on a still-current row.
+        C_Timer.After(0, function()
+            if Offhand._mainhandLayoutAttentionDismissed
+                or (Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey)
+                or not Offhand.Mainhand or not Offhand.Mainhand.CanRefreshRestoredLayout
+                or not Offhand.Mainhand:CanRefreshRestoredLayout(name) then return end
+            Offhand:ShowPopup("OFFHAND_MAINHAND_LAYOUT_ATTENTION", nil, nil, name)
+        end)
+    end
+
+    -- A suite may own both the active account layout and its single-screen
+    -- replacement. When disabled, the same bridge can identify an orphaned
+    -- copy for the separate Modern offer.
+    local function SuiteOwnsLayout(row, predicate)
+        local bridges = Offhand.Bridges
+        if not row or type(row.layoutName) ~= "string" or not MatchesForeverRecoveryStyle(row, "Modern")
+            or not bridges or not bridges.GetRoleEntries or UsesNativeGamepadInterface()
+            or (UsesControllerInterface and UsesControllerInterface()) then return false end
+        for _, entry in ipairs(bridges:GetRoleEntries("hud.layoutSignature")) do
+            if type(entry[predicate]) == "function" then
+                local ok, managed = pcall(entry[predicate], row)
+                if ok and managed == true then return true end
+            end
+        end
+        return false
+    end
+
+    local inactiveOffer, keptInactive
+    local function InactiveLayout(metrics, data)
+        if not metrics or metrics.isSpanned ~= false or Offhand._loggingOut
+            or Offhand._displayGeometryTransitionActive or not Offhand.db or not Offhand.db.enabled
+            or type(OffhandCharDB) ~= "table" or OffhandCharDB.foreverEditModeRecovery then return end
+        local id = data and tonumber(data.activeLayout)
+        local row = GetForeverLayoutByID(data, id)
+        if SuiteOwnsLayout(row, "ownsInactiveLayout") then return row.layoutName, id end
+    end
+
+    local function OfferModernForInactiveLayout(self, metrics, data)
+        local name, id = InactiveLayout(metrics, data)
+        if inactiveOffer and (name ~= inactiveOffer.restoreLayoutName or id ~= inactiveOffer.restoreLayoutID
+            or self.foreverRecoveryPromptShown ~= "fallback") then
+            inactiveOffer = nil
+            if self.foreverRecoveryPromptShown == "fallback" then
+                self.foreverRecoveryPromptShown = nil
+                if Offhand.HideForeverLayoutRecoveryPrompt then Offhand:HideForeverLayoutRecoveryPrompt("fallback") end
+            end
+        end
+        if not name then keptInactive = nil; return false end
+        if self.foreverRecoveryPromptShown or keptInactive == name or not Offhand.ShowForeverLayoutRecoveryPrompt
+            or (Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey)
+            or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return true end
+        inactiveOffer = {inactive=true, restoreLayoutID=id, restoreLayoutName=name,
+            fallbackLayoutID=FOREVER_MODERN_LAYOUT_ID, fallbackLayoutName="Modern"}
+        self.foreverRecoveryPromptShown = "fallback"
+        if Offhand:ShowForeverLayoutRecoveryPrompt("fallback", name, "Modern", metrics, inactiveOffer) == false then
+            self.foreverRecoveryPromptShown, inactiveOffer = nil, nil
+        end
+        return true
+    end
+
+    -- Modern can be selected while Offhand is disabled, leaving no fallback
+    -- ticket. Only offer the remembered personal HUD on the exact Companion
+    -- span. The offer lives in the popup, never in the character's settings.
+    local keepModern
+    local function CheckModernOffer(candidate, metrics)
+        local db, mainhand, library = OffhandCharDB, Offhand.Mainhand, Offhand.EditModeLibrary
+        if keepModern or Offhand._loggingOut or not metrics or not metrics.isSpanned
+            or not metrics.companionTopology or metrics.topologyStatus ~= "READY"
+            or type(db) ~= "table" or db.foreverEditModeRecovery
+            or not mainhand or not mainhand.CanRefreshRestoredLayout then return false end
+        local nameKey, idKey = Offhand:GetForeverLayoutKeys(false)
+        if mainhand.MatchRecoverySuite and not mainhand:MatchRecoverySuite(candidate.restoreLayoutName) then return false end
+        if db[nameKey] ~= candidate.restoreLayoutName or tonumber(db[idKey]) ~= candidate.restoreLayoutID
+            or (library and library.DisplayRequest and library:DisplayRequest()) then return false end
+        return mainhand:CanRefreshRestoredLayout(candidate.restoreLayoutName, true, candidate)
+    end
+
     -- Forever's protected HUD is owned by Blizzard Edit Mode. A layout saved for a
     -- 4000x2560 span remains active if a display disappears, so Blizzard clamps its
     -- anchors into a readable but malformed single-screen arrangement. Forever only
@@ -464,18 +565,19 @@ function Recovery.Install(HUD)
     -- state and present a player-click prompt for both fallback and restoration. If
     -- the player chooses another layout during recovery, that explicit choice wins.
     function HUD:UpdateForeverRecoveryLayout(metrics)
+        -- ApplyFullLayout can run before the resize is committed. Building
+        -- the prompt then loses the ownership preflight even without links.
         if not UsesForeverEditMode() or not Offhand.db or not Offhand.db.enabled
-            or InCombatLockdown() or not metrics then return end
+            or InCombatLockdown() or not metrics or Offhand._displayGeometryTransitionActive then return end
+        if metrics.isSpanned == false then keepModern = nil end
 
         local library = Offhand.EditModeLibrary
         if library and library.ObserveDisplay then
-            -- Init runs this again once the final dimensions are committed.
-            if Offhand._displayGeometryTransitionActive and library:HasLinks() then return end
             -- A Companion resize can leave the old recovery card occupying
             -- the popup host. Retire only the opposite mode's stale card.
             local prior = self.foreverRecoveryPromptShown
-            if library:HasLinks() and ((metrics.isSpanned == true and prior == "fallback")
-                or (metrics.isSpanned == false and prior == "restore")) then
+            if (metrics.isSpanned == true and prior == "fallback")
+                or (metrics.isSpanned == false and prior == "restore") then
                 Offhand:HideForeverLayoutRecoveryPrompt(prior)
                 self.foreverRecoveryPromptShown = nil
             end
@@ -493,6 +595,7 @@ function Recovery.Install(HUD)
             return
         end
 
+        if OfferModernForInactiveLayout(self, metrics, data) then return end
         local fallbackID, fallbackName = GetForeverRecoveryFallback()
         if not fallbackID then return end
         local activeID = tonumber(data.activeLayout)
@@ -503,6 +606,13 @@ function Recovery.Install(HUD)
         local preferredName = preferredLayout and preferredLayout.layoutName
             or (type(OffhandCharDB) == "table" and OffhandCharDB[nameKey] or nil)
         local recovery = type(OffhandCharDB) == "table" and OffhandCharDB.foreverEditModeRecovery or nil
+        if not recovery and self.foreverRecoveryPromptShown == "restore"
+            and (activeID ~= FOREVER_MODERN_LAYOUT_ID or fallbackID ~= activeID
+                or not metrics.isSpanned or not metrics.companionTopology) then
+            self.foreverRecoveryPromptShown = nil
+            if Offhand.HideForeverLayoutRecoveryPrompt then Offhand:HideForeverLayoutRecoveryPrompt("restore") end
+            return
+        end
         if type(recovery) == "table" and tonumber(recovery.fallbackLayoutID) ~= fallbackID then
             OffhandCharDB.foreverEditModeRecovery = nil
             self.foreverMismatchConfirmed = nil
@@ -517,6 +627,18 @@ function Recovery.Install(HUD)
         end
 
         if IsForeverSingleScreenRecovery(metrics) then
+            if SuiteOwnsLayout(active, "ownsActiveLayout") then
+                -- A prior build may already have offered Modern for this
+                -- exact row. Leave other saved layouts and tickets intact.
+                self.foreverMismatchConfirmed = nil
+                if recovery and EditModeLayoutNamesMatch(activeName, recovery.restoreLayoutName) then
+                    if self.foreverRecoveryPromptShown == "fallback" and Offhand.HideForeverLayoutRecoveryPrompt then
+                        Offhand:HideForeverLayoutRecoveryPrompt("fallback")
+                    end
+                    self:CancelForeverRecoveryChoice()
+                end
+                return
+            end
             if not recovery then
                 if not preferredID or activeID ~= preferredID
                     or not EditModeLayoutNamesMatch(activeName, preferredName)
@@ -559,7 +681,24 @@ function Recovery.Install(HUD)
         self.foreverMismatchConfirmed = nil
         self.foreverMismatchDeclined = nil
 
-        if recovery and metrics.isSpanned then
+        if not recovery and metrics.isSpanned and activeID == preferredID and activeName
+            and activeName == preferredName and not self.foreverRecoveryPromptShown then
+            OfferRestoredLayoutRefresh(activeName)
+        elseif not recovery and activeID == FOREVER_MODERN_LAYOUT_ID and fallbackID == activeID
+            and preferredID and MatchesForeverRecoveryStyle(preferredLayout, fallbackName)
+            and not self.foreverRecoveryPromptShown and Offhand.ShowForeverLayoutRecoveryPrompt
+            and not (Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey) then
+            local candidate = {restoreLayoutID=preferredID, restoreLayoutName=preferredName,
+                fallbackLayoutID=fallbackID, fallbackLayoutName=fallbackName}
+            local eligible, action = CheckModernOffer(candidate, metrics)
+            if not eligible then return end
+            candidate.restoreOnly = action == "restore"
+            self.foreverRecoveryPromptShown = "restore"
+            if Offhand:ShowForeverLayoutRecoveryPrompt("restore", preferredName, fallbackName, metrics, candidate) == false then
+                self.foreverRecoveryPromptShown = nil
+            end
+            RefreshReleaseGuide()
+        elseif recovery and metrics.isSpanned then
             local restoreID, restoreLayout = ResolveForeverLayoutID(
                 data, recovery.restoreLayoutID, recovery.restoreLayoutName)
             if restoreID and restoreLayout then
@@ -578,6 +717,7 @@ function Recovery.Install(HUD)
                     Offhand:HideForeverLayoutRecoveryPrompt("fallback")
                     Offhand:HideForeverLayoutRecoveryPrompt("restore")
                 end
+                OfferRestoredLayoutRefresh(recovery.restoreLayoutName)
                 return
             end
             if not fallbackMatches or not restoreID or not MatchesForeverRecoveryStyle(restoreLayout, fallbackName) then
@@ -588,6 +728,15 @@ function Recovery.Install(HUD)
                 self.foreverRecoveryPromptShown = nil
                 if Offhand.HideForeverLayoutRecoveryPrompt then
                     Offhand:HideForeverLayoutRecoveryPrompt("fallback")
+                    Offhand:HideForeverLayoutRecoveryPrompt("restore")
+                end
+                return
+            end
+            local main = Offhand.Mainhand
+            if fallbackID == FOREVER_MODERN_LAYOUT_ID and main and main.MatchRecoverySuite
+                and not main:MatchRecoverySuite(recovery.restoreLayoutName) then
+                if self.foreverRecoveryPromptShown == "restore" then
+                    self.foreverRecoveryPromptShown = nil
                     Offhand:HideForeverLayoutRecoveryPrompt("restore")
                 end
                 return
@@ -610,44 +759,118 @@ function Recovery.Install(HUD)
     -- Forever marks layout switching AllowedWhenUntainted. Calls made from addon
     -- timers are ignored, while the same call succeeds from a player click. These
     -- methods are invoked only by the recovery popup buttons.
-    function HUD:ApplyForeverRecoveryChoice(choice)
+    function HUD:ApplyForeverRecoveryChoice(choice, approval)
+        local session = type(approval) == "table" and approval.session
+        if session and session.inactive then
+            if session ~= inactiveOffer or self.foreverRecoveryPromptShown ~= "fallback" then return end
+            inactiveOffer = nil
+        end
+        if session then self.foreverRecoveryPromptShown = nil end
         if InCombatLockdown() or type(OffhandCharDB) ~= "table" then return end
-        local recovery = OffhandCharDB.foreverEditModeRecovery
+        if session and not session.inactive then
+            local eligible, action = CheckModernOffer(session, Offhand.Viewport:GetMetrics())
+            if choice ~= "restore" or not eligible or session.restoreOnly ~= (action == "restore") then return end
+            if session.restoreOnly or approval.restoreOnly then approval = false end
+        end
+        local recovery = session or OffhandCharDB.foreverEditModeRecovery
         if type(recovery) ~= "table" then return end
         local fallbackID, fallbackName = GetForeverRecoveryFallback()
         if not fallbackID or tonumber(recovery.fallbackLayoutID) ~= fallbackID then return end
         local data = GetEditModeLayouts()
         if not data then return end
+        if session and session.inactive then
+            if choice ~= "fallback" or not UsesForeverEditMode()
+                or (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
+            local name, id = InactiveLayout(Offhand.Viewport:GetMetrics(), data)
+            if name ~= session.restoreLayoutName or id ~= session.restoreLayoutID then return end
+        end
         local restoreID, layout = ResolveForeverLayoutID(data, recovery.restoreLayoutID, recovery.restoreLayoutName)
         if not restoreID or not MatchesForeverRecoveryStyle(layout, fallbackName) then return end
         local activeID = tonumber(data.activeLayout)
         local targetID
         if choice == "restore" and activeID == fallbackID then
+            local main = Offhand.Mainhand
+            if fallbackID == FOREVER_MODERN_LAYOUT_ID and main and main.MatchRecoverySuite
+                and not main:MatchRecoverySuite(layout.layoutName) then return end
+            if session and (restoreID ~= session.restoreLayoutID or layout.layoutName ~= session.restoreLayoutName) then
+                return
+            end
+            if approval and (type(approval) ~= "table" or approval.id ~= restoreID
+                or approval.name ~= layout.layoutName or not Offhand.Mainhand or not Offhand.Mainhand.CanRefreshRestoredLayout
+                or (not session and not Offhand.Mainhand:CanRefreshRestoredLayout(approval.name, true))) then
+                self.foreverRecoveryPromptShown = nil
+                ScheduleForeverRecoveryRetry(self, .1)
+                return
+            end
+            -- Applying the old row first leaves its protected units at the
+            -- previous coordinates until reload. Save the refreshed copy
+            -- while Modern is active, then activate that copy once.
+            if approval and activeID == FOREVER_MODERN_LAYOUT_ID then
+                local valid, action = Offhand.Mainhand:CanRefreshRestoredLayout(approval.name, true, session)
+                if valid and action == "project" then
+                    self.foreverRecoveryPromptShown = nil
+                    Offhand:RefreshRestoredHUDLayout(approval.name, approval)
+                    return
+                end
+            end
             targetID = restoreID
             recovery.restoreLayoutID = restoreID
             recovery.restoreLayoutName = layout.layoutName
         elseif choice == "fallback" and activeID == restoreID then
+            if SuiteOwnsLayout(layout, "ownsActiveLayout") then return end
             targetID = fallbackID
         end
         if not targetID then return end
         SelectEditModeLayout(targetID)
+        if Offhand.Mainhand and Offhand.Mainhand.RefreshModernRoots then
+            Offhand.Mainhand:RefreshModernRoots()
+        end
         self.foreverRecoveryPromptShown = nil
         local confirmed = GetEditModeLayouts()
         if choice == "restore" and confirmed and tonumber(confirmed.activeLayout) == targetID then
-            OffhandCharDB.foreverEditModeRecovery = nil
-            PersistForeverEditModeState()
+            if not session then
+                OffhandCharDB.foreverEditModeRecovery = nil
+                PersistForeverEditModeState()
+            end
+            if approval == false then
+                if not session or not session.restoreOnly then Offhand._mainhandLayoutAttentionDismissed = true end
+            elseif not (approval and Offhand:RefreshRestoredHUDLayout(approval.name)) then
+                OfferRestoredLayoutRefresh(recovery.restoreLayoutName)
+            end
             return
         end
         if C_Timer and C_Timer.After then
             C_Timer.After(0.1, function()
                 local current = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+                -- Forever checks the gryphons on resize while the old span
+                -- is still active. Recheck after the player's Modern switch
+                -- has moved the bags back, using Blizzard's own fit rule.
+                if choice == "fallback" and targetID == FOREVER_MODERN_LAYOUT_ID
+                    and current and current.isSpanned == false and not InCombatLockdown() then
+                    local active = GetEditModeLayouts()
+                    local caps = MainActionBar and MainActionBar.EndCaps
+                    local right = caps and caps.RightEndCap
+                    if active and tonumber(active.activeLayout) == targetID and right
+                        and right.UpdateVisibility and right.DoesFitOnScreen then
+                        right:UpdateVisibility()
+                    end
+                end
                 self:UpdateForeverRecoveryLayout(current)
             end)
         end
     end
 
-    function HUD:CancelForeverRecoveryChoice(kind)
-        if type(OffhandCharDB) == "table" then
+    function HUD:CancelForeverRecoveryChoice(kind, approval)
+        local session = type(approval) == "table" and approval.session
+        if session and session.inactive then
+            if session == inactiveOffer then
+                keptInactive = session.restoreLayoutName
+                self.foreverRecoveryPromptShown, inactiveOffer = nil, nil
+            end
+            return
+        end
+        if kind == "restore" then keepModern = true end
+        if type(OffhandCharDB) == "table" and OffhandCharDB.foreverEditModeRecovery then
             OffhandCharDB.foreverEditModeRecovery = nil
             PersistForeverEditModeState()
         end
@@ -655,7 +878,7 @@ function Recovery.Install(HUD)
         if kind == "fallback" then self.foreverMismatchDeclined = true end
     end
 
-    local function FrameFitsPhysicalDisplay(frame, metrics, requireBounds)
+    local function FrameFitsPhysicalDisplay(frame, metrics, requireBounds, allowSeam, mainhandOnly)
         if not frame or not metrics or not frame.GetLeft or not frame.GetBottom
             or not frame.GetWidth or not frame.GetHeight then return not requireBounds end
         local ok, left, bottom, width, height = pcall(function()
@@ -666,14 +889,29 @@ function Recovery.Install(HUD)
                 frame:GetWidth() * factor, frame:GetHeight() * factor
         end)
         if not ok or not left or not bottom or not width or not height then return not requireBounds end
+        -- An empty boss container has no preview rectangle to diagnose.
+        -- It also cannot clear a real preview observed before Edit Mode closed.
+        if (width == 0 or height == 0) and frame == _G.BossTargetFrameContainer then return not requireBounds end
         if requireBounds and (width <= 0 or height <= 0) then return false end
         local right, top = left + width, bottom + height
         local function Fits(l, b, r, t)
             return l and b and r and t and left >= l - 1 and bottom >= b - 1
                 and right <= r + 1 and top <= t + 1
         end
-        return Fits(metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop)
-            or Fits(metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop)
+        -- Raid warnings span the canvas center. A seam is reachable where
+        -- both adjoining monitors cover the entire height of the banner.
+        if allowSeam and metrics.workspaceRight and metrics.workspaceLeft
+            and metrics.workspaceBottom and metrics.workspaceTop
+            and metrics.gameLeft and metrics.gameRight and metrics.gameBottom and metrics.gameTop
+            and (math.abs(metrics.workspaceRight - metrics.gameLeft) <= 1
+                or math.abs(metrics.gameRight - metrics.workspaceLeft) <= 1)
+            and Fits(math.min(metrics.gameLeft, metrics.workspaceLeft),
+                math.max(metrics.gameBottom, metrics.workspaceBottom),
+                math.max(metrics.gameRight, metrics.workspaceRight),
+                math.min(metrics.gameTop, metrics.workspaceTop)) then return true end
+        if Fits(metrics.gameLeft, metrics.gameBottom, metrics.gameRight, metrics.gameTop) then return true end
+        if mainhandOnly then return false end
+        return Fits(metrics.workspaceLeft, metrics.workspaceBottom, metrics.workspaceRight, metrics.workspaceTop)
             or (Offhand.WorkspaceRegions and metrics.workspaceRegions and Offhand.WorkspaceRegions:ContainsFrame(metrics,frame,true))
     end
 
@@ -882,11 +1120,11 @@ function Recovery.Install(HUD)
         return ok and not (issecretvalue and issecretvalue(visible)) and visible == true
     end
 
-    local function CenterUnprotectedEditModeControl(frame, metrics)
+    local function CenterUnprotectedEditModeControl(frame, metrics, mainhandOnly)
         if not frame or not frame.IsShown or not frame:IsShown()
             or (frame.IsForbidden and frame:IsForbidden())
             or (frame.IsProtected and frame:IsProtected())
-            or FrameFitsPhysicalDisplay(frame, metrics) then return false end
+            or FrameFitsPhysicalDisplay(frame, metrics, false, false, mainhandOnly) then return false end
         local parentScale = (UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
         local frameScale = (frame.GetEffectiveScale and frame:GetEffectiveScale()) or parentScale
         if parentScale <= 0 or frameScale <= 0 then return false end
@@ -902,6 +1140,29 @@ function Recovery.Install(HUD)
         frame:ClearAllPoints()
         frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
         return true
+    end
+
+    -- Forever 71542 puts the manager at TOP, UIParent, TOP before Show.
+    -- EditMode.Enter fires inside OnShow, before Layout finishes. Only the
+    -- completed ShowUIPanel call can use the stock anchor immediately. Leave
+    -- other anchors and dialogs to the normal settlement and recovery checks.
+    local function RecoverOpeningEditModeManager(manager)
+        if not UsesForeverEditMode() or not HasBlizzardEditMode()
+            or Offhand._loggingOut or Offhand._displayGeometryTransitionActive
+            or not Offhand.db or not Offhand.db.enabled or Offhand.db.autoRecoverEditModeControls == false
+            or HUD.foreverEditModeControlsPromptShown or HUD.foreverEditModeControlsPromptDeclined
+            or InCombatLockdown() or UsesNativeGamepadInterface() or UsesControllerInterface()
+            or manager:IsForbidden() or manager:IsProtected() or not FrameIsActuallyVisible(manager)
+            or manager:GetParent() ~= UIParent or manager:IsUserPlaced() or manager:GetNumPoints() ~= 1 then return end
+        local point, relative, relativePoint, x = manager:GetPoint(1)
+        if point ~= "TOP" or relative ~= UIParent or relativePoint ~= "TOP" or x ~= 0 then return end
+        for _, name in ipairs(foreverEditModeControlNames) do
+            if FrameIsActuallyVisible(_G[name]) then return end
+        end
+        local metrics = Offhand.Viewport:GetMetrics()
+        if metrics and metrics.isSpanned and CenterUnprotectedEditModeControl(manager, metrics, true) then
+            ClearForeverEditModeControlsCandidate(HUD)
+        end
     end
 
     -- Save, rename, import, and delete dialogs are ordinary unprotected control
@@ -931,13 +1192,26 @@ function Recovery.Install(HUD)
         "CooldownViewerLayoutDialog",
     }
 
+    function HUD:CooldownDialogFitsMainhand(frame, metrics)
+        return FrameFitsPhysicalDisplay(frame, metrics, false, false, true)
+    end
+
     local function RecoverCooldownViewerDialogs(metrics)
         if InCombatLockdown() then return end
+        local checkedNative
         for _, name in ipairs(cooldownViewerDialogNames) do
             local frame = _G[name]
             if FrameIsActuallyVisible(frame) then
                 metrics = metrics or (Offhand.Viewport and Offhand.Viewport.GetMetrics
                     and Offhand.Viewport:GetMetrics())
+                -- A load-on-demand dialog can reach this fast ticker first.
+                -- Use the same reversible anchor as the regular transient pass
+                -- so a side swap or a return to single never inherits an offset.
+                if not checkedNative and Offhand.isForever and HUD.PositionForeverCenteredRoots then
+                    HUD:PositionForeverCenteredRoots(metrics, cooldownViewerDialogNames)
+                    checkedNative = true
+                end
+                -- Retain the ordinary rescue for displaced, non-native points.
                 if not CanRecoverForeverEditModeControls(metrics) then return end
                 pcall(CenterUnprotectedEditModeControl, frame, metrics)
             end
@@ -1188,6 +1462,7 @@ function Recovery.Install(HUD)
     -- authoritative. Unlike the status-bar proxies below, a genuinely unreachable
     -- minimap remains eligible for recovery.
     local function ProtectedHUDPresentationFits(name, frame, metrics)
+        if name == "RaidWarningFrame" then return FrameFitsPhysicalDisplay(frame, metrics, true, true) end
         if name ~= "MinimapCluster" then return false end
         local minimap = _G.Minimap
         if FrameIsActuallyVisible(minimap) and (FrameFitsPhysicalDisplay(minimap, metrics)
@@ -1297,7 +1572,7 @@ function Recovery.Install(HUD)
                 -- Exiting Edit Mode can revert an unsaved preview position.
                 -- Keep hidden previews eligible, but clear a visibly reachable root.
                 local frame = _G[outsideName]
-                if FrameIsActuallyVisible(frame) and FrameFitsPhysicalDisplay(frame, metrics, true) then
+                if FrameIsActuallyVisible(frame) and FrameFitsPhysicalDisplay(frame, metrics, true, outsideName == "RaidWarningFrame") then
                     outsideName = nil
                 end
             end
@@ -1453,6 +1728,7 @@ function Recovery.Install(HUD)
     end
 
     return {
+        RecoverOpeningEditModeManager = RecoverOpeningEditModeManager,
         GetEditModeLayouts = GetEditModeLayouts,
         EditModeLayoutNamesMatch = EditModeLayoutNamesMatch,
         GetActiveEditModeLayoutName = GetActiveEditModeLayoutName,

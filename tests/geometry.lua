@@ -1070,3 +1070,56 @@ WorldFrame = originalWorld
 addon.Viewport.GetMetrics = nativeGetMetrics
 print('PASS: read-only support geometry and retained explicit validation recording')
 
+-- Exercise actual Companion geometry and the native Forever scale together.
+-- Work area restores retain the loaded bridge, with a smaller client canvas.
+addon.isForever, addon.isRetail, addon.ManualCanvas = true, false, nil
+addon.db = {enabled=true, hudScale=0.70, hudScaleExplicit=false}
+worldTextV2Available, worldTextV2Scale = true, 1
+local searches = 0
+C_NamePlate.GetNamePlates = function() searches = searches + 1; return {} end
+C_Timer.After = function(_, fn) fn() end
+for _, size in ipairs({
+    -- Mainhand w/h, workspace w/h, restored client w/h, side, scale
+    {2560,1440,2560,1440,2530,1353,"RIGHT",0.64},
+    {2560,1440,2560,1440,2560,1369,"LEFT",0.64},
+    {1920,1080,1920,1080,1890,993,"RIGHT",0.80},
+    {3840,2160,2560,1440,3810,2073,"LEFT",1},
+    {2560,1440,1440,2560,2530,1353,"RIGHT",0.64},
+    {2560,1440,1920,1080,2530,1353,"TOP",0.75},
+}) do
+    local gw,gh,ww,wh,rw,rh,side,scale = unpack(size)
+    local gx,gy = side == "RIGHT" and ww or 0, side == "TOP" and wh or 0
+    pw = side == "TOP" and math.max(gw,ww) or gw+ww
+    ph = side == "TOP" and gh+wh or math.max(gh,wh)
+    uiScale = scale
+    OffhandCompanionTopology = {
+        schema=1, mode="DUAL_DISPLAY", physicalWidth=pw, physicalHeight=ph,
+        game={x=gx,y=gy,width=gw,height=gh},
+        workspace={x=side == "LEFT" and gw or 0,y=0,width=ww,height=wh},
+    }
+    local roots,world,text,plates = writes,worldWrites,cvarWrites.WorldTextScale_v2 or 0,searches
+    addon._displayGeometryTransitionActive = true
+    for i = 1, 5 do addon.Viewport:ScheduleNamePlateVisualScale() end
+    assert(searches == plates, "nameplates were enumerated against interim geometry")
+    addon.Viewport:ApplyGlobalScale()
+    assert(searches == plates+1, "settled scale missed the nameplate refresh")
+    addon._displayGeometryTransitionActive = false
+    addon.Viewport:Apply()
+    local l,b,w,h = worldPixels()
+    near(l,gx); near(b,gy); near(w,gw); near(h,gh)
+    near(uiScale,scale*gh/ph)
+    local mixed = gh ~= ph
+    near(worldTextV2Scale,mixed and uiScale or 1)
+    pw,ph = rw,rh
+    assert(not addon.Viewport:GetMetrics().isSpanned, "stale bridge accepted after restore")
+    addon.Viewport:ApplyGlobalScale()
+    addon.Viewport:Apply()
+    near(uiScale,scale); near(worldTextV2Scale,1)
+    assert(WorldFrame.allPoints == UIParent and worldWrites == world,
+        "restore wrote native world scale or left renderer constrained")
+    assert(writes-roots == (mixed and 2 or 0), "extra root scale write during restore")
+    assert((cvarWrites.WorldTextScale_v2 or 0)-text == (mixed and 2 or 0),
+        "extra world-text write during restore")
+end
+print("PASS: Forever native-scale Companion spans and full work-area restores across six geometries")
+

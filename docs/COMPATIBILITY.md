@@ -1,7 +1,12 @@
 # Compatibility regression baseline
 
-The [Beta 53 live run](BETA53-LIVE.md) covers the current Forever backpack
-and workspace restart checks, including the OpenMap 0.8.19.2 upgrade.
+The [Beta 54 RC2 run](BETA54-RC.md) covers the current Forever backpack and
+workspace restart checks with OpenMap 0.8.19.2. It also records the DPP chat
+timings and the resize pause after opening Collections. The earlier
+[candidate 88 run](HUD-RECOVERY-88.md) covered a reversed span and two
+physical workspaces. See the
+[community review](COMMUNITY-REVIEW-2026-12-20.md) for outstanding reports.
+The [published Beta 53 run](BETA53-LIVE.md) records the earlier portrait setup.
 See the [Beta 52 history](BETA52-LAYOUTS.md) for earlier layout checks and the
 [Beta 50 and Companion Beta 7 review](BETA50-RELEASE-AUDIT.md) for the
 earlier Gamepad UI positioning pass.

@@ -138,6 +138,57 @@ end
 local normalMetrics = metrics
 -- The current candidate opens the localized guide once on upgrade.
 do
+    local account = {lastSeenRelease="2.1.5-beta.53", onboarding={welcomeDismissed=true, setupComplete=true}}
+    local current = Load(account)
+    assert(current.fullVersion=="2.1.5-beta.54")
+    current.isForever = true
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and table.concat(notice.pages,",")=="HUD,SCALE,ADDONS,WINDOWS")
+    assert(notice.body.text==current.L.WHATS_NEW_54_HUD_BODY)
+    notice.next:Click()
+    assert(notice.body.text==current.L.WHATS_NEW_54_SCALE_BODY)
+    notice.previous:Click()
+    assert(notice.page==1 and not notice.previous:IsEnabled())
+    for i = 2, 4 do notice.next:Click() end
+    assert(notice.body.text==current.L.WHATS_NEW_54_WINDOWS_BODY)
+    assert(notice.next.text==current.L.WHATS_NEW_DONE)
+    notice.next:Click()
+    assert(not notice:IsShown() and account.lastSeenRelease==current.fullVersion)
+    current = Load(account)
+    Login()
+    assert(not current.WhatsNew:IsShown() and not current.WhatsNew:HasUnseenRelease())
+    current.isForever, current.isRetail = false, true
+    SlashCmdList.OFFHAND("whatsnew")
+    notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice.page==1 and table.concat(notice.pages,",")=="SUMMARY")
+    assert(notice.body.text==current.L.WHATS_NEW_54_SUMMARY_BODY)
+    notice.notesButton:Click()
+    assert(notice.link.text=="https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.54")
+    current.WhatsNew:Dismiss()
+    current.isForever, current.isRetail = true, false
+    gamepad = true
+    OffhandCompanionTopology = {companionVersion="2.1.9-beta.7"}
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(table.concat(notice.pages,",")=="SPAN_VERSION,HUD,SCALE,ADDONS,WINDOWS")
+    assert(notice.page==1 and notice.updateButton.uiPrimary)
+    local function pad(key) notice.scripts.OnGamePadButtonDown(notice,key) end
+    pad("PADRSHOULDER")
+    assert(notice.page==2 and not notice.updateButton.uiPrimary)
+    pad("PADRSHOULDER")
+    pad("PADLSHOULDER")
+    assert(notice.page==2)
+    pad("PAD2")
+    assert(not notice:IsShown())
+    OffhandCompanionTopology = {companionVersion=current.companionFullVersion}
+    SlashCmdList.OFFHAND("whatsnew")
+    assert(notice.page==1 and #notice.pages==4 and notice.pages[1]=="HUD")
+    current.WhatsNew:Dismiss()
+    gamepad, OffhandCompanionTopology = false, nil
+end
+metadata["X-Offhand-Release"] = "beta.53"
+metadata["X-Offhand-Addon-Release"] = "beta.53"
+do
     local current = Load({lastSeenRelease="2.1.5-beta.52", onboarding={welcomeDismissed=true, setupComplete=true}})
     assert(current.fullVersion=="2.1.5-beta.53")
     current.isForever = true
@@ -760,10 +811,11 @@ do
         "manual readers can reopen after choosing a layout")
     metrics = ready
     Update()
-    assert(visible[restore] and not addon.WhatsNew:IsShown() and not addon.WhatsNew:Open(metrics))
+    local restoreCard = assert(addon._gamepadSafePopup)
+    assert(restoreCard:IsShown() and restoreCard.popupKey == restore and not visible[restore]
+        and not addon.WhatsNew:IsShown() and not addon.WhatsNew:Open(metrics))
     assert(Entry())
-    StaticPopup_Hide(restore)
-    StaticPopupDialogs[restore].OnAccept()
+    restoreCard.accept:Click()
     Flush()
     assert(addon.WhatsNew:IsShown() and addon.WhatsNew:HasUnseenRelease(),
         "restoring the custom layout must release the waiting automatic guide")
@@ -813,7 +865,7 @@ local function CheckTranslation(locale)
     assert(loadfile("Locales/" .. locale .. ".lua"))("Offhand", addon)
     metrics = {isSpanned = true, gameLeft = 20, gameBottom = 100, gameWidth = 380, gameHeight = 340}
     if addon.fullVersion == "2.1.5-beta.51" or addon.fullVersion == "2.1.5-beta.52"
-        or addon.fullVersion == "2.1.5-beta.53" then addon.isForever = true end
+        or addon.fullVersion == "2.1.5-beta.53" or addon.fullVersion == "2.1.5-beta.54" then addon.isForever = true end
     if addon.fullVersion == "2.1.5-beta.52" then OffhandCompanionTopology = {companionVersion="2.1.9-beta.7"} end
     addon.WhatsNew:Open(metrics)
     OffhandCompanionTopology = nil
@@ -825,7 +877,20 @@ local function CheckTranslation(locale)
     end
     for page = 1, #dialog.pages do
         if page > 1 then dialog.next:Click() end
-        if addon.fullVersion == "2.1.5-beta.53" then
+        if addon.fullVersion == "2.1.5-beta.54" then
+            local key = "WHATS_NEW_54_" .. dialog.pages[page]
+            assert(#dialog.pages == 4 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
+            assert(dialog.body.text == addon.L[key .. "_BODY"], locale)
+            local terms = {
+                {addon.L.FOREVER_RESTORE_REFRESH, addon.L.FOREVER_RESTORE_SAVED_LAYOUT},
+                {addon.L.TAB_DISPLAY, addon.L.CARD_SCALE_ALIGNMENT, "70%", "/offhand"},
+                {"DefaultUI++", "DaylightUI", "EllesmereUI"},
+                {addon.L.TAB_GAME_HUD, addon.L.CARD_POPUPS_ALERTS, "OpenMap"},
+            }
+            for _, term in ipairs(terms[page]) do
+                assert(dialog.body.text:gsub("70 %%", "70%%"):find(term, 1, true), locale .. " " .. term)
+            end
+        elseif addon.fullVersion == "2.1.5-beta.53" then
             local key = "WHATS_NEW_53_" .. dialog.pages[page]
             assert(#dialog.pages == 2 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
             assert(dialog.body.text == addon.L[key .. "_BODY"], locale)
@@ -857,6 +922,18 @@ local function CheckTranslation(locale)
     CheckBounds()
     dialog.chooser.back:Click()
     assert(dialog.page == #dialog.pages and dialog.reader:IsShown())
+    if addon.fullVersion == "2.1.5-beta.54" then
+        local L = addon.L
+        assert(L.DAYLIGHT_WIZARD_HELP:find(L.DAYLIGHT_WIZARD_FINISH, 1, true), locale)
+        assert(L.FOREVER_RESTORE_REFRESH_TEXT:find(L.FOREVER_KEEP_MODERN, 1, true), locale)
+        assert(L.FOREVER_PROTECTED_HUD_RECOVERY_TEXT:find(L.PROTECTED_HUD_RECOVERY_REPAIR, 1, true), locale)
+        assert(L.WORKSPACE_CHARACTER_TOO_LARGE:format("tab","scale",85):find("85 ?%%"), locale)
+        addon.WhatsNew:Dismiss()
+        addon.isForever = false
+        addon.WhatsNew:Open(metrics)
+        assert(#dialog.pages == 1 and dialog.body.text == L.WHATS_NEW_54_SUMMARY_BODY, locale)
+        CheckBounds()
+    end
 end
 local function CheckTranslations()
     for _, locale in ipairs({"enUS", "deDE", "esES", "esMX", "frFR", "itIT", "koKR", "ptBR", "ruRU", "zhCN", "zhTW"}) do
@@ -880,4 +957,8 @@ metadata["X-Offhand-Release"] = "beta.53"
 metadata["X-Offhand-Addon-Release"] = "beta.53"
 CheckTranslations()
 assert(addon.fullVersion == "2.1.5-beta.53")
+metadata["X-Offhand-Release"] = "beta.54"
+metadata["X-Offhand-Addon-Release"] = "beta.54"
+CheckTranslations()
+assert(addon.fullVersion == "2.1.5-beta.54")
 print("PASS: release login, acknowledgement, replay, Store handoff and deferrals")

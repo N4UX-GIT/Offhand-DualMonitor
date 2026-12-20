@@ -279,7 +279,7 @@ OffhandCharDB.hudSetupReminder = nil
 OffhandCharDB.mainhandLayoutDeferred = nil
 local transferText = {}
 dofile("tests/support/core-bridges.lua").Load(transferText, { "Bridges/EllesmereUI/Bridge.lua" })
-addon.HUDTransfer = {IsAvailable = function() return true end, ShowPreview = function() end,
+addon.HUDTransfer = {id = "EllesmereUI", IsAvailable = function() return true end, ShowPreview = function() end,
     text = transferText.API.GetBridgeNamespace("EllesmereUI").transferText}
 local getSetupLayoutStatus = addon.Mainhand.GetCharacterSetupLayoutStatus
 addon.Mainhand.GetCharacterSetupLayoutStatus = function()
@@ -288,11 +288,23 @@ end
 local reviewRequested
 addon.Wizard.OpenHUDSetup = function(_, review) reviewRequested = review end
 assert(check:Refresh() and currentStatus == addon.L.CHARACTER_SETUP_ELLESMERE
-    and StaticPopupDialogs[currentPopup].button1 == addon.L.CHARACTER_SETUP_REVIEW,
+    and StaticPopupDialogs[currentPopup].button1 == "Review EllesmereUI HUD",
     "enabling EllesmereUI on a configured span should offer its own review even without a generic HUD reminder")
 Click("OnAccept")
 assert(reviewRequested and saves == 0 and selections == 1 and reloads == 1,
     "review must open the EllesmereUI wizard step without changing the native layout")
+local originalTransfer = addon.HUDTransfer
+for _, case in ipairs({
+    {"DefaultUI++", "Review DefaultUI++ HUD"},
+    {"ElvUI", "Review ElvUI HUD"},
+    {nil, addon.L.HUD_PROFILE_TITLE},
+}) do
+    addon.HUDTransfer = {id = "HUD", providers = {}, name = case[1], text = {characterReview = "HUD_PROFILE_TITLE"}}
+    check:InitializePopups("HUD_PROFILE_TITLE")
+    local dialog = StaticPopupDialogs.OFFHAND_CHARACTER_SETUP
+    assert(dialog.button1 == case[2] and not dialog.text:find("EllesmereUI", 1, true))
+end
+addon.HUDTransfer = originalTransfer
 addon.Mainhand.GetCharacterSetupLayoutStatus = getSetupLayoutStatus
 gamepad, combat, reserved, spanned, geometry = false, false, false, true, "span-A"
 OffhandDB.sharedMainhandLayouts = {Offhand = {version=1, client="forever", geometrySignature=geometry,

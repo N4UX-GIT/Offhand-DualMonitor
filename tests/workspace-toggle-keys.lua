@@ -66,6 +66,17 @@ WorldMapFrame.workspace=true; WorldMapFrame.shown=true
 WorldMapFrame.shown=false; module:Refresh(); press("M"); assert(WorldMapFrame.shown,"explicit close must allow the next open")
 addon.db.keepBagToggleOpen=true; module:Refresh()
 assert(not overrides.PAD2)
+do
+    local old = keys.TOGGLEWORLDMAP
+    keys.TOGGLEWORLDMAP = {"NUMPAD1", "CTRL-NUMPAD2", "PAD1", "CTRL-PAD1"}
+    for _,key in ipairs(keys.TOGGLEWORLDMAP) do native[key]="TOGGLEWORLDMAP" end
+    module:Refresh()
+    assert(overrides.NUMPAD1 and overrides["CTRL-NUMPAD2"])
+    assert(not overrides.PAD1 and not overrides["CTRL-PAD1"])
+    for _,key in ipairs(keys.TOGGLEWORLDMAP) do native[key]=nil end
+    keys.TOGGLEWORLDMAP = old
+    module:Refresh()
+end
 press("B"); press("B"); press("SHIFT-B"); assert(ContainerFrame1.shown,"both normal bag keys must preserve the workspace backpack")
 ContainerFrame2.shown=true; ContainerFrame2.workspace=false; module:Refresh()
 press("B"); assert(not ContainerFrame1.shown,"mixed-screen all-bags group must yield")

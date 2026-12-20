@@ -402,14 +402,14 @@ StaticPopupDialogs["OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT"] = {
     text = Offhand.L["FOREVER_SINGLE_SCREEN_LAYOUT_TEXT"],
     button1 = Offhand.L["FOREVER_USE_MODERN"],
     button2 = Offhand.L["FOREVER_KEEP_CURRENT_LAYOUT"],
-    OnAccept = function()
+    OnAccept = function(_, approval)
         if Offhand.HUD and Offhand.HUD.ApplyForeverRecoveryChoice then
-            Offhand.HUD:ApplyForeverRecoveryChoice("fallback")
+            Offhand.HUD:ApplyForeverRecoveryChoice("fallback", approval)
         end
     end,
-    OnCancel = function()
+    OnCancel = function(_, approval)
         if not Offhand._suspendingLayoutRecovery and Offhand.HUD and Offhand.HUD.CancelForeverRecoveryChoice then
-            Offhand.HUD:CancelForeverRecoveryChoice("fallback")
+            Offhand.HUD:CancelForeverRecoveryChoice("fallback", approval)
         end
     end,
     timeout = 0,
@@ -422,9 +422,9 @@ StaticPopupDialogs["OFFHAND_FOREVER_RESTORE_LAYOUT"] = {
     text = Offhand.L["FOREVER_RESTORE_LAYOUT_TEXT"],
     button1 = Offhand.L["FOREVER_RESTORE_SAVED_LAYOUT"],
     button2 = Offhand.L["FOREVER_KEEP_MODERN"],
-    OnAccept = function()
+    OnAccept = function(_, approval)
         if Offhand.HUD and Offhand.HUD.ApplyForeverRecoveryChoice then
-            Offhand.HUD:ApplyForeverRecoveryChoice("restore")
+            Offhand.HUD:ApplyForeverRecoveryChoice("restore", approval)
         end
     end,
     OnCancel = function()
@@ -493,32 +493,41 @@ StaticPopupDialogs["OFFHAND_FOREVER_PARTY_FRAME_RECOVERY"] = {
     preferredIndex = 3,
 }
 
+function Offhand:RefreshRestoredHUDLayout(restoredName, refresh)
+    if Offhand.isForever and not refresh and not (Offhand.Mainhand and Offhand.Mainhand.CanRefreshRestoredLayout
+        and Offhand.Mainhand:CanRefreshRestoredLayout(restoredName)) then return end
+    local ok, value, moved, activation
+    if Offhand.Mainhand and Offhand.Mainhand.CreateOrUpdateEditModeLayout then
+        ok, value, moved, activation = Offhand.Mainhand:CreateOrUpdateEditModeLayout(refresh and {refreshModern=refresh})
+    end
+    -- The final click-time preflight checks that the player has not
+    -- dismissed the offer. Mark it handled only after the transaction.
+    Offhand._mainhandLayoutAttentionDismissed = true
+    if ok then
+        if activation == "preset" then
+            Offhand:Print(Offhand.L["MAINHAND_GAMEPAD_PRESET_APPLIED"], moved or 0)
+        else
+            Offhand:Print(Offhand.L["MAINHAND_LAYOUT_CREATED"], tostring(value), moved or 0)
+        end
+        if activation == "select" and Offhand.Mainhand.PromptManualLayoutSelection then
+            Offhand.Mainhand:PromptManualLayoutSelection(value)
+        elseif activation ~= "applied" and Offhand.Mainhand.PromptReload then
+            Offhand.Mainhand:PromptReload()
+        end
+    elseif value == "maximum" then
+        Offhand:Print(Offhand.L["MAINHAND_LAYOUT_MAXIMUM"])
+    else
+        Offhand:Print(Offhand.L["MAINHAND_LAYOUT_FAILED"], tostring(value or "unavailable"))
+    end
+    return true
+end
+
 StaticPopupDialogs["OFFHAND_MAINHAND_LAYOUT_ATTENTION"] = {
     text = Offhand.L["WIZARD_STEP_5_BODY"],
     button1 = Offhand.L["MAINHAND_LAYOUT_CREATE"],
     button2 = Offhand.L["FOREVER_EDIT_MODE_NOT_NOW"],
-    OnAccept = function()
-        Offhand._mainhandLayoutAttentionDismissed = true
-        local ok, value, moved, activation
-        if Offhand.Mainhand and Offhand.Mainhand.CreateOrUpdateEditModeLayout then
-            ok, value, moved, activation = Offhand.Mainhand:CreateOrUpdateEditModeLayout()
-        end
-        if ok then
-            if activation == "preset" then
-                Offhand:Print(Offhand.L["MAINHAND_GAMEPAD_PRESET_APPLIED"], moved or 0)
-            else
-                Offhand:Print(Offhand.L["MAINHAND_LAYOUT_CREATED"], tostring(value), moved or 0)
-            end
-            if activation == "select" and Offhand.Mainhand.PromptManualLayoutSelection then
-                Offhand.Mainhand:PromptManualLayoutSelection(value)
-            elseif activation ~= "applied" and Offhand.Mainhand.PromptReload then
-                Offhand.Mainhand:PromptReload()
-            end
-        elseif value == "maximum" then
-            Offhand:Print(Offhand.L["MAINHAND_LAYOUT_MAXIMUM"])
-        else
-            Offhand:Print(Offhand.L["MAINHAND_LAYOUT_FAILED"], tostring(value or "unavailable"))
-        end
+    OnAccept = function(_, restoredName)
+        Offhand:RefreshRestoredHUDLayout(restoredName)
     end,
     OnCancel = function()
         Offhand._mainhandLayoutAttentionDismissed = true
@@ -652,6 +661,7 @@ local function GetGamepadSafePopup()
 
     local function Finish(handler)
         local definition, data = frame.definition, frame.data
+        frame.cancelRestoreOnEscape = nil
         local beforeHide = definition and ((handler == "OnAccept" and definition.offhandAcceptBeforeHide)
             or (handler == "OnAlt" and definition.offhandAltBeforeHide))
         if beforeHide and type(definition[handler]) == "function" then
@@ -676,6 +686,9 @@ local function GetGamepadSafePopup()
     frame:SetScript("OnHide", function(self)
         local definition = self.definition
         local layoutReload = self.popupKey == "OFFHAND_MAINHAND_LAYOUT_RELOAD"
+        local cancelRestore = self.cancelRestoreOnEscape and not Offhand._loggingOut
+            and (not self.IsShown or not self:IsShown())
+        self.cancelRestoreOnEscape = nil
         if self.displayEscape then
             self.displayEscape = nil
             for i = #UISpecialFrames, 1, -1 do
@@ -686,6 +699,7 @@ local function GetGamepadSafePopup()
             end
         end
         self.popupKey, self.definition, self.data = nil, nil, nil
+        if cancelRestore then definition.OnCancel() end
         if definition and type(definition.OnHide) == "function" then
             definition.OnHide(self)
         end
@@ -704,6 +718,9 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
     -- Forever reuses a shared popup for CAMP. A pending display offer can
     -- taint its countdown and block CancelLogout when the timer expires.
     local displayOffer = self.isForever and popupKey == "OFFHAND_DISPLAY_SWITCH"
+    -- Use the same UIParent-sized card for a plain restore as for a restore
+    -- with refresh. Do not change the scale of a shared StaticPopup.
+    local restoreLayout = popupKey == "OFFHAND_FOREVER_RESTORE_LAYOUT"
     local definition = StaticPopupDialogs and StaticPopupDialogs[popupKey]
     local setupPopup = popupKey == "OFFHAND_DOWNLOAD_LINK" or popupKey == "OFFHAND_POWERTOYS_LINK"
         or popupKey == "OFFHAND_SETUP_MANUAL_RELOAD"
@@ -717,6 +734,9 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         or popupKey == "OFFHAND_CONFIRM_MANUAL_LAYOUT_FOREVER"
         or popupKey == "OFFHAND_WIZARD_SKIP_MAINHAND_LAYOUT"
         or popupKey == "OFFHAND_MAINHAND_LAYOUT_RELOAD"
+        or (self.isForever and popupKey == "OFFHAND_MAINHAND_LAYOUT_ATTENTION")
+        or restoreLayout
+        or (popupKey == "OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT" and type(data) == "table" and data.session)
         or popupKey == "OFFHAND_MAINHAND_LAYOUT_SELECT"
         or popupKey == "OFFHAND_HUD_SETUP_REMINDER"
         or popupKey == "OFFHAND_GAMEPAD_AIM"
@@ -724,7 +744,7 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         or (popupKey ~= nil and Offhand.HUDTransfer and Offhand.HUDTransfer.reloadPopup == popupKey)
         or readyPopup
         or displayOffer
-        or (definition and definition.offhandAltBeforeHide)
+        or (definition and (definition.offhandSetupPopup or definition.offhandAltBeforeHide))
     if not self:IsGamepadUIEnabled() and not setupPopup and not recoveryPopup and not helpPopup then
         if StaticPopup_Show then return StaticPopup_Show(popupKey, textArg1, textArg2, data) end
         return nil
@@ -732,7 +752,7 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
 
     if not definition then return nil end
     local frame = GetGamepadSafePopup()
-    if frame.popupKey then frame:Hide() end
+    if frame.popupKey then self:HidePopup(frame.popupKey) end
     frame.popupGeneration = (frame.popupGeneration or 0) + 1
     frame.popupKey, frame.definition, frame.data = popupKey, definition, data
     frame.text:SetJustifyH((recoveryPopup or helpPopup or readyPopup) and "LEFT" or "CENTER")
@@ -802,10 +822,12 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         left = left + buttonWidth + gap
     end
     PositionGamepadSafeFrame(frame, placementBounds)
-    -- Only this keyboard prompt replaces a native hideOnEscape dialog.
-    if displayOffer and UISpecialFrames and not self:IsGamepadUIEnabled() then
+    -- Escape dismisses a keyboard restore just like Keep Current Layout.
+    -- Button clicks, card replacement and temporary hides are handled separately.
+    if (displayOffer or restoreLayout) and UISpecialFrames and not self:IsGamepadUIEnabled() then
         table.insert(UISpecialFrames, "OffhandGamepadSafePopup")
         frame.displayEscape = true
+        frame.cancelRestoreOnEscape = restoreLayout
     end
     frame:Show()
     if setupPopup and not self:IsGamepadUIEnabled() and editValue ~= nil then
@@ -826,6 +848,7 @@ end
 function Offhand:HidePopup(popupKey)
     local frame = self._gamepadSafePopup
     if frame and frame.popupKey == popupKey then
+        frame.cancelRestoreOnEscape = nil
         frame:Hide()
         return true
     end
@@ -891,9 +914,10 @@ function Offhand:InitializePopups()
     partyFrame.button1 = Offhand.L["PROTECTED_HUD_RECOVERY_REPAIR"]
     partyFrame.button2 = Offhand.L["FOREVER_EDIT_MODE_NOT_NOW"]
     local mainhandLayout = StaticPopupDialogs["OFFHAND_MAINHAND_LAYOUT_ATTENTION"]
-    mainhandLayout.text = Offhand.L["WIZARD_STEP_5_BODY"]
-    mainhandLayout.button1 = Offhand.L["MAINHAND_LAYOUT_CREATE"]
+    mainhandLayout.text = Offhand.L[self.isForever and "MAINHAND_LAYOUT_REFRESH_BODY" or "WIZARD_STEP_5_BODY"]
+    mainhandLayout.button1 = Offhand.L[self.isForever and "MAINHAND_LAYOUT_REFRESH" or "MAINHAND_LAYOUT_CREATE"]
     mainhandLayout.button2 = Offhand.L["FOREVER_EDIT_MODE_NOT_NOW"]
+    mainhandLayout.offhandAcceptBeforeHide = self.isForever or nil
 end
 
 local companionNoticePopups = {
@@ -1291,7 +1315,7 @@ function Offhand:RefreshSetupRecoveryPriority()
     end
 end
 
-function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName, metrics)
+function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName, metrics, session)
     if SetupWindowOpen() then self._layoutRecoveryDeferred = true; return false end
     self._layoutRecoveryDeferred = nil
     if Offhand:IsBlizzardInputReserved() then
@@ -1305,7 +1329,9 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
         or "OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT"
     local definition = StaticPopupDialogs[key]
     local gamepad = fallbackName == "Gamepad"
-    definition.offhandAcceptBeforeHide = gamepad or nil
+    local approval
+    -- Preserve StaticPopup's click ordering for a plain keyboard restore too.
+    definition.offhandAcceptBeforeHide = kind == "restore" or gamepad or nil
     if kind == "fallback" then
         definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
         definition.button1 = gamepad and (_G.LAYOUT_STYLE_GAMEPAD or fallbackName) or Offhand.L["FOREVER_USE_MODERN"]
@@ -1313,7 +1339,11 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
             or "FOREVER_SINGLE_SCREEN_LAYOUT_TEXT"]
         local method = Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod()
         local preference = Offhand.ManualCanvas and Offhand.ManualCanvas:GetGeometryPreference()
-        if self:HasCompanionWindowModeRisk(metrics) then
+        if session and session.inactive then
+            text = Offhand.L["FOREVER_INACTIVE_LAYOUT_TEXT"]
+            approval = {session=session}
+            definition.offhandAcceptBeforeHide = true
+        elseif self:HasCompanionWindowModeRisk(metrics) then
             text = CompanionPopupLocale("SPAN_WINDOW_MODE_REMEDY") .. "\n\n" .. text
         elseif (metrics and metrics.manualCanvasState == "EXACT_REQUIRED")
             or (method == "COMPANION" and preference ~= "MANUAL") then
@@ -1339,8 +1369,25 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
         end
         definition.text = text
     else
+        definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
+        definition.button1 = Offhand.L["FOREVER_RESTORE_SAVED_LAYOUT"]
         definition.button2 = Offhand.L[gamepad and "FOREVER_KEEP_CURRENT_LAYOUT" or "FOREVER_KEEP_MODERN"]
         definition.text = Offhand.L["FOREVER_RESTORE_LAYOUT_TEXT"]
+        if session then
+            approval = {name=layoutName, id=session.restoreLayoutID, session=session}
+        end
+        if (session and not session.restoreOnly) or (not session and not gamepad
+            and self.Mainhand and self.Mainhand.CanRefreshRestoredLayout
+            and self.Mainhand:CanRefreshRestoredLayout(layoutName, true)) then
+            approval = approval or {name=layoutName, id=tonumber(OffhandCharDB.foreverEditModeRecovery.restoreLayoutID)}
+            definition.text = Offhand.L["FOREVER_RESTORE_REFRESH_TEXT"]
+            definition.button3 = definition.button1
+            definition.button1 = Offhand.L["FOREVER_RESTORE_REFRESH"]
+            definition.offhandAltBeforeHide = true
+            definition.OnAlt = function()
+                Offhand.HUD:ApplyForeverRecoveryChoice("restore", session and {session=session, restoreOnly=true} or false)
+            end
+        end
     end
     local profile = type(OffhandCharDB) == "table" and type(OffhandCharDB.activeProfile) == "string"
         and OffhandCharDB.activeProfile ~= "" and OffhandCharDB.activeProfile or "Default"
@@ -1349,7 +1396,7 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
         local escaped = string.format(profileLabel, profile):gsub("%%", "%%%%")
         definition.text = definition.text .. "\n\n" .. escaped
     end
-    Offhand:ShowPopup(key, layoutName or "Offhand")
+    Offhand:ShowPopup(key, layoutName or "Offhand", nil, approval)
 end
 
 function Offhand:HideForeverLayoutRecoveryPrompt(kind)
@@ -1998,18 +2045,25 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if Offhand._displayDebounceTimer and Offhand._displayDebounceTimer.Cancel then
             Offhand._displayDebounceTimer:Cancel()
         end
-        Offhand._displayDebounceTimer = C_Timer.NewTimer(0.75, function()
-            if generation ~= Offhand._displayGeometryGeneration then return end
+        local function FinishDisplay()
+            if Offhand._loggingOut or generation ~= Offhand._displayGeometryGeneration then return end
             Offhand._displayDebounceTimer = nil
             Offhand:RunOrQueueCombat(function()
                 -- Combat may delay this callback beyond another display reset.
                 -- Only the newest settled generation may restore geometry.
                 if generation ~= Offhand._displayGeometryGeneration then return end
                 Offhand:ApplyFullLayout()
+                -- Applying a scale can synchronously start another display
+                -- generation. Never repair or restore against its interim size.
+                if generation ~= Offhand._displayGeometryGeneration then return end
+                if Offhand.Viewport and Offhand.Viewport.RefreshForeverTextSize then
+                    Offhand.Viewport:RefreshForeverTextSize()
+                    if Offhand._loggingOut or generation ~= Offhand._displayGeometryGeneration then return end
+                end
                 if Offhand.Recovery and Offhand.Recovery.RepairSettingsPanelSize then
                     Offhand.Recovery:RepairSettingsPanelSize(true)
                 end
-                if Offhand._loggingOut then return end
+                if Offhand._loggingOut or generation ~= Offhand._displayGeometryGeneration then return end
                 local displayMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
                 if Offhand.RawMouse and Offhand.RawMouse.Refresh then
                     Offhand.RawMouse:Refresh(displayMetrics)
@@ -2021,8 +2075,13 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                     Offhand.Canvas:RefreshExternalMapCoordinateFonts()
                 end
                 if generation == Offhand._displayGeometryGeneration then
+                    if displayMetrics then Offhand._settledDisplaySpanned = displayMetrics.isSpanned end
                     Offhand._displayGeometryTransitionActive = false
-                    if library and library.ObserveDisplay and library:HasLinks() then
+                    if Offhand.isForever and Offhand.Bridges and Offhand.Bridges.DisplaySettled then
+                        Offhand.Bridges:DisplaySettled()
+                        if Offhand._loggingOut or generation ~= Offhand._displayGeometryGeneration then return end
+                    end
+                    if Offhand.isForever or (library and library.ObserveDisplay and library:HasLinks()) then
                         if Offhand.isRetail and not Offhand.isForever then
                             Offhand.Mainhand:UpdateWindowModeLayout(displayMetrics)
                         elseif Offhand.HUD and Offhand.HUD.UpdateForeverRecoveryLayout then
@@ -2043,7 +2102,22 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                     if not companionNotice and Offhand.CharacterSetup then Offhand.CharacterSetup:Refresh() end
                 end
             end)
-        end)
+        end
+        local viewport = Offhand.Viewport
+        local candidate = viewport and viewport.ReadSpanCandidate and viewport:ReadSpanCandidate()
+        if candidate then
+            local plan = _G.OffhandCompanionTopology
+            Offhand._displayDebounceTimer = C_Timer.NewTimer(0.05, function()
+                if Offhand._loggingOut or generation ~= Offhand._displayGeometryGeneration then return end
+                if plan == _G.OffhandCompanionTopology and candidate == viewport:ReadSpanCandidate() then
+                    FinishDisplay()
+                else
+                    Offhand._displayDebounceTimer = C_Timer.NewTimer(0.70, FinishDisplay)
+                end
+            end)
+        else
+            Offhand._displayDebounceTimer = C_Timer.NewTimer(0.75, FinishDisplay)
+        end
     end
 end)
 
@@ -2065,6 +2139,7 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
     end
     if isApplyingLayout then return end
     isApplyingLayout = true
+    local displayPass = Offhand._displayGeometryTransitionActive and Offhand._displayGeometryGeneration
 
     local success, err = pcall(function()
         if Offhand.WorkspaceProfiles and Offhand.Viewport then
@@ -2073,7 +2148,9 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         if preserveGlobalScale ~= true and Offhand.Viewport and Offhand.Viewport.ApplyGlobalScale then
             Offhand.Viewport:ApplyGlobalScale()
         end
+        if displayPass and displayPass ~= Offhand._displayGeometryGeneration then return end
         if Offhand.Bridges then Offhand.Bridges:RefreshScale() end
+        if displayPass and displayPass ~= Offhand._displayGeometryGeneration then return end
         if Offhand.WorkspaceToggleKeys then Offhand.WorkspaceToggleKeys:Refresh() end
         if Offhand.UpdateViewport then
             Offhand:UpdateViewport()
@@ -2091,6 +2168,9 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         if Offhand.WorkspaceScale then Offhand.WorkspaceScale:Refresh() end
         if Offhand.ZoneMap then Offhand.ZoneMap:Refresh() end
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
+        if metrics and not displayPass and not Offhand._displayGeometryTransitionActive then
+            Offhand._settledDisplaySpanned = metrics.isSpanned
+        end
         if Offhand.CanvasChat and Offhand.CanvasChat.UpdateMainhandBounds then
             Offhand.CanvasChat.UpdateMainhandBounds(metrics)
         end
@@ -2130,7 +2210,7 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         end
     end)
 
-    if success and Offhand.WorkspaceProfiles then
+    if success and Offhand.WorkspaceProfiles and (not displayPass or displayPass == Offhand._displayGeometryGeneration) then
         success,err=pcall(Offhand.WorkspaceProfiles.Refresh,Offhand.WorkspaceProfiles)
     end
     isApplyingLayout = false

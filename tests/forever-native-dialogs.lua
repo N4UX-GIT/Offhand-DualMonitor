@@ -57,7 +57,7 @@ local function frame()
     function value:IsShown() return self.shown end
     function value:IsForbidden() return self.forbidden == true end
     function value:IsProtected() return self.protected == true end
-    function value:GetParent() return UIParent end
+    function value:GetParent() return self.parent or UIParent end
     function value:IsUserPlaced() return self.userPlaced == true end
     function value:CanChangeProtectedState() return self.allowCombatPlacement == true end
     function value:IsAnchoringRestricted() return self.restricted == true end
@@ -107,7 +107,7 @@ local function frame()
 end
 GuildInviteFrame, ChatConfigFrame, StaticPopup1, StaticPopup2 = frame(), frame(), frame(), frame()
 StaticPopup_SetUpPosition = function(dialog)
-    dialog.points = {{"TOP", UIParent, "TOP", 0, -135}}
+    dialog.points = {dialog.customPoint or {"TOP", UIParent, "TOP", 0, -135}}
     return "native-position"
 end
 StaticPopupSpecial_Show = function(dialog)
@@ -120,9 +120,9 @@ StaticPopup_FindVisible = function(which)
         if popup.which == which and popup.shown then return popup end
     end
 end
-local stackedInvite
+local stackedInvite, nextPopupSlot
 StaticPopup_Show = function(which)
-    local dialog = stackedInvite and StaticPopup2 or StaticPopup1
+    local dialog = nextPopupSlot or (stackedInvite and StaticPopup2 or StaticPopup1)
     dialog.which = which
     StaticPopup_SetUpPosition(dialog)
     if stackedInvite then dialog.points = {{"TOP", StaticPopup1, "BOTTOM", 0, 0}} end
@@ -333,10 +333,112 @@ StaticPopup1.rejectPlacement = true
 StaticPopup_Show("PARTY_INVITE")
 assert(StaticPopup1.points[1][3] == "TOP", "a failed combat write must restore the native point")
 StaticPopup1.rejectPlacement = nil
+local failedWrites = StaticPopup1.writes
+StaticPopup_SetUpPosition(StaticPopup1)
+assert(StaticPopup1.writes == failedWrites, "do not retry a rejected root during the same combat")
+StaticPopup_Hide()
+nextPopupSlot = StaticPopup2
+StaticPopup2.allowCombatPlacement = true
+StaticPopup_Show("PARTY_INVITE")
+assert(StaticPopup2.points[1][3] == "BOTTOMLEFT", "a failed write on another root must not strand the next invite")
+flush()
+leaveCombat()
+
+-- When Blizzard reorders the stack, a rejected root can become a child.
+-- It still must not be written, but the new root can be moved.
+combat = true
+StaticPopup2.rejectPlacement = true
+StaticPopup_SetUpPosition(StaticPopup2)
+StaticPopup2.rejectPlacement = nil
+local secondWrites = StaticPopup2.writes
+StaticPopup1.which, StaticPopup1.shown = "OTHER_POPUP", true
+StaticPopup2.points = {{"TOP", StaticPopup1, "BOTTOM", 0, 0}}
+StaticPopup_SetUpPosition(StaticPopup1)
+assert(StaticPopup1.points[1][3] == "BOTTOMLEFT" and StaticPopup2.writes == secondWrites,
+    "an earlier rejection on a child must not block a different root")
+StaticPopup2.shown, nextPopupSlot = false, nil
 flush()
 leaveCombat()
 StaticPopup_Hide()
 flush()
+
+-- A bottom-aligned landscape game with a taller portrait workspace. At
+-- 1x the native y=1785 is in the gap above the 1080-high game.
+metrics.gameLeft, metrics.gameRight, metrics.gameTop = 0, 1920, 1080
+for _, which in ipairs({"PARTY_INVITE", "GROUP_INVITE_CONFIRMATION", "LOOT_BIND", "CONFIRM_LOOT_ROLL"}) do
+    combat = true
+    local data = {}
+    StaticPopup1.data, StaticPopup1.scale = data, 1.4
+    local popup = StaticPopup_Show(which)
+    local function checkPosition()
+        local p = popup.points[1]
+        assert(p[1] == "TOP" and p[2] == UIParent and p[3] == "BOTTOMLEFT"
+            and p[4] == 480 and p[5] == 405, which .. " must use the scaled Mainhand top during combat")
+        assert(popup.data == data and popup.shown and popup.which == which)
+    end
+    checkPosition()
+    StaticPopup_SetUpPosition(popup)
+    checkPosition()
+    flush()
+    checkPosition()
+    StaticPopup_Hide()
+    flush()
+    leaveCombat()
+    assert(not popup.shown and popup.points[1][3] == "TOP", "never reopen an expired combat prompt")
+    StaticPopup1.scale, StaticPopup1.data = 0.7, nil
+end
+
+combat = true
+LFGInvitePopup = frame()
+LFGInvitePopup.allowCombatPlacement = true
+local findVisible = StaticPopup_FindVisible
+StaticPopup_FindVisible = nil
+StaticPopupSpecial_Show(LFGInvitePopup)
+assert(LFGInvitePopup.points[1][3] == "BOTTOMLEFT" and LFGInvitePopup.points[1][4] == 960
+    and LFGInvitePopup.points[1][5] == 945, "role selection invites use a separate native frame")
+StaticPopup_FindVisible = findVisible
+assert(addon.HUDTransientPolicy.IsNativeDialogRoot(LFGInvitePopup), "generic rescue must yield to role invites")
+-- A new ordinary popup sorts ahead of the visible special. Blizzard
+-- rewrites the links before showing it. Only the new root may move.
+StaticPopup1.which, StaticPopup1.shown = "OTHER_POPUP", false
+LFGInvitePopup.points = {{"TOP", StaticPopup1, "BOTTOM", 0, 0}}
+StaticPopup_SetUpPosition(StaticPopup1)
+assert(StaticPopup1.points[1][3] == "BOTTOMLEFT" and LFGInvitePopup.points[1][2] == StaticPopup1)
+StaticPopupSpecial_Hide(LFGInvitePopup)
+flush()
+leaveCombat()
+
+for _, flag in ipairs({"protected", "restricted", "secret", "userPlaced", "forbidden", "parent"}) do
+    combat = true
+    local writes = StaticPopup1.writes
+    StaticPopup1[flag] = flag == "parent" and {} or true
+    StaticPopup_Show("GROUP_INVITE_CONFIRMATION")
+    assert(StaticPopup1.writes == writes, flag .. " must prevent combat placement")
+    StaticPopup1[flag] = nil
+    StaticPopup_Hide()
+    flush()
+    leaveCombat()
+end
+combat = true
+for _, anchor in ipairs({{"TOP", UIParent, "TOP", 10, -135}, {"TOP", UIParent, "TOP", 0, -50},
+    {"TOP", {}, "BOTTOM", 0, 0}, {"CENTER", UIParent, "CENTER", 0, 0}}) do
+    StaticPopup1.customPoint = anchor
+    local writes = StaticPopup1.writes
+    StaticPopup_Show("LOOT_BIND")
+    assert(StaticPopup1.writes == writes, "leave nonstandard anchors alone in combat")
+    StaticPopup_Hide()
+end
+StaticPopup1.customPoint = nil
+addon.db.seamRedirect = false
+StaticPopup_Show("LOOT_BIND")
+assert(StaticPopup1.points[1][3] == "TOP", "respect disabled automatic redirection")
+addon.db.seamRedirect, metrics.isSpanned = true, false
+StaticPopup_Show("LOOT_BIND")
+assert(StaticPopup1.points[1][3] == "TOP", "leave single-screen placement alone")
+StaticPopup_Hide()
+flush()
+leaveCombat()
+metrics.isSpanned = true
 StaticPopup1.allowCombatPlacement, StaticPopup2.allowCombatPlacement = nil, nil
 
 -- The portrait workspace on the right leaves a physical void above Mainhand.

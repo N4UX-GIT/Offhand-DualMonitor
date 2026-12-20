@@ -426,7 +426,7 @@ local function Apply(c, request)
         local ok, result = pcall(C_EditMode.OnLayoutAdded, id, true, false)
         if not ok or result == false then return false, "failed" end
     elseif changed or not active then
-        local ok, result = pcall(C_EditMode.SetActiveLayout, id)
+        local ok, result = Mainhand:ActivateNativeLayout(id)
         if not ok or result == false then return false, "failed" end
     end
     local confirmed, selected = ReadBack(c, slot)

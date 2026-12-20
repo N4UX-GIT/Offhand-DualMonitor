@@ -203,4 +203,47 @@ Calls(1, "with the service back the tooltip is queued again")
 Diag("LibQTipLib=49 LibQTipTooltips=7 LibQTipQueued=9", "diagnostics must show the library, frames and queued shows")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
-print("PASS: LibQTip bridge (inert off Forever, nothing without the library, late library, sweep, OnShow queue with spillOnly, recycled frames, hook once, upgrade re-hook)")
+-- 11. Decursive 2.9.0-RC5-forever, LibQTip-1.0 minor 49. AcquireTooltip creates
+-- a persistent scrollFrame child. InitializeTooltip hides the root. HookScript
+-- calls geterrorhandler() directly and returns normally, even inside pcall.
+Client.Reset()
+Client.LoadOffhand()
+Recorder()
+lib = DefineQTip({})
+DefineLibStub(lib, 49)
+Client.Load(PATH)
+Client.Tick()
+local reported, ownerShows = 0, 0
+local restricted = Client.Frame(nil, UIParent, { shown = false })
+function restricted:HookScript() reported = reported + 1 end
+table.insert(lib.tooltipHeap, restricted)
+local decursive = lib:Acquire("DecursiveDebuffFrameHelp")
+assert(reported == 0, "Acquire must never call the LibQTip HookScript override")
+Diag("LibQTipTooltips=0", "a missing native observer must not mark the tooltip watched")
+local scroll = Client.Frame(nil, decursive, { kind = "ScrollFrame", shown = false })
+decursive.scrollFrame = scroll
+-- The mock does not propagate visibility changes to children automatically.
+local function ownerShow()
+    ownerShows = ownerShows + 1
+    scroll:Show()
+end
+decursive:SetScript("OnShow", ownerShow)
+decursive:SetScript("OnHide", function() scroll:Hide() end)
+Client.Tick("layout")
+Calls(0, "a hidden tooltip must wait for its owner to show it")
+decursive:Show()
+Calls(1, "the scroll frame becoming visible queues the tooltip once")
+LastCall(decursive, "Decursive corner hover")
+lib:Release(decursive)
+local reused = lib:Acquire("DecursiveGenInfo")
+assert(reused == decursive, "the scroll frame must remain on the pooled tooltip")
+Client.Tick("layout")
+reused:Show()
+Calls(2, "one queue on the next hover after release")
+LastCall(reused, "reused Decursive tooltip")
+assert(ownerShows == 2 and reused:GetScript("OnShow") == ownerShow, "owner script must remain intact")
+assert(reported == 0, "recycling and sweeps must never call the LibQTip HookScript override")
+Diag("LibQTipTooltips=1 LibQTipQueued=2", "one native observer across two tooltip uses")
+assert(next(Client.Errors()) == nil, "restricted tooltips must raise no bridge errors")
+
+print("PASS: LibQTip bridge (inert off Forever, nothing without the library, late library, sweep, OnShow queue with spillOnly, recycled frames, hook once, upgrade re-hook, Decursive)")

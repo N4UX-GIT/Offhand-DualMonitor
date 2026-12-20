@@ -36,11 +36,16 @@ local function ReadMapNumber(getter, arg)
     if ok and IsPublicNumber(value) then return value end
 end
 
-local function ShownWorldMapValue(method)
+local function ShownWorldMap()
     local frame = _G.WorldMapFrame
     if not IsPublic(frame) or not frame or (frame.IsForbidden and frame:IsForbidden()) then return end
     local shown = frame:IsShown()
-    if IsPublic(shown) and shown and type(frame[method]) == "function" then return frame[method](frame) end
+    if IsPublic(shown) and shown then return frame end
+end
+
+local function ShownWorldMapValue(method)
+    local frame = ShownWorldMap()
+    if frame and type(frame[method]) == "function" then return frame[method](frame) end
 end
 
 local function DescribeWorldMapView()
@@ -243,10 +248,23 @@ function Placement.RefreshNativeMainhandOrigin(metrics, enabled)
             return
         end
     end
+    local changed = false
     for key, value in pairs(desired) do
-        if expected[key] ~= value then SetUIPanelLayoutAttribute(key, value) end
+        if expected[key] ~= value then
+            SetUIPanelLayoutAttribute(key, value)
+            changed = true
+        end
     end
     appliedPanelOffsets = desired ~= stockPanelOffsets and desired or nil
+    -- A resize or scale restore can lay out an open World Map using the old
+    -- spanned origin. Setting the defaults only affects future transactions.
+    -- Reflow the native slots once, after releasing all offsets we owned.
+    if changed and enabled and metrics and metrics.isSpanned == false
+        and type(UpdateUIPanelPositions) == "function" then
+        local map = ShownWorldMap()
+        if map and Offhand.Bridges and Offhand.Bridges:ShouldPreserveSingleScreenPosition(map, metrics) then return end
+        pcall(UpdateUIPanelPositions)
+    end
 end
 
 function Placement.InstallSingleScreen(Canvas, services)

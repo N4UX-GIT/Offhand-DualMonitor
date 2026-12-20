@@ -238,11 +238,20 @@ end
 
 local events = CreateFrame and CreateFrame("Frame") or nil
 if events then
+    if Offhand.isForever then events:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED") end
     for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "DISPLAY_SIZE_CHANGED",
         "UI_SCALE_CHANGED", "PLAYER_REGEN_ENABLED" }) do
         events:RegisterEvent(event)
     end
     events:SetScript("OnEvent", function(_, event, arg1)
+        -- The user can select Modern without resizing the window. Its
+        -- single-screen points need the same review as a span transition.
+        if event == "EDIT_MODE_LAYOUTS_UPDATED" then
+            if Offhand.db and not Offhand._loggingOut and Mainhand.RefreshModernRoots then
+                Mainhand:RefreshModernRoots()
+            end
+            return
+        end
         Mainhand:Update(event)
         if event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED"
             or (event == "ADDON_LOADED" and arg1 == "Blizzard_CompactRaidFrames") then

@@ -1,0 +1,23 @@
+# Forever pre-audit run, 20 December 2026
+
+Offhand 2.1.5-beta.53 hud-recovery-87 on Forever 1.60.1.71542, Companion 2.1.9-beta.9. ZIP SHA-256 `8726f0f8aef2baa2a9e66e97766c15f71e7a114c6626a78b071d801efb8839b0`. Two 2560 × 1440 monitors, Mainhand right. All times local. Locations are physical pixels from bottom left. Measurements come from a temporary addon in the live client outside combat. Frame placement tests used programmatic drop positions and the actual drag-stop path. They do not check physical pointer capture.
+
+## DPP and the small map
+
+DPP 0.8.7 at 13:11:00 after spanning had a 516 × 348 small-map frame at (2594,660), a 504 × 336 clip at (2600,666) and 1814 × 1210 content at (1503,666), map 1453. The content covered the clip. Chat started at x=2602 and personal resources at x=3228. The earlier delayed chat jump following two clears in the same DPP update did not recur after initial placement. An initial resize sample could precede correction by about 181 ms. Bounds alone do not prove every tile painted or exclude single-frame flicker.
+
+## Panels and persistence
+
+Between 13:16 and 13:18 Spellbook, Talents, Group Finder, native map, Social and Collections each closed and reopened at the dropped position on both sides. Mainhand x=2752, workspace x=120 except the expanded native map at x=24. The two PlayerSpells views used different sizes. Character used the normal C key and moved between x=120 and x=2752. Tests used a disposable copy of Modern and compared exports before removing it.
+
+13:11:37 combined bag 2030,14 516x416. Enabled Baganator on the character with it still visible. After reload at 13:11:47 only its 523x574 backpack was visible at 2022,14 before any bag key. Keep-open enabled and B bound to OffhandWorkspaceToggleKey. B between the 13:11:54 and 13:11:55 samples kept Baganator open at 2022,14. Used Baganator's X at 13:11:56 then reloaded. Still closed at 13:12:12. B at 13:12:13 opened at 2037,26 with right edge exactly 2560. Reload restored with a margin at 2022,26. Live character outside combat on a 5120x1440 span. Physical coordinates measured from lower left by a temporary addon. It activated the vendor close button and saved the character addon selection. B was keyboard input. No new recorded Lua errors.
+
+13:13:21 expanded map 14,71 2531x1340, Baganator 2022,26 523x574, detached Chattynator host 1979,36 521x1380 and Blizzard Character 120,709 757x581. C closed Character prior to reload. It stayed closed at 13:13:37. Restored window, exited normally and launched another process through Battle.net. 13:15:59 re-spanned physical displays before panel input. All three open bounds matched and Character remained closed. At 13:16:02 C restored the same Character bounds. Two 2560x1440 monitors with Mainhand on the right. Compared the visible Chattynator window referenced by its hyperlink handler. Physical pixels rounded to the nearest integer. This tested persistence of overlapping saved windows. No new recorded Lua errors. OpenMap 0.8.19.2, Baganator 876, Syndicator 296 and Chattynator 250 were active for the restart.
+
+With three physical displays and two 800 × 1080 custom regions, oversized Character returned to Mainhand on both sides. At 1000 × 1080 the body and tabs measured 757 + 77 px wide. The right workspace restored x=5240 at 13:32:57 and the left x=120 at 13:33:13. A first attempt to widen the span triggered a Windows commit warning and was cancelled. After memory recovered the first resize reverted to 2530 px, and the next span held 6120 px. This is a remaining resize caveat.
+
+The separate character logout check kept the 5120 × 1440 span. At 13:12:42 the map was at (14,71), Character at (120,709) and the replacement bag at (2022,26). On re-entry the map appeared before Character. All three positions matched by 13:13:09, and the newly enabled Chattynator host was visible at (1979,36). This check used 87. The full process restart was repeated on [88](HUD-RECOVERY-88.md).
+
+## Evidence boundary
+
+The shared wow-addon-knowledge status, query and Forever manifest check informed this work. The build-specific declarations had coverage gaps. The local 1.60.1.71542 UI source at d3c9f5a, installed providers and live measurements informed the decisions. Earlier harness-only scripted Character opens triggered protected status-bar errors. The physical C route replaced those opens. The helper also encountered a blocked logout on an earlier build. No new errors were captured on 87. Combat, controller use, flight, other clients and reporter acceptance remain open. See the [community review](COMMUNITY-REVIEW-2026-12-20.md) for changes made after this run.

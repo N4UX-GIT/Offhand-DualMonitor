@@ -39,26 +39,25 @@ end
 
 local combatGeometryMethods = {"GetLeft", "GetTop", "GetWidth", "GetHeight", "GetEffectiveScale"}
 
+local function CanMoveNativeRoot(frame)
+    return HasFlag(frame, "IsForbidden", false)
+        and HasFlag(frame, "IsProtected", false)
+        and HasFlag(frame, "CanChangeProtectedState", true)
+        and HasFlag(frame, "IsAnchoringRestricted", false)
+        and HasFlag(frame, "IsAnchoringSecret", false)
+end
+
 local function CanRepairCombatAnchor(frame, state, allowFirstBackpackOpen)
     -- This is permission to attempt one root-only correction, not proof of
     -- native item-action/taint safety. Unknown or secret security state yields.
-    if not state or state.combatPlacementFailed
-        or not HasFlag(frame, "IsForbidden", false)
-        or not HasFlag(frame, "IsProtected", false)
-        or not HasFlag(frame, "CanChangeProtectedState", true)
-        or not HasFlag(frame, "IsAnchoringRestricted", false)
-        or not HasFlag(frame, "IsAnchoringSecret", false) then return false end
+    if not state or state.combatPlacementFailed or not CanMoveNativeRoot(frame) then return false end
     local ok, parent = pcall(frame.GetParent, frame)
     if not ok or not IsPlainValue(parent) then return false end
     if parent == UIParent then return state.nativeInitialized == true end
     -- Separate native bags retain Blizzard's container parent. Do not reparent
     -- them or mistake this known native ancestry for replacement-addon ownership.
     if not ContainerFrameContainer or parent ~= ContainerFrameContainer
-        or not HasFlag(parent, "IsForbidden", false)
-        or not HasFlag(parent, "IsProtected", false)
-        or not HasFlag(parent, "CanChangeProtectedState", true)
-        or not HasFlag(parent, "IsAnchoringRestricted", false)
-        or not HasFlag(parent, "IsAnchoringSecret", false) then return false end
+        or not CanMoveNativeRoot(parent) then return false end
     local parentOK, ancestor = pcall(parent.GetParent, parent)
     if not parentOK or not IsPlainValue(ancestor) or ancestor ~= UIParent then return false end
     if state.nativeInitialized then return true end
@@ -261,13 +260,14 @@ function Adapter.Install(Canvas, services)
         return nil, nil
     end
 
-    local function GetForeverNativeBagTarget(frame, position, onWorkspace, allowScale)
+    local function GetForeverNativeBagTarget(frame, position, onWorkspace, allowScale, anchorOnly)
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
             and WithWorkspace(Offhand.Viewport:GetMetrics())
         if not metrics or not metrics.isSpanned or not frame then return nil end
         if onWorkspace and Offhand.WorkspaceRegions then metrics=Offhand.WorkspaceRegions:ForFrame(metrics,frame,position) end
 
         local sizing=Offhand.WorkspaceScale
+        if anchorOnly and sizing and sizing:GetSetting(metrics) ~= 1 then return nil end
         local previousFit=scaleFitFallbacks[frame]
         -- At native size, recompute fit when the bag changes dimensions. The
         -- scaled fallback cache is only needed to avoid scale writes each poll.
@@ -406,18 +406,34 @@ function Adapter.Install(Canvas, services)
         end, Canvas)
     end
 
+    -- A native bag dresser may reclaim a bag anchored to its own parent
+    -- on the next frame. Give direct UIParent children a distinct origin
+    -- in the same coordinate space, keeping the item tree and parent intact.
+    local bagOrigin
+    local function NativeBagOrigin(frame)
+        if not Offhand.Bridges or not HasFlag(frame, "GetParent", UIParent)
+            or not Offhand.Bridges:HasRole("bags.nativeWindowAnchor") then return UIParent end
+        if not bagOrigin then
+            bagOrigin = CreateFrame("Frame", nil, UIParent)
+            bagOrigin:SetSize(1, 1)
+            bagOrigin:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 0, 0)
+        end
+        return bagOrigin
+    end
+
     -- This restore deliberately bypasses the generic panel lifecycle. It does not
     -- demodalize the bag, change UIPanel metadata, or run any Blizzard bag
     -- function. Keeping mutations to the root anchor (plus clearing the stale
     -- user-placed layout cache flag and Bg layer out of combat) preserves the
     -- isolation boundary for protected item-button clicks on Forever.
-    local function RestoreForeverNativeBagRoot(frame, state)
+    local function RestoreForeverNativeBagRoot(frame, state, anchorOnly)
         if not Offhand.isForever
             or not Offhand.db or not Offhand.db.enabled or not frame
             or not frame.IsShown or not frame:IsShown() then return false end
         local inCombat = IsCombatRestricted()
-        if inCombat and not CanRepairCombatAnchor(frame, state, Offhand.db.keepBagToggleOpen) then return false end
-        if not inCombat then
+        if inCombat and (anchorOnly or not CanRepairCombatAnchor(frame, state, Offhand.db.keepBagToggleOpen)) then return false end
+        local fullRestore = not inCombat and not anchorOnly
+        if fullRestore then
             if HasFlag(frame, "IsForbidden", false) and frame.SetUserPlaced
                 and (not frame.IsUserPlaced or HasFlag(frame, "IsUserPlaced", true)) then
                 pcall(frame.SetUserPlaced, frame, false)
@@ -440,7 +456,7 @@ function Adapter.Install(Canvas, services)
             end
         end
         local x, y, frameScale, parentScale, fitFallback =
-            GetForeverNativeBagTarget(frame, position, onWorkspace, not inCombat)
+            GetForeverNativeBagTarget(frame, position, onWorkspace, fullRestore, anchorOnly)
         if not x then return false end
         if fitFallback and not position and scaleFitFallbacks[frame] then
             local fallback=scaleFitFallbacks[frame]
@@ -453,7 +469,7 @@ function Adapter.Install(Canvas, services)
             actualLeft = actualLeft * frameScale / parentScale
             actualTop = actualTop * frameScale / parentScale
             if math.abs(actualLeft - x) < 0.75 and math.abs(actualTop - y) < 0.75 then
-                if not inCombat and Offhand.CanvasPersistence then
+                if fullRestore and Offhand.CanvasPersistence then
                     Offhand.CanvasPersistence.RememberFitFallback(frame,fitFallback and position or nil)
                 end
                 return true
@@ -461,9 +477,10 @@ function Adapter.Install(Canvas, services)
         end
 
         local pointFactor = parentScale / frameScale
+        local origin = inCombat and UIParent or NativeBagOrigin(frame)
         local ok = pcall(function()
             frame:ClearAllPoints()
-            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x * pointFactor, y * pointFactor)
+            frame:SetPoint("TOPLEFT", origin, "BOTTOMLEFT", x * pointFactor, y * pointFactor)
             if inCombat then
                 -- Some native restrictions reject a call without throwing. A
                 -- successful pcall alone must not trigger an every-frame retry.
@@ -475,7 +492,7 @@ function Adapter.Install(Canvas, services)
                 end
             end
         end)
-        if ok and not inCombat and Offhand.CanvasPersistence then
+        if ok and fullRestore and Offhand.CanvasPersistence then
             Offhand.CanvasPersistence.RememberFitFallback(frame,fitFallback and position or nil)
         end
         if not ok and inCombat and state then state.combatPlacementFailed = true end
@@ -703,9 +720,35 @@ function Adapter.Install(Canvas, services)
         return false
     end
 
+    -- Forever assigns the native corner during the open. After the binding
+    -- returns, move only the new combined root before the first controller
+    -- update. Leave fitting, artwork, handle and ownership to the controller.
+    local function PlaceJustOpenedCombinedBag()
+        local frame = _G.ContainerFrameCombinedBags
+        local state = frame and foreverNativeBagState[frame]
+        if not state or state.wasShown or state.dragging or state.pendingOpenProfile
+            or Offhand._loggingOut or Offhand._displayGeometryTransitionActive
+            or not Offhand.db or not Offhand.db.enabled or IsCombatRestricted()
+            or not CanManagePanelsFromAddon() or not IsSpannedLayoutActive()
+            or (Offhand.HasCustomBagAddon and Offhand.HasCustomBagAddon())
+            or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
+            or not CanMoveNativeRoot(frame) or not HasFlag(frame, "IsShown", true)
+            or not HasFlag(frame, "GetParent", UIParent) or not HasFlag(frame, "GetNumPoints", 1) then return end
+        local ok, point, relative, target, x, y = pcall(frame.GetPoint, frame, 1)
+        if not ok or not IsPlainValue(point) or not IsPlainValue(relative) or not IsPlainValue(target)
+            or point ~= "BOTTOMRIGHT" or target ~= point or not relative then return end
+        -- DefaultUI++ 0.8.5 Dress.arrange uses an anonymous UIParent child
+        -- with zero inset. Other non-native points must wait for the poll.
+        if relative ~= UIParent and not (IsPlainValue(x) and IsPlainValue(y) and x == 0 and y == 0
+            and Offhand.Bridges and Offhand.Bridges:HasRole("bags.nativeWindowAnchor")
+            and HasFlag(relative, "IsForbidden", false) and HasFlag(relative, "GetParent", UIParent)
+            and HasFlag(relative, "GetName", nil)) then return end
+        RestoreForeverNativeBagRoot(frame, state, true)
+    end
+
     -- Secure post-hooks observe only the global close/toggle transaction. They do
     -- not replace a Blizzard function, call a bag API from its native stack, or
-    -- attach anything to ContainerFrame. Deferring the decision until OnUpdate
+    -- attach anything to ContainerFrame. Deferring the close decision until OnUpdate
     -- allows ToggleAllBags/ToggleBag to label B-key closes as explicit after their
     -- nested CloseAllBags call has returned. Forever's Escape binding enters
     -- ToggleGameMenu, whose first CloseAllBags currently consumes the toggle; its
@@ -727,6 +770,7 @@ function Adapter.Install(Canvas, services)
             -- higher-level Game Menu/Settings markers in the same event turn and
             -- excludes those native navigation transactions before clearing state.
             Canvas._foreverNativeBagExplicitCloseObserved = true
+            PlaceJustOpenedCombinedBag()
         end
         if CloseAllBags and not Canvas._foreverNativeCloseAllBagsObserved then
             Canvas._foreverNativeCloseAllBagsObserved = true

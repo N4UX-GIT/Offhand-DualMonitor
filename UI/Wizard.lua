@@ -29,6 +29,18 @@ local function HUDTransfer()
     if transfer and transfer.ShowPreview and transfer:IsAvailable() then return transfer end
 end
 
+-- A suite that owns an entire native account layout can complete the HUD
+-- step itself. Building a separate character row would compete for activation.
+local function SuiteWizard()
+    local registry = Offhand.Bridges
+    if not registry or not registry.GetRoleOwners then return end
+    local _, entries = registry:GetRoleOwners("hud.layoutSignature", function(entry)
+        return entry.suitePattern ~= nil
+    end)
+    local owner = entries and #entries == 1 and entries[1].wizard
+    if owner and type(owner.apply) == "function" then return owner end
+end
+
 local function WizardFit(transfer)
     if transfer and transfer.GetWizardFit then
         local ok, fit = pcall(transfer.GetWizardFit, transfer)
@@ -729,7 +741,7 @@ function Wizard:CreateFrame()
         scaleEditBox:SetBackdropColor(0.04, 0.04, 0.06, 0.9)
         scaleEditBox:SetBackdropBorderColor(0.35, 0.33, 0.28, 0.9)
     end
-    scaleEditBox:SetText(string.format("%.0f%%", ((Offhand.db and Offhand.db.hudScale) or 0.70) * 100))
+    scaleEditBox:SetText(string.format("%.0f%%", Controls.GetHUDScale() * 100))
     f.scaleEditBox = scaleEditBox
     if Offhand.SetTooltip then
         Offhand:SetTooltip(scaleEditBox, L["WIZARD_SCALE_EDIT_TIP_TITLE"], L["WIZARD_SCALE_EDIT_TIP_DESC"])
@@ -775,11 +787,7 @@ function Wizard:CreateFrame()
     scaleSlider.thumb = scaleThumb
     Controls.StyleSlider(scaleSlider)
 
-    scaleSlider.SetValueDirect = function(self, val)
-        self._isDirect = true
-        self:SetValue(val)
-        self._isDirect = nil
-    end
+    scaleSlider.SetValueDirect = Controls.SelectHUDScale
 
     local function CommitScaleEditBox()
         local txt = scaleEditBox:GetText()
@@ -788,7 +796,7 @@ function Wizard:CreateFrame()
             scaleSlider:SetValueDirect(parsed)
             scaleEditBox:SetText(string.format("%.0f%%", parsed * 100))
         else
-            local cur = (Offhand.db and Offhand.db.hudScale) or 0.70
+            local cur = Controls.GetHUDScale()
             scaleEditBox:SetText(string.format("%.0f%%", cur * 100))
         end
         if scaleEditBox.ClearFocus then scaleEditBox:ClearFocus() end
@@ -796,7 +804,7 @@ function Wizard:CreateFrame()
 
     scaleEditBox:SetScript("OnEnterPressed", function() CommitScaleEditBox() end)
     scaleEditBox:SetScript("OnEscapePressed", function(s)
-        local cur = (Offhand.db and Offhand.db.hudScale) or 0.70
+        local cur = Controls.GetHUDScale()
         s:SetText(string.format("%.0f%%", cur * 100))
         if s.ClearFocus then s:ClearFocus() end
     end)
@@ -824,11 +832,14 @@ function Wizard:CreateFrame()
     local btnScaleReset = CreateFrame("Button", nil, card4, "UIPanelButtonTemplate")
     btnScaleReset:SetSize(138, 22)
     btnScaleReset:SetPoint("LEFT", btnScalePlus, "RIGHT", 12, 0)
-    btnScaleReset:SetText(L["WIZARD_BTN_SCALE_RESET"])
-    btnScaleReset:SetScript("OnClick", function()
-        scaleSlider:SetValueDirect(0.70)
-    end)
-    if Offhand.SetTooltip then Offhand:SetTooltip(btnScaleReset, L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"], L["WIZARD_BTN_SCALE_RESET_TIP_DESC"]) end
+    if Offhand.Viewport and Offhand.Viewport.CanUseNativeHUDScale and Offhand.Viewport:CanUseNativeHUDScale() then
+        btnScaleReset:SetText(_G.RESET or L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"])
+        Controls.BindNativeHUDScaleReset(btnScaleReset, function() f:UpdateState() end)
+    else
+        btnScaleReset:SetText(L["WIZARD_BTN_SCALE_RESET"])
+        btnScaleReset:SetScript("OnClick", function() scaleSlider:SetValueDirect(0.70) end)
+        if Offhand.SetTooltip then Offhand:SetTooltip(btnScaleReset, L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"], L["WIZARD_BTN_SCALE_RESET_TIP_DESC"]) end
+    end
 
     -- Physical-pixel-delta drag controller (scale-independent)
     local DRAG_PIXELS = 600
@@ -842,7 +853,7 @@ function Wizard:CreateFrame()
             local pixelDelta = curX - s._dragStartX
             local newVal = math.max(0.25, math.min(1.25, s._dragStartVal + pixelDelta * (1.00 / DRAG_PIXELS)))
             newVal = math.floor((newVal / 0.01) + 0.5) * 0.01
-            Offhand.db.hudScale = newVal
+            Controls.SetHUDScale(newVal)
             scaleValText:SetText(string.format(L["WIZARD_SCALE_VAL_FMT"], newVal * 100))
             if scaleEditBox and not (scaleEditBox.HasFocus and scaleEditBox:HasFocus()) then
                 scaleEditBox:SetText(string.format("%.0f%%", newVal * 100))
@@ -858,9 +869,9 @@ function Wizard:CreateFrame()
     scaleSlider:SetScript("OnMouseUp", function(self, button)
         if button == "LeftButton" and self._isCustomDrag then
             Controls.EndSliderInteraction(self)
-            local finalValue = math.max(0.25, math.min(1.25, self:GetValue() or Offhand.db.hudScale or 0.70))
+            local finalValue = math.max(0.25, math.min(1.25, self:GetValue() or Controls.GetHUDScale()))
             finalValue = math.floor(finalValue / 0.01 + 0.5) * 0.01
-            Offhand.db.hudScale = finalValue
+            Controls.SetHUDScale(finalValue)
             scaleValText:SetText(string.format(L["WIZARD_SCALE_VAL_FMT"], finalValue * 100))
             scaleEditBox:SetText(string.format("%.0f%%", finalValue * 100))
             Offhand:ApplyFullLayout()
@@ -874,7 +885,7 @@ function Wizard:CreateFrame()
     scaleSlider:SetScript("OnValueChanged", function(self, val, userInput)
         if f._updatingState or self._isCustomDrag then return end
         val = math.floor((val / 0.01) + 0.5) * 0.01
-        Offhand.db.hudScale = val
+        Controls.SetHUDScale(val)
         scaleValText:SetText(string.format(L["WIZARD_SCALE_VAL_FMT"], val * 100))
         if scaleEditBox and not (scaleEditBox.HasFocus and scaleEditBox:HasFocus()) then
             scaleEditBox:SetText(string.format("%.0f%%", val * 100))
@@ -1266,6 +1277,20 @@ function Wizard:CreateFrame()
             return
         end
 
+        if f.suiteWizard then
+            local owner = f.suiteWizard
+            if owner ~= SuiteWizard() then f:SetStep(HUD_STEP); return end
+            local function OnReady(name, needsReload)
+                if not f:IsShown() or f.step ~= HUD_STEP or f.recoveryReason or owner ~= SuiteWizard() then return false end
+                return CompleteSetup(false, needsReload, name)
+            end
+            local ok, started = pcall(owner.apply, OnReady)
+            if not ok or not started then
+                layoutStatus:SetText("|cffff5555" .. L["HUD_EDITOR_BUSY"] .. "|r")
+                f:LayoutStep()
+            end
+            return
+        end
         local ok, value, moved, activation = Offhand.Options:CreateMainhandHUDLayout()
         if not ok and value == "already" and Offhand.Mainhand
             and type(Offhand.Mainhand.GetLayoutStatus) == "function" then
@@ -1655,6 +1680,7 @@ function Wizard:CreateFrame()
         SetShown(restartBtn, self.step > 1)
         SetShown(advBtn, self.step < HUD_STEP)
         local controllerLayout = self.step == 5 and UsesControllerLayout()
+        self.suiteWizard = self.step == HUD_STEP and not controllerLayout and not transfer and SuiteWizard() or nil
         local canCreateController = controllerLayout and CanCreateControllerLayout()
         local pendingSelection = transfer and pendingHUDReload and pendingHUDReload.activation == "select"
             and not (layout and layout.generatedActive)
@@ -1668,7 +1694,7 @@ function Wizard:CreateFrame()
             and state.currentGeometry and state.currentOwnership == false and not layout
         SetShown(skipLayoutBtn, self.step == 5 and not controllerLayout)
         SetShown(refreshLayoutBtn, canCreateController and layout ~= nil and not pendingHUDReload)
-        finishBtn:SetText(self.step == HUD_STEP
+        finishBtn:SetText(self.suiteWizard and self.suiteWizard.finish or self.step == HUD_STEP
             and (pendingSelection and L["BTN_NEXT"]
                 or transfer and pendingHUDReload and L["ONBOARD_RELOAD_UI"]
                 or layout and L["BTN_NEXT"]
@@ -1680,6 +1706,8 @@ function Wizard:CreateFrame()
                 or self.step == self.totalSteps and L["BTN_FINISH"] or L["BTN_NEXT"]))
         finishBtn:SetSize((self.step == HUD_STEP or reviewProfile) and 230 or 170, 28)
         if self.step == HUD_STEP then
+            card5.sectionLabel = self.suiteWizard and self.suiteWizard.title or L["MAINHAND_LAYOUT_CREATE"]
+            card5.title:SetText(card5.sectionLabel)
             local name = state and state.deferred and L["MAINHAND_LAYOUT_DEFERRED"]
                 or (state and state.configured and state.generatedName
                     or L["MAINHAND_LAYOUT_UNSET"])
@@ -1712,7 +1740,13 @@ function Wizard:CreateFrame()
                 end
             end
             if nextStep ~= "" and nextStep ~= instructions then instructions = instructions .. "\n\n" .. nextStep end
-            layoutHelp:SetText(instructions)
+            if self.suiteWizard then
+                layoutStatus:SetText("")
+                layoutHelp:SetText(self.suiteWizard.help)
+                SetIntroduction(self.suiteWizard.title)
+            else
+                layoutHelp:SetText(instructions)
+            end
         elseif self.step == TRANSFER_STEP then
             card6.sectionLabel = summary and L["BTN_FINISH"] or TransferText("title")
             card6.title:SetText(card6.sectionLabel)
@@ -1741,7 +1775,7 @@ function Wizard:CreateFrame()
     function f:UpdateState()
         if self._updatingState or not Offhand.db then return end
         self._updatingState = true
-        local hud = Offhand.db.hudScale or 0.70
+        local hud = Controls.GetHUDScale()
         local seam = Offhand.db.deckWidthRatio or 0.36
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
         local ar = Offhand.db.aspectRatioMode or (metrics and metrics.arMode)

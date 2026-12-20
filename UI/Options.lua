@@ -1355,8 +1355,7 @@ function Options:CreateFloatingPanel()
     card1_3:SetHeight(math.max(156, 26 + bottomControl:GetHeight() + 12))
 
     local hudSlider = CreateNativeSlider(card1_3, L["SLIDER_HUD_SCALE"], 0.25, 1.25, 0.01,
-        function() return (Offhand.db and Offhand.db.hudScale) or 0.70 end,
-        function(val) Offhand.db.hudScale = val end,
+        Controls.GetHUDScale, Controls.SetHUDScale,
         "%.0f%%",
         L["SLIDER_HUD_SCALE_TIP_TITLE"], L["SLIDER_HUD_SCALE_TIP_DESC"]
     )
@@ -1398,6 +1397,16 @@ function Options:CreateFloatingPanel()
     p100Btn:SetText("100%")
     p100Btn:SetScript("OnClick", function() hudSlider:SetValueDirect(1.00) end)
     if Offhand.SetTooltip then Offhand:SetTooltip(p100Btn, L["WIZARD_PRESET_SCALE_100_TIP_TITLE"], L["WIZARD_PRESET_SCALE_100_TIP_DESC"]) end
+
+    if Offhand.Viewport and Offhand.Viewport.CanUseNativeHUDScale and Offhand.Viewport:CanUseNativeHUDScale() then
+        hudSlider.SetValueDirect = Controls.SelectHUDScale
+        for _, button in ipairs({p56Btn, p65Btn, p70Btn, p85Btn, p100Btn}) do button:SetWidth(46) end
+        local reset = CreateFrame("Button", nil, card1_3, "UIPanelButtonTemplate")
+        reset:SetSize(50, 22)
+        reset:SetPoint("LEFT", p100Btn, "RIGHT", 5, 0)
+        reset:SetText("WoW")
+        Controls.BindNativeHUDScaleReset(reset, function() hudSlider:UpdateText() end)
+    end
 
     local hudNote = card1_3:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     hudNote:SetPoint("TOPLEFT", 336, -112)
