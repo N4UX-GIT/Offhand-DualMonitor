@@ -68,6 +68,10 @@ L["WHATS_NEW_47_ADDONS_TITLE"] = "Funzioni e miglioramenti · Trova le finestre 
 L["WHATS_NEW_47_ADDONS_BODY"] = "Offhand supporta oltre 100 addon popolari di WoW, tra cui Questie, Auctionator e BigWigs.\n\nAlla fine della prima calibrazione puoi cercare gli addon. La ricerca resta accessibile dagli strumenti degli addon. Le finestre appena aperte compaiono tra quelle recenti.\n\nGrazie ancora a Kintrok per aver migliorato la ricerca degli addon e reso più facile trovare le loro finestre."
 L["WHATS_NEW_47_ALERTS_TITLE"] = "Funzioni e miglioramenti · Posiziona avvisi e finestre"
 L["WHATS_NEW_47_ALERTS_BODY"] = "La ricerca trova gli avvisi di testo e le barre dei timer compatibili appena creati dall’addon, anche se nascosti. Scegli dove posizionarli su Mainhand o Offhand."
+L["WHATS_NEW_54_WINDOWS_TITLE"] = "Miglioramenti · Posizione delle finestre"
+L["WHATS_NEW_54_WINDOWS_BODY"] = "Se la finestra del personaggio torna su Mainhand, verifica che nell’area di lavoro ci sia spazio anche per le schede laterali. Su Forever, cerca in chat la scala suggerita. Impostala in «Mappa e finestre» e trascina di nuovo la finestra nell’area di lavoro."
+L["WHATS_NEW_54_HUD_TITLE"] = "Correzioni · Interfaccia e mappa"
+L["WHATS_NEW_54_HUD_BODY"] = "Con il reindirizzamento automatico attivo, il riquadro del personaggio e la chat tornano su Mainhand quando passi da DefaultUI++ alla disposizione moderna di Blizzard. OpenMap recupera la sua posizione nell’area di lavoro dopo aver ricaricato l’interfaccia."
 L["WHATS_NEW_53_REGIONS_TITLE"] = "Correzioni · Aree di lavoro"
 L["WHATS_NEW_53_REGIONS_BODY"] = "Ogni area di lavoro mostra il proprio numero. Se trascini la finestra del personaggio vicino al bordo, le schede laterali rimangono sullo stesso schermo."
 L["WHATS_NEW_53_DPP_TITLE"] = "Miglioramenti · DefaultUI++"
@@ -666,10 +670,13 @@ L["FOREVER_SINGLE_SCREEN_LAYOUT_TEXT"] = "Offhand non riesce a confermare l’es
 L["FOREVER_GAMEPAD_SINGLE_SCREEN_LAYOUT_TEXT"] = "Il monitor Offhand salvato non è disponibile. Usa la disposizione preimpostata per il gamepad su questo monitor. Offhand proporrà di ripristinare '%s' quando il monitor salvato tornerà disponibile."
 L["FOREVER_SINGLE_SCREEN_COMPANION_HINT"] = "Se WoW si rimpicciolisce dopo l’estensione, digita /reload e attendi prima di premere nuovamente Span WoW Now. Ricarica dopo l’estensione solo se la disposizione è nuova, modificata o non caricata in WoW. Restore Window e Span WoW Now possono riutilizzare la stessa disposizione caricata senza altre ricariche o calibrazioni."
 L["FOREVER_SINGLE_SCREEN_COMPANION_RELOAD_BUTTON_HINT"] = "Se WoW si rimpicciolisce dopo l’estensione, premi %s qui sotto e attendi prima di premere nuovamente Span WoW Now. Ricarica dopo l’estensione solo se la disposizione è nuova, modificata o non caricata in WoW. Restore Window e Span WoW Now possono riutilizzare la stessa disposizione caricata senza altre ricariche o calibrazioni."
+L["FOREVER_INACTIVE_LAYOUT_TEXT"] = "La disposizione «%s» è ancora attiva, ma il relativo add-on è disattivato.\n\nUsare la disposizione Moderna di Blizzard per questo schermo? La disposizione salvata resterà disponibile."
 L["FOREVER_USE_MODERN"] = "Usa Moderna"
 L["FOREVER_KEEP_OFFHAND"] = "Mantieni Offhand"
 L["FOREVER_KEEP_CURRENT_LAYOUT"] = "Mantieni disposizione attuale"
 L["FOREVER_RESTORE_LAYOUT_TEXT"] = "La disposizione degli schermi salvata è di nuovo disponibile. Forever richiede un clic per cambiare le disposizioni protette.\n\nRipristinare ora '%s'?"
+L["FOREVER_RESTORE_REFRESH_TEXT"] = "Blizzard ora gestisce più elementi dell’HUD in «%s». Ripristina e aggiorna la disposizione per spostarli su Mainhand. Offhand creerà una copia di sicurezza della disposizione e ti proporrà di ricaricare l’interfaccia. Scegli «Ripristina disposizione salvata» per mantenerla invariata."
+L["FOREVER_RESTORE_REFRESH"] = "Ripristina e aggiorna"
 L["FOREVER_RESTORE_OFFHAND"] = "Ripristina Offhand"
 L["FOREVER_KEEP_MODERN"] = "Mantieni Moderna"
 L["FOREVER_RESTORE_SAVED_LAYOUT"] = "Ripristina disposizione salvata"
@@ -1008,6 +1015,7 @@ L["WIZARD_BTN_SCALE_UP_TIP_DESC"] = "Aumenta la scala globale dell'interfaccia d
 L["WIZARD_BTN_SCALE_RESET"] = "Ripristina (70%)"
 L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"] = "Ripristina scala"
 L["WIZARD_BTN_SCALE_RESET_TIP_DESC"] = "Ripristina la scala globale dell'interfaccia al valore consigliato del 70%."
+L["HUD_SCALE_NATIVE_HELP"] = "Usa la scala dell’interfaccia di WoW su Mainhand. Offhand la regola solo per adattarla allo schermo di gioco."
 
 -- Options Panel — Tab Labels & General Buttons
 L["BTN_APPLY_LAYOUT"] = "Applica disposizione"
@@ -1389,6 +1397,7 @@ L["COMPANION_DOWNLOAD_LINK_TEXT"] = "L’app Companion estende automaticamente i
 
 -- Custom workspace options.
 L["WORKSPACE_PANEL_TOO_LARGE"] = "Questo pannello non entra nello spazio di lavoro. Usa Mainhand o uno spazio più grande."
+L["WORKSPACE_CHARACTER_TOO_LARGE"] = "La finestra del personaggio è troppo grande. In «%s», imposta «%s» al %d%% o meno e trascina di nuovo la finestra qui."
 L["WORKSPACE_MEDIA_INHERIT"] = "Sfondo: usa impostazione globale"
 L["WORKSPACE_MEDIA_THEME"] = "Sfondo: solo tema"
 L["WORKSPACE_MEDIA_IMAGE"] = "Sfondo: immagine installata"

@@ -18,6 +18,156 @@ layout transfer, moved the same way. `Layout.lua`, `Scale.lua` and `Windows.lua`
 share one bridge object (registered as `EllesmereUI`) through the bridge
 namespace.
 
+## Forever window and span recovery
+
+### Forever Classic reset
+
+EllesmereUI 10.2 gives its Forever Classic preset a shared screen edge.
+The bridge recognizes the links from `SETS.foreverclassic` in
+`EllesmereUI_LayoutSets.lua`. It moves the two ends of the anonymous
+`SCREEN_BOTTOM` strip defined in `EUI_UnlockMode.lua` to Mainhand and asks
+EllesmereUI to propagate its links. This keeps the main bar, the two upper
+bars, player and target frames, pets and cooldowns in their original
+formations, including deliberate overlaps. The strip returns to its
+original bounds on a single display or on disable.
+
+The vertical fourth bar follows a separate `SCREEN_RIGHT` edge. When the
+Mainhand ends before the right edge or fills only part of the height, the
+bridge fits that edge too, provided no extra frame depends on it. The
+compact player offset uses the Mainhand height.
+
+The wizard stores the minimap and tooltip as offsets from the centre of
+the screen used for setup. Their positions identify that screen's dimensions
+so the bridge can recognize the original left and right corner placements.
+Individual roots are eligible only at their original offsets. The vendor
+retains ownership of the saved positions, links, scaling and text.
+
+For this linked preset, **Fit HUD to Mainhand** offers the unchanged action
+bar module to create a new profile through EllesmereUI's import dialog.
+The new profile inherits the live links from EllesmereUI's partial import.
+Screen-specific temporary offsets stay out of the import. The offline
+`tests/forever-ellesmere-classic.lua` fixture checks the 2530 by 1353 reset
+reference at 64% scale, right-hand projection, Unlock Mode, profile copy
+and return to one display.
+
+### Other wizard choices
+
+Classic Center, Healer Hub, Low Profile and Wide Angle use independent
+centres. The bridge checks the active bar arrangement and translates those
+roots as a group. A control wider than its destination keeps the vendor's
+scale. A smaller control that crosses an edge is brought inside Mainhand.
+Choosing Fit copies the original module. The temporary projection stays
+out of the saved positions. The Edit Mode card keeps the existing layout
+when resuming setup. On new profiles the vendor substitutes Classic Center.
+
+Run `lua scripts/test-ellesmere-layouts.lua <EllesmereUI-folder>` and
+`lua scripts/test-ellesmere-bridge.lua <EllesmereUI-folder>` from the
+checkout to exercise a matching set of 10.2 or 10.2.2 provider files.
+These offline replays use local provider code and simulated frames.
+The 10.2.2 replay reproduced the skipped layout recovery on all 2,256
+Forever Classic cases before the version check was updated. It then
+passed all 11,280 cases across five presets, including Unlock and return
+to a single display. The module checks accept only these two reviewed
+versions. Live measurements below refer to 10.2 unless otherwise stated.
+
+### Older absolute placements
+
+EllesmereUI 10.2 can retain absolute action bar offsets from another window
+size. On Forever, two upper bars can collapse into each other on one display.
+On a span, those offsets can put the main bar across the seam. The bridge
+recognizes the two-row arrangement from the original UIParent anchors,
+including offsets that extend outside the window before clamping. On a live
+resize EUI can change a bar's anchor from CENTER to BOTTOM or RIGHT. The
+bridge compares the two unclamped origins within one UIParent unit so a
+pixel-grid adjustment can be recovered while a changed placement wins.
+
+At login and after `/reload`, EllesmereUI ActionBars 10.2 restores saved
+anchors during setup and again after visual styling. On Forever, the bridge
+checks the HUD on the first timer callback and every 0.2 seconds for 12 more
+checks. Chaining the checks keeps the interval from expiring during loading.
+These extra checks skip Unlock Mode and stop on disable or logout. They
+do not restart on zone changes. Bars may briefly overlap before the provider
+registers them or between its restore and the next check.
+
+The ordinary bridge refresh fits the displaced rows around the native menu
+and other visible obstacles. A fixed EUI tooltip slot that collides with
+the minimap or tracker can be fitted temporarily. EUI still controls the
+tooltip and can reapply its saved slot on hover until the next refresh.
+Cursor tooltips keep their own behavior. The bridge also checks
+the paired right bars, a displaced shard transfer indicator and the first
+damage meter at its vendor default. A header drag or resize that saves a meter
+position takes precedence. The bridge changes only the offset of a verified
+single anchor through `UpdateBridgePoint`. It skips combat, respects profile
+overrides and controller ownership, and releases unchanged temporary points
+when disabled. The HUD preview still offers the temporary bar positions for
+explicit import.
+
+On a span the bridge also checks stock center anchors for EllesmereUI 10.2
+alerts, loot rolls, whispers, timers, the character crosshair and the
+resource bar parent. Each keeps its vertical offset from Mainhand's center
+or top edge, including when the monitors are stacked. Linked or manually
+moved alerts keep their own placement. If an event recreates or resets
+an alert, it can briefly appear at the span center until the next eligible
+refresh outside combat. The provider has no separate spell activation
+overlay. Its button glows follow the action bars.
+
+### Blizzard Edit Mode and EllesmereUI Unlock Mode
+
+Opening either editor keeps the temporary HUD positions in effect. Unlock
+Mode can show handles for hidden units, pet bars, raid and party containers.
+The bridge checks their underlying rectangles before the editor opens and
+fits displaced roots without showing the frames. It also checks the resource
+cast bar, reminder row, flight timer and Battle.net toast. Outside the
+Forever Classic reset, chat keeps its workspace position. Frames linked to other elements stay under the suite's
+control. A unit with its own standard cast bar attached directly below it
+can move as a unit. The bridge leaves the cast bar attachment to EllesmereUI.
+
+The temporary damage meter position reserves space for the pet handle.
+For the older two-row arrangement, the bridge also checks for a
+bottom-centred player frame, a right-relative target and the standard
+target-of-target position overlapping the player. The different anchors
+can put the target across the player on one screen or under a vertical
+action bar on a span. The bridge keeps the target and its cast bar in
+place. When needed, it fits the player to the left, finds clear space
+beside the target for the small frame, and moves the two vertical bars
+together. This requires the original positions to match the saved ones.
+Custom target-of-target offsets and nonstandard links disable this correction.
+
+EllesmereUI converts the raid container's saved top offset to a distance
+from the bottom of the current window. After a resize the bridge checks
+both offsets against the same saved top edge before fitting the container
+again. A different saved position takes precedence.
+
+EllesmereUI 10.2 hides Blizzard's secondary buff bar viewer at an offset
+of (−10000, 10000). Its selection box can still appear in Blizzard Edit
+Mode. For that exact hidden viewer the bridge uses EllesmereUI's
+`SetEditModeChildInert` helper on the selection box, then restores the
+box when editing ends or the viewer returns. It leaves the native viewer,
+its anchors and Blizzard's layout data alone. A different initial alpha
+or mouse setting prevents the bridge from taking control of the box.
+
+If EllesmereUI reapplies an old position while opening Unlock Mode, the
+bridge can refit the root and call the visible mover's `Sync()` to update
+its outline and drag origin. Once it detects a drag or selection, the
+bridge pauses these adjustments until Unlock Mode closes. EllesmereUI
+handles nudging, saving and discarding changes. Recovery never calls its
+position save callbacks.
+
+The [window test](../../docs/DPP-WINDOWS-LIVE.md) captured the original issue
+on Forever 1.60.1.71542. The [offline regression](../../tests/forever-ellesmere-recovery.lua)
+models the full-size window, right-side Mainhand, resizing both ways,
+hidden frame recovery, editor entry and a discarded drag. The
+[editor captures](../../docs/EDITOR-PLACEMENT-LIVE.md) describe the
+failures that prompted these changes. Provider behavior was
+checked against the 10.2 package, especially `EUI_ActionBars_Init.lua`,
+`EUI_ActionBars_Bars.lua`, `EUI_BlizzardSkin_TooltipAnchor.lua`,
+`EUI_DamageMeters_State.lua`, `EUI_UnlockMode_Movers.lua`,
+`EUI_UnlockMode_Session.lua`, `EUI_UnitFrames_Unlock.lua`,
+`EUI_RaidFrames_PartyLayout.lua`, `EUI_RaidFrames_Reload.lua`,
+`EUI_CDM_Blizzard.lua`, `EllesmereUI_SharedHelpers.lua` and the public
+`loadPosition` field built by `EllesmereUI.MakeUnlockElement`. These checks
+do not establish live protected-button or combat safety.
+
 ## DataBars bars
 
 EllesmereUIDataBars creates each bar as `EllesmereUIDataBarsBar<id>`, a movable
@@ -198,8 +348,9 @@ tests/forever-ellesmere-blockers.lua, tests/forever-ellesmere-expanded.lua,
 tests/mainhand-placement.lua, tests/wizard-autoconfig.lua,
 tests/character-setup.lua, tests/bridges-contract.lua,
 tests/ellesmere-unlock-center.lua, tests/ellesmere-databars-hud.lua,
-tests/ellesmere-databars-default.lua). The moves
-themselves have not been run in a live client. The Unlock Mode test models
+tests/ellesmere-databars-default.lua). The [Forever editor pass](../../docs/EDITOR-PLACEMENT-LIVE.md)
+checked player, target, bar and handle placement in 10.2. Saving a dragged
+position remains untested in the live client. The Unlock Mode test models
 EllesmereUI 9.4's cog menu and nudge; a later EllesmereUI that renames the
 action, changes the menu's anchor or stops exposing `_unlockNudge` falls back
 to its own behaviour.

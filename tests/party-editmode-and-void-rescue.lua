@@ -605,6 +605,126 @@ addon.HUD:PositionMainhandTransientFrames(metrics)
 assertMainhandAnchor(PVPMatchResults, "CENTER", 2720, 726,
     "PvP match results")
 
+-- Returning from a span must release even an empty top-center container.
+-- Its 1x1 root can be off-screen while an addon's handle appears clamped
+-- inside the single window. Later status widgets inherit the real root.
+do
+    local top = UIWidgetTopCenterContainerFrame
+    local function stock(frame, point, dy)
+        local p, parent, relative, x, y = frame:GetPoint(1)
+        assert(frame:GetNumPoints() == 1 and p == point and parent == UIParent
+            and relative == point and x == 0 and y == dy, "missing native " .. point .. " anchor")
+    end
+    local single = {isSpanned = false}
+    addon.HUD:PositionMainhandTransientFrames(single)
+    stock(top, "TOP", -15)
+    stock(PVPMatchScoreboard, "CENTER", 0)
+    stock(PVPMatchResults, "CENTER", 0)
+    assert(GroupLootContainer:GetNumPoints() == 0 and not GroupLootContainer:IsShown(),
+        "the unused hidden loot container must return to its native unanchored state")
+    local writes = top.setPointCalls
+    addon.HUD:PositionMainhandTransientFrames(single)
+    assert(top.setPointCalls == writes, "repeated single-window checks rewrote a released anchor")
+    addon.HUD:PositionMainhandTransientFrames(metrics)
+    assertMainhandAnchor(top, "TOP", 2720, 1431, "Status widgets on a second span")
+    top:ClearAllPoints()
+    top:SetPoint("TOP", UIParent, "TOP", 12, -40)
+    PVPMatchScoreboard:SetUserPlaced(true)
+    GroupLootContainer:Show()
+    addon.HUD:PositionMainhandTransientFrames(single)
+    assert(select(4,top:GetPoint(1)) == 12, "external status placement overwritten on restore")
+    assertMainhandAnchor(PVPMatchScoreboard, "CENTER", 2720, 726, "User-placed scoreboard")
+    assert(GroupLootContainer:GetNumPoints() == 1, "restore detached a visible loot container")
+    GroupLootContainer:Hide()
+    addon.HUD:PositionMainhandTransientFrames(single)
+    assert(GroupLootContainer:GetNumPoints() == 0)
+    PVPMatchScoreboard:SetUserPlaced(false)
+    PVPMatchScoreboard:ClearAllPoints()
+    PVPMatchScoreboard:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    top:ClearAllPoints()
+    top:SetPoint("TOP", UIParent, "TOP", 0, -15)
+    addon.HUD:PositionMainhandTransientFrames(metrics)
+end
+
+-- Forever's hidden AlertFrame from the DaylightUI pass retained the span's
+-- absolute BOTTOMLEFT offset. Check the other native point roots and the
+-- countdown rectangle across a full span, restore, and external takeover.
+do
+    local oldForever, oldTimer = addon.isForever, TimerTracker
+    addon.isForever = true
+    local native = {
+        ZoneTextFrame={"TOP",-128}, SubZoneTextFrame={"BOTTOM",512}, BossBanner={"TOP",-120},
+        EventToastManagerFrame={"TOP",-190}, AlertFrame={"BOTTOM",127.999992},
+        ReadyCheckFrame={"CENTER",-10}, RolePollPopup={"TOP",-135}, LFGDungeonReadyPopup={"TOP",-135},
+        CombatText={"CENTER",0}, HousingControlsFrame={"TOP",-30},
+    }
+    for name,point in pairs(native) do
+        point.old = _G[name]
+        _G[name] = makeMockFrame(name,10,10)
+        _G[name]:SetPoint(point[1], UIParent, point[1], 0, point[2])
+    end
+    AlertFrame:Hide()
+    TimerTracker = makeMockFrame("TimerTracker",4000,2560)
+    function TimerTracker:GetParent() return UIParent end
+    -- Forever can enumerate the applied TOPRIGHT first even though it
+    -- was written after BOTTOMLEFT.
+    local getPoint = TimerTracker.GetPoint
+    function TimerTracker:GetPoint(i)
+        if #self.points==2 and self.points[2][1]=="TOPRIGHT" then i=3-(i or 1) end
+        return getPoint(self,i)
+    end
+    function TimerTracker:SetAllPoints(parent)
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT",parent,"TOPLEFT",0,0)
+        self:SetPoint("BOTTOMRIGHT",parent,"BOTTOMRIGHT",0,0)
+    end
+    TimerTracker:SetAllPoints(UIParent)
+    local function span() addon.HUD:PositionMainhandTransientFrames(metrics) end
+    local function restore() addon.HUD:PositionMainhandTransientFrames({isSpanned=false}) end
+    span()
+    assertMainhandAnchor(AlertFrame,"BOTTOM",2720,134,"Hidden alert stack")
+    assertMainhandAnchor(TimerTracker,"TOPRIGHT",4000,1446,"Countdown rectangle")
+    for name in pairs(native) do
+        assert(select(3,_G[name]:GetPoint(1))=="BOTTOMLEFT",name.." missing span anchor")
+    end
+    local writes, timerWrites = AlertFrame.setPointCalls, TimerTracker.setPointCalls
+    assert(TimerTracker:GetPoint(1)=="TOPRIGHT")
+    span()
+    assert(AlertFrame.setPointCalls==writes and not AlertFrame:IsShown())
+    assert(TimerTracker.setPointCalls==timerWrites, "reordered timer corners caused anchor churn")
+    local resized = setmetatable({gameRight=3900}, {__index=metrics})
+    addon.HUD:PositionMainhandTransientFrames(resized)
+    assert(select(4,TimerTracker:GetPoint(1))==3900, "reordered timer lost ownership on resize")
+    restore()
+    for name,point in pairs(native) do
+        local p,parent,r,x,y = _G[name]:GetPoint(1)
+        assert(p==point[1] and parent==UIParent and r==p and x==0 and y==point[2],
+            name.." retained an absolute span point")
+    end
+    assert(not AlertFrame:IsShown() and TimerTracker:GetNumPoints()==2
+        and select(3,TimerTracker:GetPoint(2))=="BOTTOMRIGHT")
+    span()
+    AlertFrame:ClearAllPoints()
+    AlertFrame:SetPoint("CENTER",UIParent,"CENTER",42,28)
+    RolePollPopup:ClearAllPoints()
+    RolePollPopup:SetPoint("TOP",StaticPopup1,"BOTTOM",0,0)
+    TimerTracker:ClearAllPoints()
+    TimerTracker:SetPoint("TOPLEFT",UIParent,"TOPLEFT",18,-22)
+    ReadyCheckFrame:SetUserPlaced(true)
+    BossBanner.IsProtected=function() return true end
+    ZoneTextFrame.IsForbidden=function() return true end
+    span()
+    restore()
+    assert(select(4,AlertFrame:GetPoint(1))==42 and select(2,RolePollPopup:GetPoint(1))==StaticPopup1)
+    assert(TimerTracker:GetNumPoints()==1 and select(4,TimerTracker:GetPoint(1))==18)
+    for _,f in ipairs({ReadyCheckFrame,BossBanner,ZoneTextFrame}) do
+        assert(select(3,f:GetPoint(1))=="BOTTOMLEFT","changed ownership was ignored")
+    end
+    for name,point in pairs(native) do _G[name]=point.old end
+    TimerTracker, addon.isForever = oldTimer, oldForever
+    span()
+end
+
 -- Combat-time resets are not modified insecurely. One deferred pass repairs
 -- the stock anchor as soon as combat ends.
 combatLocked = true
@@ -1554,6 +1674,13 @@ do
     assert(not addon.HUD.editModeGuidanceShown and not selectedLayout,
         "a verified display link should not trigger legacy Mainhand guidance")
     addon.EditModeLibrary = previous
+    local wasSpanned = metrics.isSpanned
+    metrics.isSpanned = false
+    addon.HUD.editModeLoadScheduled = nil
+    addon.HUD:HookFrames()
+    flushTimers()
+    assert(not addon.HUD.editModeGuidanceShown, "a restored one-screen HUD needs no span setup warning")
+    metrics.isSpanned = wasSpanned
 end
 
 -- A mixed-height span can place the Edit Mode manager in the physical void.
@@ -1825,7 +1952,20 @@ assert(OffhandCharDB.foreverEditModeRecovery
         and OffhandCharDB.foreverEditModeRecovery.fallbackLayoutID == 1
         and OffhandCharDB.foreverEditModeRecovery.fallbackLayoutName == "Modern",
     "Forever must remember the protected layout handoff")
-addon.HUD:ApplyForeverRecoveryChoice("fallback")
+do
+    local previous, checks = MainActionBar, 0
+    local right = { DoesFitOnScreen = function() return true end }
+    function right:UpdateVisibility()
+        assert(layoutData.activeLayout == 1 and not metrics.isSpanned)
+        checks = checks + 1
+    end
+    MainActionBar = { EndCaps = { RightEndCap = right } }
+    addon.HUD:ApplyForeverRecoveryChoice("fallback")
+    assert(checks == 0, "wait until the bags have moved back before checking the right end cap")
+    flushTimers()
+    assert(checks == 1, "Use Modern should let Blizzard recalculate the right end cap without opening Edit Mode")
+    MainActionBar = previous
+end
 assert(selectedLayout == 1 and layoutData.activeLayout == 1
         and OffhandCharDB.foreverEditModeRecovery,
     "The single-screen recovery button must select Modern and retain the return handoff")
@@ -1834,10 +1974,43 @@ selectedLayout = nil
 recoveryPrompt = nil
 metrics.topologyStatus = "READY"
 metrics.isSpanned = true
+addon._displayGeometryTransitionActive = true
+addon.HUD:UpdateForeverRecoveryLayout(metrics)
+assert(not recoveryPrompt and not addon.HUD.foreverRecoveryPromptShown
+    and OffhandCharDB.foreverEditModeRecovery.restoreLayoutID == 6,
+    "A pending resize must not consume the restore prompt before ownership can be checked")
+addon._displayGeometryTransitionActive = nil
 addon.HUD:UpdateForeverRecoveryLayout(metrics)
 assert(selectedLayout == nil and layoutData.activeLayout == 1 and recoveryPrompt == "restore",
     "Forever must request a player click before restoring its protected layout")
-addon.HUD:ApplyForeverRecoveryChoice("restore")
+do
+    local originalMainhand, originalShow, refreshName = addon.Mainhand, addon.ShowPopup
+    addon.Mainhand = { CanRefreshRestoredLayout = function(_, name)
+        return name == "Offhand" and layoutData.activeLayout == 6
+    end }
+    addon.ShowPopup = function(_, key, _, _, name)
+        if key == "OFFHAND_MAINHAND_LAYOUT_ATTENTION" then refreshName = name end
+    end
+    addon.HUD:ApplyForeverRecoveryChoice("restore")
+    flushTimers()
+    assert(refreshName == "Offhand", "a confirmed restore must offer a separately approved refresh when needed")
+    local oldRefresh, refreshed = addon.RefreshRestoredHUDLayout
+    layoutData.activeLayout = 1
+    OffhandCharDB.foreverEditModeRecovery = {restoreLayoutName="Offhand",restoreLayoutID=6,fallbackLayoutID=1}
+    function addon.Mainhand:CanRefreshRestoredLayout(name, preflight)
+        return name == "Offhand" and layoutData.activeLayout == (preflight and 1 or 6)
+    end
+    function addon:RefreshRestoredHUDLayout(name)
+        refreshed = self.Mainhand:CanRefreshRestoredLayout(name)
+        return refreshed
+    end
+    addon.HUD:ApplyForeverRecoveryChoice("restore", {id=5, name="Offhand"})
+    assert(not refreshed and layoutData.activeLayout == 1, "stale approval cannot select a different layout")
+    addon.HUD:ApplyForeverRecoveryChoice("restore", {id=6, name="Offhand"})
+    assert(refreshed and layoutData.activeLayout == 6 and not OffhandCharDB.foreverEditModeRecovery)
+    addon.RefreshRestoredHUDLayout = oldRefresh
+    addon.Mainhand, addon.ShowPopup = originalMainhand, originalShow
+end
 assert(selectedLayout == 6 and layoutData.activeLayout == 6,
     "The restore button must select the remembered Offhand Edit Mode layout")
 assert(OffhandCharDB.foreverEditModeRecovery == nil,
@@ -1864,6 +2037,82 @@ recoveryPrompt = nil
 addon.HUD:UpdateForeverRecoveryLayout(metrics)
 assert(recoveryPrompt == nil and layoutData.activeLayout == 6,
     "Exact topology must preserve the manual setup's active Offhand layout")
+
+-- Modern was selected with addons disabled. There is no recovery ticket.
+-- The existing personal row can be offered on an exact Companion span, but
+-- only an approved, still-current click may activate or update it.
+do
+    local main, prompt, refresh, library = addon.Mainhand, addon.ShowForeverLayoutRecoveryPrompt,
+        addon.RefreshRestoredHUDLayout, addon.EditModeLibrary
+    local candidate, offers, updates, eligible, action = nil, 0, 0, true
+    addon.Mainhand = {CanRefreshRestoredLayout = function(_, name, preflight, offer)
+        if not preflight then return false end
+        assert(offer and offer.fallbackLayoutID == 1 and offer.restoreLayoutID == 6
+            and name == offer.restoreLayoutName and name == "Offhand")
+        return eligible, action
+    end}
+    function addon:ShowForeverLayoutRecoveryPrompt(kind, name, fallback, _, offer)
+        assert(kind == "restore" and name == "Offhand" and fallback == "Modern")
+        offers, candidate = offers+1, offer
+    end
+    function addon:RefreshRestoredHUDLayout(name)
+        assert(name == "Offhand" and layoutData.activeLayout == 6)
+        updates = updates + 1
+        return true
+    end
+    local function observe() addon.HUD:UpdateForeverRecoveryLayout(metrics) end
+    local function click(only)
+        addon.HUD:ApplyForeverRecoveryChoice("restore", {session=candidate, name="Offhand", id=6, restoreOnly=only})
+        assert(not OffhandCharDB.foreverEditModeRecovery)
+    end
+    layoutData.activeLayout, selectedLayout = 2, nil
+    observe()
+    layoutData.activeLayout, metrics.companionTopology = 1, false
+    observe()
+    metrics.companionTopology = true
+    addon.EditModeLibrary = {DisplayRequest=function() return {} end}
+    observe()
+    addon.EditModeLibrary, eligible = library, false
+    observe()
+    assert(offers == 0 and not selectedLayout)
+    eligible = true
+    observe()
+    observe()
+    assert(offers == 1 and candidate and not candidate.restoreOnly and not selectedLayout
+        and not OffhandCharDB.foreverEditModeRecovery)
+    addon.HUD:CancelForeverRecoveryChoice("restore")
+    observe()
+    assert(offers == 1 and not selectedLayout, "Keep Modern survives repeated checks on this span")
+    metrics.isSpanned = false
+    observe()
+    metrics.isSpanned = true
+    observe()
+    eligible = false
+    click()
+    assert(offers == 2 and not selectedLayout and updates == 0, "recheck ownership before selection")
+    eligible = true
+    observe()
+    layoutData.activeLayout = 2
+    click()
+    assert(not selectedLayout and updates == 0, "new manual choice wins")
+    layoutData.activeLayout = 1
+    observe()
+    click()
+    assert(selectedLayout == 6 and updates == 1, "restore before refresh on the same click")
+    layoutData.activeLayout, selectedLayout, action = 1, nil, "restore"
+    observe()
+    assert(candidate.restoreOnly)
+    click()
+    assert(selectedLayout == 6 and updates == 1, "current Modern projection needs no write")
+    layoutData.activeLayout, selectedLayout, action = 1, nil, nil
+    observe()
+    assert(not candidate.restoreOnly)
+    click(true)
+    assert(selectedLayout == 6 and updates == 1, "Restore Saved Layout never approves a refresh")
+    addon.Mainhand, addon.ShowForeverLayoutRecoveryPrompt, addon.RefreshRestoredHUDLayout, addon.EditModeLibrary =
+        main, prompt, refresh, library
+    addon._mainhandLayoutAttentionDismissed = nil
+end
 
 -- Manual re-span (companionTopology = false, isSpanned = true) while a single-screen
 -- recovery handoff is open must clear the recovery prompt when the saved layout is active.
@@ -1908,6 +2157,15 @@ selectedLayout = nil
 recoveryPrompt = nil
 metrics.topologyStatus = "READY"
 metrics.isSpanned = true
+do
+    local main = addon.Mainhand
+    addon.Mainhand = { MatchRecoverySuite=function() return false end }
+    addon.HUD:UpdateForeverRecoveryLayout(metrics)
+    assert(not recoveryPrompt and layoutData.activeLayout == 1, "other suite restore card appeared")
+    addon.HUD:ApplyForeverRecoveryChoice("restore")
+    assert(layoutData.activeLayout == 1 and OffhandCharDB.foreverEditModeRecovery, "stale restore click crossed suites")
+    addon.Mainhand = main
+end
 addon.HUD:UpdateForeverRecoveryLayout(metrics)
 assert(recoveryPrompt == "restore" and OffhandCharDB.foreverEditModeRecovery.restoreLayoutID == 5,
     "Forever recovery must re-resolve a named Offhand layout after its custom slot changes")

@@ -1530,8 +1530,29 @@ assert(not isSpecial("WorldMapFrame"), "external drag persistence changes must d
 InCombatLockdown = originalCombatCheck
 createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(isSpecial("WorldMapFrame"), "external drag persistence must settle after combat without another show edge")
+if externalOwner == "OpenMap" then
+    -- A former native Mainhand placement must remain dormant until the
+    -- user deliberately moves OpenMap back onto the workspace.
+    addon.db.savedWorkspacePositions.WorldMapFrame = nil
+    addon.db.savedMainPositions.WorldMapFrame = { x = 2149.48, y = 1142.01 }
+    assert(addon.API.NotifyExternalPanelMoved(WorldMapFrame))
+    assert(not addon.db.openWorkspacePanels.WorldMapFrame and addon.db.savedMainPositions.WorldMapFrame)
+end
 WorldMapFrame.left = 200
 createdHandles[1].scripts.OnUpdate(nil, 1)
+if externalOwner == "OpenMap" then
+    local before = profileSnapshotWrites
+    assert(addon.db.savedMainPositions.WorldMapFrame, "passive map refresh lost the dormant Mainhand position")
+    addon._displayGeometryTransitionActive = true
+    assert(not addon.API.NotifyExternalPanelMoved(WorldMapFrame) and addon.db.savedMainPositions.WorldMapFrame)
+    addon._displayGeometryTransitionActive = nil
+    assert(addon.API.NotifyExternalPanelMoved(WorldMapFrame))
+    assert(not addon.db.savedMainPositions.WorldMapFrame and not addon.db.savedWorkspacePositions.WorldMapFrame
+        and addon.db.openWorkspacePanels.WorldMapFrame and profileSnapshotWrites == before + 1,
+        "external workspace transfer must commit open intent without taking map geometry ownership")
+    assert(addon.API.NotifyExternalPanelMoved(WorldMapFrame) and profileSnapshotWrites == before + 1,
+        "duplicate notifications must not reserialize an unchanged ownership snapshot")
+end
 WorldMapFrame:Hide()
 local originalMapAPI = C_Map
 local openRequests = 0

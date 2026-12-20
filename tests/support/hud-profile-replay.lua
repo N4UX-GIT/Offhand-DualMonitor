@@ -14,7 +14,7 @@ local function copy(t)
     return result
 end
 
-for _, version in ipairs({"v0.8.2", "v0.8.4", "v0.8.5"}) do
+for _, version in ipairs({"v0.8.2", "v0.8.4", "v0.8.5", "v0.8.7"}) do
     local function placement(x)
         return { zone = "Screen", point = "BOTTOMLEFT", relPoint = "BOTTOMLEFT", x = x, y = 140 }
     end

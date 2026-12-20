@@ -148,3 +148,36 @@ function ns.Refresh()
         pcall(DUI.NotifyStyleChanged)
     end
 end
+
+-- Forever reverts the native chat anchor before EditMode.Exit. DaylightUI
+-- 3.0.2 normally reattaches it on the next quarter-second Chat.Pass. Let
+-- the same owner do that before the detached dock can appear on Offhand.
+local function RestoreChatDock()
+    if not API.IsEnabled() or API.IsLoggingOut() or API.IsGeometryTransitionActive()
+        or API.IsGamepadUIEnabled() or API.IsNativeGamepadInterface() or API.IsControllerOwned() or API.IsInputReserved()
+        or InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player"))
+        or _G.MOVING_CHATFRAME or DUI.Movers.unlocked or not API.GetGameRect().isSpanned
+        or DUI ~= _G.DaylightUI or type(DUI.GetModule) ~= "function" then return end
+    local mod = DUI:GetModule("Chat")
+    local parts = mod and mod.enabled and mod.ns
+    local chat, box = parts and parts.Chat, parts and parts.Box
+    if not chat or chat.sizing or type(chat.Hold) ~= "function" or type(chat.Holder) ~= "function"
+        or (box and box.StoodIn and box.StoodIn()) then return end
+    local frame, holder = _G.ChatFrame1, chat.Holder()
+    if not frame or not holder or holder ~= _G.DaylightUIChat
+        or frame:IsForbidden() or holder:IsForbidden() then return end
+    local count = frame:GetNumPoints()
+    if (issecretvalue and issecretvalue(count)) or count ~= 1 then return end
+    local point, relative, target = frame:GetPoint(1)
+    if issecretvalue and (issecretvalue(point) or issecretvalue(relative) or issecretvalue(target)) then return end
+    if point == "BOTTOMLEFT" and relative == UIParent and target == "BOTTOMLEFT"
+        and API.IsFrameOnWorkspace(frame) and not API.IsFrameOnWorkspace(holder) then
+        chat.Hold()
+    end
+end
+
+if API.IsForeverClient and API.IsForeverClient() and EventRegistry and EventRegistry.RegisterCallback then
+    EventRegistry:RegisterCallback("EditMode.Exit", function()
+        API.CallBridgeFeature("DaylightUI", "chat.exit", RestoreChatDock)
+    end, ns)
+end

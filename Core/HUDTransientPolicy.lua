@@ -109,6 +109,9 @@ end
 
 function Policy.IsNativeDialogRoot(frame)
     if not frame then return false end
+    -- The generic popup rescue does not restore the original anchor.
+    -- Leave the native proc overlay to PositionForeverCenteredRoots.
+    if Offhand.isForever and frame == _G.SpellActivationOverlayFrame then return true end
     if Offhand.isForever and frame == _G.TradeFrame then return true end
     if frame == _G.GuildInviteFrame or frame == _G.ChatConfigFrame
         or frame == _G.CooldownViewerLayoutDialog or frame == _G.CooldownViewerImportLayoutDialog then
@@ -180,6 +183,9 @@ function Policy.GetForeverCenteredRootNames()
         "TutorialMainFrame_Frame", "TutorialSingleKey_Frame", "TutorialDoubleKey_Frame",
         "TutorialWalk_Frame", "TutorialKeyboardMouseFrame_Frame", "TutorialFrame",
         "ObjectiveTrackerTopBannerFrame", "PvPObjectiveBannerFrame", "HonorLevelUpBanner",
-        "PrestigeLevelUpBanner", "UIWidgetCenterDisplayFrame", "BasicMessageDialog" }
+        "PrestigeLevelUpBanner", "UIWidgetCenterDisplayFrame", "BasicMessageDialog",
+        "SpellActivationOverlayFrame", "PersonalResourceDisplayFrame", "ExternalDefensivesFrame",
+        "EssentialCooldownViewer", "BuffIconCooldownViewer",
+        "CooldownViewerLayoutDialog", "CooldownViewerImportLayoutDialog" }
 end
 

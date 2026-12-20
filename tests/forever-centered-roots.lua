@@ -102,6 +102,9 @@ end
 
 -- 1-3: each anchor family moves onto the centre of the game display.
 ReportFrame = frame({"TOP", UIParent, "TOP", 0, -70})
+SpellActivationOverlayFrame = frame({"CENTER", UIParent, "CENTER", 0, 0})
+assert(addon.HUDTransientPolicy.IsNativeDialogRoot(SpellActivationOverlayFrame),
+    "generic popup rescue must not capture the proc overlay")
 TutorialSingleKey_Frame = frame({"BOTTOM", UIParent, "BOTTOM", 0, 232})
 QuickKeybindFrame = frame({"CENTER", UIParent, "CENTER", 0, 150})
 QuickKeybindFrame.protected = true -- Observed on Forever 1.60.1.71139.
@@ -111,6 +114,7 @@ TutorialFrame = frame({"TOP", UIParent, "TOP", 0, -70})
 TutorialFrame.scale = 1.4
 hud:PositionForeverCenteredRoots()
 isAt(ReportFrame, "TOP", UIParent, "BOTTOMLEFT", 2925, 1027, "report frame")
+isAt(SpellActivationOverlayFrame, "CENTER", UIParent, "BOTTOMLEFT", 2925, 548.5, "proc overlay")
 isAt(TutorialSingleKey_Frame, "BOTTOM", UIParent, "BOTTOMLEFT", 2925, 232, "single key tutorial")
 isAt(QuickKeybindFrame, "CENTER", UIParent, "CENTER", 0, 150, "protected Quick Keybind retains its native point")
 assert(QuickKeybindFrame.writes == 0, "protected Quick Keybind must receive no anchor writes")
@@ -118,7 +122,7 @@ isAt(BasicMessageDialog, "CENTER", UIParent, "BOTTOMLEFT", 2925, 548.5, "nil-rel
 isAt(TutorialFrame, "TOP", UIParent, "BOTTOMLEFT", 1462.5, 478.5, "scaled tutorial")
 
 -- 5: a stable placement is a no-op.
-local translated = { ReportFrame, TutorialSingleKey_Frame, QuickKeybindFrame, BasicMessageDialog, TutorialFrame }
+local translated = { ReportFrame, TutorialSingleKey_Frame, QuickKeybindFrame, BasicMessageDialog, TutorialFrame, SpellActivationOverlayFrame }
 local function totalWrites(list)
     local total = 0
     for _, target in ipairs(list) do total = total + target.writes end
@@ -131,6 +135,7 @@ assert(totalWrites(translated) == before, "stable placement must be a no-op")
 metrics.gameLeft, metrics.gameRight = 0, 1950
 hud:PositionForeverCenteredRoots()
 isAt(ReportFrame, "TOP", UIParent, "BOTTOMLEFT", 975, 1027, "Mainhand switched")
+isAt(SpellActivationOverlayFrame, "CENTER", UIParent, "BOTTOMLEFT", 975, 548.5, "proc on left")
 ReportFrame.scale = 1.4
 hud:PositionForeverCenteredRoots()
 isAt(ReportFrame, "TOP", UIParent, "BOTTOMLEFT", 487.5, 478.5, "scale changed")
@@ -147,6 +152,7 @@ isAt(TutorialMainFrame_Frame, "CENTER", UIParent, "BOTTOMLEFT", 2925, 708.5, "re
 
 -- 7: turning the feature off restores the exact native point, then on again translates.
 local function checkRestored()
+    isAt(SpellActivationOverlayFrame, "CENTER", UIParent, "CENTER", 0, 0, "restored proc overlay")
     isAt(ReportFrame, "TOP", UIParent, "TOP", 0, -70, "restored report frame")
     isAt(TutorialSingleKey_Frame, "BOTTOM", UIParent, "BOTTOM", 0, 232, "restored single key tutorial")
     isAt(QuickKeybindFrame, "CENTER", UIParent, "CENTER", 0, 150, "restored quick keybind")
@@ -255,10 +261,98 @@ hud:PositionForeverCenteredRoots()
 isAt(throwing, "TOP", UIParent, "TOP", 0, -70, "throw restores prior anchor")
 
 -- 13: the maintenance ticker entry point runs the centred root pass.
+SpellActivationOverlayFrame.points = {{"CENTER", UIParent, "CENTER", 0, 56}}
+hud:PositionForeverCenteredRoots()
+isAt(SpellActivationOverlayFrame, "CENTER", UIParent, "CENTER", 0, 56, "preserve camera offset")
 local ticked = frame({"BOTTOM", UIParent, "BOTTOM", 0, 120})
 UIWidgetCenterDisplayFrame = ticked
 hud:PositionMainhandTransientFrames()
 isAt(ticked, "BOTTOM", UIParent, "BOTTOMLEFT", 2925, 120, "ticker placement")
 
+-- Modern remains active while the recovery choice is pending. Use the actual
+-- preset anchor, without writing to a generated layout or a third-party point.
+Enum = { EditModePresetLayouts = {Modern=1}, EditModeSystem = {PersonalResourceDisplay=23, AuraFrame=6},
+    EditModeAuraFrameSystemIndices = {ExternalDefensivesFrame=2} }
+local current = { layoutIndex = 1 }
+EditModeManagerFrame = {
+    GetActiveLayoutInfo = function() return current end,
+    IsActiveLayoutPreset = function() return current.layoutIndex <= 3 end,
+    IsShown = function() return false end,
+}
+EditModePresetLayoutManager = { GetModernSystemMap = function()
+    return { [23] = {anchorInfo={point="BOTTOM",relativeTo="UIParent",relativePoint="BOTTOM",offsetX=-410,offsetY=380}},
+        [6] = {[2] = {anchorInfo={point="TOP",relativeTo="UIParent",relativePoint="TOP",offsetX=0,offsetY=-25}}} }
+end }
+ExternalDefensivesFrame = frame({"TOP", UIParent, "TOP", 0, -25})
+local bar = frame({"BOTTOM", UIParent, "BOTTOM", -410, 380})
+bar.GetWidth = function() return 200 end
+PersonalResourceDisplayFrame = bar
+local view = {isSpanned=true, gameLeft=1950, gameRight=3900, gameBottom=0, gameTop=1097}
+hud:PositionForeverCenteredRoots(view)
+isAt(bar, "BOTTOM", UIParent, "BOTTOMLEFT", 2515, 380, "pending recovery on right")
+isAt(ExternalDefensivesFrame, "TOP", UIParent, "BOTTOMLEFT", 2925, 1072, "unmodified external defensives")
+local firstWrites = bar.writes
+hud:PositionForeverCenteredRoots(view)
+assert(bar.writes == firstWrites)
+view.gameLeft,view.gameRight=0,1950
+hud:PositionForeverCenteredRoots(view)
+isAt(bar, "BOTTOM", UIParent, "BOTTOMLEFT", 565, 380, "pending recovery on left")
+hud:PositionForeverCenteredRoots({isSpanned=false})
+isAt(bar, "BOTTOM", UIParent, "BOTTOM", -410, 380, "unspan before click")
+isAt(ExternalDefensivesFrame, "TOP", UIParent, "TOP", 0, -25, "restore before click")
+local pair = {"PersonalResourceDisplayFrame", "ExternalDefensivesFrame"}
+local showing = true
+EditModeManagerFrame.IsShown = function() return showing end
+hud:PositionForeverCenteredRoots(view)
+isAt(bar, "BOTTOM", UIParent, "BOTTOM", -410, 380, "leave ordinary preview passes alone")
+hud:PositionForeverCenteredRoots(view, pair, true)
+isAt(bar, "BOTTOM", UIParent, "BOTTOMLEFT", 565, 380, "direct Modern preview")
+isAt(ExternalDefensivesFrame, "TOP", UIParent, "BOTTOMLEFT", 975, 1072, "direct Modern preview")
+bar.points={{"BOTTOM",UIParent,"BOTTOM",-123,380}}
+hud:PositionForeverCenteredRoots(view, pair, true)
+isAt(bar, "BOTTOM", UIParent, "BOTTOM", -123, 380, "keep manual preview offset")
+bar.points={{"BOTTOM",UIParent,"BOTTOM",-410,380}}
+hud:PositionForeverCenteredRoots({isSpanned=false})
+current.layoutIndex=8
+addon.Bridges = {HasRole = function(_, role) return role == "hud.singleResource" end}
+hud:PositionForeverCenteredRoots(view, pair, true)
+isAt(bar, "BOTTOM", UIParent, "BOTTOM", -410, 380, "leave addon preview alone")
+addon.Bridges, current.layoutIndex, showing = nil, 1, false
+ExternalDefensivesFrame.points={{"TOP",UIParent,"TOP",0,-50}}
+bar.protected=true
+hud:PositionForeverCenteredRoots(view)
+bar.protected=false
+current.layoutIndex=8
+hud:PositionForeverCenteredRoots(view)
+isAt(bar, "BOTTOM", UIParent, "BOTTOM", -410, 380, "leave protected and custom systems alone")
+addon.Bridges = {HasRole = function(_, role) return role == "hud.singleResource" end}
+hud:PositionForeverCenteredRoots(view)
+isAt(bar, "BOTTOM", UIParent, "BOTTOMLEFT", 565, 380, "active single-screen provider copy")
+local viewer = frame({"BOTTOM", UIParent, "BOTTOM", 0, 182})
+EssentialCooldownViewer = viewer
+BuffIconCooldownViewer = frame({"CENTER", UIParent, "CENTER", 0, -300})
+hud:PositionForeverCenteredRoots(view)
+isAt(viewer, "BOTTOM", UIParent, "BOTTOM", 0, 182, "unconfirmed viewer")
+isAt(BuffIconCooldownViewer, "CENTER", UIParent, "CENTER", 0, -300, "unconfirmed icons")
+isAt(ExternalDefensivesFrame, "TOP", UIParent, "TOP", 0, -50, "custom defensives")
+addon.Bridges.HasRole = function(_, role)
+    return role == "hud.singleResource" or role == "hud.singleCooldown" and viewer.writes == 0
+        or role == "hud.singleBuffIcons" and BuffIconCooldownViewer.writes == 0
+end
+hud:PositionForeverCenteredRoots(view)
+hud:PositionForeverCenteredRoots(view)
+isAt(viewer, "BOTTOM", UIParent, "BOTTOMLEFT", 975, 182, "provider-confirmed viewer")
+isAt(BuffIconCooldownViewer, "CENTER", UIParent, "BOTTOMLEFT", 975, 248.5, "independent icons")
+hud:PositionForeverCenteredRoots({isSpanned=false})
+isAt(BuffIconCooldownViewer, "CENTER", UIParent, "CENTER", 0, -300, "restore independent icons")
+isAt(viewer, "BOTTOM", UIParent, "BOTTOM", 0, 182, "release before approval")
+addon.Bridges = nil
+current.layoutIndex=1
+hud:PositionForeverCenteredRoots(view)
+current.layoutIndex=8
+bar.points={{"BOTTOM",UIParent,"BOTTOM",500,380}}
+hud:PositionForeverCenteredRoots(view)
+hud:PositionForeverCenteredRoots({isSpanned=false})
+isAt(bar, "BOTTOM", UIParent, "BOTTOM", 500, 380, "keep accepted placement")
 assert(nativeLifecycleAttempts == 0, "native window scripts and visibility must remain untouched")
 print("PASS: Forever centred roots translate to the game display and restore exactly")

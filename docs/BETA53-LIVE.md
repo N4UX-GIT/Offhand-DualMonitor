@@ -32,7 +32,7 @@ microbutton opened the pane. Sample 92 at 19:24:08 included all four.
 The maximum absolute difference across the compared coordinates and
 dimensions in samples 85 and 92 was below 0.000161 pixel. Closing Character
 with its X and reloading kept it closed at 19:24:36.
-[Workspace receipt](../tests/compatibility/forever-workspace-restart.json)
+[Workspace receipt](../tests/compatibility/forever-workspace-restart-beta53.json)
 
 [OpenMap 0.8.19.2](https://github.com/openmap-world/openmap/releases/tag/v0.8.19.2)
 replaced 0.8.19.1 between sessions. The Forever archive matched the
@@ -48,7 +48,7 @@ With the merchant closed, enabling Baganator 874 and reloading while the
 combined Blizzard bag was open restored only the Baganator backpack on
 Offhand. With keep-open enabled, B left it in place. The test helper clicked
 its visible close button. Both bags stayed closed on reload and B reopened
-Baganator on Offhand. [Backpack receipt](../tests/compatibility/forever-backpack-release.json)
+Baganator on Offhand. [Backpack receipt](../tests/compatibility/forever-backpack-release-beta53.json)
 
 BugGrabber's 112 existing error records showed no new messages or increased
 counts. No fresh taint log was available. Combat and controller remain deferred.

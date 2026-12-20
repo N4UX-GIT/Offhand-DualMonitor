@@ -299,7 +299,7 @@ function Visuals:CreateIllustration(parent, width)
             if sample.label.SetFontObject then sample.label:SetFontObject("GameFontHighlight") end
             sample.label:ClearAllPoints();sample.label:SetPoint("CENTER",sample,"CENTER",0,0)
             -- This inherits the actual UI scale, just like the controls being adjusted.
-            self.legend:SetText(L.WIZARD_LABEL_UI_SCALE .. " " .. string.format("%.0f%%", ((Offhand.db and Offhand.db.hudScale) or .70)*100))
+            self.legend:SetText(L.WIZARD_LABEL_UI_SCALE .. " " .. string.format("%.0f%%", Controls.GetHUDScale()*100))
         elseif kind == "HUD" then
             local half=(self:GetWidth()-36)/2
             local plan=Visuals:Plan(metrics,half,60)

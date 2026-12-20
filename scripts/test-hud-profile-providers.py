@@ -21,13 +21,17 @@ DAYLIGHT_BASE = {
 }
 # Match complete reviewed sets. Mixing Profiles and Bars from different
 # versions could otherwise pass a per-file allowlist.
+DAYLIGHT_302_303 = (
+    "5260471f1f2b44988c212940a0942391335e043bb4634690dbc8ceac312bfc9b",
+    "b3bc71ea5afa37ac4764227371a9c3a0b37f9a4c9632309415aca33369ab9f5a",
+)
 DAYLIGHT = {
     "2.8.6": ("065bdc9949e3d8e3bd6eef654109c62ff3ebdffc39e74b7f8480fb7270082ca6",
               "837a62f9895dd635f60d2445c8d2cde8379a2d2370d7881b162694fdf3d98ce2"),
     "3.0.1": ("5260471f1f2b44988c212940a0942391335e043bb4634690dbc8ceac312bfc9b",
               "907d147c4d421fdf3a7b342035ddb0d7424d4a171fce61cad73a63a191ff2e6b"),
-    "3.0.2": ("5260471f1f2b44988c212940a0942391335e043bb4634690dbc8ceac312bfc9b",
-              "b3bc71ea5afa37ac4764227371a9c3a0b37f9a4c9632309415aca33369ab9f5a"),
+    "3.0.2": DAYLIGHT_302_303,
+    "3.0.3": DAYLIGHT_302_303,
 }
 
 

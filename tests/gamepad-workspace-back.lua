@@ -131,6 +131,31 @@ ContainerFrameCombinedBags = otherPanel
 otherPanel.gamepadFooter = footer(otherPanel, "ContainerFrameCombinedBagsFooter_50")
 focusManager.focusedFrame = otherPanel
 expectBack(otherPanel.gamepadFooter.bindings, true, "bag footer Back must release workspace focus")
+-- A separate Focus button and the keyboard keep-open options are independent
+-- of contextual Back. Change persistence without opening another panel.
+do
+    local savedGetBindingKey = GetBindingKey
+    GetBindingKey = function(action, _, context)
+        assert(action == "TOGGLEUIFOCUS" and context == 9)
+        return "PADBACK"
+    end
+    for _, panel in ipairs({WorldMapFrame, ContainerFrameCombinedBags}) do
+        focusManager.focusedFrame = panel
+        local group = (panel.worldMapFooter or panel.gamepadFooter).bindings
+        for _, keepOpen in ipairs({false, true}) do
+            addon.db.keepMapToggleOpen, addon.db.keepBagToggleOpen = keepOpen, keepOpen
+            addon.db.persistentWorkspacePanels = true
+            expectBack(group, true, "persistent workspace Back must release focus even with a separate focus key")
+            addon.db.persistentWorkspacePanels = false
+            expectBack(group, false, "disabling persistence must immediately release the focused panel's Back key")
+            assert(GetBindingAction("PAD2", true) == closeClick and behavior:GetGamepadFocusBindingKeys() == "PADBACK",
+                "native Back and the assigned Focus key must both be available")
+        end
+    end
+    GetBindingKey = savedGetBindingKey
+    addon.db.keepMapToggleOpen, addon.db.keepBagToggleOpen, addon.db.persistentWorkspacePanels = nil, nil, nil
+    expectBack(otherPanel.gamepadFooter.bindings, true, "default persistence must resume contextual Back")
+end
 carrying = true
 expectBack(otherPanel.gamepadFooter.bindings, false, "Back must cancel the held item first")
 carrying = false

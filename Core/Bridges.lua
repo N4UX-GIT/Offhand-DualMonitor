@@ -160,6 +160,12 @@ function Bridges:Refresh(reason)
     for _, id in ipairs(order) do Call(id, "Refresh", reason) end
 end
 
+-- The layout refresh runs with geometry writes suspended. Give deferred
+-- providers one opportunity to resume without replaying the full refresh.
+function Bridges:DisplaySettled()
+    for _, id in ipairs(order) do Call(id, "DisplaySettled") end
+end
+
 local function CallBagProvider(entry, method, ...)
     local handler = entry.provider[method]
     if type(handler) ~= "function" then return false end
@@ -1014,6 +1020,22 @@ function Bridges:FirstRoleOwner(role)
     return nil
 end
 
+-- Resolve a saved signature using the registrations, even when its suite
+-- is disabled now. Module changes within one suite keep the same identity.
+function Bridges:LayoutSuite(signature)
+    if type(signature) ~= "string" then return nil end
+    local suite = ""
+    local names = {}
+    for name in signature:gmatch("[^:]+") do names[name] = true end
+    for _, item in ipairs(roles["hud.layoutSignature"] or {}) do
+        if item.entry.suitePattern and names[item.entry.name] then
+            if suite ~= "" and suite ~= item.addon then return nil end
+            suite = item.addon
+        end
+    end
+    return suite
+end
+
 -- Every entry of role in order, present or not (for facts about a role's
 -- possible owners, such as the layout signature's suite fields).
 function Bridges:GetRoleEntries(role)
@@ -1559,6 +1581,11 @@ function Offhand.API.GetExternalMapOwner()
     end
 end
 
+function Offhand.API.IsHUDSetupOpen()
+    return (Offhand.Onboarding and Offhand.Onboarding.IsOpen and Offhand.Onboarding:IsOpen())
+        or (Offhand.Wizard and Offhand.Wizard.IsOpen and Offhand.Wizard:IsOpen()) or false
+end
+
 -- The reload function to call from a live click, or nil where a reload must
 -- be done by hand (Forever controller UI, or no reload API).
 function Offhand.API.GetReloadFunction()
@@ -1635,6 +1662,44 @@ function Offhand.API.GetOptionsMetrics()
     local viewport = Offhand.Viewport
     local metrics = Offhand.db and Offhand.db.enabled and viewport and viewport:GetMetrics()
     return metrics and metrics.isSpanned and metrics or nil
+end
+
+-- A provider wizard can select the very preset from which we projected
+-- Mainhand. Only undo that exact switch, synchronously within that apply.
+local function WizardMainhand()
+    local record = OffhandCharDB and OffhandCharDB.mainhandLayout
+    local manager, main, hud = _G.EditModeManagerFrame, Offhand.Mainhand, Offhand.HUD
+    if not Offhand.isForever or not Offhand.API.GetOptionsMetrics()
+        or Offhand.API.IsGeometryTransitionActive() or Offhand.API.IsLoggingOut()
+        or Offhand.API.IsNativeGamepadInterface() or Offhand.API.IsControllerOwned()
+        or not InCombatLockdown or InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player"))
+        or not manager or not manager.IsShown or not manager.HasActiveChanges
+        or manager:IsShown() or manager:HasActiveChanges()
+        or not main or not main.GetGeometrySignature or not hud or not hud.GetForeverEditModeLayoutStatus
+        or type(record) ~= "table" or record.controllerLayout or record.activationPending
+        or not record.sourcePreset or record.sourceID ~= 1 or not record.modernProjection
+        or not record.ownerGUID or record.ownerGUID ~= UnitGUID("player")
+        or not record.geometrySignature or record.geometrySignature ~= main:GetGeometrySignature() then return end
+    local status = hud:GetForeverEditModeLayoutStatus()
+    if status.recoveryPending or not status.preferredAvailable
+        or status.preferredID ~= record.generatedID or status.preferredName ~= record.generatedName then return end
+    return record, status.activeID
+end
+
+function Offhand.API.CaptureWizardMainhand()
+    local record, active = WizardMainhand()
+    if not record or active ~= record.generatedID or not C_EditMode or not C_EditMode.SetActiveLayout then return end
+    local id, name, signature = active, record.generatedName, record.geometrySignature
+    local consumed = false
+    return function()
+        if consumed then return false end
+        consumed = true
+        local current, now = WizardMainhand()
+        if current ~= record or now ~= record.sourceID or record.generatedID ~= id
+            or record.generatedName ~= name or record.geometrySignature ~= signature then return false end
+        return pcall(C_EditMode.SetActiveLayout, id)
+            and Offhand.HUD:GetForeverEditModeLayoutStatus().activeID == id
+    end
 end
 
 -- The addon options window fitting helpers of Core/PopupBounds.lua (read

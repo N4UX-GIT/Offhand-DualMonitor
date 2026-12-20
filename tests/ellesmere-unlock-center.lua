@@ -200,7 +200,7 @@ local function Element(width, x, stored, anchor)
 end
 
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/EllesmereUI/Bridge.lua",
-    "Bridges/EllesmereUI/Windows.lua" })
+    "Bridges/Shared/HUDGeometry.lua", "Bridges/EllesmereUI/Layout.lua", "Bridges/EllesmereUI/Windows.lua" })
 local Windows = assert(addon.API.GetBridgeNamespace("EllesmereUI").Windows)
 
 local function X(mover) return mover.element.bar.points[1][4] end
@@ -327,6 +327,38 @@ local cogless = NewFrame("Button", overlay)
 cogless._barKey, cogless._openCogMenu = "EUI_Cogless", function() end
 Windows:Refresh()
 assert(bare.hookCount == nil and cogless.hookCount == nil, "frames without the mover surface must not be hooked")
+-- 10.2 creates the lock after notifying listeners. Its scale changes
+-- throughout the opening animation, so the centre offset must stay zero.
+local onUnlock, pending, anchor = nil, nil, NewFrame("Frame")
+addon.API.GetMainhandFrame = function() return anchor end
+addon.Viewport = {GetMetrics = function() return rect end}
+function EllesmereUI:RegisterUnlockModeListener(owner, fn) assert(owner == Windows); onUnlock = fn end
+C_Timer.After = function(delay, fn) assert(delay == 0); pending = fn end
+C_AddOns = {GetAddOnMetadata = function() return "10.2.2" end}
+addon.API.GetBridgeNamespace("EllesmereUI").bridge:InitializePopupWindows()
+onUnlock(true)
+local animation = NewFrame("Frame", overlay)
+local logo = NewFrame("Frame", animation)
+function logo:GetParent() return self.parent end
+animation._inner, animation._outer, animation._top, animation._sweepClip = {}, {}, {}, {}
+animation._container = logo
+function logo:GetWidth() return 411.9992065429688 end
+function logo:GetHeight() return 412 end
+function logo:IsForbidden() return false end
+function logo:IsProtected() return false end
+logo:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+pending()
+assert(logo.points[1][2] == anchor and logo.points[1][4] == 0 and logo.points[1][5] == 0)
+onUnlock(false); pending()
+assert(logo.points[1][2] == UIParent)
+rect.isSpanned = false; onUnlock(true); pending()
+assert(logo.points[1][2] == UIParent)
+rect.isSpanned = true; combat = true; onUnlock(true); pending(); combat = false
+assert(logo.points[1][2] == UIParent)
+onUnlock(true); pending()
+logo:SetPoint("CENTER", UIParent, "CENTER", 10, 0)
+onUnlock(false); pending()
+assert(logo.points[1][4] == 10, "a changed anchor belongs to its current owner")
 EllesmereUnlockMode = nil
 Windows:Refresh()
 

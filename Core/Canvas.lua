@@ -1425,6 +1425,21 @@ function Canvas:RecordExternalPanelDrag(frame)
         and Offhand.Bridges:IsParkedNativePanel(frame) then
         return false
     end
+    if Offhand.isForever and frame == _G.WorldMapFrame and IsExternallyPositionedWorldMap(name) then
+        -- Only an explicit transfer supersedes a dormant native Mainhand
+        -- anchor. It would veto the owner's workspace reopen on next login.
+        -- Never route the externally placed map through native drag handling.
+        if Offhand._loggingOut or Offhand._openPanelsCapturedForTransition
+            or Offhand._displayGeometryTransitionActive or not frame:IsVisible()
+            or IsWorldMapMaximized(frame) then return false end
+        local db = Offhand.db
+        local wasOpen = db.openWorkspacePanels and db.openWorkspacePanels[name] == true
+        local open = self:SetWorkspacePanelOpen(frame, IsFrameOnWorkspace(frame))
+        local retire = open and db.savedMainPositions and db.savedMainPositions[name]
+        if retire then db.savedMainPositions[name] = nil end
+        if retire or open ~= wasOpen then SaveForeverPanelOwnership() end
+        return true
+    end
     if IsUnsafeForPanelMutation(frame, name) then return false end
     OnPanelDragStop(frame, true)
     return true

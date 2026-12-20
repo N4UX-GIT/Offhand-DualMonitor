@@ -218,6 +218,7 @@ function Recovery:ObserveUserDrag(map)
                         namespace.SaveWorkspaceSnapshot(map, db, rect)
                     end
                     lastDrop = {db=db, target=target, point={unpack(db.window)}}
+                    if API.NotifyExternalPanelMoved then API.NotifyExternalPanelMoved(map) end
                 end
             end
         end)
@@ -460,7 +461,11 @@ Place = function(workspace, droppedRegion, dropLeft, dropTop, source, target, au
 end
 
 function Recovery:Run(workspace)
-    return Place(workspace)
+    local moved, reason = Place(workspace)
+    -- Place also runs during passive resizes and reopens. Only a completed
+    -- user move can supersede the prior panel ownership record.
+    if moved and API.NotifyExternalPanelMoved then API.NotifyExternalPanelMoved(_G.WorldMapFrame) end
+    return moved, reason
 end
 
 function Recovery:IsDragging(map)

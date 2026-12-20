@@ -87,7 +87,7 @@ end
 -- input handlers keep their own layout. The full UIParent can include space
 -- with no physical display, so fit these windows once per presentation.
 local ellesmereWindows = {
-    "EllesmereUIFrame", "EUIFirstInstallPopup", "EUIStyleChoicePopup",
+    "EllesmereUIFrame", "EUIFirstInstallPopup", "EUIStyleChoicePopup", "EUISetupWizardPopup",
     "EUIConfirmPopup", "EUIInfoPopup", "EUIInputPopup",
 }
 local ellesmerePlacement = setmetatable({}, { __mode = "k" })
@@ -332,17 +332,60 @@ local function GetEllesmereMetrics()
     return API.GetOptionsMetrics() or false
 end
 
+-- In 10.2 the opening lock has its own animated scale, independent of the
+-- toolbar. Follow the Mainhand centre at zero offset through every scale
+-- step. Keep the full-screen overlay, grid and drag coordinates untouched.
+local unlockLogo, logoAnchor
+local function CenteredOn(frame, parent)
+    if not frame or frame:IsForbidden() or frame:IsProtected() or frame:GetNumPoints() ~= 1 then return false end
+    local point, target, relative, x, y = frame:GetPoint(1)
+    if issecretvalue and (issecretvalue(point) or issecretvalue(target) or issecretvalue(relative)) then return false end
+    return point == "CENTER" and relative == "CENTER" and target == parent
+        and PublicNumber(x) and PublicNumber(y) and x == 0 and y == 0
+end
+
+local function RefreshUnlockLogo(active)
+    if InCombatLockdown() then return end
+    local overlay = _G.EllesmereUnlockMode
+    if not active or not overlay or not overlay:IsVisible() or not GetEllesmereMetrics() then
+        if CenteredOn(unlockLogo, logoAnchor) and not API.UpdateBridgePoint("EllesmereUI", "restoreLogo",
+            unlockLogo, {"CENTER", UIParent, "CENTER", 0, 0}) then return end
+        unlockLogo, logoAnchor = nil, nil
+        return
+    end
+    if unlockLogo or not API.GetMainhandFrame or API.IsNativeGamepadInterface() or API.IsControllerOwned() then return end
+    for _, child in ipairs({overlay:GetChildren()}) do
+        local logo = child._container
+        if logo and child._inner and child._outer and child._top and child._sweepClip
+            and logo:GetParent() == child and PublicNumber(logo:GetWidth()) and PublicNumber(logo:GetHeight())
+            -- At the final animation scale the 412-unit box reads 411.9992.
+            and math.abs(logo:GetWidth() - 412) < .01 and math.abs(logo:GetHeight() - 412) < .01
+            and CenteredOn(logo, UIParent) then
+            local anchor = API.GetMainhandFrame()
+            if anchor and API.UpdateBridgePoint("EllesmereUI", "unlockLogo", logo, {"CENTER", anchor, "CENTER", 0, 0}) then
+                unlockLogo, logoAnchor = logo, anchor
+            end
+            return
+        end
+    end
+end
+
 local function FitEllesmereWindow(frame, metrics, name)
     local left, right, top, bottom, uiScale, frameScale = FrameBounds(frame)
     if not left or right <= left or top <= bottom then return end
-    if Fits(left, right, top, bottom, metrics.gameLeft, metrics.gameRight, metrics.gameTop, metrics.gameBottom)
-        or Fits(left, right, top, bottom, metrics.workspaceLeft, metrics.workspaceRight,
-            metrics.workspaceTop, metrics.workspaceBottom) then return {} end
     if frame:GetNumPoints() ~= 1 then return {} end
     local point, relative, relativePoint, x, y = frame:GetPoint(1)
     if not point or (relative and relative ~= UIParent)
         or (not relative and frame:GetParent() ~= UIParent)
         or not PublicNumber(x) or not PublicNumber(y) then return {} end
+    -- The stock setup shell centres on the entire span. In an asymmetric
+    -- layout this can even put it wholly on the workspace. Leave its dimmer
+    -- and any user-positioned window alone.
+    local wizard = name == "EUISetupWizardPopup" and point == "CENTER"
+        and (relativePoint or point) == "CENTER" and x == 0 and y == 0
+    if not wizard and (Fits(left, right, top, bottom, metrics.gameLeft, metrics.gameRight, metrics.gameTop, metrics.gameBottom)
+        or Fits(left, right, top, bottom, metrics.workspaceLeft, metrics.workspaceRight,
+            metrics.workspaceTop, metrics.workspaceBottom)) then return {} end
 
     local scale = frame:GetScale()
     local minLeft, maxRight = metrics.gameLeft + 4, metrics.gameRight - 4
@@ -353,6 +396,10 @@ local function FitEllesmereWindow(frame, metrics, name)
     local fromUI = uiScale / (frameScale * ratio)
     local newLeft = math.max(minLeft, math.min(left, maxRight - width * ratio))
     local newTop = math.min(maxTop, math.max(top, minBottom + height * ratio))
+    if wizard then
+        newLeft = (minLeft + maxRight - width * ratio) / 2
+        newTop = (minBottom + maxTop + height * ratio) / 2
+    end
     local applied = {"TOPLEFT", UIParent, "BOTTOMLEFT", newLeft * fromUI, newTop * fromUI}
     if not SetWindowPoint(frame, name, applied, scale, scale * ratio) then return end
     return {
@@ -367,6 +414,7 @@ function Windows:Refresh()
         or (InCombatLockdown and InCombatLockdown()) then return end
     local metrics
     local overlay = _G.EllesmereUnlockMode
+    if unlockLogo then RefreshUnlockLogo(overlay and overlay:IsVisible()) end
     if unlockPlacement or (overlay and overlay:IsVisible()) then
         metrics = GetEllesmereMetrics()
         RefreshEllesmereUnlockToolbar(metrics)
@@ -467,6 +515,66 @@ ns.bridge = bridge
 
 function bridge:Refresh()
     RefreshDataBars()
+    self:DisplaySettled()
+end
+
+function bridge:DisplaySettled()
+    if ns.RefreshRecovery and _G.EllesmereUI then
+        API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)
+    end
+end
+
+-- 10.2's Forever Classic calls UseModernEditMode just before returning
+-- from Apply. Scope recovery to that invocation, before its immediate reload.
+local function HookWizard(eui)
+    local layout = eui._SetupWizard and eui._SetupWizard._Layout
+    if not layout or not hooksecurefunc or not API.CaptureWizardMainhand
+        or type(layout.WriteChatToasts) ~= "function" or type(layout.Apply) ~= "function" then return end
+    local state, restore
+    hooksecurefunc(layout, "WriteChatToasts", function(_, _, st)
+        state, restore = nil, nil
+        if st and st.layout == "foreverclassic" then
+            local ok, captured = pcall(API.CaptureWizardMainhand)
+            if ok and captured then
+                state, restore = st, captured
+                C_Timer.After(0, function() if restore == captured then state, restore = nil, nil end end)
+            end
+        end
+    end)
+    hooksecurefunc(layout, "Apply", function(st)
+        local apply = state == st and restore
+        state, restore = nil, nil
+        if apply then pcall(apply) end
+    end)
+end
+
+-- EAB 10.2 restores its saved offsets during setup and again 1.5s after
+-- its deferred visuals pass. Start the interval after loading so the
+-- callbacks cannot all expire together behind the loading screen.
+local startupChecked
+function bridge:BeginSession()
+    if startupChecked then return end
+    startupChecked = true -- once per login or reload, never on later zone changes
+    if not API.IsForeverClient() or not API.IsEnabled() or not ns.RefreshRecovery
+        or not _G.EllesmereUI or not C_Timer or not C_Timer.After
+        or not ns.ReviewedModule or not ns.ReviewedModule("EllesmereUIActionBars") then return end
+
+    HookWizard(_G.EllesmereUI)
+
+    local remaining = 12
+    local function Check()
+        if API.IsLoggingOut() or not API.IsEnabled() then return end
+        local eui = _G.EllesmereUI
+        local entries = eui and eui._unlockRegisteredElements
+        if type(entries) == "table" and entries.MainBar and not eui._unlockActive then
+            API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)
+        end
+        if remaining > 0 then
+            remaining = remaining - 1
+            C_Timer.After(0.2, Check)
+        end
+    end
+    C_Timer.After(0, Check)
 end
 
 function bridge:InitializePopupWindows()
@@ -474,6 +582,16 @@ function bridge:InitializePopupWindows()
     -- gamepad cursor from their show handlers and may be created lazily.
     if API.IsForeverClient() and _G.EllesmereUI and C_Timer and C_Timer.NewTicker then
         Windows.ticker = C_Timer.NewTicker(0.2, function() Windows:Refresh() end)
+        if type(EllesmereUI.RegisterUnlockModeListener) == "function" and C_Timer.After
+            and ns.ReviewedModule and ns.ReviewedModule("EllesmereUI") then
+            -- EUI_UnlockMode_Session creates the art immediately after
+            -- announcing Unlock Mode, so resolve it on the next frame.
+            EllesmereUI:RegisterUnlockModeListener(Windows, function(active)
+                C_Timer.After(0, function()
+                    API.CallBridgeFeature("EllesmereUI", "unlockLogo", RefreshUnlockLogo, active)
+                end)
+            end)
+        end
     end
 end
 

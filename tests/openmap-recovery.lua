@@ -112,17 +112,25 @@ map:SetPoint("CENTER",UIParent,"CENTER",0,0)
 assert(map.point[4]==4200 and map.point[5]==2552,
     "OpenMap 0.8.6 must retain the saved Offhand anchor when it reapplies its position")
 OpenMap.version="v0.8.7"
+local transfers = 0
+addon.Canvas = {RecordExternalPanelDrag=function(_, frame)
+    if frame == map then transfers = transfers + 1 end
+    return true
+end}
 metrics.workspaceBottom = 1160
 local workspaceAnchor, before = db.window, writes
 local fitted, fitReason = recovery:Run(true)
 assert(not fitted and fitReason=="workspace-fit" and db.window==workspaceAnchor and writes==before)
 metrics.workspaceBottom, metrics.isSpanned = 0, false
 assert(not recovery:Run(true) and db.window==workspaceAnchor and writes==before)
+assert(transfers == 0, "failed recovery must leave prior ownership intact")
 metrics.isSpanned = true
 local printed
 addon.Print=function(_, text) printed=text end
 assert(recovery:RunAndReport(true) and printed=="OPENMAP_WORKSPACE_DONE")
+assert(transfers == 1, "successful workspace recovery must notify Canvas")
 assert(recovery:RunAndReport() and printed=="OPENMAP_RECOVERY_DONE")
+assert(transfers == 2, "successful Mainhand recovery must notify Canvas")
 combat=true; recovery:RunAndReport(); assert(printed=="OPENMAP_RECOVERY_COMBAT")
 combat=false
 
@@ -132,7 +140,7 @@ assert(loadfile("Core/CanvasForeverMap.lua"))("Offhand", addon)
 local mapAdapter = addon.CanvasForeverMap
 C_AddOns = {IsAddOnLoaded = function(name) return name == "OpenMap" end}
 local workspace, refreshes = false, 0
-addon.Canvas = {IsFrameOnWorkspace=function(frame) return frame==map and workspace end}
+addon.Canvas.IsFrameOnWorkspace=function(frame) return frame==map and workspace end
 module.enabled = true
 module.RefreshExtras = function() refreshes=refreshes+1 end
 for _, version in ipairs({"v0.8.8", "v0.8.9", "v0.8.10", "v0.8.13", "v0.8.14", "v0.8.15", "v0.9.0"}) do
@@ -194,6 +202,9 @@ local function Drag(drop)
     map:StopMovingOrSizing()
 end
 local oldWrites = writes
+metrics = {isSpanned=true, gameLeft=650, gameRight=3000, gameBottom=0, gameTop=2200,
+    workspaceLeft=0, workspaceRight=650, workspaceBottom=0, workspaceTop=2200}
+transfers = 0
 assert(not recovery:IsDragging(map), "map must not report dragging before StartMoving")
 map:StartMoving()
 assert(recovery:IsDragging(map), "StartMoving must record active OpenMap drag")
@@ -219,6 +230,7 @@ assert(db.window == savedDrag, "a native stop without a drag must not save")
 owner = "MoveAny"
 Drag({"LEFT", nil, "LEFT", 250, 312})
 assert(db.window == savedDrag, "must yield to another map owner")
+assert(transfers == 2, "only paired, completed OpenMap drops may report a transfer")
 assert(db.windowSize==oldSize and db.windowScale==oldScale, "saving a drag must preserve scale and size")
 
 -- Exercise the two vendor release sequences. OpenMap's own title suppresses

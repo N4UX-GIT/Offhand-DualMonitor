@@ -305,10 +305,10 @@ function Client.Tick(reason)
     Client.addon.Bridges:Refresh(reason or "tick")
 end
 
-function Client.Geometry()
+function Client.Geometry(reason)
     local keep = {}
     for _, entry in ipairs(callbacks) do
-        local ok, result = pcall(entry[2], CurrentRect(), "test", 1)
+        local ok, result = pcall(entry[2], CurrentRect(), reason or "test", 1)
         if ok and result ~= false then keep[#keep + 1] = entry end
     end
     callbacks = keep

@@ -593,6 +593,10 @@ function HUD:HookFrames()
         if hooksecurefunc and ShowUIPanel and not self.foreverGameMenuPanelHooked then
             self.foreverGameMenuPanelHooked = true
             hooksecurefunc("ShowUIPanel", function(frame)
+                if frame and frame == _G.EditModeManagerFrame then
+                    pcall(Recovery.RecoverOpeningEditModeManager, frame)
+                    return
+                end
                 if frame ~= _G.GameMenuFrame or not frame or not frame:IsShown()
                     or not (Offhand.Bridges and Offhand.Bridges:HasRole("hud.controller"))
                     or not C_Timer or not C_Timer.After
@@ -1063,6 +1067,10 @@ function HUD:HookFrames()
             and (not targetName or not found or (needsSetup and not designatedActive))
             or (Offhand.isRetail and not activeName)
         if needsGuidance and not self.editModeGuidanceShown then
+            if forever and Offhand.Viewport and Offhand.Viewport.GetMetrics then
+                local metrics = Offhand.Viewport:GetMetrics()
+                if metrics and metrics.isSpanned == false then return end
+            end
             local library = forever and Offhand.EditModeLibrary
             if library and library.HandlesDisplaySetup and library:HandlesDisplaySetup() then return end
             self.editModeGuidanceShown = true

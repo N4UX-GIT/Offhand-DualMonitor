@@ -11,6 +11,20 @@ end
 
 -- Registration
 local addon, Bridges = Load()
+do
+    local core, roles = Load()
+    for _, suite in ipairs({"First", "Second"}) do
+        assert(core.API.RegisterAddonData(suite, {ownership={
+            {role="hud.layoutSignature", name=suite.."Bars", suitePattern="^"..suite},
+            {role="hud.layoutSignature", name=suite.."Units", suitePattern="^"..suite},
+        }}))
+    end
+    assert(roles:LayoutSuite("FirstBars:FirstUnits:native-status") == "First")
+    assert(roles:LayoutSuite("FirstUnits") == "First")
+    assert(roles:LayoutSuite("SecondBars") == "Second")
+    assert(roles:LayoutSuite("FirstBars:SecondUnits") == nil)
+    assert(roles:LayoutSuite("Other") == "" and roles:LayoutSuite(nil) == nil)
+end
 assert(addon.API.BRIDGE_CONTRACT == 1 and Bridges.CONTRACT == 1, "the bridge contract version must be 1")
 local function Fails(reason, ...)
     local ok, why = Bridges:Register(...)

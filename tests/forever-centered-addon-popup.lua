@@ -230,8 +230,23 @@ StaticPopup_Hide("PLAIN_POPUP")
 flush()
 assertPoint(dialog, nativeTop, "the reused frame must be restored to its native anchor")
 
+-- Offhand's own Daylight confirmation should never sample at the seam.
+StaticPopupDialogs = {}
+for _, which in ipairs({"OFFHAND_DAYLIGHTUI_APPLY", "OFFHAND_DAYLIGHTUI_RESET_MOVERS"}) do
+    StaticPopupDialogs[which] = {offhandPlaceOnShow = true}
+    dialog = StaticPopup_Show(which)
+    assertPoint(dialog, { "TOP", UIParent, "BOTTOMLEFT", 2925, 962 }, "move before the next update")
+    writes = dialog.writes
+    flush()
+    assert(dialog.writes == writes, "queued settlement must leave a correct position alone")
+    StaticPopup_Hide(which)
+    flush()
+    assertPoint(dialog, nativeTop, "return the dismissed prompt to the pool")
+end
+
 -- TOP-rooted popups keep the existing rule, including yielding an offset root.
 dialog = StaticPopup_Show("PLAIN_POPUP")
+assertPoint(dialog, nativeTop, "external popup callers still finish before placement")
 flush()
 assertPoint(dialog, { "TOP", UIParent, "BOTTOMLEFT", 2925, 962 }, "a native TOP root must move as before")
 StaticPopup_Hide("PLAIN_POPUP")

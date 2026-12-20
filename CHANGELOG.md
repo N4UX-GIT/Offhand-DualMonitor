@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.1.5-beta.54]
+
+### Forever
+
+- Keep the player frame, chat, personal resources and spell alerts on Mainhand when changing displays or returning to Blizzard's Modern preset from DefaultUI++.
+- Improve cooldown and small map placement for DefaultUI++ and preserve the selected DaylightUI and EllesmereUI layouts when fitting the HUD.
+- Restore OpenMap to its saved workspace after a reload and keep the backpack on its chosen screen when switching to Baganator.
+- Suggest a scale when the Character window and its tabs cannot fit. Ignore empty boss containers when checking for unreachable frames.
+- Avoid calling the restricted LibQTip hook used by Decursive tooltips.
+
 ## [2.1.5-beta.53]
 
 - Label all configured workspaces and keep Character on its chosen side of a seam.

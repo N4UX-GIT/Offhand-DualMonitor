@@ -169,6 +169,9 @@ def replay(root, patched, *, stock=False, hashes=INPUT):
         if stock:
             subprocess.run(["lua", "tests/hud-profile-transfer.lua", "--stock", stage, stock],
                            cwd=HERE.parents[1], check=True)
+            if stock == "0.8.7":
+                subprocess.run(["lua", "tests/addon-options-bounds.lua", "--stock-chat", stage],
+                               cwd=HERE.parents[1], check=True)
         else:
             subprocess.run(["lua", str(HERE / "replay.lua")], cwd=stage, check=True)
 

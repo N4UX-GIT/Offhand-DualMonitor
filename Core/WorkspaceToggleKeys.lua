@@ -140,7 +140,8 @@ end
 
 local function ReadKeys(action)
     for _, key in ipairs({GetBindingKey(action)}) do
-        if key ~= "ESCAPE" and not key:match("PAD[%w]+$") then
+        -- Match the input token, so NUMPAD keys remain keyboard bindings.
+        if key ~= "ESCAPE" and not key:match("%f[%w]PAD%w+$") then
             assignments[key] = action
         end
     end

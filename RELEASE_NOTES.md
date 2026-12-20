@@ -1,18 +1,20 @@
-# Offhand 2.1.5 Beta 53
+# Offhand 2.1.5 Beta 54
 
-## Multiple workspaces
+## Mainhand HUD on Forever
 
-- **Show WoW regions** labels every configured workspace. The numbers match the order in **Where panels open**.
-- Dropping the Character window near a seam now keeps it on the workspace you chose. Offhand leaves room for the side tabs without choosing a different screen. If the full window is too large for that workspace, it can still return to Mainhand.
+When switching from DefaultUI++ to Blizzard's Modern preset, the player frame and chat now return to Mainhand while the layout refresh prompt is open. Leave automatic redirection enabled for this behavior. The update also improves placement of personal resources, cooldowns, spell alerts and the small map.
 
-## DefaultUI++ on Forever
+Start with your preferred layout on one screen. After spanning, select the matching Mainhand copy and reload if prompted. To check your positions, open Blizzard Edit Mode or your HUD addon's own editor. You can keep separate layouts for single and spanned play.
 
-With DefaultUI++ 0.8.5, **Fit HUD to Mainhand** now includes the top Info Bar and group frames for Tank, Healer and Damage. Bottom, Side and Compact place the group grid as soon as you activate the profile. Offhand also accounts for hidden pet bars.
+## Maps and windows on Forever
 
-Type `/oh dpp`, check the proposed positions, then choose **Review profile import** and **Create and activate**. Keep your original profile for single-screen play. DefaultUI++ may ask you to reload when changing its enabled modules before fitting.
+- OpenMap remembers its workspace after a reload, including when you collapse the quest log.
+- Switching from Blizzard bags to Baganator keeps an open backpack on Offhand.
+- If the Character window and side tabs are too wide, look in chat for a suggested scale. Adjust it under **Map & windows** and drag the window back.
+- Empty boss containers no longer trigger an unreachable-frame warning.
 
-## Windows Companion
+## Known resize pause on Forever
 
-[Companion 2.1.9 Beta 9](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.9) is unchanged.
+On one Windows system using DirectX 12, resizing after opening Collections could pause WoW for about four seconds. This also happened with Offhand disabled. If you see this, use the **X** to close Collections, then run `/reload` before resizing. If you already used **Restore Window**, try `/reload` before maximizing.
 
-Choose the addon ZIP to update Offhand or the Complete ZIP to include the portable Windows Companion.
+[Windows Companion 2.1.9 Beta 9](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.9) is unchanged.

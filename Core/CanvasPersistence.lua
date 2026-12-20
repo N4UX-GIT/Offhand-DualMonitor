@@ -134,6 +134,25 @@ function Persistence.FitsWorkspace(metrics,width,height)
     local availableHeight=(metrics.workspaceTop or 0)-(metrics.workspaceBottom or 0)-24
     return valid(width) and valid(height) and width<=availableWidth+0.01 and height<=availableHeight+0.01
 end
+
+-- A custom region never shrinks Character automatically. Test the slider's
+-- 5% steps against the measured footprint (including tabs) before Mainhand
+-- recovery releases the workspace scale. Never resize the frame to probe it.
+local function CharacterFitPercent(frame, destination, width, height)
+    if not Offhand.isForever or frame ~= _G.CharacterFrame then return end
+    local behavior = Offhand.WorkspaceBehavior
+    local state = behavior and behavior.characterState and behavior.characterState[frame]
+    if not state or not state.appliedScale or not state.nativeScale or state.nativeScale <= 0 then return end
+    local scale = frame:GetScale()
+    if not scale or scale <= 0 or math.abs(scale - state.appliedScale) > 0.001 then return end
+    for percent = behavior.MAX_CHARACTER_SCALE * 100, behavior.MIN_CHARACTER_SCALE * 100, -5 do
+        local ratio = state.nativeScale * percent / 100 / scale
+        if ratio < 1 and Persistence.FitsWorkspace(destination, width * ratio, height * ratio) then
+            return percent
+        end
+    end
+end
+
 function Persistence.RememberFitFallback(frame,position)
     workspaceFitFallbacks[frame]=nil
     if not frame or not position or not Offhand.WorkspaceRegions then return end
@@ -386,13 +405,22 @@ function Persistence.InstallDrag(Canvas, services)
             end
             frameWidth = frameWidth + Persistence.SideTabWidth(frame) * scaleFactor
             if not Persistence.FitsWorkspace(destination,frameWidth,frameHeight) then
+                local percent = CharacterFitPercent(frame, destination, frameWidth, frameHeight)
                 local previous=Offhand.db.savedWorkspacePositions[name]
                 Offhand.db.savedMainPositions[name]=previousMainPosition
                 Persistence.FitPlayerSpellsToWorkspace(frame,m,false)
                 if Canvas.PlacePanelOnMainhand and Canvas:PlacePanelOnMainhand(frame,m) then
                     Persistence.RememberFitFallback(frame,previous)
                 end
-                if Offhand.Print and Offhand.L then Offhand:Print(Offhand.L['WORKSPACE_PANEL_TOO_LARGE']) end
+                if Offhand.Print and Offhand.L then
+                    local L = Offhand.L
+                    if percent then
+                        Offhand:Print(L["WORKSPACE_CHARACTER_TOO_LARGE"], L["TAB_MAP_WINDOWS"],
+                            L["CHARACTER_WORKSPACE_SCALE_TIP_TITLE"], percent)
+                    else
+                        Offhand:Print(L["WORKSPACE_PANEL_TOO_LARGE"])
+                    end
+                end
                 SetPanelDragging(frame,false)
                 return
             end

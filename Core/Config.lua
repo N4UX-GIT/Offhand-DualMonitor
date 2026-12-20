@@ -63,6 +63,10 @@ local defaultSettings = {
     workspacePanelLoadAddons = {},  -- Learned Blizzard load-on-demand owner for persistent panels
 }
 
+-- Older profiles always contain 70%, even when setup never touched the
+-- slider. Distinguish future explicit 70% choices from that initial value.
+if Offhand.isForever then defaultSettings.hudScaleExplicit = false end
+
 local function CopyDefaults(src, dst)
     if type(src) ~= "table" then return {} end
     if type(dst) ~= "table" then dst = {} end

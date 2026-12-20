@@ -100,6 +100,22 @@ local function WorkspaceTabShift(metrics, ws, tab, originalOffset)
     return ws.workspaceTop - top
 end
 
+-- Modern's unshifted dock looks like a deliberate workspace drop on a
+-- left-hand workspace. Only borrow the exact Blizzard preset anchor until
+-- a layout claims it. The rendered left may already include button clamping.
+local function IsModernDock(manager, original)
+    local presets = _G.EditModePresetLayoutManager
+    if not manager or not manager.IsActiveLayoutPreset or not presets
+        or not presets.GetModernSystemMap or not manager:IsActiveLayoutPreset() then return false end
+    local layout = manager:GetActiveLayoutInfo()
+    if not layout or layout.layoutIndex ~= Enum.EditModePresetLayouts.Modern then return false end
+    local row = presets:GetModernSystemMap()[Enum.EditModeSystem.ChatFrame]
+    local a = row and row.anchorInfo
+    return a and a.point == "BOTTOMLEFT" and a.relativeTo == "UIParent"
+        and a.relativePoint == "BOTTOMLEFT" and original[1] == a.point and original[3] == a.relativePoint
+        and math.abs(original[4] - a.offsetX) < .01 and math.abs(original[5] - a.offsetY) < .01
+end
+
 function Chat.UpdateMainhandBounds(metrics)
     local frame, db = ChatFrame1, Offhand.db
     if not db or not Chat.IsForeverPrimary(frame) or InCombatLockdown()
@@ -121,6 +137,9 @@ function Chat.UpdateMainhandBounds(metrics)
     end
     if relative ~= UIParent then return end
     if Offhand.HUDCompatibility.HasCustomChatAddon() then adjustment = nil; return end
+    if adjustment and adjustment.modern and not IsModernDock(manager, adjustment.original) then
+        adjustment = nil
+    end
     if not (metrics and metrics.isSpanned and db.enabled and db.dockChat ~= false
         and db.chatPosition == "GAME" and not (db.savedWorkspacePositions or {}).ChatFrame1) then
         if adjustment then SetAnchor(frame, adjustment.original); adjustment = nil end
@@ -133,6 +152,20 @@ function Chat.UpdateMainhandBounds(metrics)
     local right, bottom = left + width, top - height
     local frameLeft, frameRight, frameBottom, frameTop = left, right, bottom, top
     local factor = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    if metrics.companionTopology and metrics.topologyStatus == "READY" and not frame:IsProtected()
+        and (not adjustment or adjustment.modern) then
+        local original = adjustment and adjustment.original or {point, relative, relPoint, x, y}
+        if IsModernDock(manager, original) then
+            local nx = original[4] + metrics.gameLeft * factor
+            local ny = original[5] + metrics.gameBottom * factor
+            if math.abs(nx - x) > .1 or math.abs(ny - y) > .1 then
+                local applied = {point, relative, relPoint, nx, ny}
+                adjustment = {original = original, applied = applied, modern = true}
+                SetAnchor(frame, applied)
+            end
+            return
+        end
+    end
     local workspace, originalOffset
     if not adjustment or adjustment.workspace then
         originalOffset = adjustment and (adjustment.original[5] - y) / factor or 0

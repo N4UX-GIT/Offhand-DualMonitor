@@ -23,6 +23,14 @@ import. Only **Create and activate** creates a profile. Select the original
 profile in DPP to go back. Revisit Fit after changing presets or displays.
 A version update never triggers an import.
 
+On a 32:9 span, DPP can size General chat for the entire window after
+each layout change. For an untouched preset, the Fit review can offer
+the chat dimensions for Mainhand as part of the new profile. Check the
+width and height in the review before activating it. Chat windows that
+you resized or adopted from Edit Mode keep their own settings. The
+[custom HUD test report](CUSTOM-HUD-LIVE.md) records which paths were
+checked on the live client.
+
 ### Changing monitors with an existing profile
 
 The dual-landscape QA build remembers the Mainhand rectangle for each
@@ -47,8 +55,9 @@ raid and stance rows, repeat Fit and manual edits. The [dual-landscape live
 pass](DPP-DUAL-LANDSCAPE-LIVE.md) confirmed activation and reload persistence
 on all nine fresh profiles. It also reproduced a missed legacy Centered
 repair and frame overlaps in seven presets. The [landscape-fit retest](DPP-LANDSCAPE-FIT.md)
-verified the corrections on the same setup. The portrait pass below covers
-the earlier build only.
+verified the corrections on the same setup. The [window recovery follow-up](DPP-WINDOWS-RECOVERY.md)
+covers fresh and existing profiles, the Tank tooltip and a switch back to
+Blizzard chat. The portrait pass below covers the earlier build only.
 
 With a supported provider, **Align DefaultUI++** and `/oh dpp` open the
 same Fit preview. Step 5 offers this shortcut once the character's
@@ -122,9 +131,20 @@ Before activating a fitted copy, note the original profile name shown in
 **Profiles → Current profile**. Select the original one-screen profile.
 Use the same menu to select the fitted copy after spanning again.
 
-The two-screen copy can place the minimap and action bars outside a smaller
-window. Applying a linked Blizzard HUD leaves the DefaultUI++ profile in
-place. **Copy From** copies settings and is unnecessary for switching.
+With DPP 0.8.5, Offhand temporarily translates recognized Fit positions
+into the restored window. This keeps the fitted copy selected. For older
+Centered copies with incomplete records, Offhand also checks the bar
+geometry before recovering missing positions outside the window. A
+manual change to a recorded position takes precedence. Use the original
+profile for a permanent one-screen layout or to edit with `/dpp move`.
+
+On restore, a tall Chattynator 250 workspace window can cover both the
+minimap and bags. Offhand can move that window to the left when the
+space is clear. It preserves the size and returns the window to the
+workspace on the next span unless you move it yourself.
+
+Applying a linked Blizzard HUD leaves the DefaultUI++ profile in place.
+**Copy From** copies settings and is unnecessary for switching.
 See the [live findings](BETA52-LAYOUTS.md#combined-forever-run-on-17-december-2026).
 
 ## Limits
@@ -171,7 +191,7 @@ See the [live findings](BETA52-LAYOUTS.md#combined-forever-run-on-17-december-20
    Run `python scripts/test-hud-profile-providers.py <Forever-AddOns-folder>`
    for the separate pinned transfer replay. Run the project compatibility
    and bridge checks. The patched replay cannot qualify stock DPP.
-4. On stock DPP compare all six layouts on clean and customized profiles.
+4. On stock DPP compare all nine presets on clean and customized profiles.
    Check hidden units, Player and Target, stance and XP clearance, left
    and right displays, UI scales, cancellation, application, reload, combat
    and unspan. Verify the original profile remains usable. Record simulation,

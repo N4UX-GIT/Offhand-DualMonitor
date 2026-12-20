@@ -423,7 +423,22 @@ if type(rollSlot) == "function" then
             local key = type(GameMovers.Key) == "function" and GameMovers.Key(ROLLS)
             local handle = key and type(Movers.Handle) == "function" and Movers.Handle(key)
             if type(handle) == "table" and handle.moving then return nil end          -- being dragged
-            return rollSpot(h)
+            local sx, sy = rollSpot(h)
+            -- 3.0.2's empty roll slot sits 200 units below screen centre.
+            -- Preserve its native vertical offset in unlock mode and play,
+            -- without replacing a dragged Offhand or DaylightUI position.
+            if sx and type(h) == "number" and ns.standardProfile and ns.standardProfile() then
+                local l, b, r, t, sw, sh = gameRect()
+                -- Core may already have put the otherwise empty container
+                -- at its generic roll spot before Daylight reads it.
+                local fallback = x == 0 and y == -200 + h / 2
+                local generic = math.abs(x + sw / 2 - sx) < .5 and math.abs(y + sh / 2 - sy) < .5
+                if ns.isSpanned(l, b, r, t, sw, sh)
+                    and sx == (l + r) / 2 and sy == b + 190 + h / 2 and (fallback or generic) then
+                    return sx, (b + t) / 2 - 200 + h / 2
+                end
+            end
+            return sx, sy
         end)
         if ok and type(X) == "number" and type(Y) == "number" then
             return X - UIParent:GetWidth() / 2, Y - UIParent:GetHeight() / 2, w, h
