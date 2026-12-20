@@ -194,6 +194,14 @@ addon.HUDTransientFrames.Install(hud, {
     Points = points, Prepare = function() end,
     Anchor = function() error("native popup stack must retain its links") end,
 })
+if arg and arg[1]=="--party-replay" then
+    dofile("tests/support/forever-party-invite-replay.lua")({
+        hud=hud, metrics=metrics, flush=flush, leaveCombat=leaveCombat,
+        setCombat=function(value) combat=value end,
+    })
+    assert(combatWriteAttempts==0 and nativeLifecycleAttempts==0)
+    return
+end
 hud:HookMainhandTransientFrames()
 local firstHookCount = hookCount
 hud:HookMainhandTransientFrames()
@@ -278,6 +286,76 @@ assert(ChatConfigFrame.points[1][3] == "TOP")
 
 metrics.isSpanned = true
 ChatConfigFrame.shown = false
+-- The ordinary party invite can open just before combat, then lose any
+-- permission to reposition. It must already be on Mainhand before the tick.
+do
+    StaticPopup1.allowCombatPlacement = true
+    local invite = StaticPopup_Show("PARTY_INVITE")
+    local function assertCentered(why)
+        local p = invite.points[1]
+        assert(p[1]=="TOP" and p[2]==UIParent and p[3]=="BOTTOMLEFT" and p[4]==2925 and p[5]==962, why)
+    end
+    assertCentered("party invite must be placed before entering combat on the next update")
+    local placed = invite.writes
+    combat, invite.allowCombatPlacement = true, false
+    flush()
+    assertCentered("the first combat update must retain an already placed invite")
+    assert(invite.writes==placed and #combatQueue==1)
+    leaveCombat()
+    assert(invite.writes==placed, "do not nudge a stable invite at combat end")
+    StaticPopup_Hide()
+    flush()
+
+    -- Another dialog already has a post-combat retry. Blizzard or a later
+    -- hook can restore the stock anchor during the new invite's show.
+    combat, invite.allowCombatPlacement = true, true
+    StaticPopup_Show("QUEST_ACCEPT")
+    flush()
+    StaticPopup_Hide()
+    StaticPopup_Show("PARTY_INVITE")
+    assertCentered("place even when a post-combat retry is already pending")
+    invite.points = {{"TOP",UIParent,"TOP",0,-135}}
+    flush()
+    assertCentered("a late stock reset must recover during combat")
+    assert(#combatQueue==1 and #queued==0, "the immediate retry must be bounded")
+    local stable = invite.writes
+    UpdateUIPanelPositions()
+    flush()
+    assert(invite.writes==stable, "a stable invite must not be rewritten")
+    StaticPopup_SetUpPosition(invite)
+    assertCentered("native stack reflow must be handled immediately")
+    invite.points = {{"TOP",UIParent,"TOP",0,-135}}
+    flush()
+    assertCentered("late reset after a second stack reflow")
+    -- A delayed check may never take over another dialog using this slot.
+    StaticPopup_Hide()
+    StaticPopup_Show("PARTY_INVITE")
+    StaticPopup_Hide()
+    StaticPopup_Show("QUEST_ACCEPT")
+    stable = invite.writes
+    flush()
+    assert(invite.writes==stable and invite.points[1][3]=="TOP" and #queued==0)
+    StaticPopup_Hide()
+    -- Each guard must be re-evaluated at the time of the check, even after
+    -- the original stock point has already passed every check once.
+    for _, guard in ipairs({"hidden","custom","restricted","disabled","unspanned"}) do
+        StaticPopup_Show("PARTY_INVITE")
+        assertCentered("eligible before "..guard)
+        invite.points = {{"TOP",UIParent,"TOP",0,-135}}
+        if guard=="hidden" then StaticPopup_Hide()
+        elseif guard=="custom" then invite.points[1][4]=50
+        elseif guard=="restricted" then invite.restricted=true
+        elseif guard=="disabled" then addon.db.seamRedirect=false
+        else metrics.isSpanned=false end
+        stable=invite.writes
+        flush()
+        assert(invite.writes==stable and #queued==0, "stale retry for "..guard)
+        invite.restricted, addon.db.seamRedirect, metrics.isSpanned = false, true, true
+        StaticPopup_Hide()
+    end
+    leaveCombat()
+    invite.allowCombatPlacement = nil
+end
 -- Other popups and invites that refuse native permission still settle after combat.
 for _, which in ipairs({"PARTY_INVITE", "QUEST_ACCEPT"}) do
     combat = true
@@ -333,9 +411,11 @@ combat = true
 StaticPopup1.rejectPlacement = true
 StaticPopup_Show("PARTY_INVITE")
 assert(StaticPopup1.points[1][3] == "TOP", "a failed combat write must restore the native point")
+assert(hud:GetForeverInviteDiagnostics():find("combatChecks=rejected",1,true))
 StaticPopup1.rejectPlacement = nil
 local failedWrites = StaticPopup1.writes
 StaticPopup_SetUpPosition(StaticPopup1)
+flush()
 assert(StaticPopup1.writes == failedWrites, "do not retry a rejected root during the same combat")
 StaticPopup_Hide()
 nextPopupSlot = StaticPopup2

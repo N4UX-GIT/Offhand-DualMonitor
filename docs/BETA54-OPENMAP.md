@@ -6,14 +6,14 @@ The player ran Forever 1.60.1.71427 with Offhand 2.1.5-beta.54, Companion 2.1.9-
 
 The active and preferred Edit Mode layouts matched. Account setup was complete, no resume step was pending, and the disk and active revisions were both 1044. This is a snapshot after the reported trouble. It cannot establish whether earlier work was lost, whether the setup wizard reopened, or which UI changed.
 
-The player later confirmed that EllesmereUI Shifter was enabled. The map stayed where dragged until resized or until another window opened. They also saw jumps with the stock map and a map addon they called Titan. After disabling Shifter, the first recovery attempt reported unreadable bounds. Reopening the map and retrying recovery centered it on Offhand and resizing held. Both the mover setting and the saved map position changed during this comparison. We have no result yet with Shifter re-enabled.
+The player confirmed that **re-enabling EllesmereUI Shifter brought the map jump back**. The map stayed where dragged until resized or until another window opened. They also saw jumps with the stock map and a map addon they called Titan. After disabling Shifter, the first recovery attempt reported unreadable bounds. Reopening the map and retrying recovery centered it on Offhand and resizing held. The re-enable result identifies a trigger for this player's map problem. The exact Shifter settings involved remain unknown.
 
 The player recalled choosing Balanced then Compact with the map closed. [The wizard](../UI/Wizard.lua) sets 65% and 56% for those HUD presets. The 0.620 effective scale in the diagnostic is a separate observation. The original map position, zoom, Shifter preferences and exact sequence of scale changes remain unknown.
 
 ## What to try on the published build
 
-1. Keep the working profiles, calibration and HUD scale. With Shifter off, resize the restored map, open Professions or Talents, open Character separately, then reload. Note the first jump, if any.
-2. For a controlled comparison, change only **EllesmereUI → Quality of Life → Shifter → Enable Shifter**. Repeat those steps without running recovery again. If the jump returns, turn Shifter back off. A saved Character position can still cause docking even when the map has no pin.
+1. Keep the working profiles, calibration and HUD scale. Leave **EllesmereUI → Quality of Life → Shifter → Enable Shifter** off for this setup.
+2. With Shifter off, resize the restored map, open Professions or Talents, open Character separately, then reload. Note any remaining jumps. When Shifter is enabled, a saved Character position can cause docking even when the map has no pin.
 3. If the window needs recovery, disable the competing mover, close and reopen the windowed OpenMap outside combat, then run `/offhand recovermap offhand` once. This command can refit OpenMap. It does not apply to the stock map. An optional **Reset Specific Window → World Map** in Shifter removes only its map position and zoom, then reloads the UI. Try this only if willing to lose that preference.
 4. If the HUD itself shifts again, capture `/offhand diag full` before recalibrating and again after the reload, plus the name of the UI or setup screen that opened. Compare the HUD scale, setup and resume lines, profile, layout ID and persistence revisions. Avoid asking for raw account files or a fresh profile.
 
@@ -37,7 +37,13 @@ The candidate's `/offhand diag full` prints the map anchor in provider units, li
 
 The span center is x=2240 physical pixels, inside the left game display and 960 pixels to the right of its center. A native top-center dialog can therefore look like a top-right game popup. The [native dialog replay](../tests/forever-native-dialogs.lua) checks 65%, 56% and 62%. An eligible party invitation reached x=1280. A blocked combat prompt stayed at x=2240 until combat ended. Existing placement safeguards remain in effect.
 
-The [71427 popup stack](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_StaticPopup/StaticPopup.lua#L836-L879) can also use another parent or inset. Shifter 10.2.2 lists GuildInviteFrame. Its reviewed list omits the ordinary party popup pool and LFGInvitePopup. The report leaves the invitation kind and combat state open. On the candidate, capture the State and Invite placement lines from `/offhand diag full` while the prompt is visible and note whether it recenters after combat. The diagnostic omits invite contents and sender information.
+The user confirmed a **party invitation**. The combat state at appearance is unknown. The [71427 popup stack](https://github.com/Gethe/wow-ui-source/blob/28a0b3411eda620d36866662e04400b8d27cdd2f/Interface/AddOns/Blizzard_StaticPopup/StaticPopup.lua#L896-L944) can also use another parent or inset. The reviewed Shifter 10.2.2 list omits the ordinary party popup pool and LFGInvitePopup. We have no evidence that Shifter moved the party invitation.
+
+An earlier live 70938 trace placed an eligible party invite on Mainhand in combat. The dialog was still open at combat end. The [Beta 54 review](COMMUNITY-REVIEW-2026-12-20.md) recorded simulations and neutral live popups. Neither establishes successful acceptance during combat on 71427.
+
+Both Beta 53 and Beta 54 placed the ordinary eligible combat invitation in the replay. Both missed two timing cases. A prompt shown just before combat could wait for the next update, by which time combat had blocked the ordinary placement pass. A later writer could also undo the initial in-combat placement by restoring the stock point before the next update. These cases establish reproducible gaps. We cannot attribute either one to this particular invitation without a trace.
+
+The candidate places the stock party popup immediately on either side of combat entry. One coalesced check resolves the current invitation again after native layout, even when another dialog already queued work for combat end. A stable point needs no write. This leaves Blizzard in charge of visibility, buttons, timers and stack links. Restricted roots still wait for combat to end. The candidate never forces the dialog open or changes a custom anchor. See [the comparison and live checks](COMPATIBILITY.md#forever-party-invites).
 
 ## Evidence and remaining work
 

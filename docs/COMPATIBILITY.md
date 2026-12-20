@@ -1456,6 +1456,31 @@ failure so a mixed local install cannot be silently described as this branch.
 Reconcile the intended build before testing. Preserve deliberate changes from
 other branches; do not overwrite the entire installed addon as a shortcut.
 
+### Forever party invites
+
+Run `python scripts/test-forever-party-invites.py` from the repository root.
+The [runner](../scripts/test-forever-party-invites.py) verifies the source
+hashes for 71427 and 71542. The two revisions have identical files for this
+path. The [replay](../tests/support/forever-party-invite-replay.lua) runs the
+native invite event handler, popup stack and party definition in Lua 5.1.
+Frames, click dispatch, timers, combat permissions and server responses are
+simulated. Each revision covers four left and right layouts, three scales,
+four timing or stacking cases, and Accept, Decline and timeout. The
+[normal suite](../tests/forever-native-dialogs.lua) also checks rejected
+writes, pool reuse, stale retries, redirection settings and restricted roots.
+
+Before release, receive real direct invitations on a span with automatic
+redirection on. Include a left 2560 × 1440 game with a right 1920 × 1080
+workspace, then reverse sides and check a taller portrait workspace. Check
+visibility on the first frame, during combat entry, while already in combat,
+after another dialog appears and at combat end. Verify both buttons remain
+within Mainhand and stay put, including Blizzard's short Decline delay.
+Confirm real acceptance, decline and expiry in separate trials. Check for
+blocked actions, taint and Lua errors. If displaced, capture the State and
+Invite placement lines of `/offhand diag full` while visible. Record whether
+the prompt moved after combat. A blocked root can retain its native position
+until combat ends. These live checks remain open.
+
 ### OpenMap update checks
 
 The [Beta 51 checklist](BETA51-QA.md) covers both OpenMap 0.8.19 modes,
