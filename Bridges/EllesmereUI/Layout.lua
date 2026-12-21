@@ -371,15 +371,38 @@ local function SameSource(current, original, bounds, ratio)
         and math.abs((current[5] - original[5]) * ratio - cy + oy) < 1
 end
 
--- EUI_RaidFrames_Reload._ApplyTierOffset converts the saved TOPLEFT offset
--- into a BOTTOMLEFT-relative Y on every resize. Require both points to match
--- the same saved top edge, allowing only EUI's pixel snapping at each height.
+-- The Classic LEFT anchor becomes an absolute TOPLEFT on each scale change.
+-- Its Y depends on both the new root height and the newly snapped grid. Match
+-- each placement against its own provider footprint, never a guessed delta.
+local function SameRaidGrid(current, old, entry, saved, screenHeight)
+    local w, eui = old.raid, _G.EllesmereUI
+    if not w or w.sh == screenHeight or w.override or not eui or eui ~= w.eui
+        or entry ~= w.entry or not eui._ModuleNS or eui._ModuleNS[raidFrames] ~= w.module
+        or not eui.GetActiveProfileData or eui.GetActiveProfileData() ~= w.profile
+        or saved.point ~= w.point or saved.relPoint ~= w.relPoint
+        or saved.x ~= w.x or saved.y ~= w.y or w.frameScale ~= w.scale then return false end
+    local snap, scale = eui.PP and eui.PP.SnapForES, Scale(UIParent)
+    if not scale or Scale(_G.EllesmereUIRaidFrameContainer) ~= scale
+        or type(snap) ~= "function" or type(w.module._RFBaseTopLeft) ~= "function" then return false end
+    local function Matches(p, x, y, es)
+        return p[1] == "TOPLEFT" and p[2] == UIParent and p[3] == "BOTTOMLEFT"
+            and PublicNumber(x) and PublicNumber(y)
+            and math.abs(p[4]-snap(x,es)) < .01 and math.abs(p[5]-snap(y,es)) < .01
+    end
+    local x,y = w.module._RFBaseTopLeft()
+    return Matches(old.original, w.baseX, w.baseY, w.frameScale) and Matches(current, x, y, scale)
+end
+
+-- Preserve the existing TOPLEFT resize tolerance for older saved layouts.
 local function SameRaidSource(current, old, screenHeight, entry)
-    if not current or old.key ~= "RF_RaidFrames" or not old.screenHeight
-        or old.screenHeight == screenHeight or type(entry.loadPosition) ~= "function" then return false end
+    if not current or old.key ~= "RF_RaidFrames" or not entry
+        or type(entry.loadPosition) ~= "function" then return false end
     local saved = entry.loadPosition(old.key)
-    if type(saved) ~= "table" or saved.point ~= "TOPLEFT" or saved.relPoint ~= "TOPLEFT"
-        or not PublicNumber(saved.x) or not PublicNumber(saved.y) then return false end
+    if type(saved) ~= "table" or not PublicNumber(saved.x) or not PublicNumber(saved.y) then return false end
+    if saved.point ~= "TOPLEFT" or saved.relPoint ~= "TOPLEFT" then
+        return SameRaidGrid(current, old, entry, saved, screenHeight)
+    end
+    if not old.screenHeight or old.screenHeight == screenHeight then return false end
     local function Matches(point, height)
         return point[1] == "TOPLEFT" and point[3] == "BOTTOMLEFT"
             and math.abs(point[4] - saved.x) < 1 and math.abs(point[5] - height - saved.y) < 1
@@ -839,6 +862,24 @@ local function ForeverClassic(eui, rect)
     return true
 end
 
+-- Forever Classic links the player to the same area as the independent
+-- Modern personal display. Advertise only the reviewed stock link, leaving
+-- the secure unit and all custom placements under provider control.
+local function ClassicPlayerOverlap()
+    local eui = _G.EllesmereUI
+    if not eui or not ReviewedModule(units) or not ReviewedModule(actionBars)
+        or not _G.EllesmereUIUnitFrames_Player or eui._unlockActive
+        or ElementFrame(eui,"player") ~= _G.EllesmereUIUnitFrames_Player
+        or not ForeverClassic(eui, API.GetMainhandRect()) then return false end
+    return math.abs(EllesmereUIDB.unlockAnchors.player.offsetY - 372) < .51
+        and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
+end
+if API.RegisterAddonData then
+    API.RegisterAddonData("EllesmereUI", {ownership = {
+        {role="hud.classicPlayerOverlap", name=units, detect={global="EllesmereUI", active=ClassicPlayerOverlap}},
+    }})
+end
+
 -- PropagateAnchorChain batches these links until the next update. Reuse
 -- 10.2's drag-aware synchronous resize helper for the stock cooldown chain
 -- while the new bottom edge is in place, without writing any saved points.
@@ -1009,8 +1050,9 @@ local function ClassicPlan(eui, rect, scale, cornersOnly)
         and math.abs(timer.centerY - slot.centerY - 178.5) < 1
     if sameWindow then hw, hh = slot.centerX + 160, 260.5 - slot.centerY end
     local tracker = hw and ReadMover(eui, "EQT_Tracker", "EUI_CustomQuestTracker", scale, rect, true)
-    if sameWindow or (tracker and math.abs(tracker.left - (2*hw-341.67)) < 1.5
-        and math.abs(tracker.bottom + tracker.height - (2*hh-344.17)) < 1.5) then
+    local stockTracker = tracker and math.abs(tracker.left - (2*hw-341.67)) < 1.5
+        and math.abs(tracker.bottom + tracker.height - (2*hh-344.17)) < 1.5
+    if sameWindow or stockTracker then
         -- Chat may instead have been saved with the new map on the span.
         if not sameWindow then
             Center("ECHAT_MainChat", "ChatFrame1", 275-hw, 221.5-hh, rect.left+275, rect.bottom+221.5)
@@ -1031,7 +1073,18 @@ local function ClassicPlan(eui, rect, scale, cornersOnly)
             local m = ReadMover(eui, "EDM_Win1", "EllesmereUIDMFrame1", scale, rect, true)
             if m and m.original[1] == "TOPLEFT" and m.original[3] == "BOTTOMLEFT"
                 and math.abs(m.bottom - 20) < 1 then
-                PlanOffset(plan, m, rect.right - m.width - 20 - m.left, rect.bottom)
+                local x, y = rect.right - m.width - 20, rect.bottom + 20
+                -- Leave the scrollable list at its provider-computed height.
+                -- When it fills the right column, float the unsaved meter
+                -- beside it, above row 3 and clear of the swing timer.
+                if stockTracker and not cornersOnly and _G.BagsBar and _G.BagsBar:IsVisible()
+                    and tracker.frame:IsVisible() and m.frame:IsVisible()
+                    and math.abs(m.width-375) < 1 and math.abs(m.height-150) < 1
+                    and rect.top-344.17-tracker.height < y+m.height
+                    and rect.right-341.67-frameClearance-m.width > mx+222 then
+                    x, y = rect.right-341.67-frameClearance-m.width, rect.bottom+126
+                end
+                PlanOffset(plan, m, x - m.left, y - m.bottom)
                 if plan[m.frame] then plan[m.frame].independent = true end
             end
         end
@@ -2139,6 +2192,17 @@ end
 -- profile, and the locale keys of the provider's texts (Bridge.lua beside this
 -- file names them).
 local ns = API.GetBridgeNamespace("EllesmereUI")
+-- A tall workspace chat can cover both the tracker and the bag buttons
+-- when the game is restored to a single monitor.
+function ns.RestoredChatObstacles()
+    if not ClassicPlayerOverlap() or not ReviewedModule("EllesmereUIQuestTracker") then return end
+    local eui = _G.EllesmereUI
+    if eui._unlockRegisteredElements.ECHAT_MainChat and ReviewedModule(chat)
+        and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(chat) then return end
+    if _G.EUI_CustomQuestTracker and ElementFrame(eui,"EQT_Tracker") == _G.EUI_CustomQuestTracker then
+        return _G.EUI_CustomQuestTracker, _G.BagsBar, _G.EllesmereUIUnitFrames_Player
+    end
+end
 ns.ReviewedModule = ReviewedModule
 ns.RefreshRecovery = RefreshRecovery
 Transfer.id = "EllesmereUI"

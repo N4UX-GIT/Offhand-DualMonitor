@@ -57,12 +57,20 @@ local function NotifyVendorScaleChanged(pp)
     if EllesmereUI and type(EllesmereUI.ReapplyPxBorders) == "function" then
         pcall(EllesmereUI.ReapplyPxBorders)
     end
-    if type(_G._EUF_ReloadFrames) == "function" and C_Timer and C_Timer.After and not reloadPending then
+    -- The custom tracker caches row heights. Remeasure on the new pixel grid
+    -- without resetting quest watches, moving the tracker or rebuilding EUI.
+    local tracker = _G.EllesmereUIQuestTracker
+    if (type(_G._EUF_ReloadFrames) == "function" or (tracker and type(tracker.RefreshFonts) == "function"))
+        and C_Timer and C_Timer.After and not reloadPending then
         reloadPending = true
         C_Timer.After(0, function()
             reloadPending = nil
-            if Active(pp) and type(_G._EUF_ReloadFrames) == "function" then
-                pcall(_G._EUF_ReloadFrames)
+            if not Active(pp) then return end
+            if type(_G._EUF_ReloadFrames) == "function" then pcall(_G._EUF_ReloadFrames) end
+            local frame = _G.EUI_CustomQuestTracker
+            if tracker and tracker == _G.EllesmereUIQuestTracker and type(tracker.RefreshFonts) == "function"
+                and frame and not (frame.IsForbidden and frame:IsForbidden()) and frame.IsVisible and frame:IsVisible() then
+                pcall(tracker.RefreshFonts)
             end
         end)
     end

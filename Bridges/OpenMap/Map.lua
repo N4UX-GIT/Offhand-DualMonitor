@@ -244,6 +244,44 @@ local function IsSavedAnchorOffScreen(win, savedScale, map)
     return top > uiH + 10 or top < 30
 end
 
+-- OpenMap checks the title before the first visible tick and queues
+-- ResetWindow for a saved portrait position above a shorter client.
+-- A closed map can be entirely unloaded. Only translate a known workspace
+-- save that still has the same point and footprint. Never show it here.
+function Provider:PrepareClosedWorkspace(resolve)
+    local map = _G.WorldMapFrame
+    if not API.IsEnabled() or API.IsLoggingOut() or InCombatLockdown() or API.IsGamepadUIEnabled()
+        or not _G.OpenMap or type(resolve) ~= "function"
+        or (map and (map:IsForbidden() or map:IsShown() or map:IsMaximized()))
+        or API.HasOtherMapPositionOwner("OpenMap") or API.GetMapScaleOwner() then return end
+    local snap = namespace.GetWorkspaceSnapshot()
+    if not snap or snap.regionId or not Number(snap.width) or snap.width <= 0
+        or not Number(snap.height) or snap.height <= 0 or not Number(snap.canvasLeft)
+        or not Number(snap.canvasBottom) or not Number(snap.canvasWidth) or not Number(snap.canvasHeight)
+        or snap.x < snap.canvasLeft-.5 or snap.x+snap.width > snap.canvasLeft+snap.canvasWidth+.5
+        or snap.y > snap.canvasBottom+snap.canvasHeight+.5 or snap.y-snap.height < snap.canvasBottom-.5 then return end
+    local metrics = API.GetViewportMetrics()
+    if not metrics or not metrics.isSpanned or metrics.workspaceRegions
+        or snap.width > metrics.workspaceWidth or snap.height > metrics.workspaceHeight
+        or snap.y <= UIParent:GetHeight() + 10 then return end
+    local _, db = Contract.GetOpenMapWindowModule()
+    if not db or not db.window or not Number(db.windowScale) or db.windowScale ~= snap.windowScale
+        or not Contract.CanRestoreSnapshotSize(db, snap) then return end
+    local size, win, scale = db.windowSize, db.window, db.windowScale
+    if size then
+        if not IsValidSize(snap.windowSize) or size[1] ~= snap.windowSize[1]
+            or size[2] ~= snap.windowSize[2] then return end
+    elseif snap.windowSize then return end
+    local dx = win[1] == "TOPLEFT" and 0 or win[1] == "TOP" and snap.width/2
+        or win[1] == "TOPRIGHT" and snap.width
+    if not dx or win[2] ~= "BOTTOMLEFT" or scale < .5 or scale > 1.6
+        or math.abs(win[3]*scale-dx-snap.x) > .5 or math.abs(win[4]*scale-snap.y) > .5 then return end
+    local x, y = resolve(metrics, snap, snap.width, snap.height, false)
+    if not Number(x) or not Number(y) or x < metrics.workspaceLeft or y > metrics.workspaceTop
+        or x + snap.width > metrics.workspaceRight or y - snap.height < metrics.workspaceBottom then return end
+    db.window = {"TOPLEFT", "BOTTOMLEFT", x / scale, y / scale}
+end
+
 function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
     pendingReopen = nil
     if not API.IsEnabled() or API.IsLoggingOut() or InCombatLockdown() or API.IsGamepadUIEnabled()

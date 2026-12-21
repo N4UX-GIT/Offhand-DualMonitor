@@ -541,5 +541,53 @@ if testGrips then
     assert(math.abs((map:GetLeft()+550)*1.1-metrics.gameRight/2)<.01
         and not addon.API.GetBridgeNamespace("OpenMap").GetWorkspaceSnapshot(),
         "a deliberate move to Mainhand must survive the next scale change")
+
+    -- Forever 71542. The map is load-on-demand. The top of its old
+    -- portrait workspace is above the new landscape client. OpenMap's
+    -- first Show can queue ResetWindow before the observer ever sees it.
+    map:SetShown(false)
+    local s = 1.036852991012268
+    UIParent:SetSize(4000/1.3125,2560/1.3125)
+    metrics = {isSpanned=true,gameLeft=0,gameBottom=0,gameRight=2560/1.3125,gameTop=1440/1.3125,
+        workspaceLeft=2560/1.3125,workspaceRight=4000/1.3125,workspaceTop=2560/1.3125,
+        workspaceBottom=0,workspaceWidth=1440/1.3125,workspaceHeight=2560/1.3125}
+    db.window,db.windowScale,db.windowSize={"TOPLEFT","BOTTOMLEFT",1882,1840},s,false
+    map:SetSize(1035,534)
+    map:SetShown(true)
+    tick()
+    local snap = assert(addon.API.GetBridgeNamespace("OpenMap").GetWorkspaceSnapshot())
+    assert(math.abs(snap.y-1840*s)<.5)
+    map:SetShown(false)
+    WorldMapFrame=nil
+    local function prepare()
+        addon.Bridges:CallMap("OpenMap","PrepareClosedWorkspace",addon.CanvasPersistence.ResolveWorkspacePosition)
+        assert(not next(addon.Bridges.errors), addon.Bridges.errors.OpenMap)
+        assert(not map:IsShown() and not WorldMapFrame)
+    end
+    prepare()
+    assert(db.window[4]==1840, "reachable closed map moved")
+    UIParent:SetSize(5120/1.3125,1440/1.3125)
+    metrics = {isSpanned=true,gameLeft=2560/1.3125,gameRight=5120/1.3125,gameTop=1440/1.3125,gameBottom=0,
+        workspaceLeft=0,workspaceRight=2560/1.3125,workspaceTop=1440/1.3125,workspaceBottom=0,
+        workspaceWidth=2560/1.3125,workspaceHeight=1440/1.3125}
+    db.window[3]=1700
+    prepare()
+    assert(db.window[3]==1700,"a changed vendor point must win")
+    db.window[3]=1882
+    db.windowSize={900,500}
+    prepare()
+    assert(db.window[3]==1882 and db.windowSize[1]==900,"a later manual resize must win")
+    db.windowSize=false
+    db.windowScale=s+.1
+    prepare()
+    assert(db.window[3]==1882 and db.windowScale==s+.1,"a new scale must win")
+    db.windowScale=s
+    prepare()
+    WorldMapFrame=map
+    map:SetShown(true)
+    settle()
+    assert(db.window and db.windowScale==s and not db.windowSize and map:GetRight()*s<=metrics.workspaceRight+.5
+        and map:GetTop()*s<=metrics.workspaceTop+.5 and map:GetBottom()>=0,
+        "closed portrait map was reset on first landscape open")
 end
 print("PASS: OpenMap " .. version .. mode .. " Window.lua placement, quest toggle, reopen and late span")

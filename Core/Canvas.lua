@@ -1128,6 +1128,14 @@ function Canvas:RestorePersistentFrames(mode)
     local hasBag = false
     local openPanels = Offhand.db.openWorkspacePanels or {}
     local canOpenPanels = CanManagePanelsFromAddon()
+    -- A closed load-on-demand map has no frame for the restore loop.
+    -- Its owner can check an unreachable title without opening the map.
+    if Offhand.isForever and canOpenPanels and not openPanels.WorldMapFrame
+        and not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame)
+        and Offhand.Bridges and Offhand.Bridges.CallMap then
+        Offhand.Bridges:CallMap(Compatibility.GetWorldMapExternalOwner(), "PrepareClosedWorkspace",
+            Persistence.ResolveWorkspacePosition)
+    end
     local nativeBackpackOnMainhand = Offhand.db.savedMainPositions
         and (Offhand.db.savedMainPositions.ContainerFrameCombinedBags
             or Offhand.db.savedMainPositions.ContainerFrame1)

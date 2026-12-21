@@ -63,8 +63,22 @@ root.y = 292
 main:UpdateModernRoots(rect)
 assert(root.y == 292 and writes == first, "vertical reflow rewrote the root")
 root.scale = .8
+-- Forever returns the new insets before moving an already clamped stack.
+-- Simulate the stale center surviving the write until a new clamp pass.
+local nativeClamp = root.SetClampedToScreen
+local stale = true
+function root:GetCenter() return stale and 2913 or (rect.left+rect.right)*.64/(2*self.scale) end
+function root:SetClampedToScreen(value)
+    nativeClamp(self,value)
+    if not value then stale=false end
+end
 main:UpdateModernRoots(rect)
 projected()
+assert(not stale, "the scaled stack was left at the old center")
+local settledWrites=writes
+main:UpdateModernRoots(rect)
+assert(writes==settledWrites,"a settled clamp was reapplied")
+root.SetClampedToScreen, root.GetCenter = nativeClamp, nil
 locked = true
 main:UpdateModernRoots(nil)
 projected()
@@ -115,6 +129,18 @@ root.insets[1] = -1644.44
 main:UpdateModernRoots(nil)
 restored()
 UIParent.GetWidth = width
+-- Portrait workspace on the right. After Restore Window, the right inset
+-- alone fits, but the 573-unit stack no longer fits alongside it.
+local oldHeight = UIParent.GetHeight
+UIParent.GetWidth = function() return 4000/1.3125 end
+UIParent.GetHeight = function() return 2560/1.3125 end
+main:UpdateModernRoots({isSpanned=true,left=0,right=2560/1.3125,bottom=0,top=1440/1.3125})
+assert(math.abs(root.insets[2]-1785.9)<.1)
+UIParent.GetWidth, UIParent.GetHeight = narrow, oldHeight
+root.insets[2] = 2041.4
+main:UpdateModernRoots(nil)
+restored()
+UIParent.GetWidth = width
 main:UpdateModernRoots(rect)
 UIParent.GetWidth = narrow
 root:SetClampRectInsets(-80,0,0,0)
@@ -156,6 +182,78 @@ do
     projected()
     assert(not side.clamped and side.insets[2]==0)
     main:UpdateModernRoots(nil)
+    -- The right stack has a second, vertical inset. Both grow together
+    -- on restore, leaving the tracker below the screen without release.
+    local old=hooksecurefunc
+    hooksecurefunc=function(f,key,callback)
+        local fn=f[key]
+        f[key]=function(...) fn(...);callback(...) end
+    end
+    UIParent.GetWidth = function() return 4000/1.3125 end
+    UIParent.GetHeight = function() return 2560/1.3125 end
+    main:UpdateModernRoots({isSpanned=true,left=0,right=2560/1.3125,bottom=0,top=1440/1.3125})
+    assert(side.clamped and math.abs(side.insets[3]-1113.33)<.01)
+    for i=1,4 do side.insets[i]=side.insets[i]*1.14305 end
+    UIParent.GetWidth,UIParent.GetHeight = narrow,oldHeight
+    main:UpdateModernRoots(nil)
+    assert(not side.clamped and side.insets[2]==0 and side.insets[3]==0,"portrait manager retained its inset")
+    -- Forever's native right anchor already includes the width of the
+    -- translated action bars. The default tracker also inherits the entire
+    -- canvas height minus the minimap and the native bottom margin.
+    UIParent.GetWidth = function() return 4000/1.3125 end
+    UIParent.GetHeight = function() return 2560/1.3125 end
+    local portrait = {isSpanned=true,left=0,right=2560/1.3125,bottom=0,top=1440/1.3125}
+    local gap=UIParent:GetWidth()-portrait.right
+    function side:GetPoint() return "TOPRIGHT",UIParent,"TOPRIGHT",-gap-105,-260 end
+    function side:GetHeight() return self.height end
+    function side:SetHeight(v) self.height=v end
+    function side:Layout() self.height=self.fixedHeight end
+    MinimapCluster={GetHeight=function() return 283 end}
+    side.fixedHeight=UIParent:GetHeight()-383
+    side:Layout()
+    ObjectiveTrackerFrame={
+        GetParent=function() return side end,
+        IsInDefaultPosition=function() return true end,
+        UpdateHeight=function(self) self.height=side:GetHeight()-26 end,
+    }
+    main:UpdateModernRoots(portrait)
+    assert(math.abs(side.insets[2]-gap-105)<.1, "right bar translation counted twice")
+    assert(math.abs(side.height-(portrait.top-383))<.1 and ObjectiveTrackerFrame.height==side.height-26,
+        "default tracker leaked above the minimap")
+    locked=true
+    side:Layout()
+    assert(side.height==side.fixedHeight,"layout hook ran in combat")
+    locked=false
+    side:Layout()
+    assert(math.abs(side.height-(portrait.top-383))<.1, "native layout dropped the height limit")
+    local oldGap=gap
+    gap=0
+    main:UpdateModernRoots(portrait)
+    gap=oldGap
+    -- During a scale transition UIParent changes before Blizzard rewrites
+    -- fixedHeight. The intervening refresh must keep watching for Layout.
+    UIParent.GetWidth = function() return 4000/1.2 end
+    UIParent.GetHeight = function() return 2560/1.2 end
+    portrait = {isSpanned=true,left=0,right=2560/1.2,bottom=0,top=1440/1.2}
+    main:UpdateModernRoots(portrait)
+    main:UpdateModernRoots(portrait)
+    assert(math.abs(side.insets[2]-1305)<.1, "previous scale's right anchor was added to the new seam")
+    gap=1200
+    main:UpdateModernRoots(portrait)
+    assert(math.abs(side.insets[2]-1305)<.1, "current native anchor displaced right column")
+    side.fixedHeight=UIParent:GetHeight()-383
+    side:Layout()
+    assert(math.abs(side.height-817)<.1 and math.abs(ObjectiveTrackerFrame.height-791)<.1,
+        "native height arrived after the scale change")
+    main:UpdateModernRoots(nil)
+    assert(side.height==side.fixedHeight and ObjectiveTrackerFrame.height==side.height-26)
+    side.height=350
+    main:UpdateModernRoots(portrait)
+    assert(side.height==350,"custom height changed")
+    main:UpdateModernRoots(nil)
+    MinimapCluster,ObjectiveTrackerFrame=nil,nil
+    UIParent.GetWidth,UIParent.GetHeight=narrow,oldHeight
+    UIParent.GetWidth,hooksecurefunc=width,old
     restored()
     RightManagedFrameContainer, MultiBarRight, MultiBarLeft = nil,nil,nil
 end

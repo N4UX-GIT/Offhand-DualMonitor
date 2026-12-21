@@ -40,7 +40,7 @@ local function tick()
     addon.Bridges:Refresh("tick")
     assert(not addon.Bridges.errors.EllesmereUI,addon.Bridges.errors.EllesmereUI)
 end
-local function trial(side,ui,x)
+local function trial(side,ui,x,order)
     scale,combat=ui,false
     local pixel=768/1440/scale
     local left=side=="right" and 2560*pixel or 0
@@ -103,6 +103,23 @@ local function trial(side,ui,x)
         end,
         floor=math.floor,max=math.max,min=math.min},{__index=_G})
     local schedule=setfenv(assert(loadstring(definitions)),env)()
+    if order then
+        -- Forever Classic's linked action bars select the Classic recovery path.
+        local function link(key,target,p,q,dx,dy)
+            EllesmereUIDB.unlockAnchors[key]={target=target,mode="POINT",sourcePoint=p,targetPoint=q,offsetX=dx,offsetY=dy}
+        end
+        link("MainBar","SCREEN_BOTTOM","BOTTOMRIGHT","TOP",-39,2)
+        link("Bar2","MainBar","BOTTOMLEFT","TOPLEFT",35,25)
+        link("Bar3","Bar2","BOTTOMLEFT","BOTTOMRIGHT",10,0)
+        link("player","SCREEN_BOTTOM","BOTTOMRIGHT","TOP",-220,372)
+        link("target","player","BOTTOMLEFT","BOTTOMRIGHT",441,-6)
+        EllesmereUI.PropagateAnchorChain=zero
+        EllesmereUI.IsScreenEdgeKey=function(k) return k=="SCREEN_BOTTOM" end
+        EllesmereUI._unlockRegisteredElements.SCREEN_BOTTOM={getFrame=function() return {} end}
+        function frame:IsShown() return false end
+        frame.IsVisible=frame.IsShown
+        function frame:SetSize(w,h) self.w,self.h=w,h end
+    end
     local function roster()
         schedule()
         local old=ns._rosterUpdateTimer
@@ -118,6 +135,31 @@ local function trial(side,ui,x)
     tick()
     local placed=px()
     local function same(a,b) return math.abs(a-b)<.01 end
+    if order then
+        assert(same(placed,2800))
+        for _,v in ipairs({.70,.64}) do
+            scale,pixel=v,768/1440/v
+            local w,h=2560*pixel,1440*pixel
+            rect={isSpanned=true,left=w,right=2*w,top=h,bottom=0,width=w,height=h,screenWidth=2*w,screenHeight=h}
+            if order=="tick-first" then tick() end
+            ns._ApplyTierOffset()
+            tick()
+            local expected=v==.70 and 2823 or 2800
+            assert(same(px(),expected),order.." after scale "..v.." RF x="..px())
+            ns._ApplyTierOffset()
+            assert(same(px(),expected),order.." lost tier hook after "..v)
+            local writes=frame.writes
+            for i=1,3 do tick() end
+            assert(writes==frame.writes and pos.x==200 and pos.y==0)
+        end
+        -- An external move after the change must still win.
+        frame.pt[4]=frame.pt[4]+37
+        local moved=px()
+        tick()
+        assert(same(px(),moved))
+        print("Classic raid scale 64/70/64 and external move passed: "..order)
+        return
+    end
     local displaced=side=="right" and x==200
     local changed=release~="53" and displaced
     if changed then assert(placed>=2560-.01 and placed+frame.w/pixel<=5120+.01,
@@ -196,4 +238,8 @@ for _,ui in ipairs({.56,.62,.64,.70,.85}) do
     trial("right",ui,200)
     trial("right",ui,200+2560*768/1440/ui)
 end
-assert(hooks==(candidate and 5 or 0))
+if candidate then
+    trial("right",.64,200,"vendor-first")
+    trial("right",.64,200,"tick-first")
+end
+assert(hooks==(candidate and 7 or 0))

@@ -197,6 +197,20 @@ EllesmereUI.ReapplyOwnAnchor=function(key)
     reapplied[#reapplied+1]=key
 end
 tick(); verify(); assert(cascades==1 and chatUpdates==1)
+assert(bridges:HasRole("hud.classicPlayerOverlap"))
+links.player.offsetY=480
+assert(not bridges:HasRole("hud.classicPlayerOverlap"),"custom unit placement was claimed")
+links.player.offsetY=372
+local previousBags=BagsBar
+BagsBar={IsVisible=function() return true end}
+tick()
+local ml,mb,mw=meter:GetRect()
+assert(ml+mw<=tracker:GetRect()-7 and mb>117,"meter overlaps tracker or bottom row")
+local fixedWrites=writes
+tick()
+assert(writes==fixedWrites,"meter was repositioned twice")
+BagsBar=previousBags
+tick(); verify()
 tick()
 assert(table.concat(reapplied,",")=="CDM_utility,CDM_cooldowns,CDM_buffs")
 EllesmereUI.ReapplyOwnAnchor=nil

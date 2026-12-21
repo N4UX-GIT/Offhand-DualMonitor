@@ -78,10 +78,12 @@ The local branch `codex/beta54-openmap-investigation` combines this change with 
 
 ### Release checks still open
 
-The installed Forever addon differs from the candidate in the EUI and OpenMap bridges, core, controls and locales. It was left untouched. The [Forever release pass](COMPATIBILITY.md#forever-release-pass) requires fresh backpack and workspace-restart evidence on the combined package. In a real group, capture the first visible frame and settled frame for join, leave, leader changes, 20→21, 21→20, combat exit and Unlock on each side. Check unit clicks and taint. Run fresh, pre-54 and already-upgraded profiles through span, unspan, reload and character switches at fixed window dimensions. Include the short ultrawide window and a portrait workspace. The previous wizard checks sampled settled positions and could miss this interval.
+The [solo Forever pass](BETA54-LIVE-SCALE.md) covered windowed, landscape and portrait HUD placement. The combined private build passed both the backpack and workspace-restart checks against the installed addon and ZIP. The raid container was hidden during the solo test. Its position still settled late on a fresh login.
+
+In a real group, capture the first visible frame and settled frame for join, leave, leader changes, 20→21, 21→20, combat exit and Unlock on each side. Check unit clicks, taint and real party invitations during combat. Run fresh, pre-54 and already-upgraded profiles through span, unspan, reload and character switches at fixed window dimensions. Include the short ultrawide window and a portrait workspace. The previous wizard checks sampled settled positions and could miss this interval.
 
 ## Reproduce locally
 
 From the checkout, run `python scripts/test-beta54-upgrade.py "<Forever AddOns directory>"`. The [runner](../scripts/test-beta54-upgrade.py) uses Lua 5.1, pinned Git objects and reviewed local provider hashes. It copies only source into a temporary directory. It never loads account data or writes to the game. It checks both historical controls and the current checkout.
 
-The shared WoW knowledge query for Forever 1.60.1.71542 returned guidance only. The compatibility inventory recorded 10.1.6 → 10.2 → 10.2.2. The comparison uses the installed 10.2.2 sources for both Offhand tags. The reporter builds and exact saved positions are unknown. There was no live WoW test, profile modification, deployment or release in this investigation.
+The shared WoW knowledge query for Forever 1.60.1.71542 returned guidance only. The compatibility inventory recorded 10.1.6 → 10.2 → 10.2.2. The comparison uses the installed 10.2.2 sources for both Offhand tags. The reporter builds and exact saved positions are unknown. The historical comparison ran offline. The subsequent live checks used a backed-up local test profile. No hotfix was published.
