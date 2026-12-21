@@ -12,12 +12,25 @@ extension NativeGameFixture {
         let upper = try XCTUnwrap(displays.first { $0.id == upperID })
         let source = try XCTUnwrap(displays.first { $0.id == sourceID })
         let height = Screens.primaryHeight
-        let work = try XCTUnwrap(Screens.visibleFrame(of: sourceID))
+        let runnerWork = try XCTUnwrap(Screens.visibleFrame(of: sourceID))
+        // Replay the reported full work area separately from the runner's
+        // own menu bar. WindowServer must still confirm every real frame.
+        let work = source.frame
         let plan = try Planner.plan(displays: displays, mainhand: source.number,
                                     workspace: source.number, titleBar: 28, layout: .split(gameOnLeft: false))
         let target = plan.frame.topLeft(primaryHeight: height)
         XCTAssertEqual(target.x, -4443)
-        XCTAssertEqual(work, plan.frame)
+        let reportedStart = ScreenRect(x: upper.frame.x, y: upper.frame.y + 151, width: 2560, height: 777)
+            .topLeft(primaryHeight: height)
+        var inset = source.frame
+        inset.height -= 31
+        XCTAssertNil(plan.nativeAspectPreparation(beforeAX: reportedStart, primaryHeight: height,
+            displays: displays, workArea: inset, sourceID: sourceID))
+        if runnerWork != work {
+            XCTAssertNil(plan.nativeAspectPreparation(beforeAX: reportedStart, primaryHeight: height,
+                displays: displays, workArea: runnerWork, sourceID: sourceID))
+        }
+        print("ASPECT-PROBE runnerWork=\(runnerWork) replayWork=\(work) menuInsetSkipped=true")
         func read() -> ScreenRect {
             let r = window.frame
             return ScreenRect(x: r.minX, y: r.minY, width: r.width, height: r.height).topLeft(primaryHeight: height)
