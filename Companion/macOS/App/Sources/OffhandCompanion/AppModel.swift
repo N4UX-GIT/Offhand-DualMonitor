@@ -97,6 +97,7 @@ final class AppModel: ObservableObject {
     }
     private let windowCoverage = WindowCoverage()
     private var lastFailedPlacement: [String] = []
+    private var lastAspectPreparation: String?
     private var lastVerifiedRestore: WowWindow?
     private var placementID: UUID? { didSet { passivePoll.invalidate() } }
     private var trial: PendingTrial?
@@ -801,18 +802,14 @@ final class AppModel: ObservableObject {
         let sourceID = virtualSource.activeNativeDisplayID
         let matched = desired.alreadyPlaced(.fromTopLeft(before, primaryHeight: primaryHeight), on: displays,
                                             workAreas: workAreas, nativeSourceID: sourceID)
-        let write: FrameWriteResult = matched ? .alreadyMatched : window.setFrameReporting(target)
-        let immediate = window.frame
+        let preparation = automatic ? nil : desired.nativeAspectPreparation(
+            beforeAX: before, primaryHeight: primaryHeight, displays: displays,
+            workArea: workAreas[desired.mainhand.id], sourceID: sourceID)
+        lastAspectPreparation = nil
         let attemptID = UUID()
         placementID = attemptID
         let attemptScreens = displays
         let generation = monitoringGeneration
-
-        var journalError: Error?
-        if action == .test, case .sent = write, let immediate, !immediate.matches(before) {
-            do { try activeTrialJournal?.recordApplied(immediate) }
-            catch { journalError = error }
-        }
 
         func sampleLater(_ delay: TimeInterval, _ sample: @escaping () -> Void) {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
@@ -825,15 +822,18 @@ final class AppModel: ObservableObject {
             if action == .test && trial == nil { activeTrialJournal = nil }
         }
 
-        func finish(_ readings: PlacementReadback) {
+        func selectionIsCurrent() -> Bool {
             let currentPlan = try? selectedPlan(titleBar: window.titleBarHeight)
-            let stillSelected = window.isSame(as: selectedWowWindow()) && Screens.read() == attemptScreens
+            return window.isSame(as: selectedWowWindow()) && Screens.read() == attemptScreens
                 && self.install?.topologyFile.standardizedFileURL == install.topologyFile.standardizedFileURL
                 && selectedWorkAreas(for: desired) == workAreas
                 && virtualSource.activeNativeDisplayID == sourceID
                 && currentPlan.map(selectionKey) == selection
                 && !(desired.selectedDisplays.count > 1 && Screens.separateSpaces)
+        }
 
+        func finish(_ readings: PlacementReadback, _ write: FrameWriteResult, _ failure: String?) {
+            let stillSelected = selectionIsCurrent()
             func reject(_ reason: String) {
                 let report = WindowPlacementReport(capturedAt: capturedAt,
                     action: automatic ? "Automatic span" : (action == .test ? "Test WoW Span" : "Span WoW Now"),
@@ -872,7 +872,7 @@ final class AppModel: ObservableObject {
                                    observed: restored.final)
                 }
             }
-            if let journalError { reject(journalError.localizedDescription); return }
+            if let failure { reject(failure); return }
             guard stillSelected else { reject(PlacementError.selectionChanged.localizedDescription); return }
             guard !automatic || (autoSpan && !monitoringPaused && monitoringGeneration == generation && !hasAutoHold(window.app))
             else { reject("Automatic spanning stopped during the move."); return }
@@ -923,7 +923,11 @@ final class AppModel: ObservableObject {
                 reject(error.localizedDescription)
             }
         }
-        PlacementReadback.observe(immediate: immediate, read: { window.frame }, after: sampleLater, completion: finish)
+        NativeAspectMove.run(before: before, prepared: preparation, target: target, matched: matched,
+                             journal: action == .test ? activeTrialJournal : nil,
+                             read: { window.frame }, write: window.setFrameReporting,
+                             current: { selectionIsCurrent() && window.canMove && !self.virtualSource.busy },
+                             after: sampleLater, diagnostic: { self.lastAspectPreparation = $0 }, finish: finish)
     }
 
     private func rememberOriginal(_ window: WowWindow, frame: ScreenRect) {
@@ -1292,7 +1296,7 @@ final class AppModel: ObservableObject {
                                         displays: screens, read: { window.frame }) { original in
                 guard case .found(let current) = WowWindow.recoverableWindow(app: app, id: record.windowID),
                       window.isSame(as: current),
-                      Screens.read() == screens, window.frame?.matches(record.target) == true else { return false }
+                      Screens.read() == screens, record.matchesRecoveryFrame(window.frame) else { return false }
                 attemptedMove = true
                 return window.setFrame(original)
             }
@@ -1945,6 +1949,7 @@ final class AppModel: ObservableObject {
         lines.append(sourceLine)
         if !virtualSource.removalDiagnostic.isEmpty { lines.append(virtualSource.removalDiagnostic) }
         lines.append(projector.diagnosticDetail)
+        if let lastAspectPreparation { lines.append(lastAspectPreparation) }
         if !lastFailedPlacement.isEmpty { lines += [""] + lastFailedPlacement }
         return lines.joined(separator: "\n")
     }

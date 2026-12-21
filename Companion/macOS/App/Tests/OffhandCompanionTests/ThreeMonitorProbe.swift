@@ -57,6 +57,11 @@ final class ThreeMonitorProbe {
                 try await exercise(ids, bundle: bundle, width: 3829, scene: true)
             }
             #endif
+            try await pause(750)
+            try await arrange(ids, left: -603)
+            let fixture = NativeGameFixture()
+            defer { fixture.window.close() }
+            try await fixture.checkAspectPlacement(upperID: ids[0], sourceID: ids[3])
         } catch {
             print("DESKTOP-PROBE exercise failed before cleanup: \(error)")
             try await removeDisplays()
@@ -92,7 +97,7 @@ final class ThreeMonitorProbe {
             CGRect(x: 0, y: base, width: 2560, height: 1080),
             CGRect(x: left, y: base + 1080, width: 1920, height: 1080),
             CGRect(x: left + 1920, y: base + 1080, width: 1920, height: 1080),
-            CGRect(x: onLeft ? -4471 : 2560, y: base - 28, width: 3840, height: 1108)
+            CGRect(x: onLeft ? left - 3840 : 2560, y: base - 28, width: 3840, height: 1108)
         ]
         var config: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&config) == .success else { throw ProjectionError("Begin arrangement") }

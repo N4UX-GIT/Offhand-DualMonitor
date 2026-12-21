@@ -98,6 +98,24 @@ func checkProjectionSourceSizing() {
             layout: .partial(occupiedWidth: 3840, workspaceWidth: 1920, occupiedRight: false, gameOnLeft: false))
         check((try? partial.readingWindow(observed, on: screens, workAreas: areas, nativeSourceID: native.id)) == nil,
               "a fixed-width native layout still requires its configured pixels")
+        func prepared(_ height: Double, x: Double = 0, plan: SpanPlan? = nil, id: UInt32? = 4,
+                      screen: Display? = nil, work: ScreenRect? = nil) -> ScreenRect? {
+            (plan ?? split).nativeAspectPreparation(
+                beforeAX: ScreenRect(x: x, y: 152, width: 2560, height: height), primaryHeight: 1080,
+                displays: [screen ?? upper, native], workArea: work ?? native.frame, sourceID: id)
+        }
+        check(prepared(777) == ScreenRect(x: 0, y: 152, width: 2560, height: 748),
+              "trim only the height of the 2560x777 start, preserving its AX origin")
+        check([748.0, 749, 750, 751].allSatisfy { prepared($0) == nil },
+              "skip exact and already tolerated native drawable ratios")
+        check(prepared(777, plan: partial) == nil && prepared(777, id: nil) == nil &&
+              prepared(777, work: reserved) == nil && prepared(777, id: upper.id) == nil,
+              "only full managed splits without a menu inset can prepare")
+        check(prepared(777, x: 1) == nil && prepared(777, x: 2560) == nil &&
+              prepared(777, screen: monitor(1, upper.frame, scale: 2)) == nil,
+              "no preparation across screens, on the source or from Retina")
+        check(prepared(900) == nil && prepared(730) == nil,
+              "no large height adjustments or window growth")
         try verify([upper, left, right], main: 3, work: 2, sourceWidth: 3840, gameWidth: 1920, workspaceWidth: 1920, equal: true)
         try verify([ultra, offset], main: 1, work: 2, sourceWidth: 4500, gameWidth: 2580, workspaceWidth: 1920, equal: false)
         let retina = monitor(3, ScreenRect(x: 0, y: 0, width: 1720, height: 720), scale: 2)

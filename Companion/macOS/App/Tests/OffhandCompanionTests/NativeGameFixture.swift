@@ -80,7 +80,7 @@ final class NativeGameFixture {
         print("DISPLAY-PROBE restored window \(restored) and packaged placeholder")
     }
 
-    private func settledFrame() async throws -> ScreenRect {
+    func settledFrame() async throws -> ScreenRect {
         func read() -> ScreenRect? {
             NativeRegistrationTests.pumpEvents()
             let r = window.frame

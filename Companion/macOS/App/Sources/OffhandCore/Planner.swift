@@ -73,6 +73,30 @@ public struct SpanPlan {
     // on small displays and never accepting more than 16 missing columns.
     private var nativeWidthAllowance: Double { min(16, max(6, floor(frame.width / 200))) }
 
+    /// Calculate a small height-only adjustment in Accessibility coordinates.
+    /// A client preserving drawable aspect can otherwise stop short when the
+    /// requested height is reached. Never use the prediction as final geometry.
+    public func nativeAspectPreparation(beforeAX before: ScreenRect, primaryHeight: Double,
+                                        displays: [Display], workArea: ScreenRect?, sourceID: UInt32?) -> ScreenRect? {
+        guard isNativeSplit(sourceID: sourceID), workArea == frame, displays.contains(mainhand),
+              titleBar > 0, titleBar.rounded() == titleBar, before.isUsable,
+              before.width.rounded() == before.width, before.height.rounded() == before.height,
+              before.width < frame.width, before.height < frame.height else { return nil }
+        let original = ScreenRect.fromTopLeft(before, primaryHeight: primaryHeight)
+        guard displays.contains(where: { $0.id != mainhand.id && $0.scale == 1 &&
+            $0.frame.intersection(original) == original }), frame.intersection(original) == nil else { return nil }
+
+        let startHeight = before.height - titleBar
+        let scaled = before.width * (frame.height - titleBar)
+        // Round up so the predicted width cannot exceed the source. Keep
+        // already fitting windows untouched, including tolerated shortfalls.
+        let height = ceil(scaled / frame.width)
+        guard height >= 600, height >= startHeight * 0.95, startHeight - height > 2,
+              floor(scaled / startHeight) < frame.width - nativeWidthAllowance,
+              floor(scaled / height) >= frame.width - nativeWidthAllowance else { return nil }
+        return ScreenRect(x: before.x, y: before.y, width: before.width, height: height + titleBar)
+    }
+
     public func nativeSizeHint(_ observed: ScreenRect, sourceID: UInt32?) -> String? {
         guard isNativeSplit(sourceID: sourceID) else { return nil }
         let size = "\(Geometry.format(observed.width)) x \(Geometry.format(observed.height))"

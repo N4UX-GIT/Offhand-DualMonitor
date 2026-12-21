@@ -12,6 +12,9 @@ public struct InterruptedWindowTrial: Codable {
     public let displays: [Display]
     public let before: ScreenRect
     public private(set) var target: ScreenRect
+    // Optional for compatibility with existing interrupted tests. The first
+    // recorded result of the final move retires this intermediate intent.
+    fileprivate var preparation: ScreenRect?
     fileprivate var keepingDigest: Data?
     fileprivate var beforeKeepDigest: Data?
     // Captures the exact backup ManagedTopology will publish, including the file
@@ -35,13 +38,27 @@ public struct InterruptedWindowTrial: Codable {
     fileprivate var valid: Bool {
         version == 1 && !session.isEmpty && installPath.hasPrefix("/") && windowID != 0
             && before.isUsable && target.isUsable && !displays.isEmpty
+            && (preparation.map(validPreparation) ?? true)
             && displays.allSatisfy { $0.frame.isUsable && $0.scale.isFinite && $0.scale > 0 }
             && (keepingDigest == nil || keepingDigest?.count == 32)
             && (beforeKeepDigest == nil || beforeKeepDigest?.count == 32)
             && (priorOwnershipDigest == nil || priorOwnershipDigest?.count == 32)
     }
 
-    fileprivate mutating func applied(_ frame: ScreenRect) { target = frame }
+    fileprivate func validPreparation(_ frame: ScreenRect) -> Bool {
+        !keepRequested && frame.isUsable && frame.x == before.x && frame.y == before.y &&
+            frame.width == before.width && frame.height >= before.height * 0.95 && before.height - frame.height > 2
+    }
+
+    fileprivate mutating func applied(_ frame: ScreenRect) {
+        preparation = nil
+        target = frame
+    }
+
+    public func matchesRecoveryFrame(_ frame: ScreenRect?) -> Bool {
+        guard let frame else { return false }
+        return frame.matches(target) || (!keepRequested && preparation == frame)
+    }
 
     public var keepRequested: Bool { keepingDigest != nil }
 
@@ -68,6 +85,12 @@ public struct InterruptedWindowTrial: Codable {
               displays == self.displays, let primary = displays.first(where: { $0.isPrimary }) else { return .changed }
         let cocoa = ScreenRect.fromTopLeft(before, primaryHeight: primary.frame.height)
         guard displays.contains(where: { $0.frame.intersection(cocoa) != nil }) else { return .changed }
+        if !keepRequested, let preparation, read() == preparation {
+            // Recheck the exact prepared bounds before undoing the first step.
+            guard read() == preparation else { return .changed }
+            _ = set(before)
+            return read()?.matches(before) == true ? .restored : .unverified
+        }
         return WindowTrial(before: before, applied: target, started: Date()).undo(read: read, set: set)
     }
 }
@@ -125,6 +148,12 @@ public final class TrialJournal {
 
     public func begin(_ record: InterruptedWindowTrial) throws {
         guard try pending() == nil else { throw Problem.pending }
+        try write(record)
+    }
+
+    public func recordPreparation(_ frame: ScreenRect) throws {
+        guard var record = try pending(), record.validPreparation(frame) else { throw Problem.invalid }
+        record.preparation = frame
         try write(record)
     }
 
