@@ -513,6 +513,37 @@ assert(wiz.scaleSlider ~= nil, "Wizard must have scaleSlider")
 assert(wiz.seamEditBox ~= nil, "Wizard must have seamEditBox")
 assert(wiz.scaleEditBox ~= nil, "Wizard must have scaleEditBox")
 assert(wiz.seamValText ~= nil, "Wizard must have seamValText")
+do
+    local oldForever, oldViewport = addon.isForever, addon.Viewport
+    addon.isForever = true
+    addon.Viewport = {GetHUDScale=function() return .64 end}
+    for _, pair in ipairs({{hudSlider,hudSlider.editBox},{wiz.scaleSlider,wiz.scaleEditBox}}) do
+        local slider, box = unpack(pair)
+        local direct = slider.SetValueDirect
+        slider.SetValueDirect = addon.UIControls.SelectHUDScale
+        slider.val = .64
+        box:SetText("64%")
+        addon.UIControls.SetHUDScale(nil)
+        layoutAppliedCount = 0
+        box.scripts.OnEditFocusGained(box)
+        box.scripts.OnEditFocusLost(box)
+        box.scripts.OnEditFocusGained(box)
+        box:SetText("86%")
+        box.scripts.OnEscapePressed(box)
+        box.scripts.OnEditFocusLost(box)
+        assert(not addon.db.hudScaleExplicit and addon.db.hudScale==.70 and layoutAppliedCount==0)
+        box.scripts.OnEditFocusGained(box)
+        box.scripts.OnEnterPressed(box)
+        box.scripts.OnEditFocusLost(box)
+        assert(addon.db.hudScaleExplicit and math.abs(addon.db.hudScale-.64)<.00001 and layoutAppliedCount==1)
+        box.scripts.OnEditFocusGained(box)
+        box:SetText("85%")
+        box.scripts.OnEditFocusLost(box)
+        assert(math.abs(addon.db.hudScale-.85)<.00001 and layoutAppliedCount==2)
+        slider.SetValueDirect = direct
+    end
+    addon.isForever, addon.Viewport = oldForever, oldViewport
+end
 assert(wiz.scaleValText ~= nil, "Wizard must have scaleValText")
 
 wiz.seamEditBox:SetText("45%")

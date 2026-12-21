@@ -1022,6 +1022,7 @@ L["WIZARD_BTN_SCALE_RESET"] = "Réinitialiser (70%)"
 L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"] = "Réinitialiser l’échelle"
 L["WIZARD_BTN_SCALE_RESET_TIP_DESC"] = "Rétablit l’échelle globale de l’interface à la valeur standard recommandée de 70%."
 L["HUD_SCALE_NATIVE_HELP"] = "Suivre l’échelle de WoW sur Mainhand. Offhand l’ajuste uniquement à la taille de l’écran de jeu. Choisissez un pourcentage pour fixer la taille."
+L["HUD_SCALE_RECOVERY_HELP"] = "70% pour la taille par défaut de la bêta 53 ou WoW pour la taille automatique."
 
 -- Options Panel — Tab Labels & General Buttons
 L["BTN_APPLY_LAYOUT"] = "Appliquer la disposition"

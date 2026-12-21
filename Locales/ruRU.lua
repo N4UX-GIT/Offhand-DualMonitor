@@ -1023,6 +1023,7 @@ L["WIZARD_BTN_SCALE_RESET"] = "Сброс (70%)"
 L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"] = "Сбросить масштаб"
 L["WIZARD_BTN_SCALE_RESET_TIP_DESC"] = "Возвращает общий масштаб интерфейса к стандартному значению 70%."
 L["HUD_SCALE_NATIVE_HELP"] = "Использовать масштаб WoW на Mainhand. Offhand меняет его только для подгонки под игровой экран. Для фиксированного размера выберите процент."
+L["HUD_SCALE_RECOVERY_HELP"] = "Выберите 70% для размера из бета-версии 53 или WoW для автомасштаба."
 
 -- Options Panel — Tab Labels & General Buttons
 L["BTN_APPLY_LAYOUT"] = "Применить расположение"

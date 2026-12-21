@@ -63,8 +63,8 @@ local defaultSettings = {
     workspacePanelLoadAddons = {},  -- Learned Blizzard load-on-demand owner for persistent panels
 }
 
--- Older profiles always contain 70%, even when setup never touched the
--- slider. Distinguish future explicit 70% choices from that initial value.
+-- New Forever profiles follow the native scale. A saved pre-54 percentage
+-- was always fixed while spanned, including an untouched 70% default.
 if Offhand.isForever then defaultSettings.hudScaleExplicit = false end
 
 local function CopyDefaults(src, dst)
@@ -1256,6 +1256,13 @@ function Offhand:InitializeConfig()
     -- Earlier Gather passes recorded guide coordinates in the active profile.
     -- Scrub inactive profiles as well, after selecting the disk or bridge snapshot.
     for profileName, profileData in pairs(OffhandDB.profiles) do
+        -- Do this after snapshot selection and before filling defaults, including
+        -- profiles only used by alts. Beta 54 also saved false for an intentional
+        -- native reset. Those records must stay opt-in for the 70% recovery.
+        if Offhand.isForever and profileData.hudScaleExplicit == nil then
+            local scale = tonumber(profileData.hudScale)
+            if scale and scale >= 0.25 and scale <= 1.25 then profileData.hudScaleExplicit = true end
+        end
         if Offhand.Bridges then
             for _, name in ipairs(Offhand.Bridges:GetRuleNames("unsavedPosition")) do
                 if type(profileData.savedWorkspacePositions) == "table" then profileData.savedWorkspacePositions[name] = nil end
@@ -1393,7 +1400,8 @@ function Offhand:CopyProfile(sourceName)
     local L = Offhand.L or setmetatable({}, { __index = function(t, k) return k end })
     if not OffhandDB.profiles[sourceName] then return false end
     
-    local dest = OffhandCharDB.activeProfile
+    local dest = OffhandCharDB.activeProfile or "Default"
+    if dest == sourceName then return false end
     OffhandDB.profiles[dest] = {}
     for k, v in pairs(OffhandDB.profiles[sourceName]) do
         if type(v) == "table" then

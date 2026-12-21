@@ -1398,7 +1398,8 @@ function Options:CreateFloatingPanel()
     p100Btn:SetScript("OnClick", function() hudSlider:SetValueDirect(1.00) end)
     if Offhand.SetTooltip then Offhand:SetTooltip(p100Btn, L["WIZARD_PRESET_SCALE_100_TIP_TITLE"], L["WIZARD_PRESET_SCALE_100_TIP_DESC"]) end
 
-    if Offhand.Viewport and Offhand.Viewport.CanUseNativeHUDScale and Offhand.Viewport:CanUseNativeHUDScale() then
+    local nativeScale = Offhand.Viewport and Offhand.Viewport.CanUseNativeHUDScale and Offhand.Viewport:CanUseNativeHUDScale()
+    if nativeScale then
         hudSlider.SetValueDirect = Controls.SelectHUDScale
         for _, button in ipairs({p56Btn, p65Btn, p70Btn, p85Btn, p100Btn}) do button:SetWidth(46) end
         local reset = CreateFrame("Button", nil, card1_3, "UIPanelButtonTemplate")
@@ -1412,7 +1413,7 @@ function Options:CreateFloatingPanel()
     hudNote:SetPoint("TOPLEFT", 336, -112)
     hudNote:SetPoint("TOPRIGHT", -12, -112)
     hudNote:SetJustifyH("LEFT")
-    hudNote:SetText(L["GLOBAL_SCALE_HELP"] .. "\n" .. L["SCALE_CROSS_LINK_HINT"])
+    hudNote:SetText((nativeScale and L["HUD_SCALE_RECOVERY_HELP"] or L["GLOBAL_SCALE_HELP"]) .. "\n" .. L["SCALE_CROSS_LINK_HINT"])
 
     local card1_4 = CreateCard(hudTab, L["CARD_WORLD_TEXT"], 150,
         L["WORLD_TEXT_COMPENSATION_TIP_DESC"], L["SPEECH_BUBBLE_COMPENSATION_TIP_DESC"])
@@ -3195,8 +3196,9 @@ function Options:CreateFloatingPanel()
             profileScrollContent:SetHeight(math.max(profileScroll:GetHeight(), #profiles * profileRowHeight + 8))
             Controls.SetScrollOffset(profileScroll,
                 profileScroll.GetVerticalScroll and profileScroll:GetVerticalScroll() or 0)
-            loadBtn:SetEnabled(selectedProfileName ~= nil and selectedProfileName ~= (OffhandCharDB and OffhandCharDB.activeProfile))
-            copyBtn:SetEnabled(selectedProfileName ~= nil and selectedProfileName ~= (OffhandCharDB and OffhandCharDB.activeProfile))
+            local active = (OffhandCharDB and OffhandCharDB.activeProfile) or "Default"
+            loadBtn:SetEnabled(selectedProfileName ~= nil and selectedProfileName ~= active)
+            copyBtn:SetEnabled(selectedProfileName ~= nil and selectedProfileName ~= active)
             deleteBtn:SetEnabled(selectedProfileName ~= nil and selectedProfileName ~= (OffhandCharDB and OffhandCharDB.activeProfile) and selectedProfileName ~= "Default")
         end
 

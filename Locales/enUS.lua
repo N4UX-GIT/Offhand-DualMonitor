@@ -1170,6 +1170,7 @@ L["WIZARD_BTN_SCALE_RESET"] = "Reset (70%)"
 L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"] = "Reset UI Scale"
 L["WIZARD_BTN_SCALE_RESET_TIP_DESC"] = "Resets the Global UI Scale to the recommended standard default of 70%."
 L["HUD_SCALE_NATIVE_HELP"] = "Follow WoW’s UI scale on Mainhand. Offhand adjusts it only to fit the game display. Select a percentage to use a fixed size."
+L["HUD_SCALE_RECOVERY_HELP"] = "Use 70% for the Beta 53 default or WoW for automatic sizing."
 
 -- ============================================================================
 -- Options Panel â€” Tab Labels & General Buttons

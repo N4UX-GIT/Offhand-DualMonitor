@@ -1023,6 +1023,7 @@ L["WIZARD_BTN_SCALE_RESET"] = "기본값 (70%)"
 L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"] = "UI 배율 재설정"
 L["WIZARD_BTN_SCALE_RESET_TIP_DESC"] = "전체 UI 배율을 권장 표준 기본값인 70%로 되돌립니다."
 L["HUD_SCALE_NATIVE_HELP"] = "Mainhand에서 WoW의 UI 배율을 따릅니다. Offhand는 게임 화면에 맞출 때만 배율을 조정합니다. 크기를 고정하려면 백분율을 선택하세요."
+L["HUD_SCALE_RECOVERY_HELP"] = "베타 53 기본 크기는 70%, 자동 크기 조절은 WoW를 선택하세요."
 
 -- Options Panel — Tab Labels & General Buttons
 L["BTN_APPLY_LAYOUT"] = "배치 적용"

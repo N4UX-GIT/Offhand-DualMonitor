@@ -1023,6 +1023,7 @@ L["WIZARD_BTN_SCALE_RESET"] = "Redefinir (70%)"
 L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"] = "Redefinir escala"
 L["WIZARD_BTN_SCALE_RESET_TIP_DESC"] = "Redefine a escala global da interface para o padrão recomendado de 70%."
 L["HUD_SCALE_NATIVE_HELP"] = "Acompanhe a escala do WoW no Mainhand. O Offhand só a ajusta para caber na tela do jogo. Escolha uma porcentagem para usar um tamanho fixo."
+L["HUD_SCALE_RECOVERY_HELP"] = "Use 70% para o padrão da Beta 53 ou WoW para a escala automática."
 
 -- Options Panel — Tab Labels & General Buttons
 L["BTN_APPLY_LAYOUT"] = "Aplicar layout"

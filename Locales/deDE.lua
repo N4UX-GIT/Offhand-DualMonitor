@@ -1021,6 +1021,7 @@ L["WIZARD_BTN_SCALE_RESET"] = "Zurücksetzen (70%)"
 L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"] = "UI-Skalierung zurücksetzen"
 L["WIZARD_BTN_SCALE_RESET_TIP_DESC"] = "Setzt die globale UI-Skalierung auf den Standardwert von 70% zurück."
 L["HUD_SCALE_NATIVE_HELP"] = "Auf Mainhand die UI-Skalierung von WoW verwenden. Offhand passt sie nur an den Spielbildschirm an. Wähle für eine feste Größe einen Prozentwert."
+L["HUD_SCALE_RECOVERY_HELP"] = "70% für den Standard von Beta 53 oder WoW für automatische Skalierung."
 
 -- Options Panel — Tab Labels & General Buttons
 L["BTN_APPLY_LAYOUT"] = "Layout anwenden"

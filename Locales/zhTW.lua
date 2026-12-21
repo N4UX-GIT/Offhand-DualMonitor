@@ -1023,6 +1023,7 @@ L["WIZARD_BTN_SCALE_RESET"] = "重設（70%）"
 L["WIZARD_BTN_SCALE_RESET_TIP_TITLE"] = "重設介面縮放"
 L["WIZARD_BTN_SCALE_RESET_TIP_DESC"] = "將全域介面縮放重設為建議的標準預設值 70%。"
 L["HUD_SCALE_NATIVE_HELP"] = "在 Mainhand 上跟隨 WoW 的介面縮放比例。Offhand 只在配合遊戲螢幕大小時調整比例。選擇百分比可固定大小。"
+L["HUD_SCALE_RECOVERY_HELP"] = "選擇 70% 還原 Beta 53 的預設縮放，或選擇 WoW 自動縮放。"
 
 -- Options Panel — Tab Labels & General Buttons
 L["BTN_APPLY_LAYOUT"] = "套用配置"

@@ -515,7 +515,8 @@ function Controls.SelectHUDScale(slider, value)
     if not Controls.IsSliderEnabled(slider) then return end
     -- A preset can match the native thumb position. WoW need not emit
     -- OnValueChanged in that case, but the player's choice must persist.
-    if Offhand.isForever and slider:GetValue() == value and not Offhand.db.hudScaleExplicit then
+    local current = slider:GetValue()
+    if Offhand.isForever and current and math.abs(current - value) < .00001 and not Offhand.db.hudScaleExplicit then
         Controls.SetHUDScale(value)
         Offhand:ApplyFullLayout()
         return
@@ -673,21 +674,34 @@ function Controls.CreateNativeSlider(parent, text, minVal, maxVal, step, getVal,
         if editBox.ClearFocus then editBox:ClearFocus() end
     end
 
+    -- The displayed percentage is rounded. Passive blur or Escape must not
+    -- convert native sizing to that fixed percentage. Enter remains explicit.
+    local hudEdit = setVal == Controls.SetHUDScale
+    local originalText
     editBox:SetScript("OnEnterPressed", function(self)
+        originalText = nil
         CommitEditBox()
     end)
 
     editBox:SetScript("OnEscapePressed", function(self)
+        originalText = nil
         self:SetText(FormatValue(slider:GetValue() or getVal()))
         if self.ClearFocus then self:ClearFocus() end
     end)
 
     editBox:SetScript("OnEditFocusLost", function(self)
-        CommitEditBox()
+        local changed = originalText and self:GetText() ~= originalText
+        originalText = nil
+        if not hudEdit or changed then
+            CommitEditBox()
+        else
+            self:SetText(FormatValue(getVal()))
+        end
         Controls.SetInputFocused(self, false)
     end)
 
     editBox:SetScript("OnEditFocusGained", function(self)
+        originalText = self:GetText()
         if self.HighlightText then self:HighlightText() end
         Controls.SetInputFocused(self, true)
     end)
