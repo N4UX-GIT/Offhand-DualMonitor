@@ -15,8 +15,9 @@ CHECKSUMS = "checksums-sha256.txt"
 
 
 class ReviewedAddon:
-    def __init__(self, beta, source, addon, complete, companion, executable, live_exe=None):
+    def __init__(self, beta, source, addon, complete, companion, executable, live_exe=None, *, file_count=296):
         self.beta = beta
+        self.file_count = file_count
         self.source = source
         self.tag = f"v2.1.5-beta.{beta}"
         self.addon = f"Offhand-{self.tag}.zip"
@@ -51,7 +52,7 @@ class ReviewedAddon:
         return body + f"\n\n<!-- offhand-companion-version: {self.companion} -->\n"
 
     def metadata(self):
-        report = dict(revision=self.source, archive=self.addon, sha256=self.hashes[self.addon], files=296)
+        report = dict(revision=self.source, archive=self.addon, sha256=self.hashes[self.addon], files=self.file_count)
         return {
             CHECKSUMS: "".join(f"{v}  {k}\n" for k, v in self.hashes.items()).encode(),
             self.report: (json.dumps(report, indent=2) + "\n").encode(),
