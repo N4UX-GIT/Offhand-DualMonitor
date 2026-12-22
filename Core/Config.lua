@@ -65,7 +65,11 @@ local defaultSettings = {
 
 -- New Forever profiles follow the native scale. A saved pre-54 percentage
 -- was always fixed while spanned, including an untouched 70% default.
-if Offhand.isForever then defaultSettings.hudScaleExplicit = false end
+if Offhand.isForever then
+    defaultSettings.hudScaleExplicit = false
+    -- New and reset profiles deliberately start on automatic sizing.
+    defaultSettings.reviewBeta54Scale = false
+end
 
 local function CopyDefaults(src, dst)
     if type(src) ~= "table" then return {} end
@@ -1259,9 +1263,15 @@ function Offhand:InitializeConfig()
         -- Do this after snapshot selection and before filling defaults, including
         -- profiles only used by alts. Beta 54 also saved false for an intentional
         -- native reset. Those records must stay opt-in for the 70% recovery.
-        if Offhand.isForever and profileData.hudScaleExplicit == nil then
+        if Offhand.isForever and profileData.reviewBeta54Scale == nil then
             local scale = tonumber(profileData.hudScale)
-            if scale and scale >= 0.25 and scale <= 1.25 then profileData.hudScaleExplicit = true end
+            if scale and scale >= 0.25 and scale <= 1.25 then
+                if profileData.hudScaleExplicit == nil then profileData.hudScaleExplicit = true end
+                -- Beta 53 ignores, but can retain, a Beta 54 automatic flag
+                -- after rollback. A different percentage is still fixed.
+                profileData.reviewBeta54Scale = profileData.hudScaleExplicit == false
+                    and math.abs(scale - 0.70) <= 0.00001
+            end
         end
         if Offhand.Bridges then
             for _, name in ipairs(Offhand.Bridges:GetRuleNames("unsavedPosition")) do

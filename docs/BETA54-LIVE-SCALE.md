@@ -4,6 +4,28 @@
 
 The local tests used one solo character outside combat, an existing generated Modern layout, and EllesmereUI 10.2.2. Positions below use physical pixels from the lower left of the client. The helper logged provider bounds, changed scale through the Offhand controls, called the real raid tier function and invoked the bag close button. Native key bindings opened bags and toggled Group Finder. The helper was separate from the tested ZIP. No player messages or account data are required to reproduce these checks.
 
+## Follow-up on the restored window and portrait span
+
+The first pass missed a failure on a different active character layout. In the 2530 × 1353 window, WoW could select generated layout 7 while Offhand preferred layout 8. The old check skipped the active copy and left the action bar, XP, menu and resources at different horizontal offsets. The new check fits the active character's recorded Modern copy without selecting a layout or changing the preference. The separate test with layout 7 active kept the custom chat inset. All other 48 shared measurements matched Modern within a pixel in that test.
+
+The table uses physical pixels from the lower left of **Mainhand** after layout settled. It compares a right-hand game display on the 5120 × 1440 span with a left-hand game display on the 4000 × 2560 span. Both game displays were 2560 × 1440. Each comparison uses the largest absolute difference in left, bottom, width or height, after sorting anonymous child buttons by position.
+
+| Preset | Private build | Shared Mainhand bounds | Auto 64% | Fixed 70% |
+| --- | --- | ---: | ---: | ---: |
+| Blizzard Modern with Offhand | 22 | 50 | 0 px | 1 px |
+| Offhand Main | 22 | 54 | 0 px | 1 px |
+| EllesmereUI Classic | 22 | 105 | 3 px | 3 px |
+| DefaultUIPlusPlus 0.8.7 Centered | 23 | 28 | 0 px | 1 px |
+
+- Comparing **Offhand Main to Modern on the same display** gave 50 exact matches at each scale on both spans and at automatic scale in the restored window. At 64% the action bar, XP, menu and bags started at (559, 2), (559, 61), (1239, 7) and (1609, 2). The player ended at y=420 and resources began at 456. The generated swing timer centered at x=1279.5. Modern showed the same timer in the images but its preset did not expose a separate entry to the probe. Native endcap art extends 2–3 px below the screen and is excluded from the button comparisons.
+- Classic's saved Chattynator window cleared the seam by 60 and 24 px on landscape and 14 and 16 px on portrait at 64% and 70% respectively. Classic placed resources below the player. Its minimap, tracker and damage meter settled on Mainhand.
+- The last build changed only the DefaultUIPlusPlus integration after build 22. Its action row, micro menu, bags, side bars, swing timer and resource bar matched across spans at both scales. The essential cooldown viewer started at y=444 and 485, and the raid anchor at x=280 and 306 respectively. At 70% the bags cleared the right action bars by 11 px.
+- The local gallery contains 16 span captures, five restored-window comparisons and an earlier build 16 fresh launch. The 1,303 CSV rows include aliases, anchor containers and the viewport. Chat text was obscured in the client. Gallery files stay outside the addon.
+
+**Limits.** DefaultUIPlusPlus chat started on the workspace in the first sample after landscape reloads at 15:04:09 and 15:04:33. It reached Mainhand by sample four. A display or scale change also produced early samples at previous positions. These traces do not establish how many frames were visible. The table covers settled positions on one character outside combat. It cannot establish flicker-free transitions, combat invites, live raid changes, protected clicks, or other DPI settings.
+
+The build 23 installed candidate and ZIP passed 298 Lua suites. The checker tests passed 18 cases and the upgrade simulator passed 210 cases. For the subsequent Beta 55 package and live checks, see [HUD recovery](BETA55-RECOVERY.md). The original live files and Companion display selection were restored. Earlier observations below refer to earlier builds.
+
 ## What changed during testing
 
 - With private build 01, the hidden raid container started at x=2800 on right Mainhand at 64%. Changing to 70% moved it to x=263 instead of 2823, a full monitor left. It remained there for 38 seconds. The reverse transition moved it to 240 instead of 2800. The provider still reported the same LEFT offset of 200. The fix checks both pixel grids for the same stored position. Quest rows also overlapped until the provider refreshed its font metrics.
@@ -44,9 +66,9 @@ Private addon-only `qa-scale-raid-12`, SHA-256 `1d4b895d4b9697a559e6c989d2c0e21c
 
 At 13:05:36 the closed window was saved at (2569,1777), 1408 × 727. After switching pairs the first manual opening at 13:06:46 was (16,682), 1408 × 727. OpenMap retained scale 1.036853. The provider’s quest toggle reduced the width to 955 and restored it to 1408 with the same top left. Closing and reopening, changing scale back and reloading kept the map on Offhand.
 
-The Blizzard combined backpack at (1980,16), 564 × 455 handed off to Baganator 876 with Syndicator 296 at the same origin, 564 × 627. It appeared before bag input, stayed open with B, remained closed through reload after the close button, and reopened with B. [Backpack observations](../tests/compatibility/forever-backpack-release.json)
+The Blizzard combined backpack at (1980,16), 564 × 455 handed off to Baganator 876 with Syndicator 296 at the same origin, 564 × 627. It appeared before bag input, stayed open with B, remained closed through reload after the close button, and reopened with B. [Backpack observations](../tests/compatibility/forever-backpack-release-beta54-qa12.json)
 
-At 13:08:37, 13:08:57 and 13:11:21 the five windows matched. Group Finder was deliberately closed for the intervening reload and full client restart. At 13:11:15, before any panel input in a fresh process spanned at character selection, the first four windows matched and Group Finder and Collections remained closed. [Restart observations](../tests/compatibility/forever-workspace-restart.json)
+At 13:08:37, 13:08:57 and 13:11:21 the five windows matched. Group Finder was deliberately closed for the intervening reload and full client restart. At 13:11:15, before any panel input in a fresh process spanned at character selection, the first four windows matched and Group Finder and Collections remained closed. [Restart observations](../tests/compatibility/forever-workspace-restart-beta54-qa12.json)
 
 | Panel | Left | Bottom | Width | Height |
 | --- | ---: | ---: | ---: | ---: |

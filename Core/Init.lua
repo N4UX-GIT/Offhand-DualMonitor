@@ -1708,6 +1708,10 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
         if Offhand.Viewport and Offhand.Viewport.CheckWrathWindow then Offhand.Viewport:CheckWrathWindow() end
 
+    elseif event == "ADDON_LOADED" and arg1 == "Blizzard_Communities" then
+        if Offhand.Viewport and Offhand.Viewport.RememberForeverFonts then
+            Offhand.Viewport:RememberForeverFonts(true)
+        end
     elseif event == "ADDON_LOADED" and arg1 == "Offhand_UserMedia" then
         if Offhand.UserMedia and Offhand.UserMedia.Refresh then
             Offhand.UserMedia:Refresh(false)
@@ -1784,7 +1788,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         end
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
-            Offhand.Canvas:ResetForeverMapZone(false)
+            Offhand.Canvas:ResetForeverMapZone(false, event)
         end
         -- Some Forever builds dispatch PLAYER_LOGOUT, but not
         -- PLAYER_LEAVING_WORLD, during /reload. Capture once per transition so
@@ -1873,7 +1877,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         end
     elseif event == "PLAYER_ENTERING_WORLD" then
         if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
-            Offhand.Canvas:ResetForeverMapZone(true)
+            Offhand.Canvas:ResetForeverMapZone(true, event)
         end
         Offhand._openPanelsCapturedForTransition = false
         if Offhand.Bridges then Offhand.Bridges:BeginSession() end
@@ -1890,6 +1894,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         C_Timer.After(0.5, function()
             if Offhand._loggingOut then return end
             Offhand:ApplyFullLayout()
+            if Offhand.Viewport and Offhand.Viewport.RememberForeverFonts then
+                Offhand.Viewport:RememberForeverFonts()
+            end
             if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
                 Offhand.Viewport:ScheduleSettledCompanionRefresh(not shouldEvaluateNotices)
             end
@@ -2033,6 +2040,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
         if Offhand._loggingOut then return end
+        if Offhand.Viewport and Offhand.Viewport.PrepareForeverTrackerFonts then
+            Offhand.Viewport:PrepareForeverTrackerFonts()
+        end
         -- A Companion span can dispatch several size/scale notifications while
         -- Blizzard is still rebuilding UIParent and Edit Mode geometry. Treat
         -- the whole burst as one transition and restore saved panels only after
@@ -2056,10 +2066,6 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 -- Applying a scale can synchronously start another display
                 -- generation. Never repair or restore against its interim size.
                 if generation ~= Offhand._displayGeometryGeneration then return end
-                if Offhand.Viewport and Offhand.Viewport.RefreshForeverTextSize then
-                    Offhand.Viewport:RefreshForeverTextSize()
-                    if Offhand._loggingOut or generation ~= Offhand._displayGeometryGeneration then return end
-                end
                 if Offhand.Recovery and Offhand.Recovery.RepairSettingsPanelSize then
                     Offhand.Recovery:RepairSettingsPanelSize(true)
                 end
@@ -2077,9 +2083,17 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                 if generation == Offhand._displayGeometryGeneration then
                     if displayMetrics then Offhand._settledDisplaySpanned = displayMetrics.isSpanned end
                     Offhand._displayGeometryTransitionActive = false
-                    if Offhand.isForever and Offhand.Bridges and Offhand.Bridges.DisplaySettled then
-                        Offhand.Bridges:DisplaySettled()
+                    local fontRatio
+                    if Offhand.Viewport and Offhand.Viewport.RefreshForeverTextSize then
+                        fontRatio = Offhand.Viewport:RefreshForeverTextSize()
                         if Offhand._loggingOut or generation ~= Offhand._displayGeometryGeneration then return end
+                    end
+                    if Offhand.isForever and Offhand.Bridges and Offhand.Bridges.DisplaySettled then
+                        Offhand.Bridges:DisplaySettled(fontRatio)
+                        if Offhand._loggingOut or generation ~= Offhand._displayGeometryGeneration then return end
+                    end
+                    if Offhand.Viewport and Offhand.Viewport.RememberForeverFonts then
+                        Offhand.Viewport:RememberForeverFonts()
                     end
                     if Offhand.isForever or (library and library.ObserveDisplay and library:HasLinks()) then
                         if Offhand.isRetail and not Offhand.isForever then
@@ -2089,6 +2103,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                         end
                     end
                     if Offhand.isForever and Offhand.ScheduleControllerSpanCheck then Offhand:ScheduleControllerSpanCheck() end
+                    if Offhand.ScaleRecovery then Offhand.ScaleRecovery:Refresh(displayMetrics) end
                     if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
                         Offhand.Viewport:ScheduleSettledCompanionRefresh()
                     end
@@ -2214,6 +2229,9 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         success,err=pcall(Offhand.WorkspaceProfiles.Refresh,Offhand.WorkspaceProfiles)
     end
     isApplyingLayout = false
+    if success and Offhand.ScaleRecovery and not displayPass then
+        Offhand.ScaleRecovery:Refresh()
+    end
     if not success then
         Offhand:Print(L["MSG_LAYOUT_ERROR"], tostring(err))
     end

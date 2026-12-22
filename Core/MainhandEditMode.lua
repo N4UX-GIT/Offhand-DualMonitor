@@ -2648,14 +2648,13 @@ local function ReturningModernDefaults(active, modern, rect, preset, signature, 
         PlayerFrame=true, TargetFrame=true, FocusFrame=true, MinimapCluster=true,
         BuffFrame=true, DebuffFrame=true, GameTooltipDefaultContainer=true,
         MultiBarRight=true, MultiBarLeft=true, MicroMenuContainer=true,
-        BuffBarCooldownViewer=true, DamageMeter=true,
+        BuffBarCooldownViewer=true, DamageMeter=true, RaidWarningFrame=true,
     }
     local db = Offhand.db
     -- CanvasChat handles the actual preset outside the editor. Also cover
     -- its native preview, while respecting deliberate workspace docks.
     if prior then
         supported.PersonalResourceDisplayFrame, supported.ExternalDefensivesFrame = true, true
-        supported.RaidWarningFrame = true
     elseif db.chatPosition == "GAME" and db.dockChat ~= false
         and not (db.savedWorkspacePositions or {}).ChatFrame1 then supported.ChatFrame1 = true end
     local stock, defaults = {}, {}
@@ -2687,6 +2686,24 @@ end
 
 local modernResources = {"PersonalResourceDisplayFrame", "ExternalDefensivesFrame"}
 
+-- On a fresh login WoW can load a previous suite's generated layout
+-- before the preferred layout is selected. Fit the actual active copy
+-- without selecting it, saving it, or replacing the character's preference.
+local function ActiveModernRecord(preferred, active, id)
+    if not active or active.layoutName == preferred.generatedName then return preferred end
+    local records = OffhandCharDB.mainhandLayoutsByMode
+    local name = active.layoutName
+    if type(records) ~= "table" or type(name) ~= "string" or name == ""
+        or active.layoutType ~= ForeverCharacterLayoutType() then return preferred end
+    local row = records["standard:" .. name]
+    if type(row) == "table" and row.generatedName == name and row.generatedID == id
+        and row.modernProjection == 1 and row.sourcePreset and row.sourceID == 1
+        and not row.controllerLayout and not row.activationPending
+        and row.ownerGUID and row.ownerGUID == UnitGUID("player")
+        and IsNamedForPlayer(name, UnitName("player"), false) then return row end
+    return preferred
+end
+
 function Mainhand:RefreshModernRoots()
     if not Offhand.isForever or not self.UpdateModernRoots or (InCombatLockdown and InCombatLockdown()) then return end
     local record = type(OffhandCharDB) == "table" and OffhandCharDB.mainhandLayout
@@ -2694,11 +2711,12 @@ function Mainhand:RefreshModernRoots()
     if Offhand.db and Offhand.db.enabled and record and record.modernProjection == 1
         and not record.controllerLayout and not NativeGamepadInterface() and not HasExternalController() then
         local signature = self:GetGeometrySignature()
-        local current = GeometrySignaturesMatch(record.geometrySignature, signature)
         local data, presets = EditModeData(), Presets()
         layoutID = data and data.activeLayout
         local active = data and ResolveActiveLayout(data, presets)
+        record = ActiveModernRecord(record, active, layoutID)
         if active and active.layoutName == record.generatedName and data.activeLayout == record.generatedID then
+            local current = GeometrySignaturesMatch(record.geometrySignature, signature)
             local owned = record.sourcePreset and record.sourceID == 1
                 and not record.activationPending and record.ownerGUID and record.ownerGUID == UnitGUID("player")
             -- Both managed columns are independent of the saved Edit Mode

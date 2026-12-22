@@ -751,6 +751,32 @@ print("PASS: Retail MoveAny and ClassicUI Forever ownership handoff")
 addon.isForever = true
 addon.db.persistentWorkspacePanels = true
 addon.db.openWorkspacePanels = addon.db.openWorkspacePanels or {}
+-- An old match can leave both a workspace position and an open flag.
+-- On entering another zone, showing the bare panel displays the new zone
+-- title without match data. Preserve placement for the next native match.
+do
+    for _, name in ipairs({"PVPMatchScoreboard", "PVPMatchResults"}) do
+        local frame = makeMockFrame(name, 1024, 420)
+        local saved = {x=580, y=880}
+        UIPanelWindows[name] = {area="center"}
+        addon.db.savedWorkspacePositions[name] = saved
+        frame:Hide()
+        addon.db.openWorkspacePanels[name] = true
+        addon.Canvas:RestorePersistentFrames()
+        flushTimers()
+        assert(not frame:IsShown(), name .. " reopened without a match after a zone transition")
+        assert(not addon.db.openWorkspacePanels[name], name .. " retained stale open intent")
+        assert(not addon.Canvas:QueuePersistentPanelRestore(frame, name, 0))
+        frame:Show()
+        assert(not addon.Canvas:SetWorkspacePanelOpen(frame, true))
+        addon.Canvas:RestorePersistentFrames("reload")
+        flushTimers()
+        assert(frame:IsShown() and not addon.db.openWorkspacePanels[name]
+            and addon.db.savedWorkspacePositions[name] == saved and UIPanelWindows[name].area == "center",
+            name .. " lost native visibility or saved placement")
+        addon.db.savedWorkspacePositions[name], UIPanelWindows[name], _G[name] = nil, nil, nil
+    end
+end
 local combinedBag = makeMockFrame("ContainerFrameCombinedBags", 520, 620)
 addon.db.savedWorkspacePositions.ContainerFrameCombinedBags = {x=100, y=900}
 addon.db.openWorkspacePanels.ContainerFrameCombinedBags = true

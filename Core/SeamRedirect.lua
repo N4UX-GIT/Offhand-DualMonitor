@@ -458,7 +458,9 @@ function HUD:AlignHUDFrames(m)
                 Anchor(UIErrorsFrame, "TOP", m, 0, -60)
             end
             Prepare(RaidWarningFrame, m)
-            Anchor(RaidWarningFrame, "TOP", m, 0, -100)
+            -- Match the Forever default when a scale change also runs
+            -- this fallback after Edit Mode has positioned the warning.
+            Anchor(RaidWarningFrame, "TOP", m, 0, Offhand.isForever and -182 or -100)
             self:PositionMainhandTransientFrames(m)
         end
     end)
@@ -1062,10 +1064,17 @@ function HUD:HookFrames()
         if forever and targetName and found then
             local status = self:GetForeverEditModeLayoutStatus()
             designatedActive = status and status.activeMatches or false
+            -- An active bar provider can intentionally leave Blizzard's
+            -- main bar at its default. That flag says nothing about the
+            -- provider's placement. Keep guidance for missing layouts.
+            if needsSetup and Offhand.Bridges and Offhand.Bridges.HasRole
+                and Offhand.Bridges:HasRole("hud.actionBars") then
+                needsSetup = false
+            end
         end
         local needsGuidance = forever
             and (not targetName or not found or (needsSetup and not designatedActive))
-            or (Offhand.isRetail and not activeName)
+            or (not forever and Offhand.isRetail and not activeName)
         if needsGuidance and not self.editModeGuidanceShown then
             if forever and Offhand.Viewport and Offhand.Viewport.GetMetrics then
                 local metrics = Offhand.Viewport:GetMetrics()

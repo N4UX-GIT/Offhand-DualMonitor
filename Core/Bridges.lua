@@ -160,10 +160,17 @@ function Bridges:Refresh(reason)
     for _, id in ipairs(order) do Call(id, "Refresh", reason) end
 end
 
+-- Enumerate only reviewed, currently owned text. The viewport records
+-- the same objects before a resize and rechecks them after it settles.
+function Bridges:VisitResizeFonts(button, font)
+    for _, id in ipairs(order) do Call(id, "VisitResizeFonts", button, font) end
+end
+
 -- The layout refresh runs with geometry writes suspended. Give deferred
 -- providers one opportunity to resume without replaying the full refresh.
-function Bridges:DisplaySettled()
-    for _, id in ipairs(order) do Call(id, "DisplaySettled") end
+-- fontRatio is present only when both reference fonts drifted together.
+function Bridges:DisplaySettled(fontRatio)
+    for _, id in ipairs(order) do Call(id, "DisplaySettled", fontRatio) end
 end
 
 local function CallBagProvider(entry, method, ...)

@@ -14,11 +14,15 @@ local function copy(t)
     for k,v in pairs(t) do c[k]=copy(v) end
     return c
 end
-local function boot(version, account, profile, native, game, other, vendor, controller)
+local function boot(version, account, profile, native, game, other, vendor, controller, character)
     local root, writes = native, 0
     local w,h=game[1]+other[1],math.max(game[2],other[2])
     local env=setmetatable({OffhandDB=copy(account), OffhandCharDB={activeProfile=profile}}, {__index=_G})
     env._G=env
+    if character then
+        env.OffhandCharDB=copy(character)
+        env.UnitGUID=function(unit) assert(unit=="player"); return character.characterGUID end
+    end
     env.GetBuildInfo=function() return "1.60.1","71542","",16001 end
     env.InCombatLockdown=function() return false end
     env.GetCVar=function(k) if k=="uiScale" then return "1" end end
@@ -33,6 +37,11 @@ local function boot(version, account, profile, native, game, other, vendor, cont
         env.OffhandCompanionTopology={schema=1,mode="DUAL_DISPLAY",physicalWidth=w,physicalHeight=h,
             game={x=0,y=0,width=game[1],height=game[2]},
             workspace={x=game[1],y=other[3] or 0,width=other[1],height=other[2]}}
+        if other.windowsPercent then
+            env.OffhandCompanionTopology.panelScaleMetadata={version=1,
+                game={device="game",identity="game-id",percent=other.windowsPercent},
+                workspaces={workspace={device="other",identity="other-id",percent=other.windowsPercent}}}
+        end
     end
     if vendor then
         local f={RegisterEvent=function() end,UnregisterEvent=function() end,
@@ -69,7 +78,7 @@ local function boot(version, account, profile, native, game, other, vendor, cont
         w,h=game[1],game[2]
         assert(not v:GetMetrics().isSpanned)
         return apply()
-    end
+    end,env.OffhandCharDB
 end
 
 local game={2560,1440}
@@ -104,16 +113,32 @@ for _,native in ipairs({.5333333333,.56,.62,.64,.70,.8,1}) do
             near(restore(),native)
             local fixed,current,upgraded,_,unspan=boot("candidate",saved,name,native,g,o)
             assert(upgraded:IsSetupComplete() and upgraded.db.hudScaleExplicit)
+            assert(upgraded.db.reviewBeta54Scale == false)
             near(fixed,before)
             near(boot("candidate",current,name,native,g,o),before)
             near(unspan(),native)
             local from54,post,existing=boot("candidate",db,name,native,g,o)
+            assert(existing.db.reviewBeta54Scale == (setting == .70))
+            local _,rollback = boot("53",db,name,native,g,o)
+            local reverted,_,back = boot("candidate",rollback,name,native,g,o)
+            near(reverted,after)
+            assert(back.db.reviewBeta54Scale == (setting == .70))
             near(from54,after)
             near(boot("candidate",post,name,native,g,o),after)
             if setting==.70 then
+                existing.Viewport.previewHUDProfile = existing.db
+                existing.Viewport:ApplyGlobalScale()
+                near(existing.Viewport:GetHUDScale(),.70)
+                near(boot("candidate",post,name,native,g,o),after)
+                existing.Viewport.previewHUDProfile = nil
+                existing.Viewport:ApplyGlobalScale()
+                near(existing.Viewport:GetHUDScale(),native)
                 existing.UIControls.SetHUDScale(.70)
+                assert(existing.db.reviewBeta54Scale == false)
                 near(boot("candidate",post,name,native,g,o),before)
                 existing.UIControls.SetHUDScale(nil)
+                local _,_,ack = boot("candidate",post,name,native,g,o)
+                assert(ack.db.reviewBeta54Scale == false)
                 near(boot("candidate",post,name,native,g,o),after)
             end
             if setting==.70 then
@@ -161,6 +186,18 @@ near(legacy,fresh)
 assert(new.db.hudScaleExplicit==false and existing.db.hudScaleExplicit==false)
 near(new.db.hudScale,existing.db.hudScale)
 print("PASS fresh and upgraded automatic scale settings are indistinguishable by scale fields")
+do
+    local _,archive = boot("54",saved,"Default",.64,game,span)
+    local _,rollback = boot("53",archive,"Default",.64,game,span)
+    rollback.profiles.Default.hudScale = .85
+    local effective,account,mod = boot("candidate",rollback,"Default",.64,game,span)
+    near(effective,.85)
+    assert(mod.db.reviewBeta54Scale == false)
+    local _,freshDB = boot("candidate",{},"Default",.64,game,span)
+    local _,_,freshAgain = boot("candidate",freshDB,"Default",.64,game,span)
+    assert(freshAgain.db.reviewBeta54Scale == false)
+    assert(account.profiles.Chosen70.hudScaleExplicit and not account.profiles.Chosen70.reviewBeta54Scale)
+end
 
 -- Same physical displays, same WoW scale, same profile. Test the actual signature
 -- used by the automatic layout restore path, without calling protected Edit Mode APIs.
@@ -190,3 +227,34 @@ for _,root in ipairs({.62,.64,.70,.8}) do
     end
 end
 print("PASS profile isolation, geometry mismatch and manual recovery")
+
+-- Simulate distinct character files loading the same account after logout.
+-- The physical rectangles and Windows percentages match the mixed-height report.
+do
+    local displays={1920,1080,2,windowsPercent=125}
+    local function character(id)
+        return {characterGUID=id,activeProfile="Default",mainhandLayout={ownerGUID=id}}
+    end
+    local first,second=character("Player-1-AAAA"),character("Player-1-BBBB")
+    local function login(account,who,scale,prompt)
+        local root,updated,mod,_,_,char=boot("candidate",account,"Default",.62,game,displays,nil,nil,who)
+        near(root,scale)
+        assert(char.characterGUID==who.characterGUID and char.mainhandLayout.ownerGUID==who.characterGUID)
+        assert(mod.db.reviewBeta54Scale==prompt)
+        return updated,mod,char
+    end
+    local _,archive=boot("54",saved,"Default",.62,game,displays)
+    local account,mod
+    account,mod,first=login(archive,first,.62,true)
+    mod.Viewport.previewHUDProfile=mod.db
+    mod.Viewport:ApplyGlobalScale()
+    near(mod.Viewport:GetHUDScale(),.70)
+    account,mod,second=login(account,second,.62,true)
+    mod.UIControls.SetHUDScale(.70)
+    account,mod,first=login(account,first,.70,false)
+    mod.UIControls.SetHUDScale(nil)
+    account,mod,second=login(account,second,.62,false)
+    assert(account.profiles.Chosen85.hudScale==.85)
+    assert(first.characterGUID~=second.characterGUID)
+end
+print("PASS two character records share a scale decision, keep their HUD owners and discard preview")

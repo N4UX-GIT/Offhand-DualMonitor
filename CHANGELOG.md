@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.1.5-beta.55]
+
+### Recovering your Forever HUD after Beta 54
+
+- Direct upgrades from Beta 53 keep the saved HUD scale, including the old 70% default. New keyboard and mouse profiles follow WoW’s scale.
+- If Beta 54 recorded automatic sizing and 70% together, **Check your HUD size** offers a 15-second preview on Mainhand. This can also appear after rolling back to Beta 53. Choose **Save 70%**, **Keep automatic**, or **Later**. Each profile has its own decision, shared by the characters that use it.
+- If you have already moved frames, compare sizes before making more edits. The scale choice leaves profiles in place and cannot undo later edits. Revisit the choice at any time in **/offhand → Display setup**.
+- Fit the active generated Modern HUD when switching monitors or restoring the window. Keep the swing timer, XP bar, menu, bag slots and personal resources aligned with the game display. Avoid a misplaced Blizzard action bar setup reminder when another addon owns the bar.
+- Reduce competing updates to EllesmereUI raid frames and keep oversized Chattynator windows clear of the seam. Improve DefaultUI++ placement on portrait and landscape layouts.
+- Keep Guild & Communities messages at their usual size after resizing. Restore hotkey, macro and item count sizes on DefaultUI++, EllesmereUI and ElvUI action bars when spanning or restoring the WoW window.
+- Keep ElvUI quest headers and objective text at their usual sizes when switching screens. Restoring a single window also keeps the tracker rows from overlapping. The map scale still controls the entire Map & Quest Log window.
+- Adjust floating damage, healing and XP text from 25% to 150% in 1% steps. The default stays at 100% and saved choices carry over. Search for damage numbers or critical hits to find the setting.
+- Click **Preview** beside **World text fine tuning** to compare approximate sizes for normal hits, critical hits, healing and XP without entering combat.
+- The HUD size prompt uses your theme's border. What's New includes the archived Beta 54 changes, updated scaling guidance and the new placement fixes.
+
+### Maps, tooltips and windows
+
+- Keep OpenMap in place when resizing it with an EllesmereUI Shifter pin. Keep the first EllesmereUI damage meter on Mainhand when it uses its default position.
+- Prevent a fixed EllesmereUI player tooltip from flashing near the middle of Mainhand before reaching its corner outside combat.
+- Stop reopening empty battleground scoreboards and results after changing zones or reloading. Saved window positions are preserved.
+- Place the battleground queue and leave prompts on Mainhand as they open. Refresh the Blizzard workspace map on entry and return when it still shows the previous player zone.
+
 ## [2.1.5-beta.54]
 
 ### Forever display changes and setup

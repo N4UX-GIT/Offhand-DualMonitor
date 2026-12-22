@@ -561,16 +561,30 @@ function bridge:BeginSession()
 
     HookWizard(_G.EllesmereUI)
 
-    local remaining = 12
-    local function Check()
-        if API.IsLoggingOut() or not API.IsEnabled() then return end
-        local eui = _G.EllesmereUI
+    local remaining, eui, busy = 12, _G.EllesmereUI
+    local function Recover()
+        if remaining < 0 or busy or _G.EllesmereUI ~= eui or API.IsLoggingOut()
+            or not API.IsEnabled() or InCombatLockdown() then return end
         local entries = eui and eui._unlockRegisteredElements
-        if type(entries) == "table" and entries.MainBar and not eui._unlockActive then
+        if type(entries) == "table" and entries.MainBar and not eui._unlockActive
+            and not eui._applyingSavedPositions then
+            busy = true
             API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)
+            busy = false
         end
-        if remaining > 0 then
-            remaining = remaining - 1
+    end
+    -- EUI 10.2 replays saved points both on load and after its bars settle.
+    -- Observe the final watcher refresh AFTER linked elements have followed.
+    -- Do not wrap _applySavedPositions or intervene during an unlock session.
+    if hooksecurefunc and eui and ns.ReviewedModule("EllesmereUI")
+        and type(eui._EnsureFallbackWatchers) == "function" then
+        pcall(hooksecurefunc, eui, "_EnsureFallbackWatchers", Recover)
+    end
+    local function Check()
+        if API.IsLoggingOut() or not API.IsEnabled() then remaining = -1; return end
+        Recover()
+        remaining = remaining - 1
+        if remaining >= 0 then
             C_Timer.After(0.2, Check)
         end
     end

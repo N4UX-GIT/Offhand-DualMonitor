@@ -246,7 +246,73 @@ function Recovery:ApplyWindowPlacement(state, scale, apply, info)
     return true
 end
 
+-- Shifter can put the window back on its pin between OpenMap's SetPoint
+-- and SetSize. OpenMap then saves that rendered rectangle before EndResize.
+-- Only track a real bottom grip, starting on a known, owned window.
+local function MapPin()
+    local eui = API.GetBridgeNamespace("EllesmereUI")
+    local pins = eui.ShifterSettings and eui.ShifterSettings()
+    local pin = pins and pins.WorldMapFrame
+    if type(pin) == "table" and Number(pin.x) and Number(pin.y) then return pin end
+end
+
+function Recovery:BeginResize()
+    local start = self:WindowPlacement()
+    if not start or not GetCursorPosition or not start.map.AdjustPointsOffset then return start end
+    local pin = MapPin()
+    if not pin then return start end
+    local ok, x, y = pcall(GetCursorPosition)
+    if not ok or not Number(x) or not Number(y) then return start end
+    local map, s = start.map, start.map:GetEffectiveScale()
+    -- The expanded right grip covers 30 map units plus a 10-unit inset.
+    if math.abs(y/s - map:GetBottom()) > 42 then return start end
+    if math.abs(x/s - map:GetLeft()) <= 42 then start.grip = "left"
+    elseif math.abs(x/s - map:GetRight()) <= 42 then start.grip = "right" end
+    if start.grip then start.pin, start.savedScale = pin, start.db.windowScale end
+    return start
+end
+
+local function SameResize(start)
+    local map = start.map
+    if map ~= _G.WorldMapFrame or InCombatLockdown() or API.IsLoggingOut() or not API.IsEnabled()
+        or API.IsGeometryTransitionActive() or API.IsGamepadUIEnabled() or API.GetMapScaleOwner()
+        or API.HasOtherMapPositionOwner("OpenMap") or map:IsForbidden() or not map:IsVisible()
+        or map:IsMaximized() or map:GetNumPoints() ~= 1 or map:GetScale() ~= start.scale
+        or map:GetEffectiveScale()/UIParent:GetEffectiveScale() ~= start.factor
+        or MapPin() ~= start.pin or Recovery:IsDragging(map) then return false end
+    local _, db = Contract.GetOpenMapWindowModule()
+    local metrics = API.GetViewportMetrics()
+    return metrics and metrics.isSpanned and db == start.db and db.windowScale == start.savedScale
+end
+
+function Recovery:FollowResize(start)
+    local map, db, pin = start.map, start.db, start.pin
+    if not pin or db.window ~= start.anchor or db.windowSize ~= start.size or not SameResize(start) then return end
+    local p, rel, rp, x, y = map:GetPoint(1)
+    if rel ~= UIParent or p ~= pin.point or rp ~= pin.relPoint or not Number(x) or not Number(y)
+        or math.abs(x-pin.x) > .01 or math.abs(y-pin.y) > .01 then return end
+    local left = start.left/start.factor
+    if start.grip == "left" then left = left + start.width/start.factor - map:GetWidth() end
+    local dx, dy = left-map:GetLeft(), start.top/start.factor-map:GetTop()
+    if not Number(dx) or not Number(dy) or (math.abs(dx)<.01 and math.abs(dy)<.01) then return end
+    -- Like OpenMap's MoveAny path, avoid another SetPoint hook cycle.
+    map:AdjustPointsOffset(dx,dy)
+    start.adjusted = {p, rp, x+dx, y+dy}
+end
+
 function Recovery:FinishResize(start)
+    -- Normalize only our own adjusted anchor, after OpenMap has saved
+    -- the same rectangle in its native TOPLEFT representation.
+    if start.adjusted and SameResize(start) then
+        local map, db = start.map, start.db
+        local w = db.window
+        if w and w ~= start.anchor and db.windowSize ~= start.size and w[1] == "TOPLEFT"
+            and w[2] == "BOTTOMLEFT" and MatchesWindow(map,start.adjusted)
+            and math.abs(w[3]-map:GetLeft()) < .5 and math.abs(w[4]-map:GetTop()) < .5
+            and GetDraggableOpenMapDB(map) == db then
+            SetWindowAnchor(map,w)
+        end
+    end
     local now = self:WindowPlacement()
     if not now or now.db ~= start.db or now.map ~= start.map or now.scale ~= start.scale
         or now.factor ~= start.factor or not now.size or now.size == start.size or now.anchor == start.anchor

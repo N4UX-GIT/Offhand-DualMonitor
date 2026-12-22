@@ -123,6 +123,10 @@ do
             return "TOGGLEGAMEMENU"
         end
         local function mapEscape() return table.concat(canvas:GetPanelPlacementDiagnostics(true), "\n") end
+        canvas.DescribeForeverMapFollow = function() return "entry world/1453 -> pvp/1460" end
+        assert(mapEscape():find("World Map follow | entry world/1453 -> pvp/1460",1,true))
+        assert(not report():find("World Map follow",1,true))
+        canvas.DescribeForeverMapFollow = nil
         assert(not report():find("World Map Escape", 1, true))
         assert(mapEscape():find("shown=yes | onOffhand=yes | maximized=no | persistence=yes | slot=fullscreen | specialFrame=yes | binding=TOGGLEGAMEMENU", 1, true))
         GetUIPanel = function() return sentinel end

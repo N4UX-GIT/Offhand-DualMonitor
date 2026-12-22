@@ -291,7 +291,7 @@ do
 end
 local dialogs = {}
 for _, name in ipairs({"OffhandAddonToolsDialog", "OffhandFirstLaunchFrame", "OffhandSetupWizardFrame",
-        "OffhandWhatsNewFrame", "OffhandDisplayCheckFrame"}) do
+        "OffhandWhatsNewFrame", "OffhandScaleRecoveryFrame", "OffhandDisplayCheckFrame"}) do
     local window = makeMockFrame(name, 580, 360)
     addon.UIControls.StyleSurface(window, "window")
     dialogs[#dialogs + 1] = {window = window, header = addon.Themes:CreateBayHeader(window, "Title")}

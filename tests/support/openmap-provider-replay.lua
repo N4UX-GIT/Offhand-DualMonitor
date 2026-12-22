@@ -56,17 +56,28 @@ function Frame:SetScale(scale) self.scale = scale end
 function Frame:GetEffectiveScale() return self.scale * UIParent:GetEffectiveScale() end
 function Frame:SetPoint(...) self.point = {...} end
 function Frame:GetPoint() if self.point then return unpack(self.point) end end
+function Frame:AdjustPointsOffset(dx,dy)
+    self.point[4],self.point[5]=self.point[4]+dx,self.point[5]+dy
+end
 function Frame:ClearAllPoints() self.point = nil end
 function Frame:GetNumPoints() return self.point and 1 or 0 end
 function Frame:GetLeft()
     local point, _, relativePoint, x = self:GetPoint()
+    if point=="CENTER" and relativePoint=="CENTER" then
+        return UIParent:GetWidth()/self.scale/2+x-self.width/2
+    end
     assert(relativePoint == "BOTTOMLEFT", "unmodeled relative anchor")
     if point == "TOP" then return x - self.width/2 end
     assert(point == "TOPLEFT", "unmodeled map anchor")
     return x
 end
 function Frame:GetRight() return self:GetLeft() + self.width end
-function Frame:GetTop() return self.point[5] end
+function Frame:GetTop()
+    if self.point[1]=="CENTER" and self.point[3]=="CENTER" then
+        return UIParent:GetHeight()/self.scale/2+self.point[5]+self.height/2
+    end
+    return self.point[5]
+end
 function Frame:GetBottom() return self:GetTop() - self.height end
 
 local timers = {}
@@ -100,7 +111,7 @@ local db = {enabled=true, windowScale=1, windowSize={1152,1547}, window={"TOPLEF
 if variableWidth then db.widenForLog = widen end
 local grips, cursorX, cursorY, down = {}, 0, 0, false
 local testGrips = version == "v0.8.19.2"
-local module = {db=db, defaults={}, BeginResize=noop, EndResize=noop,
+local module = {db=db, defaults={}, BeginResize=noop, FollowResize=noop, EndResize=noop,
     Skipped=function(feature) return feature == "WindowGrips" and not testGrips end}
 local ns = {version=version, L={}, RegisterEvent=noop, Safe={}}
 function ns:GetModule(name) assert(name=="worldmap"); return module end
@@ -394,7 +405,8 @@ if testGrips then
         if not pin or applying then return end
         applying=true
         map:ClearAllPoints()
-        map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",1700,880)
+        if pin=="center" then map:SetPoint("CENTER",UIParent,"CENTER",0,0)
+        else map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",1700,880) end
         applying=false
     end
     vendor.hooksecurefunc(map,"SetPoint",ApplyPin)
@@ -436,6 +448,69 @@ if testGrips then
     assert(addon.MapScale:Set(.85))
     checkRight(2300,900)
     pin=false
+
+    -- Forever 71542, Shifter with a center pin. During resize OpenMap
+    -- suspends its usual anchor enforcement and saves the rendered edge.
+    -- The saved TOPLEFT and the live CENTER are different anchors.
+    do
+        local originalMetrics,originalCursor=metrics,GetCursorPosition
+        local eui=addon.API.GetBridgeNamespace("EllesmereUI")
+        local pinData={WorldMapFrame={point="CENTER",relPoint="CENTER",x=0,y=0}}
+        eui.ShifterSettings=function() return pinData,{} end
+        GetCursorPosition=vendor.GetCursorPosition
+        local k=768/1440/.64
+        function UIParent:GetEffectiveScale() return .64 end
+        UIParent:SetSize(5120*k,1440*k)
+        metrics={isSpanned=true,gameLeft=2560*k,gameRight=5120*k,gameBottom=0,gameTop=1440*k,
+            workspaceLeft=0,workspaceRight=2560*k,workspaceBottom=0,workspaceTop=1440*k}
+        local function centeredGrip(index,delta,releasePin)
+            map:SetShown(false)
+            db.windowScale,db.windowSize=1.6,{widen and 673 or 1006,709}
+            db.window={"TOPLEFT","BOTTOMLEFT",28*k/1.6,1386*k/1.6}
+            map:SetShown(true)
+            tick()
+            local left,top,right=map:GetLeft(),map:GetTop(),map:GetRight()
+            local s=map:GetEffectiveScale()
+            cursorX,cursorY=(index==2 and left+6 or right-6)*s,(map:GetBottom()+6)*s
+            local g=grips[index].scripts
+            down,pin=true,"center"
+            g.OnMouseDown[1]()
+            if releasePin then pinData.WorldMapFrame=nil end
+            for i=1,2 do
+                cursorX,cursorY=cursorX+delta*.5*768/1440,cursorY+177.5*768/1440
+                g.OnUpdate[1]()
+                if releasePin then
+                    assert(map:GetPoint()=="CENTER" and map.point[4]==0 and map.point[5]==0,
+                        "adjusted a pin that is no longer declared")
+                    down=false
+                    g.OnMouseUp[1]()
+                    pin=false
+                    return
+                end
+                local fixed=index==2 and map:GetRight()-right or map:GetLeft()-left
+                assert(math.abs(fixed)<.01 and math.abs(map:GetTop()-top)<.01,
+                    "Shifter pulled the resizing map away from the fixed corner")
+            end
+            down=false
+            g.OnMouseUp[1]()
+            local x=index==2 and right-map:GetWidth() or left
+            assert(math.abs(db.window[3]-x)<.01 and math.abs(db.window[4]-top)<.01)
+            assert(addon.API.GetBridgeNamespace("OpenMap").Recovery:WindowPlacement())
+            panel()
+            tick()
+            reopen()
+            assert(math.abs(map:GetLeft()-x)<.51 and math.abs(map:GetTop()-top)<.51)
+            assert(pinData.WorldMapFrame.x==0 and pinData.WorldMapFrame.y==0)
+            pin=false
+        end
+        centeredGrip(2,493)
+        centeredGrip(1,-493)
+        centeredGrip(2,493,true)
+        eui.ShifterSettings=nil
+        GetCursorPosition,metrics=originalCursor,originalMetrics
+        function UIParent:GetEffectiveScale() return .62 end
+        UIParent:SetSize(4480*unit,1440*unit)
+    end
 
     -- A second mover restores its own zoom while the provider's grip has
     -- suspended normal placement. Disabling it leaves that scale on screen.

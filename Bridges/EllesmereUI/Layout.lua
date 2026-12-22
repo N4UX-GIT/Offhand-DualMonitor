@@ -426,6 +426,21 @@ local function SameWizardCenter(current, old, bounds, ratio, height, entry)
     return Matches(old.original, old.wizardWidth) and Matches(current, UIParent:GetWidth())
 end
 
+-- EUI_DamageMeters_State can rebuild the first unsaved meter after a
+-- scale transition. Its default uses the new UIParent width even if
+-- we already fitted the login point. A saved or dragged point wins.
+local function ReappliedDefaultMeter(current, old, bounds, ratio, entry)
+    if old.key ~= "EDM_Win1" or not current or ratio ~= 1 or not entry
+        or type(entry.loadPosition) ~= "function" or old.wizardWidth then return false end
+    local original = old.original
+    return original[1] == "TOPLEFT" and original[3] == "BOTTOMLEFT"
+        and current[1] == "TOPLEFT" and current[3] == "BOTTOMLEFT"
+        and math.abs(original[5] - bounds.height - 20) < .01
+        and math.abs(current[5] - bounds.height - 20) < .01
+        and math.abs(current[4] + bounds.width + 20 - UIParent:GetWidth()) < .01
+        and not entry.loadPosition(old.key)
+end
+
 local function OriginalPoint(frame, bounds, ratio, screenHeight, entry)
     local current, old = CurrentPoint(frame), recovered[frame]
     if old and SameOffset(current, old.applied) then return old.original, old.screenHeight end
@@ -433,6 +448,7 @@ local function OriginalPoint(frame, bounds, ratio, screenHeight, entry)
     -- A vendor reapply of the same source is eligible. A different anchor
     -- belongs to the player or another mover until that point changes.
     if old and not SameSource(current, old.original, bounds, ratio)
+        and not ReappliedDefaultMeter(current, old, bounds, ratio, entry)
         and not SameWizardCenter(current, old, bounds, ratio, screenHeight, entry)
         and not SameRaidSource(current, old, screenHeight, entry) then yielded[frame] = current end
     if SameOffset(current, yielded[frame]) then return end
@@ -1535,14 +1551,12 @@ local function SyncChatPanel(eui, key, frame, rect)
     end
 end
 
--- EUI reapplies its absolute TOPLEFT after every roster layout. Resolve
--- that one write before paint. Never hook a unit button, save a provider
--- position, or run the full recovery scan in a roster callback.
-local watchedRaids = setmetatable({}, {__mode = "k"})
-local function RaidContext(frame, row)
-    local w, eui = row.raid, _G.EllesmereUI
+-- A provider callback can reuse the last fit only while the same profile,
+-- mover, scale and display rectangle still own it.
+local function CurrentProjectionRect(frame, row, w)
+    local eui = _G.EllesmereUI
     local manager = _G.EditModeManagerFrame
-    if not w or eui ~= w.eui or not eui._ModuleNS or eui._ModuleNS[raidFrames] ~= w.module
+    if not w or eui ~= w.eui
         or not API.IsEnabled() or API.IsLoggingOut() or API.IsGeometryTransitionActive() or API.IsInputReserved()
         or API.IsNativeGamepadInterface() or API.IsControllerOwned()
         or (manager and (manager.editModeActive or (manager.IsShown and manager:IsShown())))
@@ -1555,14 +1569,73 @@ local function RaidContext(frame, row)
     for _, link in pairs(EllesmereUIDB and EllesmereUIDB.unlockAnchors or {}) do
         if type(link) == "table" and link.target == row.key then return end
     end
-    local entry = eui._unlockRegisteredElements[row.key]
-    local saved = entry == w.entry and entry.loadPosition(row.key)
-    if not saved or saved.point ~= w.point or saved.relPoint ~= w.relPoint
-        or saved.x ~= w.x or saved.y ~= w.y then return end
     local rect = API.GetMainhandRect()
     if not rect or not rect.isSpanned or rect.left ~= w.left or rect.right ~= w.right
         or rect.top ~= w.top or rect.bottom ~= w.bottom or rect.screenWidth ~= w.sw
         or rect.screenHeight ~= w.sh or UIParent:GetWidth() ~= w.sw or UIParent:GetHeight() ~= w.sh then return end
+    return rect
+end
+
+-- BlizzardSkin reapplies tooltipFixedPos inside GameTooltip_SetDefaultAnchor.
+-- Waiting for the next HUD pass exposes that single-screen centre for a
+-- frame. Restore only the fixed box, leaving the tooltip and its owner alone.
+local function RestoreTooltipProjection(tooltip, frame, row)
+    local w, db = row.tooltip, _G.EllesmereUIDB
+    if not db or db.customTooltips == false or db.tooltipAnchorCursor
+        or (tooltip.IsForbidden and tooltip:IsForbidden()) then return end
+    local _, target = tooltip:GetPoint(1)
+    if (issecretvalue and issecretvalue(target)) or target ~= frame then return end
+    local current = CurrentPoint(frame)
+    local saved = w.profile.tooltipFixedPos
+    if not SameOffset(current, w.source) or SameOffset(current, row.applied)
+        or not saved or saved.centerX ~= w.source[4] or saved.centerY ~= w.source[5]
+        or not CurrentProjectionRect(frame, row, w) then return end
+    local b = FrameBounds(frame, w.scale)
+    if b and math.abs(b.width-w.width) < .01 and math.abs(b.height-w.height) < .01 then
+        API.UpdateBridgePoint("EllesmereUI", "fit." .. row.key, frame, row.applied)
+    end
+end
+
+local watchingTooltip
+local function WatchTooltipProjection(eui, frame, row, rect)
+    if not rect.isSpanned or not hooksecurefunc or type(GameTooltip_SetDefaultAnchor) ~= "function"
+        or not ReviewedModule(blizzardSkin) or not eui.GetActiveProfileData then return end
+    local profile = eui.GetActiveProfileData()
+    local saved = profile and profile.tooltipFixedPos
+    local p = row.original
+    if not saved or not PublicNumber(saved.centerX) or not PublicNumber(saved.centerY)
+        or p[1] ~= "CENTER" or p[3] ~= "CENTER"
+        or math.abs(saved.centerX-p[4]) >= 1 or math.abs(saved.centerY-p[5]) >= 1 then return end
+    local scale = Scale(UIParent)
+    local b = scale and FrameBounds(frame, scale)
+    if not b then return end
+    row.tooltip = {eui=eui, profile=profile, scale=scale, frameScale=Scale(frame), width=b.width, height=b.height,
+        source={"CENTER",UIParent,"CENTER",saved.centerX,saved.centerY},
+        left=rect.left, right=rect.right, top=rect.top, bottom=rect.bottom, sw=rect.screenWidth, sh=rect.screenHeight}
+    if watchingTooltip then return end
+    hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tooltip)
+        local box = _G.EllesmereUI_TooltipFixedAnchor
+        local active = recovered[box]
+        if not active or not active.tooltip or InCombatLockdown()
+            or (issecretvalue and issecretvalue(tooltip)) or tooltip ~= _G.GameTooltip then return end
+        API.CallBridgeFeature("EllesmereUI", "tooltipReapply", RestoreTooltipProjection, tooltip, box, active)
+    end)
+    watchingTooltip = true
+end
+
+-- EUI reapplies its absolute TOPLEFT after every roster layout. Resolve
+-- that one write before paint. Never hook a unit button, save a provider
+-- position, or run the full recovery scan in a roster callback.
+local watchedRaids = setmetatable({}, {__mode = "k"})
+local function RaidContext(frame, row)
+    local w, eui = row.raid, _G.EllesmereUI
+    if not w or eui ~= w.eui or not eui._ModuleNS or eui._ModuleNS[raidFrames] ~= w.module then return end
+    local rect = CurrentProjectionRect(frame, row, w)
+    if not rect then return end
+    local entry = eui._unlockRegisteredElements[row.key]
+    local saved = entry == w.entry and entry.loadPosition(row.key)
+    if not saved or saved.point ~= w.point or saved.relPoint ~= w.relPoint
+        or saved.x ~= w.x or saved.y ~= w.y then return end
     return rect
 end
 
@@ -1672,6 +1745,8 @@ local function RefreshRecovery()
                 recovered[frame] = row
                 if row.key == "RF_RaidFrames" then
                     API.CallBridgeFeature("EllesmereUI", "raidWatch", WatchRaidProjection, eui, frame, row, rect)
+                elseif row.key == "EUI_TooltipAnchor" then
+                    API.CallBridgeFeature("EllesmereUI", "tooltipWatch", WatchTooltipProjection, eui, frame, row, rect)
                 end
                 SyncChatPanel(eui, row.key, frame, rect)
                 local mover = movers and movers[row.key]

@@ -425,9 +425,14 @@ local function ObserveResizeGrip()
     local start
     hooksecurefunc(module, "BeginResize", function()
         gripResizing = true
-        local ok, placement = pcall(Recovery.WindowPlacement, Recovery)
+        local ok, placement = pcall(Recovery.BeginResize, Recovery)
         start = ok and placement or nil
     end)
+    if type(module.FollowResize) == "function" then
+        hooksecurefunc(module, "FollowResize", function()
+            if start and start.pin then pcall(Recovery.FollowResize, Recovery, start) end
+        end)
+    end
     hooksecurefunc(module, "EndResize", function()
         local before = start
         gripResizing, start = false, nil

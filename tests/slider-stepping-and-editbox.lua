@@ -84,7 +84,7 @@ local function makeMockFrame(name, w, h)
     function f:SetEnabled(e) self.enabled = e end
     function f:IsEnabled() return self.enabled end
     function f:CreateFontString()
-        return {
+        local label = {
             points = {},
             text = "",
             ClearAllPoints = function(s) s.points = {} end,
@@ -92,12 +92,16 @@ local function makeMockFrame(name, w, h)
             SetText = function(self, t) self.text = t end,
             SetWidth = function() end,
             SetHeight = function(self, height) self.height = height end,
+            SetTextHeight = function(self, height) self.textHeight = height end,
             SetWordWrap = function() end,
             GetText = function(self) return self.text or "" end,
             SetTextColor = function() end,
             SetJustifyH = function() end,
             SetWidth = function() end,
         }
+        self.labels = self.labels or {}
+        table.insert(self.labels, label)
+        return label
     end
     function f:CreateTexture()
         return {
@@ -302,6 +306,87 @@ assert(hudSlider ~= nil, "hudSlider must be found")
 assert(hudSlider.btnMinus ~= nil, "hudSlider must have btnMinus")
 assert(hudSlider.btnPlus ~= nil, "hudSlider must have btnPlus")
 assert(hudSlider.editBox ~= nil, "hudSlider must have editBox")
+
+do
+    local world, bubbles
+    for _, s in ipairs(sliders) do
+        if s.title:GetText() == addon.L.WORLD_TEXT_SCALE then world = s end
+        if s.title:GetText() == addon.L.SPEECH_BUBBLE_SCALE then bubbles = s end
+    end
+    assert(world and world.minVal == 0.25 and world.maxVal == 1.50 and world.step == 0.01,
+        "world text must allow 25% through 150% in single percentage points")
+    assert(bubbles and bubbles.minVal == 0.50 and bubbles.maxVal == 1.50)
+    assert(world:GetValue() == 1 and world.editBox:GetText() == "100%")
+    local saved, layouts = addon.db.worldTextScale, layoutAppliedCount
+    local card, button, check, sample, nextCard = world.parent
+    for _, frame in ipairs(frames) do
+        if frame.parent == card then
+            if frame:GetText() == addon.L.WORLD_TEXT_PREVIEW then button = frame end
+            if frame.Text and frame.Text.text == addon.L.WORLD_TEXT_COMPENSATION then check = frame end
+            if frame.type == "Frame" and frame.labels then sample = frame end
+        end
+        if frame.sectionLabel == addon.L.CARD_GROUP_LOOT then nextCard = frame end
+    end
+    assert(button and sample and not sample:IsShown(), "World text needs a collapsed inline preview")
+    local height, offset = card:GetHeight(), select(5, nextCard:GetPoint())
+    local function checkSizes(value)
+        local hits = {}
+        for _, label in ipairs(sample.labels) do
+            if label.textHeight then hits[#hits+1] = label.textHeight end
+        end
+        assert(#hits == 4 and hits[2] > hits[1] and hits[3] == hits[1] and hits[4] == hits[1])
+        assert(math.abs(hits[1] - 36 * value) < 0.001, "Preview must follow the slider")
+    end
+    button.scripts.OnClick(button)
+    assert(sample:IsShown() and button:GetText() == addon.L.WORLD_TEXT_PREVIEW_HIDE)
+    assert(card:GetHeight() > height and select(5, nextCard:GetPoint()) == offset - (card:GetHeight() - height))
+    assert(addon.db.worldTextScale == saved and addon.db.worldTextCompensation == nil
+        and layoutAppliedCount == layouts and renderWrites == 0, "Opening preview must be read-only")
+    checkSizes(1)
+    addon.db.worldTextScale = 0.50
+    world:UpdateText()
+    assert(world.editBox:GetText() == "50%" and layouts == layoutAppliedCount)
+    addon.Options:RefreshPanel()
+    checkSizes(0.50)
+    assert(sample.labels[1].text == addon.L.WORLD_TEXT_PREVIEW_NOTE)
+    local beforeDrag = layoutAppliedCount
+    world.scripts.OnMouseDown(world, "LeftButton")
+    cursorX = cursorX - 48
+    world.scripts.OnUpdate(world)
+    checkSizes(0.40)
+    assert(layoutAppliedCount == beforeDrag, "The preview should update before drag release")
+    cursorX = cursorX + 48
+    world.scripts.OnUpdate(world)
+    world.scripts.OnMouseUp(world, "LeftButton")
+    checkSizes(0.50)
+    world.btnMinus.scripts.OnClick()
+    assert(addon.db.worldTextScale == 0.49)
+    checkSizes(0.49)
+    for _, pair in ipairs({{"40%", 40}, {"25", 25}, {"20%", 25}, {"151%", 150}}) do
+        world.editBox:SetText(pair[1])
+        world.editBox.scripts.OnEnterPressed(world.editBox)
+        assert(addon.db.worldTextScale == pair[2] / 100 and world.editBox:GetText() == pair[2] .. "%")
+        checkSizes(pair[2] / 100)
+    end
+    check:SetChecked(false)
+    check.scripts.OnClick(check)
+    assert(addon.db.worldTextCompensation == false)
+    assert(sample.labels[1].text == addon.L.WORLD_TEXT_PREVIEW_OFF)
+    local beforeClose = layoutAppliedCount
+    button.scripts.OnClick(button)
+    assert(not sample:IsShown() and button:GetText() == addon.L.WORLD_TEXT_PREVIEW)
+    assert(card:GetHeight() == height and select(5, nextCard:GetPoint()) == offset)
+    world:SetValue(0.40)
+    checkSizes(1.50) -- No hidden updates.
+    button.scripts.OnClick(button)
+    checkSizes(0.40)
+    button.scripts.OnClick(button)
+    assert(addon.db.worldTextCompensation == false and layoutAppliedCount == beforeClose + 1)
+    addon.db.worldTextCompensation = nil
+    assert(addon.db.hudScale == 0.70 and bubbles:GetValue() == 1)
+    addon.db.worldTextScale, layoutAppliedCount = saved, layouts
+    world:UpdateText()
+end
 
 do
     local slider, preset, fullScale

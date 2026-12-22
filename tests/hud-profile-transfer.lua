@@ -1770,6 +1770,7 @@ do
                 list[#list+1] = {key="spellalerts", state="enabled"}
                 list[#list+1] = {key="whispers", state="enabled"}
                 list[#list+1] = {key="auras", state="enabled"}
+                list[#list+1] = {key="windows", state="enabled"}
                 list[#list+1] = {key="dispel", state="enabled"}
                 return list
             end
@@ -1779,7 +1780,8 @@ do
                     {key="hud.cooldownbars",label="Cooldown bars"}} end
                 if module=="spellalerts" then return {{key=alertKey,label="Alerts"}} end
                 if module=="whispers" then return {{key="whispers.window",label="Whispers"}} end
-                if module=="auras" then return {{key="aura.defensives",label="Defensives"}} end
+                if module=="auras" then return {{key="aura.defensives",label="Defensives"},{key="aura.buffs"},{key="aura.debuffs"}} end
+                if module=="windows" then return {{key="tracker"}} end
                 if module=="dispel" then return {{key=dispelKey,label="Dispel"}} end
                 local list = before[2](self,module)
                 if module=="actionbars" then
@@ -2015,6 +2017,30 @@ do
                     end
                 end
             end)
+            -- At 70% the reduced right edge has less room below the boss
+            -- column than the combined height of side buttons and bags.
+            at(bags,col,-4,105,240)
+            assert(dpp:RefreshPreset(false))
+            local right = DefaultUIPlusPlusBarRight1Button1:GetParent()
+            local inner = DefaultUIPlusPlusBarRight2Button1:GetParent()
+            assert(right.y >= bags.y + 40 and inner.y == right.y, "side buttons cover bags")
+            assert(boss.x + 209 <= inner.x, "boss overlaps side buttons")
+            local oldScreen = api.Screen
+            -- A taller canvas can put the cooldown stack 251 UI units too high.
+            function api:Screen() return {width=5120,height=3200,aspect="16:10"} end
+            function GetPhysicalScreenSize() return 5120,3200 end
+            rect.screenHeight=3200/1.2
+            local originalScreen=screen.GetRect
+            function screen:GetRect() return 0,0,rect.screenWidth,rect.screenHeight end
+            assert(dpp:RefreshPreset(false))
+            near(cd.y+140,470)
+            screen.GetRect=originalScreen
+            rect.screenHeight=height
+            function GetPhysicalScreenSize() return 5120,1440 end
+            api.Screen=oldScreen
+            at(bags,col,-4,45,240)
+            assert(dpp:RefreshPreset(false))
+            near(right.y,boss.y-8-530)
             -- DPP adds a permanent second layer the first time the player
             -- previews a proc. The artwork's origin is 90 below the centre
             -- of the root. Draw and dismiss it without losing the root.
@@ -2235,6 +2261,60 @@ do
             data.layouts.centered=places
             assert(dpp:RefreshPreset(true))
             UIParent.GetChildren,alertKey=children,"spellalerts.auras"
+            do
+                local oldTracker=ObjectiveTrackerFrame
+                local holder=anonymous(2*width-360,height-560,260,300,screen,"TOPRIGHT","TOPRIGHT",-100,-260)
+                local r,t,active,solves=0,0,false,0
+                function holder:IsClampedToScreen() return active end
+                function holder:SetClampedToScreen(v) active=v end
+                function holder:SetClampRectInsets(_,right,top) r,t=right,top end
+                function holder:GetClampRectInsets() return 0,r,t,0 end
+                function holder:GetPoint() return "TOPRIGHT",screen,"TOPRIGHT",-100,-260 end
+                function holder:SetPoint(_,_,_,x,y)
+                    near(x,-100); near(y,-260)
+                    self.x=2*width-260-math.max(100,active and r or 0)
+                    self.y=height-300-math.max(260,active and t or 0)
+                    solves=solves+1
+                end
+                ObjectiveTrackerFrame=anonymous(0,0,260,300,holder,"TOPRIGHT","TOPRIGHT",0,0)
+                local function auras(h,dy)
+                    local f=anonymous(2*width-791,height+dy-h,555,h,screen,"TOPRIGHT","TOPRIGHT",-236,dy)
+                    function f:GetWidth() return 554.99994 end
+                    function f:GetHeight() return h + .00003 end
+                    function f:GetFrameStrata() return "LOW" end
+                    local child=cover(f,1)
+                    child.GetNumChildren,f.GetNumChildren=halo.GetNumChildren,halo.GetNumChildren
+                    function f:GetChildren() return child end
+                    local c=anonymous(0,0,1,1,child,"TOPRIGHT","TOPRIGHT",0,0)
+                    secretContainer(c,child)
+                    function child:GetChildren() return c end
+                    return f
+                end
+                local buff,debuff=auras(89,-8),auras(42,-152)
+                function UIParent:GetChildren() return buff,debuff,children(self) end
+                rect.left,rect.right,rect.top,rect.height=0,width,height-200,height-200
+                local saved=data.layouts.centered
+                data.layouts.centered={["bar.pet"]=pos(2000,220)}
+                assert(not dpp:RefreshPreset(false,true,true) and solves==0)
+                data.layouts.centered=saved
+                assert(dpp:RefreshPreset(false,true,true))
+                near(holder.x,width-360); near(holder.y,height-760)
+                near(buff.x,width-791); near(debuff.y,height-394)
+                holder:SetPoint(holder:GetPoint())
+                assert(dpp:RefreshPreset(false))
+                assert(solves==2 and active,"tracker refit loop")
+                dpp:StoredPosition("tracker")
+                assert(not active and r==0 and t==0)
+                local twin=auras(89,-8)
+                function UIParent:GetChildren() return twin,buff,debuff,children(self) end
+                assert(dpp:RefreshPreset(false))
+                near(buff.x,2*width-791); near(twin.x,buff.x)
+                assert(dpp:RefreshPreset(true))
+                near(debuff.y,height-194)
+                assert(not active)
+                ObjectiveTrackerFrame,UIParent.GetChildren=oldTracker,children
+                rect.left,rect.right,rect.top,rect.height=width,width*2,height,height
+            end
             -- A normal single display still belongs entirely to DPP.
             -- Only a verified clipped handle can ask for a redraw.
             function api:Choice() return {layout="classic",changed=false} end

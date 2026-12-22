@@ -95,12 +95,19 @@ end}}}
 local chatModule=EllesmereUI._ModuleNS.EllesmereUIChat
 local panel,chatConfig=chatModule.ECHAT,{chatPosition=elements.ECHAT_MainChat.loadPosition()}
 local chatHooks,panelPasses,panelLeft=0,0
+local afterDefault
+GameTooltip_SetDefaultAnchor=function() end
 panel.DB=function() return chatConfig end
 panel.PositionChatPanelsNow=function()
     panelPasses=panelPasses+1
     panelLeft=chat:GetRect()
 end
 hooksecurefunc=function(provider,method,callback)
+    if provider=="GameTooltip_SetDefaultAnchor" then
+        assert(not afterDefault, "one default-anchor hook")
+        afterDefault=method
+        return
+    end
     assert(provider==panel and method=="PositionChatPanelsNow" and chatHooks==0)
     chatHooks=chatHooks+1
     local original=provider[method]
@@ -209,6 +216,31 @@ assert(ml+mw<=tracker:GetRect()-7 and mb>117,"meter overlaps tracker or bottom r
 local fixedWrites=writes
 tick()
 assert(writes==fixedWrites,"meter was repositioned twice")
+-- The provider can recreate its unsaved bottom-right point after our
+-- first fit, using the post-scale UIParent width instead of the login width.
+meter.points[1]={"TOPLEFT",UIParent,"BOTTOMLEFT",rect.screenWidth-395,170}
+tick()
+local lx,ly=meter:GetRect()
+assert(math.abs(lx-ml)<.01 and math.abs(ly-mb)<.01,"late default meter escaped Mainhand")
+local settled=writes
+tick()
+assert(writes==settled,"late default meter kept moving")
+meter.points[1]={"TOPLEFT",UIParent,"BOTTOMLEFT",rect.screenWidth-399,170}
+tick(); tick()
+expect(meter,rect.screenWidth-399)
+meter.points[1][4]=1848.902
+tick()
+expect(meter,ml)
+local unsavedMeter=elements.EDM_Win1.loadPosition
+elements.EDM_Win1.loadPosition=function() return {x=rect.screenWidth-395,y=170} end
+meter.points[1]={"TOPLEFT",UIParent,"BOTTOMLEFT",rect.screenWidth-395,170}
+tick()
+elements.EDM_Win1.loadPosition=unsavedMeter
+tick()
+expect(meter,rect.screenWidth-395)
+meter.points[1][4]=1848.902
+tick()
+expect(meter,ml)
 BagsBar=previousBags
 tick(); verify()
 tick()
@@ -284,6 +316,36 @@ do
 end
 local before=writes
 tick(); verify(); assert(writes==before)
+-- BlizzardSkin 10.2.2 parks its fixed box at the saved centre during
+-- each default hover. Test before OnShow, with no intervening HUD tick.
+do
+    local projected=tip.points[1]
+    local saved=profile.tooltipFixedPos
+    local target=tip
+    GameTooltip={GetPoint=function() return "BOTTOMRIGHT",target end,
+        IsForbidden=function() return false end}
+    local function hover(dx)
+        tip.points[1]={"CENTER",UIParent,"CENTER",saved.centerX+(dx or 0),saved.centerY}
+        if afterDefault then afterDefault(GameTooltip, UIParent) end
+    end
+    hover()
+    assert(writes==before+1, "fixed tooltip appeared at the old unspanned position before OnShow")
+    verify()
+    afterDefault(GameTooltip,UIParent)
+    assert(writes==before+1, "a settled tooltip should not be written twice")
+    target=UIParent; hover(); target=tip
+    combat=true; hover(); combat=false
+    EllesmereUI._unlockActive=true; hover(); EllesmereUI._unlockActive=false
+    EllesmereUIDB.tooltipAnchorCursor=true; hover(); EllesmereUIDB.tooltipAnchorCursor=nil
+    EllesmereUIDB.customTooltips=false; hover(); EllesmereUIDB.customTooltips=nil
+    links.EUI_TooltipAnchor={target="player"}; hover(); links.EUI_TooltipAnchor=nil
+    saved.centerX=saved.centerX+1; hover(); saved.centerX=saved.centerX-1
+    rect.left=rect.left+5; hover(); rect.left=rect.left-5
+    hover(3)
+    assert(writes==before+1,"do not fight edits, custom anchors or stale layouts")
+    tip.points[1]=projected
+    GameTooltip=nil
+end
 -- Re-opening a fixed tooltip can reset the source point. Resync detached
 -- movers without committing any position to the vendor profile.
 tip.points[1][4]=962.3

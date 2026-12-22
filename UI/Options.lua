@@ -626,7 +626,7 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
         for _, card in ipairs(cards) do
             local tab = tabByFrame[card.settingsTab]
             if tab and card:IsShown() then
-                local labels = { card.sectionLabel, tab.label }
+                local labels = { card.sectionLabel, tab.label, card.searchTerms }
                 if shortcut and (card == scannerCard or card == workspace.learning) then
                     labels[#labels + 1] = shortcut:GetText()
                 end
@@ -691,6 +691,67 @@ local function CreateSettingsSearch(panel, parent, tabs, cards, showResults, ope
     clear:SetScript("OnClick", function()
         input:SetText("")
         input:SetFocus()
+    end)
+end
+
+-- Only the relative adjustment is known. Keep samples in the settings card
+-- and leave Blizzard's combat text, events and CVars alone.
+local function AddWorldTextPreview(card, restack)
+    local button = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+    button:SetPoint("TOPRIGHT", card, "TOPLEFT", 320, -62)
+    button:SetSize(176, 24)
+    button:SetText(L["WORLD_TEXT_PREVIEW"])
+
+    local collapsedHeight = card:GetHeight()
+    local preview = CreateFrame("Frame", nil, card, BackdropTemplate())
+    preview:SetPoint("TOPLEFT", 12, -96)
+    preview:SetSize(638, 126)
+    Controls.StyleSurface(preview, "input")
+    preview:Hide()
+
+    local note = preview:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    note:SetPoint("TOP", 0, -7)
+    note:SetWidth(620)
+    local samples = {}
+    local function AddSample(x, label, text, height, r, g, b)
+        local caption = preview:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        caption:SetPoint("BOTTOM", preview, "BOTTOM", x, 8)
+        local number = preview:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+        number:SetPoint("CENTER", preview, "CENTER", x, 0)
+        number:SetTextColor(r, g, b)
+        caption:SetText(label)
+        number:SetText(text)
+        samples[#samples + 1] = { number = number, height = height }
+    end
+    AddSample(-234, L["WORLD_TEXT_HIT"], "34", 36, 1, 1, 1)
+    AddSample(-78, L["WORLD_TEXT_CRIT"], "68", 46, 1, 0.82, 0)
+    AddSample(78, L["WORLD_TEXT_HEAL"], "+42", 36, 0.35, 1, 0.35)
+    AddSample(234, L["WORLD_TEXT_XP"], "+25", 36, 0.8, 0.55, 1)
+
+    local lastScale, lastNote
+    function card:RefreshWorldTextPreview()
+        if not preview:IsShown() then return end
+        local db = Offhand.db or {}
+        local message = L[db.worldTextCompensation == false and "WORLD_TEXT_PREVIEW_OFF" or "WORLD_TEXT_PREVIEW_NOTE"]
+        if message ~= lastNote then
+            note:SetText(message)
+            lastNote = message
+        end
+        local scale = math.max(0.25, math.min(1.5, tonumber(db.worldTextScale) or 1))
+        if scale == lastScale then return end
+        lastScale = scale
+        for _, sample in ipairs(samples) do
+            sample.number:SetTextHeight(sample.height * scale)
+        end
+    end
+
+    button:SetScript("OnClick", function()
+        local expanded = not preview:IsShown()
+        SetShown(preview, expanded)
+        button:SetText(L[expanded and "WORLD_TEXT_PREVIEW_HIDE" or "WORLD_TEXT_PREVIEW"])
+        card:SetHeight(collapsedHeight + (expanded and preview:GetHeight() + 10 or 0))
+        restack(card.settingsTab, card.settingsTab.settingsCards)
+        card:RefreshWorldTextPreview()
     end)
 end
 
@@ -1415,21 +1476,30 @@ function Options:CreateFloatingPanel()
     hudNote:SetJustifyH("LEFT")
     hudNote:SetText((nativeScale and L["HUD_SCALE_RECOVERY_HELP"] or L["GLOBAL_SCALE_HELP"]) .. "\n" .. L["SCALE_CROSS_LINK_HINT"])
 
-    local card1_4 = CreateCard(hudTab, L["CARD_WORLD_TEXT"], 150,
+    local card1_4 = CreateCard(hudTab, L["CARD_WORLD_TEXT"], 174,
         L["WORLD_TEXT_COMPENSATION_TIP_DESC"], L["SPEECH_BUBBLE_COMPENSATION_TIP_DESC"])
+    -- Players search for damage numbers and crits, which only appear in the help.
+    card1_4.searchTerms = L["WORLD_TEXT_COMPENSATION_TIP_DESC"] .. " " .. L["WORLD_TEXT_PREVIEW"]
+    AddWorldTextPreview(card1_4, RestackTab)
 
     local worldTextCheck = CreateNativeCheckbox(card1_4, L["WORLD_TEXT_COMPENSATION"],
         function() return Offhand.db and Offhand.db.worldTextCompensation ~= false end,
-        function(val) Offhand.db.worldTextCompensation = val end,
+        function(val)
+            Offhand.db.worldTextCompensation = val
+            card1_4:RefreshWorldTextPreview()
+        end,
         L["WORLD_TEXT_COMPENSATION_TIP_TITLE"], L["WORLD_TEXT_COMPENSATION_TIP_DESC"])
     worldTextCheck:SetPoint("TOPLEFT", 12, -28)
     worldTextCheck.Text:SetWidth(290)
 
-    local worldTextSlider = CreateNativeSlider(card1_4, L["WORLD_TEXT_SCALE"], 0.50, 1.50, 0.01,
+    local worldTextSlider = CreateNativeSlider(card1_4, L["WORLD_TEXT_SCALE"], 0.25, 1.50, 0.01,
         function() return (Offhand.db and Offhand.db.worldTextScale) or 1 end,
-        function(val) Offhand.db.worldTextScale = val end,
+        function(val)
+            Offhand.db.worldTextScale = val
+            card1_4:RefreshWorldTextPreview()
+        end,
         "%.0f%%", L["WORLD_TEXT_SCALE_TIP_TITLE"], L["WORLD_TEXT_SCALE_TIP_DESC"])
-    worldTextSlider:SetPoint("TOPLEFT", 336, -50)
+    worldTextSlider:SetPoint("TOPLEFT", 336, -66)
     worldTextSlider:SetWidth(200)
     worldTextSlider:LayoutCompact()
 
@@ -1437,14 +1507,14 @@ function Options:CreateFloatingPanel()
         function() return Offhand.db and Offhand.db.speechBubbleCompensation ~= false end,
         function(val) Offhand.db.speechBubbleCompensation = val end,
         L["SPEECH_BUBBLE_COMPENSATION_TIP_TITLE"], L["SPEECH_BUBBLE_COMPENSATION_TIP_DESC"])
-    speechBubbleCheck:SetPoint("TOPLEFT", 12, -92)
+    speechBubbleCheck:SetPoint("BOTTOMLEFT", 12, 36)
     speechBubbleCheck.Text:SetWidth(290)
 
     local speechBubbleSlider = CreateNativeSlider(card1_4, L["SPEECH_BUBBLE_SCALE"], 0.50, 1.50, 0.01,
         function() return (Offhand.db and Offhand.db.speechBubbleScale) or 1 end,
         function(val) Offhand.db.speechBubbleScale = val end,
         "%.0f%%", L["SPEECH_BUBBLE_SCALE_TIP_TITLE"], L["SPEECH_BUBBLE_SCALE_TIP_DESC"])
-    speechBubbleSlider:SetPoint("TOPLEFT", 336, -114)
+    speechBubbleSlider:SetPoint("BOTTOMLEFT", 336, 20)
     speechBubbleSlider:SetWidth(200)
     speechBubbleSlider:LayoutCompact()
 
@@ -3556,6 +3626,7 @@ function Options:CreateFloatingPanel()
         worldTextCheck:SetChecked((Offhand.db and Offhand.db.worldTextCompensation ~= false) or false)
         speechBubbleCheck:SetChecked((Offhand.db and Offhand.db.speechBubbleCompensation ~= false) or false)
         worldTextSlider:UpdateText()
+        card1_4:RefreshWorldTextPreview()
         speechBubbleSlider:UpdateText()
 
         for i, choice in ipairs(TopologyDetection.manualLayouts) do

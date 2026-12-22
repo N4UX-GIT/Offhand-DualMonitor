@@ -559,6 +559,26 @@ do
     main:RefreshModernRoots()
     assert(menu.x==1183.2)
     rec.ownerGUID=UnitGUID()
+    -- WoW loaded a previous EUI row while the character preferred its DPP
+    -- copy. Neither selecting a new row nor overwriting the preference is OK.
+    local preferred=copy(rec)
+    preferred.generatedName,preferred.generatedID=rec.generatedName.." (2)",rec.generatedID+1
+    local records={standard=preferred,["standard:"..rec.generatedName]=rec}
+    OffhandCharDB.mainhandLayout,OffhandCharDB.mainhandLayoutsByMode=preferred,records
+    rec.activationPending=true
+    main:RefreshModernRoots()
+    assert(menu.x==1183.2,"pending secondary layout changed the HUD")
+    rec.activationPending=nil
+    rec.ownerGUID="another player"
+    main:RefreshModernRoots()
+    assert(menu.x==1183.2,"foreign secondary layout changed the HUD")
+    rec.ownerGUID=UnitGUID()
+    check(0,0)
+    view(4000,2560,1.3125,0,0,true)
+    check(-720/1.3125,0)
+    assert(OffhandCharDB.mainhandLayout==preferred and records.standard==preferred
+        and data.activeLayout==rec.generatedID,"fitting the active row replaced the preference")
+    view(2530,1353,1.1275,0,0,false)
     check(0,0)
     menu.x=725
     row(layout,"PersonalResourceDisplayFrame").anchorInfo.offsetX=300
@@ -679,6 +699,17 @@ print("PASS: DPP to Blizzard default anchors, Edit Mode exit and restore on both
 -- Player/chat translations, the editor can reset the two independent roots.
 reset()
 Enum.EditModePresetLayouts = {Modern=0}
+add(72,nil,"RaidWarningFrame",800,100,"TOP","UIParent","TOP",0,-182)
+local warningX,warningY=0,-182
+function RaidWarningFrame:GetPoint() return "TOP",UIParent,"TOP",warningX,warningY end
+function RaidWarningFrame:GetParent() return UIParent end
+function RaidWarningFrame:GetNumPoints() return 1 end
+function RaidWarningFrame:IsForbidden() return false end
+RaidWarningFrame.IsUserPlaced,RaidWarningFrame.IsProtected=RaidWarningFrame.IsForbidden,RaidWarningFrame.IsForbidden
+function RaidWarningFrame:SetPoint(point,parent,relative,x,y)
+    assert(point=="TOP" and parent==UIParent and relative==point)
+    warningX,warningY=x,y
+end
 metrics.isSpanned, metrics.topologyStatus = true, "READY"
 EditModeManagerFrame.IsActiveLayoutPreset = function() return true end
 EditModeManagerFrame.GetActiveLayoutInfo = function() return modern end
@@ -693,7 +724,11 @@ onHide(EditModeManagerFrame)
 assert(reviews==1, "missed native resource preview after editor exit")
 main:RefreshModernRoots()
 assert(reviews==2, "missed direct Modern selection")
+assert(math.abs(warningX-(metrics.gameLeft+metrics.gameRight-UIParent:GetWidth())/2)<.01 and warningY==-182,
+    "Modern raid warning is still centered on the span")
+warningX=11
 metrics.isSpanned = false
 main:RefreshModernRoots()
+assert(warningX==11,"overwrote an independent raid warning edit")
 assert(reviews==2 and saves==0, "unexpected single-screen resource translation or save")
 print("PASS: Direct Modern selection and native resource review")

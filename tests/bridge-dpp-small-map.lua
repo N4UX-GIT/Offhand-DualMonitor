@@ -221,5 +221,18 @@ staleX,staleY = .7431,.5001
 for i=1,10 do Client.Tick() end
 assert(horizontal==hx+1 and vertical==vy+1, "subpixel rounding should not cause writes")
 assert(Client.Point(map)=="TOPLEFT>BOTTOMLEFT 120.0,720.0")
+-- A fresh login on a tall portrait span builds DPP's default against
+-- the entire canvas. Restoring a window must use its new native height.
+UIParent:SetSize(3047.62,1950.48)
+metrics.isSpanned,metrics.topologyStatus=true,"READY"
+metrics.gameLeft,metrics.gameRight,metrics.gameBottom,metrics.gameTop=0,1950.48,0,1097.14
+map:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",28.19,1365.33)
+Client.Tick("layout")
+assert(Client.Point(map)=="TOPLEFT>BOTTOMLEFT 28.2,768.0",Client.Point(map))
+metrics.isSpanned,metrics.topologyStatus=false,"MISMATCH"
+UIParent:SetSize(2244,1200)
+Client.Tick("layout")
+assert(Client.Point(map)=="TOPLEFT>BOTTOMLEFT 28.2,840.0",Client.Point(map))
+assert(next(place)=="shown" and not next(place,"shown"))
 assert(not next(Client.Errors()))
 print("PASS: DPP small map restores its default on Mainhand and recovers stale native pan offsets")

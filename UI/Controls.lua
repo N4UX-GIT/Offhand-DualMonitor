@@ -34,6 +34,7 @@ local settingsWindows = {
     OffhandDisplayCheckFrame = true,
     OffhandAddonToolsDialog = true,
     OffhandWhatsNewFrame = true,
+    OffhandScaleRecoveryFrame = true,
 }
 
 local function UsesSettingsBorder(frame)
@@ -508,7 +509,10 @@ end
 
 function Controls.SetHUDScale(value)
     Offhand.db.hudScale = value or 0.70
-    if Offhand.isForever then Offhand.db.hudScaleExplicit = value ~= nil end
+    if Offhand.isForever then
+        Offhand.db.hudScaleExplicit = value ~= nil
+        Offhand.db.reviewBeta54Scale = false
+    end
 end
 
 function Controls.SelectHUDScale(slider, value)

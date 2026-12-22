@@ -125,6 +125,30 @@ function bridge:RefreshScale()
     Compatibility:Refresh()
 end
 
+-- 10.2.2 ApplyFontsForBar also changes bindings, anchors and visibility.
+-- Only expose the suite's own numbered action buttons, never pet/stance.
+function bridge:VisitResizeFonts(visit)
+    local modules = _G.EllesmereUI and EllesmereUI._ModuleNS
+    local bars = modules and modules.EllesmereUIActionBars
+    local db = bars and bars.EAB and bars.EAB.db
+    local settings = db and db.profile and db.profile.bars
+    if not settings or not bars.barButtons or not C_AddOns or not C_AddOns.GetAddOnMetadata
+        or C_AddOns.GetAddOnMetadata("EllesmereUIActionBars", "Version") ~= "10.2.2" then return end
+    for id = 1, 10 do
+        local key = id == 1 and "MainBar" or "Bar" .. id
+        local buttons, style = bars.barButtons[key], settings[key]
+        if buttons and style then
+            for index = 1, 12 do
+                local b = buttons[index]
+                local name = b and not b:IsForbidden() and b:GetName()
+                if name and name:match("^EABButton%d+$") and _G[name] == b then
+                    visit(b, style.keybindFontSize or 12, style.macroFontSize or 12, style.countFontSize or 12)
+                end
+            end
+        end
+    end
+end
+
 if API.RegisterBridge("EllesmereUI", bridge) then
     ns.Scale = Compatibility
 end

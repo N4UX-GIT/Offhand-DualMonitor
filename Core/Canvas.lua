@@ -1793,6 +1793,7 @@ nonMovableSystemPanels = {
     LFGInvitePopup = true,
     LFDRoleCheckPopup = true,
     LFGReadyCheckPopup = true,
+    PVPReadyDialog = true,
     PVPReadyPopup = true,
     PetBattleQueueReadyFrame = true,
     PetBattleFrame = true,

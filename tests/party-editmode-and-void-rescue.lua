@@ -2358,6 +2358,27 @@ flushTimers()
 assert(not addon.HUD.editModeGuidanceShown,
     "Forever must keep a matching designated Edit Mode layout quiet on login")
 
+-- A HUD suite can leave the remembered copy inactive and preserve the
+-- Blizzard bar's default marker because the suite positions the bar.
+do
+    local previous = addon.Bridges
+    layoutData.activeLayout = 4
+    local function loginWithRole(role)
+        addon.HUD.editModeGuidanceShown, addon.HUD.editModeLoadScheduled = nil, nil
+        addon.HUD:HookFrames()
+        addon.Bridges = {HasRole = function(_, requested) return requested == role end}
+        flushTimers()
+        addon.Bridges = previous
+        return addon.HUD.editModeGuidanceShown
+    end
+    assert(not loginWithRole("hud.actionBars"),
+        "a provider-owned bar must not trigger advice to reposition the stock main bar")
+    assert(loginWithRole("hud.chat"), "unrelated ownership must preserve native setup guidance")
+    assert(not selectedLayout and layoutData.activeLayout == 4 and OffhandCharDB.foreverEditModeLayoutName == "Offhand")
+    layoutData.activeLayout = 6
+    addon.HUD.editModeGuidanceShown = nil
+end
+
 -- Even after the player has configured the layout, Forever must leave profile
 -- selection to Blizzard Edit Mode. A delayed switch can move or hide bars.
 layoutData.layouts[3].systems[1].isInDefaultPosition = false
@@ -2520,6 +2541,19 @@ do
     recoveryPanel.GetLeft=function() return 176 end
     recoveryPanel.GetTop=function() return 805 end
     addon.Canvas.OnPanelDragStop(recoveryPanel,true)
+    -- A new monitor pair can be visible before the matching Companion
+    -- geometry is loaded. A drag here must not migrate saved panels.
+    local linked=addon.EditModeLibrary
+    addon.EditModeLibrary=nil
+    single.physicalWidth,single.physicalHeight=4000,2560
+    local workspace=addon.db.savedWorkspacePositions.RecoveryWorkspacePanel
+    local main=addon.db.savedMainPositions.RecoveryWorkspacePanel
+    addon.Canvas.OnPanelDragStop(recoveryPanel,true)
+    assert(addon.db.savedWorkspacePositions.RecoveryWorkspacePanel==workspace,
+        "dragging during a layout mismatch erased the workspace position")
+    assert(addon.db.savedMainPositions.RecoveryWorkspacePanel==main,
+        "dragging during a layout mismatch stored a temporary Mainhand position")
+    addon.EditModeLibrary=linked
     recoveryPanel.GetLeft,recoveryPanel.GetTop=left,top
     local saved=assert(positions.RecoveryWorkspacePanel)
     assert(saved.x==176 and saved.y==805)

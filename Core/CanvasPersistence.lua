@@ -348,6 +348,15 @@ function Persistence.InstallDrag(Canvas, services)
             return
         end
 
+        -- Recovery positions are temporary. Until the span is known, a
+        -- drop cannot tell us that the player moved a panel to Mainhand.
+        -- Linked one-screen layouts have their own storage above.
+        if m.isSpanned == false and (m.topologyStatus == "MISMATCH"
+            or (Offhand.Viewport.IsSingleScreenRecovery and Offhand.Viewport:IsSingleScreenRecovery(m))) then
+            SetPanelDragging(frame, false)
+            return
+        end
+
         if IsRetailEditModePrimaryChat(frame) and not onDeck then
             -- Mainhand ChatFrame1 belongs to Retail Edit Mode. Remove legacy
             -- Offhand coordinates without writing another anchor over Blizzard's.

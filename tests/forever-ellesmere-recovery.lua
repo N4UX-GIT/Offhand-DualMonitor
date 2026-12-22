@@ -216,7 +216,14 @@ do
     addon.db.enabled=true
     local n, saved=writes, {}
     for _,f in ipairs({main,b2,b3,b4,b5,stance}) do saved[f]=f.p end
+    local oldHook, afterReplay = hooksecurefunc
+    EllesmereUI._EnsureFallbackWatchers=function() end
+    hooksecurefunc=function(owner,key,fn)
+        if owner==EllesmereUI and key=="_EnsureFallbackWatchers" then afterReplay=fn end
+    end
     bridges:BeginSession()
+    hooksecurefunc=oldHook
+    assert(afterReplay,"missing end-of-replay correction")
     assert(#timers==1 and writes==n)
     local m=movers.MainBar
     movers.MainBar=nil; nextCheck(); movers.MainBar=m
@@ -231,10 +238,19 @@ do
     assert(writes==n)
     for f,p in pairs(saved) do f.p=p end
     assert(not clear(b2,b3) and not clear(b4,b5))
+    EllesmereUI._applyingSavedPositions=true; afterReplay(); EllesmereUI._applyingSavedPositions=nil
+    combat=true; afterReplay(); combat=false
+    assert(writes==n)
+    afterReplay()
+    assert(clear(b2,b3) and clear(b4,b5),"replay exposed stale anchors before the next timer")
     nextCheck()
     assert(clear(b2,b3) and clear(b4,b5) and meter.p[4]==251)
     n=writes
     while calls<13 do nextCheck() end
+    for f,p in pairs(saved) do f.p=p end
+    afterReplay()
+    assert(writes==n,"startup hook still active after settling")
+    tick(); n=writes
     bridges:BeginSession()
     assert(#timers==0 and writes==n and not bridges.errors.EllesmereUI)
     C_Timer=oldTimer

@@ -197,13 +197,15 @@ Companion remains 2.1.2-beta.20. No Companion binary or graphics-reset recovery 
 This addon release retains Companion 2.1.2-beta.20. Experimental native VSync/graphics-reset recovery and graininess handling are not included.
 '@
 } else {
+    $worldTextMinimum = if ([version]$version -lt [version]'2.1.5' -or
+        ($version -eq '2.1.5' -and $channel -eq 'beta' -and [int]$sequence -lt 55)) { 50 } else { 25 }
 @'
 1. Upgrade without deleting `WTF` or Offhand SavedVariables.
 2. Trigger several simultaneous group-loot rolls before and during combat and confirm they remain visible inside Mainhand without protected-action or secret-value errors.
-3. Verify floating combat, healing, damage, and XP text at the automatic scale and with the 50-150% fine-tuning control, including after `/reload` and after disabling the span.
+3. Verify floating combat, healing, damage, and XP text at the automatic scale and with the {0}-150% fine-tuning control, including after `/reload` and after disabling the span.
 4. Verify speech bubbles on equal-height and mixed-height layouts, including the first bubble after spanning, consecutive bubbles, the 50-150% replacement-size control, and ownership yielding when EllesmereUI customization is enabled.
 5. Report the WoW client and build, display arrangement, selected Mainhand/workspace, enabled UI addons, exact Lua error, `/offhand diag` output, and before/after screenshots.
-'@
+'@ -f $worldTextMinimum
 }
 
 $notes = @"

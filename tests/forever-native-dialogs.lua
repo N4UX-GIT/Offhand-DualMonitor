@@ -196,7 +196,7 @@ addon.HUDTransientFrames.Install(hud, {
 })
 if arg and arg[1]=="--party-replay" then
     dofile("tests/support/forever-party-invite-replay.lua")({
-        hud=hud, metrics=metrics, flush=flush, leaveCombat=leaveCombat,
+        hud=hud, metrics=metrics, flush=flush, leaveCombat=leaveCombat, frame=frame,
         setCombat=function(value) combat=value end,
     })
     assert(combatWriteAttempts==0 and nativeLifecycleAttempts==0)
@@ -529,6 +529,98 @@ assert(StaticPopup1.points[1][3] == "BOTTOMLEFT" and LFGInvitePopup.points[1][2]
 StaticPopupSpecial_Hide(LFGInvitePopup)
 flush()
 leaveCombat()
+
+-- The small leave confirmation shares the ordinary pool. Check it before
+-- the first timer, then reuse the slot before the deferred check runs.
+do
+    for _, inCombat in ipairs({false, true}) do
+        combat = inCombat
+        local popup = StaticPopup_Show("CONFIRM_LEAVE_BATTLEFIELD")
+        assert(popup.points[1][3] == "BOTTOMLEFT" and popup.points[1][4] == 960,
+            "the Leave Battleground confirmation must open on Mainhand")
+        StaticPopup_Hide()
+        combat = true
+        StaticPopup_Show("QUEST_ACCEPT")
+        local writes = popup.writes
+        flush()
+        assert(popup.writes == writes and popup.points[1][3] == "TOP", "never move a reused pooled slot in combat")
+        StaticPopup_Hide()
+        leaveCombat()
+    end
+    combat = true
+    StaticPopup1.protected = true
+    local writes = StaticPopup1.writes
+    StaticPopup_Show("CONFIRM_LEAVE_BATTLEFIELD")
+    flush()
+    assert(StaticPopup1.writes == writes, "a protected leave prompt must defer in combat")
+    StaticPopup1.protected = false
+    leaveCombat()
+    assert(StaticPopup1.points[1][3] == "BOTTOMLEFT", "place the still-open confirmation once permitted")
+    StaticPopup_Hide()
+    flush()
+end
+
+-- The battleground port dialog is a special frame, not a pooled party invite
+-- or the similarly named PvP role popup. Native buttons own both responses.
+do
+    local ready = frame()
+    PVPReadyDialog = ready
+    ready.allowCombatPlacement = true
+    ready.activeIndex = 2
+    assert(addon.HUDTransientPolicy.IsNativeDialogRoot(ready))
+    local after, late = C_Timer.After
+    C_Timer.After = function(delay, callback)
+        if delay == 0.25 then late = callback else after(delay, callback) end
+    end
+    StaticPopupSpecial_Show(ready)
+    flush()
+    ready.points = {{"TOP", UIParent, "TOP", 0, -135}}
+    late()
+    assert(ready.points[1][3] == "BOTTOMLEFT" and ready.points[1][4] == 960, "repair a late stock reset out of combat")
+    StaticPopupSpecial_Hide(ready)
+    flush()
+    local report = hud:GetForeverInviteDiagnostics()
+    assert(report:find("last PVPReadyDialog combat=no",1,true) and report:find("BOTTOMLEFT",1,true),
+        "placement diagnostics must survive the port prompt closing")
+    C_Timer.After = after
+    for _, startInCombat in ipairs({true, false}) do
+        combat = startInCombat
+        assert(StaticPopupSpecial_Show(ready) == "native-show")
+        assert(ready.points[1][3] == "BOTTOMLEFT" and ready.points[1][4] == 960 and ready.points[1][5] == 945,
+            "a writable battleground prompt must be on Mainhand on return from Show")
+        combat = true
+        ready.points = {{"TOP", UIParent, "TOP", 0, -135}}
+        flush()
+        assert(ready.points[1][3] == "BOTTOMLEFT" and ready.activeIndex == 2 and ready.shown)
+        assert(hud:GetForeverInviteDiagnostics():find("PVPReadyDialog",1,true))
+        ready.points = {{"TOP", StaticPopup1, "BOTTOM", 0, 0}}
+        StaticPopup_SetUpPosition(StaticPopup1)
+        assert(StaticPopup1.points[1][3] == "BOTTOMLEFT" and ready.points[1][2] == StaticPopup1)
+        StaticPopupSpecial_Hide(ready)
+        flush()
+        leaveCombat()
+        assert(not ready.shown and StaticPopup1.points[1][3] == "TOP")
+    end
+    for _, flag in ipairs({"protected", "restricted", "secret", "userPlaced", "forbidden", "parent"}) do
+        combat = true
+        ready[flag] = flag == "parent" and {} or true
+        local writes = ready.writes
+        StaticPopupSpecial_Show(ready)
+        flush()
+        assert(ready.writes == writes, flag .. " must prevent combat placement of the port dialog")
+        StaticPopupSpecial_Hide(ready)
+        ready[flag] = nil
+        leaveCombat()
+    end
+    combat = true
+    StaticPopupSpecial_Show(ready)
+    StaticPopupSpecial_Hide(ready)
+    ready.points = {{"TOP", UIParent, "TOP", 0, -135}}
+    flush()
+    assert(not ready.shown and ready.points[1][3] == "TOP", "expired port must not be repositioned")
+    leaveCombat()
+    PVPReadyDialog = nil
+end
 
 for _, flag in ipairs({"protected", "restricted", "secret", "userPlaced", "forbidden", "parent"}) do
     combat = true
