@@ -187,7 +187,17 @@ local function TargetLayerDiagnostics()
         .. ",fillTex=" .. fillTex .. ",mult=" .. mult
 end
 
+-- Shifter can reapply its saved WorldMapFrame point and scale, regardless of
+-- which map provider is loaded. Read preferences only, never adopt its pins.
+local function ShifterSettings()
+    local db = _G.EllesmereUIDB
+    if type(db) ~= "table" or not db.shifterEnabled then return end
+    return type(db.shifterPositions) == "table" and db.shifterPositions or {},
+        type(db.shifterScales) == "table" and db.shifterScales or {}
+end
+
 if type(API.GetBridgeNamespace) == "function" then
+    API.GetBridgeNamespace("EllesmereUI").ShifterSettings = ShifterSettings
     API.GetBridgeNamespace("EllesmereUI").transferText = {
         title = "ELLESMERE_HUD_VISUAL",
         stage = "SETUP_STAGE_ELLESMERE",
@@ -251,6 +261,14 @@ API.RegisterAddonData("EllesmereUI", {
             fallback = "EllesmereUI controls its enabled HUD modules. Position them in EllesmereUI's own unlock/layout settings instead of Blizzard Edit Mode." },
     },
     diagnostics = {
+        { slot = "mapPlacement", order = 20, label = "EllesmereShifter",
+            detect = { loaded = "EllesmereUIQoL", forever = true }, value = function()
+                local positions, scales = ShifterSettings()
+                if not positions then return "off" end
+                return string.format("on mapPoint=%s mapScale=%s characterPoint=%s guildInvitePoint=%s",
+                    positions.WorldMapFrame and "yes" or "no", scales.WorldMapFrame and "yes" or "no",
+                    positions.CharacterFrame and "yes" or "no", positions.GuildInviteFrame and "yes" or "no")
+            end },
         { slot = "compat.head", order = 10, label = "EllesmereTarget",
             detect = { loaded = "EllesmereUIUnitFrames", forever = true }, value = TargetDiagnostics },
         { slot = "compat.head", order = 11, label = "EllesmereTargetLayers",

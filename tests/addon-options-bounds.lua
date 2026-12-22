@@ -97,7 +97,13 @@ do
     C_Timer = {After=function(_, callback) callback() end}
     function widgets:SettingsCheckWidth(check) return check.width or 0 end
     local options = {style={Widgets=widgets,Kit=function() return {height=30} end},
-        Modules=function() return {} end, On=function(_, key, cb) events[key]=cb end}
+        Modules=function() return {} end, On=function(_, key, cb)
+            local before = events[key]
+            events[key] = function(...)
+                if before then before(...) end
+                cb(...)
+            end
+        end}
     DefaultUIPlusPlus={OptionsAPI=function() return options end}
     assert(loadfile("Bridges/DefaultUIPlusPlus/Bridge.lua"))("Offhand",addon)
     local bridge=addon.Bridges:Get("DefaultUIPlusPlus")
@@ -268,8 +274,11 @@ do
         scheduled[#scheduled+1]=t
         return t
     end
-    local cooldowns = 0
-    ns.Transfer = {RefreshPreset=function() refreshed=refreshed+1; return true end,
+    local cooldowns, early = 0, 0
+    ns.Transfer = {RefreshPreset=function(_, moving, settled, unstored)
+            if unstored then assert(not moving and settled); early=early+1; return false end
+            refreshed=refreshed+1; return true
+        end,
         RefreshCooldowns=function() cooldowns=cooldowns+1 end}
     events.LAYOUT_CHANGED()
     events.LAYOUT_ELEMENTS_CHANGED()
@@ -285,12 +294,44 @@ do
         assert(key == "Offhand.cooldowns.registered" and delay == 0)
         afterRegistration = callback
     end
+    local reset
+    options:On("LAYOUT_CHANGED", function() reset=true end)
+    options:On("SCALE_CHANGED", function() reset=true end)
     bridge:DisplaySettled()
-    assert(refreshed==0 and #scheduled==3 and cooldowns==3)
+    assert(early==1 and refreshed==0 and #scheduled==3 and cooldowns==3)
     options.Soon = nil
     assert(afterRegistration)()
     assert(cooldowns==4 and refreshed==0)
+    -- Late PlaceAll after a display settle can reset the player and
+    -- corners again. Request the same unstored-only pass immediately.
+    function ns.Transfer:LostProjection() return reset end
     events.LAYOUT_CHANGED()
+    assert(early==2 and refreshed==0)
+    reset=false
+    events.SCALE_CHANGED()
+    assert(early==3 and refreshed==0)
+    local verifier = frames[#frames]
+    local resized
+    local band = {HookScript=function(_, event, fn)
+        assert(not resized and event=="OnSizeChanged")
+        resized=fn
+    end}
+    ns.WatchBand(band)
+    ns.WatchBand(band)
+    reset=false
+    resized()
+    verifier.script(verifier)
+    assert(early==3)
+    reset=true
+    verifier.script(verifier)
+    assert(early==4 and refreshed==0)
+    combat=true
+    verifier.script(verifier)
+    combat=false
+    reset=false
+    verifier.script(verifier)
+    assert(early==4 and refreshed==0 and verifier.script==nil)
+    ns.Transfer.LostProjection=nil
     assert(scheduled[3].cancelled)
     scheduled[4].run()
     assert(refreshed==0)

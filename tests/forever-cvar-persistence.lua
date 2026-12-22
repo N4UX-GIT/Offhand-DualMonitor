@@ -295,8 +295,9 @@ local currentDisk = {
         foreverPersistenceRevision = 3,
         onboarding = { setupComplete = true, welcomeDismissed = true },
         profiles = {
-            Default = { enabled = false },
+            Default = { enabled = false, hudScale = .70, hudScaleExplicit = false },
             Raid = {
+                hudScale = .70,
                 enabled = true, rawMouseInput = false, chatPosition = "DECK",
                 savedMainPositions = { CharacterFrame = { x = 2400, y = 980 } },
                 savedWorkspacePositions = { WorldMapFrame = { x = 12, y = 80, regionId = "workspace-b" } },
@@ -308,6 +309,9 @@ local currentDisk = {
     character = { characterGUID = "Player-Tester", activeProfile = "Raid", foreverEditModeLayoutID = 19, hudSetupReminderDeclined = true },
 }
 local function AssertCurrentDiskPreferences(addon)
+    assert(addon.db.hudScale == .70 and addon.db.hudScaleExplicit == true
+        and OffhandDB.profiles.Default.hudScaleExplicit == false,
+        "Disk, bridge and session recovery must preserve both pre-54 and native scale choices")
     assert(OffhandCharDB.activeProfile == "Raid" and OffhandCharDB.foreverEditModeLayoutID == 19
             and OffhandCharDB.hudSetupReminderDeclined and OffhandDB.profiles.Default.enabled == false,
         "Recovery must preserve character HUD decisions and the inactive account profile")

@@ -802,17 +802,25 @@ function Wizard:CreateFrame()
         if scaleEditBox.ClearFocus then scaleEditBox:ClearFocus() end
     end
 
-    scaleEditBox:SetScript("OnEnterPressed", function() CommitScaleEditBox() end)
+    local initialScaleText
+    scaleEditBox:SetScript("OnEnterPressed", function()
+        initialScaleText = nil
+        CommitScaleEditBox()
+    end)
     scaleEditBox:SetScript("OnEscapePressed", function(s)
+        initialScaleText = nil
         local cur = Controls.GetHUDScale()
         s:SetText(string.format("%.0f%%", cur * 100))
         if s.ClearFocus then s:ClearFocus() end
     end)
     scaleEditBox:SetScript("OnEditFocusLost", function(s)
-        CommitScaleEditBox()
+        local changed = initialScaleText and s:GetText() ~= initialScaleText
+        initialScaleText = nil
+        if changed then CommitScaleEditBox() end
         Controls.SetInputFocused(s, false)
     end)
     scaleEditBox:SetScript("OnEditFocusGained", function(s)
+        initialScaleText = s:GetText()
         if s.HighlightText then s:HighlightText() end
         Controls.SetInputFocused(s, true)
     end)

@@ -1,5 +1,10 @@
 # Compatibility regression baseline
 
+The [Beta 54 OpenMap investigation](BETA54-OPENMAP.md) covers mixed-height
+workspace recovery, closed-map HUD scale changes, Shifter pins and zoom,
+interrupted corner resizing and left-Mainhand invite placement.
+Its local candidate needs new live evidence.
+
 The [Beta 54 RC2 run](BETA54-RC.md) covers the current Forever backpack and
 workspace restart checks with OpenMap 0.8.19.2. It also records the DPP chat
 timings and the resize pause after opening Collections. The earlier
@@ -1451,6 +1456,45 @@ failure so a mixed local install cannot be silently described as this branch.
 Reconcile the intended build before testing. Preserve deliberate changes from
 other branches; do not overwrite the entire installed addon as a shortcut.
 
+### Forever party invites
+
+Run `python scripts/test-forever-party-invites.py` from the repository root.
+The [runner](../scripts/test-forever-party-invites.py) verifies the source
+hashes for 71427 and 71542. The two revisions have identical files for this
+path. The [replay](../tests/support/forever-party-invite-replay.lua) runs the
+native invite event handler, popup stack and party definition in Lua 5.1.
+Frames, click dispatch, timers, combat permissions and server responses are
+simulated. Each revision covers four left and right layouts, three scales,
+four timing or stacking cases, and Accept, Decline and timeout. The
+[normal suite](../tests/forever-native-dialogs.lua) also checks rejected
+writes, pool reuse, stale retries, redirection settings and restricted roots.
+
+Before release, receive real direct invitations on a span with automatic
+redirection on. Include a left 2560 × 1440 game with a right 1920 × 1080
+workspace, then reverse sides and check a taller portrait workspace. Check
+visibility on the first frame, during combat entry, while already in combat,
+after another dialog appears and at combat end. Verify both buttons remain
+within Mainhand and stay put, including Blizzard's short Decline delay.
+Confirm real acceptance, decline and expiry in separate trials. Check for
+blocked actions, taint and Lua errors. If displaced, capture the State and
+Invite placement lines of `/offhand diag full` while visible. Record whether
+the prompt moved after combat. A blocked root can retain its native position
+until combat ends. These live checks remain open.
+
+### Forever battleground invitations, leave confirmation and map
+
+The same runner verifies [PVPHelper.lua](https://github.com/Gethe/wow-ui-source/blob/d3c9f5a2632e742b0314bd01ac547abf30d4b8f5/Interface/AddOns/Blizzard_LFGUtil/Mainline/PVPHelper.lua#L327-L481) and runs its queue confirmation, display and response handlers through the native popup stack. Each revision covers 30 simulated cases across both sides of a 5120 × 1440 span at 70%, five timing or stacking conditions and Enter, Leave Queue or expiry. The replay cannot establish which frame is loaded or writable in the running client.
+
+Check a real Warsong Gulch invitation outside combat. Confirm both buttons appear wholly on Mainhand and stay there. Respond normally. If displaced, capture **Invite placement** from `/offhand diag full` after responding, before reloading. The last sampled `PVPReadyDialog` anchor remains in memory for the session. Record if that line is absent. Repeat during combat when possible.
+
+The tester confirmed correct queue placement on the 5120 × 1440 span with Mainhand on the right. The small [leave confirmation](https://github.com/Gethe/wow-ui-source/blob/d3c9f5a2632e742b0314bd01ac547abf30d4b8f5/Interface/AddOns/Blizzard_StaticPopup_Game/Mainline/GameDialogDefs.lua#L1259-L1290) uses a separate pooled dialog. The runner checks 32 leave cases per revision across landscape and portrait layouts, both sides, combat, stacking and late anchor resets. Yes and Cancel are simulated. Check that the confirmation appears directly on Mainhand in game. Cancel is sufficient to check placement.
+
+Start with Blizzard Map & Quest Log open on the workspace showing the current city. Leave it open through both loading screens. Confirm the map changes to the battleground on entry and to the player zone on return. Check its artwork, breadcrumb, window bounds, quest pin interaction, blocked actions and Lua errors. A different map selected manually should stay selected. If the view sticks, capture `/offhand diag panels` while the map is stale. Leaving the city map unchanged throughout does not verify the return.
+
+On build 71542 the player and displayed IDs diverged on entry after a reload. A single manual request switched the visible map from Stormwind (1453) to Warsong Gulch (1460). The revised candidate checks after layout restoration and allows up to five samples over eight seconds outside combat. It reads the displayed ID and retries an unanswered battleground request at most once. In **World Map follow**, check the source, destination, displayed ID, sample count, request count and result alongside **World Map view**. Capture the report before another transfer or reload. A confirmed ID still needs a visual and quest pin check.
+
+On the [revised local Beta 55 candidate](BETA55-RECOVERY.md#open-map-after-reloading-the-two-way-candidate), the tester confirmed the open map automatically changed to Warsong Gulch after a slight delay and later reported completing the return, combat confirmation and raid roster checks. There was no separate report on quest pin clicks or the first visible frame of the leave confirmation.
+
 ### OpenMap update checks
 
 The [Beta 51 checklist](BETA51-QA.md) covers both OpenMap 0.8.19 modes,
@@ -1466,6 +1510,8 @@ Use `--check-latest` on that command when preparing a release. It checks GitHub 
 The installed-addon check below also compares OpenMap's version, manifest and five Lua files with the provider used in the live restart test. All six files from the December 12 installation matched the published [OpenMap 0.8.18 Forever ZIP](https://github.com/openmap-world/openmap/releases/tag/v0.8.18). If those files change, repeat the affected OpenMap checks on Forever. For a size or position change, compare the entire map with its quest pane visible, toggle the pane, reopen the map, and check the saved position and size after a restored-window login and a span at character selection. For changes affecting Escape or resize handling, use the corresponding interaction tests. Record the observed result before updating the live evidence. [Restart record](../tests/compatibility/forever-workspace-restart.json) · [OpenMap window implementation](https://github.com/openmap-world/openmap/blob/c57b2f83c0ed986cc2c2aefb5cff3a64d1e4faee/OpenMap/Map/Window.lua)
 
 ### Forever release pass
+
+The [December 22 Beta 55 results](BETA55-RECOVERY.md#december-22-release-check) distinguish the packaged release checks from local ElvUI profile tests.
 
 For candidates with [Offhand Layouts](EDIT-MODE-LIBRARY.md), track the Edit Mode
 library checks separately from backpack and workspace restart evidence.

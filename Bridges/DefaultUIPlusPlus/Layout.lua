@@ -203,6 +203,9 @@ function transfer:Inspect(direction, live, restoring, cooldownsOnly)
         if type(screen) == "table" and (screen.aspect == "32:9" or live or restoring) then
             -- Packs:Changed covers both moved elements and edited layout
             -- options. Never infer an untouched setup from the profile name.
+            if live and template == "centered" then
+                state.centeredPreset = not choice.trying and choice.changed == false
+            end
             if screen.aspect == "32:9" or restoring then
                 state.stockCentered = template == "centered" and not choice.trying and choice.changed == false
                 state.stockRole = (template == "role_damage" or template == "role_healer")
@@ -212,7 +215,11 @@ function transfer:Inspect(direction, live, restoring, cooldownsOnly)
             if live then
                 state.exit = registered["bar.exit"]
                 if enabled.auras and Version(self.addon .. "_Auras") == core then
-                    state.defensives = Registered("auras")["aura.defensives"]
+                    state.auras = Registered("auras")
+                    state.defensives = state.auras["aura.defensives"]
+                end
+                if enabled.windows and Version(self.addon .. "_Windows") == core then
+                    state.tracker = Registered("windows").tracker
                 end
                 if enabled.spellalerts and Version(self.addon .. "_SpellAlerts") == core then
                     local cards = Registered("spellalerts")
@@ -420,6 +427,12 @@ local function ZoneBounds(frame, rect, epsilon, allowBand, clamp)
     local rx, ry = HUD.PointOrigin(relative, z.left, z.bottom, z.left + z.width, z.bottom + z.height)
     local fx, fy = HUD.PointOrigin(point, b.left, b.bottom, b.left + b.width, b.bottom + b.height)
     local scale = HUD.Scale(frame) / HUD.Scale(UIParent)
+    if clamp and point == "TOPRIGHT" and relative == point then
+        if math.abs(fx - math.min(rect.screenWidth - clamp.right*scale, rx+x*scale)) > epsilon
+            or math.abs(fy - math.min(rect.screenHeight - clamp.top*scale, ry+y*scale)) > epsilon then return end
+        b.left, b.bottom = rx+x*scale-b.width, ry+y*scale-b.height
+        return b, not frame:IsVisible()
+    end
     if clamp and point == "BOTTOMLEFT" and relative == point then
         -- Clamp insets affect the rendered rectangle, not GetPoint().
         if math.abs(fx - math.max(-clamp[1], rx + x*scale)) > epsilon
@@ -782,6 +795,18 @@ local function HolderCandidates(state)
     return candidates
 end
 
+-- Forever's CustomAuraContainerTemplate can have secret geometry. Only
+-- inspect the public interface and parent, never any aura slots.
+local function CustomContainer(container, holder)
+    return not container:IsForbidden() and container:GetObjectType() == "Frame"
+        and not container:GetName() and container:GetParent() == holder
+        and type(container.SetUnit) == "function"
+        and type(container.SetFlowLayoutMaximumLineSize) == "function"
+        and type(container.AddAuraGroup) == "function"
+        and type(container.AddAuraSlot) == "function"
+        and type(container.SetAuraSlotEnabled) == "function"
+end
+
 -- SpellAlerts 0.8.5 keeps the AuraContainer inside a full-size holder.
 -- Preview.lua adds a second layer on first use and only hides it later.
 -- Identify the active card without reading aura buttons or preview art.
@@ -809,12 +834,7 @@ local function SpellAlertRoot(f, key, saved, point, relative)
     -- parent without calling aura methods or querying any child geometry.
     local kind = container:GetObjectType()
     if kind == "Frame" then
-        return not container:GetName() and container:GetParent() == holder
-            and type(container.SetUnit) == "function"
-            and type(container.SetFlowLayoutMaximumLineSize) == "function"
-            and type(container.AddAuraGroup) == "function"
-            and type(container.AddAuraSlot) == "function"
-            and type(container.SetAuraSlotEnabled) == "function"
+        return CustomContainer(container, holder)
     end
     if kind ~= "AuraContainer" or container:GetNumPoints() ~= 1 then return end
     local p, owner, rel, x, y = container:GetPoint()
@@ -988,6 +1008,23 @@ local function BossColumn(state, r, undo)
     if first and first.fit and first.current.width < first.current.height
         and first.fit.left + first.current.width > at.left and first.fit.left < at.left + bounds.width then
         local bottom = at.bottom - 8 - first.current.height
+        -- On a short Mainhand the boss column, both vertical bars and
+        -- the corner stack cannot share an edge. Keep the stock buttons
+        -- above the bags and move the boss column just inside both bars.
+        -- A verified imported Centered profile has fitted side bars too,
+        -- even if the rest of its layout has since been customized.
+        local bags = state.template == "centered" and state.corner and state.corner["bar.bags"]
+        if bags and bags.fit and first.fit.left + first.current.width > bags.fit.left then
+            local floor = bags.fit.bottom + bags.current.height + 8
+            local inner = second and second.fit or first.fit
+            local left = inner.left - 8 - bounds.width
+            if bottom < floor and left >= r.left and floor + first.current.height <= r.top then
+                at.left = left
+                first.fit.bottom = floor
+                if second and second.fit then second.fit.bottom = floor end
+                return
+            end
+        end
         if bottom >= r.bottom and first.fit.bottom > bottom then
             first.fit.bottom = bottom
             if second and second.fit and math.abs(first.current.height - second.current.height) < 1 then
@@ -1087,6 +1124,12 @@ function transfer:PlanFit(context, cooldownsOnly)
     local saved = state.template == "classic" and data.layout or rawget(data.layouts or {}, state.template)
     if saved ~= nil and type(saved) ~= "table" then return "DPP_HUD_MANUAL" end
     saved = saved or {}
+    -- With a tall workspace DPP sees a conventional aspect ratio but
+    -- solves the cooldowns against the full canvas. Allow the same kit
+    -- checks and verified import history as for a double-wide display.
+    if r.isSpanned and state.centeredPreset ~= nil and r.screenHeight > r.height then
+        state.stockCentered = state.centeredPreset
+    end
     if state.stockCentered and next(saved) then state.stockCentered = false end
     if state.restoring and state.stockCentered and not next(saved) then return end
     state.saved = saved
@@ -1541,7 +1584,7 @@ local function ZoneRow(state, r, key, holder, point, dx, dy, relative)
     if not Public(p) or not Public(rel) or not Public(zone) or p ~= point or rel ~= relative then return end
     local epsilon = state.copyTolerance or .01
     local prior = Original(holder)
-    local b = ZoneBounds(holder, r, epsilon, nil, prior and prior.clamp)
+    local b = ZoneBounds(holder, r, epsilon, nil, prior and (prior.clamp or prior.tracker))
     local z = b and HUD.Bounds(zone, true)
     if not z or math.abs(z.width - r.screenWidth) > epsilon then return end
     local scale = HUD.Scale(holder) / HUD.Scale(UIParent)
@@ -1745,6 +1788,44 @@ local function CooldownRow(state, r, key)
     return row
 end
 
+local function TrackerRow(state, r)
+    local tracker = _G.ObjectiveTrackerFrame
+    local f = NativeHolder(tracker, "TOPRIGHT")
+    if not f or (tracker.IsInDefaultPosition and not tracker:IsInDefaultPosition())
+        or not f.GetClampRectInsets or not f.SetClampRectInsets
+        or not f.IsClampedToScreen or not f.SetClampedToScreen then return end
+    local row, zone = HeldRow(state, r, "tracker", f, "TOPRIGHT", -100, -260)
+    if row then row.tracker = r end
+    return row, zone
+end
+
+-- DPP 0.8.5/7 builds two LOW roots with the same Screen zone as its
+-- Blizzard holders. The kit wraps 32 buffs and 16 debuffs at 35-unit
+-- intervals with optional 12-unit timers. Preserve snapped preset offsets.
+local function AuraRow(state, r, zone, f)
+    if not PlainHolder(f) or f:GetFrameStrata() ~= "LOW" then return end
+    local point, parent, rel, x, y = f:GetPoint()
+    if point ~= "TOPRIGHT" or rel ~= point or parent ~= zone then return end
+    local cols = math.floor((f:GetWidth()+5)/35 + .5)
+    if cols < 4 or cols > 16 or (cols > 8 and cols%2 ~= 0)
+        or math.abs(f:GetWidth() - (cols*35-5)) > .01 then return end
+    local key
+    for _,step in ipairs({35,47}) do
+        local buffs, debuffs = math.ceil(32/cols)*step-5, math.ceil(16/cols)*step-5
+        local h = f:GetHeight()
+        if math.abs(h-buffs) < .01 or math.abs(h-(buffs+debuffs+8)) < .01 then key = "aura.buffs"
+        elseif math.abs(h-debuffs) < .01 then key = "aura.debuffs" end
+    end
+    if not key or not state.auras[key] or state.saved[key] then return end
+    local holder, preview = f:GetChildren()
+    if f:GetNumChildren() > 2 or not Covers(holder, f) or (preview and not Covers(preview, f))
+        or holder:GetNumChildren() ~= 1 or not CustomContainer(holder:GetChildren(), holder) then return end
+    local prior, scale = Original(f), HUD.Scale(f)/HUD.Scale(UIParent)
+    if prior then x, y = prior.originalX, prior.originalY end
+    if not HUD.PublicNumber(x) or not HUD.PublicNumber(y) or x > 0 or y > 0 then return end
+    return HeldRow(state, r, key, f, point, x*scale, y*scale)
+end
+
 local function IncludeHeld(state, r)
     if not state.saved or (not r.isSpanned and not state.centeredSlots) then return end
     local api = Options()
@@ -1761,6 +1842,13 @@ local function IncludeHeld(state, r)
         return
     end
     local screen, loot
+    if state.tracker and not state.saved.tracker then
+        local ok, row, zone = pcall(TrackerRow, state, r)
+        if ok and row then
+            screen = zone
+            state.rows[#state.rows+1] = row
+        end
+    end
     if state.dispel then
         local ok, row = pcall(DispelRow, state, r)
         if ok and row then state.rows[#state.rows + 1] = row end
@@ -1795,6 +1883,19 @@ local function IncludeHeld(state, r)
                 local ok, row = pcall(CooldownRow, state, r, key)
                 if ok and row then state.rows[#state.rows + 1] = row end
             end
+        end
+    end
+    if state.auras and screen then
+        local found = {}
+        for _,f in ipairs(HolderCandidates(state)) do
+            local ok, row = pcall(AuraRow, state, r, screen, f)
+            if ok and row then
+                local key = row.map.key
+                found[key] = found[key] == nil and row or false
+            end
+        end
+        for _,key in ipairs({"aura.buffs", "aura.debuffs"}) do
+            if found[key] then state.rows[#state.rows+1] = found[key] end
         end
     end
     if loot then
@@ -1877,6 +1978,37 @@ function transfer:ResumeChat(frame)
     return true
 end
 
+-- Systems.fitHeight runs on the holder's SetPoint. Moving that point
+-- directly feeds the changed height back into PlaceAll. Constrain the
+-- rendered top right and notify Systems once, leaving its point intact.
+local function TrackerInsets(f, p, target, rect, scale)
+    if InCombatLockdown() or f:IsForbidden() or f:IsProtected() then return end
+    local left, right, top, bottom = f:GetClampRectInsets()
+    local active = f:IsClampedToScreen()
+    local old = p and p.tracker
+    if old then
+        if not active then return end
+        local w,h = GetPhysicalScreenSize()
+        local ratio = old.right > 0 and right/old.right or 0
+        local resized = (w ~= old.width or h ~= old.height) and ratio > 0
+            and math.abs(top-old.top*ratio) < .01
+        if not resized and (math.abs(right-old.right) > .01 or math.abs(top-old.top) > .01) then return end
+    end
+    if not old and (active or right ~= 0 or top ~= 0 or left ~= 0 or bottom ~= 0) then return end
+    local dx, dy = 0, 0
+    if target then
+        dx = (rect.screenWidth-target.left-target.width)/scale
+        dy = (rect.screenHeight-target.bottom-target.height)/scale
+    end
+    if math.abs(right-dx) > .01 or math.abs(top-dy) > .01 or active ~= (target ~= nil) then
+        f:SetClampRectInsets(left, dx, dy, bottom)
+        f:SetClampedToScreen(target ~= nil)
+        if Original(f) or (not p and target) then f:SetPoint(f:GetPoint(1)) end
+    end
+    local w,h = GetPhysicalScreenSize()
+    return {right=dx, top=dy, width=w, height=h}
+end
+
 local function ApplyRow(row, displaySettled)
     local f, target = row.frame, row.proposed
     if row.held and not PlainHolder(f) then return end
@@ -1892,6 +2024,13 @@ local function ApplyRow(row, displaySettled)
     local current = HUD.Bounds(f, not row.verifiedHidden)
     if not current then return end
     local old = Original(f)
+    if row.tracker then
+        local insets = TrackerInsets(f, old, target, row.tracker, scale)
+        if not insets then return end
+        projected[f] = {key=row.map.key, held=true, point=point, zone=zone, relative=relative,
+            x=x, y=y, originalX=x, originalY=y, tracker=insets}
+        return true
+    end
     if row.chatClamp then
         local prior = projected[f]
         local bridge = API.GetBridgeNamespace(transfer.id)
@@ -1924,6 +2063,10 @@ local function ApplyRow(row, displaySettled)
     end
     local dx, dy = target.left - current.left, target.bottom - current.bottom
     local tx, ty = x + dx / scale, y + dy / scale
+    if row.map.key == "bar.main" and Version(transfer.addon) == "0.8.7" then
+        local watch = API.GetBridgeNamespace(transfer.id).WatchBand
+        if watch then watch(f) end
+    end
     if row.held and (row.map.key == "hud.cooldowns" or row.map.key == "hud.cooldownbars")
         and Version(transfer.addon) == "0.8.7" then
         local watch = API.GetBridgeNamespace(transfer.id).WatchCooldown
@@ -1946,6 +2089,7 @@ function transfer:StoredPosition(key)
     if type(key) ~= "string" then return end
     for frame, p in pairs(projected) do
         if p.key == key then
+            if p.tracker then TrackerInsets(frame, p) end
             ReleaseChatClamp(frame, p)
             projected[frame] = nil
         end
@@ -1953,6 +2097,7 @@ function transfer:StoredPosition(key)
 end
 
 local function Restore(frame)
+    if projected[frame].tracker then TrackerInsets(frame, projected[frame]); return end
     if projected[frame].clamp then ReleaseChatClamp(frame, projected[frame]) end
     if projected[frame].held and not PlainHolder(frame) then return end
     local p = Original(frame)
@@ -2098,7 +2243,11 @@ end
 local dispelHolder
 function transfer:LostProjection()
     local player = _G.DefaultUIPlusPlusUnitPlayer
+    local band = Parent(Parent(_G[bars[1].button]))
+    local menu = Parent(_G.DefaultUIPlusPlusBarMicroButton1)
     return player and projected[player] and not Original(player)
+        or band and projected[band] and not Original(band)
+        or menu and projected[menu] and not Original(menu)
         or dispelHolder and projected[dispelHolder] and not Original(dispelHolder)
 end
 
@@ -2126,15 +2275,17 @@ function transfer:RefreshCooldowns()
     end
 end
 
-function transfer:RefreshPreset(moving, displaySettled)
+function transfer:RefreshPreset(moving, displaySettled, unstoredOnly)
     if drawingMover then return false end
     if InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() then return false end
     -- Layout:Preview temporarily attaches a dragged element directly to
     -- UIParent. Let DPP finish the drop before rebuilding the other handles.
     if moving and IsMouseButtonDown and IsMouseButtonDown("LeftButton") then return false end
     local keep = {}
-    dispelHolder = nil
-    self.centeredDefaults = nil
+    if not unstoredOnly then
+        dispelHolder = nil
+        self.centeredDefaults = nil
+    end
     local eligible = (not moving or API.GetBridgeNamespace(self.id).MoverToolbar)
         and not API.IsControllerOwned() and self:IsAvailable() and ReviewedLayout(Version(self.addon))
     local context = eligible and API.GetHUDTransferSource(true)
@@ -2144,6 +2295,7 @@ function transfer:RefreshPreset(moving, displaySettled)
             context = {rect = rect}
         end
     end
+    if unstoredOnly and (moving or not context or context.controller or not context.rect.isSpanned) then return false end
     if context and not context.controller then
         local state = self:Inspect("fit", true, not context.rect.isSpanned)
         context.state, context.identity = state, state and state.identity
@@ -2152,7 +2304,13 @@ function transfer:RefreshPreset(moving, displaySettled)
             -- DPP's clipped Classic handle needs a transient redraw.
             API.CallBridgeFeature("DefaultUIPlusPlus", "mover", DrawMover, context)
         end
-        if state and not state.block and not self:PlanFit(context) then
+        local ready = state and not state.block and not self:PlanFit(context)
+        -- Preset.MOVED only names pet and stance. Never alter or release
+        -- stored bars before DPP has read their live rectangles.
+        if unstoredOnly and (not ready or not state.saved
+            or state.saved["bar.pet"] ~= nil or state.saved["bar.stance"] ~= nil) then return false end
+        if ready then
+            dispelHolder = nil
             self.centeredDefaults = state.centeredSlots and not state.saved["bar.pet"] and not state.saved["bar.stance"]
             IncludeHeld(state, context.rect)
             for _, row in ipairs(state.rows) do

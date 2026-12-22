@@ -57,12 +57,20 @@ local function NotifyVendorScaleChanged(pp)
     if EllesmereUI and type(EllesmereUI.ReapplyPxBorders) == "function" then
         pcall(EllesmereUI.ReapplyPxBorders)
     end
-    if type(_G._EUF_ReloadFrames) == "function" and C_Timer and C_Timer.After and not reloadPending then
+    -- The custom tracker caches row heights. Remeasure on the new pixel grid
+    -- without resetting quest watches, moving the tracker or rebuilding EUI.
+    local tracker = _G.EllesmereUIQuestTracker
+    if (type(_G._EUF_ReloadFrames) == "function" or (tracker and type(tracker.RefreshFonts) == "function"))
+        and C_Timer and C_Timer.After and not reloadPending then
         reloadPending = true
         C_Timer.After(0, function()
             reloadPending = nil
-            if Active(pp) and type(_G._EUF_ReloadFrames) == "function" then
-                pcall(_G._EUF_ReloadFrames)
+            if not Active(pp) then return end
+            if type(_G._EUF_ReloadFrames) == "function" then pcall(_G._EUF_ReloadFrames) end
+            local frame = _G.EUI_CustomQuestTracker
+            if tracker and tracker == _G.EllesmereUIQuestTracker and type(tracker.RefreshFonts) == "function"
+                and frame and not (frame.IsForbidden and frame:IsForbidden()) and frame.IsVisible and frame:IsVisible() then
+                pcall(tracker.RefreshFonts)
             end
         end)
     end
@@ -115,6 +123,30 @@ ns.bridge = bridge
 
 function bridge:RefreshScale()
     Compatibility:Refresh()
+end
+
+-- 10.2.2 ApplyFontsForBar also changes bindings, anchors and visibility.
+-- Only expose the suite's own numbered action buttons, never pet/stance.
+function bridge:VisitResizeFonts(visit)
+    local modules = _G.EllesmereUI and EllesmereUI._ModuleNS
+    local bars = modules and modules.EllesmereUIActionBars
+    local db = bars and bars.EAB and bars.EAB.db
+    local settings = db and db.profile and db.profile.bars
+    if not settings or not bars.barButtons or not C_AddOns or not C_AddOns.GetAddOnMetadata
+        or C_AddOns.GetAddOnMetadata("EllesmereUIActionBars", "Version") ~= "10.2.2" then return end
+    for id = 1, 10 do
+        local key = id == 1 and "MainBar" or "Bar" .. id
+        local buttons, style = bars.barButtons[key], settings[key]
+        if buttons and style then
+            for index = 1, 12 do
+                local b = buttons[index]
+                local name = b and not b:IsForbidden() and b:GetName()
+                if name and name:match("^EABButton%d+$") and _G[name] == b then
+                    visit(b, style.keybindFontSize or 12, style.macroFontSize or 12, style.countFontSize or 12)
+                end
+            end
+        end
+    end
 end
 
 if API.RegisterBridge("EllesmereUI", bridge) then

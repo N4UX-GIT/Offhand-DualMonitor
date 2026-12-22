@@ -2527,6 +2527,29 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
 end
 
 local returningPoints = setmetatable({}, {__mode="k"})
+local watchedBars, barReview = setmetatable({}, {__mode="k"})
+
+-- Opening a panel can replay both native side-bar points after the last
+-- display refresh. Wait for the pair, then validate the active row again.
+local function WatchReturningBar(frame)
+    if watchedBars[frame] or not hooksecurefunc or not C_Timer or not C_Timer.After then return end
+    watchedBars[frame] = pcall(hooksecurefunc, frame, "SetPoint", function()
+        local previous = returningPoints[frame]
+        if not previous or barReview or Geometry.IsPlayerCombatRestricted() or Offhand._loggingOut then return end
+        if frame:IsForbidden() then return end
+        local p, r, q, x, y = frame:GetPoint(1)
+        if r ~= UIParent or p ~= previous.point or q ~= previous.corner
+            or not PublicLayoutNumber(x) or not PublicLayoutNumber(y)
+            or math.abs(x-previous.originalX) >= .1 or math.abs(y-previous.originalY) >= .1 then return end
+        barReview = true
+        C_Timer.After(0, function()
+            barReview = nil
+            if not Offhand.db or Offhand._loggingOut or Geometry.IsPlayerCombatRestricted()
+                or (EditModeManagerFrame and EditModeManagerFrame.editModeActive) then return end
+            if returningPoints[frame] == previous then Mainhand:RefreshModernRoots() end
+        end)
+    end)
+end
 
 -- Replacing the same point preserves the native UIParent relationship.
 -- Only undo a translation while the anchor still matches the one we wrote.
@@ -2549,13 +2572,16 @@ local function UpdateReturningPoint(frame, anchor, rect, screen, layoutID)
         local offsetX = anchor.offsetX
         -- Both saved RIGHT anchors coincide. Blizzard stacks the inner bar
         -- using the width of the outer one at runtime.
-        if frame == _G.MultiBarLeft and _G.MultiBarRight and originalX < offsetX * factor - .1 then
+        if not anchor.saved and frame == _G.MultiBarLeft and _G.MultiBarRight and originalX < offsetX * factor - .1 then
             offsetX = offsetX - _G.MultiBarRight:GetWidth() * ParentScale(_G.MultiBarRight) - 5
         end
-        if math.abs(originalX-offsetX*factor) < .1 and math.abs(originalY-anchor.offsetY*factor) < .1 then
+        local expected = anchor.saved
+        if math.abs(originalX-(expected and expected.offsetX or offsetX)*factor) < .1
+            and math.abs(originalY-(expected or anchor).offsetY*factor) < .1 then
             local sx, sy = PointBase(corner, screen)
             local gx, gy = PointBase(corner, rect)
-            nx, ny = originalX + (gx-sx)*factor, originalY + (gy-sy)*factor
+            nx = (expected and offsetX*factor or originalX) + (gx-sx)*factor
+            ny = (expected and anchor.offsetY*factor or originalY) + (gy-sy)*factor
         end
     end
     if math.abs(x-nx) > .01 or math.abs(y-ny) > .01 then
@@ -2564,26 +2590,72 @@ local function UpdateReturningPoint(frame, anchor, rect, screen, layoutID)
     if nx ~= originalX or ny ~= originalY then
         returningPoints[frame] = {point=point, corner=corner, x=nx, y=ny,
             originalX=originalX, originalY=originalY, layoutID=layoutID}
+        if frame == _G.MultiBarLeft or frame == _G.MultiBarRight then WatchReturningBar(frame) end
     end
+end
+
+-- A generated anchor is safe to translate only while both the serialized
+-- row and the live point match. A default on an unchanged edge (e.g. the
+-- right-hand buffs) has a zero translation in the original geometry.
+local function ProjectedDefault(entry, anchor, prior, canvas, name, reservePlayer)
+    local a = entry.anchorInfo
+    if not a or a.relativeTo ~= "UIParent" or a.point ~= anchor.point or a.relativePoint ~= anchor.relativePoint
+        or not PublicLayoutNumber(a.offsetX) or not PublicLayoutNumber(a.offsetY)
+        or not PublicLayoutNumber(anchor.offsetX) or not PublicLayoutNumber(anchor.offsetY) then return end
+    local x,y = PointBase(anchor.relativePoint, prior)
+    local sx,sy = PointBase(anchor.relativePoint, canvas)
+    -- Both the geometry and the persisted anchor round to tenths.
+    if entry.isInDefaultPosition == false then
+        if math.abs(a.offsetX-anchor.offsetX-x+sx) >= .13
+            or math.abs(a.offsetY-anchor.offsetY-y+sy) >= .13 then return end
+    elseif not entry.isInDefaultPosition or math.abs(x-sx) > .1 or math.abs(y-sy) > .1
+        or not AnchorInfoMatches(a, anchor) then return
+    elseif name == "MultiBarRight" or name == "MultiBarLeft" then
+        -- Preserve the runtime gap between the two native RIGHT anchors.
+        return anchor
+    end
+    local dy = anchor.offsetY
+    if reservePlayer and name == "PersonalResourceDisplayFrame" and anchor.point == "BOTTOM"
+        and anchor.offsetX == -410 and dy == 380 then
+        -- Keep the native 34-unit pair below the linked unit and its cast strip.
+        dy = 300
+    end
+    return {point=a.point, relativePoint=a.relativePoint, offsetX=anchor.offsetX, offsetY=dy, saved=a}
 end
 
 -- When a HUD suite goes away the active copy may still have native
 -- single-screen defaults for the systems it used to own. Until Refresh,
 -- constrain only verified Modern defaults. Never rewrite the saved copy.
-local function ReturningModernDefaults(active, modern, rect, preset)
+local function ReturningModernDefaults(active, modern, rect, preset, signature, reservePlayer)
     local manager = _G.EditModeManagerFrame
-    if not manager or not manager.GetRegisteredSystemFrame or not ModernSpan(modern, rect)
-        or (Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider()) then return end
+    if not manager or not manager.GetRegisteredSystemFrame then return end
+    local prior, canvas
+    if signature then
+        -- A generated character row remains selected on Restore Window and
+        -- across different monitor pairs. Reconstruct its old translation
+        -- only to authenticate the saved point. Never accumulate deltas.
+        if not modern or not UsesModernStack(modern) or manager.editModeActive or not Geometry.ParseSignature
+            or (rect.isSpanned and not ModernSpan(modern, rect)) then return end
+        local l,b,r,t,w,h,span = Geometry.ParseSignature(signature)
+        if not span or not l or not b or not r or not t or not w or not h
+            or l < 0 or b < 0 or l >= r or b >= t or r > w or t > h then return end
+        prior = {left=l,bottom=b,right=r,top=t}
+        canvas = {left=0,bottom=0,right=w,top=h}
+    elseif not ModernSpan(modern, rect) or (Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider()) then
+        return
+    end
     local supported = {
         PlayerFrame=true, TargetFrame=true, FocusFrame=true, MinimapCluster=true,
         BuffFrame=true, DebuffFrame=true, GameTooltipDefaultContainer=true,
         MultiBarRight=true, MultiBarLeft=true, MicroMenuContainer=true,
-        BuffBarCooldownViewer=true, DamageMeter=true,
+        BuffBarCooldownViewer=true, DamageMeter=true, RaidWarningFrame=true,
     }
     local db = Offhand.db
     -- CanvasChat handles the actual preset outside the editor. Also cover
     -- its native preview, while respecting deliberate workspace docks.
-    if db.chatPosition == "GAME" and db.dockChat ~= false
+    if prior then
+        supported.PersonalResourceDisplayFrame, supported.ExternalDefensivesFrame = true, true
+    elseif db.chatPosition == "GAME" and db.dockChat ~= false
         and not (db.savedWorkspacePositions or {}).ChatFrame1 then supported.ChatFrame1 = true end
     local stock, defaults = {}, {}
     for _, entry in ipairs(modern.systems) do
@@ -2595,13 +2667,17 @@ local function ReturningModernDefaults(active, modern, rect, preset)
         local group = stock[entry.system]
         local source = group and group[entry.systemIndex or 0]
         local anchor = source and source.anchorInfo
-        if anchor and anchor.relativeTo == "UIParent" and not entry.anchorInfo2
-            and (preset or entry.isInDefaultPosition == true) and EntryAnchorsMatch(entry, source)
-            and not NativeModernAnchor(source, rect) and not ExternallyOwnedSystem(entry) then
+        if anchor and anchor.relativeTo == "UIParent" and not entry.anchorInfo2 and not source.anchorInfo2
+            and (prior or ((preset or entry.isInDefaultPosition == true) and EntryAnchorsMatch(entry, source)
+                and not NativeModernAnchor(source, rect))) and not ExternallyOwnedSystem(entry) then
             local ok, frame = pcall(manager.GetRegisteredSystemFrame, manager, entry.system, entry.systemIndex)
             if ok and frame and frame.GetName and not (frame.IsForbidden and frame:IsForbidden()) then
                 local name = frame:GetName()
-                if supported[name] and frame == _G[name] then defaults[frame] = anchor end
+                if supported[name] and frame == _G[name] then
+                    if prior then
+                        defaults[frame] = ProjectedDefault(entry, anchor, prior, canvas, name, reservePlayer)
+                    else defaults[frame] = anchor end
+                end
             end
         end
     end
@@ -2610,24 +2686,61 @@ end
 
 local modernResources = {"PersonalResourceDisplayFrame", "ExternalDefensivesFrame"}
 
+-- On a fresh login WoW can load a previous suite's generated layout
+-- before the preferred layout is selected. Fit the actual active copy
+-- without selecting it, saving it, or replacing the character's preference.
+local function ActiveModernRecord(preferred, active, id)
+    if not active or active.layoutName == preferred.generatedName then return preferred end
+    local records = OffhandCharDB.mainhandLayoutsByMode
+    local name = active.layoutName
+    if type(records) ~= "table" or type(name) ~= "string" or name == ""
+        or active.layoutType ~= ForeverCharacterLayoutType() then return preferred end
+    local row = records["standard:" .. name]
+    if type(row) == "table" and row.generatedName == name and row.generatedID == id
+        and row.modernProjection == 1 and row.sourcePreset and row.sourceID == 1
+        and not row.controllerLayout and not row.activationPending
+        and row.ownerGUID and row.ownerGUID == UnitGUID("player")
+        and IsNamedForPlayer(name, UnitName("player"), false) then return row end
+    return preferred
+end
+
 function Mainhand:RefreshModernRoots()
     if not Offhand.isForever or not self.UpdateModernRoots or (InCombatLockdown and InCombatLockdown()) then return end
     local record = type(OffhandCharDB) == "table" and OffhandCharDB.mainhandLayout
-    local rect, defaults, layoutID
+    local rect, defaults, layoutID, ownedRoots
     if Offhand.db and Offhand.db.enabled and record and record.modernProjection == 1
-        and not record.controllerLayout and not NativeGamepadInterface() and not HasExternalController()
-        and GeometrySignaturesMatch(record.geometrySignature, self:GetGeometrySignature()) then
+        and not record.controllerLayout and not NativeGamepadInterface() and not HasExternalController() then
+        local signature = self:GetGeometrySignature()
         local data, presets = EditModeData(), Presets()
         layoutID = data and data.activeLayout
         local active = data and ResolveActiveLayout(data, presets)
+        record = ActiveModernRecord(record, active, layoutID)
         if active and active.layoutName == record.generatedName and data.activeLayout == record.generatedID then
-            rect = self:GetRect()
-            if rect.isSpanned and record.sourcePreset and record.sourceID == 1
+            local current = GeometrySignaturesMatch(record.geometrySignature, signature)
+            local owned = record.sourcePreset and record.sourceID == 1
                 and not record.activationPending and record.ownerGUID and record.ownerGUID == UnitGUID("player")
+            -- Both managed columns are independent of the saved Edit Mode
+            -- points. On a monitor swap the right column can leave Mainhand
+            -- even when the suite supplies its own quest tracker.
+            ownedRoots = owned
+            if current or owned then rect = self:GetRect() end
+            local reserve = owned and Offhand.Bridges and Offhand.Bridges.HasRole
+                and Offhand.Bridges:HasRole("hud.classicPlayerOverlap")
+            if owned and record.geometrySignature and (reserve or record.geometrySignature ~= signature) then
+                defaults = ReturningModernDefaults(active, presets[1], rect, false, record.geometrySignature, reserve)
+            end
+            -- Systems handed back by a disabled suite still use the stock
+            -- preset, independent of the scale or side of the saved span.
+            -- Authenticate those defaults separately from projected rows.
+            if owned and rect and rect.isSpanned
                 and record.ownershipSignature and record.ownershipSignature ~= LayoutOwnershipSignature() then
                 local status = self:GetLayoutStatus(nil, record)
                 if status.configured and not status.currentOwnership and not status.suiteGainedOwnership then
-                    defaults = ReturningModernDefaults(active, presets[1], rect)
+                    local returning = ReturningModernDefaults(active, presets[1], rect)
+                    if returning then
+                        defaults = defaults or {}
+                        for frame, point in pairs(returning) do defaults[frame] = point end
+                    end
                 end
             end
         end
@@ -2664,7 +2777,7 @@ function Mainhand:RefreshModernRoots()
         local modern = Presets()[1]
         defaults = ReturningModernDefaults(modern, modern, rect, true)
     end
-    self:UpdateModernRoots(rect, provider or (pending and not stock))
+    self:UpdateModernRoots(rect, (provider and not ownedRoots) or (pending and not stock))
     if Geometry.IsPlayerCombatRestricted() or Offhand._loggingOut then return end
     -- Selecting the preset resets these independent points even when the
     -- monitor geometry is unchanged. Keep one owner for their restoration.

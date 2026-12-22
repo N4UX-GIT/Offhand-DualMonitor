@@ -1077,7 +1077,14 @@ assert(not capturedOpenPanels.ItemTextFrame and not capturedProfileOpenPanels.It
     "logout must keep an open book's position without persisting its reading session")
 ItemTextFrame = nil
 TestWorkspaceFrame.IsVisible = function() return false end
+local zoneExit
+addon.Canvas.ResetForeverMapZone = function(_, inWorld, event)
+    assert(not inWorld)
+    zoneExit = event
+end
 initOnEvent(nil, "PLAYER_LEAVING_WORLD")
+assert(zoneExit == "PLAYER_LEAVING_WORLD", "distinguish a loading screen from a combat reset")
+addon.Canvas.ResetForeverMapZone = nil
 assert(capturedOpenPanels.TestWorkspaceFrame == true,
     "a later teardown event must not overwrite the captured visibility snapshot")
 
@@ -1197,7 +1204,11 @@ do
     addon.RefreshMainhandLayoutAttention = function() end
     addon.ApplyFullLayout = function() end
     addon.RawMouse = nil
-    addon.Canvas = {}
+    local zoneEntry
+    addon.Canvas = {ResetForeverMapZone = function(_, inWorld, event)
+        assert(inWorld)
+        zoneEntry = event
+    end}
     addon.Viewport.GetMetrics = function() return {isSpanned = false} end
     addon.Onboarding = {Open = function() opened = opened + 1 end}
     addon.IsWelcomeDismissed = function() return true end
@@ -1213,6 +1224,8 @@ do
     local function Enter(first, initialLogin, reload)
         if first then addon._hasEnteredWorld = nil end
         initOnEvent(nil, "PLAYER_ENTERING_WORLD", initialLogin, reload)
+        assert(zoneEntry == "PLAYER_ENTERING_WORLD", "pass the zone transition to the persistent map")
+        zoneEntry = nil
         local count = 0
         while #queue > 0 do
             count = count + 1
@@ -1253,6 +1266,57 @@ do
     addon.db.restoreWorkspaceOnReload = false
     Enter(true, true, false)
     assert(not addon.Canvas.workspaceRestorePending, "disabled restoration must not arm a login request")
+end
+-- Exercise Init's actual timer ordering. On 71542 the map can be shown
+-- throughout the port, but only visible on the workspace after restoration.
+do
+    local now, timers, order = 0, {}, 0
+    C_Timer.After = function(delay, fn)
+        order = order + 1
+        timers[#timers+1] = {time=now+delay, order=order, fn=fn}
+    end
+    local function drain()
+        while #timers>0 do
+            assert(order<40, "map transfer did not settle")
+            table.sort(timers,function(a,b)
+                return a.time<b.time or (a.time==b.time and a.order<b.order)
+            end)
+            local timer=table.remove(timers,1)
+            now=timer.time
+            timer.fn()
+        end
+    end
+    local player, displayed, kind = 1453, 1453, "none"
+    local workspace, visible, requests = true, true, 0
+    addon.Viewport.GetMetrics=function() return {isSpanned=true} end
+    addon.db.persistentWorkspacePanels=true
+    addon.ApplyFullLayout=function() workspace=true end
+    addon.Canvas.RestorePersistentFrames=function() visible=true end
+    IsInInstance=function() return kind~="none",kind end
+    WorldMapFrame={
+        IsShown=function() return true end, IsVisible=function() return visible end,
+        IsMaximized=function() return false end, IsForbidden=function() return false end,
+        GetMapID=function() return displayed end,
+    }
+    C_Map={GetBestMapForUnit=function() return player end, OpenWorldMap=function(id)
+        assert(visible and workspace and not combat and id==player)
+        requests,displayed=requests+1,id
+    end}
+    assert(loadfile("Core/CanvasMapPresentation.lua"))("Offhand",addon)
+    addon.CanvasMapPresentation.InstallBehavior(addon.Canvas,{IsFrameOnWorkspace=function() return workspace end})
+    initOnEvent(nil,"PLAYER_ENTERING_WORLD",false,true)
+    drain()
+    assert(requests==0,"never infer a crossing from a reload")
+    initOnEvent(nil,"PLAYER_LEAVING_WORLD")
+    player,kind,workspace,visible=1460,"pvp",false,false
+    initOnEvent(nil,"PLAYER_ENTERING_WORLD",false,false)
+    drain()
+    assert(displayed==1460 and requests==1,"refresh WSG after Init restores the workspace")
+    player,kind,workspace,visible=1453,"none",false,false
+    initOnEvent(nil,"PLAYER_ENTERING_WORLD",false,false)
+    initOnEvent(nil,"ZONE_CHANGED_NEW_AREA")
+    drain()
+    assert(displayed==1453 and requests==2,"return once even with an unpaired entry and overlapping zone event")
 end
 print("PASS: lifecycle, entry notice resumption, disabled isolation and completed-setup preservation")
 

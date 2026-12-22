@@ -498,6 +498,9 @@ function Placement.InstallMainhand(Canvas, services)
         end
         reports[#reports + 1] = DescribeWorldMapView()
         if includeMapEscape and Offhand.isForever then
+            if self.DescribeForeverMapFollow then
+                reports[#reports + 1] = "World Map follow | " .. self:DescribeForeverMapFollow()
+            end
             local ok, detail = pcall(DescribeWorldMapEscape, IsFrameOnWorkspace)
             reports[#reports + 1] = "World Map Escape | " .. (ok and detail or "unavailable")
         end

@@ -3246,12 +3246,13 @@ do
         originalSetText(self, value)
         self.scripts.OnTextChanged(self)
     end
-    for _, match in ipairs({{display[2], 1}, {hud[3], 7}, {monitor[2], 2}, {workspaces[1], 6}}) do
+    for _, match in ipairs({{display[2], 1}, {hud[3], 7}, {monitor[2], 2}, {workspaces[1], 6},
+        {hud[2], 7, "damage numbers"}, {hud[2], 7, "floating combat text"}, {hud[2], 7, "crit"}}) do
         local target, tab = match[1], match[2]
         target.shown = true
-        input:SetText(target.sectionLabel)
-        assert(results:IsShown() and results.children[1].match.card == target
-            and results.children[1].match.tab.id == tab, "search must find the moved section on its new page")
+        input:SetText(match[3] or target.sectionLabel)
+        assert(results:IsShown() and results.children[1].match and results.children[1].match.card == target
+            and results.children[1].match.tab.id == tab, "settings search missed " .. input:GetText())
         input.scripts.OnEnterPressed(input)
         local offset = math.min(-select(5, target:GetPoint(1)),
             math.max(0, optPanel.scrollChild:GetHeight() - optPanel.scrollFrame:GetHeight()))

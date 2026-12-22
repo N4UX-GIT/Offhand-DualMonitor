@@ -113,7 +113,7 @@ function Policy.IsNativeDialogRoot(frame)
     -- Leave the native proc overlay to PositionForeverCenteredRoots.
     if Offhand.isForever and frame == _G.SpellActivationOverlayFrame then return true end
     if Offhand.isForever and frame == _G.TradeFrame then return true end
-    if Offhand.isForever and frame == _G.LFGInvitePopup then return true end
+    if Offhand.isForever and (frame == _G.LFGInvitePopup or frame == _G.PVPReadyDialog) then return true end
     if frame == _G.GuildInviteFrame or frame == _G.ChatConfigFrame
         or frame == _G.CooldownViewerLayoutDialog or frame == _G.CooldownViewerImportLayoutDialog then
         return true

@@ -194,48 +194,153 @@ function Map.InstallBehavior(Canvas, services)
         return false
     end
 
-    local previousZone, zoneGeneration = nil, 0
+    -- The player zone and the map being browsed are independent. Carry the
+    -- former through a port, even when the loading events are not paired.
+    local previousZone, previousArea, loading
+    local pending, lastFollow
     local function ReadMapID(id)
         if issecretvalue and issecretvalue(id) then return end
-        if type(id) == "number" and id > 0 then return id end
+        if type(id) == "number" and id > 0 and id < math.huge then return id end
     end
 
-    function Canvas:ResetForeverMapZone(inWorld)
-        zoneGeneration = zoneGeneration + 1
-        previousZone = nil
-        if inWorld and not InCombatLockdown() and C_Map and C_Map.GetBestMapForUnit then
-            previousZone = ReadMapID(C_Map.GetBestMapForUnit("player"))
+    local function PlayerArea()
+        if not IsInInstance then return end
+        local inside, kind = IsInInstance()
+        if issecretvalue and (issecretvalue(inside) or issecretvalue(kind)) then return end
+        if inside == false then return "world" end
+        if inside and kind == "pvp" then return "pvp" end
+    end
+
+    local function MapBlocker(map)
+        if not Offhand.db or not Offhand.db.enabled then return "disabled" end
+        if Offhand.db.persistentWorkspacePanels == false then return "nonpersistent" end
+        if GetWorldMapExternalOwner() then return "owner" end
+        if Offhand.Bridges and Offhand.Bridges:HasRole("map.cameraOwner") then return "camera" end
+        if Compatibility.GetWorldMapFadeAddon and Compatibility.GetWorldMapFadeAddon() then return "fade" end
+        if Map.IsNativeGamepadOwned(Canvas) then return "gamepad" end
+        if not map or map:IsForbidden() then return "unavailable" end
+        if not map:IsShown() then return "closed" end
+        if map:IsMaximized() then return "maximized" end
+    end
+
+    local function SampleZone(job)
+        local current = ReadMapID(C_Map.GetBestMapForUnit("player"))
+        local area = PlayerArea()
+        job.current, job.area = current, area
+        local crossing = area and job.from and area ~= job.from
+        if not job.old or not job.from then return "baseline", not current or not area end
+        if not job.port and not crossing and current == job.old then return "same-zone", job.samples < 2 end
+
+        -- Only the same open, windowed workspace map may follow. An explicit
+        -- close, manual selection or another owner cancels the whole request.
+        local map = WorldMapFrame
+        local blocker = MapBlocker(map)
+        if blocker then return blocker end
+        job.displayed = ReadMapID(map:GetMapID())
+        if job.displayed and job.displayed ~= job.old then
+            if job.displayed ~= current then return "browsing" end
+            return job.requests > 0 and "confirmed" or "already-current"
         end
+        if not current or not area or current == job.old or (job.port and not crossing) then
+            return "waiting-zone", true
+        end
+        if not crossing and area ~= "world" then return "same-instance" end
+        if job.target and current ~= job.target then return "destination-changed" end
+        job.target = current
+        local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
+        if not metrics then return "waiting-viewport", crossing end
+        if not metrics.isSpanned then return "unspanned" end
+        if not job.displayed or not map:IsVisible() or not IsFrameOnWorkspace(map) then
+            return "waiting-layout", crossing
+        end
+        if job.requests >= 2 then return "unchanged" end
+        -- Let Blizzard process WORLD_MAP_OPEN and rebuild its own quest pins.
+        -- Read back on a later tick before considering one retry on a port.
+        job.requests = job.requests + 1
+        if not pcall(C_Map.OpenWorldMap, current) then return "request-error" end
+        if ReadMapID(map:GetMapID()) == current then
+            job.displayed = current
+            return "confirmed"
+        end
+        return "unchanged", crossing
     end
 
-    local function RequestForeverZone()
-        if not (C_Timer and C_Timer.After and C_Map and C_Map.GetBestMapForUnit and C_Map.OpenWorldMap)
-            or InCombatLockdown() then return end
-        zoneGeneration = zoneGeneration + 1
-        local ticket = zoneGeneration
-        local function Sample(retried)
-            if ticket ~= zoneGeneration or InCombatLockdown() then return end
-            local current = ReadMapID(C_Map.GetBestMapForUnit("player"))
-            if not current or current == previousZone then
-                if not retried then C_Timer.After(1, function() Sample(true) end) end
+    -- Init restores layout and persistent windows at 0.5s. Check after
+    -- that pass, then allow late instance, map and visibility data to settle.
+    local delays = {0.75, 0.75, 1.5, 2, 3}
+    local function QueueSample(job)
+        if job.timer or InCombatLockdown() then return end
+        local function Sample()
+            if pending ~= job or job.timer ~= Sample or Offhand._loggingOut then return end
+            job.timer = nil
+            if InCombatLockdown() then return end
+            job.samples = job.samples + 1
+            local result, retry = SampleZone(job)
+            job.result = result
+            if retry and job.samples < #delays then
+                QueueSample(job)
                 return
             end
-            local old = previousZone
-            previousZone = current
-            if not old or not Offhand.db or not Offhand.db.enabled or Offhand.db.persistentWorkspacePanels == false
-                or GetWorldMapExternalOwner()
-                or (Offhand.Bridges and Offhand.Bridges:HasRole("map.cameraOwner"))
-                or (Compatibility.GetWorldMapFadeAddon and Compatibility.GetWorldMapFadeAddon())
-                or IsInInstance() or Map.IsNativeGamepadOwned(Canvas) then return end
-            local metrics = Offhand.Viewport and Offhand.Viewport:GetMetrics()
-            local map = WorldMapFrame
-            if metrics and metrics.isSpanned and map and not map:IsForbidden() and map:IsVisible()
-                and not map:IsMaximized() and IsFrameOnWorkspace(map) and ReadMapID(map:GetMapID()) == old then
-                -- Blizzard handles WORLD_MAP_OPEN and owns the quest pin refresh.
-                C_Map.OpenWorldMap(current)
+            pending = nil
+            -- A new instance type with the original zone ID is a mixed
+            -- reading. Keep the known pair for a later real zone event.
+            if result == "waiting-zone" then job.result = "zone-timeout" end
+            if job.current and job.area and (job.current ~= job.old or not job.from) then
+                previousZone, previousArea = job.current, job.area
+            elseif job.port and not job.area then
+                previousZone, previousArea = nil, nil
             end
+            if job.port or job.area ~= job.from or job.requests > 0 then lastFollow = job end
         end
-        C_Timer.After(0.5, Sample)
+        job.timer = Sample
+        C_Timer.After(delays[job.samples + 1], Sample)
+    end
+
+    local function RequestForeverZone(port)
+        if not (C_Timer and C_Timer.After and C_Map and C_Map.GetBestMapForUnit and C_Map.OpenWorldMap)
+            or loading or Offhand._loggingOut then return end
+        if not pending then
+            pending = {old = previousZone, from = previousArea, samples = 0, requests = 0}
+        end
+        if port then pending.port = true end
+        QueueSample(pending)
+    end
+
+    function Canvas:DescribeForeverMapFollow()
+        local job = pending
+        if not job or (not job.port and job.requests == 0 and job.from == job.area) then job = lastFollow end
+        if not job then return "baseline=" .. (previousArea or "?") .. "/" .. (previousZone or "?") end
+        return string.format("%s %s/%s -> %s/%s | displayed=%s | samples=%d | requests=%d | result=%s",
+            job.port and "entry" or "zone", job.from or "?", job.old or "?", job.area or "?",
+            job.current or "?", job.displayed or "?", job.samples, job.requests, job.result or "pending")
+    end
+
+    function Canvas:ResetForeverMapZone(inWorld, event)
+        if event == "PLAYER_LOGOUT" then
+            previousZone, previousArea, pending, lastFollow, loading = nil, nil, nil, nil, true
+            return
+        elseif event == "PLAYER_LEAVING_WORLD" then
+            -- Never carry an unfinished transfer across a second departure.
+            if pending and pending.port then
+                previousZone, previousArea = pending.current, pending.area
+            end
+            pending, loading = nil, true
+            return
+        elseif event == "PLAYER_ENTERING_WORLD" then
+            loading = false
+        end
+        if not inWorld then
+            if pending then pending.timer = nil end -- resume after combat
+            return
+        end
+        if loading or not (C_Map and C_Map.GetBestMapForUnit) then return end
+        if not previousZone and not InCombatLockdown() and not pending then
+            previousZone, previousArea = ReadMapID(C_Map.GetBestMapForUnit("player")), PlayerArea()
+            if previousZone and previousArea then return end
+        end
+        if pending or not previousZone or not previousArea or event == "PLAYER_ENTERING_WORLD" then
+            RequestForeverZone(event == "PLAYER_ENTERING_WORLD" and previousZone ~= nil)
+        end
     end
 
     function Canvas:RequestPersistentWorldMapRefocus(zoneChanged)

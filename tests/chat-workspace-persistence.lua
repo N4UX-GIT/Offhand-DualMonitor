@@ -1738,6 +1738,18 @@ do
     span = wide
     bridge:Refresh("layout")
     assert(writes == 5 and chat.insets[2] == 30, "another owner's insets survive release")
+    local priorEUI, priorDPP=EllesmereUI,DefaultUIPlusPlus
+    EllesmereUI,DefaultUIPlusPlus={},nil
+    local suite=fixture.API.GetBridgeNamespace("EllesmereUI")
+    suite.RestoredChatObstacles=function() return Minimap,bags,DefaultUIPlusPlusUnitPlayer end
+    chat.insets[2],chat.renderedInset=0,0
+    span=nil
+    bridge:Refresh("layout")
+    assert(chat:GetLeft()==12,"restored chat covered Classic HUD")
+    span=wide
+    bridge:Refresh("layout")
+    assert(chat.insets[2]==0 and chat:GetLeft()==1895,"restored chat did not release")
+    EllesmereUI,DefaultUIPlusPlus=priorEUI,priorDPP
 
     -- Raw values from the 2560 x 1369 -> 5120 x 1440 transition. Only a
     -- ticker follows the layout dispatch inside the geometry transition.
@@ -1769,6 +1781,67 @@ do
     view, span = wide, wide
     bridge:Refresh("tick")
     assert(chat.insets[2] == 3130.997802734375, "an explicit foreign inset change supersedes the resize correction")
+    -- Live 250 primary window at 70%. OnSizeChanged persists the raw point
+    -- and size, so both must stay untouched even during a temporary fit.
+    local savedPoint={"TOPLEFT",UIParent,"TOPLEFT",1649.23,-20.5126}
+    local function landscape(k)
+        return {isSpanned=true,screenWidth=5120/k,screenHeight=1440/k,
+            gameLeft=2560/k,gameRight=5120/k,gameBottom=0,gameTop=1440/k,
+            workspaceLeft=0,workspaceRight=2560/k,workspaceBottom=0,workspaceTop=1440/k}
+    end
+    local k=1.3125
+    view=landscape(k)
+    span=view
+    chat.scale, chat.effectiveScale, chat.points, chat.insets = 1,1,{savedPoint},{0,0,0,0}
+    chat:SetSize(434.25,1150)
+    chat.SetSize=function() error("temporary chat fit changed provider size") end
+    chat.GetEffectiveScale=function(self) return self.scale end
+    local changes=0
+    chat.SetScale=function(self,s) self.scale=s;changes=changes+1 end
+    version="251";bridge:Refresh("layout");assert(changes==0)
+    version="250"
+    fixture._displayGeometryTransitionActive=true
+    bridge:Refresh("layout")
+    assert(changes==0, "no chat writes during a display transition")
+    fixture._displayGeometryTransitionActive=false
+    bridge:DisplaySettled() -- before the next half-second bridge tick
+    assert(chat.scale>.9 and (chat.width+savedPoint[4])*chat.scale*k < 2560
+        and (chat.height-savedPoint[5])*chat.scale*k < 1440, "70% chat crossed the seam or bottom edge")
+    bridge:Refresh("tick");bridge:Refresh("layout")
+    assert(changes==1 and chat.points[1]==savedPoint and chat.height==1150, "stable provider anchor")
+    view=landscape(1.2);span=view;bridge:Refresh("tick")
+    assert(chat.scale==1 and changes==2, "64% must release the temporary scale")
+    view={isSpanned=true,screenWidth=4000/k,screenHeight=2560/k,
+        gameLeft=0,gameRight=2560/k,gameBottom=0,gameTop=1440/k,
+        workspaceLeft=2560/k,workspaceRight=4000/k,workspaceBottom=0,workspaceTop=2560/k}
+    span=view;bridge:Refresh("layout")
+    assert(-chat.insets[1]*k>=2560 and chat.scale==1, "chat title in dead area above Mainhand")
+    local portrait=view
+    chat.insets[1]=-2243.3 -- native rescale on Restore Window, no Lua setter
+    view,span=single,nil
+    DefaultUIPlusPlus=nil
+    bridge:Refresh("layout")
+    assert(chat.insets[1]==0 and chat.points[1]==savedPoint,"portrait inset pinned chat to the restored right edge")
+    view,span=portrait,portrait
+    bridge:Refresh("layout")
+    chat:SetClampRectInsets(-2243.3,0,0,0)
+    view,span=single,nil
+    bridge:Refresh("layout")
+    assert(chat.insets[1]==-2243.3,"removed an explicit provider write")
+    chat:SetClampRectInsets(0,0,0,0)
+    view,span=portrait,portrait
+    bridge:Refresh("layout")
+    view=landscape(k);span=view;bridge:Refresh("layout")
+    assert(chat.scale<1 and chat.insets[1]==0, "portrait clamp survived the return to landscape")
+    chat.scale=.82;bridge:Refresh("tick")
+    assert(chat.scale==.82, "foreign scale overwritten")
+    span=nil;bridge:Refresh("layout")
+    chat.scale=1;span=view;bridge:Refresh("layout")
+    assert(chat.scale<1)
+    chat:StartSizing()
+    bridge:Refresh("layout")
+    assert(chat.scale==1 and chat.points[1]==savedPoint, "manual resize trapped by correction")
+    view,span=wide,wide
     UIParent.GetWidth, UIParent.GetHeight = oldWidth, oldHeight
     Minimap, DefaultUIPlusPlus, C_AddOns = oldMap, oldDPP, oldAddons
     DefaultUIPlusPlusUnitPlayer, DefaultUIPlusPlusBarBagsButton1 = oldPlayer, oldBags

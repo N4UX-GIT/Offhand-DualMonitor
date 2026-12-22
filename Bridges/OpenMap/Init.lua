@@ -30,6 +30,10 @@ local bridge = {
     contract = API.BRIDGE_CONTRACT,
     mapProvider = Provider,
     data = {
+        diagnostics = {
+            { slot = "mapPlacement", order = 10, label = "OpenMap",
+                detect = {loaded="OpenMap", forever=true}, value = namespace.PlacementDiagnostics },
+        },
         ownership = {
             -- OpenMap holds mapFade itself while its world map is active; its
             -- existing update path applies a changed preference to the map.

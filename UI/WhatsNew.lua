@@ -8,6 +8,9 @@ Offhand.WhatsNew = WhatsNew
 -- See docs/ADDON-RELEASE-NOTICES.md before updating either value.
 local storeVersion = "2.1.9-beta.4"
 local releases = {
+    ["2.1.5-beta.55"] = { pages = {"SUMMARY"}, prefix = "WHATS_NEW_54_",
+        foreverPages = {"HUD", "SCALE", "ADDONS", "WINDOWS", "PLACEMENT"},
+        pageKeys = { SCALE = "WHATS_NEW_55_RECOVERY", PLACEMENT = "WHATS_NEW_55_PLACEMENT" } },
     ["2.1.5-beta.54"] = { pages = {"SUMMARY"}, prefix = "WHATS_NEW_54_",
         foreverPages = {"HUD", "SCALE", "ADDONS", "WINDOWS"} },
     ["2.1.5-beta.53"] = { pages = {"REGIONS"}, prefix = "WHATS_NEW_53_",
@@ -247,7 +250,7 @@ local function SetPage(f, page, metrics)
             f.heading:SetText(L.WHATS_NEW_SPAN_VERSION_TITLE)
             message = f.spanReminder
         else
-            local key = release.prefix .. pages[page]
+            local key = release.pageKeys and release.pageKeys[pages[page]] or release.prefix .. pages[page]
             f.heading:SetText(L[key .. "_TITLE"])
             message = L[key .. "_BODY"]
         end
@@ -347,12 +350,13 @@ function WhatsNew:Dismiss()
 end
 
 function WhatsNew:IsShown()
-    return dialog and dialog:IsShown()
+    return dialog and dialog:IsShown() or Offhand.ScaleRecovery and Offhand.ScaleRecovery:IsShown()
 end
 
 function WhatsNew:Interrupt()
     self.afterDismiss = nil
-    if self:IsShown() then dialog:Hide() end
+    if dialog and dialog:IsShown() then dialog:Hide() end
+    if Offhand.ScaleRecovery then Offhand.ScaleRecovery:Interrupt() end
 end
 
 local recoveryChoices = { OFFHAND_FOREVER_SINGLE_SCREEN_LAYOUT = true, OFFHAND_FOREVER_RESTORE_LAYOUT = true }
@@ -562,6 +566,7 @@ local function CreateDialog()
 end
 
 function WhatsNew:Open(metrics)
+    if Offhand.ScaleRecovery and Offhand.ScaleRecovery:IsShown() then return false end
     local release = releases[Offhand.fullVersion]
     if RecoveryChoiceVisible() or Offhand:IsBlizzardInputReserved()
         or release and release.pages and InCombatLockdown() then return false end
@@ -611,7 +616,10 @@ function WhatsNew:Open(metrics)
 end
 
 function WhatsNew:MaybeShow(metrics, afterDismiss)
-    if not self:HasUnseenRelease() then return false end
+    local review = Offhand.ScaleRecovery
+    if review then review.entry = afterDismiss end
+    local offer = review and review:CanOffer(metrics)
+    if not offer and not self:HasUnseenRelease() then return false end
     if RecoveryChoiceVisible() or Offhand.HUD and Offhand.HUD.foreverMismatchConfirmationPending then
         self.afterRecovery = afterDismiss
         return true
@@ -625,6 +633,11 @@ function WhatsNew:MaybeShow(metrics, afterDismiss)
                 afterDismiss()
             end)
         end
+        return true
+    end
+    if offer and not (dialog and dialog:IsShown()) then
+        self.afterDismiss = afterDismiss
+        review:Show(metrics)
         return true
     end
     if not self:Open(metrics) then return false end

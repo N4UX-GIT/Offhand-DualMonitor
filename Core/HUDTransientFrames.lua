@@ -169,20 +169,22 @@ function Transient.Install(HUD, services)
             (left + right) / 2 * factor + (original[4] or 0), (bottom + top) / 2 * factor + (original[5] or 0) }
     end
 
-    -- Forever 71542 uses distinct prompts for an invitation, a request to
-    -- join, looting a bound item and confirming a roll. Role invites use a
-    -- special frame sorted after the four ordinary dialogs.
+    -- Place these pooled dialogs on Show even outside combat. The leave
+    -- confirmation is separate from the special battleground queue dialog.
+    local immediatePopupKinds = {
+        PARTY_INVITE = true, CONFIRM_LEAVE_BATTLEFIELD = true,
+    }
     local combatPopupKinds = {
-        PARTY_INVITE = true, GROUP_INVITE_CONFIRMATION = true,
-        LOOT_BIND = true, CONFIRM_LOOT_ROLL = true,
+        GROUP_INVITE_CONFIRMATION = true, LOOT_BIND = true, CONFIRM_LOOT_ROLL = true,
     }
     local failedCombatRoots
-    local function PositionCombatPopup(dialog)
+    local function PositionStockPopup(dialog)
         local shown = dialog:IsShown()
         if not IsPlainValue(shown) or not shown then return end
         local root = dialog
         for depth = 1, 5 do
-            if not IsPooledPopup(root) and not (depth == 1 and root == _G.LFGInvitePopup) then return end
+            if not IsPooledPopup(root) and not (depth == 1 and
+                (root == _G.LFGInvitePopup or root == _G.PVPReadyDialog)) then return end
             if not CanMoveCombatPopup(root) then return end
             local original = ReadPopupPoint(root)
             if not original or original[1] ~= "TOP" then return end
@@ -204,8 +206,10 @@ function Transient.Install(HUD, services)
                 if wrote and read and SamePopupPoint(actual, desired) then
                     specialPopupPoints[root] = { original = original, applied = desired }
                 else
-                    failedCombatRoots = failedCombatRoots or {}
-                    failedCombatRoots[root] = true
+                    if InCombatLockdown() then
+                        failedCombatRoots = failedCombatRoots or {}
+                        failedCombatRoots[root] = true
+                    end
                     if not read or not SamePopupPoint(actual, original) then pcall(Apply, original) end
                 end
                 return
@@ -215,18 +219,120 @@ function Transient.Install(HUD, services)
         end
     end
 
-    local function PositionForeverCombatPopups()
-        if Offhand._loggingOut or not InCombatLockdown()
-            or not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect then return end
-        -- SetUpPosition can replace the root under an already visible
-        -- prompt. Preserve every native link and leave button handling alone.
+    local function DialogShown(frame)
+        if not frame or not frame.IsShown then return false end
+        local ok, shown = pcall(frame.IsShown, frame)
+        return ok and IsPlainValue(shown) and shown == true
+    end
+
+    -- Use known frame identities, never invite text, sender names or popup data.
+    local function DescribeInvite(frame)
+        local function Label(frame)
+            if frame == UIParent then return "UIParent" end
+            if frame then
+                for _, name in ipairs(specialPopupNames) do
+                    if frame == _G[name] then return name end
+                end
+            end
+            return "other"
+        end
+        local forbidden = frame:IsForbidden()
+        if not IsPlainValue(forbidden) or forbidden or not DialogShown(frame) then return end
+        if not frame.IsAnchoringRestricted or not frame.IsAnchoringSecret then return "anchor=unavailable" end
+        local restricted, secret = frame:IsAnchoringRestricted(), frame:IsAnchoringSecret()
+        if not IsPlainValue(restricted) or restricted or not IsPlainValue(secret) or secret then
+            return "anchor=restricted"
+        end
+        local p, scale, parent = ReadPopupPoint(frame), frame:GetEffectiveScale(), frame:GetParent()
+        if not p or not OrdinaryNumber(scale) or not IsPlainValue(parent) then return "anchor=unavailable" end
+        local gate = frame == _G.GuildInviteFrame and "deferred" or (CanMoveCombatPopup(frame) and "pass" or "blocked")
+        if failedCombatRoots and failedCombatRoots[frame] then gate = "rejected" end
+        return string.format("parent=%s scale=%.3f anchor=%s/%s/%s(%.1f,%.1f) combatChecks=%s",
+            Label(parent), scale, p[1], Label(p[2]), p[3], p[4], p[5], gate)
+    end
+
+    -- Recheck the stock anchor once after the normal next-frame pass. Keep a
+    -- session-only reading so the player can answer before running diagnostics.
+    local lastBattlegroundPlacement, battlegroundCheckPending
+    local function CheckBattlegroundPrompt()
+        if battlegroundCheckPending or not C_Timer or not C_Timer.After then return end
+        lastBattlegroundPlacement, battlegroundCheckPending = nil, true
+        C_Timer.After(0.25, function()
+            battlegroundCheckPending = nil
+            local ready = _G.PVPReadyDialog
+            if Offhand._loggingOut or not Offhand.db or not Offhand.db.enabled
+                or not Offhand.db.seamRedirect or not DialogShown(ready) then return end
+            pcall(PositionStockPopup, ready)
+            local ok, detail = pcall(DescribeInvite, ready)
+            if ok and detail then
+                lastBattlegroundPlacement = "last PVPReadyDialog combat=" .. (InCombatLockdown() and "yes" or "no")
+                    .. " " .. detail
+            end
+        end)
+    end
+
+    function HUD:GetForeverInviteDiagnostics()
+        if not Offhand.isForever then return end
+        local reports = {}
+        local function Add(kind, frame)
+            if not IsPlainValue(frame) or not frame then return end
+            local ok, info = pcall(DescribeInvite, frame)
+            if ok and info then reports[#reports+1] = kind .. " " .. info end
+        end
         if StaticPopup_FindVisible then
-            for which in pairs(combatPopupKinds) do
-                local ok, dialog = pcall(StaticPopup_FindVisible, which)
-                if ok and IsPlainValue(dialog) and dialog then pcall(PositionCombatPopup, dialog) end
+            for _, kind in ipairs({"PARTY_INVITE", "GROUP_INVITE_CONFIRMATION"}) do
+                local ok, frame = pcall(StaticPopup_FindVisible, kind)
+                if ok then Add(kind, frame) end
             end
         end
-        if _G.LFGInvitePopup then pcall(PositionCombatPopup, _G.LFGInvitePopup) end
+        Add("LFGInvitePopup", _G.LFGInvitePopup)
+        Add("PVPReadyDialog", _G.PVPReadyDialog)
+        Add("GuildInviteFrame", _G.GuildInviteFrame)
+        if lastBattlegroundPlacement and not DialogShown(_G.PVPReadyDialog) then
+            reports[#reports+1] = lastBattlegroundPlacement
+        end
+        if #reports > 0 then
+            return "redirect=" .. (Offhand.db and Offhand.db.seamRedirect and "on" or "off")
+                .. " | " .. table.concat(reports, " | ")
+        end
+    end
+
+    -- The return value signals that Blizzard has this prompt in its stack.
+    -- It may still be hidden until StaticPopup_Show finishes.
+    local function PositionVisiblePrompt(which)
+        if not StaticPopup_FindVisible then return end
+        local ok, dialog = pcall(StaticPopup_FindVisible, which)
+        if not ok or not IsPlainValue(dialog) or not dialog then return end
+        pcall(PositionStockPopup, dialog)
+        return true
+    end
+
+    local function PositionPriorityPrompts()
+        local recheck
+        for which in pairs(immediatePopupKinds) do
+            if PositionVisiblePrompt(which) then recheck = true end
+        end
+        -- PVPReadyDialog_Display uses StaticPopupSpecial_Show. It has no
+        -- StaticPopup_FindVisible key, and the port can expire during combat.
+        local ready = _G.PVPReadyDialog
+        if DialogShown(ready) then
+            pcall(PositionStockPopup, ready)
+            return true
+        end
+        return recheck
+    end
+
+    local function PositionImmediatePopups()
+        if Offhand._loggingOut or not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect then return end
+        -- Combat can start between Show and the first timer. Use the same
+        -- strict stock-root checks on both sides of that boundary.
+        local recheck = PositionPriorityPrompts()
+        if not InCombatLockdown() then return recheck end
+        -- SetUpPosition can replace the root under an already visible
+        -- prompt. Preserve every native link and leave button handling alone.
+        for which in pairs(combatPopupKinds) do PositionVisiblePrompt(which) end
+        if _G.LFGInvitePopup then pcall(PositionStockPopup, _G.LFGInvitePopup) end
+        return recheck
     end
 
     function HUD:PositionPremadeGroupDialogs(m, preparing)
@@ -431,11 +537,6 @@ function Transient.Install(HUD, services)
 
     local foreverDialogPlacementPending, foreverDialogCombatPending
     local foreverPopupPending, foreverTradePending
-    local function DialogShown(frame)
-        if not frame or not frame.IsShown then return false end
-        local ok, shown = pcall(frame.IsShown, frame)
-        return ok and IsPlainValue(shown) and shown == true
-    end
     local function SettleForeverDialogs()
         if Offhand._loggingOut then return end
         if InCombatLockdown() then
@@ -455,14 +556,39 @@ function Transient.Install(HUD, services)
         if popupPending then HUD:PositionPremadeGroupDialogs() end
     end
 
+    local priorityCheckPending
+    local function QueueDialogCheck(priority)
+        if Offhand._loggingOut or not C_Timer or not C_Timer.After then return end
+        if priority then priorityCheckPending = true end
+        if foreverDialogPlacementPending or (foreverDialogCombatPending and not priorityCheckPending) then return end
+        foreverDialogPlacementPending = true
+        C_Timer.After(0, function()
+            foreverDialogPlacementPending = false
+            -- A later writer may restore Blizzard's stock point after Show.
+            -- Re-resolve the prompts once, even if another popup is waiting
+            -- for combat to end. Never retain a pooled frame across ticks.
+            local recheck = priorityCheckPending
+            priorityCheckPending = nil
+            if recheck and not Offhand._loggingOut and InCombatLockdown()
+                and Offhand.db and Offhand.db.enabled and Offhand.db.seamRedirect then
+                PositionPriorityPrompts()
+            end
+            SettleForeverDialogs()
+        end)
+    end
+
     local function HookPremadeGroupPlacement()
         if not (Offhand.isRetail or Offhand.isForever) or not hooksecurefunc then return end
         if Offhand.isForever and type(StaticPopup_Show) == "function" and not specialPopupHooks.StaticPopup_Show then
             specialPopupHooks.StaticPopup_Show = true
             hooksecurefunc("StaticPopup_Show", function(which)
                 if not IsPlainValue(which) then return end
-                if combatPopupKinds[which] then
-                    PositionForeverCombatPopups()
+                if immediatePopupKinds[which] or combatPopupKinds[which] then
+                    PositionImmediatePopups()
+                    if immediatePopupKinds[which] and not Offhand._loggingOut then
+                        foreverPopupPending = true
+                        QueueDialogCheck(true)
+                    end
                 elseif type(which) == "string" and which:match("^OFFHAND_")
                     and StaticPopupDialogs and StaticPopupDialogs[which]
                     and StaticPopupDialogs[which].offhandPlaceOnShow then
@@ -482,9 +608,14 @@ function Transient.Install(HUD, services)
                 specialPopupHooks[name] = true
                 hooksecurefunc(name, function(dialog)
                     if Offhand.isForever then
+                        local priority
                         if name == "StaticPopup_SetUpPosition" or (name == "StaticPopupSpecial_Show"
-                            and IsPlainValue(dialog) and dialog and dialog == _G.LFGInvitePopup) then
-                            PositionForeverCombatPopups()
+                            and IsPlainValue(dialog) and dialog
+                            and (dialog == _G.LFGInvitePopup or dialog == _G.PVPReadyDialog)) then
+                            priority = PositionImmediatePopups()
+                            if priority and name == "StaticPopupSpecial_Show" and dialog == _G.PVPReadyDialog then
+                                CheckBattlegroundPrompt()
+                            end
                         end
                         if Offhand._loggingOut or not C_Timer or not C_Timer.After then return end
                         local trade = _G.TradeFrame
@@ -498,15 +629,8 @@ function Transient.Install(HUD, services)
                         elseif not foreverTradePending then
                             return
                         end
-                        if foreverDialogPlacementPending or foreverDialogCombatPending then
-                            return
-                        end
                         -- Native popup focus and UIPanel writes finish before recovery.
-                        foreverDialogPlacementPending = true
-                        C_Timer.After(0, function()
-                            foreverDialogPlacementPending = false
-                            SettleForeverDialogs()
-                        end)
+                        QueueDialogCheck(priority)
                         return
                     end
                     -- SetUpPosition runs before Show; include that pending root.

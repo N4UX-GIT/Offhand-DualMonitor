@@ -17,6 +17,8 @@ dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/Bartender4/Bridg
 local compatibility = assert(addon.HUDCompatibility)
 do
     addon.isForever = true
+    assert(compatibility.IsForeverEditModeFrame(nil, "PrivateRaidBossEmoteFrameAnchor"),
+        "void rescue must not detach the boss emote from RaidWarningFrame")
     for _, name in ipairs({"BuffFrame", "DebuffFrame", "ExternalDefensivesFrame"}) do
         local aura = { GetName = function() return name end }
         assert(compatibility.IsForeverEditModeFrame(aura, name),

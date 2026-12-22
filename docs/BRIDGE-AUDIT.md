@@ -17,7 +17,7 @@ This source check finds conventional call sites and a Lua test referencing each 
 - [DaylightUI/Core.lua](../Bridges/DaylightUI/Core.lua) Bridge-owned game area and layout helpers.
 - [DaylightUI/Placement.lua](../Bridges/DaylightUI/Placement.lua) Retarget selected points in place and rebind full-area covers.
 - [DaylightUI/Scenes.lua](../Bridges/DaylightUI/Scenes.lua) Scene regions, masks and animation layout.
-- [DefaultUIPlusPlus/Layout.lua](../Bridges/DefaultUIPlusPlus/Layout.lua) Temporarily offset a single DPP zone anchor outside combat. Restore only if the zone, points and projected offsets still match. See [preset tests](../tests/hud-profile-transfer.lua).
+- [DefaultUIPlusPlus/Layout.lua](../Bridges/DefaultUIPlusPlus/Layout.lua) Temporarily offset a verified DPP zone anchor outside combat. Replay the unchanged tracker holder point once after a clamp change so DPP recalculates height. Restore only matching projections. See [preset tests](../tests/hud-profile-transfer.lua).
 - [DialogueUI/Bridge.lua](../Bridges/DialogueUI/Bridge.lua) Replay more than two mixed relative anchors under a feature guard.
 - [Shared/HUDPreview.lua](../Bridges/Shared/HUDPreview.lua) Offhand preview controls, confirmation panel and monitor diagrams.
 - [Shared/HUDProfiles.lua](../Bridges/Shared/HUDProfiles.lua) Offhand suite chooser, title and buttons inside Mainhand.

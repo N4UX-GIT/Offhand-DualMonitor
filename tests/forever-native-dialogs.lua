@@ -194,6 +194,14 @@ addon.HUDTransientFrames.Install(hud, {
     Points = points, Prepare = function() end,
     Anchor = function() error("native popup stack must retain its links") end,
 })
+if arg and arg[1]=="--party-replay" then
+    dofile("tests/support/forever-party-invite-replay.lua")({
+        hud=hud, metrics=metrics, flush=flush, leaveCombat=leaveCombat, frame=frame,
+        setCombat=function(value) combat=value end,
+    })
+    assert(combatWriteAttempts==0 and nativeLifecycleAttempts==0)
+    return
+end
 hud:HookMainhandTransientFrames()
 local firstHookCount = hookCount
 hud:HookMainhandTransientFrames()
@@ -202,6 +210,7 @@ assert(StaticPopupSpecial_Show(GuildInviteFrame) == "native-show")
 assert(GuildInviteFrame.points[1][3] == "TOP", "wait for native focus handling")
 flush()
 assert(GuildInviteFrame.points[1][4] == 2925 and GuildInviteFrame.points[1][5] == 962)
+assert(hud:GetForeverInviteDiagnostics():find("GuildInviteFrame parent=UIParent",1,true))
 assert(ShowUIPanel(ChatConfigFrame) == "native-panel")
 flush()
 assert(GetUIPanelAttribute == nil, "the Forever panel manager's attribute reader is private")
@@ -277,6 +286,76 @@ assert(ChatConfigFrame.points[1][3] == "TOP")
 
 metrics.isSpanned = true
 ChatConfigFrame.shown = false
+-- The ordinary party invite can open just before combat, then lose any
+-- permission to reposition. It must already be on Mainhand before the tick.
+do
+    StaticPopup1.allowCombatPlacement = true
+    local invite = StaticPopup_Show("PARTY_INVITE")
+    local function assertCentered(why)
+        local p = invite.points[1]
+        assert(p[1]=="TOP" and p[2]==UIParent and p[3]=="BOTTOMLEFT" and p[4]==2925 and p[5]==962, why)
+    end
+    assertCentered("party invite must be placed before entering combat on the next update")
+    local placed = invite.writes
+    combat, invite.allowCombatPlacement = true, false
+    flush()
+    assertCentered("the first combat update must retain an already placed invite")
+    assert(invite.writes==placed and #combatQueue==1)
+    leaveCombat()
+    assert(invite.writes==placed, "do not nudge a stable invite at combat end")
+    StaticPopup_Hide()
+    flush()
+
+    -- Another dialog already has a post-combat retry. Blizzard or a later
+    -- hook can restore the stock anchor during the new invite's show.
+    combat, invite.allowCombatPlacement = true, true
+    StaticPopup_Show("QUEST_ACCEPT")
+    flush()
+    StaticPopup_Hide()
+    StaticPopup_Show("PARTY_INVITE")
+    assertCentered("place even when a post-combat retry is already pending")
+    invite.points = {{"TOP",UIParent,"TOP",0,-135}}
+    flush()
+    assertCentered("a late stock reset must recover during combat")
+    assert(#combatQueue==1 and #queued==0, "the immediate retry must be bounded")
+    local stable = invite.writes
+    UpdateUIPanelPositions()
+    flush()
+    assert(invite.writes==stable, "a stable invite must not be rewritten")
+    StaticPopup_SetUpPosition(invite)
+    assertCentered("native stack reflow must be handled immediately")
+    invite.points = {{"TOP",UIParent,"TOP",0,-135}}
+    flush()
+    assertCentered("late reset after a second stack reflow")
+    -- A delayed check may never take over another dialog using this slot.
+    StaticPopup_Hide()
+    StaticPopup_Show("PARTY_INVITE")
+    StaticPopup_Hide()
+    StaticPopup_Show("QUEST_ACCEPT")
+    stable = invite.writes
+    flush()
+    assert(invite.writes==stable and invite.points[1][3]=="TOP" and #queued==0)
+    StaticPopup_Hide()
+    -- Each guard must be re-evaluated at the time of the check, even after
+    -- the original stock point has already passed every check once.
+    for _, guard in ipairs({"hidden","custom","restricted","disabled","unspanned"}) do
+        StaticPopup_Show("PARTY_INVITE")
+        assertCentered("eligible before "..guard)
+        invite.points = {{"TOP",UIParent,"TOP",0,-135}}
+        if guard=="hidden" then StaticPopup_Hide()
+        elseif guard=="custom" then invite.points[1][4]=50
+        elseif guard=="restricted" then invite.restricted=true
+        elseif guard=="disabled" then addon.db.seamRedirect=false
+        else metrics.isSpanned=false end
+        stable=invite.writes
+        flush()
+        assert(invite.writes==stable and #queued==0, "stale retry for "..guard)
+        invite.restricted, addon.db.seamRedirect, metrics.isSpanned = false, true, true
+        StaticPopup_Hide()
+    end
+    leaveCombat()
+    invite.allowCombatPlacement = nil
+end
 -- Other popups and invites that refuse native permission still settle after combat.
 for _, which in ipairs({"PARTY_INVITE", "QUEST_ACCEPT"}) do
     combat = true
@@ -332,9 +411,11 @@ combat = true
 StaticPopup1.rejectPlacement = true
 StaticPopup_Show("PARTY_INVITE")
 assert(StaticPopup1.points[1][3] == "TOP", "a failed combat write must restore the native point")
+assert(hud:GetForeverInviteDiagnostics():find("combatChecks=rejected",1,true))
 StaticPopup1.rejectPlacement = nil
 local failedWrites = StaticPopup1.writes
 StaticPopup_SetUpPosition(StaticPopup1)
+flush()
 assert(StaticPopup1.writes == failedWrites, "do not retry a rejected root during the same combat")
 StaticPopup_Hide()
 nextPopupSlot = StaticPopup2
@@ -361,6 +442,47 @@ flush()
 leaveCombat()
 StaticPopup_Hide()
 flush()
+
+-- Mixed 2560 + 1920 span, left Mainhand. The stock span center sits near
+-- the right edge of the game. Only eligible prompts can move in combat.
+do
+    local parentScale, parentWidth, parentHeight = UIParent.GetEffectiveScale, UIParent.GetWidth, UIParent.GetHeight
+    for _, scale in ipairs({.65, .56, .62}) do
+        local k = 768 / 1440 / scale
+        UIParent.GetEffectiveScale = function() return scale end
+        UIParent.GetWidth = function() return 4480*k end
+        UIParent.GetHeight = function() return 1440*k end
+        metrics.gameLeft, metrics.gameRight, metrics.gameTop = 0, 2560*k, 1440*k
+        for _, mode in ipairs({"normal","combat","restricted"}) do
+            combat = mode ~= "normal"
+            StaticPopup1.scale, StaticPopup1.allowCombatPlacement = scale, mode ~= "restricted"
+            local popup = StaticPopup_Show("PARTY_INVITE")
+            flush()
+            local writesBefore = popup.writes
+            local detail = hud:GetForeverInviteDiagnostics()
+            assert(detail:find("redirect=on | PARTY_INVITE parent=UIParent",1,true))
+            if mode == "restricted" then
+                assert(detail:find("anchor=TOP/UIParent/TOP(0.0,-135.0) combatChecks=blocked",1,true))
+                assert(math.abs(UIParent:GetWidth()/2/k - 2240) < .001)
+            else
+                assert(detail:find("anchor=TOP/UIParent/BOTTOMLEFT",1,true))
+            end
+            popup.secret = true
+            assert(hud:GetForeverInviteDiagnostics():find("anchor=restricted",1,true))
+            popup.secret, popup.forbidden = false, true
+            assert(not hud:GetForeverInviteDiagnostics())
+            popup.forbidden = false
+            assert(popup.writes == writesBefore, "diagnostics must never reposition an invite")
+            if combat then leaveCombat() end
+            assert(popup.points[1][3]=="BOTTOMLEFT" and math.abs(popup.points[1][4]/k-1280)<.001)
+            StaticPopup_Hide()
+            flush()
+            assert(not hud:GetForeverInviteDiagnostics())
+        end
+    end
+    UIParent.GetEffectiveScale, UIParent.GetWidth, UIParent.GetHeight = parentScale, parentWidth, parentHeight
+    StaticPopup1.scale, StaticPopup1.allowCombatPlacement = .7, true
+end
 
 -- A bottom-aligned landscape game with a taller portrait workspace. At
 -- 1x the native y=1785 is in the gap above the 1080-high game.
@@ -407,6 +529,98 @@ assert(StaticPopup1.points[1][3] == "BOTTOMLEFT" and LFGInvitePopup.points[1][2]
 StaticPopupSpecial_Hide(LFGInvitePopup)
 flush()
 leaveCombat()
+
+-- The small leave confirmation shares the ordinary pool. Check it before
+-- the first timer, then reuse the slot before the deferred check runs.
+do
+    for _, inCombat in ipairs({false, true}) do
+        combat = inCombat
+        local popup = StaticPopup_Show("CONFIRM_LEAVE_BATTLEFIELD")
+        assert(popup.points[1][3] == "BOTTOMLEFT" and popup.points[1][4] == 960,
+            "the Leave Battleground confirmation must open on Mainhand")
+        StaticPopup_Hide()
+        combat = true
+        StaticPopup_Show("QUEST_ACCEPT")
+        local writes = popup.writes
+        flush()
+        assert(popup.writes == writes and popup.points[1][3] == "TOP", "never move a reused pooled slot in combat")
+        StaticPopup_Hide()
+        leaveCombat()
+    end
+    combat = true
+    StaticPopup1.protected = true
+    local writes = StaticPopup1.writes
+    StaticPopup_Show("CONFIRM_LEAVE_BATTLEFIELD")
+    flush()
+    assert(StaticPopup1.writes == writes, "a protected leave prompt must defer in combat")
+    StaticPopup1.protected = false
+    leaveCombat()
+    assert(StaticPopup1.points[1][3] == "BOTTOMLEFT", "place the still-open confirmation once permitted")
+    StaticPopup_Hide()
+    flush()
+end
+
+-- The battleground port dialog is a special frame, not a pooled party invite
+-- or the similarly named PvP role popup. Native buttons own both responses.
+do
+    local ready = frame()
+    PVPReadyDialog = ready
+    ready.allowCombatPlacement = true
+    ready.activeIndex = 2
+    assert(addon.HUDTransientPolicy.IsNativeDialogRoot(ready))
+    local after, late = C_Timer.After
+    C_Timer.After = function(delay, callback)
+        if delay == 0.25 then late = callback else after(delay, callback) end
+    end
+    StaticPopupSpecial_Show(ready)
+    flush()
+    ready.points = {{"TOP", UIParent, "TOP", 0, -135}}
+    late()
+    assert(ready.points[1][3] == "BOTTOMLEFT" and ready.points[1][4] == 960, "repair a late stock reset out of combat")
+    StaticPopupSpecial_Hide(ready)
+    flush()
+    local report = hud:GetForeverInviteDiagnostics()
+    assert(report:find("last PVPReadyDialog combat=no",1,true) and report:find("BOTTOMLEFT",1,true),
+        "placement diagnostics must survive the port prompt closing")
+    C_Timer.After = after
+    for _, startInCombat in ipairs({true, false}) do
+        combat = startInCombat
+        assert(StaticPopupSpecial_Show(ready) == "native-show")
+        assert(ready.points[1][3] == "BOTTOMLEFT" and ready.points[1][4] == 960 and ready.points[1][5] == 945,
+            "a writable battleground prompt must be on Mainhand on return from Show")
+        combat = true
+        ready.points = {{"TOP", UIParent, "TOP", 0, -135}}
+        flush()
+        assert(ready.points[1][3] == "BOTTOMLEFT" and ready.activeIndex == 2 and ready.shown)
+        assert(hud:GetForeverInviteDiagnostics():find("PVPReadyDialog",1,true))
+        ready.points = {{"TOP", StaticPopup1, "BOTTOM", 0, 0}}
+        StaticPopup_SetUpPosition(StaticPopup1)
+        assert(StaticPopup1.points[1][3] == "BOTTOMLEFT" and ready.points[1][2] == StaticPopup1)
+        StaticPopupSpecial_Hide(ready)
+        flush()
+        leaveCombat()
+        assert(not ready.shown and StaticPopup1.points[1][3] == "TOP")
+    end
+    for _, flag in ipairs({"protected", "restricted", "secret", "userPlaced", "forbidden", "parent"}) do
+        combat = true
+        ready[flag] = flag == "parent" and {} or true
+        local writes = ready.writes
+        StaticPopupSpecial_Show(ready)
+        flush()
+        assert(ready.writes == writes, flag .. " must prevent combat placement of the port dialog")
+        StaticPopupSpecial_Hide(ready)
+        ready[flag] = nil
+        leaveCombat()
+    end
+    combat = true
+    StaticPopupSpecial_Show(ready)
+    StaticPopupSpecial_Hide(ready)
+    ready.points = {{"TOP", UIParent, "TOP", 0, -135}}
+    flush()
+    assert(not ready.shown and ready.points[1][3] == "TOP", "expired port must not be repositioned")
+    leaveCombat()
+    PVPReadyDialog = nil
+end
 
 for _, flag in ipairs({"protected", "restricted", "secret", "userPlaced", "forbidden", "parent"}) do
     combat = true

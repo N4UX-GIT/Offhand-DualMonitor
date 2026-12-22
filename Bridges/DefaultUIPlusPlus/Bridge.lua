@@ -637,6 +637,60 @@ local function WatchCooldown(holder)
     end)
     watchedCooldowns[holder] = true
 end
+-- A second PlaceAll can run after DisplaySettled but before the first
+-- render. Repair a lost projection in the same LAYOUT_CHANGED callback.
+-- Do not start a second fit if the first one raises another notification.
+local fittingDefaults
+local function FitUnstored(provider, replay)
+    if fittingDefaults or moving or profileTimer or InCombatLockdown() or not provider or not provider.RefreshPreset
+        or API.IsGeometryTransitionActive() or API.IsLoggingOut() or not ReviewedMover() then return end
+    if replay and (not provider.LostProjection or not provider:LostProjection()) then return end
+    fittingDefaults = true
+    API.CallBridgeFeature("DefaultUIPlusPlus", "stockFit", provider.RefreshPreset, provider, false, true, true)
+    fittingDefaults = nil
+end
+
+-- ActionBars registers its own listeners after the early preset observer.
+-- Its syncBars registers the band again, overwriting PlaceAll's result.
+-- Subscribe once after module startup so this runs after both writes.
+local watchedLayout
+local function AfterModules()
+    FitUnstored(API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer, true)
+end
+-- The 0.8.7 scheduler batches the silent watchSize and bars.collection
+-- writes. A Soon job can run before the last of those writes. Check the
+-- existing anchors after the scheduler for four updates, then detach.
+local verifier, remaining
+local function VerifyPlacement(self)
+    remaining = remaining - 1
+    if remaining <= 0 then self:SetScript("OnUpdate", nil) end
+    AfterModules()
+end
+local function VerifyNextFrames()
+    if moving or not CreateFrame or InCombatLockdown() or ModuleVersion("DefaultUIPlusPlus") ~= "0.8.7"
+        or API.IsLoggingOut() then return end
+    if not verifier then verifier = CreateFrame("Frame") end
+    remaining = 4
+    verifier:SetScript("OnUpdate", VerifyPlacement)
+end
+local function AfterLayout()
+    AfterModules()
+    VerifyNextFrames()
+end
+local watchedBands = setmetatable({}, {__mode="k"})
+local function WatchBand(band)
+    if watchedBands[band] or not band.HookScript then return end
+    band:HookScript("OnSizeChanged", VerifyNextFrames)
+    watchedBands[band] = true
+end
+local function WatchLayout()
+    if watchedLayout == options or not ReviewedMover() then return end
+    watchedLayout = options
+    for _, event in ipairs({"LAYOUT_CHANGED", "SCALE_CHANGED"}) do
+        API.CallBridgeFeature("DefaultUIPlusPlus", "stockFit", options.On, options, event, AfterLayout)
+    end
+end
+
 -- Layout:PlaceAll defers its MovedRects comparison to the next frame.
 -- Projecting stored forms or pet bars before that read can trigger a new
 -- solve and another LAYOUT_CHANGED for every projection. Wait for the last
@@ -762,6 +816,7 @@ local function Connect()
         API.GetBridgeNamespace("DefaultUIPlusPlus").GetMoverExtras = GetMoverExtras
         API.GetBridgeNamespace("DefaultUIPlusPlus").WatchChat = WatchChat
         API.GetBridgeNamespace("DefaultUIPlusPlus").WatchCooldown = WatchCooldown
+        API.GetBridgeNamespace("DefaultUIPlusPlus").WatchBand = WatchBand
         API.GetBridgeNamespace("DefaultUIPlusPlus").SetChatWidth = SetChatWidth
         api:On("CLAIM_CHANGED", ClaimChanged)
         api:On("LAYOUT_ELEMENTS_CHANGED", function() Schedule(true) end)
@@ -897,7 +952,14 @@ local function FitSmallMap(releaseOnly)
     local owned = helpers.OwnsOptionsPoint(root, small)
     if releaseOnly and metrics then return end
     if not metrics then
-        if owned and API.UpdateBridgePoint("DefaultUIPlusPlus", "smallMap", root, small.original) then
+        if not owned or not small.original or h <= 0 then return end
+        -- DPP's unsaved settle() point is relative to the canvas height.
+        -- A portrait span's original top can be above the restored window.
+        local original = small.original
+        if math.abs(original[5] - h * .7) > 1 then
+            original = {"TOPLEFT", UIParent, "BOTTOMLEFT", original[4], h * .7}
+        end
+        if API.UpdateBridgePoint("DefaultUIPlusPlus", "smallMap", root, original) then
             small.original, small.applied = nil, nil
         end
         return
@@ -1017,6 +1079,55 @@ local reviewedBars = {global = "DefaultUIPlusPlus", active = function()
     return ReviewedMover() and ReviewedModule(folders.actionbars)
         and Connect() and running.actionbars == true and not native.actionbars
 end}
+
+-- ActionBars dresses LibActionButton labels with stock font objects, but
+-- their direct heights and outlines still come from button.config.text.
+-- Recover only the measured resize drift. UpdateConfig would also rewrite
+-- secure attributes, anchors, visibility and colors.
+local function RepairButtonLabel(button, label, config, object, ratio)
+    local font = config and config.font
+    if not font or not label or not object or not label.SetFontHeight or label:IsForbidden()
+        or label:GetFontObject() ~= object then return end
+    -- On Forever 71542 the macro name belongs to the button, while
+    -- ActionButtonTemplate puts HotKey and Count on its text overlay.
+    local parent = label:GetParent()
+    if parent ~= button and (not parent or parent ~= button.TextOverlayContainer
+        or parent:IsForbidden() or parent:GetParent() ~= button) then return end
+    local file, height, flags = label:GetFont()
+    local family = object:GetFont()
+    local size = font.size
+    if issecretvalue and (issecretvalue(file) or issecretvalue(height) or issecretvalue(flags)
+        or issecretvalue(family) or issecretvalue(size) or issecretvalue(font.font)
+        or issecretvalue(font.flags)) then return end
+    if not font.font and file and file == family and flags == font.flags
+        and type(size) == "number" and size > 0 and type(height) == "number"
+        and math.abs(height / size - ratio) < .001 then
+        label:SetFontHeight(size)
+    end
+end
+
+local function RepairBarFonts(ratio)
+    if not API.IsEnabled() or not reviewedBars.active()
+        or not API.HasBridgeMethods("DefaultUIPlusPlus", "barFonts", options, "Elements") then return end
+    for _, element in ipairs(options:Elements("actionbars") or {}) do
+        local id = type(element.key) == "string" and element.key:match("^bar%.([a-z][a-z0-9]*)$")
+        if id and id ~= "pet" and id ~= "stance" and id ~= "micro" and id ~= "bags" and id ~= "exit" then
+            local prefix = "DefaultUIPlusPlusBar" .. id:sub(1, 1):upper() .. id:sub(2) .. "Button"
+            for index = 1, 12 do
+                local button = _G[prefix .. index]
+                if button and not button:IsForbidden() and button:GetName() == prefix .. index then
+                    local text = button.config and button.config.text
+                    if text then
+                        RepairButtonLabel(button, button.HotKey, text.hotkey, NumberFontNormalSmallGray, ratio)
+                        RepairButtonLabel(button, button.Name, text.macro, GameFontHighlightSmallOutline, ratio)
+                        RepairButtonLabel(button, button.Count, text.count, NumberFontNormal, ratio)
+                    end
+                end
+            end
+        end
+    end
+end
+
 for _, role in ipairs({"hud.defaultCooldownViewer", "hud.modernRoots"}) do
     ownership[#ownership + 1] = {role = role, name = "DefaultUIPlusPlus_ActionBars", detect = reviewedBars}
 end
@@ -1049,13 +1160,19 @@ API.RegisterBridge("DefaultUIPlusPlus", {
             suitePrefix = "defaultuiplusplus", hud = {position = "addon", close = "native"},
         }},
     },
-    DisplaySettled = function()
+    DisplaySettled = function(_, fontRatio)
         if not options or InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() then return end
+        if fontRatio then API.CallBridgeFeature("DefaultUIPlusPlus", "barFonts", RepairBarFonts, fontRatio) end
+        WatchLayout()
+        if watchedLayout then VerifyNextFrames() end
         -- ApplyFullLayout queued this fit while the canvas was guarded.
         -- Start the two native chat reads now, without waiting another
         -- render to discover the holder. Stored bars still wait for
         -- MovedRects and a profile switch still owns its own deadline.
         if settling then
+            -- A stock fit can land before the first visible frame. Keep the
+            -- trailing solve for modules still registering their holders.
+            FitUnstored(API.GetBridgeNamespace("DefaultUIPlusPlus").Transfer)
             RefreshCooldowns()
             AfterCooldownRegistration()
         elseif pending and not moving and not profileTimer and ReviewedMover() then

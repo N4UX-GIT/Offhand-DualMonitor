@@ -83,6 +83,9 @@ do
         ReapplyPxBorders = function() pxCalls = pxCalls + 1 end,
     }
     _G._EUF_ReloadFrames = function() reloadCalls = reloadCalls + 1 end
+    local fonts,visible=0,true
+    _G.EllesmereUIQuestTracker={RefreshFonts=function() fonts=fonts+1 end}
+    _G.EUI_CustomQuestTracker={IsVisible=function() return visible end}
     timers = {}
 
     -- Spanning changes UIParent scale without firing UI_SCALE_CHANGED.
@@ -96,6 +99,7 @@ do
         'unchanged pixel grid must not queue duplicate border/reload passes')
     table.remove(timers, 1)()
     assert(reloadCalls == 1, 'coalesced frame reload must run outside combat while active')
+    assert(fonts==1,'the tracker must remeasure once on the new grid')
 
     -- Combat suppresses both resnap/reload scheduling and pending timer execution.
     root = 0.50
@@ -110,8 +114,21 @@ do
     scaleAddon.db.enabled = false
     table.remove(timers, 1)()
     assert(reloadCalls == 1, 'pending reload must yield if Offhand is disabled before it runs')
+    assert(fonts==1)
 
     _G._EUF_ReloadFrames = nil
+    scaleAddon.db.enabled=true
+    for _,v in ipairs({.64,.70,.62}) do
+        root=v
+        visible=v~=.64
+        bridgeScale:Refresh()
+        assert(#timers==1,'standalone tracker needs a grid update without unit frames')
+        combat=v==.70
+        table.remove(timers,1)()
+        combat=false
+        assert(fonts==(v==.62 and 2 or 1),'hidden, inactive or combat tracker was refreshed')
+    end
+    _G.EllesmereUIQuestTracker,_G.EUI_CustomQuestTracker=nil,nil
     EllesmereUI = nil
 end
 print('PASS: Ellesmere pixel grid follows actual root; external scale refresh preserves preferences and yields when inactive/combat through the bridge contract')

@@ -64,6 +64,10 @@ local contextBoundPanelNames = {
     MailFrame = true,
     MerchantFrame = true,
     OpenMailFrame = true,
+    -- The scoreboard can show the current zone even without match data.
+    -- Only Blizzard should open it or the results for a live match.
+    PVPMatchScoreboard = true,
+    PVPMatchResults = true,
     ScrappingMachineFrame = true,
     StableFrame = true,
     PetStableFrame = true,

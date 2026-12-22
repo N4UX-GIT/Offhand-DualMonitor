@@ -1,5 +1,5 @@
 -- Forever, ElvUI 16.04. Keep the vendor's /moveui selection, save path and
--- profile ownership. No mover hooks or writes to ElvUI's frames or database.
+-- profile ownership. No mover hooks or writes to positions or the database.
 local _, Offhand = ...
 local API = Offhand.API
 if not API or API.BRIDGE_CONTRACT ~= 1 or not API.IsForeverClient() then return end
@@ -143,7 +143,85 @@ function editor.Update()
     if not button:IsShown() then button:Show() end
 end
 
+-- ElvUI 16.04 replaces these base fonts and caches its last settings.
+-- Calling Blizzard's text-size manager would discard the suite's sizes.
+-- Visit only direct assignments in General/Fonts.lua, not inherited chat
+-- frames, and only real buttons in ActionBars' own handledBars registry.
+local function VisitResizeFonts(_, visit, font)
+    local e = Engine()
+    if not e or not C_AddOns or not C_AddOns.GetAddOnMetadata
+        or C_AddOns.GetAddOnMetadata("ElvUI", "Version") ~= "v16.04" then return end
+    local db = e.private and e.private.general
+    if db and db.replaceBlizzFonts and e.db and e.db.general and e.media then
+        local size, face = e.db.general.fontSize, e.media.normFont
+        if type(size) == "number" and face then
+            local function group(base, multiple, ...)
+                local h = db.blizzardFontSize and base or (db.noFontScale and size or size * multiple)
+                for i = 1, select("#", ...) do font(select(i, ...), face, h) end
+            end
+            group(10, .9, UserScaledFontGameNormalSmall, UserScaledFontGameDisableSmall, UserScaledFontGameHighlightSmall,
+                SystemFont_Small, SystemFont_Shadow_Small)
+            group(12, 1, SystemFont_Med1, SystemFont_Shadow_Med1, UserScaledFontGameNormal,
+                UserScaledFontGameDisable, UserScaledFontGameHighlight, UserScaledFontGameHighlightRight)
+            group(13, 1.1, UserScaledChatFontNormal, UserScaledFontBody, UserScaledFontGameNormalMed2,
+                UserScaledFontSystem15Shadow)
+            group(15, 1.1, UserScaledFontGame15Shadow, Game15Font_Shadow)
+            local fonts = e.db.general.fonts
+            if e.Modern and not (fonts and fonts.objective and fonts.objective.enable) then
+                group(12, 1, ObjectiveFont, ObjectiveTrackerLineFont, ObjectiveTrackerHeaderFont)
+            end
+            group(14, 1.1, NumberFont_Shadow_Med, NumberFontNormal)
+            group(16, 1.2, UserScaledFontHeader, UserScaledFontGameNormalLarge, UserScaledFontGameHighlightLarge)
+        end
+    end
+    local actions = e.GetModule and e:GetModule("ActionBars", true)
+    local bars = actions and actions.handledBars
+    if not bars then return end
+    local function height(style) return style and style.font and style.font.size end
+    for id = 1, 15 do
+        local bar = bars["bar" .. id]
+        if bar and bar.buttons and not bar:IsForbidden() and _G["ElvUI_Bar" .. id] == bar then
+            for index = 1, 12 do
+                local b = bar.buttons[index]
+                if b and b == _G["ElvUI_Bar" .. id .. "Button" .. index] and not b:IsForbidden()
+                    and b:GetParent() == bar then
+                    local text = b.config and b.config.text
+                    if text then visit(b, height(text.hotkey), height(text.macro), height(text.count)) end
+                end
+            end
+        end
+    end
+end
+
+-- WorldMap.lua applies a one-time 16-unit override to pooled quest headers.
+-- The pool can be populated after the pre-resize snapshot. Require the
+-- original skin registration as well as the independently measured drift.
+local function RestoreQuestHeaders(_, ratio)
+    if not ratio or InCombatLockdown() then return end
+    local e, pool = Engine(), QuestScrollFrame and QuestScrollFrame.headerFramePool
+    if not e or not e.texts or not e.media or not e.media.normFont or not pool or not pool.EnumerateActive
+        or not C_AddOns or not C_AddOns.GetAddOnMetadata
+        or C_AddOns.GetAddOnMetadata("ElvUI", "Version") ~= "v16.04" then return end
+    for header in pool:EnumerateActive() do
+        if not header:IsForbidden() and not header:IsProtected() and header.IsSkinned then
+            local label = header.ButtonText
+            local data = label and e.texts[label]
+            if data and data.fontSize == 16 and not data.fontName and not data.fontStyle
+                and not label:IsForbidden() and label:GetParent() == header
+                and label:GetFontObject() == Game15Font_Shadow then
+                local file, height = label:GetFont()
+                if not (issecretvalue and (issecretvalue(file) or issecretvalue(height)))
+                    and file == e.media.normFont and height and math.abs(height / 16 - ratio) < .001 then
+                    label:SetFontHeight(16)
+                end
+            end
+        end
+    end
+end
+
 API.GetBridgeNamespace("ElvUI").editorBridge = {
+    DisplaySettled = RestoreQuestHeaders,
+    VisitResizeFonts = VisitResizeFonts,
     GetHUDLayoutActions = function() return API.HUDEditorActions(editor) end,
     IsEditModeActive = editor.IsActive,
     slashCommands = {elvui = function(arg)

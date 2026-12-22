@@ -86,12 +86,13 @@ local function Load(account)
     OffhandDB, OffhandCharDB = account, {}
     local addon = {}
     for _, path in ipairs({"Core/Init", "Core/ClientRuntime", "Core/Config", "Core/Viewport",
-        "Locales/enUS", "UI/Controls", "UI/WhatsNew"}) do
+        "Locales/enUS", "UI/Controls", "UI/WhatsNew", "UI/ScaleRecovery"}) do
         assert(loadfile(path .. ".lua"))("Offhand", addon)
     end
     addon:InitializeConfig()
     addon.guideOpened = 0
-    addon.Onboarding = { Open = function() addon.guideOpened = addon.guideOpened + 1 end }
+    addon.Onboarding = { Open = function() addon.guideOpened = addon.guideOpened + 1 end,
+        IsOpen = function() return addon.guideOpened > 0 end }
     addon.ApplyFullLayout = function() end
     addon.IsBlizzardInputReserved = function() return cinematic end
     addon.IsGamepadUIEnabled = function() return gamepad end
@@ -137,6 +138,167 @@ end
 
 local normalMetrics = metrics
 -- The current candidate opens the localized guide once on upgrade.
+do
+    local account = {lastSeenRelease="2.1.5-beta.54", onboarding={welcomeDismissed=true, setupComplete=true}}
+    local current = Load(account)
+    assert(current.fullVersion=="2.1.5-beta.55")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and table.concat(notice.pages,",")=="HUD,SCALE,ADDONS,WINDOWS,PLACEMENT")
+    assert(notice.body.text==current.L.WHATS_NEW_54_HUD_BODY)
+    notice.next:Click()
+    assert(notice.body.text==current.L.WHATS_NEW_55_RECOVERY_BODY)
+    notice.notesButton:Click()
+    assert(notice.link.text:find("v2.1.5-beta.55",1,true))
+    current.WhatsNew:Dismiss()
+    assert(account.lastSeenRelease==current.fullVersion)
+    assert(not frames.OffhandScaleRecoveryFrame)
+end
+
+-- Beta 54 stored automatic for both inherited and intentional 70% settings.
+-- Every test uses a real Config/Viewport/Controls/WhatsNew with a fake UI.
+local function Automatic()
+    return {enabled=true, hudScale=.7, hudScaleExplicit=false, savedWorkspacePositions={Test={x=123}}}
+end
+local function ReviewAccount(seen)
+    return {lastSeenRelease=seen or "2.1.5-beta.55", onboarding={welcomeDismissed=true,setupComplete=true},
+        profiles={Default=Automatic(), Alt=Automatic(), Fixed={enabled=true,hudScale=.7,hudScaleExplicit=true}}}
+end
+local function LoadReview(account)
+    cvars = {}
+    UIParent:SetScale(.64)
+    local a = Load(account)
+    a.MainhandCompatibility = {IsControllerMode=function() return gamepad end}
+    a.ApplyFullLayout = function()
+        assert(not combat, "must not rescale during combat")
+        a.lastScale = a.Viewport:GetHUDScale()
+        a.ScaleRecovery:Refresh()
+    end
+    Login()
+    return a, frames.OffhandScaleRecoveryFrame
+end
+do
+    local account=ReviewAccount("2.1.5-beta.54")
+    local a, f=LoadReview(account)
+    assert(f and f:IsShown() and not frames.OffhandWhatsNewFrame)
+    assert(f.body.text:find("64%%") and f.body.text:find("Default"))
+    f.preview:Click()
+    assert(a.lastScale==.7 and f.remaining and a.db.hudScaleExplicit==false and a.db.reviewBeta54Scale)
+    a.ForeverPersistence:SaveProfileSnapshot(true)
+    f.scripts.OnUpdate(f, 16)
+    assert(a.lastScale==.64 and not f.remaining and f:IsShown())
+    f.preview:Click()
+    f.preview:Click()
+    assert(a.lastScale==.64 and not f.remaining)
+    f.preview:Click()
+    f.fixed:Click()
+    Flush()
+    assert(not f:IsShown() and a.lastScale==.7 and a.db.hudScaleExplicit and not a.db.reviewBeta54Scale)
+    assert(a.db.savedWorkspacePositions.Test.x==123 and account.profiles.Alt.reviewBeta54Scale)
+    local notice=assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.page==1 and notice.pages[1]=="HUD")
+    a.WhatsNew:Dismiss()
+    Flush()
+    a,f=LoadReview(account)
+    assert(not f and not a.WhatsNew:IsShown() and a.Viewport:GetHUDScale()==.7)
+    a:SetProfile("Alt")
+    Flush()
+    f=assert(frames.OffhandScaleRecoveryFrame)
+    assert(f:IsShown() and f.body.text:find("Alt"))
+    f.preview:Click()
+    f.auto:Click()
+    Flush()
+    assert(a.lastScale==.64 and not a.db.hudScaleExplicit and not a.db.reviewBeta54Scale)
+    a:SetProfile("Default")
+    a:SetProfile("Alt")
+    Flush()
+    assert(not f:IsShown() and account.profiles.Default.hudScaleExplicit)
+    a,f=LoadReview(account)
+    assert(not f and account.profiles.Alt.reviewBeta54Scale==false)
+end
+do
+    local account=ReviewAccount()
+    local a,f=LoadReview(account)
+    f.preview:Click()
+    f.scripts.OnKeyDown(f,"ESCAPE")
+    Flush()
+    assert(not f:IsShown() and a.db.reviewBeta54Scale and a.lastScale==.64)
+    a.ScaleRecovery:Refresh()
+    Flush()
+    assert(not f:IsShown(), "Later lasts until next login/reload")
+    a,f=LoadReview(account)
+    assert(f:IsShown())
+    -- A linked-layout offer can interrupt an active trial. It must
+    -- get the screen to itself and leave the profile choice undecided.
+    f.preview:Click()
+    local linked = Widget()
+    a.WhatsNew:DisplayOfferChanged(linked, true)
+    Flush()
+    assert(not f:IsShown() and a.lastScale==.64 and not a.Viewport.previewHUDProfile)
+    assert(a.db.reviewBeta54Scale and not a.db.hudScaleExplicit)
+    linked:Hide()
+    a.WhatsNew:DisplayOfferChanged(linked, false)
+    Flush()
+    assert(f:IsShown() and not f.remaining)
+    f.preview:Click()
+    combat=true
+    f.scripts.OnEvent(f,"PLAYER_REGEN_DISABLED")
+    Flush()
+    assert(not f:IsShown() and not a.Viewport.previewHUDProfile and a.db.reviewBeta54Scale)
+    combat=false
+    Event("PLAYER_REGEN_ENABLED")
+    Flush()
+    assert(f:IsShown() and a.lastScale==.64 and not f.remaining)
+    f.preview:Click()
+    a:SetProfile("Fixed")
+    Flush()
+    assert(not f:IsShown() and not a.Viewport.previewHUDProfile and a.db.hudScaleExplicit)
+    assert(account.profiles.Default.reviewBeta54Scale)
+    a:SetProfile("Default")
+    Flush()
+    assert(f:IsShown())
+    f.preview:Click()
+    assert(a:CopyProfile("Fixed"))
+    Flush()
+    assert(not f:IsShown() and a.lastScale==.7 and not a.db.reviewBeta54Scale)
+    a:ResetConfig()
+    assert(not a.db.reviewBeta54Scale and not a.db.hudScaleExplicit)
+end
+do
+    local account=ReviewAccount()
+    metrics={isSpanned=false}
+    local a,f=LoadReview(account)
+    assert(not f and a.db.reviewBeta54Scale)
+    metrics=normalMetrics
+    gamepad=true
+    a.ScaleRecovery:Refresh()
+    Flush()
+    assert(not frames.OffhandScaleRecoveryFrame)
+    gamepad=false
+    a.ScaleRecovery:Refresh()
+    Flush()
+    f=assert(frames.OffhandScaleRecoveryFrame)
+    assert(f:IsShown())
+    f.preview:Click()
+    metrics={isSpanned=false}
+    f.scripts.OnEvent(f,"DISPLAY_SIZE_CHANGED")
+    Flush()
+    assert(not f:IsShown() and not a.Viewport.previewHUDProfile and a.db.reviewBeta54Scale)
+    metrics=normalMetrics
+    a.ScaleRecovery:Refresh()
+    Flush()
+    assert(f:IsShown())
+    f.preview:Click()
+    a.UIControls.SetHUDScale(.85)
+    a:ApplyFullLayout()
+    Flush()
+    assert(not f:IsShown() and not a.Viewport.previewHUDProfile and a.lastScale==.85)
+    UIParent:SetScale(1)
+    cvars={}
+end
+-- Archived guide remains readable in version-pinned tests.
+metadata["X-Offhand-Release"] = "beta.54"
+metadata["X-Offhand-Addon-Release"] = "beta.54"
 do
     local account = {lastSeenRelease="2.1.5-beta.53", onboarding={welcomeDismissed=true, setupComplete=true}}
     local current = Load(account)
@@ -865,7 +1027,8 @@ local function CheckTranslation(locale)
     assert(loadfile("Locales/" .. locale .. ".lua"))("Offhand", addon)
     metrics = {isSpanned = true, gameLeft = 20, gameBottom = 100, gameWidth = 380, gameHeight = 340}
     if addon.fullVersion == "2.1.5-beta.51" or addon.fullVersion == "2.1.5-beta.52"
-        or addon.fullVersion == "2.1.5-beta.53" or addon.fullVersion == "2.1.5-beta.54" then addon.isForever = true end
+        or addon.fullVersion == "2.1.5-beta.53" or addon.fullVersion == "2.1.5-beta.54"
+        or addon.fullVersion == "2.1.5-beta.55" then addon.isForever = true end
     if addon.fullVersion == "2.1.5-beta.52" then OffhandCompanionTopology = {companionVersion="2.1.9-beta.7"} end
     addon.WhatsNew:Open(metrics)
     OffhandCompanionTopology = nil
@@ -877,7 +1040,22 @@ local function CheckTranslation(locale)
     end
     for page = 1, #dialog.pages do
         if page > 1 then dialog.next:Click() end
-        if addon.fullVersion == "2.1.5-beta.54" then
+        if addon.fullVersion == "2.1.5-beta.55" then
+            local keys = {"WHATS_NEW_54_HUD", "WHATS_NEW_55_RECOVERY", "WHATS_NEW_54_ADDONS",
+                "WHATS_NEW_54_WINDOWS", "WHATS_NEW_55_PLACEMENT"}
+            local key = keys[page]
+            assert(#dialog.pages == #keys and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
+            assert(dialog.body.text == addon.L[key .. "_BODY"], locale)
+            if page == 2 then
+                for _, term in ipairs({addon.L.TAB_DISPLAY, "70%", "WoW", "15", "53", "54"}) do
+                    assert(dialog.body.text:find(term,1,true),locale .. " " .. term)
+                end
+            elseif page == 5 then
+                for _, term in ipairs({"EllesmereUI", "DefaultUI++", "Chattynator"}) do
+                    assert(dialog.body.text:find(term,1,true),locale .. " " .. term)
+                end
+            end
+        elseif addon.fullVersion == "2.1.5-beta.54" then
             local key = "WHATS_NEW_54_" .. dialog.pages[page]
             assert(#dialog.pages == 4 and dialog.heading.text == addon.L[key .. "_TITLE"], locale)
             assert(dialog.body.text == addon.L[key .. "_BODY"], locale)
@@ -922,7 +1100,28 @@ local function CheckTranslation(locale)
     CheckBounds()
     dialog.chooser.back:Click()
     assert(dialog.page == #dialog.pages and dialog.reader:IsShown())
-    if addon.fullVersion == "2.1.5-beta.54" then
+    if addon.fullVersion == "2.1.5-beta.55" then
+        addon.WhatsNew:Dismiss()
+        addon.db.hudScale, addon.db.hudScaleExplicit, addon.db.reviewBeta54Scale = .70, false, true
+        UIParent:SetScale(.64)
+        addon.ScaleRecovery:Show(metrics)
+        local card = assert(frames.OffhandScaleRecoveryFrame)
+        local function CheckCard()
+            local scale = card:GetScale()
+            local cx, cy = card.point[4]*scale, card.point[5]*scale
+            local w, h = card:GetWidth()*scale/2, card:GetHeight()*scale/2
+            assert(cx-w >= metrics.gameLeft and cx+w <= metrics.gameLeft+metrics.gameWidth, locale)
+            assert(cy-h >= metrics.gameBottom and cy+h <= metrics.gameBottom+metrics.gameHeight, locale)
+            assert(card.title.text == addon.L.SCALE_REVIEW_TITLE and card.fixed.text == addon.L.SCALE_REVIEW_FIXED, locale)
+        end
+        assert(card.body.text:find("Default",1,true) and card.body.text:find("64",1,true),locale)
+        CheckCard()
+        card.remaining = 15
+        card.scripts.OnUpdate(card, 1)
+        assert(card.body.text:find("14",1,true) and card.preview.text == addon.L.REGION_SCALE_CANCEL,locale)
+        CheckCard()
+        addon.ScaleRecovery:Interrupt()
+    elseif addon.fullVersion == "2.1.5-beta.54" then
         local L = addon.L
         assert(L.DAYLIGHT_WIZARD_HELP:find(L.DAYLIGHT_WIZARD_FINISH, 1, true), locale)
         assert(L.FOREVER_RESTORE_REFRESH_TEXT:find(L.FOREVER_KEEP_MODERN, 1, true), locale)
@@ -961,4 +1160,8 @@ metadata["X-Offhand-Release"] = "beta.54"
 metadata["X-Offhand-Addon-Release"] = "beta.54"
 CheckTranslations()
 assert(addon.fullVersion == "2.1.5-beta.54")
+metadata["X-Offhand-Release"] = "beta.55"
+metadata["X-Offhand-Addon-Release"] = "beta.55"
+CheckTranslations()
+assert(addon.fullVersion == "2.1.5-beta.55")
 print("PASS: release login, acknowledgement, replay, Store handoff and deferrals")

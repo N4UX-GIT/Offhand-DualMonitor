@@ -371,15 +371,38 @@ local function SameSource(current, original, bounds, ratio)
         and math.abs((current[5] - original[5]) * ratio - cy + oy) < 1
 end
 
--- EUI_RaidFrames_Reload._ApplyTierOffset converts the saved TOPLEFT offset
--- into a BOTTOMLEFT-relative Y on every resize. Require both points to match
--- the same saved top edge, allowing only EUI's pixel snapping at each height.
+-- The Classic LEFT anchor becomes an absolute TOPLEFT on each scale change.
+-- Its Y depends on both the new root height and the newly snapped grid. Match
+-- each placement against its own provider footprint, never a guessed delta.
+local function SameRaidGrid(current, old, entry, saved, screenHeight)
+    local w, eui = old.raid, _G.EllesmereUI
+    if not w or w.sh == screenHeight or w.override or not eui or eui ~= w.eui
+        or entry ~= w.entry or not eui._ModuleNS or eui._ModuleNS[raidFrames] ~= w.module
+        or not eui.GetActiveProfileData or eui.GetActiveProfileData() ~= w.profile
+        or saved.point ~= w.point or saved.relPoint ~= w.relPoint
+        or saved.x ~= w.x or saved.y ~= w.y or w.frameScale ~= w.scale then return false end
+    local snap, scale = eui.PP and eui.PP.SnapForES, Scale(UIParent)
+    if not scale or Scale(_G.EllesmereUIRaidFrameContainer) ~= scale
+        or type(snap) ~= "function" or type(w.module._RFBaseTopLeft) ~= "function" then return false end
+    local function Matches(p, x, y, es)
+        return p[1] == "TOPLEFT" and p[2] == UIParent and p[3] == "BOTTOMLEFT"
+            and PublicNumber(x) and PublicNumber(y)
+            and math.abs(p[4]-snap(x,es)) < .01 and math.abs(p[5]-snap(y,es)) < .01
+    end
+    local x,y = w.module._RFBaseTopLeft()
+    return Matches(old.original, w.baseX, w.baseY, w.frameScale) and Matches(current, x, y, scale)
+end
+
+-- Preserve the existing TOPLEFT resize tolerance for older saved layouts.
 local function SameRaidSource(current, old, screenHeight, entry)
-    if not current or old.key ~= "RF_RaidFrames" or not old.screenHeight
-        or old.screenHeight == screenHeight or type(entry.loadPosition) ~= "function" then return false end
+    if not current or old.key ~= "RF_RaidFrames" or not entry
+        or type(entry.loadPosition) ~= "function" then return false end
     local saved = entry.loadPosition(old.key)
-    if type(saved) ~= "table" or saved.point ~= "TOPLEFT" or saved.relPoint ~= "TOPLEFT"
-        or not PublicNumber(saved.x) or not PublicNumber(saved.y) then return false end
+    if type(saved) ~= "table" or not PublicNumber(saved.x) or not PublicNumber(saved.y) then return false end
+    if saved.point ~= "TOPLEFT" or saved.relPoint ~= "TOPLEFT" then
+        return SameRaidGrid(current, old, entry, saved, screenHeight)
+    end
+    if not old.screenHeight or old.screenHeight == screenHeight then return false end
     local function Matches(point, height)
         return point[1] == "TOPLEFT" and point[3] == "BOTTOMLEFT"
             and math.abs(point[4] - saved.x) < 1 and math.abs(point[5] - height - saved.y) < 1
@@ -403,6 +426,21 @@ local function SameWizardCenter(current, old, bounds, ratio, height, entry)
     return Matches(old.original, old.wizardWidth) and Matches(current, UIParent:GetWidth())
 end
 
+-- EUI_DamageMeters_State can rebuild the first unsaved meter after a
+-- scale transition. Its default uses the new UIParent width even if
+-- we already fitted the login point. A saved or dragged point wins.
+local function ReappliedDefaultMeter(current, old, bounds, ratio, entry)
+    if old.key ~= "EDM_Win1" or not current or ratio ~= 1 or not entry
+        or type(entry.loadPosition) ~= "function" or old.wizardWidth then return false end
+    local original = old.original
+    return original[1] == "TOPLEFT" and original[3] == "BOTTOMLEFT"
+        and current[1] == "TOPLEFT" and current[3] == "BOTTOMLEFT"
+        and math.abs(original[5] - bounds.height - 20) < .01
+        and math.abs(current[5] - bounds.height - 20) < .01
+        and math.abs(current[4] + bounds.width + 20 - UIParent:GetWidth()) < .01
+        and not entry.loadPosition(old.key)
+end
+
 local function OriginalPoint(frame, bounds, ratio, screenHeight, entry)
     local current, old = CurrentPoint(frame), recovered[frame]
     if old and SameOffset(current, old.applied) then return old.original, old.screenHeight end
@@ -410,11 +448,58 @@ local function OriginalPoint(frame, bounds, ratio, screenHeight, entry)
     -- A vendor reapply of the same source is eligible. A different anchor
     -- belongs to the player or another mover until that point changes.
     if old and not SameSource(current, old.original, bounds, ratio)
+        and not ReappliedDefaultMeter(current, old, bounds, ratio, entry)
         and not SameWizardCenter(current, old, bounds, ratio, screenHeight, entry)
         and not SameRaidSource(current, old, screenHeight, entry) then yielded[frame] = current end
     if SameOffset(current, yielded[frame]) then return end
     yielded[frame] = nil
     return current
+end
+
+-- Plan against the same base footprint whether we join a larger tier
+-- or log in already in it. Fitting the tier itself loses its offset at
+-- the first clamped edge. Accept only the provider's own snapped point.
+local function RaidBase(eui, b, rect)
+    local module = eui._ModuleNS and eui._ModuleNS[raidFrames]
+    local p = b.original
+    if not module or not ReviewedModule(raidFrames) or not module._RFResolveTierOverride
+        or not module._GetEffectiveRaidSize or not module._RFBaseTopLeft or not module._RFTierTopLeft
+        or not module._RFEffectiveGrowth or not module._RFGroupCentered
+        or p[1] ~= "TOPLEFT" or p[3] ~= "BOTTOMLEFT" or b.ratio ~= 1
+        or Fits(b, rect, 1) or b.width > rect.width or b.height > rect.height then return end
+    local profile = eui.GetActiveProfileData and eui.GetActiveProfileData()
+    local s = profile and profile.addons and profile.addons[raidFrames]
+    if not s or not s.raidSizeOverrides or not next(s.raidSizeOverrides) then return end
+    -- The provider may walk the entire roster when some groups are hidden.
+    -- Reuse the last placement callback's tier on settled recovery ticks.
+    local old = recovered[b.frame]
+    local watch = old and old.raid
+    local ov
+    if watch and watch.module == module and watch.profile == profile and old.original == p then
+        ov = watch.override
+    else
+        ov = select(2, module._RFResolveTierOverride(module._GetEffectiveRaidSize()))
+    end
+    if not ov then return end
+    local ug, gg = module._RFEffectiveGrowth(ov.unitGrowth or s.unitGrowth or "DOWN",
+        ov.groupGrowth or s.groupGrowth or "RIGHT", s.mergeGroups)
+    local x, y = module._RFTierTopLeft(b.width, b.height, ug, gg, ov.offsetX or 0, ov.offsetY or 0,
+        module._RFGroupCentered(ov, gg))
+    local snap = eui.PP and eui.PP.SnapForES
+    local scale = Scale(b.frame)
+    if not x or not snap or not scale or math.abs(snap(x, scale)-p[4]) >= .01
+        or math.abs(snap(y, scale)-p[5]) >= .01 then return end
+    local left, top, width, height = module._RFBaseTopLeft()
+    local base = {left=snap(left, scale), bottom=snap(top, scale)-height, width=width, height=height}
+    if Fits(base, rect, 1) then return end
+    b.raidTier = {rect=rect, width=b.width, height=b.height}
+    b.left, b.bottom, b.width, b.height = base.left, base.bottom, width, height
+end
+
+local function RaidTarget(p, rect, b, ratio, dx, dy)
+    local left = math.max(rect.left, math.min(p[4]*ratio + dx, rect.right - b.width))
+    local top = math.max(rect.bottom + b.height, math.min(p[5]*ratio + dy, rect.top))
+    return {"TOPLEFT", UIParent, "BOTTOMLEFT", left/ratio, top/ratio}
 end
 
 local function ReadMover(eui, key, name, uiScale, rect, includeHidden, unit, existingOnly)
@@ -475,6 +560,9 @@ local function ReadMover(eui, key, name, uiScale, rect, includeHidden, unit, exi
     b.left, b.bottom = x + original[4] * ratio - dx, y + original[5] * ratio - dy
     b.frame, b.original, b.ratio, b.key = frame, original, ratio, key
     b.sourceHeight = sourceHeight or rect.screenHeight
+    if key == "RF_RaidFrames" and rect.isSpanned then
+        API.CallBridgeFeature("EllesmereUI", "raidBase", RaidBase, eui, b, rect)
+    end
     return b
 end
 
@@ -483,6 +571,11 @@ local function PlanOffset(plan, row, dx, dy)
     local p = row.original
     plan[row.frame] = {original = p, key = row.key,
         applied = {p[1], p[2], p[3], p[4] + dx / row.ratio, p[5] + dy / row.ratio}}
+    if row.raidTier then
+        local fit = plan[row.frame]
+        fit.applied = RaidTarget(p, row.raidTier.rect, row.raidTier, row.ratio, dx, dy)
+        fit.baseDX, fit.baseDY = dx, dy
+    end
     row.left, row.bottom = row.left + dx, row.bottom + dy
 end
 
@@ -785,6 +878,24 @@ local function ForeverClassic(eui, rect)
     return true
 end
 
+-- Forever Classic links the player to the same area as the independent
+-- Modern personal display. Advertise only the reviewed stock link, leaving
+-- the secure unit and all custom placements under provider control.
+local function ClassicPlayerOverlap()
+    local eui = _G.EllesmereUI
+    if not eui or not ReviewedModule(units) or not ReviewedModule(actionBars)
+        or not _G.EllesmereUIUnitFrames_Player or eui._unlockActive
+        or ElementFrame(eui,"player") ~= _G.EllesmereUIUnitFrames_Player
+        or not ForeverClassic(eui, API.GetMainhandRect()) then return false end
+    return math.abs(EllesmereUIDB.unlockAnchors.player.offsetY - 372) < .51
+        and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
+end
+if API.RegisterAddonData then
+    API.RegisterAddonData("EllesmereUI", {ownership = {
+        {role="hud.classicPlayerOverlap", name=units, detect={global="EllesmereUI", active=ClassicPlayerOverlap}},
+    }})
+end
+
 -- PropagateAnchorChain batches these links until the next update. Reuse
 -- 10.2's drag-aware synchronous resize helper for the stock cooldown chain
 -- while the new bottom edge is in place, without writing any saved points.
@@ -955,8 +1066,9 @@ local function ClassicPlan(eui, rect, scale, cornersOnly)
         and math.abs(timer.centerY - slot.centerY - 178.5) < 1
     if sameWindow then hw, hh = slot.centerX + 160, 260.5 - slot.centerY end
     local tracker = hw and ReadMover(eui, "EQT_Tracker", "EUI_CustomQuestTracker", scale, rect, true)
-    if sameWindow or (tracker and math.abs(tracker.left - (2*hw-341.67)) < 1.5
-        and math.abs(tracker.bottom + tracker.height - (2*hh-344.17)) < 1.5) then
+    local stockTracker = tracker and math.abs(tracker.left - (2*hw-341.67)) < 1.5
+        and math.abs(tracker.bottom + tracker.height - (2*hh-344.17)) < 1.5
+    if sameWindow or stockTracker then
         -- Chat may instead have been saved with the new map on the span.
         if not sameWindow then
             Center("ECHAT_MainChat", "ChatFrame1", 275-hw, 221.5-hh, rect.left+275, rect.bottom+221.5)
@@ -977,7 +1089,18 @@ local function ClassicPlan(eui, rect, scale, cornersOnly)
             local m = ReadMover(eui, "EDM_Win1", "EllesmereUIDMFrame1", scale, rect, true)
             if m and m.original[1] == "TOPLEFT" and m.original[3] == "BOTTOMLEFT"
                 and math.abs(m.bottom - 20) < 1 then
-                PlanOffset(plan, m, rect.right - m.width - 20 - m.left, rect.bottom)
+                local x, y = rect.right - m.width - 20, rect.bottom + 20
+                -- Leave the scrollable list at its provider-computed height.
+                -- When it fills the right column, float the unsaved meter
+                -- beside it, above row 3 and clear of the swing timer.
+                if stockTracker and not cornersOnly and _G.BagsBar and _G.BagsBar:IsVisible()
+                    and tracker.frame:IsVisible() and m.frame:IsVisible()
+                    and math.abs(m.width-375) < 1 and math.abs(m.height-150) < 1
+                    and rect.top-344.17-tracker.height < y+m.height
+                    and rect.right-341.67-frameClearance-m.width > mx+222 then
+                    x, y = rect.right-341.67-frameClearance-m.width, rect.bottom+126
+                end
+                PlanOffset(plan, m, x - m.left, y - m.bottom)
                 if plan[m.frame] then plan[m.frame].independent = true end
             end
         end
@@ -1428,6 +1551,158 @@ local function SyncChatPanel(eui, key, frame, rect)
     end
 end
 
+-- A provider callback can reuse the last fit only while the same profile,
+-- mover, scale and display rectangle still own it.
+local function CurrentProjectionRect(frame, row, w)
+    local eui = _G.EllesmereUI
+    local manager = _G.EditModeManagerFrame
+    if not w or eui ~= w.eui
+        or not API.IsEnabled() or API.IsLoggingOut() or API.IsGeometryTransitionActive() or API.IsInputReserved()
+        or API.IsNativeGamepadInterface() or API.IsControllerOwned()
+        or (manager and (manager.editModeActive or (manager.IsShown and manager:IsShown())))
+        or eui._unlockActive or (eui.IsUnlockModeActive and eui:IsUnlockModeActive())
+        or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive())
+        or eui.GetActiveProfileData() ~= w.profile or HasOverrides(w.profile)
+        or eui.IsUnlockAnchored(row.key) or ElementHidden(eui, row.key)
+        or ElementFrame(eui, row.key) ~= frame or Scale(frame) ~= w.frameScale
+        or frame:GetParent() ~= UIParent or Scale(UIParent) ~= w.scale then return end
+    for _, link in pairs(EllesmereUIDB and EllesmereUIDB.unlockAnchors or {}) do
+        if type(link) == "table" and link.target == row.key then return end
+    end
+    local rect = API.GetMainhandRect()
+    if not rect or not rect.isSpanned or rect.left ~= w.left or rect.right ~= w.right
+        or rect.top ~= w.top or rect.bottom ~= w.bottom or rect.screenWidth ~= w.sw
+        or rect.screenHeight ~= w.sh or UIParent:GetWidth() ~= w.sw or UIParent:GetHeight() ~= w.sh then return end
+    return rect
+end
+
+-- BlizzardSkin reapplies tooltipFixedPos inside GameTooltip_SetDefaultAnchor.
+-- Waiting for the next HUD pass exposes that single-screen centre for a
+-- frame. Restore only the fixed box, leaving the tooltip and its owner alone.
+local function RestoreTooltipProjection(tooltip, frame, row)
+    local w, db = row.tooltip, _G.EllesmereUIDB
+    if not db or db.customTooltips == false or db.tooltipAnchorCursor
+        or (tooltip.IsForbidden and tooltip:IsForbidden()) then return end
+    local _, target = tooltip:GetPoint(1)
+    if (issecretvalue and issecretvalue(target)) or target ~= frame then return end
+    local current = CurrentPoint(frame)
+    local saved = w.profile.tooltipFixedPos
+    if not SameOffset(current, w.source) or SameOffset(current, row.applied)
+        or not saved or saved.centerX ~= w.source[4] or saved.centerY ~= w.source[5]
+        or not CurrentProjectionRect(frame, row, w) then return end
+    local b = FrameBounds(frame, w.scale)
+    if b and math.abs(b.width-w.width) < .01 and math.abs(b.height-w.height) < .01 then
+        API.UpdateBridgePoint("EllesmereUI", "fit." .. row.key, frame, row.applied)
+    end
+end
+
+local watchingTooltip
+local function WatchTooltipProjection(eui, frame, row, rect)
+    if not rect.isSpanned or not hooksecurefunc or type(GameTooltip_SetDefaultAnchor) ~= "function"
+        or not ReviewedModule(blizzardSkin) or not eui.GetActiveProfileData then return end
+    local profile = eui.GetActiveProfileData()
+    local saved = profile and profile.tooltipFixedPos
+    local p = row.original
+    if not saved or not PublicNumber(saved.centerX) or not PublicNumber(saved.centerY)
+        or p[1] ~= "CENTER" or p[3] ~= "CENTER"
+        or math.abs(saved.centerX-p[4]) >= 1 or math.abs(saved.centerY-p[5]) >= 1 then return end
+    local scale = Scale(UIParent)
+    local b = scale and FrameBounds(frame, scale)
+    if not b then return end
+    row.tooltip = {eui=eui, profile=profile, scale=scale, frameScale=Scale(frame), width=b.width, height=b.height,
+        source={"CENTER",UIParent,"CENTER",saved.centerX,saved.centerY},
+        left=rect.left, right=rect.right, top=rect.top, bottom=rect.bottom, sw=rect.screenWidth, sh=rect.screenHeight}
+    if watchingTooltip then return end
+    hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tooltip)
+        local box = _G.EllesmereUI_TooltipFixedAnchor
+        local active = recovered[box]
+        if not active or not active.tooltip or InCombatLockdown()
+            or (issecretvalue and issecretvalue(tooltip)) or tooltip ~= _G.GameTooltip then return end
+        API.CallBridgeFeature("EllesmereUI", "tooltipReapply", RestoreTooltipProjection, tooltip, box, active)
+    end)
+    watchingTooltip = true
+end
+
+-- EUI reapplies its absolute TOPLEFT after every roster layout. Resolve
+-- that one write before paint. Never hook a unit button, save a provider
+-- position, or run the full recovery scan in a roster callback.
+local watchedRaids = setmetatable({}, {__mode = "k"})
+local function RaidContext(frame, row)
+    local w, eui = row.raid, _G.EllesmereUI
+    if not w or eui ~= w.eui or not eui._ModuleNS or eui._ModuleNS[raidFrames] ~= w.module then return end
+    local rect = CurrentProjectionRect(frame, row, w)
+    if not rect then return end
+    local entry = eui._unlockRegisteredElements[row.key]
+    local saved = entry == w.entry and entry.loadPosition(row.key)
+    if not saved or saved.point ~= w.point or saved.relPoint ~= w.relPoint
+        or saved.x ~= w.x or saved.y ~= w.y then return end
+    return rect
+end
+
+local function RestoreRaidProjection(frame, row)
+    local current, w = CurrentPoint(frame), row.raid
+    if not current or current[1] ~= "TOPLEFT" or current[3] ~= "BOTTOMLEFT"
+        or SameOffset(current, row.applied) then return end
+    local rect = RaidContext(frame, row)
+    local b = rect and FrameBounds(frame, w.scale)
+    if not b then return end
+    local module = w.module
+    local tier, override = module._RFResolveTierOverride(module._GetEffectiveRaidSize())
+    if tier == w.tier then
+        if override ~= w.override or not SameOffset(current, row.original)
+            or math.abs(b.width - w.width) >= .01 or math.abs(b.height - w.height) >= .01 then return end
+        API.UpdateBridgePoint("EllesmereUI", "fit." .. row.key, frame, row.applied)
+        return
+    end
+    -- A different raid size can move the growth corner and change both
+    -- dimensions. Translate the provider's NEW point by the original fit
+    -- delta, never the previous tier's clamped position. Require the very
+    -- same underlying base footprint, and leave native placements alone.
+    if Fits(b, rect, 1) or b.width > rect.width or b.height > rect.height then return end
+    local x, y, width, height = module._RFBaseTopLeft()
+    if x ~= w.baseX or y ~= w.baseY or width ~= w.baseW or height ~= w.baseH then return end
+    local target = RaidTarget(current, rect, b, w.frameScale / w.scale, w.dx, w.dy)
+    if API.UpdateBridgePoint("EllesmereUI", "fit." .. row.key, frame, target) then
+        row.original, row.applied = current, target
+        w.width, w.height, w.tier, w.override = b.width, b.height, tier, override
+    end
+end
+
+local function WatchRaidProjection(eui, frame, row, rect)
+    local module = eui._ModuleNS and eui._ModuleNS[raidFrames]
+    local entry = eui._unlockRegisteredElements[row.key]
+    if not hooksecurefunc or not rect.isSpanned or not module or not ReviewedModule(raidFrames)
+        or type(module._ApplyTierOffset) ~= "function" or type(module._RFBaseTopLeft) ~= "function"
+        or type(module._GetEffectiveRaidSize) ~= "function" or type(module._RFResolveTierOverride) ~= "function"
+        or not entry or type(entry.loadPosition) ~= "function"
+        or row.original[1] ~= "TOPLEFT" or row.original[3] ~= "BOTTOMLEFT" then return end
+    local profile = eui.GetActiveProfileData and eui.GetActiveProfileData()
+    local saved = entry.loadPosition(row.key)
+    if not profile or type(saved) ~= "table" or not PublicNumber(saved.x) or not PublicNumber(saved.y) then return end
+    local scale, fs = Scale(UIParent), Scale(frame)
+    local b = scale and fs and FrameBounds(frame, scale)
+    local bx, by, bw, bh = module._RFBaseTopLeft()
+    if not b or not PublicNumber(bx) or not PublicNumber(by) or not PublicNumber(bw) or not PublicNumber(bh) then return end
+    local tier, override = module._RFResolveTierOverride(module._GetEffectiveRaidSize())
+    row.raid = {eui=eui, module=module, profile=profile, entry=entry, scale=scale, frameScale=fs,
+        x=saved.x, y=saved.y, point=saved.point, relPoint=saved.relPoint, width=b.width, height=b.height,
+        left=rect.left, right=rect.right, top=rect.top, bottom=rect.bottom, sw=rect.screenWidth, sh=rect.screenHeight,
+        baseX=bx, baseY=by, baseW=bw, baseH=bh, tier=tier, override=override,
+        dx=row.baseDX or (row.applied[4]-row.original[4])*fs/scale,
+        dy=row.baseDY or (row.applied[5]-row.original[5])*fs/scale}
+    if watchedRaids[module] then return end
+    local busy
+    hooksecurefunc(module, "_ApplyTierOffset", function()
+        local container = _G.EllesmereUIRaidFrameContainer
+        local active = recovered[container]
+        if busy or not active or not active.raid or active.raid.module ~= module or InCombatLockdown() then return end
+        busy = true
+        API.CallBridgeFeature("EllesmereUI", "raidReapply", RestoreRaidProjection, container, active)
+        busy = nil
+    end)
+    watchedRaids[module] = true
+end
+
 local function RefreshRecovery()
     if InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() or API.IsInputReserved() then return end
     local eui = _G.EllesmereUI
@@ -1468,6 +1743,11 @@ local function RefreshRecovery()
         if not SameOffset(CurrentPoint(frame), row.applied) then
             if API.UpdateBridgePoint("EllesmereUI", "fit." .. row.key, frame, row.applied) then
                 recovered[frame] = row
+                if row.key == "RF_RaidFrames" then
+                    API.CallBridgeFeature("EllesmereUI", "raidWatch", WatchRaidProjection, eui, frame, row, rect)
+                elseif row.key == "EUI_TooltipAnchor" then
+                    API.CallBridgeFeature("EllesmereUI", "tooltipWatch", WatchTooltipProjection, eui, frame, row, rect)
+                end
                 SyncChatPanel(eui, row.key, frame, rect)
                 local mover = movers and movers[row.key]
                 if mover then API.CallBridgeFeature("EllesmereUI", "sync." .. row.key, mover.Sync, mover) end
@@ -1987,6 +2267,17 @@ end
 -- profile, and the locale keys of the provider's texts (Bridge.lua beside this
 -- file names them).
 local ns = API.GetBridgeNamespace("EllesmereUI")
+-- A tall workspace chat can cover both the tracker and the bag buttons
+-- when the game is restored to a single monitor.
+function ns.RestoredChatObstacles()
+    if not ClassicPlayerOverlap() or not ReviewedModule("EllesmereUIQuestTracker") then return end
+    local eui = _G.EllesmereUI
+    if eui._unlockRegisteredElements.ECHAT_MainChat and ReviewedModule(chat)
+        and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(chat) then return end
+    if _G.EUI_CustomQuestTracker and ElementFrame(eui,"EQT_Tracker") == _G.EUI_CustomQuestTracker then
+        return _G.EUI_CustomQuestTracker, _G.BagsBar, _G.EllesmereUIUnitFrames_Player
+    end
+end
 ns.ReviewedModule = ReviewedModule
 ns.RefreshRecovery = RefreshRecovery
 Transfer.id = "EllesmereUI"

@@ -114,6 +114,13 @@ try {
         throw 'Release metadata must preserve UTF-8 changelog text and keep generated test-focus text encoding-safe.'
     }
 
+    $beta55Notes = Join-Path $temp 'beta55.md'
+    & $script -Tag 'v2.1.5-beta.55' -CompanionReleaseTag 'v2.1.9-beta.9' -ChangelogPath $projectChangelog -OutputPath $beta55Notes | Out-Null
+    $beta55Body = Get-Content -LiteralPath $beta55Notes -Raw -Encoding utf8
+    if (-not $beta55Body.Contains('25-150% fine-tuning control') -or -not $beta55Body.Contains('50-150% replacement-size control')) {
+        throw 'Beta 55 lowers the world text minimum only. Speech bubbles still start at 50%.'
+    }
+
     $beta23Notes = Join-Path $temp 'beta23.md'
     & $script -Tag 'v2.1.2-beta.23' -ChangelogPath $projectChangelog -OutputPath $beta23Notes | Out-Null
     $beta23Body = Get-Content -LiteralPath $beta23Notes -Raw -Encoding utf8

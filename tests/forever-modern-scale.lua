@@ -35,7 +35,7 @@ local function check(addon, expected)
     near(root, expected)
 end
 
-for _, profile in ipairs({{}, {hudScale = 0.70}}) do
+for _, profile in ipairs({{}, {hudScale = 0.70, hudScaleExplicit = false}}) do
     root, writes = 0.64, 0
     local addon = loadProfile(profile)
     local controls = addon.UIControls
@@ -99,6 +99,48 @@ for _, profile in ipairs({{}, {hudScale = 0.70}}) do
     check(addon, 0.64)
     metrics.isSpanned = true
 end
+-- Pre-54 profiles retain the UI-unit seam. Already-upgraded auto profiles
+-- remain eligible for manual recovery, including a rounded 70% thumb.
+root = .62
+metrics.physicalWidth = 4480
+local existing = loadProfile({hudScale=.70,firstRunComplete=true})
+assert(existing:IsSetupComplete() and existing:IsWelcomeDismissed())
+assert(existing.db.hudScaleExplicit)
+check(existing,.70)
+local boundary = metrics.gamePixelWidth*768/metrics.physicalHeight
+assert(boundary/root < 2010 and boundary/.62 > 2010)
+root = .62
+local reloaded=loadProfile(OffhandDB)
+assert(reloaded:IsSetupComplete() and reloaded:IsWelcomeDismissed() and not reloaded:GetOnboardingResumeStep())
+check(reloaded,.70)
+root = .62
+local auto = loadProfile({hudScale=.70,hudScaleExplicit=false,firstRunComplete=true})
+check(auto,.62)
+auto.ApplyFullLayout = function() check(auto,.70) end
+auto.UIControls.SelectHUDScale({GetValue=function() return .69999999 end},.70)
+assert(auto.db.hudScaleExplicit and auto:IsSetupComplete())
+root = .62
+check(loadProfile(OffhandDB),.70)
+root = .62
+local a = loadProfile({profiles={Default={hudScale=.70}, Alt={enabled=true,hudScale=.65},
+    Auto={enabled=true,hudScale=.70,hudScaleExplicit=false}, Manual={enabled=true,hudScale=.85,hudScaleExplicit=false}}})
+assert(OffhandDB.profiles.Alt.hudScaleExplicit and not OffhandDB.profiles.Auto.hudScaleExplicit)
+a.Print=function() end
+a.ApplyFullLayout=function(self) self.Viewport:ApplyGlobalScale() end
+assert(not a:CopyProfile("Default") and a.db.hudScaleExplicit)
+assert(a:CopyProfile("Alt") and a.db.hudScaleExplicit)
+near(root,.65)
+a:SetProfile("Auto")
+near(root,.62)
+a:SetProfile("Manual")
+near(root,.85)
+a:SetProfile("New")
+near(root,.62)
+assert(not a.db.hudScaleExplicit and a:CopyProfile("Alt"))
+near(root,.65)
+a:ResetConfig()
+near(root,.62)
+assert(not a.db.hudScaleExplicit and OffhandDB.profiles.Alt.hudScaleExplicit)
 check(loadProfile({hudScale = 0.65}), 0.65)
 root = 0.64
 check(loadProfile({}, false), 0.70)

@@ -73,7 +73,7 @@ function Geometry.Signature(rect)
         UIParent:GetWidth(), UIParent:GetHeight(), rect.isSpanned and "1" or "0")
 end
 
-local function ParseSignature(sig)
+function Geometry.ParseSignature(sig)
     if type(sig) ~= "string" then return nil end
     local l, b, r, t, sw, sh, sp = sig:match("^([%-%d%.]+):([%-%d%.]+):([%-%d%.]+):([%-%d%.]+):([%-%d%.]+):([%-%d%.]+):([01])$")
     if not l then return nil end
@@ -85,8 +85,8 @@ end
 -- (min 16 UI units) as matching so the saved HUD layout is not flagged stale.
 function Geometry.SignaturesMatch(saved, current)
     if saved == current then return true end
-    local sl, sb, sr, st, ssw, ssh, ssp = ParseSignature(saved)
-    local cl, cb, cr, ct, csw, csh, csp = ParseSignature(current)
+    local sl, sb, sr, st, ssw, ssh, ssp = Geometry.ParseSignature(saved)
+    local cl, cb, cr, ct, csw, csh, csp = Geometry.ParseSignature(current)
     if not sl or not cl or not ssp or not csp then return false end
     local function Close(a, b, scale)
         return math.abs(a - b) <= math.max(16, math.abs(scale) * 0.015)
@@ -221,15 +221,20 @@ local function RightClearance(bar, rect, parentScale)
     if not bar or not bar.GetPoint or (bar.IsShown and not bar:IsShown())
         or (bar.IsForbidden and bar:IsForbidden()) then return 0 end
     local point, relative, corner, x = bar:GetPoint(1)
-    -- Only account for the columns serialized by RefineForeverRightBars.
-    if relative ~= UIParent or point ~= "RIGHT" or corner ~= "BOTTOMLEFT" then return 0 end
-    local gap = rect.right - x * bar:GetEffectiveScale() / parentScale
+    if relative ~= UIParent or point ~= "RIGHT" then return 0 end
+    -- Serialized bars use BOTTOMLEFT. Returning defaults keep RIGHT and
+    -- their live offset can already include the workspace width.
+    local base
+    if corner == "BOTTOMLEFT" then base = 0
+    elseif corner == "RIGHT" then base = UIParent:GetWidth()
+    else return 0 end
+    local gap = rect.right - base - x * bar:GetEffectiveScale() / parentScale
     local width = bar:GetWidth() * bar:GetEffectiveScale() / parentScale
     if gap < 0 or gap > 2 * width + 10 then return 0 end
     return gap + width + 5
 end
 
-local function ColumnInsets(frame, rect, original, side)
+local function ColumnInsets(frame, rect, original, side, state)
     if not rect or frame:GetNumPoints() ~= 1 or (frame.IsUserPlaced and frame:IsUserPlaced()) then return end
     local point, relative, corner, x, y = frame:GetPoint(1)
     if relative ~= UIParent or corner ~= point then return end
@@ -239,13 +244,30 @@ local function ColumnInsets(frame, rect, original, side)
     local factor = parentScale / scale
     if width > (rect.right - rect.left) * factor then return end
     local desired = {unpack(original)}
+    local anchor, clearance
     if side then
         if point ~= "TOPRIGHT" or x > .1 or y > .1 then return end
         -- The manager can drop its own bar inset when the columns become
         -- explicit Edit Mode entries on a left or mixed-height Mainhand.
-        local inset = math.max(-x, RightClearance(_G.MultiBarRight, rect, parentScale) * factor,
+        local seam = (UIParent:GetWidth() - rect.right) * factor
+        -- GetRightContainerAnchor reads the current action bar points.
+        -- Once the bars have moved it can already include the entire seam.
+        local margin = -x
+        -- During a scale change the native point can still contain the
+        -- previous seam (1202.14 before the new 1305). Reuse the measured
+        -- local margin only until the manager actually changes its point.
+        if state and state.anchor and math.abs(state.anchor-x)<.1 then
+            margin = state.clearance
+        elseif state and state.seam and state.seam > .1
+            and math.abs(state.applied[2]-margin)<.1 and margin > state.seam then
+            margin = margin - state.seam
+        elseif seam > .1 and margin >= seam + 5 - .1 then
+            margin = margin - seam
+        end
+        anchor, clearance = x, margin
+        local inset = math.max(margin, RightClearance(_G.MultiBarRight, rect, parentScale) * factor,
             RightClearance(_G.MultiBarLeft, rect, parentScale) * factor)
-        desired[2] = (UIParent:GetWidth() - rect.right) * factor + inset
+        desired[2] = seam + inset
         desired[3] = (UIParent:GetHeight() - rect.top) * factor - y
     else
         if point ~= "BOTTOM" or math.abs(x) > .1 then return end
@@ -258,7 +280,7 @@ local function ColumnInsets(frame, rect, original, side)
         -- A stack already raised by the main bar retains its dynamic offset.
         if y < rect.bottom * factor then desired[4] = -rect.bottom * factor - y end
     end
-    if not SameInsets(original, desired) then return desired end
+    if not SameInsets(original, desired) then return desired, anchor, clearance end
 end
 
 local function UpdateColumnClamp(frame, rect, side)
@@ -272,19 +294,28 @@ local function UpdateColumnClamp(frame, rect, side)
     end
     local current, clamped = {frame:GetClampRectInsets()}, frame:IsClampedToScreen()
     local scale = frame:GetEffectiveScale()
+    -- Leaving portrait can silently rescale both axes by a common factor
+    -- unrelated to the final UIParent scale. Release a watched clamp only
+    -- when the native insets still describe the same edges. Lua setters
+    -- already yielded ownership above, even for a proportional change.
+    local scaled = state and not rect and watchedClamps[frame] and scale > 0
+        and UIParent:GetWidth() < state.screenWidth and UIParent:GetHeight() < state.screenHeight
+        and state.applied[2] > state.original[2] and state.applied[2] > 0 and current[2] > 0
+        and (SameInsets(current, state.applied, current[2]/state.applied[2])
+            or current[2] + frame:GetWidth() > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)
     local resized = state and watchedClamps[frame] and (
         (UIParent:GetWidth() < state.screenWidth and math.max(-state.applied[1],state.applied[2])
             > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)
         or (UIParent:GetHeight() < state.screenHeight and math.max(state.applied[3],-state.applied[4])
             > UIParent:GetHeight() * UIParent:GetEffectiveScale() / scale))
-    if state and (not clamped or not (resized or SameInsets(current, state.applied)
+    if state and (not clamped or not (resized or scaled or SameInsets(current, state.applied)
         or (scale > 0 and SameInsets(current, state.applied, state.scale / scale)))) then
         -- An external clamp policy takes precedence for the rest of the span.
         columnClamps[frame] = rect and {yielded = true} or nil
         return
     end
     if type(clamped) ~= "boolean" or not SameInsets(current, current) then return end
-    local desired = ColumnInsets(frame, rect, state and state.original or current, side)
+    local desired, anchor, clearance = ColumnInsets(frame, rect, state and state.original or current, side, state)
     if not desired then
         if state then
             if not WriteInsets(frame, state, state.original) then return end
@@ -295,16 +326,87 @@ local function UpdateColumnClamp(frame, rect, side)
     end
     WatchClamp(frame)
     state = state or {original = current, wasClamped = clamped}
-    if not SameInsets(current, desired) and not WriteInsets(frame, state, desired) then return end
+    if not SameInsets(current, desired) then
+        if not WriteInsets(frame, state, desired) then return end
+        -- Forever can acknowledge the new insets but render the old center
+        -- for a frame after UIParent changes scale. Invalidate only our own
+        -- stale bottom clamp, leaving the native anchor and width intact.
+        if not side and clamped and state.scale and state.scale ~= scale
+            and not state.yielded and frame.GetCenter then
+            local cx = frame:GetCenter()
+            local target = (rect.left + rect.right) * UIParent:GetEffectiveScale() / 2
+            if cx and math.abs(cx * scale - target) > .5 and pcall(frame.SetClampedToScreen, frame, false) then
+                clamped = false
+            end
+        end
+    end
     if not clamped and not pcall(frame.SetClampedToScreen, frame, true) then
         WriteInsets(frame, state, current)
         return
     end
     state.screenWidth, state.screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
+    state.anchor, state.clearance = anchor, clearance
+    state.seam = side and (state.screenWidth-rect.right)*UIParent:GetEffectiveScale()/scale
     -- Read the actual native representation. A root-scale transition can
     -- report these same insets in the new frame's coordinate system.
     state.applied, state.scale = {frame:GetClampRectInsets()}, scale
     columnClamps[frame] = state
+end
+
+-- Forever's ManageRightFrameContainer sizes the native column for the
+-- entire window. Its default tracker then inherits that height and clamps
+-- itself back above Mainhand. Keep Blizzard's fixedHeight field intact.
+local heightHooks = setmetatable({}, {__mode="k"})
+local function FitRightColumn(frame, rect)
+    if Geometry.IsPlayerCombatRestricted() or frame:IsForbidden()
+        or (frame:IsProtected() and not frame:CanChangeProtectedState()) then return end
+    local state = heightHooks[frame]
+    local map = _G.MinimapCluster
+    if not frame.Layout or not frame.GetHeight or not frame.SetHeight or not map or not hooksecurefunc then return end
+    if state and state.writing then return end
+    local native = UIParent:GetHeight() - map:GetHeight() - 100
+    local height = frame:GetHeight()
+    local clamp = columnClamps[frame]
+    local target = native
+    if rect and clamp and not clamp.yielded then
+        local h = rect.top - rect.bottom - map:GetHeight() - 100
+        if h > 20 and h < native - .1 then target = h end
+    end
+    if not state then
+        if target == native then return end
+        state = {}
+        if not pcall(hooksecurefunc, frame, "Layout", function()
+            if state.rect and not state.writing then pcall(FitRightColumn,frame,state.rect) end
+        end) then return end
+        heightHooks[frame] = state
+    end
+    -- UIParent changes before the manager recomputes fixedHeight. Arm the
+    -- post-layout check now, even if the old height is still in use.
+    state.rect = target ~= native and rect or nil
+    if type(frame.fixedHeight) ~= "number" or math.abs(frame.fixedHeight-native)>.1 then return end
+    if math.abs(height-native)>.1 and (not state.applied or math.abs(height-state.applied)>.1) then
+        state.applied = nil
+        return
+    end
+    if math.abs(height-target) < .1 then
+        if not state.rect then state.applied = nil end
+        return
+    end
+    state.writing = true
+    local ok = pcall(frame.SetHeight, frame, target)
+    if not ok then state.writing = nil; return end
+    state.applied = state.rect and target or nil
+    local tracker = _G.ObjectiveTrackerFrame
+    if tracker then
+        pcall(function()
+            if tracker.IsForbidden and tracker:IsForbidden() then return end
+            if tracker.IsProtected and tracker:IsProtected() and not tracker:CanChangeProtectedState() then return end
+            if tracker:GetParent() == frame and tracker.IsInDefaultPosition and tracker:IsInDefaultPosition() then
+                tracker:UpdateHeight()
+            end
+        end)
+    end
+    state.writing = nil
 end
 
 function Mainhand:UpdateModernRoots(rect, provider)
@@ -321,6 +423,10 @@ function Mainhand:UpdateModernRoots(rect, provider)
     end
     if bottom then pcall(UpdateColumnClamp, bottom, rect) end
     if side then pcall(UpdateColumnClamp, side, rect, true) end
+    for frame,state in pairs(heightHooks) do
+        if state.rect and frame ~= side then pcall(FitRightColumn, frame, nil) end
+    end
+    if side then pcall(FitRightColumn, side, rect) end
 
     -- The existing party dock clips the folded 200-unit drawer and tracks
     -- both native offsets. A screen clamp alone would expose it on Offhand.

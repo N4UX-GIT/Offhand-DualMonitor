@@ -163,7 +163,7 @@ end
 
 -- OpenMap's windowScale settings action on Forever: the option, the settings
 -- it writes, their current scale and the setting's key, or nothing.
-function Provider:ReadScaleOption(allowNativeSize)
+function Provider:ReadScaleOption(allowNativeSize, restoring)
     -- Reviewed internal contract, not a public setter API. No mod:Refresh:
     -- rebuilding MapCanvas data providers is outside this settings action.
     local module, ownerDB = Contract.GetOpenMapWindowModule()
@@ -181,6 +181,20 @@ function Provider:ReadScaleOption(allowNativeSize)
     if type(option) ~= "table" or option.min ~= .5 or option.max ~= 1.6
         or option.step ~= .05 or type(option.set) ~= "function"
         or type(option.disabled) ~= "function" or option.disabled() then return end
+    if restoring then return option, ownerDB, ownerDB.windowScale, "windowScale" end
+    -- WindowOptions builds a fresh options table for this settings action.
+    -- Leave the vendor's own settings and late-span restore untouched.
+    local apply = option.set
+    option.set = function(info, value)
+        if self:IsResizing() or Recovery:IsDragging(_G.WorldMapFrame) or API.IsGeometryTransitionActive() then
+            return false
+        end
+        local placement = value ~= ownerDB.windowScale and Recovery:WindowPlacement()
+        if placement and placement.db == ownerDB then
+            return Recovery:ApplyWindowPlacement(placement, value, apply, info)
+        end
+        return apply(info, value)
+    end
     return option, ownerDB, ownerDB.windowScale, "windowScale"
 end
 
@@ -228,6 +242,44 @@ local function IsSavedAnchorOffScreen(win, savedScale, map)
         or not effective or effective <= 0 or not uiH or uiH <= 0 then return false end
     local top = y * effective / frameScale * scale / parentScale
     return top > uiH + 10 or top < 30
+end
+
+-- OpenMap checks the title before the first visible tick and queues
+-- ResetWindow for a saved portrait position above a shorter client.
+-- A closed map can be entirely unloaded. Only translate a known workspace
+-- save that still has the same point and footprint. Never show it here.
+function Provider:PrepareClosedWorkspace(resolve)
+    local map = _G.WorldMapFrame
+    if not API.IsEnabled() or API.IsLoggingOut() or InCombatLockdown() or API.IsGamepadUIEnabled()
+        or not _G.OpenMap or type(resolve) ~= "function"
+        or (map and (map:IsForbidden() or map:IsShown() or map:IsMaximized()))
+        or API.HasOtherMapPositionOwner("OpenMap") or API.GetMapScaleOwner() then return end
+    local snap = namespace.GetWorkspaceSnapshot()
+    if not snap or snap.regionId or not Number(snap.width) or snap.width <= 0
+        or not Number(snap.height) or snap.height <= 0 or not Number(snap.canvasLeft)
+        or not Number(snap.canvasBottom) or not Number(snap.canvasWidth) or not Number(snap.canvasHeight)
+        or snap.x < snap.canvasLeft-.5 or snap.x+snap.width > snap.canvasLeft+snap.canvasWidth+.5
+        or snap.y > snap.canvasBottom+snap.canvasHeight+.5 or snap.y-snap.height < snap.canvasBottom-.5 then return end
+    local metrics = API.GetViewportMetrics()
+    if not metrics or not metrics.isSpanned or metrics.workspaceRegions
+        or snap.width > metrics.workspaceWidth or snap.height > metrics.workspaceHeight
+        or snap.y <= UIParent:GetHeight() + 10 then return end
+    local _, db = Contract.GetOpenMapWindowModule()
+    if not db or not db.window or not Number(db.windowScale) or db.windowScale ~= snap.windowScale
+        or not Contract.CanRestoreSnapshotSize(db, snap) then return end
+    local size, win, scale = db.windowSize, db.window, db.windowScale
+    if size then
+        if not IsValidSize(snap.windowSize) or size[1] ~= snap.windowSize[1]
+            or size[2] ~= snap.windowSize[2] then return end
+    elseif snap.windowSize then return end
+    local dx = win[1] == "TOPLEFT" and 0 or win[1] == "TOP" and snap.width/2
+        or win[1] == "TOPRIGHT" and snap.width
+    if not dx or win[2] ~= "BOTTOMLEFT" or scale < .5 or scale > 1.6
+        or math.abs(win[3]*scale-dx-snap.x) > .5 or math.abs(win[4]*scale-snap.y) > .5 then return end
+    local x, y = resolve(metrics, snap, snap.width, snap.height, false)
+    if not Number(x) or not Number(y) or x < metrics.workspaceLeft or y > metrics.workspaceTop
+        or x + snap.width > metrics.workspaceRight or y - snap.height < metrics.workspaceBottom then return end
+    db.window = {"TOPLEFT", "BOTTOMLEFT", x / scale, y / scale}
 end
 
 function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
@@ -294,7 +346,7 @@ function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
             return
         end
     end
-    local option, _, scale = self:ReadScaleOption(allowNativeSize)
+    local option, _, scale = self:ReadScaleOption(allowNativeSize, true)
     if not option then return end
     local frameScale = Number(map:GetScale())
     local parentScale, effective = Number(UIParent:GetEffectiveScale()), Number(map:GetEffectiveScale())
@@ -370,8 +422,22 @@ local function ObserveResizeGrip()
     if gripResizing ~= nil or not API.IsForeverClient() or type(hooksecurefunc) ~= "function" then return end
     local module = Contract.GetOpenMapWorldMapModule()
     if not module or type(module.BeginResize) ~= "function" or type(module.EndResize) ~= "function" then return end
-    hooksecurefunc(module, "BeginResize", function() gripResizing = true end)
-    hooksecurefunc(module, "EndResize", function() gripResizing = false end)
+    local start
+    hooksecurefunc(module, "BeginResize", function()
+        gripResizing = true
+        local ok, placement = pcall(Recovery.BeginResize, Recovery)
+        start = ok and placement or nil
+    end)
+    if type(module.FollowResize) == "function" then
+        hooksecurefunc(module, "FollowResize", function()
+            if start and start.pin then pcall(Recovery.FollowResize, Recovery, start) end
+        end)
+    end
+    hooksecurefunc(module, "EndResize", function()
+        local before = start
+        gripResizing, start = false, nil
+        if before then pcall(Recovery.FinishResize, Recovery, before) end
+    end)
     gripResizing = false
 end
 

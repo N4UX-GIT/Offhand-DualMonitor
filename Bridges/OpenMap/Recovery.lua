@@ -156,6 +156,185 @@ local function FitDropOffset(value, low, high, snapDistance)
     return value
 end
 
+local function MatchesWindow(map, saved)
+    if not saved or map:GetNumPoints() ~= 1 then return false end
+    local p, rel, rp, x, y = map:GetPoint(1)
+    return rel == UIParent and p == saved[1] and rp == saved[2] and Number(x) and Number(y)
+        and math.abs(x-saved[3]) <= .5 and math.abs(y-saved[4]) <= .5
+end
+
+-- Read the owner's save directly. Do not load the map, install observers,
+-- invoke vendor modules or create storage just to collect a support report.
+function namespace.PlacementDiagnostics()
+    local db = type(_G.OpenMapDB) == "table" and _G.OpenMapDB.worldmap
+    if type(db) ~= "table" then return "unavailable" end
+    local w, s = db.window, Number(db.windowScale)
+    local saved = type(w) == "table" and Number(w[3]) and Number(w[4])
+    local kind = saved and w[2] == "BOTTOMLEFT" and (w[1]=="TOPLEFT" or w[1]=="TOP") and w[1] or "other"
+    local text = string.format("autoFit=%s savedScale=%s anchor=%s",
+        API.AutoFitsMapOnTransfer("OpenMap") and "yes" or "no", s and string.format("%.3f",s) or "?",
+        saved and string.format("%s(%.1f,%.1f)",kind,w[3],w[4]) or "none")
+    local map = _G.WorldMapFrame
+    if not map or (map.IsForbidden and map:IsForbidden()) or not map:IsShown() then return text .. " hidden" end
+    if map:IsMaximized() then return text .. " maximized" end
+    local parent, effective = Number(UIParent:GetEffectiveScale()), Number(map:GetEffectiveScale())
+    local l, t, width, height = Number(map:GetLeft()), Number(map:GetTop()), Number(map:GetWidth()), Number(map:GetHeight())
+    if not parent or parent <= 0 or not effective or not l or not t or not width or not height then return text end
+    local factor = effective / parent
+    return text .. string.format(" liveScale=%.3f rectUI(L/T/W/H)=%.1f/%.1f/%.1f/%.1f anchorMatch=%s",
+        Number(map:GetScale()) or 0, l*factor, t*factor, width*factor, height*factor,
+        saved and MatchesWindow(map,w) and "yes" or "no")
+end
+
+-- OpenMap saves offsets in map units. Keep a copy in UIParent units across
+-- one explicit scale change or one grip gesture, never across a title drag.
+function Recovery:WindowPlacement()
+    local map, metrics = _G.WorldMapFrame, API.GetViewportMetrics()
+    if not map or not map.IsForbidden or not map.GetNumPoints or not map.GetPoint
+        or not metrics or not metrics.isSpanned or API.IsGeometryTransitionActive()
+        or API.GetMapScaleOwner() or API.HasOtherMapPositionOwner("OpenMap")
+        or self:IsDragging(map) or (map.IsVisible and not map:IsVisible()) then return end
+    local db = GetDraggableOpenMapDB(map)
+    if not db or not MatchesWindow(map, db.window) or db.window[2] ~= "BOTTOMLEFT"
+        or (db.window[1] ~= "TOPLEFT" and db.window[1] ~= "TOP") then return end
+    local l, t, w, h = Number(map:GetLeft()), Number(map:GetTop()), Number(map:GetWidth()), Number(map:GetHeight())
+    local effective, parent = Number(map:GetEffectiveScale()), Number(UIParent:GetEffectiveScale())
+    if not l or not t or not w or not h or w <= 0 or h <= 0 or not effective or not parent
+        or effective <= 0 or parent <= 0 then return end
+    local factor = effective / parent
+    local _, region = DragDestination(map, l, t, nil, true)
+    if not region or region.right <= region.left or region.top <= region.bottom then return end
+    return {map=map, db=db, anchor=db.window, size=db.windowSize, scale=map:GetScale(), factor=factor,
+        left=l*factor, top=t*factor, width=w*factor, height=h*factor, region=region}
+end
+
+-- A position-only correction uses the same single root write as Place. OpenMap
+-- can then defend the new point during the call, even if a second SetPoint
+-- hook reapplies its own pin. Inside the scale setter that guard is suspended.
+local function SetWindowAnchor(map, anchor)
+    map:ClearAllPoints()
+    map:SetPoint(anchor[1], UIParent, anchor[2], anchor[3], anchor[4])
+end
+
+-- Supply the point before the vendor calls Apply. Applying the old offsets
+-- even once at the new scale can schedule OpenMap's next-frame ResetWindow.
+function Recovery:ApplyWindowPlacement(state, scale, apply, info)
+    local db, r = state.db, state.region
+    local ratio = scale / state.scale
+    local factor, w, h = state.factor*ratio, state.width*ratio, state.height*ratio
+    local centered = state.anchor[1] == "TOP"
+    local left = state.left + (centered and (state.width-w)/2 or 0)
+    -- Never shrink a numeric scale or overwrite the user's custom dimensions.
+    left = math.max(r.left, math.min(left, r.right-w))
+    local top = math.min(r.top, math.max(state.top, r.bottom+h))
+    local previous, previousScale = db.window, db.windowScale
+    db.window = {state.anchor[1], "BOTTOMLEFT", (left + (centered and w/2 or 0))/factor, top/factor}
+    -- Stage the pair together, as in Place. OpenMap's SetPoint hook sees the
+    -- final scale even when another mover has a saved point of its own.
+    db.windowScale = scale
+    local ok, result = pcall(SetWindowAnchor, state.map, db.window)
+    if ok and apply then ok, result = pcall(apply, info, scale) end
+    if not ok or result == false then
+        db.window, db.windowScale = previous, previousScale
+        pcall(SetWindowAnchor, state.map, previous)
+        return false
+    end
+    if MatchesWindow(state.map, db.window) and math.abs(state.map:GetScale()-scale) <= .001 then
+        if r.id == "MAINHAND" then namespace.ClearWorkspaceSnapshot()
+        else namespace.SaveWorkspaceSnapshot(state.map, db, r) end
+    end
+    return true
+end
+
+-- Shifter can put the window back on its pin between OpenMap's SetPoint
+-- and SetSize. OpenMap then saves that rendered rectangle before EndResize.
+-- Only track a real bottom grip, starting on a known, owned window.
+local function MapPin()
+    local eui = API.GetBridgeNamespace("EllesmereUI")
+    local pins = eui.ShifterSettings and eui.ShifterSettings()
+    local pin = pins and pins.WorldMapFrame
+    if type(pin) == "table" and Number(pin.x) and Number(pin.y) then return pin end
+end
+
+function Recovery:BeginResize()
+    local start = self:WindowPlacement()
+    if not start or not GetCursorPosition or not start.map.AdjustPointsOffset then return start end
+    local pin = MapPin()
+    if not pin then return start end
+    local ok, x, y = pcall(GetCursorPosition)
+    if not ok or not Number(x) or not Number(y) then return start end
+    local map, s = start.map, start.map:GetEffectiveScale()
+    -- The expanded right grip covers 30 map units plus a 10-unit inset.
+    if math.abs(y/s - map:GetBottom()) > 42 then return start end
+    if math.abs(x/s - map:GetLeft()) <= 42 then start.grip = "left"
+    elseif math.abs(x/s - map:GetRight()) <= 42 then start.grip = "right" end
+    if start.grip then start.pin, start.savedScale = pin, start.db.windowScale end
+    return start
+end
+
+local function SameResize(start)
+    local map = start.map
+    if map ~= _G.WorldMapFrame or InCombatLockdown() or API.IsLoggingOut() or not API.IsEnabled()
+        or API.IsGeometryTransitionActive() or API.IsGamepadUIEnabled() or API.GetMapScaleOwner()
+        or API.HasOtherMapPositionOwner("OpenMap") or map:IsForbidden() or not map:IsVisible()
+        or map:IsMaximized() or map:GetNumPoints() ~= 1 or map:GetScale() ~= start.scale
+        or map:GetEffectiveScale()/UIParent:GetEffectiveScale() ~= start.factor
+        or MapPin() ~= start.pin or Recovery:IsDragging(map) then return false end
+    local _, db = Contract.GetOpenMapWindowModule()
+    local metrics = API.GetViewportMetrics()
+    return metrics and metrics.isSpanned and db == start.db and db.windowScale == start.savedScale
+end
+
+function Recovery:FollowResize(start)
+    local map, db, pin = start.map, start.db, start.pin
+    if not pin or db.window ~= start.anchor or db.windowSize ~= start.size or not SameResize(start) then return end
+    local p, rel, rp, x, y = map:GetPoint(1)
+    if rel ~= UIParent or p ~= pin.point or rp ~= pin.relPoint or not Number(x) or not Number(y)
+        or math.abs(x-pin.x) > .01 or math.abs(y-pin.y) > .01 then return end
+    local left = start.left/start.factor
+    if start.grip == "left" then left = left + start.width/start.factor - map:GetWidth() end
+    local dx, dy = left-map:GetLeft(), start.top/start.factor-map:GetTop()
+    if not Number(dx) or not Number(dy) or (math.abs(dx)<.01 and math.abs(dy)<.01) then return end
+    -- Like OpenMap's MoveAny path, avoid another SetPoint hook cycle.
+    map:AdjustPointsOffset(dx,dy)
+    start.adjusted = {p, rp, x+dx, y+dy}
+end
+
+function Recovery:FinishResize(start)
+    -- Normalize only our own adjusted anchor, after OpenMap has saved
+    -- the same rectangle in its native TOPLEFT representation.
+    if start.adjusted and SameResize(start) then
+        local map, db = start.map, start.db
+        local w = db.window
+        if w and w ~= start.anchor and db.windowSize ~= start.size and w[1] == "TOPLEFT"
+            and w[2] == "BOTTOMLEFT" and MatchesWindow(map,start.adjusted)
+            and math.abs(w[3]-map:GetLeft()) < .5 and math.abs(w[4]-map:GetTop()) < .5
+            and GetDraggableOpenMapDB(map) == db then
+            SetWindowAnchor(map,w)
+        end
+    end
+    local now = self:WindowPlacement()
+    if not now or now.db ~= start.db or now.map ~= start.map or now.scale ~= start.scale
+        or now.factor ~= start.factor or not now.size or now.size == start.size or now.anchor == start.anchor
+        or now.anchor[1] ~= "TOPLEFT" or (math.abs(now.width-start.width) < .5*start.factor
+            and math.abs(now.height-start.height) < .5*start.factor) then return end
+    -- Both bottom grips preserve the top and one side. A panel reflow while
+    -- OpenMap suspends Apply can instead get committed by its final Save.
+    local tolerance = start.factor
+    local sameLeft = math.abs(now.left-start.left) <= tolerance
+    local sameRight = math.abs(now.left+now.width-start.left-start.width) <= tolerance
+    if (sameLeft or sameRight) and math.abs(now.top-start.top) <= tolerance then return end
+    local r = start.region
+    if start.left < r.left-.5 or start.left+start.width > r.right+.5
+        or start.top > r.top+.5 or start.top-start.height < r.bottom-.5 then return end
+    local _, current = DragDestination(now.map, now.left/now.factor, now.top/now.factor, r.id, true)
+    if not current or current.id ~= r.id or current.left ~= r.left or current.right ~= r.right
+        or current.top ~= r.top or current.bottom ~= r.bottom then return end
+    now.region, now.top = r, start.top
+    now.left = sameRight and start.left+start.width-now.width or start.left
+    self:ApplyWindowPlacement(now, now.scale)
+end
+
 function Recovery:ObserveUserDrag(map)
     if dragObservers[map] or not hooksecurefunc
         or not map.StartMoving or not map.StopMovingOrSizing then return end
@@ -245,8 +424,12 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
     local restoring = autoCurrent == "restore"
     local scaleOwner = API.GetMapScaleOwner()
     if scaleOwner and (autoCurrent or localScale ~= db.windowScale) then return nil, "owner" end
-    if not localScale or math.abs(localScale - db.windowScale) > .001
-        or not mapWidth or not mapHeight or mapWidth <= 0 or mapHeight <= 0 then
+    if localScale and math.abs(localScale - db.windowScale) > .001 then
+        -- A disabled mover can leave its zoom on the visible frame until
+        -- OpenMap opens again. Don't turn that transient scale into a save.
+        return nil, restoring and "settling" or "scale-mismatch"
+    end
+    if not localScale or not mapWidth or not mapHeight or mapWidth <= 0 or mapHeight <= 0 then
         return nil, restoring and "settling" or nil
     end
     local sidebarWidth = Contract.GetWindowSidebarWidth(map, db)
@@ -266,11 +449,7 @@ local function Inspect(workspace, droppedRegion, dropLeft, dropTop, source, targ
             if not metrics.isSpanned or API.HasOtherMapPositionOwner("OpenMap") then return nil, "owner" end
             -- Vendor Apply has finished when its saved point, scale and size
             -- agree with the actual native window. Never claim an alien point.
-            local saved = db.window
-            if not saved or map:GetNumPoints() ~= 1 then return nil, "owner" end
-            local p, rel, rp, x, y = map:GetPoint(1)
-            if rel ~= UIParent or p ~= saved[1] or rp ~= saved[2] or not Number(x) or not Number(y)
-                or math.abs(x-saved[3]) > .5 or math.abs(y-saved[4]) > .5 then return nil, "owner" end
+            if not MatchesWindow(map, db.window) then return nil, "owner" end
         end
         dropLeft, dropTop = Number(map:GetLeft()), Number(map:GetTop())
         if not dropLeft or not dropTop then return end
@@ -406,8 +585,7 @@ Place = function(workspace, droppedRegion, dropLeft, dropTop, source, target, au
         elseif state.w ~= state.oldW or state.h ~= state.oldH then
             db.windowSize = {state.w - state.sidebarWidth, state.h}
         end
-        map:ClearAllPoints()
-        map:SetPoint(anchor[1], UIParent, anchor[2], anchor[3], anchor[4])
+        SetWindowAnchor(map, anchor)
         -- OpenMap's SetPoint hook usually applies these together. Its own title
         -- drag suppresses that hook until after StopMovingOrSizing returns.
         if math.abs(map:GetScale() - state.scale) > .001 then map:SetScale(state.scale) end
@@ -479,6 +657,41 @@ function Recovery:FitCurrentWindow()
     return fitted, reason
 end
 
+-- A change in UIParent scale can move the monitor boundary across a valid
+-- OpenMap save. Only translate a window that still matches a fully contained
+-- workspace snapshot. A later manual move or resize always takes precedence.
+local function RemapChangedWorkspace(map, db, metrics, left, top)
+    local snap = namespace.GetWorkspaceSnapshot()
+    if not snap or snap.windowScale ~= db.windowScale or not Number(snap.canvasLeft)
+        or not Number(snap.canvasBottom) or not Number(snap.canvasWidth) or not Number(snap.canvasHeight)
+        or not Number(snap.width) or not Number(snap.height) or snap.width <= 0 or snap.height <= 0
+        or snap.canvasWidth <= 0 or snap.canvasHeight <= 0 then return end
+    if not snap.regionId and snap.canvasLeft == metrics.workspaceLeft and snap.canvasBottom == metrics.workspaceBottom
+        and snap.canvasWidth == metrics.workspaceWidth and snap.canvasHeight == metrics.workspaceHeight then return end
+    local dx, dy = snap.x-snap.canvasLeft, snap.y-snap.canvasBottom
+    if dx < -.5 or dx+snap.width > snap.canvasWidth+.5 or dy > snap.canvasHeight+.5 or dy-snap.height < -.5 then return end
+    local factor = map:GetEffectiveScale()/UIParent:GetEffectiveScale()
+    if math.abs(left*factor-snap.x) > .5 or math.abs(top*factor-snap.y) > .5
+        or math.abs(map:GetWidth()*factor-snap.width) > .5 or math.abs(map:GetHeight()*factor-snap.height) > .5 then return end
+    for _,r in ipairs(API.GetWorkspaceRects()) do
+        if r.id == (snap.regionId or "WORKSPACE") then
+            if snap.x >= r.left-.5 and snap.x+snap.width <= r.right+.5
+                and snap.y <= r.top+.5 and snap.y-snap.height >= r.bottom-.5 then return end
+            if IsMouseButtonDown then
+                local ok, held = pcall(IsMouseButtonDown, "LeftButton")
+                -- Keep the old snapshot until it is safe to try again.
+                if not ok or held then return true end
+            end
+            local state = Recovery:WindowPlacement()
+            if not state or state.db ~= db then return end
+            state.region = r
+            state.left = r.left + dx*(r.right-r.left)/snap.canvasWidth
+            state.top = r.bottom + dy*(r.top-r.bottom)/snap.canvasHeight
+            return Recovery:ApplyWindowPlacement(state, state.scale)
+        end
+    end
+end
+
 local function ObserveSettledWindow(map, observer)
     if not map or not API.IsEnabled() or not API.IsForeverClient() or API.IsLoggingOut()
         or (InCombatLockdown and InCombatLockdown()) or API.IsGamepadUIEnabled()
@@ -492,15 +705,12 @@ local function ObserveSettledWindow(map, observer)
     local metrics = API.GetViewportMetrics()
     if not metrics or not metrics.isSpanned then return end
     local _, db = Contract.GetOpenMapWindowModule()
-    if type(db) ~= "table" or type(db.window) ~= "table" or map:GetNumPoints() ~= 1 then return end
-    local p, rel, rp, x, y = map:GetPoint(1)
-    if rel ~= UIParent or p ~= db.window[1] or rp ~= db.window[2]
-        or not Number(x) or not Number(y)
-        or math.abs(x - db.window[3]) > .5 or math.abs(y - db.window[4]) > .5 then return end
+    if type(db) ~= "table" or not MatchesWindow(map, db.window) then return end
     local localScale = map.GetScale and Number(map:GetScale())
     if not localScale or math.abs(localScale - db.windowScale) > .001 then return end
     local left, top = map.GetLeft and Number(map:GetLeft()), map.GetTop and Number(map:GetTop())
     if not left or not top then return end
+    if RemapChangedWorkspace(map, db, metrics, left, top) then return end
     -- OpenMap can change the outer footprint without another Show (for
     -- example when widening for the quest log). Only compare settled sizes
     -- at the owner's point. Reuse the bounded reopen check on each change.
@@ -566,6 +776,7 @@ local reasonKeys = {
     unspanned="OPENMAP_RECOVERY_UNSPANNED", owner="OPENMAP_RECOVERY_OWNER", busy="OPENMAP_RECOVERY_BUSY",
     contract="OPENMAP_RECOVERY_CONTRACT", blizzard="OPENMAP_RECOVERY_BLIZZARD", disabled="OPENMAP_RECOVERY_DISABLED",
     gamepad="OPENMAP_RECOVERY_GAMEPAD", ["workspace-fit"]="OPENMAP_WORKSPACE_FIT",
+    ["scale-mismatch"]="OPENMAP_RECOVERY_SCALE_MISMATCH",
 }
 
 function Recovery:ReportFailure(reason)

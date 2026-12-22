@@ -179,6 +179,8 @@ Every callback is optional and runs inside `pcall`:
 | `PrepareTransition()` | Once per reload or logout teardown, before the workspace capture and whether or not it runs | Ignored |
 | `BeginSession()` | Every `PLAYER_ENTERING_WORLD` (login, reload, zone change), before any workspace restore | Ignored |
 | `RefreshScale()` | Every full layout pass, right after Offhand applies its global UI scale and before the viewport updates | Ignored |
+| `VisitResizeFonts(button, font)` | Forever on world entry and display settlement outside combat. Pass owned buttons and their configured key, macro and count sizes to `button`. Pass directly styled font objects, file and configured height to `font`. | Ignored |
+| `DisplaySettled(fontRatio)` | After the current display transition. The optional ratio describes matching drift in both reference fonts. | Ignored |
 | `InitializePopupWindows()` | Once, when the popup bounds handling initializes (a bridge may start observing its addon's presentation windows) | Ignored |
 | `GetSetupNotes(context)` | `Bridges:GetSetupNotes(context)` for an onboarding moment: `"before-span"` (the span step's instructions) | Non-empty string, or `nil`; the answers are joined by a blank line in registration order |
 | `OwnsFeature(feature)` | `Bridges:OwnsFeature(feature)`: `"chatBubbles"` in the chat bubble replacement decision, not per frame | Literal `true` when the addon handles the feature itself; `OwnsFeature` returns the first such bridge id (the chat bubble diagnostics' `replacementConflict`), else `nil` |

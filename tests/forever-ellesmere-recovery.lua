@@ -216,7 +216,14 @@ do
     addon.db.enabled=true
     local n, saved=writes, {}
     for _,f in ipairs({main,b2,b3,b4,b5,stance}) do saved[f]=f.p end
+    local oldHook, afterReplay = hooksecurefunc
+    EllesmereUI._EnsureFallbackWatchers=function() end
+    hooksecurefunc=function(owner,key,fn)
+        if owner==EllesmereUI and key=="_EnsureFallbackWatchers" then afterReplay=fn end
+    end
     bridges:BeginSession()
+    hooksecurefunc=oldHook
+    assert(afterReplay,"missing end-of-replay correction")
     assert(#timers==1 and writes==n)
     local m=movers.MainBar
     movers.MainBar=nil; nextCheck(); movers.MainBar=m
@@ -231,10 +238,19 @@ do
     assert(writes==n)
     for f,p in pairs(saved) do f.p=p end
     assert(not clear(b2,b3) and not clear(b4,b5))
+    EllesmereUI._applyingSavedPositions=true; afterReplay(); EllesmereUI._applyingSavedPositions=nil
+    combat=true; afterReplay(); combat=false
+    assert(writes==n)
+    afterReplay()
+    assert(clear(b2,b3) and clear(b4,b5),"replay exposed stale anchors before the next timer")
     nextCheck()
     assert(clear(b2,b3) and clear(b4,b5) and meter.p[4]==251)
     n=writes
     while calls<13 do nextCheck() end
+    for f,p in pairs(saved) do f.p=p end
+    afterReplay()
+    assert(writes==n,"startup hook still active after settling")
+    tick(); n=writes
     bridges:BeginSession()
     assert(#timers==0 and writes==n and not bridges.errors.EllesmereUI)
     C_Timer=oldTimer
@@ -262,6 +278,16 @@ pet.GetParent=focus.GetParent
 local raid = add("RF_RaidFrames","TOPLEFT",1205,90,499,300,"EllesmereUIRaidFrameContainer")
 local savedRaid = {point="TOPLEFT",relPoint="TOPLEFT",x=1205.5,y=-1091.3}
 movers.RF_RaidFrames.loadPosition=function()return savedRaid end
+local raidModule, raidHook, raidHooks = {}, nil, 0
+EllesmereUI._ModuleNS = {EllesmereUIRaidFrames=raidModule}
+raidModule._ApplyTierOffset=function() end
+raidModule._RFBaseTopLeft=function() return savedRaid.x, rect.screenHeight+savedRaid.y, raid.w, raid.h end
+raidModule._GetEffectiveRaidSize=function() return 16 end
+raidModule._RFResolveTierOverride=function() return 20 end
+hooksecurefunc=function(module, method, callback)
+    assert(module == raidModule and method == "_ApplyTierOffset")
+    raidHook,raidHooks=callback,raidHooks+1
+end
 local party = add("RF_PartyFrames","TOPLEFT",1205,-1092,125,300,"anonymousParty","TOPLEFT")
 local flight = add("EUI_FlightTimer","CENTER",0,250,300,54,"anonymousFlight","CENTER")
 party.GetName=function() return nil end
@@ -296,6 +322,44 @@ savedMeter=nil
 addon.db.enabled=true
 reanchor(true)
 editorCheck()
+do
+    assert(raidHooks==1 and raidHook)
+    local x,y=raid.p[4],raid.p[5]
+    local function vendorReset(skip)
+        raid.p[4],raid.p[5]=1205,90
+        local count=writes
+        raidHook()
+        if skip then
+            assert(writes==count and raid.p[4]==1205 and raid.p[5]==90,"unexpected roster write")
+        else
+            assert(writes==count+1 and raid.p[4]==x and raid.p[5]==y,"first frame missed raid projection")
+            raidHook();tick()
+            assert(writes==count+1 and raidHooks==1,"idle update rewrote or hooked again")
+        end
+    end
+    vendorReset()
+    combat=true;vendorReset(true);combat=false
+    EditModeManagerFrame={editModeActive=true};vendorReset(true);EditModeManagerFrame=nil
+    addon._loggingOut=true;vendorReset(true);addon._loggingOut=nil
+    addon._displayGeometryTransitionActive=true;vendorReset(true);addon._displayGeometryTransitionActive=nil
+    addon.IsBlizzardInputReserved=function()return true end;vendorReset(true);addon.IsBlizzardInputReserved=nil
+    raid.forbidden=true;vendorReset(true);raid.forbidden=nil
+    UIParent.GetEffectiveScale=function()return .62 end;vendorReset(true);UIParent.GetEffectiveScale=frame.GetEffectiveScale
+    addon.db.enabled=false;vendorReset(true);addon.db.enabled=true
+    EllesmereUI._unlockActive=true;vendorReset(true);EllesmereUI._unlockActive=nil
+    linked.RF_RaidFrames=true;vendorReset(true);linked.RF_RaidFrames=nil
+    EllesmereUIDB.unlockAnchors.Other={target="RF_RaidFrames"}
+    vendorReset(true);EllesmereUIDB.unlockAnchors.Other=nil
+    local prior=profile
+    profile={};vendorReset(true);profile=prior
+    profile.specOverrides={test=1};vendorReset(true);profile.specOverrides=nil
+    raid.w=530;vendorReset(true);raid.w=499
+    savedRaid.x=1240;vendorReset(true);savedRaid.x=1205.5
+    rect.isSpanned=false;vendorReset(true);rect.isSpanned=true
+    size(false);vendorReset(true);size(true)
+    raid.p[4]=1240;raidHook();assert(raid.p[4]==1240,"foreign point lost")
+    vendorReset()
+end
 EditModeManagerFrame={editModeActive=true}
 focus.hidden=false
 tick();editorCheck()

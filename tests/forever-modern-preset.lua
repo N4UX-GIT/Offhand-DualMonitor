@@ -393,6 +393,21 @@ local function replay(gw, gh, ww, wh, side, align, scale)
     assert(close(center,(left+gw/2)*factor),"bottom stack missed Mainhand center")
     assert(close(math.max(right.insets[2],105),105-x1) and close(math.max(right.insets[3],260),260-y1),
         "right stack did not preserve its edge offsets")
+    if gw==2560 and gh==1440 and ww==gw and wh==gh and left>0 and scale==.64 then
+        local rec = OffhandCharDB.mainhandLayout
+        local owner, saved, current = rec.ownerGUID, rec.geometrySignature, effectiveScale
+        rec.ownerGUID = UnitGUID("player")
+        effectiveScale = .70
+        main:RefreshModernRoots()
+        local inset = lower:GetClampRectInsets()
+        assert(close(-inset + 573/2, 3840*768/(ph*.70)), "scale change left the swing timer on the seam")
+        assert(rec.geometrySignature==saved and saves==1, "temporary clamp changed saved geometry")
+        rec.ownerGUID = "other"
+        main:RefreshModernRoots()
+        assert(not lower.enabled, "foreign layout acquired a stale projection")
+        rec.ownerGUID, effectiveScale = owner, current
+        main:RefreshModernRoots()
+    end
     pw,ph=gw-30,gh-87
     addon.Viewport:ApplyGlobalScale()
     assert(not addon.Viewport:GetMetrics().isSpanned and close(effectiveScale,scale),"restore")
@@ -430,6 +445,148 @@ matrix("portrait Mainhand",sides,{
 matrix("stacked",{"TOP","BOTTOM"},{
     {1920,1080,1920,1080},{2560,1440,2560,1440},{2560,1440,1920,1080},{1920,1080,2560,1440},
     {2560,1440,1440,2560},{3440,1440,3840,2160}})
+
+-- Replay a single persisted right-Mainhand row across scale, window,
+-- portrait and back. Regenerating a row for each size masks stale offsets.
+do
+    reset()
+    system.PersonalResourceDisplay=21
+    add(21,nil,"PersonalResourceDisplayFrame",200,34,"BOTTOM","UIParent","BOTTOM",-410,380)
+    local previous=addon.Viewport.GetMetrics
+    addon.Viewport.GetMetrics=function() return metrics end
+    local function view(w,h,k,left,bottom,spanned)
+        UIParent=frame("UIParent",w/k,h/k)
+        metrics={isSpanned=spanned,gameLeft=left/k,gameRight=(left+2560)/k,
+            gameBottom=bottom/k,gameTop=(bottom+1440)/k}
+    end
+    view(5120,1440,1.2,2560,0,true)
+    local layout=generate()
+    local rec=OffhandCharDB.mainhandLayout
+    rec.ownerGUID=UnitGUID()
+    local oldSig=rec.geometrySignature
+    local menu,resource=MicroMenuContainer,PersonalResourceDisplayFrame
+    local function native(f,x,y)
+        local a=row(layout,f:GetName()).anchorInfo
+        a.offsetX=x
+        f.x,f.y=x,y
+        function f:GetPoint() return "BOTTOM",UIParent,"BOTTOM",self.x,self.y end
+        function f:GetParent() return UIParent end
+        function f:GetNumPoints() return 1 end
+        function f:IsUserPlaced() return false end
+        function f:IsForbidden() return false end
+        function f:IsProtected() return true end
+        function f:CanChangeProtectedState() return true end
+        function f:SetPoint(p,rel,q,u,v)
+            assert(p=="BOTTOM" and rel==UIParent and q=="BOTTOM")
+            self.x,self.y=u,v
+        end
+    end
+    native(menu,1183.2,6)
+    native(resource,656.7,380)
+    native(BuffFrame,-255,-10)
+    function BuffFrame:GetPoint() return "TOPRIGHT",UIParent,"TOPRIGHT",self.x,self.y end
+    function BuffFrame:SetPoint(p,rel,q,x,y)
+        assert(p=="TOPRIGHT" and rel==UIParent and q=="TOPRIGHT")
+        self.x,self.y=x,y
+    end
+    local oldHook,oldTimer,queued = hooksecurefunc,C_Timer,{}
+    hooksecurefunc=function(f,k,callback)
+        local original=f[k]
+        f[k]=function(...) original(...); callback(...) end
+    end
+    C_Timer={After=function(_,fn) table.insert(queued,fn) end}
+    for _,bar in ipairs({MultiBarRight,MultiBarLeft}) do
+        native(bar,-5,-77)
+        if bar==MultiBarLeft then bar.x=-55 end
+        function bar:GetPoint() return "RIGHT",UIParent,"RIGHT",self.x,self.y end
+        function bar:SetPoint(p,rel,q,x,y)
+            assert(p=="RIGHT" and rel==UIParent and q=="RIGHT")
+            self.x,self.y=x,y
+        end
+    end
+    local function check(dx,dy)
+        for n=1,3 do
+            main:RefreshModernRoots()
+            assert(close(menu.x-151-4.5,dx-39) and close(menu.y,6+dy),"native action and XP bar stack missed game center")
+            assert(close(resource.x,dx-410) and close(resource.y,380+dy),"resource bars left behind")
+        end
+        assert(saves==1 and rec.geometrySignature==oldSig and row(layout,"MicroMenuContainer").anchorInfo.offsetX==1183.2)
+    end
+    view(5120,1440,1.3125,2560,0,true)
+    InCombatLockdown=function() return true end
+    main:RefreshModernRoots()
+    assert(menu.x==1183.2)
+    InCombatLockdown=function() return false end
+    check(1280/1.3125,0)
+    view(2530,1353,1.1275,0,0,false)
+    check(0,0)
+    view(4000,2560,1.3125,0,0,true)
+    check(-720/1.3125,0)
+    assert(close(BuffFrame.x,-255-1440/1.3125) and close(BuffFrame.y,-10-1120/1.3125),"buffs left on portrait")
+    assert(close(MultiBarRight.x,-5-1440/1.3125) and close(MultiBarLeft.x,MultiBarRight.x-50)
+        and close(MultiBarLeft.y,-77-560/1.3125),"right bars left on portrait or stacked on each other")
+    assert(#queued==0,"own writes scheduled another refresh")
+    MultiBarRight:SetPoint("RIGHT",UIParent,"RIGHT",-5,-77)
+    MultiBarLeft:SetPoint("RIGHT",UIParent,"RIGHT",-55,-77)
+    assert(#queued==1,"native bar resets did not schedule one review")
+    table.remove(queued)()
+    assert(#queued==0 and close(MultiBarRight.x,-5-1440/1.3125) and close(MultiBarLeft.x,MultiBarRight.x-50),
+        "opening a panel displaced both side bars")
+    MultiBarLeft:SetPoint("RIGHT",UIParent,"RIGHT",-55,-77)
+    MultiBarLeft:SetPoint("RIGHT",UIParent,"RIGHT",-127,-9)
+    table.remove(queued)()
+    assert(MultiBarLeft.x==-127 and MultiBarLeft.y==-9, "delayed review overwrote a newer bar position")
+    MultiBarLeft:SetPoint("RIGHT",UIParent,"RIGHT",-55,-77)
+    main:RefreshModernRoots()
+    hooksecurefunc,C_Timer=oldHook,oldTimer
+    local oldRegistry=addon.Bridges
+    addon.Bridges={HasRole=function(_,role) return role=="hud.classicPlayerOverlap" end}
+    main:RefreshModernRoots()
+    assert(resource.y==300,"personal bar overlaps the Classic player frame")
+    view(5120,1440,1.2,2560,0,true)
+    main:RefreshModernRoots()
+    assert(resource.y==300 and BuffFrame.x==-255 and BuffFrame.y==-10,"same geometry still needs clearance")
+    addon.Bridges=oldRegistry
+    view(4000,2560,1.2,0,560,true)
+    check(-600,560/1.2)
+    view(2530,1353,1.1275,0,0,false)
+    check(0,0)
+    addon.db.enabled=false
+    main:RefreshModernRoots()
+    assert(menu.x==1183.2 and resource.x==656.7)
+    addon.db.enabled=true
+    rec.ownerGUID="other"
+    main:RefreshModernRoots()
+    assert(menu.x==1183.2)
+    rec.ownerGUID=UnitGUID()
+    -- WoW loaded a previous EUI row while the character preferred its DPP
+    -- copy. Neither selecting a new row nor overwriting the preference is OK.
+    local preferred=copy(rec)
+    preferred.generatedName,preferred.generatedID=rec.generatedName.." (2)",rec.generatedID+1
+    local records={standard=preferred,["standard:"..rec.generatedName]=rec}
+    OffhandCharDB.mainhandLayout,OffhandCharDB.mainhandLayoutsByMode=preferred,records
+    rec.activationPending=true
+    main:RefreshModernRoots()
+    assert(menu.x==1183.2,"pending secondary layout changed the HUD")
+    rec.activationPending=nil
+    rec.ownerGUID="another player"
+    main:RefreshModernRoots()
+    assert(menu.x==1183.2,"foreign secondary layout changed the HUD")
+    rec.ownerGUID=UnitGUID()
+    check(0,0)
+    view(4000,2560,1.3125,0,0,true)
+    check(-720/1.3125,0)
+    assert(OffhandCharDB.mainhandLayout==preferred and records.standard==preferred
+        and data.activeLayout==rec.generatedID,"fitting the active row replaced the preference")
+    view(2530,1353,1.1275,0,0,false)
+    check(0,0)
+    menu.x=725
+    row(layout,"PersonalResourceDisplayFrame").anchorInfo.offsetX=300
+    main:RefreshModernRoots()
+    assert(menu.x==725 and resource.x==656.7,"did not yield to edits")
+    addon.Viewport.GetMetrics=previous
+    print("PASS: existing Modern row across both monitor orders, window and portrait")
+end
 
 -- A saved DPP copy can remain active after disabling DPP. The original
 -- 5120 x 1440 capture had Player at x=1922 and chat at x=42. Exercise
@@ -498,6 +655,23 @@ local function returnToBlizzard(right)
     local count = writes
     main:RefreshModernRoots()
     assert(writes == count, "unchanged defaults were rewritten")
+    -- The player and chat stayed at their unprojected defaults when a suite
+    -- was removed at a scale different from the stored landscape geometry.
+    -- That saved geometry does not describe these untouched system rows.
+    local savedSignature = record.geometrySignature
+    record.geometrySignature = "0.0:0.0:1950.5:1097.1:3047.6:1950.5:1"
+    main:RefreshModernRoots()
+    check()
+    assert(writes == count, "scale mismatch released a returning default")
+    PlayerFrame.x, TargetFrame.x, ChatFrame1.x = -300, 300, 35
+    main:RefreshModernRoots()
+    check()
+    row(layout,"ChatFrame1").isInDefaultPosition = false
+    ChatFrame1.x = 135
+    main:RefreshModernRoots()
+    assert(ChatFrame1.x == 135, "custom chat offset changed after suite removal")
+    row(layout,"ChatFrame1").isInDefaultPosition = true
+    record.geometrySignature = savedSignature
     -- Blizzard replays the saved points during Edit Mode exit. Check
     -- positions in the hide callback itself, before a timer can run.
     PlayerFrame.x, ChatFrame1.x = -300, 35
@@ -525,6 +699,17 @@ print("PASS: DPP to Blizzard default anchors, Edit Mode exit and restore on both
 -- Player/chat translations, the editor can reset the two independent roots.
 reset()
 Enum.EditModePresetLayouts = {Modern=0}
+add(72,nil,"RaidWarningFrame",800,100,"TOP","UIParent","TOP",0,-182)
+local warningX,warningY=0,-182
+function RaidWarningFrame:GetPoint() return "TOP",UIParent,"TOP",warningX,warningY end
+function RaidWarningFrame:GetParent() return UIParent end
+function RaidWarningFrame:GetNumPoints() return 1 end
+function RaidWarningFrame:IsForbidden() return false end
+RaidWarningFrame.IsUserPlaced,RaidWarningFrame.IsProtected=RaidWarningFrame.IsForbidden,RaidWarningFrame.IsForbidden
+function RaidWarningFrame:SetPoint(point,parent,relative,x,y)
+    assert(point=="TOP" and parent==UIParent and relative==point)
+    warningX,warningY=x,y
+end
 metrics.isSpanned, metrics.topologyStatus = true, "READY"
 EditModeManagerFrame.IsActiveLayoutPreset = function() return true end
 EditModeManagerFrame.GetActiveLayoutInfo = function() return modern end
@@ -539,7 +724,11 @@ onHide(EditModeManagerFrame)
 assert(reviews==1, "missed native resource preview after editor exit")
 main:RefreshModernRoots()
 assert(reviews==2, "missed direct Modern selection")
+assert(math.abs(warningX-(metrics.gameLeft+metrics.gameRight-UIParent:GetWidth())/2)<.01 and warningY==-182,
+    "Modern raid warning is still centered on the span")
+warningX=11
 metrics.isSpanned = false
 main:RefreshModernRoots()
+assert(warningX==11,"overwrote an independent raid warning edit")
 assert(reviews==2 and saves==0, "unexpected single-screen resource translation or save")
 print("PASS: Direct Modern selection and native resource review")
