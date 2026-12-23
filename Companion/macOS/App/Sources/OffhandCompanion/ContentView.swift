@@ -334,15 +334,19 @@ struct TrialActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(model.nativeTrialPending
-                 ? "WoW moved to the virtual display. Choose Keep Span to continue, then open Projection in Advanced."
-                 : "Does the WoW window cover the area shown in the preview?")
-                .font(.headline).fixedSize(horizontal: false, vertical: true)
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                Text("Undoing in \(model.trialSecondsLeft) seconds.").font(.caption).monospacedDigit()
+            if model.startingPreview {
+                Text("Opening view-only previews…").font(.headline)
+            } else {
+                Text(model.previewPending
+                     ? "Check both views. Keep Span opens projection, then type /reload in WoW."
+                     : "Does the WoW window cover the area shown in the preview?")
+                    .font(.headline).fixedSize(horizontal: false, vertical: true)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text("Undoing in \(model.trialSecondsLeft) seconds.").font(.caption).monospacedDigit()
+                }
             }
             HStack {
-                Button("Keep Span") { model.keepTrial() }
+                Button("Keep Span") { model.keepTrial() }.disabled(model.startingPreview)
                 Button("Undo Span") { model.undoTrial() }.keyboardShortcut(.cancelAction)
             }
         }

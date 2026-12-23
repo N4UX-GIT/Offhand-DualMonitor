@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import OffhandCore
 import XCTest
+@testable import WorkspaceProjection
 @testable import OffhandCompanion
 
 extension NativeGameFixture {
@@ -44,9 +45,9 @@ extension NativeGameFixture {
             plan.nativeAspectPreparation(beforeAX: before, primaryHeight: height, displays: displays,
                                          workArea: work, sourceID: sourceID)
         }
-        enum Scenario { case direct, keep, undo, reject, refused, interrupted, moved }
+        enum Scenario { case direct, keep, undo, timeout, reject, refused, interrupted, moved }
         for (scenario, h, expectedWidth) in [(Scenario.direct, 749, 3834), (.direct, 750, 3829),
-                                             (.keep, 777, 3840), (.undo, 777, 3840),
+                                             (.keep, 777, 3840), (.undo, 777, 3840), (.timeout, 777, 3840),
                                              (.reject, 777, 3691), (.refused, 777, 2560),
                                              (.interrupted, 777, 2560), (.moved, 777, 2560)] {
             let original = ScreenRect(x: upper.frame.x, y: upper.frame.y + (h == 777 ? 151 : 165),
@@ -122,7 +123,7 @@ extension NativeGameFixture {
                 XCTAssertEqual(writes, [trimmed])
                 let rollback = result.0.rollback(before: before) { $0.undo(read: read, set: set) }
                 XCTAssertEqual(rollback, scenario == .moved ? .changed : .restored)
-            case .direct, .keep, .undo, .reject:
+            case .direct, .keep, .undo, .timeout, .reject:
                 XCTAssertTrue(result.1.succeeded)
                 XCTAssertNil(result.2)
                 XCTAssertEqual(writes, prepared == nil ? [target] : [trimmed, target])
@@ -141,9 +142,20 @@ extension NativeGameFixture {
                     let layout = try measure()
                     XCTAssertEqual(layout.physicalWidth, expectedWidth)
                     XCTAssertEqual(layout.physicalHeight, 1080)
-                    let trial = WindowTrial(before: original, applied: actual, started: Date())
-                    XCTAssertTrue(trial.canKeep(current: read(), now: Date()))
-                    if scenario == .keep {
+                    var trial = WindowTrial(before: original, applied: actual, started: Date())
+                    var keep = false
+                    if scenario != .direct {
+                        guard #available(macOS 14, *) else { throw ProjectionError("Preview requires macOS 14") }
+                        let expected: SpanPreview.Decision = scenario == .keep ? .keep : scenario == .undo ? .undo : .expired
+                        let (clock, decision) = try await exercisePreview(layout, frames: trial, action: expected, file: file)
+                        trial = clock
+                        XCTAssertEqual(decision, expected)
+                        XCTAssertEqual(read(), actual)
+                        XCTAssertEqual(try Data(contentsOf: file), placeholder)
+                        keep = decision == .keep
+                    }
+                    XCTAssertEqual(trial.canKeep(current: read(), now: Date()), scenario != .timeout)
+                    if keep {
                         let defaults = try XCTUnwrap(UserDefaults(suiteName: session))
                         defer { defaults.removePersistentDomain(forName: session) }
                         let bridge = ManagedTopology(file: file, defaults: defaults)
@@ -154,6 +166,8 @@ extension NativeGameFixture {
                         }
                         XCTAssertTrue(try bridge.ownsCurrent(Data(lua.utf8), as: access))
                         try journal?.clear()
+                        guard #available(macOS 15, *) else { throw ProjectionError("Fixture capture requires macOS 15") }
+                        try await project(layout, previewHandoff: true)
                         XCTAssertTrue(set(original))
                         let restored = try await settledFrame()
                         XCTAssertTrue(WindowRestore.verified(settled: restored, targetAX: original,
@@ -169,5 +183,68 @@ extension NativeGameFixture {
             XCTAssertEqual(try Data(contentsOf: file), placeholder)
             print("ASPECT-PROBE scenario=\(scenario) before=\(original) observed=\(actual) end=\(end) writes=\(writes.count)")
         }
+    }
+
+    @available(macOS 14, *)
+    private func exercisePreview(_ plan: SpanPlan, frames: WindowTrial, action: SpanPreview.Decision, file: URL)
+        async throws -> (WindowTrial, SpanPreview.Decision) {
+        let preview = SpanPreview(frames: frames)
+        defer { preview.stop() }
+        let projector = WorkspaceProjector()
+        var clock: WindowTrial?
+        var results: [SpanPreview.Decision] = []
+        let start = ProcessInfo.processInfo.systemUptime
+        preview.start(plan: plan, pid: ProcessInfo.processInfo.processIdentifier, windowID: CGWindowID(window.windowNumber),
+                      projector: projector, onReady: { clock = $0 }, onDecision: { results.append($0) })
+        XCTAssertFalse(preview.visible)
+        while clock == nil && results.isEmpty && ProcessInfo.processInfo.systemUptime - start < 10 {
+            try await Task.sleep(nanoseconds: 30_000_000)
+        }
+        let renewed = try XCTUnwrap(clock, "No preview. Decisions \(results)")
+        XCTAssertEqual(renewed.before, frames.before)
+        XCTAssertEqual(renewed.applied, frames.applied)
+        XCTAssertGreaterThan(renewed.remaining(now: Date()), 18)
+        XCTAssertTrue(preview.visible)
+        XCTAssertFalse(projector.running || projector.inputEnabled)
+        XCTAssertEqual(try Data(contentsOf: file), Data(TopologyWriter.inert.utf8))
+        func panel(_ title: String) throws -> NSWindow {
+            let panel = try XCTUnwrap(NSApp.windows.first { $0.title == title && $0.isVisible })
+            let screen = try XCTUnwrap(panel.screen)
+            let number = try XCTUnwrap(screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
+            XCTAssertNotEqual(number.uint32Value, plan.mainhand.id)
+            return panel
+        }
+        let controls = try panel("Offhand · Test WoW Span")
+        let stack = try XCTUnwrap(controls.contentView as? NSStackView)
+        stack.layoutSubtreeIfNeeded()
+        let buttons = try XCTUnwrap(stack.arrangedSubviews.last as? NSStackView)
+        let actions = buttons.arrangedSubviews.compactMap { $0 as? NSButton }
+        XCTAssertEqual(actions.map(\.title), ["Undo Span", "Keep Span"])
+        for (role, rect) in [("Mainhand", plan.game), ("Workspace", plan.workspaceRect)] {
+            let output = try panel("Offhand Preview · " + role)
+            let screen = try XCTUnwrap(output.screen)
+            XCTAssertEqual(WorkspaceProjector.screenIdentifier(screen), UserDefaults.standard.string(forKey: "projection.\(role).screen"))
+            let view = try XCTUnwrap(output.contentView as? ProjectionView)
+            XCTAssertNil(view.projector)
+            XCTAssertEqual(view.surface.pixels, CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height))
+            XCTAssertTrue(view.layer?.sublayers?.contains(where: { $0.contents != nil }) == true)
+        }
+        if action == .expired {
+            while results.isEmpty && ProcessInfo.processInfo.systemUptime - start < 33 {
+                try await Task.sleep(nanoseconds: 100_000_000)
+            }
+            XCTAssertEqual(renewed.remaining(now: Date()), 0)
+        } else {
+            let name = action == .keep ? "Keep Span" : "Undo Span"
+            let button = try XCTUnwrap(actions.first { $0.title == name })
+            XCTAssertTrue(button.isEnabled && button.bounds.width > 0)
+            button.performClick(nil)
+        }
+        XCTAssertEqual(results, [action])
+        XCTAssertFalse(preview.visible)
+        XCTAssertFalse(NSApp.windows.contains { $0.isVisible && ($0 === controls || $0.title.hasPrefix("Offhand Preview")) })
+        let elapsed = Date().timeIntervalSince(renewed.expires.addingTimeInterval(-20))
+        print("PREVIEW-PROBE action=\(action) visibleSeconds=\(elapsed) twoCrops=true controlsOffSource=true input=false placeholder=true")
+        return (renewed, try XCTUnwrap(results.first))
     }
 }

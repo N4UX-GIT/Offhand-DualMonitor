@@ -57,7 +57,7 @@ struct MenuContent: View {
         }
         Divider()
         if model.trialPending {
-            Button("Keep Span") { model.keepTrial() }
+            Button("Keep Span") { model.keepTrial() }.disabled(model.startingPreview)
             Button("Undo Span") { model.undoTrial() }
         } else {
             Button("Span WoW Now") { model.span() }

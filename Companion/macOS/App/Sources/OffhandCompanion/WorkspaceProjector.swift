@@ -462,7 +462,7 @@ import WorkspaceProjection
         target?.updateLayout(contents: contents)
     }
 
-    private func nonSourceScreens(excluding source: CGDirectDisplayID) -> [NSScreen] {
+    func nonSourceScreens(excluding source: CGDirectDisplayID) -> [NSScreen] {
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         return NSScreen.screens.filter { screen in
             guard let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value else { return false }
@@ -479,7 +479,7 @@ import WorkspaceProjection
         return screen.localizedName
     }
 
-    private func chooseScreens(for roleNames: [String], from available: [NSScreen]) -> [NSScreen] {
+    func chooseScreens(for roleNames: [String], from available: [NSScreen]) -> [NSScreen] {
         // Prefer non-main physical displays when multiple monitors exist so menu bars stay untouched.
         let nonMain = available.filter { $0.frame.origin != .zero }
         let orderedDefaults = nonMain.count >= roleNames.count ? nonMain : (nonMain + available.filter { $0.frame.origin == .zero })
@@ -997,7 +997,7 @@ private final class ProjectionPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-@MainActor private final class ProjectionView: NSView {
+@MainActor final class ProjectionView: NSView {
     let surface: ProjectionSurface
     let bitmapSize: CGSize
     let role: String

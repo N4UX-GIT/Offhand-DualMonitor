@@ -88,7 +88,7 @@ final class AppModel: ObservableObject {
     private var originalWindows: [pid_t: (window: WowWindow, frame: ScreenRect, display: Display)] = [:]
     private struct PendingTrial {
         let window: WowWindow
-        let frames: WindowTrial
+        var frames: WindowTrial
         let screens: [Display]
         let install: AddonInstall
         let bridgeBefore: ManagedTopology.Snapshot
@@ -101,6 +101,17 @@ final class AppModel: ObservableObject {
     private var lastVerifiedRestore: WowWindow?
     private var placementID: UUID? { didSet { passivePoll.invalidate() } }
     private var trial: PendingTrial?
+    private var spanPreview: SpanPreview?
+    @Published private(set) var startingPreview = false
+    var previewPending: Bool { spanPreview != nil }
+
+    private func previews(_ layout: SpanPlan) -> Bool {
+        if #available(macOS 14, *) {
+            return layout.mainhand.id == virtualSource.activeNativeDisplayID &&
+                layout.selectedDisplays.count == 1 && layout.regions.count <= 1
+        }
+        return false
+    }
     private var trialDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Offhand Companion/Window Trial", isDirectory: true)
     private var activeTrialJournal: TrialJournal?
@@ -180,6 +191,7 @@ final class AppModel: ObservableObject {
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             observers.append(workspace.addObserver(forName: event, object: nil, queue: .main) { [weak self] _ in
                 self?.endProjection?()
+                if self?.previewPending == true { self?.undoTrial() }
                 self?.stopObservingPlacement()
                 self?.stopGraphicsRecovery()
                 self?.passivePoll.invalidate()
@@ -251,6 +263,7 @@ final class AppModel: ObservableObject {
     // MARK: - state
 
     func toggleMonitoring() {
+        if previewPending { undoTrial() }
         endProjection?()
         monitoringPaused.toggle()
         defaults.set(monitoringPaused, forKey: Keys.monitoringPaused)
@@ -550,7 +563,9 @@ final class AppModel: ObservableObject {
         var lines = [planSummary, plan.pixelSummary]
         let source = virtualSource.activeNativeDisplayID
         if plan.selectedDisplays.count == 1, plan.mainhand.id == source {
-            lines.insert("WoW will disappear from your monitors while it moves to the virtual display. Choose Keep Span here within 20 seconds, then /reload in WoW and open Advanced > Open Projection.", at: 0)
+            lines.insert(previews(plan)
+                ? "WoW will move to the virtual display. Check both live, view-only previews. Keep Span opens projection. Undo Span or waiting 20 seconds returns WoW. Type /reload only after Keep."
+                : "WoW will move to the virtual display. Choose Keep Span within 20 seconds to continue.", at: 0)
             if let hint = plan.nativeMenuHint(workArea: Screens.visibleFrame(of: plan.mainhand.id), sourceID: source) {
                 lines.insert(hint, at: 0)
             }
@@ -759,6 +774,13 @@ final class AppModel: ObservableObject {
             let primaryHeight = Screens.primaryHeight
             let target = desired.frame.topLeft(primaryHeight: primaryHeight)
             if action == .test {
+                if previews(desired) {
+                    guard !monitoringPaused else { note("Resume monitoring to preview the virtual display."); return }
+                    guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
+                        note(Self.recordingGuidance)
+                        return
+                    }
+                }
                 // Write intent before the first AX call. If macOS adjusts the requested
                 // bounds, replace the intent with the actual readback before offering Keep.
                 let path = install.wowFolder.resolvingSymlinksInPath().standardizedFileURL.path
@@ -908,9 +930,13 @@ final class AppModel: ObservableObject {
                     let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.checkTrial() }
                     trialTimer = timer
                     RunLoop.main.add(timer, forMode: .common)
-                    note(nativeTrialPending
-                        ? "WoW is on the virtual display. Choose Keep Span within 20 seconds to continue."
-                        : "Check WoW on the selected layout. Keep within 20 seconds or the window will return.")
+                    if #available(macOS 14, *), previews(layout) {
+                        MainActor.assumeIsolated { startPreview(placement) }
+                    } else {
+                        note(nativeTrialPending
+                            ? "WoW is on the virtual display. Choose Keep Span within 20 seconds to continue."
+                            : "Check WoW on the selected layout. Keep within 20 seconds or the window will return.")
+                    }
                 } else {
                     try publish(placement, manual: !automatic)
                 }
@@ -964,7 +990,7 @@ final class AppModel: ObservableObject {
             setAutoHold(false, for: pending.window.app)
         }
         monitorConfirmedGraphicsSpan()
-        let next = pending.layout.selectedDisplays.count == 1 && pending.layout.mainhand.id == virtualSource.activeNativeDisplayID
+        let next = previewPending ? " Opening projection." : pending.layout.selectedDisplays.count == 1 && pending.layout.mainhand.id == virtualSource.activeNativeDisplayID
             ? " WoW is on the virtual display. Use Advanced > Open Projection to see it." : ""
         note("Window verified. Layout written at \(pending.layout.physicalWidth) x \(pending.layout.physicalHeight) pixels. In WoW, type /reload." + next)
     }
@@ -1141,18 +1167,50 @@ final class AppModel: ObservableObject {
         }
     }
 
+    @available(macOS 14, *)
+    @MainActor private func startPreview(_ pending: PendingTrial) {
+        guard !monitoringPaused, let id = pending.window.serverID else { undoTrial(); return }
+        let preview = SpanPreview(frames: pending.frames)
+        spanPreview = preview
+        startingPreview = true
+        note("Opening view-only projection preview. The 20-second timer starts when both views appear.")
+        preview.start(plan: pending.layout, pid: pending.window.app.processIdentifier,
+                      windowID: id, projector: projector, onReady: { [weak self] frames in
+            guard let self else { return }
+            guard self.windowIsCurrent(pending) else { self.undoTrial(); return }
+            self.trial?.frames = frames
+            self.startingPreview = false
+            self.note("Projection preview ready. Keep Span opens projection. Undo Span returns WoW.")
+        }, onDecision: { [weak self] decision in
+            guard let self else { return }
+            switch decision {
+            case .keep: self.keepTrial()
+            case .undo, .expired: self.undoTrial()
+            case .failed(let reason):
+                self.undoTrial()
+                self.note("Projection preview failed. " + reason)
+            }
+        })
+    }
+
     private func checkTrial() {
         guard let pending = trial else { return }
-        if trialSecondsLeft == 0 || !windowIsCurrent(pending) { undoTrial() }
+        if trialSecondsLeft == 0 || !windowIsCurrent(pending) ||
+            (previewPending && (monitoringPaused || !previews(pending.layout))) { undoTrial() }
     }
 
     func keepTrial() {
-        guard let pending = trial else { return }
+        guard let pending = trial, !startingPreview else { return }
+        let project = previewPending
+        if project && (monitoringPaused || !previews(pending.layout)) { undoTrial(); return }
         guard pending.frames.canKeep(current: pending.window.frame, now: Date()) else { undoTrial(); return }
         do {
             try publish(pending, manual: true)
             clearActiveTrialRecord()
             endTrial()
+            if #available(macOS 14, *), project {
+                MainActor.assumeIsolated { openProjection() }
+            }
         } catch {
             note(error.localizedDescription)
             undoTrial()
@@ -1167,6 +1225,9 @@ final class AppModel: ObservableObject {
     }
 
     private func endTrial() {
+        MainActor.assumeIsolated { spanPreview?.stop() }
+        spanPreview = nil
+        startingPreview = false
         trialTimer?.invalidate()
         trialTimer = nil
         trial = nil

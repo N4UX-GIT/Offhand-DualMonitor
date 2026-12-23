@@ -98,7 +98,7 @@ final class NativeGameFixture {
     }
 
     @available(macOS 15, *)
-    private func project(_ plan: SpanPlan) async throws {
+    func project(_ plan: SpanPlan, previewHandoff: Bool = false) async throws {
         let width = plan.physicalWidth
         let height = plan.physicalHeight
         let bitmap = CGSize(width: width, height: height + 28)
@@ -152,7 +152,9 @@ final class NativeGameFixture {
             XCTAssertEqual(coverage.title, 28)
             XCTAssertNil(projector.validatedCoverage(pid: -1))
             print("DISPLAY-PROBE repeated placement and projected coverage \(coverage.frame), title \(coverage.title)")
-            try verifyProjectionInput(projector: projector, pattern: pattern, width: width)
+            XCTAssertTrue(projector.ready)
+            XCTAssertFalse(projector.inputEnabled)
+            if !previewHandoff { try verifyProjectionInput(projector: projector, pattern: pattern, width: width) }
         } catch {
             try? await stream.stopCapture()
             throw error
@@ -160,7 +162,10 @@ final class NativeGameFixture {
         try await stream.stopCapture()
         for (role, channel) in [("Mainhand", 0), ("Workspace", 2)] {
             let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.title == "Offhand · " + role })
-            XCTAssertEqual(panel.screen, primary)
+            if previewHandoff {
+                let screen = try XCTUnwrap(panel.screen)
+                XCTAssertEqual(WorkspaceProjector.screenIdentifier(screen), UserDefaults.standard.string(forKey: "projection.\(role).screen"))
+            } else { XCTAssertEqual(panel.screen, primary) }
             let view = try XCTUnwrap(panel.contentView)
             view.layoutSubtreeIfNeeded()
             let layer = try XCTUnwrap(view.layer?.sublayers?.first(where: { $0.contents != nil }))
@@ -176,7 +181,9 @@ final class NativeGameFixture {
             XCTAssertLessThan(pixel[2 - channel], 70, "\(role) sampled \(pixel)")
             print("DISPLAY-PROBE ScreenCaptureKit \(role) RGBA \(pixel)")
         }
-        if let path = ProcessInfo.processInfo.environment["OFFHAND_PROBE_CLIENT"] {
+        if previewHandoff {
+            print("PREVIEW-PROBE kept layout published, both regular projection crops verified with input off")
+        } else if let path = ProcessInfo.processInfo.environment["OFFHAND_PROBE_CLIENT"] {
             let events = Array(pattern.events.dropFirst(firstEvent))
             window.orderOut(nil)
             defer { window.orderFrontRegardless() }

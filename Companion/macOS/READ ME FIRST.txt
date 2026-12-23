@@ -70,10 +70,13 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   Keep a single-display layout with Mainhand and one Workspace on that source.
   If macOS reserves space at the top and WoW shrinks, try System Settings >
   Menu Bar > Automatically hide and show the menu bar > Always, then retry.
-  During Test WoW Span the game disappears from the physical screen. Choose
-  Keep Span in Companion within 20 seconds to continue with the virtual display.
-  Type /reload in WoW. In Advanced, choose
-  Open Projection and allow Screen Recording. If macOS skips the prompt after
+  On macOS 14 or newer, Test WoW Span with a macOS Native source and one
+  Workspace opens two live, view-only previews. Allow Screen Recording first.
+  Check the picture on each monitor. The timer starts when both views appear.
+  Undo Span or waiting 20 seconds returns WoW without writing the layout.
+  Keep Span saves it and opens projection with input off. Type /reload in
+  WoW to apply the addon layout. If projection does not start, choose Advanced >
+  Open Projection. If macOS skips the permission prompt after
   an update, open System Settings > Privacy & Security > Screen & System Audio
   Recording. Enable Offhand Companion or use + to add the app you are running,
   then quit and reopen Companion. Position the Mainhand and
