@@ -18,7 +18,7 @@ import WorkspaceProjection
     private var stream: SCStream?
     private var output: StreamOutput?
     private var sample: CMSampleBuffer?
-    private var panels: [NSPanel] = []
+    private var panels: [(window: NSPanel, frame: CGRect)] = []
     private var views: [ProjectionView] = []
     private let countdown = NSTextField(labelWithString: "")
     private(set) var visible = false
@@ -55,7 +55,7 @@ import WorkspaceProjection
                 if index == 1 { rect.origin.x += rect.width }
             }
             rect = rect.insetBy(dx: 20, dy: 40)
-            let panel = makePanel(rect, title: "Offhand Preview · " + roles[index])
+            let panel = makePanel(rect, title: "Offhand Preview · " + roles[index], borderless: true)
             let view = ProjectionView(surface: surface, bitmapSize: size, role: roles[index])
             // Leave the view's projector nil even if another projection was previously armed.
             panel.contentView = view
@@ -100,13 +100,18 @@ import WorkspaceProjection
         }
     }
 
-    private func makePanel(_ rect: CGRect, title: String) -> NSPanel {
-        let panel = NSPanel(contentRect: rect, styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+    private func makePanel(_ rect: CGRect, title: String, borderless: Bool = false) -> NSPanel {
+        // AppKit can constrain titled panels to the primary screen at creation,
+        // especially for outputs below it. Use the same borderless geometry as
+        // regular projection and explicitly place each panel before showing it.
+        let mask: NSWindow.StyleMask = borderless ? [.borderless, .nonactivatingPanel] : [.titled, .nonactivatingPanel]
+        let panel = NSPanel(contentRect: rect, styleMask: mask, backing: .buffered, defer: false)
+        panel.collectionBehavior = [.fullScreenNone]
         panel.title = title
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = .floating
-        panels.append(panel)
+        panels.append((panel, panel.frameRect(forContentRect: rect)))
         return panel
     }
 
@@ -141,7 +146,14 @@ import WorkspaceProjection
     private func showIfReady() {
         guard !visible, stream != nil, sample != nil, finish != nil else { return }
         guard ProcessInfo.processInfo.systemUptime < startupDeadline else { tick(); return }
-        for panel in panels { panel.orderFrontRegardless() }
+        for (panel, target) in panels {
+            panel.setFrame(target, display: true)
+            panel.orderFrontRegardless()
+            guard panel.isVisible, panel.screen?.frame.contains(CGPoint(x: target.midX, y: target.midY)) == true else {
+                decide(.failed("Could not show the preview on the selected screen. Check Displays and try again."))
+                return
+            }
+        }
         visible = true
         frames = WindowTrial(before: frames.before, applied: frames.applied, started: Date())
         tick()
@@ -183,7 +195,7 @@ import WorkspaceProjection
         stream = nil
         output = nil
         sample = nil
-        for panel in panels { panel.close() }
+        for panel in panels { panel.window.close() }
         panels.removeAll()
         views.removeAll()
     }
