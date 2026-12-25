@@ -1,4 +1,4 @@
--- Bridges/ForeverDungeonRoutes/Bridge.lua: inert loads, the five windows moved from their
+-- Bridges/ForeverDungeonRoutes/Bridge.lua: inert loads, the six windows moved from their
 -- default spots onto the game rectangle, the route window standing in for the world map on the
 -- Offhand monitor inside a dungeon (placement, the map hidden and given back, the map key,
 -- reloads, combat, dragged windows), Escape, the setting and the stand-down cases, an older
@@ -269,6 +269,12 @@ local dialog = Client.Frame("ForeverDungeonRoutesDialog", UIParent)
 dialog:SetPoint("CENTER", 0, 120)
 local weekly = Client.Frame("ForeverDungeonRoutesWeekly", UIParent)
 weekly:SetPoint("TOP", UIParent, "TOP", 0, -10)
+-- 1.8.0: the boss talk pop-up (BoardTools.lua buildToast, parent-relative SetPoint) and the mark
+-- bar, which the addon puts under its own window (MarkBar.lua place).
+local talk = Client.Frame("ForeverDungeonRoutesTalk", UIParent)
+talk:SetPoint("TOP", 0, -150)
+local marks = Client.Frame("ForeverDungeonRoutesMarks", UIParent)
+marks:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", 2560, 300)
 local mini = W:Mini()
 Client.Tick()
 Expect(Route(), "CENTER>CENTER -1280.0,40.0", "the route window must move to the game monitor")
@@ -276,7 +282,9 @@ Expect(mini, "TOPRIGHT>TOPRIGHT -2584.0,-240.0", "the small map must move to the
 Expect(tracker, "TOPRIGHT>TOPRIGHT -2600.0,-260.0", "the tracker must move to the game monitor")
 Expect(dialog, "CENTER>CENTER -1280.0,120.0", "the dialog (parent-relative SetPoint) must move to the game monitor")
 Expect(weekly, "TOP>TOP -1280.0,-10.0", "the weekly display must move to the game monitor")
-Diag("ForeverDungeonRoutesAnchors=5/5", "diagnostics must count five moved windows")
+Expect(talk, "TOP>TOP -1280.0,-150.0", "the boss talk pop-up must move to the game monitor")
+Expect(marks, "BOTTOM>BOTTOMLEFT 2560.0,300.0", "the mark bar follows the route window and must be left alone")
+Diag("ForeverDungeonRoutesAnchors=6/6", "diagnostics must count six moved windows")
 Diag("DungeonRoutesMap=idle", "outside a dungeon the stand-in is idle")
 weekly:ClearAllPoints()
 weekly:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 300, 900)
@@ -285,6 +293,7 @@ Client.Tick()
 Expect(Route(), "CENTER>CENTER 0.0,40.0", "unspanned, the route window must go back to its default")
 Expect(tracker, "TOPRIGHT>TOPRIGHT -40.0,-260.0", "unspanned, the tracker must go back to its default")
 Expect(dialog, "CENTER>CENTER 0.0,120.0", "unspanned, the dialog must go back to its default")
+Expect(talk, "TOP>TOP 0.0,-150.0", "unspanned, the boss talk pop-up must go back to its default")
 Expect(weekly, "TOPLEFT>BOTTOMLEFT 300.0,900.0", "a dragged window must be left alone")
 NoErrors("default anchors")
 
