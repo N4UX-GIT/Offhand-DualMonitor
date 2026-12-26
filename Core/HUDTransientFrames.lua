@@ -903,6 +903,14 @@ function Transient.Install(HUD, services)
         rowsMoved = 0,
         conflict = nil,
     }
+    -- The original 3.3.5a client has four static UIParent rows, no container.
+    -- Keep this presenter and its reversible ownership separate from modern UI.
+    local legacyLoot = { hooked = false, active = false, rowsMoved = 0,
+        owned = setmetatable({}, { __mode = "k" }) }
+    function legacyLoot:IsSelected()
+        return Offhand.isLegacyWrath == true and not _G.GroupLootContainer
+    end
+
     local groupLootMoverFrame
     local groupLootMoverRequested = false
     local groupLootMoverDragging = false
@@ -911,11 +919,15 @@ function Transient.Install(HUD, services)
         local ok, visibility = pcall(function()
             if frame.IsForbidden and frame:IsForbidden() then return "forbidden" end
             local shown = frame:IsShown()
-            if (issecretvalue and issecretvalue(shown)) or type(shown) ~= "boolean" then return "unavailable" end
+            if not IsPlainValue(shown) then return "unavailable" end
+            if legacyLoot:IsSelected() and (shown == nil or shown == 1) then shown = shown == 1 end
+            if type(shown) ~= "boolean" then return "unavailable" end
             if not shown then return "hidden" end
             if not frame.IsVisible then return "shown" end
             local visible = frame:IsVisible()
-            if (issecretvalue and issecretvalue(visible)) or type(visible) ~= "boolean" then return "unavailable" end
+            if not IsPlainValue(visible) then return "unavailable" end
+            if legacyLoot:IsSelected() and (visible == nil or visible == 1) then visible = visible == 1 end
+            if type(visible) ~= "boolean" then return "unavailable" end
             return visible and "visible" or "parent-hidden"
         end)
         return ok and visibility or "unavailable"
@@ -946,14 +958,17 @@ function Transient.Install(HUD, services)
         for index = 1, 4 do
             if _G["GroupLootFrame" .. index] then triggerCount = triggerCount + 1 end
         end
+        local legacy = legacyLoot:IsSelected() and triggerCount > 0
+        local mover = legacy and legacyLoot or groupLootRowMover
         local report = {
-            loaded = container ~= nil,
+            presenter = container and "container" or legacy and "legacy-rows" or "absent",
+            loaded = container ~= nil or legacy,
             preloadAttempted = groupLootPreloadAttempted,
             anchorPrepared = container and secureTransientOwned[container] == true or false,
-            rowMoverPrepared = groupLootRowMover.hooked,
-            rowMoverActive = groupLootRowMover.active,
-            rowsMoved = groupLootRowMover.rowsMoved or 0,
-            conflict = groupLootRowMover.conflict,
+            rowMoverPrepared = mover.hooked,
+            rowMoverActive = mover.active,
+            rowsMoved = mover.rowsMoved or 0,
+            conflict = mover.conflict,
             customPosition = Offhand.db and type(Offhand.db.groupLootPosition) == "table"
                 and tonumber(Offhand.db.groupLootPosition.x) ~= nil
                 and tonumber(Offhand.db.groupLootPosition.y) ~= nil or false,
@@ -975,6 +990,9 @@ function Transient.Install(HUD, services)
             report.containerVisibility = container and LootVisibility(container) or "absent"
             report.slots = {}
             local read, rows = pcall(function()
+                if legacy then
+                    return {_G.GroupLootFrame1, _G.GroupLootFrame2, _G.GroupLootFrame3, _G.GroupLootFrame4}
+                end
                 if container and report.containerVisibility ~= "forbidden" then return container.rollFrames end
             end)
             if read and not (issecretvalue and issecretvalue(rows)) and type(rows) == "table" then
@@ -1005,7 +1023,7 @@ function Transient.Install(HUD, services)
     end
 
     local function PreloadGroupLootForSecurePositioning()
-        if groupLootPreloadAttempted or _G.GroupLootContainer or InCombatLockdown()
+        if legacyLoot:IsSelected() or groupLootPreloadAttempted or _G.GroupLootContainer or InCombatLockdown()
             or not Offhand.db or not Offhand.db.enabled then return end
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
             and Offhand.Viewport:GetMetrics() or nil
@@ -1496,10 +1514,17 @@ function Transient.Install(HUD, services)
             row = container.rollFrames and container.rollFrames[index]
             if row then break end
         end
-        local rowScale = row and row.GetEffectiveScale and row:GetEffectiveScale() or 1
-        local parentScale = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1
+        if not row and legacyLoot:IsSelected() then row = _G.GroupLootFrame1 end
+        local rowScale, parentScale, reservedSize
+        if legacyLoot:IsSelected() then
+            local _, height, scale = legacyLoot:Dimensions(row)
+            rowScale, parentScale, reservedSize = scale or 1, 1, height or 84
+        else
+            rowScale = row and row.GetEffectiveScale and row:GetEffectiveScale() or 1
+            parentScale = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale() or 1
+            reservedSize = tonumber(container and container.reservedSize) or 100
+        end
         local factor = parentScale / math.max(tonumber(rowScale) or 1, 0.0001)
-        local reservedSize = tonumber(container and container.reservedSize) or 100
         return (metrics.gameLeft + metrics.gameRight) / 2,
             metrics.gameBottom + 190 * metrics.hudScale + (reservedSize * 0.5 / factor)
     end
@@ -1616,6 +1641,197 @@ function Transient.Install(HUD, services)
         return groupLootRowMover.hooked
     end
 
+    -- Stock 3.3.5a LootFrame.xml: four 253x84 rows, first BOTTOM to
+    -- UIParent BOTTOM (0,60), later BOTTOM to the preceding row TOP (0,15).
+    -- LootFrame.lua calls AlertFrame_FixAnchors on show and hide. That routine
+    -- repositions dependent alerts, not the rolls themselves. Follow it with
+    -- layout-only writes; never replace the native scripts or inspect roll IDs.
+    function legacyLoot:CanMove(row)
+        return row and not (row.IsForbidden and row:IsForbidden())
+            and row.IsProtected and not row:IsProtected()
+            and row.GetParent and row:GetParent() == UIParent
+            and row.GetNumPoints and row.GetPoint and row.ClearAllPoints and row.SetPoint
+            and row.IsShown and row.GetWidth and row.GetHeight and row.GetEffectiveScale
+            and not (row.IsUserPlaced and row:IsUserPlaced())
+            and not (row.CanChangeProtectedState and not row:CanChangeProtectedState())
+            and not (row.IsAnchoringRestricted and row:IsAnchoringRestricted())
+            and not (row.IsAnchoringSecret and row:IsAnchoringSecret())
+    end
+
+    -- Return dimensions and scale in the UIParent coordinate system.
+    function legacyLoot:Dimensions(row)
+        if not self:CanMove(row) then return end
+        local scale, parentScale = row:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        local width, height = row:GetWidth(), row:GetHeight()
+        if not OrdinaryNumber(scale) or scale <= 0
+            or not OrdinaryNumber(parentScale) or parentScale <= 0
+            or not OrdinaryNumber(width) or width <= 0
+            or not OrdinaryNumber(height) or height <= 0 then return end
+        return width, height, scale / parentScale
+    end
+
+    function legacyLoot:Read(row)
+        local point = ReadPopupPoint(row)
+        if point and point[2] == nil then point[2] = UIParent end
+        return point
+    end
+
+    function legacyLoot:IsStock(point, index)
+        local previous = index == 1 and UIParent or _G["GroupLootFrame" .. (index - 1)]
+        return point and point[1] == "BOTTOM" and point[2] == previous
+            and point[3] == (index == 1 and "BOTTOM" or "TOP")
+            and math.abs(point[4]) <= 0.001
+            and math.abs(point[5] - (index == 1 and 60 or 15)) <= 0.001
+    end
+
+    -- Verify the write. If ClearAllPoints succeeded but SetPoint was refused,
+    -- restore the previous point only while no competing placement is present.
+    function legacyLoot:Write(row, desired, before)
+        if SamePopupPoint(before, desired) then return true end
+        local ok, applied = pcall(function()
+            row:ClearAllPoints()
+            row:SetPoint(unpack(desired))
+            return SamePopupPoint(self:Read(row), desired)
+        end)
+        if ok and applied then return true end
+        pcall(function()
+            if row:GetNumPoints() == 0 and before then row:SetPoint(unpack(before)) end
+        end)
+        return false
+    end
+
+    function legacyLoot:ReleaseRow(row)
+        local state = self.owned[row]
+        if not state then return end
+        -- A protected row is retried later, never written during lockdown.
+        if not self:CanMove(row) then return end
+        local actual = self:Read(row)
+        if not SamePopupPoint(actual, state.applied)
+            or self:Write(row, state.original, actual) then self.owned[row] = nil end
+    end
+
+    function legacyLoot:Release()
+        self.active, self.rowsMoved = false, 0
+        for row in pairs(self.owned) do
+            -- Keep failed cleanup retryable, without touching other rows.
+            pcall(self.ReleaseRow, self, row)
+        end
+    end
+
+    function legacyLoot:Position(metrics)
+        if not self:IsSelected() or not Offhand.db or not Offhand.db.enabled
+            or not Offhand.db.seamRedirect then self:Release(); return false end
+        metrics = metrics or (Offhand.Viewport and Offhand.Viewport.GetMetrics
+            and Offhand.Viewport:GetMetrics())
+        if not metrics or not metrics.isSpanned then self:Release(); return false end
+        if not self.hooked then self:Release(); return false end
+        local parentScale = UIParent:GetEffectiveScale()
+        if not OrdinaryNumber(parentScale) or parentScale <= 0 then
+            self:Release(); self.conflict = "legacy-parent-geometry"; return false
+        end
+
+        local centerX, centerY = GetGroupLootCenter(metrics)
+        local direction = GetGroupLootStackDirection() == "DOWN" and -1 or 1
+        local margin = 12 * (metrics.hudScale or 1)
+        local minX, maxX = metrics.gameLeft + margin, metrics.gameRight - margin
+        local minY, maxY = metrics.gameBottom + margin, metrics.gameTop - margin
+        local placements, hidden = {}, {}
+        local offset, previousHalfSlot = 0, nil
+        -- Validate the entire static native chain, including hidden slots. An
+        -- external mover may own a hidden first row that the others depend on.
+        for index = 1, 4 do
+            local row = _G["GroupLootFrame" .. index]
+            local actual = self:CanMove(row) and self:Read(row)
+            local state = row and self.owned[row]
+            local owned = state and SamePopupPoint(actual, state.applied)
+            if not actual or not (owned or self:IsStock(actual, index)) then
+                self:Release()
+                self.conflict = "legacy-custom-or-protected-row:" .. index
+                return false
+            end
+            if state and not owned then self.owned[row] = nil end
+            if row:IsShown() then
+                local width, height, toUI = self:Dimensions(row)
+                if not width then
+                    self:Release()
+                    self.conflict = "legacy-row-geometry:" .. index
+                    return false
+                end
+                local halfWidth, halfHeight = width * toUI / 2, height * toUI / 2
+                local halfSlot = halfHeight + 7.5 * toUI
+                if previousHalfSlot then offset = offset + direction * (previousHalfSlot + halfSlot) end
+                previousHalfSlot = halfSlot
+                minX, maxX = math.max(minX, metrics.gameLeft + margin + halfWidth),
+                    math.min(maxX, metrics.gameRight - margin - halfWidth)
+                minY, maxY = math.max(minY, metrics.gameBottom + margin + halfHeight - offset),
+                    math.min(maxY, metrics.gameTop - margin - halfHeight - offset)
+                placements[#placements + 1] = {row = row, actual = actual,
+                    offset = offset, fromUI = 1 / toUI, halfHeight = halfHeight}
+            else
+                hidden[#hidden + 1] = row
+            end
+        end
+        -- Keep a too-small target's first roll reachable when the entire native
+        -- stack cannot fit. No scaling or hiding of live roll frames.
+        if minX <= maxX then centerX = math.max(minX, math.min(maxX, centerX)) end
+        if minY <= maxY then
+            centerY = math.max(minY, math.min(maxY, centerY))
+        elseif #placements > 0 then
+            local first = placements[1]
+            local halfHeight = first.halfHeight
+            centerY = math.max(metrics.gameBottom + halfHeight,
+                math.min(metrics.gameTop - halfHeight, centerY))
+        end
+        for _, row in ipairs(hidden) do self:ReleaseRow(row) end
+        local moved = 0
+        for _, placement in ipairs(placements) do
+            local row, factor = placement.row, placement.fromUI
+            local desired = {"CENTER", UIParent, "BOTTOMLEFT",
+                centerX * factor, (centerY + placement.offset) * factor}
+            if not self:Write(row, desired, placement.actual) then
+                self:Release()
+                self.conflict = "legacy-anchor-rejected"
+                return false
+            end
+            local original = self.owned[row] and self.owned[row].original or placement.actual
+            self.owned[row] = {original = original, applied = desired}
+            moved = moved + 1
+        end
+        self.active, self.rowsMoved, self.conflict = true, moved, nil
+        return true
+    end
+
+    function legacyLoot:Refresh(metrics)
+        if self.positioning then return self.active end
+        self.positioning = true
+        local ok, placed = pcall(self.Position, self, metrics)
+        self.positioning = false
+        if not ok then self:Release(); self.conflict = "legacy-placement-error"; return false end
+        return placed
+    end
+
+    function legacyLoot:Prepare()
+        if not self:IsSelected() or not _G.GroupLootFrame1
+            or type(_G.AlertFrame_FixAnchors) ~= "function" then
+            self:Release(); self.hooked, self.conflict = false, nil; return false
+        end
+        if self.hooked and self.hookTarget == _G.AlertFrame_FixAnchors then return true end
+        self.hooked = false
+        if InCombatLockdown() or type(hooksecurefunc) ~= "function" then self:Release(); return false end
+        local ok = pcall(hooksecurefunc, "AlertFrame_FixAnchors", function()
+            -- The native rows are pre-created and unprotected on 3.3.5a.
+            -- Recheck ownership and protection for every write, including combat.
+            if self:IsSelected() then self:Refresh() end
+        end)
+        if ok then
+            self.hooked = true
+            self.hookTarget = _G.AlertFrame_FixAnchors
+        else
+            self:Release()
+        end
+        return self.hooked
+    end
+
     local function PositionGroupLootMoverFrame(metrics)
         -- Layout, scale and native-alert refreshes may run repeatedly while the
         -- mouse is held. Re-anchoring here would fight StartMoving and make the
@@ -1625,6 +1841,19 @@ function Transient.Install(HUD, services)
             and Offhand.Viewport:GetMetrics() or nil)
         if not metrics or not metrics.isSpanned then return false end
         local x, y = GetGroupLootCenter(metrics, groupLootRowMover.container or _G.GroupLootContainer)
+        if legacyLoot:IsSelected() then
+            local width, height, scale = legacyLoot:Dimensions(_G.GroupLootFrame1)
+            width, height = (width or 253) * (scale or 1), (height or 84) * (scale or 1)
+            groupLootMoverFrame:SetSize(width, height)
+            local margin = 12 * (metrics.hudScale or 1)
+            local halfW, halfH = width / 2 + margin, height / 2 + margin
+            if metrics.gameRight - metrics.gameLeft >= 2 * halfW then
+                x = math.max(metrics.gameLeft + halfW, math.min(metrics.gameRight - halfW, x))
+            end
+            if metrics.gameTop - metrics.gameBottom >= 2 * halfH then
+                y = math.max(metrics.gameBottom + halfH, math.min(metrics.gameTop - halfH, y))
+            end
+        end
         groupLootMoverFrame:ClearAllPoints()
         groupLootMoverFrame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
         return true
@@ -1660,7 +1889,11 @@ function Transient.Install(HUD, services)
         if not CreateFrame or not UIParent or InCombatLockdown() then return nil end
         local template = not Offhand.isLegacyWrath and "BackdropTemplate" or nil
         groupLootMoverFrame = CreateFrame("Frame", "OffhandGroupLootMover", UIParent, template)
-        groupLootMoverFrame:SetSize(277, 67)
+        if legacyLoot:IsSelected() then
+            groupLootMoverFrame:SetSize(253, 84)
+        else
+            groupLootMoverFrame:SetSize(277, 67)
+        end
         groupLootMoverFrame:SetFrameStrata("DIALOG")
         if groupLootMoverFrame.SetFrameLevel then groupLootMoverFrame:SetFrameLevel(900) end
         groupLootMoverFrame:SetMovable(true)
@@ -1719,13 +1952,12 @@ function Transient.Install(HUD, services)
         if shown then
             PreloadGroupLootForSecurePositioning()
             self:PositionMainhandTransientFrames()
-            if groupLootRowMover.conflict then return false, "conflict" end
-            if not groupLootRowMover.hooked or not groupLootRowMover.active then
-                return false, "unavailable"
-            end
             local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
                 and Offhand.Viewport:GetMetrics() or nil
             if not metrics or not metrics.isSpanned then return false, "span" end
+            local moverState = legacyLoot:IsSelected() and legacyLoot or groupLootRowMover
+            if moverState.conflict then return false, "conflict" end
+            if not moverState.hooked or not moverState.active then return false, "unavailable" end
             local mover = EnsureGroupLootMoverFrame()
             if not mover then return false, "unavailable" end
             groupLootMoverRequested = true
@@ -1747,13 +1979,17 @@ function Transient.Install(HUD, services)
     end
 
     function HUD:ResetGroupLootPosition()
-        if not Offhand.db or InCombatLockdown() then return false end
+        if not Offhand.db or InCombatLockdown() then return false, "combat" end
         Offhand.db.groupLootPosition = {}
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
             and Offhand.Viewport:GetMetrics() or nil
         if metrics and metrics.isSpanned then
+            PreloadGroupLootForSecurePositioning()
             PositionGroupLootMoverFrame(metrics)
             self:PositionMainhandTransientFrames(metrics)
+            local moverState = legacyLoot:IsSelected() and legacyLoot or groupLootRowMover
+            if moverState.conflict then return false, "conflict" end
+            if not moverState.hooked or not moverState.active then return false, "unavailable" end
         end
         return true
     end
@@ -1761,7 +1997,9 @@ function Transient.Install(HUD, services)
     function HUD:SetGroupLootStackDirection(direction)
         if not Offhand.db then return false end
         Offhand.db.groupLootStackDirection = direction == "DOWN" and "DOWN" or "UP"
-        if groupLootRowMover.active and groupLootRowMover.container then
+        if legacyLoot:IsSelected() then
+            if legacyLoot:Prepare() then legacyLoot:Refresh() end
+        elseif groupLootRowMover.active and groupLootRowMover.container then
             PositionGroupLootRows(groupLootRowMover.container)
         end
         return true
@@ -2049,6 +2287,8 @@ function Transient.Install(HUD, services)
         m = m or Offhand.Viewport:GetMetrics()
         if not Offhand.db or not Offhand.db.enabled or not Offhand.db.seamRedirect
             or not m or not m.isSpanned then
+            legacyLoot:Release()
+            if groupLootMoverRequested then self:SetGroupLootMoverShown(false) end
             for _, spec in ipairs(mainhandTransientFrames) do
                 if spec.secure then pcall(ReleaseSecureTransient, spec)
                 elseif UsesTemporaryPoint(spec) then pcall(RestoreTemporaryPoint, spec) end
@@ -2056,6 +2296,16 @@ function Transient.Install(HUD, services)
             pcall(ReleaseTimerTracker, _G.TimerTracker)
             RestoreActionStatus(_G.ActionStatus)
             return
+        end
+
+        if legacyLoot:IsSelected() then
+            local placed = legacyLoot:Prepare() and legacyLoot:Refresh(m)
+            if groupLootMoverRequested then
+                if placed then PositionGroupLootMoverFrame(m)
+                else self:SetGroupLootMoverShown(false) end
+            end
+        elseif next(legacyLoot.owned) then
+            legacyLoot:Release()
         end
 
         for _, spec in ipairs(mainhandTransientFrames) do
@@ -2106,6 +2356,7 @@ function Transient.Install(HUD, services)
         HookPremadeGroupPlacement()
         self:HookRetailNotifications()
         PreloadGroupLootForSecurePositioning()
+        if Offhand.db and Offhand.db.enabled and Offhand.db.seamRedirect then legacyLoot:Prepare() end
         PreloadPetBattleForSecurePositioning()
         -- Housing controls and the full-screen House Editor are load-on-demand.
         -- Install the hook as soon as Blizzard creates either module so an already

@@ -1549,7 +1549,10 @@ function Options:CreateFloatingPanel()
     groupLootResetButton:SetText(L["GROUP_LOOT_RESET"])
     groupLootResetButton:SetScript("OnClick", function()
         if Offhand.HUD and Offhand.HUD.ResetGroupLootPosition then
-            Offhand.HUD:ResetGroupLootPosition()
+            local ok, reason = Offhand.HUD:ResetGroupLootPosition()
+            if not ok then
+                Offhand:Print(L["GROUP_LOOT_MOVE_UNAVAILABLE"], tostring(reason or "unavailable"))
+            end
         end
     end)
     if Offhand.SetTooltip then
