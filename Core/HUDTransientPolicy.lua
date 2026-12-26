@@ -109,6 +109,11 @@ end
 
 function Policy.IsNativeDialogRoot(frame)
     if not frame then return false end
+    -- Both presenters have dedicated placement/ownership rules. In particular
+    -- the generic scanner must not steal a Wrath row from a custom loot mover.
+    for index = 1, 4 do
+        if frame == _G["GroupLootFrame" .. index] then return true end
+    end
     -- The generic popup rescue does not restore the original anchor.
     -- Leave the native proc overlay to PositionForeverCenteredRoots.
     if Offhand.isForever and frame == _G.SpellActivationOverlayFrame then return true end
