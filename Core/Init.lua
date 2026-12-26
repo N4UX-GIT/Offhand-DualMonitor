@@ -2537,7 +2537,8 @@ SlashCmdList["OFFHAND"] = function(msg)
             end
             if Offhand.HUD and Offhand.HUD.GetGroupLootDiagnostics then
                 local loot = Offhand.HUD:GetGroupLootDiagnostics(m)
-                Offhand:Print("Group loot diagnostics: Loaded=%s | Preload=%s | SecureAnchor=%s | RowMover=%s/%s | Rows=%d | Position=%s | Stack=%s | Preview=%s | Conflict=%s | Triggers=%d | Combat=%s.",
+                Offhand:Print("Group loot diagnostics: Presenter=%s | Loaded=%s | Preload=%s | SecureAnchor=%s | RowMover=%s/%s | Rows=%d | Position=%s | Stack=%s | Preview=%s | Conflict=%s | Triggers=%d | Combat=%s.",
+                    tostring(loot.presenter or "unknown"),
                     loot.loaded and "yes" or "no",
                     loot.preloadAttempted and "yes" or "no",
                     loot.anchorPrepared and "yes" or "no",
