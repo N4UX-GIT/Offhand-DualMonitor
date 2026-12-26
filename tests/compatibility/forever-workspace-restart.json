@@ -2,34 +2,34 @@
   "schema": 1,
   "hash_mode": "utf8-lf",
   "id": "forever-workspace-restart",
-  "client": "Forever 1.60.1.71542",
+  "client": "Forever 1.60.1.71619",
   "scope": "Workspace panels across a full Forever client exit, relaunch and span",
-  "recorded_at": "2026-12-22",
-  "candidate": "Offhand 2.1.5-beta.55",
-  "package_sha256": "892a7f7964271e189647800c1b24a1d94f26ab66edb682ddb5cf72c449ae2edf",
+  "recorded_at": "2026-12-26",
+  "candidate": "Offhand 2.1.5-beta.55 dpp088-rc1",
+  "package_sha256": "ca21b117b7740774190064a8be7539be8fbe9ae236553de118fb56663bdc01bd",
   "providers": {
-    "Offhand": "2.1.5-beta.55",
+    "Offhand": "2.1.5-beta.55 dpp088-rc1",
     "Companion": "2.1.9-beta.9",
-    "Map": "OpenMap 0.8.19.2 open on Offhand with widenForLog disabled",
-    "Bags": "Baganator 876 with Syndicator 296",
-    "Chat": "Chattynator 250 window via hyperlink handler on Offhand",
+    "Map": "OpenMap 0.8.19.2 with quest-pane width changes enabled",
+    "Bags": "Baganator 878 with Syndicator 296",
+    "Chat": "Detached Blizzard ChatFrame5",
     "Character": "Blizzard CharacterFrame",
-    "HUD": "EllesmereUI 10.2.2 Classic"
+    "HUD": "DefaultUI++ 0.8.8"
   },
   "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
   "cases": [
-    "At 04:08:05 OpenMap was at 375,574 1229x837, Baganator 2030,26 516x672, Chattynator 1979,36 521x1380, Character 120,709 757x581 and Group Finder 120,648 550x642. All five matched after another reload at 04:08:30.",
-    "Closed Group Finder with I at 04:08:36. At 04:09:00 after reload the other four windows matched and Group Finder was hidden.",
-    "Restored the window, exited the client normally and launched again via Battle.net. Spanned at character selection. At 04:11:45 before panel input, all four windows matched with Group Finder hidden. I reopened Group Finder at the old bounds at 04:11:53. M closed and reopened OpenMap at 04:12:00 and 04:12:07. The quest pane toggled off and back on at 04:12:18 and 04:12:24 with the same outer bounds."
+    "OpenMap, Baganator, Character and the detached native chat opened on the workspace. Spellbook was explicitly closed. Reload preserved visibility and the first three bounds. The newly detached chat settled from (105.00, 72.19) to (114.84, 78.95) pixels with unchanged size.",
+    "Restored the window in Companion, exited PID 12948, launched PID 41804 from Battle.net and spanned at character selection. Before any panel input, all four open panels matched their settled bounds to 0.01 pixels; Spellbook remained closed.",
+    "P reopened Spellbook. M closed and reopened OpenMap, and the quest pane toggled closed/open. The map held its left position, bottom and height while returning to its initial open width."
   ],
-  "observations": "Solo out of combat on two 2560x1440 landscape displays with Mainhand right and automatic 64% HUD. Bounds use physical pixels from bottom left. Used a temporary copy of the account, with prior bag visibility cleared and Shifter disabled. A separate test addon recorded frame bounds and visibility, enabled Baganator for the character and clicked its close button. No blocked or forbidden addon actions recorded. BugGrabber had 114 messages before and after. The previous report about switching monitor pairs remains outside this fixed-pair check.",
+  "observations": "Solo out of combat on two 2560×1440 landscape displays, Mainhand right. Compared actual frame rectangles in physical pixels. No change in FrameXML or taint log size or timestamp during the measured scenarios.",
   "deferred": [
     "Other monitor pairs, character switches, other provider versions and MoveAny.",
     "Real combat prompts and controller input.",
-    "Separate detached chat tabs and real raid roster changes."
+    "Other detached chat providers and real raid roster changes."
   ],
-  "evidence": "docs/BETA55-RECOVERY.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-release55-before-tracker.json",
+  "evidence": "docs/FOREVER-DPP088-RC1-QA.md",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-release55-before-dpp088.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "60749a5032f67781b28bdcd2e3cf6eacfb671533ec24ad16b628110953d404ba",
     "Bridges/Chattynator/Bridge.lua": "92b188f0e5e761b927a1ddb17c7d74d14177b6d1d608fb921fbaefd07ad332bc",
@@ -85,6 +85,6 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 35124,
-  "after_pid": 30040
+  "before_pid": 12948,
+  "after_pid": 41804
 }

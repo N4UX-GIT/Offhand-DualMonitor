@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.5-beta.56]
+
+### DefaultUI++ 0.8.8 on Forever
+
+- Center the stock DefaultUI++ action bar on Mainhand when spanning two displays.
+- Preserve manually positioned DefaultUI++ bars through a reload, Restore Window and re-span.
+- Check the reviewed DefaultUI++ release in CI so a provider update triggers compatibility review.
+
 ## [2.1.5-beta.55]
 
 ### Recovering your Forever HUD after Beta 54
