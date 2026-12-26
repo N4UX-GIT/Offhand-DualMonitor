@@ -1700,7 +1700,7 @@ function Transient.Install(HUD, services)
         return false
     end
 
-    function legacyLoot:ReleaseRow(row)
+    function legacyLoot:ReleaseAnchor(row)
         local state = self.owned[row]
         if not state then return end
         -- A protected row is retried later, never written during lockdown.
@@ -1714,8 +1714,40 @@ function Transient.Install(HUD, services)
         self.active, self.rowsMoved = false, 0
         for row in pairs(self.owned) do
             -- Keep failed cleanup retryable, without touching other rows.
-            pcall(self.ReleaseRow, self, row)
+            pcall(self.ReleaseAnchor, self, row)
         end
+    end
+
+    function legacyLoot:PositionAlert(frame, topRoll, nativeRoll)
+        if not frame then return end
+        if not topRoll then self:ReleaseAnchor(frame); return end
+        if not self:CanMove(frame) then return end
+
+        local actual = self:Read(frame)
+        local state = self.owned[frame]
+        local owned = state and SamePopupPoint(actual, state.applied)
+        if not owned then self.owned[frame] = nil end
+
+        local native = {"BOTTOM", nativeRoll, "TOP", 0, 10}
+        if not owned and not SamePopupPoint(actual, native) then return end
+        local desired = {"BOTTOM", topRoll, "TOP", 0, 10}
+        if self:Write(frame, desired, actual) then
+            self.owned[frame] = {original = native, applied = desired}
+        end
+    end
+
+    function legacyLoot:PositionAlerts(topRoll, nativeRoll)
+        local achievement = _G.AchievementAlertFrame1
+        local dungeon = _G.DungeonCompletionAlertFrame1
+        -- A later achievement can remain visible while its root is hidden.
+        -- The dungeon alert follows the last visible achievement in that case.
+        local function Shown(frame)
+            local visibility = frame and LootVisibility(frame)
+            return visibility == "visible" or visibility == "shown" or visibility == "parent-hidden"
+        end
+        local achievementShown = Shown(achievement) or Shown(_G.AchievementAlertFrame2)
+        pcall(self.PositionAlert, self, achievement, achievementShown and topRoll, nativeRoll)
+        pcall(self.PositionAlert, self, dungeon, Shown(dungeon) and not achievementShown and topRoll, nativeRoll)
     end
 
     function legacyLoot:Position(metrics)
@@ -1782,7 +1814,7 @@ function Transient.Install(HUD, services)
             centerY = math.max(metrics.gameBottom + halfHeight,
                 math.min(metrics.gameTop - halfHeight, centerY))
         end
-        for _, row in ipairs(hidden) do self:ReleaseRow(row) end
+        for _, row in ipairs(hidden) do self:ReleaseAnchor(row) end
         local moved = 0
         for _, placement in ipairs(placements) do
             local row, factor = placement.row, placement.fromUI
@@ -1797,6 +1829,10 @@ function Transient.Install(HUD, services)
             self.owned[row] = {original = original, applied = desired}
             moved = moved + 1
         end
+        -- Native Wrath picks the highest numbered roll as its alert anchor.
+        -- In a downward stack the first placed roll is physically highest.
+        local top = direction < 0 and moved > 1 and placements[1].row
+        self:PositionAlerts(top, top and placements[moved].row)
         self.active, self.rowsMoved, self.conflict = true, moved, nil
         return true
     end

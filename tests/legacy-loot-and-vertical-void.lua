@@ -53,16 +53,27 @@ for i=1,4 do
     row:SetPoint(unpack(stock[i]))
     row.GetRect = function(self) return self:GetLeft(), self:GetBottom(), self:GetWidth(), self:GetHeight() end
 end
-AchievementAlertFrame1 = CreateFrame("Frame", "AchievementAlertFrame1", UIParent)
+AchievementAlertFrame1 = CreateFrame("Button", "AchievementAlertFrame1", UIParent)
+AchievementAlertFrame1:SetSize(300, 88)
 AchievementAlertFrame1:Hide()
+DungeonCompletionAlertFrame1 = CreateFrame("Button", "DungeonCompletionAlertFrame1", UIParent)
+DungeonCompletionAlertFrame1:SetSize(336, 80)
+DungeonCompletionAlertFrame1:Hide()
 AlertFrame_FixAnchors = function()
     nativeReflows = nativeReflows + 1
     local top = UIParent
     for i=4,1,-1 do
         if _G["GroupLootFrame"..i]:IsShown() then top = _G["GroupLootFrame"..i]; break end
     end
-    AchievementAlertFrame1:ClearAllPoints()
-    AchievementAlertFrame1:SetPoint("BOTTOM", top, top==UIParent and "BOTTOM" or "TOP", 0, top==UIParent and 128 or 10)
+    local function AnchorAlert(frame, relative)
+        frame:ClearAllPoints()
+        frame:SetPoint("BOTTOM", relative, relative==UIParent and "BOTTOM" or "TOP", 0, relative==UIParent and 128 or 10)
+    end
+    AnchorAlert(AchievementAlertFrame1, top)
+    local later = AchievementAlertFrame2
+    if later and later:IsShown() then top = later
+    elseif AchievementAlertFrame1:IsShown() then top = AchievementAlertFrame1 end
+    AnchorAlert(DungeonCompletionAlertFrame1, top)
 end
 local nativeHook = hooksecurefunc
 hooksecurefunc = function(target, ...)
@@ -206,6 +217,94 @@ assert(shows==4 and hides==4 and nativeReflows==8, "addon changed native row vis
 UIPanelWindows.GroupLootFrame1={area="center"}
 addon.Canvas:TryMakeFrameDraggable(first)
 assert(not first._OffhandMovable and not addon.Canvas:RescuePanelFromVoid(first,metrics))
+
+-- Real FrameXML anchors alerts by slot number, including when a later
+-- achievement is visible but its root has expired. Model those dependencies
+-- independently of the generic mock's rectangle methods.
+local achievement, dungeon = AchievementAlertFrame1, DungeonCompletionAlertFrame1
+local function AlertBottom(alert)
+    local point, relative, relativePoint, x, y = alert:GetPoint(1)
+    assert(point == "BOTTOM" and relativePoint == "TOP" and x == 0)
+    if relative == first or relative == second or relative == third then
+        local _, center = Center(relative)
+        return center + relative:GetHeight() * relative:GetEffectiveScale() / 2 + y
+    end
+    if relative == achievement or relative == AchievementAlertFrame2 then
+        return AlertBottom(relative) + relative:GetHeight() + y
+    end
+    error("unexpected alert anchor")
+end
+local function AssertAboveRolls(alert)
+    local bottom = AlertBottom(alert)
+    for _, roll in ipairs({first, second, third}) do
+        if roll:IsShown() then
+            local _, center = Center(roll)
+            assert(bottom >= center + roll:GetHeight() * roll:GetEffectiveScale() / 2,
+                alert:GetName() .. " overlaps " .. roll:GetName())
+        end
+    end
+end
+
+second.scale, third.scale = 1, 1
+assert(addon.HUD:SetGroupLootMoverShown(false))
+assert(addon.HUD:SetGroupLootStackDirection("DOWN"))
+first:Show()
+third:Show() -- sparse slots 1 and 3
+combatLocked = true
+dungeon:Show()
+AlertFrame_FixAnchors()
+AssertAboveRolls(dungeon)
+assert(SamePoint(dungeon, {"BOTTOM", first, "TOP", 0, 10}))
+LeaveCombat()
+
+achievement:Show()
+AlertFrame_FixAnchors()
+AssertAboveRolls(achievement)
+AssertAboveRolls(dungeon)
+assert(SamePoint(dungeon, {"BOTTOM", achievement, "TOP", 0, 10}), "native alert chain changed")
+
+AchievementAlertFrame2 = CreateFrame("Button", "AchievementAlertFrame2", UIParent)
+local later = AchievementAlertFrame2
+later:SetSize(300, 88)
+later:SetPoint("BOTTOM", achievement, "TOP", 0, -10)
+later:Show()
+achievement:Hide()
+AlertFrame_FixAnchors()
+AssertAboveRolls(later)
+AssertAboveRolls(dungeon)
+assert(SamePoint(dungeon, {"BOTTOM", later, "TOP", 0, 10}))
+assert(SamePoint(later, {"BOTTOM", achievement, "TOP", 0, -10}))
+local alertWrites = achievement.setPointCalls
+addon.HUD:PositionMainhandTransientFrames(metrics)
+assert(achievement.setPointCalls == alertWrites, "maintenance rewrote an owned alert anchor")
+
+assert(addon.HUD:SetGroupLootStackDirection("UP"))
+assert(SamePoint(achievement, {"BOTTOM", third, "TOP", 0, 10}), "UP must restore native alert placement")
+AssertAboveRolls(later)
+assert(addon.HUD:SetGroupLootStackDirection("DOWN"))
+addon.db.seamRedirect = false
+addon.HUD:PositionMainhandTransientFrames(metrics)
+assert(SamePoint(achievement, {"BOTTOM", third, "TOP", 0, 10}), "disable must restore the native alert anchor")
+AssertStock(1); AssertStock(3)
+addon.db.seamRedirect = true
+addon.HUD:PositionMainhandTransientFrames(metrics)
+AssertAboveRolls(later)
+
+local customAlert = {"BOTTOM", external, "TOP", 0, 23}
+achievement:ClearAllPoints()
+achievement:SetPoint(unpack(customAlert))
+addon.HUD:PositionMainhandTransientFrames(metrics)
+assert(SamePoint(achievement, customAlert), "custom alert anchor was taken over")
+later:Hide()
+dungeon.IsProtected = function() return true end
+AlertFrame_FixAnchors()
+assert(SamePoint(dungeon, {"BOTTOM", third, "TOP", 0, 10}), "protected alert was moved")
+dungeon.IsProtected = function() return false end
+AlertFrame_FixAnchors()
+first:Hide()
+assert(SamePoint(dungeon, {"BOTTOM", third, "TOP", 0, 10}), "one remaining roll must use the native anchor")
+third:Hide()
+assert(SamePoint(dungeon, {"BOTTOM", UIParent, "BOTTOM", 0, 128}), "no remaining rolls must use the native fallback")
 ]=]
 
 local modern = [=[
