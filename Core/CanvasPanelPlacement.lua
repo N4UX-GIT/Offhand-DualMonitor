@@ -1204,7 +1204,8 @@ function Placement.Install(Canvas, services)
     end
 
     local function RestoreCombatSavedAnchor(frame, workspace, position)
-        if combatAnchorRepairing[frame] or type(position) ~= "table" or position.autoRoute
+        if (Offhand.WorkspaceZones and Offhand.WorkspaceZones:HasPanel(frame:GetName()))
+            or combatAnchorRepairing[frame] or type(position) ~= "table" or position.autoRoute
             or not IsPublicNumber(position.x) or not IsPublicNumber(position.y)
             or not Canvas.CanManagePanelsFromAddon()
             or Offhand.CanvasCompatibility.HasPanelManagementOwner()

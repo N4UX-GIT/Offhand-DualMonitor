@@ -735,7 +735,7 @@ do
         end
         function Minimap:GetPoint() return "CENTER", seat end
         rect.bottom, rect.top = 6, 1446
-        for _, v in ipairs({"v0.8.2", "v0.8.4", "v0.8.5", "v0.8.7"}) do
+        for _, v in ipairs({"v0.8.2", "v0.8.4", "v0.8.5", "v0.8.7", "v0.8.8"}) do
             versions.DefaultUIPlusPlus, data.addonVersion = v, v
             for _, left in ipairs({0, 1440}) do
                 rect.left, rect.right = left, left + 2560
@@ -2573,7 +2573,7 @@ do
 
     local solve = arg and arg[1] == "--stock" and assert(loadfile("scripts/dpp-mainhand-qa/stock.lua"))(arg[2])
     if solve then
-        local fullReplay = arg[3] == "0.8.5" or arg[3] == "0.8.7"
+        local fullReplay = arg[3] == "0.8.5" or arg[3] == "0.8.7" or arg[3] == "0.8.8"
         versions.DefaultUIPlusPlus = "v" .. arg[3]
         data.addonVersion = versions.DefaultUIPlusPlus
         local function near(a, b) assert(math.abs(a - b) < .01, template .. " " .. a .. " vs " .. b) end
@@ -2685,7 +2685,7 @@ do
                 end
             end
             local projected = {}
-            if arg[3] == "0.8.7" then
+            if arg[3] == "0.8.7" or arg[3] == "0.8.8" then
                 -- PlaceAll has reset both pieces but DPP still needs to
                 -- read the unmodified small bars on the next frame.
                 for i=1,2 do

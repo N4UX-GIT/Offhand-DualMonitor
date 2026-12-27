@@ -1539,6 +1539,7 @@ function Canvas:CaptureForeverFramePosition(frame, restoreDetachedChat)
     if not Offhand.isForever or InCombatLockdown() or not frame or not Offhand.db
         or not Offhand.db.enabled or not Offhand.ForeverPersistence then return false end
     local name = frame.GetName and frame:GetName()
+    if Offhand.WorkspaceZones and Offhand.WorkspaceZones:HasPanel(name) then return false end
     if ShouldYieldNativeContainer(frame, name) then return false end
     if name ~= "ContainerFrameCombinedBags" and not (name and name:match("^ChatFrame%d+$")) then return false end
     if name and name:match("^ChatFrame%d+$") and HasCustomChatAddon() then
@@ -1871,6 +1872,7 @@ local function RestoreSavedPositionAfterShow(frame)
     local workspacePosition = name and Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
     local mainPosition = name and Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]
     local routed=Offhand.WorkspaceRouting and Offhand.WorkspaceRouting:HasRule(name,metrics)
+        or (Offhand.WorkspaceZones and Offhand.WorkspaceZones:HasPanel(name,metrics))
     if not workspacePosition and not mainPosition and not routed then
         -- Forever's trade panel settles through its native transaction observer.
         if Offhand.isForever and frame == _G.TradeFrame then return end

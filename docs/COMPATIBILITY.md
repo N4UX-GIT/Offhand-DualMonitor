@@ -1509,6 +1509,14 @@ Use `--check-latest` on that command when preparing a release. It checks GitHub 
 
 The installed-addon check below also compares OpenMap's version, manifest and five Lua files with the provider used in the live restart test. All six files from the December 12 installation matched the published [OpenMap 0.8.18 Forever ZIP](https://github.com/openmap-world/openmap/releases/tag/v0.8.18). If those files change, repeat the affected OpenMap checks on Forever. For a size or position change, compare the entire map with its quest pane visible, toggle the pane, reopen the map, and check the saved position and size after a restored-window login and a span at character selection. For changes affecting Escape or resize handling, use the corresponding interaction tests. Record the observed result before updating the live evidence. [Restart record](../tests/compatibility/forever-workspace-restart.json) · [OpenMap window implementation](https://github.com/openmap-world/openmap/blob/c57b2f83c0ed986cc2c2aefb5cff3a64d1e4faee/OpenMap/Map/Window.lua)
 
+### DefaultUI++ update checks
+
+[The DefaultUI++ update guide](DPP-UPDATES.md#reviewing-an-update) covers
+the stable Forever file check, verified stock replay, read-only ZIP
+comparison and installed provider check. Release-candidate promotion
+compares the published file ID and archive hash and runs the stock replay.
+Live action-bar and profile evidence remain separate from those checks.
+
 ### Forever release pass
 
 The [December 22 Beta 55 results](BETA55-RECOVERY.md#december-22-release-check) distinguish the packaged release checks from local ElvUI profile tests.

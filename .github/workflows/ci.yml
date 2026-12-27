@@ -72,12 +72,17 @@ jobs:
             --checksums dist/checksums-addon-vci-sha256.txt
           if ($LASTEXITCODE -ne 0) { throw 'Addon ZIP verification failed.' }
 
-      - name: Check DefaultUI++ release metadata for the Forever adapter
+      - name: Check DefaultUI++ Forever package and replay reviewed layout behavior
         shell: pwsh
         run: |
           python -m unittest discover -s tests -p test_dpp_release.py
           if ($LASTEXITCODE -ne 0) { throw 'DefaultUI++ release checker tests failed.' }
-          python scripts/check-dpp-release.py --warn-only
+          if ($env:GITHUB_BASE_REF -eq 'main' -and $env:GITHUB_HEAD_REF -like 'addon/rc/*') {
+            python scripts/check-dpp-release.py --replay
+          } else {
+            python scripts/check-dpp-release.py --warn-only
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'DefaultUI++ compatibility check failed.' }
 
       - name: Replay reviewed OpenMap versions with the Offhand bridge
         shell: pwsh
@@ -90,6 +95,11 @@ jobs:
             python scripts/test-openmap-providers.py --warn-latest
           }
           if ($LASTEXITCODE -ne 0) { throw 'OpenMap compatibility check failed.' }
+
+      - name: Replay the reviewed Forever panel providers
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && startsWith(github.head_ref, 'addon/rc/')
+        shell: pwsh
+        run: python scripts/check-zone-providers.py --replay
 
       - name: Check Forever live evidence for promotion to main
         if: github.event_name == 'pull_request' && github.base_ref == 'main'

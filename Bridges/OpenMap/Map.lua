@@ -25,6 +25,25 @@ local Contract, Recovery = namespace.Contract, namespace.Recovery
 if type(Contract) ~= "table" or type(Recovery) ~= "table" then return end
 
 local Provider = { owner = "OpenMap" }
+
+function Provider:GetWorkspaceDock(frame, ownedAPI)
+    if not frame.IsMaximized or frame:IsMaximized() then return end
+    local api = _G.OpenMapAPI
+    if type(api) ~= "table" or api.major ~= 1 or (tonumber(api.version) or 0) < 6
+        or type(api.HoldWindow) ~= "function" or type(api.IsWindowHeld) ~= "function" then return end
+    if api.Showing and api.Showing() == "pad" then return end
+    if ownedAPI == api then
+        local module = Contract.GetOpenMapWorldMapModule()
+        if not module or module.enabled == false or (module.MoveAnyOn and module.MoveAnyOn())
+            or (module.Skipped and module.Skipped("WindowPlace")) then return end
+        if IsInInstance then
+            local inside, kind = IsInInstance()
+            if inside and (kind == "pvp" or kind == "arena") then return end
+        end
+        return api
+    end
+    if Contract.GetOpenMapWindowModule() then return api end
+end
 namespace.Provider = Provider
 Provider.IsWindowHeld = Contract.IsWindowHeld
 

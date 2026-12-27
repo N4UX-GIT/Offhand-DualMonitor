@@ -2032,6 +2032,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             RunCombatCleanup(Offhand.Canvas.ReleaseCombatPanelClamps, Offhand.Canvas)
         end
         ProcessCombatQueue()
+        if Offhand.WorkspaceZones and Offhand.WorkspaceZones:Layout() then
+            C_Timer.After(0, function() Offhand.WorkspaceZones:Refresh() end)
+        end
         if Offhand.Wizard and Offhand.Wizard.ShowPendingWorkspaceReady
             and Offhand.Wizard:ShowPendingWorkspaceReady() then return end
         if Offhand.CharacterSetup and Offhand.CharacterSetup.pendingCombat then
@@ -2227,6 +2230,9 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
 
     if success and Offhand.WorkspaceProfiles and (not displayPass or displayPass == Offhand._displayGeometryGeneration) then
         success,err=pcall(Offhand.WorkspaceProfiles.Refresh,Offhand.WorkspaceProfiles)
+    end
+    if success and Offhand.WorkspaceZones and (not displayPass or displayPass == Offhand._displayGeometryGeneration) then
+        success,err=pcall(Offhand.WorkspaceZones.Refresh,Offhand.WorkspaceZones)
     end
     isApplyingLayout = false
     if success and Offhand.ScaleRecovery and not displayPass then

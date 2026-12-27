@@ -18,6 +18,7 @@ API.RegisterAddonData("Chattynator", {
         { role = "hud.chat", name = "Chattynator", order = 10, detect = { present = "Chattynator" } },
         { role = "hud.layoutSignature", name = "Chattynator", order = 120, detect = { present = "Chattynator" } },
         { role = "report.chat", name = "Chattynator", order = 10, detect = { loaded = "Chattynator" } },
+        { role = "chat.workspaceZone", name = "Chattynator", order = 10, detect = { loaded = "Chattynator" } },
     },
     diagnostics = {
         { slot = "chat", order = 20, label = "Chattynator", present = "Chattynator" },
@@ -40,6 +41,19 @@ local dragHooks = setmetatable({}, {__mode = "k"})
 -- Even a temporary point change can become the saved workspace position.
 local function Near(a, b)
     return type(a) == "number" and type(b) == "number" and math.abs(a - b) < .01
+end
+
+local function ReviewedVersion()
+    return C_AddOns and C_AddOns.GetAddOnMetadata
+        and C_AddOns.GetAddOnMetadata("Chattynator", "Version") == "250"
+end
+
+local function PrimaryWindow()
+    local provider = _G.Chattynator and _G.Chattynator.API
+    local handler = provider and provider.GetHyperlinkHandler and provider.GetHyperlinkHandler()
+    local frame = handler and not handler:IsForbidden() and select(2,handler:GetPoint(1))
+    if frame and not (frame.IsForbidden and frame:IsForbidden()) and frame:GetParent() == handler
+        and frame:GetID() == 1 then return frame end
 end
 
 local function SetInset(frame, right, top, bottom, left)
@@ -123,7 +137,7 @@ local function FitChat(frame, h, m)
         and h.CanLayoutAddonOptions(frame) and frame:IsVisible()
         and frame.ScrollingMessages and frame.ButtonsBar and frame.TabsBar
         and not API.IsControllerOwned() and not API.IsNativeGamepadInterface() and not API.IsHUDEditing()
-        and C_AddOns.GetAddOnMetadata("Chattynator","Version") == "250"
+        and ReviewedVersion()
     if fit then
         if eligible and frame == fit.frame and not fit.external and frame:IsClampedToScreen()
             and frame:GetScale() == (fit.scale or 1) and h.OwnsOptionsPoint(frame, fit)
@@ -188,7 +202,7 @@ local function RestoreChat(frame, h)
         local left, right, top, bottom = h.FrameBounds(f)
         return left and l < right and r > left and b < top and t > bottom
     end
-    if not Overlaps(_G.Minimap) or C_AddOns.GetAddOnMetadata("Chattynator", "Version") ~= "250"
+    if not Overlaps(_G.Minimap) or not ReviewedVersion()
         or API.IsControllerOwned() or API.IsNativeGamepadInterface() or API.IsHUDEditing() then return end
     local margin = 12
     local limit = r - l + 2 * margin
@@ -233,6 +247,107 @@ local function RestoreChat(frame, h)
     end
 end
 
+-- The reviewed SavePosition reads the relative frame's name, and writes
+-- "UIParent" for an unnamed frame. Move an anonymous copy of that reference
+-- rectangle, retaining the vendor's original point, offsets and window size.
+local ZoneChat = {}
+local zoneAnchor, zone
+local function SetZoneOffset(x, y)
+    zoneAnchor:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",x,y)
+    zoneAnchor:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",x,y)
+end
+
+function ZoneChat:GetWindow()
+    if not ReviewedVersion() or InCombatLockdown() or API.IsLoggingOut() or API.IsInputReserved()
+        or API.IsGeometryTransitionActive() or API.IsControllerOwned() or API.IsNativeGamepadInterface()
+        or API.IsHUDEditing() or (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then return end
+    local h, frame = API.GetOptionsWindowHelpers(), PrimaryWindow()
+    if not h or not frame or not h.CanLayoutAddonOptions(frame) or not frame.ScrollingMessages
+        or not frame.ButtonsBar or not frame.TabsBar or type(frame.SavePosition) ~= "function"
+        or type(frame.SaveSize) ~= "function" then return end
+    local point = h.ReadWindowPoint(frame)
+    if point and (point[2] == UIParent or (zone and zone.frame == frame and h.OwnsOptionsPoint(frame,zone))) then
+        return frame
+    end
+end
+
+local function ExistingFitScale(frame, h)
+    return fit and fit.frame == frame and fit.scale and not fit.external
+        and Near(frame:GetScale(),fit.scale) and h.OwnsOptionsPoint(frame,fit)
+end
+
+function ZoneChat:FitScale(frame, widthRatio, heightRatio, currentRatio)
+    local h = API.GetOptionsWindowHelpers()
+    local current = frame:GetScale()
+    if not h.PublicNumber(current) or current <= 0 or currentRatio <= 0 then return end
+    local preferred = (zone and zone.frame == frame and h.OwnsOptionsPoint(frame,zone) and zone.originalScale)
+        or (ExistingFitScale(frame,h) and 1) or current
+    local scale = math.min(preferred, widthRatio * current / currentRatio, heightRatio * current / currentRatio)
+    if scale >= preferred * .75 then return scale end
+end
+
+function ZoneChat:Matches(frame, left, top, scale)
+    local h = API.GetOptionsWindowHelpers()
+    if not h or not zone or zone.frame ~= frame or not h.OwnsOptionsPoint(frame,zone) then return false end
+    local x, _, y = h.FrameBounds(frame)
+    return x and math.abs(x-left) < .1 and math.abs(y-top) < .1
+        and Near(frame:GetScale(),scale)
+end
+
+function ZoneChat:Release()
+    if not zone then return true end
+    local h, old = API.GetOptionsWindowHelpers(), zone
+    if not h or not h.CanLayoutAddonOptions(old.frame) then return false end
+    if h.OwnsOptionsPoint(old.frame,old) then
+        if not API.UpdateBridgePoint("Chattynator","workspaceZone",old.frame,old.original) then return false end
+        if Near(old.frame:GetScale(),old.scale) and not Near(old.scale,old.originalScale) then
+            old.frame:SetScale(old.originalScale)
+        end
+    end
+    zone = nil
+    return true
+end
+
+function ZoneChat:Place(frame, left, top, scale)
+    if frame ~= self:GetWindow() or not frame:IsShown() then return false end
+    if self:Matches(frame,left,top,scale) then return true end
+    local h = API.GetOptionsWindowHelpers()
+    local takeFit = ExistingFitScale(frame,h)
+    if correction or (fit and not takeFit) or state.frame then return false end
+    if zone and zone.frame ~= frame and not self:Release() then return false end
+    local old = zone and h.OwnsOptionsPoint(frame,zone) and zone or nil
+    local original = old and old.original or h.ReadWindowPoint(frame)
+    if not original or original[2] ~= UIParent then return false end
+    local previousScale = frame:GetScale()
+    if not Near(previousScale,scale) then frame:SetScale(scale) end
+    local x, _, y = h.FrameBounds(frame)
+    if not x then frame:SetScale(previousScale); return false end
+    if not zoneAnchor then zoneAnchor = CreateFrame("Frame",nil,UIParent) end
+    local dx, dy = left - x + (old and old.x or 0), top - y + (old and old.y or 0)
+    local applied = {original[1],zoneAnchor,original[3],original[4],original[5]}
+    SetZoneOffset(dx,dy)
+    if not old and not API.UpdateBridgePoint("Chattynator","workspaceZone",frame,applied) then
+        frame:SetScale(previousScale)
+        return false
+    end
+    zone = {frame=frame,original=original,applied=applied,x=dx,y=dy,scale=scale,
+        originalScale=old and old.originalScale or (takeFit and 1) or previousScale}
+    if self:Matches(frame,left,top,scale) then
+        if takeFit then fit = nil end
+        return true
+    end
+    if old then
+        SetZoneOffset(old.x,old.y)
+        zone = old
+    else
+        self:Release()
+    end
+    if not Near(frame:GetScale(),previousScale) then frame:SetScale(previousScale) end
+    return false
+end
+
+API.GetBridgeNamespace("Chattynator").WorkspaceZone = ZoneChat
+
 function bridge:Refresh(reason)
     if reason == "map" then return end
     if API.IsGeometryTransitionActive() then width = nil; return end
@@ -245,16 +360,25 @@ function bridge:Refresh(reason)
             and Near(m.screenWidth, width) and Near(m.screenHeight, height) and width < 2.5 * height and m
         if metrics then yielded = nil end
     end
-    if not (restored or correction or fit or manual or state.frame or (metrics and _G.Chattynator))
+    if not (restored or correction or fit or manual or state.frame or zone or (metrics and _G.Chattynator))
         or InCombatLockdown() or API.IsLoggingOut() then return end
     local h = API.GetOptionsWindowHelpers()
     if not h then return end
     if correction and not restored then KeepClamp(h) end
-    local provider = _G.Chattynator and _G.Chattynator.API
-    local handler = provider and provider.GetHyperlinkHandler and provider.GetHyperlinkHandler()
-    local frame = handler and not handler:IsForbidden() and select(2,handler:GetPoint(1))
-    if not frame or (frame.IsForbidden and frame:IsForbidden()) or frame:GetParent() ~= handler
-        or frame:GetID() ~= 1 or not frame:IsShown() then
+    local frame = PrimaryWindow()
+    local zones = Offhand.WorkspaceZones
+    if zones and API.IsEnabled() and zones:HasPanel("PrimaryChatWindow") then
+        if fit and not ExistingFitScale(frame,h) then ReleaseFit(h) end
+        if correction then KeepClamp(h) end
+        if state.frame then h.FitPaddedWindow(frame,state,nil,"Chattynator") end
+        if frame and frame:IsShown() then
+            local _, reason = zones:Restore(frame,"PrimaryChatWindow")
+            if reason == "WORKSPACE_ZONES_TOO_SMALL" then ZoneChat:Release() end
+        end
+        return
+    end
+    if not ZoneChat:Release() then return end
+    if not frame or not frame:IsShown() then
         if fit then ReleaseFit(h) end
         return
     end
@@ -270,7 +394,7 @@ end
 -- Layout and persistence run while display writes are suspended. Retry in
 -- the settled generation, before the first post-resize position tick.
 function bridge:DisplaySettled()
-    if _G.Chattynator or fit or correction or state.frame then self:Refresh("settled") end
+    if _G.Chattynator or fit or correction or state.frame or zone then self:Refresh("settled") end
 end
 
 API.RegisterBridge("Chattynator", bridge)

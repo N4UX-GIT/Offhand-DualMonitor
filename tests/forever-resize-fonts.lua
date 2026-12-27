@@ -219,7 +219,7 @@ local function testGuard()
     resize()
     assert(guild.calls == 2 and main.HotKey.calls == 2)
 end
-version, guild.file = "0.8.8", "replacement"
+version, guild.file = "0.8.9", "replacement"
 testGuard()
 version, guild.file, guild.hasOwnFontObject = "0.8.5", "native", false
 options.MODULE_STATE_CHANGED("actionbars", "disabled")

@@ -10,6 +10,7 @@ local fields = {
     "nativeBackpackWorkspacePosition", "nativeBackpackWorkspaceOpen",
     "workspacePlayerSpellsTab", "workspaceMapScale", "mainMapScale", "gamepadMapScale", "externalMapAutoFitOwner",
     "userMediaEnabled", "userMediaFitMode", "workspaceRegionScales", "zoneMapDestination",
+    "workspaceZones",
 }
 local mediaFields={userMediaEnabled=true,userMediaFitMode=true}
 local function Copy(value, depth)
@@ -35,6 +36,7 @@ local tableFields={savedWorkspacePositions=true,savedMainPositions=true,openWork
     workspacePanelLoadAddons=true,workspaceRegionThemes=true,workspacePanelRoutes=true,nativeBackpackWorkspacePosition=true}
 local function ValidState(state)
     if type(state)~="table" then return false end
+    if state.workspaceZones ~= nil and Offhand.WorkspaceZones and not Offhand.WorkspaceZones:Valid(state.workspaceZones) then return false end
     local zone = state.zoneMapDestination
     if zone ~= nil and zone ~= true and zone ~= "@mainhand"
         and (type(zone) ~= "string" or #zone > 32 or not zone:match("^[%w_-]+$")) then return false end
@@ -193,6 +195,7 @@ function Profiles:Activate(id, deferLayout)
     local store=Store(); local item=store and store.items[id]
     if type(item)~="table" or not ValidState(item.state) then return Failure("WORKSPACE_PROFILE_INVALID") end
     local previous={}
+    self.pendingZones = Offhand.WorkspaceZones and Offhand.WorkspaceZones:Copy(Offhand.WorkspaceZones:Layout())
     if store.active~=id then
         if Offhand.WorkspaceScale then Offhand.WorkspaceScale.generation=Offhand.WorkspaceScale.generation+1 end
         for name in pairs(Offhand.db.savedWorkspacePositions or {}) do previous[name]=true end
@@ -233,6 +236,8 @@ function Profiles:Refresh()
         end
         if Offhand.Canvas and Offhand.Canvas.RestorePersistentFrames then Offhand.Canvas:RestorePersistentFrames() end
         if Offhand.WorkspaceRouting then Offhand.WorkspaceRouting:Refresh() end
+    if Offhand.WorkspaceZones then Offhand.WorkspaceZones:Refresh(self.pendingZones) end
+    self.pendingZones = nil
 end
 function Profiles:Create(name, keepPlacement)
     if not Editable() then return Failure("WORKSPACE_COMBAT") end

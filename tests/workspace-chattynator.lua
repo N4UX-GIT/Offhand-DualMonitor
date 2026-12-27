@@ -1,0 +1,81 @@
+local addon, namespace = {}, {}
+local function Yes() return true end
+local function No() return false end
+local version, combat = "250", false
+C_AddOns = {GetAddOnMetadata = function() return version end}
+InCombatLockdown = function() return combat end
+UIParent = {GetName = function() return "UIParent" end}
+local handler = {IsForbidden = No}
+local frame = {
+    point = {"TOPLEFT", UIParent, "TOPLEFT", 40, -40},
+    ScrollingMessages = {}, ButtonsBar = {}, TabsBar = {},
+    IsForbidden = No, IsShown = Yes, scale = 1,
+    GetScale = function(self) return self.scale end,
+    SetScale = function(self, value) assert(not combat); self.scale = value end,
+    GetParent = function() return handler end,
+    GetID = function() return 1 end,
+}
+function frame:GetSize() return 360, 190 end
+function frame:GetPoint() return unpack(self.point) end
+function handler:GetPoint() return "TOPLEFT", frame end
+Chattynator = {API = {GetHyperlinkHandler = function() return handler end}}
+local windows = {{position = {"TOPLEFT", "UIParent", "TOPLEFT", 40, -40}, size = {360, 190}}}
+local mockVendor = {Display = {ChatFrameMixin = {}}, Config = {Get = function() return windows end, Options = {}}}
+if arg and arg[1] then
+    assert(loadfile(arg[1]))(mockVendor)
+    frame.SavePosition = mockVendor.Display.ChatFrameMixin.SavePosition
+    frame.SaveSize = mockVendor.Display.ChatFrameMixin.SaveSize
+else
+    function frame:SavePosition()
+        local p, anchor, rp, x, y = self:GetPoint()
+        windows[1].position = {p, anchor.GetName and anchor:GetName() or "UIParent", rp, x, y}
+    end
+    function frame:SaveSize() windows[1].size = {self:GetSize()} end
+end
+function CreateFrame(_, name)
+    assert(name == nil, "A named anchor would leak into the provider's saves")
+    return {GetName = function() end, SetPoint = function(self, _, _, _, x, y) self.x, self.y = x, y end}
+end
+local h = {
+    PublicNumber = function(v) return type(v) == "number" end,
+    CanLayoutAddonOptions = function() return not combat end,
+    ReadWindowPoint = function(f) return f.point end,
+    OwnsOptionsPoint = function(f, state) for i=1,5 do if f.point[i] ~= state.applied[i] then return false end end return true end,
+    FrameBounds = function(f)
+        local _, anchor, _, x, y = f:GetPoint()
+        x, y = x + (anchor.x or 0), 800 + y + (anchor.y or 0)
+        return x, x + 360, y, y - 190
+    end,
+}
+addon.API = {
+    BRIDGE_CONTRACT = 1, RegisterAddonData = function() end, IsForeverClient = Yes, RegisterBridge = function() end,
+    GetBridgeNamespace = function() return namespace end, GetOptionsWindowHelpers = function() return h end,
+    IsLoggingOut = No, IsInputReserved = No, IsGeometryTransitionActive = No, IsControllerOwned = No,
+    IsNativeGamepadInterface = No, IsHUDEditing = No,
+    UpdateBridgePoint = function(_, _, f, point)
+        assert(not combat and f.point[1] == point[1])
+        f.point = point
+        return true
+    end,
+}
+assert(loadfile("Bridges/Chattynator/Bridge.lua"))("Offhand", addon)
+local zone = namespace.WorkspaceZone
+assert(zone:GetWindow() == frame and zone:FitScale(frame, .95, .9, 1) == .9)
+assert(not zone:FitScale(frame, 1, .5, 1))
+assert(zone:Place(frame, 1250, 730, .9) and zone:Matches(frame,1250,730,.9))
+frame:SavePosition()
+frame:SaveSize()
+assert(table.concat(windows[1].position,",") == "TOPLEFT,UIParent,TOPLEFT,40,-40")
+assert(windows[1].size[1] == 360 and windows[1].size[2] == 190)
+assert(zone:Place(frame, 900, 630, .95) and zone:Matches(frame, 900, 630, .95))
+combat = true
+assert(not zone:Place(frame, 1250, 730, 1) and not zone:Release())
+combat = false
+assert(zone:Release() and frame.point[2] == UIParent and frame.point[4] == 40 and frame.scale == 1)
+assert(zone:Place(frame, 1250, 730, 1))
+frame.point = {"TOPLEFT", UIParent, "TOPLEFT", 75, -50}
+assert(zone:Release() and frame.point[4] == 75, "Release must yield to a new vendor anchor")
+version = "251"
+assert(not zone:GetWindow() and not zone:Place(frame, 1250, 730, 1))
+print("PASS: Chattynator zone move, provider save, rollback boundaries and version guard")
+

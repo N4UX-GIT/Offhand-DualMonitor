@@ -2535,6 +2535,37 @@ do
     assert(engine.db.syntheticRecord.AlphaRoot == nil, "an explicit close must forget the open snapshot")
     assert(not next(engine.Bridges.errors), "no synthetic provider call may fail")
 
+    -- A zone assignment persists open intent through an explicit close and
+    -- reopen without recording the backpack's temporary placement.
+    gammaRoot.shown = false
+    state.managed = false
+    engine.WorkspaceZones = {
+        IsExternalBackpackZoned = function(_, frame) return frame == betaRoot end,
+        Layout = function() return {} end,
+        Assigned = function() return "AL" end,
+    }
+    local ordinary = {x = 42, y = 73, coordinateVersion = 2}
+    engine.db.savedWorkspacePositions.BetaRootMain = ordinary
+    betaRoot.shown = false
+    bags:Capture()
+    assert(not bags:GetSavedPosition(), "A closed zoned bag has no open intent")
+    betaRoot.shown = true
+    bags:Capture()
+    local name, position = bags:GetSavedPosition()
+    assert(name == "BetaRootMain" and position == ordinary, "Reopening restores the ordinary position record")
+    engine.db.syntheticRecord, engine.db.savedWorkspacePositions.BetaRootMain = {}, nil
+    bags:Capture()
+    name, position = bags:GetSavedPosition()
+    assert(name == "BetaRootMain" and position.zoneOpen and not position.x,
+        "A zoned bag with no ordinary position records visibility alone")
+    betaRoot.shown = false
+    ToggleAllBags = function() betaRoot.shown = true end
+    local restoredRoot
+    engine.Canvas.RestoreWorkspacePosition = function(_, frame) restoredRoot = frame end
+    bags:Resume(); Flush()
+    assert(restoredRoot == betaRoot and not engine.db.savedWorkspacePositions.BetaRootMain,
+        "Reload restores the visible zoned backpack without saving a manual position")
+
     -- The built-in persistent-root providers: their order, taint flags and
     -- escape order reproduce the core's former fixed sequences.
     local builtin = {AddonWindowCatalog = {}}

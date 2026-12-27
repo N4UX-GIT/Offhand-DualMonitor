@@ -212,6 +212,13 @@ local function SetRecord(db, value)
     if key then db[key] = value end
 end
 
+local function CanRestoreOpenPosition(position)
+    if type(position) ~= "table" then return false end
+    if position.x and position.y then return true end
+    local zones = Offhand.WorkspaceZones
+    return position.zoneOpen and zones and zones:Assigned(zones:Layout(), "ContainerFrameCombinedBags") ~= nil
+end
+
 function Bags:ForgetOpenSnapshot(name)
     if not Offhand.db then return end
     local saved = GetRecord(Offhand.db)
@@ -225,12 +232,12 @@ function Bags:GetSavedPosition()
     for _, entry in ipairs(Providers()) do
         local ok, managed = CallProvider(entry, "GetManagedRoot")
         local position = ok and managed ~= nil and saved[managed]
-        if type(position) == "table" and position.x and position.y then
+        if CanRestoreOpenPosition(position) then
             return managed, position
         end
     end
     for name, position in pairs(saved) do
-        if type(position) == "table" and position.x and position.y then
+        if CanRestoreOpenPosition(position) then
             return name, position
         end
     end
@@ -294,6 +301,17 @@ function Bags:NormalizePosition(position, frame)
     if parentScale > 0 then normalized.y = normalized.y + height * frameScale / parentScale end
     normalized.coordinateVersion = 2
     return normalized
+end
+
+local function RestoreOpenPosition(frame, position)
+    local name = frame:GetName()
+    position = Bags:NormalizePosition(position, frame)
+    if not position.zoneOpen then
+        Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
+        Offhand.db.savedWorkspacePositions[name] = position
+    end
+    SetRecord(Offhand.db, { [name] = position })
+    Offhand.Canvas:RestoreWorkspacePosition(frame)
 end
 
 local function UpdateBagEscapeRegistration(frame, name, supported, parent, proxy)
@@ -656,11 +674,7 @@ function Bags:BeginPanelTransition(panel)
             root = Bags.frames[savedName]
         end
         if root and root.IsVisible and root:IsVisible() then
-            position = Bags:NormalizePosition(position, root)
-            Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
-            Offhand.db.savedWorkspacePositions[savedName] = position
-            SetRecord(Offhand.db, { [savedName] = position })
-            Offhand.Canvas:RestoreWorkspacePosition(root)
+            RestoreOpenPosition(root, position)
             if options then
                 Bags.panelTransition = nil
                 Bags.restoring = false
@@ -734,7 +748,15 @@ function Bags:Capture()
                 local previous=Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
                 local fitFallback=Offhand.CanvasPersistence and Offhand.CanvasPersistence.PreservedFitFallback
                     and Offhand.CanvasPersistence.PreservedFitFallback(frame,currentMetrics,previous)
-                if currentMetrics and currentMetrics.isSpanned and Offhand.Canvas and Offhand.Canvas.RecoverTemporaryBag
+                local zones = Offhand.WorkspaceZones
+                if zones and zones:IsExternalBackpackZoned(frame) then
+                    -- A close can retire the open record. A reopen must restore
+                    -- visibility intent without persisting the zone's temporary offsets.
+                    local saved = GetRecord(Offhand.db)
+                    local original = type(saved) == "table" and saved[name]
+                    snapshot = snapshot or {}
+                    snapshot[name] = previous or original or {zoneOpen = true}
+                elseif currentMetrics and currentMetrics.isSpanned and Offhand.Canvas and Offhand.Canvas.RecoverTemporaryBag
                     and Offhand.Canvas:RecoverTemporaryBag(frame, previous, not passive) then
                     snapshot = snapshot or {}
                     snapshot[name] = previous
@@ -852,12 +874,7 @@ function Bags:RestoreAfterEscape(pending)
         end
 
         if visible then
-            local name = visible:GetName()
-            position = self:NormalizePosition(position, visible)
-            Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
-            Offhand.db.savedWorkspacePositions[name] = position
-            SetRecord(Offhand.db, { [name] = position })
-            Offhand.Canvas:RestoreWorkspacePosition(visible)
+            RestoreOpenPosition(visible, position)
             RestoreGameMenuAfterEscape(pending.menuWasShown)
         end
         return visible
@@ -1139,7 +1156,7 @@ function Bags:Resume()
         else
             Bags.nativeBagHandoff = nil
         end
-        if position and type(position) == "table" and position.x and position.y then
+        if CanRestoreOpenPosition(position) then
             if not receiver and ExplicitlyClosed(savedName) then
                 Bags:ForgetOpenSnapshot(savedName)
                 Bags.paused = false
@@ -1202,11 +1219,7 @@ function Bags:Resume()
                 end
             end
             if visible then
-                position = Bags:NormalizePosition(position, visible)
-                Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
-                SetRecord(Offhand.db, { [visible:GetName()] = position })
-                Offhand.db.savedWorkspacePositions[visible:GetName()] = position
-                Offhand.Canvas:RestoreWorkspacePosition(visible)
+                RestoreOpenPosition(visible, position)
             elseif not receiver and not passive then
                 attempts = attempts + 1
                 if attempts < 20 then C_Timer.After(0.25, Restore); return end

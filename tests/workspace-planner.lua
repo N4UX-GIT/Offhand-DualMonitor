@@ -23,14 +23,16 @@ local m={isSpanned=true, gameLeft=0, gameBottom=0, gameRight=1200, gameTop=850,
         {id="narrow",x=2200,y=0,width=500,height=900}}}
 addon.Viewport={GetMetrics=function() return m end}
 local widgets={}
-local function Widget(_, _, parent)
-    local f={shown=true,scripts={},parent=parent}
+local function Widget(_, name, parent)
+    local f={shown=true,scripts={},name=name,parent=parent}
     function f:SetPoint(point,owner,relative,x,y) self.x,self.y=x,y end
     function f:SetSize(w,h) self.width,self.height=w,h end
     function f:SetWidth(w) self.width=w end
     function f:SetHeight(h) self.height=h end
     function f:GetWidth() return self.width end
     function f:GetHeight() return self.height end
+    function f:GetFrameLevel() return 1 end
+    function f:RegisterEvent() end
     function f:SetText(t) self.text=t end
     function f:GetText() return self.text end
     function f:GetFontString() return self end
@@ -38,12 +40,17 @@ local function Widget(_, _, parent)
     function f:CreateTexture() return Widget(nil,nil,self) end
     function f:SetScript(event,callback) self.scripts[event]=callback end
     function f:Show() self.shown=true end
-    function f:Hide() self.shown=false end
+    function f:Hide()
+        if not self.shown then return end
+        self.shown=false
+        if self.scripts.OnHide then self.scripts.OnHide(self) end
+    end
     function f:RegisterForDrag() self.dragWidget=true end
     function f:EnableMouse(value) self.mouseEnabled=value end
     function f:GetEffectiveScale() return 0.8 end
     for _,name in ipairs({"SetJustifyH","SetWordWrap","SetEnabled","SetAutoFocus","SetMaxLetters",
-        "ClearAllPoints","SetTexture","SetVertexColor","ClearFocus"}) do f[name]=function() end end
+        "ClearAllPoints","SetAllPoints","SetFrameLevel","SetFrameStrata","SetTexture","SetColorTexture",
+        "SetVertexColor","ClearFocus"}) do f[name]=function() end end
     widgets[#widgets+1]=f
     return f
 end
@@ -204,6 +211,12 @@ do
     Click(L.MAP_SETTINGS)
     local _, reason, activeOwner = r:BeginPlan("map",m)
     assert(mapSettingsOpened and reason=="WORKSPACE_PLAN_MAP_OWNER" and activeOwner==owner)
+    addon.WorkspaceZones = {HasPanel = function(_, name) return name == "WorldMapFrame" end}
+    addon.WorkspaceOptions:Refresh()
+    assert(HasText(L.WORKSPACE_ZONES_MAP_PLACEMENT) and not HasText(L.WORKSPACE_PLAN_OPENMAP)
+        and not Button(L.WORKSPACE_PLAN_EDIT).shown and Button(L.MAP_SETTINGS).shown,
+        "an assigned map must show zone instructions in place of the provider's free placement help")
+    addon.WorkspaceZones = nil
     owner = "LeatrixMaps"
     addon.WorkspaceOptions:Refresh()
     assert(HasText(string.format(L.WORKSPACE_PLAN_MAP_OWNER,owner)) and not Button(L.MAP_SETTINGS).shown
@@ -375,5 +388,108 @@ for name,id in pairs(existing) do
     assert(addon.db.workspaceProfiles.items[id].name==name)
     profiles:RunCommand("load "..name)
     assert(select(2,profiles:List())==id and addon.db.savedMainPositions.EncounterJournal)
+end
+
+-- The zone editor participates in the settings card stack and edits a draft.
+do
+    addon.isForever = true
+    assert(loadfile("Core/WorkspaceZones.lua"))("Offhand",addon)
+    local zones = addon.WorkspaceZones
+    addon.db = {enabled = true}
+    local sliders, zoneCard = {}, nil
+    addon.UIControls.CreateFrame = function(...)
+        local frame=Widget(...)
+        function frame:LockHighlight() self.highlighted=true end
+        function frame:UnlockHighlight() self.highlighted=false end
+        function frame:SetEnabled(value) self.enabled=value end
+        return frame
+    end
+    addon.UIControls.CreateNativeSlider = function(_,label,_,_,_,get,set)
+        local slider=Widget()
+        function slider:UpdateText() self.value=get() end
+        sliders[label]=set
+        return slider
+    end
+    addon.UIControls.SetSliderEnabled=function() end
+    function zones:Apply(layout) addon.db.workspaceZones=self:Copy(layout); return true end
+    local controls=addon.WorkspaceOptions.Build({panels=Widget(),profiles=Widget(),appearance=Widget()}, function(_,title)
+        local card=Widget()
+        function card:RegisterEvent() end
+        function card:IsVisible() return true end
+        function card:HookScript() end
+        if title==L.WORKSPACE_ZONES_TITLE then zoneCard=card end
+        return card
+    end,{})
+    assert(controls.zones==zoneCard)
+    sliders[L.WORKSPACE_ZONES_DIVIDER](60)
+    sliders[L.WORKSPACE_ZONES_SPACING](4)
+    Click(L.WORKSPACE_ZONES_SPLIT_ACROSS)
+    assert(not addon.db.workspaceZones)
+    Click(L.WORKSPACE_ZONES_APPLY)
+    assert(addon.db.workspaceZones.nodes.A.percent==60 and #zones:Leaves(addon.db.workspaceZones)==4)
+    assert(addon.db.workspaceZones.inset==4)
+
+    local overlay, handle
+    local outlines = {}
+    for _, f in ipairs(widgets) do if f.name=="OffhandZoneEditor" then overlay=f end end
+    for _, f in ipairs(widgets) do
+        if f.parent==overlay then
+            if f.mouseEnabled==false then outlines[#outlines+1]=f end
+            if not handle and f.dragWidget then handle=f end
+        end
+    end
+    local function ClickOverlay(text)
+        for _, f in ipairs(widgets) do
+            if type(f.parent)=="table" and f.parent.parent==overlay and f.scripts.OnClick and f:GetText()==text then
+                f.scripts.OnClick(f)
+                return
+            end
+        end
+        error("Missing overlay button: "..text)
+    end
+    local function DragDivider(delta)
+        cursorY = m.workspaceTop*(1-.6)+2 -- Grab off center to verify no initial jump.
+        handle.scripts.OnMouseDown(handle,"LeftButton")
+        handle.scripts.OnDragStart(handle)
+        local upper,lower=outlines[1].height,outlines[3].height
+        cursorY=cursorY+delta
+        handle.scripts.OnUpdate(handle)
+        handle.scripts.OnDragStop(handle)
+        assert(not handle.scripts.OnUpdate and outlines[1].height==upper-delta and outlines[3].height==lower+delta,
+            "The divider gives space from one neighboring zone to the other")
+        assert(addon.db.workspaceZones.nodes.A.percent==60, "Feedback changes only the draft")
+    end
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    assert(overlay.shown)
+    DragDivider(-30)
+    ClickOverlay(CANCEL)
+    assert(not overlay.shown and addon.db.workspaceZones.nodes.A.percent==60)
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    DragDivider(-30)
+    ClickOverlay(L.WORKSPACE_ZONES_APPLY)
+    assert(not overlay.shown and addon.db.workspaceZones.nodes.A.percent==70)
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    local mapLabel
+    for _, f in ipairs(widgets) do
+        if type(f.parent)=="table" and f.parent.parent==overlay
+            and f:GetText()==L.WORKSPACE_ROUTE_MAP and f.scripts.OnDragStart then mapLabel=f; break end
+    end
+    assert(mapLabel, "The overlay must offer a drag handle for a docked map")
+    local leaves=zones:Bounds(addon.db.workspaceZones,m)
+    local destination=leaves[2]
+    mapLabel.scripts.OnDragStart(mapLabel)
+    cursorX,cursorY=(destination[1]+destination[3])/2,(destination[2]+destination[4])/2
+    mapLabel.scripts.OnDragStop(mapLabel)
+    assert(mapLabel:GetText()~=L.WORKSPACE_ROUTE_MAP, "The map label changes zones in the draft")
+    assert(zones:Assigned(addon.db.workspaceZones,"WorldMapFrame")==leaves[1].path)
+    ClickOverlay(L.WORKSPACE_ZONES_APPLY)
+    assert(zones:Assigned(addon.db.workspaceZones,"WorldMapFrame")==destination.path)
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    overlay.scripts.OnEvent(overlay,"PLAYER_REGEN_DISABLED")
+    assert(not overlay.shown and addon.db.workspaceZones.nodes.A.percent==70)
+    local remove=Button(L.WORKSPACE_ZONES_REMOVE)
+    combat=true
+    zoneCard.scripts.OnEvent()
+    assert(not remove.enabled)
 end
 print("PASS: closed-panel settings drag, discard, fit fallback, guarded apply, starter presets on standard and custom spans, and calibration entry")

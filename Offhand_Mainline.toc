@@ -42,6 +42,7 @@ Core\WorkspaceRegions.lua
 Core\WorkspaceScale.lua
 Core\WorkspaceProfiles.lua
 Core\WorkspaceRouting.lua
+Core\WorkspaceZones.lua
 Core\Viewport.lua
 Core\TopologyDetection.lua
 Core\CenterGuide.lua
