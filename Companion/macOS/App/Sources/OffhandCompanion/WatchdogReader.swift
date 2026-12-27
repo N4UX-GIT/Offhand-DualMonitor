@@ -13,7 +13,9 @@ final class WatchdogTrace: @unchecked Sendable {
         func retryable(neverArmed: Bool) -> Bool {
             switch atDeadline {
             case "windowInfo", "windowMatch": return true
-            case "layout", "layoutRead", "layoutDigest", "layoutClose": return neverArmed
+            // A completed check may have queued a reply before the deadline.
+            // It is stale when handled, just like a slow layout read.
+            case "layout", "layoutRead", "layoutDigest", "layoutClose", "mainQueue": return neverArmed
             default: return false
             }
         }

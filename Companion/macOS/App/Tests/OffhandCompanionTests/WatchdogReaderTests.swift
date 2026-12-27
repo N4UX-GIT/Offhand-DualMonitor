@@ -202,11 +202,42 @@ final class WatchdogReaderTests: XCTestCase {
     private static func holdMainQueue() { Thread.sleep(forTimeInterval: 0.4) }
 
     @MainActor
+    func testViewOnlyCompletedReadIsDiscardedOnBlockedMainQueue() async throws {
+        let reader = WatchdogReader()
+        let done = expectation(description: "Rechecked after delayed main delivery")
+        let read = DispatchSemaphore(value: 0)
+        let calls = ReadCount()
+        var notices = 0
+        reader.submit(timeout: 0.25, neverArmed: true, onWindowDelay: { report in
+            XCTAssertEqual(report.atDeadline, "mainQueue")
+            notices += 1
+            return true
+        }, read: { trace in
+            calls.value += 1
+            trace.enter(.layoutClose)
+            if calls.value == 1 { read.signal() }
+            return calls.value
+        }) { result in
+            XCTAssertEqual(try? result.get(), 2)
+            XCTAssertEqual(notices, 1)
+            XCTAssertEqual(reader.delayedRead?.atDeadline, "mainQueue")
+            print("DELAY-PROBE discarded late reply, fresh read \(reader.delayedRead?.summary ?? "missing")")
+            done.fulfill()
+        }
+        XCTAssertEqual(read.wait(timeout: .now() + 1), .success)
+        Self.holdMainQueue()
+        await fulfillment(of: [done], timeout: 2)
+    }
+
+    @MainActor
     func testCompletedReadExpiresOnBlockedMainQueue() async throws {
         let reader = WatchdogReader()
         let done = expectation(description: "Main queue deadline recorded")
         let read = DispatchSemaphore(value: 0)
-        reader.submit(timeout: 0.25, read: { trace in
+        reader.submit(timeout: 0.25, onWindowDelay: { _ in
+            XCTFail("Interactive projection must not extend main delivery time")
+            return false
+        }, read: { trace in
             trace.enter(.layout)
             read.signal()
             return true

@@ -583,6 +583,9 @@ final class ThreeMonitorProbe {
         print("MEASURED-PHASE mode=\(mode.rawValue) width=\(width) \(projector.validationSummary)")
         for _ in 0..<80 where replies < pollCount && projector.running { try await pause(25) }
         XCTAssertEqual(replies, pollCount, projector.diagnosticDetail)
+        // A withheld final poll counts as a reply, not successful recovery.
+        for _ in 0..<210 where projector.verifyingWindow { try await pause(25) }
+        XCTAssertTrue(projector.running && projector.ready && !projector.verifyingWindow, projector.diagnosticDetail)
         if mode != .combined { return }
         // Positive control, separate from baseline. A blocked UI queue should
         // age the pending delivery while the capture worker replaces frames.
