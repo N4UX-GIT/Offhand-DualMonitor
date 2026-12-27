@@ -91,6 +91,12 @@ frame.point = {"BOTTOM",UIParent,"BOTTOM",-270,16}
 bridge:SavePrimaryChatPosition(true)
 assert(OffhandCharDB.chattySpanPosition and windows[1].position[1]=="BOTTOMLEFT")
 assert(zone:Place(frame,1250,730,.9))
+local save = frame.SavePosition
+frame.SavePosition = function() error("provider failed") end
+bridge:SavePrimaryChatPosition(false)
+assert(OffhandCharDB.chattySpanPosition and zone:Matches(frame,1250,730,.9))
+assert(frame.point[1]=="BOTTOMLEFT" and frame.point[4]==8)
+frame.SavePosition = save
 bridge:SavePrimaryChatPosition(false)
 assert(not OffhandCharDB.chattySpanPosition and zone:Matches(frame,1250,730,.9))
 frame:SavePosition()
@@ -99,4 +105,3 @@ assert(zone:Release() and frame.point[2]==UIParent and frame.point[5]==16)
 version = "251"
 assert(not zone:GetWindow() and not zone:Place(frame, 1250, 730, 1))
 print("PASS: Chattynator zone move, provider save, rollback boundaries and version guard")
-
