@@ -59,6 +59,9 @@ final class ThreeMonitorProbe {
             #endif
             try await pause(750)
             try await arrange(ids, left: -603)
+            #if DEBUG
+            try await exercise(ids, bundle: bundle, width: 3840, gestures: true)
+            #endif
             let fixture = NativeGameFixture()
             defer { fixture.window.close() }
             try await fixture.checkAspectPlacement(upperID: ids[0], sourceID: ids[3])
@@ -123,12 +126,27 @@ final class ThreeMonitorProbe {
         throw ProjectionError("Expected \(rects), actual \(ids.map { CGDisplayBounds($0) })")
     }
 
-    private func pause(_ milliseconds: UInt64) async throws {
+    func pause(_ milliseconds: UInt64) async throws {
         try await Task.sleep(nanoseconds: milliseconds * 1_000_000)
         NativeRegistrationTests.pumpEvents()
     }
 
-    private func exercise(_ ids: [UInt32], bundle: URL, width: Int, scene: Bool = false) async throws {
+    @available(macOS 14, *)
+    func startProjection(_ projector: WorkspaceProjector, game: ProjectedGame,
+                         source: CGDirectDisplayID, client: ClientProcess) async throws {
+        projector.start(game: game, source: source, selectionCurrent: { !client.process.isTerminated })
+        // The first callback may precede startCapture returning. Wait
+        // for both presentation and publication of the active stream.
+        for _ in 0..<100 {
+            if !projector.running || (projector.ready && projector.timingSnapshot != nil) { break }
+            try await pause(100)
+        }
+        guard projector.ready, projector.cursorBridgeActive, projector.timingSnapshot != nil else {
+            throw ProjectionError(projector.diagnosticDetail)
+        }
+    }
+
+    private func exercise(_ ids: [UInt32], bundle: URL, width: Int, scene: Bool = false, gestures: Bool = false) async throws {
         let displays = Screens.read()
         let source = try XCTUnwrap(displays.first { $0.id == ids[3] })
         let desired = try Planner.plan(displays: displays, mainhand: source.number, workspace: source.number,
@@ -167,6 +185,12 @@ final class ThreeMonitorProbe {
             defaults.set(try XCTUnwrap(WorkspaceProjector.screenIdentifier(screen)), forKey: "projection.\(role).screen")
         }
         guard #available(macOS 14, *) else { throw ProjectionError("Requires ScreenCaptureKit") }
+        #if DEBUG
+        if gestures {
+            try await gestureDelays(game: game, source: source.id, client: client)
+            return
+        }
+        #endif
         // Rotate the previous release candidate, tap-only change and both
         // changes across the three layouts. Retain the old synchronous
         // validation control separately at the end of each trial.
@@ -199,17 +223,8 @@ final class ThreeMonitorProbe {
             projector.previousDeliveryProbe = mode == .baseline || mode == .synchronous || mode == .tapWorker
             projector.compareWindowReads = mode.sustainedRun
             #endif
-            projector.start(game: game, source: source.id, selectionCurrent: { !client.process.isTerminated })
             defer { projector.stop() }
-            // The first callback may precede startCapture returning. Wait
-            // for both presentation and publication of the active stream.
-            for _ in 0..<100 {
-                if !projector.running || (projector.ready && projector.timingSnapshot != nil) { break }
-                try await pause(100)
-            }
-            guard projector.ready, projector.cursorBridgeActive, projector.timingSnapshot != nil else {
-                throw ProjectionError(projector.diagnosticDetail)
-            }
+            try await startProjection(projector, game: game, source: source.id, client: client)
             projector.setSystemCaptureRate(!systemRate)
             XCTAssertEqual(projector.systemCaptureRate, systemRate, "Cannot change pacing during projection")
             XCTAssertTrue(projector.diagnosticDetail.contains(systemRate ? "captureRate=system" : "captureRate=60fps"))
@@ -399,7 +414,7 @@ final class ThreeMonitorProbe {
         }
     }
 
-    private func armOnPhysicalScreen(_ projector: WorkspaceProjector) async throws {
+    func armOnPhysicalScreen(_ projector: WorkspaceProjector) async throws {
         let primary = CGDisplayBounds(CGMainDisplayID())
         _ = CGWarpMouseCursorPosition(CGPoint(x: primary.midX, y: primary.midY))
         let before = try XCTUnwrap(projector.timingSnapshot).delivered

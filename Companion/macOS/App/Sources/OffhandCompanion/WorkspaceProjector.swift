@@ -88,6 +88,8 @@ import WorkspaceProjection
     var mainTapProbe = false
     var previousDeliveryProbe = false
     var delayNextLookup: DispatchGroup?
+    // The runner can synchronize native gestures with the blocked worker.
+    var delayProbeSignals: (entered: DispatchSemaphore, finished: DispatchSemaphore)?
     var delayNextPhase: CaptureCheck.Phase = .windowInfo
     var compareWindowReads = false
 
@@ -281,6 +283,7 @@ import WorkspaceProjection
             #if DEBUG
             let hold = delayNextLookup
             let phaseToDelay = delayNextPhase
+            let signals = hold == nil ? nil : delayProbeSignals
             let alternate = compareWindowReads && (1...2).contains((watchdogTicks - 1) % 4)
             #endif
             let accepted = reader.submit(extendedRecovery: input != nil, onWindowDelay: { [weak self] report in
@@ -289,9 +292,13 @@ import WorkspaceProjection
                 return self.waitForWindow(report)
             }, read: { trace in
                 #if DEBUG
+                defer { signals?.finished.signal() }
                 return try snapshot.read(byID: alternate) { phase in
                     trace.enter(phase)
-                    if phase == phaseToDelay, let hold { _ = hold.wait(timeout: .now() + 5) }
+                    if phase == phaseToDelay, let hold {
+                        signals?.entered.signal()
+                        _ = hold.wait(timeout: .now() + 5)
+                    }
                 }
                 #else
                 return try snapshot.read(stage: trace.enter)

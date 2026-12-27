@@ -22,6 +22,7 @@ struct ProbeReply: Codable {
     let windowID: UInt32
     let frame: CGRect
     let cursor: CGPoint
+    let pressedButtons: Int
     let systemEvents: [ProbeInput]
     let replayEvents: [ProbeInput]
     let renderer: String

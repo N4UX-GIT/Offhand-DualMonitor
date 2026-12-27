@@ -90,6 +90,7 @@ final class ClientView: NSView {
     override func mouseUp(with event: NSEvent) { record(event) }
     override func mouseDragged(with event: NSEvent) { record(event) }
     override func rightMouseDown(with event: NSEvent) { record(event) }
+    override func rightMouseDragged(with event: NSEvent) { record(event) }
     override func rightMouseUp(with event: NSEvent) { record(event) }
     override func scrollWheel(with event: NSEvent) { record(event) }
 
@@ -178,6 +179,7 @@ let deadline = ProcessInfo.processInfo.systemUptime + (runScene || CommandLine.a
     command.replay.forEach(view.replay)
     let report = ProbeReply(sequence: command.sequence, pid: ProcessInfo.processInfo.processIdentifier,
         windowID: UInt32(window.windowNumber), frame: window.frame, cursor: NSEvent.mouseLocation,
+        pressedButtons: NSEvent.pressedMouseButtons,
         systemEvents: view.systemEvents, replayEvents: view.replayEvents,
         renderer: runScene ? (view.scene == nil ? "AppKit" : "Metal") : "patch",
         submissions: view.submissions, draws: view.draws, peakDrawGapMS: Int((view.peakDrawGap * 1000).rounded()), longDrawGaps: view.longDrawGaps)
