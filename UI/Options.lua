@@ -284,6 +284,8 @@ StaticPopupDialogs["OFFHAND_ENABLE_FOREVER_PROFESSIONS_MOVEMENT"] = {
 for _, link in ipairs({
     { key = "OFFHAND_WEBSITE_LINK", text = "WEBSITE_LINK_TEXT", url = Offhand.websiteUrl },
     { key = "OFFHAND_DISCORD_LINK", text = "DISCORD_LINK_TEXT", url = Offhand.discordUrl },
+    { key = "OFFHAND_GAMEPAD_AIM_GUIDE", text = "GAMEPAD_AIM_GUIDE", setup = true,
+        url = (Offhand.websiteUrl or "https://offhandwow.com/") .. "companion.html#gamepad-aim" },
     { key = "OFFHAND_STUDIO_LINK", text = "USER_MEDIA_STUDIO_LINK_TEXT",
         url = (Offhand.websiteUrl or "https://offhandwow.com/") .. "background-studio.html" },
 }) do
@@ -291,6 +293,7 @@ for _, link in ipairs({
     StaticPopupDialogs[link.key] = {
         text = L[link.text], button1 = L["BTN_CLOSE"], hasEditBox = true,
         gamepadEditBoxText = function() return url end,
+        offhandSetupPopup = link.setup,
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
 end
@@ -2363,7 +2366,22 @@ function Options:CreateFloatingPanel()
         gamepadFocusBindingStatus:SetWordWrap(true)
         gamepadFocusBindingStatus:SetText(GamepadFocusBindingStatusText())
         Options.gamepadFocusBindingStatus = gamepadFocusBindingStatus
-        controllerCard:SetHeight(statusTop + 44)
+        local aimTop = statusTop + 44
+        local aimGuide = CreateFrame("Button", nil, controllerCard, "UIPanelButtonTemplate")
+        aimGuide:SetText(L["GAMEPAD_AIM_GUIDE_BUTTON"])
+        local aimButtonHeight = math.max(26, Controls.MeasureWrappedText(
+            aimGuide:GetFontString(), L["GAMEPAD_AIM_GUIDE_BUTTON"], 194) + 8)
+        aimGuide:SetSize(210, aimButtonHeight)
+        aimGuide:SetPoint("TOPRIGHT", controllerCard, "TOPRIGHT", -14, -aimTop)
+        aimGuide:SetScript("OnClick", function() Offhand:ShowPopup("OFFHAND_GAMEPAD_AIM_GUIDE") end)
+        local aimDescription = controllerCard:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        aimDescription:SetPoint("TOPLEFT", controllerCard, "TOPLEFT", 14, -aimTop)
+        aimDescription:SetWidth(388)
+        aimDescription:SetJustifyH("LEFT")
+        aimDescription:SetWordWrap(true)
+        aimDescription:SetText(L["GAMEPAD_AIM_GUIDE"])
+        controllerCard:SetHeight(aimTop + math.max(aimButtonHeight,
+            Controls.FitCompactParagraph(aimDescription, L["GAMEPAD_AIM_GUIDE"], 388)) + 14)
     end
 
     local forceCheck = CreateNativeCheckbox(recoveryCard, L["PREVIEW_DUAL"],

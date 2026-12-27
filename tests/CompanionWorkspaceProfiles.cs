@@ -63,6 +63,44 @@ namespace Offhand.Companion {
    Check(CompanionTopologyBridge.TryWrite(wow,plan,displays,out message,out bytes),"Named bridge write failed");
    string bridge=Encoding.UTF8.GetString(bytes);Check(bridge.Contains("workspaceProfileID = \""+id+"\"")&&bridge.Contains("workspaceProfileName = \"Desk renamed\""),"Bridge lost profile fields");
    Check(CompanionTopologyBridge.IsCurrent(wow,plan,displays),"Named bridge cannot be revalidated");
+   var standard = new Dictionary<string,string>(first);
+   standard["WorkspaceRegionsEnabled"] = "False";
+   standard[WorkspaceLayoutSettings.EnabledKey] = "False";
+   standard["MonitorIdentities"] = "game|left";
+   standard["MonitorDevices"] = "game-device|left-device";
+   standard["Monitors"] = "0,1";
+   standard[ForeverControllerAim.Setting] = "False";
+   var aimDesk = WorkspacePlanProfiles.Save(standard,"Controller desk",null,displays,true);
+   string aimID = aimDesk["WorkspaceProfileID"];
+   Check(ForeverControllerAim.Enabled(aimDesk) && aimDesk[ForeverControllerAim.Setting]=="False","Profile aim replaced the Companion default");
+   var aimPlan = MonitorSelection.CreatePlan(aimDesk,displays);
+   Check(aimPlan.TopologySchema==1 && aimPlan.WorkspaceProfileID==aimID,"Standard profile lost its identity");
+   Check(CompanionTopologyBridge.TryWrite(wow,aimPlan,displays,out message,out bytes)
+    && Encoding.UTF8.GetString(bytes).Contains(aimID),"Schema 1 bridge lost the profile ID");
+   var secondary = new Dictionary<string,string>(aimDesk);
+   secondary["SecondaryAreaEnabled"] = "True";
+   secondary["SecondaryAreaIdentity"] = "left";
+   secondary["SecondaryMonitorWidth"] = "1440";
+   secondary["SecondaryMonitorHeight"] = "2560";
+   secondary["SecondaryAreaX"] = "100";
+   secondary["SecondaryAreaY"] = "220";
+   secondary["SecondaryAreaWidth"] = "760";
+   secondary["SecondaryAreaHeight"] = "1800";
+   var small = WorkspacePlanProfiles.Save(secondary,"Controller desk",aimID,displays,false);
+   var appliedSmall = WorkspacePlanProfiles.Load(small,aimID,displays);
+   Check(appliedSmall["WorkspaceProfileID"]==aimID && appliedSmall["SecondaryAreaX"]=="100"
+    && MonitorSelection.CreatePlan(appliedSmall,displays).PartialSecondary && !ForeverControllerAim.Enabled(appliedSmall),
+    "Secondary Area or aim override was lost when updating the standard profile");
+   Refuses(()=>WorkspacePlanProfiles.Load(small,aimID,resizedWorkspace));
+   WorkspacePlanProfiles.ValidateSelected(small,displays);
+   Refuses(()=>WorkspacePlanProfiles.ValidateSelected(small,resizedWorkspace));
+   var appliedLegacy = WorkspacePlanProfiles.Load(small,id,displays);
+   Check(!appliedLegacy.ContainsKey(ForeverControllerAim.ProfileSetting),"Loading an older plan retained the previous override");
+   var inherited = WorkspacePlanProfiles.Save(appliedSmall,"Controller desk",aimID,displays);
+   inherited[ForeverControllerAim.Setting] = "True";
+   Check(ForeverControllerAim.Enabled(WorkspacePlanProfiles.Load(inherited,aimID,displays)),
+    "An inherited profile did not follow the Companion default");
+   Check(CompanionTopologyBridge.TryWrite(wow,plan,displays,out message,out bytes),"Original bridge could not be restored in the fixture");
    string bridgePath=Path.Combine(wow,"Interface","AddOns","Offhand","Core","CompanionTopology.lua");
    var pendingSettings=new Dictionary<string,string>(renamed);
    pendingSettings["WorkspaceProfileID"]=second["WorkspaceProfileID"];
@@ -103,8 +141,7 @@ namespace Offhand.Companion {
     layout.Controls.OfType<TextBox>().Single().Text="Test";
     var save=layout.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<Button>().Single(button=>button.Text=="Save as new");
     var feedback=layout.Controls.OfType<Label>().Single(label=>label.AccessibleName=="Profile status");
-    Check(!save.Enabled && feedback.Text.Contains("One monitor") && feedback.Text.Contains("Multiple workspaces")
-     && feedback.Text.Contains("Save plan"),"Unsupported current layout must explain how to enable profile creation");
+    Check(!save.Enabled && feedback.Text.Contains("two full displays") && feedback.Text.Contains("Multiple workspaces"),"Unsupported current layout must explain how to enable profile creation");
    }
    using(var dialog=new WorkspaceProfilesDialog(original,Displays)){
     dialog.Show();Application.DoEvents();
@@ -119,7 +156,7 @@ namespace Offhand.Companion {
    using(var dialog=new WorkspaceProfilesDialog(renamed,Displays)){
     dialog.Show();Application.DoEvents();dialog.PerformLayout();
     Check(dialog.Text=="Workspace profiles","Profile editor missing");
-    var choice=dialog.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<ComboBox>().Single();
+    var choice=dialog.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<ComboBox>().First();
     Check(choice.GetItemText(choice.SelectedItem)=="Desk renamed","Profile picker exposed a type name instead of its label");
     using(var bitmap=new Bitmap(dialog.Width,dialog.Height)){dialog.DrawToBitmap(bitmap,new Rectangle(0,0,dialog.Width,dialog.Height));bitmap.Save(Path.Combine(root,"profiles-editor.png"));}
     dialog.Hide();

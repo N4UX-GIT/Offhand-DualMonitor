@@ -131,7 +131,21 @@ namespace Offhand.Companion
                 Button identify = One<Button>(config, control => control.Text == "Identify Displays");
                 Button testSpan = One<Button>(config, control => control.Text == "Test WoW Span");
                 CheckBox controllerAim = One<CheckBox>(config, control => control.Text == "Align Gamepad Aim");
-                controllerAim.Visible = true;
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var updateAim = typeof(CompanionForm).GetMethod("UpdateControllerAimControl", flags);
+                var stoppedPlan = new MonitorSelection.Plan
+                {
+                    Indices = new[] { 0, 1 },
+                    MainhandBounds = new Rectangle(0, 0, 2560, 1440),
+                    WorkspaceBounds = new Rectangle(2560, 0, 1920, 1080)
+                };
+                updateAim.Invoke(form, new object[] { true, null, stoppedPlan, false, false });
+                if (!controllerAim.Enabled || !controllerAim.AccessibleDescription.Contains("Aligned span"))
+                    throw new Exception("A new user must be able to configure eligible aim alignment before WoW starts.");
+                updateAim.Invoke(form, new object[] { true, "_forever_", null, false, true });
+                var aimStatus = (Label)typeof(CompanionForm).GetField("lblControllerAimStatus", flags).GetValue(form);
+                if (!aimStatus.Text.Contains("two full displays") || !controllerAim.AccessibleDescription.Contains("Secondary Area"))
+                    throw new Exception("An ineligible Forever layout must explain why aim alignment is unavailable.");
                 LayoutAll(form);
                 if (!testSpan.TabStop || !testSpan.AccessibleDescription.Contains("20 seconds"))
                     throw new Exception("Test WoW Span must expose its timing to keyboard and screen reader users.");
@@ -145,7 +159,7 @@ namespace Offhand.Companion
 
                 Button custom = One<Button>(advanced, control => control.Text.StartsWith("Workspace layout ("));
                 Button profiles = One<Button>(advanced, control => control.Text == "Workspace profiles...");
-                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, testSpan, controllerAim, custom, profiles })
+                foreach (Control control in new Control[] { delay, displays, mainhand, gameSide, identify, testSpan, controllerAim, aimStatus, custom, profiles })
                 {
                     Panel owner = advanced.Contains(control) ? advanced : config;
                     Rectangle bounds = BoundsInside(control, owner);

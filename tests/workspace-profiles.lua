@@ -54,7 +54,12 @@ raw.workspaceProfileID=string.rep('b',32);raw.workspaceProfileName='Second plan'
 p:SyncCompanion(metrics);assert(select(2,p:List())=='companion_'..raw.workspaceProfileID)
 raw.workspaceProfileName='Renamed plan';p:SyncCompanion(metrics)
 assert(addon.db.workspaceProfiles.items['companion_'..raw.workspaceProfileID].name=='Renamed plan')
-raw.workspaceProfileID=string.rep('c',32);p:SyncCompanion({topologySchema=2,isSpanned=false})
+raw.workspaceProfileID=string.rep('d',32);raw.workspaceProfileName='Two displays'
+p:SyncCompanion({topologySchema=1,isSpanned=true,companionTopology=true,topologyMode="DUAL_DISPLAY"})
+assert(select(2,p:List())=='companion_'..raw.workspaceProfileID,'A named two-display span did not select its preset')
+raw.workspaceProfileID=string.rep('c',32);p:SyncCompanion({topologySchema=1,isSpanned=true,companionTopology=true,topologyMode="SPLIT_ULTRAWIDE"})
+assert(select(2,p:List())~='companion_'..raw.workspaceProfileID,'A single-display split selected a named preset')
+p:SyncCompanion({topologySchema=2,isSpanned=false})
 assert(select(2,p:List())~='companion_'..raw.workspaceProfileID,'Disconnected geometry switched a layout')
 local store=addon.db.workspaceProfiles
 assert(p:Activate('default'))

@@ -1571,6 +1571,13 @@ namespace Offhand.Companion
                 stable ? read("MainhandIdentity") : null, read("MainhandDevice"),
                 partial || string.Equals(read("SingleDisplaySplit"), "True", StringComparison.OrdinalIgnoreCase),
                 string.Equals(read("SingleGameSide"), "LEFT", StringComparison.OrdinalIgnoreCase), displays);
+            string profileID = read("WorkspaceProfileID"), profileName = read("WorkspaceProfileName");
+            if (plan.Indices.Length == 2 && !plan.SplitSingle && !partial
+                && profileID != null && Regex.IsMatch(profileID, @"\A[a-f0-9]{32}\z") && profileName != null)
+            {
+                plan.WorkspaceProfileID = profileID;
+                plan.WorkspaceProfileName = WorkspacePlanProfiles.Name(profileName);
+            }
             if (secondary) {
                 if (plan.Indices.Length != 2) throw new InvalidOperationException(Loc.T("A partial secondary workspace requires exactly two selected monitors."));
                 Display workDisplay = displays[plan.WorkspaceIndex];
@@ -1693,12 +1700,34 @@ namespace Offhand.Companion
     internal static class ForeverControllerAim
     {
         internal const string Setting = "ForeverControllerAim";
+        internal const string ProfileSetting = "WorkspaceProfileControllerAim";
+
+        internal static bool HasProfileOverride(IDictionary<string, string> settings)
+        {
+            string value;
+            bool enabled;
+            return settings.ContainsKey("WorkspaceProfileID") && settings.TryGetValue(ProfileSetting, out value)
+                && bool.TryParse(value, out enabled);
+        }
+
+        internal static string Preview(MonitorSelection.Plan plan)
+        {
+            if (!SupportsLayout(plan)) return Loc.T("Gamepad aim alignment needs two full displays or a Secondary Area.");
+            Rectangle ordinary = Rectangle.Union(plan.MainhandBounds, plan.WorkspaceBounds);
+            Rectangle aligned;
+            if (!TryBounds(plan, out aligned))
+                return string.Format(Loc.T("Ordinary span: {0} × {1}. The aligned span exceeds the window limit. Try a smaller Secondary Area or adjust the display arrangement in Windows."),
+                    ordinary.Width, ordinary.Height);
+            double increase = (double)aligned.Width * aligned.Height / ((double)ordinary.Width * ordinary.Height) - 1;
+            return string.Format(Loc.T("Ordinary span: {0} × {1}. Aligned span: {2} × {3} ({4:0.#%} more pixels)."),
+                ordinary.Width, ordinary.Height, aligned.Width, aligned.Height, increase);
+        }
 
         internal static bool Enabled(IDictionary<string, string> settings)
         {
             string value;
             bool enabled;
-            return settings.TryGetValue(Setting, out value) && bool.TryParse(value, out enabled) && enabled;
+            return settings.TryGetValue(HasProfileOverride(settings) ? ProfileSetting : Setting, out value) && bool.TryParse(value, out enabled) && enabled;
         }
 
         internal static bool SupportsLayout(MonitorSelection.Plan plan)
@@ -2461,13 +2490,31 @@ namespace Offhand.Companion
     {
         internal const string Key="WorkspaceProfilesV1";
         internal const string KeyV2="WorkspaceProfilesV2";
-        public sealed class Record { public string ID; public string Name; public int MainWidth; public int MainHeight; public Dictionary<string,string> Settings; public override string ToString(){return Name;} }
+        public sealed class Record
+        {
+            public string ID;
+            public string Name;
+            public int MainWidth;
+            public int MainHeight;
+            public int WorkspaceWidth;
+            public int WorkspaceHeight;
+            public bool? ControllerAim;
+            public Dictionary<string,string> Settings;
+            public override string ToString() { return Name; }
+        }
         public sealed class Store { public int Version=1; public List<Record> Items=new List<Record>(); }
         internal static bool PlanKey(string key)
         {
             return key.StartsWith("MirrorMembers.", StringComparison.Ordinal) || WorkspaceLayoutSettings.IsSetting(key) || WorkspaceLayoutSettings.IsWorkspaceRegionSetting(key)
+                || IsSecondaryAreaKey(key)
                 || Array.IndexOf(new[]{"WorkspacePrimary","MainhandIdentity","MainhandDevice","DisplayIdentityVersion","MonitorIdentities","MonitorDevices","Monitors","SingleDisplaySplit","PartialSpanEnabled","SecondaryAreaEnabled"},key)>=0;
         }
+        private static bool IsSecondaryAreaKey(string key)
+        {
+            return Array.IndexOf(new[] { "SecondaryAreaIdentity", "SecondaryAreaX", "SecondaryAreaY", "SecondaryAreaWidth",
+                "SecondaryAreaHeight", "SecondaryMonitorWidth", "SecondaryMonitorHeight" }, key) >= 0;
+        }
+
         internal static string Name(string name)
         {
             name=(name??"").Trim();
@@ -2476,9 +2523,14 @@ namespace Offhand.Companion
             return name;
         }
 
-        internal static bool CanSaveLayout(IDictionary<string, string> settings)
+        internal static bool CanSaveLayout(IDictionary<string, string> settings, IList<MonitorSelection.Display> displays)
         {
-            return MonitorSelection.MultiEnabled(settings) || WorkspaceLayoutSettings.Enabled(settings);
+            try
+            {
+                var plan = MonitorSelection.CreatePlan(settings, displays);
+                return plan.MultiRegion || ForeverControllerAim.SupportsLayout(plan);
+            }
+            catch (InvalidOperationException) { return false; }
         }
         private static Store ReadLegacy(IDictionary<string,string> settings)
         {
@@ -2533,24 +2585,47 @@ namespace Offhand.Companion
                 Read(result);return result;
             }
             string json=new JavaScriptSerializer{MaxJsonLength=131072,RecursionLimit=8}.Serialize(store);
-            result[Key]=Convert.ToBase64String(Encoding.UTF8.GetBytes(json));return result;
+            result[Key]=Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+            Read(result);
+            return result;
         }
         private static Record Find(Store store,string id)
         {
             var record=store.Items.Find(item=>item.ID==id);
             if(record==null)throw new InvalidOperationException(Loc.T("Select an existing workspace profile."));return record;
         }
-        internal static Dictionary<string,string> Save(IDictionary<string,string> current,string name,string replaceID,IList<MonitorSelection.Display> displays)
+        internal static Dictionary<string,string> Save(IDictionary<string,string> current,string name,string replaceID,IList<MonitorSelection.Display> displays, bool? controllerAim = null)
         {
             name=Name(name);var store=Read(current);
-            if(!CanSaveLayout(current))throw new InvalidOperationException(Loc.T("Save a Multiple workspaces or Flexible layout plan before creating a workspace profile."));
             var plan=MonitorSelection.CreatePlan(current,displays);
+            if (!plan.MultiRegion && !ForeverControllerAim.SupportsLayout(plan))
+                throw new InvalidOperationException(Loc.T("Choose a two-display or multi-workspace layout before saving a workspace profile."));
+            var geometry = plan.MultiRegion ? current : MonitorSelection.UpgradeIdentitySettings(current, displays);
             var item=replaceID==null?null:Find(store,replaceID);
             if(store.Items.Exists(other=>other!=item&&string.Equals(other.Name,name,StringComparison.OrdinalIgnoreCase)))throw new InvalidOperationException(Loc.T("A workspace profile already has that name."));
             if(item==null){if(store.Items.Count>=20)throw new InvalidOperationException(Loc.T("Keep at most 20 workspace profiles."));item=new Record{ID=Guid.NewGuid().ToString("N")};store.Items.Add(item);}
             item.Name=name;item.MainWidth=plan.MainhandBounds.Width;item.MainHeight=plan.MainhandBounds.Height;item.Settings=new Dictionary<string,string>();
-            foreach(var pair in current)if(PlanKey(pair.Key))item.Settings[pair.Key]=pair.Value;
-            var result=Write(current,store);result["WorkspaceProfileID"]=item.ID;result["WorkspaceProfileName"]=item.Name;return result;
+            item.WorkspaceWidth = plan.MultiRegion ? 0 : displays[plan.WorkspaceIndex].Bounds.Width;
+            item.WorkspaceHeight = plan.MultiRegion ? 0 : displays[plan.WorkspaceIndex].Bounds.Height;
+            item.ControllerAim = controllerAim;
+            foreach (var pair in geometry)
+            {
+                if (!PlanKey(pair.Key) || (!plan.FlexibleLayout && WorkspaceLayoutSettings.IsSetting(pair.Key))
+                    || (!plan.PartialSecondary && IsSecondaryAreaKey(pair.Key))
+                    || (!plan.MultiRegion && WorkspaceLayoutSettings.IsWorkspaceRegionSetting(pair.Key))) continue;
+                item.Settings[pair.Key] = pair.Value;
+            }
+            var result = Write(geometry, store);
+            SelectProfile(result, item);
+            return result;
+        }
+
+        private static void SelectProfile(Dictionary<string, string> settings, Record item)
+        {
+            settings["WorkspaceProfileID"] = item.ID;
+            settings["WorkspaceProfileName"] = item.Name;
+            if (item.ControllerAim.HasValue) settings[ForeverControllerAim.ProfileSetting] = item.ControllerAim.Value.ToString();
+            else settings.Remove(ForeverControllerAim.ProfileSetting);
         }
         internal static Dictionary<string,string> Load(IDictionary<string,string> current,string id,IList<MonitorSelection.Display> displays)
         {
@@ -2558,10 +2633,25 @@ namespace Offhand.Companion
             foreach(string key in new List<string>(result.Keys))if(PlanKey(key))result.Remove(key);
             foreach(var pair in item.Settings)result[pair.Key]=pair.Value;
             result["AutoSpan"]="False";
+            SelectProfile(result, item);
             var plan=MonitorSelection.CreatePlan(result,displays);
-            if(!plan.MultiRegion||plan.MainhandBounds.Width!=item.MainWidth||plan.MainhandBounds.Height!=item.MainHeight)
+            ValidateDisplays(item, plan, displays);
+            return result;
+        }
+
+        internal static void ValidateSelected(IDictionary<string, string> settings, IList<MonitorSelection.Display> displays)
+        {
+            string id;
+            if (!settings.TryGetValue("WorkspaceProfileID", out id)) return;
+            ValidateDisplays(Find(Read(settings), id), MonitorSelection.CreatePlan(settings, displays), displays);
+        }
+
+        private static void ValidateDisplays(Record item, MonitorSelection.Plan plan, IList<MonitorSelection.Display> displays)
+        {
+            bool workspaceMatches = plan.MultiRegion || (ForeverControllerAim.SupportsLayout(plan)
+                && displays[plan.WorkspaceIndex].Bounds.Size == new Size(item.WorkspaceWidth, item.WorkspaceHeight));
+            if(!workspaceMatches||plan.MainhandBounds.Width!=item.MainWidth||plan.MainhandBounds.Height!=item.MainHeight)
                 throw new InvalidOperationException(Loc.T("A profile display resolution changed. Review the connected monitors and save an updated plan."));
-            result["WorkspaceProfileID"]=item.ID;result["WorkspaceProfileName"]=item.Name;return result;
         }
         internal static Dictionary<string,string> Rename(IDictionary<string,string> current,string id,string name)
         {
@@ -2574,7 +2664,7 @@ namespace Offhand.Companion
         internal static Dictionary<string,string> Delete(IDictionary<string,string> current,string id)
         {
             var store=Read(current);store.Items.Remove(Find(store,id));var result=Write(current,store);string active;
-            if(result.TryGetValue("WorkspaceProfileID",out active)&&active==id){result.Remove("WorkspaceProfileID");result.Remove("WorkspaceProfileName");}
+            if(result.TryGetValue("WorkspaceProfileID",out active)&&active==id){result.Remove("WorkspaceProfileID");result.Remove("WorkspaceProfileName");result.Remove(ForeverControllerAim.ProfileSetting);}
             return result;
         }
     }
@@ -2582,11 +2672,12 @@ namespace Offhand.Companion
     internal sealed class WorkspaceProfilesDialog : Form
     {
         internal Dictionary<string,string> Settings;
-        internal bool LoadedPlan;
+        internal bool PlanStaged;
         private readonly ComboBox selection=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill,DisplayMember="Name"};
         private readonly TextBox name=new TextBox{Dock=DockStyle.Fill,MaxLength=48};
         private readonly Func<List<MonitorSelection.Display>> readDisplays;
         private readonly Dictionary<string,Button> actionsByName=new Dictionary<string,Button>();
+        private readonly ComboBox aimMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private readonly Label feedback=new Label{AutoSize=true,Dock=DockStyle.Fill,Margin=new Padding(0,12,0,8),AccessibleName=Loc.T("Profile status")};
         internal WorkspaceProfilesDialog(IDictionary<string,string> current,Func<List<MonitorSelection.Display>> displays)
         {
@@ -2594,27 +2685,43 @@ namespace Offhand.Companion
             AutoScaleMode=AutoScaleMode.Dpi;Font=new Font("Segoe UI",10);StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;
             var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,AutoScroll=true};
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            layout.Controls.Add(new Label{Text=Loc.T("Save your monitor areas as named display plans. Standard two-monitor selections save automatically; display plans let you switch between custom or multi-workspace layouts. To switch plans, choose Load selected, Save changes, and Span WoW Now. Then type /reload in WoW to load the matching panel layout."),AutoSize=true,MaximumSize=new Size(540,0),Margin=new Padding(0,0,0,12)});
+            layout.Controls.Add(new Label{Text=Loc.T("Save your monitor areas as named display plans. Update selected replaces that plan with the display areas currently configured in Companion. To switch plans, choose Load selected, Save changes, and Span WoW Now. Then type /reload in WoW to load the matching panel layout."),AutoSize=true,MaximumSize=new Size(540,0),Margin=new Padding(0,0,0,12)});
             selection.AccessibleName=Loc.T("Saved workspace profiles");name.AccessibleName=Loc.T("Profile name");
             layout.Controls.Add(new Label{Text=Loc.T("Saved profiles"),AutoSize=true});layout.Controls.Add(selection);layout.Controls.Add(new Label{Text=Loc.T("Profile name"),AutoSize=true,Margin=new Padding(0,12,0,4)});layout.Controls.Add(name);
+            aimMode.Items.AddRange(new object[] { Loc.T("Use Companion default"), Loc.T("On"), Loc.T("Off") });
+            aimMode.SelectedIndex = 0;
+            aimMode.AccessibleName = Loc.T("Align Gamepad Aim for this plan (Forever)");
+            layout.Controls.Add(new Label { Text = aimMode.AccessibleName, AutoSize = true, Margin = new Padding(0, 12, 0, 4) });
+            layout.Controls.Add(aimMode);
             var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true,Margin=new Padding(0,12,0,0)};
-            Action<string,Action> button=(text,action)=>{var b=new Button{Text=Loc.T(text),AutoSize=true};actionsByName[text]=b;b.Click+=(s,e)=>{try{action();RefreshProfiles();feedback.ForeColor=CompanionUi.Text;feedback.Text=Loc.T("Changes are pending. Save changes keeps them; Cancel discards them. WoW has not been resized.");}catch(Exception ex){feedback.ForeColor=CompanionUi.Warning;feedback.Text=ex.Message;}};actions.Controls.Add(b);};
-            button("Save as new",()=>{Settings=WorkspacePlanProfiles.Save(Settings,name.Text,null,readDisplays());selection.SelectedIndex=-1;});
-            button("Update selected",()=>{var item=Selected();Settings=WorkspacePlanProfiles.Save(Settings,item.Name,item.ID,readDisplays());});
-            button("Load selected",()=>{Settings=WorkspacePlanProfiles.Load(Settings,Selected().ID,readDisplays());LoadedPlan=true;});
+            Action<string,Action> button=(text,action)=>{var b=new Button{Text=Loc.T(text),AutoSize=true};actionsByName[text]=b;b.Click+=(s,e)=>{try{var previous=Settings;action();if(ReferenceEquals(previous,Settings))return;RefreshProfiles();feedback.ForeColor=CompanionUi.Text;feedback.Text=Loc.T("Changes are pending. Save changes keeps them; Cancel discards them. WoW has not been resized.");}catch(Exception ex){feedback.ForeColor=CompanionUi.Warning;feedback.Text=ex.Message;}};actions.Controls.Add(b);};
+            button("Save as new",()=>{
+                Settings=WorkspacePlanProfiles.Save(Settings,name.Text,null,readDisplays(),SelectedAim());
+                Settings["AutoSpan"]="False";
+                PlanStaged = true;
+                selection.SelectedIndex=-1;
+            });
+            button("Update selected",()=>
+            {
+                var item = Selected();
+                var prompt = string.Format(Loc.T("Replace the display areas and gamepad aim setting in {0} with the current settings?"), item.Name);
+                if (MessageBox.Show(this, prompt, Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                Settings = WorkspacePlanProfiles.Save(Settings, item.Name, item.ID, readDisplays(), SelectedAim());
+                Settings["AutoSpan"] = "False";
+                PlanStaged = true;
+            });
+            button("Load selected",()=>{Settings=WorkspacePlanProfiles.Load(Settings,Selected().ID,readDisplays());PlanStaged=true;});
             button("Rename",()=>Settings=WorkspacePlanProfiles.Rename(Settings,Selected().ID,name.Text));
             button("Delete",()=>{var item=Selected();if(MessageBox.Show(this,Loc.T("Delete the saved profile '")+item.Name+Loc.T("'? The current display areas and addon layouts are retained."),Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Question)==DialogResult.OK)Settings=WorkspacePlanProfiles.Delete(Settings,item.ID);});
             layout.Controls.Add(actions);layout.Controls.Add(feedback);
             var done=new Button{Text=Loc.T("Save changes"),AutoSize=true,DialogResult=DialogResult.OK};var cancel=new Button{Text=Loc.T("Cancel"),AutoSize=true,DialogResult=DialogResult.Cancel};
             var footer=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(12)};footer.Controls.Add(cancel);footer.Controls.Add(done);
             Controls.Add(layout);Controls.Add(footer);AcceptButton=done;CancelButton=cancel;
-            selection.SelectedIndexChanged+=(s,e)=>{var item=selection.SelectedItem as WorkspacePlanProfiles.Record;if(item!=null)name.Text=item.Name;UpdateActions();};
+            selection.SelectedIndexChanged+=(s,e)=>{var item=selection.SelectedItem as WorkspacePlanProfiles.Record;if(item!=null){name.Text=item.Name;aimMode.SelectedIndex=item.ControllerAim.HasValue ? (item.ControllerAim.Value ? 1 : 2) : 0;}UpdateActions();};
             name.TextChanged+=(s,e)=>UpdateActions();RefreshProfiles();CompanionUi.Apply(this);
-            if (!WorkspacePlanProfiles.CanSaveLayout(Settings))
+            if (!WorkspacePlanProfiles.CanSaveLayout(Settings, readDisplays()))
             {
-                feedback.Text = Loc.T("Standard two-monitor layouts save automatically (") + WorkspaceEditorLayout.CurrentMode(Settings)
-                    + Loc.T("). To save switchable display plans with Save as new, open Workspace layout, choose ") + WorkspaceEditorLayout.Multiple
-                    + Loc.T(" or ") + WorkspaceEditorLayout.Flexible + Loc.T(", then click Save plan.");
+                feedback.Text = Loc.T("Choose two full displays or save a Secondary Area, Multiple workspaces, or Flexible layout. Then return here to name the plan.");
             }
             else if (selection.Items.Count == 0)
             {
@@ -2629,11 +2736,17 @@ namespace Offhand.Companion
         {
             bool selected=selection.SelectedItem is WorkspacePlanProfiles.Record,validName=true;
             try{WorkspacePlanProfiles.Name(name.Text);}catch(InvalidOperationException){validName=false;}
-            bool plan=WorkspacePlanProfiles.CanSaveLayout(Settings);
+            bool plan=WorkspacePlanProfiles.CanSaveLayout(Settings, readDisplays());
+            aimMode.Enabled = plan;
             var store=WorkspacePlanProfiles.Read(Settings);bool fresh=!store.Items.Exists(item=>string.Equals(item.Name,name.Text.Trim(),StringComparison.OrdinalIgnoreCase));
             foreach(var pair in actionsByName)pair.Value.Enabled=pair.Key=="Save as new"?plan&&validName&&fresh&&store.Items.Count<20:
                 pair.Key=="Update selected"?selected&&plan:pair.Key=="Rename"?selected&&validName:selected;
         }
+        private bool? SelectedAim()
+        {
+            return aimMode.SelectedIndex == 0 ? (bool?)null : aimMode.SelectedIndex == 1;
+        }
+
         private WorkspacePlanProfiles.Record Selected()
         {
             var item=selection.SelectedItem as WorkspacePlanProfiles.Record;
@@ -3011,7 +3124,7 @@ namespace Offhand.Companion
                     var plan = MonitorSelection.CreatePlan(proposed(), displays);
                     string summary = string.Format(Loc.T("Workspace ready on Display {0} ({1:N0} × {2:N0} px)."),
                         work.SelectedIndex + 1, plan.WorkspaceBounds.Width, plan.WorkspaceBounds.Height);
-                    WorkspaceEditorLayout.UpdateStatus(SavePlan, preview, diagram, plan, summary, true);
+                    WorkspaceEditorLayout.UpdateStatus(SavePlan, preview, diagram, plan, summary + "\r\n" + ForeverControllerAim.Preview(plan), true);
                 }
                 catch (Exception ex)
                 {
@@ -4161,8 +4274,8 @@ namespace Offhand.Companion
 
         private static string ProfileFields(MonitorSelection.Plan plan)
         {
-            return "workspaceProfileID = "+(plan.MultiRegion&&plan.WorkspaceProfileID!=null?LuaString(plan.WorkspaceProfileID):"nil")
-                +", workspaceProfileName = "+(plan.MultiRegion&&plan.WorkspaceProfileID!=null?LuaString(plan.WorkspaceProfileName):"nil");
+            return "workspaceProfileID = "+(plan.WorkspaceProfileID!=null?LuaString(plan.WorkspaceProfileID):"nil")
+                +", workspaceProfileName = "+(plan.WorkspaceProfileID!=null?LuaString(plan.WorkspaceProfileName):"nil");
         }
 
         private static string WorkspaceFields(MonitorSelection.Plan plan,IList<MonitorSelection.Display> displays)
@@ -4696,7 +4809,7 @@ namespace Offhand.Companion
         // stale custom plan cannot replace the last saved preferences.
         internal static List<MonitorSelection.Display> Write(string path,
             IDictionary<string,string> settings, Func<List<MonitorSelection.Display>> readDisplays,
-            IList<MonitorSelection.Display> confirmedDisplays = null)
+            IList<MonitorSelection.Display> confirmedDisplays = null, bool validateProfile = false)
         {
             List<MonitorSelection.Display> current = null;
             string identities;
@@ -4717,7 +4830,8 @@ namespace Offhand.Companion
                         && string.Equals(value, "True", StringComparison.OrdinalIgnoreCase))
                     || MonitorSelection.MultiEnabled(settings) || WorkspaceLayoutSettings.Enabled(settings);
                 // Disabling custom mode remains available with a display missing.
-                if (custom) MonitorSelection.CreatePlan(settings, current);
+                if (validateProfile && settings.ContainsKey("WorkspaceProfileID")) WorkspacePlanProfiles.ValidateSelected(settings, current);
+                else if (custom) MonitorSelection.CreatePlan(settings, current);
             });
             return current;
         }
@@ -6186,11 +6300,12 @@ namespace Offhand.Companion
 
     internal sealed class LayoutTrialReviewDialog : SpanTestPrompt
     {
-        internal LayoutTrialReviewDialog(MonitorSelection.Plan plan, Size current)
+        internal LayoutTrialReviewDialog(MonitorSelection.Plan plan, Size current, bool previewAim = false)
             : base(Loc.T("Test WoW Span"), Loc.T("Try this layout for ") + LayoutTrialDialog.DurationSeconds + Loc.T(" seconds"),
                 Loc.T("WoW will return to its previous window unless you choose Keep span."))
         {
             AddDetail(DescribeLayout(plan, current));
+            if (previewAim) AddDetail(ForeverControllerAim.Preview(plan));
             AddActions(Loc.T("&Cancel"), Loc.T("Leave the WoW window where it is."), Loc.T("&Start test"),
                 Loc.T("Move WoW to the selected layout and start the countdown."), () => DialogResult = DialogResult.OK);
         }
@@ -7211,9 +7326,9 @@ namespace Offhand.Companion
             try {
                 using(var dialog=new WorkspaceProfilesDialog(appSettings,ReadDisplays)) {
                     if(dialog.ShowDialog(this)!=DialogResult.OK || RemoteDesktop.Read()!=RemoteDesktop.State.Local)return;
-                    if (dialog.LoadedPlan)
+                    if (dialog.PlanStaged)
                     {
-                        CustomRegionPreferences.Write(configPath, dialog.Settings, ReadDisplays);
+                        CustomRegionPreferences.Write(configPath, dialog.Settings, ReadDisplays, validateProfile: true);
                         if (!layoutNoticeIsFailure) SetLayoutNotice(0, "");
                     }
                     else PreferenceFile.Write(configPath,dialog.Settings);
@@ -7535,6 +7650,7 @@ namespace Offhand.Companion
         private Button btnHelp;
         private Button languageButton;
         private CheckBox chkControllerAim;
+        private Label lblControllerAimStatus;
         private ToolStripMenuItem itemMonitor;
         private Button btnCheckUpdates;
         private RichTextBox logBox;
@@ -8443,6 +8559,9 @@ namespace Offhand.Companion
                 AddLog(Loc.T("Forever gamepad aim ") + (chkControllerAim.Checked ? Loc.T("on") : Loc.T("off")) + Loc.T(". Click Span WoW Now to apply."));
             };
             configRight.Controls.Add(chkControllerAim);
+            lblControllerAimStatus = new Label { AutoSize = true, MaximumSize = new Size(220, 0), Visible = false,
+                Margin = new Padding(0, 2, 0, 0), ForeColor = cMuted, BackColor = Color.Transparent };
+            configRight.Controls.Add(lblControllerAimStatus);
 
             uiToolTips.SetToolTip(lblDisplayAlignment, Loc.T("See your displays to scale in Advanced > Display Diagnostics."));
             uiToolTips.SetToolTip(displaySettings, Loc.T("Identify and rearrange your monitors in Windows, then span WoW again."));
@@ -9630,7 +9749,7 @@ namespace Offhand.Companion
                 Loc.T("Use custom areas only for unequal widths, part of a second screen or extra workspace regions. Two full monitors need only standard layout. On the Advanced tab, open Workspace layout and enable I want custom workspace areas only when you need one of these changes."),
                 Loc.T("Choose one editor: Custom split on one monitor, Custom area on a second monitor, Custom areas on separate monitors or Flexible custom layout (prototype). ") + WorkspaceEditorLayout.FlexibleAddon,
                 Loc.T("Where available, Select area on monitor lets you drag the area or its edges. Arrow keys move it; Ctrl + arrow moves one pixel and Shift + arrow resizes. Enter accepts and Esc returns. Review the preview and Save plan. To apply changed settings, click Span WoW Now and reload in WoW."),
-                Loc.T("Workspace profiles saves named Multiple workspaces display plans. Loading stages settings: Load selected, then Save changes. Apply them with the same Span and reload sequence, which activates the matching Panel layout in WoW. In-game Profiles controls addon settings, not physical display rectangles."));
+                Loc.T("Workspace profiles saves named display plans, including two full displays and Secondary Areas. Loading stages settings: Load selected, then Save changes. Apply them with the same Span and reload sequence, which activates the matching Panel layout in WoW. In-game Profiles controls addon settings, not physical display rectangles."));
 
             AppendHelpSection(guide, sectionFont, Loc.T("Recovery: choose the matching symptom"),
                 DisplayScaling.BlurrySpanRecovery + " " + DisplayScaling.FullscreenExplanation,
@@ -10086,6 +10205,37 @@ namespace Offhand.Companion
             AddLog(message);
         }
 
+        private void UpdateControllerAimControl(bool local, string wowDir, MonitorSelection.Plan plan, bool applied, bool clientRunning)
+        {
+            bool forever = ClassicGraphicsRecovery.IsSupportedClient(wowDir, ClassicGraphicsRecovery.ClientScope.Forever);
+            bool overridden = ForeverControllerAim.HasProfileOverride(appSettings);
+            bool enabled = ForeverControllerAim.Enabled(appSettings);
+            bool show = local && (!clientRunning || forever || string.IsNullOrEmpty(wowDir));
+            chkControllerAim.Visible = show;
+            lblControllerAimStatus.Visible = show;
+            Rectangle previewBounds;
+            bool eligible = ForeverControllerAim.TryBounds(plan, out previewBounds);
+            chkControllerAim.Enabled = (!clientRunning || forever) && !overridden && (eligible || enabled);
+            chkControllerAim.Checked = enabled;
+            string state = applied ? (enabled ? Loc.T("Applied") : Loc.T("Off after next span"))
+                : enabled ? Loc.T("Saved for the next span") : Loc.T("Off");
+
+            string source = overridden ? Loc.T("Change this plan’s aim setting in Workspace profiles.")
+                : Loc.T("If hover or pings miss the white dot on Mainhand, enable alignment, span WoW and reload.");
+            string preview = ForeverControllerAim.Preview(plan);
+            bool canConfigure = !clientRunning || forever;
+            string guidance = canConfigure ? source + "\r\n" + preview
+                : Loc.T("Start WoW Forever or select its client before setting gamepad aim alignment.");
+            string status = eligible ? state : preview;
+            if (overridden && canConfigure) status += "\r\n" + source;
+            lblControllerAimStatus.Text = canConfigure ? status : guidance;
+            if (chkControllerAim.AccessibleDescription != guidance)
+            {
+                chkControllerAim.AccessibleDescription = guidance;
+                uiToolTips.SetToolTip(chkControllerAim, guidance);
+            }
+        }
+
         private void RefreshSelectedColorStatus()
         {
             var displays = ReadDisplays();
@@ -10260,6 +10410,9 @@ namespace Offhand.Companion
             Rectangle aimWindow;
             bool planAim = clientSelection.Current != null && ForeverControllerAim.Applies(appSettings,
                 remoteState == RemoteDesktop.State.Local, lastObservedWowDir, plan);
+            if (remoteState == RemoteDesktop.State.Local && (clientSelection.Current == null
+                || ClassicGraphicsRecovery.IsSupportedClient(lastObservedWowDir, ClassicGraphicsRecovery.ClientScope.Forever)))
+                detail.AppendLine(ForeverControllerAim.Preview(plan));
             if (planAim)
                 detail.AppendLine(ForeverControllerAim.TryBounds(plan, out aimWindow)
                     ? MonitorSelection.WindowPixelSummary(plan, aimWindow)
@@ -10457,7 +10610,8 @@ namespace Offhand.Companion
 
             bool anyWoWProcess;
             Process proc = GetWoWProcess(out anyWoWProcess);
-            if (proc == null) chkControllerAim.Visible = false;
+            if (proc == null)
+                UpdateControllerAimControl(local, null, currentDisplayPlan, false, clientRunning: false);
             if (layoutNoticeProcessId != 0 && (!anyWoWProcess || (proc != null && proc.Id != layoutNoticeProcessId)))
                 SetLayoutNotice(0, "");
             if (monitorTimer != null) monitorTimer.Interval = proc == null && !anyWoWProcess ? 5000 : 2000;
@@ -10467,8 +10621,6 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id && GetWoWWindowHandle(proc) != remoteSpan.Handle)
                     InvalidateRemoteSpan();
                 AddonStatus status = TestOffhandAddonStatus(proc);
-                chkControllerAim.Visible = local && ForeverControllerAim.SupportsLayout(currentDisplayPlan)
-                    && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever);
                 ObserveWindowCoverage(proc, status, local, currentDisplays);
                 UpdateClientStatus(status, true);
                 RememberWowDirectory(status.WowDir);
@@ -10480,6 +10632,7 @@ namespace Offhand.Companion
                     AddLog(Loc.T("Addon verification: ") + status.Reason);
                 }
                 bool windowBoundsMatch = false;
+                bool paddedAim = false;
                 bool trialOnHold = currentDisplayPlan != null && appSettings.ContainsKey(
                     AutoSpanAttemptPolicy.TrialHoldKey(currentDisplayPlan, currentDisplays));
                 IntPtr observedHandle = IntPtr.Zero;
@@ -10489,7 +10642,6 @@ namespace Offhand.Companion
                     NativeMethods.RECT observedRect = new NativeMethods.RECT();
                     bool hasWindow = observedHandle != IntPtr.Zero && NativeMethods.GetWindowRect(observedHandle, out observedRect);
                     Rectangle aimBounds;
-                    bool paddedAim = false;
                     if (hasWindow && local && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)
                         && ForeverControllerAim.TryBounds(currentDisplayPlan, out aimBounds)
                         && observedRect.Left == aimBounds.Left && observedRect.Top == aimBounds.Top
@@ -10525,6 +10677,7 @@ namespace Offhand.Companion
                         }
                     }
                 }
+                UpdateControllerAimControl(local, status.WowDir, currentDisplayPlan, paddedAim, clientRunning: true);
                 // Addon managers and local deployments replace the generated
                 // bridge with the packaged placeholder. Repair only the layout
                 // already applied to this window. Two plans can share bounds.
@@ -11452,7 +11605,7 @@ namespace Offhand.Companion
                 {
                     Rectangle aimBounds;
                     if (!ForeverControllerAim.TryBounds(plan, out aimBounds))
-                        throw new InvalidOperationException(Loc.T("Gamepad aim alignment exceeds the supported window size for these displays. Turn off Align Gamepad Aim to use the ordinary span."));
+                        throw new InvalidOperationException(Loc.T("Gamepad aim alignment exceeds the supported window size for these displays. Turn off Align Gamepad Aim in Setup or in the active workspace profile to use the ordinary span."));
                     plan.Bounds = aimBounds;
                     AddLog(Loc.T("Gamepad aim alignment, physical window bounds ") + aimBounds +
                         Loc.T(". Aim height is 60% from the bottom of Mainhand."));
@@ -11502,7 +11655,7 @@ namespace Offhand.Companion
                     NativeMethods.RECT current;
                     Size client = !NativeMethods.IsIconic(handle) && NativeMethods.GetClientRect(handle, out current)
                         ? new Size(current.Width, current.Height) : Size.Empty;
-                    using (var review = new LayoutTrialReviewDialog(plan, client))
+                    using (var review = new LayoutTrialReviewDialog(plan, client, !remote && ClassicGraphicsRecovery.IsSupportedClient(status.WowDir, ClassicGraphicsRecovery.ClientScope.Forever)))
                         if (review.ShowDialog(this) != DialogResult.OK) return false;
                     AddLog(MonitorSelection.CompareWindowPixels(plan, client));
                     if (confirmedGeneration != remoteGeneration || !MonitorSelection.SameDisplays(displays, ReadDisplays()))
