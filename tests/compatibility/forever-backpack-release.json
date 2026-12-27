@@ -5,8 +5,8 @@
   "client": "Forever 1.60.1.71619",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
   "recorded_at": "2026-12-27",
-  "candidate": "Offhand 2.1.5-beta.55 store-next-qa2",
-  "package_sha256": "5c4ed03dee6ec555b8bf4959a4390b7d3418a6e085ea96e46223042def2706c1",
+  "candidate": "Offhand 2.1.5-beta.55 store-next-qa3",
+  "package_sha256": "d432d9ee55a3b08fe0d89f78bc9234b00318c6ad740898afbfa0022187a548ef",
   "providers": {
     "Offhand": "2.1.5-beta.55",
     "Companion": "2.1.9-beta.10",
@@ -16,18 +16,18 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Forever, EllesmereUI disabled"
   },
-  "companion_sha256": "7d98a3931e902fdde25f598009440fc2599c4a530ce26cb543e59db2cb4fc4b1",
+  "companion_sha256": "e8fd89a01d7a80cd61e310678ae791556b757ab368610c088d071f8894c9f415",
   "cases": {
-    "native-to-baganator": "B opened the Blizzard combined backpack at 1973,24 564x566 at 16:03:24. Enabled Baganator with it open at 16:03:35. After reload, Baganator appeared on Offhand at 1972,16 572x735 at 16:03:43 before further bag input.",
-    "bag-key-keep-open": "With keep-open enabled, B left Baganator visible at the same bounds at 16:03:49 and 16:03:52.",
-    "closed-reload-and-reopen": "Closed explicitly at 16:03:53. It stayed closed through reload at 16:04:03. B reopened it at 1969,682 572x735 on Offhand."
+    "native-to-baganator": "B opened the Blizzard combined backpack at 1973,24 564x566 at 17:34:01. Enabled Baganator with it open at 17:34:04. After reload, Baganator appeared on Offhand at 1972,16 572x735 at 17:34:13 before further bag input.",
+    "bag-key-keep-open": "With keep-open enabled, B left Baganator visible at the same bounds at 17:34:13 and 17:34:16.",
+    "closed-reload-and-reopen": "Closed explicitly at 17:34:16. It stayed closed through reload at 17:34:25. B reopened it at 1969,682 572x735 on Offhand."
   },
   "observations": "Two 2560x1440 displays, Mainhand right. Bounds are physical pixels from bottom left. Temporary account copy and separate QA addon for observations, panel setup, enabling Baganator and invoking its close button. Live keyboard inputs for bag, Character, map and Group Finder. No blocked or forbidden actions observed. BugGrabber message count stayed at 117.",
   "deferred": [
     "Merchant and bank sessions, controller input, item interactions and combat."
   ],
-  "evidence": "docs/FOREVER-STORE-QA-20261227.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-release-release55-20261222.json",
+  "evidence": "docs/FOREVER-STORE-QA3-20261227.md",
+  "previous_receipt": "tests/compatibility/forever-backpack-release-store-next-qa2.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "60749a5032f67781b28bdcd2e3cf6eacfb671533ec24ad16b628110953d404ba",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -44,7 +44,7 @@
     "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
     "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d",
     "Core/Viewport.lua": "e13feb39f9171934c810ae6a7085b3b5a609a6cf5fea4c9e5d140b0c60cd39e9",
-    "Core/WorkspaceProfiles.lua": "03a2e427d7d8b2ba93cde22e4d41ee41843e9f655a5bb6491df57f7c883e7239",
+    "Core/WorkspaceProfiles.lua": "90d092f69f74f0a4452eaa91ae8aa42298635cbc351c8eed01b59060f5fcc57c",
     "Core/WorkspaceRegions.lua": "5b4438258d7d106fe3c85dd117bbb07875143a65b5c227278635b36f8a4ec510"
   }
 }

@@ -91,8 +91,9 @@ local function ReleaseFit(h)
         -- As with KeepClamp, Restore Window can rescale a native inset
         -- without a setter call. WatchDrag records explicit provider writes.
         local resized = dragHooks[frame] and (not Near(width,old.width) or not Near(height,old.height))
-        if (Near(l,old.left) or (resized and h.PublicNumber(l) and l < 0))
-            and r == 0 and t == 0 and b == 0 then SetInset(frame,0,0,0) end
+        if (Near(l,old.left) or (resized and old.left < 0 and h.PublicNumber(l) and l < 0))
+            and (Near(r,old.right or 0) or (resized and old.right and old.right > 0 and h.PublicNumber(r) and r > 0))
+            and t == 0 and b == 0 then SetInset(frame,0,0,0) end
     end
 end
 
@@ -117,9 +118,29 @@ local function WatchDrag(frame, h)
     dragHooks[frame] = true
 end
 
+-- Controller centering adds padding on the far side of Mainhand. A
+-- UIParent center anchor moves by half that padding. Only compensate
+-- when removing the padding projects the entire chat back onto Offhand.
+local function FitCenteredChat(frame, h, m, pending)
+    local anchor = pending.applied[1]
+    if not m.controllerAimActive or m.workspaceRegions or not Near(m.gameBottom,0) or not Near(m.gameTop,height)
+        or not (Near(m.workspaceRight,m.gameLeft) or Near(m.workspaceLeft,m.gameRight))
+        or (anchor ~= "BOTTOM" and anchor ~= "CENTER" and anchor ~= "TOP") then return end
+    local l,r,t,b = h.FrameBounds(frame)
+    if not l or l < m.gameLeft or r > m.gameRight or b < 0 or t > height then return end
+    local shift = (math.min(m.workspaceLeft,m.gameLeft) + math.max(m.workspaceRight,m.gameRight) - width) / 2
+    if l + shift < m.workspaceLeft or r + shift > m.workspaceRight then return end
+    local left = shift > 0 and -(l+shift) or 0
+    local right = shift < 0 and width-(r+shift) or 0
+    WatchDrag(frame,h)
+    SetInset(frame,right,0,0,left)
+    pending.left,pending.right = frame:GetClampRectInsets()
+    if Near(pending.left,left) and Near(pending.right,right) then fit = pending end
+end
+
 local function FitChat(frame, h, m)
     if not m then manual = nil end
-    local eligible = m and frame and manual ~= frame and not m.paddedDualDisplay
+    local eligible = m and frame and manual ~= frame
         and h.CanLayoutAddonOptions(frame) and frame:IsVisible()
         and frame.ScrollingMessages and frame.ButtonsBar and frame.TabsBar
         and not API.IsControllerOwned() and not API.IsNativeGamepadInterface() and not API.IsHUDEditing()
@@ -127,6 +148,7 @@ local function FitChat(frame, h, m)
     if fit then
         if eligible and frame == fit.frame and not fit.external and frame:IsClampedToScreen()
             and frame:GetScale() == (fit.scale or 1) and h.OwnsOptionsPoint(frame, fit)
+            and fit.aim == m.controllerAimActive and fit.padded == m.paddedDualDisplay
             and fit.width == width and fit.height == height and fit.edge == m.workspaceRight
             and fit.w == frame:GetWidth() and fit.h == frame:GetHeight() then return end
         if frame == fit.frame and eligible and (fit.external or not h.OwnsOptionsPoint(frame,fit)
@@ -140,13 +162,15 @@ local function FitChat(frame, h, m)
         or not frame:IsClampedToScreen() or frame:GetScale() ~= 1
         or not Near(frame:GetEffectiveScale(),UIParent:GetEffectiveScale()) then return end
     local p = h.ReadWindowPoint(frame)
-    if not p or p[1] ~= "TOPLEFT" or p[2] ~= UIParent or p[3] ~= "TOPLEFT"
-        or p[5] > 0 or p[5] < -height * .1 then return end
+    if not p or p[2] ~= UIParent or p[1] ~= p[3] then return end
     local l,r,t,b = frame:GetClampRectInsets()
     if l ~= 0 or r ~= 0 or t ~= 0 or b ~= 0 then return end
     local x,w,hgt = p[4],frame:GetWidth(),frame:GetHeight()
     if not h.PublicNumber(w) or not h.PublicNumber(hgt) or w <= 0 or hgt <= 0 then return end
-    local pending = {frame=frame,applied=p,width=width,height=height,edge=m.workspaceRight,w=w,h=hgt}
+    local pending = {frame=frame,applied=p,width=width,height=height,edge=m.workspaceRight,w=w,h=hgt,
+        aim=m.controllerAimActive,padded=m.paddedDualDisplay}
+    if m.paddedDualDisplay then return FitCenteredChat(frame,h,m,pending) end
+    if p[1] ~= "TOPLEFT" or p[5] > 0 or p[5] < -height * .1 then return end
     if Near(m.workspaceLeft,0) and Near(m.workspaceRight,m.gameLeft)
         and x > 0 and x+w/2 < m.workspaceRight and x+w > m.workspaceRight and hgt-p[5] > height then
         -- A taller-than-screen window straddling the seam cannot be rescued

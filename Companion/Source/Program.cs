@@ -5153,6 +5153,14 @@ namespace Offhand.Companion
             pendingForever = null;
         }
 
+        internal void OnWindowRestored(bool manualLocalRestore)
+        {
+            // A manual restore pauses this PID, not the next launch. Keep only
+            // the existing single-client watch, never a pending auto-span.
+            if (!manualLocalRestore || restart == null || !restart.Owner.SameWindow(Current))
+                ForgetForeverRelaunch();
+        }
+
         private void WatchForeverRelaunch(bool pickerOnly)
         {
             if ((!pickerOnly && !pinned) || Current == null || Current.WrathWindow) return;
@@ -11314,10 +11322,11 @@ namespace Offhand.Companion
                 if (remoteSpan != null && remoteSpan.ProcessId == proc.Id) InvalidateRemoteSpan();
                 
                 spannedPids.Remove(proc.Id);
-                clientSelection.ForgetForeverRelaunch();
+                bool manualLocalRestore = manual && !fillConnectedMainhand && activeRemoteSpan == null;
+                clientSelection.OnWindowRestored(manualLocalRestore);
                 appliedTopologies.Remove(proc.Id);
                 restoredPids.Add(proc.Id);
-                if (manual && !fillConnectedMainhand && activeRemoteSpan == null)
+                if (manualLocalRestore)
                     standardRestoreOwner = clientSelection.Current;
                 if ((manual || recoveringCoADisplay) && !fillConnectedMainhand && activeRemoteSpan == null)
                     clientSelection.WatchCoARelaunch();

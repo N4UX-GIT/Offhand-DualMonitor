@@ -5,8 +5,8 @@
   "client": "Forever 1.60.1.71619",
   "scope": "Workspace panels across a full Forever client exit, relaunch and span",
   "recorded_at": "2026-12-27",
-  "candidate": "Offhand 2.1.5-beta.55 store-next-qa2",
-  "package_sha256": "5c4ed03dee6ec555b8bf4959a4390b7d3418a6e085ea96e46223042def2706c1",
+  "candidate": "Offhand 2.1.5-beta.55 store-next-qa3",
+  "package_sha256": "d432d9ee55a3b08fe0d89f78bc9234b00318c6ad740898afbfa0022187a548ef",
   "providers": {
     "Offhand": "2.1.5-beta.55",
     "Companion": "2.1.9-beta.10",
@@ -16,11 +16,13 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Forever, EllesmereUI disabled"
   },
-  "companion_sha256": "7d98a3931e902fdde25f598009440fc2599c4a530ce26cb543e59db2cb4fc4b1",
+  "companion_sha256": "e8fd89a01d7a80cd61e310678ae791556b757ab368610c088d071f8894c9f415",
   "cases": [
-    "At 16:05:41 and after reload at 16:05:53, OpenMap was at 23,25 1946x1385, Baganator 1969,682 572x735, Character 131,654 828x635, Chattynator 1877,22 656x659 and Group Finder 1116,587 601x702.",
-    "Closed Group Finder with I. After reload at 16:06:20 it remained closed and the other four windows matched.",
-    "Restored the window, exited and relaunched through Battle.net. The restored client required manual reselection, then Auto-span ran. At 16:08:45, before panel input, the same four bounds matched and Group Finder was closed. I restored Group Finder, M closed and reopened OpenMap. All five matched at 16:09:04."
+    "At 17:39:38 and after reload at 17:39:51, OpenMap was at 23,25 1946x1385, Baganator 1969,682 572x735, Character 131,654 828x635, Chattynator 1877,22 656x659 and Group Finder 1116,587 601x702.",
+    "Closed Group Finder with I. After reload at 17:40:06 it remained closed and the other four windows matched.",
+    "Restored the window, exited and relaunched through Battle.net. Companion reselected the new client automatically and Auto-span ran. At 17:41:46, before panel input, the same four bounds matched and Group Finder was closed. I restored Group Finder, M closed and reopened OpenMap. All five matched at 17:41:52.",
+    "Aim on at 17:42:45 and back off at 17:43:27 restored all four bounds after each reload. Group Finder stayed closed. Closed the map on Standard. Aim reopened its map at 17:44:17. Standard kept it closed at 17:45:03 and M reopened it at its original bounds at 17:45:14.",
+    "With Auto-span off, after Restore Window and a second quick restart, the picker selected PID 10220 and waited for a manual span. At 17:47:15 all four positions matched and Group Finder stayed closed."
   ],
   "observations": "Two 2560x1440 displays, Mainhand right. Bounds are physical pixels from bottom left. Temporary account copy and separate QA addon for observations, panel setup, enabling Baganator and invoking its close button. Live keyboard inputs for bag, Character, map and Group Finder. No blocked or forbidden actions observed. BugGrabber message count stayed at 117.",
   "deferred": [
@@ -28,11 +30,11 @@
     "Real combat prompts and controller input.",
     "Separate detached chat tabs and real raid roster changes."
   ],
-  "evidence": "docs/FOREVER-STORE-QA-20261227.md",
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-release55-20261222.json",
+  "evidence": "docs/FOREVER-STORE-QA3-20261227.md",
+  "previous_receipt": "tests/compatibility/forever-workspace-restart-store-next-qa2.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "60749a5032f67781b28bdcd2e3cf6eacfb671533ec24ad16b628110953d404ba",
-    "Bridges/Chattynator/Bridge.lua": "92b188f0e5e761b927a1ddb17c7d74d14177b6d1d608fb921fbaefd07ad332bc",
+    "Bridges/Chattynator/Bridge.lua": "e48c47d9facb5b34c7d30f87a4c8457537c784b3223bf260f04d739b715a6477",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
     "Bridges/DaylightUI/Windows.lua": "c3d738661e85db0a5a19148c5fd10849ba131842a12737fcd88e68ae1402c0c2",
     "Bridges/OpenMap/Contract.lua": "7720ad5977c1ed56bf5febe9d2f9985b589313b56f764c68b3c4b89f082de0b5",
@@ -72,7 +74,7 @@
     "Core/WorkspaceRouting.lua": "acb0e5a3107e5a93ad164dfc0c2423d5248e6d3a432925c38168a457499c283c",
     "Core/WorkspaceScale.lua": "d6afc17bdfd7c74925e2f2327d18b6893fb297eba02fc2ed5268436c21aeeb24",
     "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d",
-    "Core/WorkspaceProfiles.lua": "03a2e427d7d8b2ba93cde22e4d41ee41843e9f655a5bb6491df57f7c883e7239"
+    "Core/WorkspaceProfiles.lua": "90d092f69f74f0a4452eaa91ae8aa42298635cbc351c8eed01b59060f5fcc57c"
   },
   "openmap_provider": {
     "version": "v0.8.19.2",
@@ -86,6 +88,6 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 39216,
-  "after_pid": 9272
+  "before_pid": 19136,
+  "after_pid": 40012
 }

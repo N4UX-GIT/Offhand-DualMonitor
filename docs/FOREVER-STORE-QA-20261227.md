@@ -1,5 +1,7 @@
 # Windows Companion Beta 10 and Forever QA, December 27, 2026
 
+The [follow-up on store-next-qa3](FOREVER-STORE-QA3-20261227.md) covers both fixes and the completed private MSIX upgrade. The observations below describe the earlier build.
+
 This private run used Forever 1.60.1.71619, Companion 2.1.9-beta.10 from
 78108c04 and the matching Offhand 2.1.5-beta.55 addon with the viewport
 fix in store-next-qa2. The executable was unchanged across all tests.
@@ -27,9 +29,9 @@ recorded. BugGrabber had 117 message entries before and after.
 
 ## Forever release checks
 
-The [backpack check](../tests/compatibility/forever-backpack-release.json)
+The [backpack check](../tests/compatibility/forever-backpack-release-store-next-qa2.json)
 passed handoff, keep-open, explicit close, reload and reopening. The
-[restart check](../tests/compatibility/forever-workspace-restart.json)
+[restart check](../tests/compatibility/forever-workspace-restart-store-next-qa2.json)
 passed with OpenMap 0.8.19.2 (widenForLog off), Baganator 878, Syndicator
 296, Chattynator 250 and the native Character panel. EllesmereUI was off.
 The same positions returned twice, first after reselection and then

@@ -67,7 +67,19 @@ raw={schema=1,mode='DUAL_DISPLAY',physicalWidth=5120,physicalHeight=1440,
 OffhandCompanionTopology=raw
 local dual=bridge.Viewport:GetMetrics()
 assert(dual.isSpanned and dual.companionTopology and dual.topologyMode=='DUAL_DISPLAY')
+local restores=0
+addon.isForever=true
+addon.Canvas={RestorePersistentFrames=function() restores=restores+1 end}
 p:SyncCompanion(dual)
+p:Refresh()
+assert(restores==0, 'Login queued a partial panel restore before the session map request')
+addon._hasEnteredWorld=true
+p:Refresh()
+assert(restores==0, 'Consumed login changes must not queue a second restore at entry')
+local active=select(2,p:List())
+assert(p:Activate('default') and p:Activate(active))
+assert(restores==2, 'In-world preset changes should still refresh panels')
+addon.Canvas=nil
 assert(select(2,p:List())=='companion_'..raw.workspaceProfileID,'A named two-display span did not select its preset')
 raw.workspaceProfileID=string.rep('c',32);raw.mode='SPLIT_ULTRAWIDE'
 p:SyncCompanion(bridge.Viewport:GetMetrics())

@@ -152,6 +152,8 @@ namespace Offhand.Companion
             var hidden = Client(first.Pid, first.StartedUtcTicks, 0, "");
             var empty = new WoWClientWindow[0];
             var normal = new WoWClientSelection();
+            var restored = new WoWClientSelection();
+            var recovery = new WoWClientSelection();
             var late = new WoWClientSelection();
             var different = new WoWClientSelection();
             var deselected = new WoWClientSelection();
@@ -166,12 +168,20 @@ namespace Offhand.Companion
                 test.FollowForeverRelaunch(new[] { first }, true, test == manual, true);
                 Check(test.WatchingForever, "Manual mode tracks a single verified Forever installation");
             }
-            foreach (var test in new[] { normal, late, different, deselected, disabled })
+            foreach (var test in new[] { normal, late, different, deselected, disabled, restored, recovery })
             {
                 test.Resolve(new[] { first }, true);
                 test.Pin();
                 test.FollowForeverRelaunch(new[] { first }, true, true);
             }
+            restored.OnWindowRestored(true);
+            manual.OnWindowRestored(true);
+            recovery.OnWindowRestored(false);
+            Check(restored.WatchingForever && manual.WatchingForever && !recovery.WatchingForever,
+                "Only manual local restores retain the existing restart watch");
+            Check(!restored.FollowForeverRelaunch(new[] { first }, true, false) &&
+                !restored.PendingForever && first.SameWindow(restored.Current),
+                "A manual restore must not schedule a span for the original window");
             deselected.Select(null);
             disabled.FollowForeverRelaunch(new[] { first }, false, true);
             Check(process.CloseMainWindow(), "Close the first Forever test window");
@@ -209,12 +219,19 @@ namespace Offhand.Companion
             Check(!changedMode.FollowForeverRelaunch(new[] { fresh }, true, false) &&
                 changedMode.Current == null && !changedMode.PendingForever,
                 "A manual watch never authorizes an automatic handoff");
+            restored.Resolve(new[] { fresh }, true);
+            Check(restored.FollowForeverRelaunch(new[] { fresh }, true, false) &&
+                restored.PendingForever && fresh.SameWindow(restored.Current),
+                "A quick launch after manual restore still follows the same installation");
+            restored.OnWindowRestored(true);
+            Check(!restored.PendingForever && !restored.WatchingForever && fresh.SameWindow(restored.Current),
+                "Restore during a pending span clears the pending request and retains selection");
             late.Resolve(new[] { fresh }, true);
             Check(late.FollowForeverRelaunch(new[] { fresh }, true, false) && fresh.SameWindow(late.Current),
                 "Retained process exit time verifies a missed zero-process poll");
             late.Pin();
             Check(!late.PendingForever, "A successful pin ends the pending check");
-            foreach (var test in new[] { different, deselected, disabled })
+            foreach (var test in new[] { different, deselected, disabled, recovery })
             {
                 test.Resolve(new[] { fresh }, true);
                 Check(!test.FollowForeverRelaunch(new[] { fresh }, true, false) && test.Current == null,
