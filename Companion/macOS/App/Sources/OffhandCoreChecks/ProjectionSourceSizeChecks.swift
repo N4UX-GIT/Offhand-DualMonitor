@@ -106,6 +106,35 @@ func checkProjectionSourceSizing() {
         }
         check(prepared(777) == ScreenRect(x: 0, y: 152, width: 2560, height: 748),
               "trim only the height of the 2560x777 start, preserving its AX origin")
+        // The upper display starts at x=0. There is a 603-point gap to
+        // the virtual source, with two physical displays below the gap.
+        let virtual = monitor(4, ScreenRect(x: -4443, y: 0, width: 3840, height: 1108))
+        let desktop = [upper, monitor(2, ScreenRect(x: -603, y: -1080, width: 1920, height: 1080)),
+                       monitor(3, ScreenRect(x: 1317, y: -1080, width: 1920, height: 1080)), virtual]
+        let nativePlan = try Planner.plan(displays: desktop, mainhand: 4, workspace: 4, titleBar: 28,
+                                          layout: .split(gameOnLeft: false))
+        var skipReason: String?
+        func edgeStart(_ x: Double, y: Double = 196, width: Double = 2560,
+                       extra: [Display] = []) -> ScreenRect? {
+            let start = ScreenRect(x: x, y: y, width: width, height: 777)
+            skipReason = nil
+            return nativePlan.nativeAspectPreparation(beforeAX: start.topLeft(primaryHeight: 1080),
+                primaryHeight: 1080, displays: desktop + extra, workArea: virtual.frame,
+                sourceID: virtual.id, skipped: { skipReason = $0 })
+        }
+        check(edgeStart(-11) == ScreenRect(x: -11, y: 107, width: 2560, height: 748) && skipReason == nil,
+              "preserve the starting AX position when the left edge is over empty space")
+        check(edgeStart(-16) != nil && edgeStart(16) != nil && edgeStart(-17) == nil && edgeStart(17) == nil,
+              "allow only small horizontal overhangs on either side")
+        check(edgeStart(-11, y: -1) == nil && edgeStart(-11, y: 304) == nil &&
+              edgeStart(-11, width: 2559) == nil && edgeStart(-11, width: 2561) == nil,
+              "do not relax vertical bounds or accept a different window width")
+        let adjacent = monitor(5, ScreenRect(x: -603, y: 0, width: 603, height: 1080), scale: 2)
+        let original = ScreenRect(x: -11, y: 196, width: 2560, height: 777)
+        check(edgeStart(-11, extra: [adjacent]) == nil && skipReason?.contains("edges") == true &&
+              original.nativeStartDisplay(in: desktop) == upper &&
+              original.nativeStartDisplay(in: desktop + [adjacent]) == nil,
+              "a newly occupied gap blocks preparation and reuse of the overhanging original")
         check([748.0, 749, 750, 751].allSatisfy { prepared($0) == nil },
               "skip exact and already tolerated native drawable ratios")
         check(prepared(777, plan: partial) == nil && prepared(777, id: nil) == nil &&

@@ -22,6 +22,20 @@ public enum SpanLayout: Codable, Equatable {
     }
 }
 
+extension ScreenRect {
+    /// The starting window may hang slightly into empty desktop space when
+    /// its width equals the display width. Never treat another screen as empty.
+    public func nativeStartDisplay(in displays: [Display]) -> Display? {
+        guard isUsable else { return nil }
+        let touched = displays.filter { $0.frame.intersection(self) != nil }
+        guard touched.count == 1, let screen = touched.first, screen.scale == 1,
+              y >= screen.frame.y, top <= screen.frame.top else { return nil }
+        if x >= screen.frame.x && right <= screen.frame.right { return screen }
+        guard width == screen.frame.width, abs(x - screen.frame.x) <= 16 else { return nil }
+        return screen
+    }
+}
+
 /// Where WoW's window goes and what the addon is told about its drawable area.
 public struct SpanPlan {
     public var layout: SpanLayout
@@ -64,7 +78,7 @@ public struct SpanPlan {
                    width: Double(rect.width) / scale, height: Double(rect.height) / scale)
     }
 
-    private func isNativeSplit(sourceID: UInt32?) -> Bool {
+    public func isNativeSplit(sourceID: UInt32?) -> Bool {
         if case .split = layout { return sourceID == mainhand.id && mainhand.scale == 1 && frame == mainhand.frame }
         return false
     }
@@ -77,23 +91,39 @@ public struct SpanPlan {
     /// A client preserving drawable aspect can otherwise stop short when the
     /// requested height is reached. Never use the prediction as final geometry.
     public func nativeAspectPreparation(beforeAX before: ScreenRect, primaryHeight: Double,
-                                        displays: [Display], workArea: ScreenRect?, sourceID: UInt32?) -> ScreenRect? {
-        guard isNativeSplit(sourceID: sourceID), workArea == frame, displays.contains(mainhand),
-              titleBar > 0, titleBar.rounded() == titleBar, before.isUsable,
+                                        displays: [Display], workArea: ScreenRect?, sourceID: UInt32?,
+                                        skipped: ((String) -> Void)? = nil) -> ScreenRect? {
+        guard isNativeSplit(sourceID: sourceID) else { return nil }
+        func skip(_ reason: String) -> ScreenRect? {
+            skipped?(reason)
+            return nil
+        }
+        guard workArea == frame, displays.contains(mainhand) else {
+            return skip("The native display lacks its full work area or is no longer selected.")
+        }
+        guard titleBar > 0, titleBar.rounded() == titleBar, before.isUsable,
               before.width.rounded() == before.width, before.height.rounded() == before.height,
-              before.width < frame.width, before.height < frame.height else { return nil }
+              before.width < frame.width, before.height < frame.height else {
+            return skip("The starting size or title bar is unsuitable for a height-only adjustment.")
+        }
         let original = ScreenRect.fromTopLeft(before, primaryHeight: primaryHeight)
-        guard displays.contains(where: { $0.id != mainhand.id && $0.scale == 1 &&
-            $0.frame.intersection(original) == original }), frame.intersection(original) == nil else { return nil }
+        guard let start = original.nativeStartDisplay(in: displays), start.id != mainhand.id else {
+            return skip("Place WoW on a single 1x display away from the virtual source. Check the window edges.")
+        }
 
         let startHeight = before.height - titleBar
+        guard startHeight > 0 else { return skip("The starting drawable height is unavailable.") }
         let scaled = before.width * (frame.height - titleBar)
         // Round up so the predicted width cannot exceed the source. Keep
         // already fitting windows untouched, including tolerated shortfalls.
         let height = ceil(scaled / frame.width)
+        guard floor(scaled / startHeight) < frame.width - nativeWidthAllowance else {
+            return skip("The starting aspect ratio does not predict a width shortfall.")
+        }
         guard height >= 600, height >= startHeight * 0.95, startHeight - height > 2,
-              floor(scaled / startHeight) < frame.width - nativeWidthAllowance,
-              floor(scaled / height) >= frame.width - nativeWidthAllowance else { return nil }
+              floor(scaled / height) >= frame.width - nativeWidthAllowance else {
+            return skip("A small height reduction cannot safely correct the predicted width.")
+        }
         return ScreenRect(x: before.x, y: before.y, width: before.width, height: height + titleBar)
     }
 

@@ -800,7 +800,8 @@ final class AppModel: ObservableObject {
                     defaults.removeObject(forKey: confirmationKey(install))
                 }
             }
-            rememberOriginal(window, frame: before)
+            let source = virtualSource.activeNativeDisplayID
+            rememberOriginal(window, frame: before, nativeSource: desired.isNativeSplit(sourceID: source) ? source : nil)
             moveAndVerify(window, before: before, desired: desired, action: action, automatic: automatic,
                           install: install, bridgeBefore: beforeFile, selection: selection, primaryHeight: primaryHeight)
         } catch {
@@ -824,10 +825,12 @@ final class AppModel: ObservableObject {
         let sourceID = virtualSource.activeNativeDisplayID
         let matched = desired.alreadyPlaced(.fromTopLeft(before, primaryHeight: primaryHeight), on: displays,
                                             workAreas: workAreas, nativeSourceID: sourceID)
-        let preparation = automatic ? nil : desired.nativeAspectPreparation(
-            beforeAX: before, primaryHeight: primaryHeight, displays: displays,
-            workArea: workAreas[desired.mainhand.id], sourceID: sourceID)
         lastAspectPreparation = nil
+        let preparation = automatic || matched ? nil : desired.nativeAspectPreparation(
+            beforeAX: before, primaryHeight: primaryHeight, displays: displays,
+            workArea: workAreas[desired.mainhand.id], sourceID: sourceID, skipped: { reason in
+                self.lastAspectPreparation = "Native aspect preparation skipped (AX points): \(before). \(reason)"
+            })
         let attemptID = UUID()
         placementID = attemptID
         let attemptScreens = displays
@@ -956,11 +959,13 @@ final class AppModel: ObservableObject {
                              after: sampleLater, diagnostic: { self.lastAspectPreparation = $0 }, finish: finish)
     }
 
-    private func rememberOriginal(_ window: WowWindow, frame: ScreenRect) {
+    private func rememberOriginal(_ window: WowWindow, frame: ScreenRect, nativeSource: UInt32?) {
         let pid = window.app.processIdentifier
         if let saved = originalWindows[pid], window.isSame(as: saved.window) { return }
         let cocoa = ScreenRect.fromTopLeft(frame, primaryHeight: Screens.primaryHeight)
         if let screen = displays.first(where: { $0.frame.intersection(cocoa)?.matches(cocoa) == true }) {
+            originalWindows[pid] = (window, cocoa, screen)
+        } else if let nativeSource, let screen = cocoa.nativeStartDisplay(in: displays), screen.id != nativeSource {
             originalWindows[pid] = (window, cocoa, screen)
         }
     }
@@ -1426,7 +1431,10 @@ final class AppModel: ObservableObject {
             let translated = ScreenRect(x: saved.frame.x + current.frame.x - saved.display.frame.x,
                                         y: saved.frame.y + current.frame.y - saved.display.frame.y,
                                         width: saved.frame.width, height: saved.frame.height)
-            if current.frame.intersection(translated)?.matches(translated) == true {
+            // Recheck the entire live desktop. A newly connected display may
+            // now occupy the strip that was empty at the time of the span.
+            if current.frame.intersection(translated)?.matches(translated) == true ||
+                (saved.frame.width == saved.display.frame.width && translated.nativeStartDisplay(in: displays) == current) {
                 return RestoreTarget(frame: translated, displayFrame: current.frame, exact: true)
             }
         }

@@ -21,7 +21,7 @@ extension NativeGameFixture {
                                     workspace: source.number, titleBar: 28, layout: .split(gameOnLeft: false))
         let target = plan.frame.topLeft(primaryHeight: height)
         XCTAssertEqual(target.x, -4443)
-        let reportedStart = ScreenRect(x: upper.frame.x, y: upper.frame.y + 151, width: 2560, height: 777)
+        let reportedStart = ScreenRect(x: upper.frame.x - 11, y: upper.frame.y + 196, width: 2560, height: 777)
             .topLeft(primaryHeight: height)
         var inset = source.frame
         inset.height -= 31
@@ -47,11 +47,14 @@ extension NativeGameFixture {
         }
         enum Scenario { case direct, keep, undo, timeout, reject, refused, interrupted, moved }
         for (scenario, h, expectedWidth) in [(Scenario.direct, 749, 3834), (.direct, 750, 3829),
-                                             (.keep, 777, 3840), (.undo, 777, 3840), (.timeout, 777, 3840),
+                                             (.direct, 777, 3840), (.keep, 777, 3840), (.undo, 777, 3840), (.timeout, 777, 3840),
                                              (.reject, 777, 3691), (.refused, 777, 2560),
                                              (.interrupted, 777, 2560), (.moved, 777, 2560)] {
-            let original = ScreenRect(x: upper.frame.x, y: upper.frame.y + (h == 777 ? 151 : 165),
+            let centered = ScreenRect(x: upper.frame.x, y: upper.frame.y + (h == 777 ? 151 : 165),
                                       width: 2560, height: Double(h)).topLeft(primaryHeight: height)
+            let original = scenario == .direct ? centered : reportedStart
+            let desktopStart = ScreenRect.fromTopLeft(original, primaryHeight: height)
+            XCTAssertEqual(desktopStart.nativeStartDisplay(in: displays), upper)
             XCTAssertTrue(set(original))
             let before = try await settledFrame()
             XCTAssertEqual(before, original)
