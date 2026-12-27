@@ -175,7 +175,7 @@ try {
     $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
     if (-not $baseVersion -or -not $channel) { throw 'Missing paired Companion version in Offhand.toc.' }
     if ("$baseVersion-$channel" -ne $publicPortable) { throw 'The addon must pair with the reviewed portable Companion.' }
-    $preparedVersion = $publicPortable
+    $preparedVersion = '2.1.9-beta.10'
     $releasePrep = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\COMPANION-NEXT-RELEASE-PREPARATION.md') -Raw
     if (-not $releasePrep.Contains("Windows Companion $preparedVersion") -or
         -not $source.Contains("AssemblyInformationalVersion(`"$preparedVersion`")")) {

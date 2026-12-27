@@ -1,5 +1,14 @@
 # Next Companion release preparation
 
+## Windows Companion 2.1.9-beta.10
+
+The unpublished portable draft contains the verified Beta 10 build.
+The restart watcher uses limited Windows process access to identify the
+client and observe its exit. The quick-restart handoff passed on
+WoW Forever 1.60.1.71619 with Auto-span on and off.
+
+The public portable download and the current addon pairing use Beta 9.
+
 ## Windows Companion 2.1.9-beta.9
 
 Standalone Forever client selection fix for manual spanning. Keep the published addon and its original dependency metadata unchanged.
