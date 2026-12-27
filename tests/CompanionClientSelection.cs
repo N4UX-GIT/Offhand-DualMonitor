@@ -77,6 +77,11 @@ namespace Offhand.Companion
                 using (var wrong = CompanionForm.OpenLiveClient(new WoWClientWindow(chosen.Pid, chosen.StartedUtcTicks + 1,
                     chosen.Handle, chosen.Title, chosen.ProcessName)))
                     Check(wrong == null, "Companion refuses a PID with another creation time");
+                string watchedPath;
+                using (var wrong = RelaunchProcess.Open(reusedPid, out watchedPath))
+                    Check(wrong == null && watchedPath == null, "Restart watcher rejects a mismatched creation time");
+                using (var wrong = RelaunchProcess.Open(replacement, out watchedPath))
+                    Check(wrong == null && watchedPath == null, "Restart watcher rejects another process's window");
                 var restored = new WoWClientWindow(chosen.Pid, chosen.StartedUtcTicks, chosen.Handle, chosen.Title, "Ascension");
                 selection.Select(restored);
                 selection.WatchCoARelaunch();
@@ -87,8 +92,19 @@ namespace Offhand.Companion
                 deselected.Select(restored);
                 deselected.WatchCoARelaunch();
                 deselected.Select(null);
-                children[1].CloseMainWindow();
-                Check(children[1].WaitForExit(5000), "Selected test client exited");
+                using (var watched = RelaunchProcess.Open(chosen, out watchedPath))
+                {
+                    Check(watched != null && string.Equals(watchedPath, Assembly.GetExecutingAssembly().Location,
+                        StringComparison.OrdinalIgnoreCase), "Restart watcher reads the executable using its limited handle");
+                    long exit;
+                    Check(RelaunchProcess.TryGetExitTime(watched, out exit) && exit == 0,
+                        "Running process has no verified exit time");
+                    children[1].CloseMainWindow();
+                    Check(children[1].WaitForExit(5000), "Selected test client exited");
+                    Check(RelaunchProcess.TryGetExitTime(watched, out exit)
+                        && exit == children[1].ExitTime.ToUniversalTime().Ticks,
+                        "The limited handle still identifies the original process after exit");
+                }
                 using (var stale = CompanionForm.OpenLiveClient(chosen))
                     Check(stale == null && !children[0].HasExited, "Companion never returns the sibling after the selected client exits");
                 selection.Resolve(new WoWClientWindow[0], false);

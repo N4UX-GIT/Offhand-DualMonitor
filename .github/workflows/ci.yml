@@ -159,6 +159,10 @@ jobs:
         shell: powershell
         run: ./tests/companion-display-selection.ps1
 
+      - name: Test Companion process access boundaries
+        shell: powershell
+        run: ./tests/companion-interaction-boundary.ps1
+
       - name: Characterize partial topology writer and Lua consumer
         shell: powershell
         run: ./tests/companion-partial-topology.ps1

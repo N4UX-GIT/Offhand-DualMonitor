@@ -21,6 +21,11 @@ try {
  }
  Reject ($source.Replace('PROCESS_QUERY_LIMITED_INFORMATION = 0x1000','PROCESS_QUERY_LIMITED_INFORMATION = 0x1F0FFF')) 'constant changed';$checks++
  Reject ($source.Replace('NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id','0x1F0FFF, false, process.Id')) 'access changed';$checks++
+ Reject ($source.Replace('NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.SYNCHRONIZE','0x1F0FFF')) 'access changed';$checks++
+ Reject ($source.Replace('SYNCHRONIZE = 0x00100000','SYNCHRONIZE = 0x001F0FFF')) 'constant changed';$checks++
+ Reject ($source.Replace('ProcessPathResolver.Get(handle, out diagnostic)','process.MainModule.FileName')) 'managed process accessor';$checks++
+ Reject ($source.Replace('NativeMethods.GameWindowHandle(process, client.WrathWindow)','process.Handle')) 'Managed process handle';$checks++
+ Reject ($source.Replace('RelaunchProcess.Open(Current, out path)','CompanionForm.OpenLiveClient(Current)')) 'Managed process handle';$checks++
  Reject ($source+"`nvoid ExtraCall() { OpenProcess(0x1F0FFF, false, 1); }") 'access changed';$checks++
  Reject ($source.Replace('EntryPoint = "GetMonitorInfoW"','EntryPoint = "DifferentExport"')) 'entry point';$checks++
  Reject ($source+"`n[DllImport(`"user32.dll`")] private static extern void SendInput();") 'Restricted';$checks++

@@ -66,10 +66,9 @@ try {
         $source -notmatch 'InvokeRestoreWindow\(false, true\)') {
         throw 'Manual restore must use remembered pre-span bounds while missing-display recovery fills the surviving Mainhand.'
     }
-    # SafeFileHandle owns the lifetime of the addon's file-read notification.
-    # Keep all other Microsoft.Win32 references subject to the original check.
-    $withoutFileHandle = $source -creplace '\bMicrosoft\.Win32\.SafeHandles\.SafeFileHandle\b', ''
-    if ($withoutFileHandle -match 'Microsoft\.Win32|Registry\.(CurrentUser|LocalMachine)|OpenProcessToken|GetTokenInformation|TokenIntegrityLevel|advapi32\.dll|--minimized') {
+    # Allow only the two safe handle types for file notification and process lifetime.
+    $withoutSafeHandles = $source -creplace '\bMicrosoft\.Win32\.SafeHandles\.Safe(File|Process)Handle\b', ''
+    if ($withoutSafeHandles -match 'Microsoft\.Win32|Registry\.(CurrentUser|LocalMachine)|OpenProcessToken|GetTokenInformation|TokenIntegrityLevel|advapi32\.dll|--minimized') {
         throw 'Companion must not configure startup persistence or inspect process security tokens.'
     }
     if ($source -notmatch 'TryRunAsOnlyInstance\(@"Local\\OffhandCompanion", @"Local\\OffhandCompanionDashboardPreview"' -or

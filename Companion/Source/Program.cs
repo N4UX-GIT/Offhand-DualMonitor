@@ -13,6 +13,7 @@ using System.Windows.Forms;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Globalization;
+using SafeProcessHandle = Microsoft.Win32.SafeHandles.SafeProcessHandle;
 using Timer = System.Windows.Forms.Timer;
 
 #if UI_PREVIEW && (RDP_TEST || HDR_DPI_DIAGNOSTICS_TEST || GRAININESS_TEST || FOREVER_GRAPHICS_RECOVERY_TEST || RETAIL_GRAPHICS_RECOVERY_TEST || CLASSIC_GRAPHICS_RECOVERY_TEST)
@@ -77,8 +78,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyFileVersion("2.1.2.20")]
 [assembly: AssemblyInformationalVersion("2.1.2-beta.20")]
 #else
-[assembly: AssemblyFileVersion("2.1.9.9")]
-[assembly: AssemblyInformationalVersion("2.1.9-beta.9")]
+[assembly: AssemblyFileVersion("2.1.9.10")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.10")]
 #endif
 
 namespace Offhand.Companion
@@ -4965,6 +4966,57 @@ namespace Offhand.Companion
         }
     }
 
+    internal static class RelaunchProcess
+    {
+        // Keep the kernel object for this exact launch so exit time is available
+        // after the window and the process have disappeared from discovery.
+        internal static SafeProcessHandle Open(WoWClientWindow client, out string path)
+        {
+            path = null;
+            SafeProcessHandle handle = NativeMethods.OpenProcess(
+                NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION | NativeMethods.SYNCHRONIZE, false, client.Pid);
+            try
+            {
+                long creation, exit, kernel, user;
+                uint owner;
+                if (handle.IsInvalid
+                    || !NativeMethods.GetProcessTimes(handle, out creation, out exit, out kernel, out user)
+                    || DateTime.FromFileTimeUtc(creation).Ticks != client.StartedUtcTicks
+                    || NativeMethods.GetWindowThreadProcessId(client.Handle, out owner) == 0
+                    || owner != client.Pid) return null;
+                using (var process = Process.GetProcessById(client.Pid))
+                    if (NativeMethods.GameWindowHandle(process, client.WrathWindow) != client.Handle) return null;
+                string diagnostic;
+                string executable = ProcessPathResolver.Get(handle, out diagnostic);
+                if (string.IsNullOrEmpty(executable)
+                    || NativeMethods.WaitForSingleObject(handle, 0) != NativeMethods.WAIT_TIMEOUT) return null;
+                path = executable;
+                return handle;
+            }
+            catch (ArgumentException) { return null; } // Process exited during window validation.
+            catch (InvalidOperationException) { return null; }
+            catch (System.ComponentModel.Win32Exception) { return null; }
+            finally
+            {
+                if (path == null) handle.Dispose();
+            }
+        }
+
+        // Exit time is only defined once Windows signals the process handle.
+        internal static bool TryGetExitTime(SafeProcessHandle handle, out long exitUtcTicks)
+        {
+            exitUtcTicks = 0;
+            uint result = NativeMethods.WaitForSingleObject(handle, 0);
+            if (result == NativeMethods.WAIT_TIMEOUT) return true;
+            long creation, exit, kernel, user;
+            if (result != NativeMethods.WAIT_OBJECT_0
+                || !NativeMethods.GetProcessTimes(handle, out creation, out exit, out kernel, out user)
+                || exit == 0) return false;
+            exitUtcTicks = DateTime.FromFileTimeUtc(exit).Ticks;
+            return true;
+        }
+    }
+
     internal sealed class WoWClientSelection
     {
         internal WoWClientWindow Current { get; private set; }
@@ -4972,9 +5024,9 @@ namespace Offhand.Companion
         private bool explicitDeselection;
         private bool waitForChoice;
         private bool pinned;
-        private Process restoredCoAProcess;
+        private SafeProcessHandle restoredCoAProcess;
         private string restoredCoAPath;
-        private Process priorForever;
+        private SafeProcessHandle priorForever;
         private ForeverRelaunch restart;
         private bool pickerWatch;
         private WoWClientWindow pendingForever;
@@ -4990,16 +5042,13 @@ namespace Offhand.Companion
         private void WatchForeverRelaunch(bool pickerOnly)
         {
             if ((!pickerOnly && !pinned) || Current == null || Current.WrathWindow) return;
-            var process = CompanionForm.OpenLiveClient(Current);
+            string path;
+            var process = RelaunchProcess.Open(Current, out path);
             if (process == null) return;
             try
             {
-                string path = ProcessPathResolver.Get(process);
-                if (string.IsNullOrEmpty(path) || !ClassicGraphicsRecovery.IsSupportedClient(
+                if (!ClassicGraphicsRecovery.IsSupportedClient(
                     Path.GetDirectoryName(path), ClassicGraphicsRecovery.ClientScope.Forever)) return;
-                // Keep the original process object available for ExitTime, as for CoA.
-                if (process.Handle == IntPtr.Zero || process.HasExited
-                    || process.StartTime.ToUniversalTime().Ticks != Current.StartedUtcTicks) return;
                 restart = new ForeverRelaunch(Current, path);
                 pickerWatch = pickerOnly;
                 priorForever = process;
@@ -5047,7 +5096,12 @@ namespace Offhand.Companion
             }
             try
             {
-                long exit = priorForever.HasExited ? priorForever.ExitTime.ToUniversalTime().Ticks : 0;
+                long exit;
+                if (!RelaunchProcess.TryGetExitTime(priorForever, out exit))
+                {
+                    ForgetForeverRelaunch();
+                    return false;
+                }
                 uint owner;
                 long gone = processes.Count == 1 && processes[0].Handle == IntPtr.Zero
                     && restart.Owner.SameProcess(processes[0])
@@ -5058,9 +5112,10 @@ namespace Offhand.Companion
                 if (decision == ForeverRelaunch.Decision.Follow && Current == null)
                 {
                     var next = processes[0];
-                    using (var process = CompanionForm.OpenLiveClient(next))
+                    string path;
+                    using (var process = RelaunchProcess.Open(next, out path))
                     {
-                        if (process != null && string.Equals(restart.Path, ProcessPathResolver.Get(process),
+                        if (process != null && string.Equals(restart.Path, path,
                             StringComparison.OrdinalIgnoreCase))
                         {
                             ForgetForeverRelaunch();
@@ -5089,21 +5144,12 @@ namespace Offhand.Companion
         {
             ForgetCoARelaunch();
             if (Current == null || !string.Equals(Current.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)) return;
-            var process = CompanionForm.OpenLiveClient(Current);
+            string path;
+            var process = RelaunchProcess.Open(Current, out path);
             if (process == null) return;
-            try
-            {
-                // Retain the kernel handle so ExitTime still identifies this launch after it exits.
-                if (process.Handle == IntPtr.Zero) return;
-                string path = ProcessPathResolver.Get(process);
-                if (string.IsNullOrEmpty(path)) return;
-                restoredCoAProcess = process;
-                restoredCoAPath = path;
-                explicitChoice = true;
-            }
-            catch (System.ComponentModel.Win32Exception) { }
-            catch (InvalidOperationException) { }
-            finally { if (restoredCoAProcess != process) process.Dispose(); }
+            restoredCoAProcess = process;
+            restoredCoAPath = path;
+            explicitChoice = true;
         }
 
         internal WoWClientWindow FollowCoARelaunch(IList<WoWClientWindow> choices, int processCount)
@@ -5111,15 +5157,22 @@ namespace Offhand.Companion
             if (Current != null || restoredCoAProcess == null) return Current;
             try
             {
-                if (!restoredCoAProcess.HasExited) return null;
+                long exit;
+                if (!RelaunchProcess.TryGetExitTime(restoredCoAProcess, out exit))
+                {
+                    ForgetCoARelaunch();
+                    return null;
+                }
+                if (exit == 0) return null;
                 if (processCount > 1) { ForgetCoARelaunch(); return null; }
                 if (choices.Count != 1) return null;
                 var next = choices[0];
                 if (!string.Equals(next.ProcessName, "Ascension", StringComparison.OrdinalIgnoreCase)
-                    || next.StartedUtcTicks <= restoredCoAProcess.ExitTime.ToUniversalTime().Ticks) return null;
-                using (var process = CompanionForm.OpenLiveClient(next))
+                    || next.StartedUtcTicks <= exit) return null;
+                string path;
+                using (var process = RelaunchProcess.Open(next, out path))
                 {
-                    if (!string.Equals(ProcessPathResolver.Get(process), restoredCoAPath, StringComparison.OrdinalIgnoreCase)) return null;
+                    if (process == null || !string.Equals(path, restoredCoAPath, StringComparison.OrdinalIgnoreCase)) return null;
                 }
                 Select(next);
                 return Current;
@@ -5371,51 +5424,30 @@ namespace Offhand.Companion
         {
             diagnostic = null;
             if (process == null) return null;
-            Exception preferredFailure = null;
-            try { return process.MainModule.FileName; }
-            catch (Exception ex)
-            {
-                // Wine Mono can expose another process with an empty module
-                // collection, causing Process.MainModule to throw an
-                // ArgumentOutOfRangeException. MainModule is only the preferred
-                // probe; every failure must reach the limited-access fallback.
-                preferredFailure = ex;
-            }
-
-            string preferredDiagnostic = "Process.MainModule failed ("
-                + preferredFailure.GetType().Name + ": " + preferredFailure.Message + "). ";
-            IntPtr handle = IntPtr.Zero;
             try
             {
-                handle = NativeMethods.OpenProcess(
-                    NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id);
-                if (handle == IntPtr.Zero)
+                using (var handle = NativeMethods.OpenProcess(
+                    NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id))
                 {
-                    diagnostic = preferredDiagnostic + "OpenProcess failed with Windows error "
-                        + Marshal.GetLastWin32Error() + ".";
-                    return null;
+                    if (!handle.IsInvalid) return Get(handle, out diagnostic);
+                    diagnostic = "OpenProcess failed with Windows error " + Marshal.GetLastWin32Error() + ".";
                 }
-                int size = 32768;
-                var path = new StringBuilder(size);
-                if (NativeMethods.QueryFullProcessImageName(handle, 0, path, ref size))
-                    return path.ToString();
-                diagnostic = preferredDiagnostic + "QueryFullProcessImageName failed with Windows error "
-                    + Marshal.GetLastWin32Error() + ".";
-                return null;
             }
             catch (Exception ex)
             {
-                diagnostic = preferredDiagnostic + ex.GetType().Name + ": " + ex.Message;
-                return null;
+                diagnostic = ex.GetType().Name + ": " + ex.Message;
             }
-            finally
-            {
-                if (handle != IntPtr.Zero)
-                {
-                    try { NativeMethods.CloseHandle(handle); }
-                    catch { }
-                }
-            }
+            return null;
+        }
+
+        internal static string Get(SafeProcessHandle handle, out string diagnostic)
+        {
+            diagnostic = null;
+            int size = 32768;
+            var path = new StringBuilder(size);
+            if (NativeMethods.QueryFullProcessImageName(handle, 0, path, ref size)) return path.ToString();
+            diagnostic = "QueryFullProcessImageName failed with Windows error " + Marshal.GetLastWin32Error() + ".";
+            return null;
         }
     }
 
@@ -5788,16 +5820,20 @@ namespace Offhand.Companion
         public static extern void SetLastError(uint dwErrCode);
 
         [DllImport("kernel32.dll", SetLastError = true)]
-        public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+        public static extern SafeProcessHandle OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags,
+        public static extern bool QueryFullProcessImageName(SafeProcessHandle hProcess, int dwFlags,
             StringBuilder lpExeName, ref int lpdwSize);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool CloseHandle(IntPtr hObject);
+        public static extern bool GetProcessTimes(SafeProcessHandle hProcess, out long creation, out long exit,
+            out long kernel, out long user);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern uint WaitForSingleObject(SafeProcessHandle hHandle, uint milliseconds);
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -5854,6 +5890,9 @@ namespace Offhand.Companion
         public const uint SWP_SHOWWINDOW = 0x0040;
         public const int SW_RESTORE = 9;
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+        public const uint SYNCHRONIZE = 0x00100000;
+        public const uint WAIT_OBJECT_0 = 0;
+        public const uint WAIT_TIMEOUT = 0x102;
 
         internal static bool IsWrathGameWindowClass(string name)
         {
@@ -6566,7 +6605,7 @@ namespace Offhand.Companion
 #elif RDP_TEST
         internal const string BaseVersion = "2.1.3";
 #else
-        internal const string BaseVersion = "2.1.9-beta.9";
+        internal const string BaseVersion = "2.1.9-beta.10";
 #endif
 #if UI_PREVIEW
         internal const string ReleaseLabel = "UI Preview 5";
