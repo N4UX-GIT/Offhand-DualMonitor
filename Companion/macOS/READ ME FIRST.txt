@@ -86,6 +86,10 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   left/right clicks, drags, scroll wheel, and modifier clicks in both the
   Mainhand and Workspace projection windows. Option+Esc releases input.
   Closing either view stops both.
+  If a window check stalls, Companion can keep showing the picture while
+  it checks again. Input stays off until you enable it after verification.
+  A projection that has never had input enabled can also wait through a
+  brief layout file delay. A changed window or layout stops projection.
   If movement looks uneven, stop projection, turn on Use system capture rate
   in Advanced and open projection again. This lets macOS choose the maximum
   capture rate and may use more power. Turn it off the same way or quit

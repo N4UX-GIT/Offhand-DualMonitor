@@ -1,5 +1,4 @@
 import AppKit
-import CryptoKit
 
 /// The destination owns permission checks and final delivery. Pixel mapping,
 /// button sequencing and event construction are shared by all projections.
@@ -54,13 +53,13 @@ public final class ProjectedGame {
     public var isDragging: Bool { gesture.last != nil }
 
     public func updateLayout(contents: Data) {
-        let digest = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+        let digest = layoutDigest(contents)
         target.updateDigest(digest)
     }
 
     public convenience init(contents: Data, layoutURL: URL, pid: pid_t, windowID: CGWindowID, displayID: CGDirectDisplayID,
                 width: Int, height: Int, game: CGRect, work: CGRect, isGame: @escaping @Sendable (String) -> Bool) throws {
-        let digest = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+        let digest = layoutDigest(contents)
         let t = try GameTarget(digest: digest, isGame: isGame, requestInput: false, pid: pid, windowID: windowID)
         let g = t.geometry
         let r = g.workspace

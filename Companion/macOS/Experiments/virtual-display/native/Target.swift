@@ -9,11 +9,30 @@ private func fields(_ pattern: String, in text: String) throws -> [String] {
     return (1..<m.numberOfRanges).compactMap { Range(m.range(at: $0), in: text).map { String(text[$0]) } }
 }
 
-private func layoutData(_ url: URL, digest: String) throws -> Data {
+// Format the existing SHA-256 wire value without a Foundation formatter
+// per byte. Always re-read and hash the layout, even during a recovery.
+func layoutDigest(_ bytes: Data) -> String {
+    let hex = Array("0123456789abcdef".utf8)
+    var result = [UInt8]()
+    result.reserveCapacity(64)
+    for byte in SHA256.hash(data: bytes) {
+        result.append(hex[Int(byte >> 4)])
+        result.append(hex[Int(byte & 15)])
+    }
+    return String(decoding: result, as: UTF8.self)
+}
+
+private func layoutData(_ url: URL, digest: String, stage: (CaptureCheck.Phase) -> Void = { _ in }) throws -> Data {
+    stage(.layout)
     let file = try FileHandle(forReadingFrom: url)
-    defer { try? file.close() }
+    defer {
+        stage(.layoutClose)
+        try? file.close()
+    }
+    stage(.layoutRead)
     let bytes = try file.read(upToCount: 131073) ?? Data()
-    guard bytes.count <= 131072, SHA256.hash(data: bytes).map({ String(format: "%02x", $0) }).joined() == digest
+    stage(.layoutDigest)
+    guard bytes.count <= 131072, layoutDigest(bytes) == digest
     else { throw ProbeError("Reload the layout file written by this WoW installation.") }
     return bytes
 }
@@ -124,7 +143,7 @@ public struct CaptureCheck: Sendable {
     }
 
     public enum Phase: String, Sendable {
-        case process, application, windowInfo, windowMatch, display, layout
+        case process, application, windowInfo, windowMatch, display, layout, layoutRead, layoutDigest, layoutClose
     }
 
     public func read(byID: Bool = false, stage: (Phase) -> Void = { _ in }) throws -> Durations {
@@ -163,8 +182,7 @@ public struct CaptureCheck: Sendable {
               CGDisplayBounds(display) == bounds
         else { throw ProbeError("The source display changed. Check the layout before projecting again.") }
         let checked = clock.systemUptime
-        stage(.layout)
-        _ = try layoutData(url, digest: digest)
+        _ = try layoutData(url, digest: digest, stage: stage)
         return Durations(process: found - start, window: measured - found,
                          display: checked - measured, layout: clock.systemUptime - checked)
     }

@@ -12,6 +12,7 @@ import WorkspaceProjection
     @Published private(set) var running = false
     @Published private(set) var ready = false
     @Published private(set) var inputEnabled = false
+    private var hasArmedInput = false
     @Published private(set) var verifyingWindow = false
     // Session-only experiment. Changing pacing must never reconfigure
     // the live capture while the cursor bridge is active.
@@ -80,6 +81,7 @@ import WorkspaceProjection
     var mainTapProbe = false
     var previousDeliveryProbe = false
     var delayNextLookup: DispatchGroup?
+    var delayNextPhase: CaptureCheck.Phase = .windowInfo
     var compareWindowReads = false
 
     // Keep the window filter, targets and buffers on the same live stream.
@@ -177,7 +179,7 @@ import WorkspaceProjection
         verifyingWindow = true
         viewOnlyEntries += 1
         slowestValidation = report
-        disarm(statusMessage: "Checking the WoW window. Projection is view only until the check finishes.")
+        disarm(statusMessage: "Checking the WoW window and layout. Projection is view only until the check finishes.")
         let pending = coverageRequest
         coverageRequest = nil
         pending?.deliver(nil)
@@ -215,18 +217,23 @@ import WorkspaceProjection
             let snapshot = try game.captureCheck()
             let launched = uptime
             let requestID = coverageRequest?.id
+            let neverArmed = !hasArmedInput
             #if DEBUG
             let hold = delayNextLookup
+            let phaseToDelay = delayNextPhase
             let alternate = compareWindowReads && (1...2).contains((watchdogTicks - 1) % 4)
             #endif
-            let accepted = reader.submit(onWindowDelay: { [weak self] report in
-                guard let self, self.frames.session == session, self.target === game else { return false }
+            let accepted = reader.submit(neverArmed: neverArmed, onWindowDelay: { [weak self] report in
+                // Arming and disarming between submission and expiry must not
+                // qualify a previously interactive stream for extra grace.
+                guard let self, self.frames.session == session, self.target === game,
+                      !neverArmed || !self.hasArmedInput else { return false }
                 return self.waitForWindow(report)
             }, read: { trace in
                 #if DEBUG
                 return try snapshot.read(byID: alternate) { phase in
                     trace.enter(phase)
-                    if phase == .windowInfo, let hold { _ = hold.wait(timeout: .now() + 5) }
+                    if phase == phaseToDelay, let hold { _ = hold.wait(timeout: .now() + 5) }
                 }
                 #else
                 return try snapshot.read(stage: trace.enter)
@@ -239,6 +246,7 @@ import WorkspaceProjection
                     print("LOOKUP-PROBE path=\(alternate ? "id" : "list") \(report.summary)")
                 }
                 #endif
+                if let delayed = reader.delayedRead { self.slowestValidation = delayed }
                 if let report = reader.lastReport,
                    report.expired || report.elapsed > (self.slowestValidation?.elapsed ?? 0) {
                     self.slowestValidation = report
@@ -272,6 +280,7 @@ import WorkspaceProjection
             if accepted {
                 #if DEBUG
                 delayNextLookup = nil
+                delayNextPhase = .windowInfo
                 #endif
                 launchCost = uptime - started
             }
@@ -354,6 +363,7 @@ import WorkspaceProjection
         sourceDisplayID = source
         self.selectionCurrent = selectionCurrent
         running = true
+        hasArmedInput = false
         forwardedEvents = 0
         lastEventSummary = "none"
         lastInputError = ""
@@ -830,6 +840,7 @@ import WorkspaceProjection
             try target.authorizeInput()
             guard frames.allowsInput(at: uptime) else { throw ProjectionError("Wait for a fresh WoW frame and try again.") }
             refreshBridgeGeometry()
+            hasArmedInput = true
             inputEnabled = true
             lastInputError = ""
             if cursorBridge?.isActive == true {
@@ -910,6 +921,7 @@ import WorkspaceProjection
         verifyingWindow = false
         #if DEBUG
         delayNextLookup = nil
+        delayNextPhase = .windowInfo
         #endif
         frames.stop()
         capture?.cancel()

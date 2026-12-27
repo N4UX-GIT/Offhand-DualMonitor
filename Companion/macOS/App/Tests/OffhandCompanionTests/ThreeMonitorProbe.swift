@@ -181,7 +181,7 @@ final class ThreeMonitorProbe {
         // Quartz reads only within the sustained debug benchmark.
         #if DEBUG
         let trials: [Path] = scene ? [.sceneDefault, .sceneSystem] :
-            (width == 3834 ? [.capture, .recovery, .sustained, .automatic] + modes : modes)
+            (width == 3834 ? [.validationDelays, .capture, .recovery, .sustained, .automatic] + modes : modes)
         #else
         let trials: [Path] = width == 3834 ? [.sustained] + modes : modes
         #endif
@@ -226,6 +226,12 @@ final class ThreeMonitorProbe {
                     try await measureScene(model, client: client, frame: frame, name: "defaultPoll", poll: true)
                     try await measureScene(model, client: client, frame: frame, name: "defaultQuiet", poll: false)
                 }
+                projector.stop()
+                try await pause(300)
+                continue
+            }
+            if mode == .validationDelays {
+                try await validationDelays(projector, pid: game.pid, layout: layout, contents: data)
                 projector.stop()
                 try await pause(300)
                 continue
@@ -288,7 +294,7 @@ final class ThreeMonitorProbe {
 
     private enum Path: String {
         case synchronous, baseline, tapWorker, combined, sustained, automatic, recovery, capture
-        case sceneDefault, sceneSystem
+        case sceneDefault, sceneSystem, validationDelays
         var sustainedRun: Bool { self == .sustained || self == .automatic }
     }
 
@@ -385,6 +391,75 @@ final class ThreeMonitorProbe {
                 XCTAssertLessThanOrEqual(sample.delivered, sample.captured)
             }
         }
+    }
+
+    // Reproduce the elapsed validation times of both failures while the
+    // independent client continues rendering. Only the worker is held.
+    private func validationDelays(_ projector: WorkspaceProjector, pid: pid_t,
+                                  layout: URL, contents: Data) async throws {
+        let holds: [(CaptureCheck.Phase, Int)] = [(.windowInfo, 3177), (.layoutRead, 2660)]
+        var withdrawals = 0
+        projector.withdrawCoverage = { withdrawals += 1 }
+        for (phase, milliseconds) in holds {
+            let prior = projector.freshRecoveries
+            let previousWithdrawals = withdrawals
+            let gate = DispatchGroup()
+            gate.enter()
+            projector.delayNextPhase = phase
+            projector.delayNextLookup = gate
+            var denied = 0
+            projector.requestCoverage { result in
+                XCTAssertNil(result)
+                denied += 1
+            }
+            for _ in 0..<160 where projector.running && projector.delayNextLookup != nil { try await pause(25) }
+            guard projector.running, projector.delayNextLookup == nil else {
+                gate.leave()
+                throw ProjectionError(projector.diagnosticDetail)
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { gate.leave() }
+            for _ in 0..<160 where projector.running && !projector.verifyingWindow { try await pause(25) }
+            guard projector.verifyingWindow else { throw ProjectionError(projector.diagnosticDetail) }
+            XCTAssertEqual(denied, 1)
+            XCTAssertEqual(withdrawals, previousWithdrawals + 1)
+            XCTAssertNil(projector.validatedCoverage(pid: pid))
+            projector.toggleInput()
+            XCTAssertFalse(projector.inputEnabled)
+            let before = try XCTUnwrap(projector.timingSnapshot).delivered
+            for _ in 0..<220 where projector.verifyingWindow { try await pause(25) }
+            guard projector.ready, projector.running else { throw ProjectionError(projector.diagnosticDetail) }
+            XCTAssertEqual(projector.freshRecoveries, prior + 1)
+            XCTAssertFalse(projector.inputEnabled)
+            XCTAssertEqual(denied, 1)
+            XCTAssertGreaterThan(try XCTUnwrap(projector.timingSnapshot).delivered, before)
+            let report = projector.validationSummary
+            XCTAssertTrue(report.contains("expiredDuring=\(phase.rawValue)"), report)
+            var measured = false
+            projector.requestCoverage { measured = $0?.pid == pid }
+            for _ in 0..<100 where !measured { try await pause(25) }
+            XCTAssertTrue(measured)
+            print("DELAY-PROBE \(phase.rawValue) hold=\(milliseconds)ms fresh=true input=false coverageRestored=\(measured) \(report)")
+        }
+
+        // Delay the open, then replace the real file. A stale digest still
+        // ends the stream even though the time limit allows a second read.
+        let changed = DispatchGroup()
+        changed.enter()
+        projector.delayNextPhase = .layout
+        projector.delayNextLookup = changed
+        for _ in 0..<160 where projector.running && !projector.verifyingWindow { try await pause(25) }
+        guard projector.verifyingWindow else {
+            changed.leave()
+            throw ProjectionError(projector.diagnosticDetail)
+        }
+        do { try (contents + Data("\n".utf8)).write(to: layout, options: .atomic) }
+        catch { changed.leave(); throw error }
+        changed.leave()
+        for _ in 0..<120 where projector.running { try await pause(25) }
+        XCTAssertFalse(projector.running || projector.inputEnabled)
+        XCTAssertTrue(projector.status.contains("Reload the layout"), projector.diagnosticDetail)
+        try contents.write(to: layout, options: .atomic)
+        print("DELAY-PROBE changed layout stopped projection: \(projector.status)")
     }
 
     private func delayedLookup(_ projector: WorkspaceProjector, client: ClientProcess, frame: CGRect) async throws {

@@ -1,4 +1,6 @@
 import Foundation
+import CryptoKit
+@testable import WorkspaceProjection
 import XCTest
 @testable import OffhandCompanion
 
@@ -105,6 +107,96 @@ final class WatchdogReaderTests: XCTestCase {
         gate.signal()
         for _ in 0..<100 where reader.busy { try await Task.sleep(nanoseconds: 10_000_000) }
         XCTAssertFalse(reader.busy)
+    }
+
+    func testLayoutDigestCompatibility() {
+        let inputs = [Data(), Data("return {}\n".utf8), Data(UInt8.min...UInt8.max), Data(repeating: 0xFA, count: 131072)]
+        for data in inputs {
+            let original = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            XCTAssertEqual(layoutDigest(data), original)
+        }
+    }
+
+    func testLayoutDigestCost() {
+        let sample = Data(repeating: 0x5A, count: 4096)
+        func elapsed(_ digest: (Data) -> String) -> (Double, String) {
+            let started = ProcessInfo.processInfo.systemUptime
+            var value = ""
+            for _ in 0..<250 { value = digest(sample) }
+            return ((ProcessInfo.processInfo.systemUptime - started) * 1000, value)
+        }
+        let previous: (Data) -> String = { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() }
+        let a = elapsed(previous), b = elapsed(layoutDigest)
+        let c = elapsed(layoutDigest), d = elapsed(previous)
+        XCTAssertEqual(a.1, b.1)
+        XCTAssertEqual(c.1, d.1)
+        print("DIGEST-PROBE 500 x 4096 bytes previousMs=\(a.0 + d.0) currentMs=\(b.0 + c.0)")
+    }
+
+    @MainActor
+    func testViewOnlyDeadlineAndFreshFailure() async throws {
+        for scenario in ["hung", "retryExpired", "digestChanged", "armDuringRead"] {
+            let reader = WatchdogReader()
+            let done = expectation(description: scenario)
+            let calls = ReadCount()
+            let gate = DispatchSemaphore(value: 0)
+            var notices = 0
+            let start = ProcessInfo.processInfo.systemUptime
+            reader.submit(timeout: 0.2, neverArmed: true, onWindowDelay: { _ in
+                notices += 1
+                if scenario != "hung" { gate.signal() }
+                return scenario != "armDuringRead"
+            }, read: { trace -> Int in
+                calls.value += 1
+                trace.enter(.layoutDigest)
+                if calls.value == 1 || scenario == "retryExpired" {
+                    _ = gate.wait(timeout: .now() + 2)
+                }
+                if calls.value == 2 && scenario == "digestChanged" { throw ProjectionError("digest changed") }
+                return calls.value
+            }) { result in
+                guard case .failure(let error) = result else { XCTFail("Accepted \(scenario)"); return }
+                XCTAssertEqual(error.localizedDescription.contains("digest changed"), scenario == "digestChanged")
+                XCTAssertEqual(notices, 1)
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                if scenario == "hung" { XCTAssertGreaterThanOrEqual(elapsed, 0.99) }
+                if scenario == "retryExpired" {
+                    XCTAssertNotNil(reader.delayedRead)
+                    XCTAssertGreaterThanOrEqual(elapsed, 0.39)
+                }
+                gate.signal()
+                done.fulfill()
+            }
+            await fulfillment(of: [done], timeout: 3)
+        }
+    }
+
+    @MainActor
+    func testLateMainDeliveryRequiresFreshValidation() async throws {
+        let reader = WatchdogReader()
+        let done = expectation(description: "Discard delayed validation")
+        let calls = ReadCount()
+        let started = DispatchSemaphore(value: 0)
+        reader.submit(timeout: 0.2, neverArmed: true, onWindowDelay: { report in
+            XCTAssertEqual(report.atDeadline, "windowInfo")
+            return true
+        }, read: { trace in
+            calls.value += 1
+            trace.enter(.windowInfo)
+            if calls.value == 1 {
+                started.signal()
+                Thread.sleep(forTimeInterval: 0.28)
+            }
+            return calls.value
+        }) { result in
+            XCTAssertEqual(try? result.get(), 2)
+            XCTAssertGreaterThanOrEqual(reader.delayedRead?.elapsed ?? 0, 600)
+            done.fulfill()
+        }
+        XCTAssertEqual(started.wait(timeout: .now() + 1), .success)
+        Self.holdMainQueue()
+        Self.holdMainQueue()
+        await fulfillment(of: [done], timeout: 3)
     }
 
     private static func holdMainQueue() { Thread.sleep(forTimeInterval: 0.4) }
