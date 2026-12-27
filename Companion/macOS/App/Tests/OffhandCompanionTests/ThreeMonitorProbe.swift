@@ -181,7 +181,8 @@ final class ThreeMonitorProbe {
         // Quartz reads only within the sustained debug benchmark.
         #if DEBUG
         let trials: [Path] = scene ? [.sceneDefault, .sceneSystem] :
-            (width == 3834 ? [.validationDelays, .capture, .recovery, .sustained, .automatic] + modes : modes)
+            (width == 3834 ? [.validationDelays, .capture, .recovery, .sustained, .automatic] + modes :
+                (measured.x < 0 ? [.armedDelays, .cagedDelay] + modes : modes))
         #else
         let trials: [Path] = width == 3834 ? [.sustained] + modes : modes
         #endif
@@ -230,8 +231,13 @@ final class ThreeMonitorProbe {
                 try await pause(300)
                 continue
             }
-            if mode == .validationDelays {
-                try await validationDelays(projector, pid: game.pid, layout: layout, contents: data)
+            if mode == .cagedDelay {
+                try await cagedDelay(projector, client: client, game: game)
+                continue
+            }
+            if mode == .validationDelays || mode == .armedDelays {
+                try await validationDelays(projector, pid: game.pid, layout: layout, contents: data,
+                                           armed: mode == .armedDelays)
                 projector.stop()
                 try await pause(300)
                 continue
@@ -294,7 +300,7 @@ final class ThreeMonitorProbe {
 
     private enum Path: String {
         case synchronous, baseline, tapWorker, combined, sustained, automatic, recovery, capture
-        case sceneDefault, sceneSystem, validationDelays
+        case sceneDefault, sceneSystem, validationDelays, armedDelays, cagedDelay
         var sustainedRun: Bool { self == .sustained || self == .automatic }
     }
 
@@ -393,14 +399,85 @@ final class ThreeMonitorProbe {
         }
     }
 
+    private func armOnPhysicalScreen(_ projector: WorkspaceProjector) async throws {
+        let primary = CGDisplayBounds(CGMainDisplayID())
+        _ = CGWarpMouseCursorPosition(CGPoint(x: primary.midX, y: primary.midY))
+        let before = try XCTUnwrap(projector.timingSnapshot).delivered
+        for _ in 0..<100 where projector.timingSnapshot?.delivered == before { try await pause(20) }
+        projector.toggleInput()
+        guard projector.inputEnabled, projector.cursorBridgeActive, !projector.cagedForProbe else {
+            throw ProjectionError("Could not arm idle projection. \(projector.diagnosticDetail)")
+        }
+    }
+
+    private func cagedDelay(_ projector: WorkspaceProjector, client: ClientProcess, game: ProjectedGame) async throws {
+        let view = try XCTUnwrap(projector.projectionTargets().first)
+        let point = CGPoint(x: view.imageRect.midX, y: view.imageRect.midY)
+        _ = CGWarpMouseCursorPosition(point)
+        try await pause(150)
+        projector.toggleInput()
+        XCTAssertTrue(projector.cagedForProbe)
+        var withdrawals = 0
+        projector.withdrawCoverage = { withdrawals += 1 }
+        let hold = DispatchGroup()
+        hold.enter()
+        defer { hold.leave() }
+        projector.delayNextLookup = hold
+        for _ in 0..<160 where projector.running { try await pause(25) }
+        XCTAssertFalse(projector.running, projector.diagnosticDetail)
+        XCTAssertFalse(projector.inputEnabled || projector.verifyingWindow)
+        XCTAssertEqual(projector.viewOnlyEntries, 0)
+        XCTAssertEqual(withdrawals, 1)
+        XCTAssertTrue(projector.status.contains("too long"))
+        let cursor = try await client.observe().cursor
+        let returned = CGPoint(x: cursor.x, y: Screens.primaryHeight - cursor.y)
+        XCTAssertTrue(view.imageRect.contains(returned), "\(returned)")
+        XCTAssertFalse(game.displayFrame.contains(returned))
+        print("ARMED-PROBE caged timeout stopped projection, cursor returned, coverage withdrawn")
+    }
+
+    private static func blockPastDeadline() { Thread.sleep(forTimeInterval: 1.15) }
+
+    private func blockedMainWithInput(_ projector: WorkspaceProjector) async throws {
+        try await armOnPhysicalScreen(projector)
+        let previous = projector.freshRecoveries
+        let view = try XCTUnwrap(projector.projectionTargets().first)
+        var submitted = false
+        for _ in 0..<120 {
+            if projector.startCheckForProbe() { submitted = true; break }
+            try await pause(10)
+        }
+        guard submitted else { throw ProjectionError("No validation launched for main-queue probe") }
+        // Neither the timeout nor the reply can run until the main loop resumes.
+        // Exercise the production warp guard before yielding to either.
+        Self.blockPastDeadline()
+        _ = CGWarpMouseCursorPosition(CGPoint(x: view.imageRect.midX, y: view.imageRect.midY))
+        XCTAssertNil(projector.tryWarpForProbe())
+        XCTAssertFalse(projector.cagedForProbe)
+        let stale = DispatchTime.now().uptimeNanoseconds
+        for _ in 0..<200 where projector.running && projector.freshRecoveries == previous { try await pause(25) }
+        XCTAssertEqual(projector.freshRecoveries, previous + 1, projector.diagnosticDetail)
+        XCTAssertTrue(projector.running && projector.ready)
+        XCTAssertFalse(projector.inputEnabled)
+        projector.requestInput(true, timestamp: stale)
+        XCTAssertFalse(projector.inputEnabled, "A queued command must not re-arm after verification")
+        try await armOnPhysicalScreen(projector)
+        projector.requestInput(false, timestamp: stale)
+        XCTAssertTrue(projector.inputEnabled, "Old release cannot affect a subsequent arm")
+        projector.disarm()
+        print("ARMED-PROBE blocked main, expired warp refused, stale commands ignored, fresh re-arm accepted \(projector.validationSummary)")
+    }
+
     // Reproduce the elapsed validation times of both failures while the
     // independent client continues rendering. Only the worker is held.
     private func validationDelays(_ projector: WorkspaceProjector, pid: pid_t,
-                                  layout: URL, contents: Data) async throws {
+                                  layout: URL, contents: Data, armed: Bool) async throws {
+        if armed { try await blockedMainWithInput(projector) }
         let holds: [(CaptureCheck.Phase, Int)] = [(.windowInfo, 3177), (.layoutRead, 2660)]
         var withdrawals = 0
         projector.withdrawCoverage = { withdrawals += 1 }
         for (phase, milliseconds) in holds {
+            if armed { try await armOnPhysicalScreen(projector) }
             let prior = projector.freshRecoveries
             let previousWithdrawals = withdrawals
             let gate = DispatchGroup()
@@ -422,6 +499,7 @@ final class ThreeMonitorProbe {
             guard projector.verifyingWindow else { throw ProjectionError(projector.diagnosticDetail) }
             XCTAssertEqual(denied, 1)
             XCTAssertEqual(withdrawals, previousWithdrawals + 1)
+            XCTAssertFalse(projector.inputEnabled)
             XCTAssertNil(projector.validatedCoverage(pid: pid))
             projector.toggleInput()
             XCTAssertFalse(projector.inputEnabled)
@@ -438,11 +516,12 @@ final class ThreeMonitorProbe {
             projector.requestCoverage { measured = $0?.pid == pid }
             for _ in 0..<100 where !measured { try await pause(25) }
             XCTAssertTrue(measured)
-            print("DELAY-PROBE \(phase.rawValue) hold=\(milliseconds)ms fresh=true input=false coverageRestored=\(measured) \(report)")
+            print("DELAY-PROBE armed=\(armed) \(phase.rawValue) hold=\(milliseconds)ms fresh=true input=false coverageRestored=\(measured) \(report)")
         }
 
         // Delay the open, then replace the real file. A stale digest still
         // ends the stream even though the time limit allows a second read.
+        if armed { try await armOnPhysicalScreen(projector) }
         let changed = DispatchGroup()
         changed.enter()
         projector.delayNextPhase = .layout
@@ -459,7 +538,7 @@ final class ThreeMonitorProbe {
         XCTAssertFalse(projector.running || projector.inputEnabled)
         XCTAssertTrue(projector.status.contains("Reload the layout"), projector.diagnosticDetail)
         try contents.write(to: layout, options: .atomic)
-        print("DELAY-PROBE changed layout stopped projection: \(projector.status)")
+        print("DELAY-PROBE armed=\(armed) changed layout stopped projection: \(projector.status)")
     }
 
     private func delayedLookup(_ projector: WorkspaceProjector, client: ClientProcess, frame: CGRect) async throws {

@@ -153,7 +153,7 @@ extension NativeGameFixture {
                              targets: [CursorBridge.ProjectionTarget]) async throws {
         let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
         defer { _ = CGWarpMouseCursorPosition(saved) }
-        let bridge = CursorBridge(onToggleInput: {}, onExitToPhysical: { _ in },
+        let bridge = CursorBridge(onToggleInput: { _, _ in }, onExitToPhysical: { _ in },
                                   onEnterVirtual: { _, _ in }, onMirroredPointer: { _, _ in })
         let primaryHeight = Screens.primaryHeight
         func position() async throws -> CGPoint {
@@ -189,7 +189,7 @@ extension NativeGameFixture {
     private func checkHover(client: ClientProcess, game: ProjectedGame,
                             targets: [CursorBridge.ProjectionTarget]) async throws {
         let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
-        let bridge = CursorBridge(onToggleInput: {}, onExitToPhysical: { _ in },
+        let bridge = CursorBridge(onToggleInput: { _, _ in }, onExitToPhysical: { _ in },
                                   onEnterVirtual: { _, _ in }, onMirroredPointer: { _, _ in })
         defer {
             bridge.stop()

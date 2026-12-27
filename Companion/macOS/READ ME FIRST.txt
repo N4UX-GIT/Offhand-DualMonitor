@@ -88,8 +88,11 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   Closing either view stops both.
   If a window check stalls, Companion can keep showing the picture while
   it checks again. Input stays off until you enable it after verification.
-  A projection that has never had input enabled can also wait through a
-  brief layout file delay. A changed window or layout stops projection.
+  If input is on, Companion can wait through a brief window or layout
+  check delay while the pointer is outside WoW and no buttons are in use.
+  Keep the pointer on a physical screen. Choose Enable Input again only
+  after Companion verifies the window. A changed window, changed layout
+  or unsafe interruption during a drag stops projection.
   If movement looks uneven, stop projection, turn on Use system capture rate
   in Advanced and open projection again. This lets macOS choose the maximum
   capture rate and may use more power. Turn it off the same way or quit

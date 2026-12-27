@@ -5,6 +5,26 @@ import XCTest
 @testable import OffhandCompanion
 
 final class WatchdogReaderTests: XCTestCase {
+    @MainActor
+    func testIdleInputRequiresStableBridgeAndNoButtons() {
+        func sample(_ revision: UInt64? = 5, buttons: Int = 0, downs: [UInt32] = [10, 2, 1],
+                    changed: UInt64 = 100, dragging: Bool = false) -> WorkspaceProjector.InputSnapshot? {
+            WorkspaceProjector.InputSnapshot(changedAt: changed, enabled: true, dragging: dragging,
+                bridgeRevision: revision, buttons: buttons, buttonDowns: downs)
+        }
+        let idle = sample()
+        XCTAssertNotNil(idle)
+        XCTAssertEqual(idle, sample())
+        XCTAssertNil(sample(nil), "No active uncaged tap")
+        XCTAssertNil(sample(dragging: true))
+        for button in [1, 2, 4, 8] { XCTAssertNil(sample(buttons: button)) }
+        XCTAssertNotEqual(idle, sample(6), "Cursor entered and exited or tap disabled")
+        XCTAssertNotEqual(idle, sample(changed: 101), "Input was toggled")
+        for downs: [UInt32] in [[11, 2, 1], [10, 3, 1], [10, 2, 2]] {
+            XCTAssertNotEqual(idle, sample(downs: downs), "Complete click during the read")
+        }
+    }
+
     func testDeadlineAttributionSurvivesDelayedMainQueue() throws {
         let base = DispatchTime.now()
         let sequence: [(String, DispatchTime)] = [
@@ -142,7 +162,7 @@ final class WatchdogReaderTests: XCTestCase {
             let gate = DispatchSemaphore(value: 0)
             var notices = 0
             let start = ProcessInfo.processInfo.systemUptime
-            reader.submit(timeout: 0.2, neverArmed: true, onWindowDelay: { _ in
+            reader.submit(timeout: 0.2, extendedRecovery: true, onWindowDelay: { _ in
                 notices += 1
                 if scenario != "hung" { gate.signal() }
                 return scenario != "armDuringRead"
@@ -177,7 +197,7 @@ final class WatchdogReaderTests: XCTestCase {
         let done = expectation(description: "Discard delayed validation")
         let calls = ReadCount()
         let started = DispatchSemaphore(value: 0)
-        reader.submit(timeout: 0.2, neverArmed: true, onWindowDelay: { report in
+        reader.submit(timeout: 0.2, extendedRecovery: true, onWindowDelay: { report in
             XCTAssertEqual(report.atDeadline, "windowInfo")
             return true
         }, read: { trace in
@@ -208,7 +228,7 @@ final class WatchdogReaderTests: XCTestCase {
         let read = DispatchSemaphore(value: 0)
         let calls = ReadCount()
         var notices = 0
-        reader.submit(timeout: 0.25, neverArmed: true, onWindowDelay: { report in
+        reader.submit(timeout: 0.25, extendedRecovery: true, onWindowDelay: { report in
             XCTAssertEqual(report.atDeadline, "mainQueue")
             notices += 1
             return true

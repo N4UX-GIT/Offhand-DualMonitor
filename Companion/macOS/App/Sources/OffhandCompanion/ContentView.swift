@@ -196,8 +196,10 @@ struct ContentView: View {
                         }
                     }
                     if projector.ready {
-                        Button(projector.inputEnabled ? "Disable Input (Ctrl+Opt+Cmd+O)" : "Enable Input (Ctrl+Opt+Cmd+O)") {
-                            projector.toggleInput()
+                        let enable = !projector.inputEnabled
+                        Button(enable ? "Enable Input (Ctrl+Opt+Cmd+O)" : "Disable Input (Ctrl+Opt+Cmd+O)") {
+                            let timestamp = NSApp.currentEvent?.cgEvent?.timestamp ?? DispatchTime.now().uptimeNanoseconds
+                            projector.requestInput(enable, timestamp: timestamp)
                         }.disabled(projector.verifyingWindow)
                     }
                 }

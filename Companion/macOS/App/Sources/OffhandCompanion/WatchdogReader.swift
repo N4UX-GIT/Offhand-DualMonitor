@@ -10,12 +10,12 @@ final class WatchdogTrace: @unchecked Sendable {
         let atDeadline: String?
         let phases: [(String, Double)]
 
-        func retryable(neverArmed: Bool) -> Bool {
+        func retryable(extendedRecovery: Bool) -> Bool {
             switch atDeadline {
             case "windowInfo", "windowMatch": return true
             // A completed check may have queued a reply before the deadline.
             // It is stale when handled, just like a slow layout read.
-            case "layout", "layoutRead", "layoutDigest", "layoutClose", "mainQueue": return neverArmed
+            case "layout", "layoutRead", "layoutDigest", "layoutClose", "mainQueue": return extendedRecovery
             default: return false
             }
         }
@@ -80,35 +80,39 @@ final class WatchdogReader {
     private var generation = 0
     private var ticket = 0
     private var delayedTicket: Int?
+    private(set) var initialDeadline: DispatchTime?
     private(set) var busy = false
     private(set) var skipped = 0
     private(set) var lastReport: WatchdogTrace.Report?
     private(set) var delayedRead: WatchdogTrace.Report?
 
     func invalidate() { generation &+= 1 }
+    func recordSkippedTick() { skipped += 1 }
 
     // One retry only. Never use a late success to authorize coverage or
     // input. The original operation must finish before the fresh read starts.
     @discardableResult
-    func submit<T: Sendable>(timeout: TimeInterval = 1, neverArmed: Bool = false,
+    func submit<T: Sendable>(timeout: TimeInterval = 1, extendedRecovery: Bool = false,
                              onWindowDelay: (@MainActor @Sendable (WatchdogTrace.Report) -> Bool)? = nil,
                              read: @escaping @Sendable (WatchdogTrace) throws -> T,
                              completion: @escaping @MainActor @Sendable (Result<T, Error>) -> Void) -> Bool {
-        guard !busy else { skipped += 1; return false }
+        guard !busy else { recordSkippedTick(); return false }
         busy = true
         let start = DispatchTime.now()
         delayedRead = nil
-        // Only a never-armed, view-only stream may wait beyond three seconds.
+        initialDeadline = start + timeout
+        // The caller must enter view-only mode before any retry. The longer
+        // budget is available only after the caller checks input safety.
         // Both attempts still expire after one second each. Neither an expired
         // success nor a known mismatch can authorize input or measurements.
-        let limit = start + timeout * (neverArmed ? 5.0 : 3.0)
-        attempt(start: start, timeout: timeout, limit: limit, neverArmed: neverArmed,
+        let limit = start + timeout * (extendedRecovery ? 5.0 : 3.0)
+        attempt(start: start, timeout: timeout, limit: limit, extendedRecovery: extendedRecovery,
                 onWindowDelay: onWindowDelay, read: read, completion: completion)
         return true
     }
 
     private func attempt<T: Sendable>(
-        start: DispatchTime, timeout: TimeInterval, limit: DispatchTime, neverArmed: Bool,
+        start: DispatchTime, timeout: TimeInterval, limit: DispatchTime, extendedRecovery: Bool,
         onWindowDelay: (@MainActor @Sendable (WatchdogTrace.Report) -> Bool)?,
         read: @escaping @Sendable (WatchdogTrace) throws -> T,
         completion: @escaping @MainActor @Sendable (Result<T, Error>) -> Void
@@ -135,7 +139,7 @@ final class WatchdogReader {
                 return
             }
             if let onWindowDelay, DispatchTime.now() < limit,
-               report.retryable(neverArmed: neverArmed),
+               report.retryable(extendedRecovery: extendedRecovery),
                self.delayedTicket == number || onWindowDelay(report) {
                 self.delayedTicket = number
                 guard version == self.generation else { self.busy = false; return }
@@ -145,7 +149,7 @@ final class WatchdogReader {
                 let next = DispatchTime.now()
                 if next < limit {
                     self.delayedRead = report
-                    self.attempt(start: next, timeout: timeout, limit: limit, neverArmed: false,
+                    self.attempt(start: next, timeout: timeout, limit: limit, extendedRecovery: false,
                                  onWindowDelay: nil, read: read, completion: completion)
                     return
                 }

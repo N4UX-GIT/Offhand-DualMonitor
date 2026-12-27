@@ -12,7 +12,14 @@ import WorkspaceProjection
     @Published private(set) var running = false
     @Published private(set) var ready = false
     @Published private(set) var inputEnabled = false
-    private var hasArmedInput = false
+    // Both the tap and the UI run on the main loop. An absolute deadline
+    // blocks a queued hover or command even if the timeout task is queued too.
+    private var validationDeadline: DispatchTime? {
+        didSet { cursorBridge?.setValidationDeadline(validationDeadline) }
+    }
+    private var validationExpired: Bool { validationDeadline.map { DispatchTime.now() >= $0 } ?? false }
+    private var inputChangedAt = DispatchTime.now().uptimeNanoseconds
+    private var inputAvailable: Bool { inputEnabled && !verifyingWindow && !validationExpired }
     @Published private(set) var verifyingWindow = false
     // Session-only experiment. Changing pacing must never reconfigure
     // the live capture while the cursor bridge is active.
@@ -103,6 +110,18 @@ import WorkspaceProjection
 
     func resumeCallbackForProbe() { cursorBridge?.deferTapRepairForProbe = false }
 
+    var cagedForProbe: Bool { cursorBridge?.isCaged == true }
+
+    // Force the normal tick immediately so a blocked main loop cannot deliver
+    // the worker's completion or the timeout until after the input deadline.
+    func startCheckForProbe() -> Bool {
+        guard let session = frames.session, reader?.busy == false else { return false }
+        tick(session: session)
+        return reader?.busy == true
+    }
+
+    func tryWarpForProbe() -> String? { cursorBridge?.warpImmediatelyIfInsideProjection() }
+
     var tapDetailForProbe: String { cursorBridge?.diagnosticDetail ?? "missing bridge" }
 
     var tapEnabledForProbe: Bool {
@@ -171,6 +190,45 @@ import WorkspaceProjection
         peak("layout", durations.layout)
     }
 
+    // A fallback gesture is tracked by ProjectedGame. With the native tap,
+    // mouse buttons go straight to the OS. Sample both held buttons and
+    // complete clicks that may arrive while the main queue is blocked.
+    struct InputSnapshot: Equatable {
+        let changedAt: UInt64
+        let bridgeRevision: UInt64?
+        let buttonDowns: [UInt32]
+
+        init?(changedAt: UInt64, enabled: Bool, dragging: Bool, bridgeRevision: UInt64?,
+              buttons: Int, buttonDowns: [UInt32]) {
+            guard !dragging, !enabled || (bridgeRevision != nil && buttons == 0) else { return nil }
+            self.changedAt = changedAt
+            self.bridgeRevision = enabled ? bridgeRevision : nil
+            self.buttonDowns = enabled ? buttonDowns : []
+        }
+    }
+
+    private func recoverySnapshot() -> InputSnapshot? {
+        guard let target else { return nil }
+        let revision = inputEnabled ? cursorBridge?.idleRevision : nil
+        let counters: [UInt32] = revision == nil ? [] :
+            [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].map {
+                CGEventSource.counterForEventType(.combinedSessionState, eventType: $0)
+            }
+        return InputSnapshot(changedAt: inputChangedAt, enabled: inputEnabled, dragging: target.isDragging,
+                             bridgeRevision: revision, buttons: inputEnabled ? NSEvent.pressedMouseButtons : 0,
+                             buttonDowns: counters)
+    }
+
+    private func canSuspendInput(since snapshot: InputSnapshot?) -> Bool {
+        guard let snapshot, recoverySnapshot() == snapshot else { return false }
+        guard inputEnabled else { return true }
+        // Check the port only at expiry. Do not add a blocking tap health
+        // query to every normal validation on the main thread.
+        guard cursorBridge?.currentTap?.enabled == true, let game = target,
+              let cursor = CGEvent(source: nil)?.location, !game.displayFrame.contains(cursor) else { return false }
+        return recoverySnapshot() == snapshot
+    }
+
     // The stream is still bound to the original SCWindow. Keep its panels
     // visible, but relinquish cursor control and all window measurement claims.
     private func waitForWindow(_ report: WatchdogTrace.Report) -> Bool {
@@ -217,17 +275,17 @@ import WorkspaceProjection
             let snapshot = try game.captureCheck()
             let launched = uptime
             let requestID = coverageRequest?.id
-            let neverArmed = !hasArmedInput
+            guard !reader.busy else { reader.recordSkippedTick(); return }
+            let input = recoverySnapshot()
+            if inputEnabled { peak("inputSnapshot", uptime - launched) }
             #if DEBUG
             let hold = delayNextLookup
             let phaseToDelay = delayNextPhase
             let alternate = compareWindowReads && (1...2).contains((watchdogTicks - 1) % 4)
             #endif
-            let accepted = reader.submit(neverArmed: neverArmed, onWindowDelay: { [weak self] report in
-                // Arming and disarming between submission and expiry must not
-                // qualify a previously interactive stream for extra grace.
+            let accepted = reader.submit(extendedRecovery: input != nil, onWindowDelay: { [weak self] report in
                 guard let self, self.frames.session == session, self.target === game,
-                      !neverArmed || !self.hasArmedInput else { return false }
+                      self.canSuspendInput(since: input) else { return false }
                 return self.waitForWindow(report)
             }, read: { trace in
                 #if DEBUG
@@ -258,7 +316,9 @@ import WorkspaceProjection
                     try self.checkSelection()
                     let scaleStart = self.uptime
                     try game.validateScreenScale()
+                    self.validationDeadline = nil
                     if self.verifyingWindow {
+                        self.inputChangedAt = DispatchTime.now().uptimeNanoseconds
                         self.verifyingWindow = false
                         self.freshRecoveries += 1
                         self.status = "WoW window verified. Choose Enable Input to resume control."
@@ -278,6 +338,7 @@ import WorkspaceProjection
                 }
             }
             if accepted {
+                validationDeadline = reader.initialDeadline
                 #if DEBUG
                 delayNextLookup = nil
                 delayNextPhase = .windowInfo
@@ -306,7 +367,7 @@ import WorkspaceProjection
     var cursorBridgeActive: Bool { cursorBridge?.isActive == true }
 
     func validatedCoverage(pid: pid_t) -> (frame: ScreenRect, title: Double)? {
-        guard running, ready, !verifyingWindow, let target, target.pid == pid else { return nil }
+        guard running, ready, !verifyingWindow, !validationExpired, let target, target.pid == pid else { return nil }
         do {
             try checkSelection()
             try target.validateCapture()
@@ -363,7 +424,7 @@ import WorkspaceProjection
         sourceDisplayID = source
         self.selectionCurrent = selectionCurrent
         running = true
-        hasArmedInput = false
+        inputChangedAt = DispatchTime.now().uptimeNanoseconds
         forwardedEvents = 0
         lastEventSummary = "none"
         lastInputError = ""
@@ -464,7 +525,7 @@ import WorkspaceProjection
     }
 
     func updateLayout(contents: Data) {
-        if verifyingWindow {
+        if verifyingWindow || validationExpired {
             stop("The layout changed while checking the WoW window. Start projection again.")
             return
         }
@@ -657,13 +718,17 @@ import WorkspaceProjection
     }
 
     private func installBridge() {
+        let session = frames.session
         let bridge = CursorBridge(
-            onToggleInput: { [weak self] in
-                Task { @MainActor in self?.toggleInput() }
+            onToggleInput: { [weak self] enable, timestamp in
+                Task { @MainActor in
+                    guard let self, self.frames.session == session else { return }
+                    self.requestInput(enable, timestamp: timestamp)
+                }
             },
             onExitToPhysical: { [weak self] reason in
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, self.frames.session == session, self.inputAvailable else { return }
                     self.clearMirroredPointers()
                     if let reason {
                         self.disarm(statusMessage: reason, warpBack: false)
@@ -672,7 +737,8 @@ import WorkspaceProjection
             },
             onEnterVirtual: { [weak self] role, targetPoint in
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, self.frames.session == session, self.inputAvailable,
+                          self.cursorBridge?.isCaged == true else { return }
                     self.activateGameApp()
                     self.forwardedEvents += 1
                     self.lastEventSummary = "\(role) bridge (\(Int(targetPoint.x)),\(Int(targetPoint.y)))"
@@ -680,7 +746,8 @@ import WorkspaceProjection
             },
             onMirroredPointer: { [weak self] role, normalized in
                 Task { @MainActor in
-                    self?.updateMirroredPointer(role: role, normalized: normalized)
+                    guard let self, self.frames.session == session, self.inputAvailable else { return }
+                    self.updateMirroredPointer(role: role, normalized: normalized)
                 }
             }
         )
@@ -788,9 +855,13 @@ import WorkspaceProjection
 
     private func installFallbackMonitors() {
         removeFallbackMonitors()
+        let armedAt = inputChangedAt
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             if Self.matchesToggleHotkey(event) || Self.matchesReleaseHotkey(event) {
-                Task { @MainActor in self?.toggleInput() }
+                Task { @MainActor in
+                    guard let self, self.inputChangedAt == armedAt, self.inputEnabled else { return }
+                    self.disarm()
+                }
                 return nil
             }
             return event
@@ -798,14 +869,14 @@ import WorkspaceProjection
         globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard Self.matchesToggleHotkey(event) || Self.matchesReleaseHotkey(event) else { return }
             Task { @MainActor in
-                guard let self, self.inputEnabled else { return }
+                guard let self, self.inputChangedAt == armedAt, self.inputEnabled else { return }
                 self.disarm()
             }
         }
         globalMouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp]) { [weak self] event in
             guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != ProjectedGame.syntheticEventTag else { return }
             Task { @MainActor in
-                guard let self, self.inputEnabled, self.target?.isDragging == true else { return }
+                guard let self, self.inputChangedAt == armedAt, self.inputEnabled, self.target?.isDragging == true else { return }
                 self.target?.release(forbiddenFrames: self.projectionQuartzFrames())
             }
         }
@@ -832,15 +903,22 @@ import WorkspaceProjection
     }
 
     func toggleInput() {
-        guard !verifyingWindow else { return }
-        if inputEnabled { disarm(); return }
-        guard ready, let target else { return }
+        requestInput(!inputEnabled, timestamp: DispatchTime.now().uptimeNanoseconds)
+    }
+
+    // Resolve the intent when the event occurs. An old release is never an
+    // enable request, even if verification finishes before its task runs.
+    func requestInput(_ enable: Bool, timestamp: UInt64) {
+        guard timestamp > inputChangedAt, enable != inputEnabled, !verifyingWindow else { return }
+        if !enable { disarm(); return }
+        guard ready, !validationExpired, let target else { return }
         do {
             try checkSelection()
             try target.authorizeInput()
             guard frames.allowsInput(at: uptime) else { throw ProjectionError("Wait for a fresh WoW frame and try again.") }
             refreshBridgeGeometry()
-            hasArmedInput = true
+            guard !validationExpired else { return }
+            inputChangedAt = DispatchTime.now().uptimeNanoseconds
             inputEnabled = true
             lastInputError = ""
             if cursorBridge?.isActive == true {
@@ -863,7 +941,7 @@ import WorkspaceProjection
 
     func pointer(_ phase: ButtonPhase, button: MouseButton, role: String,
                  pixel: (x: Int, y: Int)?, modifiers: CGEventFlags, returnCursor: CGPoint?) {
-        guard inputEnabled, cursorBridge?.isActive != true, let target else { return }
+        guard inputAvailable, cursorBridge?.isActive != true, let target else { return }
         if phase != .down && !target.isDragging { return }
         guard let pixel else {
             if target.isDragging { disarm() }
@@ -886,7 +964,7 @@ import WorkspaceProjection
 
     func scroll(role: String, pixel: (x: Int, y: Int)?, deltaY: Int32, deltaX: Int32,
                 modifiers: CGEventFlags, returnCursor: CGPoint?) {
-        guard inputEnabled, cursorBridge?.isActive != true, let target, let pixel, !target.isDragging else { return }
+        guard inputAvailable, cursorBridge?.isActive != true, let target, let pixel, !target.isDragging else { return }
         do {
             try checkSelection()
             guard frames.allowsInput(at: uptime) else { throw ProjectionError("The projected frame is stale.") }
@@ -903,8 +981,9 @@ import WorkspaceProjection
     }
 
     func disarm(statusMessage: String? = nil, warpBack: Bool = true) {
+        inputChangedAt = DispatchTime.now().uptimeNanoseconds
         removeFallbackMonitors()
-        cursorBridge?.setInputEnabled(false, warpBack: warpBack)
+        cursorBridge?.setInputEnabled(false, warpBack: warpBack && NSEvent.pressedMouseButtons == 0)
         target?.release(forbiddenFrames: projectionQuartzFrames())
         inputEnabled = false
         clearMirroredPointers()
@@ -918,6 +997,7 @@ import WorkspaceProjection
 
     func stop(_ reason: String = "") {
         let wasActive = running || stream != nil
+        let withdraw = wasActive && !verifyingWindow
         verifyingWindow = false
         #if DEBUG
         delayNextLookup = nil
@@ -939,8 +1019,10 @@ import WorkspaceProjection
         reader = nil
         let pending = coverageRequest
         coverageRequest = nil
-        pending?.deliver(nil)
         disarm()
+        validationDeadline = nil
+        pending?.deliver(nil)
+        if withdraw { withdrawCoverage?() }
         cursorBridge?.stop()
         cursorBridge = nil
         for index in windows.indices {
@@ -1211,6 +1293,9 @@ final class CursorBridge {
         var topExitPoint: CGPoint?
         var projections: [ProjectionTarget] = []
         var inputEnabled = false
+        var validationDeadline: DispatchTime?
+        var revision: UInt64 = 0
+        var expired: Bool { validationDeadline.map { DispatchTime.now() >= $0 } ?? false }
         var showMirroredPointer = false
         var caged = false
         var lastInsidePos: CGPoint?
@@ -1240,12 +1325,12 @@ final class CursorBridge {
     private var machPort: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
-    private let onToggleInput: @Sendable () -> Void
+    private let onToggleInput: @Sendable (Bool, UInt64) -> Void
     private let onExitToPhysical: @Sendable (String?) -> Void
     private let onEnterVirtual: @Sendable (String, CGPoint) -> Void
     private let onMirroredPointer: @Sendable (String?, CGPoint?) -> Void
 
-    init(onToggleInput: @escaping @Sendable () -> Void,
+    init(onToggleInput: @escaping @Sendable (Bool, UInt64) -> Void,
          onExitToPhysical: @escaping @Sendable (String?) -> Void,
          onEnterVirtual: @escaping @Sendable (String, CGPoint) -> Void,
          onMirroredPointer: @escaping @Sendable (String?, CGPoint?) -> Void) {
@@ -1261,6 +1346,19 @@ final class CursorBridge {
         lock.lock()
         defer { lock.unlock() }
         return machPort != nil
+    }
+
+    var idleRevision: UInt64? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard machPort != nil, state.inputEnabled, !state.caged else { return nil }
+        return state.revision
+    }
+
+    func setValidationDeadline(_ deadline: DispatchTime?) {
+        lock.lock()
+        state.validationDeadline = deadline
+        lock.unlock()
     }
 
     var isCaged: Bool {
@@ -1384,12 +1482,13 @@ final class CursorBridge {
     func warpImmediatelyIfInsideProjection() -> String? {
         guard let pos = CGEvent(source: nil)?.location else { return nil }
         lock.lock()
-        guard state.inputEnabled, !state.caged else {
+        guard state.inputEnabled, !state.expired, !state.caged else {
             lock.unlock()
             return nil
         }
         for pr in state.projections {
             guard let (targetPt, normalized) = pr.mapping(at: pos) else { continue }
+            state.revision &+= 1
             state.caged = true
             state.lastInsidePos = targetPt
             state.lastOverlayRole = pr.role
@@ -1417,6 +1516,7 @@ final class CursorBridge {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
             if type == .tapDisabledByTimeout { state.tapTimeouts += 1 }
+            state.revision &+= 1
             state.disabledCallbacks += 1
             let port = machPort
             lock.unlock()
@@ -1433,7 +1533,11 @@ final class CursorBridge {
                 let code = event.getIntegerValueField(.keyboardEventKeycode)
                 let flags = event.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift])
                 if code == 31 && flags == [.maskControl, .maskAlternate, .maskCommand] {
-                    onToggleInput()
+                    lock.lock()
+                    let enable = !state.inputEnabled
+                    let expired = state.expired
+                    lock.unlock()
+                    if !enable || !expired { onToggleInput(enable, event.timestamp) }
                     return nil
                 }
                 if code == 53 && flags.contains(.maskAlternate) && !flags.contains(.maskCommand) && !flags.contains(.maskControl) {
@@ -1441,7 +1545,7 @@ final class CursorBridge {
                     let isActiveInput = state.inputEnabled || state.caged
                     lock.unlock()
                     if isActiveInput {
-                        onToggleInput()
+                        onToggleInput(false, event.timestamp)
                         return nil
                     }
                 }
@@ -1473,7 +1577,7 @@ final class CursorBridge {
             return Unmanaged.passUnretained(event)
         }
 
-        guard state.inputEnabled else {
+        guard state.inputEnabled, !state.expired else {
             lock.unlock()
             return Unmanaged.passUnretained(event)
         }
@@ -1521,6 +1625,7 @@ final class CursorBridge {
         if now >= state.cooldownUntil {
             for pr in state.projections {
                 guard let (targetPt, normalized) = pr.mapping(at: p) else { continue }
+                state.revision &+= 1
                 state.caged = true
                 state.lastInsidePos = targetPt
                 state.lastOverlayRole = pr.role
