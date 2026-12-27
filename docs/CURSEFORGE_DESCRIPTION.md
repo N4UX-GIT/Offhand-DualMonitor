@@ -6,7 +6,7 @@
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
-**Public beta.** The current releases are [**Offhand 2.1.5 Beta 54**](https://www.curseforge.com/wow/addons/offhand/files/10475545), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
+**Public beta.** The current releases are [**Offhand 2.1.5 Beta 55**](https://www.curseforge.com/wow/addons/offhand/files/10521982), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
 
 Stretching World of Warcraft across two monitors normally leaves the camera centered on the bezel. Offhand separates the game viewport from the extended UI canvas: your **Mainhand** holds the game world and combat HUD, while your **Offhand** becomes a workspace for supported interface panels.
 
@@ -16,9 +16,11 @@ Stretching World of Warcraft across two monitors normally leaves the camera cent
 
 ### Switch between one and two screens on Forever and Retail
 
-**New in Beta 54 for WoW Forever.** Keep your player frame, chat and spell alerts on Mainhand as you switch screens. If you changed HUD addons and frames are misplaced, **Restore and refresh** backs up your layout and fits the frames Blizzard now controls. **Restore Saved Layout** keeps your saved positions unchanged. [Read the Beta 54 release notes](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.54).
+**Beta 55 for WoW Forever.** Upgrading directly from Beta 53 keeps your saved HUD size. Beta 55 includes the layout improvements from the archived Beta 54 and fixes a problem that could move EllesmereUI raid frames when players joined or left. [Read the Beta 55 release notes](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.55).
 
-**HUD size changed?** On Forever with a keyboard and mouse, Offhand now follows WoW’s UI scale by default. Open `/offhand` → **Display setup → Game alignment & UI scale**. Select **70%** again to keep the old default or **WoW** to follow the game. Other saved percentages stay in place.
+**Tried Beta 54, even if you rolled back?** Span WoW on your usual monitors. If **Check your HUD size** appears, try **Preview 70%** for 15 seconds before moving frames. **Save 70%** restores the old default and **Keep automatic** follows WoW. You can change this for all characters using the profile in `/offhand` → **Display setup**. There’s no need to wipe profiles or recalibrate. Restoring the scale won’t undo manual edits.
+
+**Switched HUD addons?** If frames are on the wrong screen, **Restore and refresh** backs up your layout and fits the frames Blizzard now controls. **Restore Saved Layout** keeps your saved positions unchanged.
 
 **Group and loot prompts.** In **Game HUD → Pop-ups & alerts**, enable **Keep supported pop-ups and dialogs on Mainhand**. WoW may block a move until combat ends.
 
