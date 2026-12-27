@@ -439,8 +439,17 @@ final class ThreeMonitorProbe {
         let primary = CGDisplayBounds(CGMainDisplayID())
         _ = CGWarpMouseCursorPosition(CGPoint(x: primary.midX, y: primary.midY))
         let before = try XCTUnwrap(projector.timingSnapshot).delivered
-        for _ in 0..<100 where projector.timingSnapshot?.delivered == before { try await pause(20) }
-        projector.toggleInput()
+        // A delivery counter can advance just before the runner stalls. Wait
+        // for a fresh presentation before the one explicit enable command.
+        for _ in 0..<200 {
+            guard projector.running, projector.ready, !projector.verifyingWindow else { break }
+            if let delivered = projector.timingSnapshot?.delivered, delivered > before,
+               projector.freshForInputProbe {
+                projector.toggleInput()
+                break
+            }
+            try await pause(20)
+        }
         guard projector.inputEnabled, projector.cursorBridgeActive, !projector.cagedForProbe else {
             throw ProjectionError("Could not arm idle projection. \(projector.diagnosticDetail)")
         }

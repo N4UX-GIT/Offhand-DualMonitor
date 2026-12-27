@@ -112,6 +112,8 @@ import WorkspaceProjection
 
     func resumeCallbackForProbe() { cursorBridge?.deferTapRepairForProbe = false }
 
+    var freshForInputProbe: Bool { !validationExpired && frames.allowsInput(at: uptime) }
+
     var cagedForProbe: Bool { cursorBridge?.isCaged == true }
 
     // Force the normal tick immediately so a blocked main loop cannot deliver
