@@ -25,9 +25,9 @@ extension ThreeMonitorProbe {
         }
     }
 
-    // Clicks enter from an idle, armed desktop during validation. Drags
-    // already have a button down when the read starts. Only the runner
-    // posts input. The client independently samples the cursor and buttons.
+    // Complete hover and authorization before timing the gesture. Clicks
+    // start during validation. Drags already have a button down when the
+    // read starts. The client independently timestamps every receipt.
     @available(macOS 14, *)
     private func gestureDelay(_ gesture: Gesture, role: String, projector: WorkspaceProjector,
                               game: ProjectedGame, client: ClientProcess) async throws {
@@ -72,7 +72,7 @@ extension ThreeMonitorProbe {
 
         var withdrawals = 0, denials = 0
         projector.withdrawCoverage = { withdrawals += 1 }
-        func delay() async throws {
+        func delay() async throws -> UInt64 {
             gate.enter()
             blocked = true
             projector.delayProbeSignals = (entered, finished)
@@ -87,6 +87,11 @@ extension ThreeMonitorProbe {
                 try await pause(10)
             }
             try await waitFor(entered)
+            let deadline = try XCTUnwrap(projector.deadlineForProbe)
+            guard projector.inputEnabled, projector.cagedForProbe, DispatchTime.now() < deadline else {
+                throw ProjectionError("\(label) validation expired before gesture")
+            }
+            return deadline.uptimeNanoseconds
         }
 
         try await armOnPhysicalScreen(projector)
@@ -104,7 +109,6 @@ extension ThreeMonitorProbe {
             return reply
         }
 
-        if !gesture.drag { try await delay() }
         let move = try event(.mouseMoved, at: entry)
         move.setIntegerValueField(.mouseEventDeltaX, value: 1)
         move.post(tap: .cghidEventTap)
@@ -112,7 +116,10 @@ extension ThreeMonitorProbe {
         for _ in 0..<20 where !near(cursor(hover), expected) { hover = try await client.observe() }
         let start = cursor(hover)
         try game.authorizeInput()
-        guard hover.pid == game.pid, hover.windowID == game.windowID, hover.pressedButtons == 0,
+        var deadline: UInt64 = 0
+        if !gesture.drag { deadline = try await delay() }
+        guard let current = CGEvent(source: nil)?.location, near(current, start),
+              hover.pid == game.pid, hover.windowID == game.windowID, hover.pressedButtons == 0,
               NSEvent.pressedMouseButtons == 0, projector.inputEnabled, projector.cagedForProbe,
               view.sourceRect.contains(start), near(start, expected) else {
             throw ProjectionError("\(label) unsafe start \(start), expected \(expected). \(projector.diagnosticDetail)")
@@ -130,7 +137,7 @@ extension ThreeMonitorProbe {
             throw ProjectionError("\(label) expected down mask=\(mask), got \(pressed.pressedButtons) runner=\(NSEvent.pressedMouseButtons) receipts=\(pressed.systemEvents.dropFirst(count))")
         }
         if gesture.drag {
-            try await delay()
+            deadline = try await delay()
             end = CGPoint(x: start.x + 53, y: start.y + 29)
             guard projector.inputEnabled, projector.cagedForProbe, view.sourceRect.contains(end),
                   NSEvent.pressedMouseButtons == mask else { throw ProjectionError("\(label) unsafe drag") }
@@ -156,7 +163,6 @@ extension ThreeMonitorProbe {
             let clicked = try await observe(2)
             XCTAssertEqual(clicked.pressedButtons, 0)
         }
-        XCTAssertTrue(projector.inputEnabled && projector.cagedForProbe, "\(label) missed delay")
         for _ in 0..<160 where projector.running { try await pause(25) }
         let stopped = try await observe(sequence.count)
         XCTAssertEqual(stopped.systemEvents.dropFirst(count).map(\.type), sequence.map { $0.type.rawValue }, label)
@@ -179,6 +185,15 @@ extension ThreeMonitorProbe {
         // A future deferred return can move to the original panel after up.
         // Never accept a jump to an unrelated point or a lost completed click.
         XCTAssertTrue(near(cursor(after), entry) || (held && near(cursor(after), end)), label)
+        // Use the same monotonic clock in both processes. The observation
+        // file can arrive late even when the gesture arrived on time.
+        let times = after.systemReceiptTimes.dropFirst(count)
+        XCTAssertEqual(times.count, sequence.count, label)
+        let offsets = times.map { (Int64($0) - Int64(deadline)) / 1_000_000 }
+        for time in held ? times.dropLast() : times {
+            XCTAssertLessThan(time, deadline, "\(label) late receipt \(offsets) ms")
+        }
+        if held { XCTAssertGreaterThan(try XCTUnwrap(times.last), deadline, label) }
         XCTAssertEqual(after.pressedButtons, 0)
         XCTAssertEqual(NSEvent.pressedMouseButtons, 0)
         XCTAssertFalse(projector.running || projector.ready || projector.inputEnabled || projector.cursorBridgeActive)
@@ -188,7 +203,7 @@ extension ThreeMonitorProbe {
         XCTAssertEqual(denials, 1)
         XCTAssertEqual(withdrawals, 1)
         XCTAssertNil(projector.validatedCoverage(pid: game.pid))
-        print("GESTURE-PROBE \(label) events=\(received.map(\.type)) maskAtStop=\(stopped.pressedButtons) afterUp=\(after.pressedButtons) cursor=\(cursor(after)) onSource=\(game.displayFrame.contains(cursor(after))) \(projector.validationSummary)")
+        print("GESTURE-PROBE \(label) events=\(received.map(\.type)) relativeMs=\(offsets) maskAtStop=\(stopped.pressedButtons) afterUp=\(after.pressedButtons) cursor=\(cursor(after)) onSource=\(game.displayFrame.contains(cursor(after))) \(projector.validationSummary)")
     }
 }
 #endif

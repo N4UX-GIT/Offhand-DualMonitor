@@ -3,6 +3,7 @@ import AppKit
 // A separate AppKit application, compiled only on the disposable Mac runner.
 final class ClientView: NSView {
     var systemEvents: [ProbeInput] = []
+    var systemReceiptTimes: [UInt64] = []
     var replayEvents: [ProbeInput] = []
     private var replaying = false
     var animated = false
@@ -83,7 +84,11 @@ final class ClientView: NSView {
         let receipt = ProbeInput(type: cg.type.rawValue, point: point,
             vertical: wheel ? Int32(cg.getIntegerValueField(.scrollWheelEventDeltaAxis1)) : 0,
             horizontal: wheel ? Int32(cg.getIntegerValueField(.scrollWheelEventDeltaAxis2)) : 0)
-        if replaying { replayEvents.append(receipt) } else { systemEvents.append(receipt) }
+        if replaying { replayEvents.append(receipt) }
+        else {
+            systemReceiptTimes.append(DispatchTime.now().uptimeNanoseconds)
+            systemEvents.append(receipt)
+        }
     }
 
     override func mouseDown(with event: NSEvent) { record(event) }
@@ -180,7 +185,8 @@ let deadline = ProcessInfo.processInfo.systemUptime + (runScene || CommandLine.a
     let report = ProbeReply(sequence: command.sequence, pid: ProcessInfo.processInfo.processIdentifier,
         windowID: UInt32(window.windowNumber), frame: window.frame, cursor: NSEvent.mouseLocation,
         pressedButtons: NSEvent.pressedMouseButtons,
-        systemEvents: view.systemEvents, replayEvents: view.replayEvents,
+        systemEvents: view.systemEvents, systemReceiptTimes: view.systemReceiptTimes,
+        replayEvents: view.replayEvents,
         renderer: runScene ? (view.scene == nil ? "AppKit" : "Metal") : "patch",
         submissions: view.submissions, draws: view.draws, peakDrawGapMS: Int((view.peakDrawGap * 1000).rounded()), longDrawGaps: view.longDrawGaps)
     view.submissions.removeAll(keepingCapacity: true)

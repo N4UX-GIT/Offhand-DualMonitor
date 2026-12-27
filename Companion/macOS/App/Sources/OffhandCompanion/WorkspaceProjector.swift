@@ -112,6 +112,7 @@ import WorkspaceProjection
 
     func resumeCallbackForProbe() { cursorBridge?.deferTapRepairForProbe = false }
 
+    var deadlineForProbe: DispatchTime? { validationDeadline }
     var freshForInputProbe: Bool { !validationExpired && frames.allowsInput(at: uptime) }
 
     var cagedForProbe: Bool { cursorBridge?.isCaged == true }
