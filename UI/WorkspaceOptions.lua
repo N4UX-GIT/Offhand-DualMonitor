@@ -307,201 +307,6 @@ local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, opt
     return box
 end
 
-local function BuildZoneOverlay(Text, Button, labels, options)
-    local zones, L = Offhand.WorkspaceZones, Offhand.L
-    local controls = Offhand.UIControls
-    local CreateFrame = controls.CreateFrame
-    local overlay = CreateFrame("Frame", "OffhandZoneEditor", UIParent)
-    overlay:SetAllPoints(UIParent)
-    overlay:SetFrameStrata("FULLSCREEN_DIALOG")
-    overlay:EnableMouse(false)
-    overlay:Hide()
-    if UISpecialFrames then table.insert(UISpecialFrames, overlay:GetName()) end
-
-    local session, drag, panelDrag
-    local outlines, handles = {}, {}
-    local function Fill(frame, layer, r, g, b, a)
-        local texture = frame:CreateTexture(nil, layer)
-        texture:SetAllPoints(frame)
-        texture:SetColorTexture(r, g, b, a)
-        return texture
-    end
-    local toolbar = CreateFrame("Frame", nil, overlay)
-    toolbar:SetSize(460, 94)
-    toolbar:SetFrameLevel(overlay:GetFrameLevel()+4)
-    Fill(toolbar,"BACKGROUND",.06,.08,.12,.96)
-    local status = Text(toolbar,L.WORKSPACE_ZONES_OVERLAY_HELP,12,-10,436)
-    local apply, cancel
-    local function SetStatus(message)
-        status:SetText(message)
-        local buttonTop = 18 + controls.FitCompactParagraph(status, message, 436)
-        apply:SetPoint("TOPLEFT", toolbar, "TOPLEFT", 112, -buttonTop)
-        cancel:SetPoint("TOPLEFT", toolbar, "TOPLEFT", 238, -buttonTop)
-        toolbar:SetHeight(buttonTop + 36)
-    end
-    local function Current()
-        local db = Offhand.db
-        return session and db == session.db and db.enabled and zones:Layout() == session.applied
-            and (db.workspaceProfiles and db.workspaceProfiles.active) == session.profile
-            and not InCombatLockdown()
-    end
-    local function StopDrag()
-        if drag then drag.handle:SetScript("OnUpdate",nil); drag=nil end
-    end
-    overlay:SetScript("OnHide",function()
-        StopDrag()
-        panelDrag, session = nil, nil
-    end)
-    for _, event in ipairs({"PLAYER_REGEN_DISABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do
-        overlay:RegisterEvent(event)
-    end
-    overlay:SetScript("OnEvent",function() overlay:Hide() end)
-
-    apply = Button(toolbar,APPLY or L.WORKSPACE_ZONES_APPLY,112,-56,110,function()
-        if not Current() then overlay:Hide(); return end
-        StopDrag()
-        local ok, err, panel = zones:Apply(session.draft)
-        if ok then
-            overlay:Hide()
-            UI:Refresh()
-        else
-            SetStatus(string.format(L[err],labels[panel] or L.WORKSPACE_ZONES_TITLE))
-        end
-    end)
-    cancel = Button(toolbar,CANCEL or L.REGION_SCALE_CANCEL,238,-56,110,function() overlay:Hide() end)
-
-    local function Place(frame,left,bottom,right,top)
-        frame:SetPoint("BOTTOMLEFT",overlay,"BOTTOMLEFT",left,bottom)
-        frame:SetSize(math.max(1,right-left),math.max(1,top-bottom))
-        frame:Show()
-    end
-    local function Draw()
-        local metrics = Offhand.Viewport:GetMetrics()
-        local leaves, dividers = zones:Bounds(session.draft,metrics)
-        if not leaves then overlay:Hide(); return end
-        session.dividers, session.leaves = dividers, leaves
-        local left, top, right = leaves[1][1], leaves[1][4], leaves[1][3]
-        for index, leaf in ipairs(leaves) do
-            local frame = outlines[index]
-            Place(frame,leaf[1],leaf[2],leaf[3],leaf[4])
-            local width = math.max(1, leaf[3] - leaf[1] - 16)
-            frame.label:SetWidth(width)
-            if leaf.panel then frame.label:Hide() else frame.label:Show() end
-            frame.panel:SetWidth(math.min(210, width))
-            frame.panel:SetText(labels[leaf.panel] or "")
-            if leaf.panel then frame.panel:Show() else frame.panel:Hide() end
-            left, top, right = math.min(left,leaf[1]), math.max(top,leaf[4]), math.max(right,leaf[3])
-        end
-        local gameLeft, gameRight = metrics.gameLeft or left, metrics.gameRight or right
-        toolbar:SetPoint("TOP",overlay,"BOTTOMLEFT",(gameLeft+gameRight)/2,(metrics.gameTop or top)-8)
-        for index, handle in ipairs(handles) do
-            local divider = dividers[index]
-            if not divider then handle:Hide()
-            elseif divider.axis == "x" then
-                Place(handle,divider.at-5,divider.bottom,divider.at+5,divider.top)
-            else
-                Place(handle,divider.left,divider.at-5,divider.right,divider.at+5)
-            end
-        end
-        for index = #leaves+1, #outlines do outlines[index]:Hide() end
-    end
-
-    local function Cursor(axis)
-        local x,y = GetCursorPosition()
-        return (axis=="x" and x or y)/UIParent:GetEffectiveScale()
-    end
-    local function Track()
-        if not drag or not drag.active then return end
-        if not Current() then overlay:Hide(); return end
-        local divider = drag.divider
-        if zones:ResizeDivider(session.draft,divider,divider.at+Cursor(divider.axis)-drag.cursor) then
-            if status:GetText() ~= L.WORKSPACE_ZONES_OVERLAY_HELP then
-                SetStatus(L.WORKSPACE_ZONES_OVERLAY_HELP)
-            end
-            Draw()
-        end
-    end
-    local function Release() Track(); StopDrag() end
-    for index = 1, zones.maxZones do
-        local frame = CreateFrame("Frame",nil,overlay)
-        frame:EnableMouse(false)
-        Fill(frame,"BACKGROUND",.12,.25,.33,.14)
-        for side, points in ipairs({{"TOPLEFT","TOPRIGHT"},{"BOTTOMLEFT","BOTTOMRIGHT"},
-            {"TOPLEFT","BOTTOMLEFT"},{"TOPRIGHT","BOTTOMRIGHT"}}) do
-            local line = frame:CreateTexture(nil,"ARTWORK")
-            line:SetPoint(points[1],frame,points[1]); line:SetPoint(points[2],frame,points[2])
-            line:SetColorTexture(.44,.79,.91,.95)
-            if side<=2 then line:SetHeight(2) else line:SetWidth(2) end
-        end
-        frame.label = Text(frame,L.WORKSPACE_ZONES_EMPTY,8,-9,1)
-        local panel = Button(frame,"",8,-8,152,function() end)
-        panel:SetFrameLevel(overlay:GetFrameLevel()+2)
-        panel:RegisterForDrag("LeftButton")
-        panel:SetScript("OnDragStart",function(self)
-            if not Current() then return end
-            local leaf = session.leaves[index]
-            if leaf and leaf.panel then
-                panelDrag = leaf.path
-                self:LockHighlight()
-            end
-        end)
-        panel:SetScript("OnDragStop",function(self)
-            self:UnlockHighlight()
-            local source = panelDrag
-            panelDrag = nil
-            if not source or not Current() then return end
-            local x, y = Cursor("x"), Cursor("y")
-            for _, leaf in ipairs(session.leaves) do
-                if x >= leaf[1] and x < leaf[3] and y >= leaf[2] and y < leaf[4] then
-                    if zones:SwapDraft(session.draft,source,leaf.path) then
-                        SetStatus(L.WORKSPACE_ZONES_OVERLAY_HELP)
-                        Draw()
-                    end
-                    return
-                end
-            end
-        end)
-        panel:SetScript("OnHide",function(self) self:UnlockHighlight() end)
-        frame.panel = panel
-        outlines[index] = frame
-        if index<zones.maxZones then
-            local handle = CreateFrame("Button",nil,overlay)
-            handle:SetFrameLevel(overlay:GetFrameLevel()+3)
-            Fill(handle,"ARTWORK",.16,.55,.70,.85)
-            Fill(handle,"HIGHLIGHT",.62,.87,.96,.8)
-            handle:RegisterForDrag("LeftButton")
-            handle:SetScript("OnMouseDown",function(self,button)
-                if button~="LeftButton" or not Current() then return end
-                StopDrag()
-                local divider=session.dividers[index]
-                if divider then drag={handle=self,divider=divider,cursor=Cursor(divider.axis)} end
-            end)
-            handle:SetScript("OnDragStart",function(self)
-                if not drag or drag.handle~=self then return end
-                drag.active=true
-                self:SetScript("OnUpdate",Track)
-                Track()
-            end)
-            handle:SetScript("OnDragStop",Release)
-            handle:SetScript("OnMouseUp",function(_,button) if button=="LeftButton" then Release() end end)
-            handles[index]=handle
-        end
-    end
-
-    return function(draft)
-        local db = Offhand.db
-        if not db or not db.enabled or InCombatLockdown()
-            or not zones:Bounds(draft,Offhand.Viewport:GetMetrics()) then return end
-        overlay:Hide()
-        session={draft=zones:Copy(draft),applied=zones:Layout(),db=db,
-            profile=db.workspaceProfiles and db.workspaceProfiles.active}
-        if options.Close then options:Close() end
-        SetStatus(L.WORKSPACE_ZONES_OVERLAY_HELP)
-        overlay:Show()
-        Draw()
-    end
-end
-
 function UI.Build(tabs,card,options)
     local L=Offhand.L
     local Controls=Offhand.UIControls
@@ -802,9 +607,7 @@ function UI.Build(tabs,card,options)
         zoneCard = card(tabs.panels,L.WORKSPACE_ZONES_TITLE,350,L.WORKSPACE_ZONES_HELP)
         local help = Text(zoneCard,L.WORKSPACE_ZONES_HELP,12,-34,628)
         local draft, applied, profile, selected
-        local labels = {WorldMapFrame=L.WORKSPACE_ROUTE_MAP,ContainerFrameCombinedBags=L.WORKSPACE_ZONES_BAGS,
-            CharacterFrame=L.WORKSPACE_ROUTE_CHARACTER,PlayerSpellsFrame=L.WORKSPACE_ROUTE_SPELLS,
-            PrimaryChatWindow=L.WORKSPACE_ZONES_CHAT}
+        local labels = zones:Labels()
         local function Sync()
             local current = zones:Layout()
             if not draft or current ~= applied or profile ~= Offhand.db then
@@ -823,9 +626,9 @@ function UI.Build(tabs,card,options)
             Sync()
             return selected and draft.nodes[selected:sub(1,-2)]
         end
-        local slider = Controls.CreateNativeSlider(zoneCard,L.WORKSPACE_ZONES_DIVIDER,20,80,1,
+        local slider = Controls.CreateNativeSlider(zoneCard,L.WORKSPACE_ZONES_DIVIDER,20,80,.01,
             function() local node=Divider(); return node and node.percent or 50 end,
-            function(value) local node=Divider(); if node then node.percent=value; UI:Refresh() end end,"%.0f")
+            function(value) local node=Divider(); if node then node.percent=value; UI:Refresh() end end,"%.2f")
         slider:SetWidth(270)
         slider.applyLayout = function() end
         local spacing = Controls.CreateNativeSlider(zoneCard,L.WORKSPACE_ZONES_SPACING,0,zones.maxInset,1,
@@ -841,7 +644,7 @@ function UI.Build(tabs,card,options)
         end
         local apply = Action(L.WORKSPACE_ZONES_APPLY,12,function() Complete(zones:Apply(draft)) end)
         local disable = Action(L.WORKSPACE_ZONES_DISABLE,168,function() Complete(zones:Disable()) end)
-        local showOverlay = BuildZoneOverlay(Text,Button,labels,options)
+        local showOverlay = Offhand.BuildZoneOverlay(Text,Button,labels,options)
         openZones = function()
             Sync()
             showOverlay(draft)
@@ -882,12 +685,14 @@ function UI.Build(tabs,card,options)
             local scale=board:GetEffectiveScale()
             return x/scale-board:GetLeft(),y/scale-board:GetBottom()
         end
-        local buttons={}
+        local buttons, measurements={}, {}
         for index=1,zones.maxZones do
             local button=Button(board,"",0,0,100,function()
                 local leaf=preview and preview[index]
                 if leaf then selected=leaf.path; UI:Refresh() end
             end)
+            button.footprint=button:CreateTexture(nil,"ARTWORK")
+            button.footprint:SetColorTexture(.2,.85,.65,.2)
             button:RegisterForDrag("LeftButton")
             button:SetScript("OnDragStart",function()
                 local leaf=preview and preview[index]
@@ -937,7 +742,8 @@ function UI.Build(tabs,card,options)
         refreshers[#refreshers+1] = function()
             local current=Sync()
             local metrics=Offhand.Viewport and Offhand.Viewport:GetMetrics()
-            local available=zones:Bounds(draft,metrics) ~= nil
+            local bounds=zones:Bounds(draft,metrics)
+            local available=bounds ~= nil
             local editable=available and not InCombatLockdown()
             local message=available and L.WORKSPACE_ZONES_HELP or L.WORKSPACE_ZONES_NEEDS_SPAN
             local row=34+Controls.FitCompactParagraph(help,message,628)+12
@@ -969,6 +775,21 @@ function UI.Build(tabs,card,options)
                     button:SetText(labels[leaf.panel] or L.WORKSPACE_ZONES_EMPTY)
                     button:SetPoint("TOPLEFT",board,"TOPLEFT",leaf[1],leaf[4]-144)
                     button:SetSize(math.max(2,leaf[3]-leaf[1]-3),math.max(2,leaf[4]-leaf[2]-3))
+                    local real=editable and bounds[index]
+                    local name=leaf.panel
+                    if real and name and not (IsMouseButtonDown and IsMouseButtonDown("LeftButton")) then
+                        local measure=zones:MeasurePanel(name)
+                        measurements[name]=measure and measure.frame:IsShown() and measure or nil
+                    end
+                    local rect=real and measurements[name] and zones:Geometry(measurements[name],real,draft)
+                    local mark=button.footprint
+                    if rect then
+                        local sx=button:GetWidth()/(real[3]-real[1])
+                        local sy=button:GetHeight()/(real[4]-real[2])
+                        mark:SetPoint("TOPLEFT",button,"TOPLEFT",(rect.left-real[1])*sx,(rect.top-real[4])*sy)
+                        mark:SetSize(math.max(1,rect.width*sx),math.max(1,rect.height*sy))
+                        mark:Show()
+                    else mark:Hide() end
                     button:SetEnabled(editable)
                     if leaf.path == selected then button:LockHighlight() else button:UnlockHighlight() end
                     button:Show()

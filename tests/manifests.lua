@@ -182,7 +182,8 @@ for i,file in ipairs(main) do if file=="UI/WorkspaceOptions.lua" then workspaceO
 assert(controlsIndex and optionsActionsIndex and workspaceOptionsIndex and optionsIndex
         and main[controlsIndex+1]=="UI/WorkspaceScaleControls.lua"
         and controlsIndex + 2 == optionsActionsIndex
-        and optionsActionsIndex + 1 == workspaceOptionsIndex
+        and main[optionsActionsIndex + 1] == "UI/WorkspaceZoneEditor.lua"
+        and optionsActionsIndex + 2 == workspaceOptionsIndex
         and workspaceOptionsIndex + 2 == optionsIndex
         and main[optionsIndex - 1] == "UI/AddonWindowSelection.lua",
     "shared controls and settings actions must load immediately before Options")

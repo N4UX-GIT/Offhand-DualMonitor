@@ -1,6 +1,5 @@
 ## Interface: 30300, 120200, 120107, 120105, 120100, 120007, 120005, 16001, 50504, 40402, 30405, 38000, 20506, 11508, 11509
-## Title: |cffffbd0aOffhand|r |cffffffff[Dual-Screen and Multi-Monitor UI]|r [QA zones-border-layout-qa4]
-## X-Offhand-Candidate: zones-border-layout-qa4
+## Title: |cffffbd0aOffhand|r |cffffffff[Dual-Screen and Multi-Monitor UI]|r
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
@@ -116,6 +115,7 @@ UI\Themes.lua
 UI\Controls.lua
 UI\WorkspaceScaleControls.lua
 UI\OptionsActions.lua
+UI\WorkspaceZoneEditor.lua
 UI\WorkspaceOptions.lua
 UI\AddonWindowSelection.lua
 UI\Options.lua
