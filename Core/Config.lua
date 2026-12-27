@@ -816,9 +816,16 @@ function ForeverPersistence:SeedSessionFallback()
     self:SaveDisplayFlags(Offhand.db)
 end
 
+local function BeforeEnablementChange(enabled)
+    if enabled ~= true and Offhand.db and Offhand.db.enabled and Offhand.RestoreLayoutBeforeDisable then
+        Offhand:RestoreLayoutBeforeDisable()
+    end
+end
+
 function Offhand:SetEnabled(enabled)
     if enabled~=true and Offhand.WorkspaceScale then Offhand.WorkspaceScale:RestoreAll() end
     if not Offhand.db then return end
+    BeforeEnablementChange(enabled)
     Offhand.db.enabled = enabled == true
     -- Only an explicit disable is an opt-out, not the fresh profile default.
     Offhand.db.automaticSetupSuppressed = enabled ~= true
@@ -1029,7 +1036,7 @@ function Offhand:EnsureCharacterIdentity()
             characterGUID = previous, mainhandLayout = record,
             editModeLayoutName = OffhandCharDB.editModeLayoutName,
         }
-        for _, key in ipairs({"mainhandLayout", "mainhandLayoutsByMode", "editModeLayoutName", "mainhandWindowedLayout",
+        for _, key in ipairs({"temporaryHUD", "originalLayout", "mainhandLayout", "mainhandLayoutsByMode", "editModeLayoutName", "mainhandWindowedLayout",
             "mainhandWindowedManualLayout", "foreverEditModeLayoutName", "foreverEditModeLayoutID",
             "foreverEditModeLayoutNameGamepad", "foreverEditModeLayoutIDGamepad",
             "foreverEditModeLegacyRecovery", "foreverEditModeRecovery", "mainhandLayoutDeferred",
@@ -1373,6 +1380,7 @@ function Offhand:SetProfile(name)
         OffhandDB.profiles[name] = CopyDefaults(defaultSettings, {})
     end
     OffhandCharDB.activeProfile = name
+    BeforeEnablementChange(OffhandDB.profiles[name].enabled)
     Offhand.db = OffhandDB.profiles[name]
     CopyDefaults(defaultSettings, Offhand.db)
     ForeverPersistence:SaveDisplayFlags(Offhand.db)
@@ -1421,6 +1429,7 @@ function Offhand:CopyProfile(sourceName)
         end
     end
     
+    BeforeEnablementChange(OffhandDB.profiles[dest].enabled)
     Offhand.db = OffhandDB.profiles[dest]
     CopyDefaults(defaultSettings, Offhand.db)
     ForeverPersistence:SaveDisplayFlags(Offhand.db)
@@ -1433,6 +1442,7 @@ end
 function Offhand:ResetConfig()
     local L = Offhand.L or setmetatable({}, { __index = function(t, k) return k end })
     local current = (OffhandCharDB and OffhandCharDB.activeProfile) or "Default"
+    BeforeEnablementChange(defaultSettings.enabled)
     OffhandDB.profiles[current] = CopyDefaults(defaultSettings, {})
     Offhand.db = OffhandDB.profiles[current]
     ForeverPersistence:SaveDisplayFlags(Offhand.db)

@@ -116,7 +116,15 @@ local function IsModernDock(manager, original)
         and math.abs(original[4] - a.offsetX) < .01 and math.abs(original[5] - a.offsetY) < .01
 end
 
+function Offhand.UpdateProviderChatPosition(disabling)
+    if not Offhand.Bridges or not Offhand.Bridges.SavePrimaryChatPosition or not Offhand.isForever or not OffhandCharDB or InCombatLockdown() then return end
+    if disabling or (OffhandCharDB.chattySpanPosition and Offhand.db and Offhand.db.enabled) then
+        Offhand.Bridges:SavePrimaryChatPosition(disabling)
+    end
+end
+
 function Chat.UpdateMainhandBounds(metrics)
+    if metrics and metrics.isSpanned and not (OffhandCharDB and OffhandCharDB.temporaryHUD) and Offhand.UpdateProviderChatPosition then Offhand.UpdateProviderChatPosition(false) end
     local frame, db = ChatFrame1, Offhand.db
     if not db or not Chat.IsForeverPrimary(frame) or InCombatLockdown()
         or frame:IsForbidden() or MOVING_CHATFRAME == frame then return end

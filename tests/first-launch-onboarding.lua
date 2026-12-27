@@ -138,6 +138,23 @@ assert(addon.foreverPersistenceDiagnostics.source == "session-fallback"
         and addon.db.automaticSetupSuppressed == true and addon.opened == 0,
     "complete Forever snapshot recovery must preserve the explicit setup opt-out")
 do
+    local restores = 0
+    addon.RestoreLayoutBeforeDisable = function() restores = restores + 1 end
+    addon:SetEnabled(true)
+    addon:SetEnabled(false)
+    addon:SetEnabled(false)
+    addon:SetEnabled(true)
+    addon:SetProfile("Inactive")
+    addon:SetEnabled(true)
+    addon:ResetConfig()
+    assert(restores == 3, "restore once per transition to disabled, including profile changes")
+    OffhandCharDB.originalLayout = {name="Original", export="saved layout", ownerGUID="Player-1"}
+    OffhandDB.onboarding.layoutNoticeAccepted = true
+    assert(addon.ForeverPersistence:SaveProfileSnapshot(true))
+    addon = NewAddon({foreverPersistenceRevision=0})
+    assert(OffhandCharDB.originalLayout.export == "saved layout" and OffhandDB.onboarding.layoutNoticeAccepted)
+end
+do
     -- Reload checkpoints use real Config persistence, including Forever's
     -- missing-SavedVariables fallback. New module means a fresh UI session.
     cvars = {}

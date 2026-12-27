@@ -169,6 +169,10 @@ end
 -- The layout refresh runs with geometry writes suspended. Give deferred
 -- providers one opportunity to resume without replaying the full refresh.
 -- fontRatio is present only when both reference fonts drifted together.
+function Bridges:SavePrimaryChatPosition(disabling)
+    for _, id in ipairs(order) do Call(id, "SavePrimaryChatPosition", disabling) end
+end
+
 function Bridges:DisplaySettled(fontRatio)
     for _, id in ipairs(order) do Call(id, "DisplaySettled", fontRatio) end
 end

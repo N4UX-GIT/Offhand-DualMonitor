@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## AllowLoadGameType: camelot
-## Title: |cffffbd0aOffhand|r |cffffffff[Multi-Monitor Setup]|r
+## Title: |cffffbd0aOffhand|r |cffffffff[Multi-Monitor Setup]|r [QA zones-border-layout-qa4]
+## X-Offhand-Candidate: zones-border-layout-qa4
 ## Notes: Keep gameplay on one screen and move maps, bags, chat, and other supported UI panels to another.
 ## Author: N4UX (Noggaholic)
 ## Version: 2.1.5
@@ -46,6 +47,7 @@ Core\WorkspaceRouting.lua
 Core\WorkspaceZones.lua
 Core\Viewport.lua
 Core\TopologyDetection.lua
+Core\SpanFonts.lua
 Core\CenterGuide.lua
 Core\PopupBounds.lua
 Core\MainhandGeometry.lua

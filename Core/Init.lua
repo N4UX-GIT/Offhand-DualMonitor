@@ -741,6 +741,7 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         or popupKey == "OFFHAND_HUD_SETUP_REMINDER"
         or popupKey == "OFFHAND_GAMEPAD_AIM"
         or popupKey == "OFFHAND_CHARACTER_SETUP"
+        or popupKey == "OFFHAND_LAYOUT_BACKUP"
         or (popupKey ~= nil and Offhand.HUDTransfer and Offhand.HUDTransfer.reloadPopup == popupKey)
         or readyPopup
         or displayOffer
@@ -1332,7 +1333,14 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
     local approval
     -- Preserve StaticPopup's click ordering for a plain keyboard restore too.
     definition.offhandAcceptBeforeHide = kind == "restore" or gamepad or nil
-    if kind == "fallback" then
+    if session and session.temporary then
+        definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
+        definition.offhandAcceptBeforeHide = true
+        definition.button1 = Offhand.L["BTN_APPLY_LAYOUT"]
+        definition.button2 = Offhand.L["FOREVER_KEEP_CURRENT_LAYOUT"]
+        definition.text = Offhand.L[kind == "restore" and "FOREVER_RESTORE_LAYOUT_TEXT" or "TEMPORARY_HUD_TEXT"]
+        approval = {session=session}
+    elseif kind == "fallback" then
         definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
         definition.button1 = gamepad and (_G.LAYOUT_STYLE_GAMEPAD or fallbackName) or Offhand.L["FOREVER_USE_MODERN"]
         local text = Offhand.L[gamepad and "FOREVER_GAMEPAD_SINGLE_SCREEN_LAYOUT_TEXT"
@@ -1721,6 +1729,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "PLAYER_LOGIN" then
         if Offhand.EnsureCharacterIdentity then Offhand:EnsureCharacterIdentity() end
+        if Offhand.Mainhand and Offhand.Mainhand.InitializeLayoutBackup then Offhand.Mainhand:InitializeLayoutBackup() end
         if Offhand.WhatsNew and Offhand.WhatsNew.RememberSpanWriter then
             Offhand.WhatsNew:RememberSpanWriter()
         end
@@ -2053,6 +2062,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         Offhand._displayGeometryGeneration = (Offhand._displayGeometryGeneration or 0) + 1
         local generation = Offhand._displayGeometryGeneration
         Offhand._displayGeometryTransitionActive = true
+        if Offhand.SpanFonts then Offhand.SpanFonts:OnDisplayChanged(false) end
         local library = Offhand.EditModeLibrary
         if library and library.DismissDisplayOffer then library:DismissDisplayOffer() end
         if Offhand._displayDebounceTimer and Offhand._displayDebounceTimer.Cancel then
@@ -2098,6 +2108,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                     if Offhand.Viewport and Offhand.Viewport.RememberForeverFonts then
                         Offhand.Viewport:RememberForeverFonts()
                     end
+                    if Offhand.SpanFonts then Offhand.SpanFonts:OnDisplayChanged(true, displayMetrics) end
                     if Offhand.isForever or (library and library.ObserveDisplay and library:HasLinks()) then
                         if Offhand.isRetail and not Offhand.isForever then
                             Offhand.Mainhand:UpdateWindowModeLayout(displayMetrics)
@@ -2192,6 +2203,7 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         if Offhand.CanvasChat and Offhand.CanvasChat.UpdateMainhandBounds then
             Offhand.CanvasChat.UpdateMainhandBounds(metrics)
         end
+        if Offhand.SpanFonts then Offhand.SpanFonts:Update(metrics) end
         if Offhand.Mainhand and Offhand.Mainhand.UpdateWindowModeLayout then
             Offhand.Mainhand:UpdateWindowModeLayout(metrics)
         end
@@ -2254,6 +2266,16 @@ SlashCmdList["OFFHAND"] = function(msg)
     local input = strtrim(msg or "")
     msg = input:lower()
     local cmd, arg = strsplit(" ", msg, 2)
+    if msg == "backup" and Offhand.Mainhand and Offhand.Mainhand.GetOriginalLayoutExport then
+        local text, name = Offhand.Mainhand:GetOriginalLayoutExport()
+        if not text then Offhand:Print(L["LAYOUT_NOTICE_unsupported"]); return end
+        StaticPopupDialogs["OFFHAND_LAYOUT_BACKUP"] = {
+            text = "%s", button1 = L["BTN_CLOSE"], gamepadEditBoxText = text,
+            timeout = 0, whileDead = true, hideOnEscape = true,
+        }
+        Offhand:ShowPopup("OFFHAND_LAYOUT_BACKUP", name)
+        return
+    end
 
     if msg == "coaspan" and Offhand.isLegacyWrath and Offhand.clientBuild == "12340" then
         local viewport = Offhand.Viewport

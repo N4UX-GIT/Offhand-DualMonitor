@@ -2269,3 +2269,5 @@ after a display refresh, and the 95th-percentile frame interval was at most
 Curator 1.15.0's crate retained both native corners and full-canvas size
 through Offhand's scan. Angler's Journal 1.5.1 loaded, but the selected
 character lacked Fishing, which the vendor requires to open the book.
+
+See the [Forever beta.55 temporary HUD test](audits/temporary-hud-qa3/README.md) for resize, reload and return checks. Repeat the Chattynator offset check when returning at a different UI scale.

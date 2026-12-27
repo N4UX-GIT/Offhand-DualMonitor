@@ -1,4 +1,4 @@
-local addon, namespace = {}, {}
+local addon, namespace, bridge = {}, {}
 local function Yes() return true end
 local function No() return false end
 local version, combat = "250", false
@@ -48,7 +48,7 @@ local h = {
     end,
 }
 addon.API = {
-    BRIDGE_CONTRACT = 1, RegisterAddonData = function() end, IsForeverClient = Yes, RegisterBridge = function() end,
+    BRIDGE_CONTRACT = 1, RegisterAddonData = function() end, IsForeverClient = Yes, RegisterBridge = function(_, b) bridge = b end,
     GetBridgeNamespace = function() return namespace end, GetOptionsWindowHelpers = function() return h end,
     IsLoggingOut = No, IsInputReserved = No, IsGeometryTransitionActive = No, IsControllerOwned = No,
     IsNativeGamepadInterface = No, IsHUDEditing = No,
@@ -75,6 +75,27 @@ assert(zone:Release() and frame.point[2] == UIParent and frame.point[4] == 40 an
 assert(zone:Place(frame, 1250, 730, 1))
 frame.point = {"TOPLEFT", UIParent, "TOPLEFT", 75, -50}
 assert(zone:Release() and frame.point[4] == 75, "Release must yield to a new vendor anchor")
+-- The assigned panel has already wrapped the temporary point on span return.
+OffhandCharDB = {}
+function UIParent:GetWidth() return 2100 end
+frame.ScrollingMessagesWrapper = {}
+frame.IsProtected = No
+function frame:GetNumPoints() return 1 end
+function frame:GetWidth() return 360 end
+function frame:GetHeight() return 190 end
+addon.API.PlaceBridgeWindow = function(_, _, f, p) assert(p[2] == UIParent); f.point = p; return true end
+addon.WorkspaceZones = {HasPanel=Yes, Restore=function(_, f, name)
+    assert(name=="PrimaryChatWindow" and zone:Place(f,1250,730,.9))
+end}
+frame.point = {"BOTTOM",UIParent,"BOTTOM",-270,16}
+bridge:SavePrimaryChatPosition(true)
+assert(OffhandCharDB.chattySpanPosition and windows[1].position[1]=="BOTTOMLEFT")
+assert(zone:Place(frame,1250,730,.9))
+bridge:SavePrimaryChatPosition(false)
+assert(not OffhandCharDB.chattySpanPosition and zone:Matches(frame,1250,730,.9))
+frame:SavePosition()
+assert(windows[1].position[1]=="BOTTOM" and windows[1].position[4]==-270)
+assert(zone:Release() and frame.point[2]==UIParent and frame.point[5]==16)
 version = "251"
 assert(not zone:GetWindow() and not zone:Place(frame, 1250, 730, 1))
 print("PASS: Chattynator zone move, provider save, rollback boundaries and version guard")

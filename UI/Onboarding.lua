@@ -776,6 +776,21 @@ function Onboarding:CreateFrame()
         Offhand.Wizard:UseConfirmedCompanionLayout(adjust)
     end
     nextButton:SetScript("OnClick", function()
+        if f.layoutNotice then
+            if f.layoutNotice == "pending" then
+                f.layoutNotice = Offhand.Mainhand:CaptureOriginalLayout()
+                f:SetPage(1)
+                return
+            end
+            OffhandDB.onboarding.layoutNoticeAccepted = true
+            if Offhand.isForever and Offhand.ForeverPersistence then
+                Offhand.ForeverPersistence:SaveProfileSnapshot(true)
+            end
+            f.layoutNotice = nil
+            f:SetPage(f.afterNotice or 1)
+            f.afterNotice = nil
+            return
+        end
         if f.page == 1 and f.calibrationResumeStep then
             if not SetupInCombat() then Offhand.Wizard:ContinueFromGuide() end
             return
@@ -1291,7 +1306,7 @@ function Onboarding:CreateFrame()
         if nextPage ~= 2 then self.methodDetails = nil end
         self.page = nextPage
         if self.page ~= 1 then self.calibrationResumeStep = nil end
-        if not self.calibrationResumeStep then
+        if not self.layoutNotice and not self.calibrationResumeStep then
             Onboarding:SaveProgress(self.page)
             if self.page <= 2 and RestartPage() then
                 OffhandCharDB.guideRestartPage = self.page
@@ -1417,6 +1432,12 @@ function Onboarding:CreateFrame()
             end
         elseif self.page == 4 then
             self.secondaryActionButton:Show()
+        end
+        if self.layoutNotice then
+            self.stepText:SetText(L["LAYOUT_NOTICE_STEP"])
+            self.pageTitle:SetText(L["LAYOUT_NOTICE_TITLE"])
+            self.pageBody:SetText(L["LAYOUT_NOTICE_" .. self.layoutNotice] .. "\n\n" .. L["LAYOUT_NOTICE_BODY"])
+            self.nextButton:SetText(L[self.layoutNotice == "pending" and "LAYOUT_NOTICE_RETRY" or "LAYOUT_NOTICE_ACCEPT"])
         end
         if self.page == 3 then self:RefreshModeState(true)
         elseif self.page == 4 then self:RefreshPlacementState()
@@ -1603,7 +1624,16 @@ function Onboarding:Open(intent)
         local ready = SetupStatus()
         if not ready or not m or not m.isSpanned or Offhand.SetupPlacement:GetStage() ~= "READY" then resumeStep = 4 end
     end
-    f:SetPage(resumeStep or 1)
+    if Offhand.Mainhand and Offhand.Mainhand.CaptureOriginalLayout and OffhandDB and OffhandDB.onboarding
+        and not OffhandDB.onboarding.layoutNoticeAccepted and not Offhand:IsSetupComplete() then
+        f.layoutNotice = Offhand.Mainhand:CaptureOriginalLayout()
+        f.afterNotice = resumeStep or 1
+        -- Preserve a previously saved step across a close or reload.
+        self:SaveProgress(f.afterNotice)
+    else
+        f.layoutNotice, f.afterNotice = nil, nil
+    end
+    f:SetPage(f.layoutNotice and 1 or resumeStep or 1)
     f:Show()
 end
 

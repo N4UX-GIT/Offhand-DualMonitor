@@ -197,7 +197,17 @@ local companionMetrics = {
     workspacePixelLeft = 0, workspacePixelBottom = 0, workspacePixelWidth = 1440, workspacePixelHeight = 2560,
 }
 addon.Viewport.GetMetrics = function() return companionMetrics end
+local backupState = "pending"
+addon.Mainhand = {CaptureOriginalLayout=function() return backupState end}
 addon.Onboarding:Open()
+local notice = assert(frames.OffhandFirstLaunchFrame)
+assert(notice.layoutNotice == "pending" and notice.nextButton:GetText() == addon.L.LAYOUT_NOTICE_RETRY)
+backupState = "saved"
+notice.nextButton.scripts.OnClick()
+assert(notice.layoutNotice == "saved" and not OffhandDB.onboarding.layoutNoticeAccepted)
+notice.nextButton.scripts.OnClick()
+assert(not notice.layoutNotice and OffhandDB.onboarding.layoutNoticeAccepted)
+addon.Mainhand = nil
 local ob = assert(frames.OffhandFirstLaunchFrame)
 assert(ob:IsShown() and ob.page == 1, "Onboarding opens at Welcome page")
 for _, name in ipairs(UISpecialFrames) do

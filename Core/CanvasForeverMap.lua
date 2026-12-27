@@ -499,6 +499,7 @@ function Adapter.Install(Canvas, services)
                 end
             end
             Canvas:RepairShownWorkspacePanels(map)
+            if Offhand.SpanFonts then Offhand.SpanFonts:RefreshMap(map) end
             local onWorkspace = not zoneOverflow and (zoned or workspacePosition
                 or (not mainPosition and Canvas.IsFrameOnWorkspace and Canvas.IsFrameOnWorkspace(map)))
             if onWorkspace and Offhand.db.persistentWorkspacePanels ~= false then

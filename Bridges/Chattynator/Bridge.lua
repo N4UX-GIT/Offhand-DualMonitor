@@ -397,4 +397,58 @@ function bridge:DisplaySettled()
     if _G.Chattynator or fit or correction or state.frame or zone then self:Refresh("settled") end
 end
 
+-- Persist only the primary window with the provider's own SavePosition.
+-- Release zone anchors before inspecting the underlying user position.
+local function SaveUnzonedPosition(disabling)
+    if fit or state.frame or correction then return end
+    local frame = PrimaryWindow()
+    if not frame or frame == UIParent or frame:IsForbidden() or frame:IsProtected()
+        or not frame.SavePosition or not frame.TabsBar or not frame.ScrollingMessagesWrapper
+        or frame:GetID() ~= 1 or frame:GetNumPoints() ~= 1 then return end
+    local point, relative, to, x, y = frame:GetPoint(1)
+    if relative ~= UIParent or point ~= to then return end
+    local saved = OffhandCharDB.chattySpanPosition
+    local nextPoint, dx, dy, backup
+    if disabling then
+        -- Only recover bottom-centred windows crossing the action bar area.
+        if point ~= "BOTTOM" or y >= 130 or math.abs(x) >= frame:GetWidth()/2 + 400 then return end
+        nextPoint, dx, dy = "BOTTOMLEFT", 8, 40
+        if frame:GetWidth()+dx > UIParent:GetWidth()/2-400 then dy = 140 end
+        backup = {x=x, y=y, windowY=dy, width=frame:GetWidth(), height=frame:GetHeight()}
+    else
+        -- A manual move or resize while disabled supersedes the old anchor.
+        if point ~= "BOTTOMLEFT" or math.abs(x-8) > 0.5 or math.abs(y-saved.windowY) > 0.5
+            or math.abs(frame:GetWidth()-saved.width) > 1 or math.abs(frame:GetHeight()-saved.height) > 1 then
+            OffhandCharDB.chattySpanPosition = nil
+            return
+        end
+        nextPoint, dx, dy = "BOTTOM", saved.x, saved.y
+    end
+    local target = {nextPoint, UIParent, nextPoint, dx, dy}
+    if not API.PlaceBridgeWindow("Chattynator", "disableRecovery", frame, target) then return end
+    if pcall(frame.SavePosition, frame) then
+        OffhandCharDB.chattySpanPosition = backup
+    else
+        API.PlaceBridgeWindow("Chattynator", "disableRecovery", frame, {point, relative, to, x, y})
+    end
+end
+
+function bridge:SavePrimaryChatPosition(disabling)
+    if not ReviewedVersion() or API.IsLoggingOut() or InCombatLockdown() then return end
+    if not disabling and not (OffhandCharDB and OffhandCharDB.chattySpanPosition) then return end
+    -- The workspace can claim chat before the HUD confirmation. Save against
+    -- UIParent, then let the panel wrap the restored point, even on rollback.
+    local frame = zone and zone.frame
+    if frame and not disabling then
+        local h = API.GetOptionsWindowHelpers()
+        if not h or frame ~= PrimaryWindow() or not h.OwnsOptionsPoint(frame, zone) then return end
+    end
+    if not ZoneChat:Release() then return end
+    SaveUnzonedPosition(disabling)
+    local zones = Offhand.WorkspaceZones
+    if frame and not disabling and zones and zones:HasPanel("PrimaryChatWindow") then
+        zones:Restore(frame, "PrimaryChatWindow")
+    end
+end
+
 API.RegisterBridge("Chattynator", bridge)
