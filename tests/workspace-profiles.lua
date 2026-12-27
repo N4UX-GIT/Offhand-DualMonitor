@@ -54,10 +54,23 @@ raw.workspaceProfileID=string.rep('b',32);raw.workspaceProfileName='Second plan'
 p:SyncCompanion(metrics);assert(select(2,p:List())=='companion_'..raw.workspaceProfileID)
 raw.workspaceProfileName='Renamed plan';p:SyncCompanion(metrics)
 assert(addon.db.workspaceProfiles.items['companion_'..raw.workspaceProfileID].name=='Renamed plan')
-raw.workspaceProfileID=string.rep('d',32);raw.workspaceProfileName='Two displays'
-p:SyncCompanion({topologySchema=1,isSpanned=true,companionTopology=true,topologyMode="DUAL_DISPLAY"})
+-- Exercise the actual bridge. A hand-built metrics table hid a missing schema
+-- on the standard two-display path in Forever.
+local bridge={db={enabled=true},isForever=true}
+assert(loadfile('Core/WorkspaceRegions.lua'))('Offhand',bridge)
+assert(loadfile('Core/Viewport.lua'))('Offhand',bridge)
+UIParent={GetWidth=function()return 2560 end,GetHeight=function()return 720 end}
+GetPhysicalScreenSize=function()return 5120,1440 end
+raw={schema=1,mode='DUAL_DISPLAY',physicalWidth=5120,physicalHeight=1440,
+    game={x=2560,y=0,width=2560,height=1440},workspace={x=0,y=0,width=2560,height=1440},
+    workspaceProfileID=string.rep('d',32),workspaceProfileName='Two displays'}
+OffhandCompanionTopology=raw
+local dual=bridge.Viewport:GetMetrics()
+assert(dual.isSpanned and dual.companionTopology and dual.topologyMode=='DUAL_DISPLAY')
+p:SyncCompanion(dual)
 assert(select(2,p:List())=='companion_'..raw.workspaceProfileID,'A named two-display span did not select its preset')
-raw.workspaceProfileID=string.rep('c',32);p:SyncCompanion({topologySchema=1,isSpanned=true,companionTopology=true,topologyMode="SPLIT_ULTRAWIDE"})
+raw.workspaceProfileID=string.rep('c',32);raw.mode='SPLIT_ULTRAWIDE'
+p:SyncCompanion(bridge.Viewport:GetMetrics())
 assert(select(2,p:List())~='companion_'..raw.workspaceProfileID,'A single-display split selected a named preset')
 p:SyncCompanion({topologySchema=2,isSpanned=false})
 assert(select(2,p:List())~='companion_'..raw.workspaceProfileID,'Disconnected geometry switched a layout')

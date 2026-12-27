@@ -2,32 +2,32 @@
   "schema": 1,
   "hash_mode": "utf8-lf",
   "id": "forever-backpack-release",
-  "client": "Forever 1.60.1.71542",
+  "client": "Forever 1.60.1.71619",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
-  "recorded_at": "2026-12-22",
-  "candidate": "Offhand 2.1.5-beta.55",
-  "package_sha256": "892a7f7964271e189647800c1b24a1d94f26ab66edb682ddb5cf72c449ae2edf",
+  "recorded_at": "2026-12-27",
+  "candidate": "Offhand 2.1.5-beta.55 store-next-qa2",
+  "package_sha256": "5c4ed03dee6ec555b8bf4959a4390b7d3418a6e085ea96e46223042def2706c1",
   "providers": {
     "Offhand": "2.1.5-beta.55",
-    "Companion": "2.1.9-beta.9",
+    "Companion": "2.1.9-beta.10",
     "Map": "OpenMap 0.8.19.2 open on Offhand with widenForLog disabled",
-    "Bags": "Blizzard combined bags to Baganator 876 with Syndicator 296",
+    "Bags": "Blizzard combined bags to Baganator 878 with Syndicator 296",
     "Chat": "Chattynator 250 window via hyperlink handler on Offhand",
     "Character": "Blizzard CharacterFrame",
-    "HUD": "EllesmereUI 10.2.2 Classic"
+    "HUD": "Native Forever, EllesmereUI disabled"
   },
-  "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
+  "companion_sha256": "7d98a3931e902fdde25f598009440fc2599c4a530ce26cb543e59db2cb4fc4b1",
   "cases": {
-    "native-to-baganator": "B opened the combined Blizzard backpack at 2030,14 516x517 at 04:06:17. Enabled Baganator at 04:06:22 and reloaded while open. Before pressing B again, Baganator was visible at 2030,14 516x672 at 04:06:47.",
-    "bag-key-keep-open": "B with keep-open left Baganator visible at the same bounds at 04:06:55.",
-    "closed-reload-and-reopen": "The close button hid the bag at 04:07:01. It stayed hidden through reload at 04:07:21. B reopened it on Offhand at 2044,26 516x672 at 04:07:28. The reload restored the 14 pixel seam inset at 2030,26 by 04:08:05."
+    "native-to-baganator": "B opened the Blizzard combined backpack at 1973,24 564x566 at 16:03:24. Enabled Baganator with it open at 16:03:35. After reload, Baganator appeared on Offhand at 1972,16 572x735 at 16:03:43 before further bag input.",
+    "bag-key-keep-open": "With keep-open enabled, B left Baganator visible at the same bounds at 16:03:49 and 16:03:52.",
+    "closed-reload-and-reopen": "Closed explicitly at 16:03:53. It stayed closed through reload at 16:04:03. B reopened it at 1969,682 572x735 on Offhand."
   },
-  "observations": "Solo out of combat on two 2560x1440 landscape displays with Mainhand right and automatic 64% HUD. Bounds use physical pixels from bottom left. Used a temporary copy of the account, with prior bag visibility cleared and Shifter disabled. A separate test addon recorded frame bounds and visibility, enabled Baganator for the character and clicked its close button. No blocked or forbidden addon actions recorded. BugGrabber had 114 messages before and after. The previous report about switching monitor pairs remains outside this fixed-pair check.",
+  "observations": "Two 2560x1440 displays, Mainhand right. Bounds are physical pixels from bottom left. Temporary account copy and separate QA addon for observations, panel setup, enabling Baganator and invoking its close button. Live keyboard inputs for bag, Character, map and Group Finder. No blocked or forbidden actions observed. BugGrabber message count stayed at 117.",
   "deferred": [
     "Merchant and bank sessions, controller input, item interactions and combat."
   ],
-  "evidence": "docs/BETA55-RECOVERY.md",
-  "previous_receipt": "tests/compatibility/forever-backpack-release-release55-before-tracker.json",
+  "evidence": "docs/FOREVER-STORE-QA-20261227.md",
+  "previous_receipt": "tests/compatibility/forever-backpack-release-release55-20261222.json",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "60749a5032f67781b28bdcd2e3cf6eacfb671533ec24ad16b628110953d404ba",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -42,6 +42,9 @@
     "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
     "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
     "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
-    "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d"
+    "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d",
+    "Core/Viewport.lua": "e13feb39f9171934c810ae6a7085b3b5a609a6cf5fea4c9e5d140b0c60cd39e9",
+    "Core/WorkspaceProfiles.lua": "03a2e427d7d8b2ba93cde22e4d41ee41843e9f655a5bb6491df57f7c883e7239",
+    "Core/WorkspaceRegions.lua": "5b4438258d7d106fe3c85dd117bbb07875143a65b5c227278635b36f8a4ec510"
   }
 }
