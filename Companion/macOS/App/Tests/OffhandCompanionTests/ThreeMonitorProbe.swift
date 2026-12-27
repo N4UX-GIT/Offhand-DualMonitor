@@ -71,7 +71,7 @@ final class ThreeMonitorProbe {
                         DispatchQueue.main.sync { VirtualSourceController.applyLoDPIMode(id, mode) }
                     }, inspect: { id in
                         DispatchQueue.main.sync { VirtualSourceController.inspectDisplay(id) }
-                    }, pause: { Thread.sleep(forTimeInterval: 0.5) })
+                    }, pause: Self.waitForDisplayEvents)
                 }.value
                 guard !initial.contains(id), !ids.contains(id) else { throw ProjectionError("Display identity collision") }
                 ids.append(id)
@@ -89,13 +89,22 @@ final class ThreeMonitorProbe {
         print("DESKTOP-PROBE restored original display inventory")
     }
 
+    // XCTest has no NSApplication.run() loop. On a cold launch Quartz can
+    // already see the display while AppKit still has its notification queued.
+    nonisolated private static func waitForDisplayEvents() {
+        for _ in 0..<5 {
+            Thread.sleep(forTimeInterval: 0.1)
+            DispatchQueue.main.sync { NativeRegistrationTests.pumpEvents() }
+        }
+    }
+
     private func removeDisplays() async throws {
         for display in displays.reversed() {
             do {
                 try await Task.detached {
                     try display.disconnect(checkRemoval: { _ in }, online: { id in
                         DispatchQueue.main.sync { VirtualSourceController.stillListed(id) }
-                    }, pause: { Thread.sleep(forTimeInterval: 0.5) })
+                    }, pause: Self.waitForDisplayEvents)
                 }.value
                 print("DESKTOP-PROBE disconnected a fixture display")
             } catch {
