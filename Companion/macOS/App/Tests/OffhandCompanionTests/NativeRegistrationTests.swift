@@ -4,13 +4,31 @@ import OffhandCore
 @testable import OffhandCompanion
 
 final class NativeRegistrationTests: XCTestCase {
+    @MainActor private static let launchAppKit: Void = {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApp.finishLaunching()
+    }()
+
     @MainActor
-    func testRunnerRegistration() async throws {
+    private func prepareRunner() throws {
         guard ProcessInfo.processInfo.environment["OFFHAND_NATIVE_PROBE"] == "1" else {
             throw XCTSkip("Requires the disposable display-registration runner.")
         }
-        NSApplication.shared.setActivationPolicy(.accessory)
-        NSApp.finishLaunching()
+        _ = Self.launchAppKit
+    }
+
+    #if DEBUG
+    @MainActor
+    func testGestureValidationDelays() async throws {
+        try prepareRunner()
+        let path = try XCTUnwrap(ProcessInfo.processInfo.environment["OFFHAND_PROBE_CLIENT"])
+        try await ThreeMonitorProbe().runGestures(bundle: URL(fileURLWithPath: path))
+    }
+    #endif
+
+    @MainActor
+    func testRunnerRegistration() async throws {
+        try prepareRunner()
         let fixture = NativeGameFixture()
         defer { fixture.window.close() }
         let pid = ProcessInfo.processInfo.processIdentifier

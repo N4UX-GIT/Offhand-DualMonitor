@@ -20,7 +20,39 @@ final class ThreeMonitorProbe {
     private let keys = ["projection.Mainhand.screen", "projection.Workspace.screen",
                         "projection.borderless", "projection.pointerOverlay"]
 
+    #if DEBUG
+    func runGestures(bundle: URL) async throws {
+        try await withDisplays { ids in
+            try await arrange(ids, left: -603)
+            try await exercise(ids, bundle: bundle, width: 3840, gestures: true)
+        }
+    }
+    #endif
+
     func run(bundle: URL) async throws {
+        try await withDisplays { ids in
+            // Earlier successful session, then both later 11-point shortfalls.
+            for (left, width) in [(1994, 3834), (1905, 3829), (-631, 3829)] {
+                print("DESKTOP-PROBE lowerLeft=\(left) measured=\(width)x1108")
+                try await arrange(ids, left: CGFloat(left))
+                try await exercise(ids, bundle: bundle, width: width)
+            }
+            #if DEBUG
+            // Reuse the verified left-hand source with a fresh process.
+            if ProcessInfo.processInfo.environment["OFFHAND_SCENE_OUTPUT"] != nil {
+                try await pause(750)
+                try await exercise(ids, bundle: bundle, width: 3829, scene: true)
+            }
+            #endif
+            try await pause(750)
+            try await arrange(ids, left: -603)
+            let fixture = NativeGameFixture()
+            defer { fixture.window.close() }
+            try await fixture.checkAspectPlacement(upperID: ids[0], sourceID: ids[3])
+        }
+    }
+
+    private func withDisplays(_ exercise: ([UInt32]) async throws -> Void) async throws {
         let initial = Set(Screens.read().map(\.id))
         let preferences = keys.map { defaults.object(forKey: $0) }
         let cursor = try XCTUnwrap(CGEvent(source: nil)?.location)
@@ -44,27 +76,7 @@ final class ThreeMonitorProbe {
                 guard !initial.contains(id), !ids.contains(id) else { throw ProjectionError("Display identity collision") }
                 ids.append(id)
             }
-            // Earlier successful session, then both later 11-point shortfalls.
-            for (left, width) in [(1994, 3834), (1905, 3829), (-631, 3829)] {
-                print("DESKTOP-PROBE lowerLeft=\(left) measured=\(width)x1108")
-                try await arrange(ids, left: CGFloat(left))
-                try await exercise(ids, bundle: bundle, width: width)
-            }
-            #if DEBUG
-            // Reuse the verified left-hand source with a fresh process.
-            if ProcessInfo.processInfo.environment["OFFHAND_SCENE_OUTPUT"] != nil {
-                try await pause(750)
-                try await exercise(ids, bundle: bundle, width: 3829, scene: true)
-            }
-            #endif
-            try await pause(750)
-            try await arrange(ids, left: -603)
-            #if DEBUG
-            try await exercise(ids, bundle: bundle, width: 3840, gestures: true)
-            #endif
-            let fixture = NativeGameFixture()
-            defer { fixture.window.close() }
-            try await fixture.checkAspectPlacement(upperID: ids[0], sourceID: ids[3])
+            try await exercise(ids)
         } catch {
             print("DESKTOP-PROBE exercise failed before cleanup: \(error)")
             try await removeDisplays()

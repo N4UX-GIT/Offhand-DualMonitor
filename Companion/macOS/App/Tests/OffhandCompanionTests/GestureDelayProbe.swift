@@ -31,12 +31,15 @@ extension ThreeMonitorProbe {
     @available(macOS 14, *)
     private func gestureDelay(_ gesture: Gesture, role: String, projector: WorkspaceProjector,
                               game: ProjectedGame, client: ClientProcess) async throws {
-        let phase: CaptureCheck.Phase = (role == "Mainhand") == gesture.right ? .layoutRead : .windowInfo
+        // Swap the delayed operation between panels for the same gesture.
+        let windowDelay = role == "Mainhand" ? !gesture.right : gesture.right
+        let phase: CaptureCheck.Phase = windowDelay ? .windowInfo : .layoutRead
         let label = "\(role) \(gesture.rawValue) \(phase.rawValue)"
         let view = try XCTUnwrap(projector.projectionTargets().first { $0.role == role })
         let entry = CGPoint(x: view.imageRect.midX.rounded(), y: view.imageRect.midY.rounded())
         let expected = try XCTUnwrap(view.mapping(at: entry)).source
         let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
+        guard NSEvent.pressedMouseButtons == 0 else { throw ProjectionError("Mouse already pressed") }
         let hid = try XCTUnwrap(CGEventSource(stateID: .hidSystemState))
         hid.localEventsSuppressionInterval = 0
         let button: CGMouseButton = gesture.right ? .right : .left
@@ -48,7 +51,6 @@ extension ThreeMonitorProbe {
         defer {
             pendingUp?.post(tap: .cghidEventTap)
             if blocked { gate.leave() }
-            projector.stop()
             if NSEvent.pressedMouseButtons == 0 { _ = CGWarpMouseCursorPosition(saved) }
         }
 
@@ -174,6 +176,9 @@ extension ThreeMonitorProbe {
             XCTAssertEqual(receipt.point.x, posted.location.x - game.frame.minX, accuracy: 1, label)
             XCTAssertEqual(receipt.point.y, game.frame.maxY - posted.location.y, accuracy: 1, label)
         }
+        // A future deferred return can move to the original panel after up.
+        // Never accept a jump to an unrelated point or a lost completed click.
+        XCTAssertTrue(near(cursor(after), entry) || (held && near(cursor(after), end)), label)
         XCTAssertEqual(after.pressedButtons, 0)
         XCTAssertEqual(NSEvent.pressedMouseButtons, 0)
         XCTAssertFalse(projector.running || projector.ready || projector.inputEnabled || projector.cursorBridgeActive)
