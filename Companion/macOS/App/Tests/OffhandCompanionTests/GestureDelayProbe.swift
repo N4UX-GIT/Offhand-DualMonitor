@@ -172,6 +172,15 @@ extension ThreeMonitorProbe {
             return deadline.uptimeNanoseconds
         }
 
+        // A cold stream can present before its first window check finishes.
+        // Require a real, successful idle check for this client before arming.
+        // Do not retry an enable or consume the deliberate delay above.
+        var checkedPID: pid_t?
+        projector.requestCoverage { checkedPID = $0?.pid ?? -1 }
+        for _ in 0..<160 where checkedPID == nil && projector.running { try await pause(25) }
+        guard checkedPID == game.pid, !projector.inputEnabled, withdrawals == 0 else {
+            throw ProjectionError("\(label) no clean initial window check. \(projector.diagnosticDetail)")
+        }
         try await armOnPhysicalScreen(projector)
         let initial = try await client.observe()
         let count = initial.systemEvents.count

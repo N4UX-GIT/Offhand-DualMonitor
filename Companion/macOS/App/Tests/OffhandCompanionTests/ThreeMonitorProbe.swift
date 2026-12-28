@@ -506,7 +506,7 @@ final class ThreeMonitorProbe {
         for _ in 0..<200 {
             guard projector.running, projector.ready, !projector.verifyingWindow else { break }
             if let delivered = projector.timingSnapshot?.delivered, delivered > before,
-               projector.freshForInputProbe {
+               projector.deadlineForProbe == nil, projector.freshForInputProbe {
                 projector.toggleInput()
                 break
             }
