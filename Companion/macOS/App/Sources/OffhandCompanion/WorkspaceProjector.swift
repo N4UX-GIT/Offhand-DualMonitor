@@ -89,6 +89,7 @@ import WorkspaceProjection
     var synchronousProbe = false
     var mainTapProbe = false
     var previousDeliveryProbe = false
+    var fixturePhysicalIDs: Set<CGDirectDisplayID>?
     var delayNextLookup: DispatchGroup?
     // The runner can synchronize native gestures with the blocked worker.
     var delayProbeSignals: (entered: DispatchSemaphore, finished: DispatchSemaphore)?
@@ -1005,10 +1006,16 @@ import WorkspaceProjection
         let entry = cursorBridge?.setInputEnabled(false, warpBack: warpBack && !held)
         if validationTimeout, inputEnabled, warpBack, held, let entry, let target,
            let pending = DeferredCursorReturn(entry: entry, sourceID: sourceDisplayID,
-                                              sourceFrame: target.displayFrame) {
+                                              sourceFrame: target.displayFrame,
+                                              panelIDs: Set(windows.compactMap {
+                                                  ($0.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+                                              })) {
             cursorReturnStatus = "waiting"
             cursorReturnTask = Task { @MainActor [weak self] in
                 var pending = pending
+                #if DEBUG
+                pending.fixturePhysicalIDs = self?.fixturePhysicalIDs
+                #endif
                 while self != nil {
                     do { try await Task.sleep(nanoseconds: 25_000_000) } catch { return }
                     guard !Task.isCancelled, let self, !self.running else { return }

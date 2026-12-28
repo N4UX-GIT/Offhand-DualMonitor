@@ -8,11 +8,12 @@ import XCTest
 extension ThreeMonitorProbe {
     private enum Gesture: String {
         case click, heldClick, leftDrag, rightDrag, movedAfterUp, stoppedAgain, longHold
-        case restartClick, restartDrag, removeOutput, removeSource
+        case restartClick, restartDrag, removeOutput, removeSource, removeUnverified, removeThenMove
         var right: Bool { self == .heldClick || self == .rightDrag || self == .restartClick || self == .removeSource }
         var drag: Bool { self == .leftDrag || self == .rightDrag || self == .restartDrag || self == .removeOutput }
         var restarts: Bool { self == .restartClick || self == .restartDrag }
-        var removesDisplay: Bool { self == .removeOutput || self == .removeSource }
+        var losesOutput: Bool { self == .removeOutput || self == .removeUnverified || self == .removeThenMove }
+        var removesDisplay: Bool { losesOutput || self == .removeSource }
     }
 
     @available(macOS 14, *)
@@ -26,6 +27,8 @@ extension ThreeMonitorProbe {
             trials = [("Mainhand", common + [.movedAfterUp, .longHold]), ("Workspace", common + [.stoppedAgain])]
         case .restart: trials = [("Mainhand", [.restartClick]), ("Workspace", [.restartDrag])]
         case .removeOutput: trials = [("Workspace", [.removeOutput])]
+        case .removeUnverified: trials = [("Mainhand", [.removeUnverified])]
+        case .removeThenMove: trials = [("Workspace", [.removeThenMove])]
         case .removeSource: trials = [("Mainhand", [.removeSource])]
         }
         for (role, gestures) in trials {
@@ -76,6 +79,20 @@ extension ThreeMonitorProbe {
         let view = try XCTUnwrap(projector.projectionTargets().first { $0.role == role })
         let entry = CGPoint(x: view.imageRect.midX.rounded(), y: view.imageRect.midY.rounded())
         let expected = try XCTUnwrap(view.mapping(at: entry)).source
+        var remainingPanel: CGDirectDisplayID?
+        if gesture.removesDisplay {
+            let other = try XCTUnwrap(projector.projectionTargets().first { $0.role != role })
+            let center = CGPoint(x: other.imageRect.midX, y: other.imageRect.midY)
+            let id = try XCTUnwrap(Screens.read().first { CGDisplayBounds($0.id).contains(center) }?.id)
+            XCTAssertNotEqual(id, source)
+            XCTAssertFalse(CGDisplayBounds(id).contains(entry))
+            // Native runner panels are virtual. Verify they fail the actual
+            // hardware check before substituting just the eligible ID set.
+            let actual = CursorMonitor.physicalIDs(Set(Screens.read().map(\.id)))
+            XCTAssertFalse(actual.contains(id) || actual.contains(source))
+            projector.fixturePhysicalIDs = gesture == .removeUnverified ? [] : [id]
+            remainingPanel = id
+        }
         let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
         guard NSEvent.pressedMouseButtons == 0 else { throw ProjectionError("Mouse already pressed") }
         let hid = try XCTUnwrap(CGEventSource(stateID: .hidSystemState))
@@ -251,7 +268,7 @@ extension ThreeMonitorProbe {
                 let output = try XCTUnwrap(projector.nonSourceScreens(excluding: source).compactMap {
                     ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
                 }.first { CGDisplayBounds($0).contains(entry) })
-                let id = gesture == .removeOutput ? output : source
+                let id = gesture.losesOutput ? output : source
                 let survivor = id == source ? output : source
                 let before = Set(Screens.read().map(\.id))
                 try await removeFixtureDisplay(id)
@@ -290,10 +307,22 @@ extension ThreeMonitorProbe {
                 XCTAssertTrue(near(live, cursor(stillHeld)), label)
                 up.location = live
             }
+            if gesture.losesOutput {
+                let panel = try XCTUnwrap(remainingPanel)
+                let destination = CGDisplayBounds(panel)
+                XCTAssertTrue(CGDisplayBounds(source).contains(cursor(stillHeld)), "\(label) source must still own cursor")
+                XCTAssertFalse(destination.contains(cursor(stillHeld)), "\(label) early warp")
+                if gesture == .removeOutput {
+                    expectedStatus = "fallback"
+                    expectedCursor = CGPoint(x: destination.midX, y: destination.midY)
+                }
+                print("FALLBACK-PROBE \(label) liveSource=\(CGDisplayBounds(source)) panel=\(panel) bounds=\(destination) held=\(cursor(stillHeld))")
+            }
             release()
-            if gesture == .movedAfterUp {
+            if gesture == .movedAfterUp || gesture == .removeThenMove {
                 // Free motion still on the virtual display supersedes the return.
-                expectedCursor = CGPoint(x: end.x + 80, y: end.y)
+                expectedCursor = CGPoint(x: up.location.x + 80, y: up.location.y)
+                XCTAssertTrue(CGDisplayBounds(source).contains(expectedCursor))
                 expectedStatus = "cancelled"
                 let motion = try event(.mouseMoved, at: expectedCursor)
                 motion.setIntegerValueField(.mouseEventDeltaX, value: 80)
@@ -316,6 +345,14 @@ extension ThreeMonitorProbe {
                 XCTAssertEqual(receipt.point.x, posted.location.x - game.frame.minX, accuracy: 1, label)
                 XCTAssertEqual(receipt.point.y, game.frame.maxY - posted.location.y, accuracy: 1, label)
             }
+        }
+        if gesture == .removeOutput {
+            XCTAssertFalse(CGDisplayBounds(source).contains(cursor(after)))
+            XCTAssertTrue(CGDisplayBounds(try XCTUnwrap(remainingPanel)).contains(cursor(after)))
+            try await pause(150)
+            let settled = try await observe(sequence.count)
+            XCTAssertTrue(near(cursor(settled), expectedCursor), label)
+            XCTAssertEqual(settled.systemEvents.count, count + sequence.count)
         }
         XCTAssertEqual(projector.cursorReturnStatus, expectedStatus, label)
         XCTAssertTrue(near(cursor(after), expectedCursor), "\(label) expected \(expectedCursor), got \(cursor(after))")
@@ -371,7 +408,7 @@ extension ThreeMonitorProbe {
         } else {
             XCTAssertNil(projector.validatedCoverage(pid: game.pid))
         }
-        print("GESTURE-PROBE \(label) return=\(projector.cursorReturnStatus) events=\(received.map(\.type)) relativeMs=\(offsets) maskAtStop=\(stopped.pressedButtons) afterUp=\(after.pressedButtons) cursor=\(cursor(after)) onSource=\(game.displayFrame.contains(cursor(after))) \(projector.validationSummary)")
+        print("GESTURE-PROBE \(label) return=\(projector.cursorReturnStatus) events=\(received.map(\.type)) relativeMs=\(offsets) maskAtStop=\(stopped.pressedButtons) afterUp=\(after.pressedButtons) cursor=\(cursor(after)) onSource=\(removed != source && CGDisplayBounds(source).contains(cursor(after))) \(projector.validationSummary)")
     }
 }
 #endif

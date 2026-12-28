@@ -320,15 +320,20 @@ final class VirtualSourceController: ObservableObject {
         return try body()
     }
 
-    /// A released display ID can keep answering per-ID queries after WindowServer removes it.
-    /// Wait for it to disappear from both lists. A failed inventory read cannot confirm removal.
-    @MainActor static func stillListed(_ id: CGDirectDisplayID) -> Bool {
+    static func onlineIDs() -> Set<CGDirectDisplayID>? {
         var ids = [CGDirectDisplayID](repeating: 0, count: 128)
         var count: UInt32 = 0
         guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success,
-              Int(count) < ids.count else { return true }
+              Int(count) < ids.count else { return nil }
+        return Set(ids.prefix(Int(count)))
+    }
+
+    /// A released display ID can keep answering per-ID queries after WindowServer removes it.
+    /// Wait for it to disappear from both lists. A failed inventory read cannot confirm removal.
+    @MainActor static func stillListed(_ id: CGDirectDisplayID) -> Bool {
+        guard let ids = onlineIDs() else { return true }
         let key = NSDeviceDescriptionKey("NSScreenNumber")
-        return ids.prefix(Int(count)).contains(id) || NSScreen.screens.contains {
+        return ids.contains(id) || NSScreen.screens.contains {
             ($0.deviceDescription[key] as? NSNumber)?.uint32Value == id
         }
     }

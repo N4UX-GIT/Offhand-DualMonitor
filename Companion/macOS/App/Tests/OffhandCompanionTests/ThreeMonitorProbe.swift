@@ -20,7 +20,7 @@ final class ThreeMonitorProbe {
     private let keys = ["projection.Mainhand.screen", "projection.Workspace.screen",
                         "projection.borderless", "projection.pointerOverlay"]
 
-    enum GestureSuite { case validation, restart, removeOutput, removeSource }
+    enum GestureSuite { case validation, restart, removeOutput, removeSource, removeUnverified, removeThenMove }
 
     #if DEBUG
     func runGestures(bundle: URL, suite: GestureSuite) async throws {

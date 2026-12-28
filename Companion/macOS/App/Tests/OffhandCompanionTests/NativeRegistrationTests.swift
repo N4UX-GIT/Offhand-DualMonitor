@@ -28,6 +28,8 @@ final class NativeRegistrationTests: XCTestCase {
     @MainActor func testGestureValidationDelays() async throws { try await runGestures(.validation) }
     @MainActor func testPendingReturnOnRestart() async throws { try await runGestures(.restart) }
     @MainActor func testPendingReturnOnOutputRemoval() async throws { try await runGestures(.removeOutput) }
+    @MainActor func testRemovedOutputWithoutHardware() async throws { try await runGestures(.removeUnverified) }
+    @MainActor func testRemovedOutputThenMotion() async throws { try await runGestures(.removeThenMove) }
     @MainActor func testPendingReturnOnSourceRemoval() async throws { try await runGestures(.removeSource) }
     #endif
 
