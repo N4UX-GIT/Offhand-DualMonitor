@@ -76,6 +76,12 @@ final class WatchdogTrace: @unchecked Sendable {
 /// At most one read can be outstanding, even when a layout write invalidates it.
 @MainActor
 final class WatchdogReader {
+    struct Timeout: LocalizedError {
+        var errorDescription: String? {
+            "Checking the projection took too long. Check the WoW window and start projection again."
+        }
+    }
+
     private let queue = DispatchQueue(label: "Offhand.ProjectionValidation", qos: .userInitiated)
     private var generation = 0
     private var ticket = 0
@@ -155,7 +161,7 @@ final class WatchdogReader {
                 }
             }
             self.busy = false
-            completion(.failure(ProjectionError("Checking the projection took too long. Check the WoW window and start projection again.")))
+            completion(.failure(Timeout()))
         }
         queue.async {
             trace.started()

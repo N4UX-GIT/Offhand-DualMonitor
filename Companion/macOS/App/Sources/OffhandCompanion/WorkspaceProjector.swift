@@ -56,6 +56,8 @@ import WorkspaceProjection
     private var streamOutput: StreamOutput?
     private var activeSampleBuffer: CMSampleBuffer?
     private var cursorBridge: CursorBridge?
+    private var cursorReturnTask: Task<Void, Never>?
+    private(set) var cursorReturnStatus = "none"
     private var watchdog: Timer?
     private var watchdogTicks = 0
     private var watchdogPeak: TimeInterval = 0
@@ -344,7 +346,7 @@ import WorkspaceProjection
                             title: game.contentQuartzFrame.minY - r.minY))
                     }
                 } catch {
-                    self.stop(error.localizedDescription)
+                    self.stop(error.localizedDescription, validationTimeout: error is WatchdogReader.Timeout)
                 }
             }
             if accepted {
@@ -415,7 +417,7 @@ import WorkspaceProjection
         let timing = (streamOutput?.timingSummary ?? lastTiming).map {
             "\n" + $0 + " watchdogPeak=\(Int((watchdogPeak * 1000).rounded()))ms"
         } ?? ""
-        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), captureRate=\(rate), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), verifyingWindow=\(verifyingWindow), viewOnly=\(viewOnlyEntries), recovered=\(freshRecoveries), status=\(msg)" + timing
+        return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), cursorReturn=\(cursorReturnStatus), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), captureRate=\(rate), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), verifyingWindow=\(verifyingWindow), viewOnly=\(viewOnlyEntries), recovered=\(freshRecoveries), status=\(msg)" + timing
             + (cursorBridge.map { "\n" + $0.diagnosticDetail } ?? "")
             + (completedChecks > 0 || slowestValidation != nil ? "\n" + watchdogSummary : "")
             + (slowestValidation == nil ? "" : "\n" + validationSummary)
@@ -425,6 +427,7 @@ import WorkspaceProjection
 
     func beginProjection(game: ProjectedGame, source: CGDirectDisplayID, selectionCurrent: @escaping () -> Bool) -> UUID? {
         stop()
+        cursorReturnStatus = "none"
         let physicalScreens = nonSourceScreens(excluding: source)
         guard !physicalScreens.isEmpty else {
             status = "Connect an output display separate from the WoW source display."
@@ -990,10 +993,32 @@ import WorkspaceProjection
         }
     }
 
-    func disarm(statusMessage: String? = nil, warpBack: Bool = true) {
+    func disarm(statusMessage: String? = nil, warpBack: Bool = true, validationTimeout: Bool = false) {
+        if let task = cursorReturnTask {
+            task.cancel()
+            cursorReturnTask = nil
+            cursorReturnStatus = "cancelled"
+        }
         inputChangedAt = DispatchTime.now().uptimeNanoseconds
         removeFallbackMonitors()
-        cursorBridge?.setInputEnabled(false, warpBack: warpBack && NSEvent.pressedMouseButtons == 0)
+        let held = NSEvent.pressedMouseButtons != 0
+        let entry = cursorBridge?.setInputEnabled(false, warpBack: warpBack && !held)
+        if validationTimeout, inputEnabled, warpBack, held, let entry, let target,
+           let pending = DeferredCursorReturn(entry: entry, sourceID: sourceDisplayID,
+                                              sourceFrame: target.displayFrame) {
+            cursorReturnStatus = "waiting"
+            cursorReturnTask = Task { @MainActor [weak self] in
+                while self != nil {
+                    do { try await Task.sleep(nanoseconds: 25_000_000) } catch { return }
+                    guard !Task.isCancelled, let self, !self.running else { return }
+                    let result = pending.poll()
+                    if result == .waiting { continue }
+                    self.cursorReturnTask = nil
+                    self.cursorReturnStatus = result.rawValue
+                    return
+                }
+            }
+        }
         target?.release(forbiddenFrames: projectionQuartzFrames())
         inputEnabled = false
         clearMirroredPointers()
@@ -1005,7 +1030,7 @@ import WorkspaceProjection
         }
     }
 
-    func stop(_ reason: String = "") {
+    func stop(_ reason: String = "", validationTimeout: Bool = false) {
         let wasActive = running || stream != nil
         let withdraw = wasActive && !verifyingWindow
         verifyingWindow = false
@@ -1029,7 +1054,7 @@ import WorkspaceProjection
         reader = nil
         let pending = coverageRequest
         coverageRequest = nil
-        disarm()
+        disarm(validationTimeout: validationTimeout)
         validationDeadline = nil
         pending?.deliver(nil)
         if withdraw { withdrawCoverage?() }
@@ -1470,11 +1495,14 @@ final class CursorBridge {
         if let current { onMirroredPointer(current.0, current.1) }
     }
 
-    func setInputEnabled(_ enabled: Bool, warpBack: Bool = true) {
+    // Take the original physical entry under the same lock that clears the cage.
+    @discardableResult
+    func setInputEnabled(_ enabled: Bool, warpBack: Bool = true) -> CGPoint? {
         lock.lock()
         state.inputEnabled = enabled
         let wasCaged = state.caged
-        let exitPt = state.returnPoint ?? state.defaultExit
+        let entry = state.returnPoint
+        let exitPt = entry ?? state.defaultExit
         if !enabled {
             state.caged = false
             state.lastInsidePos = nil
@@ -1487,6 +1515,7 @@ final class CursorBridge {
             }
             onMirroredPointer(nil, nil)
         }
+        return !enabled && wasCaged ? entry : nil
     }
 
     func warpImmediatelyIfInsideProjection() -> String? {

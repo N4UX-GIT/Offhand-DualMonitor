@@ -6,8 +6,8 @@ import XCTest
 @testable import OffhandCompanion
 
 extension ThreeMonitorProbe {
-    private enum Gesture: String, CaseIterable {
-        case click, heldClick, leftDrag, rightDrag
+    private enum Gesture: String {
+        case click, heldClick, leftDrag, rightDrag, movedAfterUp, stoppedAgain, longHold
         var right: Bool { self == .heldClick || self == .rightDrag }
         var drag: Bool { self == .leftDrag || self == .rightDrag }
     }
@@ -15,7 +15,8 @@ extension ThreeMonitorProbe {
     @available(macOS 14, *)
     func gestureDelays(game: ProjectedGame, source: CGDirectDisplayID, client: ClientProcess) async throws {
         for role in ["Mainhand", "Workspace"] {
-            for gesture in Gesture.allCases {
+            let controls: [Gesture] = role == "Mainhand" ? [.movedAfterUp, .longHold] : [.stoppedAgain]
+            for gesture in [Gesture.click, .heldClick, .leftDrag, .rightDrag] + controls {
                 let projector = WorkspaceProjector()
                 defer { projector.stop() }
                 try await startProjection(projector, game: game, source: source, client: client)
@@ -170,7 +171,35 @@ extension ThreeMonitorProbe {
         XCTAssertTrue(near(cursor(stopped), held ? end : entry), "\(label) stopped at \(cursor(stopped))")
         XCTAssertTrue(projector.status.contains("too long"), projector.diagnosticDetail)
         XCTAssertTrue(projector.validationSummary.contains("expiredDuring=\(phase.rawValue)"), projector.validationSummary)
-        if held { release() }
+        var expectedCursor = entry
+        var expectedStatus = held ? "returned" : "none"
+        if held {
+            XCTAssertEqual(projector.cursorReturnStatus, "waiting", label)
+            // Give the return task multiple chances to run with a held button.
+            try await pause(125)
+            if gesture == .longHold {
+                try await pause(5100)
+                expectedCursor = end
+                expectedStatus = "expired"
+            } else if gesture == .stoppedAgain {
+                projector.stop()
+                expectedCursor = end
+                expectedStatus = "cancelled"
+            }
+            let stillHeld = try await observe(sequence.count)
+            XCTAssertEqual(stillHeld.pressedButtons, mask, label)
+            XCTAssertTrue(near(cursor(stillHeld), end), label)
+            XCTAssertEqual(stillHeld.systemEvents.count, count + sequence.count, label)
+            release()
+            if gesture == .movedAfterUp {
+                // Free motion still on the virtual display supersedes the return.
+                expectedCursor = CGPoint(x: end.x + 80, y: end.y)
+                expectedStatus = "cancelled"
+                let motion = try event(.mouseMoved, at: expectedCursor)
+                motion.setIntegerValueField(.mouseEventDeltaX, value: 80)
+                motion.post(tap: .cghidEventTap)
+            }
+        }
         gate.leave()
         blocked = false
         try await waitFor(finished)
@@ -182,9 +211,8 @@ extension ThreeMonitorProbe {
             XCTAssertEqual(receipt.point.x, posted.location.x - game.frame.minX, accuracy: 1, label)
             XCTAssertEqual(receipt.point.y, game.frame.maxY - posted.location.y, accuracy: 1, label)
         }
-        // A future deferred return can move to the original panel after up.
-        // Never accept a jump to an unrelated point or a lost completed click.
-        XCTAssertTrue(near(cursor(after), entry) || (held && near(cursor(after), end)), label)
+        XCTAssertEqual(projector.cursorReturnStatus, expectedStatus, label)
+        XCTAssertTrue(near(cursor(after), expectedCursor), "\(label) expected \(expectedCursor), got \(cursor(after))")
         // Use the same monotonic clock in both processes. The observation
         // file can arrive late even when the gesture arrived on time.
         let times = after.systemReceiptTimes.dropFirst(count)
@@ -203,7 +231,7 @@ extension ThreeMonitorProbe {
         XCTAssertEqual(denials, 1)
         XCTAssertEqual(withdrawals, 1)
         XCTAssertNil(projector.validatedCoverage(pid: game.pid))
-        print("GESTURE-PROBE \(label) events=\(received.map(\.type)) relativeMs=\(offsets) maskAtStop=\(stopped.pressedButtons) afterUp=\(after.pressedButtons) cursor=\(cursor(after)) onSource=\(game.displayFrame.contains(cursor(after))) \(projector.validationSummary)")
+        print("GESTURE-PROBE \(label) return=\(projector.cursorReturnStatus) events=\(received.map(\.type)) relativeMs=\(offsets) maskAtStop=\(stopped.pressedButtons) afterUp=\(after.pressedButtons) cursor=\(cursor(after)) onSource=\(game.displayFrame.contains(cursor(after))) \(projector.validationSummary)")
     }
 }
 #endif
