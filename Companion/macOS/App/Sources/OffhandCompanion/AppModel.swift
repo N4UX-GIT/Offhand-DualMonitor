@@ -773,6 +773,14 @@ final class AppModel: ObservableObject {
             }
             let primaryHeight = Screens.primaryHeight
             let target = desired.frame.topLeft(primaryHeight: primaryHeight)
+            // Fail before moving WoW off the desktop if its assigned pair is unavailable.
+            if previews(desired) {
+                try MainActor.assumeIsolated {
+                    if projector.outputSides != nil {
+                        _ = try projector.chooseScreens(from: projector.nonSourceScreens(excluding: desired.mainhand.id))
+                    }
+                }
+            }
             if action == .test {
                 if previews(desired) {
                     guard !monitoringPaused else { note("Resume monitoring to preview the virtual display."); return }

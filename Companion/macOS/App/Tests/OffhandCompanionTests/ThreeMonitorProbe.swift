@@ -18,6 +18,7 @@ final class ThreeMonitorProbe {
     ]
     private let defaults = UserDefaults.standard
     private let keys = ["projection.Mainhand.screen", "projection.Workspace.screen",
+                        "projection.Mainhand.frame", "projection.Workspace.frame", ProjectionSides.defaultsKey,
                         "projection.borderless", "projection.pointerOverlay"]
 
     enum GestureSuite { case validation, restart, removeOutput, removeSource, removeUnverified, removeThenMove }
@@ -51,7 +52,49 @@ final class ThreeMonitorProbe {
             let fixture = NativeGameFixture()
             defer { fixture.window.close() }
             try await fixture.checkAspectPlacement(upperID: ids[0], sourceID: ids[3])
+            if #available(macOS 15, *) {
+                try await checkSwappedSides(ids, fixture: fixture)
+            }
         }
+    }
+
+    @available(macOS 15, *)
+    private func checkSwappedSides(_ ids: [UInt32], fixture: NativeGameFixture) async throws {
+        let source = ids[3]
+        let original = ["Mainhand": ids[2], "Workspace": ids[1]]
+        let swapped = ["Mainhand": ids[1], "Workspace": ids[2]]
+        let saved = ["projection.Mainhand.screen", "projection.Workspace.screen"].map { defaults.string(forKey: $0) }
+        XCTAssertNotNil(saved[0])
+        XCTAssertNotNil(saved[1])
+        XCTAssertNotEqual(saved[0], saved[1])
+        let settings = WorkspaceProjector()
+        func selected(_ projector: WorkspaceProjector) throws -> [UInt32] {
+            let available = projector.nonSourceScreens(excluding: source)
+            return try projector.chooseScreens(from: available).compactMap { ProjectionSides.displayID($0) }
+        }
+        XCTAssertNil(settings.outputSides)
+        XCTAssertEqual(try selected(settings), [ids[2], ids[1]])
+        settings.setOutputSide(.right, source: source, allowed: {})
+        XCTAssertEqual(settings.outputSides?.mainhand, .right, settings.status)
+        XCTAssertEqual(try selected(settings), [ids[2], ids[1]])
+        try await fixture.checkSideProjection(source: source, expected: original, preview: false)
+
+        // Swap the actual Quartz IDs occupying the two lower desktop slots.
+        // Keep both previously saved UUIDs, the upper screen and the source.
+        try await arrange([ids[0], ids[2], ids[1], source], left: -603)
+        XCTAssertEqual(CGDisplayBounds(ids[1]).minX, 1317)
+        XCTAssertEqual(CGDisplayBounds(ids[2]).minX, -603)
+        let reopened = WorkspaceProjector()
+        XCTAssertEqual(try selected(reopened), [ids[1], ids[2]])
+        try await fixture.checkSideProjection(source: source, expected: swapped, preview: true)
+        XCTAssertEqual(["projection.Mainhand.screen", "projection.Workspace.screen"].map { defaults.string(forKey: $0) }, saved)
+        reopened.setOutputSide(.left, source: source, allowed: {})
+        defaults.set(false, forKey: "projection.borderless")
+        try await fixture.checkSideProjection(source: source, expected: original, preview: false)
+        reopened.setOutputSide(nil, source: source, allowed: {})
+        XCTAssertNil(ProjectionSides.saved())
+        XCTAssertEqual(try selected(WorkspaceProjector()), [ids[2], ids[1]])
+        print("SIDES-PROBE saved screens restored, left=\(ids[2]) right=\(ids[1])")
     }
 
     private func withDisplays(_ exercise: ([UInt32]) async throws -> Void) async throws {
@@ -62,6 +105,7 @@ final class ThreeMonitorProbe {
             for (key, value) in zip(keys, preferences) { defaults.set(value, forKey: key) }
             _ = CGWarpMouseCursorPosition(cursor)
         }
+        defaults.removeObject(forKey: ProjectionSides.defaultsKey)
         do {
             var ids: [UInt32] = []
             for (display, width) in zip(displays, [2560, 1920, 1920, 3840]) {

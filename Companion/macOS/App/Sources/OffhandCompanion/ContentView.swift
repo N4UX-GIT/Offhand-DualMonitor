@@ -175,8 +175,22 @@ struct ContentView: View {
                 }
                 if let name = source.name { Text(name).font(.caption).textSelection(.enabled) }
                 if !source.status.isEmpty { Text(source.status).font(.caption).textSelection(.enabled) }
-                Text("Keep a layout with Mainhand and one Workspace on the same extended virtual display. Move the two projection windows onto your monitors (positions are remembered).")
+                Text("Keep Mainhand and one Workspace on the same extended virtual display.")
                     .font(.caption)
+                Picker("Projection outputs", selection: Binding<ProjectionSides.Side?>(
+                    get: { projector.outputSides?.mainhand },
+                    set: { projector.setOutputSide($0, source: source.activeNativeDisplayID, allowed: checkSource) }
+                )) {
+                    Text("Saved screens").tag(Optional<ProjectionSides.Side>.none)
+                    Text("Mainhand left").tag(Optional(ProjectionSides.Side.left))
+                    Text("Mainhand right").tag(Optional(ProjectionSides.Side.right))
+                }
+                .pickerStyle(.segmented)
+                .disabled(source.busy || projector.running || model.trialPending || model.startingPreview)
+                Text(projector.outputSides == nil
+                    ? "Move the windows to remember their screens. For two identical monitors, choose a side to follow the arrangement in macOS Displays."
+                    : "Workspace opens on the opposite side of the matching pair. Check left and right in macOS Displays before projecting.")
+                    .font(.caption).fixedSize(horizontal: false, vertical: true)
                 Toggle("Use system capture rate", isOn: Binding(
                     get: { projector.systemCaptureRate },
                     set: { projector.setSystemCaptureRate($0) }

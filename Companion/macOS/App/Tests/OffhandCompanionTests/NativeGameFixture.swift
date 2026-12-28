@@ -98,7 +98,8 @@ final class NativeGameFixture {
     }
 
     @available(macOS 15, *)
-    func project(_ plan: SpanPlan, previewHandoff: Bool = false) async throws {
+    func project(_ plan: SpanPlan, previewHandoff: Bool = false,
+                 expectedScreens: [String: UInt32]? = nil) async throws {
         let width = plan.physicalWidth
         let height = plan.physicalHeight
         let bitmap = CGSize(width: width, height: height + 28)
@@ -164,7 +165,14 @@ final class NativeGameFixture {
             let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && $0.title == "Offhand · " + role })
             if previewHandoff {
                 let screen = try XCTUnwrap(panel.screen)
-                XCTAssertEqual(WorkspaceProjector.screenIdentifier(screen), UserDefaults.standard.string(forKey: "projection.\(role).screen"))
+                if let expectedScreens {
+                    let id = try XCTUnwrap(ProjectionSides.displayID(screen))
+                    XCTAssertEqual(id, expectedScreens[role])
+                    XCTAssertTrue(screen.frame.contains(CGPoint(x: panel.frame.midX, y: panel.frame.midY)))
+                    print("SIDES-PROBE live \(role) id=\(id) x=\(screen.frame.minX) borderless=\(projector.borderless)")
+                } else {
+                    XCTAssertEqual(WorkspaceProjector.screenIdentifier(screen), UserDefaults.standard.string(forKey: "projection.\(role).screen"))
+                }
             } else { XCTAssertEqual(panel.screen, primary) }
             let view = try XCTUnwrap(panel.contentView)
             view.layoutSubtreeIfNeeded()

@@ -46,7 +46,9 @@ import WorkspaceProjection
             return
         }
         let roles = ["Mainhand", "Workspace"]
-        let screens = projector.chooseScreens(for: roles, from: outputs)
+        let screens: [NSScreen]
+        do { screens = try projector.chooseScreens(from: outputs) }
+        catch { decide(.failed(error.localizedDescription)); return }
         let size = CGSize(width: width, height: height + title)
         for (index, surface) in [main, work].enumerated() {
             var rect = screens[index].visibleFrame

@@ -35,6 +35,22 @@ import WorkspaceProjection
     @Published private(set) var borderless = UserDefaults.standard.bool(forKey: WorkspaceProjector.borderlessDefaultsKey)
     @Published private(set) var showPointerOverlay = UserDefaults.standard.bool(forKey: WorkspaceProjector.pointerOverlayDefaultsKey)
     @Published private(set) var status = ""
+    @Published private(set) var outputSides = ProjectionSides.saved()
+
+    func setOutputSide(_ side: ProjectionSides.Side?, source: CGDirectDisplayID?,
+                       allowed: @MainActor () throws -> Void) {
+        guard !running else { return }
+        do {
+            try allowed()
+            let screens = nonSourceScreens(excluding: source ?? 0)
+            let choice = try side.map { try ProjectionSides.select($0, from: ProjectionSides.outputs(screens)) }
+            try ProjectionSides.save(choice)
+            outputSides = choice
+            status = choice.map { "Mainhand will open on the \($0.mainhand.rawValue) of the matching pair." }
+                ?? "Projection will use the saved screens."
+        } catch { status = error.localizedDescription }
+    }
+
     private(set) var forwardedEvents = 0
     private(set) var lastEventSummary = "none"
     private(set) var lastInputError = ""
@@ -415,10 +431,12 @@ import WorkspaceProjection
         let caged = cursorBridge?.isCaged == true ? "yes" : "no"
         let rate = systemCaptureRate ? "system" : "60fps"
         let overlay = showPointerOverlay ? "on" : "off"
+        let placement = outputSides.map { "Mainhand \($0.mainhand.rawValue) by desktop position" } ?? "saved screens"
         let timing = (streamOutput?.timingSummary ?? lastTiming).map {
             "\n" + $0 + " watchdogPeak=\(Int((watchdogPeak * 1000).rounded()))ms"
         } ?? ""
         return "Projection: running=\(running ? "yes" : "no"), ready=\(ready ? "yes" : "no"), input=\(inputEnabled ? "on" : "off"), bridge=\(bridgeDesc), caged=\(caged), cursorReturn=\(cursorReturnStatus), borderless=\(borderless ? "yes" : "no"), overlay=\(overlay), captureRate=\(rate), forwarded=\(forwardedEvents), lastEvent=\(lastEventSummary), lastInputError=\(err), verifyingWindow=\(verifyingWindow), viewOnly=\(viewOnlyEntries), recovered=\(freshRecoveries), status=\(msg)" + timing
+            + "\nProjection outputs: " + placement
             + (cursorBridge.map { "\n" + $0.diagnosticDetail } ?? "")
             + (completedChecks > 0 || slowestValidation != nil ? "\n" + watchdogSummary : "")
             + (slowestValidation == nil ? "" : "\n" + validationSummary)
@@ -434,6 +452,9 @@ import WorkspaceProjection
             status = "Connect an output display separate from the WoW source display."
             return nil
         }
+        let chosen: [NSScreen]
+        do { chosen = try chooseScreens(from: physicalScreens) }
+        catch { status = error.localizedDescription; return nil }
         target = game
         sourceDisplayID = source
         self.selectionCurrent = selectionCurrent
@@ -458,7 +479,12 @@ import WorkspaceProjection
         stagePeaks.removeAll()
         lastTiming = nil
         let bitmapSize = CGSize(width: game.bitmapWidth, height: game.bitmapHeight)
-        openOutputs(mainhand: game.mainhand, workspace: game.workspace, bitmapSize: bitmapSize, screens: physicalScreens)
+        open("Mainhand", surface: game.mainhand, bitmapSize: bitmapSize, screen: chosen[0])
+        open("Workspace", surface: game.workspace, bitmapSize: bitmapSize, screen: chosen[1])
+        if outputSides != nil, !zip(windows, chosen).allSatisfy({ $0.0.screen == $0.1 }) {
+            stop("Could not place both projection windows on their assigned sides. Check macOS Displays.")
+            return nil
+        }
         return current
     }
 
@@ -532,12 +558,6 @@ import WorkspaceProjection
         return config
     }
 
-    private func openOutputs(mainhand: ProjectionSurface, workspace: ProjectionSurface, bitmapSize: CGSize, screens: [NSScreen]) {
-        let chosen = chooseScreens(for: ["Mainhand", "Workspace"], from: screens)
-        open("Mainhand", surface: mainhand, bitmapSize: bitmapSize, screen: chosen[0])
-        open("Workspace", surface: workspace, bitmapSize: bitmapSize, screen: chosen[1])
-    }
-
     func updateLayout(contents: Data) {
         if verifyingWindow || validationExpired {
             stop("The layout changed while checking the WoW window. Start projection again.")
@@ -578,7 +598,18 @@ import WorkspaceProjection
         return screen.localizedName
     }
 
-    func chooseScreens(for roleNames: [String], from available: [NSScreen]) -> [NSScreen] {
+    /// Shared by the view-only preview and the interactive handoff.
+    func chooseScreens(from available: [NSScreen]) throws -> [NSScreen] {
+        if let outputSides {
+            let pair = try outputSides.resolve(ProjectionSides.outputs(available))
+            return try [pair.main, pair.work].map { id in
+                guard let screen = available.first(where: { ProjectionSides.displayID($0) == id })
+                else { throw ProjectionError("The output screens changed. Try projection again.") }
+                return screen
+            }
+        }
+        guard !available.isEmpty else { throw ProjectionError("Connect a separate output screen.") }
+        let roleNames = ["Mainhand", "Workspace"]
         // Prefer non-main physical displays when multiple monitors exist so menu bars stay untouched.
         let nonMain = available.filter { $0.frame.origin != .zero }
         let orderedDefaults = nonMain.count >= roleNames.count ? nonMain : (nonMain + available.filter { $0.frame.origin == .zero })
@@ -613,12 +644,14 @@ import WorkspaceProjection
         guard index < windows.count, index < roles.count else { return }
         let window = windows[index]
         let role = roles[index]
-        if let screen = window.screen, let sid = Self.screenIdentifier(screen) {
+        // Keep the user's ordinary placement intact while a side override is active.
+        if outputSides == nil, let screen = window.screen, let sid = Self.screenIdentifier(screen) {
             UserDefaults.standard.set(sid, forKey: "projection.\(role).screen")
         }
         if window.styleMask.contains(.titled) {
             let f = window.frame
             if index < savedTitledFrames.count { savedTitledFrames[index] = f }
+            guard outputSides == nil else { return }
             UserDefaults.standard.set([Double(f.minX), Double(f.minY), Double(f.width), Double(f.height)],
                                       forKey: "projection.\(role).frame")
         }
@@ -675,7 +708,8 @@ import WorkspaceProjection
     }
 
     private func open(_ role: String, surface: ProjectionSurface, bitmapSize: CGSize, screen: NSScreen) {
-        let titledRect = savedTitledFrame(role: role, on: screen) ?? defaultTitledRect(role: role, screen: screen)
+        let saved = outputSides == nil ? savedTitledFrame(role: role, on: screen) : nil
+        let titledRect = saved ?? defaultTitledRect(role: role, screen: screen)
         let initialMask: NSWindow.StyleMask = borderless
             ? [.borderless, .nonactivatingPanel]
             : [.titled, .resizable, .closable, .nonactivatingPanel]
@@ -697,6 +731,10 @@ import WorkspaceProjection
         views.append(view)
         roles.append(role)
         savedTitledFrames.append(titledRect)
+        if outputSides != nil {
+            // Titled windows created below the primary can be constrained to it.
+            window.setFrame(window.frameRect(forContentRect: initialRect), display: true)
+        }
         window.orderFront(nil)
     }
 

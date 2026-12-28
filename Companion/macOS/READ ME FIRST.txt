@@ -70,6 +70,13 @@ NATIVE PROJECTION TEST (macOS 14 or later)
   Keep a single-display layout with Mainhand and one Workspace on that source.
   If macOS reserves space at the top and WoW shrinks, try System Settings >
   Menu Bar > Automatically hide and show the menu bar > Always, then retry.
+  If two identical monitors swap after reconnecting a dock, stop projection.
+  In Advanced > Projection outputs, choose Mainhand left or Mainhand right.
+  Workspace opens on the opposite side. Companion uses the arrangement in
+  macOS Displays for both preview and projection. Check that it matches your
+  desk. The two external monitors must be side by side, in extended mode,
+  with the same model, resolution and scaling. Choose Saved screens to use
+  your previous window placements again.
   On macOS 14 or newer, Test WoW Span with a macOS Native source and one
   Workspace opens two live, view-only previews. Allow Screen Recording first.
   Check the picture on each monitor. The timer starts when both views appear.

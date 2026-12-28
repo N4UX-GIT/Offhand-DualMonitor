@@ -188,8 +188,33 @@ extension NativeGameFixture {
         }
     }
 
+    @available(macOS 15, *)
+    func checkSideProjection(source: UInt32, expected: [String: UInt32], preview: Bool) async throws {
+        let displays = Screens.read()
+        let d = try XCTUnwrap(displays.first { $0.id == source })
+        let plan = try Planner.plan(displays: displays, mainhand: d.number, workspace: d.number,
+                                    titleBar: 28, layout: .split(gameOnLeft: false))
+        let initial = window.frame
+        defer { window.setFrame(initial, display: true) }
+        let before = try await settledFrame()
+        window.setFrame(CGRect(x: d.frame.x, y: d.frame.y, width: d.frame.width, height: d.frame.height), display: true)
+        let applied = try await settledFrame()
+        XCTAssertEqual(applied, d.frame.topLeft(primaryHeight: Screens.primaryHeight))
+        if preview {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            try Data(TopologyWriter.inert.utf8).write(to: file)
+            let frames = WindowTrial(before: before, applied: applied, started: Date())
+            let (_, decision) = try await exercisePreview(plan, frames: frames, action: .keep, file: file,
+                                                          expectedScreens: expected)
+            XCTAssertEqual(decision, .keep)
+        }
+        try await project(plan, previewHandoff: true, expectedScreens: expected)
+    }
+
     @available(macOS 14, *)
-    private func exercisePreview(_ plan: SpanPlan, frames: WindowTrial, action: SpanPreview.Decision, file: URL)
+    private func exercisePreview(_ plan: SpanPlan, frames: WindowTrial, action: SpanPreview.Decision, file: URL,
+                                 expectedScreens: [String: UInt32]? = nil)
         async throws -> (WindowTrial, SpanPreview.Decision) {
         let preview = SpanPreview(frames: frames)
         defer { preview.stop() }
@@ -226,7 +251,12 @@ extension NativeGameFixture {
         for (role, rect) in [("Mainhand", plan.game), ("Workspace", plan.workspaceRect)] {
             let output = try panel("Offhand Preview · " + role)
             let screen = try XCTUnwrap(output.screen)
-            XCTAssertEqual(WorkspaceProjector.screenIdentifier(screen), UserDefaults.standard.string(forKey: "projection.\(role).screen"))
+            if let expectedScreens {
+                XCTAssertEqual(ProjectionSides.displayID(screen), expectedScreens[role])
+                print("SIDES-PROBE preview \(role) x=\(screen.frame.minX)")
+            } else {
+                XCTAssertEqual(WorkspaceProjector.screenIdentifier(screen), UserDefaults.standard.string(forKey: "projection.\(role).screen"))
+            }
             let view = try XCTUnwrap(output.contentView as? ProjectionView)
             XCTAssertNil(view.projector)
             XCTAssertEqual(view.surface.pixels, CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height))
