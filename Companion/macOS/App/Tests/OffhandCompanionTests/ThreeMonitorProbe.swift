@@ -20,11 +20,13 @@ final class ThreeMonitorProbe {
     private let keys = ["projection.Mainhand.screen", "projection.Workspace.screen",
                         "projection.borderless", "projection.pointerOverlay"]
 
+    enum GestureSuite { case validation, restart, removeOutput, removeSource }
+
     #if DEBUG
-    func runGestures(bundle: URL) async throws {
+    func runGestures(bundle: URL, suite: GestureSuite) async throws {
         try await withDisplays { ids in
             try await arrange(ids, left: -603)
-            try await exercise(ids, bundle: bundle, width: 3840, gestures: true)
+            try await exercise(ids, bundle: bundle, width: 3840, gestures: suite)
         }
     }
     #endif
@@ -98,20 +100,36 @@ final class ThreeMonitorProbe {
         }
     }
 
+    // Only release an object owned by this fixture. Simulate unexpected loss
+    // without going through the UI's deliberate occupied-source protection.
+    func removeFixtureDisplay(_ id: CGDirectDisplayID) async throws {
+        guard id != CGMainDisplayID(), let display = displays.first(where: { $0.currentDisplayID == id }) else {
+            throw ProjectionError("Not an owned test display \(id)")
+        }
+        try await Task.detached {
+            try display.disconnect(checkRemoval: { current in
+                guard current == id else { throw ProjectionError("Fixture display changed") }
+            }, online: { current in
+                DispatchQueue.main.sync { VirtualSourceController.stillListed(current) }
+            }, pause: Self.waitForDisplayEvents)
+        }.value
+        guard !VirtualSourceController.stillListed(id) else {
+            throw ProjectionError("Fixture display \(id) still listed")
+        }
+        print("DESKTOP-PROBE disconnected fixture display \(id)")
+    }
+
     private func removeDisplays() async throws {
+        var failure: Error?
         for display in displays.reversed() {
-            do {
-                try await Task.detached {
-                    try display.disconnect(checkRemoval: { _ in }, online: { id in
-                        DispatchQueue.main.sync { VirtualSourceController.stillListed(id) }
-                    }, pause: Self.waitForDisplayEvents)
-                }.value
-                print("DESKTOP-PROBE disconnected a fixture display")
-            } catch {
+            guard let id = display.currentDisplayID else { continue }
+            do { try await removeFixtureDisplay(id) }
+            catch {
                 print("DESKTOP-PROBE disconnect failed: \(error)")
-                throw error
+                failure = error
             }
         }
+        if let failure { throw failure }
     }
 
     private func arrange(_ ids: [UInt32], left: CGFloat) async throws {
@@ -167,7 +185,7 @@ final class ThreeMonitorProbe {
         }
     }
 
-    private func exercise(_ ids: [UInt32], bundle: URL, width: Int, scene: Bool = false, gestures: Bool = false) async throws {
+    private func exercise(_ ids: [UInt32], bundle: URL, width: Int, scene: Bool = false, gestures: GestureSuite? = nil) async throws {
         let displays = Screens.read()
         let source = try XCTUnwrap(displays.first { $0.id == ids[3] })
         let desired = try Planner.plan(displays: displays, mainhand: source.number, workspace: source.number,
@@ -207,8 +225,8 @@ final class ThreeMonitorProbe {
         }
         guard #available(macOS 14, *) else { throw ProjectionError("Requires ScreenCaptureKit") }
         #if DEBUG
-        if gestures {
-            try await gestureDelays(game: game, source: source.id, client: client)
+        if let gestures {
+            try await gestureDelays(gestures, game: game, source: source.id, client: client)
             return
         }
         #endif

@@ -25,6 +25,7 @@ struct ProbeReply: Codable {
     let pressedButtons: Int
     let systemEvents: [ProbeInput]
     let systemReceiptTimes: [UInt64]
+    let systemLocations: [CGPoint]
     let replayEvents: [ProbeInput]
     let renderer: String
     let submissions: [Double]

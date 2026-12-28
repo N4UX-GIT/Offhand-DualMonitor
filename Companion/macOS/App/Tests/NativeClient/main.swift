@@ -4,6 +4,7 @@ import AppKit
 final class ClientView: NSView {
     var systemEvents: [ProbeInput] = []
     var systemReceiptTimes: [UInt64] = []
+    var systemLocations: [CGPoint] = []
     var replayEvents: [ProbeInput] = []
     private var replaying = false
     var animated = false
@@ -87,6 +88,7 @@ final class ClientView: NSView {
         if replaying { replayEvents.append(receipt) }
         else {
             systemReceiptTimes.append(DispatchTime.now().uptimeNanoseconds)
+            systemLocations.append(cg.location)
             systemEvents.append(receipt)
         }
     }
@@ -186,7 +188,7 @@ let deadline = ProcessInfo.processInfo.systemUptime + (runScene || CommandLine.a
         windowID: UInt32(window.windowNumber), frame: window.frame, cursor: NSEvent.mouseLocation,
         pressedButtons: NSEvent.pressedMouseButtons,
         systemEvents: view.systemEvents, systemReceiptTimes: view.systemReceiptTimes,
-        replayEvents: view.replayEvents,
+        systemLocations: view.systemLocations, replayEvents: view.replayEvents,
         renderer: runScene ? (view.scene == nil ? "AppKit" : "Metal") : "patch",
         submissions: view.submissions, draws: view.draws, peakDrawGapMS: Int((view.peakDrawGap * 1000).rounded()), longDrawGaps: view.longDrawGaps)
     view.submissions.removeAll(keepingCapacity: true)

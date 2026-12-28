@@ -19,11 +19,16 @@ final class NativeRegistrationTests: XCTestCase {
 
     #if DEBUG
     @MainActor
-    func testGestureValidationDelays() async throws {
+    private func runGestures(_ suite: ThreeMonitorProbe.GestureSuite) async throws {
         try prepareRunner()
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["OFFHAND_PROBE_CLIENT"])
-        try await ThreeMonitorProbe().runGestures(bundle: URL(fileURLWithPath: path))
+        try await ThreeMonitorProbe().runGestures(bundle: URL(fileURLWithPath: path), suite: suite)
     }
+
+    @MainActor func testGestureValidationDelays() async throws { try await runGestures(.validation) }
+    @MainActor func testPendingReturnOnRestart() async throws { try await runGestures(.restart) }
+    @MainActor func testPendingReturnOnOutputRemoval() async throws { try await runGestures(.removeOutput) }
+    @MainActor func testPendingReturnOnSourceRemoval() async throws { try await runGestures(.removeSource) }
     #endif
 
     @MainActor
