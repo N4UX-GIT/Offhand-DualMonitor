@@ -174,4 +174,95 @@ Diag("AttuneSaves=0", "diagnostics must count no kept save")
 Diag("AttuneTooltips=0", "diagnostics must count no corrected tooltip")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
+-- 4K Mainhand with a bottom-aligned 1080p workspace. The top-right
+-- portion of the WoW window has no physical monitor behind it.
+Client.Reset({ loaded = { Attune = true }, rect = { 0, 0, 3840, 2160 } })
+UIParent:SetSize(5760, 2160)
+local addon = Client.LoadOffhand()
+addon.db = { enabled = true }
+local metrics = { isSpanned = true, workspaceRegions = {} }
+addon.Viewport = { GetMetrics = function() return metrics end }
+AttuneGlobals()
+function Attune_NextFrameRefresh() AttuneNextFrame:Show() end
+local saved = { point = "TOPLEFT", rel = "BOTTOMLEFT", x = 4100, y = 1800 }
+Attune_DB.nextFrame = saved
+local tracker = NextFrame()
+local function bounds(x, y)
+    tracker.left, tracker.bottom, tracker.right, tracker.top = x, y, x + 250, y + 180
+end
+bounds(4100, 1620)
+Client.Load(PATH)
+assert(Attune_DB.nextFrame == saved, "missing workspace geometry must defer recovery")
+metrics.workspaceRegions[1] = { x = 3840, y = 0, width = 1920, height = 1080 }
+local function visible(x, y, scale)
+    tracker:SetScale(scale or 1)
+    saved.x, saved.y = x, y + 180
+    tracker:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", saved.x, saved.y)
+    bounds(x, y)
+    Client.Tick()
+    assert(Attune_DB.nextFrame == saved and tracker:GetPoint() == "TOPLEFT", "visible placement changed")
+end
+visible(300, 1300)
+visible(4100, 600)
+visible(4100, 1079)
+visible(8200, 1200, 0.5)
+metrics.workspaceRegions[2] = { x = 3840, y = 1080, width = 1920, height = 1080 }
+visible(4100, 1620)
+metrics.workspaceRegions[2] = nil
+tracker:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 4101, 1800)
+Client.Tick()
+Expect(tracker, "TOPLEFT>BOTTOMLEFT 4101.0,1800.0", "unsaved movement must stand")
+tracker:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 4100, 1800)
+Client.combat = true
+Client.Tick()
+Client.combat = false
+tracker:Hide()
+Client.Tick()
+assert(not tracker:IsShown() and Attune_DB.nextFrame == saved, "combat and hidden trackers must defer recovery")
+Attune_NextFrameRefresh()
+Expect(tracker, "TOPRIGHT>TOPRIGHT -1960.0,-220.0", "recover into the Mainhand top right on reopen")
+assert(Attune_DB.nextFrame.point == "TOPRIGHT" and Attune_DB.nextFrame.x == -40
+    and Attune_DB.nextFrame.y == -220, "persist the normal Attune default")
+Client.Tick()
+Diag("AttuneRescues=1", "only the lost tracker should be recovered")
+Client.rect = { 1920, 0, 5760, 2160 }
+metrics.workspaceRegions[1].x = 0
+Attune_DB.nextFrame = saved
+tracker = NextFrame()
+visible(400, 500)
+tracker:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 400, 1800)
+saved.y = 1800
+bounds(400, 1620)
+Client.spanned = false
+Client.Tick()
+Expect(tracker, "TOPLEFT>BOTTOMLEFT 400.0,1800.0", "do not repair while unspanned")
+Client.spanned = true
+Client.Geometry()
+Expect(tracker, "TOPRIGHT>TOPRIGHT -40.0,-220.0", "recover onto right-hand Mainhand after spanning")
+assert(Attune_DB.nextFrame.x == -40 and Attune_DB.nextFrame.point == "TOPRIGHT")
+Diag("AttuneRescues=2", "recover once after the mirrored span settles")
+assert(next(Client.Errors()) == nil, "recovery must raise no error")
+
+-- A provider can accept the stock anchor but reject the Mainhand adjustment.
+Client.Reset({ loaded = { Attune = true } })
+addon = Client.LoadOffhand()
+addon.db = { enabled = true }
+addon.Viewport = { GetMetrics = function() return { isSpanned = true,
+    workspaceRegions = {{ x = 2560, y = 0, width = 2560, height = 720 }} } end }
+AttuneGlobals()
+saved = { point = "TOPLEFT", rel = "BOTTOMLEFT", x = 3000, y = 1200 }
+Attune_DB.nextFrame = saved
+tracker = NextFrame()
+bounds(3000, 1020)
+local setPoint = tracker.SetPoint
+local rejected = false
+function tracker:SetPoint(point, parent, rel, x, y)
+    if x == -2600 then rejected = true; return end
+    setPoint(self, point, parent, rel, x, y)
+end
+Client.Load(PATH)
+assert(rejected and Attune_DB.nextFrame == saved, "a rejected move must preserve the saved anchor")
+Expect(tracker, "TOPLEFT>BOTTOMLEFT 3000.0,1200.0", "failed Mainhand fit must roll back")
+Diag("AttuneRescues=0", "failed placement must not count as recovery")
+
 print("PASS: Attune bridge")

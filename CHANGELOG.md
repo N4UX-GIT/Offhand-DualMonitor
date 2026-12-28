@@ -2,6 +2,10 @@
 
 ## [2.1.5-beta.56]
 
+### Attune on Forever
+
+- Return the Attune tracker to Mainhand when its saved position is completely offscreen. Trackers that are even partly visible on Offhand stay where you put them.
+
 ### DefaultUI++ 0.8.8 on Forever
 
 - Center the stock DefaultUI++ action bar on Mainhand when spanning two displays.
