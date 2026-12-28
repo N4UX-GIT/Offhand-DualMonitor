@@ -1008,6 +1008,7 @@ import WorkspaceProjection
                                               sourceFrame: target.displayFrame) {
             cursorReturnStatus = "waiting"
             cursorReturnTask = Task { @MainActor [weak self] in
+                var pending = pending
                 while self != nil {
                     do { try await Task.sleep(nanoseconds: 25_000_000) } catch { return }
                     guard !Task.isCancelled, let self, !self.running else { return }
@@ -1607,7 +1608,12 @@ final class CursorBridge {
             return Unmanaged.passUnretained(event)
         }
 
-        // Bounce accidental edge drift off the invisible virtual screen when input is not caged there.
+        // A restarted tap can inherit a native drag from the previous projection.
+        // Only redirect free motion, never take over an uncaged drag.
+        if !state.caged && type != .mouseMoved {
+            lock.unlock()
+            return Unmanaged.passUnretained(event)
+        }
         if vs.contains(p) && !state.caged {
             state.bounces += 1
             let bounce = CGPoint(x: state.defaultExit.x, y: min(max(state.defaultExit.y - 100, p.y), state.defaultExit.y + 100))

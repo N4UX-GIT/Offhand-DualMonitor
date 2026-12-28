@@ -13,6 +13,7 @@ struct DeferredCursorReturn {
     private let outputFrame: CGRect
     private let activity: [UInt32]
     private let deadline: DispatchTime
+    private var releasedAt: CGPoint?
 
     // Drag motion belongs to the interrupted gesture. Free movement, scrolling
     // or another press (even an entire click between polls) supersedes it.
@@ -40,14 +41,23 @@ struct DeferredCursorReturn {
         CGDisplayIsActive(id) != 0 && CGDisplayIsInMirrorSet(id) == 0 && CGDisplayBounds(id) == frame
     }
 
-    func poll() -> Outcome {
+    mutating func poll() -> Outcome {
         guard DispatchTime.now() < deadline else { return .expired }
-        guard NSEvent.pressedMouseButtons == 0 else { return .waiting }
+        guard NSEvent.pressedMouseButtons == 0 else { return releasedAt == nil ? .waiting : .cancelled }
+        // A move queued behind button-up can reach WindowServer just after
+        // the first zero mask. Require one quiet poll interval within the
+        // original deadline before taking the pointer back.
+        guard let releasedAt else {
+            guard let point = CGEvent(source: nil)?.location, sourceFrame.contains(point),
+                  Self.activityCounts() == activity else { return .cancelled }
+            self.releasedAt = point
+            return .waiting
+        }
         // Display queries can stall. Recheck user activity, buttons and time
         // after them, immediately before the only possible warp.
         guard unchanged(sourceID, sourceFrame), unchanged(outputID, outputFrame),
               outputFrame.contains(entry),
-              let cursor = CGEvent(source: nil)?.location, sourceFrame.contains(cursor),
+              CGEvent(source: nil)?.location == releasedAt,
               Self.activityCounts() == activity, NSEvent.pressedMouseButtons == 0 else { return .cancelled }
         guard DispatchTime.now() < deadline else { return .expired }
         return CGWarpMouseCursorPosition(entry) == .success ? .returned : .failed

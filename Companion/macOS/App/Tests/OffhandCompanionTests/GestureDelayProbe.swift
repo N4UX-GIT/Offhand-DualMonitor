@@ -21,6 +21,7 @@ extension ThreeMonitorProbe {
         let trials: [(String, [Gesture])]
         switch suite {
         case .validation:
+            try await verifyMotionBetweenPolls(game: game, source: source, client: client)
             let common: [Gesture] = [.click, .heldClick, .leftDrag, .rightDrag]
             trials = [("Mainhand", common + [.movedAfterUp, .longHold]), ("Workspace", common + [.stoppedAgain])]
         case .restart: trials = [("Mainhand", [.restartClick]), ("Workspace", [.restartDrag])]
@@ -37,6 +38,29 @@ extension ThreeMonitorProbe {
                 try await pause(200)
             }
         }
+    }
+
+    // Exercise the actual two polls without depending on when WindowServer
+    // delivers an HID move relative to the 25 ms timer. A warp changes only
+    // position, so button state and mouse event counts need not change.
+    private func verifyMotionBetweenPolls(game: ProjectedGame, source: CGDirectDisplayID,
+                                          client: ClientProcess) async throws {
+        guard NSEvent.pressedMouseButtons == 0 else { throw ProjectionError("Mouse already pressed") }
+        let saved = try XCTUnwrap(CGEvent(source: nil)?.location)
+        defer { _ = CGWarpMouseCursorPosition(saved) }
+        let primary = CGDisplayBounds(CGMainDisplayID())
+        let entry = CGPoint(x: primary.midX, y: primary.midY)
+        let start = CGPoint(x: game.frame.midX, y: game.frame.midY)
+        let moved = CGPoint(x: start.x + 50, y: start.y)
+        XCTAssertEqual(CGWarpMouseCursorPosition(start), .success)
+        var pending = try XCTUnwrap(DeferredCursorReturn(entry: entry, sourceID: source, sourceFrame: game.displayFrame))
+        XCTAssertEqual(pending.poll(), .waiting)
+        XCTAssertEqual(CGWarpMouseCursorPosition(moved), .success)
+        XCTAssertEqual(pending.poll(), .cancelled)
+        let observed = try await client.observe()
+        XCTAssertEqual(observed.cursor.x, moved.x, accuracy: 1)
+        XCTAssertEqual(Screens.primaryHeight - observed.cursor.y, moved.y, accuracy: 1)
+        print("RETURN-PROBE movement between release samples preserved")
     }
 
     // Complete hover and authorization before timing the gesture. Clicks
@@ -328,6 +352,20 @@ extension ThreeMonitorProbe {
             let settled = try await observe(sequence.count)
             XCTAssertTrue(near(cursor(settled), expectedCursor), label)
             XCTAssertEqual(settled.systemEvents.count, count + sequence.count, label)
+            // Free movement after up should still escape the hidden source
+            // even though the replacement projection has input disabled.
+            let next = CGPoint(x: expectedCursor.x + 1, y: expectedCursor.y)
+            let drift = try event(.mouseMoved, at: next)
+            drift.setIntegerValueField(.mouseEventDeltaX, value: 1)
+            drift.post(tap: .cghidEventTap)
+            var escaped = try await observe(sequence.count)
+            for _ in 0..<20 where game.displayFrame.contains(cursor(escaped)) {
+                escaped = try await observe(sequence.count)
+            }
+            XCTAssertFalse(game.displayFrame.contains(cursor(escaped)), label)
+            XCTAssertEqual(escaped.systemEvents.count, count + sequence.count, label)
+            XCTAssertFalse(projector.inputEnabled || projector.cagedForProbe)
+            print("RESTART-PROBE \(label) atRelease=\(cursor(settled)) freeMotion=\(cursor(escaped))")
             try await armOnPhysicalScreen(projector)
             projector.disarm()
         } else {
