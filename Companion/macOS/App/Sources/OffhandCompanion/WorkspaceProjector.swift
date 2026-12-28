@@ -555,6 +555,20 @@ import WorkspaceProjection
         }
     }
 
+    /// Report where the panels actually landed, including manual moves.
+    func diagnosticRoles(nativeSource: CGDirectDisplayID?) -> [CGDirectDisplayID: [String]] {
+        var result: [CGDirectDisplayID: [String]] = [:]
+        if sourceDisplayID != 0 { result[sourceDisplayID] = ["source"] }
+        if let nativeSource { result[nativeSource] = ["native-source"] }
+        let key = NSDeviceDescriptionKey("NSScreenNumber")
+        for (window, role) in zip(windows, roles) {
+            if let id = (window.screen?.deviceDescription[key] as? NSNumber)?.uint32Value {
+                result[id, default: []].append(role)
+            }
+        }
+        return result
+    }
+
     static func screenIdentifier(_ screen: NSScreen) -> String? {
         let key = NSDeviceDescriptionKey("NSScreenNumber")
         guard let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value else { return nil }

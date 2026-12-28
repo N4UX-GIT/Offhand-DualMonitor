@@ -1964,6 +1964,8 @@ final class AppModel: ObservableObject {
         if let url = URL(string: link) { NSWorkspace.shared.open(url) }
     }
 
+    private var monitorDiagnostics = MonitorDiagnostics()
+
     /// what "Copy Display Diagnostics" puts on the clipboard
     @MainActor var diagnostics: String {
         let client = demoTitleBar ? nil : selectedWowApp()
@@ -1991,6 +1993,10 @@ final class AppModel: ObservableObject {
             lines.append("  " + (colors[d.id] ?? "AppKit display color readings unavailable"))
         }
         lines.append("Desktop frames use points from the primary display’s bottom-left.")
+        if !demoTitleBar {
+            let roles = projector.diagnosticRoles(nativeSource: virtualSource.activeNativeDisplayID)
+            lines += monitorDiagnostics.capture(displays: displays, roles: roles)
+        }
         lines.append("Observed WoW window \(outer.map { "\($0) pt" } ?? "unavailable")")
         do {
             let desired = try selectedPlan(titleBar: bar)

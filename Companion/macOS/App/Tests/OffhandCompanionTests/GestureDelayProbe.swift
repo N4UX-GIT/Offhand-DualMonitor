@@ -88,8 +88,28 @@ extension ThreeMonitorProbe {
             XCTAssertFalse(CGDisplayBounds(id).contains(entry))
             // Native runner panels are virtual. Verify they fail the actual
             // hardware check before substituting just the eligible ID set.
-            let actual = CursorMonitor.physicalIDs(Set(Screens.read().map(\.id)))
+            let monitors = Screens.read()
+            let actual = CursorMonitor.physicalIDs(Set(monitors.map(\.id)))
             XCTAssertFalse(actual.contains(id) || actual.contains(source))
+            if gesture == .removeOutput {
+                let roles = projector.diagnosticRoles(nativeSource: source)
+                let departing = try XCTUnwrap(monitors.first { CGDisplayBounds($0.id).contains(entry) })
+                XCTAssertFalse(actual.contains(departing.id))
+                XCTAssertEqual(roles[id], [other.role])
+                XCTAssertEqual(roles[departing.id], [role])
+                var diagnostics = MonitorDiagnostics()
+                let lines = diagnostics.capture(displays: monitors, roles: roles)
+                for line in lines { print("MONITOR-PROBE \(line)") }
+                XCTAssertEqual(lines.filter { $0.contains("hardware=") }.count, monitors.count)
+                for name in [role, other.role, "native-source"] {
+                    let line = try XCTUnwrap(lines.first { $0.contains("projection=\(name) ") })
+                    XCTAssertFalse(line.contains("hardware=serial-match") || line.contains("hardware=model-only")
+                                   || line.contains("hardware=built-in"))
+                }
+                for uuid in monitors.compactMap(\.persistentID) {
+                    XCTAssertFalse(lines.joined().contains(uuid))
+                }
+            }
             projector.fixturePhysicalIDs = gesture == .removeUnverified ? [] : [id]
             remainingPanel = id
         }
