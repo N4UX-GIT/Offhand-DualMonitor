@@ -1671,6 +1671,7 @@ eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:RegisterEvent("PLAYER_LEAVING_WORLD")
+if Offhand.isForever then eventFrame:RegisterEvent("WORLD_MAP_OPEN") end
 eventFrame:RegisterEvent("PLAYER_LOGOUT")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -1795,6 +1796,11 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             if Offhand.WhatsNew then Offhand.WhatsNew.afterRecovery = nil end
             card:Hide()
         end
+    elseif event == "WORLD_MAP_OPEN" then
+        -- Any earlier open takes precedence, even if closed before zone data arrives.
+        if Offhand.Canvas then
+            Offhand.Canvas.loginMapProfile, Offhand.Canvas.pendingZoneMap = nil, nil
+        end
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
             Offhand.Canvas:ResetForeverMapZone(false, event)
@@ -1809,7 +1815,11 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             and Offhand.Canvas and Offhand.Canvas.workspaceRestorePending
             and Offhand.Canvas.reloadMapProfile == Offhand.db
         if event == "PLAYER_LOGOUT" then BeginLogout() end
-        if Offhand.Canvas then Offhand.Canvas.reloadMapProfile = nil end
+        if Offhand.Canvas then
+            local pending = Offhand.Canvas.pendingZoneMap
+            if pending and pending.db == Offhand.db then pendingReloadMap = true end
+            Offhand.Canvas.pendingZoneMap, Offhand.Canvas.loginMapProfile, Offhand.Canvas.reloadMapProfile = nil, nil, nil
+        end
         if Offhand._openPanelsCapturedForTransition then return end
         Offhand._openPanelsCapturedForTransition = true
         if Offhand.Bridges then Offhand.Bridges:PrepareTransition() end
@@ -1906,6 +1916,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             and Offhand.db.restoreWorkspaceOnReload ~= false then
             Offhand.Canvas.workspaceRestorePending = true
             local isReloadingUI = ...
+            Offhand.Canvas.loginMapProfile = arg1 == true and not isReloadingUI and Offhand.db or nil
             if isReloadingUI == true and not InCombatLockdown() then
                 Offhand.Canvas.reloadMapProfile = Offhand.db
             end
@@ -2034,6 +2045,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED"
         or event == "ZONE_CHANGED_INDOORS" then
+        local pending = Offhand.Canvas and Offhand.Canvas.pendingZoneMap
+        if pending then pending.resume() end
         if Offhand.Canvas and Offhand.Canvas.RequestPersistentWorldMapRefocus then
             Offhand.Canvas:RequestPersistentWorldMapRefocus(true)
         end

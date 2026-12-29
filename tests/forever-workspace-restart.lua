@@ -406,7 +406,7 @@ end
 
 -- On restored-window login, OpenMap 0.8.15 can reset an unreachable saved
 -- title. Exercise the actual login, display debounce, reopen and vendor apply.
-local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosition, docked)
+local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosition, docked, login)
     local saved = lastPosition and {x=122, y=396, canvasWidth=1440, canvasHeight=600}
     OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
         savedWorkspacePositions={WorldMapFrame=saved}, openWorkspacePanels={WorldMapFrame=savedOpen},
@@ -454,6 +454,41 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
     map.GetScale, map.GetEffectiveScale = function() return .8 end, function() return .8 end
     map.OnShow = Apply
     addon.Canvas.IsFrameOnWorkspace = function(frame) return frame.x and frame.x < metrics.gameLeft end
+    if login then
+        local old, prevInstance = Enum, IsInInstance
+        Enum = setmetatable({UIMapType={World=1,Continent=2,Zone=3}}, {__index=old or {}})
+        IsInInstance = function() return false end
+        local id = 1415
+        function C_Map.GetBestMapForUnit() return id end
+        function C_Map.GetMapInfo(i) return {mapType=i==1415 and 2 or 3} end
+        function module.GetReopenView() return login=="remember" and "always" or "player" end
+        metrics.isSpanned = true
+        event("PLAYER_ENTERING_WORLD", login~="reload", login=="reload")
+        addon.Canvas:RestorePersistentFrames()
+        if login=="remember" or login=="reload" then
+            assert(map.opens==1, "remembered view or reload delayed")
+        else
+            assert(map.opens==0 and addon.Canvas.pendingZoneMap, "first open used continent")
+            if login=="zone" then
+                event("ZONE_CHANGED_NEW_AREA")
+                assert(map.opens==0)
+                id = 1421
+                event("ZONE_CHANGED_NEW_AREA")
+                assert(map.opens==1, "missing zone open")
+            elseif login=="manual" then
+                event("WORLD_MAP_OPEN")
+                map:Show()
+                map:Hide()
+            elseif login=="disabled" then
+                addon.db.enabled=false
+            end
+        end
+        settle()
+        assert(not next(addon.Bridges.errors), next(addon.Bridges.errors))
+        assert(map.opens==(login=="disabled" and 0 or 1) and not addon.Canvas.pendingZoneMap,login)
+        Enum, IsInInstance = old, prevInstance
+        return
+    end
     if alreadyShown then map:Show() end
     event("PLAYER_ENTERING_WORLD", true, false)
     settle()
@@ -488,6 +523,9 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
     else
         assert(db.window==false, "a missing position or closed workspace map cannot seed vendor geometry")
     end
+end
+for _, login in ipairs({"zone","remember","reload","manual","disabled","timeout"}) do
+    restartWithOpenMap(false,true,nil,true,false,login)
 end
 restartWithOpenMap(false,true,nil,true)
 restartWithOpenMap(true,true,nil,true)

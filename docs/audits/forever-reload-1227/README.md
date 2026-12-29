@@ -1,5 +1,7 @@
 # Forever reload and workspace redraw
 
+The [QA9v map and HUD report](qa9v-map-hud.md) compares fresh login with reload and checks Blizzard, DaylightUI, DefaultUI++ and EllesmereUI editors on right Mainhand.
+
 The [QA9t backpack and restart report](qa9t-workspace.md) covers the handoff, explicit closure, interrupted restore and full relaunch on the same ZIP. See the [254 measurements](qa9t-workspace.csv).
 
 The [QA9t reload report](qa9t-reload.md) compares the displayed Gamepad portraits and chat backdrop with the startup coordinates, and checks OpenMap against the stock map. See the [alternating QA9r and QA9t captures](qa9t-reload.csv).

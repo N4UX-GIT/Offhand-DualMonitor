@@ -305,6 +305,24 @@ function Provider:PrepareClosedWorkspace(resolve)
     db.window = {"TOPLEFT", "BOTTOMLEFT", x / scale, y / scale}
 end
 
+-- Forever can initially report only a continent. OpenMap chooses its zoom
+-- on first open, so let it resolve the player's zone before that decision.
+function Provider:NeedsPlayerZone()
+    local types = Enum and Enum.UIMapType
+    if not types or not types.Continent or not C_Map or not C_Map.GetMapInfo or not C_Map.GetBestMapForUnit
+        or API.IsGamepadUIEnabled() or (IsInInstance and IsInInstance()) then return false end
+    local module = Contract.GetOpenMapWorldMapModule()
+    if not module or not module.enabled or type(module.GetReopenView) ~= "function" then return false end
+    local mode = module.GetReopenView()
+    if mode ~= "player" and mode ~= "zoom" and mode ~= "inzone" then return false end
+    local id = C_Map.GetBestMapForUnit("player")
+    if not Finite(id) then return not (issecretvalue and issecretvalue(id)) and id == nil end
+    local info = C_Map.GetMapInfo(id)
+    if not info then return true end
+    local kind = info.mapType
+    return Finite(kind) and (kind == types.Continent or kind == types.World or kind == types.Cosmic)
+end
+
 function Provider:PrepareWorkspaceReopen(map, saved, resolve, request)
     pendingReopen = nil
     if not API.IsEnabled() or API.IsLoggingOut() or InCombatLockdown() or API.IsGamepadUIEnabled()

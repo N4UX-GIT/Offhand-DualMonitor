@@ -703,6 +703,27 @@ print("PASS: DPP to Blizzard default anchors, Edit Mode exit and restore on both
 reset()
 Enum.EditModePresetLayouts = {Modern=0}
 add(72,nil,"RaidWarningFrame",800,100,"TOP","UIParent","TOP",0,-182)
+system.LossOfControl, system.LootFrame = 73, 74
+add(73,nil,"LossOfControlFrame",256,58,"CENTER","UIParent","CENTER",0,0)
+add(74,nil,"LootFrame",220,290,"TOPLEFT","UIParent","TOPLEFT",16,-116)
+local function instrument(f,p,x,y)
+    function f:GetPoint() return p,UIParent,p,x,y end
+    function f:GetParent() return UIParent end
+    function f:GetNumPoints() return 1 end
+    function f:IsForbidden() return false end
+    f.IsUserPlaced,f.IsProtected=f.IsForbidden,f.IsForbidden
+    function f:SetPoint(pt,parent,relative,nx,ny)
+        assert(pt==p and parent==UIParent and relative==pt)
+        x,y=nx,ny
+    end
+    return function() return x end
+end
+local locX=instrument(LossOfControlFrame,"CENTER",0,0)
+local lootX=instrument(LootFrame,"TOPLEFT",16,-116)
+LootFrameMixin={Open=function() end}
+LootFrame.Open,LootFrame.isOpen,LootFrame.IsShown=LootFrameMixin.Open,true,function() return true end
+local cursor=false
+GetCVarBool=function(key) assert(key=="lootUnderMouse"); return cursor end
 local warningX,warningY=0,-182
 function RaidWarningFrame:GetPoint() return "TOP",UIParent,"TOP",warningX,warningY end
 function RaidWarningFrame:GetParent() return UIParent end
@@ -729,11 +750,30 @@ main:RefreshModernRoots()
 assert(reviews==2, "missed direct Modern selection")
 assert(math.abs(warningX-(metrics.gameLeft+metrics.gameRight-UIParent:GetWidth())/2)<.01 and warningY==-182,
     "Modern raid warning is still centered on the span")
+assert(close(locX(),warningX),"Modern loss of control must follow the game centre")
+local ok,why=main:CreateOrUpdateEditModeLayout({repairFrameName="LossOfControlFrame"})
+assert(not ok and why=="repair-system" and saves==0)
+local function loot()
+    main:FitModernLoot()
+    return lootX()
+end
+local expected=16+metrics.gameLeft
+assert(close(loot(),expected) and close(loot(),expected),"stock loot anchor must fit once")
+main:RefreshModernRoots()
+assert(close(lootX(),expected), "a HUD refresh released the open loot window")
+LootFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",16,-116)
+cursor=true
+assert(loot()==16)
+cursor=false
+assert(close(loot(),expected),"native second loot open lost the fit")
+LootFrame:SetPoint("TOPLEFT",UIParent,"TOPLEFT",37,-116)
+assert(loot()==37)
 warningX=11
 metrics.isSpanned = false
 main:RefreshModernRoots()
 assert(warningX==11,"overwrote an independent raid warning edit")
-assert(reviews==2 and saves==0, "unexpected single-screen resource translation or save")
+assert(close(locX(),0) and lootX()==37, "loss of control release or independent loot edit lost")
+assert(reviews==3 and saves==0, "unexpected single-screen resource translation or save")
 print("PASS: Direct Modern selection and native resource review")
 
 -- Re-enabling a reviewed suite can leave the Modern preset active. It

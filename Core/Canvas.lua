@@ -1094,6 +1094,44 @@ local function GetRestoredMapCanvas(frame)
     end
 end
 
+-- Delay only a provider's automatic first open. The rest of the workspace
+-- settles normally. A native open, manual close or session change wins.
+local function ReopenExternalMap(frame, owner, login)
+    local bridges = Offhand.Bridges
+    if Canvas.pendingZoneMap or frame:IsShown()
+        or (bridges and not (frame.IsMaximized and frame:IsMaximized())
+            and bridges:CallMap(owner, "IsWindowHeld")) then return end
+    if not (login and bridges and C_Timer and C_Timer.After and bridges:CallMap(owner, "NeedsPlayerZone")) then
+        C_Map.OpenWorldMap()
+        return
+    end
+    local job = {db=Offhand.db}
+    Canvas.pendingZoneMap = job
+    function job.resume(expired)
+        if Canvas.pendingZoneMap ~= job then return end
+        local db = job.db
+        Canvas.pendingZoneMap = nil
+        if Offhand.db ~= db or not db.enabled or db.persistentWorkspacePanels == false
+            or db.restoreWorkspaceOnReload == false or Offhand._loggingOut or InCombatLockdown()
+            or Offhand._displayGeometryTransitionActive or not IsSpannedLayoutActive()
+            or not CanManagePanelsFromAddon() or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
+            or not (db.openWorkspacePanels and db.openWorkspacePanels.WorldMapFrame)
+            or (db.savedMainPositions and db.savedMainPositions.WorldMapFrame)
+            or frame ~= WorldMapFrame or frame:IsForbidden() or frame:IsShown()
+            or not PanelRegistry.CanAutoOpen(frame, "WorldMapFrame")
+            or owner ~= Compatibility.GetWorldMapExternalOwner()
+            or not IsExternallyPositionedWorldMap("WorldMapFrame") or bridges:CallMap(owner, "IsWindowHeld") then return end
+        if not expired and bridges:CallMap(owner, "NeedsPlayerZone") then
+            Canvas.pendingZoneMap = job
+            return
+        end
+        C_Map.OpenWorldMap()
+        if frame:IsShown() then Canvas:PreserveExternalWorldMapOpenState(frame) end
+    end
+    -- A valid outdoor zone event is not guaranteed on every login.
+    C_Timer.After(3, function() job.resume(true) end)
+end
+
 function Canvas:RestorePersistentFrames(mode)
     local activeLockRestore = mode == "lock"
     if not Offhand.db or not Offhand.db.enabled then return end
@@ -1140,7 +1178,8 @@ function Canvas:RestorePersistentFrames(mode)
     local reopeningMap = self.workspaceRestorePending and self.reloadMapProfile == Offhand.db
         and Offhand.UserMedia and Offhand.db.openWorkspacePanels and Offhand.db.openWorkspacePanels.WorldMapFrame
         and read(WorldMapFrame, "IsShown") == false
-    self.reloadMapProfile = nil
+    local loginMap = self.loginMapProfile == Offhand.db
+    self.loginMapProfile, self.reloadMapProfile = nil, nil
     if Offhand.Bridges and Offhand.Bridges.RestoreWorkspaceState then
         Offhand.Bridges:RestoreWorkspaceState(mode)
     end
@@ -1212,10 +1251,7 @@ function Canvas:RestorePersistentFrames(mode)
                         Offhand.Bridges:CallMap(Compatibility.GetWorldMapExternalOwner(), "PrepareWorkspaceReopen",
                             frame, Persistence.IsPosition(saved) and saved or nil, Persistence.ResolveWorkspacePosition)
                     end
-                    if not frame:IsShown() and not (Offhand.Bridges and not (frame.IsMaximized and frame:IsMaximized())
-                        and Offhand.Bridges:CallMap(Compatibility.GetWorldMapExternalOwner(), "IsWindowHeld")) then
-                        C_Map.OpenWorldMap()
-                    end
+                    ReopenExternalMap(frame, Compatibility.GetWorldMapExternalOwner(), loginMap)
                 elseif not Offhand.isForever and not frame:IsShown() then
                     if ToggleWorldMap then ToggleWorldMap() else frame:Show() end
                 end

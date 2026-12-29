@@ -2444,6 +2444,11 @@ function Mainhand:CreateOrUpdateEditModeLayout(options)
     options = type(options) == "table" and options or nil
     local repairFrameName = options and options.repairFrameName or nil
     local repairSystems = options and options.repairSystems
+    -- The loss-of-control preview has no selective rebuild. In particular,
+    -- never regenerate an inactive character copy from an unrelated preset.
+    if Offhand.isForever and repairFrameName == "LossOfControlFrame" then
+        return false, "repair-system"
+    end
     if InCombatLockdown and InCombatLockdown() then return false, "combat" end
     if not Offhand.db or not Offhand.db.enabled then return false, "disabled" end
     if Offhand._displayGeometryTransitionActive then return false, "span" end
@@ -3176,6 +3181,7 @@ local function ReturningModernDefaults(active, modern, rect, preset, signature, 
         BuffFrame=true, DebuffFrame=true, GameTooltipDefaultContainer=true,
         MultiBarRight=true, MultiBarLeft=true, MicroMenuContainer=true,
         BuffBarCooldownViewer=true, DamageMeter=true, RaidWarningFrame=true,
+        LossOfControlFrame=true,
     }
     local db = Offhand.db
     -- CanvasChat handles the actual preset outside the editor. Also cover
@@ -3363,6 +3369,11 @@ function Mainhand:RefreshModernRoots()
         layoutID = 1
         local modern = Presets()[1]
         defaults = ReturningModernDefaults(modern, modern, rect, true)
+        -- A refresh while looting must not release a fit established by LOOT_OPENED.
+        if defaults and _G.LootFrame and returningPoints[_G.LootFrame] then
+            local ok, anchor = pcall(self.ModernLootAnchor, self)
+            if ok and anchor then defaults[_G.LootFrame] = anchor end
+        end
     elseif not rect and Offhand.db and Offhand.db.enabled and NativeGamepadInterface()
         and not HasExternalController() and not Geometry.IsPlayerCombatRestricted() and not Offhand._loggingOut then
         rect, defaults, layoutID = GamepadPresetDefaults()
@@ -3413,6 +3424,46 @@ function Mainhand:RefreshModernRoots()
         local screen = {left=0, bottom=0, right=UIParent:GetWidth(), top=UIParent:GetHeight()}
         for frame, anchor in pairs(defaults) do
             pcall(UpdateReturningPoint, frame, anchor, rect, screen, layoutID)
+        end
+    end
+end
+
+-- Forever reapplies the native loot point every time a keyboard loot
+-- window opens. Its Edit Mode preview can instead be centred or user-placed.
+-- Only translate Blizzard's untouched Modern point on an actual open.
+function Mainhand:FitModernLoot()
+    local anchor, rect = self:ModernLootAnchor()
+    if anchor then
+        local screen = {left=0, bottom=0, right=UIParent:GetWidth(), top=UIParent:GetHeight()}
+        UpdateReturningPoint(_G.LootFrame, anchor, rect, screen, 1)
+    end
+end
+
+function Mainhand:ModernLootAnchor()
+    local read = C_CVar and C_CVar.GetCVarBool or GetCVarBool
+    local frame, native, manager = _G.LootFrame, _G.LootFrameMixin, _G.EditModeManagerFrame
+    if not Offhand.isForever or not Offhand.db or not Offhand.db.enabled or Offhand._loggingOut
+        or Geometry.IsPlayerCombatRestricted() or NativeGamepadInterface() or HasExternalController()
+        or Offhand._displayGeometryTransitionActive or not frame or frame:IsForbidden() or frame:IsProtected()
+        or not frame:IsShown() or frame.isOpen ~= true or not native or not native.Open or frame.Open ~= native.Open
+        or not read or read("lootUnderMouse") ~= false or not manager or manager.editModeActive
+        or not manager.IsActiveLayoutPreset or not manager:IsActiveLayoutPreset()
+        or not manager.GetRegisteredSystemFrame or not manager.GetActiveLayoutInfo
+        or (Offhand.GetHUDLayoutProvider and Offhand.GetHUDLayoutProvider()) then return end
+    local active = manager:GetActiveLayoutInfo()
+    if not active or active.layoutIndex ~= Enum.EditModePresetLayouts.Modern then return end
+    local rect, metrics = Geometry.GetCurrentRect()
+    if not metrics or metrics.topologyStatus ~= "READY" or not ModernSpan(active, rect) then return end
+    for _, entry in ipairs(active.systems) do
+        if entry.system == Enum.EditModeSystem.LootFrame and entry.isInDefaultPosition == true
+            and not entry.anchorInfo2 and not ExternallyOwnedSystem(entry)
+            and manager:GetRegisteredSystemFrame(entry.system, entry.systemIndex) == frame then
+            local a = entry.anchorInfo
+            if a and a.relativeTo == "UIParent" and a.point == "TOPLEFT" and a.relativePoint == "TOPLEFT"
+                and a.offsetX == 16 and a.offsetY == -116 then
+                return a, rect
+            end
+            return
         end
     end
 end
