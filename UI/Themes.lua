@@ -143,10 +143,15 @@ function Themes:GetThemeInfo(themeKey)
     return THEME_DATA[themeKey] or THEME_DATA.CLASSIC
 end
 
+local function RegionOverride(db, regionID)
+    local override = regionID and type(db.workspaceRegionThemes) == "table" and db.workspaceRegionThemes[regionID]
+    if type(override) == "table" then return override end
+end
+
 function Themes:GetRegionSettings(regionID)
     local db=Offhand.db or {}
-    local override=regionID and type(db.workspaceRegionThemes)=="table" and db.workspaceRegionThemes[regionID]
-    if type(override)~="table" then return db end
+    local override=RegionOverride(db,regionID)
+    if not override then return db end
     local result={}; for key,value in pairs(db) do result[key]=value end
     if THEME_DATA[override.theme] then result.theme=override.theme end
     if CANVAS_PALETTES[override.canvasColor] then result.canvasColor=override.canvasColor end
@@ -159,6 +164,13 @@ function Themes:GetRegionSettings(regionID)
     local fit=override.userMediaFitMode
     if fit=="PACKAGE" or fit=="FILL" or fit=="FIT" or fit=="STRETCH" then result.userMediaFitMode=fit end
     return result
+end
+
+function Themes:GetCanvasContentInsets(regionID)
+    local db = Offhand.db or {}
+    local override = RegionOverride(db, regionID)
+    local theme = override and THEME_DATA[override.theme] or self:GetThemeInfo(db.theme)
+    return theme.insets
 end
 
 function Themes:SetRegionTheme(regionID,themeKey)
@@ -181,6 +193,8 @@ function Themes:SetRegionTheme(regionID,themeKey)
         Offhand.db.workspaceRegionThemes[regionID]=settings
     end
     self:ApplyCanvasTheme()
+    local zones = Offhand.WorkspaceZones
+    if zones and zones:Layout() then zones:Refresh() end
     return true
 end
 
@@ -429,6 +443,8 @@ function Offhand:UpdateTheme()
 
     -- Update background workspace canvas
     Themes:ApplyCanvasTheme()
+    local zones = Offhand.WorkspaceZones
+    if zones and zones:Layout() then zones:Refresh() end
 
     -- Update config dialog if created
     local config = Offhand.Options and Offhand.Options.GetConfigFrame and Offhand.Options:GetConfigFrame()

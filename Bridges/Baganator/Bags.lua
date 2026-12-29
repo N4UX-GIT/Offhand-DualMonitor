@@ -134,6 +134,35 @@ local function GetVisibleBaganatorBackpack(roots)
     end
 end
 
+-- Export the current verified root from the same discovery used by Bag Persistence.
+-- With several visible vendor roots there is no unique backpack to assign.
+local lastZoneRoot
+-- Zone placement can be persisted. Review the backpack and inventory
+-- provider together. The 879 diff only touched sorting and junk tags.
+local zoneVersions = {["878"]="296", ["879"]="296"}
+local function GetWorkspaceZoneBackpack()
+    if not callbackServices or not IsBaganatorLoaded() or not IsVendorGlobal()
+        or not (C_AddOns and C_AddOns.GetAddOnMetadata) then return end
+    local dependency = zoneVersions[C_AddOns.GetAddOnMetadata("Baganator", "Version")]
+    if not dependency or C_AddOns.GetAddOnMetadata("Syndicator", "Version") ~= dependency then return end
+    local roots = callbackServices.GetRoots()
+    local visible, only, multiple, cached
+    for name, frame in pairs(roots) do
+        if _G[name] == frame and type(frame.IsForbidden) == "function" and not frame:IsForbidden()
+            and IsBaganatorBackpackRoot(name, frame) and type(frame.IsVisible) == "function" then
+            if frame == lastZoneRoot then cached = frame end
+            if only then multiple = true else only = frame end
+            if frame:IsVisible() then
+                if visible then return end
+                visible = frame
+            end
+        end
+    end
+    lastZoneRoot = visible or cached
+    if lastZoneRoot then return lastZoneRoot end
+    if not multiple then return only end
+end
+
 -- Baganator 876 reopens closed backpacks at its own UIParent corner.
 -- Keep that corner and its saved offsets. Only move a workspace backpack
 -- that overlaps Mainhand, and relinquish the adjustment after a title drag.
@@ -149,6 +178,11 @@ FitOpenedBackpack = function(services, opened)
     if opened and opened ~= frame then return end
     local helpers = frame and API.GetOptionsWindowHelpers()
     if not helpers or not helpers.CanLayoutAddonOptions(frame) then return end
+    local zones = Offhand.WorkspaceZones
+    if zones and zones:IsExternalBackpackZoned(frame) then
+        zones:RestoreExternalBackpack(frame)
+        return
+    end
     local state = fitted[frame]
     if state and helpers.OwnsOptionsPoint(frame, state) then return end
     fitted[frame] = nil
@@ -351,9 +385,15 @@ API.RegisterBridge("Baganator", {
         rebuildsAnchors = true,
         -- Forever Baganator reports its root's actual hide.
         reportsRootHide = true,
+        -- Building the item grid alongside the map extends the first HUD redraw.
+        deferWithReloadMap = true,
         -- Baganator routes the stock inventory bindings through its backpack,
         -- including the numbered keys. Its hidden Blizzard roots are not targets.
         RoutesInventoryBindings = IsVendorGlobal,
+        GetWorkspaceZoneBackpack = GetWorkspaceZoneBackpack,
+        PlaceWorkspaceZoneBackpack = function(frame, point)
+            return API.UpdateBridgePoint("Baganator", "workspaceZones", frame, point)
+        end,
         GetPanelDiagnostics = GetBaganatorDiagnostics,
     },
 })

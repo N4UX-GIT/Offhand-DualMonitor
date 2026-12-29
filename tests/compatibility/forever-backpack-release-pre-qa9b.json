@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-backpack-release",
+  "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
+  "companion_sha256": "e8fd89a01d7a80cd61e310678ae791556b757ab368610c088d071f8894c9f415",
+  "deferred": [
+    "Merchant and bank sessions, controller input, item interactions and combat."
+  ],
+  "client": "Forever 1.60.1.71619",
+  "recorded_at": "2026-12-28",
+  "candidate": "Offhand 2.1.5-beta.55 zones-border-layout-qa7d",
+  "package_sha256": "93681e8ca0eb7782925d442a4ac9529a35fe83a009ed53326aa9548970666aa6",
+  "cases": {
+    "native-to-baganator": "23:54:03 combined bags closed. B opened the native bag at 7083.71,857.25, size 564.37 x 565.69 before the 23:54:06 character-level switch. At 23:54:17 Baganator 878 was open at 7083.71,687.94, size 572.25 x 735.00 before another press of B.",
+    "bag-key-keep-open": "B was bound to TOGGLEBACKPACK. With keepBagToggleOpen enabled it left that rectangle unchanged at 23:54:26.",
+    "closed-reload-and-reopen": "Activated the Baganator X button. At 23:54:27 it was hidden. At 23:55:15 after reload, native, single and category roots were hidden. B reopened the same bag at its original rectangle at 23:55:20. Restored the original keep-open preference."
+  },
+  "previous_receipt": "tests/compatibility/forever-backpack-release-pre-qa7d.json",
+  "evidence": "docs/QA7D-LIVE.md",
+  "providers": {
+    "Offhand": "2.1.5-beta.55 zones-border-layout-qa7d",
+    "Companion": "2.1.9-beta.10",
+    "Bags": "Blizzard combined bags to Baganator 878 with Syndicator 296",
+    "Map": "OpenMap 0.8.19.2",
+    "Chat": "Chattynator 251 primary window via its hyperlink handler",
+    "Character": "Blizzard CharacterFrame",
+    "HUD": "Native Blizzard with normal addon selections"
+  },
+  "observations": "Attended, out of combat, left Mainhand, aligned aim. Game x 2560–5120, workspace x 5120–7680 on a 7680 x 1440 padded surface. Physical pixels from bottom left. A separate temporary observer recorded shown roots, saved flags, positions, B binding and error counts. No new errors or blocked actions observed on QA7d. See the report for the earlier observer block on QA7b.",
+  "source_fingerprints": {
+    "Bridges/Baganator/Bags.lua": "63a06c801c665df49d32692676b49c1a59d34fa7905279cbcecdcfb3c3fdbb94",
+    "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
+    "Core/AddonResilience.lua": "b6b86540dd4e0b099b09b87134eae9963a2ff6ac06c8df19a9624c78bc122438",
+    "Core/BagPersistence.lua": "d4efb92ff33322012177cf046b111cae8b01073dd3b5ccc6df89390c4e210de7",
+    "Core/Bridges.lua": "caeb6ca60a6f6fff32ad3ff2ace2513aef3ded1866fec07f6a28c1eae81dd560",
+    "Core/Canvas.lua": "24fb78a002e99c374e80c43af60763f1da3ebeb829b5ba433c18fab2b2bec536",
+    "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
+    "Core/CanvasForeverBags.lua": "ae028fe0e182edbc5f0c9216496a6685a9483e3347152ff353a5f99fb31dd504",
+    "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
+    "Core/Init.lua": "33bebbcdc3d83de61e4a01a9b96be9dd7793cf26c3dcddbe48bea1608e76b775",
+    "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
+    "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
+    "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
+    "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d"
+  }
+}

@@ -1623,7 +1623,14 @@ function Options:CreateFloatingPanel()
     end
 
     local card2_1 = CreateCard(tab2, L["MAP_SETTINGS"], Offhand.isForever and 192 or 150,
-        L["MAP_SCALE_TARGET_HELP"], Offhand.isForever and L["MAP_SCALE_HELP_FOREVER"] or L["MAP_SCALE_HELP"])
+        function()
+            if Offhand.MapScale:GetState().zone then return L.WORKSPACE_ZONES_MAP_HELP end
+            return L.MAP_SCALE_TARGET_HELP
+        end,
+        function()
+            if Offhand.MapScale:GetState().zone then return L.WORKSPACE_ZONES_MAP_PLACEMENT end
+            return Offhand.isForever and L.MAP_SCALE_HELP_FOREVER or L.MAP_SCALE_HELP
+        end)
 
     local mapScaleSlider = CreateNativeSlider(card2_1, L["MAP_SCALE"], 0.50,
         Offhand.MapScale:GetState().max, 0.01,
@@ -1727,7 +1734,7 @@ function Options:CreateFloatingPanel()
             end
         end
         mapScaleSlider:SetRange(state.min, state.max, state.step)
-        mapScaleSlider.title:SetText(L["MAP_SCALE"] .. titleSuffix)
+        mapScaleSlider.title:SetText(state.zone and L.WORKSPACE_ZONES_MAP_SCALE or L["MAP_SCALE"] .. titleSuffix)
         Controls.SetSliderEnabled(mapScaleSlider, state.available)
         Controls.SetChoiceSelected(autoFitBtn, state.available and state.autoFit)
         autoFitBtn:SetEnabled(state.available)
@@ -1736,11 +1743,11 @@ function Options:CreateFloatingPanel()
         p200Btn:SetEnabled(state.available and state.max >= 2)
         p250Btn:SetEnabled(state.available and state.max >= 2.5)
         local tip = not state.available and L[state.helpKey or "MAP_SCALE_UNAVAILABLE"]
-            or titleHelp or L["MAP_SCALE_TARGET_HELP"]
+            or (state.zone and L.WORKSPACE_ZONES_MAP_HELP) or titleHelp or L["MAP_SCALE_TARGET_HELP"]
         mapTip:SetText(tip)
         mapTip.contentHeight = Controls.FitCompactParagraph(mapTip, tip, 530)
         mapScaleSlider:UpdateText()
-        if card2_1.RefreshIntegration then card2_1.RefreshIntegration(state.owner) end
+        if card2_1.RefreshIntegration then card2_1.RefreshIntegration(state.owner,state.zone) end
     end
     mapScaleSlider.applyLayout = RefreshMapScaleControls
     card2_1:SetScript("OnShow", RefreshMapScaleControls)
@@ -1852,7 +1859,13 @@ function Options:CreateFloatingPanel()
             AddKeepOpenCheck("keepBagToggleOpen", "KEEP_BAG_TOGGLE_OPEN")
         end
         -- owner: the World Map's external owner, or nil.
-        function card2_1.RefreshIntegration(owner)
+        local zoneSettings = CreateFrame("Button",nil,card2_1,"UIPanelButtonTemplate")
+        zoneSettings:SetHeight(22)
+        zoneSettings:SetText(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+        zoneSettings:SetScript("OnClick",function()
+            if Options.OpenZoneEditor then Options:OpenZoneEditor() end
+        end)
+        function card2_1.RefreshIntegration(owner,zoned)
             local descriptionTop = math.max(112, 94 + (mapTip.contentHeight or 0))
             if mapMoveCheck then
                 mapMoveCheck:SetPoint("TOPLEFT", 10, -descriptionTop)
@@ -1887,13 +1900,21 @@ function Options:CreateFloatingPanel()
                     description = item.entry.text .. " " .. description
                 end
             end
+            if zoned then description = L.WORKSPACE_ZONES_MAP_PLACEMENT end
             mapDesc:SetText(description)
             local top = descriptionTop + 12 + Controls.FitCompactParagraph(mapDesc, description, 530)
             -- Each button takes its entry's height (default 30) below the
             -- previous one; the card grows to the last shown button.
             local offset, used = 0, 0
+            SetShown(zoneSettings,zoned == true)
+            if zoned then
+                zoneSettings:SetPoint("TOPLEFT",12,-top)
+                zoneSettings:SetPoint("TOPRIGHT",-12,-top)
+                zoneSettings:SetEnabled(not InCombatLockdown())
+                offset, used = 30, 30
+            end
             for _, item in ipairs(mapExtras.button) do
-                local shown = mapExtras.IsShown(item.entry, owner)
+                local shown = not zoned and mapExtras.IsShown(item.entry, owner)
                 SetShown(item.button, shown)
                 if shown then
                     item.button:SetEnabled(not item.entry.enabled or item.entry.enabled())
@@ -3380,6 +3401,13 @@ function Options:CreateFloatingPanel()
     end)
 
     local helpCards = { helpOverview, recoveryCard }
+    if Offhand.SupportDiagnostics then
+        local diagnostics = Offhand.SupportDiagnostics.Create(tab5, CreateCard, function(card)
+            RestackTab(tab5, helpCards)
+            ScrollToCard(card)
+        end)
+        table.insert(helpCards, 2, diagnostics)
+    end
     local helpTopics = { "SETUP", "PANELS", "RECOVERY", "COMPANION", "COLD_LAUNCH", "EDIT_MODE", "WELCOME" }
     for _, topic in ipairs(helpTopics) do
         local title = L["HELP_" .. topic .. "_TITLE"]
@@ -3456,6 +3484,10 @@ function Options:CreateFloatingPanel()
                 SwitchTab(6)
                 ScrollToCard(workspace.routing)
             end
+            if workspace.zones then
+                panelCards[#panelCards + 1] = workspace.zones
+                Options.OpenZoneEditor = workspace.openZones
+            end
             if workspace.learning then panelCards[#panelCards + 1] = workspace.learning end
             if workspace.scanner then panelCards[#panelCards + 1] = workspace.scanner end
             panelCards[#panelCards + 1] = workspace.sizing
@@ -3471,6 +3503,7 @@ function Options:CreateFloatingPanel()
                 end
             end
             workspace.routing.onSizingChanged = RestackPanels
+            if workspace.zones then workspace.zones.onSizingChanged = RestackPanels end
             if workspace.sizing then
                 workspace.sizing.onSizingChanged = function(expanded)
                     RestackPanels()

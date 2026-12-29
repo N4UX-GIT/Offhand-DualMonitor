@@ -69,6 +69,17 @@ local function secureButton(name)
     end
 end
 
+-- Ledger.lua stores a drag in character data. Even a saved position exactly
+-- matching the shipped offsets belongs to the player.
+local ledgerDefault = scaled(40, 40)
+local function ledgerOffsets(frame)
+    local api = _G.MannersAPI
+    local db = type(api) == "table" and type(api.GetDB) == "function" and api:GetDB()
+    local ledger = type(db) == "table" and type(db.char) == "table" and db.char.ledger
+    if type(ledger) == "table" and ledger.window ~= nil then return end
+    return ledgerDefault(frame)
+end
+
 local prompt = secureButton("MannersPrompt")
 -- frame name -> { point, relativePoint, x, y }: the addon's own default anchor on UIParent.
 local fitter = Shared.NewAnchorFitter({
@@ -80,7 +91,7 @@ local fitter = Shared.NewAnchorFitter({
         local toast = type(bar) == "table" and bar.toast
         return type(toast) == "table" and toast or nil
     end },
-    MannersLedger = { "LEFT", "LEFT", 40, 40 },                            -- Ledger.lua Place
+    MannersLedger = { "LEFT", "LEFT", default = ledgerOffsets },                            -- Ledger.lua Place
     MannersGivenBox = { "TOP", "TOP", 0, -120 },                           -- LedgerBox.lua Place
     MannersAuthorSeal = { "CENTER", "CENTER", 0, 170 },                    -- Clicks.lua ShowSeal
     MannersOptions = { "CENTER", "CENTER", 0, 0,                           -- Options/Window/Window.lua Place
@@ -105,12 +116,83 @@ local promptMinimap = Shared.NewOwnedFitter("Manners", {
 local promptCentre = Shared.NewOwnedFitter("Manners", {
     MannersPrompt = { "CENTER", "CENTER", default = scaled(0, -140), get = prompt },         -- Prompt/Panel.lua ApplyStyle
 })
+-- A native clamp changes the displayed rectangle without replacing the prompt's
+-- CENTER point. Its drag handle follows via SetAllPoints. Manners reads the
+-- displayed centre when the player explicitly places the prompt in Move mode.
+local held
+local function paddingInsets(f)
+    local m = API.GetViewportMetrics()
+    if not m or not m.isSpanned or not m.paddedDualDisplay or not m.controllerAimActive
+        or m.topologyStatus ~= "READY" or not API.IsEnabled() or API.IsHUDEditing()
+        or not Shared.Near(m.screenWidth, UIParent:GetWidth())
+        or not Shared.Near(m.gameBottom, 0) or not Shared.Near(m.workspaceBottom, 0)
+        or not Shared.Near(m.gameTop, m.screenHeight) or not Shared.Near(m.workspaceTop, m.screenHeight)
+        or not (Shared.Near(m.gameRight, m.workspaceLeft) or Shared.Near(m.workspaceRight, m.gameLeft)) then return end
+    local api = _G.MannersAPI
+    local profile = type(api) == "table" and type(api.GetProfile) == "function" and api:GetProfile()
+    local p = type(profile) == "table" and profile.prompt
+    if type(p) ~= "table" or p.point ~= "CENTER" or p.relPoint ~= "CENTER"
+        or type(p.x) ~= "number" or type(p.y) ~= "number" or f:GetNumPoints() ~= 1
+        or f:GetParent() ~= UIParent or not f:IsClampedToScreen() then return end
+    local point, parent, relative, x, y = f:GetPoint()
+    local scale, width = f:GetScale(), f:GetWidth()
+    if point ~= "CENTER" or parent ~= UIParent or relative ~= "CENTER"
+        or type(scale) ~= "number" or scale <= 0 or type(width) ~= "number" or width <= 0
+        or not Shared.Near(x * scale, p.x) or not Shared.Near(y * scale, p.y) then return end
+    -- Derive both centres from the unchanged point. Reading GetCenter after
+    -- clamping would release and reacquire the correction every refresh.
+    local left = math.min(m.gameLeft, m.workspaceLeft)
+    local right = math.max(m.gameRight, m.workspaceRight)
+    local raw, half = m.screenWidth / 2 + p.x, width * scale / 2
+    local shown = (left + right) / 2 + p.x
+    if shown - half < left or shown + half > right then return end
+    if raw - half >= right then return 0, (m.screenWidth - shown - half) / scale end
+    if raw + half <= left then return -(shown - half) / scale, 0 end
+end
+
+local function setInsets(f, l, r)
+    f:SetClampRectInsets(l, r, 0, 0)
+    if f:IsClampedToScreen() then
+        f:SetClampedToScreen(false)
+        f:SetClampedToScreen(true)
+    end
+end
+
+local function refreshPadding()
+    if InCombatLockdown() or API.IsGeometryTransitionActive() then return end
+    local f = _G.MannersPrompt
+    if held then
+        local old = held.frame
+        if old:IsForbidden() then return end
+        local l, r, t, b = old:GetClampRectInsets()
+        if not Shared.Near(l, held.l) or not Shared.Near(r, held.r) or t ~= 0 or b ~= 0 then
+            held = nil
+            return
+        end
+        local nl, nr
+        if old == f then nl, nr = paddingInsets(old) end
+        if Shared.Near(nl, l) and Shared.Near(nr, r) then return end
+        setInsets(old, 0, 0)
+        held = nil
+    end
+    if not f or f:IsForbidden() or not API.HasBridgeMethods("Manners", "promptClamp", f,
+        "GetClampRectInsets", "SetClampRectInsets", "IsClampedToScreen", "SetClampedToScreen",
+        "GetScale", "GetWidth", "GetPoint", "GetNumPoints", "GetParent") then return end
+    local l, r, t, b = f:GetClampRectInsets()
+    if l ~= 0 or r ~= 0 or t ~= 0 or b ~= 0 then return end
+    local nl, nr = paddingInsets(f)
+    if not nl then return end
+    held = { frame = f, l = nl, r = nr }
+    setInsets(f, nl, nr)
+end
+
 local bridge = {}
 
 function bridge:Refresh(reason)
     fitter:Refresh()
     promptMinimap:Refresh()
     promptCentre:Refresh()
+    API.CallBridgeFeature("Manners", "padding", refreshPadding)
 end
 
 function bridge:GetDiagnostics()

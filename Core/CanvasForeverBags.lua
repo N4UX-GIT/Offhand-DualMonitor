@@ -426,12 +426,22 @@ function Adapter.Install(Canvas, services)
     -- function. Keeping mutations to the root anchor (plus clearing the stale
     -- user-placed layout cache flag and Bg layer out of combat) preserves the
     -- isolation boundary for protected item-button clicks on Forever.
+    Canvas.GetWorkspaceZoneBagOrigin = NativeBagOrigin
+
     local function RestoreForeverNativeBagRoot(frame, state, anchorOnly)
         if not Offhand.isForever
             or not Offhand.db or not Offhand.db.enabled or not frame
             or not frame.IsShown or not frame:IsShown() then return false end
         local inCombat = IsCombatRestricted()
         if inCombat and (anchorOnly or not CanRepairCombatAnchor(frame, state, Offhand.db.keepBagToggleOpen)) then return false end
+        local zones = Offhand.WorkspaceZones
+        if inCombat and zones and zones:HasPanel(frame:GetName()) then return false end
+        local zoneError
+        if not inCombat and zones then
+            local placed
+            placed, zoneError = zones:Restore(frame, frame:GetName())
+            if placed then return true end
+        end
         local fullRestore = not inCombat and not anchorOnly
         if fullRestore then
             if HasFlag(frame, "IsForbidden", false) and frame.SetUserPlaced
@@ -441,6 +451,10 @@ function Adapter.Install(Canvas, services)
             RepairBagBackground(frame)
         end
         local position, onWorkspace = GetForeverNativeBagSavedPosition(frame)
+        if zoneError == "WORKSPACE_ZONES_TOO_SMALL" then
+            local metrics = Offhand.Viewport:GetMetrics()
+            position, onWorkspace = {x = metrics.gameRight, y = metrics.gameTop}, false
+        end
         if inCombat then
             -- Never invent or capture placement during combat. Read geometry
             -- only when every input is ordinary, finite numeric data.
@@ -548,6 +562,7 @@ function Adapter.Install(Canvas, services)
             or not frame.GetName then return false end
         local name = frame:GetName()
         if not IsBackpackRoot(name) then return false end
+        if Offhand.WorkspaceZones and Offhand.WorkspaceZones:Restore(frame, name) then return true end
         local metrics = Offhand.Viewport and Offhand.Viewport.GetMetrics
             and WithWorkspace(Offhand.Viewport:GetMetrics())
         if not metrics or not metrics.isSpanned then return false end

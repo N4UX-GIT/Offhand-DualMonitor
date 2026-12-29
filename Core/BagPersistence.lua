@@ -212,6 +212,13 @@ local function SetRecord(db, value)
     if key then db[key] = value end
 end
 
+local function CanRestoreOpenPosition(position)
+    if type(position) ~= "table" then return false end
+    if position.x and position.y then return true end
+    local zones = Offhand.WorkspaceZones
+    return position.zoneOpen and zones and zones:Assigned(zones:Layout(), "ContainerFrameCombinedBags") ~= nil
+end
+
 function Bags:ForgetOpenSnapshot(name)
     if not Offhand.db then return end
     local saved = GetRecord(Offhand.db)
@@ -225,12 +232,12 @@ function Bags:GetSavedPosition()
     for _, entry in ipairs(Providers()) do
         local ok, managed = CallProvider(entry, "GetManagedRoot")
         local position = ok and managed ~= nil and saved[managed]
-        if type(position) == "table" and position.x and position.y then
+        if CanRestoreOpenPosition(position) then
             return managed, position
         end
     end
     for name, position in pairs(saved) do
-        if type(position) == "table" and position.x and position.y then
+        if CanRestoreOpenPosition(position) then
             return name, position
         end
     end
@@ -294,6 +301,17 @@ function Bags:NormalizePosition(position, frame)
     if parentScale > 0 then normalized.y = normalized.y + height * frameScale / parentScale end
     normalized.coordinateVersion = 2
     return normalized
+end
+
+local function RestoreOpenPosition(frame, position)
+    local name = frame:GetName()
+    position = Bags:NormalizePosition(position, frame)
+    if not position.zoneOpen then
+        Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
+        Offhand.db.savedWorkspacePositions[name] = position
+    end
+    SetRecord(Offhand.db, { [name] = position })
+    Offhand.Canvas:RestoreWorkspacePosition(frame)
 end
 
 local function UpdateBagEscapeRegistration(frame, name, supported, parent, proxy)
@@ -529,6 +547,7 @@ function Bags:RegisterRoot(name, frame)
     -- A bag addon can show its root before laying out its contents. Sample
     -- after that callback returns so the pre-layout size cannot revoke placement.
     frame:HookScript("OnShow", function()
+        if Bags.pendingReloadRoot == name then Bags.pendingReloadRoot = nil end
         if Bags.combatClose and Bags.combatClose.owner == owner then Bags.combatClose = nil end
         UpdateBagEscapeRegistration(frame, name, DirectEscapeOwner(name, frame) ~= nil)
         C_Timer.After(0, CaptureAfterLayout)
@@ -656,11 +675,7 @@ function Bags:BeginPanelTransition(panel)
             root = Bags.frames[savedName]
         end
         if root and root.IsVisible and root:IsVisible() then
-            position = Bags:NormalizePosition(position, root)
-            Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
-            Offhand.db.savedWorkspacePositions[savedName] = position
-            SetRecord(Offhand.db, { [savedName] = position })
-            Offhand.Canvas:RestoreWorkspacePosition(root)
+            RestoreOpenPosition(root, position)
             if options then
                 Bags.panelTransition = nil
                 Bags.restoring = false
@@ -683,6 +698,25 @@ end
 -- The direct-Escape providers whose root left its native Escape registration
 -- in this capture pass.
 local parkedOwners = {}
+
+-- Retire the native visibility marker only when the sole handoff receiver
+-- loses its last recorded open root. Keeping it during handoff allows a
+-- switch back while the backpack is still open. A hidden parent, an old
+-- root during a rebuild or a missing provider cannot establish a close.
+local function ClearClosedHandoff(frames, previous)
+    local db, state = Offhand.db, Offhand.CanvasBackpackState
+    if not Offhand.isForever or not state or not ReloadEnabled() or not IsSpanned()
+        or Offhand._loggingOut or Bags.worldSuspended or InCombatLockdown() or InputReserved()
+        or type(previous) ~= "table" then return end
+    local name, position = next(previous)
+    if not name or next(previous, name) or not CanRestoreOpenPosition(position) then return end
+    local frame, receiver = frames[name], GetNativeHandoffReceiver()
+    if not receiver or not frame or _G[name] ~= frame or (frame.IsForbidden and frame:IsForbidden())
+        or not frame.IsShown or frame:IsShown() or RootOwner(name, frame) ~= receiver then return end
+    if state.ClearOpenState(db) and Offhand.ForeverPersistence and Offhand.ForeverPersistence.SaveOpenPanels then
+        Offhand.ForeverPersistence:SaveOpenPanels(db.openWorkspacePanels)
+    end
+end
 
 function Bags:Capture()
     for entry in pairs(parkedOwners) do parkedOwners[entry] = nil end
@@ -734,7 +768,22 @@ function Bags:Capture()
                 local previous=Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
                 local fitFallback=Offhand.CanvasPersistence and Offhand.CanvasPersistence.PreservedFitFallback
                     and Offhand.CanvasPersistence.PreservedFitFallback(frame,currentMetrics,previous)
-                if currentMetrics and currentMetrics.isSpanned and Offhand.Canvas and Offhand.Canvas.RecoverTemporaryBag
+                local zones = Offhand.WorkspaceZones
+                if zones and zones:IsExternalBackpackZoned(frame) then
+                    -- A close can retire the open record. A reopen must restore
+                    -- visibility intent without persisting the zone's temporary offsets.
+                    local saved = GetRecord(Offhand.db)
+                    local original = type(saved) == "table" and saved[name]
+                    snapshot = snapshot or {}
+                    -- Canvas always stores a top edge. Its position format can
+                    -- omit the bag version, which would trigger the Beta 18
+                    -- bottom-edge conversion again on the next restore.
+                    if previous and previous.x and previous.y and not previous.coordinateVersion then
+                        previous = CopyPosition(previous)
+                        previous.coordinateVersion = 2
+                    end
+                    snapshot[name] = previous or original or {zoneOpen = true}
+                elseif currentMetrics and currentMetrics.isSpanned and Offhand.Canvas and Offhand.Canvas.RecoverTemporaryBag
                     and Offhand.Canvas:RecoverTemporaryBag(frame, previous, not passive) then
                     snapshot = snapshot or {}
                     snapshot[name] = previous
@@ -800,6 +849,7 @@ function Bags:Capture()
         or next(GetRecord(Offhand.db)) then
         -- Five polls per second should not allocate a new empty saved-state
         -- table while no replacement bag is open. Clear old intent once.
+        ClearClosedHandoff(self.frames, GetRecord(Offhand.db))
         SetRecord(Offhand.db, {})
     end
 end
@@ -852,12 +902,7 @@ function Bags:RestoreAfterEscape(pending)
         end
 
         if visible then
-            local name = visible:GetName()
-            position = self:NormalizePosition(position, visible)
-            Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
-            Offhand.db.savedWorkspacePositions[name] = position
-            SetRecord(Offhand.db, { [name] = position })
-            Offhand.Canvas:RestoreWorkspacePosition(visible)
+            RestoreOpenPosition(visible, position)
             RestoreGameMenuAfterEscape(pending.menuWasShown)
         end
         return visible
@@ -1097,9 +1142,37 @@ function Bags:GetPanelDiagnostics()
     return reports
 end
 
-function Bags:Resume()
+-- Let the first HUD redraw finish before building a second large panel.
+-- Only a provider that opts in shares this cost with the saved workspace map.
+local function DeferBagForMap(name, generation, restore)
+    local db = Offhand.db
+    if not Offhand.isForever or not db.openWorkspacePanels or not db.openWorkspacePanels.WorldMapFrame
+        or (db.savedMainPositions and db.savedMainPositions.WorldMapFrame)
+        or not Bags.frames[name] or not FlaggedNameOwner("deferWithReloadMap", name) then return false end
+
+    Bags.pendingReloadRoot = name
+    local function Continue()
+        if generation ~= Bags.generation then return end
+        local pending = Bags.pendingReloadRoot
+        Bags.pendingReloadRoot = nil
+        -- OnShow cancels the request even if the player closed the bag again.
+        if db ~= Offhand.db or not pending or Bags:GetSavedPosition() ~= name then
+            Bags.paused = false
+            if db == Offhand.db then Bags:Capture() end
+            return
+        end
+        restore() -- recheck combat, input, provider ownership and span
+    end
+    C_Timer.After(0, function()
+        if generation == Bags.generation then C_Timer.After(0, Continue) end
+    end)
+    return true
+end
+
+function Bags:Resume(isReloadingUI)
     self.generation = self.generation + 1
     local generation = self.generation
+    self.pendingReloadRoot = nil
     self.paused = true
     self.waitingForWorkspace = nil
     local attempts, toggled = 0, false
@@ -1139,7 +1212,7 @@ function Bags:Resume()
         else
             Bags.nativeBagHandoff = nil
         end
-        if position and type(position) == "table" and position.x and position.y then
+        if CanRestoreOpenPosition(position) then
             if not receiver and ExplicitlyClosed(savedName) then
                 Bags:ForgetOpenSnapshot(savedName)
                 Bags.paused = false
@@ -1196,17 +1269,18 @@ function Bags:Resume()
                     return
                 end
                 if not visible and next(Bags.frames) and not toggled then
+                    if isReloadingUI and attempts == 0 and not exact
+                        and DeferBagForMap(savedName, generation, Restore) then
+                        isReloadingUI = false
+                        return
+                    end
                     toggled = true
                     Bags:OpenSavedRoot(savedName)
                     visible = Bags:GetVisibleFrame(exact)
                 end
             end
             if visible then
-                position = Bags:NormalizePosition(position, visible)
-                Offhand.db.savedWorkspacePositions = Offhand.db.savedWorkspacePositions or {}
-                SetRecord(Offhand.db, { [visible:GetName()] = position })
-                Offhand.db.savedWorkspacePositions[visible:GetName()] = position
-                Offhand.Canvas:RestoreWorkspacePosition(visible)
+                RestoreOpenPosition(visible, position)
             elseif not receiver and not passive then
                 attempts = attempts + 1
                 if attempts < 20 then C_Timer.After(0.25, Restore); return end
@@ -1239,7 +1313,7 @@ if Offhand.isForever then events:RegisterEvent("PLAYER_REGEN_DISABLED") end
 for _, event in ipairs({"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "PLAYER_CONTROL_LOST", "PLAYER_CONTROL_GAINED", "CINEMATIC_STOP"}) do
     events:RegisterEvent(event)
 end
-events:SetScript("OnEvent", function(_, event, addonName)
+events:SetScript("OnEvent", function(_, event, addonName, isReloadingUI)
     if event == "PLAYER_REGEN_DISABLED" then
         -- On Forever 71346 the client sends the event and the provider closes the
         -- backpack before InCombatLockdown() turns true on the following frame.
@@ -1276,7 +1350,7 @@ events:SetScript("OnEvent", function(_, event, addonName)
         or (event == "PLAYER_CONTROL_GAINED" and Bags.waitingForInput)
         or (event == "CINEMATIC_STOP" and Bags.waitingForInput) then
         Bags.worldSuspended, Bags.resumeCaptureOnControl = nil, nil
-        Bags:Resume()
+        Bags:Resume(event == "PLAYER_ENTERING_WORLD" and isReloadingUI == true)
     elseif event == "ADDON_LOADED" then
         -- Constant-time provider lookups are safe for every addon load. Only
         -- a provider's own addon load may run its one deep discovery: that

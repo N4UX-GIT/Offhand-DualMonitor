@@ -558,6 +558,32 @@ function Recovery.Install(HUD)
         return mainhand:CanRefreshRestoredLayout(candidate.restoreLayoutName, true, candidate)
     end
 
+    local temporaryOffer, declinedHUD
+    local function OfferTemporaryHUD(self, metrics, data)
+        local main = Offhand.Mainhand
+        if not main or not main.TemporaryHUDChoice or not OffhandCharDB then return end
+        local choice = main:TemporaryHUDChoice(metrics)
+        if temporaryOffer and (not choice or choice.kind ~= temporaryOffer.kind
+            or choice.from ~= temporaryOffer.from or choice.to ~= temporaryOffer.to
+            or not self.foreverRecoveryPromptShown) then
+            local kind = temporaryOffer.kind
+            temporaryOffer, self.foreverRecoveryPromptShown = nil, nil
+            Offhand:HideForeverLayoutRecoveryPrompt(kind)
+        end
+        if not choice then
+            declinedHUD = nil
+            return choice == false
+        end
+        if choice.kind == "fallback" and SuiteOwnsLayout(GetForeverLayoutByID(data, data.activeLayout), "ownsActiveLayout") then return end
+        if declinedHUD == choice.from or temporaryOffer then return true end
+        if self.foreverRecoveryPromptShown or not Offhand.ShowForeverLayoutRecoveryPrompt then return end
+        temporaryOffer, self.foreverRecoveryPromptShown = choice, choice.kind
+        if Offhand:ShowForeverLayoutRecoveryPrompt(choice.kind, choice.to, choice.to, metrics, choice) == false then
+            temporaryOffer, self.foreverRecoveryPromptShown = nil, nil
+        end
+        return true
+    end
+
     -- Forever's protected HUD is owned by Blizzard Edit Mode. A layout saved for a
     -- 4000x2560 span remains active if a display disappears, so Blizzard clamps its
     -- anchors into a readable but malformed single-screen arrangement. Forever only
@@ -595,6 +621,7 @@ function Recovery.Install(HUD)
             return
         end
 
+        if OfferTemporaryHUD(self, metrics, data) then return end
         if OfferModernForInactiveLayout(self, metrics, data) then return end
         local fallbackID, fallbackName = GetForeverRecoveryFallback()
         if not fallbackID then return end
@@ -761,6 +788,18 @@ function Recovery.Install(HUD)
     -- methods are invoked only by the recovery popup buttons.
     function HUD:ApplyForeverRecoveryChoice(choice, approval)
         local session = type(approval) == "table" and approval.session
+        if session and session.temporary then
+            if session ~= temporaryOffer or session.kind ~= choice or InCombatLockdown() then return end
+            temporaryOffer, self.foreverRecoveryPromptShown = nil, nil
+            if Offhand.Mainhand:ApplyTemporaryHUD(session, Offhand.Viewport:GetMetrics()) then
+                OffhandCharDB.foreverEditModeRecovery = nil
+                Offhand.Mainhand:RefreshModernRoots()
+                PersistForeverEditModeState()
+            else
+                Offhand:Print(Offhand.L["LAYOUT_RESTORE_FAILED"])
+            end
+            return
+        end
         if session and session.inactive then
             if session ~= inactiveOffer or self.foreverRecoveryPromptShown ~= "fallback" then return end
             inactiveOffer = nil
@@ -861,6 +900,11 @@ function Recovery.Install(HUD)
     end
 
     function HUD:CancelForeverRecoveryChoice(kind, approval)
+        if temporaryOffer and kind == temporaryOffer.kind then
+            declinedHUD = temporaryOffer.from
+            temporaryOffer, self.foreverRecoveryPromptShown = nil, nil
+            return
+        end
         local session = type(approval) == "table" and approval.session
         if session and session.inactive then
             if session == inactiveOffer then

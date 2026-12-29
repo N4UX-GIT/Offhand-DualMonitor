@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "hash_mode": "utf8-lf",
+  "id": "forever-backpack-release",
+  "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
+  "companion_sha256": "71abb17940c44bbee407bb6aa3b58f26e5b53b49272996d9ff936786bdf38329",
+  "deferred": [
+    "Merchant and bank sessions, controller input, item interactions and combat."
+  ],
+  "client": "Forever 1.60.1.71619",
+  "recorded_at": "2026-12-28",
+  "candidate": "Offhand 2.1.5-beta.55 zones-border-layout-qa6c",
+  "package_sha256": "60169ad639cebcd46a0fb91a2612672c2214fb2d484aef37fe9b289f8959539f",
+  "cases": {
+    "native-to-baganator": "01:12:24 native backpack closed by X. B reopened it at 1964,857 564x566 at 01:12:32 with Baganator disabled. Enabled for this character while visible. Reload returned Baganator single view at 1964,688 572x735 before any second press of B at 01:14:35.",
+    "bag-key-keep-open": "01:14:47 keepBagToggleOpen was true. B was bound to TOGGLEBACKPACK and left the visible bag unchanged at 1964,688 572x735.",
+    "closed-reload-and-reopen": "01:14:56 X hid Baganator. At 01:15:30 after reload native, category and single view were all closed. At 01:15:39 B reopened the single view on Offhand at the same rectangle."
+  },
+  "previous_receipt": "tests/compatibility/forever-backpack-release-pre-qa6c.json",
+  "evidence": "docs/QA6C-LIVE.md",
+  "providers": {
+    "Offhand": "2.1.5-beta.55 zones-border-layout-qa6c",
+    "Companion": "2.1.9-beta.9",
+    "Bags": "Blizzard combined bags to Baganator 878 with Syndicator 296",
+    "Map": "OpenMap 0.8.19.2",
+    "Chat": "Chattynator 250 primary window on Offhand via the hyperlink handler",
+    "Character": "Blizzard CharacterFrame",
+    "HUD": "Native Blizzard with normal addon selections"
+  },
+  "observations": "Attended, out of combat, right Mainhand, 5120x1440 at 100% render scale. All bounds are rounded physical pixels from the bottom left. A separate test addon displayed frame visibility, dimensions, key bindings and the keep-open setting. The tests started in ghost form. The character was alive by the final Group Finder check. No resurrection action was issued by the tester. No claim of combat or protected action safety.",
+  "source_fingerprints": {
+    "Bridges/Baganator/Bags.lua": "63a06c801c665df49d32692676b49c1a59d34fa7905279cbcecdcfb3c3fdbb94",
+    "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
+    "Core/AddonResilience.lua": "b6b86540dd4e0b099b09b87134eae9963a2ff6ac06c8df19a9624c78bc122438",
+    "Core/BagPersistence.lua": "2d65561fd2c88bbb6948fb6c0d33c49544bf5e709a50e2ee1392cf23978a1141",
+    "Core/Bridges.lua": "caeb6ca60a6f6fff32ad3ff2ace2513aef3ded1866fec07f6a28c1eae81dd560",
+    "Core/Canvas.lua": "45f4aae4fc643746062813b7569e9e4c1809e9469c334ecece186a3a7fcb726f",
+    "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
+    "Core/CanvasForeverBags.lua": "ae028fe0e182edbc5f0c9216496a6685a9483e3347152ff353a5f99fb31dd504",
+    "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
+    "Core/Init.lua": "1f944af457086746958036bcebfa8dacb26893dd4789b252983ae7e1d902d481",
+    "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
+    "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
+    "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
+    "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d"
+  }
+}

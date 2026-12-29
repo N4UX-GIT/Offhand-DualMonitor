@@ -42,8 +42,10 @@ Core\WorkspaceRegions.lua
 Core\WorkspaceScale.lua
 Core\WorkspaceProfiles.lua
 Core\WorkspaceRouting.lua
+Core\WorkspaceZones.lua
 Core\Viewport.lua
 Core\TopologyDetection.lua
+Core\SpanFonts.lua
 Core\CenterGuide.lua
 Core\PopupBounds.lua
 Core\MainhandGeometry.lua
@@ -117,6 +119,7 @@ UI\OptionsActions.lua
 UI\WorkspaceOptions.lua
 UI\AddonWindowSelection.lua
 UI\Options.lua
+UI\SupportDiagnostics.lua
 UI\SetupVisuals.lua
 UI\DisplayIdentify.lua
 UI\ManualDragGuide.lua
@@ -213,6 +216,7 @@ Bridges\ForeverLevelingBiS\Bridge.lua
 Bridges\ForeverPlus\Bridge.lua
 Bridges\ForeverThreat\Bridge.lua
 Bridges\ForeverXPBar\Bridge.lua
+Bridges\Formwise\Bridge.lua
 Bridges\Gargul\Bridge.lua
 Bridges\Gathercraft\Bridge.lua
 Bridges\GatherLite\Bridge.lua

@@ -481,18 +481,27 @@ function Adapter.Install(Canvas, services)
                 and Offhand.db.savedMainPositions.WorldMapFrame
             if workspacePosition then Canvas:SetWorkspacePanelOpen(map, true) end
             local savedPosition = workspacePosition or mainPosition
-            if savedPosition then
-                local placement = GetPanelPhysicalPlacement(map)
-                if not PlacementMatchesPosition(placement, savedPosition) then
-                    NotePanelControllerActivity("WorldMapFrame", "forever-world-map", "settlement")
-                    RestoreSavedPositionAfterShow(map)
+            local zones = Offhand.WorkspaceZones
+            local zoned, zoneError
+            if zones then zoned, zoneError = zones:Restore(map, "WorldMapFrame") end
+            local zoneOverflow = zoneError == "WORKSPACE_ZONES_TOO_SMALL"
+            if zoneOverflow then
+                RestoreWorkspacePosition(map)
+            elseif not zoned then
+                if savedPosition then
+                    local placement = GetPanelPhysicalPlacement(map)
+                    if not PlacementMatchesPosition(placement, savedPosition) then
+                        NotePanelControllerActivity("WorldMapFrame", "forever-world-map", "settlement")
+                        RestoreSavedPositionAfterShow(map)
+                    end
+                else
+                    Canvas:RescuePanelFromVoid(map)
                 end
-            else
-                Canvas:RescuePanelFromVoid(map)
             end
             Canvas:RepairShownWorkspacePanels(map)
-            local onWorkspace = workspacePosition or (not mainPosition and Canvas.IsFrameOnWorkspace
-                and Canvas.IsFrameOnWorkspace(map))
+            if Offhand.SpanFonts then Offhand.SpanFonts:RefreshMap(map) end
+            local onWorkspace = not zoneOverflow and (zoned or workspacePosition
+                or (not mainPosition and Canvas.IsFrameOnWorkspace and Canvas.IsFrameOnWorkspace(map)))
             if onWorkspace and Offhand.db.persistentWorkspacePanels ~= false then
                 -- The native window can already open on Offhand before the
                 -- user saves a placement. Protect that view without saving it.
@@ -717,6 +726,7 @@ function Adapter.Install(Canvas, services)
 
         local pendingWorkspaceDrop
         local combatPlacementRemaining
+        local zoneWidth, zoneHeight, zoneQuestList
         local follow = {}
         local followElapsed = 0
         local function UpdateHandle(_, elapsed)
@@ -782,6 +792,21 @@ function Adapter.Install(Canvas, services)
                 Offhand.Bridges:CallMap(layoutGuard, "UpdateLayout", map, state, mapShown, maximized, layoutServices)
             end
             local gamepadOwned = NativeGamepadOwnsMap()
+            local zones = Offhand.WorkspaceZones
+            if zones then zones:ObserveExternalMap(map, mapShown, maximized) end
+            if zones and mapShown and not maximized and not gamepadOwned and not layoutGuard
+                and not InCombatLockdown() and not map:IsForbidden() and not ShouldYieldWorldMap(map)
+                and zones:HasPanel("WorldMapFrame") then
+                local width, height = map:GetWidth(), map:GetHeight()
+                local questList = map.ShouldShowQuestLogPanel and map:ShouldShowQuestLogPanel()
+                if not (issecretvalue and (issecretvalue(width) or issecretvalue(height) or issecretvalue(questList))) then
+                    local changed = zoneWidth and (width ~= zoneWidth or height ~= zoneHeight or questList ~= zoneQuestList)
+                    zoneWidth, zoneHeight, zoneQuestList = width, height, questList
+                    if changed then QueueForeverWorldMapSettlement(map, state, true, true) end
+                end
+            else
+                zoneWidth, zoneHeight, zoneQuestList = nil, nil, nil
+            end
             if (_G.SpokenPlacesPanel or map.QuestLog) and not InCombatLockdown() then
                 local metrics
                 if mapShown and not maximized and not gamepadOwned and not map:IsForbidden()

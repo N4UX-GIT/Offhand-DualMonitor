@@ -664,5 +664,65 @@ if testGrips then
     assert(db.window and db.windowScale==s and not db.windowSize and map:GetRight()*s<=metrics.workspaceRight+.5
         and map:GetTop()*s<=metrics.workspaceTop+.5 and map:GetBottom()>=0,
         "closed portrait map was reset on first landscape open")
+
+    -- Forever 71619. The map at the right of a padded 7680 window becomes
+    -- unreachable when the window narrows to 5120. Replay the real first Show.
+    map:SetShown(false)
+    WorldMapFrame=nil
+    local zoom, left, top = 1.447691440582275, 3918.285718088813, 1074.187307013194
+    local snapshot = addon.API.GetBridgeStorage("OpenMap")
+    local function savedAt(x)
+        db.windowSize, db.windowScale = {1024,729}, zoom
+        db.window = {"TOPLEFT","BOTTOMLEFT",x/zoom,top/zoom}
+        snapshot.workspaceSnapshot = {x=x,y=top,width=1024*zoom,height=729*zoom,
+            canvasLeft=3900.95,canvasBottom=0,canvasWidth=1950.48,canvasHeight=1097.14,
+            windowSize={1024,729},windowScale=zoom,version=version,widthRule=widen and "body" or "outer"}
+        return db.window
+    end
+    local original = savedAt(left)
+    UIParent:SetSize(7680/1.3125,1440/1.3125)
+    prepare()
+    assert(db.window==original, "the original anchor still fits the padded window")
+    UIParent:SetSize(5120/1.3125,1440/1.3125)
+    original[3]=125
+    prepare()
+    assert(db.window==original and original[3]==125, "preserve a later custom point")
+    original=savedAt(left)
+    snapshot.workspaceSnapshot.version="unknown"
+    prepare()
+    assert(db.window==original,"an unconfirmed snapshot must not move the map")
+    original=savedAt(left)
+    db.windowSize[2]=700
+    prepare()
+    assert(db.window==original,"preserve a later custom size")
+    local edge=UIParent:GetWidth()-40
+    original=savedAt(edge)
+    snapshot.workspaceSnapshot.canvasLeft=edge-10
+    prepare()
+    assert(db.window==original,"40 units of title are reachable")
+    snapshot.workspaceSnapshot.x=edge+.2
+    prepare()
+    assert(db.window==original,"rounding a reachable title must not move it")
+    original[3]=(edge+.25)/zoom
+    prepare()
+    assert(db.window~=original,"less than 40 units of title trigger OpenMap recovery")
+    for _,wx in ipairs({0,2560/1.3125}) do
+        metrics.workspaceLeft,metrics.workspaceRight=wx,wx+2560/1.3125
+        original=savedAt(left)
+        prepare()
+        local translated=assert(db.window)
+        assert(translated~=original and math.abs(translated[3]*zoom-wx-17.34)<.1,
+            "translate relative to the workspace on either side")
+        prepare()
+        assert(db.window==translated, "the second preparation must do nothing")
+        WorldMapFrame=map
+        map:SetShown(true)
+        settle()
+        assert(db.window==translated and db.windowSize[1]==1024 and db.windowSize[2]==729
+            and db.windowScale==zoom, "OpenMap reset the map after aim padding was removed")
+        map:SetShown(false)
+        WorldMapFrame=nil
+    end
+    WorldMapFrame=map
 end
 print("PASS: OpenMap " .. version .. mode .. " Window.lua placement, quest toggle, reopen and late span")

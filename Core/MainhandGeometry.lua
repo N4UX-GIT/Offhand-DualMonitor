@@ -294,15 +294,19 @@ local function UpdateColumnClamp(frame, rect, side)
     end
     local current, clamped = {frame:GetClampRectInsets()}, frame:IsClampedToScreen()
     local scale = frame:GetEffectiveScale()
-    -- Leaving portrait can silently rescale both axes by a common factor
-    -- unrelated to the final UIParent scale. Release a watched clamp only
-    -- when the native insets still describe the same edges. Lua setters
-    -- already yielded ownership above, even for a proportional change.
-    local scaled = state and not rect and watchedClamps[frame] and scale > 0
-        and UIParent:GetWidth() < state.screenWidth and UIParent:GetHeight() < state.screenHeight
-        and state.applied[2] > state.original[2] and state.applied[2] > 0 and current[2] > 0
-        and (SameInsets(current, state.applied, current[2]/state.applied[2])
-            or current[2] + frame:GetWidth() > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)
+    -- Restore Window can silently rescale both axes by a common factor.
+    -- Leaving a landscape span can even increase UIParent's height. In
+    -- that case require both right-column insets to contract together.
+    -- Explicit Lua setters already yielded ownership above.
+    local scaled = false
+    if state and not rect and watchedClamps[frame] and scale > 0 and UIParent:GetWidth() < state.screenWidth
+        and state.applied[2] > state.original[2] and state.applied[2] > 0 and current[2] > 0 then
+        local shorter = UIParent:GetHeight() < state.screenHeight
+        local contracted = state.seam and state.seam > 0 and current[2] < state.applied[2]
+            and state.applied[3] > 0 and current[3] > 0
+        scaled = ((shorter or contracted) and SameInsets(current, state.applied, current[2]/state.applied[2]))
+            or (shorter and current[2] + frame:GetWidth() > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)
+    end
     local resized = state and watchedClamps[frame] and (
         (UIParent:GetWidth() < state.screenWidth and math.max(-state.applied[1],state.applied[2])
             > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)

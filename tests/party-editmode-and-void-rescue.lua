@@ -2379,6 +2379,30 @@ do
     addon.HUD.editModeGuidanceShown = nil
 end
 
+-- An actionable restore prompt or a verified alternate character layout
+-- takes precedence over the three-second generic setup message.
+do
+    local main, prompt = addon.Mainhand, addon.HUD.foreverRecoveryPromptShown
+    local function check(offer, active)
+        addon.HUD.editModeGuidanceShown, addon.HUD.editModeLoadScheduled = nil, nil
+        addon.HUD:HookFrames()
+        addon.HUD.foreverRecoveryPromptShown = offer
+        addon.Mainhand = {HasActiveMainhandHUD=function(_,data)
+            return active and data.activeLayout == 4
+        end}
+        flushTimers()
+        addon.Mainhand = main
+        return addon.HUD.editModeGuidanceShown
+    end
+    layoutData.activeLayout = 4
+    assert(not check("restore", false), "do not contradict the restore offer")
+    assert(not check(nil, true), "an active alternate HUD needs no setup")
+    assert(check(nil, false), "unrelated HUDs must still get setup guidance")
+    addon.HUD.foreverRecoveryPromptShown = prompt
+    addon.HUD.editModeGuidanceShown = nil
+    layoutData.activeLayout = 6
+end
+
 -- Even after the player has configured the layout, Forever must leave profile
 -- selection to Blizzard Edit Mode. A delayed switch can move or hide bars.
 layoutData.layouts[3].systems[1].isInDefaultPosition = false

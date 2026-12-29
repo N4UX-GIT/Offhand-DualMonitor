@@ -25,6 +25,25 @@ local Contract, Recovery = namespace.Contract, namespace.Recovery
 if type(Contract) ~= "table" or type(Recovery) ~= "table" then return end
 
 local Provider = { owner = "OpenMap" }
+
+function Provider:GetWorkspaceDock(frame, ownedAPI)
+    if not frame.IsMaximized or frame:IsMaximized() then return end
+    local api = _G.OpenMapAPI
+    if type(api) ~= "table" or api.major ~= 1 or (tonumber(api.version) or 0) < 6
+        or type(api.HoldWindow) ~= "function" or type(api.IsWindowHeld) ~= "function" then return end
+    if api.Showing and api.Showing() == "pad" then return end
+    if ownedAPI == api then
+        local module = Contract.GetOpenMapWorldMapModule()
+        if not module or module.enabled == false or (module.MoveAnyOn and module.MoveAnyOn())
+            or (module.Skipped and module.Skipped("WindowPlace")) then return end
+        if IsInInstance then
+            local inside, kind = IsInInstance()
+            if inside and (kind == "pvp" or kind == "arena") then return end
+        end
+        return api
+    end
+    if Contract.GetOpenMapWindowModule() then return api end
+end
 namespace.Provider = Provider
 Provider.IsWindowHeld = Contract.IsWindowHeld
 
@@ -244,10 +263,10 @@ local function IsSavedAnchorOffScreen(win, savedScale, map)
     return top > uiH + 10 or top < 30
 end
 
--- OpenMap checks the title before the first visible tick and queues
--- ResetWindow for a saved portrait position above a shorter client.
--- A closed map can be entirely unloaded. Only translate a known workspace
--- save that still has the same point and footprint. Never show it here.
+-- OpenMap queues ResetWindow during its first Show, before placement can
+-- settle. A shorter window can lose the top of a portrait map. Removing aim
+-- padding can also leave less than 40 UI units of its title inside the right
+-- edge. Only translate a matching workspace save. Never show the map here.
 function Provider:PrepareClosedWorkspace(resolve)
     local map = _G.WorldMapFrame
     if not API.IsEnabled() or API.IsLoggingOut() or InCombatLockdown() or API.IsGamepadUIEnabled()
@@ -262,8 +281,7 @@ function Provider:PrepareClosedWorkspace(resolve)
         or snap.y > snap.canvasBottom+snap.canvasHeight+.5 or snap.y-snap.height < snap.canvasBottom-.5 then return end
     local metrics = API.GetViewportMetrics()
     if not metrics or not metrics.isSpanned or metrics.workspaceRegions
-        or snap.width > metrics.workspaceWidth or snap.height > metrics.workspaceHeight
-        or snap.y <= UIParent:GetHeight() + 10 then return end
+        or snap.width > metrics.workspaceWidth or snap.height > metrics.workspaceHeight then return end
     local _, db = Contract.GetOpenMapWindowModule()
     if not db or not db.window or not Number(db.windowScale) or db.windowScale ~= snap.windowScale
         or not Contract.CanRestoreSnapshotSize(db, snap) then return end
@@ -276,6 +294,11 @@ function Provider:PrepareClosedWorkspace(resolve)
         or win[1] == "TOPRIGHT" and snap.width
     if not dx or win[2] ~= "BOTTOMLEFT" or scale < .5 or scale > 1.6
         or math.abs(win[3]*scale-dx-snap.x) > .5 or math.abs(win[4]*scale-snap.y) > .5 then return end
+    -- Use the vendor's actual point at the threshold, since the snapshot
+    -- comparison permits half a unit of rounding.
+    local uiWidth = UIParent.GetWidth and Number(UIParent:GetWidth())
+    if win[4]*scale <= UIParent:GetHeight() + 10
+        and (not uiWidth or win[3]*scale-dx <= uiWidth - 40) then return end
     local x, y = resolve(metrics, snap, snap.width, snap.height, false)
     if not Number(x) or not Number(y) or x < metrics.workspaceLeft or y > metrics.workspaceTop
         or x + snap.width > metrics.workspaceRight or y - snap.height < metrics.workspaceBottom then return end

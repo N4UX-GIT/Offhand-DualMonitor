@@ -5,6 +5,35 @@ local _, Offhand = ...
 local R = {}
 Offhand.AddonResilience = R
 local registrations, faults, missing = {}, {}, {}
+-- Track only method names. Provider objects and functions may change after load.
+local expected = setmetatable({}, {__mode="k"})
+function R:WatchMethods(provider)
+    if type(provider) ~= "table" then return end
+    local methods = expected[provider] or {}
+    for name, value in next, provider do
+        if type(name) == "string" and type(value) == "function" then methods[name] = true end
+    end
+    expected[provider] = methods
+end
+
+local function Lookup(provider, name) return provider[name] end
+
+-- A removed optional callback is a problem only if this instance supplied it.
+-- Protect lookup itself, including provider metatables that throw on access.
+function R:Method(id, prefix, provider, name)
+    if type(provider) ~= "table" or type(name) ~= "string" then return end
+    local handler = rawget(provider, name)
+    local ok = true
+    if handler == nil and getmetatable(provider) then ok, handler = pcall(Lookup, provider, name) end
+    local methods = expected[provider]
+    if ok and type(handler) == "function" then
+        if methods then methods[name] = true end
+        if missing[id] and missing[id][prefix..name] then self:Capability(id, prefix..name) end
+        return handler
+    end
+    if not ok or (methods and methods[name]) then self:Capability(id, prefix..name, name) end
+end
+
 local windows = setmetatable({}, {__mode="k"})
 local function Now()
     return GetTime and GetTime() or 0
@@ -41,12 +70,13 @@ local function Failed(previous, retryable)
     return failure
 end
 
-local function Result(id, operation, retryable, ok, ...)
+local function Result(id, operation, retryable, handler, ok, ...)
     local issues = faults[id]
     if not ok then
         issues = issues or {}
         faults[id] = issues
         issues[operation] = Failed(issues[operation], retryable)
+        if retryable then issues[operation].handler = handler end
     elseif issues then
         issues[operation] = nil
         if not next(issues) then faults[id] = nil end
@@ -56,8 +86,12 @@ end
 
 function R:Call(id, operation, retryable, handler, ...)
     local failure = faults[id] and faults[id][operation]
-    if retryable and failure and failure.retry and Now() < failure.retry then return nil end
-    return Result(id, operation, retryable, pcall(handler, ...))
+    if retryable and failure and failure.handler and failure.handler ~= handler then
+        faults[id][operation] = nil
+    elseif retryable and failure and failure.retry and Now() < failure.retry then
+        return nil
+    end
+    return Result(id, operation, retryable, handler, pcall(handler, ...))
 end
 
 -- Rule identity scopes failures to one profile and one placement. A new
@@ -120,7 +154,31 @@ local function Rollback(frame, original, previousSecond, target, second)
     end
 end
 
+local function PointReady(p)
+    if type(p) ~= "table" then return false end
+    for i = 1,5 do if issecretvalue and issecretvalue(p[i]) then return false end end
+    return type(p[1]) == "string" and type(p[3]) == "string"
+        and type(p[4]) == "number" and math.abs(p[4]) < math.huge
+        and type(p[5]) == "number" and math.abs(p[5]) < math.huge
+end
+
+local function CanWrite(frame, target, original, second, previousSecond, inPlace)
+    if issecretvalue and issecretvalue(frame) then return false end
+    if frame.IsForbidden and frame:IsForbidden() then return false end
+    if frame.IsProtected and frame:IsProtected() and (not InCombatLockdown or InCombatLockdown()) then return false end
+    return type(frame.SetPoint) == "function" and type(frame.GetNumPoints) == "function"
+        and type(frame.GetPoint) == "function" and (inPlace or type(frame.ClearAllPoints) == "function")
+        and PointReady(target) and PointReady(original)
+        and (not second or PointReady(second)) and (not previousSecond or PointReady(previousSecond))
+        and frame:GetNumPoints() == (previousSecond and 2 or 1)
+        and Matches(frame, 1, original, .01)
+        and (not previousSecond or Matches(frame, 2, previousSecond, .01))
+end
+
 function R:Anchor(frame, target, original, second, previousSecond, tolerance, inPlace)
+    -- Validate both ends before clearing anything, including rollback points.
+    local ready, valid = pcall(CanWrite, frame, target, original, second, previousSecond, inPlace)
+    if not ready or not valid then return false end
     local ok, accepted = pcall(Write, frame, target, second, tolerance or .01, inPlace)
     if ok and accepted then return true end
     pcall(Rollback, frame, original, previousSecond, target, second)
@@ -223,4 +281,87 @@ function R:Report(filter)
     Offhand:Print("Addon integrations=%d saved rules=%d details=%d", count, saved, #rows)
     for i=1,math.min(#rows,24) do Offhand:Print("%s", rows[i]) end
     if #rows > 24 then Offhand:Print("Filter with /offhand diag addons <folder>.") end
+end
+
+-- Read-only support snapshot. Never call a bridge refresh, opener, profile
+-- operation, frame getter from a vendor, or user-supplied callback here.
+local function MethodsIntact(provider)
+    for key in pairs(expected[provider] or {}) do
+        local ok, value = pcall(Lookup, provider, key)
+        if not ok or type(value) ~= "function" then return false end
+    end
+    return true
+end
+
+function R:Inspect()
+    local s = {registered=0, callbacks=0, rules=0, waiting=0, issues=0, findings={}, loaded={}}
+    local function Warn(id, label)
+        -- Feature keys may contain user-defined frame names. Only print
+        -- registered addon identifiers and fixed categories in support output.
+        if type(id) ~= "string" or not registrations[id] or not id:match("^[!%w_.%-]+$") then id="window" end
+        local key = id:sub(1,32) .. " " .. label
+        s.findings[key] = (s.findings[key] or 0) + 1
+        s.issues = s.issues + 1
+    end
+    local query = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    local function Loaded(name)
+        if type(name) ~= "string" or not name:match("^[!%w_.%-]+$") or not query then return end
+        local ok, result = pcall(query, name)
+        if ok and not (issecretvalue and issecretvalue(result)) and result then
+            local version = Version(name)
+            s.loaded[name:sub(1,32)] = version:match("^[vV]?%d[%d.%-_+]*$") and version:sub(1,20) or "?"
+        end
+    end
+    for id, kind in pairs(registrations) do
+        s.registered = s.registered + 1
+        Loaded(id)
+        if kind == "bridge" then
+            local bridge = Offhand.Bridges:Get(id)
+            if type(bridge) ~= "table" or bridge.contract ~= Offhand.Bridges.CONTRACT then
+                Warn(id, "registration")
+            else
+                s.callbacks = s.callbacks + 1
+                local aliases = rawget(bridge, "addons")
+                if type(aliases) == "table" then
+                    for _, alias in ipairs(aliases) do Loaded(alias) end
+                end
+                for _, key in ipairs({"bridge", "bagProvider", "mapProvider"}) do
+                    local obj = key=="bridge" and bridge or rawget(bridge,key)
+                    if obj and not MethodsIntact(obj) then Warn(id, key.." changed") end
+                end
+            end
+        end
+    end
+    if type(query) ~= "function" then Warn(nil,"addon API unavailable") end
+    for id, features in pairs(missing) do
+        for _ in pairs(features) do Warn(id,"missing method") end
+    end
+    for id, issues in pairs(faults) do
+        for _, fault in pairs(issues) do
+            Warn(id, fault.retry and fault.retry > Now() and "retry pending" or "operation failed")
+        end
+    end
+    local function Rules(records)
+        if type(records) ~= "table" then return end
+        for name, rule in pairs(records) do
+            s.rules = s.rules + 1
+            if type(rule) ~= "table" or type(name) ~= "string" or type(rule.owner) ~= "string" then
+                Warn(nil,"invalid rule")
+            else
+                local frame = rawget(_G,name)
+                local reason = self:Problem(rule,frame)
+                if reason then
+                    Warn(rule.owner, reason=="yielded" and "custom position" or "check placement")
+                elseif not frame then
+                    s.waiting = s.waiting + 1
+                end
+            end
+        end
+    end
+    local db = Offhand.db or {}
+    local scanner = type(db.addonScanner)=="table" and db.addonScanner or {}
+    Rules(db.learnedAddonWindows)
+    Rules(scanner.placements)
+    Rules(scanner.rules)
+    return s
 end

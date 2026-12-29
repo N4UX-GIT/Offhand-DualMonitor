@@ -363,9 +363,12 @@ local function replay(gw, gh, ww, wh, side, align, scale)
         else checkAnchor(layout,name,original.point,original.relativePoint,
             original.offsetX+x,original.offsetY+y) end
     end
-    translated("MicroMenuContainer",dx,y0)
-    translated("PlayerFrame",dx,y0)
-    translated("TargetFrame",dx,y0)
+    -- The saved Modern bottom roots use the original UIParent scale.
+    local stock = 768 / (ph*scale)
+    local sx, sy = (left+(gw-pw)/2)*stock, bottom*stock
+    translated("MicroMenuContainer",sx,sy)
+    translated("PlayerFrame",sx,sy)
+    translated("TargetFrame",sx,sy)
     translated("FocusFrame",dx,y0)
     translated("ChatFrame1",x0,y0)
     translated("DamageMeter",x0,y1)
@@ -732,3 +735,19 @@ main:RefreshModernRoots()
 assert(warningX==11,"overwrote an independent raid warning edit")
 assert(reviews==2 and saves==0, "unexpected single-screen resource translation or save")
 print("PASS: Direct Modern selection and native resource review")
+
+-- Re-enabling a reviewed suite can leave the Modern preset active. It
+-- supplies its own bars, but the remaining native defaults still move.
+metrics.isSpanned, warningX = true, 0
+addon.HUDCompatibility.HasCustomActionBarAddon=function() return true end
+local permit=false
+addon.Bridges={HasRole=function(_,role) return permit and role=="hud.modernPreset" end}
+main:RefreshModernRoots()
+assert(warningX==0)
+permit=true
+main:RefreshModernRoots()
+assert(math.abs(warningX-(metrics.gameLeft+metrics.gameRight-UIParent:GetWidth())/2)<.01)
+metrics.isSpanned=false
+main:RefreshModernRoots()
+assert(warningX==0 and saves==0)
+print("PASS: opted-in provider leaves remaining Modern defaults with Mainhand")

@@ -10,9 +10,12 @@ local function ModuleVersion(folder)
         and C_AddOns.GetAddOnMetadata(folder, "Version")
     return type(version) == "string" and version:gsub("^v", "") or nil
 end
+local function HasDeferredLayout(version)
+    return version == "0.8.7" or version == "0.8.8"
+end
 local function ReviewedModule(folder)
     local version = ModuleVersion(folder)
-    return (version == "0.8.5" or version == "0.8.7")
+    return (version == "0.8.5" or HasDeferredLayout(version))
         and (folder == "DefaultUIPlusPlus" or version == ModuleVersion("DefaultUIPlusPlus"))
 end
 local function ReviewedMover()
@@ -583,7 +586,7 @@ local function WatchChat(holder, unchanged)
             -- size. Let it sample native chat before restoring the clamp.
             -- Queue now, ahead of the following tick's Frame.Apply. If the
             -- scale job never places chat, the initial fit stays untouched.
-            if ModuleVersion("DefaultUIPlusPlus") == "0.8.7" then
+            if HasDeferredLayout(ModuleVersion("DefaultUIPlusPlus")) then
                 local warm = {ticket = chatTicket}
                 if Soon("Offhand.chat.warm", function()
                     if warmChat ~= warm then return end
@@ -611,7 +614,7 @@ end
 -- look up the newly attached viewers once. Never cache a geometry here.
 local function AfterCooldownRegistration()
     if not moving and not profileTimer and options and type(options.Soon) == "function"
-        and ModuleVersion("DefaultUIPlusPlus") == "0.8.7" then
+        and HasDeferredLayout(ModuleVersion("DefaultUIPlusPlus")) then
         API.CallBridgeFeature("DefaultUIPlusPlus", "cooldowns", options.Soon, options,
             "Offhand.cooldowns.registered", 0, RefreshCooldowns)
     end
@@ -667,7 +670,7 @@ local function VerifyPlacement(self)
     AfterModules()
 end
 local function VerifyNextFrames()
-    if moving or not CreateFrame or InCombatLockdown() or ModuleVersion("DefaultUIPlusPlus") ~= "0.8.7"
+    if moving or not CreateFrame or InCombatLockdown() or not HasDeferredLayout(ModuleVersion("DefaultUIPlusPlus"))
         or API.IsLoggingOut() then return end
     if not verifier then verifier = CreateFrame("Frame") end
     remaining = 4
@@ -1137,6 +1140,10 @@ Module("groupframes", "GroupFrames", {"groupFrames", "partyFrames"})
 Module("minimap", "Minimap", {"minimap"}, "minimap")
 Module("chat", "Chat", {"chat"})
 Module("windows", "Windows", {"objectiveTracker"})
+
+-- The replacement Character window owns separate equipment click targets.
+ownership[#ownership + 1] = {role = "character.blocksZones", name = "DefaultUIPlusPlus_Windows",
+    detect = {loaded = "DefaultUIPlusPlus_Windows", forever = true}}
 
 -- 0.8.5 Compat/Panels.resizeOne multiplies any new base scale on
 -- WorldMapFrame by the Forever quest log size at the next panel update.

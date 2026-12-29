@@ -230,4 +230,38 @@ assert(welcome.home[4] == "x", "a malformed home must not be touched")
 Diag("BooksOnMapAnchors=1/5", "diagnostics must count one moved frame")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 
+-- 3.0.0 lazily creates its curtain, then writes CENTER again on every
+-- closing animation step, even after its options window has been fitted.
+Client.Reset({ loaded = { [FOLDER] = true } })
+Client.LoadOffhand()
+local intro
+SlashCmdList.BOOKSONMAP = function()
+    intro = intro or Client.Frame("BooksOnMapForeverIntro", UIParent)
+    intro:ClearAllPoints()
+    intro:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    intro:Show()
+end
+Client.Load(PATH)
+SlashCmdList.BOOKSONMAP("intro")
+Expect(intro, "CENTER>CENTER -1280.0,0.0", "first command must fit before the next poll")
+for i = 1, 12 do
+    intro:ClearAllPoints()
+    intro:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    Expect(intro, "CENTER>CENTER -1280.0,0.0", "the closing curtain must follow Mainhand")
+end
+intro:Hide()
+Client.rect = { 2560, 0, 5120, 1440 }
+Client.Tick()
+SlashCmdList.BOOKSONMAP("intro")
+Expect(intro, "CENTER>CENTER 1280.0,0.0", "replay on right Mainhand")
+Client.spanned = false
+Client.Tick()
+Expect(intro, "CENTER>CENTER 0.0,0.0", "no residual offset")
+Client.spanned = true
+intro:ClearAllPoints()
+intro:SetPoint("CENTER", UIParent, "CENTER", 32, -20)
+Client.Tick()
+Expect(intro, "CENTER>CENTER 32.0,-20.0", "a different placement belongs to the provider")
+assert(next(Client.Errors()) == nil)
+
 print("PASS: BooksOnMap bridge (inert loads, frames fit, homes kept and put back, mid-tween, dragged, saved route card, malformed home, unspanned, right half)")

@@ -22,6 +22,17 @@ local function Inspect()
     if max and step then state.max, state.step = max, step end
     if not db or not db.enabled or not map or (map.IsForbidden and map:IsForbidden()) then return state end
     state.value = Number(map:GetScale()) or 1
+    local zones = Offhand.WorkspaceZones
+    if zones and zones:HasPanel("WorldMapFrame") then
+        state.zone = true
+        state.helpKey = "WORKSPACE_ZONES_MAP_UNAVAILABLE"
+        local value, limit, autoFit, minimum = zones:GetMapScale(map)
+        if value then
+            state.available, state.value, state.autoFit = true, value, autoFit
+            state.min, state.max, state.step = minimum, limit, .01
+        end
+        return state
+    end
     local resizer = bridges and bridges:FirstRoleOwner("map.scaleOwner")
     if resizer then
         state.scaleOwner = resizer
@@ -123,6 +134,7 @@ end
 function Scale:Set(value)
     local state = self:GetState()
     if not state.available then return false end
+    if state.zone then return Offhand.WorkspaceZones:SetMapScale(value) end
     if state.gamepad then
         return Offhand.Mainhand and Offhand.Mainhand.SetForeverGamepadWorldMapScale
             and Offhand.Mainhand:SetForeverGamepadWorldMapScale(value) == true or false

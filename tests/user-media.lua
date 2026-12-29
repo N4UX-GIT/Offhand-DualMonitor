@@ -71,6 +71,25 @@ assert(math.abs(fill[2] - (150 / 256)) < 0.0001, "Fill crop must end at the focu
 assert(fill[3] == 0 and math.abs(fill[4] - (100 / 128)) < 0.0001, "Fill must exclude padded TGA pixels")
 assert(canvas.userMediaTexture.alpha == 0.8, "Package opacity must apply")
 assert(canvas.userMediaDimTexture.color[4] == 0.2, "Package darkening must apply")
+do
+    local queue = {}
+    C_Timer = {After=function(delay,fn) assert(delay == 0); queue[#queue+1]=fn end}
+    function canvas.userMediaTexture:IsShown() return self.shown end
+    local function tick() table.remove(queue,1)() end
+    addon.UserMedia:HoldForMapRestore(canvas)
+    assert(not canvas.userMediaTexture.shown and not canvas.userMediaDimTexture.shown)
+    tick()
+    addon.UserMedia:ApplyToCanvas(canvas)
+    assert(not canvas.userMediaTexture.shown, "a layout refresh must not flash the image during restore")
+    tick()
+    assert(canvas.userMediaTexture.shown and canvas.userMediaDimTexture.shown and #queue==0)
+    addon.UserMedia:HoldForMapRestore(canvas)
+    addon.UserMedia:HideOnCanvas(canvas)
+    while #queue>0 do tick() end
+    assert(not canvas.userMediaTexture.shown, "a stale reveal must not undo a theme change")
+    addon.UserMedia:ApplyToCanvas(canvas)
+    C_Timer = nil
+end
 local opacitySettings = {userMediaEnabled = true, canvasAlpha = .5}
 assert(addon.UserMedia:ApplyToCanvas(canvas, opacitySettings))
 assert(canvas.bgTexture.color[4] == .5 and canvas.userMediaTexture.alpha == .4

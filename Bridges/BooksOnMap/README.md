@@ -8,6 +8,11 @@ Forever client.
 
 ## What it does
 
+- The 3.0 intro resets its CENTER point when it opens and on each step as it shrinks
+  onto the library. Offhand watches this default separately. A command post-hook
+  picks up the first replay. A short discovery check covers a pending first-run intro.
+  The animation, guide choices and any different anchor stay under Books' control.
+
 - `BooksOnMapForeverToast` (`TOP 0,-150`), `BooksOnMapForeverRoute` (route card, `TOP 0,-120`
   until the player drags it), `BooksOnMapForeverOptions` (`CENTER 0,0`),
   `BooksOnMapForeverWelcome` (`CENTER 0,0`) and `BooksOnMapForeverWhatsNew` (`CENTER 0,40`).
@@ -38,4 +43,6 @@ Forever client.
 - Contributed by Kintrok (@DCtheGeek).
 - Read from source against github.com/EfkaBz/Books-on-Map-Forever commit fc9b1331 (version
   2.4.6, `Books_on_map_Forever.toc`, Interface 16001). Not run in a live client.
-- Automated tests pass (tests/bridge-booksonmap.lua). Live Forever QA is pending.
+- See `tests/bridge-booksonmap.lua`. On Forever 1.60.1.71619 with Books 3.0.0,
+  live checks covered the intro, Skip, replay, the closing animation, library and update
+  window. Routes and reward actions were outside this pass.

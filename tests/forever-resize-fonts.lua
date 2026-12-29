@@ -219,7 +219,7 @@ local function testGuard()
     resize()
     assert(guild.calls == 2 and main.HotKey.calls == 2)
 end
-version, guild.file = "0.8.8", "replacement"
+version, guild.file = "0.8.9", "replacement"
 testGuard()
 version, guild.file, guild.hasOwnFontObject = "0.8.5", "native", false
 options.MODULE_STATE_CHANGED("actionbars", "disabled")
@@ -240,11 +240,47 @@ assert(guild.height == 12 and main.HotKey.height == 14 and writes == 0 and not n
 -- known single-screen values and assert the first result before restoring.
 dofile("tests/support/core-bridges.lua").Load(addon, {
     "Bridges/EllesmereUI/Scale.lua", "Bridges/ElvUI/Editor.lua", "Bridges/ElvUI/Bags.lua",
+    "Bridges/Formwise/Bridge.lua",
 })
 local width = 2530
 GetPhysicalScreenSize = function() return width, 1353 end
 local versions = {EllesmereUIActionBars = "10.2.2", ElvUI = "v16.04"}
 C_AddOns.GetAddOnMetadata = function(id) return versions[id] end
+-- Formwise's resource labels and shift counters drifted from 10/14 to
+-- 26.61/37.25 when expanding a fresh single window to aligned aim on 71619.
+do
+    local function label(h)
+        local f = font(h)
+        f.appliedFont, f.SetFont = f.file, guild.SetFont
+        return f
+    end
+    local value, percent, step, count = label(10), label(10), label(10), label(14)
+    local stock, protected, custom = label(10), label(10), label(17)
+    stock.appliedFont = false
+    protected.IsProtected = function() return true end
+    FormwiseFrame = {bars={rage={fontPath="native", text=value, percent=percent,
+        number={steps={{text=step},{text=stock},{text=protected},{text=custom},{}}}}}}
+    local icon = {size=24, layers={{fontKey="native24",text=count}}}
+    FormwiseIcons = {shifts={bear=icon}}
+    versions.Formwise = "1.7.0"
+    addon.Viewport:RememberForeverFonts()
+    local r = 2.661
+    width, normal.height, highlight.height = 7680, 12*r, 12*r
+    for _, f in ipairs({value,percent,step,count,stock,protected,custom}) do f.height = f.height*r end
+    resize()
+    assert(value.height==10 and percent.height==10 and step.height==10 and count.height==14)
+    assert(not stock.calls and not protected.calls and not custom.calls)
+    width, normal.height, highlight.height = 2530, 12/r, 12/r
+    value.height, percent.height, count.height = 10/r, 10/r, 14/r
+    percent.appliedFont, icon.size = "changed", 26
+    resize()
+    assert(value.height==10 and percent.height==10/r and count.height==14/r)
+    versions.Formwise = "1.7.1"
+    width, normal.height, highlight.height, value.height = 7680, 12*r, 12*r, 10*r
+    resize()
+    assert(value.height==10*r and not next(bridges.errors))
+    FormwiseFrame, FormwiseIcons, width = nil, nil, 2530
+end
 local function suiteButton(name, size)
     local button = labButton(name)
     for _, slot in pairs(button.config.text) do slot.font.size = size end
@@ -273,7 +309,27 @@ eab.HotKey.height, eab.Name.height, eab.Count.height = 12/r, 12/r, 12/r
 eab.Name.file, barStyle.countFontSize = "new skin", 13
 resize()
 assert(eab.HotKey.height == 12 and eab.Name.height == 12/r and eab.Count.height == 12/r)
-EllesmereUI = nil
+-- On 71619 the 10.2.5 labels followed both accessibility fonts from
+-- 12 to 21.731674... without a change to the configured font sizes.
+for _, version in ipairs({"10.2.5", "unreviewed", "10.2.6", "future", "mixed", "reparented"}) do
+    versions.EllesmereUIActionBars = version
+    versions.EllesmereUI = version == "mixed" and "10.2.5" or version
+    EABBar_MainBar = {}
+    eab.GetParent=function() return version~="reparented" and EABBar_MainBar or nil end
+    if version=="unreviewed" then EABBar_MainBar=nil end
+    width, normal.height, highlight.height = 2405, 12, 12
+    barStyle.keybindFontSize, barStyle.macroFontSize, barStyle.countFontSize = 12, 10, 14
+    eab.HotKey.height, eab.Name.height, eab.Count.height = 12, 10, 14
+    addon.Viewport:RememberForeverFonts()
+    local factor = 21.731674194336/12
+    width, normal.height, highlight.height = 5120, 12*factor, 12*factor
+    eab.HotKey.height, eab.Name.height, eab.Count.height = 12*factor, 10*factor, 14*factor
+    resize()
+    local expected = (version=="10.2.5" or version=="10.2.6" or version=="future") and 1 or factor
+    assert(eab.HotKey.height == 12*expected and eab.Name.height == 10*expected
+        and eab.Count.height == 14*expected, "EllesmereUI label resize " .. version)
+end
+EllesmereUI, width = nil, 2530
 local elv = suiteButton("ElvUI_Bar1Button1", 10)
 ElvUI_Bar1 = {buttons = {elv}, IsForbidden = no}
 elv.GetParent = function() return ElvUI_Bar1 end

@@ -1611,8 +1611,14 @@ do
     Chattynator = {API = {GetHyperlinkHandler = function() return handler end}}
     chat.GetID = function() return 1 end
     chat.GetParent = function() return handler end
+    chat.IsForbidden = function() return false end
     chat.IsProtected = function() return false end
     chat:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 16, 17)
+    local previousMetadata = C_AddOns
+    C_AddOns = {GetAddOnMetadata=function() return "252" end}
+    bridge:Refresh("layout")
+    assert(chat:GetBottom()==17 and chat:GetLeft()==16, "no hidden point writes on an unreviewed provider")
+    C_AddOns.GetAddOnMetadata=function() return "251" end
     bridge:Refresh("layout")
     assert(chat:GetBottom() == 1682 and chat:GetLeft() == 16, "recover the saved portrait margin")
     bridge:Refresh("tick")
@@ -1628,6 +1634,7 @@ do
     span.paddedDualDisplay = false
     bridge:Refresh("layout")
     assert(chat:GetLeft() == 1550 and chat:GetBottom() == 1800, "respect the player's new visible anchor")
+    C_AddOns = previousMetadata
 
     -- Chattynator 250's saved workspace point at the right edge of the left
     -- display, restored into a maximized 2560 x 1369 client (physical px).
@@ -1692,7 +1699,7 @@ do
     bridge:Refresh("tick")
     assert(writes == 0, "do not cover a left-side unit frame")
     DefaultUIPlusPlusUnitPlayer.points[1][4] = 680
-    version = "251"
+    version = "252"
     bridge:Refresh("tick")
     version, available = "250", false
     bridge:Refresh("tick")
@@ -1798,8 +1805,8 @@ do
     chat.GetEffectiveScale=function(self) return self.scale end
     local changes=0
     chat.SetScale=function(self,s) self.scale=s;changes=changes+1 end
-    version="251";bridge:Refresh("layout");assert(changes==0)
-    version="250"
+    version="252";bridge:Refresh("layout");assert(changes==0)
+    version="251"
     fixture._displayGeometryTransitionActive=true
     bridge:Refresh("layout")
     assert(changes==0, "no chat writes during a display transition")

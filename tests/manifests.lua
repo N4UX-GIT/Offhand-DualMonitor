@@ -184,7 +184,8 @@ assert(controlsIndex and optionsActionsIndex and workspaceOptionsIndex and optio
         and controlsIndex + 2 == optionsActionsIndex
         and optionsActionsIndex + 1 == workspaceOptionsIndex
         and workspaceOptionsIndex + 2 == optionsIndex
-        and main[optionsIndex - 1] == "UI/AddonWindowSelection.lua",
+        and main[optionsIndex - 1] == "UI/AddonWindowSelection.lua"
+        and main[optionsIndex + 1] == "UI/SupportDiagnostics.lua",
     "shared controls and settings actions must load immediately before Options")
 for i=2,#tocs do
     local flavor = entries(tocs[i])
@@ -293,6 +294,7 @@ local expectedAnchorBridges = {
     "Bridges/ForeverPlus/Bridge.lua",
     "Bridges/ForeverThreat/Bridge.lua",
     "Bridges/ForeverXPBar/Bridge.lua",
+    "Bridges/Formwise/Bridge.lua",
     "Bridges/Gargul/Bridge.lua",
     "Bridges/Gathercraft/Bridge.lua",
     "Bridges/GatherLite/Bridge.lua",

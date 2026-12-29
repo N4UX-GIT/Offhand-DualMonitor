@@ -992,7 +992,17 @@ function Canvas:QueuePersistentPanelRestore(frame, name, delaySeconds)
             local ok = pcall(ToggleCharacter, "PaperDollFrame", true)
             opened = ok and frame.IsShown and frame:IsShown()
         end
-        if not opened and retailStandalone and db.independentWorkspacePanels and frame.Show then
+        -- On Forever, requesting a native slot for either saved menu can
+        -- dismiss the independent map restored earlier in this same pass.
+        -- An external map can reach the workspace after its first visibility
+        -- sample. Check the live root again without reopening or moving it.
+        local keepWorkspaceMap = Offhand.isForever and db.independentWorkspacePanels
+            and ((name == "CharacterFrame" and frame == _G.CharacterFrame)
+                or (name == "LFGParentFrame" and frame == _G.LFGParentFrame))
+            and not (db.savedMainPositions and db.savedMainPositions.WorldMapFrame)
+            and FrameState.ReadForTransition(WorldMapFrame, "IsShown")
+            and FrameState.ReadForTransition(WorldMapFrame, Canvas.IsFrameOnWorkspace)
+        if not opened and (retailStandalone or keepWorkspaceMap) and db.independentWorkspacePanels and frame.Show then
             -- These standalone menus finish initialization when their addon loads.
             -- Open the saved workspace menu without allocating a shared native
             -- panel slot, which would close a previously restored workspace peer.
@@ -1069,6 +1079,21 @@ local function PrepareColdCombatPanels()
     end
 end
 
+-- An external map owner can override the saved position on reopen. Read the
+-- actual destination, leaving Mainhand and unknown positions alone.
+local function GetRestoredMapCanvas(frame)
+    if Offhand.canvases and Offhand.WorkspaceRegions then
+        local regions = Offhand.WorkspaceRegions
+        local x, y, width, height = regions:FrameRect(frame)
+        if x then
+            local id = regions:Destination(Offhand.Viewport:GetMetrics(), x, y, width, height)
+            if id and id ~= "MAINHAND" then return Offhand.canvases[id] end
+        end
+    elseif Offhand.Canvas.IsFrameOnWorkspace(frame) then
+        return Offhand.canvas
+    end
+end
+
 function Canvas:RestorePersistentFrames(mode)
     local activeLockRestore = mode == "lock"
     if not Offhand.db or not Offhand.db.enabled then return end
@@ -1109,6 +1134,13 @@ function Canvas:RestorePersistentFrames(mode)
         end
         return
     end
+    -- Either display settlement or world entry may restore the saved map first.
+    -- Observe that pass without delaying native frames or changing provider order.
+    local read = FrameState.ReadForTransition
+    local reopeningMap = self.workspaceRestorePending and self.reloadMapProfile == Offhand.db
+        and Offhand.UserMedia and Offhand.db.openWorkspacePanels and Offhand.db.openWorkspacePanels.WorldMapFrame
+        and read(WorldMapFrame, "IsShown") == false
+    self.reloadMapProfile = nil
     if Offhand.Bridges and Offhand.Bridges.RestoreWorkspaceState then
         Offhand.Bridges:RestoreWorkspaceState(mode)
     end
@@ -1128,9 +1160,9 @@ function Canvas:RestorePersistentFrames(mode)
     local hasBag = false
     local openPanels = Offhand.db.openWorkspacePanels or {}
     local canOpenPanels = CanManagePanelsFromAddon()
-    -- A closed load-on-demand map has no frame for the restore loop.
-    -- Its owner can check an unreachable title without opening the map.
-    if Offhand.isForever and canOpenPanels and not openPanels.WorldMapFrame
+    -- Check the saved title before a load-on-demand map can open, including
+    -- when it was left open for automatic restoration after a span change.
+    if Offhand.isForever and canOpenPanels and (not openPanels.WorldMapFrame or restoreMap)
         and not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame)
         and Offhand.Bridges and Offhand.Bridges.CallMap then
         Offhand.Bridges:CallMap(Compatibility.GetWorldMapExternalOwner(), "PrepareClosedWorkspace",
@@ -1257,6 +1289,11 @@ function Canvas:RestorePersistentFrames(mode)
         end
     end
     
+    if reopeningMap and read(WorldMapFrame, "IsShown") then
+        local destination = read(WorldMapFrame, GetRestoredMapCanvas)
+        if destination then Offhand.UserMedia:HoldForMapRestore(destination) end
+    end
+
     -- A self-restoring bag addon has its own root-frame snapshot/restore path.
     -- The generic prefix scan can see its still-shown child buttons while the
     -- bag is hidden. Historical replacement-bag child snapshots must not
@@ -1539,6 +1576,7 @@ function Canvas:CaptureForeverFramePosition(frame, restoreDetachedChat)
     if not Offhand.isForever or InCombatLockdown() or not frame or not Offhand.db
         or not Offhand.db.enabled or not Offhand.ForeverPersistence then return false end
     local name = frame.GetName and frame:GetName()
+    if Offhand.WorkspaceZones and Offhand.WorkspaceZones:HasPanel(name) then return false end
     if ShouldYieldNativeContainer(frame, name) then return false end
     if name ~= "ContainerFrameCombinedBags" and not (name and name:match("^ChatFrame%d+$")) then return false end
     if name and name:match("^ChatFrame%d+$") and HasCustomChatAddon() then
@@ -1871,6 +1909,7 @@ local function RestoreSavedPositionAfterShow(frame)
     local workspacePosition = name and Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions[name]
     local mainPosition = name and Offhand.db.savedMainPositions and Offhand.db.savedMainPositions[name]
     local routed=Offhand.WorkspaceRouting and Offhand.WorkspaceRouting:HasRule(name,metrics)
+        or (Offhand.WorkspaceZones and Offhand.WorkspaceZones:HasPanel(name,metrics))
     if not workspacePosition and not mainPosition and not routed then
         -- Forever's trade panel settles through its native transaction observer.
         if Offhand.isForever and frame == _G.TradeFrame then return end

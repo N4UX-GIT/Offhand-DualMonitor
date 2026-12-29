@@ -1,0 +1,156 @@
+{
+  "EllesmereUI": {
+    "call": 27,
+    "default": 6,
+    "files": 85,
+    "sha256": "a7d17b93bbe8ffafb5c73e2e5d236839b80e43d5d66d6663c029929909e5684d",
+    "version": "10.2.5"
+  },
+  "EllesmereUIActionBars": {
+    "call": 13,
+    "default": 10,
+    "files": 32,
+    "sha256": "a39855b9d7cbdd08c5bdf17c868a5687933b6b78113a3cc7377c5ec0f0670a0d",
+    "version": "10.2.5"
+  },
+  "EllesmereUIAuraBuffReminders": {
+    "call": 10,
+    "default": 4,
+    "files": 16,
+    "sha256": "29c9187337e8dc5ba67e27859ab438558aa9897f7164dec394e9137358b41392",
+    "version": "10.2.5"
+  },
+  "EllesmereUIBags": {
+    "call": 0,
+    "default": 0,
+    "files": 28,
+    "sha256": "9930fefdb48ec5cecc12bc853e28629af5383bd4bbbbf7851b02f53b7932d3f4",
+    "version": "10.2.5"
+  },
+  "EllesmereUIBlizzardSkin": {
+    "call": 7,
+    "default": 3,
+    "files": 30,
+    "sha256": "4665c42ba3943a0fa1669075490071e3e33003e12281010b545be069de3127fa",
+    "version": "10.2.5"
+  },
+  "EllesmereUIChat": {
+    "call": 4,
+    "default": 1,
+    "files": 15,
+    "sha256": "f0f4d175226ec239a26f3a78f78b01314b791668e66e833502a6dc8bb6d441db",
+    "version": "10.2.5"
+  },
+  "EllesmereUICooldownManager": {
+    "call": 10,
+    "default": 6,
+    "files": 56,
+    "sha256": "f13c6cd832e07ab7bcf44b172697d5879548fef4b085c3771595d790df0c434b",
+    "version": "10.2.5"
+  },
+  "EllesmereUIDamageMeters": {
+    "call": 4,
+    "default": 1,
+    "files": 15,
+    "sha256": "66f990544296379e2c324b5dc50b8f10aedb83e2080054636ee936aa75af2029",
+    "version": "10.2.5"
+  },
+  "EllesmereUIDataBars": {
+    "call": 1,
+    "default": 1,
+    "files": 25,
+    "sha256": "c8cdef1b033395c4ca688141ae3207bb3caa0d7e9c5648e6c33dd5f8133972b8",
+    "version": "10.2.5"
+  },
+  "EllesmereUIForeverEssentials": {
+    "call": 1,
+    "default": 5,
+    "files": 36,
+    "sha256": "ca255b24f7aabfffe9decbd0f1637ca9f62674b834cfbc2025949204cdfb1491",
+    "version": "10.2.5"
+  },
+  "EllesmereUIGroupFinder": {
+    "call": 0,
+    "default": 0,
+    "files": 9,
+    "sha256": "e8da9bacec50500d01710591801030a5187510490d20082dfdb9111f51d3e308",
+    "version": "10.2.5"
+  },
+  "EllesmereUILocales": {
+    "call": 0,
+    "default": 0,
+    "files": 0,
+    "sha256": "3ef2ed31274e6273df05857f69f20c61ec60984323627d72009511735375091c",
+    "version": "10.2.5"
+  },
+  "EllesmereUIMinimap": {
+    "call": 0,
+    "default": 1,
+    "files": 10,
+    "sha256": "ce3e2ebeb65bd6e565a337344f85b467c977274072bf9e13b9e464243d587032",
+    "version": "10.2.5"
+  },
+  "EllesmereUINameplates": {
+    "call": 0,
+    "default": 2,
+    "files": 22,
+    "sha256": "0584cbdd59cb5f6a33853065fc541563abe4cc0aefa954a0d016c262ce538c5e",
+    "version": "10.2.5"
+  },
+  "EllesmereUIOptions": {
+    "call": 15,
+    "default": 2,
+    "files": 145,
+    "sha256": "f6adad96f837ac8d0fd6779a03fcda4cee71a70e7853b014ece555943d8a0485",
+    "version": "10.2.5"
+  },
+  "EllesmereUIQoL": {
+    "call": 26,
+    "default": 7,
+    "files": 24,
+    "sha256": "3d85a26aa53a9cd3269b118ca60ee2fe481cedb1a4849818cb81d8a9f34c9b38",
+    "version": "10.2.5"
+  },
+  "EllesmereUIQuestTracker": {
+    "call": 2,
+    "default": 0,
+    "files": 12,
+    "sha256": "65c716bf4d55ec5664ad602fc560b7dcc56d27c71bfa2697064cefcd035cae34",
+    "version": "10.2.5"
+  },
+  "EllesmereUIQuickdraw": {
+    "call": 1,
+    "default": 0,
+    "files": 13,
+    "sha256": "71ec3994875cbfa5e7ec7fdb89b73cb36b8506a667e6542a261c09a665b5f1ca",
+    "version": "10.2.5"
+  },
+  "EllesmereUIRaidFrames": {
+    "call": 10,
+    "default": 0,
+    "files": 37,
+    "sha256": "f74e44e79073547a214fb5f199c789d8f2abec53c98d16885807df0a7564d4d5",
+    "version": "10.2.5"
+  },
+  "EllesmereUIResourceBars": {
+    "call": 8,
+    "default": 2,
+    "files": 25,
+    "sha256": "99b8952b250313fbd725d2c90c0f8030bcbb35bb7bebda4ce111469fe9074c97",
+    "version": "10.2.5"
+  },
+  "EllesmereUISimpleLootCouncil": {
+    "call": 2,
+    "default": 1,
+    "files": 68,
+    "sha256": "137198cf035681f525a6a69c15946612e7eea3482d73c6101d57b9943797d8d3",
+    "version": "10.2.5"
+  },
+  "EllesmereUIUnitFrames": {
+    "call": 1,
+    "default": 20,
+    "files": 33,
+    "sha256": "4d3acd821591559745c44a453d13bf40f91d8249cd14d442e4953dc06b5ee5f5",
+    "version": "10.2.5"
+  }
+}

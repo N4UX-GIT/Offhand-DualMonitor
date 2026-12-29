@@ -1,0 +1,121 @@
+{
+  "Baganator": {
+    "groups": {
+      "manifests": "5ed035e6f9ca9a0f033d8357f7d9fc26c314e48c4921d761e87632b572712691",
+      "other sources": "1a02ef2b111c2f1f5266ea7ddc332f02715b434c35eca5a69f49239bb5098a81",
+      "view and persistence": "00903b7e3249be6157bcc3c536b72804525f3f9c7b74fc0afc80a5ade27affef"
+    },
+    "version": "878"
+  },
+  "Chattynator": {
+    "groups": {
+      "manifests": "e6ee2dbb3298dfd0c03f3a54d9f0beb1ee0f2c918463f47bd80e692764e9142a",
+      "other sources": "13f25367ff31532136c72e9c644afb875e23961103665a344c5e29abcdfad12e",
+      "profile and lifecycle": "6e7108e15582f9a113dbc913b867b11e5144411123153f348d0ed804e75cf8a5",
+      "tabs and messages": "68329c31934420fc0bcd6102a16bd83aa0d4a3cb9b933ebce14a0bc9679b02de",
+      "window and handler": "18c42524b89e1285458569eec1d0838c03c66bb8bfb04c40524b10373d9c5337"
+    },
+    "version": "251"
+  },
+  "DefaultUIPlusPlus": {
+    "groups": {
+      "manifests": "f8d61c3c58857e8492534b123f9dc9647b2ecb2979831081294fba19f9366fd6",
+      "other sources": "665e22d286eee84c2913ca1edee639f7e66e671512b35740244de82947ab95f6"
+    },
+    "version": "v0.8.8"
+  },
+  "DefaultUIPlusPlus_ActionBars": {
+    "groups": {
+      "manifests": "aa2a7ea7310bfc30dcfd13be870ecbd42182502a4ac8c558685f04ef2ff68a6b",
+      "other sources": "b8d19cbf0bea78ab09389bf77c2531180c0ff922fd8b25d4dda8cfd43591874a"
+    },
+    "version": "v0.8.8"
+  },
+  "DefaultUIPlusPlus_UnitFrames": {
+    "groups": {
+      "manifests": "c156ee11981a53aa7f483c5d1f61849d5d574f9255348412d8d1873ce1267d81",
+      "other sources": "3694b4dacc137001c370742897d0551c23a0d31da4e32be38d3674fd9e59a120"
+    },
+    "version": "v0.8.8"
+  },
+  "EllesmereUI": {
+    "groups": {
+      "manifests": "341dbaa81c83591bad63c1f3dfb5a4153afe8443d290a70d922968a2dcf98617",
+      "other sources": "ee2f8ab7f4be71e48404b14de361b5a5977b08715d855e7b0c7c7c699bc5434e",
+      "unlock and anchors": "3fef153e501dd0b216760420806cb2e04c40330daf2f69dc773c833dc2212108",
+      "wizard and profiles": "73a0d1271552240790256a6328329576bcc51560995424c8e54a104e46928a9a"
+    },
+    "version": "10.2.6"
+  },
+  "EllesmereUIActionBars": {
+    "groups": {
+      "labels and buttons": "7a4520fa4f2c32775d8d5743fa6b3c919049f0852b7d63783761e12c36592403",
+      "manifests": "5c32ac849dafbb1cc4be721d0d092f03f7e26185efbea11674c8a2eeae8b6978",
+      "other sources": "2691a7f7296f9fe434f182044d0c1e5e345b0170dc8ba36643d1551f0243b219",
+      "placement and capture": "09a8659df85792f85652416ecfdce086e75ea0a1cab31d914ab3a6161dd66a1e"
+    },
+    "version": "10.2.6"
+  },
+  "EllesmereUIChat": {
+    "groups": {
+      "manifests": "e5b3c4f8f4ed8aca467c8bccc7c0d6f8becc3d1ae1d80cfaf6e077a0a72dc973",
+      "other sources": "a7ae880830d52cfdc1b00094904c15e00334a664b76725c75574cf21ab4690f4",
+      "position and restore": "f714a4e81540b918d7af8dafa887db679a7b73575531e54998acfb99497ae2a9"
+    },
+    "version": "10.2.6"
+  },
+  "EllesmereUIForeverEssentials": {
+    "groups": {
+      "manifests": "3924d7b00fa27be0a4eaf04d5508ee80a107d07c5776ccd742f49d1247309a4b",
+      "other sources": "98e82092a6a51a2c348f17a93a60a240a266b335459e796817e9c5db238ec61d",
+      "visual defaults": "95ac2b4ad5b9ea3bfdee1983c74e095b05de172237eab5893001bc5ca9d051f9"
+    },
+    "version": "10.2.6"
+  },
+  "EllesmereUIQoL": {
+    "groups": {
+      "alerts and arrow": "01e59b9f50614bb1d1f6261b60a0c18a14b5ddb2db31f3686b938709781ef80f",
+      "manifests": "c0f31c22462c3cd35db2c9fe4cfadb07d21f0e32d2669c3754154207e853b294",
+      "other sources": "2a8b870cedc142261f36edb586e31a0d4b9da74a2f18c9ae090db9cfee39095b"
+    },
+    "version": "10.2.6"
+  },
+  "EllesmereUIUnitFrames": {
+    "groups": {
+      "layout and lifecycle": "054aa90bc2ab80c67fa59b36f30572b8ea75aba8a9eccff0d8ae70973f21d7da",
+      "manifests": "db5e18e9c7412a0935609ef49395fc5913ea12f4920f34f839d48bbba8fb887d",
+      "other sources": "4dec07ad2943ee7d9ed9d904148d690e43b685625d04c9f196f60ec450ad4654"
+    },
+    "version": "10.2.6"
+  },
+  "ElvUI": {
+    "groups": {
+      "editor and HUD": "b8f962ba88cbbe0f4e0278c07929bb238c1db0b155b2e186f9f6a011dcc72361",
+      "manifests": "90f0debc66a0e81d72fa47cfc08c6a629d0e6350b22fdfbf48f08c3a8a4274fc",
+      "other sources": "87a8f100ffe98d52b022ce60679dc8c7238530e1dae5806adcb32f8b3f438f35"
+    },
+    "version": "v16.04"
+  },
+  "Formwise": {
+    "groups": {
+      "manifests": "44533529c583e2a681f373207a309d937aa60fde92efadf339f7b9739a8d28f5",
+      "other sources": "c4eab90a2c341fa8aa2f63e81360246898620e391d1f5d19dc292203bd2bd5e6"
+    },
+    "version": "1.7.0"
+  },
+  "OpenMap": {
+    "groups": {
+      "manifests": "99263f56909a2585921a3bd438b11e8554cb2a1b482862bf18a6c0f916a3a827",
+      "other sources": "ab421374ae2aa9379eb29ff9f50b45b757efee852b2fb75ae207e50f563de019",
+      "window": "475e1177327f8714449be3b4368bb2e2586cf35829dddd203de985fa70979524"
+    },
+    "version": "v0.8.19.2"
+  },
+  "Syndicator": {
+    "groups": {
+      "manifests": "b41c37c80c87ff178ac7835d1311e230e7213c81df5c7e2f6e1c7c6e3353f4c1",
+      "other sources": "a581631905f020c53409f01dae9348740480ce04983cd684c155ecbfdfbaf2a3"
+    },
+    "version": "296"
+  }
+}

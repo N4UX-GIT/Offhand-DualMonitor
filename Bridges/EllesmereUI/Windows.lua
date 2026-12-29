@@ -522,6 +522,9 @@ function bridge:DisplaySettled()
     if ns.RefreshRecovery and _G.EllesmereUI then
         API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)
     end
+    if ns.RefreshAlerts and _G.EllesmereUI then
+        API.CallBridgeFeature("EllesmereUI", "alerts", ns.RefreshAlerts)
+    end
 end
 
 -- 10.2's Forever Classic calls UseModernEditMode just before returning
@@ -555,18 +558,25 @@ local startupChecked
 function bridge:BeginSession()
     if startupChecked then return end
     startupChecked = true -- once per login or reload, never on later zone changes
-    if not API.IsForeverClient() or not API.IsEnabled() or not ns.RefreshRecovery
-        or not _G.EllesmereUI or not C_Timer or not C_Timer.After
-        or not ns.ReviewedModule or not ns.ReviewedModule("EllesmereUIActionBars") then return end
+    if not API.IsForeverClient() or not API.IsEnabled() or not _G.EllesmereUI then return end
+    if ns.BeginAlerts then
+        API.CallBridgeFeature("EllesmereUI", "beginAlerts", ns.BeginAlerts, _G.EllesmereUI)
+    end
+    local nativeChat = ns.NativeChat and ns.NativeChat()
+    local nativeSides = ns.NativeSides and ns.NativeSides()
+    if not ns.RefreshRecovery or not C_Timer or not C_Timer.After
+        or not (nativeChat or nativeSides or (ns.ReviewedHUD and ns.ReviewedHUD())) then return end
 
-    HookWizard(_G.EllesmereUI)
+    if ns.ReviewedModule("EllesmereUIActionBars") then HookWizard(_G.EllesmereUI) end
 
     local remaining, eui, busy = 12, _G.EllesmereUI
+    if ns.BeginChat then API.CallBridgeFeature("EllesmereUI","beginChat",ns.BeginChat,eui) end
     local function Recover()
         if remaining < 0 or busy or _G.EllesmereUI ~= eui or API.IsLoggingOut()
             or not API.IsEnabled() or InCombatLockdown() then return end
         local entries = eui and eui._unlockRegisteredElements
-        if type(entries) == "table" and entries.MainBar and not eui._unlockActive
+        if type(entries) == "table" and (entries.MainBar or (nativeChat and entries.ECHAT_MainChat)
+            or (nativeSides and entries.Bar4)) and not eui._unlockActive
             and not eui._applyingSavedPositions then
             busy = true
             API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)

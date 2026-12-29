@@ -215,8 +215,29 @@ end
 
 function UserMedia:HideOnCanvas(canvas)
     if not canvas then return end
+    canvas.mapRestoreHold = nil
     if canvas.userMediaTexture and canvas.userMediaTexture.Hide then canvas.userMediaTexture:Hide() end
     if canvas.userMediaDimTexture and canvas.userMediaDimTexture.Hide then canvas.userMediaDimTexture:Hide() end
+end
+
+-- The first rendered restore can have text and item counts but no panel
+-- textures. Keep the package matte visible underneath for two UI updates.
+-- Neither native frames nor any of their input handlers are touched.
+function UserMedia:HoldForMapRestore(canvas)
+    local texture = canvas.userMediaTexture
+    if not texture or not texture:IsShown() or not (C_Timer and C_Timer.After) then return end
+    self:HideOnCanvas(canvas)
+    local hold = {}
+    canvas.mapRestoreHold = hold
+    C_Timer.After(0, function()
+        C_Timer.After(0, function()
+            if canvas.mapRestoreHold ~= hold then return end
+            canvas.mapRestoreHold = nil
+            if Offhand._loggingOut then return end
+            texture:Show()
+            canvas.userMediaDimTexture:Show()
+        end)
+    end)
 end
 
 function UserMedia:ApplyToCanvas(canvas,settings)
@@ -279,8 +300,10 @@ function UserMedia:ApplyToCanvas(canvas,settings)
     if dimTexture.ClearAllPoints then dimTexture:ClearAllPoints() end
     if dimTexture.SetAllPoints then dimTexture:SetAllPoints(canvas) end
     SetSolidColor(dimTexture, 0, 0, 0, media.dim * opacity)
-    if texture.Show then texture:Show() end
-    if dimTexture.Show then dimTexture:Show() end
+    if not canvas.mapRestoreHold then
+        if texture.Show then texture:Show() end
+        if dimTexture.Show then dimTexture:Show() end
+    end
     return true
 end
 

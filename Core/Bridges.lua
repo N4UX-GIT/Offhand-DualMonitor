@@ -79,7 +79,12 @@ function Bridges:Register(id, bridge)
         order[#order + 1] = id
     end
     bridge.id = id
-    if resilience then resilience:Register(id, "bridge") end
+    if resilience then
+        resilience:Register(id, "bridge")
+        resilience:WatchMethods(bridge)
+        resilience:WatchMethods(bridge.bagProvider)
+        resilience:WatchMethods(bridge.mapProvider)
+    end
     covers[id] = nil
     if type(bridge.addons) == "table" then
         local folders = {}
@@ -136,9 +141,13 @@ end
 
 -- A failing bridge never breaks Offhand or another bridge. Its latest error is
 -- kept for diagnostics and the bridge stays registered.
+local function Method(id, prefix, provider, name)
+    if resilience then return resilience:Method(id, prefix, provider, name) end
+    return provider and provider[name]
+end
 local function Call(id, method, ...)
     local bridge = registry[id]
-    local handler = bridge and bridge[method]
+    local handler = Method(id, "callback.", bridge, method)
     if type(handler) ~= "function" then return false end
     local operation = method
     if method == "Refresh" then
@@ -169,12 +178,16 @@ end
 -- The layout refresh runs with geometry writes suspended. Give deferred
 -- providers one opportunity to resume without replaying the full refresh.
 -- fontRatio is present only when both reference fonts drifted together.
+function Bridges:SavePrimaryChatPosition(disabling)
+    for _, id in ipairs(order) do Call(id, "SavePrimaryChatPosition", disabling) end
+end
+
 function Bridges:DisplaySettled(fontRatio)
     for _, id in ipairs(order) do Call(id, "DisplaySettled", fontRatio) end
 end
 
 local function CallBagProvider(entry, method, ...)
-    local handler = entry.provider[method]
+    local handler = Method(entry.id, "bag.", entry.provider, method)
     if type(handler) ~= "function" then return false end
     local ok, result = ProtectedCall(entry.id, "bag." .. method, false, handler, ...)
     if not ok then
@@ -232,9 +245,9 @@ end
 -- caller's pcall.
 function Bridges:GetBagToggleFrame(action)
     local entry = action ~= nil and bagToggleActions[action]
-    local handler = entry and entry.provider.GetToggleFrame
-    if type(handler) ~= "function" then return nil end
-    return handler(action)
+    if not entry then return nil end
+    local ok, frame = CallBagProvider(entry, "GetToggleFrame", action)
+    if ok then return frame end
 end
 
 -- Extra close buttons of a bag root the provider listing name finds itself
@@ -265,7 +278,7 @@ end
 function Bridges:GetDebugDiagnostics()
     local reports = {}
     for _, id in ipairs(order) do
-        local handler = registry[id].GetDebugDiagnostics
+        local handler = Method(id, "callback.", registry[id], "GetDebugDiagnostics")
         if type(handler) == "function" then
             local ok, label, text = ProtectedCall(id, "GetDebugDiagnostics", false, handler, registry[id])
             if not ok then
@@ -602,7 +615,7 @@ end
 -- nothing when that owner has no provider or method, or the method failed.
 function Bridges:CallMap(owner, method, ...)
     local entry = owner ~= nil and mapProviders[owner]
-    local handler = entry and entry.provider[method]
+    local handler = entry and Method(entry.id, "map.", entry.provider, method)
     if type(handler) ~= "function" then return end
     return MapResult(entry.id, ProtectedCall(entry.id, "map." .. method, method == "UpdateFollow",
         handler, entry.provider, ...))
@@ -1154,7 +1167,7 @@ end
 
 local function CallWindow(id, frame, name, source)
     local bridge = registry[id]
-    local handler = bridge and bridge.IdentifyWindow
+    local handler = Method(id, "callback.", bridge, "IdentifyWindow")
     if type(handler) ~= "function" then return nil end
     return WindowResult(id, ProtectedCall(id, "IdentifyWindow", false, handler, bridge, frame, name, source))
 end
@@ -1647,6 +1660,12 @@ end
 function Offhand.API.GetViewportMetrics()
     local viewport = Offhand.Viewport
     return viewport and viewport:GetMetrics() or nil
+end
+
+-- Read the span's intended root scale without applying it.
+function Offhand.API.GetTargetHUDScale(metrics)
+    local viewport = Offhand.Viewport
+    if viewport and viewport.GetTargetHUDScale then return viewport:GetTargetHUDScale(metrics) end
 end
 
 -- The workspace region metrics resolve to (x, y, width, height in UIParent

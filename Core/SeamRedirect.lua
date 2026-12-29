@@ -1076,6 +1076,11 @@ function HUD:HookFrames()
             and (not targetName or not found or (needsSetup and not designatedActive))
             or (not forever and Offhand.isRetail and not activeName)
         if needsGuidance and not self.editModeGuidanceShown then
+            -- A click-bound restore already explains the next action. The
+            -- saved preference can also differ from the active, valid copy.
+            if forever and (self.foreverRecoveryPromptShown == "restore"
+                or (Offhand.Mainhand and Offhand.Mainhand.HasActiveMainhandHUD
+                    and Offhand.Mainhand:HasActiveMainhandHUD(layoutData))) then return end
             if forever and Offhand.Viewport and Offhand.Viewport.GetMetrics then
                 local metrics = Offhand.Viewport:GetMetrics()
                 if metrics and metrics.isSpanned == false then return end

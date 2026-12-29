@@ -741,6 +741,7 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
         or popupKey == "OFFHAND_HUD_SETUP_REMINDER"
         or popupKey == "OFFHAND_GAMEPAD_AIM"
         or popupKey == "OFFHAND_CHARACTER_SETUP"
+        or popupKey == "OFFHAND_LAYOUT_BACKUP"
         or (popupKey ~= nil and Offhand.HUDTransfer and Offhand.HUDTransfer.reloadPopup == popupKey)
         or readyPopup
         or displayOffer
@@ -1332,7 +1333,14 @@ function Offhand:ShowForeverLayoutRecoveryPrompt(kind, layoutName, fallbackName,
     local approval
     -- Preserve StaticPopup's click ordering for a plain keyboard restore too.
     definition.offhandAcceptBeforeHide = kind == "restore" or gamepad or nil
-    if kind == "fallback" then
+    if session and session.temporary then
+        definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
+        definition.offhandAcceptBeforeHide = true
+        definition.button1 = Offhand.L["BTN_APPLY_LAYOUT"]
+        definition.button2 = Offhand.L["FOREVER_KEEP_CURRENT_LAYOUT"]
+        definition.text = Offhand.L[kind == "restore" and "FOREVER_RESTORE_LAYOUT_TEXT" or "TEMPORARY_HUD_TEXT"]
+        approval = {session=session}
+    elseif kind == "fallback" then
         definition.button3, definition.OnAlt, definition.offhandAltBeforeHide = nil, nil, nil
         definition.button1 = gamepad and (_G.LAYOUT_STYLE_GAMEPAD or fallbackName) or Offhand.L["FOREVER_USE_MODERN"]
         local text = Offhand.L[gamepad and "FOREVER_GAMEPAD_SINGLE_SCREEN_LAYOUT_TEXT"
@@ -1721,6 +1729,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
 
     elseif event == "PLAYER_LOGIN" then
         if Offhand.EnsureCharacterIdentity then Offhand:EnsureCharacterIdentity() end
+        if Offhand.Mainhand and Offhand.Mainhand.InitializeLayoutBackup then Offhand.Mainhand:InitializeLayoutBackup() end
         if Offhand.WhatsNew and Offhand.WhatsNew.RememberSpanWriter then
             Offhand.WhatsNew:RememberSpanWriter()
         end
@@ -1794,7 +1803,13 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         -- PLAYER_LEAVING_WORLD, during /reload. Capture once per transition so
         -- a later teardown event cannot replace the visible snapshot with an
         -- empty one after Blizzard has already hidden its panels.
+        -- A second reload can interrupt the first display pass. The workspace
+        -- map is still hidden until that pass consumes this profile's request.
+        local pendingReloadMap = Offhand.isForever and Offhand._displayGeometryTransitionActive
+            and Offhand.Canvas and Offhand.Canvas.workspaceRestorePending
+            and Offhand.Canvas.reloadMapProfile == Offhand.db
         if event == "PLAYER_LOGOUT" then BeginLogout() end
+        if Offhand.Canvas then Offhand.Canvas.reloadMapProfile = nil end
         if Offhand._openPanelsCapturedForTransition then return end
         Offhand._openPanelsCapturedForTransition = true
         if Offhand.Bridges then Offhand.Bridges:PrepareTransition() end
@@ -1836,7 +1851,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                     -- tracked toggle. Sample the root's own shown flag, even
                     -- when its parent is hidden during the transition.
                     local shown = read(frame, "IsShown")
-                    if shown ~= nil then Offhand.db.openWorkspacePanels[name] = shown or nil end
+                    local waiting = name == "WorldMapFrame" and pendingReloadMap
+                        and Offhand.db.openWorkspacePanels[name]
+                    if shown ~= nil and not waiting then Offhand.db.openWorkspacePanels[name] = shown or nil end
                 elseif not foreverNativeBackpack and read(frame, "IsVisible") then
                     Offhand.db.openWorkspacePanels[name] = true
                 end
@@ -1888,26 +1905,35 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             and Offhand.db.enabled and Offhand.db.persistentWorkspacePanels ~= false
             and Offhand.db.restoreWorkspaceOnReload ~= false then
             Offhand.Canvas.workspaceRestorePending = true
+            local isReloadingUI = ...
+            if isReloadingUI == true and not InCombatLockdown() then
+                Offhand.Canvas.reloadMapProfile = Offhand.db
+            end
         end
         Offhand._hasEnteredWorld = true
         -- Refresh viewport and layout after zone transition or loading screen
         C_Timer.After(0.5, function()
             if Offhand._loggingOut then return end
-            Offhand:ApplyFullLayout()
+            -- The pending display pass owns layout and saved panel restoration.
+            if not (Offhand.isForever and Offhand._displayGeometryTransitionActive) then
+                Offhand:ApplyFullLayout()
+            end
+            local displayPending = Offhand.isForever and Offhand._displayGeometryTransitionActive
             if Offhand.Viewport and Offhand.Viewport.RememberForeverFonts then
                 Offhand.Viewport:RememberForeverFonts()
             end
-            if Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
+            if not displayPending and Offhand.Viewport and Offhand.Viewport.ScheduleSettledCompanionRefresh then
                 Offhand.Viewport:ScheduleSettledCompanionRefresh(not shouldEvaluateNotices)
             end
             local entryMetrics = Offhand.Viewport and Offhand.Viewport.GetMetrics and Offhand.Viewport:GetMetrics()
             if shouldEvaluateNotices and Offhand.isForever and Offhand.ScheduleControllerSpanCheck then
                 Offhand:ScheduleControllerSpanCheck()
             end
-            if Offhand.RawMouse and Offhand.RawMouse.Refresh then
+            if not displayPending and Offhand.RawMouse and Offhand.RawMouse.Refresh then
                 Offhand.RawMouse:Refresh(entryMetrics)
             end
-            if (not entryMetrics or entryMetrics.isSpanned) and Offhand.Canvas and Offhand.Canvas.RestorePersistentFrames then
+            if not displayPending and (not entryMetrics or entryMetrics.isSpanned)
+                and Offhand.Canvas and Offhand.Canvas.RestorePersistentFrames then
                 Offhand.Canvas:RestorePersistentFrames()
             end
             if Offhand.Canvas and Offhand.Canvas.RequestPersistentWorldMapRefocus then
@@ -2032,6 +2058,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
             RunCombatCleanup(Offhand.Canvas.ReleaseCombatPanelClamps, Offhand.Canvas)
         end
         ProcessCombatQueue()
+        if Offhand.WorkspaceZones and Offhand.WorkspaceZones:Layout() then
+            C_Timer.After(0, function() Offhand.WorkspaceZones:Refresh() end)
+        end
         if Offhand.Wizard and Offhand.Wizard.ShowPendingWorkspaceReady
             and Offhand.Wizard:ShowPendingWorkspaceReady() then return end
         if Offhand.CharacterSetup and Offhand.CharacterSetup.pendingCombat then
@@ -2050,6 +2079,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         Offhand._displayGeometryGeneration = (Offhand._displayGeometryGeneration or 0) + 1
         local generation = Offhand._displayGeometryGeneration
         Offhand._displayGeometryTransitionActive = true
+        if Offhand.SpanFonts then Offhand.SpanFonts:OnDisplayChanged(false) end
         local library = Offhand.EditModeLibrary
         if library and library.DismissDisplayOffer then library:DismissDisplayOffer() end
         if Offhand._displayDebounceTimer and Offhand._displayDebounceTimer.Cancel then
@@ -2095,6 +2125,7 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
                     if Offhand.Viewport and Offhand.Viewport.RememberForeverFonts then
                         Offhand.Viewport:RememberForeverFonts()
                     end
+                    if Offhand.SpanFonts then Offhand.SpanFonts:OnDisplayChanged(true, displayMetrics) end
                     if Offhand.isForever or (library and library.ObserveDisplay and library:HasLinks()) then
                         if Offhand.isRetail and not Offhand.isForever then
                             Offhand.Mainhand:UpdateWindowModeLayout(displayMetrics)
@@ -2189,6 +2220,7 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
         if Offhand.CanvasChat and Offhand.CanvasChat.UpdateMainhandBounds then
             Offhand.CanvasChat.UpdateMainhandBounds(metrics)
         end
+        if Offhand.SpanFonts then Offhand.SpanFonts:Update(metrics) end
         if Offhand.Mainhand and Offhand.Mainhand.UpdateWindowModeLayout then
             Offhand.Mainhand:UpdateWindowModeLayout(metrics)
         end
@@ -2228,6 +2260,9 @@ function Offhand:ApplyFullLayout(preserveGlobalScale)
     if success and Offhand.WorkspaceProfiles and (not displayPass or displayPass == Offhand._displayGeometryGeneration) then
         success,err=pcall(Offhand.WorkspaceProfiles.Refresh,Offhand.WorkspaceProfiles)
     end
+    if success and Offhand.WorkspaceZones and (not displayPass or displayPass == Offhand._displayGeometryGeneration) then
+        success,err=pcall(Offhand.WorkspaceZones.Refresh,Offhand.WorkspaceZones)
+    end
     isApplyingLayout = false
     if success and Offhand.ScaleRecovery and not displayPass then
         Offhand.ScaleRecovery:Refresh()
@@ -2248,6 +2283,16 @@ SlashCmdList["OFFHAND"] = function(msg)
     local input = strtrim(msg or "")
     msg = input:lower()
     local cmd, arg = strsplit(" ", msg, 2)
+    if msg == "backup" and Offhand.Mainhand and Offhand.Mainhand.GetOriginalLayoutExport then
+        local text, name = Offhand.Mainhand:GetOriginalLayoutExport()
+        if not text then Offhand:Print(L["LAYOUT_NOTICE_unsupported"]); return end
+        StaticPopupDialogs["OFFHAND_LAYOUT_BACKUP"] = {
+            text = "%s", button1 = L["BTN_CLOSE"], gamepadEditBoxText = text,
+            timeout = 0, whileDead = true, hideOnEscape = true,
+        }
+        Offhand:ShowPopup("OFFHAND_LAYOUT_BACKUP", name)
+        return
+    end
 
     if msg == "coaspan" and Offhand.isLegacyWrath and Offhand.clientBuild == "12340" then
         local viewport = Offhand.Viewport

@@ -141,6 +141,27 @@ Client.Tick()
 Expect(ledger, "LEFT>LEFT 2600.0,40.0", "the ledger must follow the game to the right half")
 Expect(prompt, "CENTER>CENTER 1024.0,-112.0", "the prompt must follow the game to the right half")
 Expect(bar.toast, "BOTTOM>BOTTOM 1280.0,36.0", "the toast must follow the game to the right half")
+-- Ledger defaults are stored in screen units, then divided by the live scale.
+local db = MannersAPI:GetDB()
+db.char = { ledger = {} }
+ledger:SetScale(1.25)
+ledger:ClearAllPoints()
+ledger:SetPoint("LEFT", UIParent, "LEFT", 32, 32)
+Client.Tick()
+Expect(ledger, "LEFT>LEFT 2080.0,32.0", "scaled ledger follows the game edge")
+Client.spanned = false
+Client.Tick()
+Expect(ledger, "LEFT>LEFT 32.0,32.0", "scaled ledger releases to provider units")
+db.char.ledger.window = { point = "LEFT", relPoint = "LEFT", x = 40, y = 40 }
+Client.spanned = true
+Client.Tick()
+Expect(ledger, "LEFT>LEFT 32.0,32.0", "saved ledger resembling the default is custom")
+db.char.ledger.window = nil
+ledger:ClearAllPoints()
+ledger:SetPoint("LEFT", UIParent, "LEFT", 88, 44)
+Client.Tick()
+Expect(ledger, "LEFT>LEFT 88.0,44.0", "dragged ledger stays put")
+
 Client.rect = { 0, 0, 2560, 1440 }
 Client.Tick()
 
@@ -207,5 +228,65 @@ Expect(lone, "TOP>TOP -1280.0,-14.0", "a move bar without a toast must move")
 Diag("MannersAnchors=2/10", "diagnostics must count the two moved windows")
 assert(next(Client.Errors()) == nil, "the bridge must raise no error")
 _G.MannersAPI = nil
+
+-- The aligned window is three monitors wide. The invisible third changes
+-- sides. The prompt retains its original anchor even while clamped.
+Client.Reset({ loaded = { Manners = true }, width = 7680 })
+Client.LoadOffhand()
+local api = Client.addon.API
+local metrics = {isSpanned=true, topologyStatus="READY", paddedDualDisplay=true,
+    controllerAimActive=true, screenWidth=7680, screenHeight=1440,
+    gameLeft=2560, gameRight=5120, gameBottom=0, gameTop=1440,
+    workspaceLeft=0, workspaceRight=2560, workspaceBottom=0, workspaceTop=1440}
+api.GetViewportMetrics = function() return metrics end
+api.IsEnabled = function() return true end
+api.IsHUDEditing = function() return false end
+Client.rect = {2560,0,5120,1440}
+local placed = Prompt(1.25)
+local profile = { prompt = { point="CENTER", relPoint="CENTER", x=1800, y=-200 } }
+_G.MannersAPI = { GetProfile=function() return profile end }
+local insets, changes = {0,0,0,0}, 0
+function placed:GetClampRectInsets() assert(not Client.combat); return unpack(insets) end
+function placed:SetClampRectInsets(...) assert(not Client.combat); changes=changes+1; insets={...} end
+function placed:IsClampedToScreen() return true end
+function placed:SetClampedToScreen() assert(not Client.combat) end
+placed:SetSize(200,40)
+ApplyStyle(placed,profile.prompt)
+Client.Load(PATH)
+Client.Tick()
+assert(insets[1]==0 and insets[2]==(7680-4360-125)/1.25, "hidden right prompt projects to its ordinary span centre")
+local count = changes
+Client.Tick()
+assert(changes==count and profile.prompt.x==1800, "stable fit must leave the profile alone")
+Expect(placed,"CENTER>CENTER 1440.0,-160.0","the saved point is untouched")
+Client.combat=true
+metrics.workspaceLeft,metrics.workspaceRight=5120,7680
+Client.Tick()
+assert(changes==count,"no clamp change in combat")
+Client.combat=false
+Client.Tick()
+assert(insets[2]==0,"visible custom prompt must be released after combat")
+profile.prompt.x=-1800
+ApplyStyle(placed,profile.prompt)
+Client.Tick()
+assert(insets[1]==-(3320-125)/1.25 and insets[2]==0,"mirror the correction on left padding")
+placed:ClearAllPoints()
+placed:SetPoint("CENTER",UIParent,"BOTTOMLEFT",400,400)
+Client.Tick()
+assert(insets[1]==0,"release when drag takes over")
+ApplyStyle(placed,profile.prompt)
+Client.Tick()
+assert(insets[1]<0)
+metrics.controllerAimActive=false
+Client.Tick()
+assert(insets[1]==0,"ordinary span releases padding")
+metrics.controllerAimActive=true
+Client.Tick()
+insets={-20,0,0,0}
+Client.Tick()
+Client.Tick()
+assert(insets[1]==-20,"do not take over another inset")
+assert(next(Client.Errors())==nil)
+_G.MannersAPI=nil
 
 print("PASS: Manners bridge (inert loads, prompt places and scale, windows fit, toast get, combat, options save, placed and dragged, ask layer and spot left alone, no API, unspanned, right half)")

@@ -615,7 +615,10 @@ function Map.InstallConfiguration(Canvas, services)
         local pos = Offhand.db.savedWorkspacePositions and Offhand.db.savedWorkspacePositions["WorldMapFrame"]
         local isWorkspaceMap = destination == "WORKSPACE" or (destination ~= "MAINHAND" and (pos or
             (not (Offhand.db.savedMainPositions and Offhand.db.savedMainPositions.WorldMapFrame) and IsFrameOnWorkspace(map))))
-        Map.FitWindow(map, m, isWorkspaceMap)
+        local zones = Offhand.WorkspaceZones
+        local zoned = destination ~= "MAINHAND" and zones and zones:Restore(map, "WorldMapFrame", m)
+        isWorkspaceMap = zoned or isWorkspaceMap
+        if not zoned then Map.FitWindow(map, m, isWorkspaceMap) end
         self:RefreshWrathQuestArea(map)
 
         if isWorkspaceMap then

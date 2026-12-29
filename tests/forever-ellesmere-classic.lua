@@ -374,6 +374,37 @@ window(false); tick(); verify(); assert(cascades==2)
 links.MainBar.offsetX,links.MainBar.offsetY=-39.1666675,1.6666667
 links.target.offsetX,links.target.offsetY=440.83334,-5.8333335
 links.player.offsetY,links.CDM_utility.offsetY=371.66667497,248.33333888
+-- Forever 71619, 10.2.5. Exercise the live rounded links, including an
+-- already active layout with the two secure units and linked bars.
+do
+    local metadata, before = C_AddOns.GetAddOnMetadata, cascades
+    local versions = {EllesmereUI="10.2.5", EllesmereUIActionBars="10.2.5", EllesmereUIUnitFrames="10.2.5"}
+    C_AddOns.GetAddOnMetadata = function(folder) return versions[folder] end
+    local ns = addon.API.GetBridgeNamespace("EllesmereUI")
+    assert(not ns.ReviewedModule("EllesmereUI"), "do not opt unrelated features into recovery")
+    window(true)
+    for folder in pairs(versions) do
+        versions[folder]="10.2.50"
+        assert(not bridges:HasRole("hud.modernPreset"))
+        tick()
+        assert(cascades==before, "unreviewed "..folder)
+        versions[folder]="10.2.5"
+    end
+    links.Bar2.offsetX=61; tick(); assert(not bridges:HasRole("hud.modernPreset")); links.Bar2.offsetX=35
+    combat=true; tick(); combat=false
+    profile.specOverrides={key=true}; tick(); profile.specOverrides=nil
+    assert(cascades==before)
+    tick(); tick()
+    assert(bridges:HasRole("hud.modernPreset"), "allow the remaining stock systems on Modern")
+    local mid=(rect.left+rect.right)/2
+    expect(main,mid-601); expect(player,mid-434.4); expect(target,mid+200.6)
+    assert(cascades==before+1)
+    window(false); tick()
+    assert(cascades==before+2 and edge.points[1][4]==0)
+    expect(main,rect.width/2-601); expect(player,rect.width/2-434.4); expect(target,rect.width/2+200.6)
+    assert(links.MainBar.offsetX==-39.1666675 and links.player.offsetY==371.66667497)
+    C_AddOns.GetAddOnMetadata=metadata
+end
 window(true);tick();verify()
 do
     local transfer, db = addon.HUDTransfer, EllesmereUIDB
@@ -427,13 +458,13 @@ do
     local copy=assert(transfer:Preview("ellesmere"))
     assert(copy[1].reason~="ELLESMERE_HUD_KEEP", "explicit native import stays available")
 end
-window(false);tick();verify();assert(cascades==4)
+window(false);tick();verify();assert(cascades==6)
 -- A cold launch on the wider client can leave the bottom-right meter at
 -- the wider client's unprojected X after restoring the smaller client.
 meter.points[1][4]=3871.67
 tick();verify()
 links.Bar2.offsetX=44
-window(true); tick(); assert(cascades==4 and edge.points[1][4]==0)
+window(true); tick(); assert(cascades==6 and edge.points[1][4]==0)
 links.Bar2.offsetX=35
 tick(); verify()
 chat.points[1][4]=100

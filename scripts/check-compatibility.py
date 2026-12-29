@@ -261,11 +261,21 @@ def main() -> int:
     parser.add_argument("--require-fresh-live", action="store_true",
                         help="Fail if recorded live evidence predates the relevant source; does not certify deferred cases")
     parser.add_argument("--report", help="Optional JSON report output path")
+    parser.add_argument("--require-unchanged-providers", action="store_true",
+                        help="Fail on changes to installed Forever provider sources or versions")
     args = parser.parse_args()
     if args.candidate_id is not None and (not args.installed or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", args.candidate_id)):
         parser.error("--candidate-id requires --installed and a valid package candidate ID")
     try:
         result = run_checks(ROOT, args)
+        if args.installed:
+            addons = Path(args.installed).resolve().parent
+            if addons.parent.parent.name.casefold() == "_forever_" or args.require_unchanged_providers:
+                from bridge_updates import compare, display
+                result["provider_updates"] = compare(addons)
+                display(result["provider_updates"])
+        elif args.require_unchanged_providers:
+            parser.error("--require-unchanged-providers requires --installed")
         if args.report:
             report = Path(args.report)
             report.parent.mkdir(parents=True, exist_ok=True)
@@ -293,6 +303,11 @@ def main() -> int:
                 print(f"  {name}")
             if status["deferred"]:
                 print("  Still deferred: " + ", ".join(status["deferred"]))
+        if args.require_unchanged_providers:
+            updates = result["provider_updates"]
+            if not updates["checked"] or updates["review"]:
+                print("Provider review required or no supported providers found")
+                return 1
         if result["installed_differences"]:
             print("Installed addon differs from this checkout:")
             for name in result["installed_differences"]:

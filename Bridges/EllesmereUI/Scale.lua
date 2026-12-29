@@ -125,23 +125,33 @@ function bridge:RefreshScale()
     Compatibility:Refresh()
 end
 
--- 10.2.2 ApplyFontsForBar also changes bindings, anchors and visibility.
+-- ApplyFontsForBar also changes bindings, anchors and visibility. For
+-- unfamiliar builds require the actual bar parent and all three explicit
+-- sizes. Viewport independently checks font ownership and measured drift.
 -- Only expose the suite's own numbered action buttons, never pet/stance.
 function bridge:VisitResizeFonts(visit)
     local modules = _G.EllesmereUI and EllesmereUI._ModuleNS
     local bars = modules and modules.EllesmereUIActionBars
     local db = bars and bars.EAB and bars.EAB.db
     local settings = db and db.profile and db.profile.bars
-    if not settings or not bars.barButtons or not C_AddOns or not C_AddOns.GetAddOnMetadata
-        or C_AddOns.GetAddOnMetadata("EllesmereUIActionBars", "Version") ~= "10.2.2" then return end
+    if type(settings) ~= "table" or type(bars.barButtons) ~= "table" or not C_AddOns or not C_AddOns.GetAddOnMetadata then return end
+    local version = C_AddOns.GetAddOnMetadata("EllesmereUIActionBars", "Version")
+    local core = C_AddOns.GetAddOnMetadata("EllesmereUI", "Version")
+    local legacy = version == "10.2.2" or version == "10.2.5"
+    if type(version) ~= "string" or not version:find("%S") or (core ~= version and (core or not legacy)) then return end
     for id = 1, 10 do
         local key = id == 1 and "MainBar" or "Bar" .. id
         local buttons, style = bars.barButtons[key], settings[key]
-        if buttons and style then
+        local parent = _G["EABBar_"..key]
+        if type(buttons) == "table" and type(style) == "table" and (legacy or
+            (parent and type(style.keybindFontSize) == "number" and type(style.macroFontSize) == "number"
+                and type(style.countFontSize) == "number")) then
             for index = 1, 12 do
                 local b = buttons[index]
-                local name = b and not b:IsForbidden() and b:GetName()
-                if name and name:match("^EABButton%d+$") and _G[name] == b then
+                local name = type(b) == "table" and type(b.IsForbidden) == "function" and not b:IsForbidden()
+                    and type(b.GetName) == "function" and b:GetName()
+                if type(name) == "string" and name:match("^EABButton%d+$") and _G[name] == b
+                    and (legacy or (type(b.GetParent) == "function" and b:GetParent() == parent)) then
                     visit(b, style.keybindFontSize or 12, style.macroFontSize or 12, style.countFontSize or 12)
                 end
             end

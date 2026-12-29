@@ -318,7 +318,11 @@ local function Restore(name, record, metrics, frame)
     active[name] = state
     local placed, reason = Move(frame, record, metrics, state)
     state.visible, state.placed = placed, placed
-    if placed then WatchMoves(frame, name); return end
+    if placed then
+        WatchMoves(frame, name)
+        if Offhand.SpanFonts then Offhand.SpanFonts:RefreshWindow(frame) end
+        return
+    end
     return reason or "unavailable"
 end
 

@@ -4,6 +4,8 @@ Beta 51 adds a common set of checks for registered addon integrations and saved 
 
 ## For support
 
+Use **Help & recovery → Run diagnostics → Select report** to prepare a short [local support report](BRIDGE_UPDATES.md#running-the-help-checks). The detailed command remains available for investigating a single addon.
+
 Use `/offhand diag addons` for a count of registered integrations and current-profile rules plus up to 24 observations. Use `/offhand diag addons FolderName` for a specific folder, including aliases declared by a bridge. Filtering ignores case. Try the affected feature first so its checks have run. Metadata versions are included when available. The report stays local and omits raw Lua error text. Registration counts include data and library integrations and do not measure the number of installed or verified addons.
 
 | Observation | Meaning and action |
