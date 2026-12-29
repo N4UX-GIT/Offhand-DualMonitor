@@ -15,11 +15,11 @@ Character and Combined Bags keep their current frame sizes. The primary Chattyna
 
 ## Position a window inside its zone
 
-In **Edit zones on screen**, click the label of an open window. Its green rectangle shows the proposed position. Drag that rectangle to move the window within its padded area. Dragging the label moves the assignment to another zone. The real window stays where it is until **Apply**. Its own title bar still belongs to the window and leaves the assignment in place.
+In **Edit zones on screen**, drag an open window in the blue preview on Mainhand or click its label on the workspace. The preview shows measured window sizes in pixels where space permits. Drag a cyan divider in either view to resize the neighboring zones. Both views edit the same draft. Its green rectangle shows the proposed position. Drag that rectangle to move the window within its padded area. Dragging the label moves the assignment to another zone. The real window stays where it is until **Apply**. Its own title bar still belongs to the window and leaves the assignment in place.
 
 * Choose one of the nine points for a corner, side or center. A new assignment starts at the top left. The position follows the window on swaps. It is saved as a proportion of the room left over on each axis, so bottom alignment still works when the bag changes height. A filled axis keeps its preference for when space becomes available again.
 * X measures from the left of the padded area and Y down from the top. The number after the slash shows the maximum in physical pixels. Type a value and press Enter. With a window selected and no text field focused, the arrow keys move it one pixel at a time. If the map fills the width, reduce **Map size in zone** before trying to move it horizontally.
-* **Grid** displays lines across the workspace, starting inside the theme border. **Snap** aligns the preview's left and top edges and the dividers during a drag. Nearby edges and centers take priority. Click the pixel value to cycle through 16, 32, 64 and 8 px. Hold Shift to drag freely. Both switches start off. Applying a layout remembers the switches without forcing another snap when windows reopen.
+* **Show grid** displays blue lines across the workspace and preview, starting inside the theme border. Every fourth line is brighter. **Snap** aligns the preview's left and top edges and the dividers during a drag. Nearby edges and centers take priority. Click the pixel value to cycle through 16, 32, 64 and 8 px. Hold Shift to drag freely. The grid starts visible at 16 px on layouts without a grid preference. Snap starts off. An explicit choice to hide the grid is preserved. Applying a layout remembers the switches without forcing another snap when windows reopen.
 * A red outline marks a measured window that will not fit. Open a closed window and click its label to measure it. Apply checks the layout again. After a successful Apply, Offhand checks the edges of eligible open windows once and warns if a frame extends past its zone by more than a physical pixel. Decorations can extend beyond the measured frame.
 
 ### Full-height map with bags above chat
@@ -34,7 +34,7 @@ On a narrower display, Offhand can temporarily widen the bag column if the adjac
 
 ## Verification for the QA9t placement build
 
-The private `forever-qa9t-placement1` candidate combines Beta 56 QA9t (`ace6dcd9`) with the placement editor (`9b92c885`). The [QA9t backpack and workspace restart record](audits/forever-reload-1227/qa9t-workspace.md) covers the original QA9t ZIP only. Repeat that pass on the combined ZIP before promotion.
+The private `forever-qa9t-grid1` candidate builds on the Beta 56 QA9t and placement editor merge (`69f983d3`). If upgrading from the original QA9t during play, use `/reload`. If WoW still has the old file list, restart the client once to load the new editor. The [QA9t backpack and workspace restart record](audits/forever-reload-1227/qa9t-workspace.md) covers the original QA9t ZIP only. Repeat that pass on the combined ZIP before promotion.
 
 The local knowledge project's offline compatibility check for Forever 1.60.1.71619 identified OpenMap 0.8.19.2, Baganator 879, Syndicator 296, Chattynator 251, DefaultUI++ 0.8.8 and EllesmereUI 10.2.7. The provider checks below use the versions pinned in the merged checkout. The editor converts physical pixels with the viewport ratio for each axis. The [narrow workspace case](audits/forever-regression-qa5/README.md) exercises the temporary divider adjustment.
 

@@ -644,8 +644,12 @@ function UI.Build(tabs,card,options)
         end
         local apply = Action(L.WORKSPACE_ZONES_APPLY,12,function() Complete(zones:Apply(draft)) end)
         local disable = Action(L.WORKSPACE_ZONES_DISABLE,168,function() Complete(zones:Disable()) end)
-        local showOverlay = Offhand.BuildZoneOverlay(Text,Button,labels,options)
+        local showOverlay = Offhand.BuildZoneOverlay and Offhand.BuildZoneOverlay(Text,Button,labels,options)
         openZones = function()
+            if not showOverlay then
+                Report(false,"WORKSPACE_ZONES_RESTART")
+                return
+            end
             Sync()
             showOverlay(draft)
         end

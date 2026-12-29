@@ -407,6 +407,8 @@ do
         function frame:SetNumeric(value) self.numeric=value end
         function frame:EnableKeyboard(value) self.keyboard=value end
         function frame:SetPropagateKeyboardInput(value) self.propagate=value end
+        function frame:SetScale(value) self.scale=value end
+        function frame:GetScale() return self.scale or 1 end
         return frame
     end
     addon.UIControls.CreateNativeSlider = function(_,label,_,_,_,get,set)
@@ -524,7 +526,45 @@ do
         ghost.scripts.OnDragStop()
     end
     Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    local mini, miniGrip = {},nil
+    for _,f in ipairs(widgets) do
+        if f.mark and f.mark.caption then mini[#mini+1]=f end
+        if f.knob and f.line and f.dragWidget and not miniGrip then miniGrip=f end
+    end
+    assert(#mini==zones.maxZones and miniGrip)
+    local board=mini[1].parent
+    local function GridLines(parent)
+        local x,y={},{}
+        for _,f in ipairs(widgets) do
+            if f.parent==parent and f.shown and not f.dragWidget then
+                if f.width==.5 and f.height and f.height>2 then x[#x+1]=f.x end
+                if f.height==.5 and f.width and f.width>2 then y[#y+1]=f.y end
+            end
+        end
+        return x,y
+    end
+    local xs,ys=GridLines(overlay)
+    local mx,my=GridLines(board)
+    assert(Tool(L.WORKSPACE_ZONES_GRID).highlighted and not Tool(L.WORKSPACE_ZONES_SNAP).highlighted)
+    assert(#xs>10 and #ys>10 and xs[2]-xs[1]==8 and ys[1]-ys[2]==8)
+    assert(#mx>10 and #my>10 and math.abs(mx[1]/board.width-8/m.workspaceWidth)<.00001)
+    assert(mini[3].mark.caption.shown and not mini[3].mark.value.shown,
+        "Keep the small cell legible by hiding the dimension line")
+    local allocated=#widgets
     ToolClick(L.WORKSPACE_ZONES_GRID)
+    assert(#GridLines(board)==0 and #GridLines(overlay)==0)
+    ToolClick(L.WORKSPACE_ZONES_GRID)
+    assert(#widgets==allocated and #GridLines(overlay)==#xs and #GridLines(board)==#mx)
+    local k=board.width/m.workspaceWidth*board.parent:GetScale()
+    DragPreview(mini[3],13*k,4*k)
+    assert(math.abs(outlines[3].ghost.x-outlines[3].x-4-13)<.001)
+    assert(math.abs(mini[3].mark.x-17*board.width/m.workspaceWidth)<.001)
+    local before=outlines[1].height
+    DragPreview(miniGrip,0,9*k)
+    assert(math.abs(outlines[1].height-before-9)<.001)
+    ClickOverlay(CANCEL)
+    assert(addon.db.workspaceZones.showGrid and not addon.db.workspaceZones.placements)
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
     ToolClick(L.WORKSPACE_ZONES_SNAP)
     local panel=outlines[3].panel
     panel.scripts.OnClick(panel)
@@ -557,6 +597,8 @@ do
     overlay.scripts.OnEvent(overlay,"PLAYER_REGEN_DISABLED")
     assert(not addon.db.workspaceZones.placements and not addon.db.workspaceZones.snapGrid)
     Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    assert(Tool(L.WORKSPACE_ZONES_GRID).highlighted)
+    ToolClick(L.WORKSPACE_ZONES_GRID)
     ToolClick(L.WORKSPACE_ZONES_SNAP)
     assert(not Tool(L.WORKSPACE_ZONES_GRID).highlighted)
     cursorY=90
@@ -574,8 +616,34 @@ do
     local finalX=ghost.x
     Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
     panel.scripts.OnClick(panel)
+    assert(not Tool(L.WORKSPACE_ZONES_GRID).highlighted and #GridLines(board)==0 and #GridLines(overlay)==0)
     assert(ghost.x==finalX and Tool(L.WORKSPACE_ZONES_SNAP).highlighted)
     ClickOverlay(CANCEL)
+    -- Upgrade a saved QA9t layout with no grid preferences on a landscape span.
+    m.workspaceLeft,m.workspaceRight,m.workspaceWidth=0,1950,1950
+    m.workspaceBottom,m.workspaceTop,m.workspaceHeight=0,1097,1097
+    m.gameLeft,m.gameRight,m.gameTop=1950,3900,1097
+    m.physicalWidth,m.physicalHeight,m.screenWidth,m.screenHeight=5120,1440,3900,1097
+    addon.db.workspaceZones={inset=1,mapScale="AUTO",nodes={
+        A={axis="x",percent=77},AL="WorldMapFrame",AR={axis="y",percent=55},
+        ARL="ContainerFrameCombinedBags",ARR="PrimaryChatWindow"}}
+    function zones:MeasurePanel(name)
+        if name=="WorldMapFrame" then
+            return {frame=mock,name=name,width=1200,height=850,current=1,ratio=1,mapAPI={},mapOwner="OpenMap"}
+        end
+        return {frame=mock,name=name,width=432,height=440,current=1,ratio=1}
+    end
+    addon.CanvasCompatibility={GetActiveBagOwners=function() return {"Baganator"} end}
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    assert(Tool(L.WORKSPACE_ZONES_GRID).highlighted and not Tool(L.WORKSPACE_ZONES_SNAP).highlighted)
+    assert(mini[1].mark.caption:GetText()=="OpenMap" and mini[2].mark.caption:GetText()=="Baganator")
+    assert(mini[2].mark.value.shown and mini[2].mark.value:GetText()=="567 x 578")
+    assert(math.abs(board.width/board.height-2560/1440)<.0001)
+    assert(math.abs(mini[1].width/board.width-.77)<.0001)
+    assert(math.abs(mini[2].height/board.height-.55)<.0001)
+    assert(not mini[4].shown)
+    ClickOverlay(CANCEL)
+    assert(addon.db.workspaceZones.showGrid==nil and addon.db.workspaceZones.nodes.A.percent==77)
     local remove=Button(L.WORKSPACE_ZONES_REMOVE)
     combat=true
     zoneCard.scripts.OnEvent()
