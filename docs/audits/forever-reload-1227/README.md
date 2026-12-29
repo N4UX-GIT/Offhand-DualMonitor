@@ -1,5 +1,7 @@
 # Forever reload and workspace redraw
 
+The [QA9n Modern HUD comparison](qa9n-modern-hud.md) checks EllesmereUI 10.2.7 against Blizzard Modern on both sides with and without aim alignment. See the [frame measurements](qa9n-modern-hud.csv).
+
 The [QA9e live release pass](qa9e-release.md) covers the backpack handoff, interrupted restore and full workspace restart. [Measurements](qa9e-live.csv) · [Backpack](forever-backpack-release-qa9e.json) · [Workspace](forever-workspace-restart-qa9e.json)
 
 The [QA9e OpenMap investigation](qa9e-openmap.md) covers the reset after removing aim padding, with [matched live measurements](qa9e-openmap.csv) and the [fix against QA9d](qa9e.patch).

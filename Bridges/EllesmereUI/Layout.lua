@@ -545,7 +545,7 @@ local function ChatDefaults(eui)
     return type(cfg) == "table" and cfg.chatScreenPoint == nil and not cfg.chatSize
 end
 
-local function ReadMover(eui, key, name, uiScale, rect, includeHidden, unit, existingOnly)
+local function ReadMover(eui, key, name, uiScale, rect, includeHidden, unit, existingOnly, entering)
     if key == "ECHAT_MainChat" and not ChatDefaults(eui) then return end
     local frame
     if existingOnly then
@@ -567,6 +567,12 @@ local function ReadMover(eui, key, name, uiScale, rect, includeHidden, unit, exi
         return
     end
     local parent = frame:GetParent()
+    -- 10.2.7 queues the crop reparent one update after applying the
+    -- UIParent point. Accept only Blizzard's original container in that
+    -- interval. OriginalPoint still requires a sole UIParent anchor.
+    if entering and key=="EBS_Minimap" and parent and _G.MinimapCluster
+        and parent==MinimapCluster.MinimapContainer and Scale(parent)
+        and parent:GetParent()==MinimapCluster then parent=UIParent end
     -- EUI_Minimap_Apply wraps the square Forever map in an anonymous crop
     -- frame. Its only anchor follows the map itself. The map's own saved
     -- point still belongs to UIParent, so leave the crop and its pins intact.
@@ -1638,21 +1644,44 @@ local function ClearClassicStance(eui, rect, scale, plan, pendingScale)
     end
 end
 
+-- Only borrow geometry from an actual stock preset. Never infer it
+-- from an Edit Mode layout name or change an imported layout.
+local function StockPreset()
+    local manager = _G.EditModeManagerFrame
+    if not manager or not manager.IsActiveLayoutPreset or not manager:IsActiveLayoutPreset()
+        or manager.editModeActive or not manager.GetActiveLayoutInfo then return end
+    local layout = manager:GetActiveLayoutInfo()
+    return layout and (API.IsNativeGamepadInterface()
+        or (Enum.EditModePresetLayouts and layout.layoutIndex == Enum.EditModePresetLayouts.Modern))
+end
+
+local function ModernColumns(eui, rect, scale)
+    if ModuleVersion(actionBars) ~= "10.2.7" or not ReviewedHUD() or API.IsNativeGamepadInterface()
+        or not StockPreset() or not ForeverClassic(eui,rect) then return end
+    -- The hidden Blizzard columns retain Modern's unmodified RIGHT anchors
+    -- when EAB replaces them. Match the actual pair before using the grid.
+    local a, b = CurrentPoint(_G.MultiBarRight), CurrentPoint(_G.MultiBarLeft)
+    if not a or not b or a[1] ~= "RIGHT" or a[3] ~= "RIGHT" or b[1] ~= "RIGHT" or b[3] ~= "RIGHT"
+        or math.abs(a[4]+5) > .01 or math.abs(b[4]+55) > .01 or math.abs(a[5]+77) > .01
+        or math.abs(b[5]-a[5]) > .01 or Scale(MultiBarRight) ~= scale or Scale(MultiBarLeft) ~= scale then return end
+    return {edge=-a[4], step=a[4]-b[4], y=a[5]}
+end
+
 -- The visible Classic columns follow the whole window on both standard
 -- and padded spans. EllesmereUI owns visibility and the bottom links.
-local function AlignedSidePlan(eui, rect, scale, plan)
-    local m = rect.isSpanned and API.GetViewportMetrics and API.GetViewportMetrics()
-    if not m or eui._applyingSavedPositions then return end
+local function AlignedSidePlan(eui, rect, scale, plan, grid)
+    local m = API.GetViewportMetrics and API.GetViewportMetrics()
+    if not m or eui._applyingSavedPositions or not (rect.isSpanned or grid) then return end
     -- The viewport uses height to scale physical pixels. UIParent rounds
     -- its width independently, so the right edge can differ by a subpixel.
     local halves = ModuleVersion(actionBars) == "10.2.7" and not m.controllerAimActive and not m.paddedDualDisplay
         and math.abs(rect.width * 2 - rect.screenWidth) < 1
         and (math.abs(rect.left) < .01 or math.abs(rect.right-rect.screenWidth) < .01)
-    if not halves and not (m.controllerAimActive and m.paddedDualDisplay) then return end
-    if not API.IsNativeGamepadInterface() then ClearClassicStance(eui, rect, scale, plan) end
+    if not halves and not (m.controllerAimActive and m.paddedDualDisplay) and (rect.isSpanned or not grid) then return end
+    if rect.isSpanned and not API.IsNativeGamepadInterface() then ClearClassicStance(eui, rect, scale, plan) end
     if type(eui.IsScreenEdgeKey) ~= "function" or type(eui.PropagateAnchorChain) ~= "function"
         or not (EllesmereUIDB and type(EllesmereUIDB.unlockAnchors) == "table")
-        or not ClassicRight(eui, rect, halves) then return end
+        or not ClassicRight(eui, rect, halves or grid) then return end
     local links = EllesmereUIDB.unlockAnchors
     if links.Bar4.mode or links.Bar4.fallback then return end
     for _, link in pairs(links) do
@@ -1680,8 +1709,42 @@ local function AlignedSidePlan(eui, rect, scale, plan)
     if not bar or bar.height + 48 > rect.height then return end
     local old = projectedEdges.SCREEN_RIGHT
     local x = bar.left + bar.width
-    if math.abs(x - rect.screenWidth) > 1 and not (old and math.abs(x - rect.screenWidth - old.a[4]) < 1) then return end
+    -- At loading dismissal the parent can still be at the provider's
+    -- scale, with the previous CENTER offset already on the final grid.
+    local pending = grid and grid.pendingScale
+    local previous = pending and math.abs((x-rect.screenWidth/2)*pending-rect.screenWidth/2)<1
+    if not previous and math.abs(x - rect.screenWidth) > 1
+        and not (old and math.abs(x - rect.screenWidth - old.a[4]) < 1) then return end
     local right = rect.right
+    local slot, saved = profile.tooltipFixedPos, ab.barPositions
+    local function Capture(p, inset)
+        return p and p.point == "CENTER" and p.relPoint == "CENTER"
+            and PublicNumber(p.x) and PublicNumber(p.y) and math.abs(p.y+inset) < .51
+            and math.abs(p.x+inset-slot.centerX-160) < .51
+    end
+    local stock = PairedCorners(slot, profile.shardTransferPos) and saved and Capture(saved.Bar4,22.5)
+    if grid and stock and math.abs(bar.width-45)<.1 then
+        -- Project the provider's own edge, preserving its link and every
+        -- button. The tracker reserves the columns, never the reverse.
+        local dy = grid.y * (pending or 1) - links.Bar4.offsetY
+        local area = {right=right-grid.edge, top=rect.top+dy, bottom=rect.bottom+dy,
+            screenWidth=rect.screenWidth, screenHeight=rect.screenHeight}
+        grid.columns = 1
+        local inner = Column("Bar5")
+        if not inner or not Capture(saved.Bar5,77) or not Unlinked(eui,"Bar5")
+            or math.abs(inner.width-bar.width)>.1 or math.abs(inner.height-bar.height)>1 then return area end
+        local row = ReadMover(eui,"Bar5","EABBar_Bar5",scale,rect)
+        local p = row and row.original
+        if p and p[1]=="CENTER" and p[3]=="CENTER" and math.abs(p[4]-saved.Bar5.x)<.51
+            and math.abs(p[5]-saved.Bar5.y)<.51 then
+            grid.columns = 2
+            PlanOffset(plan,row,area.right-grid.step-row.width-row.left,
+                rect.bottom+rect.height/2+grid.y*(pending or 1)-row.height/2-row.bottom)
+            if plan[row.frame] then plan[row.frame].independent = true end
+        end
+        return area
+    end
+    if not rect.isSpanned then return end
     -- A generated controller layout or a return to keyboard mode can
     -- place the tracker inside Mainhand while the padding remains active.
     for _, name in ipairs({"ObjectiveTrackerFrame", "EUI_CustomQuestTracker", "MinimapCluster"}) do
@@ -1697,15 +1760,9 @@ local function AlignedSidePlan(eui, rect, scale, plan)
         screenWidth=rect.screenWidth, screenHeight=rect.screenHeight}
     -- Bar 5 has no wizard link. Match BOTH pre-span captures relative
     -- to the setup width, then verify the live pixel-snapped replay.
-    local slot, saved = profile.tooltipFixedPos, ab.barPositions
-    if not PairedCorners(slot, profile.shardTransferPos) or not saved
+    if not stock
         or not Unlinked(eui, "Bar5") or not Column("Bar5") then return area end
-    local function Capture(p, inset)
-        return p and p.point == "CENTER" and p.relPoint == "CENTER"
-            and PublicNumber(p.x) and PublicNumber(p.y) and math.abs(p.y+inset) < .51
-            and math.abs(p.x+inset-slot.centerX-160) < .51
-    end
-    if not Capture(saved.Bar4, 22.5) or not Capture(saved.Bar5, 77) then return area end
+    if not Capture(saved.Bar5, 77) then return area end
     local row = ReadMover(eui, "Bar5", "EABBar_Bar5", scale, rect)
     local p = row and row.original
     if p and p[1] == "CENTER" and p[3] == "CENTER" and math.abs(p[4]-saved.Bar5.x) < .51
@@ -1851,14 +1908,14 @@ local function SyncChatPanel(eui, key, frame, rect)
     end
 end
 
--- The provider can change UIParent scale during entry. Sample just this
--- reviewed, unlinked default from current geometry until normal recovery.
-function ns.EntryChat(eui, onUpdate)
-    if not Reviewed("chat",chat) or not GetPhysicalScreenSize or not API.GetViewportMetrics
+-- Only the current, physically verified Companion rectangle is usable
+-- while normal HUD recovery waits for the scale transition.
+local function EntryRect(eui)
+    if not GetPhysicalScreenSize or not API.GetViewportMetrics
         or InCombatLockdown() or not API.IsEnabled() or API.IsLoggingOut() or API.IsInputReserved()
         or API.IsControllerOwned() or API.IsHUDEditing() or eui ~= _G.EllesmereUI
-        or type(eui._unlockRegisteredElements) ~= "table" or not ChatDefaults(eui)
-        or eui._unlockActive or UnlockOwnsChat(eui) or (IsMouseButtonDown and IsMouseButtonDown("LeftButton"))
+        or type(eui._unlockRegisteredElements) ~= "table"
+        or eui._unlockActive or (IsMouseButtonDown and IsMouseButtonDown("LeftButton"))
         or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive()) then return end
     local m, scale = API.GetViewportMetrics(), Scale(UIParent)
     local pw, ph = GetPhysicalScreenSize()
@@ -1868,20 +1925,51 @@ function ns.EntryChat(eui, onUpdate)
     local rect = {left=m.gameLeft, right=m.gameRight, top=m.gameTop, bottom=m.gameBottom,
         width=m.gameRight-m.gameLeft, height=m.gameTop-m.gameBottom,
         screenWidth=m.screenWidth, screenHeight=m.screenHeight, isSpanned=true}
+    return rect, scale, m
+end
+
+-- Only the wizard's 430-wide chat has a known 20/48 backdrop inset.
+-- If its right edge crosses Modern's portrait, reserve the portrait
+-- and leave the panel's width, tabs and horizontal anchor intact.
+local function ClearModernPlayer(eui, rect, plan, ratio)
+    local row = plan[_G.ChatFrame1]
+    if not row or not WizardChatPoint(eui) or row.key ~= "ECHAT_MainChat"
+        or row.applied[1] ~= "CENTER" or row.applied[3] ~= "CENTER" then return end
+    local x = rect.screenWidth/2+row.applied[4]-rect.left
+    local y = rect.screenHeight/2+row.applied[5]-rect.bottom
+    if math.abs(x-275)>1 or x+235+6 <= rect.width/(2*(ratio or 1))-532 then return end
+    local dy = 350+8+48+85-y
+    if dy <= 0 or dy > 300 or (y+dy+150)*(ratio or 1) > rect.height then return end
+    row.applied[5] = row.applied[5]+dy
+    local toast = _G.BNToastFrame and plan[_G.BNToastFrame]
+    if toast and toast.key == "ECHAT_BNToast" and toast.original[1] == "BOTTOMLEFT"
+        and math.abs(toast.original[4]-10)<1 and math.abs(toast.original[5]-344)<1 then
+        toast.applied[5] = toast.applied[5]+dy
+    end
+end
+
+function ns.EntryChat(eui, onUpdate)
+    if not Reviewed("chat",chat) then return end
+    local rect, scale, m = EntryRect(eui)
+    if not rect or not ChatDefaults(eui) or UnlockOwnsChat(eui) then return end
     local keyboard = not API.IsNativeGamepadInterface()
     if keyboard and (not ReviewedHUD() or not ForeverClassic(eui,rect)) then return end
     local plan = WizardChatPlan(eui, rect, scale, keyboard)
     local frame = _G.ChatFrame1
     local row = plan and plan[frame]
     if not row then return end
-    if m.controllerAimActive and m.paddedDualDisplay then
+    local modern = keyboard and ModernColumns(eui,rect,scale) and type(eui._ExtraAnchorOffset)=="function"
+        and type(eui.ReapplyUnlockAnchor)=="function"
+        and math.abs(EllesmereUIDB.unlockAnchors.player.offsetY-372)<.51
+    if (m.controllerAimActive and m.paddedDualDisplay) or modern then
         local target = API.GetTargetHUDScale and API.GetTargetHUDScale(m)
         local ratio = target and target / scale
         -- Keep the message frame's lower left fixed in physical pixels
         -- across the provider-to-HUD scale handoff. Never change UIParent.
         if not ratio or math.abs(ratio - 1) < .0001 or rect.bottom ~= 0
-            or math.abs(rect.left + rect.right - rect.screenWidth) > .01 then ratio = nil end
+            or (not modern and math.abs(rect.left + rect.right - rect.screenWidth) > .01) then ratio = nil end
         if keyboard then ClearClassicStance(eui,rect,scale,plan,ratio) end
+        if modern then ClearModernPlayer(eui,rect,plan,ratio) end
         if ratio then
             local b = FrameBounds(frame,scale)
             if not b then return end
@@ -2075,10 +2163,10 @@ local function WatchRaidProjection(eui, frame, row, rect)
     watchedRaids[module] = true
 end
 
--- Native Gamepad still uses the Forever Classic unit chain and the
--- provider's two independent corners. Match both the persisted wizard
--- data and its pixel-snapped replay. Never run the keyboard HUD plan here.
-local function GamepadCorners(eui, rect, scale, plan, profile)
+-- Both corners are independent wizard captures. Check the save and
+-- replay separately. At entry, keep the top and right edges fixed in
+-- physical pixels across the provider's pending scale change.
+local function PresetCorners(eui, rect, scale, plan, profile, grid, ratio)
     local slot = profile.tooltipFixedPos
     if not PairedCorners(slot, profile.shardTransferPos) then return end
     local hw, hh = slot.centerX + 160, 260.5 - slot.centerY
@@ -2089,10 +2177,21 @@ local function GamepadCorners(eui, rect, scale, plan, profile)
         if not saved or saved.point ~= point or saved.relPoint ~= relative
             or not PublicNumber(saved.x) or not PublicNumber(saved.y)
             or math.abs(saved.x-x) >= 1 or math.abs(saved.y-y) >= 1 then return end
-        local row = ReadMover(eui, key, name, scale, rect)
+        local row = ReadMover(eui, key, name, scale, rect, true, nil, nil, ratio ~= nil)
         local p = row and row.original
         if not p or row.frame:IsProtected() or row.ratio ~= 1 or p[1] ~= point or p[3] ~= relative
             or math.abs(p[4]-saved.x) >= 1 or math.abs(p[5]-saved.y) >= 1 then return end
+        if grid then
+            ratio = ratio or 1
+            if key == "EQT_Tracker" then
+                tx = rect.right-(grid.edge+grid.step*grid.columns+row.width)*ratio
+                ty = rect.top-286*ratio
+                if tx < rect.left or ty < rect.bottom then return end
+            else
+                tx = rect.right-126.33*ratio-rect.screenWidth/2
+                ty = rect.top-156.5*ratio-rect.screenHeight/2
+            end
+        end
         PlanOffset(plan, row, tx-p[4], ty-p[5])
         if plan[row.frame] then plan[row.frame].independent = true end
     end
@@ -2102,10 +2201,176 @@ local function GamepadCorners(eui, rect, scale, plan, profile)
         2*hw-341.67, 2*hh-344.17, rect.right-341.67, rect.top-344.17)
 end
 
+local ModernUnits
+-- One synchronous pass and two UI updates cover the saved-position
+-- replay and UIParent scale change, independently of the chat module.
+function ns.EntryCorners(eui)
+    if ModuleVersion(actionBars) ~= "10.2.7" or not ReviewedHUD() or eui._applyingSavedPositions
+        or (eui.IsUnlockModeActive and eui:IsUnlockModeActive()) then return end
+    local rect, scale, m = EntryRect(eui)
+    local profile = rect and eui.GetActiveProfileData and eui.GetActiveProfileData()
+    if not profile or HasOverrides(profile) or not ForeverClassic(eui,rect) then return end
+    local grid = ModernColumns(eui,rect,scale)
+    local target = API.GetTargetHUDScale and API.GetTargetHUDScale(m)
+    local plan = {}
+    if grid then
+        grid.pendingScale = target and target/scale
+        local area = AlignedSidePlan(eui,rect,scale,plan,grid)
+        if grid.columns and area and ProjectEdge(eui,area,"SCREEN_RIGHT") then
+            -- PropagateAnchorChain normally queues this for the next
+            -- update. Ask the owner to resolve its own link now as well.
+            if type(eui.ReapplyUnlockAnchor)=="function" then eui.ReapplyUnlockAnchor("Bar4") end
+        else
+            plan = {}
+        end
+        if not grid.columns then
+            grid.columns = 0
+            for i=4,5 do
+                local key = "Bar"..i
+                local f = ElementFrame(eui,key)
+                if f and Scale(f) and f:IsVisible() and not ElementHidden(eui,key) then grid.columns = i-3 end
+            end
+        end
+    elseif not API.IsNativeGamepadInterface() then return end
+    PresetCorners(eui,rect,scale,plan,profile,grid,target and target/scale or 1)
+    for frame,row in pairs(plan) do
+        if not SameOffset(CurrentPoint(frame),row.applied)
+            and API.UpdateBridgePoint("EllesmereUI","fit."..row.key,frame,row.applied) then
+            recovered[frame] = row
+        end
+    end
+    if grid and type(eui.ReapplyUnlockAnchor)=="function"
+        and PairedCorners(profile.tooltipFixedPos,profile.shardTransferPos)
+        and ProjectEdge(eui,rect,"SCREEN_BOTTOM") then
+        ModernUnits(eui,rect,scale,profile)
+        for _,key in ipairs({"MainBar","Bar2","Bar3","player","target"}) do
+            eui.ReapplyUnlockAnchor(key)
+        end
+        local stance = EllesmereUIDB.unlockAnchors.StanceBar
+        if stance and stance.target=="Bar2" and stance.mode=="POINT" and not stance.edge and not stance.fallback
+            and stance.sourcePoint=="BOTTOMLEFT" and stance.targetPoint=="TOPLEFT"
+            and PublicNumber(stance.offsetX) and math.abs(stance.offsetX-8)<.51
+            and PublicNumber(stance.offsetY) and math.abs(stance.offsetY-3)<.51 then
+            eui.ReapplyUnlockAnchor("StanceBar")
+        end
+        -- Read the unit obstacles only after their linked anchors have
+        -- settled. CapturedRow still validates each optional row separately.
+        if ns.RefreshCapturedBars then ns.RefreshCapturedBars(eui,rect) end
+    end
+end
+
+function ns.BeginCorners(eui)
+    if not CreateFrame or ModuleVersion(actionBars) ~= "10.2.7" or not ReviewedHUD() then return end
+    local pulse, count = CreateFrame("Frame"), 0
+    if pulse.RegisterEvent then
+        pulse:RegisterEvent("LOADING_SCREEN_DISABLED")
+        pulse:SetScript("OnEvent",function(self)
+            self:UnregisterEvent("LOADING_SCREEN_DISABLED")
+            API.CallBridgeFeature("EllesmereUI","entryCorners",ns.EntryCorners,eui)
+        end)
+    end
+    pulse:SetScript("OnUpdate",function(self)
+        count = count+1
+        if count >= 2 then
+            self:SetScript("OnUpdate",nil)
+            if self.UnregisterEvent then self:UnregisterEvent("LOADING_SCREEN_DISABLED") end
+        end
+        API.CallBridgeFeature("EllesmereUI","entryCorners",ns.EntryCorners,eui)
+    end)
+    ns.EntryCorners(eui)
+end
+
+-- EUI's point-anchor resolver consumes these transient contributions
+-- before its idempotence check and subtracts them when measuring links.
+-- Do not reposition protected units after the resolver or edit its DB.
+local unitFit
+local function ReleaseUnits()
+    local fit = unitFit
+    unitFit = nil
+    if not fit then return end
+    for _,key in ipairs({"player","target"}) do
+        if fit.offsets[key] == fit[key] then
+            fit.offsets[key] = nil
+            if not fit.eui._unlockActive and fit.eui == _G.EllesmereUI then
+                API.CallBridgeFeature("EllesmereUI","unitRelease",fit.eui.ReapplyUnlockAnchor,key)
+            end
+        end
+    end
+end
+
+ModernUnits = function(eui,rect,scale,profile)
+    local offsets, links = eui._anchorExtraOffset, EllesmereUIDB.unlockAnchors
+    if (offsets ~= nil and type(offsets) ~= "table") or type(eui._ExtraAnchorOffset) ~= "function"
+        or type(eui.ReapplyUnlockAnchor) ~= "function" or math.abs(links.player.offsetY-372)>.51
+        or links.player.fallback or links.target.fallback or rect.width < 1600 or rect.height < 900 then return end
+    -- Like EUI's own optional modules, register lazily on first use.
+    offsets = offsets or {}
+    local function Unit(key, name, sign)
+        local frame = _G["EllesmereUIUnitFrames_"..name]
+        local p = CurrentPoint(_G[name.."Frame"])
+        local point = sign < 0 and "BOTTOMRIGHT" or "BOTTOMLEFT"
+        local current = CurrentPoint(frame)
+        if not p or p[1] ~= point or p[3] ~= "BOTTOM" or math.abs(p[4]-sign*300)>.01
+            or math.abs(p[5]-250)>.01 or not current or current[1] ~= point or current[3] ~= "CENTER"
+            or frame ~= ElementFrame(eui,key) or Scale(frame) ~= scale or frame:IsUserPlaced()
+            or (offsets[key] and not (unitFit and offsets[key] == unitFit[key])) then return end
+        local b = FrameBounds(frame,scale)
+        return b and math.abs(b.width-232)<1 and math.abs(b.height-100)<1
+    end
+    if not Unit("player","Player",-1) or not Unit("target","Target",1) then return end
+    if unitFit and unitFit.eui == eui and unitFit.profile == profile and unitFit.offsets == offsets
+        and offsets.player == unitFit.player and offsets.target == unitFit.target
+        and links.player == unitFit.source and links.target == unitFit.child then return true end
+    ReleaseUnits()
+    local fit = {eui=eui,profile=profile,offsets=offsets,source=links.player,child=links.target}
+    local function Active()
+        return unitFit == fit and API.IsEnabled() and not API.IsLoggingOut() and not eui._unlockActive
+            and not API.IsNativeGamepadInterface() and not API.IsControllerOwned() and not API.IsHUDEditing()
+            and StockPreset() and not links.player.fallback and not links.target.fallback
+            and offsets.player == fit.player and offsets.target == fit.target
+            and eui.GetActiveProfileData() == profile and not HasOverrides(profile)
+            and EllesmereUIDB.unlockAnchors == links and links.player == fit.source and links.target == fit.child
+            and math.abs(links.player.offsetY-372)<.51 and ForeverClassic(eui,rect)
+    end
+    -- The wizard snaps the visible portrait insets (+18,-7) and the
+    -- target's inner edge (-38). Modern measures the whole 232x100 frame.
+    function fit.player()
+        if not Active() then return 0,0 end
+        return -300-18-links.player.offsetX,250+7-links.player.offsetY
+    end
+    function fit.target()
+        if not Active() then return 0,0 end
+        return 600+38-links.target.offsetX,-links.target.offsetY
+    end
+    unitFit, offsets.player, offsets.target = fit, fit.player, fit.target
+    eui._anchorExtraOffset = offsets
+    eui.ReapplyUnlockAnchor("player")
+    eui.ReapplyUnlockAnchor("target")
+    return true
+end
+
+-- The stock Gamepad preset keeps these two native roots at the full
+-- window edge. A generated controller layout owns its own offsets.
+local function GamepadAuras(rect,scale,plan)
+    if not StockPreset() then return end
+    local function Aura(name,x,y)
+        local f = _G[name]
+        local p = CurrentPoint(f)
+        if not p or Scale(f) ~= scale or f:IsUserPlaced() or f:IsProtected() then return end
+        local old = recovered[f]
+        if old and SameOffset(p,old.applied) then p=old.original end
+        if p[1] ~= "TOPRIGHT" or p[3] ~= "TOPRIGHT" or math.abs(p[4]-x)>.01 or math.abs(p[5]-y)>.01 then return end
+        plan[f] = {key=name,original=p,independent=true,
+            applied={p[1],p[2],p[3],rect.right-rect.screenWidth+x,rect.top-rect.screenHeight+y}}
+    end
+    Aura("BuffFrame",-255,-10)
+    Aura("DebuffFrame",-270,-155)
+end
+
 local function RefreshRecovery()
     if InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() or API.IsInputReserved() then return end
     local eui = _G.EllesmereUI
-    local plan, movers, projection, rect, side
+    local plan, movers, projection, rect, side, modernUnits
     local ready = API.IsEnabled() and eui and type(eui._unlockRegisteredElements) == "table"
         and type(eui.IsUnlockAnchored) == "function" and API.GetMainhandRect
         and not API.IsControllerOwned()
@@ -2135,7 +2400,8 @@ local function RefreshRecovery()
                     and profile and not HasOverrides(profile) and ForeverClassic(eui, rect) then
                     projection = rect
                     plan = plan or {}
-                    GamepadCorners(eui, rect, scale, plan, profile)
+                    PresetCorners(eui, rect, scale, plan, profile)
+                    GamepadAuras(rect,scale,plan)
                 end
             elseif ForeverClassic(eui, rect) and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData())) then
                 if rect.isSpanned then projection = rect end
@@ -2144,13 +2410,24 @@ local function RefreshRecovery()
             else
                 plan = PlanRecovery(eui, rect, scale)
             end
-            if nativeSides or (projection and ReviewedSides()) then
+            local grid = enabled and plan and not editing and ModernColumns(eui,rect,scale)
+            if nativeSides or ((projection or grid) and ReviewedSides()) then
                 plan = plan or {}
-                side = AlignedSidePlan(eui, rect, scale, plan)
+                side = AlignedSidePlan(eui, rect, scale, plan, grid)
+                local profile = grid and eui.GetActiveProfileData and eui.GetActiveProfileData()
+                if profile and not HasOverrides(profile) and not eui._applyingSavedPositions then
+                    grid.columns = grid.columns or 0
+                    PresetCorners(eui,rect,scale,plan,profile,grid)
+                    if projection and PairedCorners(profile.tooltipFixedPos,profile.shardTransferPos) then
+                        modernUnits = ModernUnits(eui,rect,scale,profile)
+                        if modernUnits then ClearModernPlayer(eui,rect,plan) end
+                    end
+                end
             end
             if enabled and plan and rect.isSpanned then PlanIndicators(plan, eui, rect, scale) end
         end
     end
+    if unitFit and not modernUnits then ReleaseUnits() end
     if projection or projectedEdges.SCREEN_BOTTOM then ProjectEdge(eui, projection, "SCREEN_BOTTOM") end
     if projection or side or projectedEdges.SCREEN_RIGHT then
         local placed = ProjectEdge(eui, side or (enabled and projection and ClassicRight(eui, projection)), "SCREEN_RIGHT")
@@ -3254,6 +3531,9 @@ function ns.RestoredChatObstacles()
     end
 end
 ns.ReviewedModule = ReviewedModule
+function ns.ReviewedReplay()
+    return ReviewedModule("EllesmereUI") or (ReviewedHUD() and ModuleVersion("EllesmereUI") == "10.2.7")
+end
 ns.ReviewedHUD = ReviewedHUD
 ns.RefreshRecovery = RefreshRecovery
 Transfer.id = "EllesmereUI"
