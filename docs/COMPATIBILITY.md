@@ -2,6 +2,8 @@
 
 Use the [addon update plan and checks](BRIDGE_UPDATES.md) to identify changed provider files and the relevant retests before advancing a baseline.
 
+[QA9j](audits/forever-reload-1227/qa9j-ellesmere.md) records the EllesmereUI 10.2.7 checks on both Mainhand sides with Align Gamepad Aim on and off, including the native controller bar limitation.
+
 [QA9e](audits/forever-reload-1227/qa9e-release.md) records the backpack and workspace restart checks for the exact QA9e archive. Its receipts apply only to the recorded source and package.
 
 For the [QA7 Gamepad chat prompt](audits/forever-reload-1227/gamepad-qa7.md), test a stable overlap with space to the left of the player. Decline, reload and verify the prompt stays closed. With an undecided character, accept and check the first UI update on each Mainhand. Compare the profile, point, dimensions and player bounds before and after. Try a drag and resize on a disposable profile. Keep the keyboard chat zone and any custom HUD positions intact.
