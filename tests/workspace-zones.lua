@@ -333,3 +333,133 @@ assert(thin[1][1] == 1201 and thin[1][4] == 1279 and thin[3][3] == 2199 and thin
 assert(math.abs(BaganatorBackpack.point[4] - 1202) < .01
     and math.abs(BaganatorBackpack.point[5] - (thin[2][4] - 1)) < .01,
     "Changing the active workspace theme repositions the zoned backpack")
+
+-- Spacing 1, 77/55 layout. Measurements and anchors are in UIParent units.
+assert(zones:Disable())
+metrics.workspaceRegions[1].width, metrics.workspaceRegions[1].height = 1950,1097
+metrics.workspaceRegions[1].x, metrics.workspaceRegions[1].y = 0,0
+metrics.workspaceLeft,metrics.workspaceBottom,metrics.workspaceRight,metrics.workspaceTop=0,0,1950,1097
+metrics.workspaceWidth,metrics.workspaceHeight=1950,1097
+metrics.physicalWidth,metrics.physicalHeight,metrics.screenWidth,metrics.screenHeight=5120,1440,3900,1097
+WorldMapFrame.width,WorldMapFrame.height=1460,1050
+BaganatorBackpack.width,BaganatorBackpack.height=432,561
+addon.CanvasCompatibility.GetWorldMapExternalOwner=function() return "OpenMap" end
+addon.CanvasCompatibility.HasWorldMapConfigurationOwner=function() return true end
+local chat=Native("Chat",440,402)
+local provider={}
+function provider:GetWindow() return chat end
+function provider:FitScale(frame,w,h,ratio)
+    local s=math.min(1,w*frame.scale/ratio,h*frame.scale/ratio)
+    if s>=.75 then return s end
+end
+function provider:Matches(frame,x,y,s) return frame.left==x and frame.top==y and frame.scale==s end
+function provider:Place(frame,x,y,s) frame.left,frame.top,frame.scale=x,y,s; return true end
+function provider:Release() return true end
+function addon.Bridges:FirstRoleOwner(role) if role=="chat.workspaceZone" then return "chat" end end
+addon.API.GetBridgeNamespace=function() return {WorkspaceZone=provider} end
+local bag,map,primary="ContainerFrameCombinedBags","WorldMapFrame","PrimaryChatWindow"
+local plan={inset=1,mapScale="AUTO",showGrid=true,snapGrid=true,gridSize=16,
+    nodes={A={axis="x",percent=77},AL=map,AR={axis="y",percent=55},ARL=bag,ARR=primary}}
+assert(zones:Align(plan,bag,0,1) and zones:Align(plan,map,.5,1) and zones:Align(plan,primary,1,0))
+assert(zones:Apply(plan) and held)
+local function Near(a,b) assert(math.abs(a-b)<.002,a.." ~= "..b) end
+local function Verify()
+    local boxes=zones:Bounds(zones:Layout(),metrics)
+    local target=assert(zones:GetTarget(WorldMapFrame,map,metrics))
+    Near(WorldMapFrame.point[4]*WorldMapFrame.scale,target.left)
+    Near(WorldMapFrame.point[5]*WorldMapFrame.scale,target.top)
+    Near(target.top-target.height,boxes[1][2]+1)
+    assert(target.left>=boxes[1][1]+.99 and target.left+target.width<=boxes[1][3]-.99)
+    Near(BaganatorBackpack.point[4],boxes[2][1]+1)
+    Near(BaganatorBackpack.point[5]-BaganatorBackpack.height,boxes[2][2]+1)
+    Near(chat.left+chat.width*chat.scale,boxes[3][3]-1)
+    Near(chat.top,boxes[3][4]-1)
+end
+Verify()
+assert(zones:FitBackpack(plan,metrics))
+assert(plan.nodes.AR.percent%1~=0 and zones:Layout().nodes.AR.percent==55)
+assert(zones:Apply(plan))
+local boxes=zones:Bounds(plan,metrics)
+Near(boxes[2][4]-boxes[2][2],BaganatorBackpack.height+2)
+Verify()
+local split=plan.nodes.AR.percent
+BaganatorBackpack.height=510
+BaganatorBackpack.point=savedBagPoint
+assert(zones:RestoreExternalBackpack(BaganatorBackpack))
+assert(zones:Layout().nodes.AR.percent==split)
+Verify()
+BaganatorBackpack.height=820
+assert(not zones:FitBackpack(plan,metrics) and plan.nodes.AR.percent==split,
+    "Never steal the chat window's minimum space to fit a taller backpack")
+BaganatorBackpack.height=510
+local copy=zones:Copy(plan)
+assert(zones:SwapDraft(copy,"ARL","ARR") and zones:FitBackpack(copy,metrics))
+local swapped=zones:Bounds(copy,metrics)
+Near(swapped[3][4]-swapped[3][2],512)
+assert(copy.placements[bag].y==1)
+copy.placements[bag].x=0/0
+assert(not zones:Copy(copy) and plan.placements[bag].x==0)
+copy=zones:Copy(plan)
+copy.gridSize=0
+assert(not zones:Valid(copy))
+copy=zones:Copy(plan)
+local rect=zones:GetTarget(WorldMapFrame,map,metrics)
+assert(rect.freeX<.001)
+zones:Offset(copy,rect,5000,-1000)
+assert(copy.placements[map].x==.5 and copy.placements[map].y==0)
+assert(zones:Layout().placements[map].y==1)
+assert(addon.WorkspaceProfiles:Save())
+assert(addon.WorkspaceProfiles:Activate("default",true))
+assert(addon.WorkspaceProfiles:Activate(zonedProfile,true))
+local persisted=zones:Layout()
+assert(persisted and persisted.nodes.AR.percent==split and persisted.placements[map].y==1)
+assert(persisted.snapGrid and persisted.showGrid and persisted.gridSize==16)
+local crossed, drift = {}, 0
+local helpers=addon.API.GetOptionsWindowHelpers()
+local anchorBounds=helpers.FrameBounds
+helpers.FrameBounds=function(frame)
+    if frame==WorldMapFrame then
+        local left=frame.point[4]*frame.scale+drift
+        local top=frame.point[5]*frame.scale
+        return left,left+frame.width*frame.scale,top,top-frame.height*frame.scale
+    elseif frame==chat then
+        return frame.left,frame.left+frame.width*frame.scale,frame.top,frame.top-frame.height*frame.scale
+    end
+    local left,right,top=anchorBounds(frame)
+    return left,right,top,top-frame.height
+end
+addon.API.GetOptionsWindowHelpers=function() return helpers end
+local function Report(name) crossed[#crossed+1]=name end
+zones:CheckPlacement(persisted,Report)
+assert(#crossed==0)
+drift=6
+zones:CheckPlacement(plan,Report)
+combat=true
+zones:CheckPlacement(persisted,Report)
+assert(#crossed==0, "Ignore stale callbacks and combat")
+combat=false
+zones:CheckPlacement(persisted,Report)
+assert(#crossed==1 and crossed[1]==map, "Read the actual edges even when the anchor still matches")
+-- A display change can move the runtime divider between Apply and the delayed
+-- edge check. Preserve the player's split and placement while the column adapts.
+drift, crossed = 0, {}
+local function RestoreWidth(width)
+    metrics.workspaceRegions[1].width,metrics.workspaceRight,metrics.workspaceWidth=width,width,width
+    assert(zones:Restore(WorldMapFrame,map,metrics))
+    assert(zones:RestoreExternalBackpack(BaganatorBackpack))
+    assert(zones:Restore(chat,primary,metrics))
+    local bagRect=assert(zones:GetTarget(BaganatorBackpack,bag,metrics))
+    local mapRect=assert(zones:GetTarget(WorldMapFrame,map,metrics))
+    Near(bagRect.left-(mapRect.left+mapRect.width),2)
+    Near(bagRect.top-bagRect.height-chat.top,2)
+    assert(persisted.nodes.A.percent==77 and persisted.nodes.AR.percent==split)
+    assert(persisted.placements[bag].y==1 and persisted.placements[map].y==1)
+    zones:CheckPlacement(persisted,Report)
+    assert(#crossed==0,"Check the displayed divider when QA9t widens the backpack column")
+    return bagRect.left
+end
+local narrowX=RestoreWidth(1571)
+local wideX=RestoreWidth(1950)
+assert(narrowX < 1571*.77 and math.abs(wideX-1950*.77)<2)
+Verify()
+print("workspace-zones: precise dividers, fit, bounded alignment, three providers and profile restore passed")

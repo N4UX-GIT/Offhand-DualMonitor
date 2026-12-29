@@ -16,9 +16,27 @@ local bagLease
 Zones.maxZones = maxZones
 Zones.maxInset = maxInset
 
+function Zones:Labels()
+    local L=Offhand.L
+    return {WorldMapFrame=L.WORKSPACE_ROUTE_MAP,ContainerFrameCombinedBags=L.WORKSPACE_ZONES_BAGS,
+        CharacterFrame=L.WORKSPACE_ROUTE_CHARACTER,PlayerSpellsFrame=L.WORKSPACE_ROUTE_SPELLS,
+        PrimaryChatWindow=L.WORKSPACE_ZONES_CHAT}
+end
+
 -- Split paths keep the whole layout shallow enough for Forever's profile snapshot.
 local function Percent(value)
-    return type(value) == "number" and value >= 20 and value <= 80 and value % 1 == 0
+    return type(value) == "number" and value >= 20 and value <= 80
+end
+
+local function Fraction(value)
+    return type(value) == "number" and value >= 0 and value <= 1
+end
+
+local function KnownPanel(name)
+    for _, known in ipairs(panelNames) do
+        if name == known then return true end
+    end
+    return false
 end
 
 function Zones:Copy(layout)
@@ -32,7 +50,14 @@ function Zones:Copy(layout)
             ARR = panelNames[layout[3]],
         }}
     end
-    local copy = {nodes = {}, mapScale = layout.mapScale, inset = layout.inset}
+    local copy = {nodes = {}, mapScale = layout.mapScale, inset = layout.inset,
+        gridSize = layout.gridSize, showGrid = layout.showGrid, snapGrid = layout.snapGrid}
+    if layout.placements then
+        copy.placements = {}
+        for name, point in pairs(layout.placements) do
+            copy.placements[name] = {x = point.x, y = point.y}
+        end
+    end
     for path, node in pairs(layout.nodes) do
         copy.nodes[path] = type(node) == "table" and {axis = node.axis, percent = node.percent} or node
     end
@@ -49,6 +74,17 @@ end
 
 function Zones:Valid(layout)
     if type(layout) ~= "table" then return false end
+    local step = layout.gridSize
+    if step ~= nil and step ~= 8 and step ~= 16 and step ~= 32 and step ~= 64 then return false end
+    if layout.showGrid ~= nil and type(layout.showGrid) ~= "boolean" then return false end
+    if layout.snapGrid ~= nil and type(layout.snapGrid) ~= "boolean" then return false end
+    if layout.placements ~= nil then
+        if type(layout.placements) ~= "table" then return false end
+        for name, point in pairs(layout.placements) do
+            if not KnownPanel(name) or type(point) ~= "table"
+                or not Fraction(point.x) or not Fraction(point.y) then return false end
+        end
+    end
     local scale = layout.mapScale
     if scale ~= nil and scale ~= "AUTO"
         and (type(scale) ~= "number" or not (scale >= minMapScale and scale <= maxMapScale)) then return false end
@@ -81,10 +117,9 @@ function Zones:Valid(layout)
         end
         if node == false then return true end
         if type(node) ~= "string" or seen[node] then return false end
-        for _, name in ipairs(panelNames) do
-            if name == node then seen[node] = true; return true end
-        end
-        return false
+        if not KnownPanel(node) then return false end
+        seen[node] = true
+        return true
     end
     return Validate("A") and visited == entries
 end
@@ -125,7 +160,8 @@ end
 function Zones:ResizeDivider(layout, divider, position)
     local node = layout.nodes[divider.path]
     if type(node) ~= "table" or node.axis ~= divider.axis or divider.first == divider.last then return false end
-    local percent = math.floor(100 * (position - divider.first) / (divider.last - divider.first) + .5)
+    -- Preserve sub-percent cursor and grid positions, including on nested splits.
+    local percent = math.floor(1e6 * (position - divider.first) / (divider.last - divider.first) + .5) / 1e4
     percent = math.max(20, math.min(80, percent))
     if node.percent == percent then return false end
     node.percent = percent
@@ -280,7 +316,8 @@ function Zones:CanPlace(frame, name)
     return canvas:CanPreviewPanel(frame, name)
 end
 
-function Zones:Target(frame, name, bounds, layout)
+function Zones:MeasurePanel(name, frame)
+    frame = frame or PanelFrame(name)
     if not self:CanPlace(frame, name) then return nil, "WORKSPACE_ZONES_UNAVAILABLE" end
     local width, height = frame:GetWidth(), frame:GetHeight()
     local scale, parentScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
@@ -302,20 +339,28 @@ function Zones:Target(frame, name, bounds, layout)
         return nil, "WORKSPACE_ZONES_UNAVAILABLE"
     end
     width = width + sideTabWidth
+    local chat = name == chatName and ChatZoneProvider()
+    local current = (chat or name == mapName) and frame:GetScale() or 1
+    if not Readable(current) then return nil, "WORKSPACE_ZONES_UNAVAILABLE" end
+    return {frame=frame, name=name, width=width, height=height, current=current, ratio=scale/parentScale,
+        mapAPI=api, mapOwner=owner, chat=chat}
+end
+
+-- Preview and placement use the same dimensions in UIParent coordinates.
+-- A drag uses the measurement made before mouse-down, without acquiring a window.
+function Zones:Geometry(measure, bounds, layout)
+    local width, height, ratio = measure.width, measure.height, measure.ratio
+    local name, frame, chat = measure.name, measure.frame, measure.chat
     local inset = self:GetInset(layout)
     local availableWidth, availableHeight = bounds[3] - bounds[1] - inset * 2, bounds[4] - bounds[2] - inset * 2
-    local ratio = scale / parentScale
     local targetScale, scaleLimit
-    local chat = name == chatName and ChatZoneProvider()
     if chat then
         targetScale = chat:FitScale(frame, availableWidth / width, availableHeight / height, ratio)
         if not targetScale then return nil, "WORKSPACE_ZONES_TOO_SMALL" end
-        ratio = ratio * targetScale / frame:GetScale()
+        ratio = ratio * targetScale / measure.current
     end
     if name == mapName then
-        local current = frame:GetScale()
-        if not Readable(current) then return nil, "WORKSPACE_ZONES_UNAVAILABLE" end
-        local inherited = ratio / current
+        local inherited = ratio / measure.current
         scaleLimit = math.min(availableWidth / width / inherited, availableHeight / height / inherited, maxMapScale)
         local preferred = layout and layout.mapScale
         if preferred == nil then
@@ -323,20 +368,83 @@ function Zones:Target(frame, name, bounds, layout)
             if legacy and legacy > 0 then preferred = legacy / inherited end
         end
         targetScale = math.min(scaleLimit, tonumber(preferred) or scaleLimit)
-        if targetScale < minMapScale then return nil, "WORKSPACE_ZONES_TOO_SMALL" end
+        targetScale = math.max(targetScale, minMapScale)
         ratio = targetScale * inherited
     end
-    if width * ratio > availableWidth + .01 or height * ratio > availableHeight + .01 then
-        return nil, "WORKSPACE_ZONES_TOO_SMALL"
+    local freeX, freeY = availableWidth - width * ratio, availableHeight - height * ratio
+    if freeX < -.01 or freeY < -.01 or (scaleLimit and scaleLimit < minMapScale) then
+        return nil, "WORKSPACE_ZONES_TOO_SMALL", math.max(0,-freeX), math.max(0,-freeY)
     end
+    freeX, freeY = math.max(0,freeX), math.max(0,freeY)
+    local point = layout and layout.placements and layout.placements[name]
+    local dx, dy = freeX * (point and point.x or 0), freeY * (point and point.y or 0)
+    return {name=name, left=bounds[1]+inset+dx, top=bounds[4]-inset-dy, width=width*ratio, height=height*ratio,
+        freeX=freeX, freeY=freeY, dx=dx, dy=dy, ratio=ratio, scale=targetScale, scaleLimit=scaleLimit}
+end
+
+function Zones:Align(layout, name, x, y)
+    if not self:Assigned(layout,name) or not Fraction(x) or not Fraction(y) then return false end
+    layout.placements = layout.placements or {}
+    layout.placements[name] = {x=x, y=y}
+    return true
+end
+
+function Zones:Offset(layout, rect, dx, dy)
+    local old = layout.placements and layout.placements[rect.name]
+    -- Keep alignment on a filled axis and on an axis the user didn't touch.
+    local function Position(distance, travel, previous)
+        if not distance or travel < .001 then return previous or 0 end
+        return math.max(0,math.min(1,distance/travel))
+    end
+    return self:Align(layout, rect.name, Position(dx,rect.freeX,old and old.x),
+        Position(dy,rect.freeY,old and old.y))
+end
+
+-- One manual edit to the backpack's immediate parent. Round towards the bag
+-- and validate the affected sibling subtree before changing the draft.
+function Zones:FitBackpack(layout, metrics)
+    local path = self:Assigned(layout,bagName)
+    local leaves, splits = self:Bounds(layout,metrics)
+    local bag = path and self:MeasurePanel(bagName)
+    if not bag or not bag.frame:IsShown() or not leaves or #path < 2 then
+        return false,"WORKSPACE_ZONES_UNAVAILABLE",bagName
+    end
+    local parent = path:sub(1,-2)
+    local trial = self:Copy(layout)
+    for _, split in ipairs(splits) do
+        if split.path == parent then
+            local extent = split.axis == "x" and bag.width or bag.height
+            local total = extent * bag.ratio + self:GetInset(layout) * 2
+            local part = math.ceil(1e6 * total / math.abs(split.last - split.first)) / 1e4
+            if part > 80 then return false,"WORKSPACE_ZONES_TOO_SMALL",bagName end
+            part = math.max(20,part)
+            trial.nodes[parent].percent = path:sub(-1) == "L" and part or 100-part
+            break
+        end
+    end
+    for _, leaf in ipairs(self:Bounds(trial,metrics)) do
+        if leaf.panel and leaf.path:sub(1,#parent) == parent then
+            local measure = leaf.panel == bagName and bag or self:MeasurePanel(leaf.panel)
+            if not measure then return false,"WORKSPACE_ZONES_UNAVAILABLE",leaf.panel end
+            local rect, reason = self:Geometry(measure,leaf,trial)
+            if not rect then return false,reason,leaf.panel end
+        end
+    end
+    layout.nodes[parent].percent = trial.nodes[parent].percent
+    return true
+end
+
+function Zones:Target(frame, name, bounds, layout)
+    if not frame then return nil, "WORKSPACE_ZONES_UNAVAILABLE" end
+    local measure, err = self:MeasurePanel(name,frame)
+    if not measure then return nil, err end
+    local target, reason = self:Geometry(measure,bounds,layout)
+    if not target then return nil, reason end
+    local ratio = target.ratio
     local origin = name == bagName and Offhand.Canvas.GetWorkspaceZoneBagOrigin
         and Offhand.Canvas.GetWorkspaceZoneBagOrigin(frame) or UIParent
-    local target = {x = (bounds[1] + inset) / ratio, y = (bounds[4] - inset) / ratio,
-        scale = targetScale, scaleLimit = scaleLimit, origin = origin, mapAPI = api, mapOwner = owner}
-    if chat then
-        target.chat = chat
-        target.left, target.top = bounds[1] + inset, bounds[4] - inset
-    end
+    target.x, target.y = target.left/ratio, target.top/ratio
+    target.origin, target.mapAPI, target.mapOwner, target.chat = origin, measure.mapAPI, measure.mapOwner, measure.chat
     if name == bagName and frame ~= _G[name] and frame:IsShown() then
         local helpers = Offhand.API.GetOptionsWindowHelpers()
         local point = helpers.ReadWindowPoint(frame)
@@ -384,10 +492,16 @@ local function FitBagColumn(layout)
         minimum=mapWidth*minMapScale*effective/mapScale/parent+padding}
 end
 
+-- Runtime placement and readback must use the same effective divider.
+-- The settings draft retains the user's requested split on every display.
+local function RuntimeBounds(layout, metrics)
+    return Zones:Bounds(layout,metrics or Offhand.Viewport:GetMetrics(),FitBagColumn(layout))
+end
+
 function Zones:GetTarget(frame, name, metrics, layout)
     layout = layout or self:Layout()
     if not layout then return end
-    local bounds = self:Bounds(layout, metrics or Offhand.Viewport:GetMetrics(), FitBagColumn(layout))
+    local bounds = RuntimeBounds(layout,metrics)
     for _, zone in ipairs(bounds or {}) do
         if zone.panel == name then return self:Target(frame, name, zone, layout) end
     end
@@ -542,6 +656,28 @@ function Zones:Restore(frame, name, metrics)
     return nil, err
 end
 
+-- A provider can clamp a scaled frame even when its anchor readback matches.
+-- Observe the actual edges once. Never fight the provider with a retry loop.
+function Zones:CheckPlacement(layout, report)
+    if not Offhand.db or not Offhand.db.enabled or self:Layout() ~= layout or InCombatLockdown() then return end
+    local helpers = Offhand.API and Offhand.API.GetOptionsWindowHelpers and Offhand.API.GetOptionsWindowHelpers()
+    if not helpers or not helpers.FrameBounds then return end
+    local metrics = Offhand.Viewport:GetMetrics()
+    local leaves = RuntimeBounds(layout,metrics)
+    if not leaves then return end
+    local toleranceX = metrics.physicalWidth and metrics.screenWidth and metrics.screenWidth/metrics.physicalWidth or 1
+    local toleranceY = metrics.physicalHeight and metrics.screenHeight and metrics.screenHeight/metrics.physicalHeight or 1
+    for _, leaf in ipairs(leaves) do
+        local name = leaf.panel
+        local frame = name and PanelFrame(name)
+        if frame and self:CanPlace(frame,name) and frame:IsShown() then
+            local left,right,top,bottom = helpers.FrameBounds(frame)
+            if left and right and top and bottom and (left < leaf[1]-toleranceX or right > leaf[3]+toleranceX
+                or top > leaf[4]+toleranceY or bottom < leaf[2]-toleranceY) then report(name) end
+        end
+    end
+end
+
 function Zones:Apply(layout)
     if InCombatLockdown() then return false, "WORKSPACE_COMBAT" end
     if not Offhand.db or not self:Valid(layout) then return false, "WORKSPACE_ZONES_UNAVAILABLE" end
@@ -595,6 +731,14 @@ function Zones:Apply(layout)
     Offhand.db.workspaceZones = self:Copy(layout)
     if previous then self:ReturnUnassigned(previous) end
     if Offhand.ForeverPersistence then Offhand.ForeverPersistence:SaveProfileSnapshot(true) end
+    if C_Timer and C_Timer.After and Offhand.Print and Offhand.L then
+        local saved = Offhand.db.workspaceZones
+        C_Timer.After(.4,function()
+            self:CheckPlacement(saved,function(name)
+                Offhand:Print(string.format(Offhand.L.WORKSPACE_ZONES_CROSSED,self:Labels()[name]))
+            end)
+        end)
+    end
     return true
 end
 

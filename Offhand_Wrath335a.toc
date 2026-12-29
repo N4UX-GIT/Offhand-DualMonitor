@@ -115,6 +115,7 @@ UI\Themes.lua
 UI\Controls.lua
 UI\WorkspaceScaleControls.lua
 UI\OptionsActions.lua
+UI\WorkspaceZoneEditor.lua
 UI\WorkspaceOptions.lua
 UI\AddonWindowSelection.lua
 UI\Options.lua

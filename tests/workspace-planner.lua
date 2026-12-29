@@ -394,14 +394,19 @@ end
 do
     addon.isForever = true
     assert(loadfile("Core/WorkspaceZones.lua"))("Offhand",addon)
+    assert(loadfile("UI/WorkspaceZoneEditor.lua"))("Offhand",addon)
     local zones = addon.WorkspaceZones
     addon.db = {enabled = true}
+    addon.Canvas.CanManagePanelsFromAddon=function() return false end
     local sliders, zoneCard = {}, nil
     addon.UIControls.CreateFrame = function(...)
         local frame=Widget(...)
         function frame:LockHighlight() self.highlighted=true end
         function frame:UnlockHighlight() self.highlighted=false end
         function frame:SetEnabled(value) self.enabled=value end
+        function frame:SetNumeric(value) self.numeric=value end
+        function frame:EnableKeyboard(value) self.keyboard=value end
+        function frame:SetPropagateKeyboardInput(value) self.propagate=value end
         return frame
     end
     addon.UIControls.CreateNativeSlider = function(_,label,_,_,_,get,set)
@@ -487,6 +492,90 @@ do
     Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
     overlay.scripts.OnEvent(overlay,"PLAYER_REGEN_DISABLED")
     assert(not overlay.shown and addon.db.workspaceZones.nodes.A.percent==70)
+    -- Two physical pixels per UI unit, a nested split, and a fixed window.
+    -- The editor can sample provider state before / after a drag, never during one.
+    local moving, shift, focus
+    local mock = {IsShown=function() return true end}
+    function zones:MeasurePanel(name)
+        assert(not moving)
+        return {frame=mock,name=name,width=80,height=45,current=1,ratio=1}
+    end
+    m.physicalWidth,m.physicalHeight,m.screenWidth,m.screenHeight=4400,600,2200,300
+    IsShiftKeyDown=function() return shift end
+    GetCurrentKeyBoardFocus=function() return focus end
+    local function Tool(text)
+        for _,f in ipairs(widgets) do
+            if f.scripts.OnClick and f:GetText()==text and f.parent and f.parent.parent
+                and f.parent.parent.parent==overlay then return f end
+        end
+        error("Missing tool "..text)
+    end
+    local function ToolClick(text)
+        local f=Tool(text)
+        f.scripts.OnClick(f)
+    end
+    local function DragPreview(ghost,dx,dy)
+        ghost.scripts.OnMouseDown(ghost,"LeftButton")
+        moving=true
+        ghost.scripts.OnDragStart(ghost)
+        cursorX,cursorY=cursorX+dx,cursorY-dy
+        ghost.scripts.OnUpdate(ghost)
+        moving=false
+        ghost.scripts.OnDragStop()
+    end
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    ToolClick(L.WORKSPACE_ZONES_GRID)
+    ToolClick(L.WORKSPACE_ZONES_SNAP)
+    local panel=outlines[3].panel
+    panel.scripts.OnClick(panel)
+    local ghost=outlines[3].ghost
+    local left,top=outlines[3].x,outlines[3].y+outlines[3].height
+    assert(ghost.shown and ghost.x==left+4 and ghost.y==top-4-45)
+    DragPreview(ghost,17,9)
+    assert((ghost.x-m.workspaceLeft)*2%16==0 and (m.workspaceTop-ghost.y-45)*2%16==0)
+    local anchor=ghost.x
+    shift=true
+    DragPreview(ghost,3,0)
+    shift=false
+    assert(ghost.x==anchor+3)
+    overlay.scripts.OnKeyDown(overlay,"RIGHT")
+    assert(ghost.x==anchor+3.5 and not overlay.propagate)
+    focus=true
+    overlay.scripts.OnKeyDown(overlay,"LEFT")
+    assert(ghost.x==anchor+3.5 and overlay.propagate)
+    focus=nil
+    local input
+    for _,f in ipairs(widgets) do if f.numeric and f.parent==Tool("16 px").parent then input=f; break end end
+    input:SetText("37")
+    input.scripts.OnEnterPressed(input)
+    assert(ghost.x==left+4+37/2)
+    DragPreview(ghost,1000,1000)
+    assert(ghost.x+ghost.width==left+outlines[3].width-4 and ghost.y==outlines[3].y+4)
+    ToolClick("o")
+    assert(ghost.x==left+4 and ghost.y==top-4-45)
+    assert(not addon.db.workspaceZones.placements)
+    overlay.scripts.OnEvent(overlay,"PLAYER_REGEN_DISABLED")
+    assert(not addon.db.workspaceZones.placements and not addon.db.workspaceZones.snapGrid)
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    ToolClick(L.WORKSPACE_ZONES_SNAP)
+    assert(not Tool(L.WORKSPACE_ZONES_GRID).highlighted)
+    cursorY=90
+    handle.scripts.OnMouseDown(handle,"LeftButton")
+    handle.scripts.OnDragStart(handle)
+    cursorY=84
+    handle.scripts.OnDragStop()
+    assert(math.abs(outlines[1].height-216)<.001)
+    panel.scripts.OnClick(panel)
+    DragPreview(ghost,17,0)
+    ClickOverlay(L.WORKSPACE_ZONES_APPLY)
+    local saved=addon.db.workspaceZones
+    assert(saved.snapGrid and not saved.showGrid and saved.nodes.A.percent==72)
+    assert(saved.placements[saved.nodes.ARL].x>0)
+    local finalX=ghost.x
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    panel.scripts.OnClick(panel)
+    assert(ghost.x==finalX and Tool(L.WORKSPACE_ZONES_SNAP).highlighted)
+    ClickOverlay(CANCEL)
     local remove=Button(L.WORKSPACE_ZONES_REMOVE)
     combat=true
     zoneCard.scripts.OnEvent()
