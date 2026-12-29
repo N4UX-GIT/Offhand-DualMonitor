@@ -1,0 +1,501 @@
+diff --git a/Bridges/EllesmereUI/Layout.lua b/Bridges/EllesmereUI/Layout.lua
+--- a/Bridges/EllesmereUI/Layout.lua
++++ b/Bridges/EllesmereUI/Layout.lua
+@@ -1010,6 +1010,24 @@
+     return rect
+ end
+ 
++local function Unlinked(eui, key)
++    if type(eui.IsUnlockAnchored) ~= "function" or eui.IsUnlockAnchored(key) then return false end
++    local links = EllesmereUIDB and EllesmereUIDB.unlockAnchors or {}
++    if links[key] then return false end
++    for _, link in pairs(links) do
++        if type(link) == "table" and (link.target == key
++            or (type(link.fallback) == "table" and link.fallback.target == key)) then return false end
++    end
++    return true
++end
++
++local function PairedCorners(slot, timer)
++    return slot and PublicNumber(slot.centerX) and PublicNumber(slot.centerY)
++        and timer and PublicNumber(timer.centerX) and PublicNumber(timer.centerY)
++        and math.abs(timer.centerX + slot.centerX - 4) < 1
++        and math.abs(timer.centerY - slot.centerY - 178.5) < 1
++end
++
+ -- Independent roots from the Forever Classic wizard. Its corner anchors
+ -- are stored as CENTER offsets for the display on which Finish was clicked.
+ -- Infer that size from Layout.WriteTooltip (20 inset, 375 x 150 meter,
+@@ -1090,9 +1108,7 @@
+     local fixed = slot and PublicNumber(slot.centerX) and PublicNumber(slot.centerY)
+     local sameWindow = fixed and hw and math.abs(slot.centerX + 160 - hw) < 1
+         and math.abs(slot.centerY + hh - 260.5) < 1
+-    local paired = fixed and timer and PublicNumber(timer.centerX) and PublicNumber(timer.centerY)
+-        and math.abs(timer.centerX + slot.centerX - 4) < 1
+-        and math.abs(timer.centerY - slot.centerY - 178.5) < 1
++    local paired = PairedCorners(slot, timer)
+     if sameWindow then hw, hh = slot.centerX + 160, 260.5 - slot.centerY end
+     local tracker = hw and ReadMover(eui, "EQT_Tracker", "EUI_CustomQuestTracker", scale, rect, true)
+     local stockTracker = tracker and math.abs(tracker.left - (2*hw-341.67)) < 1.5
+@@ -1495,6 +1511,48 @@
+         and overlay:IsShown() == false and ReviewedModule("EllesmereUI"))
+ end
+ 
++local ns = API.GetBridgeNamespace("EllesmereUI")
++function ns.NativeChat()
++    return API.IsNativeGamepadInterface() and ModuleVersion(chat) == "10.2.5"
++        and ModuleVersion("EllesmereUI") == "10.2.5"
++end
++
++-- Only ECHAT owns this chat. Never opt the rest of the Gamepad HUD into
++-- keyboard recovery. Verify BOTH the wizard save and its live replay.
++local function NativeChatPlan(eui, rect, scale)
++    local key = "ECHAT_MainChat"
++    local profile = eui.GetActiveProfileData and eui.GetActiveProfileData()
++    local slot = profile and profile.tooltipFixedPos
++    local module = eui._ModuleNS and eui._ModuleNS[chat]
++    local panel = module and module.ECHAT
++    if not rect.isSpanned or not profile or not panel or not panel.DB or not panel.PositionChatPanel
++        or not PairedCorners(slot, profile.shardTransferPos) or HasOverrides(profile)
++        or not Unlinked(eui, key) or module._chatSizingActive or module._chatCanonPending
++        or module._chatUnlockReset then return end
++    local cfg = panel.DB()
++    local saved = cfg and cfg.chatPosition
++    if not saved or cfg.chatSize or saved.point ~= "CENTER" or saved.relPoint ~= "CENTER"
++        or not PublicNumber(saved.x) or not PublicNumber(saved.y)
++        -- Match SetupWizard_Layout.CenterPos rounding, including half units.
++        or saved.x ~= math.floor(275 - (slot.centerX + 160) + .5)
++        or saved.y ~= math.floor(221.5 - (260.5 - slot.centerY) + .5) then return end
++    local row = ReadMover(eui, key, "ChatFrame1", scale, rect)
++    if not row or row.frame:IsProtected() or row.ratio ~= 1 then return end
++    local p = row.original
++    if p[1] ~= "CENTER" or p[3] ~= "CENTER"
++        or math.abs(p[4]-saved.x) >= 1 or math.abs(p[5]-saved.y) >= 1 then return end
++    -- Keep the wizard sidebar inset. Leave the lower half free for
++    -- controller actions and the upper edge for the input legend.
++    local left, bottom = rect.left+275-row.width/2, rect.bottom+rect.height*2/3-row.height/2
++    if left < rect.left+40 or left+row.width+40 > rect.right
++        or bottom < rect.bottom+rect.height/2+60 or bottom+row.height+60 > rect.top then return end
++    local plan = {}
++    PlanOffset(plan, row, left-row.left, bottom-row.bottom)
++    local fit = plan[row.frame]
++    if fit then fit.nativeChat, fit.independent = true, true end
++    return plan
++end
++
+ -- 10.2's local ApplyChatPosition reapplies the saved centre on its own
+ -- one-shot Edit Mode update and on Unlock open/close. Both paths finish by
+ -- laying out the detached panels. Reuse only an existing projection of
+@@ -1508,7 +1566,8 @@
+         or math.abs(point[4] - row.original[4]) >= 1 or math.abs(point[5] - row.original[5]) >= 1
+         or SameOffset(point, row.applied) or eui ~= watch.eui
+         or not API.IsEnabled() or API.IsLoggingOut() or API.IsGeometryTransitionActive() or API.IsInputReserved()
+-        or API.IsNativeGamepadInterface() or API.IsControllerOwned()
++        or API.IsNativeGamepadInterface() ~= (row.nativeChat == true) or API.IsControllerOwned()
++        or (row.nativeChat and (not ns.NativeChat() or frame:IsProtected() or not Unlinked(eui, row.key)))
+         or UnlockOwnsChat(eui)
+         or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive())
+         or eui.GetActiveProfileData() ~= watch.profile or HasOverrides(watch.profile)
+@@ -1543,7 +1602,7 @@
+ local function WatchChatProjection(eui, panel, frame, rect)
+     if not rect.isSpanned or not hooksecurefunc or not eui.GetActiveProfileData
+         or type(panel.PositionChatPanelsNow) ~= "function" or type(panel.DB) ~= "function"
+-        or not ReviewedModule(chat) then return end
++        or not (ReviewedModule(chat) or ns.NativeChat()) then return end
+     local row, profile, cfg = recovered[frame], eui.GetActiveProfileData(), panel.DB()
+     local saved = cfg and cfg.chatPosition
+     -- A player-resized chat has its own drift correction. Never compete
+@@ -1736,16 +1795,18 @@
+     if InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() or API.IsInputReserved() then return end
+     local eui = _G.EllesmereUI
+     local plan, movers, projection, rect
+-    local enabled = API.IsEnabled() and eui and type(eui._unlockRegisteredElements) == "table"
++    local ready = API.IsEnabled() and eui and type(eui._unlockRegisteredElements) == "table"
+         and type(eui.IsUnlockAnchored) == "function" and API.GetMainhandRect
+-        and ReviewedHUD()
+-        and not API.IsNativeGamepadInterface() and not API.IsControllerOwned()
++        and not API.IsControllerOwned()
++    local enabled = ready and ReviewedHUD() and not API.IsNativeGamepadInterface()
++    local nativeChat = ready and ns.NativeChat()
+     if parkedSelection or (enabled and _G.BuffBarCooldownViewer) then
+         API.CallBridgeFeature("EllesmereUI", "buffSelection", RefreshBuffSelection, eui, enabled)
+     end
+-    if enabled then
++    if enabled or nativeChat then
+         if eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive() then return end
+         if eui._unlockActive or (eui.IsUnlockModeActive and eui:IsUnlockModeActive()) then
++            if nativeChat then return end
+             movers = UnlockMovers()
+             if not movers then return end
+         else
+@@ -1754,14 +1815,16 @@
+         rect = API.GetMainhandRect()
+         local scale = Scale(UIParent)
+         if rect and scale and rect.screenWidth == UIParent:GetWidth() and rect.screenHeight == UIParent:GetHeight() then
+-            if ForeverClassic(eui, rect) and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData())) then
++            if nativeChat then
++                plan = NativeChatPlan(eui, rect, scale)
++            elseif ForeverClassic(eui, rect) and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData())) then
+                 if rect.isSpanned then projection = rect end
+                 plan = ClassicPlan(eui, rect, scale)
+                 if rect.isSpanned then plan = WizardPlan(eui, rect, scale, 0, plan) end
+             else
+                 plan = PlanRecovery(eui, rect, scale)
+             end
+-            if plan and rect.isSpanned then PlanIndicators(plan, eui, rect, scale) end
++            if enabled and plan and rect.isSpanned then PlanIndicators(plan, eui, rect, scale) end
+         end
+     end
+     if projection or projectedEdges.SCREEN_BOTTOM then ProjectEdge(eui, projection, "SCREEN_BOTTOM") end
+@@ -2295,7 +2358,6 @@
+ -- popup, the preview direction that copies Offhand's native layout into the
+ -- profile, and the locale keys of the provider's texts (Bridge.lua beside this
+ -- file names them).
+-local ns = API.GetBridgeNamespace("EllesmereUI")
+ 
+ -- Forever Essentials and QoL can run without Action Bars or Unit Frames.
+ -- Keep their transient anchors independent of the linked HUD and of each
+@@ -2354,17 +2416,6 @@
+     if not SameOffset(current, target) and API.UpdateBridgePoint("EllesmereUI", "fit."..key, frame, target) then
+         alerts[key] = {frame=frame, original=original, applied=target, tolerance=tolerance, parent=parent}
+     end
+-end
+-
+-local function Unlinked(eui, key)
+-    if type(eui.IsUnlockAnchored) ~= "function" or eui.IsUnlockAnchored(key) then return false end
+-    local links = EllesmereUIDB and EllesmereUIDB.unlockAnchors or {}
+-    if links[key] then return false end
+-    for _, link in pairs(links) do
+-        if type(link) == "table" and (link.target == key
+-            or (type(link.fallback) == "table" and link.fallback.target == key)) then return false end
+-    end
+-    return true
+ end
+ 
+ local function DefaultFeed(eui)
+@@ -2478,11 +2529,13 @@
+         or (eui.IsUnlockModeActive and eui:IsUnlockModeActive())
+         or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive()) then return end
+     local rect = API.IsEnabled() and ModuleVersion("EllesmereUI") == "10.2.5" and API.GetMainhandRect
+-        and not API.IsNativeGamepadInterface() and not API.IsControllerOwned() and API.GetMainhandRect()
++        and not API.IsControllerOwned() and API.GetMainhandRect()
+     if rect and (rect.screenWidth ~= UIParent:GetWidth() or rect.screenHeight ~= UIParent:GetHeight()) then return end
+     local active = rect and rect.isSpanned and Scale(UIParent)
+         and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
+-    return eui, active and rect
++    -- Only the independent durability warning and captured rows have
++    -- also been reviewed alongside Blizzard's native Gamepad interface.
++    return eui, active and not API.IsNativeGamepadInterface() and rect, active and rect
+ end
+ 
+ -- Action Bars captures the hidden Blizzard rows on first login. The wizard
+@@ -2509,6 +2562,33 @@
+         return top == 0 and math.abs(value-center) <= 1 and Matches(-math.floor(height/2))
+     end
+ 
++    -- On the first live resize PP.perfect describes the new window while
++    -- the profile can still be snapped to a previous one. Require a common
++    -- physical grid confirmed by an independent fractional MainBar save.
++    -- Never widen the tolerance for a single row near the default.
++    local function PreviousGrid(pos, height)
++        local scale = EllesmereUIDB and EllesmereUIDB.ppUIScale
++        local main = pos.MainBar
++        if not PublicNumber(scale) or scale <= 0 or not main or main.point ~= "CENTER"
++            or main.relPoint ~= "CENTER" or not PublicNumber(main.x) or not PublicNumber(main.y)
++            or main.x == math.floor(main.x) then return end
++        for i=6,8 do
++            local p = pos["Bar"..i]
++            if not p or p.point ~= "CENTER" or p.relPoint ~= "CENTER" or p.x ~= 0
++                or not PublicNumber(p.y) or math.abs(p.y+50*(i-6)+height/2) > 1 then return end
++        end
++        local function Integer(v) return math.abs(v-math.floor(v+.5)) < .00001 end
++        -- Bounded by the pixel depth of the first half-button. Run only
++        -- on a failed current-grid match, outside the frame update loop.
++        for pixels=1,128 do
++            local unit = -pos.Bar6.y/pixels
++            if unit > 0 and Integer(768/(unit*scale)) and Integer(main.x/unit) and Integer(main.y/unit)
++                and CapturedY(pos.Bar6.y,0,height,unit*scale)
++                and CapturedY(pos.Bar7.y,-50,height,unit*scale)
++                and CapturedY(pos.Bar8.y,-100,height,unit*scale) then return true end
++        end
++    end
++
+     local function CapturedRow(eui, profile, key, i, f, original, scale)
+         local entry = eui._unlockRegisteredElements[key]
+         local s = profile.bars and profile.bars[key]
+@@ -2523,23 +2603,35 @@
+             or pos.x ~= 0 or not PublicNumber(pos.y) or not original
+             or original[1] ~= "CENTER" or original[3] ~= "CENTER" then return end
+ 
+-        -- Verify the actual default TOP point and the captured center, not
+-        -- just x=0. A scale change can round the capture and its replay on
+-        -- different pixel grids. A custom Y on the seam must still win.
++        -- Verify the native row as well as the capture. A custom Y on the
++        -- seam must still win, even when the provider snaps the live frame.
+         local native = _G["MultiBar"..(i-1)]
+         local n = CurrentPoint(native)
+         local y = -50 * (i-6)
+-        -- After a live resize the client's -50 and -100 can read back as
+-        -- -49.999996 and -99.999992 until reload. Keep the saved X exact.
+-        if not n or n[1] ~= "TOP" or n[3] ~= "CENTER" or n[4] ~= 0
+-            or math.abs(n[5]-y) > .001 then return end
+-        local a = EditModeManagerFrame:GetDefaultAnchor(native)
+-        if not a or a.point ~= "TOP" or (a.relativePoint or a.relPoint) ~= "CENTER"
+-            or (a.offsetX or a.x or 0) ~= 0 or (a.offsetY or a.y or 0) ~= y then return end
+-        local b, source = FrameBounds(f, scale), FrameBounds(native, scale)
++        if not n or n[4] ~= 0 then return end
++        local height
++        if API.IsNativeGamepadInterface() then
++            -- Forever parks MultiBar5-7 and has no Edit Mode default for
++            -- them in this style. Only recognize the hidden placeholders.
++            if not _G.GamepadMainActionBarFrame or n[1] ~= "TOPLEFT" or n[3] ~= "TOPLEFT"
++                or n[5] ~= 0 or native:IsVisible() or native:GetParent() == UIParent
++                or Scale(native) ~= scale then return end
++            height = native:GetHeight()
++            if not PublicNumber(height) or math.abs(height-45) > .001 then return end
++        else
++            -- A live resize can report -49.999996 until reload.
++            if n[1] ~= "TOP" or n[3] ~= "CENTER" or math.abs(n[5]-y) > .001 then return end
++            local a = EditModeManagerFrame:GetDefaultAnchor(native)
++            if not a or a.point ~= "TOP" or (a.relativePoint or a.relPoint) ~= "CENTER"
++                or (a.offsetX or a.x or 0) ~= 0 or (a.offsetY or a.y or 0) ~= y then return end
++            local source = FrameBounds(native, scale)
++            height = source and source.height
++        end
++        local b = FrameBounds(f, scale)
+         local pixel = eui.PP and eui.PP.perfect
+-        if not b or not source or not PublicNumber(pixel) or pixel <= 0 or Scale(f) ~= scale
+-            or math.abs(b.height-source.height) > 1 or not CapturedY(pos.y,y,source.height,pixel) then return end
++        if not b or not height or not PublicNumber(pixel) or pixel <= 0 or Scale(f) ~= scale
++            or math.abs(b.height-height) > 1 or not (CapturedY(pos.y,y,height,pixel)
++                or PreviousGrid(profile.barPositions, height)) then return end
+         local snap = pixel / scale / 2 + .01
+         if math.abs(original[4]) > snap or math.abs(original[5]-pos.y) > snap then return end
+         return b
+@@ -2615,8 +2707,16 @@
+             local b = FrameBounds(f, scale)
+             if b and f:IsVisible() then obstacles[#obstacles+1] = b end
+         end
++        local native = API.IsNativeGamepadInterface()
++        if native then
++            for _,name in ipairs({"GamepadMainActionBarFrame","GamepadReticle","ChatFrame1"}) do
++                local f = _G[name]
++                local b = FrameBounds(f, scale)
++                if b and f:IsVisible() then obstacles[#obstacles+1] = b end
++            end
++        end
+         local bottom = top-group.height
+-        if bottom < rect.bottom or not ClearsObstacles(left, bottom, group, obstacles, {}) then
++        if native or bottom < rect.bottom or not ClearsObstacles(left, bottom, group, obstacles, {}) then
+             bottom = math.max(rect.bottom,rect.top-frameClearance-group.height)
+         end
+         local x,y = ClearPosition(left, bottom, group, rect, obstacles, {})
+@@ -2728,12 +2828,13 @@
+ end
+ 
+ function ns.RefreshAlerts(warningOnly)
+-    local eui, rect = AlertContext()
++    local eui, rect, independent = AlertContext()
+     if not eui then return end
+     local active = rect
+     local qol = active and ModuleVersion(quality) == "10.2.5"
+-    if qol and type(eui.QoLExtrasGet) == "function" and type(eui._durWarnPreviewShown) == "function" then
+-        API.CallBridgeFeature("EllesmereUI", "alert.durability", RefreshWarning, eui, rect)
++    if independent and ModuleVersion(quality) == "10.2.5" and type(eui.QoLExtrasGet) == "function"
++        and type(eui._durWarnPreviewShown) == "function" then
++        API.CallBridgeFeature("EllesmereUI", "alert.durability", RefreshWarning, eui, independent)
+     else
+         API.CallBridgeFeature("EllesmereUI", "alert.durability", FitAlert, "durability")
+     end
+@@ -2754,7 +2855,7 @@
+         or IsMouseButtonDown("MiddleButton")) then return end
+     local elements = eui._unlockRegisteredElements
+     if elements and (elements.Bar6 or elements.Bar7 or elements.Bar8) then
+-        API.CallBridgeFeature("EllesmereUI", "capturedBars", ns.RefreshCapturedBars, eui, rect)
++        API.CallBridgeFeature("EllesmereUI", "capturedBars", ns.RefreshCapturedBars, eui, independent)
+     end
+     if alerts.XPBar or (rect and elements and elements.XPBar) then
+         API.CallBridgeFeature("EllesmereUI", "alert.XPBar", RefreshProgress, eui, rect, "XPBar", -100)
+diff --git a/Bridges/EllesmereUI/Windows.lua b/Bridges/EllesmereUI/Windows.lua
+--- a/Bridges/EllesmereUI/Windows.lua
++++ b/Bridges/EllesmereUI/Windows.lua
+@@ -562,8 +562,9 @@
+     if ns.BeginAlerts then
+         API.CallBridgeFeature("EllesmereUI", "beginAlerts", ns.BeginAlerts, _G.EllesmereUI)
+     end
++    local nativeChat = ns.NativeChat and ns.NativeChat()
+     if not ns.RefreshRecovery or not C_Timer or not C_Timer.After
+-        or not ns.ReviewedHUD or not ns.ReviewedHUD() then return end
++        or not (nativeChat or (ns.ReviewedHUD and ns.ReviewedHUD())) then return end
+ 
+     if ns.ReviewedModule("EllesmereUIActionBars") then HookWizard(_G.EllesmereUI) end
+ 
+@@ -572,7 +573,7 @@
+         if remaining < 0 or busy or _G.EllesmereUI ~= eui or API.IsLoggingOut()
+             or not API.IsEnabled() or InCombatLockdown() then return end
+         local entries = eui and eui._unlockRegisteredElements
+-        if type(entries) == "table" and entries.MainBar and not eui._unlockActive
++        if type(entries) == "table" and (entries.MainBar or (nativeChat and entries.ECHAT_MainChat)) and not eui._unlockActive
+             and not eui._applyingSavedPositions then
+             busy = true
+             API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)
+diff --git a/tests/forever-ellesmere-numbered-bars.lua b/tests/forever-ellesmere-numbered-bars.lua
+--- a/tests/forever-ellesmere-numbered-bars.lua
++++ b/tests/forever-ellesmere-numbered-bars.lua
+@@ -28,6 +28,7 @@
+     function f:IsProtected() return true end
+     function f:IsUserPlaced() return self.placed end
+     function f:GetEffectiveScale() return .7 end
++    function f:GetHeight() return h end
+     function f:GetRect() return r.screenWidth/2+self.point[4]-w/2,r.screenHeight/2+self.point[5]-(point and h or h/2),w,h end
+     function f:SetPoint(...)
+         assert(not combat and not self.forbidden and self.parent==UIParent and not self.placed)
+@@ -89,6 +90,49 @@
+ for i=6,8 do expect(i,975.38) end
+ reset()
+ for i=6,8 do expect(i,.38);assert(pos["Bar"..i].x==0) end
++-- Native Gamepad UI still draws EUI's independent optional holders.
++-- Keep the controller frame in place even when it intersects the stack.
++local native,owner=addon.API.IsNativeGamepadInterface,addon.API.IsControllerOwned
++addon.API.IsNativeGamepadInterface=function() return true end
++GamepadMainActionBarFrame=frame(975,-100,650,202)
++local points={}
++for i=6,8 do
++    local f=_G["MultiBar"..(i-1)]
++    points[i]=f.point
++    f.point,f.hidden,f.parent={"TOPLEFT",UIParent,"TOPLEFT",0,0},true,{}
++end
++local getDefault=EditModeManagerFrame.GetDefaultAnchor
++EditModeManagerFrame.GetDefaultAnchor=function() error("Gamepad has no Edit Mode default") end
++tick();for i=6,8 do expect(i,975.38);assert(frames[i].point[5]>0) end
++assert(GamepadMainActionBarFrame.point[5]==-100)
++reset()
++MultiBar5.hidden=false;MultiBar6.point[4]=1;pos.Bar8.y=-122
++tick();for i=6,8 do expect(i,.38) end
++MultiBar5.hidden=true;MultiBar6.point[4]=0;pos.Bar8.y=-122.5
++tick();for i=6,8 do expect(i,975.38) end
++addon.API.IsControllerOwned=function() return true end
++tick();for i=6,8 do expect(i,.38) end
++addon.API.IsNativeGamepadInterface,addon.API.IsControllerOwned=native,owner
++GamepadMainActionBarFrame=nil
++EditModeManagerFrame.GetDefaultAnchor=getDefault
++for i=6,8 do
++    local f=_G["MultiBar"..(i-1)]
++    f.point,f.hidden,f.parent=points[i],false,UIParent
++end
++-- First span, before 10.2.5 rewrites the 1369-high profile on the 1440 grid.
++local old={-21.91380618740122,-72.75383654217205,-122.7173146494468}
++pos.MainBar={point="CENTER",relPoint="CENTER",x=-319.9415703360578,y=-575.894826604904}
++for i=6,8 do
++    pos["Bar"..i].y=old[i-5]
++    frames[i].point[5]=old[i-5]+.25
++end
++tick();for i=6,8 do expect(i,975.38) end
++reset()
++pos.MainBar.x=pos.MainBar.x+.1
++tick();for i=6,8 do expect(i,.38) end
++pos.MainBar.x=-319.9415703360578
++pos.Bar7.y=old[2]+.02
++tick();for i=6,8 do expect(i,.38) end
+ -- Custom X, a deliberately centered custom Y, and an incoming fallback.
+ for _,custom in ipairs({{-22,-72,-122},{-23.33333,-71.66667,-121.66667}}) do
+     for i=6,8 do
+diff --git a/tests/forever-ellesmere-gamepad-chat.lua b/tests/forever-ellesmere-gamepad-chat.lua
+new file mode 100644
+--- /dev/null
++++ b/tests/forever-ellesmere-gamepad-chat.lua
+@@ -0,0 +1,78 @@
++-- Forever 71619. The native Gamepad UI owns the HUD, while ECHAT
++-- renders the message frame under an independent panel on UIParent.
++local versions={EllesmereUI="10.2.5",EllesmereUIChat="10.2.5"}
++C_AddOns={GetAddOnMetadata=function(name) return versions[name] end}
++local combat,controller,pad=false,false,true
++InCombatLockdown=function() return combat end
++local addon={isForever=true,db={enabled=true}}
++local bridges=dofile("tests/support/core-bridges.lua").Load(addon,{
++    "Bridges/Shared/HUDGeometry.lua","Bridges/EllesmereUI/Layout.lua","Bridges/EllesmereUI/Windows.lua"})
++local r={screenWidth=3900,screenHeight=1097,width=1950,height=1097,left=1950,right=3900,bottom=0,top=1097,isSpanned=true}
++addon.API.GetMainhandRect=function() return r end
++addon.API.IsNativeGamepadInterface=function() return pad end
++addon.API.IsControllerOwned=function() return controller end
++UIParent={GetWidth=function() return r.screenWidth end,GetHeight=function() return r.screenHeight end,
++    GetEffectiveScale=function() return .7 end}
++local saved={point="CENTER",relPoint="CENTER",x=-847,y=-379}
++local cfg={chatPosition=saved}
++local profile={tooltipFixedPos={centerX=961.951,centerY=-339.500061},shardTransferPos={centerX=-958,centerY=-161}}
++local original={"CENTER",UIParent,"CENTER",-847.24,-378.67}
++local writes,panels,hook=0,0
++local f={point=original}
++ChatFrame1=f
++function f:GetPoint() return unpack(self.point) end
++function f:GetNumPoints() return 1 end
++function f:GetParent() return UIParent end
++function f:IsVisible() return not self.hidden end
++function f:IsForbidden() return self.forbidden end
++function f:IsProtected() return self.protected end
++function f:GetEffectiveScale() return .7 end
++function f:GetRect() return 1950+self.point[4]-215,548.5+self.point[5]-57,430,114 end
++function f:SetPoint(...)
++    assert(not combat and not self.forbidden and not self.protected)
++    self.point={...}
++    writes=writes+1
++end
++local el={getFrame=function() return f end,isHidden=function() return false end,
++    loadPosition=function() return saved end,savePosition=function() error("unexpected write") end}
++local links={}
++EllesmereUIDB={unlockAnchors=links}
++local panel={DB=function() return cfg end,PositionChatPanel=function(cf) assert(cf==f);panels=panels+1 end,
++    PositionChatPanelsNow=function() panels=panels+1 end}
++local mod={ECHAT=panel}
++EllesmereUI={_unlockRegisteredElements={ECHAT_MainChat=el},_ModuleNS={EllesmereUIChat=mod},
++    IsUnlockAnchored=function(k) return links[k]~=nil end,GetActiveProfileData=function() return profile end}
++hooksecurefunc=function(owner,key,fn)
++    assert(owner==panel and key=="PositionChatPanelsNow" and not hook)
++    hook=fn
++end
++local function tick() bridges:DisplaySettled();assert(not bridges.errors.EllesmereUI) end
++local function expected()
++    local x,y,w,h=f:GetRect()
++    assert(x>=r.left and x+w<=r.right and y>r.height/2 and y+h<r.top,"chat outside safe area")
++    assert(saved.x==-847 and saved.y==-379)
++end
++tick();expected();tick();assert(hook and writes==1 and panels==1)
++f.point=original;hook();expected();assert(writes==2 and panels==2)
++f.point=original;mod._chatSizingActive=true;hook();tick();assert(writes==2);mod._chatSizingActive=nil
++r.left,r.right=0,1950;tick();expected()
++r.isSpanned=false;tick();assert(f.point[4]==original[4] and f.point[5]==original[5])
++r.isSpanned=true
++local n=writes
++for _,pair in ipairs({{cfg,"chatSize"},{mod,"_chatUnlockReset"},{mod,"_chatCanonPending"},
++    {f,"protected"},{f,"forbidden"},{f,"hidden"},{EllesmereUI,"_unlockActive"}}) do
++    pair[1][pair[2]]=true;tick();pair[1][pair[2]]=nil
++    assert(writes==n,pair[2])
++end
++links.other={fallback={target="ECHAT_MainChat"}};tick();links.other=nil
++controller=true;tick();controller=false
++combat=true;tick();combat=false
++versions.EllesmereUIChat="10.2.6";tick();versions.EllesmereUIChat="10.2.5"
++profile.shardTransferPos.centerX=-920;tick();profile.shardTransferPos.centerX=-958
++pad=false;tick();pad=true
++saved.x=-846;f.point[4]=-846;tick();assert(writes==n)
++saved.x=-800;f.point[4]=-800;tick();assert(writes==n)
++saved.x=-847;f.point[4]=-847.24;tick();expected()
++saved.x=50;f.point={"CENTER",UIParent,"CENTER",50,0}
++r.isSpanned=false;tick();assert(f.point[4]==50 and writes==n+1)
++print("PASS native Gamepad UI wizard chat, both sides, reapply, custom points and restore")
+diff --git a/tests/forever-ellesmere-alerts.lua b/tests/forever-ellesmere-alerts.lua
+--- a/tests/forever-ellesmere-alerts.lua
++++ b/tests/forever-ellesmere-alerts.lua
+@@ -76,6 +76,12 @@
+ feed.enabled=true; profile.specOverrides={custom=true}
+ tick(); assert(warn.point[4]==0 and loot.point[4]==-320)
+ profile.specOverrides=nil
++local native=addon.API.IsNativeGamepadInterface
++addon.API.IsNativeGamepadInterface=function() return true end
++tick();assert(warn.point[4]==-960 and loot.point[4]==-320)
++cfg.durWarnPos={point="CENTER"};tick();assert(warn.point[4]==0)
++cfg.durWarnPos=nil
++addon.API.IsNativeGamepadInterface=native
+ version.EllesmereUIQoL="10.2.50"
+ tick(); assert(warn.point[4]==0 and loot.point[4]==-2240)
+ version.EllesmereUIQoL="10.2.5"

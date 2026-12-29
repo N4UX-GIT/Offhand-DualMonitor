@@ -1,0 +1,405 @@
+diff --git a/Core/MainhandGeometry.lua b/Core/MainhandGeometry.lua
+--- a/Core/MainhandGeometry.lua
++++ b/Core/MainhandGeometry.lua
+@@ -294,15 +294,19 @@
+     end
+     local current, clamped = {frame:GetClampRectInsets()}, frame:IsClampedToScreen()
+     local scale = frame:GetEffectiveScale()
+-    -- Leaving portrait can silently rescale both axes by a common factor
+-    -- unrelated to the final UIParent scale. Release a watched clamp only
+-    -- when the native insets still describe the same edges. Lua setters
+-    -- already yielded ownership above, even for a proportional change.
+-    local scaled = state and not rect and watchedClamps[frame] and scale > 0
+-        and UIParent:GetWidth() < state.screenWidth and UIParent:GetHeight() < state.screenHeight
+-        and state.applied[2] > state.original[2] and state.applied[2] > 0 and current[2] > 0
+-        and (SameInsets(current, state.applied, current[2]/state.applied[2])
+-            or current[2] + frame:GetWidth() > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)
++    -- Restore Window can silently rescale both axes by a common factor.
++    -- Leaving a landscape span can even increase UIParent's height. In
++    -- that case require both right-column insets to contract together.
++    -- Explicit Lua setters already yielded ownership above.
++    local scaled = false
++    if state and not rect and watchedClamps[frame] and scale > 0 and UIParent:GetWidth() < state.screenWidth
++        and state.applied[2] > state.original[2] and state.applied[2] > 0 and current[2] > 0 then
++        local shorter = UIParent:GetHeight() < state.screenHeight
++        local contracted = state.seam and state.seam > 0 and current[2] < state.applied[2]
++            and state.applied[3] > 0 and current[3] > 0
++        scaled = ((shorter or contracted) and SameInsets(current, state.applied, current[2]/state.applied[2]))
++            or (shorter and current[2] + frame:GetWidth() > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)
++    end
+     local resized = state and watchedClamps[frame] and (
+         (UIParent:GetWidth() < state.screenWidth and math.max(-state.applied[1],state.applied[2])
+             > UIParent:GetWidth() * UIParent:GetEffectiveScale() / scale)
+diff --git a/tests/forever-modern-roots.lua b/tests/forever-modern-roots.lua
+--- a/tests/forever-modern-roots.lua
++++ b/tests/forever-modern-roots.lua
+@@ -197,6 +197,24 @@
+     UIParent.GetWidth,UIParent.GetHeight = narrow,oldHeight
+     main:UpdateModernRoots(nil)
+     assert(not side.clamped and side.insets[2]==0 and side.insets[3]==0,"portrait manager retained its inset")
++    -- 71619, two landscape displays, left Mainhand. Restore contracts
++    -- both insets even though UIParent grows taller at the lower UI scale.
++    local function landscape()
++        UIParent.GetWidth = function() return 3900.95238 end
++        UIParent.GetHeight = function() return 1097.142857 end
++        main:UpdateModernRoots({isSpanned=true,left=0,right=1950.47619,bottom=0,top=1097.142857})
++        assert(math.abs(side.insets[2]-1955.476)<.01 and side.insets[3]==260)
++        UIParent.GetWidth, UIParent.GetHeight = function() return 2133 end, oldHeight
++    end
++    landscape()
++    side.insets={0,1079.793,143.569,0}
++    main:UpdateModernRoots(nil)
++    assert(not side.clamped and side.insets[2]==0 and side.insets[3]==0,"landscape manager retained its inset")
++    landscape()
++    side:SetClampRectInsets(0,1079.793,143.569,0)
++    main:UpdateModernRoots(nil)
++    assert(side.clamped and side.insets[2]==1079.793, "foreign proportional clamp must win")
++    side.insets,side.clamped={0,0,0,0},false
+     -- Forever's native right anchor already includes the width of the
+     -- translated action bars. The default tracker also inherits the entire
+     -- canvas height minus the minimap and the native bottom margin.
+diff --git a/Core/MainhandEditMode.lua b/Core/MainhandEditMode.lua
+--- a/Core/MainhandEditMode.lua
++++ b/Core/MainhandEditMode.lua
+@@ -3293,7 +3293,11 @@
+             pending = true
+         elseif manager and manager.IsActiveLayoutPreset and manager:IsActiveLayoutPreset()
+             and Offhand.HUDCompatibility and Offhand.HUDCompatibility.HasCustomActionBarAddon
+-            and not Offhand.HUDCompatibility.HasCustomActionBarAddon() then
++            -- An opted-in provider replaces the bars but leaves Blizzard's
++            -- other systems on the preset. ReturningModernDefaults still
++            -- checks each system's ownership and original point.
++            and (not Offhand.HUDCompatibility.HasCustomActionBarAddon()
++                or (bridges and bridges.HasRole and bridges:HasRole("hud.modernPreset"))) then
+             local layout = manager:GetActiveLayoutInfo()
+             pending = layout and layout.layoutIndex == Enum.EditModePresetLayouts.Modern
+             stock = pending
+diff --git a/tests/forever-modern-preset.lua b/tests/forever-modern-preset.lua
+--- a/tests/forever-modern-preset.lua
++++ b/tests/forever-modern-preset.lua
+@@ -735,3 +735,19 @@
+ assert(warningX==11,"overwrote an independent raid warning edit")
+ assert(reviews==2 and saves==0, "unexpected single-screen resource translation or save")
+ print("PASS: Direct Modern selection and native resource review")
++
++-- Re-enabling a reviewed suite can leave the Modern preset active. It
++-- supplies its own bars, but the remaining native defaults still move.
++metrics.isSpanned, warningX = true, 0
++addon.HUDCompatibility.HasCustomActionBarAddon=function() return true end
++local permit=false
++addon.Bridges={HasRole=function(_,role) return permit and role=="hud.modernPreset" end}
++main:RefreshModernRoots()
++assert(warningX==0)
++permit=true
++main:RefreshModernRoots()
++assert(math.abs(warningX-(metrics.gameLeft+metrics.gameRight-UIParent:GetWidth())/2)<.01)
++metrics.isSpanned=false
++main:RefreshModernRoots()
++assert(warningX==0 and saves==0)
++print("PASS: opted-in provider leaves remaining Modern defaults with Mainhand")
+diff --git a/Bridges/EllesmereUI/Layout.lua b/Bridges/EllesmereUI/Layout.lua
+--- a/Bridges/EllesmereUI/Layout.lua
++++ b/Bridges/EllesmereUI/Layout.lua
+@@ -889,6 +889,22 @@
+             and key ~= "player" and key ~= "CDM_utility" then return false end
+     end
+     return true
++end
++
++-- When Offhand is re-enabled on the stock Modern preset, the linked HUD
++-- supplies its own units and bars. Leave translation of the remaining
++-- Blizzard defaults (including the menu and right column) to Mainhand.
++local function NativePreset()
++    local eui = _G.EllesmereUI
++    return eui and ModuleVersion(actionBars) == "10.2.5" and ReviewedHUD()
++        and _G.EABBar_MainBar and ElementFrame(eui, "MainBar") == _G.EABBar_MainBar
++        and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
++        and ForeverClassic(eui, API.GetMainhandRect())
++end
++if API.RegisterAddonData then
++    API.RegisterAddonData("EllesmereUI", {ownership = {
++        {role="hud.modernPreset", name=actionBars, detect={global="EllesmereUI", active=NativePreset}},
++    }})
+ end
+ 
+ -- Forever Classic links the player to the same area as the independent
+@@ -2280,6 +2296,134 @@
+ -- profile, and the locale keys of the provider's texts (Bridge.lua beside this
+ -- file names them).
+ local ns = API.GetBridgeNamespace("EllesmereUI")
++
++-- Forever Essentials and QoL can run without Action Bars or Unit Frames.
++-- Keep their transient anchors independent of the linked HUD and of each
++-- other. Only replace a verified default or our last translation of it.
++local alerts = {}
++local function FitAlert(key, frame, point, x, y, dx, dy, feedRect)
++    local old = alerts[key]
++    if old and old.frame ~= frame then
++        if SameOffset(CurrentPoint(old.frame), old.applied)
++            and not API.UpdateBridgePoint("EllesmereUI", "release."..key, old.frame, old.original) then return end
++        alerts[key], old = nil, nil
++    end
++    if not frame or not Scale(frame) or frame:GetParent() ~= UIParent or frame:IsProtected() then return end
++    local current = CurrentPoint(frame)
++    local original = old and SameOffset(current, old.applied) and old.original or current
++    -- The provider snaps its default to the pixel grid (260 became 259.81
++    -- at 70%). Retain the actual point for exact restoration and keep the
++    -- stricter ownership comparison above for points we have written.
++    if not original or original[1] ~= point or original[3] ~= point
++        or math.abs(original[4]-x) > .51 or math.abs(original[5]-y) > .51 then
++        alerts[key] = nil
++        return
++    end
++    local ratio = Scale(frame) / Scale(UIParent)
++    if feedRect then
++        -- Six default rows can cover the target portrait. Reserve the
++        -- hidden unit frames as well, so acquiring a target won't move loot.
++        local scale, obstacles = Scale(UIParent), {}
++        local bounds = FrameBounds(frame, scale)
++        if bounds then
++            for _, name in ipairs({"EllesmereUIUnitFrames_Target", "EllesmereUIUnitFrames_TargetTarget",
++                "EllesmereUIUnitFrames_Player", "EABBar_Bar4", "EABBar_Bar5", "ObjectiveTrackerFrame",
++                "EUI_CustomQuestTracker", "MinimapCluster"}) do
++                local f = _G[name]
++                local b = f and Scale(f) and (name:find("UnitFrames") or f:IsVisible()) and FrameBounds(f, scale)
++                if b then b.key = name; obstacles[#obstacles+1] = b end
++            end
++            local left = feedRect.right + original[4]*ratio - bounds.width
++            local bottom = feedRect.bottom + original[5]*ratio
++            -- Keep the provider's lower edge clear of the action bar rows.
++            local area = {left=feedRect.left, right=feedRect.right, bottom=bottom, top=feedRect.top}
++            local tx, ty = ClearPosition(left, bottom, bounds, area, obstacles, {})
++            dx, dy = dx + (tx-left), dy + (ty-bottom)
++        end
++    end
++    local target = {point, UIParent, point, original[4]+dx/ratio, original[5]+dy/ratio}
++    if not SameOffset(current, target) and API.UpdateBridgePoint("EllesmereUI", "fit."..key, frame, target) then
++        alerts[key] = {frame=frame, original=original, applied=target}
++    end
++end
++
++local function DefaultFeed(eui)
++    local feed = eui._LootFeed
++    if not feed or type(feed.Get) ~= "function" or not feed.Get("enabled") or feed.Get("pos")
++        or not eui.IsUnlockAnchored or eui.IsUnlockAnchored("EUI_LootFeed")
++        or ElementHidden(eui, "EUI_LootFeed") then return end
++    for _, link in pairs(EllesmereUIDB and EllesmereUIDB.unlockAnchors or {}) do
++        if type(link) == "table" and link.target == "EUI_LootFeed" then return end
++    end
++    return ElementFrame(eui, "EUI_LootFeed")
++end
++
++-- QoL 10.2.5 has no public handle for its lazily created warning. Identify
++-- the unique anonymous overlay by its own methods, text owner and factory
++-- dimensions, never by localized message text. Don't scan on every tick.
++local warning, inspected, watched
++local function FindWarning()
++    local found
++    for _, f in ipairs({UIParent:GetChildren()}) do
++        if type(f) == "table" and not f:IsForbidden() and not f:IsProtected()
++            and type(rawget(f, "_applySettings")) == "function" and type(rawget(f, "_show")) == "function"
++            and not f:GetName() and f:GetFrameStrata() == "HIGH" and f:GetFrameLevel() == 50
++            and math.abs(f:GetWidth()-400) < .01 and math.abs(f:GetHeight()-40) < .01 then
++            local text = rawget(f, "_text")
++            if type(text) == "table" and text.GetParent and text:GetParent() == f then
++                if found then return end
++                found = f
++            end
++        end
++    end
++    return found
++end
++
++local function RefreshWarning(eui, rect)
++    if not watched and hooksecurefunc then
++        -- ApplySettings reads this key immediately after resetting the
++        -- point, before Show. Also catches repairs, previews and Y edits.
++        watched = pcall(hooksecurefunc, eui, "QoLExtrasGet", function(key)
++            if key == "durWarnTextSize" then
++                inspected = nil
++                API.CallBridgeFeature("EllesmereUI", "alerts", ns.RefreshAlerts, true)
++            end
++        end)
++    end
++    if not warning and not inspected then
++        inspected = true
++        warning = FindWarning()
++    end
++    local y = warning and (eui.QoLExtrasGet("durWarnYOffset") or 250)
++    local frame = PublicNumber(y) and not eui.QoLExtrasGet("durWarnPos") and warning
++    FitAlert("durability", frame, "CENTER", 0, y, (rect.left+rect.right-rect.screenWidth)/2,
++        (rect.bottom+rect.top-rect.screenHeight)/2)
++end
++
++function ns.RefreshAlerts(warningOnly)
++    local eui = _G.EllesmereUI
++    if not eui or InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive()
++        or API.IsInputReserved() or eui._unlockActive or (eui.IsUnlockModeActive and eui:IsUnlockModeActive())
++        or (eui.SpecOverrides_EditSessionActive and eui.SpecOverrides_EditSessionActive()) then return end
++    local rect = API.IsEnabled() and ModuleVersion("EllesmereUI") == "10.2.5" and API.GetMainhandRect
++        and not API.IsNativeGamepadInterface() and not API.IsControllerOwned() and API.GetMainhandRect()
++    if rect and (rect.screenWidth ~= UIParent:GetWidth() or rect.screenHeight ~= UIParent:GetHeight()) then return end
++    local active = rect and rect.isSpanned and Scale(UIParent)
++        and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData()))
++    if active and type(eui.QoLExtrasGet) == "function" and type(eui._durWarnPreviewShown) == "function"
++        and ModuleVersion("EllesmereUIQoL") == "10.2.5" then
++        RefreshWarning(eui, rect)
++    else
++        FitAlert("durability")
++    end
++    if warningOnly then return end
++    if active and eui._LootFeed and ModuleVersion("EllesmereUIForeverEssentials") == "10.2.5" then
++        FitAlert("lootFeed", DefaultFeed(eui), "BOTTOMRIGHT", -320, 260, rect.right-rect.screenWidth, rect.bottom, rect)
++    else
++        FitAlert("lootFeed")
++    end
++end
++
+ -- A tall workspace chat can cover both the tracker and the bag buttons
+ -- when the game is restored to a single monitor.
+ function ns.RestoredChatObstacles()
+diff --git a/Bridges/EllesmereUI/Windows.lua b/Bridges/EllesmereUI/Windows.lua
+--- a/Bridges/EllesmereUI/Windows.lua
++++ b/Bridges/EllesmereUI/Windows.lua
+@@ -522,6 +522,9 @@
+     if ns.RefreshRecovery and _G.EllesmereUI then
+         API.CallBridgeFeature("EllesmereUI", "hudRecovery", ns.RefreshRecovery)
+     end
++    if ns.RefreshAlerts and _G.EllesmereUI then
++        API.CallBridgeFeature("EllesmereUI", "alerts", ns.RefreshAlerts)
++    end
+ end
+ 
+ -- 10.2's Forever Classic calls UseModernEditMode just before returning
+diff --git a/tests/forever-ellesmere-classic.lua b/tests/forever-ellesmere-classic.lua
+--- a/tests/forever-ellesmere-classic.lua
++++ b/tests/forever-ellesmere-classic.lua
+@@ -385,15 +385,17 @@
+     window(true)
+     for folder in pairs(versions) do
+         versions[folder]="10.2.50"
++        assert(not bridges:HasRole("hud.modernPreset"))
+         tick()
+         assert(cascades==before, "unreviewed "..folder)
+         versions[folder]="10.2.5"
+     end
+-    links.Bar2.offsetX=61; tick(); links.Bar2.offsetX=35
++    links.Bar2.offsetX=61; tick(); assert(not bridges:HasRole("hud.modernPreset")); links.Bar2.offsetX=35
+     combat=true; tick(); combat=false
+     profile.specOverrides={key=true}; tick(); profile.specOverrides=nil
+     assert(cascades==before)
+     tick(); tick()
++    assert(bridges:HasRole("hud.modernPreset"), "allow the remaining stock systems on Modern")
+     local mid=(rect.left+rect.right)/2
+     expect(main,mid-601); expect(player,mid-434.4); expect(target,mid+200.6)
+     assert(cascades==before+1)
+diff --git a/tests/forever-ellesmere-alerts.lua b/tests/forever-ellesmere-alerts.lua
+new file mode 100644
+--- /dev/null
++++ b/tests/forever-ellesmere-alerts.lua
+@@ -0,0 +1,105 @@
++-- Forever 71619. QoL and Forever Essentials can run without the HUD suite.
++local version, combat, children, scans, writes, cfg, feed = {}, false, {}, 0, 0, {}, {enabled=true}
++InCombatLockdown=function() return combat end
++C_AddOns={GetAddOnMetadata=function(name) return version[name] end}
++version.EllesmereUI, version.EllesmereUIForeverEssentials, version.EllesmereUIQoL="10.2.5","10.2.5","10.2.5"
++local addon={isForever=true,db={enabled=true}}
++local bridges=dofile("tests/support/core-bridges.lua").Load(addon,{
++    "Bridges/Shared/HUDGeometry.lua","Bridges/EllesmereUI/Layout.lua","Bridges/EllesmereUI/Windows.lua"})
++local r={screenWidth=3840,screenHeight=1080,left=0,right=1920,top=1080,bottom=0,isSpanned=true}
++addon.API.GetMainhandRect=function() return r end
++UIParent={GetWidth=function() return r.screenWidth end, GetHeight=function() return r.screenHeight end,
++    GetEffectiveScale=function() return .65 end, GetChildren=function() scans=scans+1; return unpack(children) end}
++local function frame(p,x,y)
++    local f={point={p,UIParent,p,x,y}, GetParent=function() return UIParent end,GetNumPoints=function() return 1 end,
++        GetEffectiveScale=UIParent.GetEffectiveScale, IsForbidden=function(self) return self.forbidden end,
++        IsProtected=function(self) return self.secure end, GetPoint=function(self) return unpack(self.point) end,
++        SetPoint=function(self,...) assert(not combat); self.point={...}; writes=writes+1 end}
++    children[#children+1]=f
++    return f
++end
++local function warning()
++    local f=frame("CENTER",0,250)
++    function f:_applySettings() end
++    function f:_show() end
++    function f:GetName() return self.name end
++    function f:GetWidth() return 399.99996948242 end
++    function f:GetHeight() return 39.999938964844 end
++    function f:GetFrameStrata() return "HIGH" end
++    function f:GetFrameLevel() return 50 end
++    f._text={GetParent=function() return f end}
++    return f
++end
++local loot=frame("BOTTOMRIGHT",-320,259.81)
++local decoy=warning()
++decoy.name="OtherAddon"
++local links,profile={},{}
++EllesmereUIDB={unlockAnchors=links}
++EllesmereUI={_LootFeed={Get=function(k) return feed[k] end}, QoLExtrasGet=function(k) return cfg[k] end,
++    _durWarnPreviewShown=function() end, GetActiveProfileData=function() return profile end,
++    IsUnlockAnchored=function(key) return links[key] end,
++    _unlockRegisteredElements={EUI_LootFeed={getFrame=function() assert(feed.enabled); return loot end}}}
++local hook
++hooksecurefunc=function(e,k,fn) assert(e==EllesmereUI and k=="QoLExtrasGet" and not hook); hook=fn end
++local function tick()
++    bridges:DisplaySettled()
++    assert(not bridges.errors.EllesmereUI,bridges.errors.EllesmereUI)
++end
++tick(); tick()
++assert(loot.point[4]==-2240 and decoy.point[4]==0 and scans==1 and writes==1)
++local warn=warning()
++hook("durWarnTextSize")
++assert(warn.point[4]==-960 and warn.point[5]==250 and scans==2)
++tick(); tick(); assert(writes==2 and scans==2)
++cfg.durWarnYOffset=131
++warn.point[4],warn.point[5]=0,131
++hook("durWarnTextSize")
++assert(warn.point[4]==-960 and warn.point[5]==131 and scans==2)
++r.left,r.right=1920,3840
++combat=true; tick(); combat=false
++assert(warn.point[4]==-960 and loot.point[4]==-2240)
++tick(); assert(warn.point[4]==960 and loot.point[4]==-320)
++r.left,r.bottom,r.screenHeight=0,1080,2160
++r.top=2160
++tick(); assert(warn.point[4]==0 and warn.point[5]==671 and loot.point[5]==1339.81)
++r.isSpanned=false; tick()
++assert(warn.point[5]==131 and loot.point[5]==259.81)
++r.isSpanned,r.right,r.bottom,r.top,r.screenHeight=true,1920,0,1080,1080
++feed.pos,cfg.durWarnPos={point="BOTTOMRIGHT"},{point="CENTER"}
++tick(); assert(loot.point[4]==-320 and warn.point[4]==0)
++feed.pos,cfg.durWarnPos=nil,nil
++links.other={target="EUI_LootFeed"}
++tick(); assert(loot.point[4]==-320 and warn.point[4]==-960)
++links.other=nil; links.EUI_LootFeed={target="other"}
++tick(); assert(loot.point[4]==-320)
++links.EUI_LootFeed=nil; feed.enabled=false; tick()
++feed.enabled=true; profile.specOverrides={custom=true}
++tick(); assert(warn.point[4]==0 and loot.point[4]==-320)
++profile.specOverrides=nil
++version.EllesmereUIQoL="10.2.50"
++tick(); assert(warn.point[4]==0 and loot.point[4]==-2240)
++version.EllesmereUIQoL="10.2.5"
++loot.point[4]=-77; warn.point[4]=66; tick()
++assert(loot.point[4]==-77 and warn.point[4]==66)
++loot.point[4],warn.point[4]=-320,0
++EllesmereUI._unlockActive=true; tick()
++assert(loot.point[4]==-320 and warn.point[4]==0)
++EllesmereUI._unlockActive=false; tick()
++assert(loot.point[4]==-2240 and warn.point[4]==-960)
++-- A full feed would cover the portrait and its small secondary unit.
++function loot:GetRect() return 3840+self.point[4]-300,self.point[5],300,226 end
++local function unit(left,bottom,w,h)
++    return {GetEffectiveScale=UIParent.GetEffectiveScale,
++        GetRect=function() return left,bottom,w,h end, IsVisible=function() return false end}
++end
++EllesmereUIUnitFrames_Target=unit(1160,355,235,70)
++EllesmereUIUnitFrames_TargetTarget=unit(1270,420,160,40)
++tick(); tick()
++assert(loot.point[4]==-2102 and loot.point[5]==259.81, "reserve the hidden pair with an 8-unit gap")
++ObjectiveTrackerFrame=unit(1600,160,320,800)
++function ObjectiveTrackerFrame:IsVisible() return true end
++tick()
++assert(loot.point[4]==-2248 and loot.point[5]==468, "clear the tracker and both unit frames")
++addon.db.enabled=false; tick()
++assert(loot.point[4]==-320 and warn.point[4]==0 and scans==2)
++print("PASS independent Forever loot and durability defaults, late creation, custom positions and restoration")

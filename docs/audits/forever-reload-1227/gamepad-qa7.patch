@@ -1,0 +1,364 @@
+diff --git a/Bridges/Chattynator/Bridge.lua b/Bridges/Chattynator/Bridge.lua
+--- a/Bridges/Chattynator/Bridge.lua
++++ b/Bridges/Chattynator/Bridge.lua
+@@ -14,7 +14,7 @@
+ if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterAddonData) ~= "function" then return end
+ 
+ API.RegisterAddonData("Chattynator", {
+-    settings = {chattyPadFit = {store = "character"}},
++    settings = {chattyPadFit = {store = "character"},chattyPadDeclined = {store = "character"}},
+     ownership = {
+         { role = "hud.chat", name = "Chattynator", order = 10, detect = { present = "Chattynator" } },
+         { role = "hud.layoutSignature", name = "Chattynator", order = 120, detect = { present = "Chattynator" } },
+@@ -114,11 +114,16 @@
+     end
+ end
+ 
++local function StopPadFit()
++    API.SetBridgeCharacterSetting("Chattynator","chattyPadDeclined",true)
++    API.SetBridgeCharacterSetting("Chattynator","chattyPadFit",nil)
++end
++
+ local function WatchDrag(frame, h)
+     if dragHooks[frame] then return end
+     local function Drag()
+         if fit and fit.frame == frame then
+-            if fit.right then API.SetBridgeCharacterSetting("Chattynator","chattyPadFit",nil) end
++            if fit.right then StopPadFit() end
+             manual = frame
+             API.CallBridgeFeature("Chattynator", "drag", ReleaseFit, h)
+         end
+@@ -217,6 +222,7 @@
+             ReleaseFit(h)
+         else
+             manual = nil
++            if request then API.SetBridgeCharacterSetting("Chattynator","chattyPadDeclined",nil) end
+         end
+     elseif Near(m.workspaceLeft,0) and Near(m.workspaceRight,m.gameLeft)
+         and x > 0 and x+w/2 < m.workspaceRight and x+w > m.workspaceRight and hgt-p[5] > height then
+@@ -405,6 +411,93 @@
+ 
+ API.GetBridgeNamespace("Chattynator").WorkspaceZone = ZoneChat
+ 
++-- At world entry the display debounce can still be pending after a reload.
++-- Only restore an approved native clamp on a verified, current rectangle.
++-- Never start a zone transfer or ask for consent from this early callback.
++function bridge:BeginSession()
++    if fit or correction or zone or state.frame or not _G.Chattynator or not API.IsEnabled()
++        or not API.GetBridgeCharacterSetting("Chattynator","chattyPadFit")
++        or InCombatLockdown() or API.IsLoggingOut() or not API.IsNativeGamepadInterface()
++        or API.IsControllerOwned() or API.IsInputReserved() or not GetPhysicalScreenSize then return end
++    local m, h, frame = API.GetViewportMetrics(), API.GetOptionsWindowHelpers(), PrimaryWindow()
++    local pw, ph = GetPhysicalScreenSize()
++    if not m or not h or not frame or not frame:IsShown() or not Near(m.physicalWidth,pw)
++        or not Near(m.physicalHeight,ph) or not Near(UIParent:GetWidth(),m.screenWidth)
++        or not Near(UIParent:GetHeight(),m.screenHeight) then return end
++    local aligned = m.isSpanned and m.topologyStatus == "READY" and m.paddedDualDisplay and m.controllerAimActive
++    local single = not m.isSpanned and (m.topologyStatus == "RESTORED" or m.topologyStatus == "MISMATCH")
++        and m.screenWidth < 2.5*m.screenHeight
++    if not aligned and not single then return end
++    width,height = m.screenWidth,m.screenHeight
++    metrics,restored = aligned and m or nil,single and m or nil
++    FitChat(frame,h,metrics)
++end
++
++local offerKey = "OFFHAND_PAD_CHAT_FIT"
++local candidate, shown
++local function SameOffer(a,b)
++    return a and b and a.frame == b.frame and a.profile == b.profile and Near(a.x,b.x) and Near(a.y,b.y)
++        and Near(a.w,b.w) and Near(a.h,b.h) and Near(a.playerX,b.playerX) and Near(a.playerY,b.playerY)
++        and Near(a.playerW,b.playerW) and Near(a.playerH,b.playerH) and Near(a.limit,b.limit)
++end
++
++local function OfferPlacement(frame,h)
++    if not frame or not h or fit or zone or correction or state.frame or manual == frame
++        or not API.IsEnabled() or API.IsLoggingOut() or InCombatLockdown() or API.IsGeometryTransitionActive()
++        or API.IsInputReserved() or API.GetBridgeCharacterSetting("Chattynator","chattyPadFit")
++        or API.GetBridgeCharacterSetting("Chattynator","chattyPadDeclined")
++        or (IsMouseButtonDown and IsMouseButtonDown("LeftButton"))
++        or (SettingsPanel and SettingsPanel:IsShown()) or (GameMenuFrame and GameMenuFrame:IsShown())
++        or (Offhand.Onboarding and Offhand.Onboarding.IsOpen and Offhand.Onboarding:IsOpen())
++        or (Offhand.Wizard and Offhand.Wizard.IsOpen and Offhand.Wizard:IsOpen()) then return end
++    local limit, placement = PadPlan(frame,h,metrics or restored,true)
++    if not limit or not hooksecurefunc or not frame:IsClampedToScreen() or frame:GetScale() ~= 1 then return end
++    local l,r,t,b = frame:GetClampRectInsets()
++    if l ~= 0 or r ~= 0 or t ~= 0 or b ~= 0 then return end
++    placement.frame,placement.limit = frame,limit
++    return placement
++end
++
++local function CheckOffer(frame,h)
++    if not StaticPopupDialogs or not API.ShowPopup or not GetTime then return end
++    if shown and not candidate then return end
++    local current = OfferPlacement(frame,h)
++    local popup = Offhand._gamepadSafePopup
++    if shown then
++        if not SameOffer(candidate,current) then
++            candidate = nil
++            if popup and popup.popupKey == offerKey then popup:Hide() end
++        end
++        return
++    end
++    if not current or (popup and popup.popupKey) then candidate = nil; return end
++    if not SameOffer(candidate,current) then
++        candidate = current
++        candidate.ready = GetTime()+2
++        return
++    end
++    if GetTime() < candidate.ready then return end
++    local offered = candidate
++    StaticPopupDialogs[offerKey] = {
++        offhandSetupPopup = true,
++        text = API.GetText("GAMEPAD_CHAT_FIT_PROMPT"),
++        button1 = API.GetText("GAMEPAD_CHAT_FIT_ACCEPT"),
++        button2 = API.GetText("GAMEPAD_CHAT_FIT_KEEP"),
++        OnAccept = function()
++            -- The shared card hides before click dispatch. Recheck both
++            -- frames in case the player changed profiles or moved either.
++            if SameOffer(offered,OfferPlacement(PrimaryWindow(),h)) then
++                API.RefreshBridge("Chattynator","padChatFit")
++            end
++        end,
++        OnCancel = function()
++            if not API.GetBridgeCharacterSetting("Chattynator","chattyPadFit") then StopPadFit() end
++        end,
++        OnHide = function() candidate = nil end,
++    }
++    shown = API.ShowPopup(offerKey,nil,nil,nil,metrics or restored) and true or false
++end
++
+ function bridge:Refresh(reason)
+     if reason == "map" then return end
+     if API.IsGeometryTransitionActive() then width = nil; return end
+@@ -424,6 +517,8 @@
+     if correction and not restored then KeepClamp(h) end
+     local frame = PrimaryWindow()
+     local zones = Offhand.WorkspaceZones
++    if (candidate or ((metrics or restored) and frame and API.IsNativeGamepadInterface()))
++        and reason ~= "padChatFit" then CheckOffer(frame,h) end
+     if zones and API.IsEnabled() and zones:HasPanel("PrimaryChatWindow") then
+         -- HasPanel reports the saved assignment even when ZoneChat:GetWindow
+         -- is unavailable in the native Gamepad interface.
+@@ -525,7 +620,7 @@
+     elseif InCombatLockdown() or API.IsGeometryTransitionActive() or API.IsLoggingOut() then
+         API.Print("Try again out of combat once the display has settled.")
+     elseif cmd == "off" then
+-        API.SetBridgeCharacterSetting("Chattynator","chattyPadFit",nil)
++        StopPadFit()
+         if fit and fit.right then ReleaseFit(API.GetOptionsWindowHelpers()) end
+         API.Print("Gamepad chat adjustment disabled.")
+     else
+diff --git a/tests/forever-chattynator-gamepad.lua b/tests/forever-chattynator-gamepad.lua
+--- a/tests/forever-chattynator-gamepad.lua
++++ b/tests/forever-chattynator-gamepad.lua
+@@ -107,4 +107,67 @@
+ m.gameLeft=2000;command("fit");clear();m.gameLeft=1950
+ command("fit");fitted()
+ chat:SetClampRectInsets(0,31,0,0);refresh();command("off");assert(chat.inset==31)
++chat:SetClampRectInsets(0,0,0,0)
++command("fit");fitted();command("off");clear()
++-- An existing approval may run before the display debounce, only with
++-- current, authoritative UI and physical dimensions.
++m.isSpanned,m.topologyStatus=true,"READY"
++m.screenWidth,m.screenHeight,m.physicalWidth,m.physicalHeight=screen,1097,7680,1440
++api.GetViewportMetrics=function() return m end
++local pending,physical=true,2560
++api.IsGeometryTransitionActive=function() return pending end
++GetPhysicalScreenSize=function() return physical,1440 end
++OffhandCharDB.chattyPadDeclined=nil
++OffhandCharDB.chattyPadFit={profile="DEFAULT",x=-270,y=16,w=500,h=502,playerX=-185,playerY=295,playerW=232,playerH=100}
++bridges:BeginSession();clear()
++physical=7680
++combat=true;bridges:BeginSession();clear()
++combat=false;bridges:BeginSession();fitted()
++pending=false;refresh();fitted()
++command("off");clear()
++local clock,offers=0,0
++GetTime=function() return clock end
++StaticPopupDialogs={}
++api.GetText=function(k) return k end
++local popup={}
++addon._gamepadSafePopup=popup
++function popup:Hide()
++    self.popupKey=nil
++    self.definition.OnHide()
++end
++api.ShowPopup=function(k)
++    assert(not combat and not popup.popupKey)
++    popup.popupKey=k;popup.definition=assert(StaticPopupDialogs[k])
++    offers=offers+1
++    return popup
++end
++local function wait()
++    refresh();clock=clock+3;refresh()
++end
++wait();assert(offers==0,"explicit off is also a decline")
++OffhandCharDB.chattyPadDeclined=nil
++combat=true;wait();combat=false;assert(offers==0)
++editing=true;wait();editing=false;assert(offers==0)
++popup.popupKey="RESTORE";wait();assert(offers==0);popup.popupKey=nil
++chat.point[4]=-700;wait();assert(offers==0);chat.point[4]=-270
++refresh(); assert(offers==0);clock=clock+3;refresh()
++assert(offers==1 and popup.popupKey=="OFFHAND_PAD_CHAT_FIT")
++clear();popup:Hide();popup.definition.OnCancel();wait()
++assert(offers==1 and OffhandCharDB.chattyPadDeclined);clear()
++local function newSession()
++    local fresh={isForever=true,db={enabled=true},modules=addon.modules,_gamepadSafePopup=popup}
++    local b=dofile("tests/support/core-bridges.lua").Load(fresh)
++    for _,k in ipairs({"IsForeverClient","IsNativeGamepadInterface","IsControllerOwned","IsLoggingOut",
++        "IsGeometryTransitionActive","IsHUDEditing","GetOptionsMetrics","GetViewportMetrics","ShowPopup","GetText",
++        "GetOptionsWindowHelpers"}) do fresh.API[k]=api[k] end
++    assert(loadfile("Bridges/Chattynator/Bridge.lua"))("Offhand",fresh)
++    bridges=b
++    wait()
++end
++newSession();assert(offers==1);clear()
++OffhandCharDB.chattyPadDeclined=nil;newSession();assert(offers==2)
++chat.point[4]=-280;popup:Hide();popup.definition.OnAccept();clear()
++assert(not OffhandCharDB.chattyPadFit,"stale accept")
++chat.point[4]=-270;newSession();assert(offers==3)
++popup:Hide();popup.definition.OnAccept();fitted();wait();assert(offers==3)
+ print("PASS Chattynator Gamepad placement, persistence and ownership")
+diff --git a/Locales/deDE.lua b/Locales/deDE.lua
+--- a/Locales/deDE.lua
++++ b/Locales/deDE.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "Wähle einen eindeutigen Namen mit höchstens 64 Bytes ohne senkrechte Striche oder Steuerzeichen."
+ L.CONTROLLER_SPAN_ON_HINT = "Controller-Oberfläche aktiviert. Für präziseres Zielen und genauere Pings auf Mainhand aktiviere in Companion „Align Gamepad Aim“, klicke auf „Span WoW Now“ und gib /reload ein. Das größere WoW-Fenster kann die Bildrate senken. Companion zeigt vor der Bestätigung die zusätzlichen Pixel an und merkt sich die Wahl für das automatische Aufspannen."
+ L.CONTROLLER_SPAN_WHY = "Warum ausrichten?"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator verdeckt deinen Spielerrahmen. Soll der Chat für diesen Charakter im Gamepad-Modus links neben dem Rahmen stehen?\n\nDie gespeicherte Chatposition und das Tastaturlayout bleiben unverändert. Mit /ohpadchat off machst du das rückgängig."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "Chat verschieben"
++L.GAMEPAD_CHAT_FIT_KEEP = "Position behalten"
+ L.CONTROLLER_SPAN_EXPLANATION = "In Forever richtet Blizzard das Gamepad am gesamten WoW-Fenster aus. Erstreckt es sich über zwei Bildschirme, kann der weiße Punkt auf Mainhand über einem NSC liegen, während der Ping an einer anderen Stelle landet.\n\nAddons können in diesem Build den Punkt verschieben. Für die horizontale Position des eigentlichen Zielpunkts bietet Blizzard keine Einstellung. Companion erweitert das WoW-Fenster, damit der Zielpunkt auf Mainhand stimmt. Die zusätzlichen Pixel können die Bildrate senken."
+ L.CONTROLLER_SPAN_OFF_HINT = "Tastatur und Maus aktiviert. Für ein kleineres Fenster deaktiviere in Companion „Align Gamepad Aim“, klicke auf „Span WoW Now“ und gib /reload ein."
+ L.RENDER_SCALE_TITLE = "Renderskalierung"
+diff --git a/Locales/enUS.lua b/Locales/enUS.lua
+--- a/Locales/enUS.lua
++++ b/Locales/enUS.lua
+@@ -52,6 +52,9 @@
+ L.LAYOUT_LIBRARY_NAME = "Choose a unique name of up to 64 bytes without vertical bars or control characters."
+ L.CONTROLLER_SPAN_ON_HINT = "Switched to Gamepad UI. For improved Mainhand targeting and Ping accuracy, enable Align Gamepad Aim in Companion, click Span WoW Now, then type /reload. This can lower FPS because WoW draws a larger window. Companion previews the extra pixels before you confirm and remembers your choice for auto-span."
+ L.CONTROLLER_SPAN_WHY = "Why align aim?"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator covers your player frame. Move chat to its left in Gamepad mode for this character?\n\nYour saved chat position and keyboard layout will stay the same. You can undo this with /ohpadchat off."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "Move chat"
++L.GAMEPAD_CHAT_FIT_KEEP = "Keep position"
+ L.CONTROLLER_SPAN_EXPLANATION = "In Forever, Blizzard uses the full WoW window to position gamepad aim. When WoW spans two displays, the white dot can sit over an NPC on Mainhand while a targeted ping lands elsewhere.\n\nOn this build, addons can move the dot, but Blizzard exposes no horizontal setting for the underlying aim point. Companion adds padding to the WoW window so native aim lines up with Mainhand. WoW renders the extra pixels, which can lower FPS."
+ L.CONTROLLER_SPAN_OFF_HINT = "Switched to keyboard and mouse. To reduce the window size, clear Align Gamepad Aim in Companion, click Span WoW Now, then type /reload."
+ L.RENDER_SCALE_TITLE = "Render scale"
+diff --git a/Locales/esES.lua b/Locales/esES.lua
+--- a/Locales/esES.lua
++++ b/Locales/esES.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "Elige un nombre único de hasta 64 bytes sin barras verticales ni caracteres de control."
+ L.CONTROLLER_SPAN_ON_HINT = "Has cambiado a la interfaz de mando. Para mejorar la puntería y la precisión de los pings en Mainhand, activa «Align Gamepad Aim» en Companion, pulsa «Span WoW Now» y escribe /reload. La ventana más grande puede reducir los FPS. Companion muestra los píxeles adicionales antes de confirmar y recuerda tu elección para la expansión automática."
+ L.CONTROLLER_SPAN_WHY = "¿Por qué alinear la mira?"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator tapa el marco de tu personaje. ¿Quieres mover el chat a la izquierda del marco en el modo mando solo para este personaje?\n\nSe conservarán la posición guardada del chat y la distribución del teclado. Usa /ohpadchat off para deshacer el cambio."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "Mover chat"
++L.GAMEPAD_CHAT_FIT_KEEP = "Mantener posición"
+ L.CONTROLLER_SPAN_EXPLANATION = "En Forever, Blizzard usa toda la ventana de WoW para situar la mira del mando. Si la ventana ocupa dos pantallas, el punto blanco puede estar sobre un PNJ en Mainhand y el ping aparecer en otro sitio.\n\nEn esta versión, los addons pueden mover el punto blanco. Blizzard no ofrece un ajuste horizontal para el punto de mira real. Companion amplía la ventana para alinear la mira con Mainhand. Dibujar esos píxeles adicionales puede reducir los FPS."
+ L.CONTROLLER_SPAN_OFF_HINT = "Has cambiado a teclado y ratón. Para reducir el tamaño de la ventana, desactiva «Align Gamepad Aim» en Companion, pulsa «Span WoW Now» y escribe /reload."
+ L.RENDER_SCALE_TITLE = "Escala de renderizado"
+diff --git a/Locales/esMX.lua b/Locales/esMX.lua
+--- a/Locales/esMX.lua
++++ b/Locales/esMX.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "Elige un nombre único de hasta 64 bytes sin barras verticales ni caracteres de control."
+ L.CONTROLLER_SPAN_ON_HINT = "Has cambiado a la interfaz de mando. Para mejorar la puntería y la precisión de los pings en Mainhand, activa «Align Gamepad Aim» en Companion, pulsa «Span WoW Now» y escribe /reload. La ventana más grande puede reducir los FPS. Companion muestra los píxeles adicionales antes de confirmar y recuerda tu elección para la expansión automática."
+ L.CONTROLLER_SPAN_WHY = "¿Por qué alinear la mira?"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator cubre el marco de tu personaje. ¿Quieres mover el chat a la izquierda del marco en modo control solo para este personaje?\n\nSe conservarán la posición guardada del chat y la distribución del teclado. Usa /ohpadchat off para deshacer el cambio."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "Mover chat"
++L.GAMEPAD_CHAT_FIT_KEEP = "Conservar posición"
+ L.CONTROLLER_SPAN_EXPLANATION = "En Forever, Blizzard usa toda la ventana de WoW para ubicar la mira del control. Si la ventana abarca dos pantallas, el punto blanco puede estar sobre un PNJ en Mainhand y el ping aparecer en otro lugar.\n\nEn esta versión, los addons pueden mover el punto blanco. Blizzard no ofrece un ajuste horizontal para el punto de mira real. Companion amplía la ventana para alinear la mira con Mainhand. Mostrar esos píxeles adicionales puede reducir los FPS."
+ L.CONTROLLER_SPAN_OFF_HINT = "Has cambiado a teclado y mouse. Para reducir el tamaño de la ventana, desactiva «Align Gamepad Aim» en Companion, pulsa «Span WoW Now» y escribe /reload."
+ L.RENDER_SCALE_TITLE = "Escala de renderizado"
+diff --git a/Locales/frFR.lua b/Locales/frFR.lua
+--- a/Locales/frFR.lua
++++ b/Locales/frFR.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "Choisissez un nom unique de 64 octets maximum sans barres verticales ni caractères de contrôle."
+ L.CONTROLLER_SPAN_ON_HINT = "Interface manette activée. Pour améliorer la visée et la précision des pings sur Mainhand, cochez « Align Gamepad Aim » dans Companion, cliquez sur « Span WoW Now », puis tapez /reload. La fenêtre agrandie peut réduire les IPS. Companion affiche les pixels supplémentaires avant confirmation et mémorise ce choix pour l’extension automatique."
+ L.CONTROLLER_SPAN_WHY = "Pourquoi aligner la visée ?"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator masque le cadre de votre personnage. Déplacer la discussion à gauche du cadre en mode manette pour ce personnage uniquement ?\n\nLa position enregistrée et la disposition en mode clavier seront conservées. Tapez /ohpadchat off pour annuler."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "Déplacer"
++L.GAMEPAD_CHAT_FIT_KEEP = "Garder la position"
+ L.CONTROLLER_SPAN_EXPLANATION = "Sur Forever, Blizzard utilise toute la fenêtre de WoW pour positionner la visée à la manette. Si la fenêtre s’étend sur deux écrans, le point blanc peut se trouver sur un PNJ de Mainhand alors que le ping apparaît ailleurs.\n\nDans cette version, les addons peuvent déplacer le point blanc. Blizzard ne propose aucun réglage horizontal du point de visée réel. Companion agrandit la fenêtre pour aligner la visée sur Mainhand. Les pixels supplémentaires à afficher peuvent réduire les IPS."
+ L.CONTROLLER_SPAN_OFF_HINT = "Interface clavier et souris activée. Pour réduire la taille de la fenêtre, décochez « Align Gamepad Aim » dans Companion, cliquez sur « Span WoW Now », puis tapez /reload."
+ L.RENDER_SCALE_TITLE = "Échelle de rendu"
+diff --git a/Locales/itIT.lua b/Locales/itIT.lua
+--- a/Locales/itIT.lua
++++ b/Locales/itIT.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "Scegli un nome univoco di massimo 64 byte senza barre verticali o caratteri di controllo."
+ L.CONTROLLER_SPAN_ON_HINT = "Interfaccia controller attivata. Per migliorare la mira e la precisione dei ping su Mainhand, attiva «Align Gamepad Aim» in Companion, premi «Span WoW Now» e digita /reload. La finestra più grande può ridurre gli FPS. Companion mostra i pixel aggiuntivi prima della conferma e ricorda la scelta per l’estensione automatica."
+ L.CONTROLLER_SPAN_WHY = "Perché allineare la mira?"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator copre il riquadro del personaggio. Spostare la chat a sinistra del riquadro in modalità controller solo per questo personaggio?\n\nLa posizione salvata della chat e la disposizione in modalità tastiera resteranno invariate. Usa /ohpadchat off per annullare."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "Sposta chat"
++L.GAMEPAD_CHAT_FIT_KEEP = "Mantieni posizione"
+ L.CONTROLLER_SPAN_EXPLANATION = "In Forever, Blizzard usa l’intera finestra di WoW per posizionare la mira del controller. Se la finestra occupa due schermi, il punto bianco può trovarsi su un PNG in Mainhand mentre il ping appare altrove.\n\nIn questa versione gli addon possono spostare il punto bianco. Blizzard non offre una regolazione orizzontale del punto di mira effettivo. Companion amplia la finestra per allineare la mira con Mainhand. I pixel aggiuntivi da disegnare possono ridurre gli FPS."
+ L.CONTROLLER_SPAN_OFF_HINT = "Sei passato a mouse e tastiera. Per ridurre le dimensioni della finestra, disattiva «Align Gamepad Aim» in Companion, premi «Span WoW Now» e digita /reload."
+ L.RENDER_SCALE_TITLE = "Scala di rendering"
+diff --git a/Locales/koKR.lua b/Locales/koKR.lua
+--- a/Locales/koKR.lua
++++ b/Locales/koKR.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "세로줄이나 제어 문자 없이 64바이트 이내의 고유한 이름을 입력하세요."
+ L.CONTROLLER_SPAN_ON_HINT = "게임패드 UI로 전환했습니다. Mainhand에서 대상을 더 정확하게 조준하고 핑을 찍으려면 Companion에서 Align Gamepad Aim을 켜고 Span WoW Now를 누른 뒤 /reload를 입력하세요. 창이 커져 FPS가 낮아질 수 있습니다. Companion은 확인 전에 추가 픽셀 수를 표시하며 자동 확장에도 이 설정을 사용합니다."
+ L.CONTROLLER_SPAN_WHY = "조준 정렬이 필요한 이유"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator가 플레이어 창을 가리고 있습니다. 이 캐릭터의 게임패드 모드에서 채팅창을 플레이어 창 왼쪽으로 옮길까요?\n\n저장된 채팅창 위치와 키보드 모드 배치는 유지됩니다. /ohpadchat off 명령으로 되돌릴 수 있습니다."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "채팅창 이동"
++L.GAMEPAD_CHAT_FIT_KEEP = "위치 유지"
+ L.CONTROLLER_SPAN_EXPLANATION = "Forever에서 블리자드는 WoW 창 전체를 기준으로 게임패드 조준 위치를 정합니다. 창이 두 모니터에 걸쳐 있으면 Mainhand의 흰 점이 NPC 위에 있어도 대상 핑은 다른 곳에 찍힐 수 있습니다.\n\n이 버전에서는 애드온으로 흰 점을 옮길 수 있지만, 블리자드는 실제 조준 위치를 좌우로 조정하는 설정을 제공하지 않습니다. Companion은 WoW 창에 여백을 추가해 실제 조준 위치를 Mainhand에 맞춥니다. 추가 픽셀을 그리므로 FPS가 낮아질 수 있습니다."
+ L.CONTROLLER_SPAN_OFF_HINT = "키보드 및 마우스로 전환했습니다. 창 크기를 줄이려면 Companion에서 Align Gamepad Aim을 끄고 Span WoW Now를 누른 뒤 /reload를 입력하세요."
+ L.RENDER_SCALE_TITLE = "렌더링 비율"
+diff --git a/Locales/ptBR.lua b/Locales/ptBR.lua
+--- a/Locales/ptBR.lua
++++ b/Locales/ptBR.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "Escolha um nome exclusivo de até 64 bytes sem barras verticais nem caracteres de controle."
+ L.CONTROLLER_SPAN_ON_HINT = "Interface de controle ativada. Para melhorar a mira e a precisão dos pings no Mainhand, marque “Align Gamepad Aim” no Companion, clique em “Span WoW Now” e digite /reload. A janela maior pode reduzir os FPS. O Companion mostra os pixels extras antes da confirmação e salva a escolha para a expansão automática."
+ L.CONTROLLER_SPAN_WHY = "Por que alinhar a mira?"
++L.GAMEPAD_CHAT_FIT_PROMPT = "O Chattynator cobre o quadro do jogador. Mover o bate-papo para a esquerda do quadro no modo controle só para este personagem?\n\nA posição salva do bate-papo e o layout do modo teclado serão mantidos. Use /ohpadchat off para desfazer."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "Mover bate-papo"
++L.GAMEPAD_CHAT_FIT_KEEP = "Manter posição"
+ L.CONTROLLER_SPAN_EXPLANATION = "No Forever, a Blizzard usa a janela inteira do WoW para posicionar a mira do controle. Quando a janela ocupa duas telas, o ponto branco pode ficar sobre um PNJ no Mainhand e o ping aparecer em outro lugar.\n\nNesta versão, os addons podem mover o ponto branco. A Blizzard não oferece um ajuste horizontal para o ponto de mira real. O Companion amplia a janela para alinhar a mira ao Mainhand. Renderizar esses pixels extras pode reduzir o FPS."
+ L.CONTROLLER_SPAN_OFF_HINT = "Você mudou para teclado e mouse. Para reduzir o tamanho da janela, desmarque “Align Gamepad Aim” no Companion, clique em “Span WoW Now” e digite /reload."
+ L.RENDER_SCALE_TITLE = "Escala de renderização"
+diff --git a/Locales/ruRU.lua b/Locales/ruRU.lua
+--- a/Locales/ruRU.lua
++++ b/Locales/ruRU.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "Введите уникальное имя до 64 байт без вертикальных черт и управляющих символов."
+ L.CONTROLLER_SPAN_ON_HINT = "Включён интерфейс геймпада. Чтобы точнее выбирать цели и ставить метки на Mainhand, включите Align Gamepad Aim в Companion, нажмите Span WoW Now и введите /reload. Увеличенное окно может снизить FPS. Перед подтверждением Companion покажет дополнительные пиксели и запомнит выбор для автоматического растягивания."
+ L.CONTROLLER_SPAN_WHY = "Зачем это нужно?"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator закрывает рамку игрока. Переместить чат влево от рамки в режиме геймпада только для этого персонажа?\n\nСохранённое положение чата и раскладка в режиме клавиатуры не изменятся. Для отмены введите /ohpadchat off."
++L.GAMEPAD_CHAT_FIT_ACCEPT = "Сдвинуть чат"
++L.GAMEPAD_CHAT_FIT_KEEP = "Оставить на месте"
+ L.CONTROLLER_SPAN_EXPLANATION = "В Forever Blizzard рассчитывает положение прицела геймпада по всему окну WoW. Когда окно занимает два экрана, белая точка на Mainhand может быть наведена на персонажа, а метка появится в другом месте.\n\nВ этой версии аддоны могут перемещать белую точку. Blizzard не предоставляет настройки для смещения самого прицела по горизонтали. Companion расширяет окно, чтобы совместить прицел с точкой на Mainhand. Отрисовка дополнительных пикселей может снизить FPS."
+ L.CONTROLLER_SPAN_OFF_HINT = "Вы переключились на клавиатуру и мышь. Чтобы уменьшить окно, отключите Align Gamepad Aim в Companion, нажмите Span WoW Now и введите /reload."
+ L.RENDER_SCALE_TITLE = "Масштаб рендеринга"
+diff --git a/Locales/zhCN.lua b/Locales/zhCN.lua
+--- a/Locales/zhCN.lua
++++ b/Locales/zhCN.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "请输入不重复的名称，最多 64 字节，不能含有竖线或控制字符。"
+ L.CONTROLLER_SPAN_ON_HINT = "已切换到手柄界面。若要提高 Mainhand 上的瞄准和标记精度，请在 Companion 中勾选 Align Gamepad Aim，点击 Span WoW Now，然后输入 /reload。 窗口变大可能降低帧率。Companion 会在确认前显示增加的像素，并记住此选项供自动跨屏使用。"
+ L.CONTROLLER_SPAN_WHY = "为什么要对齐准星？"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator 遮住了玩家头像框。要在此角色的手柄模式下将聊天窗口移到头像框左侧吗？\n\n已保存的聊天窗口位置和键盘模式布局不会改变。输入 /ohpadchat off 可撤销。"
++L.GAMEPAD_CHAT_FIT_ACCEPT = "移动聊天窗口"
++L.GAMEPAD_CHAT_FIT_KEEP = "保留位置"
+ L.CONTROLLER_SPAN_EXPLANATION = "在 Forever 中，暴雪根据整个 WoW 窗口确定手柄的瞄准位置。当窗口横跨两台显示器时，Mainhand 上的白点可能对准了 NPC，但目标标记却落在别处。\n\n在此版本中，插件可以移动白点，但暴雪没有提供水平调整实际瞄准点的设置。Companion 会给 WoW 窗口增加边距，让实际瞄准点与 Mainhand 上的白点对齐。渲染额外的像素可能会降低帧率。"
+ L.CONTROLLER_SPAN_OFF_HINT = "已切换到键盘和鼠标。要缩小窗口，请在 Companion 中取消勾选 Align Gamepad Aim，点击 Span WoW Now，然后输入 /reload。"
+ L.RENDER_SCALE_TITLE = "渲染比例"
+diff --git a/Locales/zhTW.lua b/Locales/zhTW.lua
+--- a/Locales/zhTW.lua
++++ b/Locales/zhTW.lua
+@@ -40,6 +40,9 @@
+ L.LAYOUT_LIBRARY_NAME = "請輸入不重複的名稱，最多 64 位元組，不能含有直線或控制字元。"
+ L.CONTROLLER_SPAN_ON_HINT = "已切換至控制器介面。若要提升 Mainhand 上的瞄準與標記精準度，請在 Companion 中勾選 Align Gamepad Aim，按下 Span WoW Now，再輸入 /reload。 視窗變大可能降低幀率。Companion 會在確認前顯示增加的像素，並記住此選項供自動跨螢幕使用。"
+ L.CONTROLLER_SPAN_WHY = "為什麼要對齊準星？"
++L.GAMEPAD_CHAT_FIT_PROMPT = "Chattynator 遮住了玩家頭像框。是否要在此角色的控制器模式下將聊天視窗移到頭像框左側？\n\n已儲存的聊天視窗位置與鍵盤模式配置不會變更。輸入 /ohpadchat off 即可復原。"
++L.GAMEPAD_CHAT_FIT_ACCEPT = "移動聊天視窗"
++L.GAMEPAD_CHAT_FIT_KEEP = "保留位置"
+ L.CONTROLLER_SPAN_EXPLANATION = "在 Forever 中，暴雪會根據整個 WoW 視窗決定控制器的瞄準位置。當視窗橫跨兩個螢幕時，Mainhand 上的白點可能對準了 NPC，目標標記卻落在別處。\n\n在這個版本中，插件可以移動白點，但暴雪沒有提供水平調整實際瞄準點的設定。Companion 會在 WoW 視窗加上邊距，讓實際瞄準點與 Mainhand 上的白點對齊。繪製額外的像素可能會降低幀率。"
+ L.CONTROLLER_SPAN_OFF_HINT = "已切換至鍵盤與滑鼠。若要縮小視窗，請在 Companion 中取消勾選 Align Gamepad Aim，按下 Span WoW Now，再輸入 /reload。"
+ L.RENDER_SCALE_TITLE = "算圖比例"

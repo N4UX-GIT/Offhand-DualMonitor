@@ -1,0 +1,227 @@
+diff --git a/Core/Canvas.lua b/Core/Canvas.lua
+--- a/Core/Canvas.lua
++++ b/Core/Canvas.lua
+@@ -994,11 +994,12 @@
+         end
+         -- On Forever, requesting a native slot for either saved menu can
+         -- dismiss the independent map restored earlier in this same pass.
+-        -- Recheck its live position here. The user may have moved or closed it.
++        -- An external map can reach the workspace after its first visibility
++        -- sample. Check the live root again without reopening or moving it.
+         local keepWorkspaceMap = Offhand.isForever and db.independentWorkspacePanels
+             and ((name == "CharacterFrame" and frame == _G.CharacterFrame)
+                 or (name == "LFGParentFrame" and frame == _G.LFGParentFrame))
+-            and db.openWorkspacePanels.WorldMapFrame
++            and not (db.savedMainPositions and db.savedMainPositions.WorldMapFrame)
+             and FrameState.ReadForTransition(WorldMapFrame, "IsShown")
+             and FrameState.ReadForTransition(WorldMapFrame, Canvas.IsFrameOnWorkspace)
+         if not opened and (retailStandalone or keepWorkspaceMap) and db.independentWorkspacePanels and frame.Show then
+diff --git a/Core/BagPersistence.lua b/Core/BagPersistence.lua
+--- a/Core/BagPersistence.lua
++++ b/Core/BagPersistence.lua
+@@ -756,6 +756,13 @@
+                     local saved = GetRecord(Offhand.db)
+                     local original = type(saved) == "table" and saved[name]
+                     snapshot = snapshot or {}
++                    -- Canvas always stores a top edge. Its position format can
++                    -- omit the bag version, which would trigger the Beta 18
++                    -- bottom-edge conversion again on the next restore.
++                    if previous and previous.x and previous.y and not previous.coordinateVersion then
++                        previous = CopyPosition(previous)
++                        previous.coordinateVersion = 2
++                    end
+                     snapshot[name] = previous or original or {zoneOpen = true}
+                 elseif currentMetrics and currentMetrics.isSpanned and Offhand.Canvas and Offhand.Canvas.RecoverTemporaryBag
+                     and Offhand.Canvas:RecoverTemporaryBag(frame, previous, not passive) then
+diff --git a/tests/bridges-contract.lua b/tests/bridges-contract.lua
+--- a/tests/bridges-contract.lua
++++ b/tests/bridges-contract.lua
+@@ -2553,6 +2553,15 @@
+     bags:Capture()
+     local name, position = bags:GetSavedPosition()
+     assert(name == "BetaRootMain" and position == ordinary, "Reopening restores the ordinary position record")
++    -- Canvas positions use the top edge even when the persistent position
++    -- format omits the bag snapshot version. Do not add a bag height on load.
++    local canvasPosition = {x=42, y=73, canvasHeight=600}
++    engine.db.savedWorkspacePositions.BetaRootMain = canvasPosition
++    bags:Capture()
++    name, position = bags:GetSavedPosition()
++    assert(position.coordinateVersion == 2 and position.y == 73 and not canvasPosition.coordinateVersion,
++        "A zoned bag keeps its ordinary top edge without editing the Canvas record")
++    assert(bags:NormalizePosition(position, betaRoot).y == 73)
+     engine.db.syntheticRecord, engine.db.savedWorkspacePositions.BetaRootMain = {}, nil
+     bags:Capture()
+     name, position = bags:GetSavedPosition()
+diff --git a/Core/Init.lua b/Core/Init.lua
+--- a/Core/Init.lua
++++ b/Core/Init.lua
+@@ -1803,6 +1803,11 @@
+         -- PLAYER_LEAVING_WORLD, during /reload. Capture once per transition so
+         -- a later teardown event cannot replace the visible snapshot with an
+         -- empty one after Blizzard has already hidden its panels.
++        -- A second reload can interrupt the first display pass. The workspace
++        -- map is still hidden until that pass consumes this profile's request.
++        local pendingReloadMap = Offhand.isForever and Offhand._displayGeometryTransitionActive
++            and Offhand.Canvas and Offhand.Canvas.workspaceRestorePending
++            and Offhand.Canvas.reloadMapProfile == Offhand.db
+         if event == "PLAYER_LOGOUT" then BeginLogout() end
+         if Offhand.Canvas then Offhand.Canvas.reloadMapProfile = nil end
+         if Offhand._openPanelsCapturedForTransition then return end
+@@ -1846,7 +1851,9 @@
+                     -- tracked toggle. Sample the root's own shown flag, even
+                     -- when its parent is hidden during the transition.
+                     local shown = read(frame, "IsShown")
+-                    if shown ~= nil then Offhand.db.openWorkspacePanels[name] = shown or nil end
++                    local waiting = name == "WorldMapFrame" and pendingReloadMap
++                        and Offhand.db.openWorkspacePanels[name]
++                    if shown ~= nil and not waiting then Offhand.db.openWorkspacePanels[name] = shown or nil end
+                 elseif not foreverNativeBackpack and read(frame, "IsVisible") then
+                     Offhand.db.openWorkspacePanels[name] = true
+                 end
+diff --git a/tests/forever-workspace-restart.lua b/tests/forever-workspace-restart.lua
+--- a/tests/forever-workspace-restart.lua
++++ b/tests/forever-workspace-restart.lua
+@@ -149,9 +149,13 @@
+             target:Show()
+         end
+         assert(addon.Canvas:QueuePersistentPanelRestore(f, name))
++        -- The map owner can move the window from outside the visible span
++        -- after the first visibility sample and before the delayed menu.
++        if scenario == "late" then addon.db.openWorkspacePanels.WorldMapFrame=nil end
++        if scenario == "owned" then addon.db.savedMainPositions.WorldMapFrame={x=1800,y=400} end
+         settle()
+         assert(f.opens == 1)
+-        if scenario == "workspace" then
++        if scenario == "workspace" or scenario == "late" then
+             assert(native == 0 and WorldMapFrame:IsShown() and WorldMapFrame.opens == 1, name)
+         else
+             assert(native == 1, scenario)
+@@ -159,10 +163,42 @@
+         ShowUIPanel, LFGParentFrame, UIPanelWindows.LFGParentFrame = oldShow, nil, oldGroup
+     end
+     for _, name in ipairs({"CharacterFrame","LFGParentFrame"}) do
+-        for _, scenario in ipairs({"workspace","shared","main","closed","unknown"}) do
++        for _, scenario in ipairs({"workspace","late","owned","shared","main","closed","unknown"}) do
+             withMap(name,scenario)
+         end
+     end
++end
++
++-- A second reload can interrupt the display pass before the saved map opens.
++local function interruptRestore(mode, eventName)
++    OffhandDB = {enabled=true, firstRunComplete=true, savedMainPositions={},
++        savedWorkspacePositions={WorldMapFrame={x=20,y=500},PlayerSpellsFrame={x=20,y=500}},
++        openWorkspacePanels={WorldMapFrame=true,PlayerSpellsFrame=true}}
++    OffhandCharDB = {}
++    local event, settle, _, addon = startSession(true)
++    PlayerSpellsFrame = panel("PlayerSpellsFrame")
++    event("PLAYER_ENTERING_WORLD",false,true)
++    addon._displayGeometryTransitionActive = true
++    if mode=="cancel" then addon.db.openWorkspacePanels.WorldMapFrame=nil end
++    if mode=="other" then
++        local replacement={}
++        for k,v in pairs(addon.db) do replacement[k]=v end
++        addon.db=replacement
++    end
++    if mode=="done" then
++        addon._displayGeometryTransitionActive=nil
++        settle()
++        WorldMapFrame:Hide()
++        PlayerSpellsFrame:Hide()
++    end
++    event(eventName)
++    assert((not not addon.db.openWorkspacePanels.WorldMapFrame)==(mode=="pending"),
++        "only an interrupted restore on the original profile retains its open map: "..mode)
++    assert(not addon.db.openWorkspacePanels.PlayerSpellsFrame,"unrelated native panel still follows visibility")
++    PlayerSpellsFrame=nil
++end
++for _,eventName in ipairs({"PLAYER_LEAVING_WORLD","PLAYER_LOGOUT"}) do
++    for _,mode in ipairs({"pending","cancel","other","done"}) do interruptRestore(mode,eventName) end
+ end
+ 
+ -- Only an actual reopen during the first reload pass may defer custom art.
+diff --git a/Bridges/Chattynator/Bridge.lua b/Bridges/Chattynator/Bridge.lua
+--- a/Bridges/Chattynator/Bridge.lua
++++ b/Bridges/Chattynator/Bridge.lua
+@@ -36,7 +36,7 @@
+ local width, height
+ local dragHooks = setmetatable({}, {__mode = "k"})
+ 
+--- Chattynator 250 persists both position and size from OnSizeChanged. A
++-- Chattynator 250 and 251 persist position and size from OnSizeChanged. A
+ -- full-height chat at the right edge of the left display can cover both
+ -- corners of DPP after Restore Window. Limit the native screen clamp only.
+ -- Even a temporary point change can become the saved workspace position.
+@@ -45,8 +45,9 @@
+ end
+ 
+ local function ReviewedVersion()
+-    return C_AddOns and C_AddOns.GetAddOnMetadata
+-        and C_AddOns.GetAddOnMetadata("Chattynator", "Version") == "250"
++    local version = C_AddOns and C_AddOns.GetAddOnMetadata
++        and C_AddOns.GetAddOnMetadata("Chattynator", "Version")
++    return version == "250" or version == "251"
+ end
+ 
+ local function PrimaryWindow()
+@@ -90,7 +91,7 @@
+     end
+ end
+ 
+--- Version 250 saves GetPoint and GetSize together, even on a UI resize.
++-- Both reviewed versions save GetPoint and GetSize together, even on a UI resize.
+ -- Keep both values intact. Only the primary window gets a transient local
+ -- scale or inset. The hyperlink handler is shared by all of its windows.
+ local fit, manual
+diff --git a/tests/forever-chattynator-gamepad.lua b/tests/forever-chattynator-gamepad.lua
+--- a/tests/forever-chattynator-gamepad.lua
++++ b/tests/forever-chattynator-gamepad.lua
+@@ -98,7 +98,10 @@
+ CHATTYNATOR_CURRENT_PROFILE="DEFAULT";refresh();fitted()
+ PlayerFrame.point[4]=-190;refresh();clear();PlayerFrame.point[4]=-185;refresh();fitted()
+ chat.w=501;refresh();clear();chat.w=500;refresh();fitted()
+-version="251";refresh();clear();version="250";refresh();fitted()
++version="251";refresh();fitted()
++version="252";refresh();clear()
++version="251";refresh();fitted()
++version="250";refresh();fitted()
+ chat.point[4]=-300;refresh();clear();assert(chat.point[4]==-300)
+ chat.point[4]=-270;refresh();clear()
+ command("fit"); fitted()
+diff --git a/tests/workspace-chattynator.lua b/tests/workspace-chattynator.lua
+--- a/tests/workspace-chattynator.lua
++++ b/tests/workspace-chattynator.lua
+@@ -103,6 +103,10 @@
+ assert(windows[1].position[1]=="BOTTOM" and windows[1].position[4]==-270)
+ assert(zone:Release() and frame.point[2]==UIParent and frame.point[5]==16)
+ version = "251"
++assert(zone:GetWindow()==frame and zone:Place(frame,1250,730,.9))
++assert(zone:Matches(frame,1250,730,.9) and zone:Release())
++assert(frame.point[1]=="BOTTOM" and frame.point[2]==UIParent and frame.point[4]==-270)
++version = "252"
+ assert(not zone:GetWindow() and not zone:Place(frame, 1250, 730, 1))
+ print("PASS: Chattynator zone move, provider save, rollback boundaries and version guard")
+ 
+diff --git a/tests/chat-workspace-persistence.lua b/tests/chat-workspace-persistence.lua
+--- a/tests/chat-workspace-persistence.lua
++++ b/tests/chat-workspace-persistence.lua
+@@ -1692,7 +1692,7 @@
+     bridge:Refresh("tick")
+     assert(writes == 0, "do not cover a left-side unit frame")
+     DefaultUIPlusPlusUnitPlayer.points[1][4] = 680
+-    version = "251"
++    version = "252"
+     bridge:Refresh("tick")
+     version, available = "250", false
+     bridge:Refresh("tick")
+@@ -1798,8 +1798,8 @@
+     chat.GetEffectiveScale=function(self) return self.scale end
+     local changes=0
+     chat.SetScale=function(self,s) self.scale=s;changes=changes+1 end
+-    version="251";bridge:Refresh("layout");assert(changes==0)
+-    version="250"
++    version="252";bridge:Refresh("layout");assert(changes==0)
++    version="251"
+     fixture._displayGeometryTransitionActive=true
+     bridge:Refresh("layout")
+     assert(changes==0, "no chat writes during a display transition")

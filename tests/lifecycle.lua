@@ -1266,6 +1266,33 @@ do
     addon.db.restoreWorkspaceOnReload = false
     Enter(true, true, false)
     assert(not addon.Canvas.workspaceRestorePending, "disabled restoration must not arm a login request")
+
+    local previousRestore, previousApply, previousMetrics = addon.db.restoreWorkspaceOnReload, addon.ApplyFullLayout, addon.Viewport.GetMetrics
+    -- A reload can enter the world while size and scale events are still
+    -- settling. The display pass must restore saved visibility exactly once.
+    addon.db.restoreWorkspaceOnReload = true
+    addon.Viewport.GetMetrics = function() return {isSpanned = true} end
+    local applies = 0
+    addon.ApplyFullLayout = function() applies = applies + 1 end
+    initOnEvent(nil, "DISPLAY_SIZE_CHANGED")
+    Enter(true, false, true)
+    assert(applies == 0 and #restores == 3 and addon.Canvas.workspaceRestorePending,
+        "entry opened saved panels during a pending display transition")
+
+    local superseded = displayTimers[#displayTimers]
+    addon.ApplyFullLayout = function()
+        applies = applies + 1
+        initOnEvent(nil, "UI_SCALE_CHANGED")
+    end
+    superseded.fn()
+    assert(applies == 1 and #restores == 3 and addon.Canvas.workspaceRestorePending,
+        "a new scale event during layout must keep saved visibility pending")
+
+    addon.ApplyFullLayout = function() applies = applies + 1 end
+    displayTimers[#displayTimers].fn()
+    assert(applies == 2 and #restores == 4 and restores[4] == "reopen",
+        "the final display generation must consume saved visibility once")
+    addon.db.restoreWorkspaceOnReload, addon.ApplyFullLayout, addon.Viewport.GetMetrics = previousRestore, previousApply, previousMetrics
 end
 -- Exercise Init's actual timer ordering. On 71542 the map can be shown
 -- throughout the port, but only visible on the workspace after restoration.
