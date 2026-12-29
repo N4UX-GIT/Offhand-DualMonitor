@@ -621,6 +621,11 @@ local function PlanOffset(plan, row, dx, dy)
         fit.baseDX, fit.baseDY = dx, dy
     end
     row.left, row.bottom = row.left + dx, row.bottom + dy
+    if row.key == "EQT_Tracker" then
+        -- AlignedSidePlan runs before these points are committed. Keep
+        -- this refresh's destination so the columns only move once.
+        plan[row.frame].trackerBounds = {left=row.left, bottom=row.bottom, width=row.width, height=row.height}
+    end
 end
 
 -- EUI 10.2 registers the same optional alerts independently of LayoutSets.
@@ -1681,7 +1686,9 @@ local function AlignedSidePlan(eui, rect, scale, plan)
     -- place the tracker inside Mainhand while the padding remains active.
     for _, name in ipairs({"ObjectiveTrackerFrame", "EUI_CustomQuestTracker", "MinimapCluster"}) do
         local frame = _G[name]
-        local b = frame and Scale(frame) and frame:IsVisible() and FrameBounds(frame, scale)
+        local pending = plan[frame]
+        local b = frame and Scale(frame) and frame:IsVisible()
+            and ((pending and pending.trackerBounds) or FrameBounds(frame, scale))
         if b and b.left < rect.right and b.left > rect.right - rect.width / 4
             and b.left+b.width > right-2*bar.width-10 and b.bottom < bar.bottom+bar.height
             and b.bottom+b.height > bar.bottom-56 then right = math.min(right, b.left-6) end

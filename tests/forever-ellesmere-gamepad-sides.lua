@@ -120,6 +120,24 @@ ObjectiveTrackerFrame={GetEffectiveScale=UIParent.GetEffectiveScale,IsVisible=fu
     IsForbidden=function() return false end,GetRect=function() return 3640,120,260,688 end}
 refresh()
 assert(EABBar_Bar4:GetRect()==3589 and EABBar_Bar5:GetRect()==3536,"avoid the keyboard tracker")
+-- The custom tracker can still report its setup rectangle while this
+-- same refresh is placing it farther left than the Blizzard tracker.
+do
+    local before=version
+    version="10.2.7"
+    elements.EBS_Minimap={loadPosition=function() return {point="CENTER",relPoint="CENTER",x=1004,y=476} end}
+    EUI_CustomQuestTracker=make("EQT_Tracker",{{"TOPLEFT",UIParent,"BOTTOMLEFT",1902,856}})
+    function EUI_CustomQuestTracker:GetRect() return 1902,88,277,768 end
+    refresh()
+    local left=EUI_CustomQuestTracker.points[1][4]
+    assert(math.abs(left-(rect.right-341.67))<1)
+    assert(math.abs(EABBar_Bar4:GetRect()-(left-51))<.01,"first placement must use the pending tracker")
+    assert(math.abs(EABBar_Bar5:GetRect()-(left-104))<.01)
+    elements.EQT_Tracker,elements.EBS_Minimap,EUI_CustomQuestTracker=nil,nil,nil
+    version=before
+    refresh()
+    assert(EABBar_Bar4:GetRect()==3589 and EABBar_Bar5:GetRect()==3536)
+end
 -- At .70 the Classic stance bar reaches the message frame and its
 -- detached input strip. Reserve the whole panel, including the edit box.
 link("StanceBar","Bar2","BOTTOMLEFT","TOPLEFT",8.33,3.33)
