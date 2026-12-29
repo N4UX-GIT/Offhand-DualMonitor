@@ -12,17 +12,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-29",
-  "candidate": "Offhand 2.1.5-beta.55 zones-border-layout-qa9e",
-  "package_sha256": "59070f707868212a40ff6d5152ea55b40f10ef7fc73bb4520099d719e0925081",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa9r",
+  "package_sha256": "c379710bad642868f58ab7b1db5daf81c1ef1152afbfd87c2d2af225a3d80ce9",
   "cases": [
-    "OpenMap, quest pane, Character, Baganator and primary Chattynator positions and sizes agreed at 15:57:26 before reload and 15:57:37 after. Group Finder and Collections remained closed.",
-    "At 15:58:26 a second key-initiated reload started while the map was hidden and pending. The saved intent survived leaving the world. All five panels matched at 15:58:40.",
-    "After restoring the single window and fully exiting the client, Battle.net launched a new process. The span was reapplied at character selection. The five rectangles matched at 16:01:10 and 16:01:20 without panel input. The bag fallback held at (1500.95,1078.67). Explicit closes persisted after another reload at 16:02:19."
+    "The map, quest pane, Character, bag and primary Chattynator rectangles matched at 18:50:30 before reload and at 18:50:40 and 18:50:56 after reloads. Group Finder and Collections stayed closed.",
+    "At 18:51:11 another bound reload began with the map still closed and restoration pending. All five rectangles matched by 18:51:21 and again at 18:51:27.",
+    "Restored the single window and exited. After a new Battle.net launch and re-spanning at character selection, all five rectangles matched at 18:55:57 and 18:56:01 before panel input. Explicit closes persisted after reloads at 18:56:50 and 18:57:07. The temporary Character position was removed."
   ],
-  "previous_receipt": "tests/compatibility/forever-workspace-restart-pre-qa9e.json",
-  "evidence": "docs/QA9E-LIVE.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-qa9e.json",
+  "evidence": "docs/audits/forever-reload-1227/qa9r-workspace.md",
   "providers": {
-    "Offhand": "2.1.5-beta.55 zones-border-layout-qa9e",
+    "Offhand": "2.1.5-beta.56 forever-qa9r",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -30,7 +30,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Attended keyboard pass with Align Gamepad Aim and left Mainhand. Game x 2560–5120, workspace x 5120–7680. Physical pixels from bottom left. No errors or blocked actions in the passing cases. A timed reload in session 9 was blocked for ZZ_OffhandReleaseQA, the temporary observer. Session 10 used a bound key while restoration was pending. See the 151 measurements and limits in the live report.",
+  "observations": "Right Mainhand with Align Gamepad Aim enabled. Keyboard, 2560 x 1440 displays, workspace x 0 to 2560, game x 2560 to 5120. The 167 measurements recorded zero current-session errors, blocked actions or resilience issues. The map settled after its initial placement. Removing the span cleared the OpenMap window fields. Offhand recovered the workspace rectangle, dimensions and scale after re-spanning.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
@@ -43,8 +43,8 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 44092,
-  "after_pid": 48276,
+  "before_pid": 21472,
+  "after_pid": 38628,
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "4679042ef3fb746065ee8ead7225d14e171b0509b499d719f6b39cd6cd493e35",
     "Bridges/Chattynator/Bridge.lua": "e7cc72d10d1b2b8da2bcd7f746001dd1eab9ae2675bd57e3abbab4a554cc03ed",
@@ -76,7 +76,8 @@
     "Core/Config.lua": "901f5c8b24c11df1d3b1e09e1b26e327010f200c3ce0aae0523721b7bf64130b",
     "Core/HUDTransientFrames.lua": "fa426b97613acd3df74ce3377d22827411b5958fb9a589c0f5fa5c9da2f56097",
     "Core/Init.lua": "33bebbcdc3d83de61e4a01a9b96be9dd7793cf26c3dcddbe48bea1608e76b775",
-    "Core/MainhandGamepad.lua": "8a084699a60217469410470ee7019a5a07a278afd373049608977c90d0d77c3c",
+    "Core/MainhandEditMode.lua": "bf3ca7a4ee34c2fa4eb854ccf2d43f3ca8d1903aef2c45ac9c114c19650224d5",
+    "Core/MainhandGamepad.lua": "86e57760679564db7c9c0cc9ec2c9ce712e922a30279bf52b9775ad73a88d23a",
     "Core/ManualCanvas.lua": "a1298707f8ce67b61f8bb6880577706c6e1f47519ea66bb4c46eb7731f5c70dd",
     "Core/MapScale.lua": "30a1daf3f8bd7cf58999609c0a7ed36b60ab466e1c3fea5c6acf759f3f09a8b6",
     "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",

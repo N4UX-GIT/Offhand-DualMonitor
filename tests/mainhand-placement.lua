@@ -1917,9 +1917,23 @@ GamepadReticle = frame("GamepadReticle")
 GamepadReticle:SetPoint("CENTER", UIParent, "BOTTOM", 0, 1280)
 local nativeReticleUpdate = function() end
 GamepadReticle.OnUpdate = nativeReticleUpdate
+assert(gamepadObserver.events.LOADING_SCREEN_DISABLED)
+gamepadObserver:OnEvent("LOADING_SCREEN_DISABLED")
+assert(GamepadReticle.points[1][4] == 720 and GamepadReticle.points[1][5] == -560,
+    "the first visible reticle must be centered before the panel interval")
 assert(addon.Mainhand:CenterForeverGamepadReticle())
 assert(GamepadReticle.points[1][4] == 720 and GamepadReticle.points[1][5] == -560,
     "the Gamepad reticle must use physical Mainhand center, not span center")
+do
+    local previous = metrics
+    metrics = {gameLeft=0, gameBottom=0, gameRight=2560, gameTop=1440, isSpanned=true}
+    addon.Mainhand:Update("UI_SCALE_CHANGED")
+    assert(GamepadReticle.points[1][4] == 1280-UIParent:GetWidth()/2,
+        "a scale change must update the reticle synchronously")
+    metrics = previous
+    addon.Mainhand:Update("UI_SCALE_CHANGED")
+    assert(GamepadReticle.points[1][4] == 720)
+end
 local reticleAnchor = GamepadReticle.points[1]
 assert(addon.Mainhand:CenterForeverGamepadReticle()
         and GamepadReticle.points[1] == reticleAnchor,
@@ -1968,6 +1982,8 @@ assert(not addon.Mainhand:CenterForeverGamepadReticle()
     "the reticle adapter must defer during combat")
 unitCombat = false
 GamepadReticle.protected = true
+gamepadObserver:OnEvent("LOADING_SCREEN_DISABLED")
+assert(GamepadReticle.points[1][3] == "BOTTOM", "loading must leave a protected reticle alone")
 assert(not addon.Mainhand:CenterForeverGamepadReticle(),
     "the cosmetic reticle must not gain a protected-frame exception")
 GamepadReticle = nil

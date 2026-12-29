@@ -751,3 +751,72 @@ metrics.isSpanned=false
 main:RefreshModernRoots()
 assert(warningX==0 and saves==0)
 print("PASS: opted-in provider leaves remaining Modern defaults with Mainhand")
+
+-- Forever 71619. The controller is protected. Its cast bar follows it,
+-- and both XP containers follow the status manager rather than UIParent.
+do
+    reset()
+    local preset, controller, combat, statusOwned = true, false, false, false
+    style, data.activeLayout, metrics.isSpanned, metrics.companionTopology = 1, 3, true, true
+    Enum.EditModePresetLayouts.Gamepad = 2
+    EditModeManagerFrame.GetActiveLayoutInfo = function() return pad end
+    EditModeManagerFrame.IsActiveLayoutPreset = function() return preset end
+    addon.Bridges.HasRole = function(_, role) return controller and role=="hud.controller" end
+    addon.HUDCompatibility.IsExternallyOwnedEditModeSystem = function(entry)
+        return statusOwned and entry.system == system.StatusTrackingBar
+    end
+    InCombatLockdown = function() return combat end
+    local function root(name, y, protected)
+        local f = frame(name, 600, 20)
+        _G[name] = f
+        f.x, f.y, f.n = 0, y, 0
+        function f:GetNumPoints() return 1 end
+        function f:GetParent() return UIParent end
+        function f:IsForbidden() return false end
+        function f:IsUserPlaced() return self.placed end
+        function f:IsProtected() return protected end
+        function f:CanChangeProtectedState() return not self.blocked end
+        function f:GetPoint() return "BOTTOM",UIParent,"BOTTOM",self.x,self.y end
+        function f:SetPoint(p,parent,q,x,dy)
+            assert(not combat and not self.blocked and p=="BOTTOM" and q==p and parent==UIParent and dy==y)
+            self.n, self.x = self.n+1, x
+        end
+        return f
+    end
+    local bar, xp = root("GamepadMainActionBarFrame",110,true), root("StatusTrackingBarManager",0,false)
+    function MainStatusTrackingBarContainer:GetParent() return xp end
+    function MainStatusTrackingBarContainer:IsForbidden() return false end
+    frames[30] = {[0]=bar}
+    pad.systems = {
+        {system=30,isInDefaultPosition=true,anchorInfo=anchor("BOTTOM","UIParent","BOTTOM",0,110)},
+        {system=system.StatusTrackingBar,systemIndex=1,isInDefaultPosition=true,
+            anchorInfo=anchor("BOTTOM","StatusTrackingBarManager","BOTTOM",0,0)},
+    }
+    local width = UIParent:GetWidth()/2
+    local function check(left, bx, sx)
+        metrics.gameLeft, metrics.gameRight = left, left+width
+        main:RefreshModernRoots()
+        assert(math.abs(bar.x-bx)<.01 and math.abs(xp.x-sx)<.01 and saves==0)
+    end
+    check(0,-width/2,-width/2)
+    check(0,-width/2,-width/2)
+    assert(bar.n==1 and xp.n==1)
+    combat=true
+    check(width,-width/2,-width/2)
+    combat=false
+    check(width,width/2,width/2)
+    check(width/2,0,0)
+    controller=true
+    check(0,0,0)
+    controller, preset=false,false
+    check(width,0,0)
+    preset, bar.blocked, statusOwned=true,true,true
+    check(width,0,0)
+    bar.blocked,statusOwned,bar.placed=false,false,true
+    check(width,0,width/2)
+    bar.placed=false
+    check(width,width/2,width/2)
+    bar.x, metrics.isSpanned = 91,false
+    check(0,91,0)
+    print("PASS: stock Gamepad controller and XP roots, both sides, protected frames, edits and restore")
+end

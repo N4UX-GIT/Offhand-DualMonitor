@@ -1663,13 +1663,31 @@ function Mainhand:EnableForeverGamepadMainMenuAdapter()
     -- writes protected anchors inside Forever's Gamepad enable/disable stack.
     FindGamepadMainMenuFrame(true)
     local lootPending, lootElapsed = false, 0
+    -- At login UIParent can change scale twice before the regular panel
+    -- interval. Translate the cosmetic reticle when the new rect is ready,
+    -- without moving the protected radial or any destination panel early.
+    local function refreshReticle()
+        if Offhand.db and Offhand.db.enabled and not Offhand._loggingOut
+            and NativeGamepadInterface() and not HasExternalController() then
+            Mainhand:CenterForeverGamepadReticle()
+        end
+    end
+    if Offhand.API and Offhand.API.RegisterGeometryCallback then
+        Offhand.API.RegisterGeometryCallback("gamepadReticle", refreshReticle)
+    end
     if gamepadMainMenuController.RegisterEvent then
         gamepadMainMenuController:RegisterEvent("ADDON_LOADED")
+        gamepadMainMenuController:RegisterEvent("PLAYER_ENTERING_WORLD")
+        gamepadMainMenuController:RegisterEvent("LOADING_SCREEN_DISABLED")
         gamepadMainMenuController:RegisterEvent("LOOT_OPENED")
         gamepadMainMenuController:RegisterEvent("LOOT_CLOSED")
         gamepadMainMenuController:RegisterEvent("PLAYER_REGEN_DISABLED")
         gamepadMainMenuController:RegisterEvent("PLAYER_LOGOUT")
         gamepadMainMenuController:SetScript("OnEvent", function(_, event, addonName)
+            if event == "PLAYER_ENTERING_WORLD" or event == "LOADING_SCREEN_DISABLED" then
+                refreshReticle()
+                return
+            end
             if event == "PLAYER_LOGOUT" then
                 local mapAdapter = Offhand.CanvasForeverMap
                 if mapAdapter then mapAdapter.ReleaseMovementFade(true) end

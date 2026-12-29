@@ -1,5 +1,7 @@
 # Forever reload and workspace redraw
 
+The [QA9r HUD comparison](qa9r-gamepad.md) covers the Gamepad preset and the Blizzard Modern reference with EllesmereUI 10.2.7 on each side, with aim alignment on and off. The [QA9r workspace report](qa9r-workspace.md) covers the backpack handoff and full restart on the same package.
+
 The [QA9n Modern HUD comparison](qa9n-modern-hud.md) checks EllesmereUI 10.2.7 against Blizzard Modern on both sides with and without aim alignment. See the [frame measurements](qa9n-modern-hud.csv).
 
 The [QA9e live release pass](qa9e-release.md) covers the backpack handoff, interrupted restore and full workspace restart. [Measurements](qa9e-live.csv) · [Backpack](forever-backpack-release-qa9e.json) · [Workspace](forever-workspace-restart-qa9e.json)

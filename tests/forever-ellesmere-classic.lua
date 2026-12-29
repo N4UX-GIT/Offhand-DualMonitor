@@ -192,6 +192,11 @@ end
 tick(); verify(); assert(writes==0 and cascades==0)
 do
     local metadata, native = C_AddOns.GetAddOnMetadata, addon.API.IsNativeGamepadInterface
+    local manager = EditModeManagerFrame
+    EditModeManagerFrame = {
+        IsActiveLayoutPreset=function() return true end,
+        GetActiveLayoutInfo=function() return {layoutIndex=2,interfaceStyle=1} end,
+    }
     C_AddOns.GetAddOnMetadata=function() return "10.2.7" end
     addon.API.IsNativeGamepadInterface=function() return true end
     profile.shardTransferPos={centerX=-957.951,centerY=-161}
@@ -204,6 +209,8 @@ do
         expect(target,mid+200.6)
         expect(map,rect.right-217.33)
         expect(tracker,rect.right-341.67)
+        assert(math.abs(tracker.points[1][5]-(rect.top-286))<.01,
+            "reserve room for the full Gamepad quest list before it expands")
         expect(timer,rect.screenWidth/2-1082.9)
     end
     local saved=elements.EBS_Minimap.loadPosition()
@@ -215,6 +222,7 @@ do
     links.other,saved.x=nil,1004
     window(false);tick();verify()
     C_AddOns.GetAddOnMetadata,addon.API.IsNativeGamepadInterface=metadata,native
+    EditModeManagerFrame=manager
     profile.shardTransferPos=nil
     writes,cascades=0,0
 end

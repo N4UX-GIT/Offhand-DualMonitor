@@ -2191,6 +2191,18 @@ local function PresetCorners(eui, rect, scale, plan, profile, grid, ratio)
                 tx = rect.right-126.33*ratio-rect.screenWidth/2
                 ty = rect.top-156.5*ratio-rect.screenHeight/2
             end
+        elseif API.IsNativeGamepadInterface() and StockPreset() then
+            -- The tracker grows from its header to the full quest list.
+            -- Reserve the same headroom as Modern before the screen clamp
+            -- pushes the full-height list up. Match the pending UI scale.
+            local factor = ratio or 1
+            if key == "EQT_Tracker" then
+                tx, ty = rect.right-341.67*factor, rect.top-286*factor
+                if tx < rect.left or ty < rect.bottom then return end
+            else
+                tx = rect.right-118.33*factor-rect.screenWidth/2
+                ty = rect.top-124*factor-rect.screenHeight/2
+            end
         end
         PlanOffset(plan, row, tx-p[4], ty-p[5])
         if plan[row.frame] then plan[row.frame].independent = true end
@@ -2349,24 +2361,6 @@ ModernUnits = function(eui,rect,scale,profile)
     return true
 end
 
--- The stock Gamepad preset keeps these two native roots at the full
--- window edge. A generated controller layout owns its own offsets.
-local function GamepadAuras(rect,scale,plan)
-    if not StockPreset() then return end
-    local function Aura(name,x,y)
-        local f = _G[name]
-        local p = CurrentPoint(f)
-        if not p or Scale(f) ~= scale or f:IsUserPlaced() or f:IsProtected() then return end
-        local old = recovered[f]
-        if old and SameOffset(p,old.applied) then p=old.original end
-        if p[1] ~= "TOPRIGHT" or p[3] ~= "TOPRIGHT" or math.abs(p[4]-x)>.01 or math.abs(p[5]-y)>.01 then return end
-        plan[f] = {key=name,original=p,independent=true,
-            applied={p[1],p[2],p[3],rect.right-rect.screenWidth+x,rect.top-rect.screenHeight+y}}
-    end
-    Aura("BuffFrame",-255,-10)
-    Aura("DebuffFrame",-270,-155)
-end
-
 local function RefreshRecovery()
     if InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() or API.IsInputReserved() then return end
     local eui = _G.EllesmereUI
@@ -2401,7 +2395,6 @@ local function RefreshRecovery()
                     projection = rect
                     plan = plan or {}
                     PresetCorners(eui, rect, scale, plan, profile)
-                    GamepadAuras(rect,scale,plan)
                 end
             elseif ForeverClassic(eui, rect) and not (eui.GetActiveProfileData and HasOverrides(eui.GetActiveProfileData())) then
                 if rect.isSpanned then projection = rect end

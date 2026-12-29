@@ -3218,6 +3218,56 @@ end
 
 local modernResources = {"PersonalResourceDisplayFrame", "ExternalDefensivesFrame"}
 
+-- Forever's stock Gamepad row is independent of Modern. Only translate
+-- registered defaults while that preset is active. A saved Gamepad copy
+-- has its own anchors, even if its name or coordinates match the preset.
+local function GamepadPresetDefaults()
+    local manager = _G.EditModeManagerFrame
+    local preset = Enum and Enum.EditModePresetLayouts and Enum.EditModePresetLayouts.Gamepad
+    if not preset or not manager or manager.editModeActive or not manager.GetRegisteredSystemFrame
+        or not manager.IsActiveLayoutPreset or not manager:IsActiveLayoutPreset()
+        or not manager.GetActiveLayoutInfo or (manager.IsShown and manager:IsShown()) then return end
+    local active = manager:GetActiveLayoutInfo()
+    if not active or active.layoutIndex ~= preset
+        or active.interfaceStyle ~= Enum.InputDeviceInterfaceType.Gamepad then return end
+    local rect, m = Geometry.GetCurrentRect()
+    if not rect.isSpanned or not m.companionTopology or m.topologyStatus ~= "READY"
+        or rect.left < -.1 or rect.bottom < -.1 or rect.right > rect.screenWidth+.1
+        or rect.top > rect.screenHeight+.1 then return end
+    local source, id = FindGamepadPreset(Presets())
+    if not source or source.layoutIndex ~= preset or source.interfaceStyle ~= active.interfaceStyle then return end
+    local db = Offhand.db
+    local native = {
+        GamepadMainActionBarFrame=true, PlayerFrame=true, TargetFrame=true, FocusFrame=true,
+        MinimapCluster=true, BuffFrame=true, DebuffFrame=true, BuffBarCooldownViewer=true,
+        MicroMenuContainer=true, RaidWarningFrame=true,
+        ChatFrame1=db.chatPosition == "GAME" and db.dockChat ~= false
+            and not (db.savedWorkspacePositions or {}).ChatFrame1,
+    }
+    local defaults = {}
+    for _, entry in ipairs(source.systems or {}) do
+        local a = entry.anchorInfo
+        if a and entry.isInDefaultPosition == true and not entry.anchorInfo2
+            and (a.relativeTo == "UIParent" or a.relativeTo == "StatusTrackingBarManager")
+            and not ExternallyOwnedSystem(entry) then
+            local ok, frame = pcall(manager.GetRegisteredSystemFrame, manager, entry.system, entry.systemIndex)
+            if ok and frame and not frame:IsForbidden() then
+                local name = frame:GetName()
+                if a.relativeTo == "UIParent" and native[name] and frame == _G[name] then
+                    defaults[frame] = a
+                elseif frame == _G.MainStatusTrackingBarContainer and a.relativeTo == "StatusTrackingBarManager"
+                    and a.point == "BOTTOM" and a.relativePoint == "BOTTOM" and a.offsetX == 0 and a.offsetY == 0
+                    and _G.StatusTrackingBarManager and frame:GetParent() == _G.StatusTrackingBarManager then
+                    -- Both XP and reputation follow this one root. Leave
+                    -- the children and their native stacking untouched.
+                    defaults[_G.StatusTrackingBarManager] = a
+                end
+            end
+        end
+    end
+    return rect, defaults, id
+end
+
 -- On a fresh login WoW can load a previous suite's generated layout
 -- before the preferred layout is selected. Fit the actual active copy
 -- without selecting it, saving it, or replacing the character's preference.
@@ -3313,6 +3363,9 @@ function Mainhand:RefreshModernRoots()
         layoutID = 1
         local modern = Presets()[1]
         defaults = ReturningModernDefaults(modern, modern, rect, true)
+    elseif not rect and Offhand.db and Offhand.db.enabled and NativeGamepadInterface()
+        and not HasExternalController() and not Geometry.IsPlayerCombatRestricted() and not Offhand._loggingOut then
+        rect, defaults, layoutID = GamepadPresetDefaults()
     end
     self:UpdateModernRoots(rect, (provider and not ownedRoots) or (pending and not stock))
     if Geometry.IsPlayerCombatRestricted() or Offhand._loggingOut then return end
