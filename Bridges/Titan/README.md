@@ -15,7 +15,42 @@ when Titan scales the display separately from its hover button. Offhand
 leaves other anchor owners alone. Diagnostics report TitanBars for fitted
 display pairs and TitanShortRestores for successful startup repairs.
 
-## Live native integration on 29 December 2026
+## Live pointer and simulated stacked layout on 29 December 2026
+
+Forever 1.60.1.71619, Beta 56, Titan Panel 9.3.7 without TitanOffhand.
+Final Bridge.lua SHA-256 D936FAE7865736B6EEAEFCD98F50CBE1E86CB2A0CB09DF719D9DC871D7A6EC8D.
+An idle level 26 druid in Hillsbrad was outside combat. A temporary probe
+supplied scaled GetGameRect and GetWorkspaceRects results in a window.
+Mainhand covered 925.3 by 520.5 UI units below an upper-left workspace
+462.7 by 520.5. The remaining upper half was unused. This exercises the
+bridge in the live UI, without testing physical 4K monitors, OS scaling or
+Companion detection. Separate Lua simulations covered 3840 by 4320 with
+a 1920 by 2160 upper-left workspace and bar fitting at 80%, 100% and 125%.
+
+The desktop tool positioned the actual cursor with a one-unit scroll and
+a temporary inert wheel binding. No bar clicks or direct calls to enter,
+leave, show or hide were used to exercise the rows. At 100% each trigger
+and display received OnEnter. Each display received OnLeave and its trigger
+returned after 0.50 to 0.51 seconds. The first pass went from top to bottom.
+The final pass went from bottom to top. The top row stayed visible through
+a normal reload with the pointer over it and hid 0.50 seconds after exit.
+
+Before the fix, reloading with the pointer at the top of the workspace
+triggered Titan at y=1041 before the bar moved to y=520.5. No leave event
+followed. The bridge now checks fitted auto-hide rows once at startup and
+asks Titan to hide any still exposed away from the pointer. Both normal and
+forced reloads with the cursor on the workspace ended with all rows hidden.
+
+The forced run temporarily changed UIParent scale during initialization,
+reducing its bounds to 462.7 by 253.0. Short bars at (703,343) and (194,806)
+snapped to (333,227) and (194,228) and returned to their original positions.
+The bar at (92,208) stayed put. Widths remained 111, 129 and 148. The next
+normal reload required zero repairs. This was a controlled reproduction of
+a transient clamp. The original reporter's startup sequence remains unknown.
+No new bridge error was found in BugGrabber. The client was closed, the
+probe removed, and the prior installation and 19 settings files restored.
+
+## Earlier live native integration on 29 December 2026
 
 Forever 1.60.1.71619, Offhand 2.1.5 Beta 56 candidate, Companion 2.1.9
 Beta 10, Titan Panel 9.3.7, **no TitanOffhand**. Two 2560 by 1440 displays,
@@ -36,7 +71,7 @@ SHA-256 542A60042084A93A65167D9678F2F722F84434C60C12CFBDB7FE6AFD5AAC0555.
   frame bounds. An early probe formatting error on an unplaced short bar
   was corrected. No Titan bridge error appeared in BugGrabber. The client
   was closed and the prior installation and backed-up settings restored.
-  Physical mouse hover, combat, other plugin layouts, other Titan versions
+  Combat, other plugin layouts, other Titan versions
   and the reporter's stacked 4K hardware have not been verified live.
 
 ## Custom short bars

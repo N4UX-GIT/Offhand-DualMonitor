@@ -104,21 +104,43 @@ local function restore(f, p, game, workspaces)
     restored = restored + 1
 end
 
-local function settle()
-    local bars = pending
-    pending, finished = {}, true
-    if not next(bars) or InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() then return end
-    local game = API.GetGameRect()
-    if not game.isSpanned then return end
-    local workspaces = API.GetWorkspaceRects()
-    for f, p in pairs(bars) do API.CallBridgeFeature("Titan", "restoreShortBar", restore, f, p, game, workspaces) end
-end
-
 -- Titan rebuilds the display on Show and parks it outside UIParent on
 -- Hide. Never move that parked rectangle onto a neighbouring workspace.
 local fitter = Shared.NewPairFitter({})
 local triggers = setmetatable({}, {__mode="k"})
 local deferred = false
+
+-- A cursor parked at UIParent's edge can reveal a row before its hover
+-- button moves to Mainhand. The relocated display never gets OnLeave.
+-- Reconcile only our own fitted rows once, after initial layout settles.
+local function settleHover(name)
+    local d = TitanBarData and TitanBarData[name]
+    local v = TitanBarDataVars and TitanBarDataVars[name]
+    local f, h = _G[name], d and d.hider and _G[d.hider]
+    if not f or not h or d.frame_name ~= name or d.user_move ~= false
+        or not v or not v.show or not v.auto_hide or TITAN_PANEL_MOVING == 1
+        or (f.IsForbidden and f:IsForbidden()) or (h.IsForbidden and h:IsForbidden())
+        or h:IsShown() or not f:IsShown() or not fitter:Holds(name)
+        or not f.IsMouseOver or f:IsMouseOver() then return end
+    local bars = Titan_G and Titan_G.bars
+    if bars and type(bars.Hide) == "function" then bars.Hide(name) end
+end
+
+local function settle()
+    local bars = pending
+    pending, finished = {}, true
+    if InCombatLockdown() or API.IsLoggingOut() or API.IsGeometryTransitionActive() then return end
+    local game = API.GetGameRect()
+    if not game.isSpanned then return end
+    if not Shared.IsLoaded("TitanOffhand") then
+        for name in pairs(fitter.spots) do
+            API.CallBridgeFeature("Titan", "settleHover." .. name, settleHover, name)
+        end
+    end
+    if not next(bars) then return end
+    local workspaces = API.GetWorkspaceRects()
+    for f, p in pairs(bars) do API.CallBridgeFeature("Titan", "restoreShortBar", restore, f, p, game, workspaces) end
+end
 
 local function matches(f, i, target)
     local point, parent, rel, x, y = f:GetPoint(i)

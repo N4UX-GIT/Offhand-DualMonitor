@@ -67,7 +67,7 @@ for _,key in ipairs({"move","profile","resize","combat","unspan","small","reject
 end
 print("PASS: Titan short-bar startup, saved positions, provider failures and ownership")
 
-local function normal(suffix, edge, y)
+local function normal(suffix, edge, y, startup)
     C.Reset({loaded={Titan=true},width=7680,height=4320,rect={3840,0,7680,2160}})
     local addon = C.LoadOffhand()
     local id, hover = "Titan_Bar__Display_"..suffix, "Titan_Bar__Hider_"..suffix
@@ -99,6 +99,29 @@ local function normal(suffix, edge, y)
         local _, parent, rel, px, py=frame:GetPoint(i)
         assert(parent==UIParent and rel==(_=='TOPLEFT' and a or b) and math.abs(px-x)<.01 and math.abs(py-dy)<.01,
             suffix.." "..frame:GetName().." "..tostring(px)..","..tostring(py).." expected "..x..","..dy)
+    end
+    if startup then
+        UIParent:SetSize(3840,4320)
+        C.rect={0,0,3840,2160}
+        addon.Bridges:BeginSession()
+        bars.Show(id)
+        f.IsMouseOver=function() return startup=="hover" end
+        if startup=="manual" then f:SetPoint("TOPLEFT",UIParent,a,123,56) end
+        if startup=="pinned" then v.auto_hide=false end
+        if startup=="combat" then C.combat=true end
+        if startup=="external" then C.loaded.TitanOffhand=true end
+        C.RunTimers()
+        assert(h:IsShown()==(startup=="stale"),suffix.." startup "..startup)
+        if startup=="stale" then
+            local base=edge=="TOP" and -2160 or 0
+            expect(h,1,0,base+y*.8)
+            expect(h,2,0,base+(y-24)*.8)
+            bars.Show(id)
+            addon.Bridges:BeginSession()
+            C.RunTimers()
+            assert(not h:IsShown(),"startup repair repeated")
+        end
+        return
     end
     local dy=edge=="TOP" and -2160 or 0
     expect(f,1,4800,y+dy/.8)
@@ -140,6 +163,10 @@ local function normal(suffix, edge, y)
     bars.Show(id)
     expect(f,2,0,y-24)
     assert(d.show.rel_fr=="UIParent" and d.bott.rel_fr=="UIParent" and v.off_y==y)
+end
+for _,mode in ipairs({"stale","hover","manual","pinned","combat","external"}) do
+    normal("Bar","TOP",0,mode)
+    normal("Bar2","TOP",-24,mode)
 end
 normal("Bar","TOP",0)
 normal("Bar2","TOP",-24)
