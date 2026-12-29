@@ -12,17 +12,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-29",
-  "candidate": "Offhand 2.1.5-beta.56 forever-qa9r",
-  "package_sha256": "c379710bad642868f58ab7b1db5daf81c1ef1152afbfd87c2d2af225a3d80ce9",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa9t",
+  "package_sha256": "d2a912b6ae92064784c409fbfaa391f3a81e7abaa3c6bd717605cb4d47279f5e",
   "cases": [
-    "The map, quest pane, Character, bag and primary Chattynator rectangles matched at 18:50:30 before reload and at 18:50:40 and 18:50:56 after reloads. Group Finder and Collections stayed closed.",
-    "At 18:51:11 another bound reload began with the map still closed and restoration pending. All five rectangles matched by 18:51:21 and again at 18:51:27.",
-    "Restored the single window and exited. After a new Battle.net launch and re-spanning at character selection, all five rectangles matched at 18:55:57 and 18:56:01 before panel input. Explicit closes persisted after reloads at 18:56:50 and 18:57:07. The temporary Character position was removed."
+    "The map, quest pane, Character, Baganator and Chattynator primary window matched at 22:07:59 before reload and at 22:08:09 and 22:08:25 after reloads. Group Finder and Collections stayed closed.",
+    "At 22:08:38 another bound reload began with the map still closed and restoration pending. All five rectangles matched again at 22:08:47 and 22:08:51.",
+    "Restored the single window and exited. After a Battle.net relaunch and re-spanning at character selection, all five rectangles matched by the second sampled update at 22:11:22 and again at 22:11:28 and 22:11:29 before panel input. Explicit closes persisted at 22:12:37 and 22:12:57. Removed the temporary Character assignment at 22:12:41."
   ],
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-qa9e.json",
-  "evidence": "docs/audits/forever-reload-1227/qa9r-workspace.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-qa9r.json",
+  "evidence": "docs/audits/forever-reload-1227/qa9t-workspace.md",
   "providers": {
-    "Offhand": "2.1.5-beta.56 forever-qa9r",
+    "Offhand": "Offhand 2.1.5-beta.56 forever-qa9t",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -30,7 +30,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Right Mainhand with Align Gamepad Aim enabled. Keyboard, 2560 x 1440 displays, workspace x 0 to 2560, game x 2560 to 5120. The 167 measurements recorded zero current-session errors, blocked actions or resilience issues. The map settled after its initial placement. Removing the span cleared the OpenMap window fields. Offhand recovered the workspace rectangle, dimensions and scale after re-spanning.",
+  "observations": "Right Mainhand with Align Gamepad Aim on. Keyboard mode, Blizzard Modern, two 2560 x 1440 displays, 7680 x 1440 padded window. All 254 observations recorded zero errors, blocked or forbidden actions and resilience issues. After the tests I restored the original open panels, unpadded span and settings.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
@@ -43,8 +43,8 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 21472,
-  "after_pid": 38628,
+  "before_pid": 26740,
+  "after_pid": 2380,
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "4679042ef3fb746065ee8ead7225d14e171b0509b499d719f6b39cd6cd493e35",
     "Bridges/Chattynator/Bridge.lua": "e7cc72d10d1b2b8da2bcd7f746001dd1eab9ae2675bd57e3abbab4a554cc03ed",

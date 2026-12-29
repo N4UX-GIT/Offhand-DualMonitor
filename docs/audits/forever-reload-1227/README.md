@@ -1,5 +1,7 @@
 # Forever reload and workspace redraw
 
+The [QA9t backpack and restart report](qa9t-workspace.md) covers the handoff, explicit closure, interrupted restore and full relaunch on the same ZIP. See the [254 measurements](qa9t-workspace.csv).
+
 The [QA9t reload report](qa9t-reload.md) compares the displayed Gamepad portraits and chat backdrop with the startup coordinates, and checks OpenMap against the stock map. See the [alternating QA9r and QA9t captures](qa9t-reload.csv).
 
 The [QA9r HUD comparison](qa9r-gamepad.md) covers the Gamepad preset and the Blizzard Modern reference with EllesmereUI 10.2.7 on each side, with aim alignment on and off. The [QA9r workspace report](qa9r-workspace.md) covers the backpack handoff and full restart on the same package.

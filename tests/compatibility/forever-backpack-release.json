@@ -9,17 +9,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-29",
-  "candidate": "Offhand 2.1.5-beta.56 forever-qa9r",
-  "package_sha256": "c379710bad642868f58ab7b1db5daf81c1ef1152afbfd87c2d2af225a3d80ce9",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa9t",
+  "package_sha256": "d2a912b6ae92064784c409fbfaa391f3a81e7abaa3c6bd717605cb4d47279f5e",
   "cases": {
-    "native-to-baganator": "B opened the native combined backpack at (1963.71, 857.25) at 18:48:55. After enabling Baganator 879 and reloading, its single view was open at (1963.71, 687.94), size 572.25 x 735.00 by 18:49:11 without bag input.",
-    "bag-key-keep-open": "Enabled keep-open at 18:49:25. B (TOGGLEBACKPACK) left the same single view open with identical bounds at 18:49:32.",
-    "closed-reload-and-reopen": "The close button hid the bag by 18:49:37. Native and Baganator roots stayed closed at 18:49:54 after reload. B reopened the same view at 18:50:04. Restored keep-open to off at 18:50:09."
+    "native-to-baganator": "In sessions 2 and 5, B opened the combined Blizzard bag at (1963.71, 857.25). After enabling Baganator 879 and reloading, the single view opened at (1963.71, 687.94), size 572.25 x 735.00 without bag input at 22:05:48 and 22:07:30.",
+    "bag-key-keep-open": "Enabled keep-open at 22:05:53. Pressed B (TOGGLEBACKPACK) and measured the same visible rectangle at 22:06:00.",
+    "closed-reload-and-reopen": "The Close button hid the bag by 22:06:06. All bag roots were still closed at 22:06:24 and 22:06:32 after reload. B reopened the original rectangle by 22:06:40. Keep-open returned to off at 22:06:41."
   },
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa9e.json",
-  "evidence": "docs/audits/forever-reload-1227/qa9r-workspace.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa9r.json",
+  "evidence": "docs/audits/forever-reload-1227/qa9t-workspace.md",
   "providers": {
-    "Offhand": "2.1.5-beta.56 forever-qa9r",
+    "Offhand": "Offhand 2.1.5-beta.56 forever-qa9t",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -27,7 +27,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Right Mainhand with Align Gamepad Aim enabled. Keyboard, 2560 x 1440 displays, workspace x 0 to 2560, game x 2560 to 5120. The 167 measurements recorded zero current-session errors, blocked actions or resilience issues. The map settled after its initial placement. Removing the span cleared the OpenMap window fields. Offhand recovered the workspace rectangle, dimensions and scale after re-spanning.",
+  "observations": "Right Mainhand with Align Gamepad Aim on. Keyboard mode, Blizzard Modern, two 2560 x 1440 displays, 7680 x 1440 padded window. All 254 observations recorded zero errors, blocked or forbidden actions and resilience issues. After the tests I restored the original open panels, unpadded span and settings.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "4679042ef3fb746065ee8ead7225d14e171b0509b499d719f6b39cd6cd493e35",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
