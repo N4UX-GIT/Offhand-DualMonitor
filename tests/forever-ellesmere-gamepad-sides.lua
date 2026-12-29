@@ -69,7 +69,8 @@ local function check(four,five)
 end
 combat=true check(false,false) combat=false
 external=true check(false,false) external=false
-version="10.2.7" check(false,false)
+version="10.2.8" check(false,false)
+version="10.2.7" check(true,true)
 version="10.2.6" check(true,true) version="10.2.5"
 metrics.paddedDualDisplay=false check(false,false) metrics.paddedDualDisplay=true
 check(true,true) check(true,true)

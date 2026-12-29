@@ -87,6 +87,9 @@ cfg.chatScreenPoint=nil
 mod._chatReanchor=true;hook();tick();assert(writes==3);mod._chatReanchor=nil
 EllesmereUI._applyingSavedPositions=true;hook();tick();assert(writes==3);EllesmereUI._applyingSavedPositions=nil
 tick();expected();assert(writes==4)
+versions.EllesmereUIChat,versions.EllesmereUI="10.2.7","10.2.7"
+f.point=original;cfg.chatScreenPoint="CENTER";hook();tick();assert(writes==4)
+cfg.chatScreenPoint=nil;tick();expected();assert(writes==5)
 versions.EllesmereUIChat,versions.EllesmereUI="10.2.5","10.2.5"
 local previousWrites,previousPanels=writes,panels
 f.point=original;hook();expected();assert(writes==previousWrites+1 and panels==previousPanels+1)

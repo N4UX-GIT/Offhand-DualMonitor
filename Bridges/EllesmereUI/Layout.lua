@@ -43,6 +43,7 @@ local units = "EllesmereUIUnitFrames"
 local reviews = {
     ["10.2.5"] = {hud=true, bars=true, chat=true, quality=true, essentials=true},
     ["10.2.6"] = {hud=true, bars=true, chat=true, quality=true, essentials=true},
+    ["10.2.7"] = {hud=true, bars=true, chat=true, quality=true, essentials=true},
 }
 local function Reviewed(feature, folder)
     local version = ModuleVersion("EllesmereUI")

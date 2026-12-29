@@ -157,6 +157,8 @@ r.isSpanned=true;n=writes;tick();assert(writes==n)
 links.custom=nil;junk.settings.pos=nil
 for k in pairs(versions) do versions[k]="10.2.6" end
 verify()
+for k in pairs(versions) do versions[k]="10.2.7" end
+verify()
 for k in pairs(versions) do versions[k]="10.2.5" end
 -- Explicitly saving the current translated point transfers ownership.
 local saved={point="CENTER",relPoint="CENTER",x=arrow.point[4],y=arrow.point[5]}
