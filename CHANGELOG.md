@@ -2,6 +2,10 @@
 
 ## [2.1.5-beta.56]
 
+### Titan Panel
+
+- Keep custom short bars in place when Titan temporarily moves them to a smaller screen edge during login or reload. If an earlier version already saved a displaced bar, move it back once.
+
 ### Attune on Forever
 
 - Return the Attune tracker to Mainhand when its saved position is completely offscreen. Trackers that are even partly visible on Offhand stay where you put them.
