@@ -71,6 +71,28 @@ combat=true check(false,false) combat=false
 external=true check(false,false) external=false
 version="10.2.8" check(false,false)
 version="10.2.7" check(true,true)
+metrics.controllerAimActive,metrics.paddedDualDisplay=false,false
+rect.width,rect.left,rect.right=2925,2925,5850
+refresh()
+assert(EABBar_Bar4:GetRect()==5805 and EABBar_Bar5:GetRect()==5752)
+-- UIParent width and the height-derived edge are rounded separately.
+for _,delta in ipairs({-.00014,.00014,.02}) do
+    rect.right=5850+delta
+    rect.width=rect.right-rect.left
+    refresh()
+    local want=delta==.02 and 3947.5 or 5752+delta
+    assert(math.abs(EABBar_Bar5:GetRect()-want)<.01,"fractional right edge "..delta)
+end
+rect.width=2925
+rect.left,rect.right=0,2925
+refresh()
+assert(EABBar_Bar4:GetRect()==2880 and EABBar_Bar5:GetRect()==2827)
+ab.barPositions.Bar5.x=750
+refresh()
+assert(EABBar_Bar5:GetRect()==3947.5)
+ab.barPositions.Bar5.x=1045
+rect.width,rect.left,rect.right=1950,1950,3900
+metrics.controllerAimActive,metrics.paddedDualDisplay=true,true
 version="10.2.6" check(true,true) version="10.2.5"
 metrics.paddedDualDisplay=false check(false,false) metrics.paddedDualDisplay=true
 check(true,true) check(true,true)

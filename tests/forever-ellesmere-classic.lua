@@ -190,6 +190,34 @@ local function verify()
     expect(linked,rect.screenWidth/2-100)
 end
 tick(); verify(); assert(writes==0 and cascades==0)
+do
+    local metadata, native = C_AddOns.GetAddOnMetadata, addon.API.IsNativeGamepadInterface
+    C_AddOns.GetAddOnMetadata=function() return "10.2.7" end
+    addon.API.IsNativeGamepadInterface=function() return true end
+    profile.shardTransferPos={centerX=-957.951,centerY=-161}
+    window(true)
+    for _,left in ipairs({rect.left,0}) do
+        rect.left,rect.right=left,left+rect.width
+        tick()
+        local mid=(rect.left+rect.right)/2
+        expect(player,mid-434.4)
+        expect(target,mid+200.6)
+        expect(map,rect.right-217.33)
+        expect(tracker,rect.right-341.67)
+        expect(timer,rect.screenWidth/2-1082.9)
+    end
+    local saved=elements.EBS_Minimap.loadPosition()
+    saved.x=730
+    links.other={fallback={target="EQT_Tracker"}}
+    tick()
+    expect(map,rect.screenWidth/2+905)
+    expect(tracker,1902.4)
+    links.other,saved.x=nil,1004
+    window(false);tick();verify()
+    C_AddOns.GetAddOnMetadata,addon.API.IsNativeGamepadInterface=metadata,native
+    profile.shardTransferPos=nil
+    writes,cascades=0,0
+end
 window(true)
 combat=true; tick(); combat=false
 profile.specOverrides={key=true}; tick(); profile.specOverrides=nil
