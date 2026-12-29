@@ -10,12 +10,7 @@ import XCTest
 /// display stays primary, above the translated copy of the reported desktop.
 @MainActor
 final class ThreeMonitorProbe {
-    private let displays = [
-        NativeVirtualDisplay(displayName: "Probe Upper", serial: 101),
-        NativeVirtualDisplay(displayName: "Probe Left", serial: 102),
-        NativeVirtualDisplay(displayName: "Probe Right", serial: 103),
-        NativeVirtualDisplay()
-    ]
+    private var displays: [NativeVirtualDisplay] = []
     private let defaults = UserDefaults.standard
     private let keys = ["projection.Mainhand.screen", "projection.Workspace.screen",
                         "projection.Mainhand.frame", "projection.Workspace.frame", ProjectionSides.defaultsKey,
@@ -97,7 +92,23 @@ final class ThreeMonitorProbe {
         print("SIDES-PROBE saved screens restored, left=\(ids[2]) right=\(ids[1])")
     }
 
-    private func withDisplays(_ exercise: ([UInt32]) async throws -> Void) async throws {
+    // Track every object before registration so failed reconnects are also
+    // covered by the outer cleanup. WindowServer supplies the actual ID.
+    func connectFixtureDisplay(_ display: NativeVirtualDisplay, width: Int) async throws -> UInt32 {
+        let mode = try SourceDisplayMode(width: width, height: width == 3840 ? 1108 : 1080)
+        displays.append(display)
+        return try await Task.detached {
+            try display.connect(mode, ready: { id, mode in
+                DispatchQueue.main.sync { VirtualSourceController.matches(id, mode) }
+            }, configureDisplay: { id, mode in
+                DispatchQueue.main.sync { VirtualSourceController.applyLoDPIMode(id, mode) }
+            }, inspect: { id in
+                DispatchQueue.main.sync { VirtualSourceController.inspectDisplay(id) }
+            }, pause: Self.waitForDisplayEvents)
+        }.value
+    }
+
+    func withDisplays(_ exercise: ([UInt32]) async throws -> Void) async throws {
         let initial = Set(Screens.read().map(\.id))
         let preferences = keys.map { defaults.object(forKey: $0) }
         let cursor = try XCTUnwrap(CGEvent(source: nil)?.location)
@@ -108,28 +119,25 @@ final class ThreeMonitorProbe {
         defaults.removeObject(forKey: ProjectionSides.defaultsKey)
         do {
             var ids: [UInt32] = []
-            for (display, width) in zip(displays, [2560, 1920, 1920, 3840]) {
-                let mode = try SourceDisplayMode(width: width, height: width == 3840 ? 1108 : 1080)
-                let id = try await Task.detached {
-                    try display.connect(mode, ready: { id, mode in
-                        DispatchQueue.main.sync { VirtualSourceController.matches(id, mode) }
-                    }, configureDisplay: { id, mode in
-                        DispatchQueue.main.sync { VirtualSourceController.applyLoDPIMode(id, mode) }
-                    }, inspect: { id in
-                        DispatchQueue.main.sync { VirtualSourceController.inspectDisplay(id) }
-                    }, pause: Self.waitForDisplayEvents)
-                }.value
+            let initialDisplays = [
+                NativeVirtualDisplay(displayName: "Probe Upper", serial: 101),
+                NativeVirtualDisplay(displayName: "Probe Left", serial: 102),
+                NativeVirtualDisplay(displayName: "Probe Right", serial: 103),
+                NativeVirtualDisplay()
+            ]
+            for (display, width) in zip(initialDisplays, [2560, 1920, 1920, 3840]) {
+                let id = try await connectFixtureDisplay(display, width: width)
                 guard !initial.contains(id), !ids.contains(id) else { throw ProjectionError("Display identity collision") }
                 ids.append(id)
             }
             try await exercise(ids)
+            print("DESKTOP-PROBE waiting for fixture windows to close")
+            try await pause(750)
         } catch {
             print("DESKTOP-PROBE exercise failed before cleanup: \(error)")
             try await removeDisplays()
             throw error
         }
-        print("DESKTOP-PROBE waiting for fixture windows to close")
-        try await pause(750)
         try await removeDisplays()
         XCTAssertEqual(Set(Screens.read().map(\.id)), initial)
         print("DESKTOP-PROBE restored original display inventory")
@@ -176,7 +184,7 @@ final class ThreeMonitorProbe {
         if let failure { throw failure }
     }
 
-    private func arrange(_ ids: [UInt32], left: CGFloat) async throws {
+    func arrange(_ ids: [UInt32], left: CGFloat) async throws {
         let base = CGDisplayBounds(CGMainDisplayID()).maxY
         let onLeft = left < 0
         let rects = [

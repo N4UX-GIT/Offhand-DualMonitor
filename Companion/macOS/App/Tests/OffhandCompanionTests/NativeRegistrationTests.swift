@@ -34,6 +34,13 @@ final class NativeRegistrationTests: XCTestCase {
     #endif
 
     @MainActor
+    func testDockReconnectPreservesProjectionSides() async throws {
+        try prepareRunner()
+        guard #available(macOS 15, *) else { throw XCTSkip("Fixture capture requires macOS 15") }
+        try await ThreeMonitorProbe().runDockReconnect()
+    }
+
+    @MainActor
     func testRunnerRegistration() async throws {
         try prepareRunner()
         let fixture = NativeGameFixture()
