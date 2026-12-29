@@ -39,6 +39,11 @@ class BridgeAudit(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual("", self.errors(source))
 
+    def test_data_with_active_bridge(self):
+        data = 'API.RegisterAddonData("Sample", {})\nC_Timer.After(1, settle)\n'
+        self.assertEqual("", self.errors(data + 'Shared.Start("Sample", bridge)'))
+        self.assertIn("data declarations", self.errors(data + 'Shared.Start("Other", bridge)'))
+
     def test_bypass(self):
         for change, message in (
             ("frame:ClearAllPoints()", "direct anchor"),

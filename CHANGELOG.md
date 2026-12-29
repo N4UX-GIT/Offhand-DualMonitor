@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.5-beta.56]
+
+### Titan Panel
+
+- Prevent an auto-hide row from staying open after a reload with the pointer on the Offhand edge.
+- Fit both top and bottom rows and their auto-hide areas to Mainhand at your Titan scale. Disable Titan Panel Offhand and reload to use the built-in support.
+- Keep custom short bars in place when Titan temporarily moves them to a smaller screen edge during login or reload. If an earlier version already saved a displaced bar, move it back once.
+
+### Attune on Forever
+
+- Return the Attune tracker to Mainhand when its saved position is completely offscreen. Trackers that are even partly visible on Offhand stay where you put them.
+
+### DefaultUI++ 0.8.8 on Forever
+
+- Center the stock DefaultUI++ action bar on Mainhand when spanning two displays.
+- Preserve manually positioned DefaultUI++ bars through a reload, Restore Window and re-span.
+- Check the reviewed DefaultUI++ release in CI so a provider update triggers compatibility review.
+
 ## [2.1.5-beta.55]
 
 ### Recovering your Forever HUD after Beta 54

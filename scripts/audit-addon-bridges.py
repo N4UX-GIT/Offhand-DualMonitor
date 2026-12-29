@@ -64,7 +64,8 @@ def check_folder(name, files, errors):
                 errors.append(f"{path}: use a literal owner or local ID")
             return matches
 
-        for method, token in calls(REGISTER):
+        registrations = calls(REGISTER)
+        for method, token in registrations:
             owner = resolve(token)
             ids.add(owner)
             if owner != name and (name, owner) not in {
@@ -113,7 +114,9 @@ def check_folder(name, files, errors):
                 kinds.add(provider)
         if writes(text):
             kinds.add("special")
-        if re.search(r'\bAPI\.RegisterAddonData\s*\(', body) and not re.search(r'\bAPI\.RegisterBridge\s*\(', body):
+        data = {resolve(t) for m, t in registrations if m == "API.RegisterAddonData"}
+        active = {resolve(t) for m, t in registrations if m in ("API.RegisterBridge", "Shared.Start")}
+        if data - active:
             if re.search(r'\b(?:CreateFrame|hooksecurefunc|C_Timer\.\w+)\s*\(', body):
                 errors.append(f"{path}: keep data declarations free of hooks, frames and timers")
     if not ids:

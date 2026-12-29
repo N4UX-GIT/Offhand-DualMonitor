@@ -137,7 +137,26 @@ do
 end
 
 local normalMetrics = metrics
--- The current candidate opens the localized guide once on upgrade.
+-- Beta 56 uses the localized fallback and links to the current release.
+do
+    local account = {lastSeenRelease="2.1.5-beta.55", onboarding={welcomeDismissed=true, setupComplete=true}}
+    local current = Load(account)
+    assert(current.fullVersion=="2.1.5-beta.56")
+    Login()
+    local notice = assert(frames.OffhandWhatsNewFrame)
+    assert(notice:IsShown() and notice.body.text:find(current.L.WHATS_NEW_FALLBACK,1,true))
+    notice.notesButton:Click()
+    assert(notice.link.text:find("v2.1.5-beta.56",1,true))
+    current.WhatsNew:Dismiss()
+    assert(account.lastSeenRelease==current.fullVersion)
+    Load(account)
+    Login()
+    assert(not frames.OffhandWhatsNewFrame)
+end
+
+-- Keep the five-page Beta 55 guide and scale recovery fixtures on their release.
+metadata["X-Offhand-Release"] = "beta.55"
+metadata["X-Offhand-Addon-Release"] = "beta.55"
 do
     local account = {lastSeenRelease="2.1.5-beta.54", onboarding={welcomeDismissed=true, setupComplete=true}}
     local current = Load(account)
