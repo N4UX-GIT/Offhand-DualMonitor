@@ -11,8 +11,8 @@ import XCTest
 final class NativeGameFixture {
     let window: NSWindow
 
-    init() {
-        window = NSWindow(contentRect: CGRect(x: 60, y: 60, width: 640, height: 360),
+    init(home: CGRect = CGRect(x: 60, y: 60, width: 640, height: 360)) {
+        window = NSWindow(contentRect: home,
                           styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.hasShadow = false

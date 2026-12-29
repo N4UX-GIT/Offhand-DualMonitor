@@ -53,17 +53,18 @@ extension ThreeMonitorProbe {
             // Keep one game window on the host between spans. Closed NSWindows
             // can remain listed at their old bounds, so give this client its own
             // home frame distinct from the other registration test's window.
-            let fixture = NativeGameFixture()
+            let fixture = NativeGameFixture(home: CGRect(x: 120, y: 120, width: 800, height: 450))
             defer { fixture.window.close() }
-            fixture.window.setFrame(CGRect(x: 120, y: 120, width: 800, height: 450), display: true)
             let gameID = fixture.window.windowNumber
-            let home = try await fixture.settledFrame()
-            @MainActor func verifyHome() async throws {
+            // The primary can change resolution while undocked. Verify the
+            // visible window and containment on each new desktop. Compare
+            // exact bounds only across a span on the same desktop.
+            @MainActor func hostFrame() async throws -> CGRect {
                 let frame = try await fixture.settledFrame()
-                XCTAssertEqual(frame, home)
+                let bounds = CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
                 XCTAssertEqual(fixture.window.windowNumber, gameID)
-                XCTAssertTrue(CGDisplayBounds(primary).contains(CGRect(x: frame.x, y: frame.y,
-                                                                         width: frame.width, height: frame.height)))
+                XCTAssertTrue(CGDisplayBounds(primary).contains(bounds))
+                return bounds
             }
 
             @MainActor func verify(_ side: ProjectionSides.Side, preview: Bool) async throws {
@@ -77,9 +78,11 @@ extension ThreeMonitorProbe {
                     let selected = try projector.chooseScreens(from: screens)
                     XCTAssertEqual(selected.compactMap { ProjectionSides.displayID($0) }, [main, work])
                 }
+                let before = try await hostFrame()
                 try await fixture.checkSideProjection(source: source,
                     expected: ["Mainhand": main, "Workspace": work], preview: preview)
-                try await verifyHome()
+                let restored = try await hostFrame()
+                XCTAssertEqual(restored, before)
                 XCTAssertEqual(screenKeys.map { defaults.string(forKey: $0) }, saved.map { Optional($0) })
                 print("DOCK-PROBE verified \(side.rawValue) main=\(main) work=\(work) source=\(source) preview=\(preview)")
             }
@@ -111,10 +114,10 @@ extension ThreeMonitorProbe {
                 if !retained { try await removeFixtureDisplay(old[3]) }
                 for id in old.prefix(3).reversed() { try await removeFixtureDisplay(id) }
                 try await settled(remaining)
-                try await verifyHome()
+                let home = try await hostFrame()
                 unavailable(remaining.first)
                 XCTAssertEqual(defaults.data(forKey: preference), choice)
-                print("DOCK-PROBE \(cycle.rawValue) offline old=\(old) remaining=\(remaining) game=\(gameID) on host, pair rejected")
+                print("DOCK-PROBE \(cycle.rawValue) offline old=\(old) remaining=\(remaining) game=\(gameID) on host=\(home), pair rejected")
 
                 // Re-register the original descriptors in reverse lower-screen
                 // positions, then change descriptor serials to force new identities.
