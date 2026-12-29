@@ -3,7 +3,7 @@
     Bridges/EllesmereUI/Scale.lua: built-in bridge for EllesmereUI's pixel grid
 
     This is the former Core/EllesmereScaleCompatibility.lua moved behind the
-    bridge contract; its behaviour is unchanged. It reads Offhand's enabled and
+    bridge contract. It reads Offhand's enabled and
     spanned state and requests a full layout through Offhand.API only.
 
     Core calls RefreshScale() on every full layout pass, right after Offhand
@@ -23,7 +23,8 @@ if type(API) ~= "table" or API.BRIDGE_CONTRACT ~= 1 or type(API.RegisterBridge) 
 local Compatibility = {}
 local updateHooks, scaleHooks = setmetatable({}, {__mode = "k"}), setmetatable({}, {__mode = "k"})
 local syncedMult = setmetatable({}, {__mode = "k"})
-local pending, reloadPending
+local pending
+local reloadPending = setmetatable({}, {__mode = "k"})
 
 local function Positive(value)
     if type(value) ~= "number" then return false end
@@ -51,29 +52,57 @@ local function SyncGrid(pp)
     end
 end
 
+-- In 10.2.7 ReloadFrames only arms a coalescing OnUpdate. Going through
+-- another timer first can push a second full refresh into the first visible
+-- Gamepad frame. Keep other implementations on the deferred path.
+local function QueueGamepadUnits(pp, reload)
+    if type(reload) ~= "function" or not API.IsForeverClient or not API.IsForeverClient()
+        or not API.IsNativeGamepadInterface or not API.IsNativeGamepadInterface()
+        or not Active(pp) then return end
+    local modules = EllesmereUI._ModuleNS
+    local units = type(modules) == "table" and modules.EllesmereUIUnitFrames
+    local metadata = C_AddOns and C_AddOns.GetAddOnMetadata
+    if type(units) == "table" and units.ReloadFrames == reload and type(metadata) == "function"
+        and metadata("EllesmereUI", "Version") == "10.2.7"
+        and metadata("EllesmereUIUnitFrames", "Version") == "10.2.7" then
+        reload()
+        return reload
+    end
+end
+
 local function NotifyVendorScaleChanged(pp)
     syncedMult[pp] = pp.mult
     if type(pp.ResnapAllBorders) == "function" then pcall(pp.ResnapAllBorders) end
     if EllesmereUI and type(EllesmereUI.ReapplyPxBorders) == "function" then
         pcall(EllesmereUI.ReapplyPxBorders)
     end
-    -- The custom tracker caches row heights. Remeasure on the new pixel grid
-    -- without resetting quest watches, moving the tracker or rebuilding EUI.
     local tracker = _G.EllesmereUIQuestTracker
-    if (type(_G._EUF_ReloadFrames) == "function" or (tracker and type(tracker.RefreshFonts) == "function"))
-        and C_Timer and C_Timer.After and not reloadPending then
-        reloadPending = true
-        C_Timer.After(0, function()
-            reloadPending = nil
-            if not Active(pp) then return end
-            if type(_G._EUF_ReloadFrames) == "function" then pcall(_G._EUF_ReloadFrames) end
-            local frame = _G.EUI_CustomQuestTracker
-            if tracker and tracker == _G.EllesmereUIQuestTracker and type(tracker.RefreshFonts) == "function"
-                and frame and not (frame.IsForbidden and frame:IsForbidden()) and frame.IsVisible and frame:IsVisible() then
-                pcall(tracker.RefreshFonts)
-            end
-        end)
+    local reload = _G._EUF_ReloadFrames
+    if not (C_Timer and C_Timer.After) or (type(reload) ~= "function"
+        and not (tracker and type(tracker.RefreshFonts) == "function")) then return end
+
+    -- A second grid change can arrive while tracker work is pending. Let
+    -- the provider coalesce unit requests on its own update boundary.
+    local request = reloadPending[pp]
+    local ok, queued = pcall(QueueGamepadUnits, pp, reload)
+    if request then
+        request.queued = ok and queued
+        return
     end
+    request = {queued = ok and queued}
+    reloadPending[pp] = request
+    C_Timer.After(0, function()
+        reloadPending[pp] = nil
+        if not Active(pp) then return end
+        local current = _G._EUF_ReloadFrames
+        if type(current) == "function" and current ~= request.queued then pcall(current) end
+        -- Remeasure cached row heights only for the same visible tracker.
+        local frame = _G.EUI_CustomQuestTracker
+        if tracker and tracker == _G.EllesmereUIQuestTracker and type(tracker.RefreshFonts) == "function"
+            and frame and not (frame.IsForbidden and frame:IsForbidden()) and frame.IsVisible and frame:IsVisible() then
+            pcall(tracker.RefreshFonts)
+        end
+    end)
 end
 
 function Compatibility:Refresh()

@@ -1,5 +1,7 @@
 # Forever reload and workspace redraw
 
+The [QA9t reload report](qa9t-reload.md) compares the displayed Gamepad portraits and chat backdrop with the startup coordinates, and checks OpenMap against the stock map. See the [alternating QA9r and QA9t captures](qa9t-reload.csv).
+
 The [QA9r HUD comparison](qa9r-gamepad.md) covers the Gamepad preset and the Blizzard Modern reference with EllesmereUI 10.2.7 on each side, with aim alignment on and off. The [QA9r workspace report](qa9r-workspace.md) covers the backpack handoff and full restart on the same package.
 
 The [QA9n Modern HUD comparison](qa9n-modern-hud.md) checks EllesmereUI 10.2.7 against Blizzard Modern on both sides with and without aim alignment. See the [frame measurements](qa9n-modern-hud.csv).
