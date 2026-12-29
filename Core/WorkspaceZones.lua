@@ -51,7 +51,7 @@ function Zones:Copy(layout)
         }}
     end
     local copy = {nodes = {}, mapScale = layout.mapScale, inset = layout.inset,
-        gridSize = layout.gridSize, showGrid = layout.showGrid, snapGrid = layout.snapGrid}
+        gridSize = layout.gridSize, showGrid = layout.showGrid, gridMode = layout.gridMode, snapGrid = layout.snapGrid}
     if layout.placements then
         copy.placements = {}
         for name, point in pairs(layout.placements) do
@@ -77,6 +77,8 @@ function Zones:Valid(layout)
     local step = layout.gridSize
     if step ~= nil and step ~= 8 and step ~= 16 and step ~= 32 and step ~= 64 then return false end
     if layout.showGrid ~= nil and type(layout.showGrid) ~= "boolean" then return false end
+    local mode = layout.gridMode
+    if mode ~= nil and mode ~= "selected" and mode ~= "all" and mode ~= "preview" then return false end
     if layout.snapGrid ~= nil and type(layout.snapGrid) ~= "boolean" then return false end
     if layout.placements ~= nil then
         if type(layout.placements) ~= "table" then return false end

@@ -516,12 +516,13 @@ do
         local f=Tool(text)
         f.scripts.OnClick(f)
     end
-    local function DragPreview(ghost,dx,dy)
+    local function DragPreview(ghost,dx,dy,during)
         ghost.scripts.OnMouseDown(ghost,"LeftButton")
         moving=true
         ghost.scripts.OnDragStart(ghost)
         cursorX,cursorY=cursorX+dx,cursorY-dy
         ghost.scripts.OnUpdate(ghost)
+        if during then during() end
         moving=false
         ghost.scripts.OnDragStop()
     end
@@ -537,8 +538,8 @@ do
         local x,y={},{}
         for _,f in ipairs(widgets) do
             if f.parent==parent and f.shown and not f.dragWidget then
-                if f.width==.5 and f.height and f.height>2 then x[#x+1]=f.x end
-                if f.height==.5 and f.width and f.width>2 then y[#y+1]=f.y end
+                if f.width and f.height and f.height>2 and math.abs(f.width*m.physicalWidth/m.screenWidth-1)<.00001 then x[#x+1]=f.x end
+                if f.height and f.width and f.width>2 and math.abs(f.height*m.physicalHeight/m.screenHeight-1)<.00001 then y[#y+1]=f.y end
             end
         end
         return x,y
@@ -550,17 +551,46 @@ do
     assert(#mx>10 and #my>10 and math.abs(mx[1]/board.width-8/m.workspaceWidth)<.00001)
     assert(mini[3].mark.caption.shown and not mini[3].mark.value.shown,
         "Keep the small cell legible by hiding the dimension line")
+    ToolClick(L.WORKSPACE_ZONES_GRID)
+    local allX,allY=GridLines(overlay)
+    assert(#allX>=#xs and #allY>=#ys and (#allX>#xs or #allY>#ys))
     local allocated=#widgets
-    ToolClick(L.WORKSPACE_ZONES_GRID)
-    assert(#GridLines(board)==0 and #GridLines(overlay)==0)
-    ToolClick(L.WORKSPACE_ZONES_GRID)
+    ToolClick(L.WORKSPACE_ZONES_GRID_ALL)
+    assert(#GridLines(board)==#mx and #GridLines(overlay)==0)
+    ToolClick(L.WORKSPACE_ZONES_GRID_PREVIEW)
     assert(#widgets==allocated and #GridLines(overlay)==#xs and #GridLines(board)==#mx)
     local k=board.width/m.workspaceWidth*board.parent:GetScale()
-    DragPreview(mini[3],13*k,4*k)
+    local readout,header,pins=nil,nil,{}
+    for _,f in ipairs(widgets) do
+        if f.parent==overlay and type(f.text)=="table" then readout=f end
+        if f.parent==board.parent and f.dragWidget then header=f end
+        if f.strokes then pins[#pins+1]=f end
+    end
+    assert(#pins==9 and #pins[1].strokes>0 and readout and header)
+    DragPreview(mini[3],13*k,4*k,function()
+        assert(readout.shown and readout.text:GetText()=="X  26 px     Y  8 px")
+    end)
+    assert(not readout.shown)
     assert(math.abs(outlines[3].ghost.x-outlines[3].x-4-13)<.001)
     assert(math.abs(mini[3].mark.x-17*board.width/m.workspaceWidth)<.001)
+    local function CheckGrid(index)
+        local zone=outlines[index]
+        local x,y=GridLines(overlay)
+        assert(#x>0 and #y>0)
+        for _,v in ipairs(x) do
+            assert(v>=zone.x and v<zone.x+zone.width and (v-m.workspaceLeft)*2%16==0)
+        end
+        for _,v in ipairs(y) do
+            assert(v>=zone.y and v<zone.y+zone.height and (m.workspaceTop-v)*2%16==0)
+        end
+    end
+    CheckGrid(3)
     local before=outlines[1].height
-    DragPreview(miniGrip,0,9*k)
+    DragPreview(miniGrip,0,9*k,function()
+        assert(readout.shown and readout.text:GetText():find("px   |   ",1,true))
+        CheckGrid(3)
+    end)
+    assert(not readout.shown)
     assert(math.abs(outlines[1].height-before-9)<.001)
     ClickOverlay(CANCEL)
     assert(addon.db.workspaceZones.showGrid and not addon.db.workspaceZones.placements)
@@ -591,7 +621,8 @@ do
     assert(ghost.x==left+4+37/2)
     DragPreview(ghost,1000,1000)
     assert(ghost.x+ghost.width==left+outlines[3].width-4 and ghost.y==outlines[3].y+4)
-    ToolClick("o")
+    pins[1].scripts.OnClick(pins[1])
+    assert(pins[1].tone=="gold")
     assert(ghost.x==left+4 and ghost.y==top-4-45)
     assert(not addon.db.workspaceZones.placements)
     overlay.scripts.OnEvent(overlay,"PLAYER_REGEN_DISABLED")
@@ -599,8 +630,9 @@ do
     Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
     assert(Tool(L.WORKSPACE_ZONES_GRID).highlighted)
     ToolClick(L.WORKSPACE_ZONES_GRID)
+    ToolClick(L.WORKSPACE_ZONES_GRID_ALL)
     ToolClick(L.WORKSPACE_ZONES_SNAP)
-    assert(not Tool(L.WORKSPACE_ZONES_GRID).highlighted)
+    assert(not Tool(L.WORKSPACE_ZONES_GRID_PREVIEW).highlighted)
     cursorY=90
     handle.scripts.OnMouseDown(handle,"LeftButton")
     handle.scripts.OnDragStart(handle)
@@ -611,12 +643,12 @@ do
     DragPreview(ghost,17,0)
     ClickOverlay(L.WORKSPACE_ZONES_APPLY)
     local saved=addon.db.workspaceZones
-    assert(saved.snapGrid and not saved.showGrid and saved.nodes.A.percent==72)
+    assert(saved.gridMode=="preview" and saved.snapGrid and not saved.showGrid and saved.nodes.A.percent==72)
     assert(saved.placements[saved.nodes.ARL].x>0)
     local finalX=ghost.x
     Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
     panel.scripts.OnClick(panel)
-    assert(not Tool(L.WORKSPACE_ZONES_GRID).highlighted and #GridLines(board)==0 and #GridLines(overlay)==0)
+    assert(not Tool(L.WORKSPACE_ZONES_GRID_PREVIEW).highlighted and #GridLines(board)>0 and #GridLines(overlay)==0)
     assert(ghost.x==finalX and Tool(L.WORKSPACE_ZONES_SNAP).highlighted)
     ClickOverlay(CANCEL)
     -- Upgrade a saved QA9t layout with no grid preferences on a landscape span.
@@ -642,8 +674,29 @@ do
     assert(math.abs(mini[1].width/board.width-.77)<.0001)
     assert(math.abs(mini[2].height/board.height-.55)<.0001)
     assert(not mini[4].shown)
+    local toolbar=board.parent
+    local x,y=toolbar.x,toolbar.y
+    DragPreview(header,37,20)
+    assert(toolbar.x==x+37 and toolbar.y==y-20)
+    ClickOverlay("-")
+    assert(toolbar.height==48 and not board.shown and not Tool("16 px").parent.shown)
+    DragPreview(header,-5000,5000)
+    assert(toolbar.x>=m.gameLeft+300 and toolbar.y>=48)
+    ClickOverlay("+")
+    assert(board.shown and toolbar.y>=toolbar.height and Tool("16 px").parent.shown)
+    ClickOverlay("-")
     ClickOverlay(CANCEL)
     assert(addon.db.workspaceZones.showGrid==nil and addon.db.workspaceZones.nodes.A.percent==77)
+    addon.db.workspaceZones=zones:Copy(addon.db.workspaceZones)
+    addon.db.workspaceZones.showGrid=false
+    Click(L.WORKSPACE_ZONES_EDIT_ON_SCREEN)
+    assert(board.shown and toolbar.x==x and toolbar.y==y)
+    assert(#GridLines(overlay)==0 and #GridLines(board)>0 and not Tool(L.WORKSPACE_ZONES_GRID_PREVIEW).highlighted)
+    ToolClick(L.WORKSPACE_ZONES_GRID_PREVIEW)
+    assert(Tool(L.WORKSPACE_ZONES_GRID).highlighted and #GridLines(overlay)>0)
+    ClickOverlay("-")
+    ClickOverlay(L.WORKSPACE_ZONES_APPLY)
+    assert(addon.db.workspaceZones.gridMode=="selected" and addon.db.workspaceZones.showGrid)
     local remove=Button(L.WORKSPACE_ZONES_REMOVE)
     combat=true
     zoneCard.scripts.OnEvent()

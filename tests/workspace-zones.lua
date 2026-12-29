@@ -358,7 +358,7 @@ function provider:Release() return true end
 function addon.Bridges:FirstRoleOwner(role) if role=="chat.workspaceZone" then return "chat" end end
 addon.API.GetBridgeNamespace=function() return {WorkspaceZone=provider} end
 local bag,map,primary="ContainerFrameCombinedBags","WorldMapFrame","PrimaryChatWindow"
-local plan={inset=1,mapScale="AUTO",showGrid=true,snapGrid=true,gridSize=16,
+local plan={inset=1,mapScale="AUTO",gridMode="all",showGrid=true,snapGrid=true,gridSize=16,
     nodes={A={axis="x",percent=77},AL=map,AR={axis="y",percent=55},ARL=bag,ARR=primary}}
 assert(zones:Align(plan,bag,0,1) and zones:Align(plan,map,.5,1) and zones:Align(plan,primary,1,0))
 assert(zones:Apply(plan) and held)
@@ -403,6 +403,9 @@ copy=zones:Copy(plan)
 copy.gridSize=0
 assert(not zones:Valid(copy))
 copy=zones:Copy(plan)
+copy.gridMode="unsupported"
+assert(not zones:Valid(copy))
+copy=zones:Copy(plan)
 local rect=zones:GetTarget(WorldMapFrame,map,metrics)
 assert(rect.freeX<.001)
 zones:Offset(copy,rect,5000,-1000)
@@ -413,7 +416,7 @@ assert(addon.WorkspaceProfiles:Activate("default",true))
 assert(addon.WorkspaceProfiles:Activate(zonedProfile,true))
 local persisted=zones:Layout()
 assert(persisted and persisted.nodes.AR.percent==split and persisted.placements[map].y==1)
-assert(persisted.snapGrid and persisted.showGrid and persisted.gridSize==16)
+assert(persisted.snapGrid and persisted.showGrid and persisted.gridSize==16 and persisted.gridMode=="all")
 local crossed, drift = {}, 0
 local helpers=addon.API.GetOptionsWindowHelpers()
 local anchorBounds=helpers.FrameBounds
