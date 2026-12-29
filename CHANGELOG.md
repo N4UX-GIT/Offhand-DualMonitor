@@ -4,6 +4,7 @@
 
 ### Titan Panel
 
+- Fit both top and bottom rows and their auto-hide areas to Mainhand at your Titan scale. Disable Titan Panel Offhand and reload to use the built-in support.
 - Keep custom short bars in place when Titan temporarily moves them to a smaller screen edge during login or reload. If an earlier version already saved a displaced bar, move it back once.
 
 ### Attune on Forever

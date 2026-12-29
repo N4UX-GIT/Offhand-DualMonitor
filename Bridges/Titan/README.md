@@ -1,4 +1,45 @@
-# Titan Panel short bars
+# Titan Panel
+
+Use Titan Panel and Offhand alone. Disable Titan Panel Offhand and reload to
+use native standard bar fitting. If TitanOffhand is loaded, Offhand yields
+standard bars to it. Short-bar startup protection remains independent.
+
+## Standard bars and auto-hide
+
+The bridge follows Titan's Show and Hide calls and Offhand geometry changes.
+It fits the original top and bottom anchor pairs to Mainhand, including the
+second row at each edge. It respects Titan's scale and row offsets without
+changing profile data or requesting a redraw. Hidden displays remain outside
+UIParent. The auto-hide buttons follow the corresponding visible rows, even
+when Titan scales the display separately from its hover button. Offhand
+leaves other anchor owners alone. Diagnostics report TitanBars for fitted
+display pairs and TitanShortRestores for successful startup repairs.
+
+## Live native integration on 29 December 2026
+
+Forever 1.60.1.71619, Offhand 2.1.5 Beta 56 candidate, Companion 2.1.9
+Beta 10, Titan Panel 9.3.7, **no TitanOffhand**. Two 2560 by 1440 displays,
+Mainhand on the right with gamepad alignment enabled. Tested Bridge.lua
+SHA-256 542A60042084A93A65167D9678F2F722F84434C60C12CFBDB7FE6AFD5AAC0555.
+
+- All four displays matched Mainhand x=1950.5 to 3901.0 at scales 1 and 0.8.
+  Clock stayed inside the upper bar. At 0.8 the four hover areas covered the
+  same rows, each 19.2 units tall. Titan's Hide parked both pairs outside
+  the window. Show restored the four bars. A normal reload retained 0.8.
+- With all four bars and three custom short bars enabled, a controlled reload
+  temporarily reduced UIParent width from 5851.4 to 2925.7 during profile
+  initialization. Two repairs restored Mainhand (3450,499) and Offhand
+  (1340,650). The other Offhand bar stayed at (499,350). A subsequent normal
+  reload retained all positions with zero repairs. Widths stayed 200, 219
+  and 240 in Titan's integer display of saved values.
+- A temporary probe called the provider's visibility methods and recorded
+  frame bounds. An early probe formatting error on an unplaced short bar
+  was corrected. No Titan bridge error appeared in BugGrabber. The client
+  was closed and the prior installation and backed-up settings restored.
+  Physical mouse hover, combat, other plugin layouts, other Titan versions
+  and the reporter's stacked 4K hardware have not been verified live.
+
+## Custom short bars
 
 The existing popup exclusion preserves registered Titan bar roots, including
 full-width bars. During startup the bridge also protects movable short bars
@@ -20,7 +61,7 @@ Use Offhand diagnostics to check TitanShortRestores. A bar already displaced
 in the saved profile must be repositioned once. Moving a bar during normal play
 and switching to a smaller unspanned window remain Titan's decisions.
 
-## Evidence on 29 December 2026
+## Earlier controlled short-bar test with the external addon
 
 Forever 1.60.1.71619, Beta 56 candidate based on c6dcd9b1, Companion 2.1.9
 Beta 10, both providers above, idle level 26 druid in Hillsbrad, no combat.
@@ -46,5 +87,5 @@ display selection and backed-up settings restored.
 The physical stacked 4K pair and the reporter's original startup sequence
 remain unverified. The controlled test demonstrates the failure mechanism.
 The stacked half-width workspace, hidden bars, conflicting moves, rejected
-writes, profile replacement and combat deferral are covered by simulations
+writes, profile replacement and combat handling are covered by simulations
 in tests/bridge-titan.lua. Recovery skips combat without a delayed retry.
