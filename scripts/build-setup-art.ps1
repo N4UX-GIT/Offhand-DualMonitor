@@ -4,7 +4,6 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
-using System.IO;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -61,7 +60,7 @@ public static class SetupAtlas {
         Panel(g,6,92,244,31,"1c242b");
         for(int i=0;i<3;i++)Block(g,13,99+i*7,147-i*22,3,i==1?"ab9460":"57878a");
     }
-    public static void Build(string png,string blp) {
+    public static void Build(string png) {
         using(var atlas=new Bitmap(512,256,PixelFormat.Format32bppArgb)) {
             using(var g=Graphics.FromImage(atlas)) {
                 g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -71,16 +70,40 @@ public static class SetupAtlas {
                 }
             }
             atlas.Save(png,ImageFormat.Png);
-            // BLP2 direct BGRA, single level. UVs are inset a pixel in the addon.
-            using(var w=new BinaryWriter(File.Create(blp))) {
-                w.Write(0x32504c42);w.Write(1);w.Write(new byte[]{3,8,0,0});
-                w.Write(512);w.Write(256);
-                for(int i=0;i<16;i++)w.Write(i==0?148:0);
-                for(int i=0;i<16;i++)w.Write(i==0?512*256*4:0);
-                for(int y=0;y<256;y++)for(int x=0;x<512;x++)w.Write(atlas.GetPixel(x,y).ToArgb());
-            }
         }
     }
 }
 '@
-[SetupAtlas]::Build((Join-Path $root 'Website/assets/setup-tour.png'),(Join-Path $root 'Media/SetupTour.blp'))
+[SetupAtlas]::Build((Join-Path $root 'Website/assets/setup-tour.png'))
+
+# Follow the existing Offhand logo's BLP2 DXT5 format. Forever 71619
+# displays uncompressed BGRA as noise. Pillow 12 provides the BC3 encoder.
+@'
+from io import BytesIO
+from pathlib import Path
+from struct import pack
+import sys
+from PIL import Image
+
+root = Path(sys.argv[1])
+atlas = Image.open(root/'Website/assets/setup-tour.png').convert('RGBA')
+assert atlas.size == (512, 256)
+levels = []
+for i in range(10):
+    w, h = max(1, 512 >> i), max(1, 256 >> i)
+    image = atlas.resize((w, h), Image.Resampling.LANCZOS)
+    stream = BytesIO()
+    image.save(stream, 'DDS', pixel_format='DXT5')
+    dds = stream.getvalue()
+    assert dds[84:88] == b'DXT5' and len(dds) == 128 + ((w+3)//4)*((h+3)//4)*16
+    levels.append(dds[128:])
+offsets = [1172 + sum(map(len, levels[:i])) for i in range(10)]
+header = pack('<4sI4B34I', b'BLP2', 1, 2, 8, 7, 1, 512, 256,
+              *(offsets+[0]*6), *([len(level) for level in levels]+[0]*6))
+data = header + bytes(1024) + b''.join(levels)
+decoded = Image.open(BytesIO(data))
+decoded.load()
+assert decoded.size == atlas.size
+(root/'Media/SetupTour.blp').write_bytes(data)
+'@ | python - $root
+if ($LASTEXITCODE -ne 0) { throw 'Could not encode the setup artwork.' }

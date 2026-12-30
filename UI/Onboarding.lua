@@ -1149,11 +1149,12 @@ function Onboarding:CreateFrame()
         local labels = short and Offhand.SetupVisuals:GuideStages()
             or {L.SETUP_STAGE_START,L.SETUP_STAGE_METHOD,L.SETUP_STAGE_WINDOW,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE}
         local stage = short and (self.page == 1 and 1 or 2) or math.min(self.page or 1, DISPLAY_PAGE_COUNT)
+        SetShown(self.progressRail, not self.layoutNotice)
         self.progressRail:Update(stage, labels)
         if not self.layoutNotice then
             self.stepText:SetText(string.format(L.ONBOARD_PROGRESS, stage, #labels))
         end
-        local titleTop=84+self.progressRail:GetHeight()+16
+        local titleTop=84+(self.layoutNotice and 0 or self.progressRail:GetHeight()+16)
         self.pageTitle:ClearAllPoints()
         self.pageTitle:SetPoint("TOPLEFT",self,"TOPLEFT",24,-titleTop)
         self.pageTitle:SetPoint("TOPRIGHT",self,"TOPRIGHT",-24,-titleTop)
