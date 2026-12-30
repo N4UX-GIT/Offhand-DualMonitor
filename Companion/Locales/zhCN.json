@@ -701,7 +701,7 @@
   "Restore Window": "还原窗口",
   "Return WoW to the bordered bounds remembered before spanning. Missing-display recovery still fills the surviving Mainhand. Automatic spanning pauses for that WoW process until Span WoW Now is used.": "在扩展游戏窗口之前,返回 WoW 到记住的边界边界。 失踪显示器恢复仍然填补了存活的Mainhand。 自动扩展游戏窗口暂停了该 WoW 过程,直到 扩展 WoW 窗口 被使用。",
   "Display Diagnostics": "显示诊断",
-  "Your displays to scale: the game area (Mainhand) in green, the Offhand workspace in amber, and the area WoW's window spans outlined.": "您的显示器可扩展:游戏区域(Mainhand)在绿色,Offhand工作区在琥珀,和区域WoW的窗户范围概述。",
+  "Your displays are shown to scale. Gold marks Mainhand, teal marks the Offhand workspace and a dashed line outlines the WoW window.": "按比例显示屏幕。金色代表 Mainhand，青色代表 Offhand 工作区，虚线表示魔兽世界窗口的边界。",
   "Color mode: Checking...": "色彩模式:检查...",
   "Display Troubleshooting": "排查显示问题",
   "Copy Display Diagnostics": "复制显示诊断",

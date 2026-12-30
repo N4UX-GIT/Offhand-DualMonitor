@@ -701,7 +701,7 @@
   "Restore Window": "Restaurar janela",
   "Return WoW to the bordered bounds remembered before spanning. Missing-display recovery still fills the surviving Mainhand. Automatic spanning pauses for that WoW process until Span WoW Now is used.": "Retorne WoW aos limites limitados lembrados antes de expandir a janela do jogo. Recuperação de monitores perdidos ainda preenche o sobrevivente Mainhand. A expansão automática da janela do jogo pausa para esse processo WoW até que o Expandir WoW seja usado.",
   "Display Diagnostics": "Diagnóstico de telas",
-  "Your displays to scale: the game area (Mainhand) in green, the Offhand workspace in amber, and the area WoW's window spans outlined.": "Seus monitores a escala: a área de jogo (Mainhand) em verde, o espaço de trabalho Offhand em amarelo, e a área WoW 's espaços de janela delineados.",
+  "Your displays are shown to scale. Gold marks Mainhand, teal marks the Offhand workspace and a dashed line outlines the WoW window.": "Telas em escala. O dourado indica Mainhand, o turquesa a área de trabalho do Offhand e a linha tracejada a janela do WoW.",
   "Color mode: Checking...": "Modo de cor: Verificar...",
   "Display Troubleshooting": "Ajuda de vídeo",
   "Copy Display Diagnostics": "Copiar diagnóstico",

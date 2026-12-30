@@ -1,0 +1,55 @@
+"""Local Chromium exercise for the optional setup example (requires Playwright)."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+
+def check_example(page, site, width, reduced):
+    url = Path(__file__).resolve().parents[1] / 'Website' / (site + '.html')
+    page.goto(url.as_uri(), wait_until='domcontentloaded')
+    host = page.locator('[data-setup-tour]')
+    assert host.count() == 1
+    page.add_style_tag(content='html { scroll-behavior: auto !important }')
+    def check(step):
+        assert host.get_attribute('data-step') == str(step)
+        assert page.evaluate('document.documentElement.scrollWidth') <= width + 1
+        assert host.locator('.st-back').is_disabled() == (step == 0)
+        assert host.locator('.st-next').is_visible()
+    check(0)
+    assert page.evaluate("""async () => {
+        const img = new Image();
+        img.src = 'assets/setup-tour.png';
+        await img.decode();
+        return img.naturalWidth === 512 && img.naturalHeight === 256;
+    }""")
+    left = host.locator('.st-game').bounding_box()['x']
+    host.locator('.st-swap').press('Space')
+    assert host.locator('.st-game').bounding_box()['x'] > left
+    assert 'right' in host.locator('[role=status]').inner_text().lower()
+    for step in (1, 2, 3):
+        host.locator('.st-next').press('Enter')
+        check(step)
+    assert (host.locator('.st-art b').evaluate('e => getComputedStyle(e).animationName') == 'none') == reduced
+    assert host.locator('.st-next').inner_text().lower() == 'replay'
+    host.locator('.st-back').click()
+    check(2)
+    host.locator('.st-next').click()
+    host.locator('.st-next').click()
+    check(0)
+    assert page.url == url.as_uri()
+
+
+if __name__ == '__main__':
+    with sync_playwright() as engine:
+        browser = engine.chromium.launch()
+        errors = []
+        for width, reduced in ((320, True), (390, False), (768, True), (1440, False)):
+            page = browser.new_page(viewport={'width': width, 'height': 900},
+                                    reduced_motion='reduce' if reduced else 'no-preference')
+            page.route('https://**/*', lambda route: route.abort())
+            page.on('pageerror', lambda exc: errors.append(exc))
+            for site in ('index', 'companion', 'in-game-setup'):
+                check_example(page, site, width, reduced)
+            page.close()
+        browser.close()
+        assert not errors, errors
+        print('PASS: 12 setup examples including keyboard, replay and reduced motion')

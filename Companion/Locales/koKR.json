@@ -701,7 +701,7 @@
   "Restore Window": "창 복원",
   "Return WoW to the bordered bounds remembered before spanning. Missing-display recovery still fills the surviving Mainhand. Automatic spanning pauses for that WoW process until Span WoW Now is used.": "게임 창을 확장하기 전에 WoW을 기억한 경계선으로 반환합니다. 실종 모니터 복구는 여전히 살아남은 Mainhand을 채우고 있습니다. 게임 창을 자동 확장하면 WoW 창 확장가 사용될 때까지 그 WoW 프로세스에서 멈추게 됩니다.",
   "Display Diagnostics": "디스플레이 진단",
-  "Your displays to scale: the game area (Mainhand) in green, the Offhand workspace in amber, and the area WoW's window spans outlined.": "모니터를 스케일링하십시오: 게임 영역 (Mainhand)은 녹색으로, Offhand 작업 영역은 앰버로, 그리고 영역 WoW의 창 넓이가 그려져 있습니다.",
+  "Your displays are shown to scale. Gold marks Mainhand, teal marks the Offhand workspace and a dashed line outlines the WoW window.": "화면이 실제 비율로 표시됩니다. 금색은 Mainhand, 청록색은 Offhand 작업 공간, 점선은 WoW 창입니다.",
   "Color mode: Checking...": "색상 모드: 체크인...",
   "Display Troubleshooting": "화면 문제 해결",
   "Copy Display Diagnostics": "진단 복사",

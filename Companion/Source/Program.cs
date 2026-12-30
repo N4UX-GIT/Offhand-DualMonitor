@@ -6471,16 +6471,75 @@ namespace Offhand.Companion
     }
 
     // A small picture of the monitors, to scale: each display with its number and resolution, the game area
-    // (Mainhand) in green, the Offhand workspace(s) in amber, and a dashed outline round the whole span. Read
+    // (Mainhand) in gold, the Offhand workspace(s) in teal, and a dashed outline round the whole span. Read
     // only: it draws the current selection and plan, and changes nothing.
     internal sealed class DisplayPreview : Control
     {
-        internal static readonly Color GameFill = Color.FromArgb(55, 105, 74);       // N4UX's layout diagrams
-        internal static readonly Color WorkspaceFill = Color.FromArgb(175, 130, 44);
+        internal static readonly Color GameFill = Color.FromArgb(68, 53, 29);
+        internal static readonly Color WorkspaceFill = Color.FromArgb(17, 65, 68);
         internal static readonly Color DisplayFill = Color.FromArgb(28, 28, 34);
         internal static readonly Color Edge = Color.FromArgb(65, 52, 28);
         internal static readonly Color Gold = Color.FromArgb(145, 115, 55);
         internal static readonly Color Ink = Color.FromArgb(235, 230, 215);
+
+        internal static readonly Color GameEdge = Color.FromArgb(235, 196, 115);
+        internal static readonly Color WorkspaceEdge = Color.FromArgb(82, 201, 199);
+        private static readonly Bitmap tour = LoadTour();
+        internal static bool HasTour { get { return tour != null; } }
+
+        private static Bitmap LoadTour()
+        {
+            using (Stream stream = typeof(DisplayPreview).Assembly.GetManifestResourceStream("Offhand.Companion.Resources.setup-tour.png"))
+            {
+                // Historical standalone builders have no artwork. Keep labelled roles usable.
+                if (stream == null) return null;
+                using (var atlas = new Bitmap(stream)) return new Bitmap(atlas);
+            }
+        }
+
+        // Only a real proposal change gets a brief highlight. Display polling,
+        // diagnostics and an unchanged preview do no animation work.
+        internal Func<bool> AllowMotion;
+        private Timer highlight;
+        private readonly Stopwatch clock = new Stopwatch();
+        private void StopHighlight()
+        {
+            if (highlight != null) highlight.Stop();
+            clock.Reset();
+        }
+
+        private void HighlightChange()
+        {
+            StopHighlight();
+            if (!Visible || AllowMotion == null || !AllowMotion()) return;
+            if (highlight == null)
+            {
+                highlight = new Timer { Interval = 32 };
+                highlight.Tick += (s, e) => {
+                    if (clock.ElapsedMilliseconds >= 420 || !Visible || !AllowMotion()) StopHighlight();
+                    Invalidate();
+                };
+            }
+            clock.Restart();
+            highlight.Start();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            if (!Visible) StopHighlight();
+            base.OnVisibleChanged(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && highlight != null)
+            {
+                StopHighlight();
+                highlight.Dispose();
+                highlight = null;
+            }
+            base.Dispose(disposing);
+        }
 
         internal sealed class Shape
         {
@@ -6514,8 +6573,14 @@ namespace Offhand.Companion
         internal void SetLayout(List<MonitorSelection.Display> current, MonitorSelection.Plan currentPlan)
         {
             displays = current ?? new List<MonitorSelection.Display>();
+            bool changing = plan != null && currentPlan != null && drawnShapes != null;
             plan = currentPlan;
-            if (UpdateDrawing()) Invalidate();
+            if (UpdateDrawing())
+            {
+                if (changing) HighlightChange();
+                else StopHighlight();
+                Invalidate();
+            }
         }
 
         private bool UpdateDrawing()
@@ -6640,7 +6705,8 @@ namespace Offhand.Companion
         {
             base.OnPaint(e);
             if (drawnShapes == null || drawingSize != ClientSize) UpdateDrawing();
-            DrawShapes(e.Graphics, ClientRectangle, Font, drawnShapes, drawnSpan);
+            float emphasis = clock.IsRunning ? Math.Max(0f, 1f - clock.ElapsedMilliseconds / 420f) : 0f;
+            DrawShapes(e.Graphics, ClientRectangle, Font, drawnShapes, drawnSpan, emphasis);
         }
 
         private static void Label(Graphics g, Shape shape, Rectangle box, Font title, Font detail, Color colour)
@@ -6674,7 +6740,7 @@ namespace Offhand.Companion
             DrawShapes(g, client, font, shapes, span);
         }
 
-        private static void DrawShapes(Graphics g, Rectangle client, Font font, List<Shape> shapes, RectangleF span)
+        private static void DrawShapes(Graphics g, Rectangle client, Font font, List<Shape> shapes, RectangleF span, float emphasis = 0f)
         {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             if (shapes.Count == 0)
@@ -6697,7 +6763,19 @@ namespace Offhand.Companion
                     if (!shape.Fill.IsEmpty)
                     {
                         using (var fill = new SolidBrush(shape.Fill)) g.FillRectangle(fill, a);
-                        g.DrawRectangle(edge, a.X, a.Y, a.Width, a.Height);
+                        bool game = shape.Fill == GameFill;
+                        bool role = game || shape.Fill == WorkspaceFill;
+                        if (role && tour != null && !SystemInformation.HighContrast && a.Width >= 24 && a.Height >= 18)
+                        {
+                            g.DrawImage(tour, a, new RectangleF(257, game ? 1 : 129, 254, 126), GraphicsUnit.Pixel);
+                            using (var shade = new SolidBrush(Color.FromArgb(150, shape.Fill))) g.FillRectangle(shade, a);
+                        }
+                        if (role)
+                        {
+                            using (var rolePen = new Pen(game ? GameEdge : WorkspaceEdge, (1.5f + emphasis) * unit))
+                                g.DrawRectangle(rolePen, a.X, a.Y, a.Width, a.Height);
+                        }
+                        else g.DrawRectangle(edge, a.X, a.Y, a.Width, a.Height);
                     }
                     Label(g, shape, Rectangle.Round(a), title, detail, shape.Fill.IsEmpty ? muted : Ink);
                 }
@@ -8536,6 +8614,11 @@ namespace Offhand.Companion
             setupPreview = new DisplayPreview { Name = "SetupPreview", AccessibleName = Loc.T("Span displays"),
                 Font = new Font("Segoe UI", 8.5f) };
             configPanel.Controls.Add(setupPrompt);
+            setupPreview.AllowMotion = () => {
+                bool motion;
+                return WindowState != FormWindowState.Minimized && !SystemInformation.HighContrast
+                    && SystemParametersInfoW(0x1042, 0, out motion, 0) && motion;
+            };
             configPanel.Controls.Add(setupPreview);
             var configLayout = CreateDashboardGrid(configPanel, 1);
             var configLeft = CreateDashboardColumn(new Padding(0, 0, 6, 0));
@@ -8879,7 +8962,7 @@ namespace Offhand.Companion
                 Font = new Font("Segoe UI", 8.5f) };
             colorPanel.Controls.Add(displayPreview);
             displayPreview.Name = "DiagnosticPreview";
-            uiToolTips.SetToolTip(displayPreview, Loc.T("Your displays to scale: the game area (Mainhand) in green, the Offhand workspace in amber, and the area WoW's window spans outlined."));
+            uiToolTips.SetToolTip(displayPreview, Loc.T("Your displays are shown to scale. Gold marks Mainhand, teal marks the Offhand workspace and a dashed line outlines the WoW window."));
             lblColorModes = new Label { Text = Loc.T("Color mode: Checking..."), Location = new Point(10, 28),
                 Size = new Size(470, 38), Font = new Font("Segoe UI", 8.5f), ForeColor = cText, UseMnemonic = false };
             colorPanel.Controls.Add(lblColorModes);

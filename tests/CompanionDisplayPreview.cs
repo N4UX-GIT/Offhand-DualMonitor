@@ -35,6 +35,8 @@ namespace Offhand.Companion
 
         private static int Main(string[] args)
         {
+            Check(DisplayPreview.HasTour && DisplayPreview.GameEdge.R > DisplayPreview.GameEdge.G
+                && DisplayPreview.WorkspaceEdge.G > DisplayPreview.WorkspaceEdge.R, "embedded atlas and distinct gold / teal borders");
             string folder = args.Length > 0 ? args[0] : null;
             var box = new Size(470, 130);
             RectangleF span;
@@ -48,9 +50,9 @@ namespace Offhand.Companion
             var shapes = DisplayPreview.Shapes(ultrawide, split, box, out span);
             Check(shapes.Count == 4, "the display, the game, the workspace and the free desktop part");
             Check(shapes[0].Badge == "1" && shapes[0].Titles == null, "the display: its number in the corner (areas cover its middle)");
-            Check(shapes[1].Title == "Mainhand (game)" && shapes[1].Fill == DisplayPreview.GameFill, "the game area, green");
+            Check(shapes[1].Title == "Mainhand (game)" && shapes[1].Fill == DisplayPreview.GameFill, "the game area, gold");
             Check(shapes[1].Titles[1] == "Game", "with a short name for a small preview");
-            Check(shapes[2].Title == "Offhand workspace" && shapes[2].Fill == DisplayPreview.WorkspaceFill, "the workspace, amber");
+            Check(shapes[2].Title == "Offhand workspace" && shapes[2].Fill == DisplayPreview.WorkspaceFill, "the workspace, teal");
             Check(shapes[3].Title == "Desktop" && shapes[3].Fill.IsEmpty && shapes[3].Detail == "1280\u00d71440", "the free right side: Desktop, 1280 wide");
             Check(Near(shapes[1].Area.Width, shapes[0].Area.Width / 2), "to scale: the game is half the ultrawide");
             Check(Near(shapes[2].Area.Width, shapes[0].Area.Width / 4), "the workspace a quarter");
@@ -151,6 +153,26 @@ namespace Offhand.Companion
             Check(shapes.Count == 0, "no displays: nothing drawn");
             Check(DisplayPreview.Shapes(ultrawide, split, new Size(4, 4), out span).Count == 0, "a box too small: nothing drawn");
 
+            using (var preview = new DisplayPreview())
+            {
+                int calls = 0;
+                preview.Size = box;
+                preview.AllowMotion = () => { calls++; return true; };
+                preview.SetLayout(ultrawide, split);
+                preview.SetLayout(ultrawide, split);
+                Check(calls == 0, "no timer for an initial or unchanged plan");
+                preview.SetLayout(three, multi);
+                Check(calls == 1, "one transition for a changed proposal");
+                var timer = (Timer)typeof(DisplayPreview).GetField("highlight",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(preview);
+                Check(timer.Enabled, "brief proposal highlight");
+                preview.Hide();
+                Check(!timer.Enabled, "hidden preview has no active timer");
+                preview.Show();
+                preview.AllowMotion = () => false;
+                preview.SetLayout(ultrawide, split);
+                Check(!timer.Enabled, "reduced motion leaves static roles");
+            }
             Console.WriteLine("DisplayPreview: " + assertions + " assertions passed");
             return 0;
         }
