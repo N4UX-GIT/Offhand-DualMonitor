@@ -195,6 +195,7 @@ function Profiles:Activate(id, deferLayout)
     local store=Store(); local item=store and store.items[id]
     if type(item)~="table" or not ValidState(item.state) then return Failure("WORKSPACE_PROFILE_INVALID") end
     local previous={}
+    local before=store.active~=id and store.items[store.active]
     self.pendingZones = Offhand.WorkspaceZones and Offhand.WorkspaceZones:Copy(Offhand.WorkspaceZones:Layout())
     if store.active~=id then
         if Offhand.WorkspaceScale then Offhand.WorkspaceScale.generation=Offhand.WorkspaceScale.generation+1 end
@@ -215,6 +216,7 @@ function Profiles:Activate(id, deferLayout)
     if not deferLayout then
         if Offhand.ApplyFullLayout then Offhand:ApplyFullLayout() end
         self:Refresh()
+        if before and Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:Switched(before,item) end
     end
     return true
 end

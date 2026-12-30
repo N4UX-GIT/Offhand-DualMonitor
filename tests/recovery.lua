@@ -176,13 +176,18 @@ ShowUIPanel=function(f) f.shown=true end
 GetUIPanel=function() return nil end
 local preview={}
 local priorReport=canvas.lastGatherReport
+local recovered
+addon.WorkspaceVisuals={Recovery=function(_,list) recovered=list end}
 assert(addon.Recovery:Run(preview))
-assert(table.concat(preview,",")=="BookPanel,MissingPanel")
+assert(not recovered and table.concat(preview,",")=="BookPanel,MissingPanel")
 assert(not BookPanel.shown and MissingPanel.x==1100 and addon.db.savedWorkspacePositions.MissingPanel
     and canvas.lastGatherReport==priorReport,"Preview wrote a position, opened a panel or replaced diagnostics")
 VisiblePanel.x=2500
 local selected={BookPanel=true,MissingPanel=true}
 assert(addon.Recovery:Run(nil,selected))
+assert(#recovered==2 and recovered[1]~=recovered[2])
+for _,f in ipairs(recovered) do assert(f==MissingPanel or f==BookPanel) end
+addon.WorkspaceVisuals=nil
 assert(VisiblePanel.x==2500,"A newly missing panel was repaired without appearing in the preview")
 VisiblePanel.x,MissingPanel.x,MissingPanel.y=100,1100,900
 BookPanel.x,BookPanel.shown=100,false

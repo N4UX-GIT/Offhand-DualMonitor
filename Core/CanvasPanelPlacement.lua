@@ -699,7 +699,7 @@ function Placement.InstallMainhand(Canvas, services)
     -- Recovery is an explicit out-of-combat hardware action. Unlike a generic
     -- re-anchor, it must also retire Offhand's workspace ownership or the next
     -- OnShow/restore pass will put the panel back on the secondary display.
-    function Canvas:GatherSafeUIToMainhand(missingOnly, onlyFrame, previewNames, selectedNames)
+    function Canvas:GatherSafeUIToMainhand(missingOnly, onlyFrame, previewNames, selectedNames, recovered)
         local playerInCombat = InCombatLockdown and InCombatLockdown() or false
         if not playerInCombat and UnitAffectingCombat then
             local ok, active = pcall(UnitAffectingCombat, "player")
@@ -803,6 +803,7 @@ function Placement.InstallMainhand(Canvas, services)
                     placed = Offhand.Recovery.Inspect(frame, metrics) == "visible"
                 end
                 if placed then
+                    if recovered and not previewNames then recovered[#recovered+1] = frame end
                     report[#report + 1] = reportName .. "=moved"
                     moved = moved + 1
                 end

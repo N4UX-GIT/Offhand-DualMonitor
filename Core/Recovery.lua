@@ -109,8 +109,10 @@ function Recovery:Run(previewNames, selectedNames)
     if not previewNames then
         self:RepairSettingsPanelSize(true)
     end
-    local ok, why, moved, skipped = canvas:GatherSafeUIToMainhand(true, nil, previewNames, selectedNames)
+    local recovered = not previewNames and Offhand.WorkspaceVisuals and {}
+    local ok, why, moved, skipped = canvas:GatherSafeUIToMainhand(true, nil, previewNames, selectedNames, recovered)
     if not ok then return false, why end
+    if recovered and #recovered > 0 then Offhand.WorkspaceVisuals:Recovery(recovered) end
     local requests = {}
     local compatibility = Offhand.HUDCompatibility
     local mainhand = Offhand.Mainhand

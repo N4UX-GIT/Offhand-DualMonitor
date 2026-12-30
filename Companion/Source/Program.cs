@@ -6501,6 +6501,9 @@ namespace Offhand.Companion
         // diagnostics and an unchanged preview do no animation work.
         internal Func<bool> AllowMotion;
         private Timer highlight;
+        private const int TransitionMs = 290;
+        private bool spanCue;
+        private RectangleF fromGame, toGame;
         private readonly Stopwatch clock = new Stopwatch();
         private void StopHighlight()
         {
@@ -6508,15 +6511,18 @@ namespace Offhand.Companion
             clock.Reset();
         }
 
-        private void HighlightChange()
+        private void HighlightChange(bool spanning, RectangleF before, RectangleF after)
         {
             StopHighlight();
             if (!Visible || AllowMotion == null || !AllowMotion()) return;
+            spanCue = spanning;
+            fromGame = before;
+            toGame = after;
             if (highlight == null)
             {
                 highlight = new Timer { Interval = 32 };
                 highlight.Tick += (s, e) => {
-                    if (clock.ElapsedMilliseconds >= 420 || !Visible || !AllowMotion()) StopHighlight();
+                    if (clock.ElapsedMilliseconds >= TransitionMs || !Visible || AllowMotion == null || !AllowMotion()) StopHighlight();
                     Invalidate();
                 };
             }
@@ -6573,14 +6579,34 @@ namespace Offhand.Companion
         internal void SetLayout(List<MonitorSelection.Display> current, MonitorSelection.Plan currentPlan)
         {
             displays = current ?? new List<MonitorSelection.Display>();
-            bool changing = plan != null && currentPlan != null && drawnShapes != null;
+            bool changing = plan != null && currentPlan != null && drawnShapes != null && drawingSize == ClientSize;
+            var oldGame = Role(drawnShapes, GameFill);
+            var oldWorkspace = Role(drawnShapes, WorkspaceFill);
             plan = currentPlan;
             if (UpdateDrawing())
             {
-                if (changing) HighlightChange();
+                var game = Role(drawnShapes, GameFill);
+                // Show travel only for a real role exchange, never for a resize or a new display.
+                bool swapped = game == oldWorkspace && oldGame == Role(drawnShapes, WorkspaceFill);
+                if (changing) HighlightChange(false, swapped ? oldGame : game, game);
                 else StopHighlight();
                 Invalidate();
             }
+        }
+
+        private static RectangleF Role(List<Shape> shapes, Color fill)
+        {
+            if (shapes != null)
+                foreach (var shape in shapes) if (shape.Fill == fill) return shape.Area;
+            return RectangleF.Empty;
+        }
+
+        // The outline is the proposed span. Previewing it never touches the WoW window.
+        internal void PreviewSpan()
+        {
+            var game = Role(drawnShapes, GameFill);
+            if (game.Width > 0 && drawnSpan.Width > 0 && game != drawnSpan)
+                HighlightChange(true, game, game);
         }
 
         private bool UpdateDrawing()
@@ -6704,9 +6730,52 @@ namespace Offhand.Companion
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (drawnShapes == null || drawingSize != ClientSize) UpdateDrawing();
-            float emphasis = clock.IsRunning ? Math.Max(0f, 1f - clock.ElapsedMilliseconds / 420f) : 0f;
+            if (drawnShapes == null || drawingSize != ClientSize) { StopHighlight(); UpdateDrawing(); }
+            float emphasis = clock.IsRunning ? Math.Max(0f, 1f - clock.ElapsedMilliseconds / (float)TransitionMs) : 0f;
             DrawShapes(e.Graphics, ClientRectangle, Font, drawnShapes, drawnSpan, emphasis);
+            if (emphasis > 0) DrawCue(e.Graphics, fromGame, toGame, drawnSpan, spanCue, 1f - emphasis);
+        }
+
+        internal static void DrawCue(Graphics g, RectangleF from, RectangleF to, RectangleF span, bool spanning, float t)
+        {
+            if (t <= 0 || t >= 1 || span.Width < 16 || span.Height < 12 || from.Width <= 0 || to.Width <= 0) return;
+            var k = t*t*(3 - 2*t);
+            var alpha = (int)(255 * Math.Min(1, (1 - t)*4));
+            if (spanning)
+            {
+                // Trace the outer border from the game area towards the proposed edges.
+                float left = from.Left + (span.Left - from.Left)*k;
+                float right = from.Right + (span.Right - from.Right)*k;
+                float top = from.Top + (span.Top - from.Top)*k;
+                float bottom = from.Bottom + (span.Bottom - from.Bottom)*k;
+                using (var pen = new Pen(Color.FromArgb(alpha, GameEdge), 2))
+                {
+                    g.DrawLine(pen, left, span.Top, right, span.Top);
+                    g.DrawLine(pen, left, span.Bottom, right, span.Bottom);
+                    g.DrawLine(pen, span.Left, top, span.Left, bottom);
+                    g.DrawLine(pen, span.Right, top, span.Right, bottom);
+                }
+            }
+            else if (from != to)
+            {
+                // Travel along separate outside edges to keep text and number badges readable.
+                float x = from.Left + from.Width/2, y = from.Top + from.Height/2;
+                float dx = to.Left + to.Width/2 - x, dy = to.Top + to.Height/2 - y;
+                using (var gold = new SolidBrush(Color.FromArgb(alpha, GameEdge)))
+                using (var teal = new SolidBrush(Color.FromArgb(alpha, WorkspaceEdge)))
+                {
+                    if (Math.Abs(dx) >= Math.Abs(dy))
+                    {
+                        g.FillEllipse(gold, x + dx*k - 3, span.Top - 3, 6, 6);
+                        g.FillEllipse(teal, x + dx*(1-k) - 3, span.Bottom - 3, 6, 6);
+                    }
+                    else
+                    {
+                        g.FillEllipse(gold, span.Left - 3, y + dy*k - 3, 6, 6);
+                        g.FillEllipse(teal, span.Right - 3, y + dy*(1-k) - 3, 6, 6);
+                    }
+                }
+            }
         }
 
         private static void Label(Graphics g, Shape shape, Rectangle box, Font title, Font detail, Color colour)
@@ -8942,6 +9011,8 @@ namespace Offhand.Companion
             // Action Buttons
             btnSpanNow = CreateButton(Loc.T("Span WoW Now"), 16, 522, 158, DashboardActionHeight, cBtnPrimaryBg, cGoldBright, cGold);
             btnSpanNow.Click += (s, e) => { InvokeSpanWindow(true); };
+            btnSpanNow.MouseEnter += (s, e) => { if (setupPreview != null) setupPreview.PreviewSpan(); };
+            btnSpanNow.Enter += (s, e) => { if (setupPreview != null && ShowFocusCues) setupPreview.PreviewSpan(); };
             this.Controls.Add(btnSpanNow);
             uiToolTips.SetToolTip(btnSpanNow, (btnSpanNow.Text == "Span WoW Now" ? "" : "Span WoW Now\r\n") +
                 Loc.T("Select Windowed in WoW's Graphics settings before spanning. ") + FirstSetupSpanInstruction +

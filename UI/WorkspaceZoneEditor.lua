@@ -771,11 +771,18 @@ function Offhand.BuildZoneOverlay(Text, Button, labels, options)
             local leaf = session.leaves[index]
             if leaf and leaf.panel then
                 panelDrag = leaf.path
+                if Offhand.WorkspaceVisuals then
+                    Offhand.WorkspaceVisuals:BeginZone(overlay,panelDrag,function()
+                        if panelDrag and Current() then return session.leaves,Cursor("x"),Cursor("y") end
+                    end)
+                end
                 self:LockHighlight()
             end
         end)
         panel:SetScript("OnDragStop",function(self)
             self:UnlockHighlight()
+            local visuals=Offhand.WorkspaceVisuals
+            if visuals then visuals:EndZone(overlay) end
             local source = panelDrag
             panelDrag = nil
             if not source or not Current() then return end
@@ -783,6 +790,7 @@ function Offhand.BuildZoneOverlay(Text, Button, labels, options)
             for _, leaf in ipairs(session.leaves) do
                 if x >= leaf[1] and x < leaf[3] and y >= leaf[2] and y < leaf[4] then
                     if zones:SwapDraft(session.draft,source,leaf.path) then
+                        if visuals then visuals:EndZone(overlay,leaf) end
                         session.selected=session.draft.nodes[leaf.path]
                         SetStatus(L.WORKSPACE_ZONES_OVERLAY_HELP)
                         Draw()

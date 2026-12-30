@@ -496,14 +496,14 @@ end
 
 -- Runtime placement and readback must use the same effective divider.
 -- The settings draft retains the user's requested split on every display.
-local function RuntimeBounds(layout, metrics)
-    return Zones:Bounds(layout,metrics or Offhand.Viewport:GetMetrics(),FitBagColumn(layout))
+function Zones:RuntimeBounds(layout, metrics)
+    return self:Bounds(layout,metrics or Offhand.Viewport:GetMetrics(),FitBagColumn(layout))
 end
 
 function Zones:GetTarget(frame, name, metrics, layout)
     layout = layout or self:Layout()
     if not layout then return end
-    local bounds = RuntimeBounds(layout,metrics)
+    local bounds = self:RuntimeBounds(layout,metrics)
     for _, zone in ipairs(bounds or {}) do
         if zone.panel == name then return self:Target(frame, name, zone, layout) end
     end
@@ -684,7 +684,7 @@ function Zones:CheckPlacement(layout, report)
     local helpers = Offhand.API and Offhand.API.GetOptionsWindowHelpers and Offhand.API.GetOptionsWindowHelpers()
     if not helpers or not helpers.FrameBounds then return end
     local metrics = Offhand.Viewport:GetMetrics()
-    local leaves = RuntimeBounds(layout,metrics)
+    local leaves = self:RuntimeBounds(layout,metrics)
     if not leaves then return end
     local toleranceX = metrics.physicalWidth and metrics.screenWidth and metrics.screenWidth/metrics.physicalWidth or 1
     local toleranceY = metrics.physicalHeight and metrics.screenHeight and metrics.screenHeight/metrics.physicalHeight or 1

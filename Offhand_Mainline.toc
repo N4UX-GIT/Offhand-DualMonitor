@@ -123,6 +123,7 @@ UI\AddonWindowSelection.lua
 UI\Options.lua
 UI\SupportDiagnostics.lua
 UI\SetupVisuals.lua
+UI\WorkspaceVisuals.lua
 UI\DisplayIdentify.lua
 UI\ManualDragGuide.lua
 UI\DisplayCheck.lua

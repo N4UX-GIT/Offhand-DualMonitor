@@ -159,6 +159,7 @@ function Visuals:SetMotionReduced(reduce)
     OffhandDB.onboarding.reduceMotion = reduce == true
     -- The guide and Help can coexist. Update both without restarting setup.
     for art in pairs(illustrations) do art:RefreshMotion() end
+    if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:RefreshMotion() end
 end
 
 local function CanAnimate()
@@ -173,7 +174,7 @@ local function TourButton(parent, width)
     return button
 end
 
-local function AddPlayback(art)
+function Visuals:AddReplayButton(art)
     local replay = Controls.CreateFrame("Button", nil, art)
     replay:SetSize(26, 26)
     replay:SetPoint("TOPRIGHT", art, "TOPRIGHT", -4, -4)
@@ -188,6 +189,11 @@ local function AddPlayback(art)
     if Offhand.SetTooltip then Offhand:SetTooltip(replay, L.TOUR_REPLAY) end
     replay:Hide()
     art.replay = replay
+    replay:SetScript("OnClick", function() art:Replay() end)
+end
+
+local function AddPlayback(art)
+    Visuals:AddReplayButton(art)
     illustrations[art] = true
     art.moving = Surface(art)
     if art.moving.SetFrameLevel and art.GetFrameLevel then art.moving:SetFrameLevel(art:GetFrameLevel()+3) end
@@ -252,7 +258,6 @@ local function AddPlayback(art)
         Move(self, 0)
         self:SetScript("OnUpdate", Move)
     end
-    art.replay:SetScript("OnClick", function() art:Replay() end)
     art:SetScript("OnHide", function(self) self:Stop() end)
     art:SetScript("OnShow", function(self) self:RefreshMotion() end)
 end

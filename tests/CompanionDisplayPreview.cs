@@ -172,6 +172,40 @@ namespace Offhand.Companion
                 preview.AllowMotion = () => false;
                 preview.SetLayout(ultrawide, split);
                 Check(!timer.Enabled, "reduced motion leaves static roles");
+                preview.PreviewSpan();
+                Check(!timer.Enabled, "reduced motion span stays static");
+                preview.AllowMotion = () => true;
+                preview.PreviewSpan();
+                Check(timer.Enabled, "span preview uses the same bounded timer");
+                preview.SetLayout(three, null);
+                preview.PreviewSpan();
+                Check(!timer.Enabled, "missing plan cannot advertise a span");
+                preview.SetLayout(three, twoSpan);
+                var reversed = new MonitorSelection.Plan { Indices = new[] {0,1}, MainhandIndex=1, WorkspaceIndex=0,
+                    Bounds=twoSpan.Bounds, MainhandBounds=twoSpan.WorkspaceBounds, WorkspaceBounds=twoSpan.MainhandBounds };
+                preview.SetLayout(three, reversed);
+                Check(timer.Enabled, "role swap starts a transition");
+                Check(twoSpan.MainhandIndex==0 && reversed.MainhandIndex==1, "preview does not modify either plan");
+            }
+            using (var bitmap = new Bitmap(220, 120))
+            using (var g = Graphics.FromImage(bitmap))
+            {
+                var left = new RectangleF(10,10,100,100);
+                var right = new RectangleF(110,10,100,100);
+                var area = RectangleF.Union(left,right);
+                DisplayPreview.DrawCue(g, left,right,area,false,.5f);
+                var upper = bitmap.GetPixel(110,10);
+                var lower = bitmap.GetPixel(110,110);
+                Check(upper.R > upper.B && lower.B > lower.R, "role indicators use separate edges");
+                Check(bitmap.GetPixel(60,60).A==0 && bitmap.GetPixel(160,60).A==0, "labels remain clear");
+                g.Clear(Color.Transparent);
+                DisplayPreview.DrawCue(g,left,left,area,true,.5f);
+                Check(bitmap.GetPixel(140,10).A>0 && bitmap.GetPixel(180,10).A==0, "span grows from game area");
+                g.Clear(Color.Transparent);
+                DisplayPreview.DrawCue(g,left,right,area,false,1f);
+                Check(bitmap.GetPixel(160,10).A==0, "no marker left at completion");
+                DisplayPreview.DrawCue(g,new RectangleF(10,10,200,50),new RectangleF(10,60,200,50),area,false,.5f);
+                Check(bitmap.GetPixel(10,60).A>0 && bitmap.GetPixel(210,60).A>0, "stacked roles travel vertically");
             }
             Console.WriteLine("DisplayPreview: " + assertions + " assertions passed");
             return 0;

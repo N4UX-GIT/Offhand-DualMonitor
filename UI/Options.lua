@@ -1386,6 +1386,8 @@ function Options:CreateFloatingPanel()
     p55Btn:SetScript("OnClick", function() seamSlider:SetValue(0.55) end)
     if Offhand.SetTooltip then Offhand:SetTooltip(p55Btn, L["WIZARD_PRESET_SEAM_55_TIP_TITLE"], L["WIZARD_PRESET_SEAM_55_TIP_DESC"]) end
 
+    if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:Example(card1_2, "seam") end
+
     local motionCard = CreateCard(tab1, L["CARD_MOTION_CLARITY"], 88,
         L["MOTION_CLARITY_DESC"])
 
@@ -1478,6 +1480,11 @@ function Options:CreateFloatingPanel()
     hudNote:SetPoint("TOPRIGHT", -12, -112)
     hudNote:SetJustifyH("LEFT")
     hudNote:SetText((nativeScale and L["HUD_SCALE_RECOVERY_HELP"] or L["GLOBAL_SCALE_HELP"]) .. "\n" .. L["SCALE_CROSS_LINK_HINT"])
+
+    if Offhand.WorkspaceVisuals then
+        card1_3:SetHeight(math.max(card1_3:GetHeight(), 120 + hudNote:GetStringHeight()))
+        Offhand.WorkspaceVisuals:Example(card1_3, "scale", nil, 336)
+    end
 
     local card1_4 = CreateCard(hudTab, L["CARD_WORLD_TEXT"], 174,
         L["WORLD_TEXT_COMPENSATION_TIP_DESC"], L["SPEECH_BUBBLE_COMPENSATION_TIP_DESC"])
@@ -2391,6 +2398,9 @@ function Options:CreateFloatingPanel()
         gamepadFocusBindingStatus:SetText(GamepadFocusBindingStatusText())
         Options.gamepadFocusBindingStatus = gamepadFocusBindingStatus
         local aimTop = statusTop + 44
+        if Offhand.WorkspaceVisuals then
+            aimTop = Offhand.WorkspaceVisuals:Example(controllerCard, "focus", aimTop)
+        end
         local aimGuide = CreateFrame("Button", nil, controllerCard, "UIPanelButtonTemplate")
         aimGuide:SetText(L["GAMEPAD_AIM_GUIDE_BUTTON"])
         local aimButtonHeight = math.max(26, Controls.MeasureWrappedText(

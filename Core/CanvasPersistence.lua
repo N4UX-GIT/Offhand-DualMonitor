@@ -293,7 +293,10 @@ function Persistence.InstallDrag(Canvas, services)
         local zones = Offhand.WorkspaceZones
         if zones and zones:HasPanel(name) then
             SetPanelDragging(frame, false)
-            if zones:Restore(frame, name) then return end
+            if zones:Restore(frame, name) then
+                if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:PanelSnap(frame) end
+                return
+            end
         end
         local wasShown = not frame.IsShown or frame:IsShown()
 

@@ -2028,6 +2028,7 @@ local function HookContainerTitlePersistence(frame, name)
     titleContainer:HookScript("OnDragStart", function()
         if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled then return end
         frame._OffhandDragging = true
+        if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:PanelDrag(name) end
     end)
     titleContainer:HookScript("OnDragStop", function()
         if InCombatLockdown() or not Offhand.db or not Offhand.db.enabled then

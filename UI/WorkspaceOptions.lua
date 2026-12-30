@@ -209,7 +209,9 @@ local function BuildPlacementPreview(parent, getGroup, Text, Button, Report, opt
     target:SetScript("OnHide", OnMenuOwnerHide)
     MenuArrow(target)
     local apply = Button(body, L.WORKSPACE_PLAN_APPLY, 328, 0, 144, function()
+        local applied = plan
         local ok, err, owner = routing:ApplyPlan(plan, Metrics())
+        if ok and Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:Placement(applied) end
         Reset()
         Report(ok, err, owner)
     end)
@@ -436,6 +438,7 @@ function UI.Build(tabs,card,options)
         disclosure:SetText(expanded and L.ADVANCED_HIDE or L.ADVANCED_SHOW)
         if expanded then
             profileBody:Show()
+            UI:Refresh()
         else
             input:ClearFocus()
             profileBody:Hide()
@@ -496,6 +499,9 @@ function UI.Build(tabs,card,options)
         local selectedName
         for _, entry in ipairs(list) do if entry.id == selected then selectedName = entry.name or entry.id end end
         picker:SetText(selectedName or name or "")
+        if expanded and Offhand.WorkspaceVisuals then
+            Offhand.WorkspaceVisuals:PreviewProfile(profileBody,controlsTop,current,selected)
+        end
         create:SetEnabled(current~=nil);save:SetEnabled(current~=nil)
         load:SetEnabled(selected~=nil and selected~=current);rename:SetEnabled(selected~=nil)
         delete:SetEnabled(selected~=nil and selected~=current and selected~="default")
@@ -702,9 +708,16 @@ function UI.Build(tabs,card,options)
                 local leaf=preview and preview[index]
                 if not InCombatLockdown() and leaf and leaf.panel then
                     dragFrom,dragDraft=leaf.path,draft
+                    if Offhand.WorkspaceVisuals then
+                        Offhand.WorkspaceVisuals:BeginZone(board,dragFrom,function()
+                            if dragFrom and dragDraft==draft then return preview,Cursor() end
+                        end)
+                    end
                 end
             end)
             button:SetScript("OnDragStop",function()
+                local visuals=Offhand.WorkspaceVisuals
+                if visuals then visuals:EndZone(board) end
                 local source, sameDraft=dragFrom,dragDraft==draft
                 dragFrom,dragDraft=nil,nil
                 if not source or not sameDraft or type(draft.nodes[source])~="string"
@@ -715,6 +728,7 @@ function UI.Build(tabs,card,options)
                         if zones:SwapDraft(draft,source,leaf.path) then
                             selected=leaf.path
                             UI:Refresh()
+                            if visuals then visuals:EndZone(board,leaf) end
                         end
                         break
                     end
