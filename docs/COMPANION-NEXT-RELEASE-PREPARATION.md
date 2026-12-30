@@ -1,5 +1,26 @@
 # Next Companion release preparation
 
+## Windows Companion 2.1.9-beta.10
+
+The unpublished portable draft contains the verified Beta 10 build.
+The restart watcher uses limited Windows process access to identify the
+client and observe its exit. The quick-restart handoff passed on
+WoW Forever 1.60.1.71619 with Auto-span on and off.
+
+The public portable download and the current addon pairing use Beta 9.
+
+## Pending for the next Windows submission
+
+The update button gently pulses gold when a newer Companion is available.
+Store builds use the existing Store check. Portable builds wait for a
+manual GitHub check. No check frequency or download behavior changes.
+With Windows animations off or high contrast on, the highlight stays still.
+
+Before submission, check the button on a visible dashboard through a full
+three-second cycle, minimize to the tray, restore and confirm the highlight
+clears on a current or unavailable result. The isolated Store update tests
+use simulated availability and the local Windows animation preference.
+
 ## Windows Companion 2.1.9-beta.9
 
 Standalone Forever client selection fix for manual spanning. Keep the published addon and its original dependency metadata unchanged.

@@ -135,9 +135,15 @@ namespace Offhand.Companion
                 Check(!buttons.Single(b=>b.Text=="Rename").Enabled,"Empty picker offers Rename");
                 Check(!buttons.Single(b=>b.Text=="Delete").Enabled,"Empty picker offers Delete");
                 Check(All(profiles).OfType<Label>().Any(l=>l.AccessibleName=="Profile status"
-                    && l.Text.Contains("Save as new")),"Empty picker gives no guidance");
+                    && l.Text.Contains("Choose two full displays")),"Unconfigured picker gives no guidance");
             }
-            settings["WorkspaceRegionsEnabled"]="True";
+            var pair = new Dictionary<string,string> {{"MonitorIdentities","game|left"},
+                {"MonitorDevices","game|left"},{"MainhandDevice","game"},{"MainhandIdentity","game"},{"DisplayIdentityVersion","2"}};
+            using(var profiles=new WorkspaceProfilesDialog(pair,()=>displays)){
+                Check(All(profiles).OfType<Label>().Any(l=>l.AccessibleName=="Profile status"
+                    && l.Text.Contains("Save as new")),"Configured empty picker gives no guidance");
+            }
+            settings["WorkspaceRegionsEnabled"]="True";settings["DisplayIdentityVersion"]="2";settings["MonitorDevices"]="game|left|right";
             var saved=WorkspacePlanProfiles.Save(settings,"Desk",null,displays);
             using(var profiles=new WorkspaceProfilesDialog(saved,()=>displays)){
                 profiles.Show();Application.DoEvents();

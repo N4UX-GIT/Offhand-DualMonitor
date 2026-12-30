@@ -58,6 +58,15 @@ from the same installation makes the measurement unavailable.
 
 ## Dashboard and setup order
 
+**First setup** · [Get the addon](https://www.curseforge.com/wow/addons/offhand) · [Optional Windows Companion](https://offhandwow.com/companion.html#install) · [Manual and FancyZones](https://offhandwow.com/manual-spanning.html)
+
+Enable the addon and enter the world. Open `/offhand guide` if needed.
+Check the backup and save other UI profiles separately. Choose **Use Companion**
+on Windows. When prompted, review your screens in Companion. Use **Swap screens**
+if available or choose Mainhand. Click **Span WoW Now**. Return to WoW, reload,
+confirm and follow any HUD prompts. Try **Open map on Offhand** if offered, or
+drag the windowed map there. [Return to one screen](https://offhandwow.com/support-uninstall.html).
+
 Span WoW Now and Restore Window are at the top. Configuration contains display
 selection and **Test WoW Span**. System Status, Display Diagnostics and Activity Log are collapsed by
 default; use Show when you need their details. Installed addon files do not

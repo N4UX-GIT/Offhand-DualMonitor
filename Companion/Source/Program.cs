@@ -6830,7 +6830,9 @@ namespace Offhand.Companion
         private Label lblAddonStatus;
         private Label lblDisplayInfo;
         private Label lblColorModes;
-        private DisplayPreview displayPreview;
+        private DisplayPreview displayPreview, setupPreview;
+        private Label setupPrompt;
+        private Button swapDisplays;
         private Label lblColorWarning;
         private Label lblScaleInfo;
         private Label lblDisplayAlignment;
@@ -8107,13 +8109,14 @@ namespace Offhand.Companion
             QueueDashboardFit();
             if (IsHandleCreated && Visible && !startupIntroductionScheduled) {
                 startupIntroductionScheduled = true;
-                bool tutorial = TutorialNeeded(appSettings);
+                bool first = TutorialNeeded(appSettings) && !appSettings.ContainsKey("CompanionLastSeenVersion");
                 bool news = UpdateNoticeNeeded(appSettings);
-                if (tutorial || news) BeginInvoke(new Action(() => {
+                if (first || news) BeginInvoke(new Action(() => {
                     if (IsDisposed || !Visible || uiInteractionPaused) return;
-                    if (tutorial) {
+                    // Start live on Setup. Help still owns the complete interactive
+                    // tour. Recording this version must not mark that tour as seen.
+                    if (first) {
                         if (RememberCompanionVersion(appSettings)) SaveConfig();
-                        StartDashboardTutorial();
                     }
                     else ShowWhatsNew();
                 }));
@@ -8518,6 +8521,11 @@ namespace Offhand.Companion
             lblDisplayAlignment = new Label { Font = new Font("Segoe UI", 8.5f), ForeColor = cMuted,
                 BackColor = Color.Transparent, UseMnemonic = false, AccessibleName = Loc.T("Windows display alignment") };
             configPanel.Controls.Add(lblDisplayAlignment);
+            setupPrompt = new Label { Text = Loc.T("Where do you want to play? Start /offhand guide in WoW before spanning."), ForeColor = cText, UseMnemonic = false };
+            setupPreview = new DisplayPreview { Name = "SetupPreview", AccessibleName = Loc.T("Span displays"),
+                Font = new Font("Segoe UI", 8.5f) };
+            configPanel.Controls.Add(setupPrompt);
+            configPanel.Controls.Add(setupPreview);
             var configLayout = CreateDashboardGrid(configPanel, 1);
             var configLeft = CreateDashboardColumn(new Padding(0, 0, 6, 0));
             var configRight = CreateDashboardColumn(new Padding(6, 0, 0, 0));
@@ -8556,6 +8564,18 @@ namespace Offhand.Companion
             }
             UpdateMainhandDropDownWidth();
             configRight.Controls.Add(cmbMainhand);
+            swapDisplays = CreateButton(Loc.T("Swap screens"), 0, 0, 220, 30, cBtnBg, cText, cBorder);
+            swapDisplays.Margin = new Padding(0, 6, 0, 6);
+            swapDisplays.Enabled = false;
+            swapDisplays.Click += (sender, args) => {
+                // Apply the same edit as a dropdown selection. Never span
+                // or silently confirm a changed physical display here.
+                var connected = ReadDisplays();
+                if (CanSwapDisplays(connected) && RemoteDesktop.Read() == RemoteDesktop.State.Local)
+                    cmbMainhand.SelectedIndex = 1 - cmbMainhand.SelectedIndex;
+                else RefreshDisplayControls(connected, true);
+            };
+            configPanel.Controls.Add(swapDisplays);
 
             chkSingleSplit = new CheckBox { Text = Loc.T("Single-display 32:9 split"), Size = new Size(220, 22), Margin = new Padding(0, 12, 0, 4), Font = new Font("Segoe UI", 9), ForeColor = cText, BackColor = Color.Transparent };
             configRight.Controls.Add(chkSingleSplit);
@@ -8847,6 +8867,7 @@ namespace Offhand.Companion
             displayPreview = new DisplayPreview { Location = new Point(10, 28), Size = new Size(470, 120),
                 Font = new Font("Segoe UI", 8.5f) };
             colorPanel.Controls.Add(displayPreview);
+            displayPreview.Name = "DiagnosticPreview";
             uiToolTips.SetToolTip(displayPreview, Loc.T("Your displays to scale: the game area (Mainhand) in green, the Offhand workspace in amber, and the area WoW's window spans outlined."));
             lblColorModes = new Label { Text = Loc.T("Color mode: Checking..."), Location = new Point(10, 28),
                 Size = new Size(470, 38), Font = new Font("Segoe UI", 8.5f), ForeColor = cText, UseMnemonic = false };
@@ -8945,10 +8966,9 @@ namespace Offhand.Companion
 
         internal static bool UpdateNoticeNeeded(Dictionary<string, string> settings)
         {
-            // New installs and older users meeting the tutorial for the first
-            // time get that introduction alone. Legacy 2.1.6 users have the
-            // tutorial flag but no release marker yet, so see this notice once.
-            if (TutorialNeeded(settings)) return false;
+            // Fresh installations see the review alone. Future upgrade
+            // notices do not depend on whether the optional tour was taken.
+            if (TutorialNeeded(settings) && !settings.ContainsKey("CompanionLastSeenVersion")) return false;
             string value;
             CompanionReleaseVersion seen, current;
             if (!CompanionReleaseVersion.TryParse(BaseVersion, out current)) return false;
@@ -8970,7 +8990,7 @@ namespace Offhand.Companion
 
         private List<TutorialStep> CreateTutorialSteps()
         {
-            // The first-run tour pauses polling before the first display status update.
+            // A tour opened from Help pauses live status polling.
             MonitorSelection.Plan plan = null;
             try { plan = GetMonitorPlan(uiDisplays); }
             catch (InvalidOperationException) { /* Show physical displays until the selection is confirmed. */ }
@@ -9533,7 +9553,22 @@ namespace Offhand.Companion
 
         private void LayoutDashboardConfiguration(Panel panel, TableLayoutPanel table, int inset, float scale)
         {
-            table.SetBounds(inset, (int)Math.Ceiling(40 * scale), Math.Max(1, panel.Width - 2 * inset), table.Height);
+            int top = (int)Math.Ceiling(40 * scale);
+            int width = Math.Max(1, panel.Width - 2 * inset);
+            if (panel == configurationPanel && setupPreview != null) {
+                int textHeight = TextRenderer.MeasureText(setupPrompt.Text, setupPrompt.Font,
+                    new Size(width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+                setupPrompt.SetBounds(inset, top, width, textHeight);
+                int swapWidth = (int)Math.Ceiling(width * .36);
+                int swapHeight = Math.Max((int)Math.Ceiling(36 * scale), TextRenderer.MeasureText(
+                    swapDisplays.Text, swapDisplays.Font, new Size(Math.Max(1, swapWidth - 18), int.MaxValue),
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 12);
+                setupPreview.SetBounds(inset, setupPrompt.Bottom + 2, Math.Max(1, width - swapWidth - inset),
+                    Math.Max(swapHeight, (int)Math.Ceiling(90 * scale)));
+                swapDisplays.SetBounds(setupPreview.Right + inset, setupPreview.Top + (setupPreview.Height - swapHeight)/2, swapWidth, swapHeight);
+                top = setupPreview.Bottom + (int)Math.Ceiling(4 * scale);
+            }
+            table.SetBounds(inset, top, width, table.Height);
             table.PerformLayout();
             if (table.Contains(clbMonitors)) {
                 var displayCaption=(Label)clbMonitors.Parent.Controls[0];
@@ -10423,9 +10458,40 @@ namespace Offhand.Companion
             catch (System.Threading.ThreadStateException) { MessageBox.Show(this, Loc.T("Clipboard access is unavailable in this session."), Loc.T("Display Diagnostics")); }
         }
 
+        internal static bool OrdinaryPair(IList<MonitorSelection.Display> displays)
+        {
+            if (displays == null || displays.Count != 2) return false;
+            foreach (var display in displays)
+                if (string.IsNullOrWhiteSpace(display.StableId) || DisplayIdentity.IsMirror(display.StableId)) return false;
+            return !string.Equals(displays[0].StableId, displays[1].StableId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool CanSwapDisplays(List<MonitorSelection.Display> displays)
+        {
+            return remoteState == RemoteDesktop.State.Local && !refreshingDisplayControls && !IsCustomSelection()
+                && OrdinaryPair(displays) && MonitorSelection.SameDisplays(uiDisplays, displays)
+                && cmbMainhand.Items.Count == 2 && cmbMainhand.SelectedIndex >= 0
+                && clbMonitors.CheckedItems.Count == 2 && !requiresDisplayIdentityConfirmation
+                && MonitorSelection.InspectSavedDisplays(appSettings, displays) == MonitorSelection.SavedDisplayState.Available;
+        }
+
         private void RefreshColorStatus(List<MonitorSelection.Display> displays, MonitorSelection.Plan plan, string planFailure = null)
         {
             if (displayPreview != null) displayPreview.SetLayout(displays, plan);
+            if (setupPreview != null) {
+                bool swap = CanSwapDisplays(displays);
+                swapDisplays.Enabled = swap;
+                // On a fresh machine the proposed arrangement has no saved
+                // identity yet. Draw the selected pair without persisting it.
+                var proposal = plan;
+                if (proposal == null && swap) {
+                    try {
+                        proposal = MonitorSelection.CreatePlan(displays[0].StableId + "|" + displays[1].StableId,
+                            null, null, displays[cmbMainhand.SelectedIndex].StableId, null, false, false, displays);
+                    } catch (InvalidOperationException) { swapDisplays.Enabled = false; }
+                }
+                setupPreview.SetLayout(displays, proposal);
+            }
             if (lblColorModes == null) return;
             lblDisplayAlignment.Text = remoteState == RemoteDesktop.State.Local
                 ? MonitorSelection.AlignmentGuidance(plan, displays, true) ?? "" : "";

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -604,13 +604,24 @@ namespace Offhand.Companion
             var savedScroll=viewport.AutoScrollPosition;
             if (savedScroll.Y >= 0) throw new Exception("The tutorial fixture must start with a scrolled dashboard.");
             var content=new System.Text.StringBuilder();
+            var previewControl = One<DisplayPreview>(form, preview=>preview.Name=="SetupPreview");
+            var swap = One<Button>(form,b=>b.Text=="Swap screens");
+            if (!previewControl.Visible || !swap.Visible || previewControl.Height < 90 * factor ||
+                BoundsInside(previewControl,form).Right > BoundsInside(swap,form).Left)
+                throw new Exception("Setup needs a visible display review beside the swap control.");
+            var samplePair = new List<MonitorSelection.Display> {new MonitorSelection.Display {StableId="A"}, new MonitorSelection.Display {StableId="B"}};
+            if (!CompanionForm.OrdinaryPair(samplePair)) throw new Exception("Missing valid swap target");
+            samplePair[0].StableId="b";
+            if (CompanionForm.OrdinaryPair(samplePair)) throw new Exception("Cannot swap duplicate displays");
+            samplePair[0].StableId=null;
+            if (CompanionForm.OrdinaryPair(samplePair)) throw new Exception("Cannot swap unknown displays");
             form.StartDashboardTutorial();
             const int steps = 13;
             for(int step=0;step<steps;step++) {
                 var overlay=One<Panel>(form,panel=>panel.AccessibleName=="Companion tutorial");
                 var card=One<Panel>(overlay,panel=>panel.AccessibleName=="Tutorial explanation");
                 bool advanced = One<Button>(form,button=>button.AccessibleName=="Advanced tab").AccessibleDescription.StartsWith("Selected.");
-                if(advanced != (step >= 8 && step <= 11) || One<DisplayPreview>(form,preview=>true).Visible != (step == 11))
+                if(advanced != (step >= 8 && step <= 11) || One<DisplayPreview>(form,preview=>preview.Name=="DiagnosticPreview").Visible != (step == 11))
                     throw new Exception("Tutorial did not reveal the expected dashboard section at step "+(step+1));
                 var highlight=(Rectangle)overlay.GetType().GetField("Highlight",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(overlay);
                 var snapshot=(Bitmap)overlay.GetType().GetField("Snapshot",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(overlay);
@@ -646,7 +657,7 @@ namespace Offhand.Companion
                 "Auto-span WoW on launch","Display Diagnostics","replay the tour"})
                 if(!content.ToString().Contains(text)) throw new Exception("Tutorial omitted a required action: "+text);
             form.MoveDashboardTutorial(-1);
-            if(!One<DisplayPreview>(form,preview=>true).Visible)
+            if(!One<DisplayPreview>(form,preview=>preview.Name=="DiagnosticPreview").Visible)
                 throw new Exception("Back from Help must reopen Display Diagnostics.");
             form.EndDashboardTutorial(false);
             if(!viewport.Enabled||viewport.AutoScrollPosition!=savedScroll||form.Bounds!=bounds||

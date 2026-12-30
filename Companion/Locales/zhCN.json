@@ -1,4 +1,6 @@
 {
+  "Swap screens": "交换屏幕",
+  "Where do you want to play? Start /offhand guide in WoW before spanning.": "你想在哪个屏幕上玩？扩展窗口前，请在 WoW 中输入 /offhand guide。",
   "With monitoring on and auto-span off, Companion can reselect WoW Forever after a restart. If more than one client is open, choose one yourself. Span when you are ready.": "开启监测并关闭自动跨屏后，重启 WoW Forever 时，Companion 可以重新选中该客户端。若打开了多个客户端，请手动选择。准备好后再跨屏。",
   "WoW Forever": "WoW Forever",
   "Unknown flexible layout preset.": "未知的灵活屏幕布局预设。",
