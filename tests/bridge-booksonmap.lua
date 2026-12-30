@@ -264,4 +264,19 @@ Client.Tick()
 Expect(intro, "CENTER>CENTER 32.0,-20.0", "a different placement belongs to the provider")
 assert(next(Client.Errors()) == nil)
 
+
+-- The first library open creates, shows and starts animating in one call.
+Client.Reset({ loaded = { [FOLDER] = true } })
+Client.LoadOffhand()
+SlashCmdList.BOOKSONMAP = function()
+    options = Window("BooksOnMapForeverOptions", "CENTER")
+    options:Show()
+end
+Client.Load(PATH)
+SlashCmdList.BOOKSONMAP()
+Home(options, -1280, 0, "first slash must update the running animation before a tick")
+Finish(options)
+Expect(options, "CENTER>CENTER -1280.0,0.0", "animation stays on Mainhand")
+assert(next(Client.Errors()) == nil)
+
 print("PASS: BooksOnMap bridge (inert loads, frames fit, homes kept and put back, mid-tween, dragged, saved route card, malformed home, unspanned, right half)")

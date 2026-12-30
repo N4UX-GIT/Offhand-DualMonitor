@@ -1441,6 +1441,18 @@ if externalOwner == "OpenMap" then
         OpenMapAPI.IsWindowHeld=function() return true end
         activePanels.left=map
         tick()
+        assert(not addon.Canvas:PrepareExternalMapDock(map) and activePanels.left==map,
+            "a foreign dock must defer preflight")
+        OpenMapAPI.IsWindowHeld=function() return false end
+        addon._displayGeometryTransitionActive=true
+        assert(not addon.Canvas:PrepareExternalMapDock(map) and activePanels.left==map,
+            "preflight evicted during a display transition")
+        addon._displayGeometryTransitionActive=nil
+        assert(addon.Canvas:PrepareExternalMapDock(map) and activePanels.left~=map and map:IsShown(),
+            "a visible independent map must leave the panel slot before docking")
+        activePanels.left=map
+        OpenMapAPI.IsWindowHeld=function() return true end
+        tick()
         assert(activePanels.left==map, "panel maintenance hid and re-showed a docked OpenMap")
         OpenMapAPI.IsWindowHeld=function() return false end
         tick()

@@ -2,10 +2,10 @@
   "Baganator": {
     "groups": {
       "manifests": "5ed035e6f9ca9a0f033d8357f7d9fc26c314e48c4921d761e87632b572712691",
-      "other sources": "1a02ef2b111c2f1f5266ea7ddc332f02715b434c35eca5a69f49239bb5098a81",
+      "other sources": "72343e345ae7666cb5bde89f436886485c2c785c159148f2e002ca7b688d48a1",
       "view and persistence": "00903b7e3249be6157bcc3c536b72804525f3f9c7b74fc0afc80a5ade27affef"
     },
-    "version": "878"
+    "version": "879"
   },
   "Chattynator": {
     "groups": {
@@ -41,20 +41,20 @@
   "EllesmereUI": {
     "groups": {
       "manifests": "341dbaa81c83591bad63c1f3dfb5a4153afe8443d290a70d922968a2dcf98617",
-      "other sources": "ee2f8ab7f4be71e48404b14de361b5a5977b08715d855e7b0c7c7c699bc5434e",
-      "unlock and anchors": "3fef153e501dd0b216760420806cb2e04c40330daf2f69dc773c833dc2212108",
+      "other sources": "f97e82e454e33ccc8c6171c4f1c98df0fa5cbe5ddf177baceb43f9876be07e16",
+      "unlock and anchors": "82a76252ba3fd34e4a67268821acdb37f63441018ed8b6d30263a5b7339237f0",
       "wizard and profiles": "73a0d1271552240790256a6328329576bcc51560995424c8e54a104e46928a9a"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIActionBars": {
     "groups": {
-      "labels and buttons": "7a4520fa4f2c32775d8d5743fa6b3c919049f0852b7d63783761e12c36592403",
+      "labels and buttons": "98e5b69fb23d42edd938b0533a287405ccd82b55461484d702b4734114e37101",
       "manifests": "5c32ac849dafbb1cc4be721d0d092f03f7e26185efbea11674c8a2eeae8b6978",
-      "other sources": "2691a7f7296f9fe434f182044d0c1e5e345b0170dc8ba36643d1551f0243b219",
-      "placement and capture": "09a8659df85792f85652416ecfdce086e75ea0a1cab31d914ab3a6161dd66a1e"
+      "other sources": "cf19b4514d0eb192ccf60fc1a79972e7536bc439d69f7558ec49b2407be38d26",
+      "placement and capture": "f3a92c0aa15318c3ad6ea445449a5443c911bac68a27439cfadefdc3f92054b9"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIChat": {
     "groups": {
@@ -62,23 +62,23 @@
       "other sources": "a7ae880830d52cfdc1b00094904c15e00334a664b76725c75574cf21ab4690f4",
       "position and restore": "f714a4e81540b918d7af8dafa887db679a7b73575531e54998acfb99497ae2a9"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIForeverEssentials": {
     "groups": {
       "manifests": "3924d7b00fa27be0a4eaf04d5508ee80a107d07c5776ccd742f49d1247309a4b",
-      "other sources": "98e82092a6a51a2c348f17a93a60a240a266b335459e796817e9c5db238ec61d",
+      "other sources": "c61164ea336e006737cd8181d7ec26d4accfab6e8d9ef81fb1ba3771b93a8e1f",
       "visual defaults": "95ac2b4ad5b9ea3bfdee1983c74e095b05de172237eab5893001bc5ca9d051f9"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIQoL": {
     "groups": {
       "alerts and arrow": "01e59b9f50614bb1d1f6261b60a0c18a14b5ddb2db31f3686b938709781ef80f",
       "manifests": "c0f31c22462c3cd35db2c9fe4cfadb07d21f0e32d2669c3754154207e853b294",
-      "other sources": "2a8b870cedc142261f36edb586e31a0d4b9da74a2f18c9ae090db9cfee39095b"
+      "other sources": "2d9aafe1ca5f600da2bbf6b1c315b7fa5c29fd92c54f6f2f836b8b445dad0613"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIUnitFrames": {
     "groups": {
@@ -86,7 +86,7 @@
       "manifests": "db5e18e9c7412a0935609ef49395fc5913ea12f4920f34f839d48bbba8fb887d",
       "other sources": "4dec07ad2943ee7d9ed9d904148d690e43b685625d04c9f196f60ec450ad4654"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "ElvUI": {
     "groups": {

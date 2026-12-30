@@ -115,8 +115,24 @@ end
 -- Bridge
 -- ---------------------------------------------------------------------
 
+-- The first slash open builds the library on demand. AnimateOpen has already
+-- captured home, but its tween will not consume those offsets until OnUpdate.
+-- Fit the exact stock anchor and update the same home before the first draw.
+local function opened()
+    for _, name in ipairs(ANIMATED) do
+        local f = _G[name]
+        if f and f:IsShown() then
+            fitter:Watch(name)
+            syncHome(name)
+        end
+    end
+end
+
 function bridge:Refresh(reason)
     fitter:Refresh()
+    if type(SlashCmdList) == "table" then
+        Shared.HookOnce(SlashCmdList, "BOOKSONMAP", "BooksOnMap:Windows", opened)
+    end
     API.CallBridgeFeature("BooksOnMap", "intro", discoverIntro)
     if type(self.IsDefaultOnMainhand) ~= "function" then return end
     for _, name in ipairs(ANIMATED) do pcall(syncHome, name) end

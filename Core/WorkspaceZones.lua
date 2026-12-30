@@ -574,8 +574,27 @@ function Zones:ObserveExternalMap(frame, shown, maximized)
         return
     end
     local target, reason = self:GetTarget(frame, mapName)
-    if target then self:Place(frame,target)
-    elseif reason then self:ReleaseMap() end
+    if not target then
+        if reason then self:ReleaseMap() end
+        return
+    end
+    -- On Forever the external map can still occupy Blizzard's left slot
+    -- when login finishes. Once held, slot maintenance must defer and the
+    -- first Character open can displace the map. Only preflight a committed
+    -- zone, never a draft, another holder or an existing lease.
+    local canvas, db = Offhand.Canvas, Offhand.db
+    if Offhand.isForever and target.mapAPI and not mapLease and db.independentWorkspacePanels
+        and db.persistentWorkspacePanels ~= false and canvas.PrepareExternalMapDock then
+        local layout = self:Layout()
+        if not canvas:PrepareExternalMapDock(frame) then return end
+        -- Eviction runs the provider's hide/show handlers synchronously.
+        if mapLease or self:Layout() ~= layout or not frame:IsShown() then return end
+        local fresh = self:GetTarget(frame, mapName)
+        if not fresh or fresh.mapAPI ~= target.mapAPI or fresh.mapOwner ~= target.mapOwner then return end
+        if self:Place(frame, fresh) then canvas:ConfirmExternalMapDock(frame) end
+        return
+    end
+    self:Place(frame, target)
 end
 
 function Zones:ReleaseExternalBackpack()

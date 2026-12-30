@@ -9,17 +9,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 forever-qa10a",
-  "package_sha256": "3355e25949c635e50aebe6667ec40d854701d0d34bd4d38c17c3788cc924664d",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa10c",
+  "package_sha256": "5b63085ae4be08bde703c8dc41b5cf3ba958e2fd382929c3e6ff68aaa68b6332",
   "cases": {
-    "native-to-baganator": "B opened the Blizzard combined bag on Offhand at 01:35:51. Enabled Baganator 879 while it remained visible at 01:35:57. Its single view opened on Offhand before bag input at 01:36:07.",
-    "bag-key-keep-open": "Enabled keep-open at 01:36:14 and pressed B. The single view stayed at (1963.71, 687.94), size 572.25 by 735.00, at 01:36:19.",
-    "closed-reload-and-reopen": "Closed with X by 01:36:26. After reload native and replacement bags remained closed at 01:36:42. B reopened the same rectangle at 01:36:49. Restored the original key setting."
+    "native-to-baganator": "B opened the combined bag at 02:51:58. Re-enabled Baganator 879 with it visible. Single view was on the workspace at 02:52:08 before bag input.",
+    "bag-key-keep-open": "Enabled keep-open at 02:52:16. After B the single view remained at (4523.71, 687.94), size 572.25 by 735.00 at 02:52:19.",
+    "closed-reload-and-reopen": "Used the Baganator close button. Native and replacement were closed at 02:52:21 and after reload at 02:52:33. B reopened the same rectangle at 02:52:42. Restored the original toggle."
   },
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa9t.json",
-  "evidence": "docs/audits/forever-reload-1227/qa10a-workspace.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa10a.json",
+  "evidence": "docs/audits/forever-reload-1227/qa10c-validation.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10a",
+    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10c",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -27,7 +27,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Right Mainhand, 2 x 2560 by 1440, keyboard Modern preset. The release cases used an unpadded window. Also verified assigned chat through two aim-aligned reloads and return to standard. All 227 observations had zero BugGrabber session errors, blocked or forbidden actions and resilience issues.",
+  "observations": "Left Mainhand, two 2560 by 1440 displays, keyboard Modern, ordinary span. The 252 QA10c samples include both provider checks and the normal addon set. No current-session BugGrabber error, blocked or forbidden action or resilience issue was recorded on QA10c.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "4679042ef3fb746065ee8ead7225d14e171b0509b499d719f6b39cd6cd493e35",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",

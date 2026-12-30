@@ -183,6 +183,45 @@ assert(held and releaseRequests == 0)
 combat = false
 zones:ObserveExternalMap(WorldMapFrame,false,false)
 assert(not held and releaseRequests == 1 and WorldMapFrame.point[4] == original[4])
+-- A restored map can begin on Mainhand in a native slot. Observe only
+-- the committed zone and check ownership again after the native hide/show.
+do
+    local prepared, confirmed, result = 0, 0, false
+    db.independentWorkspacePanels = true
+    function addon.Canvas:PrepareExternalMapDock(frame)
+        assert(frame == WorldMapFrame and not held)
+        prepared = prepared + 1
+        if result == "other" then held = true end
+        if result == "closed" then frame.shown = false end
+        return result
+    end
+    function addon.Canvas:ConfirmExternalMapDock(frame)
+        assert(frame == WorldMapFrame and held and frame:IsShown())
+        confirmed = confirmed + 1
+    end
+    local function observe() zones:ObserveExternalMap(WorldMapFrame,true,false) end
+    observe()
+    assert(not held and prepared==1 and confirmed==0, "deferred slot release must not acquire a hold")
+    result="closed"
+    observe()
+    assert(not held and not WorldMapFrame.shown and confirmed==0, "do not reopen a closed map")
+    WorldMapFrame.shown=true
+    result="other"
+    observe()
+    assert(held and holdRequests==1 and confirmed==0, "another owner acquired the map during slot release")
+    held=false
+    result=true
+    observe()
+    observe()
+    assert(held and prepared==4 and confirmed==1 and holdRequests==2, "detach once before the first hold")
+    zones:ReleaseMap()
+    db.persistentWorkspacePanels=false
+    observe()
+    assert(held and prepared==4 and confirmed==1, "respect disabled Escape protection")
+    zones:ReleaseMap()
+    db.persistentWorkspacePanels,db.independentWorkspacePanels=nil,nil
+    addon.Canvas.PrepareExternalMapDock,addon.Canvas.ConfirmExternalMapDock=nil,nil
+end
 -- An assigned OpenMap uses zone scale settings while its vendor hold is active.
 assert(loadfile("Core/MapScale.lua"))("Offhand", addon)
 function addon.Bridges:GetRoleEntry() end

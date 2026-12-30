@@ -78,10 +78,10 @@
   },
   "Books_on_map_Forever": {
     "groups": {
-      "manifests": "b5fc465b932992608aa84b36e584b068f92459faaa2f897654376ce1d1da3541",
-      "other sources": "adc72b95df7318b5e99dceff85acad5d515282a9e294e4c1b77478997682c280"
+      "manifests": "4b1885d25c075fd7117b8ebef3145ff551ae6d0d37a31636eb09b5c7e9c3df50",
+      "other sources": "79c4a9885863c6b5ef2d5d3d6a4d7c4513cab140c3933e0fa1111dfca78da4fc"
     },
-    "version": "2.5.3"
+    "version": "3.0.0"
   },
   "BugSack": {
     "groups": {
@@ -366,49 +366,49 @@
   "DungeonsForever": {
     "groups": {
       "manifests": "8ba18768d311b44619c0e6555f4f005cc49817d85e7883389c1fed83b094ec23",
-      "other sources": "57c82a0c0532ca421103d5bed574984cf73c2e95af838259f6751995f3c7b286"
+      "other sources": "55417f56682113f8b05ca7772e6a146f577f527e84fa22485e37271507f4853f"
     },
-    "version": "2.3.0"
+    "version": "2.3.3"
   },
   "DungeonsForeverClass": {
     "groups": {
       "manifests": "0e677863a0a4c737d699eb023b8f4540ff21e8fb12b14bee79521c921f5e4190",
-      "other sources": "9af3cb81fb4c6e5bb78747395835545499766299068c04f3f4545e19beee045d"
+      "other sources": "929b98156a00eb1dff13260c82860cf97a61f0267620d4810f14a794b54f45e2"
     },
     "version": "2.0.3"
   },
   "DungeonsForeverExplore": {
     "groups": {
       "manifests": "deedc900409823e5f11a2eafe675decf825180a9be558fea616cf8c9b7ec65de",
-      "other sources": "7e27353f357459b34326c97ebe254d596181ee6b30df43e91663297188173975"
+      "other sources": "46011e9ed2121ee729cb785415f707fe7cac2dcbe9530c97454d8d794ce199b3"
     },
     "version": "2.0.3"
   },
   "DungeonsForeverFaction": {
     "groups": {
       "manifests": "15aa8500734e7ff7c107288cb4f4ff345f57e8abddff538ab77b4a564c6f2c98",
-      "other sources": "1af7588ce6bb3edaac026f1efe8713dfb9c0c8df3e46fc8473f1b855b38d161f"
+      "other sources": "1ffbc5481b9e2c357c25671267a110d1110ee8b338905c876a9d33b8936ad7cd"
     },
     "version": "2.0.3"
   },
   "DungeonsForeverGear": {
     "groups": {
       "manifests": "2e1bdbe4ab9d1503f3e6607eb57ba46cbd80100ff37261518f330320fffb42db",
-      "other sources": "62d995fcf1b6cf785df2fb1f1ece00f4de972fe16addaa72ef9a0797d25edbd5"
+      "other sources": "1b321d63b4e41bb916a226403602aed646cc03c57cd0057e3f7d4d5853412b1f"
     },
     "version": "2.0.3"
   },
   "DungeonsForeverProf": {
     "groups": {
       "manifests": "5e50fd28e0d025c4a5075025fcb0b1c583028cab09ce0fb4fbfa4d7187ea7ce9",
-      "other sources": "dc965fc4bc002156f6ec71ab8d971e4e3cd932dfc1c5edaabc018b3a9a69cc4b"
+      "other sources": "4d831ba6906eb82eee64d53eb2afd234a60c602f5fdbab79162e09bdf3d928c0"
     },
     "version": "2.0.4"
   },
   "DungeonsForeverPvP": {
     "groups": {
       "manifests": "c3aaab596f0b82fc7e86e258a2bdc06fa5cbfa52fdfc843aaf496dd146fabeb7",
-      "other sources": "21d4f8b0bfc501410ac61fbaab86a164fcad5f31b55009bd6bb52be13694f9d3"
+      "other sources": "75752683ae2d5d02ad83bcff58e6373dfedf18d29724d11769c6d9c0f2091ad2"
     },
     "version": "2.0.3"
   },
@@ -422,7 +422,7 @@
   "DungeonsForeverSpell": {
     "groups": {
       "manifests": "bcf3ac27be742c91ad88f4167048f49043f964a86c3c8a5a68224c7b73ad5497",
-      "other sources": "66537523c41ff365427f5ab6b437221827c500343e4418bd78a20aa32ba816a6"
+      "other sources": "924f8410c0c9e907f72e6135fe6c8e3d7da6f144e3b3ba8aa955d754333c2056"
     },
     "version": "2.3.12"
   },
@@ -431,126 +431,126 @@
       "manifests": "e11557413d8ac3809831f50946017077ba3ceec4d6bf657720cf7a3eb5b8536f",
       "other sources": "c06fbe9c27090402f81b33219a65ef14108fa3ccbb22babe4f4d4c12e65229ce"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIBags": {
     "groups": {
       "manifests": "87b25e135dbb238a897f3d6e52de590625e0c925852ab01606a9cbc260ef64a1",
-      "other sources": "b1558007adb59074a33e7e6f9202dc001e73776fa97c5b1051a7e6e839b27ae3"
+      "other sources": "f283dab4c97f4b5a0ca4e22ba7d2c2302809478cf4597dbbef7bf3d3e3c4de13"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIBlizzardSkin": {
     "groups": {
       "manifests": "be0a9196837ae0e78015a17dc1e811377cbc638523ec8ddbf2a871ae1640b6cc",
-      "other sources": "a291bdc0bbe45e817b13279b015eb4cabe6e4c5cdda03e02c900af499c10b5d2"
+      "other sources": "cf7aba4f275adcc3c823fc89380e0257bed5e6cd2a203c8dc82c7acdb534a89b"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUICooldownManager": {
     "groups": {
       "manifests": "d995adbf54f0ba5e9c91be79a53f721001d0b4879b5774ae5281726ad8249961",
-      "other sources": "e45ab5e4d1f08ff1dcd2f83a9be84483d8a6cbb777d3f88cef91afa34e527d04"
+      "other sources": "af93127af6b9b1abdacf6ebdfdc3f75ebad3af392e3750519a222c8cfcabe92f"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIDamageMeters": {
     "groups": {
       "manifests": "17ccc49a5741cf6b1596216c0ef6d8affef282e26665494aa66dea48ca79d1d2",
       "other sources": "28ae108e4edc8d54973f5f946110215c922e3c4c09bbf4be9b0a808c5b47153a"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIDataBars": {
     "groups": {
       "manifests": "faea764e4be174ee1aa60d34b89343c9fa35d57c07381430f70d0f414aa7a08e",
-      "other sources": "2413364a646d38d120c93905198fb9d16c9730a0b46ebd9be93caf99d5042a10"
+      "other sources": "341bd344ec469fdb45ca65fd8d235c2c3ad57d7da6678d5cac5da1983a4da943"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIFriends": {
     "groups": {
       "manifests": "fd02abfe5cfce177c9ca36486d8557125ed1b5ac147fff897756e3eab0a4cc98",
       "other sources": "50fdcdd4740a418f9e24f0ec89aae8545537239553c42561dddb19ca60f3b80b"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIGroupFinder": {
     "groups": {
       "manifests": "5c16ef97be7524eb20100ef472cfc6d07f3023a1c4594d641ad34c200ca45fec",
-      "other sources": "cc438d4031c9133e9ab1b20a69060e063b4e09ea0727ffa0099b9872620b91e3"
+      "other sources": "68a2988e131613f0464c2aaf261bab3b71b0e3d3e331a7c9d42ac1f4c20626e0"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUILocales": {
     "groups": {
       "manifests": "e211e9ff07390c46cea1e4fc6a218bb666b67d9d9e31c87c9753cc78ef0eff58",
-      "other sources": "8f7bf9b077a7c330c69cb819f91cdd7f5858bc14499882468fd4e4d5a9f0742f"
+      "other sources": "775e89a26b895ac543705380bd2f32730719d004d191497d1f5a5afbea9eff8e"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIMinimap": {
     "groups": {
       "manifests": "862d09c26ed0444045af02051a99de27be83386d435263f9584eccaaedc3671c",
-      "other sources": "3d79a3db8e5ac769ab81b30179d1835064fa7e3ddaee95c926ebd1ee02de1785"
+      "other sources": "c5a9bdb454e7d5b354e4b5cd3e7912de41c757614497a885b4bf0fd235777c83"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIMythicTimer": {
     "groups": {
       "manifests": "e7279a3c8b6f099854736c1f1275506f6891e152eb85d70f2a4a8ab6d016c167",
-      "other sources": "1d1667892cc1c5a070e1b98f43d8bb4b8763123fca0c0c62b42898842606c33b"
+      "other sources": "389cfbf703045029317296e1159629465533f39e2510e4bc5e23bb4caac9686c"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUINameplates": {
     "groups": {
       "manifests": "0b289a6afb8d0a8bc39bcde00b2e67288cf0f5c126da3b0bc61383cad77d59f5",
-      "other sources": "8fd40df5aa80bd0580f454e39d5833e903000b7b4c99e4522a5fdfbe9cd9cfdf"
+      "other sources": "e188dc72808006525d4c3a91a33cf1b4a511c3566da95f76a0d1e606dde16110"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIOptions": {
     "groups": {
       "manifests": "0e2b2af4dee2061737a371a278eb5247c4925a81e4ead84cb5a6201b1774fc56",
-      "other sources": "2b27cc3282ec260ff4a283f6afe0c997336e973d757c16c27576b27753f20d33"
+      "other sources": "e2afd1415529633834dc6d042612e19ab603b14bf9f8139095f20a8af0befb3c"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIQuestTracker": {
     "groups": {
       "manifests": "505f2e23b172ed102ab74f2d2fcb9260e48ba18cc1dc3ac8f0449189796dbaab",
       "other sources": "2e87462093c041e518c26f162970bf2d95391366ab08b8b8d9d992bfa2c31b85"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIQuickdraw": {
     "groups": {
       "manifests": "b65a3bd868b88eb33fe380d441e1a6c67244ccadbd302182ede5ae26db8a8951",
-      "other sources": "966ce1de7cc0daaa699bc1b86709117eaee7062ffa2d03db72e32b6790f03afd"
+      "other sources": "6d92cae132d97e9d036400e3d842481ebec5e1f24d2753504cd4c7a6d627de9f"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIRaidFrames": {
     "groups": {
       "manifests": "8c63694f27ebc8c86067311b4d1910d44959090d26b436a66165f3995069cf07",
       "other sources": "1ec60e5a7587a28fac62a1f86f9a77ccfa9260abdbc17dcab1144153b747db4d"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUIResourceBars": {
     "groups": {
       "manifests": "a855f4fcebce16b1a36e968c6b26eaf7232528f955bd14e8a391f52a03b6888d",
       "other sources": "6a1b44d6e2d252634c8f5b2e5bbcc848deb58949b601054b8fae1f93160cd640"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "EllesmereUISimpleLootCouncil": {
     "groups": {
-      "manifests": "962cc1ee7b43f68c7b8cc218235cd47a0752dadc69ca5761253a1883fbeba8ff",
+      "manifests": "74c8b6a0c4414f14b31bdc39dd2dd3174bfeef0d050242fd9ffea5913b5b3813",
       "other sources": "4e5996cd0105c9270136cb5e7f3896407265017fda2b6dd9d4133935257c7345"
     },
-    "version": "10.2.6"
+    "version": "10.2.7"
   },
   "ElvUI_Libraries": {
     "groups": {
@@ -645,45 +645,45 @@
   },
   "Manners": {
     "groups": {
-      "manifests": "c162e66585bbe51c93f08eb04a307f677801c9fea57a48e1dc1225e36ad7bc37",
-      "other sources": "6d1c18ffa52f5ce8ccce54b560f50aae4a7fc7ecccfa08384caeb87f16899e80"
+      "manifests": "31f4fa2916a973aaad4341c5799228d36ec1dc7651d36004a67a1d357b10af0d",
+      "other sources": "a690baeb427508eb4057fd33eaee337f51c47ac928e3941585c91fd513b9796a"
     },
-    "version": "1.17.1"
+    "version": "1.17.3"
   },
   "Manners_Achievements": {
     "groups": {
-      "manifests": "dbc9a191213129fbcd65367e418d73533b10db9a0daa0fa43091fb89ec220df4",
-      "other sources": "fb0984a7e653305553f6315cba386bb2bd1dfaad6067bf55d7aff2bf387d2ed6"
+      "manifests": "563dfb53955151f7a1fc4e3631f1bbd7de6f4e988417405636629ba50c777fe1",
+      "other sources": "86559dc516e93ef3f326de117c30f0a373bb9ac2a24ca98542eedbee2bc6aba9"
     },
-    "version": "1.17.1"
+    "version": "1.17.3"
   },
   "Manners_Combat": {
     "groups": {
-      "manifests": "4b255b7344f0bb4de85442f08ed641836c52487ce84e502a12207662fe26921d",
-      "other sources": "218bae401a32e202c263a1a060188b17f324c9910939e05444a4fa38545333e3"
+      "manifests": "661ded911935392b09a63ee3bb230b0c376b26908efefa8b68a2149e630818f6",
+      "other sources": "742611be14a981a6d1caa138d36d895607f838834cc4cfe36e2a5ebce8aa87cb"
     },
-    "version": "1.17.1"
+    "version": "1.17.3"
   },
   "Manners_MyBuffs": {
     "groups": {
-      "manifests": "e59d8e9becfb27a64495242c6aeebf594115848a0df0fb52a4bbfd602d210dd4",
-      "other sources": "d0e10bd37c4274ab763436c76efbfcebd0a257a1a3dbb1c7d64f6418c63b9dfb"
+      "manifests": "a90f90d7ad33ecc3be654a726a3a463049bf0430bb37692274f44120e017f7e9",
+      "other sources": "5fb3953c84c038736bdb4defc2830830670544da772078a5c7d4851e6fedeec3"
     },
-    "version": "1.17.1"
+    "version": "1.17.3"
   },
   "Manners_Pets": {
     "groups": {
-      "manifests": "fa6cd021acb714c89eb0496fc819d93c535310ff112fe2e965ad4e43bbcca6b5",
-      "other sources": "f9ba0b84d64ae2274405e5009ff2abaa26bef1baa4d750365a3ee0cd7fab9038"
+      "manifests": "c9e98b4161c08d01b9a2cb456756df55bc04db13f7f9d80fe320c6454f93017a",
+      "other sources": "4cbbe8534c46f0e6e7c35f527d9802252b951f022bbdf70e884c1e3989294be4"
     },
-    "version": "1.17.1"
+    "version": "1.17.3"
   },
   "Manners_Services": {
     "groups": {
-      "manifests": "3d8c42ac36584e6e5895bd490ec98579908dbdd78da2f5ebed459eabf966d487",
-      "other sources": "fc3149946200986f769cae4335698cba53f2d22e5f02daeb377cdde2b6dd88b1"
+      "manifests": "ff3bcfa64512a4345b5644a9a1ddc5e13870619765a14965f27a2166b093598d",
+      "other sources": "175e662c0c0408a661a63c96b8374df3d9e74dc4bca5e92168c5409f97d5619a"
     },
-    "version": "1.17.1"
+    "version": "1.17.3"
   },
   "Narcissus": {
     "groups": {

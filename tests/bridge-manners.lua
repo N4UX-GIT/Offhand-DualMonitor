@@ -289,4 +289,21 @@ assert(insets[1]==-20,"do not take over another inset")
 assert(next(Client.Errors())==nil)
 _G.MannersAPI=nil
 
+
+Client.Reset({ loaded = { Manners = true } })
+Client.LoadOffhand()
+local lazy = {}
+function lazy:HandleSlash()
+    local f = Client.Frame("MannersOptions", UIParent)
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local ledger = Client.Frame("MannersLedger", UIParent)
+    ledger:SetPoint("LEFT", UIParent, "LEFT", 87, 20)
+end
+LibStub = { GetLibrary = function() return { GetAddon = function() return lazy end } end }
+Client.Load(PATH)
+lazy:HandleSlash()
+Expect(MannersOptions, "CENTER>CENTER -1280.0,0.0", "fit on first command before a tick")
+Expect(MannersLedger, "LEFT>LEFT 87.0,20.0", "keep the custom ledger")
+assert(next(Client.Errors()) == nil)
+
 print("PASS: Manners bridge (inert loads, prompt places and scale, windows fit, toast get, combat, options save, placed and dragged, ask layer and spot left alone, no API, unspanned, right half)")

@@ -12,17 +12,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 forever-qa10a",
-  "package_sha256": "3355e25949c635e50aebe6667ec40d854701d0d34bd4d38c17c3788cc924664d",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa10c",
+  "package_sha256": "5b63085ae4be08bde703c8dc41b5cf3ba958e2fd382929c3e6ff68aaa68b6332",
   "cases": [
-    "Session 4 at 01:37:37 and session 5 at 01:37:47 matched on all five panels. Finder and Collections stayed closed.",
-    "Interrupted at 01:38:00 with restoration pending and map, bags and Character still closed. All five matched again at 01:38:08 and 01:38:20.",
-    "Restored the window, exited, relaunched from Battle.net and spanned at character selection. All five matched at 01:40:19 and 01:40:26 before panel input. Character was visibly above Silverpine Forest. Explicit closes persisted at 01:41:06 and after removing the temporary position at 01:41:28."
+    "Session 41 at 02:52:43 and session 42 at 02:52:52 matched on all five panels. Finder and Collections remained closed.",
+    "The second reload at 02:53:07 interrupted a pending restore while map, Character and bags were still closed. All five matched again at 02:53:17 and 02:53:27. A later disconnect preceded a separate controlled exit and restart.",
+    "Session 45 at 02:56:07, controlled exit, Battle.net relaunch and span at character selection. Session 46 matched at 02:57:40 and 02:57:49 before panel input with Character visible in front of the zone map. The explicit closes persisted at 02:58:06 and after clearing the temporary placement at 02:58:23."
   ],
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-qa9t.json",
-  "evidence": "docs/audits/forever-reload-1227/qa10a-workspace.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-qa10a.json",
+  "evidence": "docs/audits/forever-reload-1227/qa10c-validation.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10a",
+    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10c",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -30,7 +30,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Right Mainhand, 2 x 2560 by 1440, keyboard Modern preset. The release cases used an unpadded window. Also verified assigned chat through two aim-aligned reloads and return to standard. All 227 observations had zero BugGrabber session errors, blocked or forbidden actions and resilience issues.",
+  "observations": "Left Mainhand, two 2560 by 1440 displays, keyboard Modern, ordinary span. The 252 QA10c samples include both provider checks and the normal addon set. No current-session BugGrabber error, blocked or forbidden action or resilience issue was recorded on QA10c.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
@@ -43,8 +43,8 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 26116,
-  "after_pid": 6920,
+  "before_pid": 1600,
+  "after_pid": 49424,
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "4679042ef3fb746065ee8ead7225d14e171b0509b499d719f6b39cd6cd493e35",
     "Bridges/Chattynator/Bridge.lua": "e5d990d4671ab9df2f1dce41abb04e1cbca5b693f165bb6b134538e1e87952ef",
@@ -66,7 +66,7 @@
     "Core/CanvasForeverBags.lua": "ae028fe0e182edbc5f0c9216496a6685a9483e3347152ff353a5f99fb31dd504",
     "Core/CanvasForeverMap.lua": "75a75cf0b6c0deb13c321115387ece4495bdfb993791d2d89cf53b63ec11d1c6",
     "Core/CanvasFrameState.lua": "4f4823bf327ec3b3d7e33acd220f3d8a6cb177159bbdbc4710b9db3e778c6f2a",
-    "Core/CanvasMapPresentation.lua": "d90701c6526b3d17d3bd72ec7363feeb915c0df25fcec816ecac6ac78ec22a06",
+    "Core/CanvasMapPresentation.lua": "0e6ab306c72e0fe785975fba6def291b527a0710b6915185d422e760d4c1f2e7",
     "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
     "Core/CanvasPanelMotion.lua": "30f21072c073057ef2a150dfddcff56bed97d4a67df6952a17e1f981033b40af",
     "Core/CanvasPanelPlacement.lua": "8cc32c9deddf57e5f03bc2643aed5b92706f9f2521bf5f5fca54b47fb6ed43ab",
@@ -88,6 +88,7 @@
     "Core/WorkspaceRouting.lua": "acb0e5a3107e5a93ad164dfc0c2423d5248e6d3a432925c38168a457499c283c",
     "Core/WorkspaceScale.lua": "d6afc17bdfd7c74925e2f2327d18b6893fb297eba02fc2ed5268436c21aeeb24",
     "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d",
-    "Core/WorkspaceProfiles.lua": "41571eb8dd284d1fe5d2cd5ba7bf3422e0702aa05e80db33ecef278261023bd5"
+    "Core/WorkspaceProfiles.lua": "41571eb8dd284d1fe5d2cd5ba7bf3422e0702aa05e80db33ecef278261023bd5",
+    "Core/WorkspaceZones.lua": "3d88529735d6651ef791ea9d9d955a4933793e9408bfd9ac7c280b3c80cf7006"
   }
 }

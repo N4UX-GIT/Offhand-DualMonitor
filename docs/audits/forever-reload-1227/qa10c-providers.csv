@@ -1,0 +1,41 @@
+build,session,event,time,gameLeft,BooksOnMapForeverIntro,BooksOnMapForeverOptions,BooksOnMapForeverWhatsNew,MannersOptions,MannersLedger,MannersPromptMover,MannersCardPlace,DungeonsForever_MainFrame,DFZoneHintListFilterPop,DFZoneHintListPanel,DungeonsForeverSettingsFrame,DFZoneOrb
+QA10b,32,intro,02:39:29,0.00,492.50 286.88 1575.00 866.25,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10b,32,books,02:39:31,0.00,closed,693.31 286.88 1173.38 866.25,closed,closed,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10b,32,update,02:39:32,0.00,closed,closed,860.00 466.38 840.00 612.25,closed,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10b,32,manners,02:39:34,0.00,closed,closed,closed,558.13 247.50 1443.75 945.00,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10b,32,ledger,02:39:35,0.00,closed,closed,closed,closed,52.50 401.72 590.63 741.56,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10b,32,editor,02:39:37,0.00,closed,closed,closed,closed,closed,4282.00 145.13 288.75 57.75,4589.13 -0.00 420.00 417.37,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10b,32,df,02:39:39,0.00,closed,closed,closed,closed,closed,closed,closed,623.75 255.38 1312.50 929.25,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10b,32,list,02:39:40,0.00,closed,closed,closed,closed,closed,closed,closed,closed,1192.25 809.25 223.13 95.81,1088.38 487.69 383.25 464.62,closed,15.75 688.50 63.00 63.00
+QA10b,32,dfset,02:39:42,0.00,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,623.75 273.75 1312.50 892.50,15.75 688.50 63.00 63.00
+QA10b,32,map,02:39:44,0.00,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10b,34,intro,02:42:51,2560.00,3052.50 286.88 1575.00 866.25,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10b,34,books,02:42:54,2560.00,closed,3253.31 286.88 1173.37 866.25,closed,closed,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10b,34,update,02:42:55,2560.00,closed,closed,3420.00 466.38 840.00 612.25,closed,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10b,34,manners,02:42:56,2560.00,closed,closed,closed,3118.13 247.50 1443.75 945.00,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10b,34,ledger,02:42:57,2560.00,closed,closed,closed,closed,2612.50 401.72 590.62 741.56,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10b,34,editor,02:42:59,2560.00,closed,closed,closed,closed,closed,4282.00 145.13 288.75 57.75,4589.13 -0.00 420.00 417.37,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10b,34,df,02:43:01,2560.00,closed,closed,closed,closed,closed,closed,closed,3183.75 255.38 1312.50 929.25,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10b,34,list,02:43:03,2560.00,closed,closed,closed,closed,closed,closed,closed,closed,3752.25 809.25 223.13 95.81,3648.38 487.69 383.25 464.62,closed,2575.75 688.50 63.00 63.00
+QA10b,34,dfset,02:43:04,2560.00,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,3183.75 273.75 1312.50 892.50,2575.75 688.50 63.00 63.00
+QA10b,34,map,02:43:06,2560.00,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,36,intro,02:48:31,2560.00,3052.50 286.88 1575.00 866.25,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,36,books,02:48:33,2560.00,closed,3253.31 286.88 1173.37 866.25,closed,closed,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,36,update,02:48:34,2560.00,closed,closed,3420.00 466.38 840.00 612.25,closed,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,36,manners,02:48:36,2560.00,closed,closed,closed,3118.13 247.50 1443.75 945.00,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,36,ledger,02:48:37,2560.00,closed,closed,closed,closed,2612.50 401.72 590.62 741.56,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,36,editor,02:48:39,2560.00,closed,closed,closed,closed,closed,4282.00 145.13 288.75 57.75,4589.13 -0.00 420.00 417.37,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,36,df,02:48:41,2560.00,closed,closed,closed,closed,closed,closed,closed,3183.75 255.38 1312.50 929.25,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,36,list,02:48:42,2560.00,closed,closed,closed,closed,closed,closed,closed,closed,3776.25 809.25 223.13 95.81,3648.38 487.69 383.25 464.62,closed,2575.75 688.50 63.00 63.00
+QA10c,36,dfset,02:48:44,2560.00,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,3183.75 273.75 1312.50 892.50,2575.75 688.50 63.00 63.00
+QA10c,36,map,02:48:46,2560.00,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,2575.75 688.50 63.00 63.00
+QA10c,37,intro,02:50:38,0.00,492.50 286.88 1575.00 866.25,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10c,37,books,02:50:40,0.00,closed,693.31 286.88 1173.38 866.25,closed,closed,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10c,37,update,02:50:41,0.00,closed,closed,860.00 466.38 840.00 612.25,closed,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10c,37,manners,02:50:43,0.00,closed,closed,closed,558.13 247.50 1443.75 945.00,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10c,37,ledger,02:50:44,0.00,closed,closed,closed,closed,52.50 401.72 590.63 741.56,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10c,37,editor,02:50:46,0.00,closed,closed,closed,closed,closed,4282.00 145.13 288.75 57.75,4589.13 -0.00 420.00 417.37,closed,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10c,37,df,02:50:48,0.00,closed,closed,closed,closed,closed,closed,closed,623.75 255.38 1312.50 929.25,closed,closed,closed,15.75 688.50 63.00 63.00
+QA10c,37,list,02:50:49,0.00,closed,closed,closed,closed,closed,closed,closed,closed,1192.25 809.25 223.13 95.81,1088.38 487.69 383.25 464.62,closed,15.75 688.50 63.00 63.00
+QA10c,37,dfset,02:50:51,0.00,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,623.75 273.75 1312.50 892.50,15.75 688.50 63.00 63.00
+QA10c,37,map,02:50:53,0.00,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,closed,15.75 688.50 63.00 63.00

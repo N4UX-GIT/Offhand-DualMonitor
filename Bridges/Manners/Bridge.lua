@@ -188,7 +188,26 @@ end
 
 local bridge = {}
 
+-- On the first /manners invocation the windows do not exist yet. Limit
+-- discovery to this addon's own command and its two unprotected windows.
+local function opened()
+    fitter:Watch("MannersOptions")
+    fitter:Watch("MannersLedger")
+end
+
+local function discoverCommand()
+    local stub = _G.LibStub
+    if type(stub) ~= "table" or type(stub.GetLibrary) ~= "function" then return end
+    local ace = stub:GetLibrary("AceAddon-3.0", true)
+    if type(ace) ~= "table" or type(ace.GetAddon) ~= "function" then return end
+    local addon = ace:GetAddon("Manners", true)
+    if type(addon) == "table" then
+        Shared.HookOnce(addon, "HandleSlash", "Manners:Windows", opened)
+    end
+end
+
 function bridge:Refresh(reason)
+    API.CallBridgeFeature("Manners", "windows", discoverCommand)
     fitter:Refresh()
     promptMinimap:Refresh()
     promptCentre:Refresh()

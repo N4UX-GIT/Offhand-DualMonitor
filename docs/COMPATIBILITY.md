@@ -1572,6 +1572,8 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
+The [30 December QA10c pass](audits/forever-reload-1227/qa10c-validation.md) repeated the backpack and workspace restart checks on Forever 1.60.1.71619. It also compared the first Character open with OpenMap present and the first visible frames of Books, Manners and DungeonsForever on both Mainhand orientations. See the [workspace samples](audits/forever-reload-1227/qa10c-workspace.csv) and [provider rectangles](audits/forever-reload-1227/qa10c-providers.csv).
+
 The [30 December QA10a pass](audits/forever-reload-1227/qa10a-workspace.md) verified the three backpack cases, interrupted restore and full restart on Forever 1.60.1.71619. Verify that overlapping windows remain visible in the expected order as well as checking their bounds. [Measurements](audits/forever-reload-1227/qa10a-workspace.csv)
 
 The [29 December QA9t pass](audits/forever-reload-1227/qa9t-workspace.md) verified the three backpack cases, interrupted restore, full relaunch and explicit closes on Forever 1.60.1.71619. [Panel measurements](audits/forever-reload-1227/qa9t-workspace.csv)

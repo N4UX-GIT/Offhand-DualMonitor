@@ -1,5 +1,7 @@
 # Forever reload and workspace redraw
 
+The [QA10c validation report](qa10c-validation.md) covers the first Character open, provider windows crossing the seam, Chattynator reloads, provider review and the final backpack and restart cases.
+
 The [QA10a consolidation and restart report](qa10a-workspace.md) covers the OpenMap stacking fix, backpack checks, full restart and Chattynator aim compensation.
 
 The [QA9v map and HUD report](qa9v-map-hud.md) compares fresh login with reload and checks Blizzard, DaylightUI, DefaultUI++ and EllesmereUI editors on right Mainhand.
