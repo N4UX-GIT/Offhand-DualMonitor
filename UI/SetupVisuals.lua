@@ -322,7 +322,11 @@ function Visuals:Plan(metrics, width, height, manualSide)
         example = overlapX > 0.001 and overlapY > 0.001
     end
     if example then
-        if manualSide == "RIGHT" then
+        if manualSide == "DEMO_RIGHT" or manualSide == "DEMO_LEFT" then
+            local left = manualSide == "DEMO_LEFT"
+            game = {x=left and 1600 or 0,y=0,w=1600,h=900}
+            work = {x=left and 0 or 1600,y=0,w=1600,h=900}
+        elseif manualSide == "RIGHT" then
             game, work = {x=0,y=0,w=1600,h=900}, {x=1600,y=0,w=700,h=1200}
         elseif manualSide == "TOP" then
             game, work = {x=0,y=0,w=1600,h=900}, {x=0,y=900,w=1600,h=900}
@@ -540,4 +544,76 @@ function Visuals:CreateIllustration(parent, width)
         end
     end
     return art
+end
+
+-- Optional Help exercise. Use only synthetic rectangles. This card has no
+-- reference to a placement, calibration, HUD owner or map action.
+function Visuals:AttachTour(card, onResize)
+    local width = card:GetWidth() - 28
+    local top = Controls.GetCardContentTop(card, 32)
+    local open = TourButton(card, width)
+    open:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -top)
+    open:SetText(L.TOUR_BEGIN)
+    card:SetHeight(top + 38)
+    open:SetScript("OnClick", function()
+        if not card.tour then
+            local tour = Controls.CreateFrame("Frame", nil, card)
+            card.tour = tour
+            tour:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -top)
+            local art = Visuals:CreateIllustration(tour, width)
+            local body = Text(tour, width, "GameFontHighlight")
+            body:SetPoint("TOPLEFT", tour, "TOPLEFT", 0, 0)
+            art:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -10)
+            local function Nav(i, label)
+                local size = (width-24)/4
+                local button = TourButton(tour, size)
+                button:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", (i-1)*(size+8), 0)
+                button:SetText(label)
+                return button
+            end
+            tour.back = Nav(1, L.BTN_BACK)
+            tour.swap = Nav(2, L.TOUR_SWAP)
+            tour.next = Nav(3, L.BTN_NEXT)
+            tour.close = Nav(4, L.BTN_CLOSE)
+            local stages = { "POSITION", "PREVIEW", "HUD", "POSITION" }
+            local copy = { L.START_WORKSPACE,
+                string.format(L.QUICK_PENDING_BODY, L.IDENTIFY_MAINHAND, L.IDENTIFY_OFFHAND),
+                L.TOUR_HUD, L.TOUR_MAP }
+            function tour:Go(step)
+                if step < 1 or step > #stages then return end
+                self.step = step
+                self.back:SetEnabled(step > 1)
+                self.next:SetText(step == #stages and L.WHATS_NEW_DONE or L.BTN_NEXT)
+                local text = string.format(L.STEP_PROGRESS, step, #stages) .. "   " .. copy[step]
+                body:SetText(text)
+                local h = Controls.MeasureWrappedText(body, text, width)
+                body:SetHeight(h)
+                art:Update(stages[step], nil, nil, self.side)
+                self:SetSize(width, h + art:GetHeight() + 46)
+                card:SetHeight(top + self:GetHeight() + 14)
+                onResize(card)
+            end
+            local function Close()
+                art:Stop()
+                tour:Hide()
+                open:Show()
+                card:SetHeight(top + 38)
+                onResize(card)
+            end
+            tour.back:SetScript("OnClick", function() tour:Go(tour.step-1) end)
+            tour.swap:SetScript("OnClick", function()
+                tour.side = tour.side == "DEMO_RIGHT" and "DEMO_LEFT" or "DEMO_RIGHT"
+                tour:Go(tour.step)
+            end)
+            tour.next:SetScript("OnClick", function()
+                if tour.step == #stages then Close() else tour:Go(tour.step+1) end
+            end)
+            tour.close:SetScript("OnClick", Close)
+        end
+        open:Hide()
+        card.tour.side = "DEMO_RIGHT"
+        card.tour:Show()
+        card.tour:Go(1)
+    end)
+    return open
 end

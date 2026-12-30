@@ -435,4 +435,30 @@ addon.UIControls.SetRecommendedButton(button,false)
 addon.UIControls.SetRecommendedButton(button,true)
 assert(not button.setupCue:IsShown())
 OffhandDB.onboarding.reduceMotion=false
+local card = Widget("Frame", nil, UIParent)
+card:SetWidth(662)
+card.title,card.sectionLabel = Widget("FontString",nil,card),addon.L.TOUR_TITLE
+local redraws = 0
+local open = addon.SetupVisuals:AttachTour(card, function() redraws=redraws+1 end)
+local saved = addon:GetOnboardingResumeStep()
+local method = addon:GetOnboardingSetupMethod()
+local enabled = addon.db.enabled
+local collapsed = card:GetHeight()
+assert(not card.tour)
+open:Fire("OnClick")
+local tour = card.tour
+assert(not tour.back.enabled and card:GetHeight()>collapsed)
+tour.swap:Fire("OnClick")
+tour.next:Fire("OnClick")
+assert(tour.side=="DEMO_LEFT" and tour.step==2)
+tour.back:Fire("OnClick")
+assert(tour.step==1)
+for i=2,4 do tour.next:Fire("OnClick"); assert(tour.step==i) end
+tour.next:Fire("OnClick")
+assert(not tour:IsShown() and open:IsShown() and card:GetHeight()==collapsed)
+open:Fire("OnClick")
+assert(tour.step==1 and tour.side=="DEMO_RIGHT")
+tour.close:Fire("OnClick")
+assert(not tour:IsShown() and redraws==10)
+assert(addon:GetOnboardingResumeStep()==saved and addon:GetOnboardingSetupMethod()==method and addon.db.enabled==enabled)
 print("PASS: UX & onboarding audit regressions verified")
