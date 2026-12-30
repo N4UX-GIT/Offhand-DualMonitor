@@ -747,8 +747,9 @@ function HUD:HookFrames()
     CheckEditModeHooks()
 
     -- Universal Void Rescue & Popup Redirection Engine
-    -- Rescues frames anchoring into the unrendered black space above the 3D Game Viewport,
-    -- and redirects popups that anchor to the bezel seam center.
+    -- Rescues eligible popups spilling into the vertical void above or below
+    -- Mainhand, without treating a real stacked workspace as inaccessible.
+    -- Also redirects stock popups anchored to the full-canvas center.
     local function CenterRescuedPopup(frame, metrics, x, y)
         if Offhand.AddonScanner then
             Offhand.AddonScanner:CenterRescuedPopup(frame, metrics, x, y)
@@ -772,15 +773,41 @@ function HUD:HookFrames()
         local cy = (m.gameBottom + m.gameTop) / 2
         local parentScale = UIParent:GetEffectiveScale() or 1
 
-        local function CenterIsInside(left, top, width, height, areaLeft, areaBottom, areaRight, areaTop)
-            if not left or not top or not width or not height
-                or areaLeft == nil or areaBottom == nil or areaRight == nil or areaTop == nil then
-                return false
+        -- Modern clients may conceal bounds or return nil until layout settles.
+        -- Never turn an unknown bottom into zero: that would falsely trigger
+        -- lower-void recovery on a top-aligned Mainhand.
+        local function OrdinaryNumber(value)
+            return (not issecretvalue or not issecretvalue(value))
+                and type(value) == "number" and value == value and math.abs(value) < math.huge
+        end
+
+        local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
+        if not OrdinaryNumber(parentScale) or parentScale <= 0
+            or not OrdinaryNumber(screenWidth) or screenWidth <= 0
+            or not OrdinaryNumber(screenHeight) or screenHeight <= 0 then return end
+
+        local function InWorkspace(x, y)
+            if m.workspaceRegions and Offhand.WorkspaceRegions then
+                return Offhand.WorkspaceRegions:ContainsPoint(m, x, y)
             end
-            local centerX = left + width / 2
-            local centerY = top - height / 2
-            return centerX >= areaLeft and centerX <= areaRight
-                and centerY >= areaBottom and centerY <= areaTop
+            return m.workspaceLeft ~= nil and m.workspaceBottom ~= nil
+                and m.workspaceRight ~= nil and m.workspaceTop ~= nil
+                and x >= m.workspaceLeft and x <= m.workspaceRight
+                and y >= m.workspaceBottom and y <= m.workspaceTop
+        end
+
+        local function ReadVoidCandidate(frame)
+            if not frame.GetNumPoints or frame:GetNumPoints() ~= 1
+                or not frame.GetEffectiveScale or not frame.GetLeft or not frame.GetTop
+                or not frame.GetWidth or not frame.GetHeight or not frame.GetPoint
+                or not frame.ClearAllPoints or not frame.SetPoint then return end
+            local scale = frame:GetEffectiveScale()
+            local left, top, width, height = frame:GetLeft(), frame:GetTop(), frame:GetWidth(), frame:GetHeight()
+            if not OrdinaryNumber(scale) or scale <= 0 or not OrdinaryNumber(left)
+                or not OrdinaryNumber(top) or not OrdinaryNumber(width) or width <= 0
+                or not OrdinaryNumber(height) or height <= 0 then return end
+            local toUI = scale / parentScale
+            return left * toUI, top * toUI, width * toUI, height * toUI, parentScale / scale
         end
 
         -- 1. Check UISpecialFrames (standard config panels)
@@ -820,39 +847,7 @@ function HUD:HookFrames()
             end
         end
 
-        -- 2. Void Rescue: Detect any frame on the game monitor side whose top extends into the black void above m.gameTop
-        local voidTargets = {
-        }
-        for _, frame in ipairs(voidTargets) do
-            if frame and type(frame) == "table" then
-                pcall(function()
-                    if frame.IsForbidden and frame:IsForbidden() then return end
-                    if frame.IsProtected and frame:IsProtected() then return end
-                    if not frame.IsShown or not frame:IsShown() then return end
-                    local fScale = (frame.GetEffectiveScale and frame:GetEffectiveScale()) or parentScale
-                    if fScale <= 0 then fScale = parentScale end
-                    local scaleFactor = fScale / parentScale
-                    local top = (frame:GetTop() or 0) * scaleFactor
-                    local left = (frame:GetLeft() or 0) * scaleFactor
-                    local width = (frame.GetWidth and frame:GetWidth() or 0) * scaleFactor
-                    local height = (frame.GetHeight and frame:GetHeight() or 0) * scaleFactor
-                    local centerX = left + width / 2
-                    local onGameSide = centerX >= m.gameLeft and centerX <= m.gameRight
-                    local onWorkspace = CenterIsInside(left, top, width, height,
-                        m.workspaceLeft, m.workspaceBottom, m.workspaceRight, m.workspaceTop)
-                    if m.workspaceRegions and Offhand.WorkspaceRegions then onWorkspace=Offhand.WorkspaceRegions:ContainsPoint(m,left+width/2,top-height/2) end
-                    if onGameSide and not onWorkspace and top > (m.gameTop + 2) then
-                        frame:ClearAllPoints()
-                        local invFactor = parentScale / fScale
-                        local offsetX = cx - (UIParent:GetWidth() / 2)
-                        local offsetY = cy - (UIParent:GetHeight() / 2)
-                        frame:SetPoint("CENTER", UIParent, "CENTER", offsetX * invFactor, offsetY * invFactor)
-                    end
-                end)
-            end
-        end
-
-        -- 3. Scan active children of UIParent for rogue centered popup frames or frames in the void
+        -- 2. Scan active children of UIParent for rogue centered popup frames or frames in the void
         -- An addon can leave UIParent with more direct children than one
         -- GetChildren() call can return (it fails with "stack overflow").
         -- Skip this scan for that pass so the transient, Edit Mode and party
@@ -876,6 +871,9 @@ function HUD:HookFrames()
                     if child.IsForbidden and child:IsForbidden() then return end
                     if not child.IsShown or not child:IsShown() then return end
                     if child.IsProtected and child:IsProtected() then return end
+                    if (child.CanChangeProtectedState and not child:CanChangeProtectedState())
+                        or (child.IsAnchoringRestricted and child:IsAnchoringRestricted())
+                        or (child.IsAnchoringSecret and child:IsAnchoringSecret()) then return end
 
                     local cName
                     if child.GetName then
@@ -883,6 +881,7 @@ function HUD:HookFrames()
                         if okName then cName = name end
                     end
                     if cName == "OffhandCanvasFrame" or cName == "OffhandSeamGuideLine"
+                        or child == _G.OffhandGroupLootMover
                         or (Offhand.CenterGuide and child == Offhand.CenterGuide.frame)
                         or (Offhand.WorkspaceRegions and Offhand.WorkspaceRegions:IsCanvas(child)) then return end
                     if Compatibility.IsExternallyOwnedHUDFrame(child, cName) then return end
@@ -894,25 +893,26 @@ function HUD:HookFrames()
                     if child == GeneralDockManager or child == GENERAL_CHAT_DOCK
                         or (cName and cName:match("^ChatFrame%d")) then return end
 
-                    -- Void Rescue check for general children on the game side
-                    local fScale = (child.GetEffectiveScale and child:GetEffectiveScale()) or parentScale
-                    if fScale <= 0 then fScale = parentScale end
-                    local scaleFactor = fScale / parentScale
-                    local top = (child.GetTop and child:GetTop() or 0) * scaleFactor
-                    local left = (child.GetLeft and child:GetLeft() or 0) * scaleFactor
-                    local width = (child.GetWidth and child:GetWidth() or 0) * scaleFactor
-                    local height = (child.GetHeight and child:GetHeight() or 0) * scaleFactor
-                    local centerX = left + width / 2
-                    local onGameSide = centerX >= m.gameLeft and centerX <= m.gameRight
-                    local onWorkspace = CenterIsInside(left, top, width, height,
-                        m.workspaceLeft, m.workspaceBottom, m.workspaceRight, m.workspaceTop)
-                    if m.workspaceRegions and Offhand.WorkspaceRegions then onWorkspace=Offhand.WorkspaceRegions:ContainsPoint(m,left+width/2,top-height/2) end
-                    if onGameSide and not onWorkspace and top > (m.gameTop + 2) then
-                        if child.GetPoint and child.ClearAllPoints and child.SetPoint then
-                            local invFactor = parentScale / fScale
-                            local offsetX = cx - (UIParent:GetWidth() / 2)
-                            local offsetY = cy - (UIParent:GetHeight() / 2)
-                            CenterRescuedPopup(child, m, offsetX * invFactor, offsetY * invFactor)
+                    -- The same horizontal eligibility and two-UI-unit tolerance
+                    -- apply in both vertical directions. Workspace membership
+                    -- uses physical regions, not just the bounding envelope.
+                    local left, top, width, height, invFactor = ReadVoidCandidate(child)
+                    if left then
+                        local bottom = top - height
+                        local centerX, centerY = left + width / 2, top - height / 2
+                        local onGameSide = centerX >= m.gameLeft and centerX <= m.gameRight
+                        local spills = top > m.gameTop + 2 or bottom < m.gameBottom - 2
+                        if onGameSide and spills and not InWorkspace(centerX, centerY) then
+                            local offsetX = (cx - screenWidth / 2) * invFactor
+                            local offsetY = (cy - screenHeight / 2) * invFactor
+                            -- Oversized frames may still spill when centered; do
+                            -- not dirty their anchor on every maintenance tick.
+                            local pt, rel, rp, x, y = child:GetPoint(1)
+                            if not (pt == "CENTER" and rel == UIParent and rp == "CENTER"
+                                and OrdinaryNumber(x) and OrdinaryNumber(y)
+                                and math.abs(x - offsetX) < 0.001 and math.abs(y - offsetY) < 0.001) then
+                                CenterRescuedPopup(child, m, offsetX, offsetY)
+                            end
                             return
                         end
                     end
