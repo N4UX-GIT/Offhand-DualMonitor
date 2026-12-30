@@ -1884,7 +1884,8 @@ function Mainhand:CaptureOriginalLayout()
         name = LayoutName(layout)
     end
     if not name or IsCharacterLayoutName(name) or type(layout.systems) ~= "table" then return "pending" end
-    local backup = {ownerGUID=guid, name=name, preset=preset, id=id, interfaceStyle=layout.interfaceStyle}
+    local backup = {ownerGUID=guid, name=name, preset=preset, id=id, interfaceStyle=layout.interfaceStyle,
+        capturedAt=time and time() or nil}
     -- Blizzard's import format is small enough for the Forever reload bridge.
     -- Fall back to a detached system tree on clients without a converter.
     if C_EditMode.ConvertLayoutInfoToString then
@@ -1896,9 +1897,58 @@ function Mainhand:CaptureOriginalLayout()
     return "saved"
 end
 
+function Mainhand:GetOriginalLayoutBackup()
+    local saved = type(OffhandCharDB) == "table" and OffhandCharDB.originalLayout
+    local guid = UnitGUID and UnitGUID("player")
+    if guid and type(saved) == "table" and saved.ownerGUID == guid and saved.name
+        and (type(saved.layout) == "table" or type(saved.export) == "string") then return saved end
+end
+
+-- Explicit restore selects only the named original. Never use the automatic
+-- disable fallback, overwrite edits, or create a new native layout here.
+local function BackupSelection(self)
+    local saved = self:GetOriginalLayoutBackup()
+    if not saved or Geometry.IsPlayerCombatRestricted() or HasExternalController()
+        or Offhand._displayGeometryTransitionActive or Offhand._loggingOut
+        or (EditModeManagerFrame and (EditModeManagerFrame.editModeActive
+            or (EditModeManagerFrame.IsShown and EditModeManagerFrame:IsShown())))
+        or not C_EditMode or not C_EditMode.SetActiveLayout then return end
+    local data, presets = EditModeData(), Presets()
+    if not data or #presets == 0 then return end
+    local active = ResolveActiveLayout(data, presets)
+    local target, id = OriginalLayout(data, presets, saved.name, saved.preset)
+    if not active or not target or target.interfaceStyle ~= active.interfaceStyle
+        or saved.interfaceStyle ~= target.interfaceStyle then return end
+    return saved, id, data.activeLayout, LayoutName(active)
+end
+
+function Mainhand:RequestOriginalHUD()
+    local saved, id, active, name = BackupSelection(self)
+    if not saved or not name then return Offhand:ShowHUDBackupHelp(true) end
+    if active == id then return Offhand:ShowHUDBackupHelp(false, true) end
+    StaticPopupDialogs["OFFHAND_CONFIRM_BACKUP"] = {
+        text=Offhand.L.HUD_BACKUP_CONFIRM, button1=Offhand.L.HUD_BACKUP_RESTORE, button2=CANCEL,
+        offhandSetupPopup=true, offhandAcceptBeforeHide=true, hideOnEscape=true, timeout=0,
+        OnAccept=function()
+            local current, target, before, from = BackupSelection(self)
+            if current == saved and target == id and before == active and from == name then
+                local ok, result = self:ActivateNativeLayout(id)
+                local confirmed = ok and result ~= false and EditModeData()
+                if confirmed and confirmed.activeLayout == id
+                    and LayoutName(ResolveActiveLayout(confirmed, Presets())) == saved.name then
+                    OffhandCharDB.temporaryHUD = nil
+                    return
+                end
+            end
+            Offhand:ShowHUDBackupHelp(true)
+        end,
+    }
+    Offhand:ShowPopup("OFFHAND_CONFIRM_BACKUP", name, saved.name)
+end
+
 function Mainhand:GetOriginalLayoutExport()
-    local backup = type(OffhandCharDB) == "table" and OffhandCharDB.originalLayout
-    if type(backup) ~= "table" or not UnitGUID or backup.ownerGUID ~= UnitGUID("player") then return end
+    local backup = self:GetOriginalLayoutBackup()
+    if not backup then return end
     if backup.export then return backup.export, backup.name end
     if backup.layout and C_EditMode and C_EditMode.ConvertLayoutInfoToString then
         local ok, text = pcall(C_EditMode.ConvertLayoutInfoToString, backup.layout)

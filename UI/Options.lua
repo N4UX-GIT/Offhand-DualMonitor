@@ -3422,12 +3422,53 @@ function Options:CreateFloatingPanel()
     end)
 
     local helpCards = { helpOverview, recoveryCard }
+    if not Offhand.isLegacyWrath and C_EditMode and C_EditMode.GetLayouts
+        and Offhand.Mainhand and Offhand.Mainhand.GetOriginalLayoutBackup then
+        local card = CreateCard(tab5, L.HUD_BACKUP_TITLE, 144)
+        table.insert(helpCards, 2, card)
+        local top = Controls.GetCardContentTop(card, 32)
+        local body = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        body:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -top)
+        body:SetWidth(630)
+        body:SetWordWrap(true)
+        body:SetJustifyH("LEFT")
+        local function Action(index, label, callback)
+            local button = CreateFrame("Button", nil, card, "UIPanelButtonTemplate")
+            button:SetSize(202, 30)
+            button:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 14 + index * 214, 12)
+            button:SetText(label)
+            button:SetScript("OnClick", callback)
+            return button
+        end
+        local export = Action(0, L.HUD_BACKUP_EXPORT, function() Offhand:ShowHUDBackup() end)
+        local restore = Action(1, L.HUD_BACKUP_RESTORE, function() Offhand.Mainhand:RequestOriginalHUD() end)
+        Action(2, L.HUD_BACKUP_HOW, function() Offhand:ShowHUDBackupHelp() end)
+        local function RefreshBackup()
+            local saved = Offhand.Mainhand:GetOriginalLayoutBackup()
+            local text = L.LAYOUT_NOTICE_pending
+            if saved then
+                local stamp = type(saved.capturedAt) == "number" and date and date("%Y-%m-%d %H:%M", saved.capturedAt)
+                text = string.format(L.HUD_BACKUP_SAVED, saved.name, UnitName("player") or "?", stamp or L.HUD_BACKUP_UNDATED)
+                    .. "\n" .. L.HUD_BACKUP_SCOPE
+            end
+            export:SetEnabled(saved ~= nil and Offhand.Mainhand:GetOriginalLayoutExport() ~= nil)
+            restore:SetEnabled(saved ~= nil and C_EditMode.SetActiveLayout ~= nil)
+            body:SetText(text)
+            FitHelpCard(card, body, text, top + 56, 120)
+        end
+        RefreshBackup()
+        card:SetScript("OnShow", function()
+            local height = card:GetHeight()
+            RefreshBackup()
+            if height ~= card:GetHeight() then RestackTab(tab5, helpCards) end
+        end)
+    end
     if Offhand.SupportDiagnostics then
         local diagnostics = Offhand.SupportDiagnostics.Create(tab5, CreateCard, function(card)
             RestackTab(tab5, helpCards)
             ScrollToCard(card)
         end)
-        table.insert(helpCards, 2, diagnostics)
+        table.insert(helpCards, #helpCards, diagnostics)
     end
     local helpTopics = { "SETUP", "PANELS", "RECOVERY", "COMPANION", "COLD_LAUNCH", "EDIT_MODE", "WELCOME" }
     for _, topic in ipairs(helpTopics) do

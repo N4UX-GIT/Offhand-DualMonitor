@@ -1436,7 +1436,18 @@ function Onboarding:CreateFrame()
         if self.layoutNotice then
             self.stepText:SetText(L["LAYOUT_NOTICE_STEP"])
             self.pageTitle:SetText(L["LAYOUT_NOTICE_TITLE"])
-            self.pageBody:SetText(L["LAYOUT_NOTICE_" .. self.layoutNotice] .. "\n\n" .. L["LAYOUT_NOTICE_BODY"])
+            local message = L["LAYOUT_NOTICE_" .. self.layoutNotice]
+            local main = Offhand.Mainhand
+            if self.layoutNotice == "saved" and main.GetOriginalLayoutExport then
+                local text, name = main:GetOriginalLayoutExport()
+                if text and text ~= "" then
+                    message = message .. "\n\n" .. string.format(L.HUD_BACKUP_NOTICE, name, L.TAB_HELP, L.HUD_BACKUP_TITLE)
+                    self.actionButton:SetText(L.HUD_BACKUP_EXPORT)
+                    self.actionButton:SetScript("OnClick", function() Offhand:ShowHUDBackup() end)
+                    self.actionButton:Show()
+                end
+            end
+            self.pageBody:SetText(message .. "\n\n" .. L["LAYOUT_NOTICE_BODY"])
             self.nextButton:SetText(L[self.layoutNotice == "pending" and "LAYOUT_NOTICE_RETRY" or "LAYOUT_NOTICE_ACCEPT"])
         end
         if self.page == 3 then self:RefreshModeState(true)

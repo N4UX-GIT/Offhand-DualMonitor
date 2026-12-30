@@ -2939,7 +2939,18 @@ assert(loadfile("Core/WorkspaceProfiles.lua"))("Offhand", addon)
 assert(loadfile("Core/WorkspaceRouting.lua"))("Offhand", addon)
 assert(loadfile("UI/WorkspaceOptions.lua"))("Offhand", addon)
 dofile("tests/support/core-bridges.lua").Load(addon, { "Bridges/ProcDoc/Data.lua", "Bridges/ProcDoc/Bridge.lua" })
-local optPanel = addon.Options:CreateFloatingPanel()
+local optPanel
+do
+    local original, edit, unit = addon.Mainhand, C_EditMode, UnitName
+    addon.Mainhand = addon.Mainhand or {}
+    function addon.Mainhand:GetOriginalLayoutBackup() return {name="Modern"} end
+    function addon.Mainhand:GetOriginalLayoutExport() return "layout code","Modern" end
+    C_EditMode={GetLayouts=function() end,SetActiveLayout=function() end}
+    UnitName=function() return "Tester" end
+    addon.L.HUD_BACKUP_SAVED="Saved %s %s %s"
+    optPanel = addon.Options:CreateFloatingPanel()
+    addon.Mainhand,C_EditMode,UnitName=original,edit,unit
+end
 optPanel:Show()
 optPanel.displayCheckButton.scripts.OnClick()
 assert(addon.DisplayCheck.frame:IsShown() and not addon.DisplayCheck.result,
@@ -3235,8 +3246,19 @@ do
     end
     assert(recoveryLink, "setup help must link to the existing recovery section")
     recoveryLink.scripts.OnClick()
-    assert(optPanel.tabButtons[5].selected and helpCards[2].sectionLabel == addon.L.CARD_RECOVERY
-        and optPanel.scrollFrame:GetVerticalScroll() == -select(5,helpCards[2]:GetPoint(1)))
+    local recoveryIndex=2
+    if not addon.isLegacyWrath then
+        local backup=helpCards[2]
+        assert(backup.sectionLabel==addon.L.HUD_BACKUP_TITLE)
+        local actions={}
+        for _,child in ipairs(backup.children) do
+            if child.GetText and child:GetText() then actions[child:GetText()]=child end
+        end
+        assert(actions[addon.L.HUD_BACKUP_EXPORT] and actions[addon.L.HUD_BACKUP_RESTORE] and actions[addon.L.HUD_BACKUP_HOW])
+        recoveryIndex=3
+    end
+    assert(optPanel.tabButtons[5].selected and helpCards[recoveryIndex].sectionLabel == addon.L.CARD_RECOVERY
+        and optPanel.scrollFrame:GetVerticalScroll() == -select(5,helpCards[recoveryIndex]:GetPoint(1)))
     -- In WoW child frames start shown, even when their page is hidden. Typing
     -- or clearing an edit box also fires OnTextChanged.
     local input, results = optPanel.settingsSearchBox, optPanel.settingsSearchResults

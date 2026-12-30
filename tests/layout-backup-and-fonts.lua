@@ -29,7 +29,10 @@ local addon = {isForever=true, db={enabled=true}, Mainhand={}, MainhandCompatibi
     MainhandGeometry={IsPlayerCombatRestricted=InCombatLockdown}}
 assert(loadfile("Core/MainhandEditMode.lua"))("Offhand",addon)
 local main = addon.Mainhand
+time=function() return 123456 end
 main:InitializeLayoutBackup()
+assert(main:GetOriginalLayoutBackup().capturedAt==123456)
+time=function() return 789000 end
 original.systems[1].anchorInfo.offsetX = 80
 main:InitializeLayoutBackup()
 assert(OffhandCharDB.originalLayout.layout.systems[1].anchorInfo.offsetX == 21)
@@ -43,6 +46,33 @@ hook()
 assert(data.activeLayout == 5 and writes == 1, "select original by name after reorder")
 hook()
 assert(writes == 1, "leave manual selection alone")
+do
+    assert(main:GetOriginalLayoutBackup().capturedAt==123456)
+    StaticPopupDialogs={}
+    addon.L={HUD_BACKUP_CONFIRM="Switch %s to %s?",HUD_BACKUP_RESTORE="Restore"}
+    local failures, activeChecks=0,0
+    function addon:ShowHUDBackupHelp(failed,active)
+        if failed then failures=failures+1 end
+        if active then activeChecks=activeChecks+1 end
+    end
+    function addon:ShowPopup(key,from,to)
+        assert(key=="OFFHAND_CONFIRM_BACKUP" and from==generated.layoutName and to=="Personal")
+    end
+    main:RequestOriginalHUD()
+    assert(activeChecks==1 and writes==1)
+    data.activeLayout=4
+    main:RequestOriginalHUD()
+    local accept=StaticPopupDialogs.OFFHAND_CONFIRM_BACKUP.OnAccept
+    assert(writes==1)
+    combat=true; accept(); combat=false
+    owner="Player-2"; accept(); owner="Player-1"
+    data.layouts[2]=nil; accept(); data.layouts[2]=original
+    assert(failures==3 and writes==1)
+    main:RequestOriginalHUD()
+    StaticPopupDialogs.OFFHAND_CONFIRM_BACKUP.OnAccept()
+    assert(data.activeLayout==5 and writes==2 and original.systems[1].anchorInfo.offsetX==80)
+    writes=1
+end
 data.activeLayout = 4
 combat = true
 assert(main:RestoreOriginalLayout() == false and writes == 1)

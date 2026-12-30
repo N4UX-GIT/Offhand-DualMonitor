@@ -202,8 +202,15 @@ addon.Mainhand = {CaptureOriginalLayout=function() return backupState end}
 addon.Onboarding:Open()
 local notice = assert(frames.OffhandFirstLaunchFrame)
 assert(notice.layoutNotice == "pending" and notice.nextButton:GetText() == addon.L.LAYOUT_NOTICE_RETRY)
+assert(not notice.actionButton:IsShown())
 backupState = "saved"
+local exports=0
+function addon.Mainhand:GetOriginalLayoutExport() return "code", "Modern" end
+function addon:ShowHUDBackup() exports=exports+1 end
 notice.nextButton.scripts.OnClick()
+assert(notice.actionButton:IsShown() and notice.pageBody:GetText():find("Modern",1,true))
+notice.actionButton.scripts.OnClick()
+assert(exports==1)
 assert(notice.layoutNotice == "saved" and not OffhandDB.onboarding.layoutNoticeAccepted)
 notice.nextButton.scripts.OnClick()
 assert(not notice.layoutNotice and OffhandDB.onboarding.layoutNoticeAccepted)

@@ -169,6 +169,27 @@ safePrompt.cancel.scripts.OnClick()
 assert(safeCancelled == 1 and safeHidden == 2 and staticHides == 0,
     "cancelling a Gamepad-safe dialog must remain outside Blizzard's focus stack")
 StaticPopupDialogs.OFFHAND_GAMEPAD_SAFE_TEST = nil
+do
+    local old=addon.Mainhand
+    local code=string.rep("123 ",900)
+    local selected,focused=false,false
+    function safePrompt.EditBox:SetFocus() focused=true end
+    function safePrompt.EditBox:HighlightText() selected=true end
+    addon.Mainhand={GetOriginalLayoutExport=function() return code,"Modern" end}
+    addon.L.HUD_BACKUP_TITLE="HUD Backup"
+    addon.L.HUD_BACKUP_COPY="Copy"
+    addon.L.HUD_BACKUP_IMPORT="Import"
+    addon.L.HUD_BACKUP_SCOPE="Edit Mode only"
+    addon.L.HUD_BACKUP_SELECT="Select All"
+    addon:ShowHUDBackup()
+    assert(safePrompt.shown and safePrompt.EditBox.text==code and safePrompt.text.text:find("Modern"))
+    safePrompt.EditBox.text="accidental edit"
+    safePrompt.accept.scripts.OnClick()
+    assert(safePrompt.shown and safePrompt.EditBox.text==code and focused and selected)
+    safePrompt.cancel.scripts.OnClick()
+    assert(not safePrompt.shown)
+    addon.Mainhand=old
+end
 
 do
     local previousText = addon.L["FOREVER_GAMEPAD_SINGLE_SCREEN_LAYOUT_TEXT"]

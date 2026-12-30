@@ -680,7 +680,16 @@ local function GetGamepadSafePopup()
             definition[handler](frame, data, "clicked")
         end
     end
-    accept:SetScript("OnClick", function() Finish("OnAccept") end)
+    accept:SetScript("OnClick", function()
+        if frame.popupKey == "OFFHAND_LAYOUT_BACKUP" then
+            -- Refill after an accidental edit. Selection must not dismiss the dialog.
+            editBox:SetText(frame.definition.gamepadEditBoxText)
+            editBox:SetFocus()
+            editBox:HighlightText()
+            return
+        end
+        Finish("OnAccept")
+    end)
     cancel:SetScript("OnClick", function() Finish("OnCancel") end)
     alternate:SetScript("OnClick", function() Finish("OnAlt") end)
     frame:SetScript("OnHide", function(self)
@@ -825,7 +834,9 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
     PositionGamepadSafeFrame(frame, placementBounds)
     -- Escape dismisses a keyboard restore just like Keep Current Layout.
     -- Button clicks, card replacement and temporary hides are handled separately.
-    if (displayOffer or restoreLayout) and UISpecialFrames and not self:IsGamepadUIEnabled() then
+    local backupPopup = popupKey == "OFFHAND_LAYOUT_BACKUP" or popupKey == "OFFHAND_BACKUP_HELP"
+        or popupKey == "OFFHAND_CONFIRM_BACKUP"
+    if (displayOffer or restoreLayout or backupPopup) and UISpecialFrames and not self:IsGamepadUIEnabled() then
         table.insert(UISpecialFrames, "OffhandGamepadSafePopup")
         frame.displayEscape = true
         frame.cancelRestoreOnEscape = restoreLayout
@@ -2288,6 +2299,31 @@ end
 -- ============================================================================
 -- Primary Slash Command Registration (Registered immediately on load)
 -- ============================================================================
+function Offhand:ShowHUDBackupHelp(failed, active)
+    local prefix = failed and L.HUD_BACKUP_FAILED or active and L.HUD_BACKUP_ACTIVE or L.HUD_BACKUP_HOW
+    StaticPopupDialogs["OFFHAND_BACKUP_HELP"] = {
+        text=prefix .. "\n\n" .. L.HUD_BACKUP_EXPORT .. "   /oh backup\n" .. L.HUD_BACKUP_COPY
+            .. "\n\n" .. L.HUD_BACKUP_IMPORT .. "\n\n" .. L.HUD_BACKUP_SCOPE,
+        button1=L.BTN_CLOSE, offhandSetupPopup=true, hideOnEscape=true, timeout=0,
+    }
+    self:ShowPopup("OFFHAND_BACKUP_HELP")
+end
+
+function Offhand:ShowHUDBackup()
+    local text, name
+    if self.Mainhand and self.Mainhand.GetOriginalLayoutExport then
+        text, name = self.Mainhand:GetOriginalLayoutExport()
+    end
+    if not text or text == "" then return self:Print(L.LAYOUT_NOTICE_unsupported) end
+    StaticPopupDialogs["OFFHAND_LAYOUT_BACKUP"] = {
+        text="|cffffd100" .. L.HUD_BACKUP_TITLE .. "   %s|r\n\n" .. L.HUD_BACKUP_COPY
+            .. "\n\n" .. L.HUD_BACKUP_IMPORT .. "\n\n" .. L.HUD_BACKUP_SCOPE,
+        button1=L.HUD_BACKUP_SELECT, button2=L.BTN_CLOSE, gamepadEditBoxText=text,
+        timeout=0, whileDead=true, hideOnEscape=true,
+    }
+    self:ShowPopup("OFFHAND_LAYOUT_BACKUP", name)
+end
+
 SLASH_OFFHAND1 = "/offhand"
 SLASH_OFFHAND2 = "/oh"
 SLASH_OFFHAND3 = "/Offhand"
@@ -2296,16 +2332,7 @@ SlashCmdList["OFFHAND"] = function(msg)
     local input = strtrim(msg or "")
     msg = input:lower()
     local cmd, arg = strsplit(" ", msg, 2)
-    if msg == "backup" and Offhand.Mainhand and Offhand.Mainhand.GetOriginalLayoutExport then
-        local text, name = Offhand.Mainhand:GetOriginalLayoutExport()
-        if not text then Offhand:Print(L["LAYOUT_NOTICE_unsupported"]); return end
-        StaticPopupDialogs["OFFHAND_LAYOUT_BACKUP"] = {
-            text = "%s", button1 = L["BTN_CLOSE"], gamepadEditBoxText = text,
-            timeout = 0, whileDead = true, hideOnEscape = true,
-        }
-        Offhand:ShowPopup("OFFHAND_LAYOUT_BACKUP", name)
-        return
-    end
+    if msg == "backup" then return Offhand:ShowHUDBackup() end
 
     if msg == "coaspan" and Offhand.isLegacyWrath and Offhand.clientBuild == "12340" then
         local viewport = Offhand.Viewport
