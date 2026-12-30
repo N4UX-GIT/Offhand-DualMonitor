@@ -1572,6 +1572,8 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
+The [30 December QA10d pass](audits/forever-reload-1227/qa10d-discord.md) repeated the backpack, interrupted restore and full restart cases on right Mainhand. It also checked RestedXP reset and custom anchors, Titan Panel short bars, windowed World Map sizing and EllesmereUI with aim alignment on and off. The report separates live measurements from the simulated stacked display tests.
+
 The [30 December QA10c pass](audits/forever-reload-1227/qa10c-validation.md) repeated the backpack and workspace restart checks on Forever 1.60.1.71619. It also compared the first Character open with OpenMap present and the first visible frames of Books, Manners and DungeonsForever on both Mainhand orientations. See the [workspace samples](audits/forever-reload-1227/qa10c-workspace.csv) and [provider rectangles](audits/forever-reload-1227/qa10c-providers.csv).
 
 The [30 December QA10a pass](audits/forever-reload-1227/qa10a-workspace.md) verified the three backpack cases, interrupted restore and full restart on Forever 1.60.1.71619. Verify that overlapping windows remain visible in the expected order as well as checking their bounds. [Measurements](audits/forever-reload-1227/qa10a-workspace.csv)

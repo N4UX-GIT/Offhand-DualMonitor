@@ -12,17 +12,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 forever-qa10c",
-  "package_sha256": "5b63085ae4be08bde703c8dc41b5cf3ba958e2fd382929c3e6ff68aaa68b6332",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa10d",
+  "package_sha256": "bc832c13bc21c779a6c917282f6c6be4bc87f243eef93ab8dd1c7e5f3a477226",
   "cases": [
-    "Session 41 at 02:52:43 and session 42 at 02:52:52 matched on all five panels. Finder and Collections remained closed.",
-    "The second reload at 02:53:07 interrupted a pending restore while map, Character and bags were still closed. All five matched again at 02:53:17 and 02:53:27. A later disconnect preceded a separate controlled exit and restart.",
-    "Session 45 at 02:56:07, controlled exit, Battle.net relaunch and span at character selection. Session 46 matched at 02:57:40 and 02:57:49 before panel input with Character visible in front of the zone map. The explicit closes persisted at 02:58:06 and after clearing the temporary placement at 02:58:23."
+    "Sessions 5 and 6 matched at 12:33:30 and 12:33:40 on map, quest pane, bags, primary chat and Character. Finder and Collections stayed closed.",
+    "At 12:34:17 in session 9 a second reload interrupted pending restoration with map, Character and bags still closed. Session 10 matched all five at 12:34:27 and 12:34:37.",
+    "Controlled exit at 12:34:40, Battle.net relaunch and span at character selection. Session 11 matched at 12:36:57 and 12:37:07 before panel input. Character remained above the map. Separately, the Finder placement survived a reload and the explicit closes persisted through session 17."
   ],
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-qa10a.json",
-  "evidence": "docs/audits/forever-reload-1227/qa10c-validation.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-qa10c.json",
+  "evidence": "docs/audits/forever-reload-1227/qa10d-discord.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10c",
+    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10d",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -30,7 +30,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Left Mainhand, two 2560 by 1440 displays, keyboard Modern, ordinary span. The 252 QA10c samples include both provider checks and the normal addon set. No current-session BugGrabber error, blocked or forbidden action or resilience issue was recorded on QA10c.",
+  "observations": "Ordinary span with right Mainhand and two 2560 by 1440 displays, keyboard Modern. All 284 observations in sessions 1 to 17 recorded zero current-session BugGrabber errors, blocked or forbidden actions and resilience issues. The separate minimal Titan and RestedXP control is documented in the report.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
@@ -43,8 +43,8 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 1600,
-  "after_pid": 49424,
+  "before_pid": 35596,
+  "after_pid": 36264,
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "4679042ef3fb746065ee8ead7225d14e171b0509b499d719f6b39cd6cd493e35",
     "Bridges/Chattynator/Bridge.lua": "e5d990d4671ab9df2f1dce41abb04e1cbca5b693f165bb6b134538e1e87952ef",
