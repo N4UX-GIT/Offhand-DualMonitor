@@ -462,6 +462,16 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
         function C_Map.GetBestMapForUnit() return id end
         function C_Map.GetMapInfo(i) return {mapType=i==1415 and 2 or 3} end
         function module.GetReopenView() return login=="remember" and "always" or "player" end
+        -- On Forever the default Character timer can expire while OpenMap
+        -- still has only a continent. IsShown alone missed the occlusion.
+        local peer = login=="late" or login=="late-manual" or login=="late-close"
+            or login=="timeout" or login=="late-disable" or login=="late-profile" or login=="peer-switch"
+        if peer then
+            addon.db.independentWorkspacePanels = true
+            addon.db.savedWorkspacePositions.CharacterFrame = {x=100,y=300}
+            addon.db.openWorkspacePanels.CharacterFrame = true
+            CharacterFrame.OnShow = function() assert(map.opens==1, "Character opened below the pending zone map") end
+        end
         metrics.isSpanned = true
         event("PLAYER_ENTERING_WORLD", login~="reload", login=="reload")
         addon.Canvas:RestorePersistentFrames()
@@ -469,7 +479,27 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
             assert(map.opens==1, "remembered view or reload delayed")
         else
             assert(map.opens==0 and addon.Canvas.pendingZoneMap, "first open used continent")
-            if login=="zone" then
+            if peer and login~="timeout" then
+                C_Timer.After(1.4,function()
+                    assert(CharacterFrame.opens==0)
+                    if login=="late-manual" then
+                        event("WORLD_MAP_OPEN")
+                        map:Show()
+                        map:Hide()
+                        return
+                    elseif login=="late-close" then
+                        addon.db.openWorkspacePanels.CharacterFrame=nil
+                    elseif login=="late-disable" then
+                        addon.db.enabled=false
+                    elseif login=="late-profile" then
+                        local before=addon.db
+                        addon.db=setmetatable({},{__index=before})
+                    end
+                    id=1421
+                    event("ZONE_CHANGED_NEW_AREA")
+                    if login=="peer-switch" then addon.db=setmetatable({},{__index=addon.db}) end
+                end)
+            elseif login=="zone" then
                 event("ZONE_CHANGED_NEW_AREA")
                 assert(map.opens==0)
                 id = 1421
@@ -485,7 +515,11 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
         end
         settle()
         assert(not next(addon.Bridges.errors), next(addon.Bridges.errors))
-        assert(map.opens==(login=="disabled" and 0 or 1) and not addon.Canvas.pendingZoneMap,login)
+        local cancelled=login=="disabled" or login=="late-disable" or login=="late-profile"
+        assert(map.opens==(cancelled and 0 or 1) and not addon.Canvas.pendingZoneMap,login)
+        if peer then
+            assert(CharacterFrame.opens==((cancelled or login=="late-close" or login=="peer-switch") and 0 or 1),login)
+        end
         Enum, IsInInstance = old, prevInstance
         return
     end
@@ -524,7 +558,7 @@ local function restartWithOpenMap(alreadyShown, savedOpen, vendorPoint, lastPosi
         assert(db.window==false, "a missing position or closed workspace map cannot seed vendor geometry")
     end
 end
-for _, login in ipairs({"zone","remember","reload","manual","disabled","timeout"}) do
+for _, login in ipairs({"zone","remember","reload","manual","disabled","late","late-manual","late-close","late-disable","late-profile","peer-switch","timeout"}) do
     restartWithOpenMap(false,true,nil,true,false,login)
 end
 restartWithOpenMap(false,true,nil,true)

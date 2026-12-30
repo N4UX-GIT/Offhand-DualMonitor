@@ -1810,7 +1810,9 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
     elseif event == "WORLD_MAP_OPEN" then
         -- Any earlier open takes precedence, even if closed before zone data arrives.
         if Offhand.Canvas then
-            Offhand.Canvas.loginMapProfile, Offhand.Canvas.pendingZoneMap = nil, nil
+            Offhand.Canvas.loginMapProfile = nil
+            local pending = Offhand.Canvas.pendingZoneMap
+            if pending then pending.finish() end
         end
     elseif event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         if Offhand.isForever and Offhand.Canvas and Offhand.Canvas.ResetForeverMapZone then
@@ -1829,7 +1831,8 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1, ...)
         if Offhand.Canvas then
             local pending = Offhand.Canvas.pendingZoneMap
             if pending and pending.db == Offhand.db then pendingReloadMap = true end
-            Offhand.Canvas.pendingZoneMap, Offhand.Canvas.loginMapProfile, Offhand.Canvas.reloadMapProfile = nil, nil, nil
+            if pending then pending.finish(true) end
+            Offhand.Canvas.loginMapProfile, Offhand.Canvas.reloadMapProfile = nil, nil
         end
         if Offhand._openPanelsCapturedForTransition then return end
         Offhand._openPanelsCapturedForTransition = true

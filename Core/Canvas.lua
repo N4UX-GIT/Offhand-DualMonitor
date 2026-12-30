@@ -910,7 +910,7 @@ local HookCombinedBagCloseButton = assert(
 -- native K/micro-button path already showed the panel, only restore its saved
 -- workspace anchor. Otherwise perform the requested reload restoration after
 -- the frame is fully initialized.
-function Canvas:QueuePersistentPanelRestore(frame, name, delaySeconds)
+function Canvas:QueuePersistentPanelRestore(frame, name, delaySeconds, expectedProfile)
     if not frame or not name or not C_Timer or not C_Timer.After then return false end
     if PanelRegistry.GetPositionRoot(frame) ~= frame then return false end
     if IsContextBoundPanel(name) then return false end
@@ -935,6 +935,26 @@ function Canvas:QueuePersistentPanelRestore(frame, name, delaySeconds)
 
     SetPanelMarker(frame, "persistentRestoreQueued", true)
     C_Timer.After(tonumber(delaySeconds) or 0.75, function()
+        if expectedProfile and (expectedProfile ~= Offhand.db or Offhand._loggingOut or _G[name] ~= frame) then
+            SetPanelMarker(frame, "persistentRestoreQueued", nil)
+            return
+        end
+        -- These independent peers must open after the map, as they do on
+        -- reload. A cold login can outlast the usual 750 ms panel delay.
+        local job = Canvas.pendingZoneMap
+        if job and job.db == Offhand.db and job.db.independentWorkspacePanels
+            and ((name == "CharacterFrame" and frame == _G.CharacterFrame)
+                or (name == "LFGParentFrame" and frame == _G.LFGParentFrame))
+            and not frame:IsShown() then
+            job.peers[#job.peers+1] = function(cancelled, delay)
+                SetPanelMarker(frame, "persistentRestoreQueued", nil)
+                if not cancelled and job.db == Offhand.db and not Offhand._loggingOut
+                    and _G[name] == frame and not frame:IsShown() then
+                    Canvas:QueuePersistentPanelRestore(frame, name, delay, job.db)
+                end
+            end
+            return
+        end
         SetPanelMarker(frame, "persistentRestoreQueued", nil)
         local db = Offhand.db
         local shouldRestore = db and db.enabled
@@ -952,7 +972,7 @@ function Canvas:QueuePersistentPanelRestore(frame, name, delaySeconds)
         if InCombatLockdown() then
             if Offhand.RunOrQueueCombat then
                 Offhand:RunOrQueueCombat(function()
-                    Canvas:QueuePersistentPanelRestore(frame, name)
+                    Canvas:QueuePersistentPanelRestore(frame, name, nil, expectedProfile)
                 end)
             end
             return
@@ -1105,12 +1125,19 @@ local function ReopenExternalMap(frame, owner, login)
         C_Map.OpenWorldMap()
         return
     end
-    local job = {db=Offhand.db}
+    local job = {db=Offhand.db, peers={}}
     Canvas.pendingZoneMap = job
+    function job.finish(cancelled)
+        if Canvas.pendingZoneMap ~= job then return end
+        Canvas.pendingZoneMap = nil
+        -- Re-enter the normal panel queue, including its ownership, combat,
+        -- open-intent and visibility checks. Never raise or reanchor the map.
+        for i, release in ipairs(job.peers) do release(cancelled, 0.10 + (i-1)*0.20) end
+        job.peers = {}
+    end
     function job.resume(expired)
         if Canvas.pendingZoneMap ~= job then return end
         local db = job.db
-        Canvas.pendingZoneMap = nil
         if Offhand.db ~= db or not db.enabled or db.persistentWorkspacePanels == false
             or db.restoreWorkspaceOnReload == false or Offhand._loggingOut or InCombatLockdown()
             or Offhand._displayGeometryTransitionActive or not IsSpannedLayoutActive()
@@ -1120,11 +1147,11 @@ local function ReopenExternalMap(frame, owner, login)
             or frame ~= WorldMapFrame or frame:IsForbidden() or frame:IsShown()
             or not PanelRegistry.CanAutoOpen(frame, "WorldMapFrame")
             or owner ~= Compatibility.GetWorldMapExternalOwner()
-            or not IsExternallyPositionedWorldMap("WorldMapFrame") or bridges:CallMap(owner, "IsWindowHeld") then return end
-        if not expired and bridges:CallMap(owner, "NeedsPlayerZone") then
-            Canvas.pendingZoneMap = job
-            return
+            or not IsExternallyPositionedWorldMap("WorldMapFrame") or bridges:CallMap(owner, "IsWindowHeld") then
+            return job.finish()
         end
+        if not expired and bridges:CallMap(owner, "NeedsPlayerZone") then return end
+        job.finish()
         C_Map.OpenWorldMap()
         if frame:IsShown() then Canvas:PreserveExternalWorldMapOpenState(frame) end
     end
