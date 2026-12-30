@@ -1506,7 +1506,11 @@ function Wizard:CreateFrame()
         Controls.SetRecommendedButton(finishBtn, recommended and primary == finishBtn)
         Controls.SetRecommendedButton(autoBtn, recommended and primary == autoBtn)
         self.recommendedButton = recommended and primary or nil
-        local caption = string.format(L["STEP_PROGRESS"], self.step, self.totalSteps)
+        -- The guide's final stage can include several owner-specific HUD
+        -- tasks. Keep their internal step IDs, Back and resume behavior intact.
+        local guided = self.shortRoute and self.step >= HUD_STEP and not self.recoveryReason
+        local caption = guided and string.format(L.ONBOARD_PROGRESS, 3, 3)
+            or string.format(L["STEP_PROGRESS"], self.step, self.totalSteps)
         if recommended and primary:GetText() ~= L["BTN_NEXT"] then caption = caption .. "\n|cffffd100" .. string.format(L["SETUP_NEXT_ACTION"], primary:GetText()) .. "|r" end
         progress:SetText(caption)
         local card = self.recoveryReason and recoveryCard or self.pages[self.step or 1]
@@ -1516,7 +1520,11 @@ function Wizard:CreateFrame()
         local labels={L.SETUP_STAGE_DETECT,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_SEAM,L.SETUP_STAGE_SCALE}
         if self.totalSteps>=5 then labels[5]=L.SETUP_STAGE_HUD end
         if self.totalSteps>=6 then labels[6]=(Wizard.transferSummary or self.profileFit) and L["BTN_FINISH"] or TransferText("stage") end
-        self.progressRail:Update(self.step,labels)
+        if guided then
+            self.progressRail:Update(3, Offhand.SetupVisuals:GuideStages(labels[self.step]))
+        else
+            self.progressRail:Update(self.step, labels)
+        end
         if self.recoveryReason then
             local top = Controls.GetCardContentTop(card, 36)
             recoveryBody:ClearAllPoints()
@@ -2098,7 +2106,7 @@ function Wizard:OpenLayoutManagement()
     return true
 end
 
-function Wizard:Open(resumeStep, skipShow)
+function Wizard:Open(resumeStep, skipShow, shortRoute)
     self.previewReturn = nil
     if Offhand.SetAutomaticSetupSuppressed then Offhand:SetAutomaticSetupSuppressed(false) end
     local savedStep = not resumeStep and self:GetSavedStep() or nil
@@ -2119,6 +2127,7 @@ function Wizard:Open(resumeStep, skipShow)
     local f = self:CreateFrame()
     if not f then return end
 
+    f.shortRoute = shortRoute == true
     if type(OffhandCharDB) == "table" then OffhandCharDB.guideRestartPage = nil end
     local info = self:DetectTopology()
 
@@ -2197,8 +2206,8 @@ function Wizard:IsOpen()
     return (wizardFrame and wizardFrame:IsShown()) or self.previewReturn ~= nil
 end
 
-function Wizard:UseConfirmedCompanionLayout(adjust)
-    self:Open(adjust and 3 or HUD_STEP, not adjust)
+function Wizard:UseConfirmedCompanionLayout(adjust, shortRoute)
+    self:Open(adjust and 3 or HUD_STEP, not adjust, shortRoute and not adjust)
     if wizardFrame then
         if not adjust and (wizardFrame.recoveryReason or wizardFrame.pages[HUD_STEP]) then
             wizardFrame:CenterInMainhand()

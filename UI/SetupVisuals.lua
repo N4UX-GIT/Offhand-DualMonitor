@@ -19,6 +19,13 @@ local function Text(parent, width, font)
     return text
 end
 
+-- Shared with the website layout tour and the Companion screen selector.
+-- Use text labels as well as colour. These are presentation roles only.
+local gold, teal = { .92, .77, .45 }, { .32, .79, .78 }
+function Visuals:GuideStages(currentTask)
+    return { L.SETUP_STAGE_START, L.SETUP_STAGE_PLACE, currentTask or L.SETUP_STAGE_CALIBRATE }
+end
+
 function Visuals:CreateProgress(parent, width)
     local rail = Surface(parent)
     rail:SetSize(width, 30)
@@ -63,12 +70,12 @@ function Visuals:CreateProgress(parent, width)
                 cell:Show()
                 if i == current then
                     cell:SetBackdropColor(.12, .115, .09, 1)
-                    cell:SetBackdropBorderColor(.58, .48, .22, 1)
+                    cell:SetBackdropBorderColor(gold[1], gold[2], gold[3], 1)
                     cell.text:SetTextColor(1, .94, .77, 1)
                 elseif i < current then
                     cell:SetBackdropColor(.055, .14, .12, 1)
-                    cell:SetBackdropBorderColor(.15, .58, .4, 1)
-                    cell.text:SetTextColor(.55, .91, .73, 1)
+                    cell:SetBackdropBorderColor(.14, .40, .40, 1)
+                    cell.text:SetTextColor(teal[1], teal[2], teal[3], 1)
                 else
                     cell:SetBackdropColor(.07, .08, .11, 1)
                     cell:SetBackdropBorderColor(.17, .19, .24, 1)

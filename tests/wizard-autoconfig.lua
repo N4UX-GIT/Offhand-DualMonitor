@@ -4442,6 +4442,9 @@ do
         return geometry
     end
     addon.db.hudScale = 0.873
+    local windows, cv = IsWindowsClient, C_CVar
+    IsWindowsClient = function() return true end
+    C_CVar = {GetCVar=function(name) return ({gxWindow="1",gxMaximize="0"})[name] end}
     for _, choice in ipairs({"changed", "adjust", "use", "noHUD"}) do
         addon.Wizard:Close()
         OffhandDB.onboarding.setupComplete = false
@@ -4458,6 +4461,7 @@ do
         onboardingFrame:SetPage(4)
         assert(onboardingFrame.nextButton.enabled and onboardingFrame.nextButton:GetText() == addon.L.QUICK_CONFIRM)
         local art = onboardingFrame.modeIllustration
+        assert(onboardingFrame.shortRoute)
         assert(art.kind == "PREVIEW" and not art.plan.example and not addon.db.enabled
             and addon.SetupPlacement:GetStage() == "CONFIRM" and addon.db.hudScale == 0.873,
             "review must leave the real viewport, scale and confirmation checkpoint alone")
@@ -4506,6 +4510,11 @@ do
             if choice == "noHUD" then wizardFrame.pages[5] = nil end
             onboardingFrame.nextButton.scripts.OnClick()
             assert(addon.db.enabled and addon.SetupPlacement:GetStage() == "READY")
+            if choice == "use" then
+                assert(wizardFrame.step == 5 and wizardFrame.progressRail.cells[3].state == "current"
+                    and not wizardFrame.progressRail.cells[4]:IsShown()
+                    and wizardFrame.progressText:GetText():find(string.format(addon.L.ONBOARD_PROGRESS,3,3),1,true))
+            end
             if choice == "noHUD" then
                 assert(addon:IsSetupComplete() and not wizardFrame:IsShown(), "finish on clients without HUD setup")
             else
@@ -4520,6 +4529,7 @@ do
         end
         assert(addon.db.hudScale == 0.873, "the Companion handoff must preserve the exact saved scale")
     end
+    IsWindowsClient, C_CVar = windows, cv
     onboardingFrame:SetPage(4)
     assert(onboardingFrame.modeIllustration.kind == "POSITION" and not onboardingFrame.modeIllustration.before:IsShown()
         and onboardingFrame.pageTitle:GetText() == addon.L.QUICK_CHECK

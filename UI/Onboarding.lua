@@ -791,7 +791,7 @@ function Onboarding:CreateFrame()
         end
         Onboarding:SaveProgress(6)
         Offhand:MarkWelcomeDismissed()
-        Offhand.Wizard:UseConfirmedCompanionLayout(adjust)
+        Offhand.Wizard:UseConfirmedCompanionLayout(adjust, f.shortRoute)
     end
     nextButton:SetScript("OnClick", function()
         if f.layoutNotice then
@@ -1145,7 +1145,8 @@ function Onboarding:CreateFrame()
         -- use the original page numbers, including after a placement reload.
         local short = (self.quickStart or (self.page == 4 and Offhand:GetOnboardingSetupMethod() == "COMPANION"
             and OfferCompanion(self))) and WindowReady()
-        local labels = short and {L.SETUP_STAGE_START,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE}
+        self.shortRoute = short == true
+        local labels = short and Offhand.SetupVisuals:GuideStages()
             or {L.SETUP_STAGE_START,L.SETUP_STAGE_METHOD,L.SETUP_STAGE_WINDOW,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE}
         local stage = short and (self.page == 1 and 1 or 2) or math.min(self.page or 1, DISPLAY_PAGE_COUNT)
         self.progressRail:Update(stage, labels)
