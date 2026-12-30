@@ -890,7 +890,7 @@ L["SLIDER_BAG_SCALE_TIP_TITLE"] = "Tamanho das janelas de bolsas"
 L["SLIDER_BAG_SCALE_TIP_DESC"] = "Redimensiona bolsas no Offhand (0.6x a 1.5x)."
 
 -- Tab 3: Themes & Colors
-L["CARD_THEMES"] = "Cores das janelas"
+L["CARD_THEMES"] = "Cores e movimento"
 L["THEME_CLASSIC"] = "Warcraft clássico"
 L["THEME_CLASSIC_DESC"] = "Estilo WoW com bordas douradas e fundo de pedra"
 L["THEME_CLASSIC_TIP_TITLE"] = "Tema Warcraft clássico"
@@ -1812,7 +1812,7 @@ L["HELP_SINGLE_BODY"] = "No Companion, escolha “Restore Window”. Com FancyZo
 L["START_RESUME"] = "Continue com /offhand guide. Antes de desinstalar o Offhand, desative-o no jogo."
 L["TOUR_REPLAY"] = "Repetir prévia"
 L["TOUR_REDUCE"] = "Reduzir movimento"
-L["TOUR_ENABLE"] = "Ativar movimento"
+L["TOUR_REDUCE_HINT"] = "Desativa as animações dos exemplos e das dicas de configuração, inclusive no treino. Vale para todos os personagens."
 L["TOUR_MAP_READY"] = "Seu mapa está no Offhand."
 L["TOUR_TITLE"] = "Treinar configuração"
 L["TOUR_BEGIN"] = "Testar exemplo"

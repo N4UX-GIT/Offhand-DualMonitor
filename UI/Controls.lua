@@ -944,7 +944,7 @@ function Controls.CreateNativeSlider(parent, text, minVal, maxVal, step, getVal,
     return slider
 end
 
-function Controls.CreateNativeCheckbox(parent, text, getVal, setVal, tooltipTitle, tooltipText)
+function Controls.CreateNativeCheckbox(parent, text, getVal, setVal, tooltipTitle, tooltipText, applyLayout)
     local check = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     check:SetSize(22, 22)
 
@@ -955,23 +955,23 @@ function Controls.CreateNativeCheckbox(parent, text, getVal, setVal, tooltipTitl
     label:SetJustifyH("LEFT")
     check.Text = label
 
+    local function Commit()
+        -- Original Wrath returns 1/nil. Save a boolean on every client.
+        setVal(not not check:GetChecked())
+        if applyLayout ~= false then Offhand:ApplyFullLayout() end
+    end
     local labelButton = CreateFrame("Button", nil, check)
     labelButton:SetPoint("TOPLEFT", label, "TOPLEFT", -4, 5)
     labelButton:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT", 4, -5)
     labelButton:SetScript("OnClick", function()
         if check.IsEnabled and not check:IsEnabled() then return end
         check:SetChecked(not check:GetChecked())
-        setVal(not not check:GetChecked())
-        Offhand:ApplyFullLayout()
+        Commit()
     end)
     check.labelButton = labelButton
 
     check:SetChecked(getVal())
-    check:SetScript("OnClick", function(self)
-        -- Original Wrath returns 1/nil. Settings and their saved values use booleans.
-        setVal(not not self:GetChecked())
-        Offhand:ApplyFullLayout()
-    end)
+    check:SetScript("OnClick", Commit)
     if (tooltipTitle or tooltipText) and Offhand.SetTooltip then
         Offhand:SetTooltip(check, tooltipTitle, tooltipText)
         Offhand:SetTooltip(labelButton, tooltipTitle, tooltipText)

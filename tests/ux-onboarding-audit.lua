@@ -94,7 +94,8 @@ local function Widget(kind, name, parent, template)
     function f:SetPropagateKeyboardInput(value) self.propagate = value end
     function f:SetTextColor() end
     function f:SetColorTexture() end
-    function f:SetTexture() end
+    function f:SetTexture(path) self.texturePath = path end
+    function f:SetAllPoints(target) self.cover = target end
     function f:SetVertexColor() end
     function f:SetBackdrop() end
     function f:SetBackdropColor() end
@@ -249,8 +250,16 @@ ob:Hide()
 -- and panelCheck does not show Escape tooltip.
 local tooltips = {}
 addon.SetTooltip = function(_, widget, title, desc) tooltips[widget] = { title = title, desc = desc } end
+OffhandDB.onboarding.reduceMotion = true
 local cfg = addon.Options:CreateFloatingPanel()
 addon.Options:RefreshPanel()
+local motion = assert(cfg.reduceMotionCheck)
+assert(motion:GetChecked() and motion.parent.parent == cfg.tab3 and motion.Text:GetText()==addon.L.TOUR_REDUCE)
+assert(motion.parent.searchTerms:find(addon.L.TOUR_REDUCE,1,true))
+assert(tooltips[motion].desc == addon.L.TOUR_REDUCE_HINT and tooltips[motion.labelButton].desc==addon.L.TOUR_REDUCE_HINT)
+OffhandDB.onboarding.reduceMotion = false
+addon.Options:RefreshPanel()
+assert(not motion:GetChecked())
 assert(cfg.autoDetectBtn and not cfg.autoDetectBtn:IsEnabled(),
     "1-Click Auto-Configure must be disabled while Companion exact topology is active")
 assert(tooltips[cfg.autoDetectBtn].desc == addon.L.EXACT_TOPOLOGY_AUTOCONFIG_TIP)
@@ -388,13 +397,26 @@ assert(nextX > startX)
 art:Fire("OnUpdate", .5)
 art:Update("POSITION", nil, nil, "RIGHT")
 assert(not art.scripts.OnUpdate and not art.moving:IsShown())
-art.replay:Fire("OnClick")
+assert(not art.motion and art.replay:IsShown() and art.replay:GetText() == "")
+assert(art.replay:GetWidth()==26 and art.replay:GetHeight()==26 and art.replay.points.TOPRIGHT)
+local glyph = art.replay.children[1]
+assert(glyph.texturePath == "Interface\\AddOns\\Offhand\\Media\\SetupReplay.blp" and glyph:GetWidth()==18)
+assert(art.replay.children[2].cover==glyph and tooltips[art.replay].title==addon.L.TOUR_REPLAY)
+assert(art:GetHeight()==130+art.caption:GetHeight() and art.legend.points.BOTTOM.y==10)
+art.replay:Click()
 assert(art.scripts.OnUpdate)
-art.motion:Fire("OnClick")
-assert(not art.scripts.OnUpdate and not art.replay.enabled and OffhandDB.onboarding.reduceMotion)
+local apply = addon.ApplyFullLayout
+addon.ApplyFullLayout = function() error("Changing motion must not apply a layout") end
+motion:SetChecked(true)
+motion:Click()
+assert(not art.scripts.OnUpdate and not art.replay:IsShown() and OffhandDB.onboarding.reduceMotion)
 art:Update("POSITION", nil, nil, "TOP")
+art.replay:Fire("OnClick")
 assert(not art.scripts.OnUpdate and art.boxes[2].scene:IsShown())
-art.motion:Fire("OnClick")
+motion.labelButton:Click()
+assert(art.replay:IsShown() and not art.scripts.OnUpdate and not motion:GetChecked())
+addon.ApplyFullLayout = apply
+art.replay:Click()
 assert(art.scripts.OnUpdate)
 addon._displayGeometryTransitionActive=true
 art:Fire("OnUpdate", .01)
@@ -419,7 +441,11 @@ assert(art.bars[2].parent and art.moving:IsShown() and not art.moving.scene:IsSh
 art:Fire("OnUpdate", .92)
 assert(not art.scripts.OnUpdate and art.bars[2]:IsShown())
 art:Update("RELOAD")
-assert(not art.motion:IsShown() and not art.replay:IsShown())
+assert(not art.motion and not art.replay:IsShown())
+for _,kind in ipairs({"WINDOW","SCALE","SEAM","RELOAD"}) do
+    art:Update(kind,geometry)
+    assert(not art.replay:IsShown() and not art.scripts.OnUpdate)
+end
 local button=Widget("Button",nil,UIParent)
 addon.UIControls.SetRecommendedButton(button,true)
 button.setupCue:Fire("OnUpdate",.22)
@@ -449,6 +475,12 @@ open:Fire("OnClick")
 local tour = card.tour
 assert(not tour.back.enabled and card:GetHeight()>collapsed and tour.illustration:IsShown())
 local exampleHeight = tour.body:GetHeight()
+art:Update("HUD", geometry)
+motion.labelButton:Click()
+assert(not tour.illustration.replay:IsShown() and not art.replay:IsShown())
+assert(not tour.illustration.scripts.OnUpdate and not art.scripts.OnUpdate)
+motion.labelButton:Click()
+assert(tour.illustration.replay:IsShown() and art.replay:IsShown())
 tour.swap:Fire("OnClick")
 tour.next:Fire("OnClick")
 assert(tour.side=="DEMO_LEFT" and tour.step==2 and tour.illustration:IsShown())
@@ -459,6 +491,9 @@ assert(tour.step==1)
 for i=2,4 do
     tour.next:Fire("OnClick")
     assert(tour.step==i and tour.illustration:IsShown() and tour.illustration.boxes[1]:IsShown())
+    tour.illustration:Fire("OnUpdate", 1)
+    tour.illustration.replay:Click()
+    assert(tour.illustration.scripts.OnUpdate and tour.step==i)
 end
 tour.next:Fire("OnClick")
 assert(not tour:IsShown() and open:IsShown() and card:GetHeight()==collapsed)

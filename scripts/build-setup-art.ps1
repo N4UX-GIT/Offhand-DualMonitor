@@ -88,22 +88,34 @@ from PIL import Image
 root = Path(sys.argv[1])
 atlas = Image.open(root/'Website/assets/setup-tour.png').convert('RGBA')
 assert atlas.size == (512, 256)
-levels = []
-for i in range(10):
-    w, h = max(1, 512 >> i), max(1, 256 >> i)
-    image = atlas.resize((w, h), Image.Resampling.LANCZOS)
-    stream = BytesIO()
-    image.save(stream, 'DDS', pixel_format='DXT5')
-    dds = stream.getvalue()
-    assert dds[84:88] == b'DXT5' and len(dds) == 128 + ((w+3)//4)*((h+3)//4)*16
-    levels.append(dds[128:])
-offsets = [1172 + sum(map(len, levels[:i])) for i in range(10)]
-header = pack('<4sI4B34I', b'BLP2', 1, 2, 8, 7, 1, 512, 256,
-              *(offsets+[0]*6), *([len(level) for level in levels]+[0]*6))
-data = header + bytes(1024) + b''.join(levels)
-decoded = Image.open(BytesIO(data))
-decoded.load()
-assert decoded.size == atlas.size
-(root/'Media/SetupTour.blp').write_bytes(data)
+def encode(atlas, name):
+    count = max(atlas.size).bit_length()
+    levels = []
+    for i in range(count):
+        w, h = max(1, atlas.width >> i), max(1, atlas.height >> i)
+        image = atlas.resize((w, h), Image.Resampling.LANCZOS)
+        stream = BytesIO()
+        image.save(stream, 'DDS', pixel_format='DXT5')
+        dds = stream.getvalue()
+        assert dds[84:88] == b'DXT5' and len(dds) == 128 + ((w+3)//4)*((h+3)//4)*16
+        levels.append(dds[128:])
+    offsets = [1172 + sum(map(len, levels[:i])) for i in range(count)]
+    header = pack('<4sI4B34I', b'BLP2', 1, 2, 8, 7, 1, *atlas.size,
+                  *(offsets+[0]*(16-count)), *([len(level) for level in levels]+[0]*(16-count)))
+    data = header + bytes(1024) + b''.join(levels)
+    decoded = Image.open(BytesIO(data))
+    decoded.load()
+    assert decoded.size == atlas.size
+    (root/'Media'/name).write_bytes(data)
+
+encode(atlas, 'SetupTour.blp')
+# Use a texture rather than a Unicode symbol so the arrow works with every
+# client font. Draw large, then antialias the edges at the target size.
+from PIL import ImageDraw
+icon = Image.new('RGBA', (256, 256), (255, 255, 255, 0))
+draw = ImageDraw.Draw(icon)
+draw.arc((30, 30, 226, 226), start=266, end=530, fill='white', width=30)
+draw.polygon([(66, 47), (141, 2), (141, 94)], fill='white')
+encode(icon.resize((64, 64), Image.Resampling.LANCZOS), 'SetupReplay.blp')
 '@ | python - $root
 if ($LASTEXITCODE -ne 0) { throw 'Could not encode the setup artwork.' }

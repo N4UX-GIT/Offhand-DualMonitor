@@ -889,7 +889,7 @@ L["SLIDER_BAG_SCALE_TIP_TITLE"] = "Taille des fenêtres de sacs"
 L["SLIDER_BAG_SCALE_TIP_DESC"] = "Redimensionne les sacs sur Offhand (0.6x à 1.5x)."
 
 -- Tab 3: Themes & Colors
-L["CARD_THEMES"] = "Couleurs des fenêtres"
+L["CARD_THEMES"] = "Couleurs et animations"
 L["THEME_CLASSIC"] = "Warcraft classique"
 L["THEME_CLASSIC_DESC"] = "Style WoW, bordures dorées et fond de pierre"
 L["THEME_CLASSIC_TIP_TITLE"] = "Thème Warcraft classique"
@@ -1809,7 +1809,7 @@ L["HELP_SINGLE_BODY"] = "Dans Companion, choisissez « Restore Window ». Avec F
 L["START_RESUME"] = "Reprenez avec /offhand guide. Avant de désinstaller Offhand, désactivez-le en jeu."
 L["TOUR_REPLAY"] = "Revoir l’aperçu"
 L["TOUR_REDUCE"] = "Réduire les animations"
-L["TOUR_ENABLE"] = "Activer les animations"
+L["TOUR_REDUCE_HINT"] = "Désactive les animations des exemples et des conseils de configuration, y compris dans la simulation. S’applique à tous les personnages."
 L["TOUR_MAP_READY"] = "Votre carte est sur Offhand."
 L["TOUR_TITLE"] = "Simuler la configuration"
 L["TOUR_BEGIN"] = "Essayer l’exemple"

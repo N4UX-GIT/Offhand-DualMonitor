@@ -890,7 +890,7 @@ L["SLIDER_BAG_SCALE_TIP_TITLE"] = "Размер окон сумок"
 L["SLIDER_BAG_SCALE_TIP_DESC"] = "Масштаб сумок на Offhand (0.6x–1.5x)."
 
 -- Tab 3: Themes & Colors
-L["CARD_THEMES"] = "Цвета окон"
+L["CARD_THEMES"] = "Цвета и анимация"
 L["THEME_CLASSIC"] = "Классический Warcraft"
 L["THEME_CLASSIC_DESC"] = "Стиль WoW с золотой рамкой и каменным фоном"
 L["THEME_CLASSIC_TIP_TITLE"] = "Тема классического Warcraft"
@@ -1812,7 +1812,7 @@ L["HELP_SINGLE_BODY"] = "В Companion выберите «Restore Window». Пр�
 L["START_RESUME"] = "Продолжить настройку можно через /offhand guide. Перед удалением отключите Offhand в игре."
 L["TOUR_REPLAY"] = "Повторить показ"
 L["TOUR_REDUCE"] = "Уменьшить движение"
-L["TOUR_ENABLE"] = "Включить движение"
+L["TOUR_REDUCE_HINT"] = "Отключает анимацию примеров и подсказок при настройке и в пробном режиме. Применяется ко всем персонажам."
 L["TOUR_MAP_READY"] = "Карта на экране Offhand."
 L["TOUR_TITLE"] = "Пробная настройка"
 L["TOUR_BEGIN"] = "Открыть пример"

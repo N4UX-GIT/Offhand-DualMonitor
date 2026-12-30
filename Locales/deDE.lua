@@ -888,7 +888,7 @@ L["SLIDER_BAG_SCALE_TIP_TITLE"] = "Taschenfenstergröße"
 L["SLIDER_BAG_SCALE_TIP_DESC"] = "Skaliert Taschen auf Offhand (0.6x bis 1.5x)."
 
 -- Tab 3: Themes & Colors
-L["CARD_THEMES"] = "Fensterfarben"
+L["CARD_THEMES"] = "Farben & Bewegung"
 L["THEME_CLASSIC"] = "Klassisches Warcraft"
 L["THEME_CLASSIC_DESC"] = "WoW-Dialogstil mit Goldrand und Steinhintergrund"
 L["THEME_CLASSIC_TIP_TITLE"] = "Klassisches Warcraft-Design"
@@ -1809,7 +1809,7 @@ L["HELP_SINGLE_BODY"] = "Wähle in Companion „Restore Window“. Verschiebe Wo
 L["START_RESUME"] = "Mit /offhand guide setzt du die Einrichtung fort. Vor der Deinstallation Offhand im Spiel deaktivieren."
 L["TOUR_REPLAY"] = "Vorschau wiederholen"
 L["TOUR_REDUCE"] = "Bewegung reduzieren"
-L["TOUR_ENABLE"] = "Bewegung aktivieren"
+L["TOUR_REDUCE_HINT"] = "Zeigt Beispiele in der Einrichtung und im Übungsmodus ohne Animation und deaktiviert animierte Einrichtungshinweise. Gilt für alle Charaktere."
 L["TOUR_MAP_READY"] = "Deine Karte ist auf Offhand."
 L["TOUR_TITLE"] = "Einrichtung üben"
 L["TOUR_BEGIN"] = "Beispiel starten"

@@ -890,7 +890,7 @@ L["SLIDER_BAG_SCALE_TIP_TITLE"] = "背包視窗大小"
 L["SLIDER_BAG_SCALE_TIP_DESC"] = "調整 Offhand 背包縮放（0.6x 至 1.5x）。"
 
 -- Tab 3: Themes & Colors
-L["CARD_THEMES"] = "視窗配色"
+L["CARD_THEMES"] = "視窗配色與動態效果"
 L["THEME_CLASSIC"] = "經典魔獸"
 L["THEME_CLASSIC_DESC"] = "金邊與石質背景的魔獸風格"
 L["THEME_CLASSIC_TIP_TITLE"] = "經典魔獸主題"
@@ -1812,7 +1812,7 @@ L["HELP_SINGLE_BODY"] = "在 Companion 中選擇「Restore Window」。使用手
 L["START_RESUME"] = "輸入 /offhand guide 繼續設定。解除安裝前請先在遊戲內停用 Offhand。"
 L["TOUR_REPLAY"] = "重播預覽"
 L["TOUR_REDUCE"] = "減少動態效果"
-L["TOUR_ENABLE"] = "啟用動態效果"
+L["TOUR_REDUCE_HINT"] = "關閉設定、練習範例與設定提示中的動畫。適用於所有角色。"
 L["TOUR_MAP_READY"] = "地圖已移至 Offhand。"
 L["TOUR_TITLE"] = "模擬設定"
 L["TOUR_BEGIN"] = "查看範例"

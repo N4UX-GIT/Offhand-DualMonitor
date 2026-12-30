@@ -2714,7 +2714,7 @@ function Options:CreateFloatingPanel()
     -- ========================================================================
     -- TAB 3: THEMES & COLOR CUSTOMIZATION
     -- ========================================================================
-    local card3_1 = CreateCard(tab3, L["CARD_THEMES"], 200, L["SETTINGS_HELP_THEMES"])
+    local card3_1 = CreateCard(tab3, L["CARD_THEMES"], 200, L["SETTINGS_HELP_THEMES"], L.TOUR_REDUCE_HINT)
 
     local rClassic = CreateNativeRadioButton(card3_1, L["THEME_CLASSIC"],
         function() return (Offhand.db and Offhand.db.theme == "CLASSIC") end,
@@ -2809,6 +2809,17 @@ function Options:CreateFloatingPanel()
         { radio = rTinker, body = subTinker, text = L["THEME_TINKER_DESC"] },
     }, 2)
 
+    if Offhand.SetupVisuals then
+        local visuals = Offhand.SetupVisuals
+        local check = CreateNativeCheckbox(card3_1, L.TOUR_REDUCE,
+            function() return visuals:IsMotionReduced() end,
+            function(value) visuals:SetMotionReduced(value) end,
+            L.TOUR_REDUCE, L.TOUR_REDUCE_HINT, false)
+        check:SetPoint("TOPLEFT", card3_1, "TOPLEFT", 12, -card3_1:GetHeight() + 6)
+        card3_1:SetHeight(card3_1:GetHeight() + 28)
+        card3_1.searchTerms = L.TOUR_REDUCE .. " " .. L.TOUR_REDUCE_HINT
+        configFrame.reduceMotionCheck = check
+    end
 
     local card3_2 = CreateCard(tab3, L["CARD_TRIM_COLOR"], 94, L["BTN_TRIM_CUSTOM_TIP_DESC"])
 
@@ -3652,6 +3663,9 @@ function Options:CreateFloatingPanel()
                 L[incomplete and "ONBOARD_CONTINUE_SETUP_TIP_DESC" or "BTN_AUTO_WIZARD_TIP_DESC"])
         end
         if not configFrame then return end
+        if configFrame.reduceMotionCheck then
+            configFrame.reduceMotionCheck:SetChecked(Offhand.SetupVisuals:IsMotionReduced())
+        end
         local info = Options:DetectTopology()
         local bannerText
         if info.exactTopology then

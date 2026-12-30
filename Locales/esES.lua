@@ -888,7 +888,7 @@ L["SLIDER_BAG_SCALE_TIP_TITLE"] = "Tamaño de las bolsas"
 L["SLIDER_BAG_SCALE_TIP_DESC"] = "Escala las bolsas de Offhand (0.6x a 1.5x)."
 
 -- Tab 3: Themes & Colors
-L["CARD_THEMES"] = "Colores de las ventanas"
+L["CARD_THEMES"] = "Colores y movimiento"
 L["THEME_CLASSIC"] = "Warcraft clásico"
 L["THEME_CLASSIC_DESC"] = "Estilo WoW con bordes dorados y fondo de piedra"
 L["THEME_CLASSIC_TIP_TITLE"] = "Tema Warcraft clásico"
@@ -1809,7 +1809,7 @@ L["HELP_SINGLE_BODY"] = "En Companion, elige «Restore Window». Con FancyZones 
 L["START_RESUME"] = "Continúa con /offhand guide. Antes de desinstalar Offhand, desactívalo en el juego."
 L["TOUR_REPLAY"] = "Repetir vista previa"
 L["TOUR_REDUCE"] = "Reducir movimiento"
-L["TOUR_ENABLE"] = "Activar movimiento"
+L["TOUR_REDUCE_HINT"] = "Muestra los ejemplos de configuración y práctica sin animación y desactiva los avisos animados de configuración. Se aplica a todos los personajes."
 L["TOUR_MAP_READY"] = "El mapa está en Offhand."
 L["TOUR_TITLE"] = "Practica la configuración"
 L["TOUR_BEGIN"] = "Probar el ejemplo"

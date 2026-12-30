@@ -116,12 +116,22 @@ local function Panorama(box, rect, width)
         1-(rect.y+rect.h)/90, 1-rect.y/90)
 end
 
-local function Reduced()
-    return OffhandDB and OffhandDB.onboarding and OffhandDB.onboarding.reduceMotion
+local illustrations = setmetatable({}, { __mode = "k" })
+
+function Visuals:IsMotionReduced()
+    return OffhandDB and OffhandDB.onboarding and OffhandDB.onboarding.reduceMotion == true or false
+end
+
+function Visuals:SetMotionReduced(reduce)
+    if not OffhandDB then return end
+    OffhandDB.onboarding = OffhandDB.onboarding or {}
+    OffhandDB.onboarding.reduceMotion = reduce == true
+    -- The guide and Help can coexist. Update both without restarting setup.
+    for art in pairs(illustrations) do art:RefreshMotion() end
 end
 
 local function CanAnimate()
-    return not Reduced() and not Offhand._displayGeometryTransitionActive
+    return not Visuals:IsMotionReduced() and not Offhand._displayGeometryTransitionActive
         and not (InCombatLockdown and InCombatLockdown())
         and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
 end
@@ -132,12 +142,22 @@ local function TourButton(parent, width)
     return button
 end
 
-local function AddPlayback(art, width)
-    art.replay = TourButton(art, (width - 36) / 2)
-    art.replay:SetPoint("BOTTOMLEFT", art, "BOTTOMLEFT", 12, 8)
-    art.replay:SetText(L.TOUR_REPLAY)
-    art.motion = TourButton(art, (width - 36) / 2)
-    art.motion:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -12, 8)
+local function AddPlayback(art)
+    local replay = Controls.CreateFrame("Button", nil, art)
+    replay:SetSize(26, 26)
+    replay:SetPoint("TOPRIGHT", art, "TOPRIGHT", -4, -4)
+    local icon = replay:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(18, 18)
+    icon:SetPoint("CENTER", replay, "CENTER", 0, 0)
+    icon:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupReplay.blp")
+    icon:SetVertexColor(gold[1], gold[2], gold[3])
+    local glow = replay:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints(icon)
+    glow:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupReplay.blp")
+    if Offhand.SetTooltip then Offhand:SetTooltip(replay, L.TOUR_REPLAY) end
+    replay:Hide()
+    art.replay = replay
+    illustrations[art] = true
     art.moving = Surface(art)
     if art.moving.SetFrameLevel and art.GetFrameLevel then art.moving:SetFrameLevel(art:GetFrameLevel()+3) end
     art.moving:Hide()
@@ -147,9 +167,12 @@ local function AddPlayback(art, width)
         self.moving:Hide()
     end
     function art:RefreshMotion()
-        self.motion:SetText(Reduced() and L.TOUR_ENABLE or L.TOUR_REDUCE)
-        self.replay:SetEnabled(not Reduced())
-        if Reduced() then self:Stop() end
+        if self.playable and not Visuals:IsMotionReduced() then
+            self.replay:Show()
+        else
+            self.replay:Hide()
+            self:Stop()
+        end
     end
     function art:Replay()
         self:Stop()
@@ -199,13 +222,6 @@ local function AddPlayback(art, width)
         self:SetScript("OnUpdate", Move)
     end
     art.replay:SetScript("OnClick", function() art:Replay() end)
-    art.motion:SetScript("OnClick", function()
-        if not OffhandDB then return end
-        OffhandDB.onboarding = OffhandDB.onboarding or {}
-        OffhandDB.onboarding.reduceMotion = not Reduced()
-        art:RefreshMotion()
-        if not Reduced() then art:Replay() end
-    end)
     art:SetScript("OnHide", function(self) self:Stop() end)
     art:SetScript("OnShow", function(self) self:RefreshMotion() end)
 end
@@ -258,7 +274,7 @@ function Visuals:ShowWorkspaceReady(metrics)
                 self:Hide()
                 return
             end
-            self:SetAlpha(Reduced() and 1 or math.min(1, self.elapsed / .25, 6 - self.elapsed))
+            self:SetAlpha(Visuals:IsMotionReduced() and 1 or math.min(1, self.elapsed / .25, 6 - self.elapsed))
         end)
     end
     for _, frame in pairs(readyCue.regions) do frame:Hide() end
@@ -293,7 +309,7 @@ function Visuals:ShowWorkspaceReady(metrics)
     end
     if shown then
         readyCue.elapsed = 0
-        readyCue:SetAlpha(Reduced() and 1 or 0)
+        readyCue:SetAlpha(Visuals:IsMotionReduced() and 1 or 0)
         readyCue:Show()
     else
         readyCue:Hide()
@@ -374,18 +390,14 @@ function Visuals:CreateIllustration(parent, width)
     art.placement = Visuals:CreateProgress(art, width - 24)
     art.placement:SetPoint("CENTER", art, "CENTER", 0, -2)
     art.placement:Hide()
-    AddPlayback(art, width)
+    AddPlayback(art)
     art:Hide()
     function art:Update(kind, metrics, phase, manualSide)
         local playable = kind == "POSITION" or kind == "PREVIEW" or kind == "HUD"
         local changed = self.kind ~= kind or self.side ~= manualSide
         self.playable, self.side = playable, manualSide
         if changed or not CanAnimate() then self:Stop() end
-        if playable then self.replay:Show() else self.replay:Hide() end
-        if playable then self.motion:Show() else self.motion:Hide() end
         self:RefreshMotion()
-        self.legend:ClearAllPoints()
-        self.legend:SetPoint("BOTTOM", self, "BOTTOM", 0, playable and 42 or 10)
         self.kind = kind
         for _, f in ipairs(self.boxes) do
             f:Hide()
@@ -396,11 +408,13 @@ function Visuals:CreateIllustration(parent, width)
         self.placement:Hide()
         local caption = L["SETUP_VISUAL_" .. kind]
         local compare = kind == "PREVIEW"
-        local captionWidth = compare and half or self:GetWidth()-24
+        -- Keep the caption centered and clear of the corner hit target,
+        -- including when the translated text wraps to a second line.
+        local captionWidth = (compare and half or self:GetWidth()-24) - (playable and 44 or 0)
         self.caption:ClearAllPoints()
         self.caption:SetWidth(captionWidth)
         if compare then
-            self.caption:SetPoint("TOPRIGHT", self, "TOPRIGHT", -12, -10)
+            self.caption:SetPoint("TOPRIGHT", self, "TOPRIGHT", -34, -10)
             self.before:SetText(L.SETUP_VISUAL_NOW)
             self.before:Show()
         else
@@ -418,7 +432,7 @@ function Visuals:CreateIllustration(parent, width)
         end
         self.caption:SetHeight(captionHeight)
         self.legend:SetText("")
-        local baseY = playable and 62 or 30
+        local baseY = 30
         self:SetHeight(100 + baseY + captionHeight)
         local function Box(i,x,y,w,h,r,g,b)
             local box=self.boxes[i]

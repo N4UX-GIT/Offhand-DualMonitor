@@ -1015,7 +1015,7 @@ L["SLIDER_BAG_SCALE_TIP_DESC"] = "Adjusts the scale of your container bags on th
 -- ============================================================================
 -- Tab 3: Themes & Colors
 -- ============================================================================
-L["CARD_THEMES"] = "Window colors"
+L["CARD_THEMES"] = "Window colors & motion"
 L["THEME_CLASSIC"] = "Classic Warcraft"
 L["THEME_CLASSIC_DESC"] = "Authentic WoW dialog style with gold trim and stone backdrop"
 L["THEME_CLASSIC_TIP_TITLE"] = "Classic Warcraft Theme"
@@ -1837,7 +1837,7 @@ L["HELP_SINGLE_BODY"] = "In Companion, choose Restore Window. For manual placeme
 L["START_RESUME"] = "You can resume setup with /offhand guide. For permanent removal, disable Offhand in game first."
 L["TOUR_REPLAY"] = "Replay preview"
 L["TOUR_REDUCE"] = "Reduce motion"
-L["TOUR_ENABLE"] = "Enable motion"
+L["TOUR_REDUCE_HINT"] = "Show still previews and turn off animated hints during setup and practice. Applies to all characters."
 L["TOUR_MAP_READY"] = "Your map is on Offhand."
 L["TOUR_TITLE"] = "Practice setup"
 L["TOUR_BEGIN"] = "Try the example"

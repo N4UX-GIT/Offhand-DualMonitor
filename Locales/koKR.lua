@@ -890,7 +890,7 @@ L["SLIDER_BAG_SCALE_TIP_TITLE"] = "가방 창 크기"
 L["SLIDER_BAG_SCALE_TIP_DESC"] = "Offhand 가방 배율을 조절합니다(0.6x~1.5x)."
 
 -- Tab 3: Themes & Colors
-L["CARD_THEMES"] = "창 색상"
+L["CARD_THEMES"] = "창 색상 및 동작"
 L["THEME_CLASSIC"] = "클래식 워크래프트"
 L["THEME_CLASSIC_DESC"] = "금색 테두리와 돌 배경의 WoW 스타일"
 L["THEME_CLASSIC_TIP_TITLE"] = "클래식 워크래프트 테마"
@@ -1812,7 +1812,7 @@ L["HELP_SINGLE_BODY"] = "Companion에서 Restore Window를 선택하세요. 수�
 L["START_RESUME"] = "/offhand guide로 설정을 계속하세요. 제거하기 전에 게임에서 Offhand를 비활성화하세요."
 L["TOUR_REPLAY"] = "미리보기 다시 재생"
 L["TOUR_REDUCE"] = "동작 줄이기"
-L["TOUR_ENABLE"] = "동작 켜기"
+L["TOUR_REDUCE_HINT"] = "설정과 연습 예시 및 설정 안내의 애니메이션을 끕니다. 모든 캐릭터에 적용됩니다."
 L["TOUR_MAP_READY"] = "지도가 Offhand에 표시됩니다."
 L["TOUR_TITLE"] = "설정 연습"
 L["TOUR_BEGIN"] = "예시 보기"
