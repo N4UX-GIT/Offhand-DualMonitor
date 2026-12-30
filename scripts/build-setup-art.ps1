@@ -109,13 +109,5 @@ def encode(atlas, name):
     (root/'Media'/name).write_bytes(data)
 
 encode(atlas, 'SetupTour.blp')
-# Use a texture rather than a Unicode symbol so the arrow works with every
-# client font. Draw large, then antialias the edges at the target size.
-from PIL import ImageDraw
-icon = Image.new('RGBA', (256, 256), (255, 255, 255, 0))
-draw = ImageDraw.Draw(icon)
-draw.arc((30, 30, 226, 226), start=266, end=530, fill='white', width=30)
-draw.polygon([(66, 47), (141, 2), (141, 94)], fill='white')
-encode(icon.resize((64, 64), Image.Resampling.LANCZOS), 'SetupReplay.blp')
 '@ | python - $root
 if ($LASTEXITCODE -ne 0) { throw 'Could not encode the setup artwork.' }

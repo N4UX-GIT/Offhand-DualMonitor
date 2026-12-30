@@ -3491,14 +3491,6 @@ function Options:CreateFloatingPanel()
         end)
         table.insert(helpCards, #helpCards, diagnostics)
     end
-    if Offhand.SetupVisuals and Offhand.SetupVisuals.AttachTour then
-        local card = CreateCard(tab5, L.TOUR_TITLE, 1)
-        Offhand.SetupVisuals:AttachTour(card, function()
-            RestackTab(tab5, helpCards)
-            ScrollToCard(card)
-        end)
-        helpCards[#helpCards + 1] = card
-    end
     local helpTopics = { "SINGLE", "SETUP", "PANELS", "RECOVERY", "COMPANION", "COLD_LAUNCH", "EDIT_MODE", "WELCOME" }
     for _, topic in ipairs(helpTopics) do
         local title = L["HELP_" .. topic .. "_TITLE"]

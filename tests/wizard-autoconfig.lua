@@ -4374,6 +4374,49 @@ do
     assert(check.frame:IsShown() and check.measurements.layout == "SINGLE", "a fresh install has no confirmed plan before reloading")
     check:Close()
     assert(onboardingFrame:GetDialogBounds(metrics) == metrics, "never assume a Mainhand before topology is loaded")
+    -- The temporary guide fit must not authorize placement, move the game,
+    -- or carry a side override across Restore Window.
+    do
+        local prior, oldSide, world = addon.Viewport.GetSetupDisplaySizes, addon.db.primaryPosition, WorldFrame
+        WorldFrame = nil
+        local a, b = {width=2560,height=1440}, {width=2560,height=1440}
+        addon.Viewport.GetSetupDisplaySizes = function() return nil, nil, {{width=1440,height=2560},a,b} end
+        local m = {isSpanned=false,topologyStatus="ABSENT",physicalWidth=5120,physicalHeight=1440,
+            screenWidth=3200,screenHeight=900}
+        addon.db.primaryPosition = "RIGHT"
+        addon.Viewport.GetMetrics = function() return m end
+        local function Center(x,y)
+            onboardingFrame:CenterInMainhand()
+            local p = onboardingFrame.points.CENTER
+            local scale = onboardingFrame:GetScale()
+            assert(math.abs(p.x*scale-x)<.01 and math.abs(p.y*scale-y)<.01,
+                "the guide must fit on one screen before the first Companion reload")
+        end
+        Center(2400,450)
+        assert(onboardingFrame.moveGuide:IsShown() and not onboardingFrame.nextButton.enabled)
+        onboardingFrame.moveGuide.scripts.OnClick()
+        local p = onboardingFrame.points.CENTER
+        assert(math.abs(p.x*onboardingFrame:GetScale()-800)<.01)
+        assert(not m.isSpanned and not m.gameWidth and addon.db.primaryPosition=="RIGHT")
+        m.physicalWidth,m.screenWidth=2560,1600
+        onboardingFrame:CenterInMainhand()
+        assert(not onboardingFrame.moveGuide:IsShown() and not onboardingFrame.guideFlipped)
+        addon.db.primaryPosition = "LEFT"
+        m.physicalWidth,m.screenWidth=5120,3200
+        Center(800,450)
+        m.physicalWidth,m.screenWidth,m.physicalHeight,m.screenHeight=2560,1600,2880,1800
+        addon.db.primaryPosition = "TOP"
+        Center(800,1350)
+        onboardingFrame.moveGuide.scripts.OnClick()
+        Center(800,450)
+        m.companionTopology,m.isSpanned,m.gameLeft,m.gameBottom=true,true,0,900
+        m.gameRight,m.gameTop,m.gameWidth,m.gameHeight=1600,1800,1600,900
+        Center(800,1350)
+        assert(not onboardingFrame.moveGuide:IsShown())
+        addon.Viewport.GetSetupDisplaySizes,addon.db.primaryPosition,WorldFrame = prior,oldSide,world
+        addon.Viewport.GetMetrics = function() return metrics end
+        onboardingFrame:CenterInMainhand()
+    end
     assert(onboardingFrame.actionButton.enabled and not onboardingFrame.nextButton.enabled,
         "a first span must offer Reload UI without claiming that its topology is known")
     onboardingFrame.actionButton.scripts.OnClick()

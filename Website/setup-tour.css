@@ -57,14 +57,14 @@
         left: 11.5%;
         border: 1px solid var(--st-gold);
         background-position: 0 100%;
-        animation: st-transfer .78s ease-in-out both;
+        animation: st-transfer 4s ease-in-out infinite;
     }
-    [data-step="3"].st-reverse .st-art b { animation-direction: reverse; }
+    [data-step="3"].st-reverse .st-art b { --start: 196%; --end: 0%; }
 }
 @keyframes st-transfer {
-    0% { transform: translateX(0); opacity: 0; }
-    15%, 80% { opacity: 1; }
-    100% { transform: translateX(196%); opacity: 0; }
+    0% { transform: translateX(var(--start, 0%)); opacity: 0; }
+    5%, 25% { opacity: 1; }
+    31.25%, 100% { transform: translateX(var(--end, 196%)); opacity: 0; }
 }
 .st-copy small { color: var(--st-teal); font-weight: 600; }
 .st-copy h3 { font-size: 1.15rem; color: var(--st-gold); margin: .25rem 0; }

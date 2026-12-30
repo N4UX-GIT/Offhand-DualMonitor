@@ -1,4 +1,4 @@
--- One-shot feedback. No native panel is parented, moved or faded by this module.
+-- One-shot feedback and looping settings examples. No native panel is parented, moved or faded by this module.
 local _, Offhand = ...
 local Visuals = {}
 Offhand.WorkspaceVisuals = Visuals
@@ -87,9 +87,6 @@ function Visuals:RefreshMotion()
     for _,f in ipairs(flashes) do if f:IsShown() then f:SetAlpha(1) end end
     local reduced=Reduced()
     for f in pairs(drawings) do
-        if f.replay then
-            if reduced then f.replay:Hide() else f.replay:Show() end
-        end
         if reduced then f:Finish() end
     end
 end
@@ -460,11 +457,11 @@ function Visuals:Example(card,kind,top,left)
     arrow:SetTextColor(gold[1],gold[2],gold[3])
     origin(0)
     function f:Draw(t) destination(t) end
-    function f:Replay() self:Play(.62) end
-    Offhand.SetupVisuals:AddReplayButton(f)
-    if not Reduced() then f.replay:Show() end
-    f:SetScript("OnShow",f.Replay)
-    f:Replay()
+    -- Profile changes and placements still play only once.
+    drawings[f] = nil
+    f.playable = true
+    Offhand.SetupVisuals:BindExample(f, Blocked)
+    f:RefreshMotion()
     if not top then card:SetHeight(y+76) end
     return y+76,f
 end

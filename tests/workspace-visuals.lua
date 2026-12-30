@@ -1,6 +1,7 @@
 local addon={db={enabled=true}}
 local reduced,combat=false,false
-addon.SetupVisuals={IsMotionReduced=function() return reduced end}
+assert(loadfile("UI/SetupVisuals.lua"))("Offhand",addon)
+addon.SetupVisuals.IsMotionReduced=function() return reduced end
 function InCombatLockdown() return combat end
 local frames={}
 local function Widget(parent)
@@ -173,42 +174,37 @@ assert(preview.shown and preview.right.count==3 and preview.right.blocks[3].x<10
 assert(preview.right.blocks[3].alpha==.78 and preview.right.blocks[2].alpha==.27)
 print("PASS: skipped invalid profile and projected a saved zone")
 
-function addon.SetupVisuals:AddReplayButton(f)
-    f.replay=Widget(f)
-    f.replay:Hide()
-    f.replay:SetScript("OnClick",function() f:Replay() end)
-end
 local card=Widget(UIParent)
 card:SetHeight(140)
 local top,seam=v:Example(card,"seam")
-assert(top==216 and card.h==top and seam.scripts.OnUpdate and seam.replay.shown)
+assert(top==216 and card.h==top and seam.scripts.OnUpdate and not seam.replay)
 local fixed,moving=seam.textures[5],seam.textures[9]
 local initial=moving.x
-seam:step(.31)
+seam:step(.625)
 assert(moving.x==initial+11 and fixed.x==43)
-seam:step(.32)
-assert(moving.x==initial+22 and not seam.scripts.OnUpdate)
-seam.replay.scripts.OnClick()
-assert(moving.x==initial)
+seam:step(.7)
+assert(moving.x==initial+22 and seam.scripts.OnUpdate)
+seam:step(4-1.325)
+assert(math.abs(moving.x-initial)<.001)
 local _,scale=v:Example(card,"scale",nil,336)
 local bar=scale.textures[#scale.textures]
 assert(bar.w==6 and scale.x==336)
-scale:step(.31)
+scale:step(.625)
 assert(bar.w==9)
-reduced=true; v:RefreshMotion()
+reduced=true;OffhandDB={};addon.SetupVisuals:SetMotionReduced(true)
 assert(not scale.scripts.OnUpdate and bar.w==12 and moving.x==initial+22)
 local h=card.h
 local nextTop,focus=v:Example(card,"focus",120)
 local ring=frames[#frames]
 assert(nextTop==196 and card.h==h and ring.x==220 and not ring.mouse)
 for _,f in ipairs({seam,scale,focus}) do
-    assert(not f.replay.shown and not f.mouse and not f.scripts.OnUpdate)
-    f:Replay();assert(not f.scripts.OnUpdate)
+    assert(not f.replay and not f.mouse and not f.scripts.OnUpdate)
+    f:RefreshMotion();assert(not f.scripts.OnUpdate)
 end
-reduced=false;v:RefreshMotion()
-assert(focus.replay.shown and not focus.scripts.OnUpdate)
-focus.scripts.OnShow(focus);assert(ring.x==164)
+reduced=false;addon.SetupVisuals:SetMotionReduced(false)
+assert(focus.scripts.OnUpdate and ring.x==164)
 focus.scripts.OnHide(focus);assert(not focus.scripts.OnUpdate)
-combat=true;focus:Replay();assert(not focus.scripts.OnUpdate and ring.x==220)
+combat=true;focus.scripts.OnShow(focus);assert(ring.x==220)
+combat=false;focus:step(.625);assert(ring.x==192)
 assert(addon.db.workspaceProfiles.active=="a" and not addon.db.savedMainPositions)
-print("PASS: seam, UI scale and focus pairs, replay, instant motion toggle, combat and card sizing")
+print("PASS: seam, UI scale and focus pairs, looping, instant motion toggle, combat and card sizing")

@@ -442,6 +442,48 @@ local function DisplaySpanState(pw, ph)
     return "EXCEEDS_ONE"
 end
 
+-- The new Companion file only becomes readable after Reload UI. Until then,
+-- fit just this guide to a plausible screen, never the viewport or saved layout.
+-- Accept a pair only when the observed canvas matches two reported displays.
+local function PendingGuideBounds(m, flipped)
+    local pw, ph, sw, sh = m.physicalWidth, m.physicalHeight, m.screenWidth, m.screenHeight
+    if not (FinitePositive(pw) and FinitePositive(ph) and FinitePositive(sw) and FinitePositive(sh))
+        or math.abs(pw/ph - sw/sh) > .01 or not Offhand.Viewport.GetSetupDisplaySizes then return end
+    local _, _, screens = Offhand.Viewport:GetSetupDisplaySizes()
+    if type(screens) ~= "table" then return end
+    local function Match(a,b) return math.abs(a-b) <= 2 end
+    local function Valid(d) return d and FinitePositive(d.width) and FinitePositive(d.height) end
+    for _, d in ipairs(screens) do
+        if Valid(d) and pw <= d.width+2 and ph <= d.height+2 then return end
+    end
+    for i, a in ipairs(screens) do
+        for j = i+1, #screens do
+            local b = screens[j]
+            if Valid(a) and Valid(b) then
+                local across = Match(pw,a.width+b.width) and Match(ph,math.max(a.height,b.height))
+                local stacked = Match(ph,a.height+b.height) and Match(pw,math.max(a.width,b.width))
+                if across or stacked then
+                    local side = Offhand.db and Offhand.db.primaryPosition
+                    local first = across and side == "LEFT" or stacked and side ~= "TOP"
+                    if flipped then first = not first end
+                    -- The perpendicular offset isn't reported by WoW. Keep the
+                    -- dialog in the common band for a mixed-height/width pair.
+                    local w = across and math.max(a.width,b.width) or math.min(a.width,b.width)
+                    local h = across and math.min(a.height,b.height) or math.max(a.height,b.height)
+                    if flipped then
+                        if across then w = math.min(a.width,b.width) else h = math.min(a.height,b.height) end
+                    end
+                    local width, height = sw*w/pw, sh*h/ph
+                    local x = across and (first and 0 or sw-width) or (sw-width)/2
+                    local y = stacked and (first and 0 or sh-height) or (sh-height)/2
+                    return {isSpanned=true, guideOnly=true, gameLeft=x, gameBottom=y,
+                        gameRight=x+width, gameTop=y+height, gameWidth=width, gameHeight=height}
+                end
+            end
+        end
+    end
+end
+
 local function AddGuideSizeButtons(f)
     -- An unmeasured native span can hide the virtual canvas center below a
     -- bezel. Keep the clicked header corner reachable as the footer moves up.
@@ -493,6 +535,19 @@ local function AddGuideSizeButtons(f)
     f.largerButton = AddButton("+", L.ONBOARD_GUIDE_LARGER, 1, f.closeButton)
     f.smallerButton = AddButton("-", L.ONBOARD_GUIDE_SMALLER, -1, f.largerButton)
     f.largerButton:SetEnabled(false)
+    local move = CreateFrame("Button", nil, f.header or f, "UIPanelButtonTemplate")
+    move:SetSize(38, 24)
+    move:SetPoint("RIGHT", f.smallerButton, "LEFT", -4, 0)
+    move:SetText("< >")
+    if Offhand.SetTooltip then Offhand:SetTooltip(move, L.ONBOARD_MOVE_GUIDE) end
+    move:SetScript("OnClick", function()
+        local bounds = f:GetDialogBounds(Metrics())
+        if not bounds or not bounds.guideOnly then return end
+        f.guideFlipped = not f.guideFlipped
+        f:CenterInMainhand()
+    end)
+    move:Hide()
+    f.moveGuide = move
 end
 
 local function SupportsGeneratedMainhandLayout()
@@ -1520,6 +1575,10 @@ function Onboarding:CreateFrame()
             local preview = Offhand.Viewport:GetWrathGuidePreview(m)
             if preview then return preview end
         end
+        if method == "COMPANION" and self.page == 4 and not IsWrathWindowClient()
+            and m.topologyStatus ~= "RESTORED" then
+            return PendingGuideBounds(m, self.guideFlipped) or m
+        end
         if method == "MANUAL" or method == "FANCYZONES" then
             if (self.page or 1) >= 2 then
                 local exactBounds = ActiveCompanionDialogBounds(m)
@@ -1536,6 +1595,8 @@ function Onboarding:CreateFrame()
     f.fitOnMainhand = true
 
     function f:PositionGuide(m, scale)
+        if not (m and m.guideOnly) then self.guideFlipped = nil end
+        SetShown(self.moveGuide, m and m.guideOnly or false)
         if self:ApplyDialogAnchor(m, scale) then return end
         self:ClearAllPoints()
         if m and m.isSpanned and m.gameWidth and m.gameWidth > 0 then

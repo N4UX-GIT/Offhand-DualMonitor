@@ -29,7 +29,9 @@ def check_example(page, site, width, reduced):
         host.locator('.st-next').press('Enter')
         check(step)
     assert (host.locator('.st-art b').evaluate('e => getComputedStyle(e).animationName') == 'none') == reduced
-    assert host.locator('.st-next').inner_text().lower() == 'replay'
+    if not reduced:
+        assert host.locator('.st-art b').evaluate('e => getComputedStyle(e).animationIterationCount') == 'infinite'
+    assert host.locator('.st-next').inner_text().lower() == 'start over'
     host.locator('.st-back').click()
     check(2)
     host.locator('.st-next').click()
@@ -108,4 +110,4 @@ if __name__ == '__main__':
         check_touch(browser, errors)
         browser.close()
         assert not errors, errors
-        print('PASS: 12 setup examples including keyboard, replay and reduced motion')
+        print('PASS: 12 setup examples including keyboard, looping and reduced motion')

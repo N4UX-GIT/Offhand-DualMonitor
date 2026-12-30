@@ -1,4 +1,4 @@
--- Addon-owned setup artwork. No native frames, world input or recurring work.
+-- Addon-owned setup artwork. Only visible explanatory illustrations loop.
 local _, Offhand = ...
 local Controls, L = Offhand.UIControls, Offhand.L
 local Visuals = {}
@@ -131,14 +131,45 @@ local function Panel(box, tile, left, right, top, bottom)
         local scene = box:CreateTexture(nil, "BACKGROUND", nil, 1)
         if not scene.SetTexCoord then return end
         scene:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupTour.blp")
-        scene:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -2)
-        scene:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -2, 2)
         box.scene = scene
     end
+    box.scene:ClearAllPoints()
+    box.scene:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -2)
+    box.scene:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -2, 2)
     local u, v = (tile % 2) * 256, math.floor(tile / 2) * 128
     box.scene:SetTexCoord((u + 1 + 254 * (left or 0)) / 512, (u + 1 + 254 * (right or 1)) / 512,
         (v + 1 + 126 * (top or 0)) / 256, (v + 1 + 126 * (bottom or 1)) / 256)
     box.scene:Show()
+end
+
+-- Keep the atlas tiles in proportion. On a narrow display place the map
+-- above the equipment and bags instead of squeezing three panels abreast.
+local function WorkspacePanel(box)
+    local width, height = box:GetWidth()-4, box:GetHeight()-4
+    if width < 1 or height < 1 then return end
+    local tall = width/height < 1.25
+    Panel(box, tall and 2 or 3)
+    local image = box.scene
+    if not image then return end
+    image:ClearAllPoints()
+    if tall then
+        local scale = math.min(width, (height-2)/1.3)
+        if scale < 8 then image:Hide(); return end
+        image:SetSize(scale, scale*.5)
+        image:SetPoint("BOTTOM", box, "CENTER", 0, 1-scale*.15)
+        if not box.equipment then
+            box.equipment = box:CreateTexture(nil, "BACKGROUND", nil, 1)
+            box.equipment:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupTour.blp")
+            box.equipment:SetTexCoord(405/512, 506/512, 134/256, 215/256)
+            box.equipment:SetPoint("TOP", image, "BOTTOM", 0, -2)
+        end
+        box.equipment:SetSize(scale, scale*.8)
+        box.equipment:Show()
+    else
+        local w = math.min(width, height*2)
+        image:SetSize(w, w/2)
+        image:SetPoint("CENTER", box, "CENTER")
+    end
 end
 
 -- Crop both screens out of the same scene, including any physical gap.
@@ -157,7 +188,7 @@ function Visuals:SetMotionReduced(reduce)
     if not OffhandDB then return end
     OffhandDB.onboarding = OffhandDB.onboarding or {}
     OffhandDB.onboarding.reduceMotion = reduce == true
-    -- The guide and Help can coexist. Update both without restarting setup.
+    -- Refresh visible diagrams without restarting setup or one-shot feedback.
     for art in pairs(illustrations) do art:RefreshMotion() end
     if Offhand.WorkspaceVisuals then Offhand.WorkspaceVisuals:RefreshMotion() end
 end
@@ -168,66 +199,93 @@ local function CanAnimate()
         and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
 end
 
-local function TourButton(parent, width)
-    local button = Controls.CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-    button:SetSize(width, 24)
-    return button
+-- Only explanatory artwork repeats. A settled frame stays still for most
+-- of each cycle. Hidden cards have no driver and no pending callbacks.
+local period, motion = 4, 1.25
+local function Step(f, dt)
+    local age = f.cycle + dt
+    if age >= period then
+        age = age % period
+        f.lastDraw = nil
+    end
+    f.cycle = age
+    if age >= motion and f.lastDraw == 1 then return end
+    if not CanAnimate() or (f.blocked and f.blocked()) then
+        if f.lastDraw ~= 1 then f:Draw(1); f.lastDraw = 1 end
+        return
+    end
+    local t = math.min(1, age / motion)
+    if f.lastDraw == t or (t < 1 and f.lastDraw and t > f.lastDraw
+        and (t - f.lastDraw) * motion < 1/30) then return end
+    f.lastDraw = t
+    f:Draw(t*t*(3-2*t))
 end
 
-function Visuals:AddReplayButton(art)
-    local replay = Controls.CreateFrame("Button", nil, art)
-    replay:SetSize(26, 26)
-    replay:SetPoint("TOPRIGHT", art, "TOPRIGHT", -4, -4)
-    local icon = replay:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(18, 18)
-    icon:SetPoint("CENTER", replay, "CENTER", 0, 0)
-    icon:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupReplay.blp")
-    icon:SetVertexColor(gold[1], gold[2], gold[3])
-    local glow = replay:CreateTexture(nil, "HIGHLIGHT")
-    glow:SetAllPoints(icon)
-    glow:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupReplay.blp")
-    if Offhand.SetTooltip then Offhand:SetTooltip(replay, L.TOUR_REPLAY) end
-    replay:Hide()
-    art.replay = replay
-    replay:SetScript("OnClick", function() art:Replay() end)
+function Visuals:BindExample(f, blocked)
+    illustrations[f] = true
+    f.blocked = blocked
+    function f:Stop()
+        self:SetScript("OnUpdate", nil)
+        self.cycle, self.lastDraw = nil, nil
+        if self.Draw then self:Draw(1) end
+    end
+    function f:RefreshMotion()
+        if not self.playable or Visuals:IsMotionReduced()
+            or not self:IsShown() or (self.IsVisible and not self:IsVisible()) then
+            self:Stop()
+        elseif not self.cycle then
+            self.cycle = 0
+            self:SetScript("OnUpdate", Step)
+            Step(self, 0)
+        end
+    end
+    f:SetScript("OnHide", f.Stop)
+    f:SetScript("OnShow", f.RefreshMotion)
 end
 
 local function AddPlayback(art)
-    Visuals:AddReplayButton(art)
-    illustrations[art] = true
+    Visuals:BindExample(art)
     art.moving = Surface(art)
     if art.moving.SetFrameLevel and art.GetFrameLevel then art.moving:SetFrameLevel(art:GetFrameLevel()+3) end
     art.moving:Hide()
 
-    function art:Stop()
-        self:SetScript("OnUpdate", nil)
-        self.moving:Hide()
-    end
-    function art:RefreshMotion()
-        if self.playable and not Visuals:IsMotionReduced() then
-            self.replay:Show()
+    function art:Draw(t)
+        local ghost = self.moving
+        if t == 1 then ghost:Hide(); return end
+        if self.kind == "WINDOW" then
+            -- Trace the title bar only. Both examples and their labels stay put.
+            ghost:SetAlpha(.9 * math.sin(math.pi*t))
+        elseif self.kind == "PREVIEW" then
+            ghost:SetAlpha(1-t)
         else
-            self.replay:Hide()
-            self:Stop()
+            ghost:SetAlpha(math.min(1, t*8, (1-t)*8))
         end
+        ghost:ClearAllPoints()
+        ghost:SetPoint("CENTER", self, "BOTTOMLEFT",
+            self.x+(self.tx-self.x)*t, self.y+(self.ty-self.y)*t)
+        ghost:Show()
     end
-    function art:Replay()
-        self:Stop()
-        if not self.playable or not CanAnimate() then return end
+
+    function art:Prepare()
         local hud, split = self.kind == "HUD", self.kind == "PREVIEW"
         local main, work, ghost = self.boxes[1], self.boxes[2], self.moving
         if hud or split then main, work = self.boxes[3], self.boxes[4] end
         local _, _, _, x, y = main:GetPoint(1)
         local _, _, _, tx, ty = work:GetPoint(1)
         local size = math.min(main:GetWidth(), main:GetHeight(), work:GetWidth(), work:GetHeight()) * .86
-        if size < 8 then return end
-        local w, h = size, size * .6
+        if size < 8 then self.playable = false; return end
         x, y = x + main:GetWidth()/2, y + main:GetHeight()/2
         tx, ty = tx + work:GetWidth()/2, ty + work:GetHeight()/2
         if ghost.scene then ghost.scene:Hide() end
-        ghost:SetAlpha(1)
-        if split then
-            -- Fade the original, stretched view from the workspace only.
+        ghost:SetBackdropColor(.055,.065,.085,1)
+        ghost:SetBackdropBorderColor(.92,.77,.45,1)
+        if self.kind == "WINDOW" then
+            local width = work:GetWidth()-36
+            x, tx = tx-width/2, tx+width/2
+            y, ty = ty+work:GetHeight()/2-3, ty+work:GetHeight()/2-3
+            ghost:SetSize(36, 3)
+            ghost:SetBackdropColor(.92,.77,.45,1)
+        elseif split then
             x, y = tx, ty
             ghost:SetSize(work:GetWidth(), work:GetHeight())
             Panorama(ghost, self.plan.workspace, (self:GetWidth()-36)/2)
@@ -238,28 +296,12 @@ local function AddPlayback(art)
             y = self.hudBase + 7
             ghost:SetSize(math.max(1, main:GetWidth()*.6), 6)
             ghost:SetBackdropColor(.92,.77,.45,1)
-            ghost:SetBackdropBorderColor(.92,.77,.45,1)
         else
-            ghost:SetSize(w, h)
+            ghost:SetSize(size, size * .5)
             Panel(ghost, 2)
-            ghost:SetBackdropBorderColor(.92,.77,.45,1)
         end
-        local elapsed = 0
-        local function Move(self, dt)
-            elapsed = elapsed + dt
-            if elapsed >= .9 or not CanAnimate() then self:Stop(); return end
-            local t = math.max(0, math.min(1, (elapsed - .10) / .62))
-            t = t*t*(3-2*t)
-            if split then ghost:SetAlpha(1-t) end
-            ghost:ClearAllPoints()
-            ghost:SetPoint("CENTER", self, "BOTTOMLEFT", x+(tx-x)*t, y+(ty-y)*t)
-        end
-        ghost:Show()
-        Move(self, 0)
-        self:SetScript("OnUpdate", Move)
+        self.x, self.y, self.tx, self.ty = x, y, tx, ty
     end
-    art:SetScript("OnHide", function(self) self:Stop() end)
-    art:SetScript("OnShow", function(self) self:RefreshMotion() end)
 end
 
 -- Animate the existing marker only when the recommendation changes.
@@ -374,10 +416,8 @@ function Visuals:Plan(metrics, width, height, manualSide)
         example = overlapX > 0.001 and overlapY > 0.001
     end
     if example then
-        if manualSide == "DEMO_RIGHT" or manualSide == "DEMO_LEFT" then
-            local left = manualSide == "DEMO_LEFT"
-            game = {x=left and 1600 or 0,y=0,w=1600,h=900}
-            work = {x=left and 0 or 1600,y=0,w=1600,h=900}
+        if not manualSide then
+            game, work = {x=1600,y=0,w=1600,h=900}, {x=0,y=0,w=1600,h=900}
         elseif manualSide == "RIGHT" then
             game, work = {x=0,y=0,w=1600,h=900}, {x=1600,y=0,w=700,h=1200}
         elseif manualSide == "TOP" then
@@ -429,28 +469,26 @@ function Visuals:CreateIllustration(parent, width)
     AddPlayback(art)
     art:Hide()
     function art:Update(kind, metrics, phase, manualSide)
-        local playable = kind == "POSITION" or kind == "PREVIEW" or kind == "HUD"
+        local playable = kind == "WINDOW" or kind == "POSITION" or kind == "PREVIEW" or kind == "HUD"
         local changed = self.kind ~= kind or self.side ~= manualSide
         self.playable, self.side = playable, manualSide
-        if changed or not CanAnimate() then self:Stop() end
-        self:RefreshMotion()
+        if changed then self:Stop() end
         self.kind = kind
         for _, f in ipairs(self.boxes) do
             f:Hide()
             f.chrome:SetText("")
             if f.scene then f.scene:Hide() end
+            if f.equipment then f.equipment:Hide() end
         end
         for _, f in ipairs(self.bars) do f:Hide() end
         self.placement:Hide()
         local caption = L["SETUP_VISUAL_" .. kind]
         local compare = kind == "PREVIEW"
-        -- Keep the caption centered and clear of the corner hit target,
-        -- including when the translated text wraps to a second line.
-        local captionWidth = (compare and half or self:GetWidth()-24) - (playable and 44 or 0)
+        local captionWidth = compare and half or self:GetWidth()-24
         self.caption:ClearAllPoints()
         self.caption:SetWidth(captionWidth)
         if compare then
-            self.caption:SetPoint("TOPRIGHT", self, "TOPRIGHT", -34, -10)
+            self.caption:SetPoint("TOPRIGHT", self, "TOPRIGHT", -12, -10)
             self.before:SetText(L.SETUP_VISUAL_NOW)
             self.before:Show()
         else
@@ -552,7 +590,7 @@ function Visuals:CreateIllustration(parent, width)
             local main=Box(1,g.x+12,g.y+baseY,g.w,g.h,1,.741,.04)
             local off=Box(2,w.x+12,w.y+baseY,w.w,w.h,.15,.66,.77)
             Panel(main, 1)
-            Panel(off, 3)
+            WorkspacePanel(off)
             if kind == "SEAM" then
                 local vertical=math.abs(g.x-(w.x+w.w))<2 or math.abs(w.x-(g.x+g.w))<2
                 if vertical then
@@ -588,102 +626,8 @@ function Visuals:CreateIllustration(parent, width)
             self:SetHeight(self:GetHeight()+extra)
         end
         self.hudBase = baseY + math.max(0,legendHeight-15)
-        if playable then
-            local g, w = self.plan.game, self.plan.workspace
-            local geometry = table.concat({g.x,g.y,g.w,g.h,w.x,w.y,w.w,w.h}, "/")
-            if changed then self:Replay()
-            elseif self.geometry ~= geometry then self:Stop() end
-            self.geometry = geometry
-        end
+        if playable then self:Prepare() end
+        self:RefreshMotion()
     end
     return art
-end
-
--- Optional Help exercise. Use only synthetic rectangles. This card has no
--- reference to a placement, calibration, HUD owner or map action.
-function Visuals:AttachTour(card, onResize)
-    local width = card:GetWidth() - 28
-    local top = Controls.GetCardContentTop(card, 32)
-    local open = TourButton(card, width)
-    open:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -top)
-    open:SetText(L.TOUR_BEGIN)
-    card:SetHeight(top + 38)
-    open:SetScript("OnClick", function()
-        if not card.tour then
-            local tour = Controls.CreateFrame("Frame", nil, card)
-            card.tour = tour
-            tour:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -top)
-            local art = Visuals:CreateIllustration(tour, width)
-            tour.illustration = art
-            local heading = Text(tour, width, "GameFontNormal")
-            heading:SetPoint("TOPLEFT", tour, "TOPLEFT", 0, 0)
-            tour.stepText = heading
-            local body = Text(tour, width, "GameFontHighlight")
-            body:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
-            art:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -10)
-            local function Nav(i, label)
-                local size = (width-24)/4
-                local button = TourButton(tour, size)
-                button:SetPoint("BOTTOMLEFT", tour, "BOTTOMLEFT", (i-1)*(size+8), 0)
-                button:SetText(label)
-                return button
-            end
-            tour.back = Nav(1, L.BTN_BACK)
-            tour.swap = Nav(2, L.TOUR_SWAP)
-            tour.next = Nav(3, L.BTN_NEXT)
-            tour.close = Nav(4, L.BTN_CLOSE)
-            local stages = { "POSITION", "PREVIEW", "HUD", "POSITION" }
-            local copy = { L.START_WORKSPACE,
-                string.format(L.QUICK_PENDING_BODY, L.IDENTIFY_MAINHAND, L.IDENTIFY_OFFHAND),
-                L.TOUR_HUD, L.TOUR_MAP }
-            -- WoW reports only the visible lines once a FontString has a fixed
-            -- height. Fit every translation unconstrained and keep Next still.
-            local bodyHeight, headingHeight = 0, 0
-            for step, message in ipairs(copy) do
-                local count = string.format(L.STEP_PROGRESS, step, #stages)
-                heading:SetText(count)
-                headingHeight = math.max(headingHeight, Controls.FitCompactParagraph(heading, count, width))
-                body:SetText(message)
-                bodyHeight = math.max(bodyHeight, Controls.FitCompactParagraph(body, message, width))
-            end
-            heading:SetHeight(headingHeight)
-            body:SetHeight(bodyHeight)
-            tour.body = body
-            function tour:Go(step)
-                if step < 1 or step > #stages then return end
-                self.step = step
-                self.back:SetEnabled(step > 1)
-                self.next:SetText(step == #stages and L.WHATS_NEW_DONE or L.BTN_NEXT)
-                Visuals:SetStepHeading(self, heading, string.format(L.STEP_PROGRESS, step, #stages), width)
-                body:SetText(copy[step])
-                art:Update(stages[step], nil, nil, self.side)
-                art:Show()
-                self:SetSize(width, headingHeight + 8 + bodyHeight + art:GetHeight() + 46)
-                card:SetHeight(top + self:GetHeight() + 14)
-                onResize(card)
-            end
-            local function Close()
-                art:Stop()
-                art.kind = nil
-                tour:Hide()
-                open:Show()
-                card:SetHeight(top + 38)
-                onResize(card)
-            end
-            tour.back:SetScript("OnClick", function() tour:Go(tour.step-1) end)
-            tour.swap:SetScript("OnClick", function()
-                tour.side = tour.side == "DEMO_RIGHT" and "DEMO_LEFT" or "DEMO_RIGHT"
-                tour:Go(tour.step)
-            end)
-            tour.next:SetScript("OnClick", function()
-                if tour.step == #stages then Close() else tour:Go(tour.step+1) end
-            end)
-            tour.close:SetScript("OnClick", Close)
-        end
-        open:Hide()
-        card.tour.side = "DEMO_RIGHT"
-        card.tour:Show()
-        card.tour:Go(1)
-    end)
-    return open
 end

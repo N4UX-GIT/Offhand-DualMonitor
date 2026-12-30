@@ -35,7 +35,7 @@
         element('h3').textContent = steps[step][0];
         element('p').textContent = steps[step][1];
         back.disabled = !step;
-        next.textContent = step === steps.length - 1 ? 'Replay' : 'Next';
+        next.textContent = step === steps.length - 1 ? 'Start over' : 'Next';
     }
     element('.st-swap').addEventListener('click', () => {
         host.classList.toggle('st-reverse');

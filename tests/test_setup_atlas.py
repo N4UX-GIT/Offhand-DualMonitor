@@ -13,8 +13,10 @@ class SetupAtlas(unittest.TestCase):
         self.assertEqual(struct.unpack_from('>2I', png, 16), (512, 256))
         self.check_texture('SetupTour.blp', 512, 256)
 
-    def test_replay_texture(self):
-        self.check_texture('SetupReplay.blp', 64, 64)
+    def test_no_replay_control(self):
+        self.assertFalse((ROOT / 'Media/SetupReplay.blp').exists())
+        for file in ('UI/SetupVisuals.lua', 'UI/WorkspaceVisuals.lua', 'scripts/build-setup-art.ps1'):
+            self.assertNotIn('SetupReplay.blp', (ROOT / file).read_text(encoding='utf-8'))
 
     def check_texture(self, name, w, h):
         data = (ROOT / 'Media' / name).read_bytes()
