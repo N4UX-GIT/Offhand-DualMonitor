@@ -4397,6 +4397,17 @@ do
         onboardingFrame.moveGuide.scripts.OnClick()
         local p = onboardingFrame.points.CENTER
         assert(math.abs(p.x*onboardingFrame:GetScale()-800)<.01)
+        verify.scripts.OnClick()
+        assert(check.measurements.layout == "SINGLE" and math.abs(check.frame.points.CENTER.x * check.frame:GetScale()-800)<.01,
+            "the clarity check must follow the provisional guide without confirming the display")
+        check:Close()
+        local stub = addon.DisplayIdentify
+        assert(loadfile("UI/DisplayIdentify.lua"))("Offhand", addon)
+        local pending = addon.DisplayIdentify:GetRegions(m, onboardingFrame)
+        assert(#pending==1 and pending[1].unspanned and pending[1].width==1600 and pending[1].x==0,
+            "the unconfirmed regions message must stay on the guide screen")
+        assert(addon.DisplayIdentify:GetRegions(m)[1].width == UIParent:GetWidth())
+        addon.DisplayIdentify = stub
         assert(not m.isSpanned and not m.gameWidth and addon.db.primaryPosition=="RIGHT")
         m.physicalWidth,m.screenWidth=2560,1600
         onboardingFrame:CenterInMainhand()

@@ -1126,7 +1126,7 @@ function Onboarding:CreateFrame()
         self.secondaryActionButton:SetEnabled(not adjust or not combat)
         self.secondaryActionButton:SetScript("OnClick", function()
             if adjust then UseCompanionLayout(true)
-            elseif Offhand.DisplayIdentify then Offhand.DisplayIdentify:Show() end
+            elseif Offhand.DisplayIdentify then Offhand.DisplayIdentify:Show(self) end
         end)
         local settingsOpen = Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen
             and Offhand.Viewport:GraphicsSettingsOpen() or false
@@ -1591,6 +1591,12 @@ function Onboarding:CreateFrame()
             end
         end
         return m
+    end
+    -- Child dialogs may share the temporary anchor, never the proposed layout.
+    function f:GetPendingDialogBounds()
+        if not self:IsShown() or self.page ~= 4 then return end
+        local bounds = self:GetDialogBounds(Metrics())
+        if bounds and bounds.guideOnly then return bounds end
     end
     f.fitOnMainhand = true
 

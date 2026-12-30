@@ -38,7 +38,7 @@ function Identify:GetSetupSizeText(estimate)
 end
 
 -- Use physical rectangles for both axes, including unequal display heights.
-function Identify:GetRegions(m)
+function Identify:GetRegions(m, guide)
     local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
     if not m or not m.isSpanned or not Positive(m.physicalWidth)
         or not Positive(m.physicalHeight) then
@@ -46,7 +46,9 @@ function Identify:GetRegions(m)
         local isMac = Offhand.IsMacClient and Offhand:IsMacClient()
         local detail = isMac and "IDENTIFY_UNSPANNED_MAC"
             or (method == "COMPANION" and "IDENTIFY_UNSPANNED_COMPANION" or "IDENTIFY_UNSPANNED")
-        return {{ x = 0, y = 0, width = sw, height = sh, unspanned = true,
+        local bounds = guide and guide.GetPendingDialogBounds and guide:GetPendingDialogBounds()
+        return {{ x = bounds and bounds.gameLeft or 0, y = bounds and bounds.gameBottom or 0,
+            width = bounds and bounds.gameWidth or sw, height = bounds and bounds.gameHeight or sh, unspanned = true,
             title = L["IDENTIFY_WINDOW"], detail = L[detail] }}
     end
     local result = {}
@@ -109,7 +111,7 @@ local function Card(index)
     return f
 end
 
-function Identify:Show()
+function Identify:Show(guide)
     self:Hide()
     if InCombatLockdown and InCombatLockdown() then
         Offhand:Print(L["IDENTIFY_COMBAT"])
@@ -117,7 +119,7 @@ function Identify:Show()
     end
     local m = Offhand.Viewport and Offhand.Viewport:GetMetrics()
     if Offhand._displayGeometryTransitionActive then m = nil end
-    local regions = self:GetRegions(m)
+    local regions = self:GetRegions(m, guide)
     for index, region in ipairs(regions) do
         local card = Card(index)
         card.title:SetText(region.title)
