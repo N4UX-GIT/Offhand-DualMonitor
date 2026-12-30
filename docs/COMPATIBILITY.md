@@ -1572,6 +1572,8 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
+The [30 December QA10a pass](audits/forever-reload-1227/qa10a-workspace.md) verified the three backpack cases, interrupted restore and full restart on Forever 1.60.1.71619. Verify that overlapping windows remain visible in the expected order as well as checking their bounds. [Measurements](audits/forever-reload-1227/qa10a-workspace.csv)
+
 The [29 December QA9t pass](audits/forever-reload-1227/qa9t-workspace.md) verified the three backpack cases, interrupted restore, full relaunch and explicit closes on Forever 1.60.1.71619. [Panel measurements](audits/forever-reload-1227/qa9t-workspace.csv)
 
 The [December 22 Beta 55 results](BETA55-RECOVERY.md#december-22-release-check) distinguish the packaged release checks from local ElvUI profile tests.
