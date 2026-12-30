@@ -643,7 +643,7 @@ function Onboarding:CreateFrame()
     local step = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     step:SetPoint("TOPLEFT", f, "TOPLEFT", 24, -58)
     f.stepText = step
-    step:SetWidth(632)
+    step:SetWidth(612)
 
     local rail = Offhand.SetupVisuals:CreateProgress(f,612)
     rail:SetPoint("TOPLEFT",f,"TOPLEFT",24,-84)
@@ -1151,9 +1151,8 @@ function Onboarding:CreateFrame()
         local stage = short and (self.page == 1 and 1 or 2) or math.min(self.page or 1, DISPLAY_PAGE_COUNT)
         SetShown(self.progressRail, not self.layoutNotice)
         self.progressRail:Update(stage, labels)
-        if not self.layoutNotice then
-            self.stepText:SetText(string.format(L.ONBOARD_PROGRESS, stage, #labels))
-        end
+        local heading = self.layoutNotice and L.LAYOUT_NOTICE_STEP or string.format(L.ONBOARD_PROGRESS, stage, #labels)
+        Offhand.SetupVisuals:SetStepHeading(self, self.stepText, heading, 612)
         local titleTop=84+(self.layoutNotice and 0 or self.progressRail:GetHeight()+16)
         self.pageTitle:ClearAllPoints()
         self.pageTitle:SetPoint("TOPLEFT",self,"TOPLEFT",24,-titleTop)
@@ -1487,7 +1486,6 @@ function Onboarding:CreateFrame()
             self.secondaryActionButton:Show()
         end
         if self.layoutNotice then
-            self.stepText:SetText(L["LAYOUT_NOTICE_STEP"])
             self.pageTitle:SetText(L["LAYOUT_NOTICE_TITLE"])
             local message = L["LAYOUT_NOTICE_" .. self.layoutNotice]
             local main = Offhand.Mainhand

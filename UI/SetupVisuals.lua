@@ -22,6 +22,37 @@ end
 -- Shared with the website layout tour and the Companion screen selector.
 -- Use text labels as well as colour. These are presentation roles only.
 local gold, teal = { .92, .77, .45 }, { .32, .79, .78 }
+-- The counter has its own row. Keep the rules clear of translated text
+-- and omit them when the wizard's side buttons leave too little room.
+function Visuals:SetStepHeading(parent, label, message, width)
+    label:SetText(message)
+    label:SetTextColor(gold[1], gold[2], gold[3])
+    label:SetJustifyH("CENTER")
+    label:SetWidth(0)
+    local gap = math.ceil(Controls.MeasureSingleLine(label, message) / 2) + 10
+    label:SetWidth(width)
+    local length = math.min(60, math.floor(width / 2) - gap - 6)
+    if not label.stepRules then
+        label.stepRules = {}
+        for i = 1, 2 do
+            local line = parent:CreateTexture(nil, "ARTWORK")
+            line:SetTexture("Interface\\Buttons\\WHITE8X8")
+            line:SetVertexColor(.47, .39, .24)
+            label.stepRules[i] = line
+        end
+    end
+    for i, line in ipairs(label.stepRules) do
+        if length >= 12 then
+            line:SetSize(length, 1)
+            line:ClearAllPoints()
+            line:SetPoint(i == 1 and "RIGHT" or "LEFT", label, "CENTER", i == 1 and -gap or gap, 0)
+            line:Show()
+        else
+            line:Hide()
+        end
+    end
+end
+
 function Visuals:GuideStages(currentTask)
     return { L.SETUP_STAGE_START, L.SETUP_STAGE_PLACE, currentTask or L.SETUP_STAGE_CALIBRATE }
 end
@@ -579,8 +610,11 @@ function Visuals:AttachTour(card, onResize)
             tour:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -top)
             local art = Visuals:CreateIllustration(tour, width)
             tour.illustration = art
+            local heading = Text(tour, width, "GameFontNormal")
+            heading:SetPoint("TOPLEFT", tour, "TOPLEFT", 0, 0)
+            tour.stepText = heading
             local body = Text(tour, width, "GameFontHighlight")
-            body:SetPoint("TOPLEFT", tour, "TOPLEFT", 0, 0)
+            body:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
             art:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -10)
             local function Nav(i, label)
                 local size = (width-24)/4
@@ -599,12 +633,15 @@ function Visuals:AttachTour(card, onResize)
                 L.TOUR_HUD, L.TOUR_MAP }
             -- WoW reports only the visible lines once a FontString has a fixed
             -- height. Fit every translation unconstrained and keep Next still.
-            local bodyHeight = 0
+            local bodyHeight, headingHeight = 0, 0
             for step, message in ipairs(copy) do
-                copy[step] = string.format(L.STEP_PROGRESS, step, #stages) .. "   " .. message
-                body:SetText(copy[step])
-                bodyHeight = math.max(bodyHeight, Controls.FitCompactParagraph(body, copy[step], width))
+                local count = string.format(L.STEP_PROGRESS, step, #stages)
+                heading:SetText(count)
+                headingHeight = math.max(headingHeight, Controls.FitCompactParagraph(heading, count, width))
+                body:SetText(message)
+                bodyHeight = math.max(bodyHeight, Controls.FitCompactParagraph(body, message, width))
             end
+            heading:SetHeight(headingHeight)
             body:SetHeight(bodyHeight)
             tour.body = body
             function tour:Go(step)
@@ -612,10 +649,11 @@ function Visuals:AttachTour(card, onResize)
                 self.step = step
                 self.back:SetEnabled(step > 1)
                 self.next:SetText(step == #stages and L.WHATS_NEW_DONE or L.BTN_NEXT)
+                Visuals:SetStepHeading(self, heading, string.format(L.STEP_PROGRESS, step, #stages), width)
                 body:SetText(copy[step])
                 art:Update(stages[step], nil, nil, self.side)
                 art:Show()
-                self:SetSize(width, bodyHeight + art:GetHeight() + 46)
+                self:SetSize(width, headingHeight + 8 + bodyHeight + art:GetHeight() + 46)
                 card:SetHeight(top + self:GetHeight() + 14)
                 onResize(card)
             end

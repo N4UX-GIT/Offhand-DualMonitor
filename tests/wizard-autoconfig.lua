@@ -1587,7 +1587,11 @@ for step = 1, wizardFrame.totalSteps do
 end
 wizardFrame:SetStep(5)
 assert(wizardFrame.recommendedButton==wizardFrame.finishBtn and wizardFrame.finishBtn.uiPrimary
-    and wizardFrame.progressText:GetText():find(wizardFrame.finishBtn:GetText(),1,true),
+    and wizardFrame.progressText:GetText()==string.format(addon.L.STEP_PROGRESS,5,wizardFrame.totalSteps)
+    and wizardFrame.nextActionText:GetText()==string.format(addon.L.SETUP_NEXT_ACTION,wizardFrame.finishBtn:GetText())
+    and wizardFrame.nextActionText.points.TOPLEFT.rel==wizardFrame.progressText
+    and wizardFrame.nextActionText.points.TOPLEFT.relPt=="BOTTOMLEFT"
+    and wizardFrame.nextActionText.points.TOPLEFT.y<0,
     "wizard must highlight and name its recommended next action")
 assert(wizardFrame.welcomeText:GetText() == addon.L["STEP_5_HELP"]
         and wizardFrame.mainhandLayoutHelp:GetText()==addon.L.WIZARD_HUD_SHORT_BODY
@@ -1611,6 +1615,10 @@ do
         assert(top + card:GetHeight() + 12 <= validationTop,
             "wizard card must clear the validation region on step " .. wizardFrame.step)
         local progressTop = -wizardFrame.progressText.points.TOPLEFT.y
+        local action = wizardFrame.nextActionText
+        local height = wizardFrame.progressText:GetHeight() + (action:GetText()~="" and 6+action:GetHeight() or 0)
+        assert(-wizardFrame.progressRail.points.TOPLEFT.y >= progressTop+height,
+            "the separate step caption and recommendation must fit above the rail")
         assert(progressTop >= 54 + addon.UIControls.MeasureWrappedText(
                 wizardFrame.welcomeText, wizardFrame.welcomeText:GetText(), 632) + 12,
             "wizard progress must follow its wrapped introduction")

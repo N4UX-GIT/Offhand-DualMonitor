@@ -1395,6 +1395,11 @@ function Wizard:CreateFrame()
     progress:SetWordWrap(true)
     f.progressText = progress
     progress:SetPoint("TOPLEFT", 18, -116)
+    local nextAction = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    nextAction:SetWordWrap(true)
+    nextAction:SetJustifyH("CENTER")
+    nextAction:SetPoint("TOPLEFT", progress, "BOTTOMLEFT", 0, -6)
+    f.nextActionText = nextAction
 
     validationStatus = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     validationStatus:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 190, 54)
@@ -1514,8 +1519,8 @@ function Wizard:CreateFrame()
         local guided = self.shortRoute and self.step >= HUD_STEP and not self.recoveryReason
         local caption = guided and string.format(L.ONBOARD_PROGRESS, 3, 3)
             or string.format(L["STEP_PROGRESS"], self.step, self.totalSteps)
-        if recommended and primary:GetText() ~= L["BTN_NEXT"] then caption = caption .. "\n|cffffd100" .. string.format(L["SETUP_NEXT_ACTION"], primary:GetText()) .. "|r" end
-        progress:SetText(caption)
+        local showNext = recommended and primary:GetText() ~= L.BTN_NEXT
+        nextAction:SetText(showNext and string.format(L.SETUP_NEXT_ACTION, primary:GetText()) or "")
         local card = self.recoveryReason and recoveryCard or self.pages[self.step or 1]
         if not card then return end
         local compactReview = self.step == TRANSFER_STEP and not self.recoveryReason
@@ -1668,7 +1673,11 @@ function Wizard:CreateFrame()
         local validationHeight = message ~= "" and Controls.FitParagraphText(validationStatus, message, 632) or 1
         local leftInset = restartBtn:IsShown() and restartBtn:GetWidth() + 18 or 0
         local progressWidth = 632 - leftInset - restartGuideBtn:GetWidth() - 18
-        progress:SetWidth(progressWidth)
+        Offhand.SetupVisuals:SetStepHeading(self, progress, caption, progressWidth)
+        local headingHeight = Controls.FitCompactParagraph(progress, caption, progressWidth)
+        if showNext then
+            headingHeight = headingHeight + 6 + Controls.FitCompactParagraph(nextAction, nextAction:GetText(), progressWidth)
+        end
         local restartHeight = Controls.MeasureWrappedText(restartBtn:GetFontString(), restartBtn:GetText(), 170) + 8
         restartBtn:SetHeight(math.max(24, restartHeight))
         restartGuideBtn:SetHeight(math.max(24, Controls.MeasureWrappedText(
@@ -1676,7 +1685,7 @@ function Wizard:CreateFrame()
         local fitText = compactReview and Controls.FitCompactParagraph or Controls.FitParagraphText
         local layout = Controls.GetWizardLayout(
             fitText(welcomeText, welcomeText:GetText(), 632),
-            math.max(fitText(progress, progress:GetText(), progressWidth),
+            math.max(headingHeight,
                 restartBtn:IsShown() and restartBtn:GetHeight() or 0,
                 restartGuideBtn:GetHeight())+self.progressRail:GetHeight()+12,
             card:GetHeight(), validationHeight, footerHeight, compactReview and 0 or nil)
@@ -1720,7 +1729,6 @@ function Wizard:CreateFrame()
         recoveryCard:Hide()
         recoveryBack:Hide()
         restartBtn:Hide()
-        progress:SetText(string.format(L["STEP_PROGRESS"], self.step, self.totalSteps))
         validationStatus:SetText("")
         if PlacementFailure() then self:ShowRecovery("span"); return end
         for i, card in ipairs(self.pages) do SetShown(card, i == self.step) end
