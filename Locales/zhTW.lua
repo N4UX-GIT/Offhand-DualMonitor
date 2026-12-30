@@ -1534,6 +1534,9 @@ L["OPENMAP_WORKSPACE_FIT"] = "即使是 OpenMap 的最小視窗也放不下。�
 
 -- Map scale ownership and availability.
 L["MAP_SCALE_TARGET_HELP"] = "調整地圖大小。自動調整會使用可用空間。"
+L["MAP_SCALE_MAINHAND"] = "Mainhand 地圖縮放"
+L["MAP_SCALE_OFFHAND"] = "Offhand 地圖縮放"
+L["MAP_SCALE_SIDES_HELP"] = "兩側的地圖大小會分別儲存。請先將地圖移到要調整的一側。"
 L["MAP_SCALE_OPENMAP_HELP"] = "自動配合（預設）會在拖曳標題列跨螢幕時自動調整 OpenMap。選擇百分比可固定縮放比例。"
 L["OPENMAP_RECOVERY_HIDDEN"] = "請開啟世界地圖，並在地圖顯示時點選此按鈕。"
 L["OPENMAP_RECOVERY_MAXIMIZED"] = "請將世界地圖切換至視窗模式後再試一次。"

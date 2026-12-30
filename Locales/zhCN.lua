@@ -1534,6 +1534,9 @@ L["OPENMAP_WORKSPACE_FIT"] = "即使是 OpenMap 的最小窗口也放不下。�
 
 -- Map scale ownership and availability.
 L["MAP_SCALE_TARGET_HELP"] = "调整地图大小。自动适应会使用可用空间。"
+L["MAP_SCALE_MAINHAND"] = "Mainhand 地图缩放"
+L["MAP_SCALE_OFFHAND"] = "Offhand 地图缩放"
+L["MAP_SCALE_SIDES_HELP"] = "两侧的地图大小分别保存。请先将地图移到要调整的一侧。"
 L["MAP_SCALE_OPENMAP_HELP"] = "自动适应（默认）会在拖动标题栏跨屏时自动调整 OpenMap。选择百分比可固定缩放。"
 L["OPENMAP_RECOVERY_HIDDEN"] = "请打开世界地图，在地图可见时点击此按钮。"
 L["OPENMAP_RECOVERY_MAXIMIZED"] = "请将世界地图切换到窗口模式后重试。"

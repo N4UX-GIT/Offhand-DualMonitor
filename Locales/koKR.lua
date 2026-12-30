@@ -1534,6 +1534,9 @@ L["OPENMAP_WORKSPACE_FIT"] = "OpenMap의 최소 창 크기도 이 작업 공간�
 
 -- Map scale ownership and availability.
 L["MAP_SCALE_TARGET_HELP"] = "지도 크기를 조절합니다. 자동 맞춤은 사용 가능한 공간을 사용합니다."
+L["MAP_SCALE_MAINHAND"] = "Mainhand 지도 배율"
+L["MAP_SCALE_OFFHAND"] = "Offhand 지도 배율"
+L["MAP_SCALE_SIDES_HELP"] = "양쪽의 지도 크기가 따로 저장됩니다. 크기를 조정할 쪽으로 지도를 옮기세요."
 L["MAP_SCALE_OPENMAP_HELP"] = "자동 맞춤(기본값)은 제목 표시줄을 다른 화면으로 끌어 옮길 때 OpenMap 크기를 맞춥니다. 고정 배율을 쓰려면 백분율을 선택하세요."
 L["OPENMAP_RECOVERY_HIDDEN"] = "세계 지도를 열고 지도가 보이는 상태에서 이 버튼을 누르세요."
 L["OPENMAP_RECOVERY_MAXIMIZED"] = "세계 지도를 창 모드로 전환한 뒤 다시 시도하세요."

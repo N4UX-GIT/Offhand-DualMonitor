@@ -1532,6 +1532,9 @@ L["OPENMAP_WORKSPACE_FIT"] = "Même la plus petite fenêtre OpenMap dépasse l�
 
 -- Map scale ownership and availability.
 L["MAP_SCALE_TARGET_HELP"] = "Règle la taille de la carte. L’ajustement automatique utilise l’espace disponible."
+L["MAP_SCALE_MAINHAND"] = "Taille sur Mainhand"
+L["MAP_SCALE_OFFHAND"] = "Taille sur Offhand"
+L["MAP_SCALE_SIDES_HELP"] = "Chaque côté conserve sa propre taille. Déplacez la carte du côté que vous souhaitez régler."
 L["MAP_SCALE_OPENMAP_HELP"] = "L’ajustement automatique (par défaut) adapte OpenMap lorsque vous faites glisser sa barre de titre entre les écrans. Choisissez un pourcentage pour fixer l’échelle."
 L["OPENMAP_RECOVERY_HIDDEN"] = "Ouvrez la carte du monde et cliquez sur ce bouton pendant qu’elle est visible."
 L["OPENMAP_RECOVERY_MAXIMIZED"] = "Passez la carte du monde en mode fenêtre et réessayez."

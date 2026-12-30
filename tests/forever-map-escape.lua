@@ -347,6 +347,47 @@ createdHandles[1].scripts.OnUpdate(nil, 1)
 assert(createdHandles[2].shown == false,
     "The recovery button must hide after the map returns to windowed mode")
 
+do
+    -- The map can change screens without closing or changing zones. Exercise
+    -- the title handle and the open settings card, without Blizzard map events.
+    local previousEvents, previousScale = EventRegistry, addon.MapScale
+    local db, map, handle = addon.db, WorldMapFrame, createdHandles[1]
+    local main, work = db.mainMapScale, db.workspaceMapScale
+    local left, bottom = map.left * map.scale, map.bottom * map.scale
+    local visible, rendered, updates = true, nil, 0
+    EventRegistry = {RegisterCallback = function() end}
+    assert(loadfile("Core/MapScale.lua"))("Offhand", addon)
+    local function refresh()
+        rendered = addon.MapScale:GetState()
+        updates = updates + 1
+    end
+    addon.MapScale:ObserveMapChanges({IsVisible = function() return visible end}, refresh)
+    local function drop(x, y)
+        handle.scripts.OnDragStart()
+        map.left, map.bottom = x / map.scale, y / map.scale
+        handle.scripts.OnDragStop()
+    end
+    db.mainMapScale, db.workspaceMapScale = 1, "AUTO"
+    refresh()
+    assert(rendered.autoFit and rendered.sideTitleKey == "MAP_SCALE_OFFHAND")
+    drop(1900, 300)
+    assert(rendered.sideTitleKey == "MAP_SCALE_MAINHAND" and not rendered.autoFit and rendered.value == 1,
+        "map settings still show workspace Auto-Fit after a drop on Mainhand")
+    drop(30, 300)
+    assert(rendered.sideTitleKey == "MAP_SCALE_OFFHAND" and rendered.autoFit and rendered.value == map.scale)
+    assert(addon.MapScale:Set(.85))
+    drop(1900, 300)
+    assert(rendered.value == 1 and db.workspaceMapScale == .85)
+    drop(30, 300)
+    assert(rendered.value == .85 and not rendered.autoFit and db.mainMapScale == 1)
+    local before = updates
+    visible = false
+    db.mainMapScale, db.workspaceMapScale = main, work
+    drop(left, bottom)
+    assert(updates == before, "a hidden map settings card must stay idle")
+    EventRegistry, addon.MapScale = previousEvents, previousScale
+end
+
 createdHandles[1].scripts.OnDragStart()
 assert(WorldMapFrame.startedMoving == true,
     "the isolated Forever World Map handle must retain map dragging")

@@ -662,6 +662,9 @@ function Persistence.InstallDrag(Canvas, services)
 
         SaveForeverPanelOwnership()
         SetPanelDragging(frame, false)
+        if frame == WorldMapFrame and Offhand.MapScale and Offhand.MapScale.OnMapDrop then
+            Offhand.MapScale:OnMapDrop()
+        end
     end
     return OnPanelDragStop
 end

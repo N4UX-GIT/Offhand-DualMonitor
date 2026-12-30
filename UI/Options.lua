@@ -1637,8 +1637,9 @@ function Options:CreateFloatingPanel()
 
     local card2_1 = CreateCard(tab2, L["MAP_SETTINGS"], Offhand.isForever and 192 or 150,
         function()
-            if Offhand.MapScale:GetState().zone then return L.WORKSPACE_ZONES_MAP_HELP end
-            return L.MAP_SCALE_TARGET_HELP
+            local state = Offhand.MapScale:GetState()
+            if state.zone then return L.WORKSPACE_ZONES_MAP_HELP end
+            return state.sideTitleKey and L.MAP_SCALE_SIDES_HELP or L.MAP_SCALE_TARGET_HELP
         end,
         function()
             if Offhand.MapScale:GetState().zone then return L.WORKSPACE_ZONES_MAP_PLACEMENT end
@@ -1747,7 +1748,8 @@ function Options:CreateFloatingPanel()
             end
         end
         mapScaleSlider:SetRange(state.min, state.max, state.step)
-        mapScaleSlider.title:SetText(state.zone and L.WORKSPACE_ZONES_MAP_SCALE or L["MAP_SCALE"] .. titleSuffix)
+        mapScaleSlider.title:SetText(state.zone and L.WORKSPACE_ZONES_MAP_SCALE
+            or L[state.sideTitleKey or "MAP_SCALE"] .. titleSuffix)
         Controls.SetSliderEnabled(mapScaleSlider, state.available)
         Controls.SetChoiceSelected(autoFitBtn, state.available and state.autoFit)
         autoFitBtn:SetEnabled(state.available)
@@ -1756,7 +1758,8 @@ function Options:CreateFloatingPanel()
         p200Btn:SetEnabled(state.available and state.max >= 2)
         p250Btn:SetEnabled(state.available and state.max >= 2.5)
         local tip = not state.available and L[state.helpKey or "MAP_SCALE_UNAVAILABLE"]
-            or (state.zone and L.WORKSPACE_ZONES_MAP_HELP) or titleHelp or L["MAP_SCALE_TARGET_HELP"]
+            or (state.zone and L.WORKSPACE_ZONES_MAP_HELP) or titleHelp
+            or (state.sideTitleKey and L.MAP_SCALE_SIDES_HELP) or L["MAP_SCALE_TARGET_HELP"]
         mapTip:SetText(tip)
         mapTip.contentHeight = Controls.FitCompactParagraph(mapTip, tip, 530)
         mapScaleSlider:UpdateText()
