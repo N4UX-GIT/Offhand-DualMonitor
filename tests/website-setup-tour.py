@@ -38,6 +38,35 @@ def check_example(page, site, width, reduced):
     assert page.url == url.as_uri()
 
 
+def check_touch(browser, errors):
+    root = Path(__file__).resolve().parents[1] / 'Website'
+    for width, height, density in ((360, 740, 3), (844, 390, 2), (768, 1024, 2)):
+        page = browser.new_page(viewport={'width': width, 'height': height},
+                                is_mobile=True, has_touch=True, device_scale_factor=density,
+                                reduced_motion='reduce')
+        page.route('https://**/*', lambda route: route.abort())
+        page.on('pageerror', lambda exc: errors.append(exc))
+        for site in ('index', 'companion', 'in-game-setup'):
+            page.goto((root / (site + '.html')).as_uri(), wait_until='domcontentloaded')
+            page.add_style_tag(content='html { scroll-behavior: auto !important }')
+            menu = page.locator('.site-menu')
+            for opened in (True, False):
+                menu.locator('summary').first.tap()
+                assert menu.evaluate('e => e.open') == opened
+            tour = page.locator('[data-setup-tour]')
+            tour.locator('.st-swap').tap()
+            assert 'right' in tour.locator('[role=status]').inner_text().lower()
+            for step in (1, 2, 3, 0):
+                tour.locator('.st-next').tap()
+                assert tour.get_attribute('data-step') == str(step)
+                assert page.evaluate('document.documentElement.scrollWidth') <= width + 1
+        page.goto((root / 'index.html').as_uri() + '#placement-method')
+        page.locator('#placement-method a[href*="manual-spanning.html#manual"]').first.tap()
+        page.wait_for_url('**/manual-spanning.html#manual', timeout=5000)
+        page.close()
+    print('PASS: 9 emulated touch tours and 3 manual setup links')
+
+
 def check_navigation(browser, errors):
     root = Path(__file__).resolve().parents[1] / 'Website'
     page = browser.new_page(reduced_motion='reduce')
@@ -76,6 +105,7 @@ if __name__ == '__main__':
                 check_example(page, site, width, reduced)
             page.close()
         check_navigation(browser, errors)
+        check_touch(browser, errors)
         browser.close()
         assert not errors, errors
         print('PASS: 12 setup examples including keyboard, replay and reduced motion')

@@ -9,25 +9,25 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 visual-qa10e-recovery",
-  "package_sha256": "f8a750a03664d0ff78f9f0b02d7b9024511cf2c9bae38d6b400cb74a182722a9",
+  "candidate": "Offhand 2.1.5-beta.56 visual-qa10e-upgrade",
+  "package_sha256": "0c1873fb0f33a02e935a8959bac7fd4b316a51c28c6138c8a6ba354d50042ed3",
   "cases": {
-    "native-to-baganator": "B opened the native combined bag. Enabled Baganator 879 at 18:42:03 with that bag visible. Single view restored on Offhand before bag input at 18:42:16.",
-    "bag-key-keep-open": "Enabled keep-open at 18:42:17. After pressing B the backpack stayed at 1963.71 687.94 572.25 735.00 at 18:42:19.",
-    "closed-reload-and-reopen": "Clicked the Baganator close button. Native and replacement bags were closed at 18:42:27 and after reload at 18:42:42. B reopened the same rectangle at 18:42:45. Restored ordinary behavior at 18:42:46."
+    "native-to-baganator": "B opened Blizzard combined bags. Switched to Baganator 879 at 20:09:19. Single view restored before bag input by 20:09:29.",
+    "bag-key-keep-open": "Keep-open enabled at 20:09:42. B preserved 1963.71 687.94 572.25 735.00 at 20:09:58.",
+    "closed-reload-and-reopen": "Clicked the bag close button. Both bags closed at 20:10:13 and after reload at 20:10:23. B reopened the same rectangle. Reset keep-open at 20:10:36."
   },
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-visual-qa10e-motion-r2.json",
-  "evidence": "docs/audits/forever-reload-1227/visual-qa10e-recovery.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-visual-qa10e-recovery.json",
+  "evidence": "docs/audits/forever-reload-1227/visual-qa10e-upgrade.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 visual-qa10e-recovery",
+    "Offhand": "Offhand 2.1.5-beta.56 visual-qa10e-upgrade",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
-    "Chat": "Prat 3.9.117 with two detached test tabs during backpack and restart tests. Chattynator disabled.",
+    "Chat": "Prat 3.9.117 with two native test panes. Chattynator 251 tested separately in sessions 12 and 13.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Right Mainhand on two 2560 by 1440 displays, keyboard Modern. 258 samples, zero current-session BugGrabber errors, blocked or forbidden actions, resilience issues and bag or chat bridge errors.",
+  "observations": "Right Mainhand, two 2560 by 1440 displays, keyboard Modern. 189 workspace and 125 chat samples across 13 sessions. Zero recorded BugGrabber, blocked action, resilience or bag and chat bridge errors.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",

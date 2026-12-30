@@ -7,30 +7,31 @@
   "deferred": [
     "Other monitor pairs, character switches, other provider versions and MoveAny.",
     "Real combat prompts and controller input.",
-    "Real raid roster changes and quest pane width changes.",
+    "Real raid roster changes and hand-operated quest pane resizing.",
     "Physical drag with an uninterrupted native tab gesture and the reporter’s live Guild tab."
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 visual-qa10e-recovery",
-  "package_sha256": "f8a750a03664d0ff78f9f0b02d7b9024511cf2c9bae38d6b400cb74a182722a9",
+  "candidate": "Offhand 2.1.5-beta.56 visual-qa10e-upgrade",
+  "package_sha256": "0c1873fb0f33a02e935a8959bac7fd4b316a51c28c6138c8a6ba354d50042ed3",
   "cases": [
-    "Sessions 3 and 4 matched all six pane rectangles at 18:42:56 and 18:43:15. Finder and Collections stayed closed.",
-    "A key-triggered second reload at 18:43:23 interrupted pending restoration before map, Character or backpack was visible. Session 6 matched the baseline at 18:43:43 and 18:43:44.",
-    "Exit at 18:43:45, full Battle.net relaunch and span at character selection. Session 7 matched at 18:45:42 and 18:45:50 before panel input. Character stayed above the map. C closed Character at 18:45:53 and it stayed closed in session 8 at 18:46:07."
+    "Six matching pane rectangles before and after reload at 20:11:05 and 20:11:15. Finder and Collections closed.",
+    "Session 5 missed the interruption window. Session 6 recorded the key reload at 20:12:00 before map, backpack or Character was visible. Session 7 restored all six at 20:12:10 and 20:12:21.",
+    "Full client exit at 20:12:23 and manual re-span from character selection. Session 8 restored all six before input at 20:15:02 and 20:15:13, Character above map. C closed Character and it stayed closed at 20:15:41.",
+    "Second exit and automatic span on process 24204. Session 10 kept Character closed at 20:17:20 and 20:17:31. Closing the empty east chat left west unchanged through reload in session 11."
   ],
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-visual-qa10e-motion-r2.json",
-  "evidence": "docs/audits/forever-reload-1227/visual-qa10e-recovery.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-visual-qa10e-recovery.json",
+  "evidence": "docs/audits/forever-reload-1227/visual-qa10e-upgrade.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 visual-qa10e-recovery",
+    "Offhand": "Offhand 2.1.5-beta.56 visual-qa10e-upgrade",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
-    "Chat": "Blizzard detached windows 5 and 6 with Prat 3.9.117. Chattynator 251 unloaded.",
+    "Chat": "Prat 3.9.117 with two native test panes. Chattynator 251 tested separately in sessions 12 and 13.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Right Mainhand on two 2560 by 1440 displays, keyboard Modern. 258 samples, zero current-session BugGrabber errors, blocked or forbidden actions, resilience issues and bag or chat bridge errors.",
+  "observations": "Right Mainhand, two 2560 by 1440 displays, keyboard Modern. 189 workspace and 125 chat samples across 13 sessions. Zero recorded BugGrabber, blocked action, resilience or bag and chat bridge errors.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
@@ -43,8 +44,8 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 48660,
-  "after_pid": 25880,
+  "before_pid": 43168,
+  "after_pid": 46820,
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/Chattynator/Bridge.lua": "85ee1ba7ad78f77b9ac4fa0f6efac6002e3a9605317ee77e0631ecb821622f3b",
@@ -103,10 +104,10 @@
     "Core/Recovery.lua": "fd9e5bc4e9ba90ac50f6d77e00942533ff8d0e32cf0565d0075fc5aa333d90de"
   },
   "detached_chat": {
-    "evidence": "docs/audits/forever-reload-1227/visual-qa10e-recovery.md",
-    "measurements": "docs/audits/forever-reload-1227/visual-qa10e-recovery-chat.csv",
-    "before_pid": 48660,
-    "after_pid": 25880,
-    "candidate_samples": 318
+    "evidence": "docs/audits/forever-reload-1227/visual-qa10e-upgrade.md",
+    "measurements": "docs/audits/forever-reload-1227/visual-qa10e-upgrade-chat.csv",
+    "before_pid": 43168,
+    "after_pid": 46820,
+    "candidate_samples": 125
   }
 }

@@ -2,10 +2,9 @@
 
 30 December 2026 · **Hold public release. Ready for attended QA.**
 
-Use `dist/paired-visual-qa10e-recovery` for the Windows checks below. Keep the
-earlier `dist/visual-qa10e-recovery` as the live evidence archive. The paired
-folder has corrected documentation and the same add-on ZIP and EXE. No release,
-upload, tag, Store submission or site deployment was made.
+Use `dist/paired-visual-qa10e-upgrade` for continued private QA. It fixes an
+upgrade prompt collision in `dist/paired-visual-qa10e-recovery`. Earlier builds
+are evidence archives. Nothing was published, uploaded, tagged or deployed.
 
 The tested build pairs add-on **2.1.5-beta.56** with a private Windows
 **2.1.9-beta.10**. The public manifests and portable links still specify Beta 9.
@@ -21,28 +20,62 @@ providers for each run. Use a disposable character and backed-up profiles.
 Record any new Lua error, blocked action, unexpected prompt or lost position.
 Restore the original settings after each test. An unrun item stays open.
 
+### Completed in private QA
+
+See the [test steps, package scope and limitations](audits/forever-reload-1227/visual-qa10e-upgrade.md).
+The clean Companion path ran on the preceding ZIP. The clean manual path,
+repeated upgrade and both release receipts used the corrected ZIP.
+
+- [x] **Fresh setup with Companion.** Backup prompt, Export dialog, pause and
+  resume, alternate routes, Identify command, Mainhand selection, cancel,
+  timed rollback, span, reload, layout confirmation, first map and Restore Window.
+- [x] **Fresh setup without Companion.** On the corrected ZIP, completed a
+  wide-window split with manual placement, reload, confirmation, Back,
+  calibration, 70% scale and map restoration. Both routes deferred HUD creation.
+- [x] **Beta 55 to Beta 56 add-on upgrade.** Built a real Beta 55 save with
+  two distinct profiles. Verified the saved map policy, colors, selection,
+  setup and deferred HUD. Repeated from the identical save after fixing the
+  stacked prompts. What's New closed before the HUD choice and neither
+  repeated on reload. The Companion executable stayed fixed throughout.
+- [x] **Legacy scale recovery.** A disposable older-state fixture offered a
+  70% preview, timed out to 64% and preserved a deliberate 70% save on just
+  the selected profile. An ordinary Beta 55 upgrade skipped the review.
+- [x] **Motion and localization sample.** Verified Reduce Motion persistence
+  and four static practice steps. Replayed the 13-step German Companion
+  tutorial with Back and keyboard advancement. Verified minimize and the
+  duplicate-launch warning.
+- [x] **Displays.** Both Mainhand orientations, portrait test and Undo,
+  readiness guard, manual restart and a second restart with automatic span.
+- [x] **Backpack and workspace.** Blizzard to Baganator, B keep-open, close,
+  reload and reopen. All six rectangles matched after interruption and a full
+  restart. Character stayed closed through another restart. OpenMap collapsed
+  and reopened beside the bag. Closing one detached Prat pane left the other
+  in place. Chattynator loaded separately and retained its placement on reload.
+- [x] **Local site.** Desktop keyboard and reduced motion, nine emulated touch
+  tours and three manual-placement links across phone and tablet viewports.
+- [x] **Private files.** Validated archives and the two current live receipts
+  against the exact ZIP and installed files. Restored the original files and
+  Store Companion and released the QA reservation.
+
 ### Attend these checks before sign-off
 
-- [ ] **First run and upgrade.** Start once with clean settings and once from a
-  backed-up Beta 55 profile. Follow the site through `/offhand guide`, backup,
-  Use Companion, Identify Displays, Swap screens, the timed test and Span WoW Now.
-  Cancel once, resume, reload and confirm. Check that the intended HUD and map are
-  on the correct screens. Restore Window and verify the original HUD and saved
-  profiles. Check the 70% prompt separately on an eligible older profile.
-- [ ] **Motion and accessibility.** Replay each illustration, pause setup,
-  resume after reload and turn on Appearance → Reduce Motion. Confirm that
-  placement, missing-window, zone, profile, display and settings feedback
-  remains readable without movement. Check keyboard focus, large text, one
-  non-English locale and high contrast. Repeat with Windows animations disabled.
-- [ ] **Mouse and detached chat.** Drag a native tab continuously through the
-  drag threshold, across the seam and back. Include a real Guild tab and drag a
-  normal window and map title. Repeat with Prat and with Chattynator separately.
-  Check tab anchors, Escape, docking and saved positions after reload and restart.
-  Explicitly closed panes must stay closed.
-- [ ] **Missing UI.** Place two similar windows beyond the usable area by
-  changing display layout. Preview, cancel and verify no movement. Recover just
-  the missing panels, check both title bars and confirm a visible control does
-  not move. Try a crowded screen. Full separation requires enough space.
+- [ ] **Physical setup and HUD.** On a two-display system, follow the site
+  through the corrected Companion route. Verify the physical Identify labels
+  and Swap screens. Keep a backup, create a HUD copy in Edit Mode, check
+  action bars and unit frames on Mainhand, then restore the original HUD
+  and single-display window. The current desktop has three displays.
+- [ ] **Motion and accessibility.** Check all illustrations and feedback for
+  placement, missing windows, zones, profiles, display and settings with
+  Reduce Motion on and off. Check focus, large text, high contrast, a
+  non-English game client and Windows animations disabled.
+- [ ] **Mouse and detached chat.** Hand-drag a native tab across the seam and
+  back, including the drag threshold. Try a real Guild tab, a normal window
+  and the map title. Repeat with Prat and Chattynator separately. Check
+  Escape, docking, tab anchors, reload, restart and explicit closure.
+- [ ] **Missing UI after a physical display change.** Preview and cancel
+  two similar missing windows. Recover only those two and check both title
+  bars and a stationary visible control. Include a crowded screen. See the
+  [earlier displaced-window fixture](audits/forever-reload-1227/visual-qa10e-recovery.md).
 - [ ] **Combat.** Enter and leave combat with setup or recovery pending and
   bags and map open. Verify controls remain usable, protected changes wait,
   prompts resume once and no blocked action, taint or Lua error appears.
@@ -54,15 +87,14 @@ Restore the original settings after each test. An unrun item stays open.
   open and leave both services. Check bag-key and Escape behavior, item tooltips,
   a reversible move and return, then reload with bags explicitly closed. Avoid
   valuable items, purchases and sales.
-- [ ] **Roster, quests and profiles.** Observe a real raid member joining and
-  leaving, expand and resize the OpenMap quest pane, switch characters and
-  profiles, then reload. Check panel bounds, ordering and ownership. Verify that
+- [ ] **Roster, quests and profiles.** Observe a raid member joining and
+  leaving, resize the OpenMap quest pane by hand, switch characters and
+  profiles, then reload. Check panel bounds, ordering and ownership. Verify
   resetting one character's layout leaves the other profile intact.
-- [ ] **Display changes and restart.** Try the opposite Mainhand, another pair
-  with mixed scaling or a portrait monitor and a disconnect/reconnect. Check
-  cancel, timeout, span, Restore Window and rapid client restart with automatic
-  spanning both on and off. Verify saved display identity and that no unrelated
-  game window moves.
+- [ ] **Display changes and restart.** Complete a mixed-DPI or portrait
+  setup, disconnect and reconnect a monitor, then restart quickly with
+  automatic spanning on and off. Verify saved display identity and that no
+  unrelated game window moves.
 
 ### Check each distribution path you intend to ship
 
@@ -75,7 +107,7 @@ Restore the original settings after each test. An unrun item stays open.
   download to the first map. Test touch, keyboard, browser zoom, reduced motion,
   help links and uninstall instructions. Check the Store, CurseForge and portable
   destinations against the versions that will actually be available.
-- [ ] **Alternate paths.** Complete manual and FancyZones setup without
+- [ ] **Alternate paths.** Complete FancyZones and physical manual placement without
   Companion. For advertised coverage outside the tested Forever configuration,
   check each target client and display combination, including ultrawide and
   custom regions. Exercise MoveAny, replacement UIs and Edit Mode layout
@@ -111,11 +143,16 @@ Restore the original settings after each test. An unrun item stays open.
 | Add-on | 6 manifests, 292 runtime Lua files, 315 Lua suites and 112 Python tests passed. The 18 checker tests also passed in isolation. The bridge audit covered 185 Lua files across 148 integration folders and Shared. |
 | Providers | Reviewed OpenMap through 0.8.19.2, Baganator 878 and 879, Syndicator 296 and Chattynator 250 and 251 checks passed. DefaultUI++ 0.8.8 passed its stock solver and 20,304 simulated sessions. These are replays, separate from live interactions. |
 | Windows | All 22 core Companion scripts passed on retest. Additional production, Retail, Forever, diagnostics, update, persistence, exact-EXE recovery and unsigned MSIX checks passed. The isolated settings tests passed 25 portable and 47 installed-identity checks. Real Store preferences were unchanged. |
-| Website | 10 pages and 594 local references passed. Chromium passed 12 setup exercises, 10 keyboard menus and 50 viewport checks from 320 to 1440 pixels. All four Background Studio scripts passed, including 96 Lua crop and fit comparisons. The language scan flagged no English prose in the ten translated setup catalogs. It cannot establish translation quality. |
-| Distribution | Private CI packaging passed locally with a fresh compilation. The public gate rejected that private version. A separate temporary packaging test with the verified Beta 9 ZIP passed archive checks. As expected, its unlabelled add-on failed both live freshness checks. No receipt was changed. |
+| Website | 10 pages and 594 local references passed. Chromium passed 12 setup exercises, 10 keyboard menus and 50 viewport checks from 320 to 1440 pixels, plus nine emulated touch tours and three manual links. All four Background Studio scripts passed, including 96 Lua crop and fit comparisons. The language scan flagged no English prose in the ten translated setup catalogs. It cannot establish translation quality. |
+| Distribution | Private CI packaging passed locally with a fresh compilation. The public gate rejected that private version. A separate temporary packaging test with the verified Beta 9 ZIP passed archive checks. As expected, its unlabelled add-on failed both live freshness checks. Those older audit checks did not renew the receipts. |
 | Limits | Three Linux coverage tests and nine parity cases passed on Windows. Two monitoring cases require POSIX `fcntl` and could not run here. No native Linux, signed Store installation, remote CI or deployed website test is claimed. |
 
 ### What changed
+
+- A display refresh could open the deferred character HUD prompt over the
+  upgrade notice. Closing the notice now resumes the pending HUD choice.
+  A regression test checks both display event orders. The repeated live
+  upgrade passed from the same Beta 55 files.
 
 - The public tag workflow could attach legacy Companion 2.1.2-beta.20 to
   Beta 56. It now excludes this tag. Local packaging refuses an unreviewed
@@ -135,40 +172,33 @@ Restore the original settings after each test. An unrun item stays open.
 
 ### What was observed live
 
-The [30 December live run](audits/forever-reload-1227/visual-qa10e-recovery.md)
-on Forever 1.60.1.71619 used runtime `318797ff` with receipts in `25d0ecb9`.
-The [backpack](../tests/compatibility/forever-backpack-release.json) and
-[restart](../tests/compatibility/forever-workspace-restart.json) records match
-the paired ZIP and EXE. All 306 installed files matched before launch. The
-installed check covered 145 providers. The two traces cover the same 17 sessions
-with 258 workspace and 318 interaction samples and no recorded blocked actions
-or Lua errors. Recovery, native and Prat chat, reload and full restart passed.
-The drag fixture invoked real callbacks without testing the physical threshold.
-
-This audit verified those hashes and source fingerprints offline. The previous
-run restored the original installation. No new game session was opened. The
-shared knowledge project's Forever 71619 offline plan identified 152 relationships
-and 11 scenarios. Its partial or missing source reviews for EllesmereUI, Spoken,
-Lore Forever and Questie remain limits on coverage. The plan did not run tests.
+The [latest Forever run](audits/forever-reload-1227/visual-qa10e-upgrade.md)
+covers 1.60.1.71619 and runtime `c6af1850`. The active
+[backpack](../tests/compatibility/forever-backpack-release.json) and
+[restart](../tests/compatibility/forever-workspace-restart.json) records now
+match the corrected ZIP. All 306 staged entries matched. The installed check
+covered 145 provider sources. Across 13 sessions, 189 workspace samples and
+125 interaction samples recorded no blocked actions, Lua errors, resilience
+issues or bag and chat bridge errors. The earlier recovery and drag checks
+remain [separate evidence](audits/forever-reload-1227/visual-qa10e-recovery.md).
 
 ### Local package identities
 
-The PowerShell 7.6.9 build reproduced the exact tested ZIP. Windows PowerShell
-5.1 produced the same 306 payload files with different ZIP bytes. Always use the
-recorded archive for this pass. The two documentation-bearing ZIPs have new hashes.
+The corrected private build uses the same Windows EXE. Use these exact
+archives for continued QA. A byte change requires a new package check.
 
-| File in `dist/paired-visual-qa10e-recovery` | SHA-256 |
+| File in `dist/paired-visual-qa10e-upgrade` | SHA-256 |
 | --- | --- |
-| `Offhand-v2.1.5-beta.56-visual-qa10e-recovery.zip` | `F8A750A03664D0FF78F9F0B02D7B9024511CF2C9BAE38D6B400CB74A182722A9` |
+| `Offhand-v2.1.5-beta.56-visual-qa10e-upgrade.zip` | `0C1873FB0F33A02E935A8959BAC7FD4B316A51C28C6138C8A6BA354D50042ED3` |
 | `Offhand.exe` | `F73E945973A715158C8018942F73AEB8DC9D9A23A684C0E0592156C676697A1E` |
-| `Offhand-Companion-v2.1.9-beta.10-visual-qa10e-recovery.zip` | `9A7A912AE709FFA7B3C2C54327AEF879EEDCA2D2EC701E0C4A6E38D2297AB3EE` |
-| `Offhand-Complete-v2.1.5-beta.56-visual-qa10e-recovery.zip` | `EEE5CBD04A03E5753F80911A4EC642CED65AF5CBF682768BEFAC78A4347E9A34` |
+| `Offhand-Companion-v2.1.9-beta.10-visual-qa10e-upgrade.zip` | `DAB460CC8AAA4D0057F4BBE4218AADEF436820CECBE4E80472F7E8A755C14130` |
+| `Offhand-Complete-v2.1.5-beta.56-visual-qa10e-upgrade.zip` | `96BBAFAA04F788053164FEB2FE20FADE662ABCFBEBADAFEEA64C12406A6DBBE0` |
 
-The tested EXE is unsigned. The validation MSIX used identity
-`N4UX.OffhandCompanion.Validation` and version `1.0.0.0`. Its SHA-256 was
+Defender 1.469.40.0 found no threats in this private directory on 30 December.
+The portable EXE is unsigned. The earlier MSIX check used only the validation
+identity `N4UX.OffhandCompanion.Validation`, version `1.0.0.0` and SHA-256
 `24BFDE9E96232C4A3B8B534DC1B272AE6699EB9B9890CB5BAC831283F25C520D`.
-Defender 1.469.40.0 reported no threats in the exact four files and validation
-MSIX on 30 December. This result applies only to these bytes.
+The final signed package needs its own verification.
 
 The site links to [CurseForge Beta 55](https://www.curseforge.com/wow/addons/offhand/files/10521982),
 [GitHub Beta 55](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.55),
