@@ -407,6 +407,9 @@ function Visuals:CreateIllustration(parent, width)
             self.caption:SetPoint("TOP", self, "TOP", 0, -10)
             self.before:Hide()
         end
+        self.caption:SetHeight(0)
+        self.before:SetHeight(0)
+        self.legend:SetHeight(0)
         self.caption:SetText(caption)
         local captionHeight = Controls.MeasureWrappedText(self.caption, caption, captionWidth)
         if compare then
@@ -580,18 +583,25 @@ function Visuals:AttachTour(card, onResize)
             local copy = { L.START_WORKSPACE,
                 string.format(L.QUICK_PENDING_BODY, L.IDENTIFY_MAINHAND, L.IDENTIFY_OFFHAND),
                 L.TOUR_HUD, L.TOUR_MAP }
+            -- WoW reports only the visible lines once a FontString has a fixed
+            -- height. Fit every translation unconstrained and keep Next still.
+            local bodyHeight = 0
+            for step, message in ipairs(copy) do
+                copy[step] = string.format(L.STEP_PROGRESS, step, #stages) .. "   " .. message
+                body:SetText(copy[step])
+                bodyHeight = math.max(bodyHeight, Controls.FitCompactParagraph(body, copy[step], width))
+            end
+            body:SetHeight(bodyHeight)
+            tour.body = body
             function tour:Go(step)
                 if step < 1 or step > #stages then return end
                 self.step = step
                 self.back:SetEnabled(step > 1)
                 self.next:SetText(step == #stages and L.WHATS_NEW_DONE or L.BTN_NEXT)
-                local text = string.format(L.STEP_PROGRESS, step, #stages) .. "   " .. copy[step]
-                body:SetText(text)
-                local h = Controls.MeasureWrappedText(body, text, width)
-                body:SetHeight(h)
+                body:SetText(copy[step])
                 art:Update(stages[step], nil, nil, self.side)
                 art:Show()
-                self:SetSize(width, h + art:GetHeight() + 46)
+                self:SetSize(width, bodyHeight + art:GetHeight() + 46)
                 card:SetHeight(top + self:GetHeight() + 14)
                 onResize(card)
             end

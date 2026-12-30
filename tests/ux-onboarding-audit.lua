@@ -448,10 +448,12 @@ assert(not card.tour)
 open:Fire("OnClick")
 local tour = card.tour
 assert(not tour.back.enabled and card:GetHeight()>collapsed and tour.illustration:IsShown())
+local exampleHeight = tour.body:GetHeight()
 tour.swap:Fire("OnClick")
 tour.next:Fire("OnClick")
 assert(tour.side=="DEMO_LEFT" and tour.step==2 and tour.illustration:IsShown())
 assert(tour.illustration.plan.workspace.x < tour.illustration.plan.game.x)
+assert(tour.body:GetHeight()==exampleHeight and exampleHeight>=tour.body:GetStringHeight() and exampleHeight>=42)
 tour.back:Fire("OnClick")
 assert(tour.step==1)
 for i=2,4 do
