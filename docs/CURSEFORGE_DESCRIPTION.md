@@ -4,6 +4,15 @@
 
 ## Equip your Offhand. Dual wield your monitors.
 
+**First setup** · [Get the addon](https://www.curseforge.com/wow/addons/offhand) · [Optional Windows Companion](https://offhandwow.com/companion.html#install) · [Manual and FancyZones](https://offhandwow.com/manual-spanning.html)
+
+Enable the addon and enter the world. Open `/offhand guide` if needed.
+Check the backup and save other UI profiles separately. Choose **Use Companion**
+on Windows. When prompted, review your screens in Companion. Use **Swap screens**
+if available or choose Mainhand. Click **Span WoW Now**. Return to WoW, reload,
+confirm and follow any HUD prompts. Try **Open map on Offhand** if offered, or
+drag the windowed map there. [Return to one screen](https://offhandwow.com/support-uninstall.html).
+
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
 **Public beta.** The current releases are [**Offhand 2.1.5 Beta 55**](https://www.curseforge.com/wow/addons/offhand/files/10521982), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install). [See Offhand in action](https://www.offhandwow.com/demonstration.html) · [Start setup](https://www.offhandwow.com/#setup)
