@@ -1572,11 +1572,15 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
-The [QA10g map and restart pass](audits/forever-reload-1227/qa10g-map-scale.md)
-and [workspace measurements](audits/forever-reload-1227/qa10g-workspace.csv)
-cover the current private ZIP with primary Chattynator. A window coverage
-file warning on the first bag handoff did not recur on repeat. Detached
-Prat panes and physical cross-screen drag remain pending on this ZIP.
+The [QA10i recovery and restart pass](audits/forever-reload-1227/qa10i-recovery.md)
+and [workspace measurements](audits/forever-reload-1227/qa10i-workspace.csv)
+cover the current private ZIP. Two detached Prat panes survived interrupted
+restore and relaunch. A [Blizzard chat control](audits/forever-reload-1227/qa10i-native.csv)
+matched both panes and their tab positions through reload and relaunch.
+A separate Chattynator test used a second saved pane.
+The [QA10g map pass](audits/forever-reload-1227/qa10g-map-scale.md) records
+one window coverage file warning during a bag handoff. It did not recur in
+the follow-up. Physical cross-screen drags and display removal remain open.
 See the [QA10f onboarding pass](audits/forever-reload-1227/qa10f-onboarding.md)
 and [earlier measurements](audits/forever-reload-1227/qa10f-workspace.csv)
 for the preceding candidate.
