@@ -2,7 +2,10 @@
 
 ## Workspace feedback
 
-The current private build is `318797ff` in `dist/visual-qa10e-recovery`.
+Use the [release audit and manual checklist](BETA56-READINESS.md) for the
+current private bundle in `dist/paired-visual-qa10e-recovery`. It contains the
+exact tested addon and EXE with corrected Beta 56 documentation. The original
+live run used `318797ff` in `dist/visual-qa10e-recovery`.
 The [follow-up report](audits/forever-reload-1227/visual-qa10e-recovery.md)
 covers the recovery placement fix, live drag tests and repeated release checks.
 

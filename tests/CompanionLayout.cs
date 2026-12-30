@@ -83,6 +83,8 @@ namespace Offhand.Companion
                 refresh.Invoke(form, new object[] { displays, true });
                 if (form.Visible) Application.DoEvents(); // Allow the queued topology refit to run.
                 else form.ResizeDashboardToWorkingArea(new Rectangle(0, 0, 2496, 1600));
+                if (list.Items.Count != count)
+                    throw new Exception("Simulated topology changed while refitting the display list.");
                 int expected = list.ItemHeight * Math.Min(4, count);
                 if (list.ClientSize.Height != expected || identify.Top != list.Bottom + list.Margin.Bottom)
                     throw new Exception("Display picker reserved excess space for " + count + " display(s): "
@@ -893,6 +895,10 @@ namespace Offhand.Companion
             using (var form = new CompanionForm())
             {
                 form.Show();
+                // Pumping messages below must not replace synthetic status and display
+                // counts with the host's real topology. CheckIdlePolling exercises the timer.
+                typeof(CompanionForm).GetMethod("SuspendUiPolling",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(form, null);
                 LayoutAll(form);
                 form.Height = form.MinimumSize.Height;
                 var startup = form.Bounds;

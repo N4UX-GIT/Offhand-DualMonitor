@@ -4,7 +4,14 @@ const siteMenu = document.querySelector('.site-menu');
 
 function openDetailsForHash(hashId) {
     if (!hashId || typeof document.getElementById !== 'function') return;
-    const target = document.getElementById(decodeURIComponent(hashId));
+    let id;
+    try {
+        id = decodeURIComponent(hashId);
+    } catch {
+        // A truncated escape in a shared URL should behave like an unknown anchor.
+        return;
+    }
+    const target = document.getElementById(id);
     if (!target) return;
     let openedAny = false;
     let cursor = target;

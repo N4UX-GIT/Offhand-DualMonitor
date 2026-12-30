@@ -38,6 +38,31 @@ def check_example(page, site, width, reduced):
     assert page.url == url.as_uri()
 
 
+def check_navigation(browser, errors):
+    root = Path(__file__).resolve().parents[1] / 'Website'
+    page = browser.new_page(reduced_motion='reduce')
+    page.route('https://**/*', lambda route: route.abort())
+    page.on('pageerror', lambda exc: errors.append(exc))
+    pages = sorted(root.glob('*.html'))
+    widths = (320, 375, 768, 1024, 1440)
+    for site in pages:
+        page.goto(site.as_uri() + '#%zz', wait_until='domcontentloaded')
+        for width in widths:
+            page.set_viewport_size({'width': width, 'height': 780})
+            assert page.evaluate('document.documentElement.scrollWidth') <= width + 1, (site, width)
+        menu = page.locator('.site-menu')
+        toggle = menu.locator('summary').first
+        toggle.press('Enter')
+        assert menu.evaluate('e => e.open'), site
+        page.keyboard.press('Escape')
+        assert menu.evaluate('e => !e.open') and toggle.evaluate('e => e === document.activeElement'), site
+    page.goto((root / 'index.html').as_uri() + '#%E0%A4', wait_until='domcontentloaded')
+    page.evaluate("location.hash = 'placement%2Dmethod'")
+    page.wait_for_selector('#placement-method[open]', timeout=3000)
+    page.close()
+    print(f'PASS: {len(pages)} menus, malformed and encoded links, {len(pages)*len(widths)} viewport checks')
+
+
 if __name__ == '__main__':
     with sync_playwright() as engine:
         browser = engine.chromium.launch()
@@ -50,6 +75,7 @@ if __name__ == '__main__':
             for site in ('index', 'companion', 'in-game-setup'):
                 check_example(page, site, width, reduced)
             page.close()
+        check_navigation(browser, errors)
         browser.close()
         assert not errors, errors
         print('PASS: 12 setup examples including keyboard, replay and reduced motion')

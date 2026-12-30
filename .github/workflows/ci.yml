@@ -121,6 +121,16 @@ jobs:
             }
           }
 
+      - name: Verify website links, setup steps and Background Studio
+        shell: pwsh
+        run: |
+          node tests/website-integrity.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Website integrity checks failed.' }
+          foreach ($test in Get-ChildItem tests/background-studio*.mjs) {
+            node $test.FullName
+            if ($LASTEXITCODE -ne 0) { throw "$($test.Name) failed." }
+          }
+
       - name: Run Unit Tests
         shell: pwsh
         run: |
@@ -227,7 +237,13 @@ jobs:
         shell: cmd
         run: Companion\build.bat
 
-      - name: Verify packages for the addon and Companion versions in this checkout
+      - name: Verify the labelled private pairing on development builds
+        if: github.base_ref != 'main' && github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: ./tests/current-publication.ps1 -CompanionPath ./Companion/Offhand.exe -PrivateCandidateId ci-pair
+
+      - name: Require the public Companion pairing for promotion
+        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
         shell: powershell
         run: ./tests/current-publication.ps1 -CompanionPath ./Companion/Offhand.exe
 
