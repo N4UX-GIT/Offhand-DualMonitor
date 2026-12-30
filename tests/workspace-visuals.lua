@@ -138,6 +138,9 @@ v:PreviewProfile(board,8,"a","b")
 local preview=board.comparison
 local marker=preview.right.blocks[3]
 local start=marker.x
+assert(preview.left.blocks[1].alpha==.24 and preview.left.blocks[2].alpha==.27)
+assert(preview.right.blocks[1].alpha==.24 and preview.right.blocks[2].alpha==.27)
+assert(marker.alpha==.86,"profile markers must be brighter than the monitor fill")
 preview:step(.14); assert(marker.x>start and marker.x<70)
 v:PreviewProfile(board,8,"a","b")
 assert(marker.x>start,"refresh restarted the profile transition")
@@ -167,6 +170,7 @@ addon.WorkspaceZones={Valid=function(_,z) return z=="zones" end,Bounds=function(
 v:PreviewProfile(board,8,"a","b")
 preview:step(1)
 assert(preview.shown and preview.right.count==3 and preview.right.blocks[3].x<10)
+assert(preview.right.blocks[3].alpha==.78 and preview.right.blocks[2].alpha==.27)
 print("PASS: skipped invalid profile and projected a saved zone")
 
 function addon.SetupVisuals:AddReplayButton(f)

@@ -300,7 +300,7 @@ local function PaintBoard(board,from,to)
         local b=to[key]
         local t=board.blocks[i] or Ink(board,b[5])
         t.from,t.to=from[key],b
-        Tint(t,b[5],b[6])
+        Tint(t,b[5])
         t:Show()
         board.blocks[i]=t
     end
@@ -315,7 +315,9 @@ local function Progress(board,t)
         local k=1-t
         Rect(block,a[1]*k+b[1]*t,a[2]*k+b[2]*t,
             math.max(2,a[3]*k+b[3]*t-1),math.max(2,a[4]*k+b[4]*t-1))
-        block:SetAlpha(block.from and 1 or t)
+        -- SetAlpha replaces the texture's vertex alpha on Forever. Keep the
+        -- monitor backdrop dim and fade only newly introduced panel markers.
+        block:SetAlpha(b[6]*(block.from and 1 or t))
     end
 end
 local function Comparison(parent,w,h)
