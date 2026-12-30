@@ -6832,7 +6832,7 @@ namespace Offhand.Companion
         private Label lblColorModes;
         private DisplayPreview displayPreview, setupPreview;
         private Label setupPrompt;
-        private Button swapDisplays;
+        private Button swapDisplays, checkAddon;
         private Label lblColorWarning;
         private Label lblScaleInfo;
         private Label lblDisplayAlignment;
@@ -8515,13 +8515,24 @@ namespace Offhand.Companion
             };
             statusPanel.Controls.Add(lblAddonReason);
 
+            checkAddon = CreateButton(Loc.T("Check again"), 0, 0, 160, 30, cBtnBg, cText, cBorder);
+            checkAddon.Name = "CheckAddon";
+            checkAddon.Click += (sender, args) => {
+                // Refresh the selected client's files only. A manual check must
+                // never enter the monitor timer's automatic span or repair path.
+                bool anyRunning;
+                using (Process selected = GetWoWProcess(out anyRunning))
+                    UpdateClientStatus(selected == null ? null : TestOffhandAddonStatus(selected), anyRunning);
+            };
+            statusPanel.Controls.Add(checkAddon);
+
             // Ordinary display selection is kept separate from opt-in layout and launch tools.
             Panel configPanel = CreateCardPanel(16, 296, 490, 212, "Configuration");
             this.Controls.Add(configPanel);
             lblDisplayAlignment = new Label { Font = new Font("Segoe UI", 8.5f), ForeColor = cMuted,
                 BackColor = Color.Transparent, UseMnemonic = false, AccessibleName = Loc.T("Windows display alignment") };
             configPanel.Controls.Add(lblDisplayAlignment);
-            setupPrompt = new Label { Text = Loc.T("Where do you want to play? Start /offhand guide in WoW before spanning."), ForeColor = cText, UseMnemonic = false };
+            setupPrompt = new Label { Name = "SetupPrompt", Text = SetupInstruction(false), ForeColor = cText, UseMnemonic = false };
             setupPreview = new DisplayPreview { Name = "SetupPreview", AccessibleName = Loc.T("Span displays"),
                 Font = new Font("Segoe UI", 8.5f) };
             configPanel.Controls.Add(setupPrompt);
@@ -9445,6 +9456,24 @@ namespace Offhand.Companion
             }
         }
 
+        private static string SetupInstruction(bool placed)
+        {
+            return placed ? Loc.T("Mainhand (game)") + " · " + Loc.T("Offhand workspace")
+                : Loc.T("Where do you want to play? Start /offhand guide in WoW before spanning.");
+        }
+
+        private void RefreshSetupInstruction()
+        {
+            var selected = clientSelection.Current;
+            bool placed = selected != null && spannedPids.Contains(selected.Pid) && !restoredPids.Contains(selected.Pid);
+            // Keep placement, retry and return instructions in one place.
+            string instruction = SetupInstruction(placed || layoutNoticeProcessId != 0);
+            if (setupPrompt.Text == instruction) return;
+            setupPrompt.Text = instruction;
+            LayoutDashboardCards();
+            QueueDashboardFit();
+        }
+
         internal void SetLayoutNotice(int processId, string message, bool spanFailed = false)
         {
             layoutNoticeProcessId = processId;
@@ -9455,6 +9484,7 @@ namespace Offhand.Companion
             btnDismissLayoutNotice.AccessibleName = layoutNoticeIsFailure ? Loc.T("Dismiss span failure warning") : Loc.T("Dismiss layout reminder");
             lblLayoutNotice.Text = message;
             layoutNotice.Visible = processId != 0 && dashboardSections[spanGuidance].Expanded;
+            RefreshSetupInstruction();
             LayoutDashboardCards();
             QueueDashboardFit();
         }
@@ -9689,7 +9719,11 @@ namespace Offhand.Companion
                     else if (panel.Controls.Contains(lblWowStatus))
                     {
                         int bottom = LayoutDashboardLabels(panel, new[] { lblWowStatus, lblAddonStatus, lblDisplayInfo, lblAddonReason }, scale);
-                        panel.Height = bottom + inset;
+                        int checkWidth = Math.Max(1, panel.Width - inset * 2);
+                        int height = TextRenderer.MeasureText(checkAddon.Text, checkAddon.Font,
+                            new Size(Math.Max(1, checkWidth - 18), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+                        checkAddon.SetBounds(inset, bottom + inset / 2, checkWidth, Math.Max(height + 10, (int)Math.Ceiling(30 * scale)));
+                        panel.Height = checkAddon.Bottom + inset;
                     }
                     else if (panel.Controls.Contains(lblColorModes))
                     {
@@ -9840,7 +9874,7 @@ namespace Offhand.Companion
         {
             AppendHelpSection(guide, sectionFont, Loc.T("First-time setup: use Companion only"),
                 Loc.T("Companion, FancyZones and manual placement are alternatives. Follow only one method. These steps cover Companion, recommended on Windows."),
-                Loc.T("1. Enter the world and select Windowed. Enable Offhand in WoW and back up your Edit Mode layout and UI addon profiles. Open /offhand guide, choose Use Companion and Already installed, then follow its Windowed-mode step. Leave Auto-span WoW on launch off for this first test."),
+                Loc.T("1. Enter the world with Offhand enabled. Check your Edit Mode backup and save other UI profiles separately. Open /offhand guide and choose Use Companion. Select Already installed and Windowed if asked. Leave Auto-span WoW on launch off for this first test."),
                 Loc.T("2. Identify your screens. On the Setup tab, click Identify Displays. Arrange the numbered displays in Windows Display settings to match your desk, then apply. System Status stays expanded until the addon is detected; click Show or Hide there anytime to check the detected client and installed addon files. Installed files do not confirm that the addon is enabled in WoW."),
                 Loc.T("3. Select your displays. Standard layout is already selected for a new setup. For two full screens, check both under Span displays and select Mainhand (game). For an equal ultrawide split, select one 32:9 or 32:10 screen, enable Single-display 32:9 split and choose Game side. Keep Workspace layout (standard); custom editors are optional."),
                 Loc.T("4. Apply the span. If several WoW clients are open, select the game window by title and PID. Click Span WoW Now at the top of the dashboard. If asked to confirm saved displays, check the game and workspace screens, then choose OK. If they are wrong, cancel and correct the selection before spanning."),
@@ -10756,6 +10790,7 @@ namespace Offhand.Companion
                 UpdateControllerAimControl(local, null, currentDisplayPlan, false, clientRunning: false);
             if (layoutNoticeProcessId != 0 && (!anyWoWProcess || (proc != null && proc.Id != layoutNoticeProcessId)))
                 SetLayoutNotice(0, "");
+            RefreshSetupInstruction();
             if (monitorTimer != null) monitorTimer.Interval = proc == null && !anyWoWProcess ? 5000 : 2000;
 
             if (proc != null)

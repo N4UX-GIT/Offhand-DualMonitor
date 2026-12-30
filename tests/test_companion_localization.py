@@ -52,6 +52,7 @@ class CompanionLocalization(unittest.TestCase):
                 game = (ROOT / "Locales" / (f.stem + ".lua")).read_text(encoding="utf-8-sig")
                 for game_key, source_fragment in [
                     ("ONBOARD_USE_COMPANION", "For first-time setup, type /offhand guide"),
+                    ("ONBOARD_USE_COMPANION", "1. Enter the world"),
                     ("ONBOARD_ALREADY_INSTALLED", "1. Enter the world"),
                     ("ONBOARD_RELOAD_UI", "In the WoW setup guide"),
                     ("QUICK_CONFIRM", "In the WoW setup guide"),

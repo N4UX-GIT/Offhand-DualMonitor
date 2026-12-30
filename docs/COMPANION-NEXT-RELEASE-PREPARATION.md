@@ -1,5 +1,30 @@
 # Next Companion release preparation
 
+## Onboarding candidate for the next submission
+
+Keep the published versions and links until the matching binaries ship.
+This branch uses the previous Beta 10 version for local QA only. Assign a
+fresh Store and portable version for submission.
+
+### Proposed Store description
+
+Use Offhand Companion to place World of Warcraft across your displays.
+The optional Windows app works with the Offhand addon. Install the addon
+in the WoW client you play, enable it, and enter the world. The CurseForge
+button opens the addon listing. System Status lets you check the installed
+files for the selected client. Open /offhand guide in game to check your
+backup and start setup.
+
+Choose Use Companion in WoW. When the guide asks, review your game screen
+and workspace in Setup. Use Identify Displays or Swap screens where
+available. Try a 20-second test or choose Span WoW Now. Return to WoW for
+Reload UI, confirm your layout and follow any HUD prompts. Try the map on
+your second screen. Restore Window returns WoW to one screen. Check the
+offered HUD in game and restore separate addon profiles as needed.
+
+Setup opens directly. The full tutorial is available in Help. Advanced
+contains custom layouts, profiles and optional automatic spanning.
+
 ## Windows Companion 2.1.9-beta.10
 
 The unpublished portable draft contains the verified Beta 10 build.

@@ -483,6 +483,9 @@ namespace Offhand.Companion
             if (notice.Visible)
                 throw new Exception("The layout reminder must take no space before a layout action.");
 
+            var prompt = One<Label>(form, label => label.Name == "SetupPrompt");
+            if (!prompt.Text.Contains("/offhand guide") || One<Button>(form, b => b.Name == "CheckAddon").Text != "Check again")
+                throw new Exception("Setup must lead with the guide and offer a manual installation check.");
             string[] messages = {
                 "Standard layout saved. WoW still has its previous layout. " + CompanionForm.StandardLayoutNextStep(1),
                 "Standard layout saved. WoW still has its previous layout. " + CompanionForm.StandardLayoutNextStep(2),
@@ -491,6 +494,8 @@ namespace Offhand.Companion
             for (int i = 0; i < messages.Length; i++)
             {
                 form.SetLayoutNotice(123, messages[i]);
+                if (prompt.Text.Contains("/offhand guide"))
+                    throw new Exception("Post-span guidance must replace the pre-span instructions.");
                 form.SelectDashboardPage(i % 2 == 0);
                 LayoutAll(form);
                 var message = One<Label>(notice, label => label.AccessibleName == "Layout notice instructions");
@@ -513,6 +518,8 @@ namespace Offhand.Companion
             if (guidance.Height <= defaultHeight || !notice.Controls.OfType<Label>().Any(label => label.Text == "Latest span failure"))
                 throw new Exception("Reopening guidance must show the latest notice.");
             form.SetLayoutNotice(0, "");
+            if (!prompt.Text.Contains("/offhand guide"))
+                throw new Exception("After restoration the unplaced client should see setup instructions again.");
             form.SelectDashboardPage(false);
             LayoutAll(form);
             if (notice.Visible || guidance.Height != defaultHeight || form.Bounds != windowBounds)
