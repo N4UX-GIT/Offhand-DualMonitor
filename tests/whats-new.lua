@@ -154,6 +154,35 @@ do
     assert(not frames.OffhandWhatsNewFrame)
 end
 
+-- A display change can run CharacterSetup before the delayed login notice,
+-- or while it is visible. Neither order should stack two automatic prompts.
+for _, early in ipairs({true, false}) do
+    local a = Load({lastSeenRelease="2.1.5-beta.55",
+        onboarding={welcomeDismissed=true, setupComplete=true}})
+    a.db.enabled = true
+    OffhandCharDB.hudSetupReminder = true
+    a.HasBlizzardEditMode = function() return true end
+    a.Mainhand = {
+        GetGeometrySignature = function() return "dual" end,
+        GetCharacterSetupLayoutStatus = function() return {available=false} end,
+    }
+    local popup
+    a.ShowPopup = function(_, key) popup = key; return true end
+    a.HidePopup = function(_, key) if popup == key then popup = nil end end
+    assert(loadfile("Core/CharacterSetup.lua"))("Offhand", a)
+    if early then
+        assert(a.CharacterSetup:Refresh() and popup == "OFFHAND_CHARACTER_SETUP")
+    end
+    Login()
+    assert(a.WhatsNew:IsShown() and not popup, "release notice must have the screen to itself")
+    assert(a.CharacterSetup:Refresh() and not popup, "resize must wait for release notice dismissal")
+    assert(a:RefreshMainhandLayoutAttention() and not popup, "fallback reminder must wait too")
+    a.WhatsNew:Dismiss()
+    Flush()
+    assert(not a.WhatsNew:IsShown() and popup == "OFFHAND_CHARACTER_SETUP"
+        and OffhandCharDB.hudSetupReminder, "dismissal must resume the pending HUD choice")
+end
+
 -- Keep the five-page Beta 55 guide and scale recovery fixtures on their release.
 metadata["X-Offhand-Release"] = "beta.55"
 metadata["X-Offhand-Addon-Release"] = "beta.55"

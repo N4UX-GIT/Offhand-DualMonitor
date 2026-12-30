@@ -636,11 +636,13 @@ function WhatsNew:MaybeShow(metrics, afterDismiss)
         return true
     end
     if offer and not (dialog and dialog:IsShown()) then
-        self.afterDismiss = afterDismiss
         review:Show(metrics)
-        return true
+    elseif not self:Open(metrics) then
+        return false
     end
-    if not self:Open(metrics) then return false end
+    -- A resize can offer the HUD choice before the login timer fires.
+    -- Hide without declining it. Dismissal re-evaluates the current layout.
+    if Offhand.CharacterSetup and Offhand.CharacterSetup.shown then Offhand.CharacterSetup:Hide() end
     self.afterDismiss = afterDismiss
     return true
 end
