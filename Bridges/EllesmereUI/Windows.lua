@@ -652,6 +652,14 @@ function bridge:GetSetupNotes(context)
     end
 end
 
+function bridge:CollectSupport(probe)
+    probe:Frame("player",_G.EllesmereUIUnitFrames_Player)
+    probe:Frame("target",_G.EllesmereUIUnitFrames_Target)
+    probe:Frame("tracker",_G.EUI_CustomQuestTracker)
+    probe:Frame("bar",_G.EABBar_MainBar,1)
+    for i=2,8 do probe:Frame("bar",_G["EABBar_Bar"..i],i) end
+end
+
 if API.RegisterBridge("EllesmereUI", bridge) then
     ns.Windows = Windows
     ns.DataBars = dataBars

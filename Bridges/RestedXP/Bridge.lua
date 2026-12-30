@@ -91,6 +91,15 @@ function bridge:Refresh()
     Shared.HookOnce(settings, "LoadFramePositions", ID, fit)
     fit()
 end
+function bridge:CollectSupport(probe)
+    local frame=arrow()
+    if not frame or frame:IsForbidden() then return end
+    local a,parent,b,x,y=frame:GetPoint(1)
+    local default=self:IsDefaultOnMainhand(key) or (frame:GetNumPoints()==1 and parent==UIParent
+        and a==b and x==0 and ((a=="TOP" and y==0) or (a=="CENTER" and y==200)))
+    probe:Value("default",default==true)
+    probe:Frame("arrow",frame,nil,default and "main" or nil)
+end
 function bridge:GetDiagnostics()
     if arrow() then return Shared.Describe("RestedXPArrow", fitter) end
 end

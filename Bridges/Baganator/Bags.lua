@@ -353,6 +353,11 @@ local function RefreshPaddedBackpacks(_, reason)
 end
 
 API.RegisterBridge("Baganator", {
+    CollectSupport = function(_,probe)
+        if not callbackServices then return end
+        probe:Frame("bags",GetVisibleBaganatorBackpack(callbackServices.GetRoots()))
+        probe:Value("keepOpen",callbackServices.KeepsBagToggleOpen())
+    end,
     Refresh = RefreshPaddedBackpacks,
     DisplaySettled = ReleaseWorkspaceFit,
     contract = API.BRIDGE_CONTRACT,

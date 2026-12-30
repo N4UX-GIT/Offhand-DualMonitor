@@ -260,6 +260,30 @@ function Bridges:GetBagCloseButtons(frame, name)
     return nil
 end
 
+-- A snapshot never invokes Refresh, discovery or a free-form debug formatter.
+-- Keep a failed inspection separate from the provider's live retry state.
+function Bridges:VisitSupport(visit)
+    local query=(C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    if not query then return end
+    local function loaded(name)
+        local ok,yes=pcall(query,name)
+        return ok and not (issecretvalue and issecretvalue(yes)) and yes
+    end
+    for _,id in ipairs(order) do
+        local bridge=registry[id]
+        local fn=rawget(bridge,"CollectSupport")
+        if type(fn)=="function" and #id<=48 and id:match("^[!%w_.%-]+$") then
+            local active=loaded(id)
+            if not active then
+                for _,alias in ipairs(covers[id] or {}) do
+                    if loaded(alias) then active=true; break end
+                end
+            end
+            if active then visit(id,function(probe) fn(bridge,probe) end) end
+        end
+    end
+end
+
 function Bridges:GetDiagnostics()
     local parts = {}
     for _, id in ipairs(order) do

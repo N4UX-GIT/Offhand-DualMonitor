@@ -2381,6 +2381,10 @@ SlashCmdList["OFFHAND"] = function(msg)
     elseif cmd == "diag" or cmd == "metrics" or cmd == "info" then
         local reportMode, reportAction = strsplit(" ", strtrim(arg or ""), 2)
         reportMode, reportAction = reportMode or "", strtrim(reportAction or "")
+        if cmd=="diag" and reportAction=="" and Offhand.SupportDiagnostics
+            and (reportMode=="" or reportMode=="advanced" or reportMode=="capture") then
+            return Offhand.SupportDiagnostics.Print(reportMode)
+        end
         if reportMode == "bars" and reportAction == "" and Offhand.WrathActionBars then
             Offhand.WrathActionBars:Report()
             return

@@ -53,6 +53,7 @@ local function Display()
         if metrics.gamePixelLeft and metrics.gamePixelWidth then
             setup = setup..string.format(" | game x=%.0f width=%.0f",metrics.gamePixelLeft,metrics.gamePixelWidth)
         end
+        if metrics.companionVersion then setup=setup.." | writer "..Token(metrics.companionVersion) end
     end
     return string.format("%s | UI %.0fx%.0f | Mainhand %.0f,%.0f %.0fx%.0f | workspaces %d",
         rect.isSpanned and "span" or "single",rect.screenWidth,rect.screenHeight,
@@ -61,7 +62,7 @@ end
 
 -- The snapshot is rebuilt on demand. Keep the Discord block below one
 -- message even for a heavily modified UI. Prioritize current problems.
-function Support.Run()
+function Support.Run(advanced)
     local s = Offhand.AddonResilience:Inspect()
     local ok, display, mismatch = pcall(Display)
     if not ok or not display then
@@ -69,6 +70,17 @@ function Support.Run()
         s.issues = s.issues + 1
     elseif mismatch then
         s.issues = s.issues + 1
+    end
+    local extra, measured = {}, 0
+    if Offhand.SupportChecks and ok and not mismatch and display~="Check display bounds" then
+        local success, lines, warnings, count = pcall(Offhand.SupportChecks.Run,advanced)
+        if success then
+            extra, measured = lines, count
+            s.issues = s.issues + warnings
+        else
+            s.issues = s.issues + 1
+            extra[1] = "Frame checks unavailable"
+        end
     end
     local version, build = GetBuildInfo()
     local modeOK, pad = pcall(Offhand.API.IsGamepadUIEnabled)
@@ -81,8 +93,8 @@ function Support.Run()
             ..(Offhand.db and Offhand.db.enabled and " | enabled" or " | inactive")
             ..(InCombatLockdown and InCombatLockdown() and " | combat" or ""),
         display,
-        string.format("Registered %d (callbacks %d) | saved %d (waiting %d) | findings %d",
-            s.registered,s.callbacks,s.rules,s.waiting,s.issues),
+        string.format("Registered %d (callbacks %d) | saved %d (waiting %d) | measured %d | findings %d",
+            s.registered,s.callbacks,s.rules,s.waiting,measured,s.issues),
     }
     local function Append(label, items, limit)
         if #items == 0 then return end
@@ -103,9 +115,32 @@ function Support.Run()
     for _, name in ipairs(Sorted(s.loaded)) do
         modules[#modules+1] = name.." "..s.loaded[name]
     end
-    Append("Check", issues, 680)
-    Append("Loaded", modules, 710)
+    Append("Check", issues, 360)
+    local used=#table.concat(rows,"\n")
+    local limit=1870-math.min(#table.concat(modules,", ")+10,advanced and 140 or 360)
+    for i,line in ipairs(extra) do
+        if used+#line+1>limit then
+            rows[#rows+1]="(+"..(#extra-i+1).." more)"
+            break
+        end
+        rows[#rows+1]=line
+        used=used+#line+1
+    end
+    Append("Loaded", modules, 1870-#table.concat(rows,"\n"))
     return table.concat(rows,"\n"), s.issues, #modules, s.waiting, mismatch
+end
+
+function Support.Print(mode)
+    if mode=="capture" then
+        if Offhand.SupportChecks.Start(function() Support.Print("") end) or Offhand.SupportChecks.Running() then
+            Offhand:Print(L.DIAG_RUNNING)
+        else Offhand:Print(L.DIAG_FAIL) end
+        return
+    end
+    local ok,report=pcall(Support.Run,mode=="advanced")
+    if not ok then Offhand:Print(L.DIAG_FAIL); return end
+    for line in report:gmatch("[^\n]+") do Offhand:Print("%s",line) end
+    Offhand:Print(L.DIAG_MORE)
 end
 
 function Support.Create(parent, createCard, resize)
@@ -138,19 +173,28 @@ function Support.Create(parent, createCard, resize)
     end
     card:SetHeight(SetStatus(L.DIAG_INTRO)+44)
     selectReport:SetScript("OnClick", Select)
-    run:SetScript("OnClick",function()
-        local ok, result, issues, loaded, waiting, mismatch = pcall(Support.Run)
+    local checks=Offhand.SupportChecks
+    local details, capture, advanced
+    local function Draw()
+        local ok, result, issues, loaded, waiting, mismatch = pcall(Support.Run,advanced)
         if not ok then
             if box then box:ClearFocus(); box:Hide() end
             report = nil
             selectReport:Hide()
-            card:SetHeight(SetStatus(L.DIAG_FAIL)+44)
+            card:SetHeight(SetStatus(L.DIAG_FAIL)+(checks and 76 or 44))
             resize(card)
             return
         end
         local status = issues==0 and "|cff72dd92"..L.DIAG_CLEAR or "|cffffc45c"..string.format(L.DIAG_WARN,issues)
         local hint = mismatch and ("\n"..L.TOPOLOGY_MISMATCH) or ""
-        local y = SetStatus(status.."|r  "..string.format(L.DIAG_RESULT,loaded,waiting)..hint.."\n"..L.DIAG_COPY)
+        local running=checks and checks.Running()
+        local y = SetStatus(status.."|r  "..string.format(L.DIAG_RESULT,loaded,waiting)..hint.."\n"..
+            (running and L.DIAG_RUNNING or L.DIAG_COPY))
+        if checks then
+            details:SetText(advanced and L.DIAG_SUMMARY or L.DIAG_DETAILS)
+            capture:SetText(running and L.DIAG_BUSY or L.DIAG_CAPTURE)
+            y=y+66
+        end
         if not box then
             box = Controls.CreateFrame("EditBox",nil,card)
             box:SetAutoFocus(false)
@@ -176,8 +220,28 @@ function Support.Create(parent, createCard, resize)
         local height = Controls.MeasureWrappedText(measure,report,630,15)+20
         box:SetHeight(height)
         selectReport:Show()
-        card:SetHeight(y+height+48)
+        card:SetHeight(y+height+(checks and 14 or 48))
         resize(card)
+    end
+    run:SetScript("OnClick",function() advanced=false; Draw() end)
+    if not checks then return card end
+    details,capture=Button(L.DIAG_DETAILS),Button(L.DIAG_CAPTURE)
+    local function Position(y)
+        for i,b in ipairs({run,selectReport,details,capture}) do
+            b:ClearAllPoints()
+            b:SetWidth(311)
+            b:SetPoint("TOPLEFT",14+((i-1)%2)*320,-y-math.floor((i-1)/2)*31)
+        end
+        return y
+    end
+    local original=SetStatus
+    SetStatus=function(message) return Position(original(message)) end
+    card:SetHeight(SetStatus(L.DIAG_INTRO)+76)
+    details:SetScript("OnClick",function() advanced=not advanced; Draw() end)
+    capture:SetScript("OnClick",function()
+        if checks.Start(function()
+            if card:IsVisible() then Draw() else capture:SetText(L.DIAG_CAPTURE) end
+        end) or checks.Running() then Draw() else Offhand:Print(L.DIAG_FAIL) end
     end)
     return card
 end

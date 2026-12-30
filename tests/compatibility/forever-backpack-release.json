@@ -9,17 +9,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 forever-qa10d",
-  "package_sha256": "bc832c13bc21c779a6c917282f6c6be4bc87f243eef93ab8dd1c7e5f3a477226",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa10e",
+  "package_sha256": "0e8fce763863c2d43f3e08f6dc51f1a3b8d588501e384b27840c2c513d709e2c",
   "cases": {
-    "native-to-baganator": "B opened the combined bag at 12:32:05. Re-enabled Baganator 879 with it visible. Single view appeared on the workspace before input at 12:32:15.",
-    "bag-key-keep-open": "Enabled keep-open at 12:32:24. After B the single view remained at (1963.71, 687.94), size 572.25 by 735 at 12:32:35.",
-    "closed-reload-and-reopen": "Used the Baganator close button. Native and replacement bags were closed at 12:32:36 and after reload at 12:32:53. B reopened the same rectangle. Restored the original toggle at 12:33:11."
+    "native-to-baganator": "B opened the stock combined backpack. With it visible at 13:49:03, re-enabled Baganator 879. Single view appeared on the workspace at 13:49:13 before input.",
+    "bag-key-keep-open": "Enabled keep-open at 13:49:21. After B, the single view remained at (1963.71, 687.94), size 572.25 by 735 at 13:49:23.",
+    "closed-reload-and-reopen": "Used the Baganator close button. Native and replacement bags were closed at 13:49:25 and after reload at 13:49:36. B reopened the same rectangle. Restored the original toggle at 13:49:44."
   },
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa10c.json",
-  "evidence": "docs/audits/forever-reload-1227/qa10d-discord.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa10d.json",
+  "evidence": "docs/audits/forever-reload-1227/qa10e-diagnostics.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10d",
+    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10e",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -27,22 +27,24 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Ordinary span with right Mainhand and two 2560 by 1440 displays, keyboard Modern. All 284 observations in sessions 1 to 17 recorded zero current-session BugGrabber errors, blocked or forbidden actions and resilience issues. The separate minimal Titan and RestedXP control is documented in the report.",
+  "observations": "Ordinary span with right Mainhand and two 2560 by 1440 displays, keyboard Modern. All 179 observations in sessions 2 to 11 recorded zero current-session BugGrabber errors, blocked or forbidden actions and resilience issues.",
   "source_fingerprints": {
-    "Bridges/Baganator/Bags.lua": "4679042ef3fb746065ee8ead7225d14e171b0509b499d719f6b39cd6cd493e35",
+    "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
-    "Core/AddonResilience.lua": "de85bdbb99938162d08ff404c0651ff09c8d17dad96028288bc09729b88042c6",
+    "Core/AddonResilience.lua": "b96ce26056525be79bea0ed7935d5203df2a4bdf841e5f3bc5c2de713c6f7001",
     "Core/BagPersistence.lua": "316d0769e1aefc340dafb17532fe55afec6d23bfcdeef0fec336800ca46fa6d4",
-    "Core/Bridges.lua": "01764301b03e6c3e31f26467aa3de60d9b861be4c705a82c182e7a9c638bab70",
+    "Core/Bridges.lua": "136ff5e5d13f16efe321f7c5ad98a95ca5c253d4d7e0747b9878c6d66addd35b",
     "Core/Canvas.lua": "f049113ed2c28aede22deff698c223f355be604f15285cb54fa2c3f240c68cd6",
     "Core/CanvasBackpackState.lua": "0f5d644d7aa4ecb84f6959fe951517cffe02f857fe910b1f00858b9ca9cfe194",
     "Core/CanvasForeverBags.lua": "ae028fe0e182edbc5f0c9216496a6685a9483e3347152ff353a5f99fb31dd504",
     "Core/CanvasPanelLifecycle.lua": "8d81200f506ad0e15dd1b565e61ff03c8f6f33d9a23755a000fb30c550b23013",
-    "Core/Init.lua": "b41ac3a29cab4e1e7c0fe3d020504559c7f2a5e35f0858eb2e567332a728d22d",
+    "Core/Init.lua": "e9e282ba676ffa3a6bad1c0c373ac54f7241d012810423c1f9aa3323dfcefa26",
     "Core/MainhandEditMode.lua": "ad3be8d676729072fc080c4ac53d55c088cdea006bd67bd7775d93eeac552618",
     "Core/MainhandGamepad.lua": "12ed528f7e4141d561eeb76d424acce801e6594147649719c085b03484369b5a",
     "Core/PopupBounds.lua": "e8c56d82902f031217e554ae7969ee3914743d0fb9348242d9bfd5e3a366221c",
     "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
-    "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d"
+    "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d",
+    "Core/SupportChecks.lua": "1bbbe93af9eb8e9165a1fd8ef0e9ec29fd73418a38e3fc8c9090a92303129603",
+    "UI/SupportDiagnostics.lua": "151134f76a3c76030a8934a3ebb55a110d60634a5bb825723e28c73c91d55337"
   }
 }

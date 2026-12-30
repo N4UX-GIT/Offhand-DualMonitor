@@ -19,6 +19,8 @@ Use `/offhand diag addons` for a count of registered integrations and current-pr
 
 ## Standard for future integrations
 
+Registered integrations participate in the common version and failure report. For provider-specific checks, implement `bridge:CollectSupport(probe)` on the registered bridge. Only loaded matches run. Read existing frames and pass them to `probe:Frame("player", frame, nil, "main")` or use `probe:Value("scale", value)` for numeric or boolean facts. Use the roles and facts declared in `Core/SupportChecks.lua`. Reserve the main policy for frames that belong exclusively on Mainhand. Leave it unset for custom placements on either display. Keep the method cheap, read-only and safe to repeat. Never create a frame, read chat text, change an anchor or open a window to measure it. Add a regression to `tests/support-context.lua` for each new condition.
+
 Start with the smallest applicable path. Register facts with `API.RegisterAddonData`.
 Use `API.RegisterBridge` for callbacks, map and bag providers. For a built-in
 default window, use the shared helper after the client and addon availability checks.

@@ -70,14 +70,19 @@ local function Failed(previous, retryable)
     return failure
 end
 
+local function Observe(id,event)
+    if Offhand.SupportChecks then pcall(Offhand.SupportChecks.Observe,id,event) end
+end
 local function Result(id, operation, retryable, handler, ok, ...)
     local issues = faults[id]
     if not ok then
         issues = issues or {}
         faults[id] = issues
+        if not issues[operation] then Observe(id,"failed") end
         issues[operation] = Failed(issues[operation], retryable)
         if retryable then issues[operation].handler = handler end
     elseif issues then
+        if issues[operation] then Observe(id,"recovered") end
         issues[operation] = nil
         if not next(issues) then faults[id] = nil end
     end
@@ -192,6 +197,7 @@ function R:ApplyDefault(id, name, frame, target, original, second, previousSecon
     if failure and failure.frame ~= frame then failure = nil end
     if failure and failure.retry and Now() < failure.retry then return false end
     if self:Anchor(frame, target, original, second, previousSecond, tolerance or .6, inPlace) then
+        if failure then Observe(id,"restored") end
         if issues then
             issues[operation] = nil
             if not next(issues) then faults[id] = nil end
@@ -200,6 +206,7 @@ function R:ApplyDefault(id, name, frame, target, original, second, previousSecon
     end
     issues = issues or {}
     faults[id] = issues
+    if not failure then Observe(id,"rejected") end
     failure = Failed(failure, true)
     failure.frame = frame
     issues[operation] = failure

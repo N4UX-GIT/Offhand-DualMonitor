@@ -713,4 +713,7 @@ if SlashCmdList then
     SlashCmdList.OFFHANDPADCHAT = function(msg) API.CallBridgeFeature("Chattynator","padChat",PadCommand,msg) end
 end
 
+function bridge:CollectSupport(probe)
+    probe:Frame("chat",PrimaryWindow())
+end
 API.RegisterBridge("Chattynator", bridge)

@@ -229,6 +229,25 @@ function bridge:BeginSession()
     C_Timer.After(1, function() API.CallBridgeFeature("Titan", "settleShortBars", settle) end)
 end
 
+function bridge:CollectSupport(probe)
+    if not Titan_G or not TitanBarDataVars then return end
+    probe:Value("restores",restored)
+    local function read(name,kind,slot)
+        local data,v=TitanBarData[name],TitanBarDataVars[name]
+        if not data or data.frame_name~=name or not v or not v.show then return end
+        if kind=="short" and data.user_move then
+            probe:Frame(kind,_G[name],slot)
+        elseif kind=="standard" and data.user_move==false then
+            probe:Frame(kind,_G[name],slot,Shared.IsLoaded("TitanOffhand") and "observe" or "main")
+        end
+    end
+    for i,suffix in ipairs({"Bar","Bar2","AuxBar","AuxBar2"}) do
+        read("Titan_Bar__Display_"..suffix,"standard",i)
+    end
+    for i=1,10 do read(("Titan_Bar__Display_Short%02d"):format(i),"short",i) end
+    if Titan_G.vars and Titan_G.vars.PanelGet then probe:Value("scale",Titan_G.vars.PanelGet("Scale")) end
+end
+
 function bridge:GetDiagnostics()
     if Titan_G then return Shared.Describe("TitanBars", fitter) .. " TitanShortRestores=" .. restored end
 end

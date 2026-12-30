@@ -61,12 +61,19 @@ The snapshot must be new and outside AddOns. Compare it with the checked-in inve
 
 ## Running the Help checks
 
+Use `/offhand diag` for the same summary in chat. **Details** or `/offhand diag advanced` adds visible frame bounds. **Capture changes (10s)** or `/offhand diag capture` samples at quarter-second intervals while you reproduce a problem. Stay logged in until the report updates. Reloading clears the history. For a login issue, run the check after the HUD settles. Use `/offhand diag full` for the older extended output.
+
 Open Offhand from its minimap icon. Choose **Help & recovery → Run diagnostics**. The report appears in the same tab. Choose **Select report** and press **Ctrl+C** on Windows or **Cmd+C** on macOS. Paste the text into a support conversation when you are ready. Nothing is uploaded. The report is in English so support can compare results across languages. The controls and guidance use the game locale.
 
 Run the checks while the affected window is visible. After an update, compare a fresh report with the one from the failing session. No addon is enabled, no window is opened, no position is applied, and no profile is saved by the check.
 
 | Result | How to read it |
 | --- | --- |
+| px from bottom left | Each rectangle gives x,y and width × height in client pixels. W1 is the first workspace. Unused area can come from aim alignment or unequal displays. The client display list alone cannot identify the desktop arrangement. |
+| Measured | Visible frames inspected by supported checks. Other windows may exist. Checks pause during combat and Edit Mode. |
+| Earlier | Recent changes in this UI session. Movement can be intentional. Observations are sampled, so brief flickers can be missed. |
+| Map | The scale owner, Auto-Fit or fixed size and canvas zoom help distinguish window sizing from zooming into the map. |
+| Titan and RestedXP | Inspect bar and arrow bounds against the display rectangles. A custom position can be valid anywhere inside a display. |
 | Window, Companion, scale and Mainhand | The first rectangle uses UI coordinates. Window size, game x and width use physical pixels. A padded gamepad span can be wider than both displays together. Check an unexpected mismatch against Companion. |
 | Registered and callbacks | Offhand counts registrations seen in the session. Some integrations provide only rules. The count can include unloaded providers. |
 | Loaded | Recognized active modules and safe version strings. This excludes unrelated addons and can omit aliases. A question mark means unknown or unsuitable metadata. |

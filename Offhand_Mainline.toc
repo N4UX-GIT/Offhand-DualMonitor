@@ -111,6 +111,7 @@ Core\EditModeLibrary.lua
 UI\EditModeLibrary.lua
 
 # UI & Themes
+Core\SupportChecks.lua
 UI\AddonScannerOptions.lua
 UI\Themes.lua
 UI\Controls.lua
