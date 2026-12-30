@@ -3,23 +3,23 @@
   "hash_mode": "utf8-lf",
   "id": "forever-backpack-release",
   "scope": "Blizzard to Baganator handoff, Offhand bag-key behavior and saved visibility across reload",
-  "companion_sha256": "e8fd89a01d7a80cd61e310678ae791556b757ab368610c088d071f8894c9f415",
+  "companion_sha256": "c94144b4c7589963da98ac64f26a20ada904789ab360c097556af4cd060ceee4",
   "deferred": [
     "Merchant and bank sessions, controller input, item interactions and combat."
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 forever-qa10e",
-  "package_sha256": "0e8fce763863c2d43f3e08f6dc51f1a3b8d588501e384b27840c2c513d709e2c",
+  "candidate": "Offhand 2.1.5-beta.56 visual-qa10e-release-check",
+  "package_sha256": "1bec3db45e5904a55f055a359c1a184c5dc86bb4c9a08590927837adaae15896",
   "cases": {
-    "native-to-baganator": "B opened the stock combined backpack. With it visible at 13:49:03, re-enabled Baganator 879. Single view appeared on the workspace at 13:49:13 before input.",
-    "bag-key-keep-open": "Enabled keep-open at 13:49:21. After B, the single view remained at (1963.71, 687.94), size 572.25 by 735 at 13:49:23.",
-    "closed-reload-and-reopen": "Used the Baganator close button. Native and replacement bags were closed at 13:49:25 and after reload at 13:49:36. B reopened the same rectangle. Restored the original toggle at 13:49:44."
+    "native-to-baganator": "B opened the native combined bag. Enabled Baganator 879 at 16:32:55 with that bag visible. Its single view appeared on Offhand before bag input at 16:33:06.",
+    "bag-key-keep-open": "Enabled keep-open at 16:33:12 and pressed B. Single view stayed at (1963.71, 687.94), size 572.25 by 735 at 16:33:15.",
+    "closed-reload-and-reopen": "Clicked the Baganator close button. Native and replacement bags were closed at 16:33:26 and after reload at 16:33:42. B reopened the same rectangle at 16:33:45. Restored the original toggle at 16:33:46."
   },
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa10d.json",
-  "evidence": "docs/audits/forever-reload-1227/qa10e-diagnostics.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa10e.json",
+  "evidence": "docs/audits/forever-reload-1227/visual-qa10e-release-check.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10e",
+    "Offhand": "Offhand 2.1.5-beta.56 visual-qa10e-release-check",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -27,7 +27,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Ordinary span with right Mainhand and two 2560 by 1440 displays, keyboard Modern. All 179 observations in sessions 2 to 11 recorded zero current-session BugGrabber errors, blocked or forbidden actions and resilience issues.",
+  "observations": "Right Mainhand, two 2560 by 1440 displays, keyboard Modern. Across 203 samples in 13 sessions the only blocked action was a timer reload by the external QA observer in session 5. Excluded that attempt and repeated the interruption via a temporary key binding. All other sessions had zero current-session BugGrabber errors and blocked or forbidden actions. No resilience issues or bag or chat bridge errors were recorded.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -45,6 +45,10 @@
     "Core/WorkspaceBehavior.lua": "badf31b699ff1f78f0f2154a2ae040d2af14edab3da6f9948f2cde1d41622eac",
     "Core/WorkspaceToggleKeys.lua": "d0dc2c3ab8cacc5b6a6d1f2822517aaf55e666b0178ed40bb8e26c15fadf703d",
     "Core/SupportChecks.lua": "1bbbe93af9eb8e9165a1fd8ef0e9ec29fd73418a38e3fc8c9090a92303129603",
-    "UI/SupportDiagnostics.lua": "151134f76a3c76030a8934a3ebb55a110d60634a5bb825723e28c73c91d55337"
+    "UI/SupportDiagnostics.lua": "151134f76a3c76030a8934a3ebb55a110d60634a5bb825723e28c73c91d55337",
+    "UI/SetupVisuals.lua": "954bd824d3ed27fd9e8f3eddbfaa1bac30049c14f852711357cf86456cfdef14",
+    "UI/Onboarding.lua": "ca256158536aa000c322e40c757290d2c42ade2c2ee30466ddb4ff851eaafe94",
+    "UI/Wizard.lua": "e591c375afb5f0af7982439bd6151877b82e5840565d3c62d555841a720471b3",
+    "UI/Controls.lua": "e9f7cd4046e617f2bd57cf3263d3a7485a4ca249f7e0f94d2eee97584d690436"
   }
 }

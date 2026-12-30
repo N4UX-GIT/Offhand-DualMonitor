@@ -1,8 +1,18 @@
 # Visual onboarding on QA10e R2
 
+## Step headings and release checks
+
+The current private build is `aaf0129d` in `dist/visual-qa10e-release-check`.
+The add-on now places step counters on their own line with short gold rules.
+The [30 December report](audits/forever-reload-1227/visual-qa10e-release-check.md)
+covers the guide, practice examples and wizard, both fresh release checks,
+the 203 live measurements and SHA-256 hashes for the exact packages.
+Cropped examples are in the local build's `qa` directory. Earlier test
+results and their outstanding checks below describe the earlier ZIPs.
+
 ## Compact controls follow-up
 
-The current private build is `f38b9499` in `dist/visual-qa10e-compact`.
+The compact control build was `f38b9499` in `dist/visual-qa10e-compact`.
 The original visual build and its results are preserved below. No Companion
 code changed. The local complete ZIP uses the same tested Companion binary.
 

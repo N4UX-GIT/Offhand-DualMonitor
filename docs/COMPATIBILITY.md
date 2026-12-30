@@ -1572,6 +1572,8 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
+The [30 December visual QA10e pass](audits/forever-reload-1227/visual-qa10e-release-check.md) verified the three backpack cases, interrupted restoration, full restart and explicit Character close on the same ZIP as the new onboarding step headings. The report includes the observer retry and [measured panel positions](audits/forever-reload-1227/visual-qa10e-release-check.csv).
+
 The [30 December QA10e pass](audits/forever-reload-1227/qa10e-diagnostics.md) repeated all three backpack cases, interrupted workspace restoration and a full exit and relaunch. It also compared the dynamic Help report and slash command with independent frame measurements. See [running the Help checks](BRIDGE_UPDATES.md#running-the-help-checks) for the copy workflow and limits.
 
 The [30 December QA10d pass](audits/forever-reload-1227/qa10d-discord.md) repeated the backpack, interrupted restore and full restart cases on right Mainhand. It also checked RestedXP reset and custom anchors, Titan Panel short bars, windowed World Map sizing and EllesmereUI with aim alignment on and off. The report separates live measurements from the simulated stacked display tests.
