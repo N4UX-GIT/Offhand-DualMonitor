@@ -1813,3 +1813,4 @@ L["START_RESUME"] = "/offhand guide로 설정을 계속하세요. 제거하기 �
 L["TOUR_REPLAY"] = "미리보기 다시 재생"
 L["TOUR_REDUCE"] = "동작 줄이기"
 L["TOUR_ENABLE"] = "동작 켜기"
+L["TOUR_MAP_READY"] = "지도가 Offhand에 표시됩니다."

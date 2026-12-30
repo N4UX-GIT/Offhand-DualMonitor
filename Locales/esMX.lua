@@ -1810,3 +1810,4 @@ L["START_RESUME"] = "Continúa con /offhand guide. Antes de desinstalar Offhand,
 L["TOUR_REPLAY"] = "Repetir vista previa"
 L["TOUR_REDUCE"] = "Reducir movimiento"
 L["TOUR_ENABLE"] = "Activar movimiento"
+L["TOUR_MAP_READY"] = "El mapa está en Offhand."

@@ -49,8 +49,10 @@ local d=StaticPopupDialogs.OFFHAND_WORKSPACE_READY
 assert(d.button1==addon.L.START_MAP and d.button2==addon.L.WHATS_NEW_DONE and d.button3==addon.L.SCAN_TITLE)
 assert(not OffhandCharDB.wizardWorkspaceReadyPending and moved==0)
 d.OnAlt(); assert(selected=="scanner")
-d.OnAccept(); assert(moved==1 and WorldMapFrame.shown)
-signature="B"; d.OnAccept(); assert(moved==1 and selected=="settings")
+local feedback
+addon.Print=function(_,text) feedback=text end
+d.OnAccept(); assert(moved==1 and WorldMapFrame.shown and feedback==addon.L.TOUR_MAP_READY)
+signature="B"; d.OnAccept(); assert(moved==1 and selected=="settings" and feedback==addon.L.WORKSPACE_PLAN_CHANGED)
 signature="A"; locked=true; assert(not map:OpenFirstMap(offer)); locked=false
 for _,key in ipairs({"main","work","rule","missing"}) do active[key]={}; assert(not map:FirstMapOffer()); active[key]=nil end
 addon.db.workspacePanelRoutes={map="SECOND"}

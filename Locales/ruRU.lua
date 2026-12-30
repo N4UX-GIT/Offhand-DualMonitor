@@ -1813,3 +1813,4 @@ L["START_RESUME"] = "Продолжить настройку можно чере
 L["TOUR_REPLAY"] = "Повторить показ"
 L["TOUR_REDUCE"] = "Уменьшить движение"
 L["TOUR_ENABLE"] = "Включить движение"
+L["TOUR_MAP_READY"] = "Карта на экране Offhand."

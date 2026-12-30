@@ -1838,3 +1838,4 @@ L["START_RESUME"] = "You can resume setup with /offhand guide. For permanent rem
 L["TOUR_REPLAY"] = "Replay preview"
 L["TOUR_REDUCE"] = "Reduce motion"
 L["TOUR_ENABLE"] = "Enable motion"
+L["TOUR_MAP_READY"] = "Your map is on Offhand."

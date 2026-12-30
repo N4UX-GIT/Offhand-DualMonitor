@@ -1813,3 +1813,4 @@ L["START_RESUME"] = "输入 /offhand guide 继续设置。卸载前请先在游�
 L["TOUR_REPLAY"] = "重播预览"
 L["TOUR_REDUCE"] = "减少动态效果"
 L["TOUR_ENABLE"] = "启用动态效果"
+L["TOUR_MAP_READY"] = "地图已移至 Offhand。"

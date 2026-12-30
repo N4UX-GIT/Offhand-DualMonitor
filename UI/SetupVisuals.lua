@@ -210,7 +210,38 @@ local function AddPlayback(art, width)
     art:SetScript("OnShow", function(self) self:RefreshMotion() end)
 end
 
+-- Animate the existing marker only when the recommendation changes.
+-- Never retarget focus, hook a native button or delay a click.
+function Visuals:CueAction(button, active)
+    local arrow = button.recommendationArrow
+    if not arrow or not arrow.SetAlpha then return end
+    local cue = button.setupCue
+    if not active or not CanAnimate() then
+        if cue then cue:Hide() end
+        return
+    end
+    if not cue then
+        cue = Controls.CreateFrame("Frame", nil, button)
+        cue:EnableMouse(false)
+        cue:SetScript("OnHide", function(self)
+            self:SetScript("OnUpdate", nil)
+            arrow:SetAlpha(1)
+        end)
+        button.setupCue = cue
+    end
+    cue.elapsed = 0
+    cue:SetScript("OnUpdate", function(self, dt)
+        self.elapsed = self.elapsed + dt
+        if self.elapsed >= .36 or not CanAnimate() then self:Hide(); return end
+        arrow:SetAlpha(.4 + self.elapsed / .6)
+    end)
+    cue:Show()
+end
+
 local readyCue
+function Visuals:HideWorkspaceReady()
+    if readyCue then readyCue:Hide() end
+end
 
 function Visuals:ShowWorkspaceReady(metrics)
     if not metrics or not metrics.isSpanned then return end
@@ -227,7 +258,7 @@ function Visuals:ShowWorkspaceReady(metrics)
                 self:Hide()
                 return
             end
-            self:SetAlpha(math.min(1, self.elapsed / .25, 6 - self.elapsed))
+            self:SetAlpha(Reduced() and 1 or math.min(1, self.elapsed / .25, 6 - self.elapsed))
         end)
     end
     for _, frame in pairs(readyCue.regions) do frame:Hide() end
@@ -243,11 +274,11 @@ function Visuals:ShowWorkspaceReady(metrics)
             local frame = readyCue.regions[i]
             if not frame then
                 frame = Surface(readyCue)
-                frame:SetBackdropColor(1, .75, .15, .07)
-                frame:SetBackdropBorderColor(1, .79, .30, .75)
+                frame:SetBackdropColor(.08, .61, .58, .06)
+                frame:SetBackdropBorderColor(teal[1], teal[2], teal[3], .85)
                 frame.label = Text(frame, 1, "GameFontHighlightLarge")
                 frame.label:SetPoint("CENTER", frame, "CENTER", 0, 0)
-                frame.label:SetTextColor(1, .92, .68, 1)
+                frame.label:SetTextColor(.74, 1, .95, 1)
                 readyCue.regions[i] = frame
             end
             frame:ClearAllPoints()
@@ -262,7 +293,7 @@ function Visuals:ShowWorkspaceReady(metrics)
     end
     if shown then
         readyCue.elapsed = 0
-        readyCue:SetAlpha(0)
+        readyCue:SetAlpha(Reduced() and 1 or 0)
         readyCue:Show()
     else
         readyCue:Hide()

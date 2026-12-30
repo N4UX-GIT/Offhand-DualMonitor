@@ -136,7 +136,10 @@ function Wizard:ShowPendingWorkspaceReady()
         dialog.OnAccept = function()
             if InCombatLockdown and InCombatLockdown() then Offhand:Print(L.ONBOARD_GUIDE_COMBAT); return end
             if PlacementFailure() then Offhand:Print(L.ONBOARD_STATUS_NOT_SPANNED); return end
-            if not map:OpenFirstMap(offer) then
+            if Offhand.SetupVisuals then Offhand.SetupVisuals:HideWorkspaceReady() end
+            if map:OpenFirstMap(offer) then
+                Offhand:Print(L.TOUR_MAP_READY)
+            else
                 Offhand:Print(L.WORKSPACE_PLAN_CHANGED)
                 if Offhand.Options and Offhand.Options.ShowMapSettings then Offhand.Options:ShowMapSettings() end
             end

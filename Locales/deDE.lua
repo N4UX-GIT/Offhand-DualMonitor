@@ -1810,3 +1810,4 @@ L["START_RESUME"] = "Mit /offhand guide setzt du die Einrichtung fort. Vor der D
 L["TOUR_REPLAY"] = "Vorschau wiederholen"
 L["TOUR_REDUCE"] = "Bewegung reduzieren"
 L["TOUR_ENABLE"] = "Bewegung aktivieren"
+L["TOUR_MAP_READY"] = "Deine Karte ist auf Offhand."

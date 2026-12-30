@@ -1810,3 +1810,4 @@ L["START_RESUME"] = "Reprenez avec /offhand guide. Avant de désinstaller Offhan
 L["TOUR_REPLAY"] = "Revoir l’aperçu"
 L["TOUR_REDUCE"] = "Réduire les animations"
 L["TOUR_ENABLE"] = "Activer les animations"
+L["TOUR_MAP_READY"] = "Votre carte est sur Offhand."

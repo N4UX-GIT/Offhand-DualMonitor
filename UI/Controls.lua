@@ -124,6 +124,7 @@ function Controls.SetRecommendedButton(button, recommended)
         local enabled=button:IsEnabled()
         recommended=recommended and enabled and enabled~=0
     end
+    local wasPrimary = button.uiPrimary
     button.uiPrimary = recommended and true or nil
     if button.SetNormalFontObject then
         button:SetNormalFontObject("GameFontHighlight")
@@ -141,6 +142,9 @@ function Controls.SetRecommendedButton(button, recommended)
         arrow:SetTextColor(1,.82,.12,1)
         if recommended then if arrow.Show then arrow:Show() end
         elseif arrow.Hide then arrow:Hide() end
+    end
+    if wasPrimary ~= button.uiPrimary and Offhand.SetupVisuals and Offhand.SetupVisuals.CueAction then
+        Offhand.SetupVisuals:CueAction(button, button.uiPrimary)
     end
     local text=button.GetFontString and button:GetFontString()
     if text and text.SetPoint then
