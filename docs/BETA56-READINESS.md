@@ -2,9 +2,10 @@
 
 30 December 2026 · **Hold public release. Ready for attended QA.**
 
-Use `dist/paired-visual-qa10e-upgrade` for continued private QA. It fixes an
-upgrade prompt collision in `dist/paired-visual-qa10e-recovery`. Earlier builds
-are evidence archives. Nothing was published, uploaded, tagged or deployed.
+Use `dist/paired-visual-qa10e-loop2` for private QA. This revision keeps the
+guide and both secondary dialogs on one display during first setup. It also
+loops the illustrations and removes Practice. Earlier builds remain evidence
+archives. Nothing was published, uploaded, tagged or deployed.
 
 The tested build pairs add-on **2.1.5-beta.56** with a private Windows
 **2.1.9-beta.10**. The public manifests and portable links still specify Beta 9.
@@ -22,35 +23,41 @@ Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
 
-See the [test steps, package scope and limitations](audits/forever-reload-1227/visual-qa10e-upgrade.md).
-The clean Companion path ran on the preceding ZIP. The clean manual path,
-repeated upgrade and both release receipts used the corrected ZIP.
+See the [fresh run on the current ZIP](audits/forever-reload-1227/visual-qa10e-loop2.md).
+The [preceding ZIP](audits/forever-reload-1227/visual-qa10e-upgrade.md) covers
+the separate manual setup, upgrade and legacy scale tests below.
 
-- [x] **Fresh setup with Companion.** Backup prompt, Export dialog, pause and
-  resume, alternate routes, Identify command, Mainhand selection, cancel,
-  timed rollback, span, reload, layout confirmation, first map and Restore Window.
-- [x] **Fresh setup without Companion.** On the corrected ZIP, completed a
+- [x] **Fresh setup with Companion on the current ZIP.** Checked backup,
+  pause and resume, direct setup, span, pre-reload side switch, both clarity
+  results and Show WoW regions. Reload placed the guide on left Mainhand.
+  Confirmed, deferred HUD creation, opened the first map and dismissed the
+  reminder with Later. Checked map persistence, absence of repeated prompts
+  and Restore Window. The alternate path, Identify, cancellation and timed
+  rollback ran on the first looping build before the secondary dialog fix.
+- [x] **Fresh setup without Companion.** On the preceding ZIP, completed a
   wide-window split with manual placement, reload, confirmation, Back,
   calibration, 70% scale and map restoration. Both routes deferred HUD creation.
-- [x] **Beta 55 to Beta 56 add-on upgrade.** Built a real Beta 55 save with
-  two distinct profiles. Verified the saved map policy, colors, selection,
+- [x] **Beta 55 upgrade on the preceding ZIP.** Built a real Beta 55 save
+  with two distinct profiles. Verified the saved map policy, colors, selection,
   setup and deferred HUD. Repeated from the identical save after fixing the
   stacked prompts. What's New closed before the HUD choice and neither
   repeated on reload. The Companion executable stayed fixed throughout.
 - [x] **Legacy scale recovery.** A disposable older-state fixture offered a
   70% preview, timed out to 64% and preserved a deliberate 70% save on just
   the selected profile. An ordinary Beta 55 upgrade skipped the review.
-- [x] **Motion and localization sample.** Verified Reduce Motion persistence
-  and four static practice steps. Replayed the 13-step German Companion
-  tutorial with Back and keyboard advancement. Verified minimize and the
-  duplicate-launch warning.
-- [x] **Displays.** Both Mainhand orientations, portrait test and Undo,
-  readiness guard, manual restart and a second restart with automatic span.
+- [x] **Motion and Help.** Verified the revised artwork, Windowed Mode
+  highlight, uncluttered Help handbook, Reduce motion persistence and the
+  static scale example. The prior German Companion tutorial and duplicate
+  launch tests used the same Windows executable.
+- [x] **Displays.** Verified both Mainhand orientations, the readiness guard,
+  manual re-span and automatic span after opt-in. The earlier run also covered
+  a portrait test and Undo.
 - [x] **Backpack and workspace.** Blizzard to Baganator, B keep-open, close,
   reload and reopen. All six rectangles matched after interruption and a full
   restart. Character stayed closed through another restart. OpenMap collapsed
   and reopened beside the bag. Closing one detached Prat pane left the other
-  in place. Chattynator loaded separately and retained its placement on reload.
+  in place. Chattynator loaded separately, accepted a reload command and left
+  the bag, map and quest pane in place.
 - [x] **Local site.** Desktop keyboard and reduced motion, nine emulated touch
   tours and three manual-placement links across phone and tablet viewports.
 - [x] **Private files.** Validated archives and the two current live receipts
@@ -60,11 +67,13 @@ repeated upgrade and both release receipts used the corrected ZIP.
 ### Attend these checks before sign-off
 
 - [ ] **Physical setup and HUD.** On a two-display system, follow the site
-  through the corrected Companion route. Verify the physical Identify labels
-  and Swap screens. Keep a backup, create a HUD copy in Edit Mode, check
+  through the corrected Companion route. Try a non-default Mainhand before
+  reload. Check the header switch and confirm both dialogs stay on the same
+  side. Verify the physical Identify labels and Swap screens. Keep a backup, create a HUD copy in Edit Mode, check
   action bars and unit frames on Mainhand, then restore the original HUD
   and single-display window. The current desktop has three displays.
-- [ ] **Motion and accessibility.** Check all illustrations and feedback for
+- [ ] **Motion and accessibility.** Check the pacing of repeat previews,
+  the Windowed Mode title bar and the static alternatives. Check feedback for
   placement, missing windows, zones, profiles, display and settings with
   Reduce Motion on and off. Check focus, large text, high contrast, a
   non-English game client and Windows animations disabled.
@@ -138,6 +147,10 @@ repeated upgrade and both release receipts used the corrected ZIP.
 
 ## Evidence and fixes
 
+These results include prior checks for unchanged components. The current run
+repeated the add-on suites, bridge audit, reviewed OpenMap replays, private
+packaging, site integrity and browser tour tests.
+
 | Area | Result |
 | --- | --- |
 | Add-on | 6 manifests, 292 runtime Lua files, 315 Lua suites and 112 Python tests passed. The 18 checker tests also passed in isolation. The bridge audit covered 185 Lua files across 148 integration folders and Shared. |
@@ -172,27 +185,37 @@ repeated upgrade and both release receipts used the corrected ZIP.
 
 ### What was observed live
 
-The [latest Forever run](audits/forever-reload-1227/visual-qa10e-upgrade.md)
-covers 1.60.1.71619 and runtime `c6af1850`. The active
+The [latest Forever run](audits/forever-reload-1227/visual-qa10e-loop2.md)
+covers 1.60.1.71619 and runtime `6c70b1eb`. The active
 [backpack](../tests/compatibility/forever-backpack-release.json) and
-[restart](../tests/compatibility/forever-workspace-restart.json) records now
-match the corrected ZIP. All 306 staged entries matched. The installed check
-covered 145 provider sources. Across 13 sessions, 189 workspace samples and
-125 interaction samples recorded no blocked actions, Lua errors, resilience
-issues or bag and chat bridge errors. The earlier recovery and drag checks
-remain [separate evidence](audits/forever-reload-1227/visual-qa10e-recovery.md).
+[restart](../tests/compatibility/forever-workspace-restart.json) records
+reference this private ZIP. All 305 staged entries matched. The installed
+check covered 145 provider sources. Across 11 regression sessions, 160
+workspace and 107 chat samples recorded no Lua errors, blocked actions,
+resilience issues or monitored bridge errors.
+
+**First-span limitation.** Until reload, WoW cannot read a new Companion
+layout. When a monitor pair matches, the guide starts on the known side
+or a provisional side. Use the header arrows if it guessed the wrong side.
+Clarity and regions follow the guide. The actual Mainhand takes over on
+reload. Unrecognized spans, unusual offsets and mixed display scaling
+still need physical checks.
+
+The [preceding upgrade](audits/forever-reload-1227/visual-qa10e-upgrade.md)
+and [earlier recovery and drag checks](audits/forever-reload-1227/visual-qa10e-recovery.md)
+remain separate evidence.
 
 ### Local package identities
 
 The corrected private build uses the same Windows EXE. Use these exact
 archives for continued QA. A byte change requires a new package check.
 
-| File in `dist/paired-visual-qa10e-upgrade` | SHA-256 |
+| File in `dist/paired-visual-qa10e-loop2` | SHA-256 |
 | --- | --- |
-| `Offhand-v2.1.5-beta.56-visual-qa10e-upgrade.zip` | `0C1873FB0F33A02E935A8959BAC7FD4B316A51C28C6138C8A6BA354D50042ED3` |
+| `Offhand-v2.1.5-beta.56-visual-qa10e-loop2.zip` | `E1886FE2E68BE423B8A13AF9E624A397BEFC98C57B4BFE59B76FA79BA271DDC7` |
 | `Offhand.exe` | `F73E945973A715158C8018942F73AEB8DC9D9A23A684C0E0592156C676697A1E` |
-| `Offhand-Companion-v2.1.9-beta.10-visual-qa10e-upgrade.zip` | `DAB460CC8AAA4D0057F4BBE4218AADEF436820CECBE4E80472F7E8A755C14130` |
-| `Offhand-Complete-v2.1.5-beta.56-visual-qa10e-upgrade.zip` | `96BBAFAA04F788053164FEB2FE20FADE662ABCFBEBADAFEEA64C12406A6DBBE0` |
+| `Offhand-Companion-v2.1.9-beta.10-visual-qa10e-loop2.zip` | `BF2FEE193707BC77E4ABE4DBF1F6C0B59D97BCD7EC9A2B76D883D1EBC83A3BD1` |
+| `Offhand-Complete-v2.1.5-beta.56-visual-qa10e-loop2.zip` | `FAB7F9824717A0B4116CFD2A287648183BE34589EE117C71C2FDAD518022DAC9` |
 
 Defender 1.469.40.0 found no threats in this private directory on 30 December.
 The portable EXE is unsigned. The earlier MSIX check used only the validation
@@ -200,7 +223,7 @@ identity `N4UX.OffhandCompanion.Validation`, version `1.0.0.0` and SHA-256
 `24BFDE9E96232C4A3B8B534DC1B272AE6699EB9B9890CB5BAC831283F25C520D`.
 The final signed package needs its own verification.
 
-The site links to [CurseForge Beta 55](https://www.curseforge.com/wow/addons/offhand/files/10521982),
+At the prior distribution check, the site linked to [CurseForge Beta 55](https://www.curseforge.com/wow/addons/offhand/files/10521982),
 [GitHub Beta 55](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.5-beta.55),
 the [Microsoft Store](https://apps.microsoft.com/detail/9PL4PW84Q90W) and
 [portable Beta 9](https://github.com/N4UX-GIT/Offhand-DualMonitor/releases/tag/v2.1.9-beta.9).

@@ -1,11 +1,23 @@
 # Visual onboarding on QA10e R2
 
-## Workspace feedback
+## Current private candidate
 
-Use the [release audit and manual checklist](BETA56-READINESS.md) for the
-current private bundle in `dist/paired-visual-qa10e-recovery`. It contains the
-exact tested addon and EXE with corrected Beta 56 documentation. The original
-live run used `318797ff` in `dist/visual-qa10e-recovery`.
+Use `dist/paired-visual-qa10e-loop2`. See the [release checklist](BETA56-READINESS.md)
+and [fresh Companion test](audits/forever-reload-1227/visual-qa10e-loop2.md).
+On a recognized first span, check the temporary side switch, display clarity
+and region labels before reload. The control disappears when WoW loads the
+actual Companion layout.
+
+Setup, Windowed Mode, HUD and workspace examples run for 1.25 seconds,
+then hold the final frame for the rest of a four-second cycle. Real actions,
+timers and notices do not repeat. The website honors reduced motion.
+The game setting is under **Appearance → Window colors & motion**.
+Verify both modes and that hidden illustrations stop updating. The Help
+handbook keeps its setup and recovery actions. The separate Practice card
+and replay icons have been removed.
+
+## Earlier workspace feedback
+
 The [follow-up report](audits/forever-reload-1227/visual-qa10e-recovery.md)
 covers the recovery placement fix, live drag tests and repeated release checks.
 
@@ -29,13 +41,8 @@ The compact control build was `f38b9499` in `dist/visual-qa10e-compact`.
 The original visual build and its results are preserved below. No Companion
 code changed. The local complete ZIP uses the same tested Companion binary.
 
-Open **/offhand → Appearance → Window colors & motion → Reduce motion**.
-The existing account preference still uses `OffhandDB.onboarding.reduceMotion`.
-Toggling it stops active previews and refreshes the guide and practice tour
-without applying the player's layout. Clearing it restores replay on
-animated examples. Static instructions and reduced-motion views have no
-replay target. The 18-unit arrow has a 26-unit click area, a highlight
-and a translated tooltip. Removing the footer saves 32 UI units.
+This earlier build used a replay icon and practice tour. The current build
+retains the same account setting, `OffhandDB.onboarding.reduceMotion`.
 
 ### Checks on 30 December 2026
 

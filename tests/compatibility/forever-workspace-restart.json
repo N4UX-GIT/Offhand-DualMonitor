@@ -12,26 +12,26 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 visual-qa10e-upgrade",
-  "package_sha256": "0c1873fb0f33a02e935a8959bac7fd4b316a51c28c6138c8a6ba354d50042ed3",
+  "candidate": "Offhand 2.1.5-beta.56 visual-qa10e-loop2",
+  "package_sha256": "e1886fe2e68be423b8a13af9e624a397befc98c57b4bfe59b76fa79ba271ddc7",
   "cases": [
-    "Six matching pane rectangles before and after reload at 20:11:05 and 20:11:15. Finder and Collections closed.",
-    "Session 5 missed the interruption window. Session 6 recorded the key reload at 20:12:00 before map, backpack or Character was visible. Session 7 restored all six at 20:12:10 and 20:12:21.",
-    "Full client exit at 20:12:23 and manual re-span from character selection. Session 8 restored all six before input at 20:15:02 and 20:15:13, Character above map. C closed Character and it stayed closed at 20:15:41.",
-    "Second exit and automatic span on process 24204. Session 10 kept Character closed at 20:17:20 and 20:17:31. Closing the empty east chat left west unchanged through reload in session 11."
+    "Session 3 at 22:34:12 and session 4 at 22:34:22 matched all six rectangles. Finder and Collections stayed closed.",
+    "Session 5 recorded the interruption at 22:34:38 with restore pending before map, backpack or Character was visible. Session 6 restored all six at 22:34:47 and 22:34:58.",
+    "Client exited at 22:35:02. Re-spanned manually at selection. Session 7 restored all six before input at 22:36:41 and 22:36:52 with Character above map. C closed Character. Quest pane collapsed and reopened. Session 8 restored original map bounds and kept Character closed at 22:37:56.",
+    "Closed the empty east Prat pane. Only west remained at the same location after reload at 22:38:37 and 22:38:48."
   ],
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-visual-qa10e-recovery.json",
-  "evidence": "docs/audits/forever-reload-1227/visual-qa10e-upgrade.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-visual-qa10e-upgrade.json",
+  "evidence": "docs/audits/forever-reload-1227/visual-qa10e-loop2.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 visual-qa10e-upgrade",
+    "Offhand": "Offhand 2.1.5-beta.56 visual-qa10e-loop2",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
-    "Chat": "Prat 3.9.117 with two native test panes. Chattynator 251 tested separately in sessions 12 and 13.",
+    "Chat": "Prat 3.9.117 with two empty detached panes. Chattynator 251 separately in sessions 10 and 11.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Right Mainhand, two 2560 by 1440 displays, keyboard Modern. 189 workspace and 125 chat samples across 13 sessions. Zero recorded BugGrabber, blocked action, resilience or bag and chat bridge errors.",
+  "observations": "Right Mainhand, two 2560 by 1440 displays, keyboard Modern. 160 workspace and 107 chat samples across 11 sessions. Zero recorded BugGrabber, blocked action, resilience or bag and chat bridge errors.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
@@ -44,8 +44,8 @@
       "Map/WorldMap.lua": "432d0e6b72ab05462a52ef2eaf1c82d7f216eb3ac095a76ddb3283fd416f55ce"
     }
   },
-  "before_pid": 43168,
-  "after_pid": 46820,
+  "before_pid": 26432,
+  "after_pid": 37912,
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/Chattynator/Bridge.lua": "85ee1ba7ad78f77b9ac4fa0f6efac6002e3a9605317ee77e0631ecb821622f3b",
@@ -93,21 +93,21 @@
     "Core/WorkspaceZones.lua": "d244cb31085fda4cd518c453ed6be01b66c878a2b6a98056e904c852b6ca6041",
     "Core/SupportChecks.lua": "1bbbe93af9eb8e9165a1fd8ef0e9ec29fd73418a38e3fc8c9090a92303129603",
     "UI/SupportDiagnostics.lua": "151134f76a3c76030a8934a3ebb55a110d60634a5bb825723e28c73c91d55337",
-    "UI/SetupVisuals.lua": "3ead37848951fcbb515340e4590cb3d5053a4a93a1fcbd170d3a6250ed1b2009",
-    "UI/Onboarding.lua": "ca256158536aa000c322e40c757290d2c42ade2c2ee30466ddb4ff851eaafe94",
+    "UI/SetupVisuals.lua": "6a43ab4eac70441d7ec2d12d6d3ef2db7efd73b374641e0db0459ed229f46d00",
+    "UI/Onboarding.lua": "a25023a353375d376841a570d32716419627aa9b2de7086dce6f040300a1e293",
     "UI/Wizard.lua": "e591c375afb5f0af7982439bd6151877b82e5840565d3c62d555841a720471b3",
     "UI/Controls.lua": "e9f7cd4046e617f2bd57cf3263d3a7485a4ca249f7e0f94d2eee97584d690436",
-    "UI/WorkspaceVisuals.lua": "1027c487f8192bab6ffd02d19b8a34d020b97ee105403011fcddd25f732d389c",
+    "UI/WorkspaceVisuals.lua": "1a42d018c49c76036abcba283972f57d2e04e6a1f1ebea88fbeba71172ef9209",
     "UI/WorkspaceOptions.lua": "4f688eee5b1c200878d8808c7a688aae3187527e7df2743a4ac21a4b10026233",
     "UI/WorkspaceZoneEditor.lua": "ae00de8adf96e1e87198aa105b7fd90f5fee371789f6be9b6f4a324bf971d54c",
-    "UI/Options.lua": "a317163e8b8295fb1e7fb530677f7e6b8d61a958418dbb883e9a3cf744759e50",
+    "UI/Options.lua": "488df0a693022330139b8cbdfef7d526836a6f51fb2aa884f53284344ebd5e42",
     "Core/Recovery.lua": "fd9e5bc4e9ba90ac50f6d77e00942533ff8d0e32cf0565d0075fc5aa333d90de"
   },
   "detached_chat": {
-    "evidence": "docs/audits/forever-reload-1227/visual-qa10e-upgrade.md",
-    "measurements": "docs/audits/forever-reload-1227/visual-qa10e-upgrade-chat.csv",
-    "before_pid": 43168,
-    "after_pid": 46820,
-    "candidate_samples": 125
+    "evidence": "docs/audits/forever-reload-1227/visual-qa10e-loop2.md",
+    "measurements": "docs/audits/forever-reload-1227/visual-qa10e-loop2-chat.csv",
+    "before_pid": 26432,
+    "after_pid": 37912,
+    "candidate_samples": 107
   }
 }
