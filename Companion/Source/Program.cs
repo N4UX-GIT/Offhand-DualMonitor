@@ -8271,11 +8271,15 @@ namespace Offhand.Companion
         private void RefreshUpdatePulse()
         {
             if (Disposing || IsDisposed || btnCheckUpdates == null || btnCheckUpdates.IsDisposed) return;
+            SetUpdatePulseRunning(updateAvailable && btnCheckUpdates.Visible && AllowDashboardMotion());
+        }
+
+        private bool AllowDashboardMotion()
+        {
             bool motion;
             const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
-            SetUpdatePulseRunning(updateAvailable && btnCheckUpdates.Visible && WindowState != FormWindowState.Minimized
-                && !SystemInformation.HighContrast
-                && SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, out motion, 0) && motion);
+            return WindowState != FormWindowState.Minimized && !SystemInformation.HighContrast
+                && SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, out motion, 0) && motion;
         }
 
         private void SetUpdatePulseRunning(bool animate)
@@ -8614,11 +8618,7 @@ namespace Offhand.Companion
             setupPreview = new DisplayPreview { Name = "SetupPreview", AccessibleName = Loc.T("Span displays"),
                 Font = new Font("Segoe UI", 8.5f) };
             configPanel.Controls.Add(setupPrompt);
-            setupPreview.AllowMotion = () => {
-                bool motion;
-                return WindowState != FormWindowState.Minimized && !SystemInformation.HighContrast
-                    && SystemParametersInfoW(0x1042, 0, out motion, 0) && motion;
-            };
+            setupPreview.AllowMotion = AllowDashboardMotion;
             configPanel.Controls.Add(setupPreview);
             var configLayout = CreateDashboardGrid(configPanel, 1);
             var configLeft = CreateDashboardColumn(new Padding(0, 0, 6, 0));
