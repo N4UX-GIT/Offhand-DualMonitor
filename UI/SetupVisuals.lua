@@ -561,6 +561,7 @@ function Visuals:AttachTour(card, onResize)
             card.tour = tour
             tour:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -top)
             local art = Visuals:CreateIllustration(tour, width)
+            tour.illustration = art
             local body = Text(tour, width, "GameFontHighlight")
             body:SetPoint("TOPLEFT", tour, "TOPLEFT", 0, 0)
             art:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -10)
@@ -589,12 +590,14 @@ function Visuals:AttachTour(card, onResize)
                 local h = Controls.MeasureWrappedText(body, text, width)
                 body:SetHeight(h)
                 art:Update(stages[step], nil, nil, self.side)
+                art:Show()
                 self:SetSize(width, h + art:GetHeight() + 46)
                 card:SetHeight(top + self:GetHeight() + 14)
                 onResize(card)
             end
             local function Close()
                 art:Stop()
+                art.kind = nil
                 tour:Hide()
                 open:Show()
                 card:SetHeight(top + 38)
