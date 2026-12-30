@@ -1796,6 +1796,65 @@ do
             gameLeft=2560/k,gameRight=5120/k,gameBottom=0,gameTop=1440/k,
             workspaceLeft=0,workspaceRight=2560/k,workspaceBottom=0,workspaceTop=1440/k}
     end
+    -- Same native center anchor across a standard -> aimed -> standard
+    -- change. A point write would be persisted on the next provider resize.
+    do
+        local oldLeft,oldBottom=chat.GetLeft,chat.GetBottom
+        local center={"BOTTOM",UIParent,"BOTTOM",-355,22}
+        chat.points,chat.insets,chat.scale,chat.effectiveScale={center},{0,0,0,0},1,1
+        chat:SetSize(656,659)
+        chat.GetBottom=function() return 22 end
+        chat.GetLeft=function(self)
+            local x=view.screenWidth/2+center[4]-self.width/2
+            return math.max(-self.insets[1],math.min(x,view.screenWidth-self.width-(self.renderedInset or 0)))
+        end
+        view=landscape(1);span=view
+        bridge:Refresh("layout")
+        assert(chat:GetLeft()==1877)
+        view.screenWidth,view.paddedDualDisplay=7680,true
+        bridge:Refresh("layout")
+        assert(chat:GetLeft()==3157, "unrelated padding moved chat")
+        view.controllerAimActive=true
+        bridge:Refresh("layout")
+        assert(chat:GetLeft()==1877 and chat.points[1]==center, "aim moved chat to Mainhand")
+        local count=writes
+        bridge:Refresh("tick")
+        assert(writes==count)
+        view.controllerAimActive=false
+        bridge:Refresh("layout")
+        assert(chat:GetLeft()==3157 and chat.insets[2]==0, "turning aim off left a clamp at the same resolution")
+        version,view.controllerAimActive="251",true
+        bridge:Refresh("layout")
+        assert(chat:GetLeft()==1877)
+        view=landscape(1);span=view
+        bridge:Refresh("layout")
+        assert(chat:GetLeft()==1877 and chat.insets[2]==0, "standard retained aim inset")
+        view.screenWidth,view.paddedDualDisplay,view.controllerAimActive=7680,true,true
+        view.gameLeft,view.gameRight,view.workspaceLeft,view.workspaceRight=2560,5120,5120,7680
+        center[4]=355
+        bridge:Refresh("layout")
+        assert(chat:GetLeft()==5147 and chat.insets[1]<0,"mirrored workspace")
+        view=landscape(1);span=view
+        bridge:Refresh("layout")
+        assert(chat.insets[1]==0)
+        view.screenWidth,view.paddedDualDisplay,view.controllerAimActive=7680,true,true
+        center[4]=520
+        bridge:Refresh("layout")
+        assert(chat.insets[2]==0,"a chat saved on Mainhand moved to the workspace")
+        center[4]=-355
+        bridge:Refresh("layout")
+        assert(chat.insets[2]>0)
+        local savedSetter=fixture.API.SetBridgeCharacterSetting
+        fixture.API.SetBridgeCharacterSetting=function() error("keyboard drag changed Gamepad consent") end
+        chat:StartMoving()
+        fixture.API.SetBridgeCharacterSetting=savedSetter
+        bridge:Refresh("tick")
+        assert(chat.insets[2]==0, "manual drag must release the keyboard clamp")
+        span=nil
+        bridge:Refresh("layout")
+        version="250"
+        chat.GetLeft,chat.GetBottom=oldLeft,oldBottom
+    end
     local k=1.3125
     view=landscape(k)
     span=view

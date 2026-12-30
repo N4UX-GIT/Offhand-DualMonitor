@@ -234,7 +234,12 @@ function Profiles:Refresh()
                 end
             end
         end
-        if Offhand.Canvas and Offhand.Canvas.RestorePersistentFrames then Offhand.Canvas:RestorePersistentFrames() end
+        -- A Companion plan can be selected during PLAYER_LOGIN. Let the
+        -- first world-entry pass restore the map and its panel peers together.
+        -- An early partial restore can queue Character over the map's slot.
+        if canvas and canvas.RestorePersistentFrames and (not Offhand.isForever or Offhand._hasEnteredWorld) then
+            canvas:RestorePersistentFrames()
+        end
         if Offhand.WorkspaceRouting then Offhand.WorkspaceRouting:Refresh() end
     if Offhand.WorkspaceZones then Offhand.WorkspaceZones:Refresh(self.pendingZones) end
     self.pendingZones = nil

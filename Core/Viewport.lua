@@ -661,7 +661,8 @@ local function BuildCompanionMetrics(self, topology, sw, sh, preset)
         gamePixelWidth = width, gamePixelHeight = height,
         hudScale = 1, bezel = 0, preset = preset,
         actualAR = width / height, arMode = "NATIVE", isSpanned = true,
-        companionTopology = true, topologyMode = topology.mode, topologyStatus = "READY",
+        companionTopology = true, topologySchema = tonumber(topology.schema),
+        topologyMode = topology.mode, topologyStatus = "READY",
         controllerAimActive = topology.controllerAimActive,
         paddedDualDisplay = Offhand.isForever and topology.mode == "DUAL_DISPLAY" and
             (math.max(left + width, workspaceLeft + workspaceWidth) - math.min(left, workspaceLeft) < pw
