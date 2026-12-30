@@ -1,5 +1,61 @@
 # Visual onboarding on QA10e R2
 
+## Compact controls follow-up
+
+The current private build is `f38b9499` in `dist/visual-qa10e-compact`.
+The original visual build and its results are preserved below. No Companion
+code changed. The local complete ZIP uses the same tested Companion binary.
+
+Open **/offhand → Appearance → Window colors & motion → Reduce motion**.
+The existing account preference still uses `OffhandDB.onboarding.reduceMotion`.
+Toggling it stops active previews and refreshes the guide and practice tour
+without applying the player's layout. Clearing it restores replay on
+animated examples. Static instructions and reduced-motion views have no
+replay target. The 18-unit arrow has a 26-unit click area, a highlight
+and a translated tooltip. Removing the footer saves 32 UI units.
+
+### Checks on 30 December 2026
+
+* The compatibility checker ran 314 Lua suites, six manifests and 291
+  runtime files. All 112 Python tests passed, including a separate run of
+  the 18 checker tests. Both textures have DXT5 and mipmap coverage.
+  The bridge audit passed. Website integrity and 12 Chromium cases passed.
+* The installed comparison before staging showed the existing differences
+  in ExpandedMap, the 11 locales, Controls, Onboarding, Options, SetupVisuals
+  and Wizard. The temporary package included the tour and replay textures.
+  The combined installed and package check passed with the two previously
+  recorded release scopes still requiring fresh live receipts.
+* On Windows with Forever 1.60.1.71619, one isolated English character
+  opened the welcome, replayed the example and paused setup. Checked the
+  tooltip, checkbox, clickable label, settings search, static preview and
+  persistence across a reload. The first search returned “Window colors”.
+  Updated the heading and help text, checked that the changed ZIP entries
+  were confined to Options and the 11 locales, then reloaded those files.
+  The final search returned “Window colors & motion” in Appearance.
+* Resumed with motion enabled. Spanned the two selected displays at
+  5120 by 1440 with Mainhand on the right. After Reload UI, tested the
+  comparison and HUD replay controls. Deferred permanent HUD creation.
+  The completion action opened the map on the left. Checked all four Help
+  exercises, swapping sides, Back and Done. Toggling reduced motion from
+  Appearance retained step four and hid its replay button. M reopened the
+  real map on the saved side. Restore Window returned to the original size.
+* No visible Lua error occurred. Both test processes exited. Restored the
+  original Store Companion, verified all 713 protected files by hash and
+  confirmed the game screenshot inventory was unchanged. Released the
+  desktop. Cropped UI evidence is in the local build's `qa` directory.
+  The earlier release limits still apply. No publication or sign-off.
+
+### Compact controls downloads
+
+The local directory includes `checksums-sha256.txt` for all artifacts.
+
+| File | SHA-256 |
+| --- | --- |
+| Offhand-v2.1.5-beta.56-visual-qa10e-compact.zip | `BB48D73FE87961D9FAD6B61844C67793C6C3EC1684DCE9D2480DE40D014209D4` |
+| Offhand-Complete-v2.1.5-beta.56-visual-qa10e-compact.zip | `9413BB885B0727121928EE60F69BDC74B717B3202449DB43B8796E41CD87DB22` |
+
+## Original visual build
+
 Private candidate for Windows and WoW Forever, 30 December 2026. Started at
 `54c0386e` on `codex/visual-onboarding-qa10e-r2`. Runtime code at `7764550a`.
 [QA10e R2](ONBOARDING-QA10E.md) describes the existing placement, HUD and
