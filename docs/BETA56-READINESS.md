@@ -2,10 +2,11 @@
 
 30 December 2026 · **Hold public release. Ready for attended QA.**
 
-Use `dist/paired-visual-qa10e-loop2` for private QA. This revision keeps the
+Use `dist/paired-forever-qa10f` for private QA. This revision keeps the
 guide and both secondary dialogs on one display during first setup. It also
 loops the illustrations and removes Practice. Earlier builds remain evidence
-archives. Nothing was published, uploaded, tagged or deployed.
+archives. QA10f is installed locally on Forever. Nothing was published,
+uploaded or tagged.
 
 The tested build pairs add-on **2.1.5-beta.56** with a private Windows
 **2.1.9-beta.10**. The public manifests and portable links still specify Beta 9.
@@ -23,21 +24,27 @@ Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
 
-See the [fresh run on the current ZIP](audits/forever-reload-1227/visual-qa10e-loop2.md).
-The [preceding ZIP](audits/forever-reload-1227/visual-qa10e-upgrade.md) covers
+See the [QA10f run](audits/forever-reload-1227/qa10f-onboarding.md) and
+the [earlier loop2 run](audits/forever-reload-1227/visual-qa10e-loop2.md).
+The [upgrade ZIP](audits/forever-reload-1227/visual-qa10e-upgrade.md) covers
 the separate manual setup, upgrade and legacy scale tests below.
 
-- [x] **Fresh setup with Companion on the current ZIP.** Checked backup,
+- [x] **QA10f setup and restart.** Checked Companion setup with left Mainhand,
+  native map sizing and the deferred HUD reminder. On right Mainhand, verified
+  the backpack handoff, keep-open, explicit close, interrupted reload and
+  full client restart with OpenMap, Baganator and primary Chattynator.
+  Detached Prat panes remain pending for QA10f.
+- [x] **Fresh setup with Companion on loop2.** Checked backup,
   pause and resume, direct setup, span, pre-reload side switch, both clarity
   results and Show WoW regions. Reload placed the guide on left Mainhand.
   Confirmed, deferred HUD creation, opened the first map and dismissed the
   reminder with Later. Checked map persistence, absence of repeated prompts
   and Restore Window. The alternate path, Identify, cancellation and timed
   rollback ran on the first looping build before the secondary dialog fix.
-- [x] **Fresh setup without Companion.** On the preceding ZIP, completed a
+- [x] **Fresh setup without Companion.** On the upgrade ZIP, completed a
   wide-window split with manual placement, reload, confirmation, Back,
   calibration, 70% scale and map restoration. Both routes deferred HUD creation.
-- [x] **Beta 55 upgrade on the preceding ZIP.** Built a real Beta 55 save
+- [x] **Beta 55 upgrade on the upgrade ZIP.** Built a real Beta 55 save
   with two distinct profiles. Verified the saved map policy, colors, selection,
   setup and deferred HUD. Repeated from the identical save after fixing the
   stacked prompts. What's New closed before the HUD choice and neither
@@ -147,9 +154,10 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ## Evidence and fixes
 
-These results include prior checks for unchanged components. The current run
-repeated the add-on suites, bridge audit, reviewed OpenMap replays, private
-packaging, site integrity and browser tour tests.
+These results include prior checks for unchanged components. QA10f repeated
+the add-on suites, bridge audit, reviewed OpenMap replays, private packaging,
+paired archive checks and installed compatibility checks. The browser,
+site integrity and Windows component results below come from earlier runs.
 
 | Area | Result |
 | --- | --- |
@@ -185,13 +193,13 @@ packaging, site integrity and browser tour tests.
 
 ### What was observed live
 
-The [latest Forever run](audits/forever-reload-1227/visual-qa10e-loop2.md)
-covers 1.60.1.71619 and runtime `6c70b1eb`. The active
+The [QA10f Forever run](audits/forever-reload-1227/qa10f-onboarding.md)
+covers 1.60.1.71619 with the onboarding branch through `6cf5a6cf`. The active
 [backpack](../tests/compatibility/forever-backpack-release.json) and
 [restart](../tests/compatibility/forever-workspace-restart.json) records
-reference this private ZIP. All 305 staged entries matched. The installed
-check covered 145 provider sources. Across 11 regression sessions, 160
-workspace and 107 chat samples recorded no Lua errors, blocked actions,
+reference this private ZIP. All 302 static installed files matched. The
+check covered 145 provider sources. Across 13 sessions, 230 samples
+recorded no current-session BugGrabber errors, blocked actions,
 resilience issues or monitored bridge errors.
 
 **First-span limitation.** Until reload, WoW cannot read a new Companion
@@ -210,14 +218,14 @@ remain separate evidence.
 The corrected private build uses the same Windows EXE. Use these exact
 archives for continued QA. A byte change requires a new package check.
 
-| File in `dist/paired-visual-qa10e-loop2` | SHA-256 |
+| File in `dist/paired-forever-qa10f` | SHA-256 |
 | --- | --- |
-| `Offhand-v2.1.5-beta.56-visual-qa10e-loop2.zip` | `E1886FE2E68BE423B8A13AF9E624A397BEFC98C57B4BFE59B76FA79BA271DDC7` |
+| `Offhand-v2.1.5-beta.56-forever-qa10f.zip` | `9A28364E8BDF63BFC50CD299059499DCFA0E8114D920C006791DB81A7A0BCC7E` |
 | `Offhand.exe` | `F73E945973A715158C8018942F73AEB8DC9D9A23A684C0E0592156C676697A1E` |
-| `Offhand-Companion-v2.1.9-beta.10-visual-qa10e-loop2.zip` | `BF2FEE193707BC77E4ABE4DBF1F6C0B59D97BCD7EC9A2B76D883D1EBC83A3BD1` |
-| `Offhand-Complete-v2.1.5-beta.56-visual-qa10e-loop2.zip` | `FAB7F9824717A0B4116CFD2A287648183BE34589EE117C71C2FDAD518022DAC9` |
+| `Offhand-Companion-v2.1.9-beta.10-forever-qa10f.zip` | `E6AC86F313E9164B9C46CDB3B42660D4747378319D18C96E3EE4CED9316BD569` |
+| `Offhand-Complete-v2.1.5-beta.56-forever-qa10f.zip` | `564693FAC670C9891103D7B5648F171C1B370C8830EB0C68F286E75A2575E2A9` |
 
-Defender 1.469.40.0 found no threats in this private directory on 30 December.
+Defender reported no threats in the QA10f package directory on 30 December.
 The portable EXE is unsigned. The earlier MSIX check used only the validation
 identity `N4UX.OffhandCompanion.Validation`, version `1.0.0.0` and SHA-256
 `24BFDE9E96232C4A3B8B534DC1B272AE6699EB9B9890CB5BAC831283F25C520D`.

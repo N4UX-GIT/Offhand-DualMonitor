@@ -1572,11 +1572,15 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
-The [fresh Companion and loop retest](audits/forever-reload-1227/visual-qa10e-loop2.md)
-covers the current private ZIP, the provisional guide and its secondary dialogs.
+The [QA10f onboarding and restart pass](audits/forever-reload-1227/qa10f-onboarding.md)
+and [workspace measurements](audits/forever-reload-1227/qa10f-workspace.csv)
+cover the current private ZIP. The active receipts apply to QA10f with
+primary Chattynator. Detached Prat panes remain pending on this ZIP.
+
+The [earlier Companion and loop retest](audits/forever-reload-1227/visual-qa10e-loop2.md)
+covers the provisional guide, its secondary dialogs and detached Prat panes.
 See the [workspace measurements](audits/forever-reload-1227/visual-qa10e-loop2.csv)
 and [chat measurements](audits/forever-reload-1227/visual-qa10e-loop2-chat.csv).
-The active receipts apply to that ZIP only.
 
 The [30 December Beta 56 upgrade retest](audits/forever-reload-1227/visual-qa10e-upgrade.md)
 covers the corrected notice order, backpack handoff, interrupted restore, manual

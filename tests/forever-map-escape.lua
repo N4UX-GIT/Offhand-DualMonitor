@@ -1704,6 +1704,36 @@ do
     assert(WorldMapFrame:GetScale() == .83, "explicit keyboard map scale was replaced by auto-fit")
 end
 do
+    -- Forever manual side-by-side span, 5118x1348 physical, 4486x1182 UI.
+    -- A 100% workspace multiplier is independent of the map's destination choice.
+    local span = {
+        isSpanned = true, screenWidth = 4486, screenHeight = 1182,
+        gameLeft = 0, gameRight = 2243, gameBottom = 0, gameTop = 1182,
+        gameWidth = 2243, gameHeight = 1182,
+        workspaceLeft = 2243, workspaceRight = 4486, workspaceBottom = 0, workspaceTop = 1182,
+        workspaceWidth = 2243, workspaceHeight = 1182,
+    }
+    local db, map = addon.db, WorldMapFrame
+    local oldMain, oldWork, oldScale = db.mainMapScale, db.workspaceMapScale, addon.WorkspaceScale
+    local width, height, scale = map.width, map.height, map.scale
+    map.width, map.height = 1035, 534
+    assert(loadfile("Core/WorkspaceScale.lua"))("Offhand", addon)
+    assert(addon.WorkspaceScale:GetMultiplier(span) == 1)
+    db.mainMapScale, db.workspaceMapScale = nil, nil
+    addon.Canvas:ConfigureWorldMap("MAINHAND", span)
+    assert(map:GetScale() == 1, "Mainhand should start at native size")
+    addon.Canvas:ConfigureWorldMap("WORKSPACE", span)
+    local fitted = math.min((2243 - 24) / map.width, (1182 - 24) / map.height)
+    assert(math.abs(map:GetScale() - fitted) < .00001, "unset workspace size should fit once")
+    db.workspaceMapScale = 1
+    for _, destination in ipairs({"WORKSPACE", "MAINHAND", "WORKSPACE"}) do
+        addon.Canvas:ConfigureWorldMap(destination, span)
+        assert(map:GetScale() == 1, "fixed 100% map must survive a change of destination")
+    end
+    db.mainMapScale, db.workspaceMapScale, addon.WorkspaceScale = oldMain, oldWork, oldScale
+    map.width, map.height, map.scale = width, height, scale
+end
+do
     assert(loadfile("Core/MapScale.lua"))("Offhand", addon)
     local settings = addon.MapScale
     assert(settings:Set(.70) and WorldMapFrame:GetScale() == .70,

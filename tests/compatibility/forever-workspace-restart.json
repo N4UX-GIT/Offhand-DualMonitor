@@ -8,30 +8,30 @@
     "Other monitor pairs, character switches, other provider versions and MoveAny.",
     "Real combat prompts and controller input.",
     "Real raid roster changes and hand-operated quest pane resizing.",
-    "Physical drag with an uninterrupted native tab gesture and the reporter’s live Guild tab."
+    "Physical drag with an uninterrupted native tab gesture and the reporter’s live Guild tab.",
+    "Detached secondary chat and Prat on this ZIP. See prior receipt for the separate earlier run."
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 visual-qa10e-loop2",
-  "package_sha256": "e1886fe2e68be423b8a13af9e624a397befc98c57b4bfe59b76fa79ba271ddc7",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa10f",
+  "package_sha256": "9a28364e8bdf63bfc50cd299059499dcfa0e8114d920c006791db81a7a0bcc7e",
   "cases": [
-    "Session 3 at 22:34:12 and session 4 at 22:34:22 matched all six rectangles. Finder and Collections stayed closed.",
-    "Session 5 recorded the interruption at 22:34:38 with restore pending before map, backpack or Character was visible. Session 6 restored all six at 22:34:47 and 22:34:58.",
-    "Client exited at 22:35:02. Re-spanned manually at selection. Session 7 restored all six before input at 22:36:41 and 22:36:52 with Character above map. C closed Character. Quest pane collapsed and reopened. Session 8 restored original map bounds and kept Character closed at 22:37:56.",
-    "Closed the empty east Prat pane. Only west remained at the same location after reload at 22:38:37 and 22:38:48."
+    "At 23:14:00 and after reload at 23:14:09 sessions 8 and 9 matched on map, quest pane, bag, primary chat and Character. Finder and Collections stayed closed.",
+    "Session 10 reloaded at 23:14:28 while restoration was pending with the map, Character and bag still closed. Session 11 matched all five at 23:14:38 and 23:14:48.",
+    "Exited at 23:14:51, relaunched from Battle.net and spanned at character selection. Session 12 matched at 23:16:22 and 23:16:32 before panel input. Character was above the map. C closed it. It stayed closed after reload at 23:16:55 and 23:17:03."
   ],
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-visual-qa10e-upgrade.json",
-  "evidence": "docs/audits/forever-reload-1227/visual-qa10e-loop2.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-visual-qa10e-loop2.json",
+  "evidence": "docs/audits/forever-reload-1227/qa10f-onboarding.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 visual-qa10e-loop2",
+    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10f",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
-    "Chat": "Prat 3.9.117 with two empty detached panes. Chattynator 251 separately in sessions 10 and 11.",
+    "Chat": "Chattynator 251 primary window",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Right Mainhand, two 2560 by 1440 displays, keyboard Modern. 160 workspace and 107 chat samples across 11 sessions. Zero recorded BugGrabber, blocked action, resilience or bag and chat bridge errors.",
+  "observations": "Left Mainhand for the onboarding and native map trial, right Mainhand for the provider and restart checks. Two 2560 by 1440 displays. All 230 samples across 13 sessions recorded zero current-session BugGrabber errors, blocked or forbidden actions, resilience issues or monitored Baganator or Chattynator bridge errors.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
