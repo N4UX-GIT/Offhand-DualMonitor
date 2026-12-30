@@ -321,4 +321,47 @@ assert(ob.actionButton:IsEnabled(),
 SettingsPanel = nil
 ob:Hide()
 
+-- Fresh quick start uses the same method and placement state as the detailed guide.
+IsWindowsClient = function() return true end
+OffhandDB.onboarding = {}
+OffhandCharDB = {}
+addon.Viewport.GetMetrics = function() return {physicalWidth=2560,physicalHeight=1440,isSpanned=false} end
+local captures = 0
+addon.EditModeLibrary = {CaptureSetup=function() captures=captures+1 end}
+ob:SetPage(1)
+assert(ob.quickStart and ob.nextButton:GetText()==addon.L.ONBOARD_USE_COMPANION)
+assert(ob.modeIllustration:IsShown() and ob.secondaryActionButton:IsShown())
+ob.secondaryActionButton.scripts.OnClick()
+assert(ob.page==2 and ob.tertiaryActionButton:IsShown())
+ob:SetPage(1)
+addon.OpenCompanionDownloadDialog = function(_, onClose) addon.closeDownload=onClose; return {} end
+ob.actionButton.scripts.OnClick()
+assert(not ob:IsShown())
+addon.closeDownload()
+assert(ob:IsShown() and ob.page==1 and not addon:GetOnboardingSetupMethod())
+cvars.gxMaximize="1"
+ob.nextButton.scripts.OnClick()
+assert(ob.page==3 and addon:GetOnboardingSetupMethod()=="COMPANION")
+cvars.gxMaximize="0"
+ob:SetPage(1)
+addon._displayGeometryTransitionActive=true
+ob.nextButton.scripts.OnClick()
+assert(ob.page==3)
+addon._displayGeometryTransitionActive=nil
+ob:SetPage(1)
+local before=captures
+ob.nextButton.scripts.OnClick()
+assert(ob.page==4 and captures>before and addon:GetOnboardingResumeStep()==4)
+assert(ob.actionButton:GetText()==addon.L.ONBOARD_RELOAD_UI)
+addon:SetOnboardingSetupMethod("MANUAL")
+ob:SetPage(1)
+assert(not ob.quickStart)
+addon:SetOnboardingSetupMethod("FANCYZONES")
+ob:SetPage(1)
+assert(not ob.quickStart)
+addon:SetOnboardingSetupMethod("COMPANION")
+ob:SetPage(1)
+IsWindowsClient=function() return false end
+ob.nextButton.scripts.OnClick()
+assert(ob.page==1 and not ob.quickStart)
 print("PASS: UX & onboarding audit regressions verified")

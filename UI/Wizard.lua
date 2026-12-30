@@ -102,6 +102,14 @@ function Wizard:ShowPendingWorkspaceReady()
     else
         body = body .. "\n\n" .. L.WORKSPACE_READY_ADDON
     end
+    local first = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
+    local map = Offhand.ExpandedMap
+    local offer = first and map and map.FirstMapOffer and map:FirstMapOffer()
+    if offer then
+        local scope = offer.owner == "Blizzard" and (OffhandCharDB.activeProfile or "Default") or offer.owner
+        body = string.format(L.START_MAP_HINT, scope, L.TAB_HELP)
+            .. "\n\n" .. L.HELP_SINGLE_TITLE .. " · " .. L.TAB_HELP
+    end
     if OffhandCharDB.hudSetupReminder then
         body = body .. "\n\n" .. L.WIZARD_SKIP_HUD_COMPLETE
     end
@@ -109,7 +117,24 @@ function Wizard:ShowPendingWorkspaceReady()
         text = "|cffffd100%s|r\n\n%s",
         timeout = 0, whileDead = true, hideOnEscape = true,
     }
-    if scanner then
+    if offer then
+        dialog.button1 = L.START_MAP
+        dialog.button2 = L.WHATS_NEW_DONE
+        dialog.button3 = scanner and (scanner.inventoryOnly and L.SCAN_BROWSE or L.SCAN_TITLE)
+            or L.TAB_PANEL_LAYOUT
+        dialog.OnAccept = function()
+            if InCombatLockdown and InCombatLockdown() then Offhand:Print(L.ONBOARD_GUIDE_COMBAT); return end
+            if PlacementFailure() then Offhand:Print(L.ONBOARD_STATUS_NOT_SPANNED); return end
+            if not map:OpenFirstMap(offer) then
+                Offhand:Print(L.WORKSPACE_PLAN_CHANGED)
+                if Offhand.Options and Offhand.Options.ShowMapSettings then Offhand.Options:ShowMapSettings() end
+            end
+        end
+        dialog.OnAlt = function()
+            if scanner then Offhand.Options:ShowAddonBrowser()
+            else Offhand.Options:ShowPanelLayout() end
+        end
+    elseif scanner then
         dialog.button1 = scanner.inventoryOnly and L.SCAN_BROWSE or L.SCAN_TITLE
         dialog.button2 = L.WHATS_NEW_DONE
         dialog.OnAccept = function() Offhand.Options:ShowAddonBrowser() end

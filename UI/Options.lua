@@ -3470,10 +3470,11 @@ function Options:CreateFloatingPanel()
         end)
         table.insert(helpCards, #helpCards, diagnostics)
     end
-    local helpTopics = { "SETUP", "PANELS", "RECOVERY", "COMPANION", "COLD_LAUNCH", "EDIT_MODE", "WELCOME" }
+    local helpTopics = { "SINGLE", "SETUP", "PANELS", "RECOVERY", "COMPANION", "COLD_LAUNCH", "EDIT_MODE", "WELCOME" }
     for _, topic in ipairs(helpTopics) do
         local title = L["HELP_" .. topic .. "_TITLE"]
         local text = L["HELP_" .. topic .. "_BODY"]
+        if topic == "SINGLE" then text = text .. "\n\n" .. L.START_RESUME end
         local card = CreateCard(tab5, title, 1)
         local contentTop = Controls.GetCardContentTop(card, 34)
         local body = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")

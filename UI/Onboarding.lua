@@ -565,6 +565,23 @@ local function NeedsPlacementRetry(stage, ready)
         and (m.topologyStatus == "MISMATCH" or not m.companionTopology) or false
 end
 
+-- Re-evaluate on click. A missing platform API, a restart, or a deliberate
+-- alternative keeps the full method chooser. No new saved progress values.
+local function OfferCompanion(frame)
+    if frame.page ~= 1 or frame.layoutNotice or frame.calibrationResumeStep or RestartPage()
+        or IsWrathWindowClient() or Offhand:IsSetupComplete() then return false end
+    local method = Offhand:GetOnboardingSetupMethod()
+    if method and method ~= "COMPANION" then return false end
+    if type(IsWindowsClient) == "function" then return IsWindowsClient() == true end
+    return type(IsMacClient) == "function" and IsMacClient() == false
+end
+
+local function WindowReady()
+    return WindowedState() == "WINDOWED" and not Offhand._displayGeometryTransitionActive
+        and not (Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen
+            and Offhand.Viewport:GraphicsSettingsOpen())
+end
+
 function Onboarding:CreateFrame()
     if guideFrame then return guideFrame end
     if not CreateFrame then return nil end
@@ -795,6 +812,11 @@ function Onboarding:CreateFrame()
             if not SetupInCombat() then Offhand.Wizard:ContinueFromGuide() end
             return
         end
+        if f.page == 1 and f.quickStart then
+            if not OfferCompanion(f) then f:SetPage(1); return end
+            if not SetupInCombat() then f:SelectMethod("COMPANION", true) end
+            return
+        end
         if f.page == 2 then
             if f.methodDetails then return end
             f:SetStatusText("|cffff5555" .. L["ONBOARD_STATUS_METHOD_REQUIRED"] .. "|r")
@@ -869,7 +891,7 @@ function Onboarding:CreateFrame()
             if not RestartPage()
                 and Offhand.GetOnboardingSetupMethod and Offhand:GetOnboardingSetupMethod() == "COMPANION"
                 and not (Offhand.IsMacClient and Offhand:IsMacClient())
-                and not IsWrathCompanionSetup() and WindowedState() == "WINDOWED"
+                and not IsWrathCompanionSetup() and WindowReady()
                 and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY" then
                 f:SetPage(4)
                 return
@@ -1133,7 +1155,7 @@ function Onboarding:CreateFrame()
         for _,button in ipairs({self.backButton,self.pauseButton,self.helpButton,self.nextButton}) do
             if button then button:SetHeight(footerHeight) end
         end
-        local kind=self.page==3 and "WINDOW" or self.page==4 and "POSITION" or self.page==6 and "HUD" or nil
+        local kind=self.quickStart and "POSITION" or self.page==3 and "WINDOW" or self.page==4 and "POSITION" or self.page==6 and "HUD" or nil
         if self.page==4 then
             local phase=self.placementPhase or 1
             local manualSide = (Offhand:GetOnboardingSetupMethod() == "MANUAL" and phase == 1) and self.manualOffhandSide or nil
@@ -1246,12 +1268,14 @@ function Onboarding:CreateFrame()
         self:LayoutPage()
     end
 
-    function f:SelectMethod(method)
+    function f:SelectMethod(method, quick)
         local m = Metrics()
         local companionFastPath = method == "COMPANION"
             and not (Offhand.IsMacClient and Offhand:IsMacClient())
-            and not IsWrathWindowClient() and WindowedState() == "WINDOWED"
+            and not IsWrathWindowClient() and WindowReady()
             and m and m.companionTopology and m.isSpanned and m.topologyStatus == "READY"
+        -- A validated plan already loaded in this session must keep its
+        -- checkpoint. A new selection still goes through the normal reset.
         if not companionFastPath then Offhand.SetupPlacement:Reset() end
         self.manualOffhandSide = nil
         if Offhand.ManualDragGuide then
@@ -1269,12 +1293,16 @@ function Onboarding:CreateFrame()
         if Offhand.ManualCanvas then
             Offhand.ManualCanvas:SetGeometryPreference(method == "COMPANION" and "AUTO" or "MANUAL")
         end
+        if quick and method == "COMPANION" then
+            self:SetPage(WindowReady() and 4 or 3)
+            return
+        end
         self.methodDetails = (not companionFastPath and method ~= "MANUAL") and method or nil
         self:SetPage(companionFastPath and 4 or (method == "MANUAL" and 3 or 2))
     end
 
     function f:OpenSoftwareDownload(method)
-        resumeAfterDownload = 2
+        resumeAfterDownload = self.page == 1 and 1 or 2
         self:Hide()
         local dialog
         if method ~= "FANCYZONES" and Offhand.OpenCompanionDownloadDialog then
@@ -1306,6 +1334,7 @@ function Onboarding:CreateFrame()
         if nextPage ~= 2 then self.methodDetails = nil end
         self.page = nextPage
         if self.page ~= 1 then self.calibrationResumeStep = nil end
+        self.quickStart = OfferCompanion(self)
         if not self.layoutNotice and not self.calibrationResumeStep then
             Onboarding:SaveProgress(self.page)
             if self.page <= 2 and RestartPage() then
@@ -1382,7 +1411,17 @@ function Onboarding:CreateFrame()
             self.tertiaryActionButton:SetText(L["DISPLAY_CHECK_TITLE"])
             self.tertiaryActionButton:SetScript("OnClick", OpenDisplayCheck)
         end
-        if self.page == 1 and self.calibrationResumeStep then
+        if self.quickStart then
+            self.pageBody:SetText(L.START_WORKSPACE)
+            self.nextButton:SetText(L.ONBOARD_USE_COMPANION)
+            self.actionButton:SetText(L.ONBOARD_GET_COMPANION)
+            self.actionButton:SetScript("OnClick", function() self:OpenSoftwareDownload("COMPANION") end)
+            self.secondaryActionButton:SetText(L.START_OTHER_METHODS)
+            self.secondaryActionButton:SetScript("OnClick", function() self:SetPage(2) end)
+            self.actionButton:Show()
+            self.secondaryActionButton:SetEnabled(true)
+            self.secondaryActionButton:Show()
+        elseif self.page == 1 and self.calibrationResumeStep then
             self.actionButton:SetText(L["ONBOARD_RESTART_GUIDE"])
             self.actionButton:SetScript("OnClick", function() Onboarding:RequestRestart() end)
             self.actionButton:Show()

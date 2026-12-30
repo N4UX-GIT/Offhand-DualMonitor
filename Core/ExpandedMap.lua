@@ -81,6 +81,58 @@ function Expanded:CanMoveCompact()
         and not (Offhand.CanvasFrameState and Offhand.CanvasFrameState.IsDragging(map))
 end
 
+-- First-use placement is opt-in and narrower than recovery. In particular,
+-- do not replace a saved route, an existing position or a preset on another
+-- screen. Providers retain ownership of their own saved positions.
+function Expanded:FirstMapOffer()
+    if not Offhand.isForever or not Offhand.SetupPlacement or not Offhand.WorkspaceRouting then return end
+    local metrics = Workspace()
+    if not metrics or metrics.topologyStatus == "MISMATCH" or not Offhand.WorkspaceRegions
+        or (metrics.workspaceRegions and not Offhand.WorkspaceRegions:Get(metrics, metrics.primaryWorkspaceRegion))
+        or not Offhand.Canvas.CanManagePanelsFromAddon or not Offhand.Canvas.CanManagePanelsFromAddon() then return end
+    local current = Offhand.WorkspaceRouting:GetPlacement("map", metrics)
+    if not current or current.main or current.work or current.rule or current.missing then return end
+    local map, owner = _G.WorldMapFrame, SupportedOwner()
+    if not owner or not map or map:IsForbidden() or map:IsMaximized() or type(ShowUIPanel) ~= "function"
+        or (Offhand.CanvasFrameState and Offhand.CanvasFrameState.IsDragging(map)) then return end
+    if owner == "Blizzard" then
+        if not self:CanMoveCompact() or Offhand.CanvasCompatibility.ShouldYieldWorldMap(map) then return end
+    elseif Offhand.Bridges:CallMap(owner, "CanRecover") ~= true then return end
+    local signature = Offhand.SetupPlacement:Signature()
+    if not signature then return end
+    local bounds = Offhand.WorkspaceRegions:ForRegion(metrics)
+    return {owner=owner, frame=map, profile=Offhand.db, signature=signature,
+        left=bounds.workspaceLeft, right=bounds.workspaceRight,
+        top=bounds.workspaceTop, bottom=bounds.workspaceBottom}
+end
+
+local function SameOffer(a, b)
+    return a and b and a.owner == b.owner and a.frame == b.frame and a.profile == b.profile
+        and a.signature == b.signature and a.left == b.left and a.right == b.right
+        and a.top == b.top and a.bottom == b.bottom
+end
+
+function Expanded:OpenFirstMap(offer)
+    if not SameOffer(offer, self:FirstMapOffer()) then return false end
+    local map = offer.frame
+    if not map:IsShown() then ShowUIPanel(map) end
+    -- Opening can transfer ownership or trigger a saved-position restore.
+    if not SameOffer(offer, self:FirstMapOffer()) or not map:IsShown() then return false end
+    if offer.owner == "Blizzard" then
+        if not self:MoveCompact(true) then return false end
+    else
+        local moved, why = Offhand.Bridges:CallMap(offer.owner, "Recover", true)
+        if not moved then
+            Offhand.Bridges:CallMap(offer.owner, "ReportRecoveryFailure", why)
+            return false
+        end
+    end
+    if map:IsForbidden() or not map:IsVisible() or map:IsMaximized() then return false end
+    local x, y, w, h = Offhand.WorkspaceRegions:FrameRect(map)
+    return x and w > 0 and h > 0 and x >= offer.left - 1 and y <= offer.top + 1
+        and x + w <= offer.right + 1 and y - h >= offer.bottom - 1 or false
+end
+
 function Expanded:MoveCompact(workspace)
     if not self:CanMoveCompact() then return false end
     local map, metrics, canvas = WorldMapFrame, Workspace(), Offhand.Canvas
