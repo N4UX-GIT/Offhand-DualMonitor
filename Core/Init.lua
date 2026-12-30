@@ -836,7 +836,8 @@ function Offhand:ShowPopup(popupKey, textArg1, textArg2, data, placementBounds)
     -- Button clicks, card replacement and temporary hides are handled separately.
     local backupPopup = popupKey == "OFFHAND_LAYOUT_BACKUP" or popupKey == "OFFHAND_BACKUP_HELP"
         or popupKey == "OFFHAND_CONFIRM_BACKUP"
-    if (displayOffer or restoreLayout or backupPopup) and UISpecialFrames and not self:IsGamepadUIEnabled() then
+    if (displayOffer or restoreLayout or backupPopup or recoveryPopup)
+        and UISpecialFrames and not self:IsGamepadUIEnabled() then
         table.insert(UISpecialFrames, "OffhandGamepadSafePopup")
         frame.displayEscape = true
         frame.cancelRestoreOnEscape = restoreLayout

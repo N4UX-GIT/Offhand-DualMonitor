@@ -361,6 +361,32 @@ do
     addon:ShowPopup(key, "One screen", nil, request)
     addon:HidePopup(key)
     assert(not offer.shown and staticHides == 0 and staticShows == 0)
+    do
+        local recovery = "OFFHAND_CONFIRM_RECOVERY"
+        local previous = StaticPopupDialogs[recovery]
+        local moved = 0
+        StaticPopupDialogs[recovery] = {
+            text = "%s", button1 = "Accept", button2 = "Cancel", hideOnEscape = true,
+            OnAccept = function() moved = moved + 1 end,
+        }
+        local prompt = addon:ShowPopup(recovery, "Recover two windows?")
+        assert(prompt == safePrompt and UISpecialFrames[2] == prompt.name,
+            "keyboard recovery must receive Escape before the game menu")
+        prompt:Hide()
+        assert(#UISpecialFrames == 1 and not prompt.popupKey and moved == 0,
+            "Escape must release the recovery preview without applying it")
+        addon:ShowPopup(recovery, "Recover?").cancel.scripts.OnClick()
+        assert(#UISpecialFrames == 1 and moved == 0)
+        addon:ShowPopup(recovery, "Recover?").accept.scripts.OnClick()
+        assert(#UISpecialFrames == 1 and moved == 1)
+        local style = addon.IsGamepadUIEnabled
+        addon.IsGamepadUIEnabled = function() return true end
+        addon:ShowPopup(recovery, "Recover?")
+        assert(#UISpecialFrames == 1, "gamepad recovery must keep its native input path")
+        addon:HidePopup(recovery)
+        addon.IsGamepadUIEnabled = style
+        StaticPopupDialogs[recovery] = previous
+    end
     for _, event in ipairs({"PLAYER_CAMPING", "PLAYER_QUITING"}) do
         addon.WhatsNew = {afterRecovery = function() error("guide during countdown") end}
         addon:ShowPopup(key, "One screen", nil, request)
