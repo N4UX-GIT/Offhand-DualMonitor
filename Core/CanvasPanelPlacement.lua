@@ -32,7 +32,7 @@ end
 
 -- Only explicit missing-window recovery shares a placement pass. Measure in
 -- UIParent units, including windows saved by an earlier confirmation.
-local function ReservePanel(occupied, frame)
+local function ReservePanel(occupied, frame, mainhand)
     if not frame or (frame.IsForbidden and frame:IsForbidden()) or not frame:IsVisible() then return end
     local x, y = frame:GetLeft(), frame:GetTop()
     local w, h = frame:GetWidth(), frame:GetHeight()
@@ -41,6 +41,8 @@ local function ReservePanel(occupied, frame)
         or not IsPublicNumber(scale) or not IsPublicNumber(parent)
         or w <= 0 or h <= 0 or scale <= 0 or parent <= 0 then return end
     local k = scale / parent
+    if mainhand and (x*k >= mainhand.gameRight or (x+w)*k <= mainhand.gameLeft
+        or (y-h)*k >= mainhand.gameTop or y*k <= mainhand.gameBottom) then return end
     occupied[#occupied+1] = {left=x*k, right=(x+w)*k, top=y*k, bottom=(y-h)*k}
 end
 
@@ -792,8 +794,18 @@ function Placement.InstallMainhand(Canvas, services)
             if UIParent.GetChildren then
                 for _, child in ipairs({UIParent:GetChildren()}) do
                     pcall(function()
-                        if not (child.IsForbidden and child:IsForbidden())
-                            and child.IsMovable and child:IsMovable() then Add(child) end
+                        if child.IsForbidden and child:IsForbidden() then return end
+                        if not child.IsMovable or not child:IsMovable() then return end
+                        Add(child)
+                        -- Include visible movable windows even when the player has
+                        -- never saved a Mainhand position for them. Reserve space
+                        -- before placing any selected window, without claiming it.
+                        if not occupied or not Offhand.Recovery then return end
+                        local name = child:GetName()
+                        if IsPublic(name) and name and not Offhand.db.savedMainPositions[name]
+                            and Offhand.Recovery.Inspect(child, metrics) == "visible" then
+                            ReservePanel(occupied, child, metrics)
+                        end
                     end)
                 end
             end

@@ -233,6 +233,27 @@ do
     local centre=frame("Centre",1450,350)
     assert(separated(SecondLost,centre) and separated(ThirdLost,centre) and separated(SecondLost,ThirdLost))
     assert(HalfScale.x==2900 and HalfScale.y==700)
+    -- A visible movable window also occupies space before Offhand saves it.
+    -- The preview must not write a position or reserve hidden overlays.
+    addon.db.savedMainPositions={}
+    HalfScale.IsMovable=function() return true end
+    local transparent=frame("Transparent",1450,350)
+    transparent.IsMovable=HalfScale.IsMovable
+    transparent.GetEffectiveAlpha=function() return 0 end
+    UIParent.GetChildren=function() return HalfScale,transparent,forbidden end
+    SecondLost.x,ThirdLost.x=-400,2400
+    local preview={}
+    assert(addon.Recovery:Run(preview) and SecondLost.x==-400 and ThirdLost.x==2400)
+    assert(addon.Recovery:Run(nil,requested))
+    assert(separated(SecondLost,centre) and separated(ThirdLost,centre) and separated(SecondLost,ThirdLost),
+        "a recovered window obscured the untracked movable window at the centre")
+    assert(HalfScale.x==2900 and HalfScale.y==700 and not addon.db.savedMainPositions.HalfScale)
+    HalfScale.shown=false
+    SecondLost.x=-400
+    addon.db.savedMainPositions={}
+    assert(addon.Recovery:Run(nil,{SecondLost=true}))
+    assert(SecondLost.x==1450 and SecondLost.y==350,"hidden windows must not displace a recovery")
+    UIParent.GetChildren=nil
     SecondLost.w,SecondLost.h,SecondLost.x=1500,1100,2500
     assert(addon.Recovery:Run(nil,requested))
     assert(SecondLost.x==1012 and SecondLost:GetTop()==788,"oversized panel lost its title")
