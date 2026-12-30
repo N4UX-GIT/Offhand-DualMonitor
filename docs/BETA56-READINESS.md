@@ -2,11 +2,10 @@
 
 30 December 2026 · **Hold public release. Ready for attended QA.**
 
-Use `dist/paired-forever-qa10f` for private QA. This revision keeps the
-guide and both secondary dialogs on one display during first setup. It also
-loops the illustrations and removes Practice. Earlier builds remain evidence
-archives. QA10f is installed locally on Forever. Nothing was published,
-uploaded or tagged.
+Use `dist/paired-forever-qa10g` for private QA. QA10g is installed locally
+on Forever. It includes the Beta 56 onboarding work and refreshes the
+open map settings when the native map changes sides. Earlier builds remain
+evidence archives. Nothing was published, uploaded or tagged.
 
 The tested build pairs add-on **2.1.5-beta.56** with a private Windows
 **2.1.9-beta.10**. The public manifests and portable links still specify Beta 9.
@@ -24,11 +23,18 @@ Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
 
-See the [QA10f run](audits/forever-reload-1227/qa10f-onboarding.md) and
+See the [QA10g run](audits/forever-reload-1227/qa10g-map-scale.md),
+the [QA10f run](audits/forever-reload-1227/qa10f-onboarding.md) and
 the [earlier loop2 run](audits/forever-reload-1227/visual-qa10e-loop2.md).
 The [upgrade ZIP](audits/forever-reload-1227/visual-qa10e-upgrade.md) covers
 the separate manual setup, upgrade and legacy scale tests below.
 
+- [x] **QA10g map and restart.** Verified the native map controls with
+  both Mainhand orientations using controlled drops. Repeated the backpack
+  and primary chat workspace checks, including a full restart.
+- [ ] **QA10g follow-up.** Check an uninterrupted physical map drag with
+  the settings open and repeat the detached Prat test. Capture the file
+  operations if the Companion window coverage load warning recurs.
 - [x] **QA10f setup and restart.** Checked Companion setup with left Mainhand,
   native map sizing and the deferred HUD reminder. On right Mainhand, verified
   the backpack handoff, keep-open, explicit close, interrupted reload and
@@ -154,7 +160,7 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ## Evidence and fixes
 
-These results include prior checks for unchanged components. QA10f repeated
+These results include prior checks for unchanged components. QA10g repeated
 the add-on suites, bridge audit, reviewed OpenMap replays, private packaging,
 paired archive checks and installed compatibility checks. The browser,
 site integrity and Windows component results below come from earlier runs.
@@ -193,14 +199,15 @@ site integrity and Windows component results below come from earlier runs.
 
 ### What was observed live
 
-The [QA10f Forever run](audits/forever-reload-1227/qa10f-onboarding.md)
-covers 1.60.1.71619 with the onboarding branch through `6cf5a6cf`. The active
+The [QA10g Forever run](audits/forever-reload-1227/qa10g-map-scale.md)
+covers 1.60.1.71619 with the private build from `ef2af6c4`. The active
 [backpack](../tests/compatibility/forever-backpack-release.json) and
 [restart](../tests/compatibility/forever-workspace-restart.json) records
-reference this private ZIP. All 302 static installed files matched. The
-check covered 145 provider sources. Across 13 sessions, 230 samples
-recorded no current-session BugGrabber errors, blocked actions,
-resilience issues or monitored bridge errors.
+reference this ZIP. All 302 static installed files matched. Across 15
+sessions, 301 samples recorded one warning loading the generated window
+coverage file during the first handoff. The repeat was clean. No blocked
+or forbidden actions, resilience issues or monitored bridge errors were
+recorded. The first warning is still unexplained.
 
 **First-span limitation.** Until reload, WoW cannot read a new Companion
 layout. When a monitor pair matches, the guide starts on the known side
@@ -218,14 +225,14 @@ remain separate evidence.
 The corrected private build uses the same Windows EXE. Use these exact
 archives for continued QA. A byte change requires a new package check.
 
-| File in `dist/paired-forever-qa10f` | SHA-256 |
+| File in `dist/paired-forever-qa10g` | SHA-256 |
 | --- | --- |
-| `Offhand-v2.1.5-beta.56-forever-qa10f.zip` | `9A28364E8BDF63BFC50CD299059499DCFA0E8114D920C006791DB81A7A0BCC7E` |
+| `Offhand-v2.1.5-beta.56-forever-qa10g.zip` | `B6BADC1B7E17C8DB8C78727730E31AC87CB317D364D09FA840220B32D2A19D30` |
 | `Offhand.exe` | `F73E945973A715158C8018942F73AEB8DC9D9A23A684C0E0592156C676697A1E` |
-| `Offhand-Companion-v2.1.9-beta.10-forever-qa10f.zip` | `E6AC86F313E9164B9C46CDB3B42660D4747378319D18C96E3EE4CED9316BD569` |
-| `Offhand-Complete-v2.1.5-beta.56-forever-qa10f.zip` | `564693FAC670C9891103D7B5648F171C1B370C8830EB0C68F286E75A2575E2A9` |
+| `Offhand-Companion-v2.1.9-beta.10-forever-qa10g.zip` | `31FAA003F0E98DF9C9978BDEE7049DF422BB3FA1540368B2E50D19241BF8984F` |
+| `Offhand-Complete-v2.1.5-beta.56-forever-qa10g.zip` | `6E4E836A29D0B776D3FF21D73D4DD456E2E21DF4AE01EE3CA31A921F772EE729` |
 
-Defender reported no threats in the QA10f package directory on 30 December.
+Defender reported no threats in the QA10g package directory on 30 December.
 The portable EXE is unsigned. The earlier MSIX check used only the validation
 identity `N4UX.OffhandCompanion.Validation`, version `1.0.0.0` and SHA-256
 `24BFDE9E96232C4A3B8B534DC1B272AE6699EB9B9890CB5BAC831283F25C520D`.

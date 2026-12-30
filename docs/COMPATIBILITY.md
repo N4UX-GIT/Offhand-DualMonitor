@@ -1572,10 +1572,14 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
-The [QA10f onboarding and restart pass](audits/forever-reload-1227/qa10f-onboarding.md)
-and [workspace measurements](audits/forever-reload-1227/qa10f-workspace.csv)
-cover the current private ZIP. The active receipts apply to QA10f with
-primary Chattynator. Detached Prat panes remain pending on this ZIP.
+The [QA10g map and restart pass](audits/forever-reload-1227/qa10g-map-scale.md)
+and [workspace measurements](audits/forever-reload-1227/qa10g-workspace.csv)
+cover the current private ZIP with primary Chattynator. A window coverage
+file warning on the first bag handoff did not recur on repeat. Detached
+Prat panes and physical cross-screen drag remain pending on this ZIP.
+See the [QA10f onboarding pass](audits/forever-reload-1227/qa10f-onboarding.md)
+and [earlier measurements](audits/forever-reload-1227/qa10f-workspace.csv)
+for the preceding candidate.
 
 The [earlier Companion and loop retest](audits/forever-reload-1227/visual-qa10e-loop2.md)
 covers the provisional guide, its secondary dialogs and detached Prat panes.

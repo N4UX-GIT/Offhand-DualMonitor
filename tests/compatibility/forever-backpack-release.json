@@ -9,17 +9,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
-  "candidate": "Offhand 2.1.5-beta.56 forever-qa10f",
-  "package_sha256": "9a28364e8bdf63bfc50cd299059499dcfa0e8114d920c006791db81a7a0bcc7e",
+  "candidate": "Offhand 2.1.5-beta.56 forever-qa10g",
+  "package_sha256": "b6badc1b7e17c8db8c78727730e31ac87cb317d364d09fa840220b32d2a19d30",
   "cases": {
-    "native-to-baganator": "B opened the native combined backpack. Enabled Baganator 879 while it was open at 23:13:13. Single view was visible on the workspace at 23:13:23 before bag input.",
-    "bag-key-keep-open": "Enabled keep-open at 23:13:29. B retained the backpack at (1963.71, 687.94), size 572.25 by 735 at 23:13:31.",
-    "closed-reload-and-reopen": "Closed through Baganator. Native and replacement bags were closed at 23:13:33 and after reload at 23:13:44. B reopened the same rectangle. Reset keep-open at 23:13:56."
+    "native-to-baganator": "Session 13 opened Blizzard combined bags and re-enabled Baganator 879 with the backpack visible at 23:48:11. Session 14 showed single view on the workspace at 23:48:21 before bag input.",
+    "bag-key-keep-open": "Enabled keep-open at 23:48:28. B retained the backpack at (1963.71, 687.94), size 572.25 by 735 at 23:48:31.",
+    "closed-reload-and-reopen": "Explicit close at 23:48:33. Both bags stayed closed after reload at 23:48:43. B reopened the same rectangle and keep-open was reset at 23:48:51."
   },
-  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-visual-qa10e-loop2.json",
-  "evidence": "docs/audits/forever-reload-1227/qa10f-onboarding.md",
+  "previous_receipt": "docs/audits/forever-reload-1227/forever-backpack-release-qa10f.json",
+  "evidence": "docs/audits/forever-reload-1227/qa10g-map-scale.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10f",
+    "Offhand": "Offhand 2.1.5-beta.56 forever-qa10g",
     "Companion": "2.1.9-beta.10",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap 0.8.19.2",
@@ -27,7 +27,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Native Blizzard with normal addon selections"
   },
-  "observations": "Left Mainhand for the onboarding and native map trial, right Mainhand for the provider and restart checks. Two 2560 by 1440 displays. All 230 samples across 13 sessions recorded zero current-session BugGrabber errors, blocked or forbidden actions, resilience issues or monitored Baganator or Chattynator bridge errors.",
+  "observations": "Two 2560 by 1440 displays. Native map drops tested with both orientations. Right Mainhand for provider checks. 301 samples across 15 sessions. One CompanionWindowCoverage.lua load warning during the first handoff (session 6). Clean repeat in sessions 13 to 15. No recorded blocked or forbidden actions, resilience issues or monitored Baganator or Chattynator bridge errors.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -53,12 +53,12 @@
     "UI/WorkspaceVisuals.lua": "1a42d018c49c76036abcba283972f57d2e04e6a1f1ebea88fbeba71172ef9209",
     "UI/WorkspaceOptions.lua": "4f688eee5b1c200878d8808c7a688aae3187527e7df2743a4ac21a4b10026233",
     "UI/WorkspaceZoneEditor.lua": "ae00de8adf96e1e87198aa105b7fd90f5fee371789f6be9b6f4a324bf971d54c",
-    "UI/Options.lua": "488df0a693022330139b8cbdfef7d526836a6f51fb2aa884f53284344ebd5e42",
+    "UI/Options.lua": "adc92addc2740de90737a135620d3acc17fee7c649bd04369a9853f9965cd560",
     "Core/Recovery.lua": "fd9e5bc4e9ba90ac50f6d77e00942533ff8d0e32cf0565d0075fc5aa333d90de",
     "Core/WorkspaceZones.lua": "d244cb31085fda4cd518c453ed6be01b66c878a2b6a98056e904c852b6ca6041",
     "Core/WorkspaceProfiles.lua": "8276aaec5d6b4341acfacbc7b2562948c66981f55b9039503d7d24b7593082be",
     "Core/CanvasPanelMotion.lua": "e37640769b0f8db01c19794ce2528bd4811f89b6c6f5448e05ad2b741a9aef9c",
     "Core/CanvasPanelPlacement.lua": "7d2eedf3962ff3d93a4029059eddd09fbb43d110ca9b7791b2fadca2bd995cdc",
-    "Core/CanvasPersistence.lua": "26a957ba76236a6ac9a47321851e2e80b8573b7515b58607e94ba08ee559e9b1"
+    "Core/CanvasPersistence.lua": "0418d0fc0c7430f8fbe58d96efb7721a6478233296ef2865694293f4f9d5c993"
   }
 }
