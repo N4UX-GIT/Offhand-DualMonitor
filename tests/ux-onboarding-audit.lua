@@ -403,4 +403,21 @@ addon._displayGeometryTransitionActive=nil
 art.replay:Fire("OnClick")
 art:Fire("OnHide")
 assert(not art.scripts.OnUpdate and addon:GetOnboardingResumeStep()==resume)
+local geometry = {isSpanned=true, gameLeft=0,gameBottom=0,gameRight=1920,gameTop=1080,
+    workspaceLeft=-1120,workspaceBottom=-200,workspaceRight=-40,workspaceTop=1720}
+art:Update("PREVIEW",geometry)
+assert(not art.plan.example and art.scripts.OnUpdate)
+for i=1,3 do assert(art.boxes[i].scene:IsShown()) end
+assert(not art.boxes[4].scene or not art.boxes[4].scene:IsShown())
+art:Fire("OnUpdate", .45)
+assert(art.moving.alpha>0 and art.moving.alpha<1)
+geometry.workspaceLeft=-1130
+art:Update("PREVIEW",geometry)
+assert(not art.scripts.OnUpdate)
+art:Update("HUD",geometry)
+assert(art.bars[2].parent and art.moving:IsShown() and not art.moving.scene:IsShown())
+art:Fire("OnUpdate", .92)
+assert(not art.scripts.OnUpdate and art.bars[2]:IsShown())
+art:Update("RELOAD")
+assert(not art.motion:IsShown() and not art.replay:IsShown())
 print("PASS: UX & onboarding audit regressions verified")

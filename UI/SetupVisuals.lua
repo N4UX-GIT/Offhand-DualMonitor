@@ -110,6 +110,12 @@ local function Panel(box, tile, left, right, top, bottom)
     box.scene:Show()
 end
 
+-- Crop both screens out of the same scene, including any physical gap.
+local function Panorama(box, rect, width)
+    Panel(box, 0, rect.x/width, (rect.x+rect.w)/width,
+        1-(rect.y+rect.h)/90, 1-rect.y/90)
+end
+
 local function Reduced()
     return OffhandDB and OffhandDB.onboarding and OffhandDB.onboarding.reduceMotion
 end
@@ -148,7 +154,9 @@ local function AddPlayback(art, width)
     function art:Replay()
         self:Stop()
         if not self.playable or not CanAnimate() then return end
+        local hud, split = self.kind == "HUD", self.kind == "PREVIEW"
         local main, work, ghost = self.boxes[1], self.boxes[2], self.moving
+        if hud or split then main, work = self.boxes[3], self.boxes[4] end
         local _, _, _, x, y = main:GetPoint(1)
         local _, _, _, tx, ty = work:GetPoint(1)
         local size = math.min(main:GetWidth(), main:GetHeight(), work:GetWidth(), work:GetHeight()) * .86
@@ -156,15 +164,33 @@ local function AddPlayback(art, width)
         local w, h = size, size * .6
         x, y = x + main:GetWidth()/2, y + main:GetHeight()/2
         tx, ty = tx + work:GetWidth()/2, ty + work:GetHeight()/2
-        ghost:SetSize(w, h)
-        Panel(ghost, 2)
-        ghost:SetBackdropBorderColor(.92,.77,.45,1)
+        if ghost.scene then ghost.scene:Hide() end
+        ghost:SetAlpha(1)
+        if split then
+            -- Fade the original, stretched view from the workspace only.
+            x, y = tx, ty
+            ghost:SetSize(work:GetWidth(), work:GetHeight())
+            Panorama(ghost, self.plan.workspace, (self:GetWidth()-36)/2)
+            ghost:SetBackdropBorderColor(.57,.63,.71,1)
+        elseif hud then
+            tx, ty = x, y - main:GetHeight()/2 + 7
+            x = self:GetWidth() - 12 - (self:GetWidth()-36)/4
+            y = self.hudBase + 7
+            ghost:SetSize(math.max(1, main:GetWidth()*.6), 6)
+            ghost:SetBackdropColor(.92,.77,.45,1)
+            ghost:SetBackdropBorderColor(.92,.77,.45,1)
+        else
+            ghost:SetSize(w, h)
+            Panel(ghost, 2)
+            ghost:SetBackdropBorderColor(.92,.77,.45,1)
+        end
         local elapsed = 0
         local function Move(self, dt)
             elapsed = elapsed + dt
             if elapsed >= .9 or not CanAnimate() then self:Stop(); return end
             local t = math.max(0, math.min(1, (elapsed - .10) / .62))
             t = t*t*(3-2*t)
+            if split then ghost:SetAlpha(1-t) end
             ghost:ClearAllPoints()
             ghost:SetPoint("CENTER", self, "BOTTOMLEFT", x+(tx-x)*t, y+(ty-y)*t)
         end
@@ -316,7 +342,7 @@ function Visuals:CreateIllustration(parent, width)
     AddPlayback(art, width)
     art:Hide()
     function art:Update(kind, metrics, phase, manualSide)
-        local playable = kind == "POSITION"
+        local playable = kind == "POSITION" or kind == "PREVIEW" or kind == "HUD"
         local changed = self.kind ~= kind or self.side ~= manualSide
         self.playable, self.side = playable, manualSide
         if changed or not CanAnimate() then self:Stop() end
@@ -374,14 +400,16 @@ function Visuals:CreateIllustration(parent, width)
         if compare then
             -- Use identical geometry on both sides. No mock HUD or panel
             -- positions, since those are chosen separately after confirmation.
-            local plan = Visuals:Plan(metrics, half, 90)
+            local plan = Visuals:Plan(metrics, half, 90, manualSide)
             self.plan = plan
             for i, rect in ipairs({plan.game, plan.workspace}) do
                 local x, y = rect.x + 12, rect.y + baseY
                 Box(i, x, y, rect.w, rect.h, .57, .63, .71):SetBackdropColor(.19, .24, .31, 1)
+                Panorama(self.boxes[i], rect, half)
                 local nextX = x + half + 12
                 if i == 1 then
                     Box(3, nextX, y, rect.w, rect.h, 1, .741, .04):SetBackdropColor(.31, .22, .06, 1)
+                    Panel(self.boxes[3], 0)
                 else
                     Box(4, nextX, y, rect.w, rect.h, .15, .66, .77):SetBackdropColor(.05, .24, .30, 1)
                 end
@@ -415,15 +443,16 @@ function Visuals:CreateIllustration(parent, width)
             self.legend:SetText(L.WIZARD_LABEL_UI_SCALE .. " " .. string.format("%.0f%%", Controls.GetHUDScale()*100))
         elseif kind == "HUD" then
             local half=(self:GetWidth()-36)/2
-            local plan=Visuals:Plan(metrics,half,60)
+            local plan=Visuals:Plan(metrics,half,60,manualSide)
             self.plan=plan
             for side=1,2 do
                 local dx=12+(side-1)*(half+12)
                 local g,w=plan.game,plan.workspace
                 local main=Box((side-1)*2+1,dx+g.x,baseY+g.y,g.w,g.h,1,.741,.04)
                 Box((side-1)*2+2,dx+w.x,baseY+w.y,w.w,w.h,.15,.66,.77)
+                Panel(main, 0)
                 main.label:SetWidth(math.max(1,g.w-4))
-                main.label:SetText(g.w>=100 and (side==1 and L.SETUP_VISUAL_EXAMPLE or L.SETUP_STAGE_HUD) or "")
+                main.label:SetText(g.w>=100 and g.h>=38 and (side==1 and L.SETUP_VISUAL_EXAMPLE or L.SETUP_STAGE_HUD) or "")
                 if side==1 then Bar(1,self,dx+(half-80)/2,baseY+4,80,6,.85,.18,.15)
                 else Bar(2,main,g.w*.2,4,g.w*.6,6,1,.741,.04) end
             end
@@ -462,14 +491,22 @@ function Visuals:CreateIllustration(parent, width)
                     box:ClearAllPoints();box:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",x,y+extra)
                 end
             end
-            if self.bars[5]:IsShown() then
-                local bar=self.bars[5]
+            local index = kind == "HUD" and 1 or 5
+            if self.bars[index]:IsShown() then
+                local bar=self.bars[index]
                 local _,_,_,x,y=bar:GetPoint(1)
                 bar:ClearAllPoints();bar:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",x,y+extra)
             end
             self:SetHeight(self:GetHeight()+extra)
         end
-        if changed and playable then self:Replay() end
+        self.hudBase = baseY + math.max(0,legendHeight-15)
+        if playable then
+            local g, w = self.plan.game, self.plan.workspace
+            local geometry = table.concat({g.x,g.y,g.w,g.h,w.x,w.y,w.w,w.h}, "/")
+            if changed then self:Replay()
+            elseif self.geometry ~= geometry then self:Stop() end
+            self.geometry = geometry
+        end
     end
     return art
 end
