@@ -18,6 +18,10 @@
 - Preserve manually positioned DefaultUI++ bars through a reload, Restore Window and re-span.
 - Check the reviewed DefaultUI++ release in CI so a provider update triggers compatibility review.
 
+### Forever Dungeon Routes 1.8.0
+
+- Keep the boss explanation pop-up on Mainhand. Thanks to Kintrok.
+
 ## [2.1.5-beta.55]
 
 ### Recovering your Forever HUD after Beta 54

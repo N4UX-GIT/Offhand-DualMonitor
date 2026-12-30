@@ -13,9 +13,14 @@ Routes is loaded on the Forever client.
   `ForeverDungeonRoutesMini` (`TOPRIGHT -24,-240`), the tracker
   `ForeverDungeonRoutesTracker` (Tracker.lua, `TOPRIGHT -40,-260`), the dialog
   `ForeverDungeonRoutesDialog` (Dialogs.lua, `CENTER 0,120` on its parent
-  UIParent) and the weekly display `ForeverDungeonRoutesWeekly` (Weekly.lua,
-  `TOP 0,-10`) move to the same spot of the game rectangle while they are at the
-  addon's own default. A window the player dragged is left alone.
+  UIParent), the weekly display `ForeverDungeonRoutesWeekly` (Weekly.lua,
+  `TOP 0,-10`) and, from 1.8.0, the pop-up that says somebody is explaining a
+  boss, `ForeverDungeonRoutesTalk` (BoardTools.lua, `TOP 0,-150`), move to the
+  same spot of the game rectangle while they are at the addon's own default. A
+  window the player dragged is left alone. The mark bar
+  `ForeverDungeonRoutesMarks` (MarkBar.lua, 1.8.0) is listed but not placed: the
+  addon opens it from the route window and puts it under that window, wherever
+  the window is.
 - **The route window in place of the world map:** when the player enters a
   dungeon the addon knows with the world map open on the Offhand monitor, the
   route window opens in the map's rectangle (remembered whenever the map is open
@@ -67,6 +72,8 @@ stand-in does nothing and releases the route window.
 - Contributed by Kintrok (@DCtheGeek).
 - Written against Forever Dungeon Routes 1.6.0 from its source and checked
   against 1.6.2. Kintrok tried the stand-in in a live Forever client on 1.6.2.
+- The boss talk pop-up was added from the source of 1.8.0. It has not been
+  seen in a live client yet.
 - The world map is hidden with a plain `Hide`, never `HideUIPanel` (from addon
   code that taints the panel manager for the game's next `ShowUIPanel`), and
   out of combat only; in combat the swap waits for combat to end (up to 8
