@@ -71,6 +71,9 @@ namespace Offhand.Companion
             string preview = ForeverControllerAim.EnableConfirmation(local);
             Check(preview.Contains("4000 × 2560") && preview.Contains("5440 × 4225")
                 && preview.Contains((124.453125).ToString("0.#") + "%"), "Preview the actual pixel cost.");
+            string alignedComparison = ForeverControllerAim.Preview(local);
+            Check(alignedComparison.Contains("4000 × 2560") && alignedComparison.Contains("5440 × 4225"),
+                "Workspace preview must show both spans before applying alignment.");
             local.WorkspaceBounds = new Rectangle(-1440, -448, 1440, 2560);
             Rectangle localTrial;
             Check(ForeverControllerAim.TryBounds(local, out localTrial) && localTrial == new Rectangle(-1440, -448, 5440, 2560),

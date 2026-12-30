@@ -30,12 +30,12 @@ try {
         $source -notmatch 'CompanionUpdatePolicy\.SelectLatest') {
         throw 'Companion update checks must use the official repository release list and channel policy.'
     }
-    if ($source -notmatch 'AssemblyInformationalVersion\("2\.1\.9-beta\.9"\)' -or
-        $source -notmatch 'AssemblyFileVersion\("2\.1\.9\.9"\)') {
+    if ($source -notmatch 'AssemblyInformationalVersion\("2\.1\.9-beta\.10"\)' -or
+        $source -notmatch 'AssemblyFileVersion\("2\.1\.9\.10"\)') {
         throw 'Companion binary metadata must identify the exact release build.'
     }
     $appManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Companion\Source\app.manifest') -Raw
-    if ($appManifest -notmatch '<assemblyIdentity version="2\.1\.9\.9" name="Offhand\.Companion\.App"/>') {
+    if ($appManifest -notmatch '<assemblyIdentity version="2\.1\.9\.10" name="Offhand\.Companion\.App"/>') {
         throw 'Companion application manifest must identify the exact release build.'
     }
     $candidateBuilder = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\scripts\New-CompanionReleaseCandidate.ps1') -Raw
@@ -66,10 +66,9 @@ try {
         $source -notmatch 'InvokeRestoreWindow\(false, true\)') {
         throw 'Manual restore must use remembered pre-span bounds while missing-display recovery fills the surviving Mainhand.'
     }
-    # SafeFileHandle owns the lifetime of the addon's file-read notification.
-    # Keep all other Microsoft.Win32 references subject to the original check.
-    $withoutFileHandle = $source -creplace '\bMicrosoft\.Win32\.SafeHandles\.SafeFileHandle\b', ''
-    if ($withoutFileHandle -match 'Microsoft\.Win32|Registry\.(CurrentUser|LocalMachine)|OpenProcessToken|GetTokenInformation|TokenIntegrityLevel|advapi32\.dll|--minimized') {
+    # Allow only the two safe handle types for file notification and process lifetime.
+    $withoutSafeHandles = $source -creplace '\bMicrosoft\.Win32\.SafeHandles\.Safe(File|Process)Handle\b', ''
+    if ($withoutSafeHandles -match 'Microsoft\.Win32|Registry\.(CurrentUser|LocalMachine)|OpenProcessToken|GetTokenInformation|TokenIntegrityLevel|advapi32\.dll|--minimized') {
         throw 'Companion must not configure startup persistence or inspect process security tokens.'
     }
     if ($source -notmatch 'TryRunAsOnlyInstance\(@"Local\\OffhandCompanion", @"Local\\OffhandCompanionDashboardPreview"' -or
@@ -176,7 +175,7 @@ try {
     $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
     if (-not $baseVersion -or -not $channel) { throw 'Missing paired Companion version in Offhand.toc.' }
     if ("$baseVersion-$channel" -ne $publicPortable) { throw 'The addon must pair with the reviewed portable Companion.' }
-    $preparedVersion = $publicPortable
+    $preparedVersion = '2.1.9-beta.10'
     $releasePrep = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\COMPANION-NEXT-RELEASE-PREPARATION.md') -Raw
     if (-not $releasePrep.Contains("Windows Companion $preparedVersion") -or
         -not $source.Contains("AssemblyInformationalVersion(`"$preparedVersion`")")) {
