@@ -1835,3 +1835,6 @@ L["START_MAP_HINT"] = "This saves the map position for %s. Check that you can re
 L["HELP_SINGLE_TITLE"] = "Return to one screen"
 L["HELP_SINGLE_BODY"] = "In Companion, choose Restore Window. For manual placement or FancyZones, move WoW back to one screen. Check the suggested HUD before applying it. If needed, select your original layout in Edit Mode and restore other addons’ profiles separately."
 L["START_RESUME"] = "You can resume setup with /offhand guide. For permanent removal, disable Offhand in game first."
+L["TOUR_REPLAY"] = "Replay preview"
+L["TOUR_REDUCE"] = "Reduce motion"
+L["TOUR_ENABLE"] = "Enable motion"

@@ -1807,3 +1807,6 @@ L["START_MAP_HINT"] = "Speichert die Kartenposition für %s. Prüfe, ob Karte un
 L["HELP_SINGLE_TITLE"] = "Zurück zu einem Bildschirm"
 L["HELP_SINGLE_BODY"] = "Wähle in Companion „Restore Window“. Verschiebe WoW bei manueller Platzierung oder FancyZones auf einen Bildschirm. Prüfe das vorgeschlagene HUD vor der Übernahme. Wähle bei Bedarf das ursprüngliche Layout im Bearbeitungsmodus und stelle andere Addon-Profile separat wieder her."
 L["START_RESUME"] = "Mit /offhand guide setzt du die Einrichtung fort. Vor der Deinstallation Offhand im Spiel deaktivieren."
+L["TOUR_REPLAY"] = "Vorschau wiederholen"
+L["TOUR_REDUCE"] = "Bewegung reduzieren"
+L["TOUR_ENABLE"] = "Bewegung aktivieren"

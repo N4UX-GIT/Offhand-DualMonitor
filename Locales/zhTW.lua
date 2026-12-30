@@ -1810,3 +1810,6 @@ L["START_MAP_HINT"] = "將儲存 %s 的地圖位置。請檢查能否操作地�
 L["HELP_SINGLE_TITLE"] = "還原單一螢幕"
 L["HELP_SINGLE_BODY"] = "在 Companion 中選擇「Restore Window」。使用手動配置或 FancyZones 時，請將 WoW 移回單一螢幕。套用前先檢查建議的介面配置。必要時在編輯模式中選擇原始配置，並分別還原其他插件的設定檔。"
 L["START_RESUME"] = "輸入 /offhand guide 繼續設定。解除安裝前請先在遊戲內停用 Offhand。"
+L["TOUR_REPLAY"] = "重播預覽"
+L["TOUR_REDUCE"] = "減少動態效果"
+L["TOUR_ENABLE"] = "啟用動態效果"

@@ -1807,3 +1807,6 @@ L["START_MAP_HINT"] = "Guarda la posición del mapa para %s. Comprueba que puede
 L["HELP_SINGLE_TITLE"] = "Volver a una pantalla"
 L["HELP_SINGLE_BODY"] = "En Companion, elige «Restore Window». Con FancyZones o colocación manual, devuelve WoW a una pantalla. Revisa la interfaz sugerida antes de aplicarla. Si hace falta, selecciona el diseño original en el modo de edición y restaura por separado los perfiles de otros addons."
 L["START_RESUME"] = "Continúa con /offhand guide. Antes de desinstalar Offhand, desactívalo en el juego."
+L["TOUR_REPLAY"] = "Repetir vista previa"
+L["TOUR_REDUCE"] = "Reducir movimiento"
+L["TOUR_ENABLE"] = "Activar movimiento"

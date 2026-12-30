@@ -92,6 +92,98 @@ local function Number(value)
     if type(value) == "number" and value == value and math.abs(value) < math.huge then return value end
 end
 
+-- Four inset tiles shared with the website and Windows preview. Every
+-- example is local to this frame. Nothing here can apply a screen layout.
+local function Panel(box, tile, left, right, top, bottom)
+    if box:GetWidth() <= 4 or box:GetHeight() <= 4 then return end
+    if not box.scene then
+        local scene = box:CreateTexture(nil, "BACKGROUND", nil, 1)
+        if not scene.SetTexCoord then return end
+        scene:SetTexture("Interface\\AddOns\\Offhand\\Media\\SetupTour.blp")
+        scene:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -2)
+        scene:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -2, 2)
+        box.scene = scene
+    end
+    local u, v = (tile % 2) * 256, math.floor(tile / 2) * 128
+    box.scene:SetTexCoord((u + 1 + 254 * (left or 0)) / 512, (u + 1 + 254 * (right or 1)) / 512,
+        (v + 1 + 126 * (top or 0)) / 256, (v + 1 + 126 * (bottom or 1)) / 256)
+    box.scene:Show()
+end
+
+local function Reduced()
+    return OffhandDB and OffhandDB.onboarding and OffhandDB.onboarding.reduceMotion
+end
+
+local function CanAnimate()
+    return not Reduced() and not Offhand._displayGeometryTransitionActive
+        and not (InCombatLockdown and InCombatLockdown())
+        and not (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
+end
+
+local function TourButton(parent, width)
+    local button = Controls.CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    button:SetSize(width, 24)
+    return button
+end
+
+local function AddPlayback(art, width)
+    art.replay = TourButton(art, (width - 36) / 2)
+    art.replay:SetPoint("BOTTOMLEFT", art, "BOTTOMLEFT", 12, 8)
+    art.replay:SetText(L.TOUR_REPLAY)
+    art.motion = TourButton(art, (width - 36) / 2)
+    art.motion:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -12, 8)
+    art.moving = Surface(art)
+    if art.moving.SetFrameLevel and art.GetFrameLevel then art.moving:SetFrameLevel(art:GetFrameLevel()+3) end
+    art.moving:Hide()
+
+    function art:Stop()
+        self:SetScript("OnUpdate", nil)
+        self.moving:Hide()
+    end
+    function art:RefreshMotion()
+        self.motion:SetText(Reduced() and L.TOUR_ENABLE or L.TOUR_REDUCE)
+        self.replay:SetEnabled(not Reduced())
+        if Reduced() then self:Stop() end
+    end
+    function art:Replay()
+        self:Stop()
+        if not self.playable or not CanAnimate() then return end
+        local main, work, ghost = self.boxes[1], self.boxes[2], self.moving
+        local _, _, _, x, y = main:GetPoint(1)
+        local _, _, _, tx, ty = work:GetPoint(1)
+        local size = math.min(main:GetWidth(), main:GetHeight(), work:GetWidth(), work:GetHeight()) * .86
+        if size < 8 then return end
+        local w, h = size, size * .6
+        x, y = x + main:GetWidth()/2, y + main:GetHeight()/2
+        tx, ty = tx + work:GetWidth()/2, ty + work:GetHeight()/2
+        ghost:SetSize(w, h)
+        Panel(ghost, 2)
+        ghost:SetBackdropBorderColor(.92,.77,.45,1)
+        local elapsed = 0
+        local function Move(self, dt)
+            elapsed = elapsed + dt
+            if elapsed >= .9 or not CanAnimate() then self:Stop(); return end
+            local t = math.max(0, math.min(1, (elapsed - .10) / .62))
+            t = t*t*(3-2*t)
+            ghost:ClearAllPoints()
+            ghost:SetPoint("CENTER", self, "BOTTOMLEFT", x+(tx-x)*t, y+(ty-y)*t)
+        end
+        ghost:Show()
+        Move(self, 0)
+        self:SetScript("OnUpdate", Move)
+    end
+    art.replay:SetScript("OnClick", function() art:Replay() end)
+    art.motion:SetScript("OnClick", function()
+        if not OffhandDB then return end
+        OffhandDB.onboarding = OffhandDB.onboarding or {}
+        OffhandDB.onboarding.reduceMotion = not Reduced()
+        art:RefreshMotion()
+        if not Reduced() then art:Replay() end
+    end)
+    art:SetScript("OnHide", function(self) self:Stop() end)
+    art:SetScript("OnShow", function(self) self:RefreshMotion() end)
+end
+
 local readyCue
 
 function Visuals:ShowWorkspaceReady(metrics)
@@ -221,10 +313,24 @@ function Visuals:CreateIllustration(parent, width)
     art.placement = Visuals:CreateProgress(art, width - 24)
     art.placement:SetPoint("CENTER", art, "CENTER", 0, -2)
     art.placement:Hide()
+    AddPlayback(art, width)
     art:Hide()
     function art:Update(kind, metrics, phase, manualSide)
+        local playable = kind == "POSITION"
+        local changed = self.kind ~= kind or self.side ~= manualSide
+        self.playable, self.side = playable, manualSide
+        if changed or not CanAnimate() then self:Stop() end
+        if playable then self.replay:Show() else self.replay:Hide() end
+        if playable then self.motion:Show() else self.motion:Hide() end
+        self:RefreshMotion()
+        self.legend:ClearAllPoints()
+        self.legend:SetPoint("BOTTOM", self, "BOTTOM", 0, playable and 42 or 10)
         self.kind = kind
-        for _, f in ipairs(self.boxes) do f:Hide();f.chrome:SetText("") end
+        for _, f in ipairs(self.boxes) do
+            f:Hide()
+            f.chrome:SetText("")
+            if f.scene then f.scene:Hide() end
+        end
         for _, f in ipairs(self.bars) do f:Hide() end
         self.placement:Hide()
         local caption = L["SETUP_VISUAL_" .. kind]
@@ -248,8 +354,8 @@ function Visuals:CreateIllustration(parent, width)
         end
         self.caption:SetHeight(captionHeight)
         self.legend:SetText("")
-        self:SetHeight(130 + captionHeight)
-        local baseY = 30
+        local baseY = playable and 62 or 30
+        self:SetHeight(100 + baseY + captionHeight)
         local function Box(i,x,y,w,h,r,g,b)
             local box=self.boxes[i]
             box:ClearAllPoints();box:SetPoint("BOTTOMLEFT",self,"BOTTOMLEFT",x,y)
@@ -328,8 +434,8 @@ function Visuals:CreateIllustration(parent, width)
             local g,w=plan.game,plan.workspace
             local main=Box(1,g.x+12,g.y+baseY,g.w,g.h,1,.741,.04)
             local off=Box(2,w.x+12,w.y+baseY,w.w,w.h,.15,.66,.77)
-            for i=1,3 do Bar(i,main,g.w*.25+(i-1)*g.w*.17,5,g.w*.14,6,1,.741,.04) end
-            Bar(4,off,4,4,math.max(1,w.w-8),math.max(1,w.h*.45),.09,.29,.35)
+            Panel(main, 1)
+            Panel(off, 3)
             if kind == "SEAM" then
                 local vertical=math.abs(g.x-(w.x+w.w))<2 or math.abs(w.x-(g.x+g.w))<2
                 if vertical then
@@ -363,6 +469,7 @@ function Visuals:CreateIllustration(parent, width)
             end
             self:SetHeight(self:GetHeight()+extra)
         end
+        if changed and playable then self:Replay() end
     end
     return art
 end

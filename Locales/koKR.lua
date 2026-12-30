@@ -1810,3 +1810,6 @@ L["START_MAP_HINT"] = "%s의 지도 위치를 저장합니다. 지도와 제목 
 L["HELP_SINGLE_TITLE"] = "한 화면으로 돌아가기"
 L["HELP_SINGLE_BODY"] = "Companion에서 Restore Window를 선택하세요. 수동 배치나 FancyZones 사용 시 WoW를 한 화면으로 옮기세요. 적용 전에 제안된 HUD를 확인하세요. 필요하면 편집 모드에서 원래 배치를 선택하고 다른 애드온 프로필은 별도로 복원하세요."
 L["START_RESUME"] = "/offhand guide로 설정을 계속하세요. 제거하기 전에 게임에서 Offhand를 비활성화하세요."
+L["TOUR_REPLAY"] = "미리보기 다시 재생"
+L["TOUR_REDUCE"] = "동작 줄이기"
+L["TOUR_ENABLE"] = "동작 켜기"
