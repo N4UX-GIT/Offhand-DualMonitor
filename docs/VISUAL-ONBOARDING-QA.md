@@ -2,7 +2,11 @@
 
 ## Workspace feedback
 
-The current private build is `58fd6101` in `dist/visual-qa10e-motion-r2`.
+The current private build is `318797ff` in `dist/visual-qa10e-recovery`.
+The [follow-up report](audits/forever-reload-1227/visual-qa10e-recovery.md)
+covers the recovery placement fix, live drag tests and repeated release checks.
+
+The motion R2 build was `58fd6101` in `dist/visual-qa10e-motion-r2`.
 See the [workspace motion report](audits/forever-reload-1227/visual-qa10e-motion-r2.md)
 for the six changes, playback settings and regression coverage.
 

@@ -1572,6 +1572,8 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
+The [30 December recovery and drag retest](audits/forever-reload-1227/visual-qa10e-recovery.md) verified the fix for overlapping recovered windows. It repeated the backpack and restart checks with two detached Prat panes and measured frame travel using the installed drag callbacks. The report separates assisted movement from a hand-operated drag. See the [workspace measurements](audits/forever-reload-1227/visual-qa10e-recovery.csv) and [interaction measurements](audits/forever-reload-1227/visual-qa10e-recovery-chat.csv).
+
 The [30 December workspace motion pass](audits/forever-reload-1227/visual-qa10e-motion-r2.md) covers the revised private add-on and Companion. Both backpack and restart checks were repeated after correcting the profile diagram opacity. See the [live samples](audits/forever-reload-1227/visual-qa10e-motion-r2.csv) for panel geometry and restoration timing.
 
 The [30 December detached chat follow-up](audits/forever-reload-1227/visual-qa10e-interactions.md) used the earlier visual QA10e ZIP. Opposite-screen Prat windows survived a full restart. Explicit closure persisted, while minimization reset on reload even in the native control. Physical controller input, combat and real NPC sessions are still pending.
