@@ -54,4 +54,6 @@ The local directory `dist/visual-qa10e-release-check` includes the following ver
 | Offhand-Companion-v2.1.9-beta.10-visual-qa10e-release-check.zip | `9F8E105EF266945644325FA8D7798C98A820BA7C316D0CC53CFB586B1CC8E2D5` |
 | Offhand-Complete-v2.1.5-beta.56-visual-qa10e-release-check.zip | `A13EA1429DC417EC2F01D9C93E6DE8AF75A02C2380C4712B7C9F00FAE3FF6A9B` |
 
-The results cover the keyboard and display configuration above. Combat, controller input, merchants, banks, item actions, secondary detached chat, roster changes, other monitor pairs, character switching and provider versions, MoveAny, physical dragging and changing quest width remain outside this run. No live non-English, manual or FancyZones completion, HUD creation, or reporter acceptance is claimed. Changes to the tested ZIP require fresh evidence.
+The [later detached chat run](visual-qa10e-interactions.md) extended coverage on the same ZIP to two undocked native tabs with Prat enabled and disabled. It includes a full restart and a separate Blizzard control.
+
+The results below describe the original keyboard and display run. Combat, controller input, merchants, banks, item actions, secondary detached chat, roster changes, other monitor pairs, character switching and provider versions, MoveAny, physical dragging and changing quest width remain outside this run. No live non-English, manual or FancyZones completion, HUD creation, or reporter acceptance is claimed. Changes to the tested ZIP require fresh evidence.

@@ -1572,6 +1572,8 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
+The [30 December detached chat follow-up](audits/forever-reload-1227/visual-qa10e-interactions.md) used the same visual QA10e ZIP. Opposite-screen Prat windows survived a full restart. Explicit closure persisted, while minimization reset on reload even in the native control. Physical controller input, combat and real NPC sessions are still pending.
+
 The [30 December visual QA10e pass](audits/forever-reload-1227/visual-qa10e-release-check.md) verified the three backpack cases, interrupted restoration, full restart and explicit Character close on the same ZIP as the new onboarding step headings. The report includes the observer retry and [measured panel positions](audits/forever-reload-1227/visual-qa10e-release-check.csv).
 
 The [30 December QA10e pass](audits/forever-reload-1227/qa10e-diagnostics.md) repeated all three backpack cases, interrupted workspace restoration and a full exit and relaunch. It also compared the dynamic Help report and slash command with independent frame measurements. See [running the Help checks](BRIDGE_UPDATES.md#running-the-help-checks) for the copy workflow and limits.

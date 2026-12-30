@@ -7,8 +7,8 @@
   "deferred": [
     "Other monitor pairs, character switches, other provider versions and MoveAny.",
     "Real combat prompts and controller input.",
-    "Separate detached chat tabs and real raid roster changes.",
-    "Physical drag travel, quest pane width changes, a separate secondary chat tab."
+    "Real raid roster changes and quest pane width changes.",
+    "Physical drag travel and reproduction with a live Guild tab."
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-30",
@@ -17,7 +17,8 @@
   "cases": [
     "Sessions 3 and 4 matched all five pane rectangles at 16:33:53 and 16:34:08. Finder and Collections stayed closed.",
     "In session 9 a key-triggered second reload at 16:36:02 interrupted pending restoration before map, Character or backpack was visible. Session 10 matched the baseline at 16:37:10 and 16:37:11.",
-    "Exit at 16:37:20, full Battle.net relaunch and span at character selection. Session 11 matched at 16:39:08 and 16:39:15 before panel input. Character stayed above the map. C closed Character at 16:39:18 and it stayed closed in session 12 at 16:39:33."
+    "Exit at 16:37:20, full Battle.net relaunch and span at character selection. Session 11 matched at 16:39:08 and 16:39:15 before panel input. Character stayed above the map. C closed Character at 16:39:18 and it stayed closed in session 12 at 16:39:33.",
+    "Additional detached chat run on the same ZIP. Prat 3.9.117 with Chattynator unloaded, secondary windows on both screens matched at 17:00:40 and 17:02:53 across a full exit and restart. Repeated Escape and background checks with native chat. Explicit closure survived reload."
   ],
   "previous_receipt": "docs/audits/forever-reload-1227/forever-workspace-restart-qa10e.json",
   "evidence": "docs/audits/forever-reload-1227/visual-qa10e-release-check.md",
@@ -96,5 +97,13 @@
     "UI/Onboarding.lua": "ca256158536aa000c322e40c757290d2c42ade2c2ee30466ddb4ff851eaafe94",
     "UI/Wizard.lua": "e591c375afb5f0af7982439bd6151877b82e5840565d3c62d555841a720471b3",
     "UI/Controls.lua": "e9f7cd4046e617f2bd57cf3263d3a7485a4ca249f7e0f94d2eee97584d690436"
+  },
+  "detached_chat": {
+    "evidence": "docs/audits/forever-reload-1227/visual-qa10e-interactions.md",
+    "measurements": "docs/audits/forever-reload-1227/visual-qa10e-interactions.csv",
+    "before_pid": 24256,
+    "after_pid": 46772,
+    "candidate_samples": 184,
+    "control_samples": 34
   }
 }
