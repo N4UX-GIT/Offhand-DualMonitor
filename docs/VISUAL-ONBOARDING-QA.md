@@ -1,8 +1,14 @@
 # Visual onboarding on QA10e R2
 
+## Workspace feedback
+
+The current private build is `58fd6101` in `dist/visual-qa10e-motion-r2`.
+See the [workspace motion report](audits/forever-reload-1227/visual-qa10e-motion-r2.md)
+for the six changes, playback settings and regression coverage.
+
 ## Step headings and release checks
 
-The current private build is `aaf0129d` in `dist/visual-qa10e-release-check`.
+The previous private build was `aaf0129d` in `dist/visual-qa10e-release-check`.
 The add-on now places step counters on their own line with short gold rules.
 The [30 December report](audits/forever-reload-1227/visual-qa10e-release-check.md)
 covers the guide, practice examples and wizard, both fresh release checks,
