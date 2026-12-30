@@ -17,6 +17,29 @@ for (const page of pages) {
 }
 let checked = 0;
 const home = readFileSync(resolve(root, 'index.html'), 'utf8');
+// The Windows path and its alternatives must stay reachable independently.
+const setup = home.slice(home.indexOf('id="setup"'), home.indexOf('class="faq-card setup-optional"'));
+const downloads = setup.match(/<div class="quick-downloads">([\s\S]*?)<\/div>/)?.[1] ?? '';
+assert.deepEqual([...downloads.matchAll(/href="([^"]+)"/g)].map(link => link[1]), [
+    'https://www.curseforge.com/wow/addons/offhand', 'https://apps.microsoft.com/detail/9PL4PW84Q90W'
+]);
+assert.equal((setup.match(/class="setup-stage"/g) ?? []).length, 3);
+assert.match(setup, /href="#start-in-wow"[\s\S]*id="start-in-wow"/);
+const alternatives = setup.match(/<details id="placement-method">([\s\S]*?)<\/details>/)?.[1] ?? '';
+for (const name of ['FancyZones', 'Manual', 'Linux', 'portable ZIP']) assert.ok(alternatives.includes(name), name);
+const companion = readFileSync(resolve(root, 'companion.html'), 'utf8');
+const guide = readFileSync(resolve(root, 'in-game-setup.html'), 'utf8');
+for (const page of [setup, companion.slice(companion.indexOf('id="first-setup"')), guide.slice(guide.indexOf('id="guided-setup"'))]) {
+    let previous = -1;
+    for (const action of ['/offhand guide', 'Use Companion', 'Span WoW Now', 'Reload UI', 'Confirm and use this layout']) {
+        const at = page.indexOf(action, previous + 1);
+        assert.ok(at > previous, 'Missing or out-of-order setup action ' + action);
+        previous = at;
+    }
+}
+for (const control of ['Swap screens', 'Check again', 'Restore Window', 'Start Companion tutorial'])
+    assert.ok(companion.includes(control), control);
+assert.ok(setup.includes('Open map on Offhand'));
 const metadata = [...home.matchAll(/<meta\b([^>]+)>/gi)].map(match => attributes(match[1]));
 const previews = {
     'og:title': 'Offhand – Dual-Monitor Addon for World of Warcraft',
