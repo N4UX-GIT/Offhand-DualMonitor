@@ -1802,6 +1802,7 @@ L["DIAG_MORE"] = "Copiez le rapport dans Aide > Diagnostic. Utilisez /offhand di
 L["START_WORKSPACE"] = "Jouez sur Mainhand et utilisez la carte et les sacs sur Offhand. Choisissez vos écrans dans Companion à la demande. WoW peut paraître étiré avant le rechargement."
 L["START_OTHER_METHODS"] = "Autres méthodes"
 L["START_MAP"] = "Ouvrir la carte sur Offhand"
+L["START_MAP_REVIEW"] = "Vérifiez le placement de la carte avant de la déplacer. Vos positions et préréglages sont conservés."
 L["START_MAP_HINT"] = "Enregistre la position de la carte pour %s. Vérifiez que la carte et sa barre de titre sont accessibles. Aide dans %s."
 L["HELP_SINGLE_TITLE"] = "Revenir à un écran"
 L["HELP_SINGLE_BODY"] = "Dans Companion, choisissez « Restore Window ». Avec FancyZones ou le placement manuel, replacez WoW sur un seul écran. Vérifiez l’interface proposée avant de l’appliquer. Si nécessaire, sélectionnez la disposition d’origine en mode édition et restaurez séparément les profils des autres addons."

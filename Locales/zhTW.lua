@@ -1805,6 +1805,7 @@ L["DIAG_MORE"] = "在說明 > 診斷中複製報告。使用 /offhand diag full 
 L["START_WORKSPACE"] = "在 Mainhand 上遊玩，在 Offhand 上使用地圖和背包。依提示在 Companion 中選擇螢幕。重新載入前畫面可能會拉伸。"
 L["START_OTHER_METHODS"] = "其他設定方式"
 L["START_MAP"] = "在 Offhand 開啟地圖"
+L["START_MAP_REVIEW"] = "移動地圖前請檢查視窗位置。已儲存的位置和預設不會變更。"
 L["START_MAP_HINT"] = "將儲存 %s 的地圖位置。請檢查能否操作地圖和標題列。如需協助，請開啟%s。"
 L["HELP_SINGLE_TITLE"] = "還原單一螢幕"
 L["HELP_SINGLE_BODY"] = "在 Companion 中選擇「Restore Window」。使用手動配置或 FancyZones 時，請將 WoW 移回單一螢幕。套用前先檢查建議的介面配置。必要時在編輯模式中選擇原始配置，並分別還原其他插件的設定檔。"

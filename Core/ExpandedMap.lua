@@ -91,24 +91,34 @@ function Expanded:FirstMapOffer()
         or (metrics.workspaceRegions and not Offhand.WorkspaceRegions:Get(metrics, metrics.primaryWorkspaceRegion))
         or not Offhand.Canvas.CanManagePanelsFromAddon or not Offhand.Canvas.CanManagePanelsFromAddon() then return end
     local current = Offhand.WorkspaceRouting:GetPlacement("map", metrics)
-    if not current or current.main or current.work or current.rule or current.missing then return end
+    local db, compat = Offhand.db, Offhand.CanvasCompatibility
+    local presets = db.workspaceProfiles
+    if not current or current.main or current.work or current.rule or current.missing
+        or (db.workspacePanelRoutes and db.workspacePanelRoutes.map)
+        or (presets ~= nil and (type(presets) ~= "table" or presets.active ~= "default")) then
+        return nil, "placements"
+    end
     local map, owner = _G.WorldMapFrame, SupportedOwner()
-    if not owner or not map or map:IsForbidden() or map:IsMaximized() or type(ShowUIPanel) ~= "function"
-        or (Offhand.CanvasFrameState and Offhand.CanvasFrameState.IsDragging(map)) then return end
+    if not owner then return nil, "owner", compat.GetWorldMapExternalOwner() end
+    if not map or map:IsForbidden() or map:IsMaximized() or type(ShowUIPanel) ~= "function"
+        or (compat.ShouldYieldFrameToExternalOwner and compat.ShouldYieldFrameToExternalOwner(map))
+        or (Offhand.CanvasFrameState and Offhand.CanvasFrameState.IsDragging(map)) then return nil, "map" end
     if owner == "Blizzard" then
-        if not self:CanMoveCompact() or Offhand.CanvasCompatibility.ShouldYieldWorldMap(map) then return end
-    elseif Offhand.Bridges:CallMap(owner, "CanRecover") ~= true then return end
+        if not self:CanMoveCompact() or compat.ShouldYieldWorldMap(map) then return nil, "map" end
+    elseif Offhand.Bridges:CallMap(owner, "CanRecover") ~= true then return nil, "owner", owner end
     local signature = Offhand.SetupPlacement:Signature()
     if not signature then return end
     local bounds = Offhand.WorkspaceRegions:ForRegion(metrics)
-    return {owner=owner, frame=map, profile=Offhand.db, signature=signature,
+    local profileName = OffhandCharDB and OffhandCharDB.activeProfile
+    if type(profileName) ~= "string" or profileName == "" then profileName = "Default" end
+    return {owner=owner, frame=map, profile=db, profileName=profileName, signature=signature,
         left=bounds.workspaceLeft, right=bounds.workspaceRight,
         top=bounds.workspaceTop, bottom=bounds.workspaceBottom}
 end
 
 local function SameOffer(a, b)
     return a and b and a.owner == b.owner and a.frame == b.frame and a.profile == b.profile
-        and a.signature == b.signature and a.left == b.left and a.right == b.right
+        and a.profileName == b.profileName and a.signature == b.signature and a.left == b.left and a.right == b.right
         and a.top == b.top and a.bottom == b.bottom
 end
 

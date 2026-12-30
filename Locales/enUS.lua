@@ -1830,6 +1830,7 @@ L["DIAG_MORE"] = "Help > Diagnostics to copy. More detail: /offhand diag full. R
 L["START_WORKSPACE"] = "Play on Mainhand and use your map and bags on Offhand. In Companion, choose your screens only when asked. WoW may look stretched until you reload."
 L["START_OTHER_METHODS"] = "Other setup methods"
 L["START_MAP"] = "Open map on Offhand"
+L["START_MAP_REVIEW"] = "Check your map in Window placement before moving it. Your saved positions and presets are unchanged."
 L["START_MAP_HINT"] = "This saves the map position for %s. Check that you can reach the map and its title bar. For help, open %s."
 L["HELP_SINGLE_TITLE"] = "Return to one screen"
 L["HELP_SINGLE_BODY"] = "In Companion, choose Restore Window. For manual placement or FancyZones, move WoW back to one screen. Check the suggested HUD before applying it. If needed, select your original layout in Edit Mode and restore other addons’ profiles separately."

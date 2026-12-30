@@ -14,7 +14,8 @@ local addon = {UIControls={},
         if method=="Recover" then assert(target); moved=moved+1 end
         return true
     end},
-    Options={ShowAddonBrowser=function() selected="scanner" end,ShowMapSettings=function() selected="settings" end},
+    Options={ShowAddonBrowser=function() selected="scanner" end,ShowMapSettings=function() selected="settings" end,
+        ShowPanelLayout=function() selected="placements" end},
     AddonScanner={}, ShowPopup=function() return true end, Print=function() end,
 }
 InCombatLockdown=function() return locked end
@@ -34,6 +35,15 @@ end
 local map=addon.ExpandedMap
 function map:MoveCompact(workspace) assert(workspace and not owner); moved=moved+1; return true end
 local offer=assert(map:FirstMapOffer())
+local function review(button, dest)
+    OffhandCharDB.wizardWorkspaceReadyPending="firstCalibration"
+    assert(addon.Wizard:ShowPendingWorkspaceReady())
+    local dialog=StaticPopupDialogs.OFFHAND_WORKSPACE_READY
+    assert(dialog.button1==addon.L.SCAN_TITLE and dialog.button2==addon.L.WHATS_NEW_DONE and dialog.button3==button)
+    selected=nil
+    dialog.OnAlt()
+    assert(selected==dest and not addon.Wizard:ShowPendingWorkspaceReady())
+end
 assert(addon.Wizard:ShowPendingWorkspaceReady())
 local d=StaticPopupDialogs.OFFHAND_WORKSPACE_READY
 assert(d.button1==addon.L.START_MAP and d.button2==addon.L.WHATS_NEW_DONE and d.button3==addon.L.SCAN_TITLE)
@@ -43,7 +53,27 @@ d.OnAccept(); assert(moved==1 and WorldMapFrame.shown)
 signature="B"; d.OnAccept(); assert(moved==1 and selected=="settings")
 signature="A"; locked=true; assert(not map:OpenFirstMap(offer)); locked=false
 for _,key in ipairs({"main","work","rule","missing"}) do active[key]={}; assert(not map:FirstMapOffer()); active[key]=nil end
-WorldMapFrame.max=true; assert(not map:FirstMapOffer()); WorldMapFrame.max=false
+addon.db.workspacePanelRoutes={map="SECOND"}
+review(addon.L.TAB_PANEL_LAYOUT,"placements")
+addon.db.workspacePanelRoutes=nil
+addon.db.workspaceProfiles={active="named"}
+assert(not map:OpenFirstMap(offer))
+review(addon.L.TAB_PANEL_LAYOUT,"placements")
+addon.db.workspaceProfiles={active="default"}
+OffhandCharDB.activeProfile="Alt"
+assert(not map:OpenFirstMap(offer))
+OffhandCharDB.activeProfile=nil
+addon.CanvasCompatibility.ShouldYieldFrameToExternalOwner=function() return true end
+assert(not map:FirstMapOffer())
+addon.CanvasCompatibility.ShouldYieldFrameToExternalOwner=nil
+WorldMapFrame.max=true; assert(not map:FirstMapOffer())
+review(addon.L.MAP_SETTINGS,"settings")
+WorldMapFrame.max=false
+local call=addon.Bridges.CallMap
+owner="Other"
+addon.Bridges.CallMap=function() return false end
+review(addon.L.MAP_SETTINGS,"settings")
+addon.Bridges.CallMap=call
 owner="OpenMap"; assert(not map:OpenFirstMap(offer) and moved==1)
 offer=assert(map:FirstMapOffer()); assert(map:OpenFirstMap(offer) and moved==2)
 WorldMapFrame.left=92; assert(not map:OpenFirstMap(offer) and moved==3)

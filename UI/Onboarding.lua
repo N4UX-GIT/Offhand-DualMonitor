@@ -568,10 +568,11 @@ end
 -- Re-evaluate on click. A missing platform API, a restart, or a deliberate
 -- alternative keeps the full method chooser. No new saved progress values.
 local function OfferCompanion(frame)
-    if frame.page ~= 1 or frame.layoutNotice or frame.calibrationResumeStep or RestartPage()
+    if frame.layoutNotice or frame.calibrationResumeStep or RestartPage()
         or IsWrathWindowClient() or Offhand:IsSetupComplete() then return false end
     local method = Offhand:GetOnboardingSetupMethod()
     if method and method ~= "COMPANION" then return false end
+    if Offhand.IsMacClient and Offhand:IsMacClient() then return false end
     if type(IsWindowsClient) == "function" then return IsWindowsClient() == true end
     return type(IsMacClient) == "function" and IsMacClient() == false
 end
@@ -1140,8 +1141,17 @@ function Onboarding:CreateFrame()
 
     function f:LayoutPage(reserveExtraLines)
         self:UpdateRecommendedAction()
-        self.progressRail:Update(math.min(self.page or 1,5),{
-            L.SETUP_STAGE_START,L.SETUP_STAGE_METHOD,L.SETUP_STAGE_WINDOW,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE})
+        -- Progress describes the visible route. Resume and validation still
+        -- use the original page numbers, including after a placement reload.
+        local short = (self.quickStart or (self.page == 4 and Offhand:GetOnboardingSetupMethod() == "COMPANION"
+            and OfferCompanion(self))) and WindowReady()
+        local labels = short and {L.SETUP_STAGE_START,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE}
+            or {L.SETUP_STAGE_START,L.SETUP_STAGE_METHOD,L.SETUP_STAGE_WINDOW,L.SETUP_STAGE_PLACE,L.SETUP_STAGE_CALIBRATE}
+        local stage = short and (self.page == 1 and 1 or 2) or math.min(self.page or 1, DISPLAY_PAGE_COUNT)
+        self.progressRail:Update(stage, labels)
+        if not self.layoutNotice then
+            self.stepText:SetText(string.format(L.ONBOARD_PROGRESS, stage, #labels))
+        end
         local titleTop=84+self.progressRail:GetHeight()+16
         self.pageTitle:ClearAllPoints()
         self.pageTitle:SetPoint("TOPLEFT",self,"TOPLEFT",24,-titleTop)
@@ -1334,14 +1344,13 @@ function Onboarding:CreateFrame()
         if nextPage ~= 2 then self.methodDetails = nil end
         self.page = nextPage
         if self.page ~= 1 then self.calibrationResumeStep = nil end
-        self.quickStart = OfferCompanion(self)
+        self.quickStart = self.page == 1 and OfferCompanion(self)
         if not self.layoutNotice and not self.calibrationResumeStep then
             Onboarding:SaveProgress(self.page)
             if self.page <= 2 and RestartPage() then
                 OffhandCharDB.guideRestartPage = self.page
             end
         end
-        self.stepText:SetText(string.format(L["ONBOARD_PROGRESS"], math.min(self.page, DISPLAY_PAGE_COUNT), DISPLAY_PAGE_COUNT))
         local titleKey = "ONBOARD_STEP_" .. self.page .. "_TITLE"
         if self.page == 6 then titleKey = "ONBOARD_CALIBRATE_TASK_TITLE" end
         if self.page == 3 then titleKey = "ONBOARD_MODE_TASK_TITLE" end
@@ -1413,6 +1422,9 @@ function Onboarding:CreateFrame()
         end
         if self.quickStart then
             self.pageBody:SetText(L.START_WORKSPACE)
+            local main = Offhand.Mainhand
+            local backup = main and main.GetOriginalLayoutBackup and main:GetOriginalLayoutBackup()
+            if backup then self.statusText:SetText(L.HUD_BACKUP_TITLE .. " · " .. backup.name) end
             self.nextButton:SetText(L.ONBOARD_USE_COMPANION)
             self.actionButton:SetText(L.ONBOARD_GET_COMPANION)
             self.actionButton:SetScript("OnClick", function() self:OpenSoftwareDownload("COMPANION") end)

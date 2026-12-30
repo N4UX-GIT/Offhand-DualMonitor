@@ -1805,6 +1805,7 @@ L["DIAG_MORE"] = "Copie o relatório em Ajuda > Diagnóstico. Use /offhand diag 
 L["START_WORKSPACE"] = "Jogue no Mainhand e use o mapa e as bolsas no Offhand. Escolha as telas no Companion quando solicitado. O WoW pode parecer esticado até recarregar."
 L["START_OTHER_METHODS"] = "Outros métodos"
 L["START_MAP"] = "Abrir mapa no Offhand"
+L["START_MAP_REVIEW"] = "Confira a posição do mapa antes de movê-lo. Suas posições e predefinições foram mantidas."
 L["START_MAP_HINT"] = "Salva a posição do mapa para %s. Confira se o mapa e a barra de título estão acessíveis. Ajuda em %s."
 L["HELP_SINGLE_TITLE"] = "Voltar a uma tela"
 L["HELP_SINGLE_BODY"] = "No Companion, escolha “Restore Window”. Com FancyZones ou posicionamento manual, coloque o WoW em uma tela. Confira a interface sugerida antes de aplicar. Se necessário, escolha o layout original no modo de edição e restaure os perfis dos outros addons separadamente."

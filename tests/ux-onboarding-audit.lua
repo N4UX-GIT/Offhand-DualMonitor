@@ -330,6 +330,8 @@ local captures = 0
 addon.EditModeLibrary = {CaptureSetup=function() captures=captures+1 end}
 ob:SetPage(1)
 assert(ob.quickStart and ob.nextButton:GetText()==addon.L.ONBOARD_USE_COMPANION)
+assert(ob.stepText:GetText()==string.format(addon.L.ONBOARD_PROGRESS,1,3))
+assert(not ob.progressRail.cells[4]:IsShown())
 assert(ob.modeIllustration:IsShown() and ob.secondaryActionButton:IsShown())
 ob.secondaryActionButton.scripts.OnClick()
 assert(ob.page==2 and ob.tertiaryActionButton:IsShown())
@@ -342,6 +344,7 @@ assert(ob:IsShown() and ob.page==1 and not addon:GetOnboardingSetupMethod())
 cvars.gxMaximize="1"
 ob.nextButton.scripts.OnClick()
 assert(ob.page==3 and addon:GetOnboardingSetupMethod()=="COMPANION")
+assert(ob.progressRail.cells[5]:IsShown() and ob.progressRail.cells[3].state=="current")
 cvars.gxMaximize="0"
 ob:SetPage(1)
 addon._displayGeometryTransitionActive=true
@@ -349,9 +352,16 @@ ob.nextButton.scripts.OnClick()
 assert(ob.page==3)
 addon._displayGeometryTransitionActive=nil
 ob:SetPage(1)
+SettingsPanel={IsShown=function() return true end}
+ob.nextButton.scripts.OnClick()
+assert(ob.page==3)
+SettingsPanel=nil
+ob:SetPage(1)
 local before=captures
 ob.nextButton.scripts.OnClick()
 assert(ob.page==4 and captures>before and addon:GetOnboardingResumeStep()==4)
+assert(ob.stepText:GetText()==string.format(addon.L.ONBOARD_PROGRESS,2,3))
+assert(ob.progressRail.cells[2].state=="current" and not ob.progressRail.cells[4]:IsShown())
 assert(ob.actionButton:GetText()==addon.L.ONBOARD_RELOAD_UI)
 addon:SetOnboardingSetupMethod("MANUAL")
 ob:SetPage(1)

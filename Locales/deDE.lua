@@ -1802,6 +1802,7 @@ L["DIAG_MORE"] = "Kopieren unter Hilfe > Diagnose. Details mit /offhand diag ful
 L["START_WORKSPACE"] = "Spiele auf Mainhand und nutze Karte und Taschen auf Offhand. Wähle die Bildschirme in Companion erst nach Aufforderung. Bis zum Neuladen kann WoW gestreckt aussehen."
 L["START_OTHER_METHODS"] = "Andere Einrichtung"
 L["START_MAP"] = "Karte auf Offhand öffnen"
+L["START_MAP_REVIEW"] = "Prüfe die Karte unter Fensterplatzierung, bevor du sie verschiebst. Positionen und Voreinstellungen bleiben erhalten."
 L["START_MAP_HINT"] = "Speichert die Kartenposition für %s. Prüfe, ob Karte und Titelleiste erreichbar sind. Hilfe unter %s."
 L["HELP_SINGLE_TITLE"] = "Zurück zu einem Bildschirm"
 L["HELP_SINGLE_BODY"] = "Wähle in Companion „Restore Window“. Verschiebe WoW bei manueller Platzierung oder FancyZones auf einen Bildschirm. Prüfe das vorgeschlagene HUD vor der Übernahme. Wähle bei Bedarf das ursprüngliche Layout im Bearbeitungsmodus und stelle andere Addon-Profile separat wieder her."

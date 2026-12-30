@@ -1805,6 +1805,7 @@ L["DIAG_MORE"] = "도움말 > 진단에서 복사하세요. 자세한 내용은 
 L["START_WORKSPACE"] = "Mainhand에서 플레이하고 Offhand에서 지도와 가방을 사용하세요. 안내가 나오면 Companion에서 화면을 선택하세요. 다시 불러오기 전에는 화면이 늘어나 보일 수 있습니다."
 L["START_OTHER_METHODS"] = "다른 설정 방법"
 L["START_MAP"] = "Offhand에 지도 열기"
+L["START_MAP_REVIEW"] = "지도를 옮기기 전에 창 배치를 확인하세요. 저장한 위치와 프리셋은 유지됩니다."
 L["START_MAP_HINT"] = "%s의 지도 위치를 저장합니다. 지도와 제목 표시줄에 접근할 수 있는지 확인하세요. 도움말은 %s에서 확인하세요."
 L["HELP_SINGLE_TITLE"] = "한 화면으로 돌아가기"
 L["HELP_SINGLE_BODY"] = "Companion에서 Restore Window를 선택하세요. 수동 배치나 FancyZones 사용 시 WoW를 한 화면으로 옮기세요. 적용 전에 제안된 HUD를 확인하세요. 필요하면 편집 모드에서 원래 배치를 선택하고 다른 애드온 프로필은 별도로 복원하세요."

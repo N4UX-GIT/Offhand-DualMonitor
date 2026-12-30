@@ -104,11 +104,22 @@ function Wizard:ShowPendingWorkspaceReady()
     end
     local first = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
     local map = Offhand.ExpandedMap
-    local offer = first and map and map.FirstMapOffer and map:FirstMapOffer()
-    if offer then
-        local scope = offer.owner == "Blizzard" and (OffhandCharDB.activeProfile or "Default") or offer.owner
-        body = string.format(L.START_MAP_HINT, scope, L.TAB_HELP)
-            .. "\n\n" .. L.HELP_SINGLE_TITLE .. " · " .. L.TAB_HELP
+    local offer, review, owner
+    if first and map and map.FirstMapOffer then offer, review, owner = map:FirstMapOffer() end
+    if offer or review then
+        if offer then
+            local scope = offer.owner == "Blizzard" and offer.profileName or offer.owner
+            body = string.format(L.START_MAP_HINT, scope, L.TAB_HELP .. " > " .. L.HELP_SINGLE_TITLE)
+        elseif review == "placements" then
+            body = L.START_MAP_REVIEW
+        elseif review == "owner" and owner then
+            body = string.format(L.WORKSPACE_PLAN_MAP_OWNER, owner)
+        else
+            body = L.WORKSPACE_ZONES_MAP_UNAVAILABLE .. " " .. L.WORKSPACE_READY_ADDON
+        end
+        if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
+            body = body .. "\n\n" .. L.WORKSPACE_READY_EDIT_MODE
+        end
     end
     if OffhandCharDB.hudSetupReminder then
         body = body .. "\n\n" .. L.WIZARD_SKIP_HUD_COMPLETE
@@ -138,6 +149,13 @@ function Wizard:ShowPendingWorkspaceReady()
         dialog.button1 = scanner.inventoryOnly and L.SCAN_BROWSE or L.SCAN_TITLE
         dialog.button2 = L.WHATS_NEW_DONE
         dialog.OnAccept = function() Offhand.Options:ShowAddonBrowser() end
+        if review == "placements" and Offhand.Options.ShowPanelLayout then
+            dialog.button3 = L.TAB_PANEL_LAYOUT
+            dialog.OnAlt = function() Offhand.Options:ShowPanelLayout() end
+        elseif review and Offhand.Options.ShowMapSettings then
+            dialog.button3 = L.MAP_SETTINGS
+            dialog.OnAlt = function() Offhand.Options:ShowMapSettings() end
+        end
     else
         dialog.button1 = L.POPUP_BTN_GOT_IT
         dialog.button2 = Offhand.WorkspaceRouting and Offhand.Options and L.TAB_PANEL_LAYOUT or nil
