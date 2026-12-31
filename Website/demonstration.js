@@ -589,7 +589,6 @@
     function setPlaying(value) {
         playing = value;
         $('play').textContent = value ? 'Pause tour' : 'Play tour';
-        $('play').setAttribute('aria-label', value ? 'Pause layout tour' : 'Play layout tour');
         schedule();
     }
     function replayIntro() {

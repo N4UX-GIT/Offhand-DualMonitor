@@ -17,6 +17,8 @@ CHAPTERS = ['demo', 'install-addon', 'start-in-wow', 'span-preview', 'first-map'
 
 def check_links():
     html = INDEX.read_text(encoding='utf-8')
+    for page in (INDEX, SITE / 'index.html', SITE / 'support.html', SITE / 'support-uninstall.html'):
+        assert not re.search(r'\bwow\s*up\b', page.read_text(encoding='utf-8'), re.I), page
     ids = re.findall(' id="([^"]+)"', html)
     assert len(ids) == len(set(ids))
     for value in re.findall(r'(?:href|src)="([^"]+)"', html):
@@ -136,10 +138,10 @@ def header_and_tour():
         tour = p.frame_locator('#reference iframe')
         tour.locator('body.desk-tour').wait_for(state='attached')
         assert tour.locator('.gameplay-example').is_hidden()
-        assert tour.locator('#play').get_attribute('aria-label') == 'Pause layout tour'
+        assert tour.get_by_role('button', name='Pause tour', exact=True).is_visible()
         assert tour.locator('#layouts button').count() == 11
         tour.locator('#play').click()
-        assert tour.locator('#play').get_attribute('aria-label') == 'Play layout tour'
+        assert tour.get_by_role('button', name='Play tour', exact=True).is_visible()
         tour.locator('#layout-explorer summary').click()
         tour.locator('#layouts button').nth(6).click()
         assert tour.locator('#layouts button').nth(6).get_attribute('aria-pressed') == 'true'
@@ -150,7 +152,7 @@ def header_and_tour():
         summary.click()
         menu.locator('[data-tour]').click()
         tour.locator('body.desk-tour').wait_for(state='attached')
-        assert tour.locator('#play').get_attribute('aria-label') == 'Play layout tour'
+        assert tour.get_by_role('button', name='Play tour', exact=True).is_visible()
         assert tour.locator('#layouts button').nth(2).get_attribute('aria-pressed') == 'true'
         p.locator('.close').click()
         p.close()
@@ -682,7 +684,24 @@ def install_choices():
         p.locator('#demo .copy .gold').click()
         at(p, 'install-addon')
         assert p.locator('#method').input_value() == 'manual'
+        install = p.locator('#install-addon')
+        download = install.get_by_role('link', name='Get on CurseForge')
+        assert download.get_attribute('href') == 'https://www.curseforge.com/wow/addons/offhand'
+        assert download.get_attribute('target') == '_blank'
+        assert install.get_by_role('combobox', name='How will you position WoW?').is_visible()
+        assert install.locator('#method-label').bounding_box()['height'] > 10
         assert 'Manual setup' in p.locator('#next-route').inner_text()
+        # The gold action advances setup. Downloading never gates the guide.
+        assert install.locator('.gold').evaluate("""() => {
+            const elem = s => document.querySelector(s);
+            const style = s => getComputedStyle(elem(s)).backgroundImage;
+            const next = elem('#install-addon .gold').getBoundingClientRect();
+            const choice = elem('#method').getBoundingClientRect();
+            return style('#install-addon .gold') === style('#start-in-wow .gold') &&
+                style('.install-source .line') !== style('#install-addon .gold') &&
+                Math.max(next.bottom, choice.bottom) <= innerHeight + 1 &&
+                next.top >= elem('#method-label').getBoundingClientRect().bottom - 1;
+        }"""), (width, height)
         notice = p.locator('.build-notice').inner_text()
         assert all(label in notice for label in ('Beta 56', 'Beta 11', 'public builds'))
         p.locator('#install-addon .gold').click()
@@ -1048,9 +1067,17 @@ def check_studio_theme(studio):
         const theme = getComputedStyle(document.documentElement);
         const style = selector => getComputedStyle(document.querySelector(selector));
         const active = style('.source-tab.is-active'), step = style('.step-number');
+        const luminance = rgb => {
+            const [r, g, b] = rgb.match(/[0-9]+/g).map(n => n / 255)
+                .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+            return .2126 * r + .7152 * g + .0722 * b;
+        };
         return [theme.getPropertyValue('--rio-gold') !== '', theme.getPropertyValue('--radius-md') !== '',
             getComputedStyle(body).fontFamily.includes('Segoe UI'), active.backgroundColor !== 'rgba(0, 0, 0, 0)',
             active.backgroundColor === step.backgroundColor, active.color !== active.backgroundColor,
+            (luminance(style('.package-facts dt').color) + .05) /
+                (luminance(style('.package-facts div').backgroundColor) + .05) >= 4.5,
+            style('.security-warning a').textDecorationLine.includes('underline'),
             document.scrollingElement.scrollWidth <= innerWidth+1];
     }""")
     assert all(result), result

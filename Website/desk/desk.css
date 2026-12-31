@@ -839,24 +839,28 @@ html:not(.immersive) #play .panels[data-preview] { height:clamp(10rem,53vw,21rem
     #play .copy :is(.activities,p) { margin-top:.55em }
 }
 
-/* Install the addon first. The app links also pick a matching setup route. */
-.install-source .line { background:linear-gradient(#ffdb8b,#eeb354); border-color:#ffc967; color:#251701 }
-.install-source .line:hover { color:#110a02; filter:brightness(1.12) }
+/* Downloads leave the desk. Keep the gold action for the next setup step. */
+.install-source .line { border-color:#ccaa67; color:var(--gold); background:#211b12d9 }
+.install-source .line:hover { background:#3c2e19; color:#ffe8b7 }
 .build-notice { display:block; margin-top:.52em; color:#c5c6c3; font-size:.79em }
-#install-addon .gold { background:#102121eb; border:1px solid #72cfc4; color:var(--ice); gap:.28em; box-shadow:none }
-#install-addon .gold:hover { background:#1c3637; color:white }
-#install-addon .platform,#install-addon .method-picker .quiet { margin-top:0 }
-#install-addon .actions { gap:.55em }
+#install-addon .gold { gap:.28em }
+#install-addon .actions { border-top:1px solid #d4ac6544; padding-top:.7em; align-items:stretch; gap:.55em }
+#method-label { margin:0; color:#fff4da; font-weight:650; flex-basis:100%; font-size:.93em; line-height:1.25 }
+#method,#method-alternate { background:#102426; color:#f1ffff; border:1px solid #83dacf; font-weight:600 }
+#method:hover,#method-alternate:hover { background:#1c393b }
+#install-addon .downloads .line,#install-addon .method-picker .quiet { margin-top:0 }
 #install-addon .method-picker .optional { line-height:1.25 }
-#install-addon .actions select { padding:.52em .2em; font-size:.88em }
-.immersive[data-layout=stack] #install-addon .actions { gap:.35em }
+#install-addon .actions select { padding:.52em .65em; font-size:.89em }
+.immersive[data-layout=stack] #install-addon .actions { gap:.35em; padding-top:.35em }
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .actions { padding-top:.38em; row-gap:.38em }
 .immersive[data-layout=stack] #install-addon .actions .gold { padding-inline:.56em }
 @media(max-width:700px) {
     #install-addon .copy .downloads { gap:.42em .7em; margin-top:.55em }
     #install-addon .copy .downloads .quiet { min-height:40px; display:inline-flex; align-items:center }
     #install-addon .platform { padding-inline:.52em }
     #install-addon .method-picker { margin-top:.8em; padding-top:.7em }
-    #install-addon .actions { margin-top:.75em }
+    #install-addon .actions { margin-top:.62em; padding-top:.62em }
+    #install-addon .actions select { padding-inline:.35em }
     #install-addon .actions :is(select,.gold) { min-height:44px }
     #install-addon .actions .gold { padding-inline:.6em }
 }
@@ -867,6 +871,10 @@ html:not(.immersive) #play .panels[data-preview] { height:clamp(10rem,53vw,21rem
 .immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .build-notice { margin-top:.32em }
 .immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .method-picker { margin-top:.38em; padding-top:.35em }
 .immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .line { padding-block:.4em }
+@media (max-width:1150px) {
+    .immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .actions { padding-top:.22em; row-gap:.18em }
+    .immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .actions :is(.gold,select) { padding-block:.4em }
+}
 @media (max-width:760px) {
     #install-addon .install-source .eyebrow { display:none }
     #install-addon .method-picker .optional { font-size:.85em }
@@ -878,7 +886,7 @@ html:not(.immersive) #play .panels[data-preview] { height:clamp(10rem,53vw,21rem
     html.ready #install-addon .copy { padding-inline:3.5% }
     #install-addon .copy .downloads .quiet { font-size:.8em }
     #install-addon .actions { gap:.4em }
-    #install-addon .actions select { width:42% }
+    #install-addon .actions select { width:45%; font-size:.8rem; padding-inline:.18em }
     #install-addon .actions .gold { flex:1; padding-inline:.12em; font-size:.8rem }
     #install-addon .copy .downloads { margin-top:.35em }
     #install-addon .method-picker { margin-top:.55em; padding-top:.55em }
