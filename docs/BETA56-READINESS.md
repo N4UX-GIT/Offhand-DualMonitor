@@ -1,10 +1,10 @@
 # Offhand Beta 56 release readiness
 
-31 December 2026 · **Local release files tested. Public release on hold.**
+1 January 2027 · **Local release files tested. Public release on hold.**
 
-**[Beta 56 and Windows Companion Beta 11](audits/beta56-release.md).**
-The release ZIP and portable executable passed both live Forever checks.
-Retail matched Blizzard on the currency preview and raid slider tests.
+**[Beta 56 with the localized notice and Windows Companion Beta 11](audits/beta56-notice.md).**
+The rebuilt ZIP and unchanged portable executable passed both live Forever checks.
+In the [earlier rehearsal](audits/beta56-release.md), Retail matched Blizzard on the currency preview and raid slider tests.
 The owner skipped attended WoW and further website testing for this review.
 Signed Store checks remain open. The earlier
 [chat reload](audits/review7-chat-draw.md) and [guide and map](audits/website-desk-release-readiness.md#follow-up-on-the-guide-and-map)
@@ -297,9 +297,10 @@ that were exercised.
   Compare the map, quest pane, Character, backpack and two detached chats before
   further input. Run the fresh-live checker with both the actual installation
   and package. Save new observations for both scopes and restore the test setup.
-- [ ] **In-game What's New.** The staged Beta 56 ZIP uses the generic release
-  link. Review the proposed text before changing the package. Any changed
-  ZIP needs new release evidence.
+- [x] **In-game What's New.** The [updated package](audits/beta56-notice.md)
+  contains client-specific pages in all 11 locales. Forever showed the
+  English pages on Mainhand and remembered dismissal. Use
+  `/offhand whatsnew` to replay them after acknowledging an earlier Beta 56.
 - [ ] **Owner decision.** Review the manual results, release notes and any
   documented exceptions. Publication remains a separate decision.
 

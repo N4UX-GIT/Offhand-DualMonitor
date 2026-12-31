@@ -2,6 +2,10 @@
 
 31 December 2026 · Local packages only · No submission or publication
 
+The [localized notice and repeat release checks](beta56-notice.md)
+supersede this rehearsal's addon and Complete archives, generic notice
+and both Forever receipts. The portable Companion bytes are unchanged.
+
 Release source `0d4d0f577278006654d0083181668d0a8c2e30af` on
 `codex/beta56-release-prep`. The subsequent tests and evidence do not
 change the contents of the packages. The [release checklist](../BETA56-READINESS.md)

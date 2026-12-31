@@ -10,14 +10,14 @@
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
   "candidate": "Offhand 2.1.5-beta.56",
-  "package_sha256": "0bd382bc626c2d6ca95a73f17e73602cc4690d0d6aef3397fece0fba8c62b0c9",
+  "package_sha256": "7bf7f3a060c0f4cbc78c7169bddaa81b8365bd3f59de8637012fc28c9ee66240",
   "cases": {
-    "native-to-baganator": "Opened native combined bags in session 2 at 20:09:44. Enabled Baganator while open. Single view returned in 3 before input at t1 and held through t10.",
-    "bag-key-keep-open": "Enabled keep-open in 3 at 20:10:23. The post-B sample at 20:10:25 retained the same open backpack.",
-    "closed-reload-and-reopen": "Used the close button at 20:10:31. Hidden after close and still closed at t10 in 4. B restored the same rectangle at 20:10:54. Reverted to normal toggle."
+    "native-to-baganator": "Observed native combined bags open in session 2 at 23:50:10. Enabled Baganator while open. Its single view was visible in 3 at t1 before input and stayed open through t10.",
+    "bag-key-keep-open": "Enabled keep-open in 3 at 23:50:36. The post-B sample at 23:50:49 retained the open backpack at its original position.",
+    "closed-reload-and-reopen": "Clicked the backpack close button through the test control at 23:50:54. The bag remained closed through t10 in 4. B restored the same rectangle by 23:51:30. Keep-open stayed on for the workspace checks."
   },
-  "previous_receipt": "docs/audits/beta56-release/forever-backpack-release-fix3.json",
-  "evidence": "docs/audits/beta56-release.md",
+  "previous_receipt": "docs/audits/beta56-notice/forever-backpack-release-before-notice.json",
+  "evidence": "docs/audits/beta56-notice.md",
   "providers": {
     "Offhand": "Offhand 2.1.5-beta.56",
     "Companion": "2.1.9-beta.11",
@@ -27,7 +27,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Windows keyboard, right Mainhand, Align Gamepad Aim off. Both spans used the same Beta 11 portable executable. No recorded blocked actions, forbidden actions or Lua errors in 445 chat and 53 bag samples across nine UI loads. Temporary local text only.",
+  "observations": "Windows keyboard, right Mainhand, Align Gamepad Aim off. Both spans used the same Beta 11 portable executable. No recorded blocked actions, forbidden actions or Lua errors in 472 chat and 61 bag samples across eleven UI loads. Temporary local text only.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",

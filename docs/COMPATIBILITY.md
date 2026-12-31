@@ -1572,8 +1572,9 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
-The [Beta 56 release rehearsal](audits/beta56-release.md) covers the active
+The [Beta 56 notice repeat](audits/beta56-notice.md) covers the active
 receipts for `Offhand-v2.1.5-beta.56.zip` and portable Companion 2.1.9 Beta 11.
+The [earlier rehearsal](audits/beta56-release.md) used a different addon ZIP.
 Both installed scopes passed with fresh sources and unchanged providers.
 The [Review 7 chat follow-up](audits/review7-chat-draw.md) covers the preceding
 private addon ZIP `desk-review7-fix3` with portable Companion Beta 11.

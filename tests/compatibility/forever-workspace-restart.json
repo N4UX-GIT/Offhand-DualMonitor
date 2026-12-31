@@ -12,15 +12,15 @@
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
   "candidate": "Offhand 2.1.5-beta.56",
-  "package_sha256": "0bd382bc626c2d6ca95a73f17e73602cc4690d0d6aef3397fece0fba8c62b0c9",
+  "package_sha256": "7bf7f3a060c0f4cbc78c7169bddaa81b8365bd3f59de8637012fc28c9ee66240",
   "cases": [
-    "Session 4 exit matched all six rectangles at session 5 t10 after ordinary reload.",
-    "Interrupted session 6 on update 1 at 820 ms with pending restoration, map, Character and bag closed. Session 7 t10 and exit matched the reference.",
-    "Exited from 7 and relaunched Forever via Battle.net. Companion auto-spanned before login. Session 8 matched all six rectangles at t5 and t10 before panel input.",
-    "Closed Character and east chat in 8. Both remained closed in 9 at t5 and t10. The four other windows matched the reference."
+    "Session 4 exit matched all six rectangles at t10 and exit in sessions 5 through 7.",
+    "A second reload interrupted session 8 on update 1 at 813 ms. Restore was pending and all four panels were still closed. Session 9 matched the reference at t10 and exit.",
+    "Quit from 9 and launched Forever again via Battle.net. Companion automatically spanned the window before login. Session 10 matched all six rectangles at t5 and t10 before panel input.",
+    "Closed Character and the Mainhand test chat in 10. Both stayed closed at t5 and t10 in 11. All four remaining rectangles matched."
   ],
-  "previous_receipt": "docs/audits/beta56-release/forever-workspace-restart-fix3.json",
-  "evidence": "docs/audits/beta56-release.md",
+  "previous_receipt": "docs/audits/beta56-notice/forever-workspace-restart-before-notice.json",
+  "evidence": "docs/audits/beta56-notice.md",
   "providers": {
     "Offhand": "Offhand 2.1.5-beta.56",
     "Companion": "2.1.9-beta.11",
@@ -30,7 +30,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Windows keyboard, right Mainhand, Align Gamepad Aim off. Both spans used the same Beta 11 portable executable. No recorded blocked actions, forbidden actions or Lua errors in 445 chat and 53 bag samples across nine UI loads. Temporary local text only.",
+  "observations": "Windows keyboard, right Mainhand, Align Gamepad Aim off. Both spans used the same Beta 11 portable executable. No recorded blocked actions, forbidden actions or Lua errors in 472 chat and 61 bag samples across eleven UI loads. Temporary local text only.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
