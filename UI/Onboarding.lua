@@ -445,7 +445,7 @@ end
 -- The new Companion file only becomes readable after Reload UI. Until then,
 -- fit just this guide to a plausible screen, never the viewport or saved layout.
 -- Accept a pair only when the observed canvas matches two reported displays.
-local function PendingGuideBounds(m, flipped)
+local function PendingGuideBounds(m, flipped, guideSide)
     local pw, ph, sw, sh = m.physicalWidth, m.physicalHeight, m.screenWidth, m.screenHeight
     if not (FinitePositive(pw) and FinitePositive(ph) and FinitePositive(sw) and FinitePositive(sh))
         or math.abs(pw/ph - sw/sh) > .01 or not Offhand.Viewport.GetSetupDisplaySizes then return end
@@ -463,14 +463,14 @@ local function PendingGuideBounds(m, flipped)
                 local across = Match(pw,a.width+b.width) and Match(ph,math.max(a.height,b.height))
                 local stacked = Match(ph,a.height+b.height) and Match(pw,math.max(a.width,b.width))
                 if across or stacked then
-                    local side = Offhand.db and Offhand.db.primaryPosition
+                    local side = guideSide or (Offhand.db and Offhand.db.primaryPosition)
                     local first = across and side == "LEFT" or stacked and side ~= "TOP"
                     if flipped then first = not first end
                     -- The perpendicular offset isn't reported by WoW. Keep the
                     -- dialog in the common band for a mixed-height/width pair.
                     local w = across and math.max(a.width,b.width) or math.min(a.width,b.width)
                     local h = across and math.min(a.height,b.height) or math.max(a.height,b.height)
-                    if flipped then
+                    if flipped or guideSide then
                         if across then w = math.min(a.width,b.width) else h = math.min(a.height,b.height) end
                     end
                     local width, height = sw*w/pw, sh*h/ph
@@ -766,6 +766,33 @@ function Onboarding:CreateFrame()
     end
     f.dragDirectionBar = dragBar
 
+    -- Companion's selected display is not available to Lua until reload.
+    -- This is a temporary guide anchor only, independent of manual setup.
+    local guideBar = CreateFrame("Frame", nil, taskCard)
+    guideBar:SetSize(588, 52)
+    guideBar:Hide()
+    guideBar.prompt = guideBar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    guideBar.prompt:SetPoint("TOPLEFT", guideBar, "TOPLEFT", 0, 0)
+    guideBar.prompt:SetPoint("TOPRIGHT", guideBar, "TOPRIGHT", 0, 0)
+    guideBar.prompt:SetJustifyH("LEFT")
+    guideBar.prompt:SetText(L["ONBOARD_GUIDE_SCREEN"])
+    guideBar.buttons = {}
+    for i = 1, 4 do
+        local option = dragOptions[i]
+        local btn = CreateFrame("Button", nil, guideBar, "UIPanelButtonTemplate")
+        btn:SetSize(142, 24)
+        btn:SetPoint("BOTTOMLEFT", guideBar, "BOTTOMLEFT", (i-1)*148, 0)
+        btn:SetText(L[option.key])
+        btn.sideId = option.id
+        btn:SetScript("OnClick", function()
+            f.guideSide, f.guideFlipped = option.id, nil
+            f:RefreshPlacementState()
+            f:CenterInMainhand()
+        end)
+        guideBar.buttons[i] = btn
+    end
+    f.guideDirectionBar = guideBar
+
     local status = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     status:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 24, 74)
     status:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 74)
@@ -1023,6 +1050,17 @@ function Onboarding:CreateFrame()
         local ready, message = SetupStatus()
         local retryPlacement = NeedsPlacementRetry(stage, ready)
         local needsSpan = stage == "SPAN" or retryPlacement
+        local showGuideSide = needsSpan and companion and not IsWrathWindowClient()
+        if showGuideSide then
+            local m = Metrics()
+            showGuideSide = m and not (m.companionTopology or m.isSpanned or PendingGuideBounds(m))
+        end
+        SetShown(guideBar, showGuideSide)
+        if showGuideSide then
+            for _, btn in ipairs(guideBar.buttons) do
+                Controls.SetChoiceSelected(btn, btn.sideId == self.guideSide)
+            end
+        end
         local phase = needsSpan and 1 or stage == "RELOAD" and 2 or 3
         self.placementPhase = phase
         local manualReload = not Offhand:GetReloadUIFunction()
@@ -1261,10 +1299,10 @@ function Onboarding:CreateFrame()
         end
         local fitBody = reserveExtraLines and Controls.FitParagraphText or Controls.FitCompactParagraph
         local bodyHeight = fitBody(self.pageBody, self.pageBody:GetText(), 612)
-        local dragShown = self.page == 4 and self.dragDirectionBar and self.dragDirectionBar:IsShown()
+        local bar = guideBar:IsShown() and guideBar or self.dragDirectionBar
+        local dragShown = self.page == 4 and bar:IsShown()
         local dragHeight = 0
         if dragShown then
-            local bar = self.dragDirectionBar
             local promptHeight = Controls.MeasureWrappedText(bar.prompt, bar.prompt:GetText(), 588)
             local btnHeight = 24
             for _, btn in ipairs(bar.buttons) do
@@ -1289,8 +1327,8 @@ function Onboarding:CreateFrame()
         self.pageBody:SetHeight(math.max(15, bodyHeight))
         local nextTop = layout.bodyTop + bodyHeight
         if dragShown then
-            self.dragDirectionBar:ClearAllPoints()
-            self.dragDirectionBar:SetPoint("TOPLEFT", self, "TOPLEFT", 36, -nextTop - 12)
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPLEFT", self, "TOPLEFT", 36, -nextTop - 12)
             nextTop = nextTop + 12 + dragHeight
         end
         self.modeIllustration:ClearAllPoints()
@@ -1442,6 +1480,8 @@ function Onboarding:CreateFrame()
         if self.page ~= 4 then
             self.pageBody:SetText(L[bodyKey])
             if self.dragDirectionBar then self.dragDirectionBar:Hide() end
+            guideBar:Hide()
+            self.guideSide = nil
             if Offhand.ManualDragGuide then Offhand.ManualDragGuide:Hide() end
         end
         SetShown(self.pauseButton, not (Offhand.IsSetupComplete and Offhand:IsSetupComplete()))
@@ -1592,7 +1632,7 @@ function Onboarding:CreateFrame()
         end
         if method == "COMPANION" and self.page == 4 and not IsWrathWindowClient()
             and m.topologyStatus ~= "RESTORED" then
-            return PendingGuideBounds(m, self.guideFlipped) or m
+            return PendingGuideBounds(m, self.guideFlipped, self.guideSide) or m
         end
         if method == "MANUAL" or method == "FANCYZONES" then
             if (self.page or 1) >= 2 then
@@ -1616,7 +1656,12 @@ function Onboarding:CreateFrame()
     f.fitOnMainhand = true
 
     function f:PositionGuide(m, scale)
-        if not (m and m.guideOnly) then self.guideFlipped = nil end
+        if m and m.guideOnly then
+            self.guideWasSpanned = true
+        else
+            if self.guideWasSpanned or (m and (m.companionTopology or m.isSpanned)) then self.guideSide = nil end
+            self.guideWasSpanned, self.guideFlipped = nil, nil
+        end
         SetShown(self.moveGuide, m and m.guideOnly or false)
         if self:ApplyDialogAnchor(m, scale) then return end
         self:ClearAllPoints()
@@ -1675,6 +1720,8 @@ function Onboarding:CreateFrame()
         if Offhand.RefreshSetupRecoveryPriority then Offhand:RefreshSetupRecoveryPriority() end
         self.recenterGeneration = (self.recenterGeneration or 0) + 1
         if self.dragDirectionBar then self.dragDirectionBar:Hide() end
+        guideBar:Hide()
+        self.guideSide, self.guideWasSpanned, self.guideFlipped = nil, nil, nil
         if Offhand.ManualDragGuide then
             Offhand.ManualDragGuide:ResetSession()
             Offhand.ManualDragGuide:Hide()

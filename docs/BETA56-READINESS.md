@@ -2,7 +2,12 @@
 
 31 December 2026 · **Hold public release. Ready for attended QA.**
 
-**First Map R6 with Companion Beta 11 is the current private distribution check.**
+**Review 7 follow-up.** Use `desk-review7-fix1` for the guide, stock map
+and Retail currency preview fixes. The [retest record](audits/website-desk-release-readiness.md#follow-up-on-the-guide-and-map)
+identifies the exact private package. Its two Forever release checks need
+fresh evidence before sign-off.
+
+**First Map R6 with Companion Beta 11 is the last full private distribution check.**
 Use `dist/paired-first-map-qa10i-r6-b11` on `codex/first-map-qa10i`.
 The [follow-up report](audits/first-map-qa10i-r6-b11.md) includes controlled
 drag checks and a full repeat of both live release scopes on the new ZIP
@@ -28,6 +33,27 @@ Record any new Lua error, blocked action, unexpected prompt or lost position.
 Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
+
+- [x] **Guide placement before reload.** With two identical displays out
+  of three connected, preselecting the game side in the WoW guide put it
+  on the correct display for each screen order. Verified the timed rollback
+  and the left Mainhand after reload on Windows Forever 1.60.1.71619.
+  Upper and lower selections passed in simulation.
+- [x] **Physical map dragging.** On left Mainhand the tester completed
+  two round trips with the native map title, first with settings closed
+  and then open. The right workspace placement survived reopening and
+  reload. Explicit closure also survived reload. Verified all 720 original
+  files after restoring QA10i.
+- [x] **Retail currency panel preview.** On 12.1.7.71586 at 2114 × 1353
+  with prior workspace state, opened the transfer menu at zero. Its left
+  edge was x=16 and width 460 in UI units. The character sheet started at
+  x=508 with Blizzard alone and x=24 with [Beta 55](https://www.curseforge.com/wow/addons/offhand/files/10521982).
+  Keeping the sheet in Blizzard's panel manager and skipping Offhand's
+  generic recovery anchor restored x=508 and normal Escape dismissal.
+  The passive observer reported zero blocked or forbidden events and
+  zero Lua warnings during the UI tests. Restored 138 settings files and
+  all 78 original addon files. No currency or messages were sent and
+  no items were used.
 
 - [x] **Review 7, Windows Forever.** Fresh Beta 56 with portable Companion
   Beta 11, timed rollback, a live Beta 55 to 56 upgrade, Studio artwork
@@ -147,13 +173,24 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ### Attend these checks before sign-off
 
+- [ ] **Fresh Forever evidence.** Repeat the backpack handoff and six-window
+  restart on the exact new ZIP and installed files. The changed panel,
+  map and setup code invalidates the previous evidence for this build.
+  Run the [Forever release pass](COMPATIBILITY.md#forever-release-pass)
+  and require fresh live results before promotion.
+- [ ] **Retail reports.** Compare an attended transfer, Battle.net whisper
+  and the reported item action against a native control with the first
+  blocked event and a sanitized taint trace. Preview width and height
+  changed in all three runs and were reverted without saving. A saved
+  wide HUD on one screen can clip a growing raid preview at the bottom.
+  Check the reported resize control with a real roster and test persistence.
+  Opening bags and an empty chat field leaves the action reports open.
 - [ ] **Physical setup and HUD.** R6 used two of three connected displays.
   On a machine with exactly two connected displays, follow the site through
   the Companion route. Verify the physical Identify labels and Swap screens.
-  Check the guide and dialogs before and after reload. In Review 7 with
-  three displays attached, the guide appeared on the other screen until
-  the first reload. Check that the guide can be moved and that reload
-  centers it on Mainhand. Check action bars and unit frames. Restore the HUD
+  Check the guide and dialogs before and after reload. Exercise the
+  guide screen choice and its fallback when skipped, including stacked
+  monitors. Check action bars and unit frames. Restore the HUD
   and single-display window.
 - [ ] **Motion and accessibility.** Check the pacing of repeat previews,
   the Windowed Mode title bar and the static alternatives. Check feedback for
@@ -162,7 +199,7 @@ the separate manual setup, upgrade and legacy scale tests below.
   non-English game client, and Windows animations disabled on a real desktop.
 - [ ] **Mouse and detached chat.** Hand-drag a native tab across the seam and
   back, including the drag threshold. Try a real Guild tab, a normal window
-  and the map title. Repeat with Prat and Chattynator separately. Check
+  and a provider-owned map. Repeat chat with Prat and Chattynator separately. Check
   Escape, docking, tab anchors, reload, restart and explicit closure.
 - [ ] **Missing UI after a physical display change.** Preview and cancel
   two similar missing windows. Recover only those two and check both title

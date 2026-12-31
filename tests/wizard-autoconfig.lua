@@ -4392,7 +4392,28 @@ do
             assert(math.abs(p.x*scale-x)<.01 and math.abs(p.y*scale-y)<.01,
                 "the guide must fit on one screen before the first Companion reload")
         end
+        -- Review 7: Companion can have the opposite side from the saved
+        -- default. The first resize and its retries must use the user's pick.
+        m.physicalWidth,m.screenWidth=2560,1600
+        onboardingFrame:RefreshPlacementState()
+        local picker = onboardingFrame.guideDirectionBar
+        assert(picker:IsShown() and not onboardingFrame.dragDirectionBar:IsShown())
+        picker.buttons[1].scripts.OnClick()
+        assert(onboardingFrame.guideSide=="LEFT" and addon.db.primaryPosition=="RIGHT")
+        m.physicalWidth,m.screenWidth=5120,3200
+        onboardingFrame.scripts.OnEvent(onboardingFrame, "DISPLAY_SIZE_CHANGED")
+        assert(math.abs(onboardingFrame.points.CENTER.x*onboardingFrame:GetScale()-800)<.01)
+        Center(800,450)
+        assert(not m.isSpanned and addon:GetPlacementCheckpoint()==checkpoint)
+        m.physicalWidth,m.screenWidth=2560,1600
+        onboardingFrame:CenterInMainhand()
+        assert(not onboardingFrame.guideSide)
+        addon.db.primaryPosition="LEFT"
+        onboardingFrame:RefreshPlacementState()
+        picker.buttons[2].scripts.OnClick()
+        m.physicalWidth,m.screenWidth=5120,3200
         Center(2400,450)
+        addon.db.primaryPosition="RIGHT"
         assert(onboardingFrame.moveGuide:IsShown() and not onboardingFrame.nextButton.enabled)
         onboardingFrame.moveGuide.scripts.OnClick()
         local p = onboardingFrame.points.CENTER
@@ -4415,6 +4436,19 @@ do
         addon.db.primaryPosition = "LEFT"
         m.physicalWidth,m.screenWidth=5120,3200
         Center(800,450)
+        for index, side in ipairs({"TOP","BOTTOM"}) do
+            m.physicalWidth,m.screenWidth,m.physicalHeight,m.screenHeight=2560,1600,1440,900
+            onboardingFrame:CenterInMainhand()
+            onboardingFrame:RefreshPlacementState()
+            assert(picker:IsShown())
+            picker.buttons[index+2].scripts.OnClick()
+            assert(onboardingFrame.guideSide==side and addon.db.primaryPosition=="LEFT")
+            m.physicalHeight,m.screenHeight=2880,1800
+            Center(800,side=="TOP" and 1350 or 450)
+        end
+        m.physicalHeight,m.screenHeight=1440,900
+        onboardingFrame:CenterInMainhand()
+        assert(not onboardingFrame.guideSide)
         m.physicalWidth,m.screenWidth,m.physicalHeight,m.screenHeight=2560,1600,2880,1800
         addon.db.primaryPosition = "TOP"
         Center(800,1350)

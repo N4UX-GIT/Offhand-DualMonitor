@@ -982,6 +982,8 @@ def first_success():
             assert p.locator('#play').bounding_box()['y'] <= 110
         p.locator('#play [data-open=fix]').click()
         p.locator('#fix summary').filter(has_text='The guide is on the other screen').click()
+        assert 'Before spanning' in p.locator('#fix').inner_text()
+        assert 'choose that same side before spanning' in p.locator('#span-preview [data-for=companion]').first.text_content()
         assert '/reload' in p.locator('#fix').inner_text()
         p.locator('#fix summary').filter(has_text='My map is on the wrong screen').click()
         assert 'Choose opening position' in p.locator('#fix').inner_text()

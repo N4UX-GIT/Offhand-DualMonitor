@@ -1,8 +1,72 @@
 # Interactive desk release readiness · Review 7
 
-31 December 2026 · Private website candidate based on `0f35caf8`
+31 December 2026 · Review 7 at `20d40719` and private follow-up `desk-review7-fix1`
 
 **Ready for hands-on review. Publication remains on hold.** The [desk](../../Website/desk/index.html) still has `noindex` and the [site root](../../Website/index.html) still opens Update 1. The walkthrough shows Offhand 2.1.5 Beta 56 and Windows Companion 2.1.9 Beta 11. Download links lead to the currently public builds. The live QA installation was temporary. Hosting, public listings and the Store are unchanged.
+
+## Follow-up on the guide and map
+
+Use the follow-up build for the new guide control. The original Review 7
+results below describe the earlier packages. Both sets remain private.
+
+- [x] **Choose the guide screen before spanning.** In windowed WoW choose
+  **Use Companion** and select the same side as Mainhand in Companion.
+  This places the guide and its dialogs while WoW is resizing. The two
+  screen orders can have identical dimensions. The new Companion file
+  becomes readable on reload, so the guide cannot infer the side from the
+  size alone. Skipping the choice retains the earlier fallback and title
+  bar switch. The choice does not change the saved profile, HUD or viewport.
+- [x] **Live guide and rollback.** On Windows Forever 1.60.1.71619 with
+  portable Beta 11 and isolated settings, two of three connected displays
+  formed a 5120 × 1440 window. Before any reload the guide appeared near
+  x=1280 for left Mainhand and x=3840 for right Mainhand. The 20-second
+  left trial returned to 2048 × 1152 and cleared the temporary choice.
+  Repeated left placement after restoring the right span. A stock reload
+  picked up the left Mainhand. The world can still stretch until confirmation.
+  Companion again warned about low available memory. Spanning succeeded.
+- [x] **Short title drags in simulation.** A drag that ends before native
+  movement can leave the map at its starting point. The stock Forever
+  windowed map now uses the initial grip if a native drag ends with at least
+  five pixels of cursor motion and at most one pixel of map movement per
+  axis at the same scale. The [regression](../../tests/forever-map-escape.lua)
+  checks both directions, a normal move, tiny motion and the separate scale
+  choices for Mainhand and Offhand. Automated clicks on the live span landed
+  at the seam. This does not establish the cause of the original failed drag.
+- [x] **Physical map dragging.** With the game on the left, the tester
+  dragged the stock map by its title from the right workspace to Mainhand
+  and back, then repeated with Offhand settings open. Both round trips
+  worked. After settings closed, M closed and reopened the Silverpine map
+  on the right. With the map open, `/reload` restored it on the right.
+  With the map deliberately closed, a second `/reload` kept it closed
+  and M reopened it on the right. The saved choices were 100% on Mainhand
+  and Auto-Fit on the workspace. A size change at the seam is expected
+  with those settings. OpenMap and controller drags remain separate.
+- [x] **Automated follow-up.** The updated step and recovery text passed
+  all 78 desk checks across Chromium, Firefox and WebKit. First Map passed
+  on all three engines. The setup tour, site integrity and four Studio
+  suites passed. All 315 Lua suites, 18 checker tests and 16 bridge tests
+  passed. The installed files matched the private package. The broader
+  [Beta 56 checklist](../BETA56-READINESS.md) tracks the two fresh live
+  checks required for this package.
+- [x] **Extracted preview.** Verified the guide text without horizontal
+  overflow at 320 × 568, 390 × 844 and 1440 × 900. Repeated all 950
+  desktop combinations, 60 animation destinations and crops, and 600
+  setup-code restorations. Axe 4.14.1 reported no violations under the
+  selected WCAG rules in 36 desk and 18 tour and Studio states. These
+  were automated checks. Physical phones and spoken output remain open.
+- [x] **Cleanup.** Closed Forever and the portable Companion, restored
+  the previous QA10i addon, artwork, settings and Companion preferences,
+  and verified all 720 protected files twice with zero differences.
+  Released the shared desktop. No new HUD layout was saved in the test.
+
+The addon ZIP SHA-256 is
+`682f276c169c8b64a20d8f89b4383fdfa469fc204ce6a95871f090609d66e332`.
+Use `dist/desk-review-7-retest/Review.html` or extract the adjacent
+`Offhand-desk-preview.zip` (SHA-256
+`0468b3fd41fe8a2a63843c2ee6c462c8a9f1ee4dd6acfe894192fde0e5cbe516`).
+All 218 entries passed integrity and extraction checks. Only the desk
+HTML changed inside the archive. The Beta 55 upgrade and artwork comparison
+below are from the original run. This follow-up did not repeat them.
 
 ## Changes in this review
 
@@ -26,6 +90,9 @@
 - [x] **Supporting suites.** First Map, setup tour, site integrity and all four Studio suites passed. These checked 10 pages, 691 local references, 56 captures, 46 listing destinations and 96 region comparisons. The previous fixes for delayed images, adjacent chapters, landscape handoff and deferred artwork remain covered.
 
 ### Windows live checks completed on 31 December
+
+These are the original Review 7 checks. See the [follow-up](#follow-up-on-the-guide-and-map)
+for the newer guide and physical map results.
 
 The live pass used Forever 1.60.1.71619, two 2560 × 1440 displays in a three-display setup and the [First Map R6 / Beta 11 packages](first-map-qa10i-r6-b11.md). The addon ran on an existing QA character with isolated character and account settings. Only Offhand, its Studio media and Blizzard components were selected. No test addon, game movement, commerce or combat was involved.
 
@@ -52,6 +119,9 @@ The shared knowledge query returned guidance only. The installed comparisons, ac
 
 ## Repeating the review
 
+For the updated guide use the [follow-up preview](#follow-up-on-the-guide-and-map).
+To reproduce the original Review 7 results, use the archive below.
+
 Open `dist/desk-review-7/Review.html` or extract `Offhand-desk-preview.zip` first. All 218 files passed archive and extraction checks. All 101 desk file references matched the tracked path case. The offline walkthrough passed at 320 × 568, 390 × 844 and 1440 × 900. Studio exported and re-imported a media package at the latter two sizes. The adjacent screenshots folder includes all five layouts and cropped live evidence. Desktop and phone exports were byte-identical to the live-tested Studio ZIP (`d3c4fe29a7f159574bd903dfeb6c01fefab742374efde6561882c201501111d3`). The website archive is for private review only and includes a self-contained Studio. Its SHA-256 is `e6c4ce82291d446d3ae4a174c9f524dbc23f3357af2bf1913cc5bd4ab2acef4e`.
 
 For the automated checks, run `python tests/website-desk.py --browser chromium` and repeat with `firefox` and `webkit`.
@@ -65,7 +135,6 @@ For the automated checks, run `python tests/website-desk.py --browser chromium` 
 - [ ] **Physical phones and PC.** Use a private HTTPS host accessible to both devices. In iOS Safari and Android Chrome, choose macOS, open the layout picker from In WoW and select a swapped ultrawide. Continue to Position. Share to your own PC and verify the game appears on the right with the correct image after refresh. Rotate the phone and repeat on Linux at Reload. Cancel sharing once, then copy instead. Check the receiving app preserves the entire fragment.
 - [ ] **Native clipboard and keyboard.** In a second extracted copy paste `desk/span-preview/mac/wide/swapped` using the system clipboard. Try a typo, correct it and reset from Help. Check that the phone keyboard leaves the submit button reachable.
 - [ ] **Screen readers and touch.** Use NVDA or Narrator on Windows and VoiceOver or TalkBack on a phone. Listen for the placement choice, Next, playback state, copy feedback and errors. Check focus after closing Help, the tour, Studio and a photo. Repeat with large device text.
-- [ ] **Physical map dragging.** With the map in windowed view, drag its title bar across the seam and back. Repeat with settings open. Reopen and reload to confirm the final location. Record any stuck drag or lost position.
 - [ ] **Other platforms.** Verify macOS manual placement and Linux Companion on those systems. Compare the signed Windows Store app with portable Beta 11 on a clean machine and on upgrade.
 - [ ] **Version alignment.** When the pending downloads are available, confirm the installed Store version and check the CurseForge main file, description, portable destination and published checksums against the walkthrough. Keep the public-build notice while they differ.
 
