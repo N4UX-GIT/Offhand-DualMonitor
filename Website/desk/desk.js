@@ -15,15 +15,16 @@
     const menu = $('.site-menu');
     const layout = $('#layout');
     const controls = $('.hardware');
+    const reading = $('#reading-mode');
     const pitch = $('#pitch');
     const placement = $('#placement');
     const layouts = {
         portrait: [pitch.textContent, placement.textContent],
         pair: ['Keep the game centered on one display. Move the map, bags and chat to the monitor beside it.', placement.textContent],
         stack: ['Keep the game on one display and your workspace above or below it.',
-            'Match the display order in Windows. Select both screens in Companion and choose Mainhand.'],
+            'Match Windows display order. Select both screens and choose Mainhand.'],
         triple: ['Keep WoW in the center and your map on one side. Leave a third screen for desktop apps.',
-            'Select your game and workspace displays in Companion. For a second workspace, choose Advanced → Workspace layout → Multiple workspaces.'],
+            'Select Mainhand and your workspace. For two workspaces use Advanced → Workspace layout → Multiple workspaces.'],
         wide: ['Play on one side of a single ultrawide. Keep your map and other panels open on the other side.',
             'Select one 32:9 or 32:10 screen. Enable Single-display 32:9 split and choose Game side.']
     };
@@ -31,15 +32,37 @@
         const monitor = document.createElement('div');
         monitor.className = 'monitor third';
         monitor.innerHTML = `<div class="glass"><a data-proof href="../assets/offhand-companion-multiple-workspaces-20261108.png">
-            <img src="../assets/offhand-companion-multiple-workspaces-20261108.png" alt="" loading="lazy">
+            <img data-src="../assets/offhand-companion-multiple-workspaces-20261108.png" alt="" loading="lazy">
             <span>Multiple workspaces ↗</span></a></div>`;
-        chapter.querySelector('.pair').prepend(monitor);
+        chapter.querySelector('.pair').append(monitor);
     }
     for (const glass of all('.world')) {
         glass.insertAdjacentHTML('beforeend', '<span class="game-map" aria-hidden="true"></span>');
     }
     for (const screen of all('.panels')) {
         screen.innerHTML = '<span class="work-map"></span><span class="work-bags"></span><span class="work-chat"></span>';
+    }
+    const preferenceKey = 'offhand.desk.v1';
+    function remember() {
+        try {
+            sessionStorage.setItem(preferenceKey, JSON.stringify({
+                method: method.value, layout: layout.value,
+                reversed: root.classList.contains('reversed'), continuous: reading.getAttribute('aria-pressed') === 'true'
+            }));
+        } catch { /* Private browsing or storage disabled. */ }
+    }
+    function reverse(value) {
+        stopTransfer();
+        root.classList.toggle('reversed', value);
+        swap.setAttribute('aria-pressed', String(value));
+    }
+    function restoreChoices() {
+        let prefs;
+        try { prefs = JSON.parse(sessionStorage.getItem(preferenceKey)); } catch { /* Use defaults. */ }
+        layout.value = Object.hasOwn(layouts, prefs?.layout) ? prefs.layout : 'portrait';
+        method.value = [...method.options].some(o => o.value === prefs?.method) ? prefs.method : 'companion';
+        reverse(prefs?.reversed === true);
+        reading.setAttribute('aria-pressed', String(prefs?.continuous === true));
     }
     function setLayout() {
         resetPreview();
@@ -49,6 +72,7 @@
         swap.lastChild.textContent = stacked ? ' Swap top/bottom' :
             layout.value === 'wide' ? ' Swap sides' : ' Swap screens';
         fit();
+        remember();
     }
     layout.addEventListener('change', setLayout);
     document.addEventListener('click', event => {
@@ -85,9 +109,10 @@
     // Animate only the map. Use the visible glass, so a swapped desk takes
     // the same path in reverse. Both endpoints also work as still states.
     function transfer(toGame) {
-        if (!motion.matches || !pinned) return;
-        const game = $('.active .game-map').getBoundingClientRect();
-        const work = $('.active .work-map').getBoundingClientRect();
+        if (!motion.matches) return;
+        const game = $(pinned ? '.active .game-map' : '.mini-game-map').getBoundingClientRect();
+        const work = $(pinned ? '.active .work-map' : '.mini-work-map').getBoundingClientRect();
+        if (!game.width || !work.width) return;
         function position(rect) {
             return {transform: `translate(${rect.x}px, ${rect.y}px) scale(${rect.width / work.width}, ${rect.height / work.height})`};
         }
@@ -120,6 +145,7 @@
             if (i === current) links[i].setAttribute('aria-current', 'step');
             else links[i].removeAttribute('aria-current');
         });
+        loadImages(chapters[index]);
         const intro = current === 0;
         const end = current === chapters.length - 1;
         compare.hidden = uncover.hidden = !intro && !end;
@@ -131,36 +157,82 @@
         }
     }
 
+    // The fragment follows the visible chapter. Only deliberate jumps add a
+    // history entry. Native scrolling, including Page Down, is never intercepted.
+    const aliases = {
+        setup: 'install-addon', 'placement-method': 'install-addon', 'manual-route': 'start-in-wow',
+        'try-map': 'play', 'restore-window': 'play', features: 'play', 'background-promo-title': 'play',
+        'client-versions': 'install-addon', 'companion-preview-title': 'install-addon',
+        faq: 'demo', support: 'demo', 'community-support-title': 'demo', 'player-setups': 'demo',
+        'player-title': 'demo', 'photo-viewer': 'demo', 'demo-panel-title': 'demo'
+    };
+    function destination(id) {
+        const name = Object.hasOwn(aliases, id) ? aliases[id] : id;
+        return chapters.findIndex(chapter => chapter.id === name);
+    }
     function sync() {
-        const line = scrollY + innerHeight * (pinned ? .32 : .38);
+        if (drawer.open) return;
+        const line = scrollY + innerHeight * (pinned ? .44 : .38);
         let index = 0;
         for (let i = 1; i < chapters.length; i++) {
             if (chapters[i].offsetTop <= line) index = i;
         }
-        if (document.documentElement.scrollHeight - innerHeight - scrollY <= 1) index = chapters.length - 1;
+        if (root.scrollHeight - innerHeight - scrollY <= 1) index = chapters.length - 1;
+        if (index === current) return;
         activate(index);
+        if (destination(location.hash.slice(1)) !== index) {
+            history.replaceState(null, '', '#' + chapters[index].id);
+        }
     }
-    let pending = false;
-    window.addEventListener('scroll', () => {
-        if (pending) return;
-        pending = true;
-        requestAnimationFrame(() => { pending = false; sync(); });
-    }, {passive:true});
-    function go(index) {
-        if (!chapters[index]) return;
+    function align(index) {
         chapters[index].scrollIntoView({block:'start', behavior:'instant'});
         activate(index);
     }
-    function targetIndex() {
-        const target = document.getElementById(location.hash.slice(1));
-        return chapters.indexOf(target?.closest('.chapter'));
+    function navigate(id, push = true) {
+        const index = destination(id);
+        if (index < 0) return;
+        if (drawer.open) drawer.close();
+        if (push && location.hash !== '#' + id) history.pushState(null, '', '#' + id);
+        resetPreview();
+        align(index);
+        const title = chapters[index].querySelector('h1,h2');
+        if (push) {
+            title.focus({preventScroll:true});
+            $('#announcement').textContent = links[index].textContent + ' · ' + title.textContent;
+        }
+        if (id === 'placement-method') focusMethod();
+        if (id === 'manual-route') choose('manual');
+        if (id === 'player-setups' || id === 'player-title') {
+            if (!pinned) $('#player-setups').scrollIntoView({block:'center'});
+            $('.photos a').focus({preventScroll:true});
+        }
+        const open = {
+            'restore-window': '#restore-window', features: '[data-open=explore]',
+            'companion-preview-title': '[data-open=options]', 'client-versions': '[href="../index.html#client-versions"]',
+            faq: '[href="../index.html#faq"]', support: '.tools .help', 'community-support-title': '.tools .help',
+            'background-promo-title': '[data-open=explore]', 'photo-viewer': '.photos a'
+        };
+        if (Object.hasOwn(open, id)) $(open[id]).click();
     }
+    document.addEventListener('click', event => {
+        const link = event.target.closest('a[href^="#"]');
+        if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        const id = link.hash.slice(1);
+        if (destination(id) < 0) return;
+        event.preventDefault();
+        navigate(id);
+    });
+    window.addEventListener('scroll', sync, {passive:true});
     // Keep room for enlarged fonts. Short or narrow windows get the same
     // instructions as normal document sections, with no nested scrolling.
     function fit() {
         stopTransfer();
         const wasPinned = pinned;
-        pinned = desktop.matches;
+        const enlarged = $('#text-size').offsetWidth > 18;
+        root.classList.toggle('text-flow', enlarged);
+        const continuous = reading.getAttribute('aria-pressed') === 'true';
+        reading.hidden = (!desktop.matches || enlarged) && !continuous;
+        pinned = desktop.matches && !enlarged && !continuous;
         root.classList.toggle('immersive', pinned);
         if (pinned && all('.glass').some(el => el.scrollHeight > el.clientHeight + 2 ||
             el.scrollWidth > el.clientWidth + 2)) {
@@ -170,27 +242,38 @@
         const container = pinned ? document.body : $('#mobile-layout');
         if (controls.parentNode !== container) container.append(controls);
         if (!pinned) resetPreview();
-        if (current >= 0 && (wasPinned || pinned)) go(current);
+        if (current >= 0) {
+            loadImages(chapters[current]);
+            if (wasPinned || pinned) align(current);
+        }
     }
     screens.forEach(screen => {
         const foot = document.createElement('span');
         foot.className = 'stand';
         screen.append(foot);
     });
-    root.classList.add('ready');
-    setLayout();
-    if (targetIndex() >= 0 && pinned) go(targetIndex());
-    else sync();
     window.addEventListener('resize', fit);
-    window.addEventListener('pageshow', sync);
-    window.addEventListener('hashchange', () => {
-        if (pinned && targetIndex() >= 0) go(targetIndex());
-    });
-    $('#previous').addEventListener('click', () => go(current - 1));
-    $('#next').addEventListener('click', () => go(current + 1));
+    $('#previous').addEventListener('click', () => navigate(chapters[current - 1].id));
+    $('#next').addEventListener('click', () => navigate(chapters[current + 1].id));
     swap.addEventListener('click', () => {
-        stopTransfer();
-        swap.setAttribute('aria-pressed', root.classList.toggle('reversed'));
+        reverse(!root.classList.contains('reversed'));
+        remember();
+    });
+    reading.addEventListener('click', () => {
+        drawer.close();
+        reading.setAttribute('aria-pressed', String(reading.getAttribute('aria-pressed') !== 'true'));
+        remember();
+        fit();
+        chapters[current].querySelector('h1,h2').focus({preventScroll:true});
+    });
+    $('#reset-desk').addEventListener('click', () => {
+        drawer.close();
+        reading.setAttribute('aria-pressed', 'false');
+        reverse(false);
+        layout.value = 'portrait';
+        setLayout();
+        choose('companion');
+        navigate('demo');
     });
     compare.addEventListener('click', () => {
         const show = !root.classList.contains('before');
@@ -200,6 +283,8 @@
             compare.setAttribute('aria-pressed', 'true');
             compare.textContent = 'With Offhand';
         }
+        $('#announcement').textContent = show ? 'Before · The map covers the game.' :
+            'With Offhand · The map opens beside the game.';
         transfer(show);
     });
     uncover.addEventListener('click', () => {
@@ -211,15 +296,19 @@
             uncover.textContent = 'Show guide';
         }
     });
+    function focusMethod() {
+        (method.offsetWidth ? method : $('#method-alternate')).focus();
+    }
     function choose(value) {
         method.value = root.dataset.method = value;
+        $('#method-alternate').textContent = method.selectedOptions[0].textContent + ' · Change';
         all('#switcher button[data-method]').forEach(button => {
             button.setAttribute('aria-pressed', button.dataset.method === value);
         });
         fit();
+        remember();
     }
     method.addEventListener('change', () => choose(method.value));
-    choose(method.value);
     $('#copy-command').addEventListener('click', async event => {
         const button = event.currentTarget;
         const code = $('.command code');
@@ -251,11 +340,19 @@
         image.alt = item.querySelector('img')?.alt || item.textContent.trim();
         image.src = $('#original').href = item.href;
         $('#photo figcaption').textContent = item.dataset.credit || item.textContent.trim();
+        const match = item.dataset.arrangement;
+        const side = match === 'stack' ? (item.hasAttribute('data-flipped') ? 'above' : 'below') :
+            (item.hasAttribute('data-flipped') ? 'right' : 'left');
+        const position = match === 'triple' ? 'game in the center' : 'game ' + side;
+        const label = layout.querySelector('[value="' + match + '"]').textContent;
+        $('#match').textContent = (item.hasAttribute('data-approximate') ? 'Closest preview · ' : '') +
+            label + ' · ' + position;
     }
     function unload() {
         $('#reference').replaceChildren();
         if (video.hasAttribute('src')) {
             video.pause();
+            video.removeAttribute('poster');
             video.removeAttribute('src');
             video.load();
         }
@@ -279,14 +376,15 @@
             pane.append(frame);
         } else if (name === 'photo') {
             photo = photos.indexOf(trigger);
-            $('.photo-buttons').hidden = photo === -1;
+            $('.photo-buttons').hidden = $('#try-desk').hidden = photo === -1;
             if (photo === -1) {
-                $('#drawer-title').textContent = trigger.textContent.trim();
+                $('#drawer-title').textContent = trigger.textContent.trim() || trigger.querySelector('img').alt;
                 $('#photo img').src = trigger.href;
-                $('#photo img').alt = trigger.textContent.trim();
+                $('#photo img').alt = $('#drawer-title').textContent;
                 $('#photo figcaption').textContent = 'Example screen · Controls vary by version and client.';
             } else showPhoto(0);
         } else if (name === 'movie') {
+            video.poster = video.dataset.poster;
             video.src = trigger.href;
             video.play().catch(() => {}); // Native controls remain available.
         }
@@ -301,7 +399,8 @@
         event.preventDefault();
         if (link.dataset.method) {
             choose(link.dataset.method);
-            drawer.close();
+            if (drawer.open) drawer.close();
+            else focusMethod();
             return;
         }
         const name = link.dataset.open || (link.hasAttribute('data-ref') ? 'reference' : 'photo');
@@ -309,6 +408,39 @@
         if (earlier !== -1) path.length = earlier;
         path.push({name, trigger:link});
         display();
+    });
+    for (const option of all('[data-example]')) {
+        option.addEventListener('click', () => {
+            const selected = document.getElementById(option.dataset.example);
+            for (const button of all('[data-example]')) {
+                button.setAttribute('aria-pressed', String(button === option));
+            }
+            for (const example of all('#benefits > div')) example.hidden = example !== selected;
+            loadImages(selected);
+        });
+    }
+    function loadImages(container) {
+        for (const image of container.querySelectorAll('img[data-src]')) {
+            // WebKit may report a box for an image before hidden ancestors
+            // have finished layout. Check the chosen route before requesting it.
+            if (image.closest('.third') && (!pinned || layout.value !== 'triple')) continue;
+            const routes = image.closest('[data-for]')?.dataset.for.split(' ');
+            if (routes && !routes.includes(method.value)) continue;
+            image.loading = 'eager';
+            image.src = image.dataset.src;
+            image.removeAttribute('data-src');
+        }
+    }
+    $('#try-arrangement').addEventListener('click', () => {
+        const item = photos[photo];
+        drawer.close();
+        navigate('demo');
+        layout.value = item.dataset.arrangement;
+        reverse(item.hasAttribute('data-flipped'));
+        setLayout();
+        if (!pinned) $('#mobile-layout').scrollIntoView({block:'center'});
+        layout.focus({preventScroll:true});
+        $('#announcement').textContent = item.dataset.credit + '. ' + $('#match').textContent;
     });
     $('#prev-photo').addEventListener('click', () => showPhoto(-1));
     $('#next-photo').addEventListener('click', () => showPhoto(1));
@@ -325,10 +457,48 @@
         trigger.focus();
     });
     $('.close').addEventListener('click', () => drawer.close());
-    drawer.addEventListener('close', () => { path.length = 0; unload(); });
+    drawer.addEventListener('close', () => {
+        if (drawer.open) return;
+        path.length = 0;
+        unload();
+        const id = location.hash.slice(1);
+        if (destination(id) === current && id !== chapters[current].id) {
+            history.replaceState(null, '', '#' + chapters[current].id);
+        }
+    });
     drawer.addEventListener('click', event => {
         if (event.target !== drawer) return;
         const r = drawer.getBoundingClientRect();
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) drawer.close();
+    });
+
+    function followAddress() {
+        const id = location.hash.slice(1);
+        navigate(destination(id) < 0 ? 'demo' : id, false);
+    }
+    history.scrollRestoration = 'manual';
+    if ('ResizeObserver' in window) {
+        const observer = new ResizeObserver(() => {
+            if (root.classList.contains('text-flow') !== ($('#text-size').offsetWidth > 18)) fit();
+        });
+        observer.observe($('#text-size'));
+    }
+    // In continuous reading mode, make a screenshot ready as its chapter enters view.
+    if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(entries => {
+            if (!pinned) for (const entry of entries) {
+                if (entry.isIntersecting) loadImages(entry.target);
+            }
+        });
+        chapters.forEach(chapter => observer.observe(chapter));
+    }
+    root.classList.add('ready');
+    restoreChoices();
+    setLayout();
+    choose(method.value);
+    followAddress();
+    window.addEventListener('hashchange', followAddress);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) fit();
     });
 })();

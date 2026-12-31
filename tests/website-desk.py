@@ -1,5 +1,8 @@
 """Exercise the unlisted dual-monitor desk locally, with public requests blocked."""
 import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -229,7 +232,7 @@ def paths():
         at(p, 'demo')
     p.locator('.active .gold').click()
     at(p, 'install-addon')
-    p.locator('.active .ghost').click()
+    p.locator('.active .gold').click()
     at(p, 'start-in-wow')
     p.go_back()
     at(p, 'install-addon')
@@ -340,6 +343,293 @@ def reading():
     print('PASS: touch, natural reading order, deep links, resize and script-free fallback')
 
 
+def mainhand_only():
+    for width, height in [(320, 675), (375, 667), (390, 844), (1440, 900)]:
+        p = open_page(width, height, anchor='#install-addon')
+        for route, choice in [('manual', 'Configure Manually'), ('zones', 'Use FancyZones'),
+                              ('companion', 'Use Companion')]:
+            p.locator('nav [href="#install-addon"]').click()
+            at(p, 'install-addon')
+            p.locator('#method').select_option(route)
+            requirements = [
+                ['only required download', 'app is optional',
+                 {'companion': 'Get Companion', 'manual': 'Resize WoW', 'zones': 'Windows scaling'}[route]],
+                ['/offhand guide', 'backup', 'UI profiles', choice, 'Set to Windowed'],
+                ['Mainhand', 'Span WoW Now'] if route == 'companion' else ['Window is positioned'],
+                ['Reload UI', 'Confirm & open map', 'Confirm & set up HUD',
+                 'Confirm and use this layout', 'Open map on Offhand'] if route == 'companion' else
+                ['Reload UI', 'Confirm placement', 'Save WoW window', 'Start Calibration', 'Finish Setup']
+            ]
+            for step, required in zip(CHAPTERS[1:5], requirements):
+                at(p, step)
+                copy = p.locator('#' + step + ' .mainhand .copy')
+                text = ' '.join(copy.inner_text().split()).split('Next ·')
+                assert len(text) == 2 and all(word in text[0] for word in required), (width, step, route, text)
+                assert copy.locator('a:visible,button:visible,select:visible').last.get_attribute('href').startswith('#')
+                copy.locator('.gold').press('Enter')
+        p.close()
+    print('PASS: all required instructions and actions precede Next on Mainhand')
+
+
+def navigation():
+    for height in (720, 900):
+        p = open_page(1366, height)
+        for key in CHAPTERS[1:]:
+            p.keyboard.press('PageDown')
+            p.wait_for_timeout(460)
+            assert p.url.endswith('#' + key), (height, key, p.url, p.evaluate('scrollY'))
+            at(p, key)
+        p.close()
+    p = open_page(1440, 900)
+    p.locator('#compare').click()
+    p.locator('.brand').click()
+    at(p, 'demo')
+    p.locator('#demo .gold').click()
+    p.locator('#method').select_option('zones')
+    p.locator('#layout').select_option('wide')
+    p.locator('#swap').click()
+    p.locator('#install-addon .gold').click()
+    p.locator('#next').click()
+    at(p, 'span-preview')
+    assert p.url.endswith('#span-preview')
+    p.go_back()
+    at(p, 'start-in-wow')
+    p.go_forward()
+    at(p, 'span-preview')
+    p.reload()
+    at(p, 'span-preview')
+    assert p.locator('#method').input_value() == 'zones'
+    assert p.locator('#layout').input_value() == 'wide'
+    assert p.locator('#swap').get_attribute('aria-pressed') == 'true'
+    p.mouse.wheel(0, 600)
+    at(p, 'first-map')
+    assert p.url.endswith('#first-map')
+    p.go_back()
+    at(p, 'start-in-wow')
+    p.locator('.help').click()
+    p.locator('#reset-desk').click()
+    at(p, 'demo')
+    assert p.locator('#method').input_value() == 'companion'
+    assert p.locator('#layout').input_value() == 'portrait'
+    assert p.locator('#swap').get_attribute('aria-pressed') == 'false'
+    p.add_init_script("Object.defineProperty(window, 'sessionStorage', {get() {throw Error('blocked')}})")
+    p.goto(INDEX.as_uri() + '?fresh#install-addon')
+    p.locator('#method').select_option('zones')
+    p.locator('.active .gold').click()
+    assert 'Use FancyZones' in p.locator('#start-in-wow').inner_text()
+    p.close()
+    print('PASS: Page Down, Home, history, pager, wheel, storage, reset and refresh')
+
+
+def arrivals():
+    for anchor, step, pane in [
+        ('setup', 'install-addon', ''), ('placement-method', 'install-addon', ''),
+        ('player-setups', 'demo', ''), ('manual-route', 'start-in-wow', ''),
+        ('try-map', 'play', ''), ('features', 'play', 'explore'), ('faq', 'demo', 'reference'),
+        ('client-versions', 'install-addon', 'reference'), ('restore-window', 'play', 'restore'),
+        ('support', 'demo', 'help')
+    ]:
+        p = open_page(1366, 720, anchor='#' + anchor)
+        at(p, step)
+        if pane:
+            assert p.locator('#' + pane).is_visible(), anchor
+            if pane == 'reference':
+                assert p.locator('#reference iframe').get_attribute('src').endswith('#' + anchor)
+            p.keyboard.press('Escape')
+            p.wait_for_selector('#drawer', state='hidden')
+        if anchor == 'placement-method':
+            assert p.locator('#method').evaluate('e => e === document.activeElement')
+        if anchor == 'manual-route':
+            assert p.locator('#method').input_value() == 'manual'
+        p.close()
+    p = open_page(375, 667, anchor='#player-setups')
+    box = p.locator('.photos').bounding_box()
+    assert box['y'] >= 0 and box['y'] + box['height'] <= 667, box
+    p.close()
+    print('PASS: legacy arrivals, shelf, method, recovery and full reference targets')
+
+
+def compare_and_try():
+    for width, height in [(375, 667), (1440, 900)]:
+        p = open_page(width, height)
+        compact = width < 500
+        for layout in LAYOUTS:
+            p.locator('#layout').select_option(layout)
+            p.locator('#compare').click()
+            endpoint = '.mini-game-map' if compact else '.active .game-map'
+            assert p.locator(endpoint).is_visible(), (width, layout)
+            assert p.locator('#demo .copy .gold' if compact else '#preview-setup').is_visible()
+            assert p.locator('.transfer').is_hidden()
+            p.locator('#compare').click()
+            assert not p.locator(endpoint).is_visible()
+        for n, (name, flipped) in enumerate([('portrait', True), ('stack', True), ('stack', False),
+                                              ('triple', True), ('portrait', True), ('portrait', True)]):
+            p.locator('.photos a').first.click()
+            for _ in range(n):
+                p.keyboard.press('ArrowRight')
+            item = p.locator('[data-credit]').nth(n)
+            assert p.locator('#photo figcaption').inner_text() == item.get_attribute('data-credit')
+            assert p.locator('#original').get_attribute('href').endswith(item.get_attribute('href')[2:])
+            if n in [2, 3, 5]:
+                assert 'Closest preview' in p.locator('#match').inner_text()
+            p.locator('#try-arrangement').press('Enter')
+            assert p.locator('#layout').input_value() == name
+            assert p.locator('#swap').get_attribute('aria-pressed') == str(flipped).lower()
+            assert p.locator('#layout').evaluate('el => el === document.activeElement')
+            at(p, 'demo')
+        if not compact:
+            p.locator('#uncover').click()
+            p.locator('#preview-setup').click()
+            at(p, 'install-addon')
+        p.close()
+    print('PASS: mobile and desktop comparison, all six photos, credits and layout shortcuts')
+
+
+def first_success():
+    for width, height in [(1440, 900), (390, 844)]:
+        p = open_page(width, height, anchor='#span-preview')
+        p.locator('.trial-link').click()
+        assert all(word in p.locator('#trial').inner_text() for word in ['Test WoW Span', 'Keep span', '20 seconds', 'Restore Window'])
+        p.locator('#trial [data-open=restore]').click()
+        assert 'Restore Window' in p.locator('#restore').inner_text()
+        p.keyboard.press('Escape')
+        at(p, 'span-preview')
+        p.locator('#span-preview .gold').click()
+        p.locator('#first-map [data-open=fix]').click()
+        assert 'Identify Displays' in p.locator('#fix').inner_text()
+        p.keyboard.press('Escape')
+        p.locator('#first-map .gold').click()
+        at(p, 'play')
+        assert 'title bar' in p.locator('#play .copy').inner_text()
+        if width == 390:
+            # The previous scene's help link must clear the sticky toolbar.
+            assert p.locator('#play').bounding_box()['y'] <= 110
+        p.locator('#play [data-open=fix]').click()
+        p.locator('#fix summary').nth(1).click()
+        assert 'Recover Missing UI' in p.locator('#fix').inner_text()
+        p.locator('#fix [data-open=restore]').click()
+        p.locator('.go-back').click()
+        assert p.locator('#fix').is_visible()
+        p.keyboard.press('Escape')
+        p.locator('#play .gold').click()
+        for example in ('chat', 'desktop', 'bags'):
+            button = p.locator(f'[data-example="{example}"]')
+            button.press('Enter')
+            assert button.get_attribute('aria-pressed') == 'true'
+            assert p.locator('#benefits > div:visible').get_attribute('id') == example
+            if example == 'desktop':
+                p.locator('#desktop img').evaluate('e=>e.decode()')
+                p.locator('#desktop [data-proof]').click()
+                assert p.locator('#try-desk').is_hidden()
+                p.locator('.go-back').click()
+            p.locator('#' + example + ' [data-ref]').click()
+            p.wait_for_selector('#reference iframe')
+            p.locator('.go-back').click()
+            assert p.locator('#' + example).is_visible()
+        p.keyboard.press('Escape')
+        at(p, 'play')
+        p.close()
+    print('PASS: trial, first-map decisions, recovery and three optional examples')
+
+
+def access_and_loading():
+    p = open_page(1440, 900)
+    p.locator('#demo .copy .gold').press('Enter')
+    sequence = ['.install-source .line', '[data-open=zip]', '[data-open=options]', '#method',
+                '.method-picker .line', '.method-picker button', '#install-addon .gold']
+    actual = p.locator('#install-addon .copy :is(a,button,select):visible').evaluate_all(
+        '(els, sequence) => els.map((e, i) => e.matches(sequence[i]))', sequence)
+    assert actual == [True] * len(sequence)
+    # Playwright WebKit's default keyboard setting tabs through form controls only.
+    controls_only = browser.browser_type.name == 'webkit'
+    for selector in ['#method', '.method-picker button'] if controls_only else sequence:
+        p.keyboard.press('Tab')
+        assert p.evaluate('s=>document.activeElement.matches(s)', selector), selector
+    if controls_only:
+        p.locator('#install-addon .gold').focus()
+    p.keyboard.press('Enter')
+    at(p, 'start-in-wow')
+    p.locator('.help').click()
+    p.locator('#reading-mode').click()
+    settle(p)
+    assert p.locator('.chapter .copy:visible').count() == 6
+    at(p, 'start-in-wow')
+    p.reload()
+    settle(p)
+    at(p, 'start-in-wow')
+    assert p.locator('.chapter .copy:visible').count() == 6
+    p.locator('.help').click()
+    p.locator('#reading-mode').click()
+    assert p.locator('html.immersive').count()
+    at(p, 'start-in-wow')
+    p.close()
+    for width, height in [(320, 675), (390, 844), (1280, 720), (1440, 900)]:
+        p = open_page(width, height)
+        p.add_style_tag(content='html {font-size:200% !important}')
+        p.wait_for_selector('html.text-flow')
+        settle(p)
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), width
+        assert p.locator('.top').evaluate("e=>getComputedStyle(e).position === 'relative'")
+        if width < 500:
+            assert p.locator('#method-alternate').is_visible()
+            p.locator('#method-alternate').click()
+            p.locator('#switcher [data-method=zones]').click()
+            assert 'FancyZones' in p.locator('#method-alternate').inner_text()
+            p.locator('#method-alternate').click()
+            p.locator('#switcher [data-method=companion]').click()
+        assert p.locator('.copy, .top, .hardware, .downloads, .command, .glass').evaluate_all(
+            'els=>els.every(e=>e.scrollWidth <= e.clientWidth + 2)'), width
+        p.locator('.site-menu summary').click()
+        assert p.locator('.menu-panel').evaluate('e=>e.scrollWidth <= e.clientWidth+1')
+        p.close()
+    p = open_page(320, 675, js=False)
+    assert p.locator('#install-addon .copy a[href$="#placement-method"]:visible').count() >= 1
+    p.close()
+    # Use HTTP for the network checks. Firefox doesn't report file requests.
+    class LocalSite(SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def copyfile(self, source, outputfile):
+            try:
+                super().copyfile(source, outputfile)
+            except ConnectionError:
+                # Closing the video cancels the in-flight media stream.
+                pass
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(LocalSite, directory=str(SITE))) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            media_loading(f'http://127.0.0.1:{server.server_port}/desk/')
+        finally:
+            server.shutdown()
+    print('PASS: keyboard order, continuous reading, 200% text, script-free alternatives and deferred media')
+
+
+def media_loading(url):
+    for width, height in [(1440, 900), (390, 844)]:
+        p = browser.new_page(viewport=dict(width=width, height=height))
+        requested = set()
+        p.on('request', lambda r: requested.add(Path(urlsplit(r.url).path).name))
+        p.route('https://**/*', lambda route: route.abort())
+        p.goto(url)
+        settle(p)
+        assert {'offhand-screenshot.jpg', 'offhand-irl.jpg', 'offhand-setup-spada.webp'} <= requested
+        assert not any('offhand-guide-' in name or 'offhand-in-game-demo' in name or
+                       'offhand-icon.png' == name or 'offhand-companion-' in name for name in requested), requested
+        p.locator('#demo [data-open=movie]').click()
+        assert p.locator('video').get_attribute('poster')
+        p.keyboard.press('Escape')
+        p.wait_for_function("!document.querySelector('video').hasAttribute('poster')")
+        p.locator('nav [href="#start-in-wow"]').click()
+        p.wait_for_function("""() => {
+            const img = document.querySelector('#start-in-wow .mainhand img')
+            return img.complete && img.naturalWidth > 0
+        }""", timeout=5000)
+        p.locator('#start-in-wow .mainhand img').evaluate('e=>e.decode()')
+        p.close()
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', choices=['chromium', 'firefox', 'webkit'], default='chromium')
@@ -354,5 +644,11 @@ if __name__ == '__main__':
         paths()
         extras()
         reading()
+        mainhand_only()
+        navigation()
+        arrivals()
+        compare_and_try()
+        first_success()
+        access_and_loading()
         browser.close()
     assert not errors, errors

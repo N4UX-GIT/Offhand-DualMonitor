@@ -84,6 +84,29 @@ console.log(`Website integrity: ${pages.length} pages, ${checked} local referenc
 // The listing ships independently, so catch bad handoffs and missing art
 // against the local site before either surface goes public.
 const listing = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.md'), 'utf8');
+// The private guide describes the two candidates while its links still
+// serve the public pairing. Check both against the actual project metadata.
+const manifest = readFileSync(resolve(root, '../Offhand.toc'), 'utf8');
+const candidate = readFileSync(resolve(root, '../Companion/Source/Program.cs'), 'utf8');
+const desktop = readFileSync(resolve(root, 'desk/index.html'), 'utf8');
+const addonVersion = manifest.match(/^## Version: (\S+)/m)[1];
+const addonBeta = manifest.match(/^## X-Offhand-Addon-Release: beta\.(\d+)/m)[1];
+const publicBuild = manifest.match(/^## X-Offhand-Companion-Version: (\S+)/m)[1]
+    + '-' + manifest.match(/^## X-Offhand-Companion-Release: (\S+)/m)[1];
+const [, appVersion, appBeta] = candidate.match(/BaseVersion = "([\d.]+)-beta\.(\d+)"/);
+assert.ok(candidate.includes('AssemblyInformationalVersion("' + appVersion + '-beta.' + appBeta + '")'));
+for (const source of [home, desktop, listing, readFileSync(resolve(root, 'companion.html'), 'utf8')]) {
+    assert.ok(source.includes(addonVersion + ' Beta ' + addonBeta));
+    assert.ok(source.includes('Windows Companion ' + appVersion + ' Beta ' + appBeta));
+    assert.match(source, /pending/i);
+    if (source !== listing) {
+        assert.ok(source.includes('/download/v' + publicBuild + '/Offhand-Companion-v' + publicBuild + '.zip'));
+    }
+}
+assert.match(desktop, /name="robots" content="noindex"/);
+for (const asset of desktop.matchAll(/(?:data-src|data-poster|srcset)="([^" ]+)/g)) {
+    assert.ok(existsSync(resolve(root, 'desk', asset[1])), asset[1]);
+}
 const identity = 'Equip your Offhand. Dual wield your monitors.';
 assert.ok(home.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '') === identity);
 assert.ok(listing.startsWith('## ' + identity));

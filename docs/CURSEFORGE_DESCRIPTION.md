@@ -26,7 +26,9 @@ Supported panels and HUD choices vary by WoW client. You can use the addon's man
 
 [![Spada plays above a second screen, Lodenk uses an ultrawide below a workspace, and Kaylani keeps a third screen for video and Discord. Open the full-size player gallery.](https://www.offhandwow.com/assets/offhand-player-setups.jpg)](https://www.offhandwow.com/#player-setups)
 
-**Public beta.** The current releases are [**Offhand 2.1.5 Beta 55**](https://www.curseforge.com/wow/addons/offhand/files/10521982), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
+**Next release · Pending.** Offhand 2.1.5 Beta 56 and Windows Companion 2.1.9 Beta 11 are in testing. On eligible Forever setups, choose **Confirm & open map** to try your map first or **Confirm & set up HUD** to finish your HUD first. If you see **Confirm and use this layout**, choose it and follow the guide.
+
+**Public beta.** Use [**Offhand 2.1.5 Beta 55**](https://www.curseforge.com/wow/addons/offhand/files/10521982), **Windows Companion 2.1.9 Beta 9** and [**Linux Companion 0.9.0**](https://github.com/N4UX-GIT/Offhand-DualMonitor/tree/main/Companion/Linux#install).
 
 ---
 
@@ -136,7 +138,7 @@ Companion removes the title bar when it applies a borderless span. Once **Span W
 
 The addon controls the in-game viewport and supported panels. Companion handles the desktop window, including exact monitor geometry, **Restore Window**, and recovery when a display disconnects.
 
-Beta 9 asks you to confirm when you are in game and ready. Auto-span waits until you select **Don’t ask again** and complete a span. Use the globe to select a language or open Help to replay the 13-step tour.
+In the public Beta 9 build, confirm when you are in game and ready. Auto-span waits until you select **Don’t ask again** and complete a span. Use the globe to select a language or open Help to replay the tour. In Beta 11, Companion opens Setup directly. You can still start the tutorial from Help.
 
 Choose **Configuration → Test WoW Span**, then **Start test** to try a layout for 20 seconds. **Keep span** saves it. **Undo**, Escape in the trial dialog, or letting the timer expire restores the previous window. [Companion trial guide](https://www.offhandwow.com/companion.html#test-span)
 
