@@ -106,7 +106,7 @@ released the shared QA reservation.
   examined 10 pages and 691 links. These checks cannot verify future
   public downloads or physical phone and screen reader behavior.
 - The Linux candidate source check passed. No Linux build changed. Native
-  Linux tests and hosted CI remain open. Check Partner Center package and
+  Linux desktop tests remain open. Check Partner Center package and
   flight versions before signing or submission. A signed install and
   upgrade still need to be exercised. No release was created.
 
@@ -132,7 +132,7 @@ in the updated staging directory.
 On Windows, 36 Linux Companion tests ran successfully, covering 3
 display coverage checks, 9 workspace and recovery checks and 24 updater
 checks. The installer fixture used Git for Windows sh. Two monitoring
-tests require the POSIX fcntl module. The full Ubuntu job remains open.
+tests require the POSIX fcntl module. The subsequent Ubuntu job ran the full suite.
 
 The Forever knowledge report contained 71 historical update alerts,
 most recently on 29 December. The separate source comparison found
@@ -180,3 +180,28 @@ All 124 Python tests passed, including 12 Beta 56 review tests. The
 [read-only workflow](../../.github/workflows/beta56-review.yml) supports
 source review and optional verification of an existing prerelease draft.
 It has not run on GitHub.
+
+## Hosted CI and notice review
+
+[Manual CI 53046165022](https://github.com/N4UX-GIT/Offhand-DualMonitor/actions/runs/53046165022)
+passed on `codex/beta56-release-prep` at `3fb6dc6f80f579efdce661f3359a0f8dda320aca`.
+The branch is public. Main and the release tags were unchanged.
+
+- Windows ran all 315 Lua suites, the OpenMap replays, Companion checks,
+  historical publication checks and unsigned MSIX validation. The compiler
+  setup action ran under Node 24 with a Node 20 deprecation warning.
+- Ubuntu ran 5 Linux candidate tests and 162 Companion tests.
+- The owner skipped further website and attended WoW testing. The manual
+  run used `skip_website=true`. Push and pull request coverage is unchanged.
+  The three pull request checks for Linux source comparison, Forever panel
+  replay and promotion evidence did not run in this dispatch.
+- Rechecked the staged ZIPs, portable executable and unsigned MSIX against
+  the recorded hashes. Signed Store delivery is still outstanding.
+
+The packaged English notice says “See the full release notes for changes in
+this version.” Its Release notes button provides the planned GitHub address.
+A local English proposal was simulated separately using the packaged Lua
+dialog. Both versions passed 12 cases each across Forever, Retail and the
+generic client path with current, older, absent and Linux Companion data.
+These checks used a mock UI. The proposal requires review, localization,
+repackaging and fresh evidence if adopted. No release bytes were changed.

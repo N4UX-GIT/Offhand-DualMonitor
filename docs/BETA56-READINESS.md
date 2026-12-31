@@ -271,7 +271,7 @@ that were exercised.
   check each target client and display combination, including ultrawide and
   custom regions. Exercise MoveAny, replacement UIs and Edit Mode layout
   import and rollback where applicable. Record unsupported or deferred combinations.
-- [ ] **Linux.** Run the Linux CI suite in its POSIX environment, then check
+- [ ] **Linux desktop.** The Ubuntu CI suite passed. Check
   native window selection, span, restore, disconnect and two-client ownership on
   a supported desktop if shipping Linux changes. No Linux binary was changed.
 
@@ -283,9 +283,12 @@ that were exercised.
   for CurseForge and review the description separately.
 - [x] **Local Windows CI rehearsal.** All [26 script steps](audits/beta56-release.md#independent-checks-after-staging)
   passed in the clean clone. The staged ZIP and EXE still match both live receipts.
+- [x] **Hosted Windows and Linux CI.** [Run 53046165022](https://github.com/N4UX-GIT/Offhand-DualMonitor/actions/runs/53046165022)
+  passed at `3fb6dc6f` with website and Studio checks skipped. The [job summary](audits/beta56-release.md#hosted-ci-and-notice-review)
+  distinguishes manual run coverage from promotion checks.
 - [ ] **Distribution checks.** Follow the [Companion preparation record](COMPANION-NEXT-RELEASE-PREPARATION.md).
   Check 2.1.911.0 across Partner Center packages and flights. Complete
-  hosted Windows and Linux CI, signed installation, upgrade, final scans
+  signed installation, upgrade, final scans
   and public destination checks. Keep the validation MSIX local.
 - [x] **Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)**
   under the shared reservation on the exact final ZIP and EXE. Compare the
