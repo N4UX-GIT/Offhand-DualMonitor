@@ -1572,8 +1572,15 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
+The [Review 7 follow-up](audits/review7-forever.md) covers the current
+private addon ZIP `desk-review7-fix1` with portable Companion Beta 11.
+Both active checks passed with Baganator 879, Syndicator 296, Prat 3.9.117
+and OpenMap v0.8.19.2 on Windows Forever 1.60.1.71619. The
+[panel](audits/review7-forever/panels.csv) and [chat](audits/review7-forever/chat.csv)
+samples include the interruption and the fresh process.
+
 The [First Map R6 and Beta 11 pass](audits/first-map-qa10i-r6-b11.md)
-covers the current private pair. The new installed run verifies the
+covers the preceding private pair. That installed run verified the
 backpack and full restart scopes with the corrected executable, a real
 interrupted restore and six reference rectangles. The controlled grip
 and physical drag limitations are documented separately.

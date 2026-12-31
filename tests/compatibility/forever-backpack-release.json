@@ -9,17 +9,17 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
-  "candidate": "Offhand 2.1.5-beta.56 first-map-qa10i-r6-b11",
-  "package_sha256": "c61fc74ad305684b6b8bcb1130761819da2d79a06346eb9a25e2d139339dbfc9",
+  "candidate": "Offhand 2.1.5-beta.56 desk-review7-fix1",
+  "package_sha256": "682f276c169c8b64a20d8f89b4383fdfa469fc204ce6a95871f090609d66e332",
   "cases": {
-    "native-to-baganator": "In session 1 the guard declined while the native bag was closed. B opened the combined bag. It was open at 04:56:02 when enabling Baganator. Single view restored without another bag key by 04:56:12.",
-    "bag-key-keep-open": "With keep-open enabled, B retained the window at 04:56:19, x=1963.71 y=687.94 w=572.25 h=735.00.",
-    "closed-reload-and-reopen": "Used the bag close button. Closed at 04:56:21, still closed after reload at 04:56:38. B restored the same rectangle at 04:56:45. Reset keep-open."
+    "native-to-baganator": "In session 1 enabling was declined with bags closed. Opened the combined bag with B and enabled Baganator at 18:34:57. Its single view appeared on the workspace before input in session 2 at 18:35:07.",
+    "bag-key-keep-open": "At 18:35:25 enabled keep-open. The B key retained the exact rectangle at 18:35:33.",
+    "closed-reload-and-reopen": "The close button hid the bag at 18:35:36. It stayed closed after reload at 18:35:55. B reopened it at the same rectangle and normal toggling resumed at 18:36:07."
   },
-  "previous_receipt": "docs/audits/first-map-qa10i-r6-b11/forever-backpack-release-r6.json",
-  "evidence": "docs/audits/first-map-qa10i-r6-b11.md",
+  "previous_receipt": "docs/audits/review7-forever/forever-backpack-release-r6-b11.json",
+  "evidence": "docs/audits/review7-forever.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 first-map-qa10i-r6-b11",
+    "Offhand": "Offhand 2.1.5-beta.56 desk-review7-fix1",
     "Companion": "2.1.9-beta.11",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap v0.8.19.2",
@@ -27,7 +27,7 @@
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Two 2560 by 1440 displays of three connected, right Mainhand. Keyboard, Align Gamepad Aim off. 167 panel samples, 106 chat samples. No reported Lua, blocked action, resilience or sampled bridge errors. Two isolated Prat tabs placed with native stop callbacks. Continuous physical drag remains unverified.",
+  "observations": "Right Mainhand and left workspace, two 2560 by 1440 displays of three connected. Keyboard, aim alignment off. No errors, blocked actions or resilience issues in 123 panel and 85 chat samples. Initial chat coordinates settled before the comparison. Empty Prat panes placed with native stop callbacks.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
@@ -47,7 +47,7 @@
     "Core/SupportChecks.lua": "1bbbe93af9eb8e9165a1fd8ef0e9ec29fd73418a38e3fc8c9090a92303129603",
     "UI/SupportDiagnostics.lua": "151134f76a3c76030a8934a3ebb55a110d60634a5bb825723e28c73c91d55337",
     "UI/SetupVisuals.lua": "378578b9206355e065dc031dd60873ff8a39662de23b7bd9a893e2de3b08fca8",
-    "UI/Onboarding.lua": "ad29115ed52e2ebfe19bbd507a33ab73313e724067ca176df56f15ff37fa5ab2",
+    "UI/Onboarding.lua": "1b00775036756471ee6598dad170fdf719f873f27b98fb772a68c871b2b89da7",
     "UI/Wizard.lua": "ffb0a9794dc3b73e4f39e96fee984ffc0ca85e5c2ce4526458b9126a0b38808d",
     "UI/Controls.lua": "e9f7cd4046e617f2bd57cf3263d3a7485a4ca249f7e0f94d2eee97584d690436",
     "UI/WorkspaceVisuals.lua": "1a42d018c49c76036abcba283972f57d2e04e6a1f1ebea88fbeba71172ef9209",
@@ -58,7 +58,7 @@
     "Core/WorkspaceZones.lua": "d244cb31085fda4cd518c453ed6be01b66c878a2b6a98056e904c852b6ca6041",
     "Core/WorkspaceProfiles.lua": "8276aaec5d6b4341acfacbc7b2562948c66981f55b9039503d7d24b7593082be",
     "Core/CanvasPanelMotion.lua": "e37640769b0f8db01c19794ce2528bd4811f89b6c6f5448e05ad2b741a9aef9c",
-    "Core/CanvasPanelPlacement.lua": "7bf391a4b982cf7433beda5fbe8cbbf81bb61f9acc7de59ac4ff4e5447666db2",
+    "Core/CanvasPanelPlacement.lua": "6054582853771650af38e9daf65087097ca30a0f102b2df1dec56c56d7588e06",
     "Core/CanvasPersistence.lua": "0418d0fc0c7430f8fbe58d96efb7721a6478233296ef2865694293f4f9d5c993"
   }
 }

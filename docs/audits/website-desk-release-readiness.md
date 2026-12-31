@@ -45,9 +45,12 @@ results below describe the earlier packages. Both sets remain private.
   all 78 desk checks across Chromium, Firefox and WebKit. First Map passed
   on all three engines. The setup tour, site integrity and four Studio
   suites passed. All 315 Lua suites, 18 checker tests and 16 bridge tests
-  passed. The installed files matched the private package. The broader
-  [Beta 56 checklist](../BETA56-READINESS.md) tracks the two fresh live
-  checks required for this package.
+  passed. The installed files matched the private package.
+- [x] **Fresh Forever release checks.** The [backpack and restart run](review7-forever.md)
+  on this ZIP passed the Baganator handoff, keep-open, explicit close
+  and reopen checks. All six windows matched after normal reload,
+  interruption and full restart. The [Beta 56 checklist](../BETA56-READINESS.md)
+  tracks the remaining checks, including visible chat movement at startup.
 - [x] **Extracted preview.** Verified the guide text without horizontal
   overflow at 320 × 568, 390 × 844 and 1440 × 900. Repeated all 950
   desktop combinations, 60 animation destinations and crops, and 600
