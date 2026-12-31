@@ -55,7 +55,8 @@ class CompanionLocalization(unittest.TestCase):
                     ("ONBOARD_USE_COMPANION", "1. Enter the world"),
                     ("ONBOARD_ALREADY_INSTALLED", "1. Enter the world"),
                     ("ONBOARD_RELOAD_UI", "In the WoW setup guide"),
-                    ("QUICK_CONFIRM", "In the WoW setup guide"),
+                    ("START_MAP_CONFIRM", "5. Return to the open WoW guide"),
+                    ("START_FULL", "5. Return to the open WoW guide"),
                     ("ONBOARD_RELOAD_UI", "5. Return to the open WoW guide"),
                     ("QUICK_CONFIRM", "5. Return to the open WoW guide"),
                     ("QUICK_ADJUST", "5. Return to the open WoW guide"),
@@ -64,6 +65,7 @@ class CompanionLocalization(unittest.TestCase):
                                       r')\s*=\s*"(.+?)"\s*$', game, re.M)[1]
                     message, = [value for key, value in catalog.items() if key.startswith(source_fragment)]
                     self.assertIn(label, message)
+                self.assertIn(catalog["Swap screens"], next(v for k, v in catalog.items() if k.startswith("Setup opens first.")))
                 for step, controls in {
                     "2. Identify your screens": ["Identify Displays", "System Status"],
                     "3. Select your displays": ["Span displays", "Mainhand (game)", "Single-display 32:9 split", "Game side"],

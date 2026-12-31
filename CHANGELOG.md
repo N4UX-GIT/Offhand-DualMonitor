@@ -2,6 +2,13 @@
 
 ## [2.1.5-beta.56]
 
+### First setup and recovery
+
+- Start with `/offhand guide`, check your backup and choose a placement method. The guide stays on Mainhand as WoW spans. Short illustrated steps repeat automatically. Turn on Reduce Motion in Appearance for still previews.
+- On fresh Forever setups, try the map on Offhand at confirmation when offered, or continue directly to HUD setup.
+- Preview missing windows before recovery. Offhand looks for room to keep recovered windows of the same size visible together.
+- Keep the selected Forever workspace layout when stale recovery data from another profile exists. Improve EllesmereUI import and rollback.
+
 ### Titan Panel
 
 - Prevent an auto-hide row from staying open after a reload with the pointer on the Offhand edge.

@@ -14,6 +14,7 @@ def check_example(page, site, width, reduced):
         assert page.evaluate('document.documentElement.scrollWidth') <= width + 1
         assert host.locator('.st-back').is_disabled() == (step == 0)
         assert host.locator('.st-next').is_visible()
+        assert host.locator('.st-motion').is_visible() == (step == 3 and not reduced)
     check(0)
     assert page.evaluate("""async () => {
         const img = new Image();
@@ -31,12 +32,31 @@ def check_example(page, site, width, reduced):
     assert (host.locator('.st-art b').evaluate('e => getComputedStyle(e).animationName') == 'none') == reduced
     if not reduced:
         assert host.locator('.st-art b').evaluate('e => getComputedStyle(e).animationIterationCount') == 'infinite'
+        animation = host.locator('.st-art b')
+        def playback():
+            return animation.evaluate('e => getComputedStyle(e).animationPlayState')
+        host.get_by_role('button', name='Pause animation').press('Space')
+        assert playback() == 'paused'
+        host.locator('.st-swap').press('Enter')
+        host.locator('.st-back').press('Enter')
+        check(2)
+        host.locator('.st-next').press('Enter')
+        assert playback() == 'paused'
+        host.get_by_role('button', name='Resume animation').press('Enter')
+        assert playback() == 'running'
+        page.emulate_media(reduced_motion='reduce')
+        assert not host.locator('.st-motion').is_visible()
+        assert animation.evaluate('e => !e.getAnimations().length')
+        page.emulate_media(reduced_motion='no-preference')
     assert host.locator('.st-next').inner_text().lower() == 'start over'
     host.locator('.st-back').click()
     check(2)
     host.locator('.st-next').click()
     host.locator('.st-next').click()
     check(0)
+    host.locator('.st-next').press('Enter')
+    host.locator('.st-back').press('Enter')
+    assert host.locator('.st-next').evaluate('e => e === document.activeElement')
     chooser = host.get_by_role('combobox', name='Try a layout')
     for mode in ('stack', 'portrait', 'triple', 'split', 'pair'):
         chooser.select_option(mode)
@@ -85,15 +105,50 @@ def check_touch(browser, errors):
             tour = page.locator('[data-setup-tour]')
             tour.locator('.st-swap').tap()
             assert 'right' in tour.locator('[role=status]').inner_text().lower()
+            page.emulate_media(reduced_motion='no-preference')
             for step in (1, 2, 3, 0):
                 tour.locator('.st-next').tap()
                 assert tour.get_attribute('data-step') == str(step)
+                if step == 3:
+                    tour.get_by_role('button', name='Pause animation').tap()
+                    assert tour.locator('.st-art b').evaluate('e => getComputedStyle(e).animationPlayState') == 'paused'
+                    tour.get_by_role('button', name='Resume animation').tap()
+                if step == 0:
+                    page.emulate_media(reduced_motion='reduce')
                 assert page.evaluate('document.documentElement.scrollWidth') <= width + 1
         page.goto((root / 'index.html').as_uri() + '#placement-method')
         page.locator('#placement-method a[href*="manual-spanning.html#manual"]').first.tap()
         page.wait_for_url('**/manual-spanning.html#manual', timeout=5000)
         page.close()
     print('PASS: 9 emulated touch tours and 3 manual setup links')
+
+
+def check_alternatives(browser, errors):
+    root = Path(__file__).resolve().parents[1] / 'Website'
+    for scripts in (False, True):
+        page = browser.new_page(viewport={'width': 320, 'height': 640}, forced_colors='active',
+                                reduced_motion='no-preference', java_script_enabled=scripts)
+        page.route('https://**/*', lambda route: route.abort())
+        page.on('pageerror', lambda exc: errors.append(exc))
+        for site in ('index', 'companion', 'in-game-setup'):
+            page.goto((root / (site + '.html')).as_uri(), wait_until='domcontentloaded')
+            text = page.locator('body').inner_text()
+            for action in ('/offhand guide', 'Reload UI', 'Confirm & open map', 'Confirm & set up HUD'):
+                assert action.lower() in text.lower(), (site, action)
+            tour = page.locator('[data-setup-tour]')
+            if not scripts:
+                assert tour.locator('button').count() == 0
+                continue
+            page.add_style_tag(content='html { font-size: 200% !important; scroll-behavior: auto !important }')
+            for _ in range(3):
+                tour.locator('.st-next').press('Enter')
+            assert tour.locator('.st-motion').is_hidden()
+            assert tour.locator('.st-art b').evaluate('e => !e.getAnimations().length')
+            assert tour.locator('.st-next').evaluate(
+                'e => document.activeElement === e && getComputedStyle(e).outlineStyle !== "none"')
+            assert tour.evaluate('e => e.scrollWidth <= e.clientWidth + 1'), site
+        page.close()
+    print('PASS: text-only setup and forced colors at 320px with enlarged text on all three pages')
 
 
 def check_navigation(browser, errors):
@@ -133,6 +188,7 @@ if __name__ == '__main__':
             for site in ('index', 'companion', 'in-game-setup'):
                 check_example(page, site, width, reduced)
             page.close()
+        check_alternatives(browser, errors)
         check_navigation(browser, errors)
         check_touch(browser, errors)
         browser.close()

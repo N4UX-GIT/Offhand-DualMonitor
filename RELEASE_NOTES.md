@@ -2,9 +2,9 @@
 
 ## Set up your screens
 
-Open `/offhand guide` in WoW. Check your backup, then choose how to place the window. For the Windows app, choose **Use Companion**. Check the game and workspace screens before you span. Return to WoW, reload when prompted and confirm the layout. Try the map on Offhand. **Restore Window** in Companion returns WoW to one screen.
+Open `/offhand guide` in WoW. Check your backup, then choose how to place the window. For the Windows app, choose **Use Companion**. Check the game and workspace screens before you span. Return to WoW, click **Reload UI** and check Mainhand. On a fresh Forever setup, choose **Confirm & open map** to try your workspace first or **Confirm & set up HUD** to continue. If those choices are absent, use **Confirm and use this layout**. Follow the HUD prompts. **Restore Window** in Companion returns WoW to one screen.
 
-The guide separates the current step from the window description. Replay an illustration with its corner button. **Reduce Motion** is in **Appearance**. The website example lets you swap sides and walk through setup without changing your desktop.
+The guide separates the current step from the window description. The guide stays on Mainhand while you span. Short illustrations repeat automatically. **Reduce Motion** is in **Appearance**. The website example lets you swap sides and walk through setup without changing your desktop.
 
 ## Recover missing windows
 
@@ -12,6 +12,8 @@ Preview the missing windows before moving them. **Recover Missing UI** looks for
 
 ## More fixes on Forever
 
+- Keep panel placements across reloads when switching workspace profiles.
+- Review the EllesmereUI layout before importing it and restore the previous layout if needed. Back up third-party profiles separately.
 - Titan Panel auto-hide rows follow Mainhand. Disable Titan Panel Offhand and reload to use the built-in support.
 - The Attune tracker returns to Mainhand when it is completely offscreen.
 - DefaultUI++ keeps manually positioned bars in place and centers its stock bar on Mainhand.

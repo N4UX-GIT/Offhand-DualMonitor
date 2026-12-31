@@ -80,6 +80,17 @@ namespace Offhand.Companion
                         Thread.Sleep(10);
                     }
                     Check(button.BackColor != bg, "Real Windows timer animates the button");
+                    bool sawPeak = false, returned = false;
+                    while (elapsed.ElapsedMilliseconds < 4100 && !returned)
+                    {
+                        Application.DoEvents();
+                        // Accept a near-peak tick even when CI skips the exact 1500 ms frame.
+                        if (Math.Abs(button.FlatAppearance.BorderColor.R - gold.R) <= 5) sawPeak = true;
+                        if (sawPeak && elapsed.ElapsedMilliseconds > 2400 &&
+                            Math.Abs(button.BackColor.R - bg.R) <= 2) returned = true;
+                        Thread.Sleep(10);
+                    }
+                    Check(returned && pulse.Enabled, "Real timer reaches gold and returns to rest");
                 }
                 form.Hide();
                 Check(!pulse.Enabled, "Hiding to tray stops playback");

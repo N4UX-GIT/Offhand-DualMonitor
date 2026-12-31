@@ -814,7 +814,7 @@ namespace Offhand.Companion
                             "Measure a manually positioned window", "Auto-span can stay off", "/offhand wizard", "/offhand diag",
                             "Display Diagnostics", "Improved display alignment", "If a Forever span shrinks" })
                             if (!guide.Text.Contains(sectionText)) throw new Exception("Missing setup help: " + sectionText);
-                        string[] orderedSections = { "First-time setup:", "click Reload UI", "click Confirm and use this layout", "Adjust alignment and scale", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
+                        string[] orderedSections = { "First-time setup:", "click Reload UI", "Confirm & open map", "Confirm & set up HUD", "click Confirm and use this layout", "Adjust alignment and scale", "Calibration: finish", "After calibration:", "Optional: custom", "Recovery: choose", "Updates and support" };
                         int previous = -1;
                         foreach (string expected in orderedSections)
                         {
@@ -852,7 +852,7 @@ namespace Offhand.Companion
                 if (!guide.ReadOnly || !guide.TabStop || dialog.ActiveControl != guide || !guide.WordWrap ||
                     guide.ScrollBars != RichTextBoxScrollBars.Vertical || string.IsNullOrEmpty(guide.AccessibleName))
                     throw new Exception("Update notes must allow keyboard reading and vertical scrolling on opening.");
-                foreach (string action in new[] { "Don't ask again", "pauses auto-span", "11 languages", "Exit and reopen", "Forever recovery", "backup" })
+                foreach (string action in new[] { "Setup opens first", "Swap screens", "high contrast", "Don't ask again", "pauses auto-span", "11 languages", "Exit and reopen", "Forever recovery", "backup" })
                     if (!guide.Text.Contains(action)) throw new Exception("Update notes missing the player action: " + action);
                 if (BoundsInside(guide,dialog).Top<=heading.Bottom || BoundsInside(guide,dialog).Bottom>=BoundsInside(close,dialog).Top
                     || dialog.AcceptButton!=close || dialog.CancelButton!=close)

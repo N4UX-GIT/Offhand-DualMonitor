@@ -78,8 +78,8 @@ using Timer = System.Windows.Forms.Timer;
 [assembly: AssemblyFileVersion("2.1.2.20")]
 [assembly: AssemblyInformationalVersion("2.1.2-beta.20")]
 #else
-[assembly: AssemblyFileVersion("2.1.9.10")]
-[assembly: AssemblyInformationalVersion("2.1.9-beta.10")]
+[assembly: AssemblyFileVersion("2.1.9.11")]
+[assembly: AssemblyInformationalVersion("2.1.9-beta.11")]
 #endif
 
 namespace Offhand.Companion
@@ -6906,7 +6906,7 @@ namespace Offhand.Companion
 #elif RDP_TEST
         internal const string BaseVersion = "2.1.3";
 #else
-        internal const string BaseVersion = "2.1.9-beta.10";
+        internal const string BaseVersion = "2.1.9-beta.11";
 #endif
 #if UI_PREVIEW
         internal const string ReleaseLabel = "UI Preview 5";
@@ -6979,7 +6979,7 @@ namespace Offhand.Companion
         } }
         internal const string FullVersion = ReleaseLabel == "" ? BaseVersion : BaseVersion + " " + ReleaseLabel;
         internal static string LayoutApplyInstruction { get { return Loc.T("After changing Mainhand or layout, click Span WoW Now, then type /reload in WoW."); } }
-        private static string FirstSetupSpanInstruction { get { return Loc.T("In the WoW setup guide, click Reload UI, check Mainhand, then click Confirm and use this layout."); } }
+        private static string FirstSetupSpanInstruction { get { return Loc.T("In the WoW setup guide, click Reload UI. Check Mainhand and confirm your layout."); } }
         internal static string ReloadLayoutInstruction { get { return FirstSetupSpanInstruction +
             Loc.T(" Later, use /reload only for a new, changed or unloaded layout."); } }
 
@@ -10089,7 +10089,7 @@ namespace Offhand.Companion
                 Loc.T("2. Identify your screens. On the Setup tab, click Identify Displays. Arrange the numbered displays in Windows Display settings to match your desk, then apply. System Status stays expanded until the addon is detected; click Show or Hide there anytime to check the detected client and installed addon files. Installed files do not confirm that the addon is enabled in WoW."),
                 Loc.T("3. Select your displays. Standard layout is already selected for a new setup. For two full screens, check both under Span displays and select Mainhand (game). For an equal ultrawide split, select one 32:9 or 32:10 screen, enable Single-display 32:9 split and choose Game side. Keep Workspace layout (standard); custom editors are optional."),
                 Loc.T("4. Apply the span. If several WoW clients are open, select the game window by title and PID. Click Span WoW Now at the top of the dashboard. If asked to confirm saved displays, check the game and workspace screens, then choose OK. If they are wrong, cancel and correct the selection before spanning."),
-                Loc.T("5. Return to the open WoW guide and click Reload UI. Type /reload in chat if the guide asks. When it returns, check that the diagram marks your game screen as Mainhand and click Confirm and use this layout, or choose Adjust alignment and scale."));
+                Loc.T("5. Return to the open WoW guide and click Reload UI. Type /reload only if asked. Check Mainhand. Choose Confirm & open map or Confirm & set up HUD if offered. Otherwise, click Confirm and use this layout. To make changes, choose Adjust alignment and scale."));
 
             AppendHelpSection(guide, sectionFont, Loc.T("Calibration: finish in the same guide"),
                 Loc.T("Review display detection, Mainhand orientation, the physical seam and UI size in that order. Companion supplies exact geometry, so locked orientation and seam-width controls are expected. Change screens or Mainhand in Companion only if the selected arrangement is wrong, then span again and reload."),
@@ -10238,6 +10238,8 @@ namespace Offhand.Companion
                     AppendHelpSection(guide, sectionFont, Loc.T("WoW Forever"),
                         Loc.T("With monitoring on and auto-span off, Companion can reselect WoW Forever after a restart. If more than one client is open, choose one yourself. Span when you are ready."));
                     AppendHelpSection(guide, sectionFont, Loc.T("New features"),
+                        Loc.T("Setup opens first. Preview your screens and use Swap screens when available. The full tutorial is in Help."),
+                        Loc.T("Available updates now highlight the update button. The highlight stays still with high contrast or Windows animations off."),
                         Loc.T("When /offhand guide asks you to span, confirm in Companion. Auto-span waits until you choose Don't ask again and complete a span."));
                     AppendHelpSection(guide, sectionFont, Loc.T("Memory warnings"),
                         Loc.T("Companion warns you when Windows is low on memory. Save your work, close unused apps and check again. Critical pressure pauses auto-span."));

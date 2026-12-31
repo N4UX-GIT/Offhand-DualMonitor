@@ -19,8 +19,9 @@ INSTALLATION
    The optional tour is available in Help.
 4. When the guide asks, click Span WoW Now and confirm you are in game.
    Return to the guide and click Reload UI. Type /reload
-   in chat if prompted. Check the diagram and click Confirm and use this layout,
-   or choose Adjust alignment and scale.
+   in chat if prompted. Check Mainhand. Choose Confirm & open map or Confirm
+   & set up HUD when offered. Otherwise choose Confirm and use this layout.
+   Use Adjust alignment and scale for changes.
 5. Follow any prompts for Create Mainhand HUD Layout outside combat with
    Edit Mode closed, then reload when prompted.
 6. Choose Open map on Offhand if offered, or drag the map by its title bar.

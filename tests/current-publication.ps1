@@ -26,7 +26,7 @@ $packageOptions = @{}
 $verifyOptions = @()
 if ($PrivateCandidateId) {
     if ($addon -cne '2.1.5-beta.56') { throw "Review the private pairing for $addon." }
-    $companion = '2.1.9-beta.10'
+    $companion = '2.1.9-beta.11'
     $output = Join-Path $output "paired-$PrivateCandidateId"
     $artifact = "$addon-$PrivateCandidateId"
     $packageOptions.CandidateId = $PrivateCandidateId

@@ -40,6 +40,12 @@ for (const page of [setup, companion.slice(companion.indexOf('id="first-setup"')
 for (const control of ['Swap screens', 'Check again', 'Restore Window', 'Start Companion tutorial'])
     assert.ok(companion.includes(control), control);
 assert.ok(setup.includes('Open map on Offhand'));
+assert.doesNotMatch(guide, /arrow in the top-right corner of a preview/);
+for (const path of ['../README.md', '../docs/CURSEFORGE_DESCRIPTION.md', '../Companion/PORTABLE-README.txt']) {
+    const copy = readFileSync(resolve(root, path), 'utf8').replace(/\s+/g, ' ');
+    for (const action of ['Confirm & open map', 'Confirm & set up HUD', 'Confirm and use this layout'])
+        assert.ok(copy.includes(action), path + ' missing ' + action);
+}
 const metadata = [...home.matchAll(/<meta\b([^>]+)>/gi)].map(match => attributes(match[1]));
 const previews = {
     'og:title': 'Offhand – Dual-Monitor Addon for World of Warcraft',

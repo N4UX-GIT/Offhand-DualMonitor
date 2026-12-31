@@ -197,7 +197,8 @@ try {
     $candidateId = 'metadata.test1'
     & (Join-Path $packageRoot 'package.ps1') -Version '2.1.5-beta.28' -AddonOnly -CandidateId $candidateId 6>$null
     # Exercise the refusal paths in the disposable copy, without a real release binary.
-    foreach ($options in @(@{}, @{ CompanionVersion = '2.1.9-beta.10'; CompanionChanged = $true; UseExistingCompanion = $true })) {
+    foreach ($options in @(@{}, @{ CompanionVersion = '2.1.9-beta.10'; CompanionChanged = $true; UseExistingCompanion = $true },
+            @{ CompanionVersion = '2.1.9-beta.11'; CompanionChanged = $true; UseExistingCompanion = $true })) {
         try {
             & (Join-Path $packageRoot 'package.ps1') -Version '2.1.5-beta.56' @options 6>$null
             throw 'Beta 56 accepted a legacy or private Companion for public packaging.'

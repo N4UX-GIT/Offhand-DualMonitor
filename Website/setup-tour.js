@@ -31,11 +31,17 @@
                 <button type="button" class="st-swap">Swap sides</button>
                 <button type="button" class="st-back">Back</button>
                 <button type="button" class="st-next">Next</button>
+                <button type="button" class="st-motion">Pause animation</button>
             </div>
         </div>`;
     const element = selector => host.querySelector(selector);
     const next = element('.st-next');
     const back = element('.st-back');
+    const motion = element('.st-motion');
+    motion.addEventListener('click', () => {
+        const paused = host.classList.toggle('st-paused');
+        motion.textContent = paused ? 'Resume animation' : 'Pause animation';
+    });
     const layout = element('select');
     for (const [value, [name]] of Object.entries(layouts)) layout.add(new Option(name, value));
     let step = 0;
@@ -50,6 +56,7 @@
         element('small').textContent = `Example ${step + 1} of ${steps.length} · Game ${side}`;
         element('h3').textContent = steps[step][0];
         element('p').textContent = step ? steps[step][1] : layouts[layout.value][1];
+        if (!step && document.activeElement === back) next.focus();
         back.disabled = !step;
         next.textContent = step === steps.length - 1 ? 'Start over' : 'Next';
     }

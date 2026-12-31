@@ -9,9 +9,10 @@
 Enable the addon and enter the world. Open `/offhand guide` if needed.
 Check the backup and save other UI profiles separately. Choose **Use Companion**
 on Windows. When prompted, review your screens in Companion. Use **Swap screens**
-if available or choose Mainhand. Click **Span WoW Now**. Return to WoW, reload,
-confirm and follow any HUD prompts. Try **Open map on Offhand** if offered, or
-drag the windowed map there. [Return to one screen](https://offhandwow.com/support-uninstall.html).
+if available or choose Mainhand. Click **Span WoW Now**. Back in WoW, click
+**Reload UI** and check Mainhand. Choose **Confirm & open map** or **Confirm & set up HUD**
+if offered. Otherwise choose **Confirm and use this layout**. Follow any HUD prompts.
+You can also move your windowed map by its title bar. [Return to one screen](https://offhandwow.com/support-uninstall.html).
 
 Keep your map, bags, Character panel, chat, and meters accessible without burying the game underneath your UI.
 
@@ -99,7 +100,7 @@ Before spanning, save a copy of your Blizzard Edit Mode layout and back up UI ad
 **With Companion:**
 1. In the game world, select your displays and **Mainhand (game)** in Companion, then click **Span WoW Now**.
 2. Return to the open guide in WoW and click **Reload UI** (`/reload` if prompted). Optionally click **Check display clarity** before reloading to confirm sharp text.
-3. Click **Confirm and use this layout** to finish directly (or **Adjust alignment and scale** for seam/scale adjustments).
+3. Check Mainhand. On a fresh Forever setup, choose **Confirm & open map** to try your workspace first or **Confirm & set up HUD** to continue directly. If those choices are absent, use **Confirm and use this layout**. Choose **Adjust alignment and scale** for seam or scale changes.
 
 **With FancyZones or manual placement:**
 1. Span Windowed WoW across the intended displays and verify both sides are visible.

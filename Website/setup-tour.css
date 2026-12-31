@@ -97,8 +97,10 @@
     background-image: url("assets/setup-tour.png");
     background-position: 100% 100%;
 }
-.st-art b { display: none; }
-@media (prefers-reduced-motion: no-preference) {
+.st-art b, .st-controls .st-motion { display: none; }
+[data-setup-tour].st-paused .st-art b { animation-play-state: paused; }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    [data-step="3"] .st-controls .st-motion { display: inline-block; }
     [data-step="3"] .st-art b {
         --from-x: var(--game-x); --to-x: var(--work-x);
         --from-y: var(--game-y); --to-y: var(--work-y);

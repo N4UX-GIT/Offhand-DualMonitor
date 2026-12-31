@@ -2,9 +2,15 @@
 
 ## Onboarding candidate for the next submission
 
-Keep the published versions and links until the matching binaries ship.
-This branch uses the previous Beta 10 version for local QA only. Assign a
-fresh Store and portable version for submission.
+Keep published versions and download links unchanged for now.
+
+## Windows Companion 2.1.9-beta.11
+
+Proposed x64 Store package 2.1.911.0. The installed Store identity already
+uses 2.1.910.0. R6 retains its own private Beta 10 executable. Check the
+new number against Partner Center including flights before submission.
+See the [local submission draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md).
+No submission or change to the public Beta 9 portable pairing is authorized.
 
 ### Proposed Store description
 
