@@ -2855,7 +2855,7 @@ namespace Offhand.Companion
                 visual.Click+=(s,e)=>EditArea(slot);
                 Monitors[i].SelectedIndexChanged+=(s,e)=> {if(!loading){LoadArea(slot);UpdatePreview();}};
                 for(int n=0;n<4;n++)Areas[i,n].ValueChanged+=(s,e)=>{if(!loading)UpdatePreview();};
-                LoadArea(i);
+                LoadArea(i, draft != null && i + 1 < draft.Length);
             }
             UpdateDefaultChoices();
             string primary;
@@ -2899,13 +2899,22 @@ namespace Offhand.Companion
         {
             return string.IsNullOrEmpty(identity) ? fallback : Math.Max(-1, MonitorSelection.FindDisplay(displays, identity, null));
         }
-        private void LoadArea(int slot)
+        private void LoadArea(int slot, bool nearGame = false)
         {
             if(Monitors[slot].SelectedIndex<0)return;
             bool prior=loading;loading=true;
             var monitor=displays[Monitors[slot].SelectedIndex];string p="WorkspaceRegion"+(slot+1),identity;
             bool saved=original.TryGetValue(p+"Identity",out identity)&&MonitorSelection.FindDisplay(displays,identity,null)==Monitors[slot].SelectedIndex;
             string[] keys={"X","Y","Width","Height"};int[] defaults={0,0,Math.Min(800,monitor.Bounds.Width),Math.Min(1080,monitor.Bounds.Height)};
+            // Start a new dashboard draft against the game-facing edge.
+            // With an offset or portrait display the desktop's top-left can
+            // needlessly enlarge the backing surface beyond the safety limit.
+            if (nearGame && !saved && Game.SelectedIndex >= 0)
+            {
+                Rectangle game = displays[Game.SelectedIndex].Bounds;
+                defaults[0] = Math.Max(0, Math.Min(monitor.Bounds.Width - defaults[2], game.Left - monitor.Bounds.Left));
+                defaults[1] = Math.Max(0, Math.Min(monitor.Bounds.Height - defaults[3], game.Top - monitor.Bounds.Top));
+            }
             for(int n=0;n<4;n++){string value;int parsed;Areas[slot,n].Value=saved&&original.TryGetValue(p+keys[n],out value)&&int.TryParse(value,out parsed)?Math.Max(0,Math.Min(32768,parsed)):defaults[n];}
             loading=prior;
         }

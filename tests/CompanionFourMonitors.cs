@@ -141,6 +141,10 @@ namespace Offhand.Companion
             {
                 Check(dialog.Game.SelectedIndex==3 && dialog.Monitors[0].SelectedIndex==1
                     && dialog.Monitors[1].SelectedIndex==0 && dialog.ActiveCount()==2, "Open the reviewed draft");
+                var close = MonitorSelection.CreatePlan(dialog.Proposed(), four);
+                Check(close.Bounds.Width == 9760 && close.MainhandIndex == 3, "Place new workspaces closer to the game");
+                dialog.Areas[0,0].Value = 0;
+                dialog.Areas[1,1].Value = 0;
                 Rejects(() => MonitorSelection.CreatePlan(dialog.Proposed(), four), "surface budget",
                     "The shortcut must keep the oversized surface guard");
                 Check(original.Count==1 && dialog.Settings==null, "Oversized preview must leave the original untouched");

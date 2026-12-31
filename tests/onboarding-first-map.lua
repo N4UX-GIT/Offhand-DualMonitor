@@ -48,8 +48,11 @@ owner="OpenMap"
 assert(not map:OpenSetupMap(target) and moved==0)
 owner=nil
 assert(map:OpenSetupMap(target) and moved==1 and WorldMapFrame.shown)
+local promptText
+addon.ShowPopup=function(_,key,title,body) promptText=body; return true end
 OffhandCharDB.wizardWorkspaceReadyPending="mapOpened"
 assert(addon.Wizard:ShowPendingWorkspaceReady())
+assert(promptText:find(addon.L.TOUR_MAP_READY,1,true) and not promptText:find(addon.L.WORKSPACE_READY_SCANNER_BODY,1,true))
 local ready=StaticPopupDialogs.OFFHAND_WORKSPACE_READY
 assert(ready.button1==addon.L.SCAN_TITLE and ready.button3==addon.L.TAB_PANEL_LAYOUT)
 ready.OnAccept()

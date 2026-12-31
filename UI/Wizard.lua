@@ -91,7 +91,8 @@ function Wizard:ShowPendingWorkspaceReady()
     local pending = OffhandCharDB.wizardWorkspaceReadyPending
     local scanner = (pending == "firstCalibration" or pending == "mapOpened")
         and Offhand.Options and Offhand.Options.ShowAddonBrowser and Offhand.AddonScanner
-    local body = L[scanner and "WORKSPACE_READY_SCANNER_BODY" or "WORKSPACE_READY_BODY"]
+    local body = L[pending == "mapOpened" and "TOUR_MAP_READY"
+        or scanner and "WORKSPACE_READY_SCANNER_BODY" or "WORKSPACE_READY_BODY"]
     if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
         body = body .. "\n\n" .. L.WORKSPACE_READY_EDIT_MODE
     end
