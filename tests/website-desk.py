@@ -59,6 +59,48 @@ def at(p, key):
 LAYOUTS = ('portrait', 'pair', 'wide', 'stack', 'triple')
 
 
+def first_view():
+    for width, height in ((320, 568), (390, 844), (844, 390), (1440, 900)):
+        p = open_page(width, height)
+        settle(p)
+        assert p.locator('.top').bounding_box()['y'] >= 0
+        if width != 844:
+            rail = p.locator('.photos').bounding_box()
+            assert rail['y'] + rail['height'] <= height + 1, (width, rail)
+        for selector in ('#demo .short-film', '#demo .copy > .quiet'):
+            assert p.locator(selector).bounding_box()['height'] >= 44
+        assert p.locator('#demo [data-tour]').inner_text().endswith('Explore layouts')
+        assert p.locator('#compare').inner_text() == 'See without Offhand'
+        p.locator('#compare').click()
+        assert p.locator('#compare').inner_text() == 'Show Offhand'
+        p.locator('#compare').click()
+        p.close()
+    print('PASS: first-view player photos, landscape header, comparison and tap targets')
+
+
+def shared_screen():
+    for w, h in ((320, 568), (390, 844), (1440, 900)):
+        p = open_page(w, h, anchor='#play')
+        for activity in ('map','gear','chat'):
+            p.locator(f'[data-activity="{activity}"]').click()
+            p.locator('#play [data-discord]').click()
+            assert p.locator('#desktop').is_visible()
+            assert p.locator('[data-example=desktop]').get_attribute('aria-pressed') == 'true'
+            p.locator('#desktop img').evaluate('e=>e.decode()')
+            p.locator('#desktop [data-proof]').click()
+            p.locator('.go-back').click()
+            assert p.locator('#desktop').is_visible()
+            p.locator('[data-example=chat]').click()
+            p.locator('#chat [data-ref]').click()
+            p.locator('.go-back').click()
+            assert p.locator('#chat').is_visible()
+            p.locator('.close').click()
+            assert p.locator('#play .panels').get_attribute('data-preview') == activity
+            at(p, 'play')
+        p.close()
+    print('PASS: Discord example opens directly and keeps the Play activity across nested views')
+
+
 def header_and_tour():
     for width, height in [(320, 675), (375, 812), (1024, 680), (1440, 900)]:
         p = open_page(width, height, motion='no-preference')
@@ -427,7 +469,14 @@ def reading():
     p.set_viewport_size(dict(width=390, height=844))
     p.wait_for_function("!document.documentElement.classList.contains('immersive')")
     settle(p)
+    at(p, 'first-map')
     assert abs(p.locator('#first-map').bounding_box()['y']) < 110
+    for width in (768, 390, 1440):
+        p.set_viewport_size(dict(width=width, height=900))
+        p.wait_for_function("small => !!document.querySelector('.pocket') === small", arg=width <= 700)
+        settle(p)
+        at(p, 'first-map')
+        assert abs(p.locator('#first-map').bounding_box()['y']) < 110
     p.close()
     p = open_page(320, 700, js=False)
     assert p.locator('.chapter').count() == 6
@@ -436,6 +485,154 @@ def reading():
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
     p.close()
     print('PASS: touch, natural reading order, deep links, resize and script-free fallback')
+
+
+def handoff():
+    p = open_page(390, 844, anchor='#install-addon')
+    p.locator('#method').select_option('mac')
+    p.locator('.continue-pc').tap()
+    assert p.locator('#setup-link').input_value() == 'desk/install-addon/mac/portrait/normal'
+    p.locator('.close').tap()
+    p.locator('nav [href="#span-preview"]').tap()
+    p.locator('#span-preview [data-open=switcher]').tap()
+    p.locator('#guide-layout').select_option('wide')
+    p.locator('#guide-swap').tap()
+    p.locator('.close').tap()
+    p.locator('.tools summary').tap()
+    p.locator('.site-menu [data-open=handoff]').tap()
+    code = p.locator('#setup-link').input_value()
+    assert code == 'desk/span-preview/mac/wide/swapped', code
+    p.evaluate("Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined})")
+    p.locator('#copy-setup').tap()
+    assert 'selected' in p.locator('#handoff-status').inner_text()
+    p.close()
+
+    pc = open_page(1440, 900)
+    pc.locator('.tools summary').click()
+    pc.locator('.site-menu [data-open=handoff]').click()
+    pc.locator('#handoff summary').click()
+    for invalid in ('broken', code+'/extra', code.replace('mac', 'toString'), code.replace('wide', 'none'),
+                    code.replace('span-preview', 'help'), code.replace('swapped', 'wrong')):
+        pc.locator('#setup-code').fill(invalid)
+        pc.locator('#setup-code').press('Enter')
+        assert pc.locator('#code-error').inner_text()
+        assert pc.locator('#method').input_value() == 'manual'
+    pc.locator('#setup-code').fill(code)
+    pc.locator('#setup-code').press('Enter')
+    at(pc, 'span-preview')
+    assert pc.locator('#method').input_value() == 'mac'
+    assert pc.locator('html.reversed[data-layout=wide]').count()
+    pc.close()
+
+    def hosted_page():
+        page = browser.new_page(viewport=dict(width=1440,height=900), reduced_motion='reduce')
+        page.set_default_timeout(5500)
+        def local(route):
+            path = (SITE / urlsplit(route.request.url).path.lstrip('/')).resolve()
+            if SITE in path.parents and path.is_file():
+                route.fulfill(path=path)
+            else:
+                route.abort()
+        page.route('**/*', local)
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        return page
+    url = 'https://preview.invalid/desk/index.html'
+    source = hosted_page()
+    source.add_init_script("""Object.defineProperty(navigator, 'share', {value:async d=>window.shared=d});
+       Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}});""")
+    source.goto(url+'?ignore=private#'+code)
+    source.locator('.tools summary').click()
+    source.locator('.site-menu [data-open=handoff]').click()
+    link = source.locator('#setup-link').input_value()
+    assert link == url+'#'+code
+    source.locator('#copy-setup').click()
+    source.locator('#share-setup').click()
+    assert source.evaluate("window.shared.url === window.copied && window.copied") == link
+    source.close()
+    pc = hosted_page()
+    pc.goto(url)
+    pc.locator('#method').select_option('zones', force=True)
+    pc.goto(link)
+    pc.wait_for_selector('#span-preview.active')
+    assert pc.locator('html.reversed[data-layout=wide][data-route=mac]').count()
+    pc.reload()
+    assert pc.locator('html.reversed[data-layout=wide][data-route=mac]').count()
+    pc.locator('.help').click()
+    pc.locator('#reset-desk').click()
+    pc.reload()
+    assert pc.locator('html:not(.reversed)[data-layout=portrait][data-route=manual]').count()
+    pc.goto(url+'#desk/play/retired/stack/normal')
+    pc.wait_for_function("location.hash==='#demo'")
+    pc.close()
+    print('PASS: offline phone code, private hosted link, copy/share, invalid values and reset')
+
+
+def tailored_routes():
+    for w, h in ((1440, 900), (390, 844)):
+        p = open_page(w, h, anchor='#span-preview')
+        for route in ('linux', 'companion', 'mac', 'zones', 'manual'):
+            p.locator('#span-preview [data-open=switcher]').click()
+            p.locator('#guide-layout').select_option('wide')
+            p.locator(f'#switcher [data-method={route}]').click()
+            at(p, 'span-preview')
+            words = p.locator('#span-preview .copy').inner_text()
+            if route in ('linux', 'companion'):
+                assert 'Single-display 32:9 split' in words
+                assert 'across your displays' not in words
+                assert (route == 'linux') == ('Linux guide' in words)
+                p.locator('.trial-link').click()
+                trial = p.locator('#trial').inner_text()
+                assert ('32:10' in trial) == (route == 'companion')
+                assert ('Start Test' in trial and 'Keep Layout' in trial and 'Undo' in trial) if route == 'linux' else (
+                    'Start test' in trial and 'Keep span' in trial and 'Undo' not in trial)
+                p.locator('.close').click()
+            else:
+                assert 'ultrawide' in words and 'across your displays' not in words
+                if route == 'mac':
+                    assert p.locator('#manual-details').get_attribute('href').endswith('#macos')
+            p.locator('#span-preview [data-open=switcher]').click()
+            for name in LAYOUTS:
+                p.locator('#guide-layout').select_option(name)
+                old = p.locator('#guide-swap').inner_text()
+                p.locator('#guide-swap').click()
+                assert p.locator('#guide-swap').inner_text() != old
+                assert p.locator('#layout').input_value() == name
+                assert p.locator('#screen-role').text_content() in p.locator('#guide-swap').inner_text()
+            p.locator('.close').click()
+        p.close()
+    print('PASS: five placement routes, trial labels, guide layout and both screen orders')
+
+
+def install_choices():
+    for width, height in [(1440, 900), (390, 844), (320, 568)]:
+        p = open_page(width, height)
+        p.locator('#demo .copy .gold').click()
+        at(p, 'install-addon')
+        assert p.locator('#method').input_value() == 'manual'
+        assert 'Manual setup' in p.locator('#next-route').inner_text()
+        notice = p.locator('.build-notice').inner_text()
+        assert all(label in notice for label in ('Beta 56', 'Beta 11', 'public builds'))
+        p.locator('#install-addon .gold').click()
+        assert 'Configure Manually' in p.locator('#start-in-wow').inner_text()
+        assert 'Use Companion' not in p.locator('#start-in-wow').inner_text()
+        p.locator('nav a[href="#install-addon"]').click()
+        p.locator('.install-source [data-open=options]').click()
+        assert 'Portable Windows' in p.locator('#options').inner_text()
+        p.locator('#options [data-open=zip]').click()
+        assert 'Updating a manual ZIP' in p.locator('#zip').inner_text()
+        p.locator('.close').click()
+        for route in ('linux', 'companion', 'mac'):
+            item = p.locator(f'.method-picker [data-route-link="{route}"]')
+            if route != 'mac':
+                # Exercise the real link listener without leaving the private preview.
+                item.evaluate("a=>a.addEventListener('click',e=>e.preventDefault(),{once:true})")
+            item.click()
+            assert p.locator('#method').input_value() == route
+            if route == 'mac':
+                assert p.locator('#reference iframe').get_attribute('src').endswith('#macos')
+                p.locator('.close').click()
+        p.close()
+    print('PASS: addon-only setup, platform choices, public builds and alternate downloads')
 
 
 def mainhand_only():
@@ -447,8 +644,7 @@ def mainhand_only():
             at(p, 'install-addon')
             p.locator('#method').select_option(route)
             requirements = [
-                ['only required download', 'app is optional',
-                 {'companion': 'Microsoft Store', 'manual': 'Resize WoW', 'zones': 'Windows scaling'}[route]],
+                ['only required download', 'Companion is optional', 'Microsoft Store', 'Linux', 'macOS guide'],
                 ['opens automatically', '/offhand guide', 'backup', 'UI profiles', choice, 'Set to Windowed'],
                 ['Mainhand', 'Span WoW Now'] if route == 'companion' else ['Window is positioned'],
                 ['Reload UI', 'Mainhand', 'Confirm & open map', 'Confirm and use this layout',
@@ -504,7 +700,7 @@ def navigation():
     p.locator('.help').click()
     p.locator('#reset-desk').click()
     at(p, 'demo')
-    assert p.locator('#method').input_value() == 'companion'
+    assert p.locator('#method').input_value() == 'manual'
     assert p.locator('#layout').input_value() == 'portrait'
     assert p.locator('#swap').get_attribute('aria-pressed') == 'false'
     p.add_init_script("Object.defineProperty(window, 'sessionStorage', {get() {throw Error('blocked')}})")
@@ -584,6 +780,41 @@ def compare_and_try():
     print('PASS: mobile and desktop comparison, all six photos, credits and layout shortcuts')
 
 
+def phone_proof_order():
+    for width, height in ((320, 568), (390, 844), (430, 932)):
+        p = open_page(width, height, anchor='#install-addon')
+        for method in ('manual', 'companion', 'mac', 'linux', 'zones'):
+            p.locator('#method').select_option(method)
+            p.locator('#install-addon .gold').tap()
+            for step in CHAPTERS[2:5]:
+                at(p, step)
+                check = p.locator('#' + step + ' .phone-check')
+                proof = check.locator('.proof:visible')
+                assert proof.count() == 1
+                proof.locator('img').evaluate('e=>e.decode()')
+                assert check.evaluate('e=>e.getBoundingClientRect().bottom <= e.nextElementSibling.querySelector(".gold").getBoundingClientRect().top + 1')
+                if step == 'first-map':
+                    assert check.locator('[data-open=fix]').is_visible()
+                if step == 'start-in-wow':
+                    assert check.locator('[href*="support-windowed"]').is_visible()
+                if method == 'manual':
+                    proof.tap()
+                    p.locator('#photo img').evaluate('e=>e.decode()')
+                    p.locator('.close').tap()
+                p.locator('#'+step+' .gold').tap()
+            p.locator('nav [href="#install-addon"]').tap()
+        assert p.locator('.pocket summary').evaluate_all(
+            "els => els.length === 4 && els.every(e => getComputedStyle(e).display === 'list-item')")
+        p.locator('#install-addon .pocket summary').tap()
+        assert p.locator('#install-addon .offhand').is_visible()
+        p.set_viewport_size(dict(width=1440, height=900))
+        p.locator('#first-map .offhand [data-open=fix]').wait_for(state='attached')
+        assert not p.locator('.pocket,.phone-check').count()
+        assert p.locator('#span-preview .mainhand .glass > [data-proof]').count() == 4
+        p.close()
+    print('PASS: all phone proofs and recovery precede Next, expanded detail and desktop restoration')
+
+
 def phone_play():
     for width, height in [(320, 568), (375, 667), (390, 844)]:
         p = open_page(width, height, anchor='#first-map')
@@ -605,7 +836,9 @@ def phone_play():
 
 def first_success():
     for width, height in [(1440, 900), (390, 844)]:
-        p = open_page(width, height, anchor='#span-preview')
+        p = open_page(width, height, anchor='#install-addon')
+        p.locator('#method').select_option('companion')
+        p.locator('nav a[href="#span-preview"]').click()
         p.locator('.trial-link').click()
         assert all(word in p.locator('#trial').inner_text() for word in ['Test WoW Span', 'Keep span', '20 seconds', 'Restore Window'])
         p.locator('#trial [data-open=restore]').click()
@@ -662,15 +895,15 @@ def first_success():
 def access_and_loading():
     p = open_page(1440, 900)
     p.locator('#demo .copy .gold').press('Enter')
-    sequence = ['.install-source .line', '[data-open=zip]', '[data-open=options]', '#method',
+    sequence = ['.install-source .line', '[data-open=options]',
                 '.method-picker [href*="apps.microsoft.com"]', '.method-picker [href*="Companion/Linux"]',
-                '#install-addon .actions button', '#install-addon .gold']
+                '[data-route-link=mac]', '#method', '#install-addon .gold']
     actual = p.locator('#install-addon .copy :is(a,button,select):visible').evaluate_all(
         '(els, sequence) => els.map((e, i) => e.matches(sequence[i]))', sequence)
     assert actual == [True] * len(sequence)
     # Playwright WebKit's default keyboard setting tabs through form controls only.
     controls_only = browser.browser_type.name == 'webkit'
-    for selector in ['#method', '#install-addon .actions button'] if controls_only else sequence:
+    for selector in ['#method'] if controls_only else sequence:
         p.keyboard.press('Tab')
         assert p.evaluate('s=>document.activeElement.matches(s)', selector), selector
     if controls_only:
@@ -820,6 +1053,7 @@ if __name__ == '__main__':
     errors = []
     with sync_playwright() as engine:
         browser = getattr(engine, parser.parse_args().browser).launch()
+        first_view()
         header_and_tour()
         tour_fit_and_exit()
         arrangements()
@@ -828,12 +1062,17 @@ if __name__ == '__main__':
         paths()
         extras()
         reading()
+        install_choices()
+        tailored_routes()
+        handoff()
         mainhand_only()
         navigation()
         arrivals()
         compare_and_try()
         first_success()
+        shared_screen()
         phone_play()
+        phone_proof_order()
         access_and_loading()
         offline_studio()
         browser.close()

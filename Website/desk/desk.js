@@ -12,22 +12,95 @@
     const uncover = $('#uncover');
     const swap = $('#swap');
     const method = $('#method');
+    const routes = new Map([...method.options].map(option => [option.value, option]));
     const menu = $('.site-menu');
     const layout = $('#layout');
+    const guideLayout = $('#guide-layout');
+    guideLayout.append(...[...layout.options].map(option => option.cloneNode(true)));
+    guideLayout.addEventListener('change', () => {
+        layout.value = guideLayout.value;
+        setLayout();
+    });
+    $('#guide-swap').addEventListener('click', () => swap.click());
     const controls = $('.hardware');
     const reading = $('#reading-mode');
     const pitch = $('#pitch');
-    const placement = $('#placement');
     const layouts = {
-        portrait: [pitch.textContent, placement.textContent],
-        pair: ['Keep the game centered on one display. Move the map, bags and chat to the monitor beside it.', placement.textContent],
-        stack: ['Keep the game on one display and your workspace above or below it.',
-            'Match Windows display order. Select both screens and choose Mainhand.'],
-        triple: ['Keep WoW in the center and your map on one side. Leave a third screen for desktop apps.',
-            'Select Mainhand and your workspace. For two, open Advanced → Workspace layout → Custom areas on separate monitors.'],
-        wide: ['Play on one side of a single ultrawide. Keep your map and other panels open on the other side.',
-            'Select one 32:9 or 32:10 screen. Enable Single-display 32:9 split and choose Game side.']
+        portrait: pitch.textContent,
+        pair: 'Keep the game centered on one display. Move the map, bags and chat to the monitor beside it.',
+        stack: 'Keep the game on one display and your workspace above or below it.',
+        triple: 'Keep WoW in the center and your map on one side. Leave a third screen for desktop apps.',
+        wide: 'Play on one side of a single ultrawide. Keep your map and other panels open on the other side.'
     };
+    const routeNames = {manual:'Manual', companion:'Windows app', linux:'Linux app', mac:'Mac', zones:'FancyZones'};
+    function arrangement() {
+        const flipped = root.classList.contains('reversed');
+        const side = flipped ? 'right' : 'left';
+        const other = flipped ? 'left' : 'right';
+        const vertical = flipped ? 'top' : 'bottom';
+        switch (layout.value) {
+            case 'wide':
+                return {
+                    game:side + ' half', area:'both halves of the ultrawide',
+                    place:'Enable Single-display 32:9 split. Set the game side to ' + side + '.',
+                    manual:'Resize Windowed WoW to cover both regions of your ultrawide. Keep the title bar in reach.',
+                    check:'Use one screen. Keep the game on the ' + side + ' and Offhand on the ' + other + '.'
+                };
+            case 'stack':
+                return {
+                    game:vertical + ' screen', area:'both stacked screens',
+                    place:'Select both screens. Set the ' + vertical + ' one as Mainhand.',
+                    manual:'Drag Windowed WoW over both stacked screens. Resize vertically and keep the title bar in reach.',
+                    check:'Match the vertical order in display settings. Check the top and bottom edges.'
+                };
+            case 'triple':
+                return {
+                    game:'center screen', area:'the center and ' + other + ' screens',
+                    place:'Select the center and ' + other + ' screens. Set the center as Mainhand.',
+                    manual:'Drag Windowed WoW across the center and ' + other + ' screens. Leave the third screen free.',
+                    check:'Use the ' + other + ' display for Offhand. Leave the ' + side + ' display for desktop apps.'
+                };
+            default:
+                return {
+                    game:side + ' screen', area:'both displays',
+                    place:'Select both displays. Set the ' + side + ' screen as Mainhand.',
+                    manual:'Drag Windowed WoW across your displays. Resize it to cover both areas and keep the title bar in reach.',
+                    check:layout.value === 'portrait' ? 'Check the shared edge and the ends of the portrait screen.' :
+                        'Check the outside edges of both screens. Keep the title bar in reach.'
+                };
+        }
+    }
+    function updateGuide() {
+        const desk = arrangement();
+        const route = method.value;
+        const linux = route === 'linux', mac = route === 'mac';
+        const app = linux || route === 'companion';
+        for (const el of all('[data-linux]')) el.hidden = !linux;
+        for (const el of all('[data-windows]')) el.hidden = route !== 'companion';
+        for (const el of all('.route-name')) el.textContent = routeNames[route];
+        $('#where').textContent = app ? 'In Companion' : route === 'zones' ? 'In FancyZones' : 'On your desktop';
+        $('#placement').textContent = desk.place;
+        $('#manual-placement').textContent = desk.manual;
+        $('#manual-intro').textContent = mac ? 'On a Mac, use standard Windowed mode. Check your arrangement in System Settings → Displays.' :
+            'Resize WoW to cover ' + desk.area + '. No extra app needed.';
+        $('#zones-placement').textContent = 'Create a Canvas zone over ' + desk.area + '. Hold Shift and drag Windowed WoW into it.';
+        $('#manual-details').hash = mac ? 'macos' : 'manual';
+        $('#manual-details').textContent = mac ? 'Mac guide' : 'Placement details';
+        $('#placement-tip').textContent = desk.check;
+        guideLayout.value = layout.value;
+        const position = layout.value === 'triple' ? 'Offhand on the ' + (root.classList.contains('reversed') ? 'left' : 'right') :
+            'Game on the ' + desk.game;
+        $('#guide-swap').textContent = position + ' · Swap';
+        $('#screen-role').textContent = position;
+        const selection = layout.value !== 'wide' ? '' :
+            linux ? 'Select just the ultrawide. ' : 'Select one 32:9 or 32:10 display. ';
+        $('#test-side').textContent = selection + desk.place;
+        $('#window-preview').textContent = layout.selectedOptions[0].textContent;
+        $('#confirm-side').textContent = 'marks your game area (' + desk.game + ' in this preview)';
+        $('#fix-side').textContent = selection + desk.place;
+        $('#test-start').textContent = linux ? 'Start Test' : 'Start test';
+        $('#test-keep').textContent = linux ? 'Keep Layout' : 'Keep span';
+    }
     for (const chapter of chapters) {
         const monitor = document.createElement('div');
         monitor.className = 'monitor third';
@@ -45,6 +118,7 @@
     const playPanel = $('#play .panels');
     const playLinks = $('#play .play-links');
     const phone = matchMedia('(max-width:700px)');
+    let phoneLayout = phone.matches;
     const activities = all('[data-activity]');
     // Keep the same illustration and selected activity in the comparison view.
     function playExample(button) {
@@ -74,14 +148,15 @@
         let prefs;
         try { prefs = JSON.parse(sessionStorage.getItem(preferenceKey)); } catch { /* Use defaults. */ }
         layout.value = Object.hasOwn(layouts, prefs?.layout) ? prefs.layout : 'portrait';
-        method.value = [...method.options].some(o => o.value === prefs?.method) ? prefs.method : 'companion';
+        method.value = routes.has(prefs?.method) ? prefs.method : 'manual';
         reverse(prefs?.reversed === true);
         reading.setAttribute('aria-pressed', String(prefs?.continuous === true));
     }
     function setLayout() {
         resetPreview();
         root.dataset.layout = layout.value;
-        [pitch.textContent, placement.textContent] = layouts[layout.value];
+        pitch.textContent = layouts[layout.value];
+        updateGuide();
         const stacked = layout.value === 'stack';
         swap.lastChild.textContent = stacked ? ' Swap top/bottom' :
             layout.value === 'wide' ? ' Swap sides' : ' Swap screens';
@@ -148,7 +223,7 @@
         root.classList.remove('before', 'full');
         compare.setAttribute('aria-pressed', 'false');
         uncover.setAttribute('aria-pressed', 'false');
-        compare.textContent = 'Show before';
+        compare.textContent = 'See without Offhand';
         uncover.textContent = 'See full game';
     }
     function syncComparisonControls() {
@@ -207,7 +282,8 @@
         }
     }
     function align(index) {
-        chapters[index].scrollIntoView({block:'start', behavior:'instant'});
+        if (!pinned && index === 0) window.scrollTo({top:0, behavior:'instant'});
+        else chapters[index].scrollIntoView({block:'start', behavior:'instant'});
         activate(index);
     }
     function navigate(id, push = true) {
@@ -245,6 +321,43 @@
         navigate(id);
     });
     window.addEventListener('scroll', sync, {passive:true});
+    // Keep one set of proof links and help controls. On phones, place them in
+    // reading and tab order before Next. Move secondary detail below the pair.
+    const extraTitles = ['Placement preview', 'Windowed mode example', 'Check the window edges', 'After confirmation'];
+    const instructions = chapters.slice(1, -1).map((chapter, index) => {
+        const screen = chapter.querySelector('.offhand');
+        const detail = document.createElement('details');
+        detail.className = 'pocket';
+        const title = document.createElement('summary');
+        title.textContent = extraTitles[index];
+        detail.append(title);
+        const check = document.createElement('div');
+        check.className = 'phone-check';
+        const proofs = [...chapter.querySelectorAll('.mainhand .proof')];
+        const actions = chapter.querySelector('.mainhand .actions');
+        const help = chapter.querySelector('.offhand [data-open=fix], .offhand [href*="support-windowed"]');
+        const guides = [...actions.querySelectorAll('[data-ref]')];
+        return compact => {
+            if (compact === detail.isConnected) return;
+            if (compact) {
+                screen.before(detail);
+                detail.append(screen);
+                if (proofs.length) {
+                    check.append(...proofs, ...guides);
+                    if (help) check.append(help);
+                    actions.before(check);
+                }
+            } else {
+                detail.replaceWith(screen);
+                if (proofs.length) {
+                    chapter.querySelector('.mainhand .glass').append(...proofs);
+                    if (help) screen.querySelector('.secondary p').after(help);
+                    actions.querySelector('.gold').before(...guides);
+                    check.remove();
+                }
+            }
+        };
+    });
     // Keep room for enlarged fonts. Short or narrow windows get the same
     // instructions as normal document sections, with no nested scrolling.
     function fit() {
@@ -255,7 +368,15 @@
         const continuous = reading.getAttribute('aria-pressed') === 'true';
         reading.hidden = (!desktop.matches || enlarged) && !continuous;
         // On phones keep the changed panel next to its activity buttons.
-        const linksParent = $(phone.matches ? '#play' : '#play .copy');
+        // On WebKit the phone layout can change a frame after leaving the
+        // pinned desk. Re-anchor the same chapter when its contents move.
+        const reflowed = phoneLayout !== phone.matches;
+        phoneLayout = phone.matches;
+        instructions.forEach(reflow => reflow(phoneLayout));
+        const preview = $('#mobile-layout'), shelf = $('#player-setups');
+        if (phoneLayout && shelf.nextElementSibling !== preview) preview.before(shelf);
+        if (!phoneLayout && preview.nextElementSibling !== shelf) preview.after(shelf);
+        const linksParent = $(phoneLayout ? '#play' : '#play .copy');
         if (playLinks.parentNode !== linksParent) linksParent.append(playLinks);
         pinned = desktop.matches && !enlarged && !continuous;
         root.classList.toggle('immersive', pinned);
@@ -270,7 +391,7 @@
         if (!pinned) resetPreview();
         if (current >= 0) {
             loadImages(chapters[current]);
-            if (wasPinned || pinned) align(current);
+            if (wasPinned || pinned || reflowed) align(current);
         }
     }
     screens.forEach(screen => {
@@ -286,6 +407,8 @@
     $('#next').addEventListener('click', () => navigate(chapters[current + 1].id));
     swap.addEventListener('click', () => {
         reverse(!root.classList.contains('reversed'));
+        updateGuide();
+        fit();
         remember();
     });
     reading.addEventListener('click', () => {
@@ -302,7 +425,7 @@
         reverse(false);
         layout.value = 'portrait';
         setLayout();
-        choose('companion');
+        choose('manual');
         navigate('demo');
     });
     compare.addEventListener('click', () => {
@@ -311,7 +434,7 @@
         if (show) {
             root.classList.add('before');
             compare.setAttribute('aria-pressed', 'true');
-            compare.textContent = 'With Offhand';
+            compare.textContent = 'Show Offhand';
         }
         const example = pinned && playPanel.closest('.active') ? $('[data-activity][aria-pressed=true]').textContent : 'Map';
         $('#announcement').textContent = example + (show ? ' over the game.' : ' beside the game on Offhand.');
@@ -330,7 +453,11 @@
         (method.offsetWidth ? method : $('#method-alternate')).focus();
     }
     function choose(value) {
-        method.value = root.dataset.method = value;
+        if (!routes.has(value)) return;
+        method.value = root.dataset.route = value;
+        updateGuide();
+        root.dataset.method = value === 'linux' ? 'companion' : value === 'mac' ? 'manual' : value;
+        $('#next-route').textContent = routes.get(value).dataset.next;
         $('#method-alternate').textContent = method.selectedOptions[0].textContent + ' · Change';
         all('#switcher button[data-method]').forEach(button => {
             button.setAttribute('aria-pressed', button.dataset.method === value);
@@ -339,6 +466,9 @@
         remember();
     }
     method.addEventListener('change', () => choose(method.value));
+    for (const link of all('[data-route-link]')) {
+        link.addEventListener('click', () => choose(link.dataset.routeLink));
+    }
     $('#copy-command').addEventListener('click', async event => {
         const button = event.currentTarget;
         const code = $('.command code');
@@ -401,6 +531,7 @@
         back.hidden = path.length < 2;
         drawer.dataset.pane = name;
         $('#drawer-title').textContent = pane.dataset.title;
+        if (name === 'handoff') prepareHandoff();
         if (name === 'studio') {
             // Keep the user's local image and adjustments when the drawer closes.
             if (!pane.firstElementChild) {
@@ -458,6 +589,9 @@
         if (earlier !== -1) path.length = earlier;
         path.push({name, trigger:link});
         display();
+        // Only set the initial example when entering from Play. Back keeps
+        // the last example the visitor selected in this drawer.
+        if (link.hasAttribute('data-discord')) $('[data-example=desktop]').click();
     });
     window.addEventListener('message', event => {
         const tour = $('#reference iframe[data-tour]');
@@ -480,6 +614,7 @@
         for (const image of container.querySelectorAll('img[data-src]')) {
             // WebKit may report a box for an image before hidden ancestors
             // have finished layout. Check the chosen route before requesting it.
+            if (image.closest('[hidden]')) continue;
             if (image.closest('.third') && (!pinned || layout.value !== 'triple')) continue;
             const routes = image.closest('[data-for]')?.dataset.for.split(' ');
             if (routes && !routes.includes(method.value)) continue;
@@ -529,8 +664,72 @@
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) drawer.close();
     });
 
+    // A setup never carries storage contents, query strings, local paths or
+    // Studio data. A file preview can travel as a code in another local copy.
+    const setupLink = $('#setup-link');
+    const status = $('#handoff-status');
+    const hosted = ['https:', 'http:'].includes(location.protocol);
+    function prepareHandoff() {
+        const side = root.classList.contains('reversed') ? 'swapped' : 'normal';
+        const code = ['desk', chapters[current].id, method.value, layout.value, side].join('/');
+        setupLink.value = hosted ? location.origin + location.pathname + '#' + code : code;
+        $('#handoff-summary').textContent = [links[current].textContent, routeNames[method.value],
+            layout.selectedOptions[0].textContent, $('#screen-role').textContent].join(' · ');
+        $('#handoff-hint').textContent = hosted ?
+            'Open this link on your computer to resume here with the same instructions.' :
+            'In a second copy of this preview, go to Menu → Continue on PC → Open a setup code.';
+        $('#copy-setup').textContent = hosted ? 'Copy link' : 'Copy code';
+        $('#share-setup').hidden = typeof navigator.share !== 'function';
+        $('#handoff details').open = false;
+        $('#setup-code').value = $('#code-error').textContent = status.textContent = '';
+    }
+    function resumeSetup(code, push) {
+        const parts = code.split('/');
+        const [prefix, step, route, arrangement, side] = parts;
+        if (prefix !== 'desk' || parts.length !== 5 || !chapters.some(item => item.id === step) ||
+            !routes.has(route) || !Object.hasOwn(layouts, arrangement) ||
+            !['normal', 'swapped'].includes(side)) return false;
+        layout.value = arrangement;
+        reverse(side === 'swapped');
+        choose(route);
+        setLayout();
+        if (!push) history.replaceState(null, '', '#' + step);
+        navigate(step, push);
+        return true;
+    }
+    $('#copy-setup').addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(setupLink.value);
+            status.textContent = hosted ? 'Link copied.' : 'Code copied.';
+        } catch {
+            setupLink.focus();
+            setupLink.select();
+            status.textContent = 'Setup selected. Use Copy on your device.';
+        }
+    });
+    $('#share-setup').addEventListener('click', async () => {
+        status.textContent = '';
+        try {
+            await navigator.share(hosted ? {title:'Offhand setup', url:setupLink.value} :
+                {title:'Offhand setup', text:setupLink.value});
+        } catch (error) {
+            if (error.name !== 'AbortError') status.textContent = 'Sharing is unavailable. Use Copy instead.';
+        }
+    });
+    $('#apply-setup').addEventListener('submit', event => {
+        event.preventDefault();
+        const value = $('#setup-code').value.trim();
+        // Never navigate to an address supplied in the input.
+        if (!resumeSetup(value.slice(value.lastIndexOf('#') + 1), true)) {
+            $('#code-error').textContent = 'Check the setup code and paste it again.';
+        }
+    });
     function followAddress() {
         const id = location.hash.slice(1);
+        if (id.startsWith('desk/')) {
+            if (resumeSetup(id, false)) return;
+            history.replaceState(null, '', '#demo');
+        }
         navigate(destination(id) < 0 ? 'demo' : id, false);
     }
     history.scrollRestoration = 'manual';

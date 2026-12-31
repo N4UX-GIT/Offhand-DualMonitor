@@ -63,7 +63,7 @@ strong { color:#fff4da; font-weight:650 }
     width:min(30rem,93vw); max-height:74svh; overscroll-behavior:contain; overflow:auto;
 }
 .menu-panel strong { color:var(--gold); display:block; text-transform:uppercase; letter-spacing:.12em; font-size:.78rem; margin-bottom:.5rem }
-.menu-panel a { display:block; padding:.4rem 0 }
+.menu-panel a,.menu-panel button { display:block; padding:.4rem 0; text-align:left }
 .menu-links { grid-column:1/-1; display:flex; gap:.65rem; flex-wrap:wrap; justify-content:space-between; padding-top:.75rem; border-top:1px solid #ffffff25 }
 @media(max-width:1200px) {
     .tools { gap:.35rem }
@@ -132,13 +132,12 @@ h1 span { color:#ffce72; display:block; font-size:.91em; margin-top:.115em }
 .downloads { display:flex; align-items:center; gap:.5em 1.1em; flex-wrap:wrap; margin-top:.8em }
 .downloads .line,.method-picker label { margin:0 }
 .method-picker { margin-top:1em; border-top:1px solid #d4ac6544; padding-top:.9em }
-.method-picker label { font-size:.95em; color:#f5eddc }
-.method-picker .downloads { margin-top:.45em }
-.method-picker select { width:auto; max-width:100% }
+.method-picker .optional { font-size:.93em; color:#f5eddc }
+.method-picker .downloads { margin-top:.45em; column-gap:.7em }
+#method { width:auto; max-width:100% }
 .method-picker span { font-size:.9em; color:var(--ice) }
 .method-picker .platform { gap:.4em; padding-inline:.72em; white-space:nowrap }
 .platform svg { width:1.22em; height:1.22em; flex:none }
-.method-picker .downloads { column-gap:.7em }
 .text-flow .method-picker .platform { white-space:normal }
 .copy .actions .quiet { margin:0 }
 #install-addon .copy p { max-width:36em }
@@ -670,10 +669,9 @@ html:not(.immersive) .actions { gap:1em; flex-wrap:wrap }
 .immersive[data-layout=stack] #install-addon .method-picker { padding:0; margin:0; border:0 }
 .immersive[data-layout=stack] #install-addon .downloads { gap:.62em .8em }
 .immersive[data-layout=stack] #install-addon .install-source .downloads a:first-child { flex-basis:100% }
-.immersive[data-layout=stack] #install-addon .method-picker select { flex-basis:100%; margin-top:.58em }
 .immersive[data-layout=stack] #install-addon .copy .actions { margin-top:.15em }
-.immersive[data-layout=stack] #install-addon .method-picker label { font-size:.88em }
-.immersive[data-layout=stack] #install-addon .method-picker .downloads { margin-top:0 }
+.immersive[data-layout=stack] #install-addon .method-picker .optional { font-size:.88em }
+.immersive[data-layout=stack] #install-addon .method-picker .downloads { margin-top:.5em; gap:.44em }
 .immersive[data-layout=stack] #install-addon .method-picker .line { padding:.48em .5em; font-size:.85em }
 .immersive[data-layout=stack] #install-addon .copy p { font-size:.97em }
 .immersive[data-layout=stack] .chapter:not(:is(#demo,#play)) .copy .eyebrow { display:none }
@@ -838,4 +836,124 @@ html:not(.immersive) #play .panels[data-preview] { height:clamp(10rem,53vw,21rem
     html.ready #play .panels[data-preview] { height:clamp(7.5rem,23svh,10.5rem); min-height:0 }
     #play .equipped img { max-width:32svh; margin-bottom:.45em }
     #play .copy :is(.activities,p) { margin-top:.55em }
+}
+
+/* Install the addon first. The app links also pick a matching setup route. */
+.install-source .line { background:linear-gradient(#ffdb8b,#eeb354); border-color:#ffc967; color:#251701 }
+.install-source .line:hover { color:#110a02; filter:brightness(1.12) }
+.build-notice { display:block; margin-top:.52em; color:#c5c6c3; font-size:.79em }
+#install-addon .gold { background:#102121eb; border:1px solid #72cfc4; color:var(--ice); gap:.28em; box-shadow:none }
+#install-addon .gold:hover { background:#1c3637; color:white }
+#install-addon .platform,#install-addon .method-picker .quiet { margin-top:0 }
+#install-addon .actions { gap:.55em }
+#install-addon .method-picker .optional { line-height:1.25 }
+#install-addon .actions select { padding:.52em .2em; font-size:.88em }
+.immersive[data-layout=stack] #install-addon .actions { gap:.35em }
+.immersive[data-layout=stack] #install-addon .actions .gold { padding-inline:.56em }
+@media(max-width:700px) {
+    #install-addon .copy .downloads { gap:.42em .7em; margin-top:.55em }
+    #install-addon .copy .downloads .quiet { min-height:40px; display:inline-flex; align-items:center }
+    #install-addon .platform { padding-inline:.52em }
+    #install-addon .method-picker { margin-top:.8em; padding-top:.7em }
+    #install-addon .actions { margin-top:.75em }
+    #install-addon .actions :is(select,.gold) { min-height:44px }
+    #install-addon .actions .gold { padding-inline:.6em }
+}
+
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .eyebrow { display:none }
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .downloads,
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .actions,
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .build-notice { margin-top:.32em }
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .method-picker { margin-top:.38em; padding-top:.35em }
+.immersive:is([data-layout=pair],[data-layout=wide]) #install-addon .copy .line { padding-block:.4em }
+@media (max-width:760px) {
+    #install-addon .install-source .eyebrow { display:none }
+    #install-addon .method-picker .optional { font-size:.85em }
+    #install-addon .copy .downloads { gap:.22em .55em }
+    #install-addon .copy .downloads .line { padding-inline:.52em; font-size:.85em }
+    #install-addon .actions .gold { font-size:.84rem }
+}
+@media (max-width:375px) {
+    html.ready #install-addon .copy { padding-inline:3.5% }
+    #install-addon .copy .downloads .quiet { font-size:.8em }
+    #install-addon .actions { gap:.4em }
+    #install-addon .actions select { width:42% }
+    #install-addon .actions .gold { flex:1; padding-inline:.12em; font-size:.8rem }
+    #install-addon .copy .downloads { margin-top:.35em }
+    #install-addon .method-picker { margin-top:.55em; padding-top:.55em }
+}
+
+.edit-layout { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem .8rem; padding:.6rem 0 .9rem; border-bottom:1px solid #ffffff30 }
+.edit-layout label { margin:0 }
+.edit-layout select { width:auto; max-width:100% }
+.edit-layout button { color:var(--ice); min-height:44px }
+#switcher button[aria-pressed=true] strong { color:var(--ice) }
+
+/* On narrow screens, the screenshot opens full size without leaving the step. */
+.pocket { border:0; color:var(--soft) }
+.pocket > summary { display:list-item; padding:.7em .8em; min-height:44px; font-size:.9rem; color:var(--ice); cursor:pointer; background:#101618df; border-radius:.45rem }
+.pocket[open] > summary { margin-bottom:.55em }
+.phone-check { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; border-block:1px solid #ffffff24; padding:.48rem 0; margin-top:.8em }
+html.ready .phone-check .proof { display:flex; flex:1 1 8rem; max-width:none; align-items:center; margin:0; gap:.65em; text-align:left }
+html.ready .phone-check .proof img { width:clamp(3.7rem,18vw,5.5rem); height:auto; max-height:4.5rem; margin:0; flex:none }
+.phone-check .proof span { text-decoration:underline; text-underline-offset:.27em }
+.phone-check :is(.line,.quiet) { padding:.4em 0; margin:0; font-size:.84em; min-height:44px; border:0; background:transparent; color:var(--ice); display:inline-flex; align-items:center; text-align:left }
+@media(max-width:700px) {
+    html.ready .chapter:not(:is(#demo,#play)) .world,
+    html.ready .chapter:not(:is(#demo,#play)) .mainhand .glass { padding-block:1.1rem }
+    html.ready :is(#start-in-wow,#span-preview,#first-map) .actions { margin-top:.76em; gap:.5em .8em }
+    html.ready :is(#start-in-wow,#span-preview,#first-map) .actions :is(a,button) { display:inline-flex; align-items:center; min-height:44px }
+    html.ready :is(#start-in-wow,#span-preview,#first-map) .copy .eyebrow { margin-bottom:.55em }
+    html.ready :is(#start-in-wow,#span-preview,#first-map) .copy p { line-height:1.38; margin-top:.66em }
+    .text-flow .phone-check .proof { flex-wrap:wrap }
+}
+
+.continue-pc { display:none }
+@media(max-width:700px) {
+    html.ready #install-addon .continue-pc { display:block; text-align:center; margin:.35em auto 0; color:var(--gold); font-weight:600; min-height:44px }
+}
+#handoff input { box-sizing:border-box; width:100%; padding:.8em; background:#091114; color:#fff; font:inherit; border-radius:.35em; border:1px solid #61837e }
+#handoff .actions { margin-top:1em }
+#handoff #handoff-summary { color:var(--gold); overflow-wrap:anywhere }
+#handoff #code-error { color:#ffb9a4 }
+#handoff label { margin:.8rem 0 .4rem }
+#handoff form { padding-bottom:1rem }
+
+/* Keep the actual desks and the two different demonstrations easy to reach. */
+#demo .short-film { display:inline-flex; align-items:center; min-height:44px }
+#demo .copy > .quiet { display:inline-flex; align-items:center; min-height:44px; white-space:pre-wrap }
+#demo .copy > .quiet span { white-space:pre }
+@media(max-width:700px) {
+    html.ready #demo .mainhand .glass { padding-block:1rem .5rem }
+    #demo .copy { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:.55rem }
+    #demo .copy h1,#demo .copy p { grid-column:1/-1 }
+    #demo .copy p { margin:.6em 0 1em; line-height:1.37 }
+    #demo .copy .actions { display:contents }
+    #demo .copy .actions :is(.gold,.ghost) { padding:.65em .3em; min-height:44px; font-size:clamp(.78rem,3.5vw,.94rem); gap:.32em }
+    #demo .copy .short-film,#demo .copy > .quiet { font-size:clamp(.76rem,3.36vw,.92rem); margin:.3rem 0 0; justify-content:center; text-align:center }
+    #demo .copy > .quiet span { display:none }
+    html:not(.immersive) #demo .shelf { display:grid; grid-template-columns:1fr auto; margin:.45rem 0 0; gap:.12rem .8rem; align-items:center }
+    .shelf-title { text-align:left }
+    .shelf .photos { grid-area:2/1/3/-1 }
+    .shelf .more { display:flex; grid-area:1/2; align-items:center; min-height:44px; text-decoration:underline; text-underline-offset:.24em }
+    .shelf .photos img { height:15.2vw }
+    html.ready #mobile-layout { padding:.7rem .6rem .3rem }
+    .hardware .preview-only { display:none }
+    html:not(.immersive) #mobile-layout .hardware { margin:.4rem 0 0; font-size:.8rem; gap:.25em .9em; justify-content:space-around }
+    #mobile-layout .desk-picker select,#mobile-layout button { min-height:44px }
+    #mobile-layout #compare { color:var(--ice); font-weight:650; text-decoration:underline; text-underline-offset:.27em; border:none }
+    .text-flow #demo .copy { grid-template-columns:1fr }
+    .text-flow #demo .copy .actions { display:flex; margin-top:0 }
+}
+@media(max-width:350px) {
+    #demo .copy .triangle { display:none }
+    .shelf .photos { gap:.36rem }
+    #demo .copy .actions .short-film { font-size:.73rem }
+}
+
+#play .play-links .actions { gap:.6em }
+#play .play-links .gold { padding-inline:.85em }
+@media(max-width:700px) {
+    #explore .examples button { min-height:44px }
+    #play > .play-links .actions { gap:.55rem }
 }
