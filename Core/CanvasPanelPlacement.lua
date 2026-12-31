@@ -412,6 +412,9 @@ function Placement.InstallSingleScreen(Canvas, services)
             end
         end
         if not recovery then return false end
+        -- An old workspace anchor is not a single-screen placement. Leave
+        -- the Retail sheet free to slide alongside the Warband transfer panel.
+        if Offhand.isRetail and not Offhand.isForever and name == "CharacterFrame" then return false end
         -- Retail lays out the combined backpack and reagent bag together.
         -- A shared fallback point would stack every saved bag on the same slots.
         local nativeBag = name == "ContainerFrameCombinedBags" or tostring(name):match("^ContainerFrame%d+$")

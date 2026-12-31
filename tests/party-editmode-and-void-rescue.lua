@@ -2653,6 +2653,22 @@ do
     local oldRetail, oldForever = addon.isRetail, addon.isForever
     addon.isRetail, addon.isForever = true, false
     local single = { topologyStatus = "MISMATCH", isSpanned = false }
+    assert(addon.CanvasPanelRegistry.RequiresNativePanelRegistration("CharacterFrame"))
+    local sheet = makeMockFrame("CharacterFrame", 400, 424)
+    sheet:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 508, -116)
+    local native = sheet.points[1]
+    assert(not addon.Canvas:PlaceForSingleScreenRecovery(sheet, single)
+        and sheet.points[1] == native and #sheet.points == 1,
+        "Retail currency transfer must retain the native adjacent character slot")
+    local oldLibrary, oldReachable = addon.EditModeLibrary, addon.IsWindowReachable
+    local positions = {CharacterFrame = {x=176, y=805}}
+    addon.EditModeLibrary = {SinglePanelPositions=function() return positions end}
+    addon.IsWindowReachable = function() return true end
+    assert(addon.Canvas:PlaceForSingleScreenRecovery(sheet, single))
+    local custom = sheet.points[#sheet.points]
+    assert(custom[4] == 176 and custom[5] == 805,
+        "Retail must still honor an explicit single-screen Character placement")
+    addon.EditModeLibrary, addon.IsWindowReachable = oldLibrary, oldReachable
     for _, name in ipairs({"ContainerFrameCombinedBags", "ContainerFrame6", "ContainerFrame1"}) do
         local saved = addon.db.savedWorkspacePositions[name]
         local position = {x = 12, y = 900}

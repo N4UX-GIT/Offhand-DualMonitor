@@ -116,7 +116,9 @@ function PanelRegistry.RequiresNativePanelRegistration(name)
     -- independently from the interaction-bound visibility policy.
     return PanelRegistry.IsContextBoundPanel(name)
         or (Offhand.isRetail and not Offhand.isForever
-            and (name == "WorldMapFrame" or name == "ProfessionsBookFrame" or name == "PlayerSpellsFrame" or name == "PVEFrame"
+            -- CurrencyTransferMenu takes the left slot and moves CharacterFrame
+            -- beside it. Detaching the sheet breaks that native transaction.
+            and (name == "CharacterFrame" or name == "WorldMapFrame" or name == "ProfessionsBookFrame" or name == "PlayerSpellsFrame" or name == "PVEFrame"
                 or name == "FriendsFrame" or name == "CollectionsJournal" or name == "CollectionsJournalFrame"))
 end
 
