@@ -9,25 +9,25 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
-  "candidate": "Offhand 2.1.5-beta.56 desk-review7-fix3",
-  "package_sha256": "0376790f6ee7f48e6e1556868cfac1d154e4ef297fef2d2327789379aad03001",
+  "candidate": "Offhand 2.1.5-beta.56",
+  "package_sha256": "0bd382bc626c2d6ca95a73f17e73602cc4690d0d6aef3397fece0fba8c62b0c9",
   "cases": {
-    "native-to-baganator": "In session 56 the closed-bag guard declined. Pressed B, verified native combined bags at 19:33:51 and enabled Baganator. Session 57 opened the single view automatically before input.",
-    "bag-key-keep-open": "Switched keep-open on at 19:34:19. The post-B sample at 19:34:40 matched the opening rectangle.",
-    "closed-reload-and-reopen": "The close button hid the backpack at 19:34:47. Session 58 stayed closed through t10. Pressed B and recorded the original size and position at 19:35:23. Restored normal toggle behavior."
+    "native-to-baganator": "Opened native combined bags in session 2 at 20:09:44. Enabled Baganator while open. Single view returned in 3 before input at t1 and held through t10.",
+    "bag-key-keep-open": "Enabled keep-open in 3 at 20:10:23. The post-B sample at 20:10:25 retained the same open backpack.",
+    "closed-reload-and-reopen": "Used the close button at 20:10:31. Hidden after close and still closed at t10 in 4. B restored the same rectangle at 20:10:54. Reverted to normal toggle."
   },
-  "previous_receipt": "docs/audits/review7-forever/forever-backpack-release-fix1.json",
-  "evidence": "docs/audits/review7-chat-draw.md",
+  "previous_receipt": "docs/audits/beta56-release/forever-backpack-release-fix3.json",
+  "evidence": "docs/audits/beta56-release.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 desk-review7-fix3",
+    "Offhand": "Offhand 2.1.5-beta.56",
     "Companion": "2.1.9-beta.11",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap v0.8.19.2",
-    "Chat": "Prat 3.9.117 with two detached test panes, disabled for session 49. Chattynator disabled.",
+    "Chat": "Prat 3.9.117 with two detached Blizzard test panes. Chattynator disabled.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Windows, two of three displays, right Mainhand, keyboard, aim alignment off. No blocked actions or Lua errors in 813 chat and 74 bag samples from sessions 46–58. Coordinates use tenths of a physical pixel. Local test text only.",
+  "observations": "Windows keyboard, right Mainhand, Align Gamepad Aim off. Both spans used the same Beta 11 portable executable. No recorded blocked actions, forbidden actions or Lua errors in 445 chat and 53 bag samples across nine UI loads. Temporary local text only.",
   "source_fingerprints": {
     "Bridges/Baganator/Bags.lua": "15abc222b5ba5d42648d20f9ab20ed5a12bb133059bdcedf70bbc5b448a5313e",
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",

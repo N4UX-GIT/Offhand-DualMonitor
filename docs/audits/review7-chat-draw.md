@@ -64,14 +64,14 @@ events. Tab inspection was separate from this text detector.
 
 ## Release checks on the same ZIP
 
-- [Workspace restart](../../tests/compatibility/forever-workspace-restart.json)
+- [Workspace restart](beta56-release/forever-workspace-restart-fix3.json)
   matched the map, quest panel, bag, Character and both detached panes to
   0.1 physical px on normal reloads, after interrupting session 51 on the
   first update with three panels still closed, and after exiting in 52 and
   restarting through Battle.net with automatic span in 53. Closing Character
   and east chat in 54 left both closed at 5 and 10 seconds in 55. The remaining
   four retained their rectangles.
-- [Backpack](../../tests/compatibility/forever-backpack-release.json)
+- [Backpack](beta56-release/forever-backpack-release-fix3.json)
   passed the closed guard, native combined to Baganator handoff, keep-open
   bag key, explicit close, closed reload and normal reopen in 56–58.
   The reopened rectangle was (1963.7, 687.9, 572.3, 735.0).

@@ -1,8 +1,12 @@
 # Interactive desk release readiness · Review 7
 
-31 December 2026 · Review 7 at `20d40719` · Guide and map tests on `desk-review7-fix1` · Latest private addon `desk-review7-fix3`
+31 December 2026 · Review 7 at `20d40719` · Guide and map tests on `desk-review7-fix1` · [Beta 56 release rehearsal](beta56-release.md)
 
-**Ready for hands-on review. Publication remains on hold.** The [desk](../../Website/desk/index.html) still has `noindex` and the [site root](../../Website/index.html) still opens Update 1. The walkthrough shows Offhand 2.1.5 Beta 56 and Windows Companion 2.1.9 Beta 11. Download links lead to the currently public builds. The live QA installation was temporary. Hosting, public listings and the Store are unchanged.
+**Ready for hands-on review. Publication remains on hold.** The [desk](../../Website/desk/index.html) still has `noindex` and the [site root](../../Website/index.html) still opens Update 1. The walkthrough and staged links target Offhand 2.1.5 Beta 56 and Windows Companion 2.1.9 Beta 11. Verify the destinations once the releases are available. Hosting, public listings and the Store are unchanged.
+
+The final local run passed all 78 desk and 18 First Map browser tests,
+four Studio suites and the site integrity check. The [remaining manual checks](#remaining-manual-checks)
+still apply. The CurseForge description remains a separate review.
 
 ## Follow-up on the guide and map
 

@@ -1572,7 +1572,10 @@ Live action-bar and profile evidence remain separate from those checks.
 
 ### Forever release pass
 
-The [Review 7 chat follow-up](audits/review7-chat-draw.md) covers the current
+The [Beta 56 release rehearsal](audits/beta56-release.md) covers the active
+receipts for `Offhand-v2.1.5-beta.56.zip` and portable Companion 2.1.9 Beta 11.
+Both installed scopes passed with fresh sources and unchanged providers.
+The [Review 7 chat follow-up](audits/review7-chat-draw.md) covers the preceding
 private addon ZIP `desk-review7-fix3` with portable Companion Beta 11.
 Both active checks passed with Baganator 879, Syndicator 296, Prat 3.9.117
 and OpenMap v0.8.19.2 on Windows Forever 1.60.1.71619. The

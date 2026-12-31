@@ -444,7 +444,7 @@ end
 -- The handoff is read at login even when there is no release dialog. Updating
 -- the addon may replace it with the empty packaged file before the next login.
 do
-    local old, paired = "2.1.9-beta.8", "2.1.9-beta.9"
+    local old, paired = "2.1.9-beta.9", "2.1.9-beta.11"
     local account = {lastSeenRelease="2.1.5-beta.52", onboarding={welcomeDismissed=true, setupComplete=true}}
     OffhandCompanionTopology = {companionVersion=old}
     local current = Load(account)
@@ -491,7 +491,7 @@ do
     current.WhatsNew:Dismiss()
 
     for _, case in ipairs({
-        {paired,false}, {"2.1.9-beta.10",false}, {"2.1.9",false}, {"2.2.0",false},
+        {paired,false}, {"2.1.9-beta.10",true}, {"2.1.9-beta.12",false}, {"2.1.9",false}, {"2.2.0",false},
         {"2.1.8",true}, {"v2.1.9-beta.6",true}, {"2.1.9-beta.4",false,"Linux"},
         {"macOS helper 0.1.0",false}, {"2.1.8.1",false}, {"bad",false}, {42,false}, {nil,false},
     }) do

@@ -1,14 +1,15 @@
 # Offhand Beta 56 release readiness
 
-31 December 2026 · **Hold public release. Ready for attended QA.**
+31 December 2026 · **Local release files tested. Public release on hold.**
 
-**Review 7 follow-up.** The latest private addon is `desk-review7-fix3`.
-It passed [both Forever checks and the chat reload test](audits/review7-chat-draw.md)
-with portable Beta 11. It includes the guide, stock map and Retail currency
-preview changes tested on [fix1](audits/website-desk-release-readiness.md#follow-up-on-the-guide-and-map).
-The signed Store and other pending checks below remain open.
+**[Beta 56 and Windows Companion Beta 11](audits/beta56-release.md).**
+The release ZIP and portable executable passed both live Forever checks.
+Retail matched Blizzard on the currency preview and raid slider tests.
+The attended actions and signed Store checks remain open. The earlier
+[chat reload](audits/review7-chat-draw.md) and [guide and map](audits/website-desk-release-readiness.md#follow-up-on-the-guide-and-map)
+tests identify the private packages used for those checks.
 
-**First Map R6 with Companion Beta 11 is the last full private distribution check.**
+**Earlier private distribution check with First Map R6 and Companion Beta 11.**
 Use `dist/paired-first-map-qa10i-r6-b11` on `codex/first-map-qa10i`.
 The [follow-up report](audits/first-map-qa10i-r6-b11.md) includes controlled
 drag checks and a full repeat of both live release scopes on the new ZIP
@@ -18,8 +19,8 @@ Earlier R6 archives and receipts remain intact. Those checks apply to the
 files named in each report.
 
 The [Store draft](../Companion/Store/STORE-SUBMISSION-2.1.9-BETA11.md) is
-a local unsigned x64 MSIX at 2.1.911.0. The public manifests and portable
-links remain pinned to Beta 9. The installed Store app was 2.1.910.0.
+a local unsigned x64 MSIX at 2.1.911.0. The staged manifests and portable
+links use Beta 11. The installed Store app was 2.1.910.0.
 Check Partner Center version availability and complete signed distribution
 checks before approval. Keep the site and [CurseForge notes](CURSEFORGE-BETA56-NOTES.md)
 local until their instructions match the available downloads. See the
@@ -68,7 +69,10 @@ Restore the original settings after each test. An unrun item stays open.
   The passive observer reported zero blocked or forbidden events and
   zero Lua warnings during the UI tests. Restored 138 settings files and
   all 78 original addon files. No currency or messages were sent and
-  no items were used.
+  no items were used. The [final ZIP comparison](audits/beta56-release.md#retail-121771586)
+  repeated the native preview, both raid sliders and empty chat checks.
+  The taint log contains binding and window-close reads. Keep the attended
+  protected-action checks open.
 
 - [x] **Review 7, Windows Forever.** Fresh Beta 56 with portable Companion
   Beta 11, timed rollback, a live Beta 55 to 56 upgrade, Studio artwork
@@ -262,16 +266,15 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ### Final artifact gates
 
-- [ ] **Freeze versions and scope.** Follow the [Companion preparation record](COMPANION-NEXT-RELEASE-PREPARATION.md).
-  Synchronize approved versions in the app, six manifests, pairing checks,
-  changelog, notes, website, download URLs and submission copy. Do not publish
-  the QA suffix, reused Beta 10, validation MSIX or a legacy bundle.
-  Check the proposed Beta 11 Store number across packages and flights first.
-- [ ] **Verify exact files.** Rebuild from the approved commit, verify all
-  archive contents, hashes and EXE parity, review signing and rescan. Run both
-  CI platforms and the public pairing check. The add-on ZIP alone belongs on
-  CurseForge. Keep the website and public links coordinated with release availability.
-- [ ] **Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)**
+- [x] **Prepare local release files.** The [reviewed package inputs](audits/beta56-release.md)
+  pair the six Beta 56 manifests with Beta 11. The public pairing,
+  archives, hashes and executable parity passed. Keep the addon ZIP alone
+  for CurseForge and review the description separately.
+- [ ] **Distribution checks.** Follow the [Companion preparation record](COMPANION-NEXT-RELEASE-PREPARATION.md).
+  Check 2.1.911.0 across Partner Center packages and flights. Complete
+  hosted Windows and Linux CI, signed installation, upgrade, final scans
+  and public destination checks. Keep the validation MSIX local.
+- [x] **Repeat the [Forever release pass](COMPATIBILITY.md#forever-release-pass)**
   under the shared reservation on the exact final ZIP and EXE. Compare the
   installed folder first. Repeat native-to-Baganator handoff, keep-open key,
   explicit close, interrupted restore and a complete exit, login and re-span.
@@ -283,7 +286,8 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ## Evidence and fixes
 
-The [Review 7 private follow-up](audits/review7-chat-draw.md) repeated both
+The [local release rehearsal](audits/beta56-release.md) is the current
+record for the exact pair. The [Review 7 private follow-up](audits/review7-chat-draw.md) repeated both
 live checks on the revised ZIP with Beta 11. The remaining results include
 prior checks for unchanged components. QA10i repeated
 the add-on suites, private packaging, installed checks and Companion
@@ -310,8 +314,7 @@ site integrity and Windows component results below come from earlier runs.
 
 - The public tag workflow could attach legacy Companion 2.1.2-beta.20 to
   Beta 56. It now excludes this tag. Local packaging refuses an unreviewed
-  pairing. Development CI explicitly exercises a labelled private build.
-  Promotion still requires the public pairing.
+  pairing. The local public pairing check now passes on the staged files.
 - The previous Complete ZIP carried Beta 55 notes. The packager now checks
   the heading and labels private documents and archives in a fresh directory.
   The paired archive test compares all four checksums, inventories, add-on

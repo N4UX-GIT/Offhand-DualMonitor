@@ -11,26 +11,26 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
-  "candidate": "Offhand 2.1.5-beta.56 desk-review7-fix3",
-  "package_sha256": "0376790f6ee7f48e6e1556868cfac1d154e4ef297fef2d2327789379aad03001",
+  "candidate": "Offhand 2.1.5-beta.56",
+  "package_sha256": "0bd382bc626c2d6ca95a73f17e73602cc4690d0d6aef3397fece0fba8c62b0c9",
   "cases": [
-    "Session 47 ordinary reload and sessions 48–50 with local text and a Prat toggle retained all six session 46 rectangles.",
-    "Session 51 interrupted at UI update 1, 738 ms after login, pending with map, Character and bag still closed. Session 52 restored all six.",
-    "Exited Forever from session 52, relaunched through Battle.net and auto-spanned with portable Beta 11. Session 53 matched the six saved rectangles before panel input.",
-    "Closed Character and eastern chat in session 54. Session 55 retained the four other rectangles with the two closed at both t5 and t10."
+    "Session 4 exit matched all six rectangles at session 5 t10 after ordinary reload.",
+    "Interrupted session 6 on update 1 at 820 ms with pending restoration, map, Character and bag closed. Session 7 t10 and exit matched the reference.",
+    "Exited from 7 and relaunched Forever via Battle.net. Companion auto-spanned before login. Session 8 matched all six rectangles at t5 and t10 before panel input.",
+    "Closed Character and east chat in 8. Both remained closed in 9 at t5 and t10. The four other windows matched the reference."
   ],
-  "previous_receipt": "docs/audits/review7-forever/forever-workspace-restart-fix1.json",
-  "evidence": "docs/audits/review7-chat-draw.md",
+  "previous_receipt": "docs/audits/beta56-release/forever-workspace-restart-fix3.json",
+  "evidence": "docs/audits/beta56-release.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 desk-review7-fix3",
+    "Offhand": "Offhand 2.1.5-beta.56",
     "Companion": "2.1.9-beta.11",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap v0.8.19.2",
-    "Chat": "Prat 3.9.117 with two detached test panes, disabled for session 49. Chattynator disabled.",
+    "Chat": "Prat 3.9.117 with two detached Blizzard test panes. Chattynator disabled.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Windows, two of three displays, right Mainhand, keyboard, aim alignment off. No blocked actions or Lua errors in 813 chat and 74 bag samples from sessions 46–58. Coordinates use tenths of a physical pixel. Local test text only.",
+  "observations": "Windows keyboard, right Mainhand, Align Gamepad Aim off. Both spans used the same Beta 11 portable executable. No recorded blocked actions, forbidden actions or Lua errors in 445 chat and 53 bag samples across nine UI loads. Temporary local text only.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",

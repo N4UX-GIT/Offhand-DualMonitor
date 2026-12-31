@@ -2,7 +2,9 @@
 
 ## Onboarding candidate for the next submission
 
-Keep published versions and download links unchanged for now.
+The [local Beta 56 release rehearsal](audits/beta56-release.md) used the
+exact portable Beta 11 executable. Staged links target the new pair.
+Public downloads and Store distribution remain unchanged.
 
 ## Windows Companion 2.1.9-beta.11
 
