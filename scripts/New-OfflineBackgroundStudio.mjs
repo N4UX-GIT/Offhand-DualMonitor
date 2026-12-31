@@ -15,8 +15,10 @@ export function offlineBackgroundStudio() {
     const script=('\n"use strict";\n(()=>{\n'+menu+'\n'+core+'\n'+studio+'\n})();\n').replace(/\r\n?/g,'\n');
     if (/<\/script/i.test(script)) throw new Error('Unsafe inline script delimiter.');
     const digest=createHash('sha256').update(script).digest('base64');
+    // Font weights inside the quoted URL also use semicolons. A partial import
+    // makes the browser discard the following :root rule and every theme token.
     const css=['style.css','background-studio.css'].map(name=>readFileSync(join(root,'Website',name),'utf8')
-        .replace(/^@import[^;]+;\s*/gm,'')).join('\n');
+        .replace(/^@import[ \t]+url\((['"])[^\r\n]*?\1\);[ \t]*$/gm,'')).join('\n');
     let html=readFileSync(join(root,'Website/background-studio.html'),'utf8');
     html=html.replace('<script src="site-menu.js" defer></script>','');
     html=html.replace(/<meta http-equiv="Content-Security-Policy"[^>]+>/,

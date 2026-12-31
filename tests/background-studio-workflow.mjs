@@ -11,6 +11,8 @@ assert.ok(html.includes(`script-src 'sha256-${createHash('sha256').update(parsed
     'Offline Studio must authorize the script as parsed by an HTML browser');
 assert.ok(html.includes("connect-src 'none'"));
 assert.doesNotMatch(html,/<script[^>]+src=|@import|src="assets\//);
+const css=html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g,'').trim();
+assert.match(css,/^:root\s*\{[^}]*--rio-gold\s*:/, 'Studio must start with a valid theme rule after removing remote fonts');
 class Element {
     constructor(){this.value='';this.listeners={};this.style={};this.options=[];this.classList={toggle(){},add(){},remove(){}};this.clientWidth=700;}
     addEventListener(type,fn){this.listeners[type]=fn;}

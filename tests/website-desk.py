@@ -1,5 +1,7 @@
 """Exercise the unlisted dual-monitor desk locally, with public requests blocked."""
 import argparse
+import subprocess
+from tempfile import TemporaryDirectory
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -227,6 +229,32 @@ def desk_sizes():
     print('PASS: all steps at five desktop sizes, ordinary scrolling and reduced motion')
 
 
+def check_play_art(p):
+    # Test glyphs and button edges, not the full width of a block heading.
+    art = p.locator('#play .equipped img')
+    art.evaluate('e=>e.decode()')
+    metrics = art.evaluate("""img => {
+        const a = img.getBoundingClientRect(), screen = img.closest('.world');
+        const b = screen.getBoundingClientRect(), inset = 1;
+        const overlap = rect => rect.left < a.right && rect.right > a.left &&
+            rect.top < a.bottom && rect.bottom > a.top;
+        const hits = [...screen.querySelectorAll('h2,.eyebrow,button,p,a')].filter(node => {
+            if (!node.offsetHeight) return false;
+            if (node.matches('button,a')) return overlap(node.getBoundingClientRect());
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return [...range.getClientRects()].some(overlap);
+        });
+        return {
+            within: a.left >= b.left-inset && a.right <= b.right+inset &&
+                a.top >= b.top-inset && a.bottom <= b.bottom+inset,
+            width: a.width/b.width,
+            hits: hits.map(e=>e.textContent)
+        };
+    }""")
+    assert metrics['within'] and metrics['width'] >= .30 and not metrics['hits'], metrics
+
+
 def transfers():
     p = open_page(1440, 900, motion='no-preference')
     for _ in range(2):
@@ -257,6 +285,7 @@ def transfers():
         p.locator('#layout').select_option(layout)
         for activity in ('gear', 'chat', 'map'):
             p.locator(f'button[data-activity="{activity}"]').click()
+            check_play_art(p)
             assert p.locator('#play .mainhand .glass').evaluate('e => e.scrollHeight <= e.clientHeight + 2')
             panels = p.locator('#play .panels')
             tall = layout in ('portrait', 'triple')
@@ -555,6 +584,25 @@ def compare_and_try():
     print('PASS: mobile and desktop comparison, all six photos, credits and layout shortcuts')
 
 
+def phone_play():
+    for width, height in [(320, 568), (375, 667), (390, 844)]:
+        p = open_page(width, height, anchor='#first-map')
+        p.locator('#first-map .gold').tap()
+        at(p, 'play')
+        for activity in ('map', 'gear', 'chat'):
+            p.locator(f'[data-activity="{activity}"]').tap()
+            check_play_art(p)
+            p.locator('#play .panels').wait_for()
+            box = p.locator('#play .panels').bounding_box()
+            assert box['y'] + box['height'] <= height + 1, (width, activity, box)
+            assert p.locator('#play > .play-links').bounding_box()['y'] >= box['y'] + box['height']
+        p.set_viewport_size(dict(width=1440, height=900))
+        p.locator('#play .copy .play-links').wait_for(state='attached')
+        assert p.locator('#play .play-links').count() == 1
+        p.close()
+    print('PASS: phone Play previews stay in view and follow-up controls return on desktop')
+
+
 def first_success():
     for width, height in [(1440, 900), (390, 844)]:
         p = open_page(width, height, anchor='#span-preview')
@@ -575,6 +623,7 @@ def first_success():
         for name in ('gear', 'chat', 'map'):
             choice = p.locator(f'[data-activity="{name}"]')
             choice.click()
+            check_play_art(p)
             assert choice.get_attribute('aria-pressed') == 'true'
             assert p.locator('#play [data-tip]:visible').get_attribute('data-tip') == name
             assert p.locator('#play .panels').get_attribute('data-preview') == name
@@ -685,6 +734,46 @@ def access_and_loading():
     print('PASS: keyboard order, continuous reading, 200% text, script-free alternatives and deferred media')
 
 
+def check_studio_theme(studio):
+    # A malformed remote font import in an offline build used to invalidate :root.
+    result = studio.locator('body').evaluate("""body => {
+        const theme = getComputedStyle(document.documentElement);
+        const style = selector => getComputedStyle(document.querySelector(selector));
+        const active = style('.source-tab.is-active'), step = style('.step-number');
+        return [theme.getPropertyValue('--rio-gold') !== '', theme.getPropertyValue('--radius-md') !== '',
+            getComputedStyle(body).fontFamily.includes('Segoe UI'), active.backgroundColor !== 'rgba(0, 0, 0, 0)',
+            active.backgroundColor === step.backgroundColor, active.color !== active.backgroundColor,
+            document.scrollingElement.scrollWidth <= innerWidth+1];
+    }""")
+    assert all(result), result
+
+
+def offline_studio():
+    with TemporaryDirectory() as folder:
+        output = Path(folder) / 'studio.html'
+        subprocess.run(['node', 'scripts/New-OfflineBackgroundStudio.mjs', str(output)],
+                       cwd=SITE.parent, check=True, stdout=subprocess.PIPE)
+        wrapper = Path(folder) / 'desk.html'
+        wrapper.write_text('<!doctype html><style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>'
+                           '<iframe name="offhand-desk-reference" src="studio.html"></iframe>', encoding='utf-8')
+        for w, h in ((306, 494), (373, 762), (1182, 840)):
+            p = browser.new_page(viewport=dict(width=w, height=h))
+            p.set_default_timeout(6500)
+            p.route('https://**/*', lambda route: route.abort())
+            p.on('pageerror', lambda error: errors.append(str(error)))
+            p.goto(wrapper.as_uri())
+            studio = p.frame_locator('iframe')
+            studio.locator('body.desk-reference').wait_for(state='attached')
+            check_studio_theme(studio)
+            studio.locator('#tab-package').click()
+            check_studio_theme(studio)
+            studio.locator('#tab-image').click()
+            studio.locator('.privacy-banner summary').click()
+            assert studio.locator('.privacy-banner span').is_visible()
+            p.close()
+    print('PASS: rendered offline Studio theme, selection, privacy disclosure and narrow widths')
+
+
 def media_loading(url):
     for width, height in [(1440, 900), (390, 844)]:
         p = browser.new_page(viewport=dict(width=width, height=height))
@@ -713,6 +802,7 @@ def media_loading(url):
             p.locator('.site-menu [data-open=studio]').click()
             studio.locator('body.desk-reference').wait_for(state='attached')
             assert not studio.locator('.navbar').is_visible()
+            check_studio_theme(studio)
             if first:
                 studio.locator('#image-input').set_input_files(SITE / 'assets/offhand-banner.png')
                 studio.locator('#generate-button:enabled').wait_for(timeout=10000)
@@ -743,6 +833,8 @@ if __name__ == '__main__':
         arrivals()
         compare_and_try()
         first_success()
+        phone_play()
         access_and_loading()
+        offline_studio()
         browser.close()
     assert not errors, errors

@@ -43,6 +43,8 @@
         screen.innerHTML = '<span class="work-map"></span><span class="work-bags"></span><span class="work-chat"></span>';
     }
     const playPanel = $('#play .panels');
+    const playLinks = $('#play .play-links');
+    const phone = matchMedia('(max-width:700px)');
     const activities = all('[data-activity]');
     // Keep the same illustration and selected activity in the comparison view.
     function playExample(button) {
@@ -149,6 +151,11 @@
         compare.textContent = 'Show before';
         uncover.textContent = 'See full game';
     }
+    function syncComparisonControls() {
+        // In the scrolling layout these buttons live in the overview. Hiding
+        // them between steps would change its height and shift every anchor.
+        compare.hidden = uncover.hidden = pinned && current !== 0 && current !== chapters.length - 1;
+    }
     function activate(index) {
         if (current === index) return;
         const previous = chapters[current];
@@ -163,7 +170,7 @@
         loadImages(chapters[index]);
         const intro = current === 0;
         const end = current === chapters.length - 1;
-        compare.hidden = uncover.hidden = !intro && !end;
+        syncComparisonControls();
         $('.pager').hidden = intro;
         $('#next').disabled = end;
         $('.position').textContent = current + ' / ' + (chapters.length - 1) + ' · ' + links[current].textContent;
@@ -247,6 +254,9 @@
         root.classList.toggle('text-flow', enlarged);
         const continuous = reading.getAttribute('aria-pressed') === 'true';
         reading.hidden = (!desktop.matches || enlarged) && !continuous;
+        // On phones keep the changed panel next to its activity buttons.
+        const linksParent = $(phone.matches ? '#play' : '#play .copy');
+        if (playLinks.parentNode !== linksParent) linksParent.append(playLinks);
         pinned = desktop.matches && !enlarged && !continuous;
         root.classList.toggle('immersive', pinned);
         if (pinned && all('.glass').some(el => el.scrollHeight > el.clientHeight + 2 ||
@@ -256,6 +266,7 @@
         }
         const container = pinned ? document.body : $('#mobile-layout');
         if (controls.parentNode !== container) container.append(controls);
+        syncComparisonControls();
         if (!pinned) resetPreview();
         if (current >= 0) {
             loadImages(chapters[current]);
@@ -268,6 +279,9 @@
         screen.append(foot);
     });
     window.addEventListener('resize', fit);
+    // WebKit can report the previous media query values during resize.
+    phone.addEventListener('change', fit);
+    desktop.addEventListener('change', fit);
     $('#previous').addEventListener('click', () => navigate(chapters[current - 1].id));
     $('#next').addEventListener('click', () => navigate(chapters[current + 1].id));
     swap.addEventListener('click', () => {

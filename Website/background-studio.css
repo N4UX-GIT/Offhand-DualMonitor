@@ -23,7 +23,12 @@
     border-radius: var(--radius-md);
 }
 
-.privacy-banner span { color: #a8c9bd; }
+.privacy-banner summary { font-weight: 700; cursor: pointer; }
+.privacy-banner span { display: block; margin-top: .45rem; color: #b7d9d0; }
+.studio-page :is(summary,button,select,a,input):focus-visible {
+    outline: 3px solid #83dacf;
+    outline-offset: 3px;
+}
 
 .studio-grid {
     display: grid;
@@ -620,6 +625,37 @@ input[type="range"] { width: 100%; accent-color: var(--rio-gold); }
 .desk-reference .studio-intro .deck-intro-banner { margin:0; padding:0; border:0; background:none; box-shadow:none }
 .desk-reference .studio-intro h1 { font:600 clamp(1.5rem,3vw,2.2rem)/1.15 Georgia,serif; letter-spacing:normal; text-transform:none; color:#fff4dc }
 .desk-reference .studio-intro .setup-choice-note { display:none }
-.desk-reference .studio-intro .privacy-banner { margin-top:1rem }
+.desk-reference .studio-intro .deck-intro-text { margin:.6rem auto; font-size:1rem; overflow-wrap:anywhere }
+.desk-reference .studio-intro .privacy-banner { width:fit-content; max-width:100%; margin:.7rem auto 0; padding:.5rem .9rem; font-size:.9rem }
 .desk-reference .studio-intro { padding-bottom:0; margin-bottom:1.5rem; border:0 }
 .desk-reference .studio-grid { padding-top:0 }
+
+.desk-reference.studio-page {
+    --rio-gold:#f7c66c;
+    --text-primary:#fff8e9;
+    --text-muted:#bbc4c9;
+    --font-body:"Segoe UI",system-ui,sans-serif;
+    --font-warcraft:Georgia,"Times New Roman",serif;
+    font-family:var(--font-body);
+}
+.desk-reference .studio-panel {
+    background:linear-gradient(145deg,#18242b,#101619 60%);
+    border-color:#35434b;
+}
+.desk-reference .studio-preview-panel { top:1rem }
+.desk-reference .studio-panel-heading h2 { font-size:1.26rem; letter-spacing:0 }
+.desk-reference .source-tab,.desk-reference .library-actions button { min-height:44px }
+.desk-reference .step-number { box-shadow:none }
+.desk-reference .drop-zone { background:#0e171b; border-color:#6c9897 }
+.desk-reference .drop-zone:is(:hover,:focus-within,.is-dragging) { border-color:#83dacf; background:#192e30 }
+.desk-reference .drop-zone .btn { background:#83dacf; color:#0c2223; text-shadow:none; border:0; min-height:44px }
+@media(max-width:620px) {
+    .desk-reference .studio-panel { padding:1rem }
+    .desk-reference .studio-intro { margin-bottom:1rem }
+    .desk-reference .studio-intro h1 { font-size:1.34rem }
+    .desk-reference .studio-intro .deck-intro-text { font-size:.92rem }
+    .desk-reference .drop-zone { padding:.85rem; min-height:0 }
+    .desk-reference .studio-panel-heading { margin-bottom:.8rem; gap:.6rem }
+}
+.studio-page .faq-body { overflow-wrap:anywhere }
+.studio-page .security-assurance-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)) }
