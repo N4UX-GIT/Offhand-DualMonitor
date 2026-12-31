@@ -4,9 +4,36 @@
 
 **Ready for hands-on review. Publication remains on hold.** The [desk](../../Website/desk/index.html) still has `noindex` and the [site root](../../Website/index.html) still opens Update 1. The walkthrough and staged links target Offhand 2.1.5 Beta 56 and Windows Companion 2.1.9 Beta 11. Verify the destinations once the releases are available. Hosting, public listings and the Store are unchanged.
 
-The final local run passed all 78 desk and 18 First Map browser tests,
+The latest local run passed all 81 desk and 18 First Map browser checks,
 four Studio suites and the site integrity check. The [remaining manual checks](#remaining-manual-checks)
 still apply. The CurseForge description remains a separate review.
+
+## Desktop handoff and zoom
+
+- [x] **Windows clipboard.** In desktop Chrome, used **Copy code** and
+  Ctrl+V in a second extracted preview. The recipient started on Manual,
+  Portrait, game left. Removing the last character produced an alert and
+  preserved the original layout. Correcting it to
+  `desk/span-preview/mac/wide/swapped` restored Position, Mac, ultrawide
+  and game right. Refresh preserved all choices. Help reset the layout
+  and returned to Overview. The default survived another refresh.
+- [x] **Desktop zoom.** At 200% Chrome zoom the guide switched to reading
+  order, leaving a MAINHAND caption below the left instruction card while
+  the diagram showed the game on the right. In `2b96e0ec`, reading cards
+  omit the monitor captions. The diagram still follows the chosen side.
+  Verified in the extracted preview at 200% and back at 100%, where the
+  full monitor preview retained both captions. The new automated test
+  covers a short window, a full desktop and an expanded phone preview.
+- [x] **Keyboard focus.** Enter opened Help, the layout tour, a player
+  photo and Studio. Focus moved to Close and Escape returned it to the
+  trigger or Menu. All 24 checks passed at 1440 × 900 and 1280 × 652 in
+  Chromium, Firefox and WebKit. Screen reader speech remains untested.
+
+The private ZIP for this pass is `dist/beta56-release/Website-private-preview.zip`.
+Its 221 files differ from the `ffa6247b` site only in `Website/desk/desk.css`.
+Its SHA-256 is `03afa2359217b5386780572a0646d793295a92b0f9f4b8ddbdc38110f837d2d0`.
+Extract it and open `Website/desk/index.html`. The production entry point
+and public downloads have not changed.
 
 ## Follow-up on the guide and map
 
@@ -144,7 +171,7 @@ For the automated checks, run `python tests/website-desk.py --browser chromium` 
 ### Before approving the website
 
 - [ ] **Physical phones and PC.** Use a private HTTPS host accessible to both devices. In iOS Safari and Android Chrome, choose macOS, open the layout picker from In WoW and select a swapped ultrawide. Continue to Position. Share to your own PC and verify the game appears on the right with the correct image after refresh. Rotate the phone and repeat on Linux at Reload. Cancel sharing once, then copy instead. Check the receiving app preserves the entire fragment.
-- [ ] **Native clipboard and keyboard.** In a second extracted copy paste `desk/span-preview/mac/wide/swapped` using the system clipboard. Try a typo, correct it and reset from Help. Check that the phone keyboard leaves the submit button reachable.
+- [ ] **Phone keyboard.** Paste a setup code on a phone and check that the on-screen keyboard leaves the submit button reachable.
 - [ ] **Screen readers and touch.** Use NVDA or Narrator on Windows and VoiceOver or TalkBack on a phone. Listen for the placement choice, Next, playback state, copy feedback and errors. Check focus after closing Help, the tour, Studio and a photo. Repeat with large device text.
 - [ ] **Other platforms.** Verify macOS manual placement and Linux Companion on those systems. Compare the signed Windows Store app with portable Beta 11 on a clean machine and on upgrade.
 - [ ] **Version alignment.** When the pending downloads are available, confirm the installed Store version and check the CurseForge main file, description, portable destination and published checksums against the walkthrough. Keep the public-build notice while they differ.

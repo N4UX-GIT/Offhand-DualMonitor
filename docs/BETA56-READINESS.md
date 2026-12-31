@@ -248,11 +248,13 @@ the separate manual setup, upgrade and legacy scale tests below.
   migration, tutorial replay, tray restore, update availability and dismissal.
   Watch one full three-second update highlight, minimize and restore. A current
   result clears the highlight. Check the static alternative with animations off.
+- [x] **Desktop website follow-up.** [Clipboard, keyboard and browser zoom](audits/website-desk-release-readiness.md#desktop-handoff-and-zoom)
+  passed in the local review. The corrected website passed 99 browser checks.
 - [ ] **Website and listing.** The [interactive desk](../Website/desk/index.html),
   [fallback instructions](../Website/index.html#setup) and
   [CurseForge copy](CURSEFORGE_DESCRIPTION.md) have automated coverage.
   Follow the [remaining website checks](audits/website-desk-release-readiness.md#remaining-manual-checks)
-  on a real phone and desktop with browser zoom and a screen reader.
+  on a real phone and with desktop and mobile screen readers.
   Check the pending release destinations and the actual CurseForge editor
   preview. Hold both surfaces until the linked downloads match the instructions.
 - [ ] **Alternate paths.** Complete FancyZones and physical manual placement without
@@ -270,6 +272,8 @@ the separate manual setup, upgrade and legacy scale tests below.
   pair the six Beta 56 manifests with Beta 11. The public pairing,
   archives, hashes and executable parity passed. Keep the addon ZIP alone
   for CurseForge and review the description separately.
+- [x] **Local Windows CI rehearsal.** All [26 script steps](audits/beta56-release.md#independent-checks-after-staging)
+  passed in the clean clone. The staged ZIP and EXE still match both live receipts.
 - [ ] **Distribution checks.** Follow the [Companion preparation record](COMPANION-NEXT-RELEASE-PREPARATION.md).
   Check 2.1.911.0 across Partner Center packages and flights. Complete
   hosted Windows and Linux CI, signed installation, upgrade, final scans

@@ -110,6 +110,41 @@ released the shared QA reservation.
   flight versions before signing or submission. A signed install and
   upgrade still need to be exercised. No release was created.
 
+## Independent checks after staging
+
+All 26 Windows script steps in `ci.yml` passed locally in a clean, depth-one
+clone of `ffa6247b`, including the optional history and promotion checks.
+The first Windows PowerShell launches failed on script policy and five
+retries inherited an incompatible PowerShell module path. The affected
+steps passed with process-local RemoteSigned for local scripts and the
+native Windows PowerShell module path. No system policy changed. This
+run used existing local tools and did not exercise hosted runner setup.
+
+The addon-only CI archive matched the live archive SHA-256. The separate
+full build produced different ZIP and EXE hashes. All 305 addon files
+were byte-identical. The new executable passed the bundle, recovery and
+validation MSIX tests and stayed out of the release folder. Both draft
+simulations and all five staged file hashes passed again after the
+[website correction](website-desk-release-readiness.md#desktop-handoff-and-zoom).
+The corrected site passed 99 browser checks. Defender found no threats
+in the updated staging directory.
+
+On Windows, 36 Linux Companion tests ran successfully, covering 3
+display coverage checks, 9 workspace and recovery checks and 24 updater
+checks. The installer fixture used Git for Windows sh. Two monitoring
+tests require the POSIX fcntl module. The full Ubuntu job remains open.
+
+The Forever knowledge report contained 71 historical update alerts,
+most recently on 29 December. The separate source comparison found
+145 installed providers and zero changes requiring review. EllesmereUI
+10.2.7 and Questie 12.23.0 match the reviewed files. Spoken and Lore
+Forever were absent. This does not close gaps in historical source review
+or establish support for untested versions.
+
+The installed Store package reports 2.1.910.0. Partner Center requested
+identity verification before showing submissions or flights, so there
+is no confirmation yet that 2.1.911.0 is available.
+
 ## Staged files
 
 The local folder `dist/beta56-release` holds the verified copies.
@@ -123,6 +158,7 @@ Store certification or SmartScreen reputation.
 | GitHub portable | `GitHub/v2.1.9-beta.11` | ZIP and checksums passed the simulated draft check. Extract the executable to check its hash. |
 | CurseForge | `CurseForge` | Only the verified addon ZIP. Changelog outside the folder. Listing description untouched. |
 | Microsoft Store | `Store` | Unsigned x64 validation file. Check Partner Center and signed delivery before release. |
+| Website | `Website-private-preview.zip` | Unlisted preview at `2b96e0ec`. The site root and desk remain separate. |
 | Internal checks | `Verification` | Local checksum set and comparison files, including the unsigned executable. Keep private. |
 
 The two GitHub Markdown files sit beside the asset folders. Both include
