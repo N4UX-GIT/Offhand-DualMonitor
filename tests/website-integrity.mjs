@@ -107,6 +107,28 @@ assert.match(desktop, /name="robots" content="noindex"/);
 for (const asset of desktop.matchAll(/(?:data-src|data-poster|srcset)="([^" ]+)/g)) {
     assert.ok(existsSync(resolve(root, 'desk', asset[1])), asset[1]);
 }
+// Capture dimensions are used before lazy media arrives. Keep the cropped
+// files, their intrinsic sizes and both desk sources in sync.
+const captures = new Set(readdirSync(resolve(root, 'assets')).filter(name => /^offhand-companion-b11-.*\.png$/.test(name)));
+const captureRefs = new Set();
+for (const page of ['index.html', 'companion.html', 'custom-workspaces.html', 'desk/index.html', 'desk/desk.js']) {
+    const source = readFileSync(resolve(root, page), 'utf8');
+    for (const match of source.matchAll(/<img\b[^>]*?offhand-companion-b11-[^>]*>/g)) {
+        const image = attributes(match[0]);
+        const file = (image.src || image['data-src']).split('/').pop();
+        assert.ok(captures.has(file), page + ' missing capture ' + file);
+        captureRefs.add(file);
+        const png = readFileSync(resolve(root, 'assets', file));
+        if (image.width || image.height) {
+            assert.equal(Number(image.width), png.readUInt32BE(16), file);
+            assert.equal(Number(image.height), png.readUInt32BE(20), file);
+        }
+        if (!page.startsWith('desk/')) assert.ok(image.alt?.trim(), file);
+    }
+}
+assert.ok(captures.size > 0);
+assert.deepEqual(captureRefs, captures);
+console.log('Companion captures verified', captures.size);
 const identity = 'Equip your Offhand. Dual wield your monitors.';
 assert.ok(home.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '') === identity);
 assert.ok(listing.startsWith('## ' + identity));

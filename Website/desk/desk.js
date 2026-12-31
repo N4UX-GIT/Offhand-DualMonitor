@@ -24,15 +24,15 @@
         stack: ['Keep the game on one display and your workspace above or below it.',
             'Match Windows display order. Select both screens and choose Mainhand.'],
         triple: ['Keep WoW in the center and your map on one side. Leave a third screen for desktop apps.',
-            'Select Mainhand and your workspace. For two workspaces use Advanced → Workspace layout → Multiple workspaces.'],
+            'Select Mainhand and your workspace. For two, open Advanced → Workspace layout → Custom areas on separate monitors.'],
         wide: ['Play on one side of a single ultrawide. Keep your map and other panels open on the other side.',
             'Select one 32:9 or 32:10 screen. Enable Single-display 32:9 split and choose Game side.']
     };
     for (const chapter of chapters) {
         const monitor = document.createElement('div');
         monitor.className = 'monitor third';
-        monitor.innerHTML = `<div class="glass"><a data-proof href="../assets/offhand-companion-multiple-workspaces-20261108.png">
-            <img data-src="../assets/offhand-companion-multiple-workspaces-20261108.png" alt="" loading="lazy">
+        monitor.innerHTML = `<div class="glass"><a data-proof href="../assets/offhand-companion-b11-multiple.png">
+            <img data-src="../assets/offhand-companion-b11-multiple.png" alt="" loading="lazy">
             <span>Multiple workspaces ↗</span></a></div>`;
         chapter.querySelector('.pair').append(monitor);
     }
@@ -381,7 +381,11 @@
                 $('#drawer-title').textContent = trigger.textContent.trim() || trigger.querySelector('img').alt;
                 $('#photo img').src = trigger.href;
                 $('#photo img').alt = $('#drawer-title').textContent;
-                $('#photo figcaption').textContent = 'Example screen · Controls vary by version and client.';
+                $('#photo figcaption').textContent = trigger.href.includes('offhand-companion-b11-')
+                    ? 'Companion Beta 11 · Your displays may differ.'
+                    : trigger.href.includes('offhand-guide-')
+                        ? 'Earlier guide example · Follow the instructions for the buttons you see in WoW.'
+                        : 'Example screen · Controls vary by version and client.';
             } else showPhoto(0);
         } else if (name === 'movie') {
             video.poster = video.dataset.poster;
