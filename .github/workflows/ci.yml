@@ -242,8 +242,7 @@ jobs:
         shell: pwsh
         run: ./tests/current-publication.ps1 -CompanionPath ./Companion/Offhand.exe -PrivateCandidateId ci-pair
 
-      - name: Require the public Companion pairing for promotion
-        if: github.base_ref == 'main' || github.ref == 'refs/heads/main'
+      - name: Verify the public Companion pairing on every build
         shell: powershell
         run: ./tests/current-publication.ps1 -CompanionPath ./Companion/Offhand.exe
 

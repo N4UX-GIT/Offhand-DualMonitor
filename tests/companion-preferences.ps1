@@ -169,7 +169,7 @@ try {
         throw 'Companion release archives must include their exact version in the filename.'
     }
     $releaseBase = 'https://github.com/N4UX-GIT/Offhand-DualMonitor/releases'
-    $publicPortable = '2.1.9-beta.9'
+    $publicPortable = '2.1.9-beta.11'
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\Offhand.toc') -Raw
     $baseVersion = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Version:\s*(\S+)').Groups[1].Value
     $channel = [regex]::Match($manifest, '(?m)^## X-Offhand-Companion-Release:\s*(\S+)').Groups[1].Value
@@ -181,7 +181,7 @@ try {
         -not $source.Contains("AssemblyInformationalVersion(`"$preparedVersion`")")) {
         throw 'The preparation notes and executable must identify the same Companion candidate.'
     }
-    $documentedVersions = @{ 'README.md' = $publicPortable; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable }
+    $documentedVersions = @{ 'README.md' = $publicPortable; 'Website\index.html' = $publicPortable; 'Website\companion.html' = $publicPortable; 'Website\desk\index.html' = $publicPortable }
     foreach ($relativePath in $documentedVersions.Keys) {
         $publicSurface = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\$relativePath") -Raw
         $version = $documentedVersions[$relativePath]
@@ -191,8 +191,10 @@ try {
         }
     }
     $curseForgeDescription = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\docs\CURSEFORGE_DESCRIPTION.md') -Raw
+    # This listing has its own approval step after the file releases.
+    $listingPortable = '2.1.9-beta.9'
     if (-not $curseForgeDescription.Contains('https://apps.microsoft.com/detail/9PL4PW84Q90W') -or
-        -not $curseForgeDescription.Contains("$releaseBase/tag/v$publicPortable") -or
+        -not $curseForgeDescription.Contains("$releaseBase/tag/v$listingPortable") -or
         $curseForgeDescription -match 'releases/latest/download/Offhand-Companion\.zip') {
         throw 'The CurseForge description must recommend the Store and identify the published portable Companion.'
     }

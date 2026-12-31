@@ -95,13 +95,16 @@ if ($CandidateId) {
     }
     $addonArtifactVersion = "$Version-$CandidateId"
 }
-if ($Version -eq '2.1.5-beta.56' -and !$AddonOnly -and !$CandidateId) {
-    $toc = Get-Content -LiteralPath (Join-Path $rootDir 'Offhand.toc') -Raw
-    $base = [regex]::Match($toc, '(?m)^## X-Offhand-Companion-Version:[ \t]*(\S+)').Groups[1].Value
-    $channel = [regex]::Match($toc, '(?m)^## X-Offhand-Companion-Release:[ \t]*(\S*)').Groups[1].Value
-    $paired = (@($base, $channel) -ne '') -join '-'
-    if (!$CompanionVersion -or $CompanionVersion -cne $paired -or $CompanionVersion -eq '2.1.9-beta.10') {
-        throw 'Beta 56 requires a reviewed pairing. The frozen legacy build and private Beta 10 are ineligible.'
+if ($Version -eq '2.1.5-beta.56') {
+    $paired = '2.1.9-beta.11'
+    foreach ($name in 'Offhand','Offhand_Classic','Offhand_Forever','Offhand_Mainline','Offhand_Vanilla','Offhand_Wrath335a') {
+        $toc = Get-Content -LiteralPath (Join-Path $rootDir "$name.toc") -Raw -ErrorAction Stop
+        $base = [regex]::Match($toc, '(?m)^## X-Offhand-Companion-Version:[ \t]*(\S+)').Groups[1].Value
+        $channel = [regex]::Match($toc, '(?m)^## X-Offhand-Companion-Release:[ \t]*(\S+)').Groups[1].Value
+        if ("$base-$channel" -cne $paired) { throw "$name.toc must pair with Companion $paired." }
+    }
+    if (!$AddonOnly -and $CompanionVersion -cne $paired) {
+        throw "Beta 56 requires Companion $paired."
     }
 }
 $tempDir = Join-Path ([IO.Path]::GetTempPath()) ("Offhand-package-" + [guid]::NewGuid().ToString())

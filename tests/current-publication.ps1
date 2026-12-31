@@ -16,17 +16,15 @@ function Get-ManifestVersion($versionKey, $releaseKey) {
 }
 $addon = Get-ManifestVersion 'Version' 'X-Offhand-Addon-Release'
 $paired = Get-ManifestVersion 'X-Offhand-Companion-Version' 'X-Offhand-Companion-Release'
-$companion = '2.1.9-beta.9'
+$companion = '2.1.9-beta.11'
 if ($paired -ne $companion) { throw "Review the addon pairing before packaging $paired." }
-# The development EXE is ahead of the public pairing. Only an explicit, labelled
-# QA build may use this combination. Promotion retains the public version check.
+if ($addon -cne '2.1.5-beta.56') { throw "Review the addon release before packaging $addon." }
+# A private build may add a label but must test the same release pair.
 $output = Join-Path $root 'dist'
 $artifact = $addon
 $packageOptions = @{}
 $verifyOptions = @()
 if ($PrivateCandidateId) {
-    if ($addon -cne '2.1.5-beta.56') { throw "Review the private pairing for $addon." }
-    $companion = '2.1.9-beta.11'
     $output = Join-Path $output "paired-$PrivateCandidateId"
     $artifact = "$addon-$PrivateCandidateId"
     $packageOptions.CandidateId = $PrivateCandidateId

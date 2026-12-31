@@ -727,7 +727,7 @@ def install_choices():
                 next.top >= elem('#method-label').getBoundingClientRect().bottom - 1;
         }"""), (width, height)
         notice = p.locator('.build-notice').inner_text()
-        assert all(label in notice for label in ('Beta 56', 'Beta 11', 'public builds'))
+        assert all(label in notice for label in ('Beta 56', 'Beta 11', 'Downloads pending'))
         p.locator('#install-addon .gold').click()
         assert 'Configure Manually' in p.locator('#start-in-wow').inner_text()
         assert 'Use Companion' not in p.locator('#start-in-wow').inner_text()
@@ -748,7 +748,7 @@ def install_choices():
                 assert p.locator('#reference iframe').get_attribute('src').endswith('#macos')
                 p.locator('.close').click()
         p.close()
-    print('PASS: addon-only setup, platform choices, public builds and alternate downloads')
+    print('PASS: addon-only setup, platform choices, release versions and alternate downloads')
 
 
 def mainhand_only():

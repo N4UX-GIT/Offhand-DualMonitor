@@ -84,8 +84,7 @@ console.log(`Website integrity: ${pages.length} pages, ${checked} local referenc
 // The listing ships independently, so catch bad handoffs and missing art
 // against the local site before either surface goes public.
 const listing = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.md'), 'utf8');
-// The private guide describes the two candidates while its links still
-// serve the public pairing. Check both against the actual project metadata.
+// The staged website targets the release pair. Listing copy ships separately.
 const manifest = readFileSync(resolve(root, '../Offhand.toc'), 'utf8');
 const candidate = readFileSync(resolve(root, '../Companion/Source/Program.cs'), 'utf8');
 const desktop = readFileSync(resolve(root, 'desk/index.html'), 'utf8');
@@ -95,6 +94,8 @@ const publicBuild = manifest.match(/^## X-Offhand-Companion-Version: (\S+)/m)[1]
     + '-' + manifest.match(/^## X-Offhand-Companion-Release: (\S+)/m)[1];
 const [, appVersion, appBeta] = candidate.match(/BaseVersion = "([\d.]+)-beta\.(\d+)"/);
 assert.ok(candidate.includes('AssemblyInformationalVersion("' + appVersion + '-beta.' + appBeta + '")'));
+assert.equal(publicBuild, appVersion + '-beta.' + appBeta);
+assert.ok(home.includes('/releases/tag/v' + addonVersion + '-beta.' + addonBeta));
 for (const source of [home, desktop, listing, readFileSync(resolve(root, 'companion.html'), 'utf8')]) {
     assert.ok(source.includes(addonVersion + ' Beta ' + addonBeta));
     assert.ok(source.includes('Windows Companion ' + appVersion + ' Beta ' + appBeta));
