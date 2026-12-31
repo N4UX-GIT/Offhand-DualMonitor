@@ -1251,6 +1251,13 @@ function Wizard:CreateFrame()
     function f:ApplyConfirmedCompanionLayout(adjust, mapTarget)
         if self.recoveryReason or not ValidateTopology() then return end
         ActivateCalibration()
+        -- The wizard opens before the first span is enabled. A bridge that
+        -- needs the active viewport can now offer its HUD preview and guidance.
+        if not adjust and self.step == HUD_STEP and self.pages[HUD_STEP]
+                and not self.pages[TRANSFER_STEP] and HUDTransfer() then
+            self:SetStep(HUD_STEP)
+            self:RecenterForDisplayChange()
+        end
         if mapTarget and not adjust and not Offhand:IsSetupComplete() and not PlacementFailure() then
             self.setupMapOpened = Offhand.ExpandedMap:OpenSetupMap(mapTarget) == true
             Offhand:Print(self.setupMapOpened and L.TOUR_MAP_READY or L.START_MAP_FALLBACK)

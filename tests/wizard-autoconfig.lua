@@ -4603,8 +4603,24 @@ do
                 and not addon:IsSetupComplete(), "adjustment should open at the seam with scale still available")
         else
             if choice == "noHUD" then wizardFrame.pages[5] = nil end
+            local originalTransfer = addon.HUDTransfer
+            if choice == "map" then
+                -- Live HUD bridges can only resolve the player layout after activation.
+                addon.HUDTransfer = {
+                    IsAvailable = function() return addon.db.enabled end,
+                    ShowPreview = function() error("preview requires a player choice") end,
+                    text = {setupDesc = "ELLESMERE_HUD_SETUP_DESC", stage = "SETUP_STAGE_HUD"},
+                }
+            end
             local confirm = preview and onboardingFrame.actionButton or onboardingFrame.nextButton
             confirm.scripts.OnClick()
+            if choice == "map" then
+                assert(wizardFrame.totalSteps == 6 and wizardFrame.pages[6]
+                    and wizardFrame.mainhandLayoutHelp:GetText():find(addon.L.ELLESMERE_HUD_SETUP_DESC, 1, true),
+                    "show the newly active HUD bridge on first confirmation, without Back and Next")
+                assert(wizardFrame.shortRoute and wizardFrame.step == 5 and not wizardFrame.progressRail.cells[4]:IsShown())
+                addon.HUDTransfer = originalTransfer
+            end
             if preview then
                 assert(opened==1 and wizardFrame.setupMapOpened==(choice=="map") and reloads==before+1)
             end
