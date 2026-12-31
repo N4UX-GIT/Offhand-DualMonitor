@@ -1,6 +1,6 @@
 # Website screenshots · Companion Beta 11
 
-31 December 2026 · Private review · In-game captures pending
+31 December 2026 · Private review · [In-game captures completed in the follow-up pass](website-captures-b56.md)
 
 ## Companion
 
@@ -13,13 +13,13 @@ A local rendering fixture used the same control and layout methods as [the dashb
 - The shared-screen editor uses the existing portrait example. A 998-pixel top offset and a 1562-pixel workspace occupy the full height of a 1440 × 2560 screen.
 - The earlier desk and linked legacy images remain available for comparison. No listing, live product or Store submission changed.
 
-## Addon
+## Add-on during the initial capture pass
 
-Windows was locked. The live-client skill and Computer Use rules require a user unlock before resuming. WoW never reached the world. The add-on screenshots on the site remain from the earlier guide. The desk viewer identifies them as earlier examples.
+Windows was locked. The live-client skill and Computer Use rules require a user unlock before resuming. WoW never reached the world. At this point the desk still labeled the add-on images as earlier examples.
 
 The shared knowledge query for Forever 1.60.1.71619 did not provide an exact capture workflow. The local compatibility check ran the 315 Lua suites and identified the installed QA10i baseline. The isolated Beta 56 installation matched all 305 files from the [verified R6-B11 package](first-map-qa10i-r6-b11.md). The registered Windows launcher opened the older Beta 7 Companion. That instance was closed and excluded. All 715 tracked files were restored and their hashes verified. The shared desktop reservation was released.
 
-When the desktop is available, reserve it again. Use the exact Beta 11 executable and isolate the Beta 56 install. Capture fresh welcome, method, Windowed mode, placement and both post-reload confirmation paths. Include manual and FancyZones, calibration, HUD and changed settings panels. Use the game's own screenshot output and crop to the relevant panel. Verify the optional alternate button labels, remove any older example notes only for replaced assets and check every crop for private text, pointer and overlays. Restore and verify the installation, profiles and settings before releasing the reservation.
+The [Beta 56 capture pass](website-captures-b56.md) subsequently replaced those examples and verified the restored environment.
 
 ## Website checks
 

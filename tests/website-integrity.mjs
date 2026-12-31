@@ -109,26 +109,44 @@ for (const asset of desktop.matchAll(/(?:data-src|data-poster|srcset)="([^" ]+)/
 }
 // Capture dimensions are used before lazy media arrives. Keep the cropped
 // files, their intrinsic sizes and both desk sources in sync.
-const captures = new Set(readdirSync(resolve(root, 'assets')).filter(name => /^offhand-companion-b11-.*\.png$/.test(name)));
+const capturePattern = /^offhand-(?:companion-b11|(?:guide|wizard|settings)-b56)-.+\.(png|jpg)$/;
+const captures = new Set(readdirSync(resolve(root, 'assets')).filter(name => capturePattern.test(name)));
 const captureRefs = new Set();
-for (const page of ['index.html', 'companion.html', 'custom-workspaces.html', 'desk/index.html', 'desk/desk.js']) {
+for (const page of [...pages, 'desk/index.html', 'desk/desk.js']) {
     const source = readFileSync(resolve(root, page), 'utf8');
-    for (const match of source.matchAll(/<img\b[^>]*?offhand-companion-b11-[^>]*>/g)) {
+    for (const match of source.matchAll(/<(?:img|image)\b[^>]*>/g)) {
         const image = attributes(match[0]);
-        const file = (image.src || image['data-src']).split('/').pop();
+        const path = image.src || image['data-src'] || image.href || '';
+        const file = path.split('/').pop();
+        if (/^offhand-(guide|wizard|settings)-.*\.(png|jpg)$/.test(file)) {
+            assert.ok(capturePattern.test(file), page + ' older addon example ' + file);
+        }
+        if (!capturePattern.test(file)) continue;
         assert.ok(captures.has(file), page + ' missing capture ' + file);
         captureRefs.add(file);
-        const png = readFileSync(resolve(root, 'assets', file));
-        if (image.width || image.height) {
-            assert.equal(Number(image.width), png.readUInt32BE(16), file);
-            assert.equal(Number(image.height), png.readUInt32BE(20), file);
+        const addon = file.includes('-b56-');
+        if (addon || image.width || image.height) {
+            assert.ok(+image.width > 0 && +image.height > 0, file);
+            if (file.endsWith('.png')) {
+                const png = readFileSync(resolve(root, 'assets', file));
+                assert.equal(Number(image.width), png.readUInt32BE(16), file);
+                assert.equal(Number(image.height), png.readUInt32BE(20), file);
+            }
         }
-        if (!page.startsWith('desk/')) assert.ok(image.alt?.trim(), file);
+        if (!page.startsWith('desk/') && match[0].startsWith('<img ')) assert.ok(image.alt?.trim(), file);
+        if (!addon) continue;
+        if (page === 'desk/index.html') assert.ok(image['data-caption']?.trim(), file);
+        if (['desk/index.html', 'in-game-setup.html', 'manual-spanning.html'].includes(page)) {
+            const link = source.slice(0, match.index).match(/<a\b[^>]*>\s*$/);
+            assert.equal(attributes(link?.[0] || '').href, path, page + ' full-size image ' + file);
+        }
     }
 }
-assert.ok(captures.size > 0);
+for (const version of ['companion-b11', 'guide-b56', 'wizard-b56', 'settings-b56']) {
+    assert.ok([...captures].some(name => name.startsWith('offhand-' + version + '-')), version);
+}
 assert.deepEqual(captureRefs, captures);
-console.log('Companion captures verified', captures.size);
+console.log('Companion and addon captures verified', captures.size);
 const identity = 'Equip your Offhand. Dual wield your monitors.';
 assert.ok(home.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '') === identity);
 assert.ok(listing.startsWith('## ' + identity));

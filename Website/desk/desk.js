@@ -383,8 +383,8 @@
                 $('#photo img').alt = $('#drawer-title').textContent;
                 $('#photo figcaption').textContent = trigger.href.includes('offhand-companion-b11-')
                     ? 'Companion Beta 11 · Your displays may differ.'
-                    : trigger.href.includes('offhand-guide-')
-                        ? 'Earlier guide example · Follow the instructions for the buttons you see in WoW.'
+                    : trigger.href.includes('offhand-guide-b56-')
+                        ? 'Offhand Beta 56 · ' + trigger.querySelector('img').dataset.caption
                         : 'Example screen · Controls vary by version and client.';
             } else showPhoto(0);
         } else if (name === 'movie') {

@@ -255,6 +255,17 @@ def paths():
                 assert 'Reload UI' in words
                 assert ('Confirm & open map' in words) == (method == 'companion')
                 assert ('Start Calibration' in words) == (method != 'companion')
+                assert ('Continue calibration' in words) == (method != 'companion')
+                proof = p.locator('.active .mainhand [data-proof]:visible')
+                expected = 'placement-confirm' if method == 'companion' else 'manual-calibration'
+                assert proof.get_attribute('href').endswith('offhand-guide-b56-' + expected + '.png')
+                proof.click()
+                photo = p.locator('#photo img')
+                photo.evaluate('img => img.decode()')
+                assert photo.get_attribute('src').endswith(proof.get_attribute('href').split('/')[-1])
+                assert 'Offhand Beta 56' in p.locator('#photo figcaption').inner_text()
+                p.keyboard.press('Escape')
+                at(p, step)
         p.locator('#restore-window').click()
         assert ('Restore Window' in p.locator('#restore').inner_text()) == (method == 'companion')
         p.keyboard.press('Escape')
