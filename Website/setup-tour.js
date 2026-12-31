@@ -20,7 +20,7 @@
             <div class="st-game"><i></i><span>Mainhand</span></div>
             <div class="st-work"><i></i><span>Offhand</span></div>
             <div class="st-extra"><i></i><span>Offhand 2</span></div>
-            <b></b>
+            <span class="st-sample"></span><b></b>
         </div>
         <div class="st-copy">
             <label class="st-layout">Try a layout <select></select></label>
@@ -31,6 +31,8 @@
                 <button type="button" class="st-swap">Swap sides</button>
                 <button type="button" class="st-back">Back</button>
                 <button type="button" class="st-next">Next</button>
+                <button type="button" class="st-compare">Show before</button>
+                <button type="button" class="st-undo" hidden>Try Restore Window</button>
                 <button type="button" class="st-motion">Pause animation</button>
             </div>
         </div>`;
@@ -44,28 +46,143 @@
     });
     const layout = element('select');
     for (const [value, [name]] of Object.entries(layouts)) layout.add(new Option(name, value));
+    const route = host.closest('.map-route');
+    const scenes = route ? [...route.querySelectorAll('[data-scene]')] : [];
+    const stepNames = ['desk', 'span', 'reload', 'map'];
+    const controls = element('.st-controls');
+    const compare = element('.st-compare');
+    const undo = element('.st-undo');
+    const art = element('.st-art');
+    const status = element('[role=status]');
     let step = 0;
-    function show() {
+    let scene = 'desk';
+    let pin = false;
+    let activeSection = null;
+
+    // Use actual screen centers so mirrored, portrait and stacked examples
+    // take the same path, including when text size or orientation changes.
+    function measure() {
+        const area = art.getBoundingClientRect();
+        const game = element('.st-game i').getBoundingClientRect();
+        const work = element('.st-work i').getBoundingClientRect();
+        if (!area.width) return;
+        const x = game.left + game.width / 2;
+        const y = game.top + game.height / 2;
+        art.style.setProperty('--start-x', (x - area.left) + 'px');
+        art.style.setProperty('--start-y', (y - area.top) + 'px');
+        art.style.setProperty('--dx', (work.left + work.width / 2 - x) + 'px');
+        art.style.setProperty('--dy', (work.top + work.height / 2 - y) + 'px');
+        const size = Math.min(game.width, work.width, game.height * 1.9, work.height * 1.9);
+        art.style.setProperty('--map-width', (size * .88) + 'px');
+    }
+
+    function show(name, fromScroll = false) {
+        if (name !== scene) host.classList.remove('st-before', 'st-comparing');
+        scene = name;
+        step = name === 'guide' ? 0 : name === 'restore' ? 3 : stepNames.indexOf(name);
         const reversed = host.classList.contains('st-reverse');
         const stacked = layout.value === 'stack';
         const side = stacked ? (reversed ? 'above' : 'below') : (reversed ? 'on the right' : 'on the left');
+        const before = host.classList.contains('st-before');
+        const restored = scene === 'restore';
+        const comparing = scene === 'desk';
+        const focused = document.activeElement;
+        // Scroll updates should never speak over a screen reader reading the guide.
+        status.setAttribute('aria-live', fromScroll ? 'off' : 'polite');
         host.dataset.step = step;
+        host.dataset.view = scene;
+        host.classList.toggle('st-arrival', fromScroll && scene === 'map');
         host.dataset.layout = layout.value;
         element('.st-swap').textContent = stacked ? 'Swap top/bottom' : 'Swap sides';
         element('.st-work span').textContent = layout.value === 'triple' ? 'Offhand 1' : 'Offhand';
-        element('small').textContent = `Example ${step + 1} of ${steps.length} · Game ${side}`;
-        element('h3').textContent = steps[step][0];
-        element('p').textContent = step ? steps[step][1] : layouts[layout.value][1];
-        if (!step && document.activeElement === back) next.focus();
+        element('small').textContent = (restored ? 'Restore Window' :
+            'Example ' + (step + 1) + ' of ' + steps.length) + ' · Game ' + side;
+        let [title, text] = steps[step];
+        if (!step) text = layouts[layout.value][1];
+        if (before) {
+            title = 'Before Offhand';
+            text = 'The open map covers the game. Compare this with the same desk using Offhand.';
+        } else if (scene === 'guide') {
+            title = 'Open the guide in WoW';
+            text = 'Check your backup. Choose a placement method, then switch to Windowed mode if prompted.';
+        } else if (restored) {
+            title = 'Back to one window';
+            text = 'Restore Window returns WoW to its previous window. Check your HUD separately in game.';
+        }
+        element('h3').textContent = title;
+        element('p').textContent = text;
+        compare.hidden = !comparing;
+        compare.textContent = before ? 'Show with Offhand' : 'Show before';
+        undo.hidden = step !== 3;
+        undo.textContent = restored ? 'Show map' : 'Try Restore Window';
+        if ((!step && focused === back) || (controls.contains(focused) && !focused.getClientRects().length)) {
+            next.focus({preventScroll: true});
+        }
         back.disabled = !step;
         next.textContent = step === steps.length - 1 ? 'Start over' : 'Next';
+        measure();
     }
-    layout.addEventListener('change', () => { step = 0; show(); });
-    element('.st-swap').addEventListener('click', () => {
-        host.classList.toggle('st-reverse');
-        show();
+
+    // A manual step also takes the reader to the matching text on a wide
+    // screen. Keep browser history for actual link navigation only.
+    function select(name) {
+        show(name);
+        if (!pin) return;
+        const target = scenes.find(node => node.dataset.scene === name);
+        activeSection = target;
+        target.scrollIntoView({block: 'start', behavior: 'instant'});
+    }
+
+    layout.addEventListener('change', () => {
+        host.classList.remove('st-comparing', 'st-before');
+        select('desk');
     });
-    back.addEventListener('click', () => { if (step) { step--; show(); } });
-    next.addEventListener('click', () => { step = (step + 1) % steps.length; show(); });
-    show();
+    element('.st-swap').addEventListener('click', () => {
+        host.classList.remove('st-comparing');
+        host.classList.toggle('st-reverse');
+        show(scene);
+    });
+    compare.addEventListener('click', () => {
+        host.classList.add('st-comparing');
+        host.classList.toggle('st-before');
+        show('desk');
+    });
+    undo.addEventListener('click', () => select(scene === 'restore' ? 'map' : 'restore'));
+    back.addEventListener('click', () => { if (step) select(stepNames[step - 1]); });
+    next.addEventListener('click', () => select(stepNames[(step + 1) % steps.length]));
+    show('desk');
+
+    // The two reference pages, phones, and short viewports use manual steps.
+    // Position changes never capture scroll input, change the hash or move focus.
+    function sync() {
+        if (!route) return;
+        pin = getComputedStyle(host).position === 'sticky' && host.offsetHeight + 135 <= innerHeight;
+        host.classList.toggle('st-too-tall', !pin);
+        if (!pin) { activeSection = null; return; }
+        const line = Math.min(innerHeight * .38, 280);
+        const target = scenes.filter(node => node.getBoundingClientRect().top <= line).pop() || scenes[0];
+        if (target !== activeSection) {
+            activeSection = target;
+            show(target.dataset.scene, true);
+        }
+    }
+    let queued = false;
+    function requestSync() {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; sync(); });
+    }
+    if (route) {
+        window.addEventListener('scroll', requestSync, {passive: true});
+        window.addEventListener('pageshow', requestSync);
+        window.addEventListener('hashchange', requestSync);
+        sync();
+    }
+    if (typeof ResizeObserver === 'function') {
+        const observer = new ResizeObserver(() => { measure(); requestSync(); });
+        observer.observe(host);
+        observer.observe(art);
+        if (route) observer.observe(route);
+    }
+    window.addEventListener('resize', () => { measure(); requestSync(); });
 })();

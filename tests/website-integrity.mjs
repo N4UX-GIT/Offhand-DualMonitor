@@ -80,3 +80,41 @@ for (const page of pages) {
     }
 }
 console.log(`Website integrity: ${pages.length} pages, ${checked} local references checked; static IDs, H1s, and image alt attributes passed.`);
+
+// The listing ships independently, so catch bad handoffs and missing art
+// against the local site before either surface goes public.
+const listing = readFileSync(resolve(root, '../docs/CURSEFORGE_DESCRIPTION.md'), 'utf8');
+const identity = 'Equip your Offhand. Dual wield your monitors.';
+assert.ok(home.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/)?.[1].replace(/<[^>]+>/g, '') === identity);
+assert.ok(listing.startsWith('## ' + identity));
+const lead = listing.split('**Public beta.**')[0];
+assert.equal((lead.match(/^\d+\. /gm) ?? []).length, 3);
+for (const item of ['Spada', 'Lodenk', 'Kaylani', 'offhand-irl.jpg', 'offhand-screenshot.jpg']) {
+    assert.ok(home.indexOf(item) >= 0 && home.indexOf(item) < home.indexOf('id="setup"'), item);
+    assert.ok(lead.includes(item), item);
+}
+assert.ok(lead.indexOf('offhand-irl.jpg') < lead.indexOf('offhand-map-comparison.png'));
+assert.match(lead, /!\[Before[^\]]+With Offhand[^\]]+\]\([^)]*offhand-map-comparison\.png\)/);
+assert.match(lead, /!\[Spada[^\]]+Lodenk[^\]]+Kaylani[^\]]+\]\([^)]*offhand-player-setups\.jpg\)/);
+assert.doesNotMatch(listing, /!\[[^\]]*\]\([^)]*\.gif\)/i);
+const prose = lead.replace(/!\[[^\]]*\]\([^)]+\)/g, '');
+let lastAction = -1;
+for (const label of ['one required download', '/offhand guide', 'Use Companion', 'Set to Windowed',
+    'Span WoW Now', 'Reload UI', 'Confirm & open map', 'Confirm & set up HUD', 'Confirm and use this layout',
+    'Open map on Offhand', 'Restore Window']) {
+    const index = prose.indexOf(label);
+    assert.ok(index > lastAction, 'CurseForge setup order: ' + label);
+    lastAction = index;
+}
+let handoffs = 0;
+for (const match of listing.matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
+    const url = new URL(match[1]);
+    const raw = 'https://raw.githubusercontent.com/N4UX-GIT/Offhand-DualMonitor/main/Website/';
+    if (url.href.startsWith(raw)) url.pathname = '/' + url.href.slice(raw.length);
+    else if (!['www.offhandwow.com', 'offhandwow.com'].includes(url.hostname)) continue;
+    const target = decodeURIComponent(url.pathname.slice(1)) || 'index.html';
+    assert.ok(existsSync(resolve(root, target)), 'CurseForge target: ' + target);
+    if (url.hash) assert.ok(idsByPage.get(target)?.has(decodeURIComponent(url.hash.slice(1))), match[1]);
+    handoffs++;
+}
+console.log(`CurseForge: ${handoffs} local destinations, hero, player credits and text-only walkthrough passed.`);

@@ -17,7 +17,7 @@ links remain pinned to Beta 9. The installed Store app was 2.1.910.0.
 Check Partner Center version availability and complete signed distribution
 checks before approval. Keep the site and [CurseForge notes](CURSEFORGE-BETA56-NOTES.md)
 local until their instructions match the available downloads. See the
-[website and listing proposal](WEBSITE-AND-CURSEFORGE-PLAN.md).
+[website and listing implementation and review checklist](audits/first-map-website.md).
 
 ## Manual checklist
 
@@ -189,10 +189,12 @@ the separate manual setup, upgrade and legacy scale tests below.
   migration, tutorial replay, tray restore, update availability and dismissal.
   Watch one full three-second update highlight, minimize and restore. A current
   result clears the highlight. Check the static alternative with animations off.
-- [ ] **Website.** On a real phone and desktop, follow the local preview from
-  download to the first map. Test touch, keyboard, browser zoom, reduced motion,
-  help links and uninstall instructions. Check the Store, CurseForge and portable
-  destinations against the versions that will actually be available.
+- [ ] **Website and listing.** The [local walkthrough](../Website/index.html#setup)
+  and [CurseForge copy](CURSEFORGE_DESCRIPTION.md) have automated coverage. Follow
+  the [attended review](audits/first-map-website.md#attended-review) on a real
+  phone and desktop with browser zoom and a screen reader. Check a first install,
+  an upgrade, recovery, release destinations and the actual CurseForge editor
+  preview. Hold both surfaces until the linked downloads match the instructions.
 - [ ] **Alternate paths.** Complete FancyZones and physical manual placement without
   Companion. For advertised coverage outside the tested Forever configuration,
   check each target client and display combination, including ultrawide and
