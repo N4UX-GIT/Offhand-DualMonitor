@@ -1097,12 +1097,15 @@ local function BridgeRecoveryCharacter()
     if IsCurrentRecoveryCharacter(OffhandCharDB) then return OffhandCharDB end
 end
 
-local function HasCompleteDiskPlacementProfile(account, character)
-    if not IsCurrentRecoveryCharacter(character) or type(character.activeProfile) ~= "string" then return false end
-    local profile = account.profiles[character.activeProfile]
+local function HasCompletePlacement(profile)
     return type(profile) == "table" and type(profile.enabled) == "boolean"
         and type(profile.savedWorkspacePositions) == "table"
         and type(profile.savedMainPositions) == "table" and type(profile.openWorkspacePanels) == "table"
+end
+
+local function HasCompleteDiskPlacementProfile(account, character)
+    return IsCurrentRecoveryCharacter(character) and type(character.activeProfile) == "string"
+        and HasCompletePlacement(account.profiles[character.activeProfile])
 end
 
 -- Keep only labels and step numbers. The absence of a loaded table does
@@ -1330,6 +1333,10 @@ function Offhand:InitializeConfig()
         Offhand.db.panelPositions = nil
     end
 
+    -- Check before defaults fill missing tables. A valid selection can be
+    -- implicit (Default), even without a character-specific profile name.
+    local diskPlacement = Offhand.isForever and OffhandDB == initialAccount
+        and diskRevision and diskRevision > 0 and HasCompletePlacement(Offhand.db)
     CopyDefaults(defaultSettings, Offhand.db)
     if freshForeverBridge then
         -- Refresh the session fields from the selected state, including when
@@ -1342,8 +1349,13 @@ function Offhand:InitializeConfig()
         -- repairs SavedVariables loading.
         if profileSnapshotState == "none" then
             ForeverPersistence:RestoreDisplayFlags(Offhand.db)
-            ForeverPersistence:RestorePositions()
-            ForeverPersistence:RestoreOpenPanels()
+            -- A large account may not fit the complete session snapshot.
+            -- Legacy frame CVars belong to no particular preset, so they can
+            -- resurrect a position or open flag removed by a workspace switch.
+            if not diskPlacement then
+                ForeverPersistence:RestorePositions()
+                ForeverPersistence:RestoreOpenPanels()
+            end
             ForeverPersistence:RestoreOnboarding(onboarding)
         elseif profileSnapshotState == "fallback" then
             -- Account-wide onboarding is intentionally outside the profile.

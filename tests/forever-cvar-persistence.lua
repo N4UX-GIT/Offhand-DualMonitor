@@ -93,6 +93,46 @@ do
         return NewAddon(true, bridge, bridgeCharacter, tag, {account=disk, character=character})
     end
     local character = {activeProfile="Default", characterGUID=UnitGUID("player")}
+    -- A workspace switch can deliberately drop a placement. The older
+    -- per-frame CVars still describe the copy, even after it is deleted.
+    -- Model a large real account and an implicit Default profile selection.
+    do
+        cvars = {}
+        local original = account(false, 468)
+        local profile = original.profiles.Default
+        local implicit = {characterGUID=UnitGUID("player")}
+        local source = NewAddon(true, original, implicit)
+        local stale = {x=90, y=980, regionId="WORKSPACE"}
+        source.ForeverPersistence:SaveWorkspacePosition("CharacterFrame", stale)
+        source.ForeverPersistence:SaveOpenPanels({CharacterFrame=true})
+        for i=1,5100 do profile["large"..i]=true end
+        assert(not source.ForeverPersistence:SaveProfileSnapshot(true))
+        local loaded = NewAddon(true, original, implicit)
+        assert(loaded.foreverPersistenceDiagnostics.sessionFallback=="none")
+        assert(not loaded.db.savedWorkspacePositions.CharacterFrame,
+            "Reload resurrected a deleted workspace's Character position")
+        assert(not loaded.db.openWorkspacePanels.CharacterFrame,
+            "Reload resurrected a deleted workspace's open panel")
+
+        -- A damaged manifest must not replace an explicit placement either.
+        cvars.offhandForeverProfileManifest="V1|470|1|12|123"
+        local custom = account(false, 469)
+        local keep = {x=20, y=100, regionX=0.13}
+        custom.profiles.Default.savedWorkspacePositions.CharacterFrame=keep
+        custom.profiles.Default.openWorkspacePanels.WorldMapFrame=true
+        loaded=NewAddon(true, custom, character)
+        assert(loaded.db.savedWorkspacePositions.CharacterFrame==keep and loaded.db.openWorkspacePanels.WorldMapFrame)
+        assert(not loaded.db.openWorkspacePanels.CharacterFrame)
+        local partial = account(false, 469)
+        partial.profiles.Default.savedMainPositions=nil
+        for _,db in ipairs({partial, account(false, 0), {}}) do
+            local recovery=NewAddon(true, db, character)
+            assert(recovery.db.savedWorkspacePositions.CharacterFrame.x==90 and recovery.db.openWorkspacePanels.CharacterFrame,
+                "Missing, partial and pre-revision profiles still need legacy recovery")
+        end
+        cvars = {}
+    end
+
     local disk = account(true, 468)
     local loaded = cold(disk, account(false, 468), "equal-detached", character)
     assert(loaded.db == disk.profiles.Default and loaded.db.savedWorkspacePositions.ChatFrame4.x == 295.70
