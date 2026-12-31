@@ -370,6 +370,26 @@ do
     db.mainMapScale, db.workspaceMapScale = 1, "AUTO"
     refresh()
     assert(rendered.autoFit and rendered.sideTitleKey == "MAP_SCALE_OFFHAND")
+    local oldCursor, cursor = GetCursorPosition, 245
+    GetCursorPosition = function() return cursor, 650 end
+    local function fastDrag(dx)
+        handle.scripts.OnMouseDown(handle, "LeftButton")
+        cursor = cursor + dx
+        handle.scripts.OnDragStart()
+        handle.scripts.OnDragStop()
+    end
+    fastDrag(2100)
+    assert(rendered.sideTitleKey == "MAP_SCALE_MAINHAND" and rendered.value == 1,
+        "one-frame title drag must carry its initial grip across the seam")
+    fastDrag(-2100)
+    assert(rendered.sideTitleKey == "MAP_SCALE_OFFHAND" and rendered.autoFit)
+    handle.scripts.OnMouseDown(handle, "LeftButton")
+    cursor = cursor + 2000
+    drop(30, 300)
+    assert(rendered.sideTitleKey == "MAP_SCALE_OFFHAND", "do not add the delta to a native move")
+    fastDrag(2)
+    assert(rendered.sideTitleKey == "MAP_SCALE_OFFHAND")
+    GetCursorPosition = oldCursor
     drop(1900, 300)
     assert(rendered.sideTitleKey == "MAP_SCALE_MAINHAND" and not rendered.autoFit and rendered.value == 1,
         "map settings still show workspace Auto-Fit after a drop on Mainhand")

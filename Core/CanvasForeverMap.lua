@@ -901,18 +901,52 @@ function Adapter.Install(Canvas, services)
 
         if handle.SetScript then
             handle:SetScript("OnUpdate", UpdateHandle)
+            -- A fast title drag can cross the threshold and end in the same
+            -- frame. StartMoving then sees the release point as its origin.
+            -- Keep the initial grip on our own handle, never on MapCanvas.
+            local press, grip
+            local function CanDrag()
+                return Offhand.db and Offhand.db.enabled and not InCombatLockdown()
+                    and not NativeGamepadOwnsMap() and not ShouldYieldWorldMap(map)
+                    and map:IsShown() and not (map.IsMaximized and map:IsMaximized())
+            end
+            local function ReadGrip()
+                local x, y = GetCursorPosition()
+                local scale = map:GetEffectiveScale()
+                if scale > 0 then
+                    return {x=x, y=y, left=map:GetLeft(), top=map:GetTop(), scale=scale}
+                end
+            end
+            handle:SetScript("OnMouseDown", function(_, button)
+                press = nil
+                if button == "LeftButton" and GetCursorPosition and CanDrag() then
+                    local ok, point = pcall(ReadGrip)
+                    if ok then press = point end
+                end
+            end)
+            local function CompleteShortDrag(origin)
+                local last = ReadGrip()
+                if not last or last.scale ~= origin.scale
+                    or math.abs(last.left-origin.left)*last.scale > 1
+                    or math.abs(last.top-origin.top)*last.scale > 1 then return end
+                local dx, dy = last.x-origin.x, last.y-origin.y
+                if math.max(math.abs(dx), math.abs(dy)) < 5 then return end
+                local x, y = origin.left + dx/last.scale, origin.top + dy/last.scale
+                map:ClearAllPoints()
+                map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+            end
             handle:SetScript("OnDragStart", function()
                 if FrameState.IsDragging(map) then return end
+                grip = nil
                 pendingWorkspaceDrop = nil
-                if NativeGamepadOwnsMap() or ShouldYieldWorldMap(map) or InCombatLockdown()
-                    or (map.IsMaximized and map:IsMaximized())
-                    or not Offhand.db or not Offhand.db.enabled then return end
+                if not CanDrag() then press = nil; return end
                 state.layoutPending, state.layoutPlacement = nil, nil
                 local started = pcall(function()
                     map:SetMovable(true)
                     map:SetClampedToScreen(false)
                     map:StartMoving()
                 end)
+                grip, press = started and press or nil, nil
                 SetPanelDragging(map, started)
             end)
             local stoppedInCombat
@@ -921,13 +955,17 @@ function Adapter.Install(Canvas, services)
                 local stopped = stoppedInCombat or pcall(map.StopMovingOrSizing, map)
                 stoppedInCombat = nil
                 if not stopped then
+                    grip = nil
                     SetPanelDragging(map, false)
                     return
                 end
-                if NativeGamepadOwnsMap() or Offhand._loggingOut then
+                local origin = grip
+                grip = nil
+                if not CanDrag() or Offhand._loggingOut then
                     SetPanelDragging(map, false)
                     return
                 end
+                if origin then pcall(CompleteShortDrag, origin) end
                 OnPanelDragStop(map, true)
                 UpdateHandle(nil, 1)
                 if Offhand.db and Offhand.db.savedWorkspacePositions then
@@ -937,6 +975,7 @@ function Adapter.Install(Canvas, services)
             handle:SetScript("OnDragStop", function()
                 if FrameState.IsDragging(map) then
                     if InCombatLockdown() then
+                        grip = nil -- never replay a cursor delta after lockdown
                         -- A native gesture can finish immediately when the frame explicitly
                         -- permits movement. Commit its placement after lockdown in either case.
                         if map.CanChangeProtectedState and map.IsAnchoringRestricted then
