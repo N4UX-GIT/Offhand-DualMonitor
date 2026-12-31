@@ -14,7 +14,13 @@
     text-align: left;
 }
 .st-art {
+    --game-x: 24.5%;
+    --work-x: 75.5%;
+    --game-y: calc(50% - .85rem);
+    --work-y: var(--game-y);
     display: flex;
+    line-height: 1.4rem;
+    align-items: center;
     position: relative;
     gap: 2%;
     align-self: center;
@@ -23,7 +29,25 @@
     font-size: .94rem;
 }
 .st-art > div { width: 49%; color: var(--st-gold); }
-.st-art > .st-work { color: var(--st-teal); }
+.st-art > .st-work, .st-art > .st-extra { color: var(--st-teal); }
+.st-art .st-extra { display: none; }
+[data-layout="split"] .st-art { gap: 0; }
+[data-layout="split"] .st-art > div { width: 50%; }
+[data-layout="triple"] .st-art { --game-x: 16%; --work-x: 50%; font-size: .8rem; }
+[data-layout="triple"] .st-art > div { display: block; width: 32%; }
+[data-layout="portrait"] .st-art { --game-x: 34%; --work-x: 85%; }
+[data-layout="portrait"] .st-game { width: 68%; }
+[data-layout="portrait"] .st-work { width: 30%; }
+[data-layout="portrait"] .st-work i { aspect-ratio: 9/16; }
+[data-layout="stack"] .st-art {
+    --game-x: 50%; --work-x: 50%;
+    --game-y: calc(75% - .7rem); --work-y: calc(25% - 1rem);
+    gap: .6rem; flex-direction: column-reverse;
+}
+[data-layout="stack"].st-reverse .st-art { flex-direction: column; }
+[data-layout="stack"] .st-game { width: 96%; }
+[data-layout="stack"] .st-game i { aspect-ratio: 32/9; }
+[data-layout="stack"] .st-work { width: 48%; }
 .st-reverse .st-art { flex-direction: row-reverse; }
 .st-art i, .st-art b {
     display: block;
@@ -33,7 +57,7 @@
     border-radius: 3px;
     margin-bottom: .3rem;
 }
-.st-work i { background-image: none; }
+.st-work i, .st-extra i { background-image: none; }
 [data-step="1"] .st-art i {
     background-image: url("assets/setup-tour.png");
     background-position: 0 0;
@@ -46,31 +70,67 @@
     background-image: url("assets/setup-tour.png");
     background-position: 100% 100%;
 }
+[data-layout="stack"][data-step="1"] .st-art i { background-size: 200% 400%; background-position: 0 0; }
+[data-layout="stack"][data-step="1"]:not(.st-reverse) .st-game i,
+[data-layout="stack"][data-step="1"].st-reverse .st-work i { background-position: 0 33.3333%; }
+[data-layout="triple"][data-step="1"] .st-art i { background-size: 600% 200%; background-position: 0 0; }
+[data-layout="triple"][data-step="1"] .st-art .st-work i { background-position: 20% 0; }
+[data-layout="triple"][data-step="1"]:not(.st-reverse) .st-extra i,
+[data-layout="triple"][data-step="1"].st-reverse .st-game i { background-position: 40% 0; }
+/* Use the atlas at its native tile proportions on unusual screens. */
+[data-layout="portrait"]:is([data-step="0"], [data-step="3"]) .st-work i {
+    display: grid;
+    align-content: center;
+    gap: .4rem;
+    background-image: none;
+}
+[data-layout="portrait"]:is([data-step="0"], [data-step="3"]) .st-work i::before,
+[data-layout="portrait"]:is([data-step="0"], [data-step="3"]) .st-work i::after {
+    content: "";
+    aspect-ratio: 2;
+    background: url("assets/setup-tour.png") 0 100% / 200% 200% no-repeat;
+}
+[data-layout="portrait"]:is([data-step="0"], [data-step="3"]) .st-work i::after { background-position: 100% 100%; }
+[data-layout="stack"]:not([data-step="1"]) .st-game i { background-size: 200% auto; background-position: 100% 15%; }
+[data-layout="triple"]:is([data-step="0"], [data-step="3"]) .st-work i { background-position: 0 100%; }
+[data-layout="triple"]:is([data-step="0"], [data-step="3"]) .st-extra i {
+    background-image: url("assets/setup-tour.png");
+    background-position: 100% 100%;
+}
 .st-art b { display: none; }
 @media (prefers-reduced-motion: no-preference) {
     [data-step="3"] .st-art b {
+        --from-x: var(--game-x); --to-x: var(--work-x);
+        --from-y: var(--game-y); --to-y: var(--work-y);
         display: block;
         position: absolute;
         pointer-events: none;
+        transform: translate(-50%, -50%);
         width: 26%;
-        top: 18%;
-        left: 11.5%;
         border: 1px solid var(--st-gold);
         background-position: 0 100%;
         animation: st-transfer 4s ease-in-out infinite;
     }
-    [data-step="3"].st-reverse .st-art b { --start: 196%; --end: 0%; }
+    [data-step="3"].st-reverse .st-art b {
+        --from-x: calc(100% - var(--game-x));
+        --to-x: calc(100% - var(--work-x));
+    }
+    [data-step="3"][data-layout="stack"].st-reverse .st-art b {
+        --from-y: var(--work-y); --to-y: var(--game-y);
+    }
 }
 @keyframes st-transfer {
-    0% { transform: translateX(var(--start, 0%)); opacity: 0; }
+    0% { left: var(--from-x); top: var(--from-y); opacity: 0; }
     5%, 25% { opacity: 1; }
-    31.25%, 100% { transform: translateX(var(--end, 196%)); opacity: 0; }
+    31.25%, 100% { left: var(--to-x); top: var(--to-y); opacity: 0; }
 }
+.st-layout { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; color: #d4d8dd; margin-bottom: .8rem; }
+.st-layout select { max-width: 100%; color-scheme: dark; }
 .st-copy small { color: var(--st-teal); font-weight: 600; }
 .st-copy h3 { font-size: 1.15rem; color: var(--st-gold); margin: .25rem 0; }
 .st-copy p { min-height: 4.18rem; font-size: .96rem; color: #d4d8dd; line-height: 1.45; margin: 0; }
 .st-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
-.st-controls button {
+.st-layout select, .st-controls button {
     color: #f5ecd9;
     font: inherit;
     font-size: .96rem;
@@ -84,7 +144,7 @@
 }
 .st-controls .st-next { color: #171612; background: var(--st-gold); border-color: var(--st-gold); }
 .st-controls button:disabled { opacity: .55; cursor: default; }
-.st-controls button:focus-visible, .st-controls button:enabled:hover { outline: 2px solid var(--st-teal); outline-offset: 2px; }
+.st-layout select:focus-visible, .st-controls button:focus-visible, .st-controls button:enabled:hover { outline: 2px solid var(--st-teal); outline-offset: 2px; }
 @media (max-width: 740px) {
     [data-setup-tour]:not(:empty) { grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: .9rem; }
     .st-art { width: min(100%, 360px); justify-self: center; }

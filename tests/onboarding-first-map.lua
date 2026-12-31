@@ -34,6 +34,28 @@ for _,file in ipairs({"Core/WorkspaceRegions.lua","Core/ExpandedMap.lua","UI/Wiz
 end
 local map=addon.ExpandedMap
 function map:MoveCompact(workspace) assert(workspace and not owner); moved=moved+1; return true end
+addon.db.enabled=false
+local target=assert(map:MapStartCandidate(metrics))
+assert(not map:OpenSetupMap(target) and moved==0 and not WorldMapFrame.shown)
+addon.db.enabled=true
+locked=true
+assert(not map:MapStartCandidate(metrics) and not map:OpenSetupMap(target))
+locked=false
+OffhandCharDB.activeProfile="Other"
+assert(not map:OpenSetupMap(target))
+OffhandCharDB.activeProfile=nil
+owner="OpenMap"
+assert(not map:OpenSetupMap(target) and moved==0)
+owner=nil
+assert(map:OpenSetupMap(target) and moved==1 and WorldMapFrame.shown)
+OffhandCharDB.wizardWorkspaceReadyPending="mapOpened"
+assert(addon.Wizard:ShowPendingWorkspaceReady())
+local ready=StaticPopupDialogs.OFFHAND_WORKSPACE_READY
+assert(ready.button1==addon.L.SCAN_TITLE and ready.button3==addon.L.TAB_PANEL_LAYOUT)
+ready.OnAccept()
+assert(selected=="scanner" and not addon.Wizard:ShowPendingWorkspaceReady() and moved==1)
+OffhandCharDB.wizardWorkspaceReadyPending="firstCalibration"
+moved, WorldMapFrame.shown=0,nil
 local offer=assert(map:FirstMapOffer())
 local function review(button, dest)
     OffhandCharDB.wizardWorkspaceReadyPending="firstCalibration"

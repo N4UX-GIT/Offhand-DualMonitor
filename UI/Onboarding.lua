@@ -834,7 +834,7 @@ function Onboarding:CreateFrame()
     local nextButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     nextButton:SetSize(200, 28)
     nextButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -24, 24)
-    local function UseCompanionLayout(adjust)
+    local function UseCompanionLayout(adjust, mapTarget)
         local ready = SetupStatus()
         local stage, signature = Offhand.SetupPlacement:GetStage()
         if f.page ~= 4 or Offhand:GetOnboardingSetupMethod() ~= "COMPANION"
@@ -846,7 +846,7 @@ function Onboarding:CreateFrame()
         end
         Onboarding:SaveProgress(6)
         Offhand:MarkWelcomeDismissed()
-        Offhand.Wizard:UseConfirmedCompanionLayout(adjust, f.shortRoute)
+        Offhand.Wizard:UseConfirmedCompanionLayout(adjust, f.shortRoute, mapTarget)
     end
     nextButton:SetScript("OnClick", function()
         if f.layoutNotice then
@@ -1113,8 +1113,18 @@ function Onboarding:CreateFrame()
             local note = bridges and bridges.GetSetupNotes and bridges:GetSetupNotes("before-span")
             if note then text = text .. "\n\n" .. note end
         end
+        local mapTarget = review and ready and OfferCompanion(self) and WindowReady()
+            and Offhand.ExpandedMap and Offhand.ExpandedMap.MapStartCandidate
+            and Offhand.ExpandedMap:MapStartCandidate(Metrics())
+        if mapTarget then
+            text = text .. "\n\n" .. L.START_MAP_CHOICE
+        end
+        if review and ready and Offhand.Bridges and Offhand.Bridges.GetSetupNotes then
+            local note = Offhand.Bridges:GetSetupNotes("confirm-placement")
+            if note then text = text .. "\n\n" .. note end
+        end
         self.pageBody:SetText(text)
-        self.nextButton:SetText(L[companion and "QUICK_CONFIRM" or "ONBOARD_CONFIRM_PLACEMENT"])
+        self.nextButton:SetText(L[mapTarget and "START_FULL" or companion and "QUICK_CONFIRM" or "ONBOARD_CONFIRM_PLACEMENT"])
         SetShown(self.nextButton, not companion or phase == 3)
         self.nextButton:SetEnabled(phase == 3 and ready and not combat)
         -- A fullscreen span can still look like one monitor to WoW. The
@@ -1130,11 +1140,11 @@ function Onboarding:CreateFrame()
         end)
         local settingsOpen = Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen
             and Offhand.Viewport:GraphicsSettingsOpen() or false
-        SetShown(self.actionButton, phase < 3 and not (phase == 2 and manualReload)
+        SetShown(self.actionButton, mapTarget and true or phase < 3 and not (phase == 2 and manualReload)
             and not (phase == 1 and companion and (manualReload or wrathAwaitingSpan)))
         self.actionButton:SetEnabled(not combat and not Offhand._displayGeometryTransitionActive
             and method ~= nil and WindowedState() ~= "OTHER" and not settingsOpen)
-        self.actionButton:SetText(L[buttonKey])
+        self.actionButton:SetText(L[mapTarget and "START_MAP_CONFIRM" or buttonKey])
         self.actionButton:SetScript("OnClick",function()
             if WindowedState() == "OTHER" then self:SetStatusText(L["ONBOARD_STATE_MODE_OTHER"]); return end
             if Offhand.Viewport and Offhand.Viewport.GraphicsSettingsOpen and Offhand.Viewport:GraphicsSettingsOpen() then
@@ -1144,6 +1154,11 @@ function Onboarding:CreateFrame()
             if InCombatLockdown and InCombatLockdown() then self:SetStatusText(L["ONBOARD_RELOAD_COMBAT"]); return end
             if Offhand._displayGeometryTransitionActive then
                 self:RefreshPlacementState()
+                return
+            end
+            if mapTarget then
+                if not OfferCompanion(self) or not WindowReady() then self:RefreshPlacementState(); return end
+                UseCompanionLayout(false, mapTarget)
                 return
             end
             local current = Offhand.SetupPlacement:GetStage()

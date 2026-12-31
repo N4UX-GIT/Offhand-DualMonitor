@@ -31,7 +31,7 @@ const companion = readFileSync(resolve(root, 'companion.html'), 'utf8');
 const guide = readFileSync(resolve(root, 'in-game-setup.html'), 'utf8');
 for (const page of [setup, companion.slice(companion.indexOf('id="first-setup"')), guide.slice(guide.indexOf('id="guided-setup"'))]) {
     let previous = -1;
-    for (const action of ['/offhand guide', 'Use Companion', 'Span WoW Now', 'Reload UI', 'Confirm and use this layout']) {
+    for (const action of ['/offhand guide', 'Use Companion', 'Span WoW Now', 'Reload UI', 'Confirm &amp; open map', 'Confirm &amp; set up HUD', 'Confirm and use this layout']) {
         const at = page.indexOf(action, previous + 1);
         assert.ok(at > previous, 'Missing or out-of-order setup action ' + action);
         previous = at;

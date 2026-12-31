@@ -4507,7 +4507,18 @@ do
     local windows, cv = IsWindowsClient, C_CVar
     IsWindowsClient = function() return true end
     C_CVar = {GetCVar=function(name) return ({gxWindow="1",gxMaximize="0"})[name] end}
-    for _, choice in ipairs({"changed", "adjust", "use", "noHUD"}) do
+    local originalMap = addon.ExpandedMap
+    for _, choice in ipairs({"changed", "adjust", "use", "map", "unavailable", "mapChanged", "noHUD"}) do
+        local preview = choice == "map" or choice == "unavailable" or choice == "mapChanged"
+        local target, opened = {}, 0
+        addon.ExpandedMap = preview and {
+            MapStartCandidate=function(_, metrics) assert(metrics); return target end,
+            OpenSetupMap=function(_, approved)
+                assert(addon.db.enabled and approved==target and not addon:IsSetupComplete())
+                opened=opened+1
+                return choice=="map"
+            end,
+        } or originalMap
         addon.Wizard:Close()
         OffhandDB.onboarding.setupComplete = false
         addon.db.firstRunComplete = false
@@ -4521,7 +4532,8 @@ do
         assert(onboardingFrame.modeIllustration.kind == "POSITION" and not addon.db.enabled)
         assert(loadfile("Core/SetupPlacement.lua"))("Offhand", addon)
         onboardingFrame:SetPage(4)
-        assert(onboardingFrame.nextButton.enabled and onboardingFrame.nextButton:GetText() == addon.L.QUICK_CONFIRM)
+        assert(onboardingFrame.nextButton.enabled and onboardingFrame.nextButton:GetText() == (preview and addon.L.START_FULL or addon.L.QUICK_CONFIRM))
+        if preview then assert(onboardingFrame.actionButton:IsShown() and onboardingFrame.actionButton:GetText()==addon.L.START_MAP_CONFIRM) end
         local art = onboardingFrame.modeIllustration
         assert(onboardingFrame.shortRoute)
         assert(art.kind == "PREVIEW" and not art.plan.example and not addon.db.enabled
@@ -4529,7 +4541,7 @@ do
             "review must leave the real viewport, scale and confirmation checkpoint alone")
         assert(onboardingFrame.pageTitle:GetText() == addon.L.QUICK_PENDING
             and onboardingFrame.pageBody:GetText() == string.format(addon.L.QUICK_PENDING_BODY,
-                "|cffffbd0aMainhand|r", "|cff26a8c4Offhand|r"))
+                "|cffffbd0aMainhand|r", "|cff26a8c4Offhand|r") .. (preview and "\n\n"..addon.L.START_MAP_CHOICE or ""))
         assert(art.before:IsShown() and art.before:GetText() == addon.L.SETUP_VISUAL_NOW
             and art.caption:GetText() == addon.L.SETUP_VISUAL_PREVIEW
             and not art.legend:GetText():find(addon.L.SETUP_VISUAL_CONFIGURED, 1, true))
@@ -4557,9 +4569,11 @@ do
                 and not addon:IsSetupComplete() and reloads == before + 1,
                 "a visual result must leave confirmation, reload and saved guide progress to their existing controls")
         end
-        if choice == "changed" then
+        if choice == "changed" or choice == "mapChanged" then
             geometry.workspacePixelHeight = geometry.workspacePixelHeight - 128
-            onboardingFrame.nextButton.scripts.OnClick()
+            local confirm = preview and onboardingFrame.actionButton or onboardingFrame.nextButton
+            confirm.scripts.OnClick()
+            assert(opened==0)
             assert(not addon.db.enabled and addon.SetupPlacement:GetStage() == "SPAN"
                 and not onboardingFrame.nextButton.enabled, "reject a changed workspace on the same canvas")
             assert(art.kind == "POSITION" and not art.before:IsShown() and art.caption.points.TOP,
@@ -4570,7 +4584,11 @@ do
                 and not addon:IsSetupComplete(), "adjustment should open at the seam with scale still available")
         else
             if choice == "noHUD" then wizardFrame.pages[5] = nil end
-            onboardingFrame.nextButton.scripts.OnClick()
+            local confirm = preview and onboardingFrame.actionButton or onboardingFrame.nextButton
+            confirm.scripts.OnClick()
+            if preview then
+                assert(opened==1 and wizardFrame.setupMapOpened==(choice=="map") and reloads==before+1)
+            end
             assert(addon.db.enabled and addon.SetupPlacement:GetStage() == "READY")
             if choice == "use" then
                 assert(wizardFrame.step == 5 and wizardFrame.progressRail.cells[3].state == "current"
@@ -4591,6 +4609,7 @@ do
         end
         assert(addon.db.hudScale == 0.873, "the Companion handoff must preserve the exact saved scale")
     end
+    addon.ExpandedMap = originalMap
     IsWindowsClient, C_CVar = windows, cv
     onboardingFrame:SetPage(4)
     assert(onboardingFrame.modeIllustration.kind == "POSITION" and not onboardingFrame.modeIllustration.before:IsShown()

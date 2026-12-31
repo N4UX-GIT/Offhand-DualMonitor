@@ -646,6 +646,9 @@ end
 -- Before the span on Forever, advise exporting the EllesmereUI profile while
 -- EllesmereUI can export it.
 function bridge:GetSetupNotes(context)
+    if context == "confirm-placement" and API.IsForeverClient() and EllesmereUI then
+        return API.GetText("ELLESMERE_CHECK_AFTER_SPAN")
+    end
     if context == "before-span" and API.IsForeverClient() and EllesmereUI
         and type(EllesmereUI.ExportProfile) == "function" then
         return API.GetText("ELLESMERE_HUD_BACKUP_BEFORE_SPAN")

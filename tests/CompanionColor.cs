@@ -171,6 +171,12 @@ namespace Offhand.Companion
                 Console.WriteLine(screen.DeviceName + ": " + scale.Label + "; " + scale.Detail);
             }
 
+            Check(CompanionForm.SetupDisplayNote(null,false,false)=="", "No extra instructions on a matched pair");
+            var advice = CompanionForm.SetupDisplayNote("align",true,true);
+            Check(advice.Contains("HDR/SDR") && advice.Contains("align") && advice.Contains("Multiple workspaces"),
+                "Show color, alignment and additional screens together");
+            Check(!CompanionForm.SetupDisplayNote("align",false,true).Contains("HDR"), "Clear a stale color warning");
+
             // Actual read-only interop smoke test. No display or game settings change.
             string failure;
             var live = DisplayColor.Read(out failure);

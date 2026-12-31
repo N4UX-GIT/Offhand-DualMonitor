@@ -37,6 +37,33 @@ def check_example(page, site, width, reduced):
     host.locator('.st-next').click()
     host.locator('.st-next').click()
     check(0)
+    chooser = host.get_by_role('combobox', name='Try a layout')
+    for mode in ('stack', 'portrait', 'triple', 'split', 'pair'):
+        chooser.select_option(mode)
+        check(0)
+        assert host.locator('.st-extra').is_visible() == (mode == 'triple')
+        for step in (1, 2, 3):
+            host.locator('.st-next').press('Enter')
+            check(step)
+        for _ in range(2):
+            game = host.locator('.st-game i').bounding_box()
+            work = host.locator('.st-work i').bounding_box()
+            if mode == 'stack':
+                assert abs(game['width'] - 2 * work['width']) < 2
+                assert ('above' in host.locator('small').inner_text()) == (game['y'] < work['y'])
+            else:
+                assert ('left' in host.locator('small').inner_text()) == (game['x'] < work['x'])
+                assert (work['height'] > work['width']) == (mode == 'portrait')
+            art = host.locator('.st-art b')
+            if reduced:
+                assert not art.is_visible()
+            else:
+                for ms, target in ((0, game), (1250, work)):
+                    art.evaluate('(e,t) => {const a=e.getAnimations()[0]; a.pause(); a.currentTime=t}', ms)
+                    box = art.bounding_box()
+                    for axis, size in (('x','width'), ('y','height')):
+                        assert abs(box[axis]+box[size]/2-target[axis]-target[size]/2)<5, (mode,width,axis,target,box)
+            host.locator('.st-swap').press('Space')
     assert page.url == url.as_uri()
 
 

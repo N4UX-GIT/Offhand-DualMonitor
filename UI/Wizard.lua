@@ -88,7 +88,8 @@ function Wizard:ShowPendingWorkspaceReady()
         or (Offhand._gamepadSafePopup and Offhand._gamepadSafePopup.popupKey)
         or self:IsOpen() or PlacementFailure() then return false end
 
-    local scanner = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
+    local pending = OffhandCharDB.wizardWorkspaceReadyPending
+    local scanner = (pending == "firstCalibration" or pending == "mapOpened")
         and Offhand.Options and Offhand.Options.ShowAddonBrowser and Offhand.AddonScanner
     local body = L[scanner and "WORKSPACE_READY_SCANNER_BODY" or "WORKSPACE_READY_BODY"]
     if Offhand.HasBlizzardEditMode and Offhand:HasBlizzardEditMode() then
@@ -102,10 +103,9 @@ function Wizard:ShowPendingWorkspaceReady()
     else
         body = body .. "\n\n" .. L.WORKSPACE_READY_ADDON
     end
-    local first = OffhandCharDB.wizardWorkspaceReadyPending == "firstCalibration"
     local map = Offhand.ExpandedMap
     local offer, review, owner
-    if first and map and map.FirstMapOffer then offer, review, owner = map:FirstMapOffer() end
+    if pending == "firstCalibration" and map and map.FirstMapOffer then offer, review, owner = map:FirstMapOffer() end
     if offer or review then
         if offer then
             local scope = offer.owner == "Blizzard" and offer.profileName or offer.owner
@@ -152,7 +152,7 @@ function Wizard:ShowPendingWorkspaceReady()
         dialog.button1 = scanner.inventoryOnly and L.SCAN_BROWSE or L.SCAN_TITLE
         dialog.button2 = L.WHATS_NEW_DONE
         dialog.OnAccept = function() Offhand.Options:ShowAddonBrowser() end
-        if review == "placements" and Offhand.Options.ShowPanelLayout then
+        if (review == "placements" or pending == "mapOpened") and Offhand.Options.ShowPanelLayout then
             dialog.button3 = L.TAB_PANEL_LAYOUT
             dialog.OnAlt = function() Offhand.Options:ShowPanelLayout() end
         elseif review and Offhand.Options.ShowMapSettings then
@@ -1205,9 +1205,11 @@ function Wizard:CreateFrame()
         if type(OffhandCharDB) == "table" then
             OffhandCharDB.wizardRecoveryStep = nil
             OffhandCharDB.wizardProgressStep = nil
-            -- Keep the first-run offer through a required HUD reload. Older
-            -- boolean markers and later recalibrations use the regular guidance.
-            if Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
+            -- Keep scanner and placement shortcuts through HUD reloads,
+            -- without offering to place the same map twice.
+            if f.setupMapOpened then
+                OffhandCharDB.wizardWorkspaceReadyPending = "mapOpened"
+            elseif Offhand.IsSetupComplete and not Offhand:IsSetupComplete() then
                 OffhandCharDB.wizardWorkspaceReadyPending = "firstCalibration"
             else
                 OffhandCharDB.wizardWorkspaceReadyPending = OffhandCharDB.wizardWorkspaceReadyPending or true
@@ -1245,13 +1247,15 @@ function Wizard:CreateFrame()
         return true
     end
 
-    function f:ApplyConfirmedCompanionLayout(adjust)
+    function f:ApplyConfirmedCompanionLayout(adjust, mapTarget)
         if self.recoveryReason or not ValidateTopology() then return end
-        if not adjust and not self.pages[HUD_STEP] then
-            CompleteSetup()
-        else
-            ActivateCalibration()
+        ActivateCalibration()
+        if mapTarget and not adjust and not Offhand:IsSetupComplete() and not PlacementFailure() then
+            self.setupMapOpened = Offhand.ExpandedMap:OpenSetupMap(mapTarget) == true
+            Offhand:Print(self.setupMapOpened and L.TOUR_MAP_READY or L.START_MAP_FALLBACK)
+            if not self.setupMapOpened then SetValidationText(L.START_MAP_FALLBACK) end
         end
+        if not adjust and not self.pages[HUD_STEP] then CompleteSetup() end
     end
 
     skipLayoutBtn:SetScript("OnClick", function()
@@ -2138,6 +2142,7 @@ function Wizard:Open(resumeStep, skipShow, shortRoute)
     local f = self:CreateFrame()
     if not f then return end
 
+    f.setupMapOpened = nil
     f.shortRoute = shortRoute == true
     if type(OffhandCharDB) == "table" then OffhandCharDB.guideRestartPage = nil end
     local info = self:DetectTopology()
@@ -2217,14 +2222,14 @@ function Wizard:IsOpen()
     return (wizardFrame and wizardFrame:IsShown()) or self.previewReturn ~= nil
 end
 
-function Wizard:UseConfirmedCompanionLayout(adjust, shortRoute)
+function Wizard:UseConfirmedCompanionLayout(adjust, shortRoute, mapTarget)
     self:Open(adjust and 3 or HUD_STEP, not adjust, shortRoute and not adjust)
     if wizardFrame then
         if not adjust and (wizardFrame.recoveryReason or wizardFrame.pages[HUD_STEP]) then
             wizardFrame:CenterInMainhand()
             wizardFrame:Show()
         end
-        wizardFrame:ApplyConfirmedCompanionLayout(adjust)
+        wizardFrame:ApplyConfirmedCompanionLayout(adjust, mapTarget)
     end
 end
 

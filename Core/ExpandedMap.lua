@@ -4,12 +4,15 @@ Offhand.ExpandedMap = Expanded
 
 local session, listener
 
-local function Workspace()
-    if not Offhand.db or not Offhand.db.enabled or Offhand._loggingOut
-        or Offhand._displayGeometryTransitionActive or (InCombatLockdown and InCombatLockdown())
+local function InputReserved()
+    return Offhand._loggingOut or Offhand._displayGeometryTransitionActive or (InCombatLockdown and InCombatLockdown())
         or Offhand.CanvasMapPresentation.IsNativeGamepadOwned(Offhand.Canvas)
         or (Offhand.IsBlizzardInputReserved and Offhand:IsBlizzardInputReserved())
-        or (EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive and EditModeManagerFrame:IsEditModeActive()) then return end
+        or (EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive and EditModeManagerFrame:IsEditModeActive())
+end
+
+local function Workspace()
+    if not Offhand.db or not Offhand.db.enabled or InputReserved() then return end
     local metrics = Offhand.Viewport:GetMetrics()
     if metrics and metrics.isSpanned then return metrics end
 end
@@ -84,9 +87,10 @@ end
 -- First-use placement is opt-in and narrower than recovery. In particular,
 -- do not replace a saved route, an existing position or a preset on another
 -- screen. Providers retain ownership of their own saved positions.
-function Expanded:FirstMapOffer()
-    if not Offhand.isForever or not Offhand.SetupPlacement or not Offhand.WorkspaceRouting then return end
-    local metrics = Workspace()
+-- Read-only preview. The viewport may still be disabled until the player confirms.
+function Expanded:MapStartCandidate(metrics)
+    if not Offhand.isForever or not Offhand.db or not Offhand.SetupPlacement or not Offhand.WorkspaceRouting
+        or InputReserved() then return end
     if not metrics or metrics.topologyStatus == "MISMATCH" or not Offhand.WorkspaceRegions
         or (metrics.workspaceRegions and not Offhand.WorkspaceRegions:Get(metrics, metrics.primaryWorkspaceRegion))
         or not Offhand.Canvas.CanManagePanelsFromAddon or not Offhand.Canvas.CanManagePanelsFromAddon() then return end
@@ -103,6 +107,16 @@ function Expanded:FirstMapOffer()
     if not map or map:IsForbidden() or map:IsMaximized() or type(ShowUIPanel) ~= "function"
         or (compat.ShouldYieldFrameToExternalOwner and compat.ShouldYieldFrameToExternalOwner(map))
         or (Offhand.CanvasFrameState and Offhand.CanvasFrameState.IsDragging(map)) then return nil, "map" end
+    if owner == "Blizzard" and Offhand.Bridges and Offhand.Bridges:HasRole("map.scaleOwner") then return nil, "map" end
+    return {owner=owner, frame=map, profile=db, character=OffhandCharDB, name=OffhandCharDB and OffhandCharDB.activeProfile}
+end
+
+function Expanded:FirstMapOffer()
+    if not Offhand.isForever then return end
+    local metrics = Workspace()
+    local target, reason, other = self:MapStartCandidate(metrics)
+    if not target then return nil, reason, other end
+    local map, owner, db, compat = target.frame, target.owner, target.profile, Offhand.CanvasCompatibility
     if owner == "Blizzard" then
         if not self:CanMoveCompact() or compat.ShouldYieldWorldMap(map) then return nil, "map" end
     elseif Offhand.Bridges:CallMap(owner, "CanRecover") ~= true then return nil, "owner", owner end
@@ -120,6 +134,16 @@ local function SameOffer(a, b)
     return a and b and a.owner == b.owner and a.frame == b.frame and a.profile == b.profile
         and a.profileName == b.profileName and a.signature == b.signature and a.left == b.left and a.right == b.right
         and a.top == b.top and a.bottom == b.bottom
+end
+
+-- Recompute dimensions after activation. Ownership and the active profile
+-- must still be the ones reviewed before the display was split.
+function Expanded:OpenSetupMap(target)
+    local offer = self:FirstMapOffer()
+    if not offer or not target or target.owner ~= offer.owner or target.frame ~= offer.frame
+        or target.profile ~= offer.profile or target.character ~= OffhandCharDB
+        or target.name ~= (OffhandCharDB and OffhandCharDB.activeProfile) then return false end
+    return self:OpenFirstMap(offer)
 end
 
 function Expanded:OpenFirstMap(offer)

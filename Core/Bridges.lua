@@ -446,9 +446,8 @@ function Bridges:InitializePopupWindows()
     for _, id in ipairs(order) do Call(id, "InitializePopupWindows") end
 end
 
--- Extra setup advice for one onboarding moment ("before-span": the span
--- step's instructions): the non-empty strings bridges return, in
--- registration order, joined by a blank line, or nil.
+-- Setup advice before spanning or at placement review ("before-span"
+-- and "confirm-placement"). Join non-empty notes in registration order.
 function Bridges:GetSetupNotes(context)
     local notes = {}
     for _, id in ipairs(order) do

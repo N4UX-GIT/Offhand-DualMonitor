@@ -742,6 +742,17 @@ namespace Offhand.Companion
             return string.Format(Loc.T("Display {0} ({1}x{2})"), index + 1, display.Bounds.Width, display.Bounds.Height);
         }
 
+        // The order is deliberate. Keep the chosen game and workspace in
+        // their roles, even when the added display sorts before both.
+        internal static int[] ThirdDisplayDraft(IList<MonitorSelection.Display> displays, IList<int> pair, int game, int added)
+        {
+            if (pair.Count != 2 || !pair.Contains(game) || pair.Contains(added) || pair[0] == pair[1]) return null;
+            int[] roles = { game, pair[0] == game ? pair[1] : pair[0], added };
+            if (Inspect(displays, roles, game).Code != "IDENTITY_BINDINGS_PRESENT") return null;
+            foreach (int index in roles) if (DisplayIdentity.IsMirror(displays[index].StableId)) return null;
+            return roles;
+        }
+
         internal static State Inspect(IList<MonitorSelection.Display> displays, IList<int> selected, int mainhand)
         {
             if (displays == null || selected == null)
@@ -1506,7 +1517,7 @@ namespace Offhand.Companion
             if (selected.Count == 1 && !splitSingle)
                 throw new InvalidOperationException(Loc.T("Select exactly two displays, or enable Single-display 32:9 split for one super-ultrawide monitor."));
             if (selected.Count > 2)
-                throw new InvalidOperationException(Loc.T("Offhand currently supports exactly two displays, or one super-ultrawide in split mode. Select only the Mainhand and Offhand displays."));
+                throw new InvalidOperationException(Loc.T("Standard uses exactly two displays. For three or four, open Advanced > Workspace layout > Multiple workspaces."));
             if(useStableIdentities)ValidatePhysicalIdentities(displays,selected);
 
             int mainhand = -1;
@@ -2788,7 +2799,7 @@ namespace Offhand.Companion
         private readonly Panel pinnedPreview;
         internal readonly Button SavePlan=new Button{Text=Loc.T("Save plan"),AutoSize=true};
         internal readonly WorkspacePlanPreview Diagram=new WorkspacePlanPreview();
-        internal WorkspaceRegionsDialog(IList<MonitorSelection.Display> connected,IDictionary<string,string> settings)
+        internal WorkspaceRegionsDialog(IList<MonitorSelection.Display> connected,IDictionary<string,string> settings, int[] draft = null)
         {
             displays = connected;
             original = settings;
@@ -2799,9 +2810,10 @@ namespace Offhand.Companion
             layout.ExplainReplacement(settings, WorkspaceEditorLayout.Multiple);
             for(int i=0;i<displays.Count;i++)Game.Items.Add(CompanionUi.DisplayName(displays[i],i));
             string main;settings.TryGetValue("MainhandIdentity",out main);
-            Game.SelectedIndex=Find(main,displays.Count > 0 ? 0 : -1);
+            Game.SelectedIndex=draft == null ? Find(main,displays.Count > 0 ? 0 : -1) : draft[0];
             string count;
-            if(settings.TryGetValue("WorkspaceRegionCount",out count)){Second.Checked=count!="1";Third.Checked=count=="3";}
+            if (draft != null) { Second.Checked=true; Third.Checked=false; }
+            else if(settings.TryGetValue("WorkspaceRegionCount",out count)){Second.Checked=count!="1";Third.Checked=count=="3";}
             else{Second.Checked=displays.Count>=3;Third.Checked=false;}
             layout.Field(Loc.T("Layout"), UseRegions);
             layout.Field(Loc.T("Game monitor"), Game);
@@ -2827,7 +2839,7 @@ namespace Offhand.Companion
                     for (int k = 0; k < i; k++) used = used || j == Monitors[k].SelectedIndex;
                     if (!used) { fallback = j; break; }
                 }
-                Monitors[i].SelectedIndex=Find(identity,fallback);
+                Monitors[i].SelectedIndex=draft != null && i + 1 < draft.Length ? draft[i + 1] : Find(identity,fallback);
                 layout.Field(WorkspaceName(i) + Loc.T(" monitor"), Monitors[i]);
                 var visual = new Button { Text = WorkspaceEditorLayout.SelectArea, AutoSize = true, Dock = DockStyle.Fill, MaximumSize = new Size(0, 38) };
                 SelectAreas[i] = visual;
@@ -7253,7 +7265,7 @@ namespace Offhand.Companion
             return false;
         }
 
-        private static string MonitorListHelpTooltip { get { return Loc.T("Select exactly two displays for normal use. If a saved display is disconnected, Offhand refuses to span rather than shrinking the UI onto the remaining screen."); } }
+        private static string MonitorListHelpTooltip { get { return Loc.T("Choose two displays here. For up to four, use Advanced > Workspace layout > Multiple workspaces. A disconnected saved display stops the span."); } }
         private int hoveredMonitorIndex = -2;
 
         internal static string FormatMonitorCheckLabel(MonitorSelection.Display display, int index)
@@ -7503,7 +7515,7 @@ namespace Offhand.Companion
 
         private void EditPartialSpan() { EditWorkspaceLayout(false); }
 
-        private void EditWorkspaceLayout(bool useStandard)
+        private void EditWorkspaceLayout(bool useStandard, int[] draft = null)
         {
             if (RemoteDesktop.Read() != RemoteDesktop.State.Local) return;
             SuspendUiPolling();
@@ -7514,8 +7526,16 @@ namespace Offhand.Companion
                 int[] standardSelection = null;
                 using (var choice = new CustomRegionModeDialog(appSettings))
                 {
-                    if (!useStandard && choice.ShowDialog(this) != DialogResult.OK) return;
-                    if (useStandard || choice.UseStandard)
+                    if (draft != null)
+                    {
+                        confirmedDisplays = ReadDisplays();
+                        if (!MonitorSelection.SameDisplays(uiDisplays, confirmedDisplays)) {
+                            RefreshDisplayControls(confirmedDisplays, true);
+                            return;
+                        }
+                    }
+                    else if (!useStandard && choice.ShowDialog(this) != DialogResult.OK) return;
+                    if (draft == null && (useStandard || choice.UseStandard))
                     {
                         // Keeping an already-standard layout is a no-op. Opening this
                         // chooser must not rewrite preferences or monitor selection.
@@ -7524,13 +7544,13 @@ namespace Offhand.Companion
                         proposed = CustomRegionPreferences.StandardLayout(appSettings, confirmedDisplays, out standardSelection);
                         if (!ConfirmStandardLayout(confirmedDisplays, standardSelection)) return;
                     }
-                    else if (choice.Flexible) {
+                    else if (draft == null && choice.Flexible) {
                         using(var dialog=new FlexibleWorkspaceEditor(ReadDisplays(),appSettings)) {
                             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
                             proposed=dialog.Settings;
                         }
-                    } else if (choice.Multiple) {
-                        using(var dialog=new WorkspaceRegionsDialog(ReadDisplays(),appSettings)) {
+                    } else if (draft != null || choice.Multiple) {
+                        using(var dialog=new WorkspaceRegionsDialog(confirmedDisplays ?? ReadDisplays(), appSettings, draft)) {
                             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
                             proposed=dialog.Settings;
                         }
@@ -8948,8 +8968,26 @@ namespace Offhand.Companion
             cmbSingleSide.SelectedIndexChanged += (s, e) => { if(!refreshingDisplayControls)displaySelectionEdited=true;SaveDisplaySettingsFromControls(); };
             clbMonitors.ItemCheck += (s, e) => {
                 if (!this.IsHandleCreated||refreshingDisplayControls) return;
-                displaySelectionEdited=true;
                 int generation = displaySelectionGeneration;
+                if (clbMonitors.Focused && e.NewValue == CheckState.Checked && CanSuggestWorkspaces())
+                {
+                    var draft = DisplaySelectionFeedback.ThirdDisplayDraft(uiDisplays, CheckedDisplayIndices(),
+                        cmbMainhand.SelectedIndex, e.Index);
+                    if (draft != null)
+                    {
+                        // Keep the live pair intact. Only the editor's validated Save
+                        // can change the layout. Never persist a three-check standard plan.
+                        e.NewValue = e.CurrentValue;
+                        BeginInvoke(new Action(() => {
+                            if (!IsDisposed && generation == displaySelectionGeneration && CanSuggestWorkspaces()
+                                && cmbMainhand.SelectedIndex == draft[0] && clbMonitors.CheckedItems.Count == 2
+                                && clbMonitors.GetItemChecked(draft[0]) && clbMonitors.GetItemChecked(draft[1]))
+                                EditWorkspaceLayout(false, draft);
+                        }));
+                        return;
+                    }
+                }
+                displaySelectionEdited=true;
                 this.BeginInvoke(new Action(() => {
                     // ItemCheck is raised for programmatic rebuilds as well as
                     // player clicks. A rebuild advances the generation before
@@ -10663,6 +10701,25 @@ namespace Offhand.Companion
                 && MonitorSelection.InspectSavedDisplays(appSettings, displays) == MonitorSelection.SavedDisplayState.Available;
         }
 
+        private bool CanSuggestWorkspaces()
+        {
+            string version;
+            return remoteState == RemoteDesktop.State.Local && !refreshingDisplayControls && !IsCustomSelection()
+                && uiDisplays != null && uiDisplays.Count >= 3 && clbMonitors != null && cmbMainhand != null
+                && chkSingleSplit != null && !chkSingleSplit.Checked && clbMonitors.CheckedItems.Count == 2
+                && clbMonitors.CheckedIndices.Contains(cmbMainhand.SelectedIndex)
+                && (!appSettings.TryGetValue("DisplayIdentityVersion", out version) || version == "1" || version == "2");
+        }
+
+        internal static string SetupDisplayNote(string alignment, bool mixed, bool suggestWorkspaces)
+        {
+            var lines = new List<string>();
+            if (mixed) lines.Add(Loc.T("Mixed HDR/SDR may affect brightness. See Advanced > Display Diagnostics before spanning."));
+            if (!string.IsNullOrEmpty(alignment)) lines.Add(alignment);
+            if (suggestWorkspaces) lines.Add(Loc.T("Check a third display to review Multiple workspaces. You can use up to four displays."));
+            return string.Join("\r\n", lines.ToArray());
+        }
+
         private void RefreshColorStatus(List<MonitorSelection.Display> displays, MonitorSelection.Plan plan, string planFailure = null)
         {
             if (displayPreview != null) displayPreview.SetLayout(displays, plan);
@@ -10681,10 +10738,12 @@ namespace Offhand.Companion
                 setupPreview.SetLayout(displays, proposal);
             }
             if (lblColorModes == null) return;
-            lblDisplayAlignment.Text = remoteState == RemoteDesktop.State.Local
-                ? MonitorSelection.AlignmentGuidance(plan, displays, true) ?? "" : "";
+            bool local = remoteState == RemoteDesktop.State.Local;
+            bool suggest = CanSuggestWorkspaces() && MonitorSelection.SameDisplays(uiDisplays, displays);
             if (plan == null)
             {
+                lblDisplayAlignment.Text = SetupDisplayNote(null, false, suggest);
+                lblDisplayAlignment.ForeColor = cMuted;
                 lblColorModes.Text = Loc.T("Display layout is not confirmed. Copy Display Diagnostics includes selection and monitor identity details.");
                 lblColorWarning.Text = "";
                 lblColorWarning.ForeColor = cMuted;
@@ -10726,6 +10785,8 @@ namespace Offhand.Companion
                 scaleSummary=DisplayScaling.Summary(scales);
             }
             // Each TextChanged event sizes the dashboard. Publish only the final values.
+            lblDisplayAlignment.Text = local ? SetupDisplayNote(MonitorSelection.AlignmentGuidance(plan, displays, true), mixed, suggest) : "";
+            lblDisplayAlignment.ForeColor = local && mixed ? cYellow : cMuted;
             lblColorModes.Text = colorSummary;
             lblColorWarning.Text = mixed ? Loc.T("Mixed HDR/SDR displays: WoW may appear too bright or washed out. See Display Troubleshooting.")
                 : unknown ? Loc.T("Windows could not confirm every color mode. See Display Troubleshooting for guidance.")

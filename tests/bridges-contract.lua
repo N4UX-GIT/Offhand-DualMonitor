@@ -1526,9 +1526,10 @@ do
     local savedSuite = EllesmereUI
     EllesmereUI = {ExportProfile = function() error("advice must not export a profile") end}
     assert(registry:GetSetupNotes("before-span") == "ELLESMERE_HUD_BACKUP_BEFORE_SPAN"
+        and registry:GetSetupNotes("confirm-placement") == "ELLESMERE_CHECK_AFTER_SPAN"
         and registry:GetSetupNotes("first-panel") == nil, "Forever must advise a profile backup before the span")
     forever.isForever = false
-    assert(registry:GetSetupNotes("before-span") == nil, "the backup advice is Forever only")
+    assert(registry:GetSetupNotes("before-span") == nil and not registry:GetSetupNotes("confirm-placement"), "setup advice is Forever only")
     EllesmereUI, strtrim, _G.Offhand = savedSuite, savedTrim, savedOffhand
 end
 
