@@ -654,9 +654,21 @@
     const params = new URLSearchParams(location.search);
     if (window.name === 'offhand-desk-reference' && params.get('desk-tour') === '1') {
         document.body.classList.add('desk-tour');
+        // The final SVG replaces its own links as the scene animates.
+        document.addEventListener('click', event => {
+            if (!event.target.closest('.ending-cta, #ending-setup, #next-steps a')) return;
+            event.preventDefault();
+            window.parent.postMessage('offhand:start-setup', location.protocol === 'file:' ? '*' : location.origin);
+        });
+        const explorer = $('layout-explorer');
+        explorer.addEventListener('click', event => {
+            if (!event.target.closest('#layouts button')) return;
+            explorer.open = false;
+            explorer.querySelector('summary').focus({preventScroll:true});
+        });
         if (reducedMotion.matches) {
             select(2);
-            $('layout-explorer').open = true;
+            // Leave room for the still scene and its description until a layout is requested.
         } else replayIntro();
     } else if (params.get('present') === '1') presentation(true);
 })();

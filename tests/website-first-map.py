@@ -45,6 +45,7 @@ def check_gallery(browser):
             assert page.locator('#player-setups').get_by_text(name, exact=True).is_visible()
         photos = page.locator('[data-photo]')
         assert photos.count() == 6
+        assert photos.evaluate_all("items=>items.every(e=>e.getAttribute('href')==='#photo-viewer')")
         dialog = page.get_by_role('dialog')
         if width < 500:
             photos.nth(2).tap()
@@ -52,12 +53,13 @@ def check_gallery(browser):
         else:
             photos.first.press('Enter')
             page.keyboard.press('ArrowRight')
+        assert not dialog.locator('a').count()
         assert 'Black space' in dialog.locator('figcaption').inner_text()
         for index in (2, 3, 4, 5, 0, 1):
             dialog.locator('.photo-next').click()
             image = dialog.locator('img')
             image.evaluate('e => e.decode()')
-            assert image.get_attribute('src').endswith(photos.nth(index).get_attribute('href'))
+            assert image.get_attribute('src').endswith(photos.nth(index).get_attribute('data-picture'))
             assert image.evaluate("e => getComputedStyle(e).objectFit === 'contain'")
             assert dialog.evaluate('e => e.scrollWidth <= e.clientWidth + 1')
         page.keyboard.press('Escape')

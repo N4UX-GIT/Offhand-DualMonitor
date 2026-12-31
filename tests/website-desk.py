@@ -113,6 +113,40 @@ def header_and_tour():
     print('PASS: header, dropdown, original tour playback, scene control, cleanup and still alternative')
 
 
+def tour_fit_and_exit():
+    for width, height in [(1280, 1024), (320, 568), (568, 320), (1366, 720)]:
+        p = open_page(width, height)
+        p.locator('#demo [data-tour]').click()
+        tour = p.frame_locator('#reference iframe')
+        tour.locator('body.desk-tour').wait_for(state='attached')
+        for i in range(11):
+            tour.locator('#layout-explorer summary').click()
+            tour.locator('#layouts button').nth(i).click()
+            assert tour.locator('#layout-explorer').get_attribute('open') is None
+            metrics = tour.locator('body').evaluate("""() => {
+                const page = document.scrollingElement;
+                const box = selector => document.querySelector(selector).getBoundingClientRect();
+                return [page.scrollHeight-innerHeight, page.scrollWidth-innerWidth,
+                    box('#layout-description').bottom-innerHeight, -box('#layout-kicker').top,
+                    box('#layout-description').bottom-box('.playback').top, box('#scene').height];
+            }""")
+            assert max(metrics[:4]) <= 1 and metrics[5] >= 92, (width, i, metrics)
+            if width == 568:
+                assert metrics[4] <= 1, (width, i, metrics)
+        if width in (1280, 320):
+            tour.locator('.ending-cta').wait_for(timeout=30000)
+            if width == 1280:
+                tour.locator('.ending-cta').click()
+            else:
+                tour.locator('#ending-setup').press('Enter')
+            at(p, 'install-addon')
+            p.locator('#reference iframe').wait_for(state='detached')
+            assert p.locator('#install-addon h2').evaluate('e => e === document.activeElement')
+            assert p.url.endswith('#install-addon')
+        p.close()
+    print('PASS: eleven scenes fit without scrolling, mouse and keyboard return to Install on the desk')
+
+
 def arrangements():
     for width, height in [(1024, 680), (1280, 720), (1440, 900)]:
         p = open_page(width, height)
@@ -217,6 +251,22 @@ def transfers():
     p.wait_for_selector('.transfer', state='hidden')
     p.locator('#compare').click()
     assert p.locator('.transfer').is_hidden()
+    p.locator('nav [href="#play"]').click()
+    at(p, 'play')
+    for layout in LAYOUTS:
+        p.locator('#layout').select_option(layout)
+        for activity in ('gear', 'chat', 'map'):
+            p.locator(f'button[data-activity="{activity}"]').click()
+            assert p.locator('#play .mainhand .glass').evaluate('e => e.scrollHeight <= e.clientHeight + 2')
+            panels = p.locator('#play .panels')
+            tall = layout in ('portrait', 'triple')
+            selected = {'gear': '.work-bags', 'chat': '.work-chat'}.get(activity, '.work-map') if tall else '.work-map'
+            assert panels.locator(selected).evaluate("e => getComputedStyle(e).opacity === '1' && e.clientWidth > 0")
+            p.locator('#compare').click()
+            assert p.locator('#play .game-map').is_visible()
+            assert not panels.locator('span:visible').count()
+            p.locator('#compare').click()
+            assert panels.locator(selected).is_visible()
     p.close()
     print('PASS: one-shot map transfer geometry in both directions and live motion preference changes')
 
@@ -252,6 +302,11 @@ def paths():
             if step == 'span-preview':
                 assert verb in words
             if step == 'first-map':
+                if method == 'companion':
+                    p.locator('#first-map [data-open=hud]').click()
+                    assert all(label in p.locator('#hud').inner_text() for label in
+                               ('Confirm & set up HUD', 'Open map on Offhand'))
+                    p.locator('.close').click()
                 assert 'Reload UI' in words
                 assert ('Confirm & open map' in words) == (method == 'companion')
                 assert ('Start Calibration' in words) == (method != 'companion')
@@ -286,7 +341,7 @@ def extras():
     for n in range(6):
         photo = p.locator('#photo img')
         photo.evaluate('e => e.decode()')
-        assert photo.get_attribute('src').endswith(p.locator('[data-credit]').nth(n).get_attribute('href')[2:])
+        assert photo.get_attribute('src').endswith(p.locator('[data-credit]').nth(n).get_attribute('data-picture')[2:])
         p.keyboard.press('ArrowRight')
     p.keyboard.press('Escape')
     assert p.locator('.photos a').first.evaluate('e => e === document.activeElement')
@@ -364,11 +419,11 @@ def mainhand_only():
             p.locator('#method').select_option(route)
             requirements = [
                 ['only required download', 'app is optional',
-                 {'companion': 'Get Companion', 'manual': 'Resize WoW', 'zones': 'Windows scaling'}[route]],
-                ['/offhand guide', 'backup', 'UI profiles', choice, 'Set to Windowed'],
+                 {'companion': 'Microsoft Store', 'manual': 'Resize WoW', 'zones': 'Windows scaling'}[route]],
+                ['opens automatically', '/offhand guide', 'backup', 'UI profiles', choice, 'Set to Windowed'],
                 ['Mainhand', 'Span WoW Now'] if route == 'companion' else ['Window is positioned'],
-                ['Reload UI', 'Confirm & open map', 'Confirm & set up HUD',
-                 'Confirm and use this layout', 'Open map on Offhand'] if route == 'companion' else
+                ['Reload UI', 'Mainhand', 'Confirm & open map', 'Confirm and use this layout',
+                 'Set up HUD first?'] if route == 'companion' else
                 ['Reload UI', 'Confirm placement', 'Save WoW window', 'Start Calibration', 'Finish Setup']
             ]
             for step, required in zip(CHAPTERS[1:5], requirements):
@@ -480,7 +535,11 @@ def compare_and_try():
                 p.keyboard.press('ArrowRight')
             item = p.locator('[data-credit]').nth(n)
             assert p.locator('#photo figcaption').inner_text() == item.get_attribute('data-credit')
-            assert p.locator('#original').get_attribute('href').endswith(item.get_attribute('href')[2:])
+            assert not p.locator('#photo a, #original').count()
+            assert p.locator('#photo img').get_attribute('src') == item.get_attribute('data-picture')
+            assert item.get_attribute('href') == '#photo'
+            if n == 0:
+                assert 'N4UX' in p.locator('#photo figcaption').inner_text()
             if n in [2, 3, 5]:
                 assert 'Closest preview' in p.locator('#match').inner_text()
             p.locator('#try-arrangement').press('Enter')
@@ -511,12 +570,20 @@ def first_success():
         p.keyboard.press('Escape')
         p.locator('#first-map .gold').click()
         at(p, 'play')
-        assert 'title bar' in p.locator('#play .copy').inner_text()
+        assert 'Pick a quest' in p.locator('#play .copy').inner_text()
+        assert p.locator('#play .equipped img').get_attribute('src').endswith('offhand-banner.png')
+        for name in ('gear', 'chat', 'map'):
+            choice = p.locator(f'[data-activity="{name}"]')
+            choice.click()
+            assert choice.get_attribute('aria-pressed') == 'true'
+            assert p.locator('#play [data-tip]:visible').get_attribute('data-tip') == name
+            assert p.locator('#play .panels').get_attribute('data-preview') == name
         if width == 390:
             # The previous scene's help link must clear the sticky toolbar.
             assert p.locator('#play').bounding_box()['y'] <= 110
         p.locator('#play [data-open=fix]').click()
         p.locator('#fix summary').nth(1).click()
+        assert 'title bar' in p.locator('#fix').inner_text()
         assert 'Recover Missing UI' in p.locator('#fix').inner_text()
         p.locator('#fix [data-open=restore]').click()
         p.locator('.go-back').click()
@@ -547,13 +614,14 @@ def access_and_loading():
     p = open_page(1440, 900)
     p.locator('#demo .copy .gold').press('Enter')
     sequence = ['.install-source .line', '[data-open=zip]', '[data-open=options]', '#method',
-                '.method-picker .line', '.method-picker button', '#install-addon .gold']
+                '.method-picker [href*="apps.microsoft.com"]', '.method-picker [href*="Companion/Linux"]',
+                '#install-addon .actions button', '#install-addon .gold']
     actual = p.locator('#install-addon .copy :is(a,button,select):visible').evaluate_all(
         '(els, sequence) => els.map((e, i) => e.matches(sequence[i]))', sequence)
     assert actual == [True] * len(sequence)
     # Playwright WebKit's default keyboard setting tabs through form controls only.
     controls_only = browser.browser_type.name == 'webkit'
-    for selector in ['#method', '.method-picker button'] if controls_only else sequence:
+    for selector in ['#method', '#install-addon .actions button'] if controls_only else sequence:
         p.keyboard.press('Tab')
         assert p.evaluate('s=>document.activeElement.matches(s)', selector), selector
     if controls_only:
@@ -638,6 +706,20 @@ def media_loading(url):
             return img.complete && img.naturalWidth > 0
         }""", timeout=5000)
         p.locator('#start-in-wow .mainhand img').evaluate('e=>e.decode()')
+        assert not p.locator('#studio iframe').count()
+        studio = p.frame_locator('#studio iframe')
+        for first in (True, False):
+            p.locator('.tools summary').click()
+            p.locator('.site-menu [data-open=studio]').click()
+            studio.locator('body.desk-reference').wait_for(state='attached')
+            assert not studio.locator('.navbar').is_visible()
+            if first:
+                studio.locator('#image-input').set_input_files(SITE / 'assets/offhand-banner.png')
+                studio.locator('#generate-button:enabled').wait_for(timeout=10000)
+            assert studio.locator('#generate-button').is_enabled()
+            assert studio.locator('#fact-source').inner_text() == '1024×384'
+            p.locator('#drawer .close').click()
+            assert p.url == url + '#start-in-wow'
         p.close()
 
 
@@ -649,6 +731,7 @@ if __name__ == '__main__':
     with sync_playwright() as engine:
         browser = getattr(engine, parser.parse_args().browser).launch()
         header_and_tour()
+        tour_fit_and_exit()
         arrangements()
         desk_sizes()
         transfers()

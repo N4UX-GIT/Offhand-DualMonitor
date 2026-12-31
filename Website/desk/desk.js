@@ -42,6 +42,18 @@
     for (const screen of all('.panels')) {
         screen.innerHTML = '<span class="work-map"></span><span class="work-bags"></span><span class="work-chat"></span>';
     }
+    const playPanel = $('#play .panels');
+    const activities = all('[data-activity]');
+    // Keep the same illustration and selected activity in the comparison view.
+    function playExample(button) {
+        const name = button.dataset.activity;
+        playPanel.dataset.preview = name;
+        for (const item of activities) item.setAttribute('aria-pressed', String(item === button));
+        for (const tip of all('[data-tip]')) tip.hidden = tip.dataset.tip !== name;
+        playPanel.setAttribute('aria-label', button.textContent + ' on Offhand');
+    }
+    activities.forEach(button => button.addEventListener('click', () => playExample(button)));
+    playExample(activities[0]);
     const preferenceKey = 'offhand.desk.v1';
     function remember() {
         try {
@@ -106,12 +118,15 @@
     }
     motion.addEventListener('change', stopTransfer);
 
-    // Animate only the map. Use the visible glass, so a swapped desk takes
+    // Animate only the selected panel. Use the visible glass, so a swapped desk takes
     // the same path in reverse. Both endpoints also work as still states.
     function transfer(toGame) {
         if (!motion.matches) return;
         const game = $(pinned ? '.active .game-map' : '.mini-game-map').getBoundingClientRect();
-        const work = $(pinned ? '.active .work-map' : '.mini-work-map').getBoundingClientRect();
+        const tall = ['portrait', 'triple'].includes(layout.value);
+        const panel = tall && playPanel.closest('.active') ?
+            {gear: '.work-bags', chat: '.work-chat'}[playPanel.dataset.preview] : null;
+        const work = $(pinned ? '.active ' + (panel || '.work-map') : '.mini-work-map').getBoundingClientRect();
         if (!game.width || !work.width) return;
         function position(rect) {
             return {transform: `translate(${rect.x}px, ${rect.y}px) scale(${rect.width / work.width}, ${rect.height / work.height})`};
@@ -269,6 +284,7 @@
     $('#reset-desk').addEventListener('click', () => {
         drawer.close();
         reading.setAttribute('aria-pressed', 'false');
+        playExample(activities[0]);
         reverse(false);
         layout.value = 'portrait';
         setLayout();
@@ -283,8 +299,8 @@
             compare.setAttribute('aria-pressed', 'true');
             compare.textContent = 'With Offhand';
         }
-        $('#announcement').textContent = show ? 'Before · The map covers the game.' :
-            'With Offhand · The map opens beside the game.';
+        const example = pinned && playPanel.closest('.active') ? $('[data-activity][aria-pressed=true]').textContent : 'Map';
+        $('#announcement').textContent = example + (show ? ' over the game.' : ' beside the game on Offhand.');
         transfer(show);
     });
     uncover.addEventListener('click', () => {
@@ -332,13 +348,19 @@
     const back = $('.go-back');
     const video = $('#movie video');
     const photos = all('[data-credit]');
+    for (const item of photos) {
+        item.dataset.picture = item.getAttribute('href');
+        item.href = '#photo';
+        item.setAttribute('aria-haspopup', 'dialog');
+    }
+    $('[data-gallery]').href = '#photo';
     let photo = 0;
     function showPhoto(offset) {
         photo = (photo + offset + photos.length) % photos.length;
         const item = photos[photo];
         const image = $('#photo img');
         image.alt = item.querySelector('img')?.alt || item.textContent.trim();
-        image.src = $('#original').href = item.href;
+        image.src = item.dataset.picture;
         $('#photo figcaption').textContent = item.dataset.credit || item.textContent.trim();
         const match = item.dataset.arrangement;
         const side = match === 'stack' ? (item.hasAttribute('data-flipped') ? 'above' : 'below') :
@@ -365,12 +387,22 @@
         back.hidden = path.length < 2;
         drawer.dataset.pane = name;
         $('#drawer-title').textContent = pane.dataset.title;
-        if (name === 'reference') {
+        if (name === 'studio') {
+            // Keep the user's local image and adjustments when the drawer closes.
+            if (!pane.firstElementChild) {
+                const frame = document.createElement('iframe');
+                frame.name = 'offhand-desk-reference';
+                frame.title = pane.dataset.title;
+                frame.src = trigger.href;
+                pane.append(frame);
+            }
+        } else if (name === 'reference') {
             const frame = document.createElement('iframe');
             frame.title = $('#drawer-title').textContent = trigger.textContent.trim();
             frame.name = 'offhand-desk-reference';
             if (trigger.hasAttribute('data-tour')) {
                 frame.title = $('#drawer-title').textContent = 'Offhand layout tour';
+                frame.dataset.tour = '';
                 frame.src = '../demonstration.html?desk-tour=1';
             } else frame.src = trigger.href;
             pane.append(frame);
@@ -412,6 +444,13 @@
         if (earlier !== -1) path.length = earlier;
         path.push({name, trigger:link});
         display();
+    });
+    window.addEventListener('message', event => {
+        const tour = $('#reference iframe[data-tour]');
+        if (!drawer.open || !tour || event.source !== tour.contentWindow) return;
+        // Local previews have opaque file origins. Only accept the active tour frame.
+        if (event.origin !== location.origin && !(location.protocol === 'file:' && event.origin === 'null')) return;
+        if (event.data === 'offhand:start-setup') navigate('install-addon');
     });
     for (const option of all('[data-example]')) {
         option.addEventListener('click', () => {

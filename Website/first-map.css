@@ -71,7 +71,7 @@ html:has(#photo-viewer[open]) { overflow: hidden; }
 #photo-viewer img { display: block; width: 100%; height: 66vh; height: 66dvh; object-fit: contain; background: #07090c; }
 #photo-viewer figcaption { text-align: center; font-weight: 600; padding: .6rem; color: var(--warm); }
 .photo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; justify-content: space-between; }
-.photo-bar:first-child { padding-bottom: .6rem; }
+.photo-bar:first-child { justify-content: flex-end; padding-bottom: .6rem; }
 .photo-bar button {
     background: var(--rio-surface-elevated); border: 1px solid #596375; color: var(--text-primary);
     border-radius: 4px; font: inherit; padding: .5rem .85rem; min-height: 44px; cursor: pointer;

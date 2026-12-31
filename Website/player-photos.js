@@ -6,17 +6,18 @@
 
     const image = viewer.querySelector('img');
     const caption = viewer.querySelector('figcaption');
-    const original = viewer.querySelector('a');
     let index = 0;
 
     function display(offset) {
         index = (index + offset + photos.length) % photos.length;
         const link = photos[index];
         image.alt = link.querySelector('img')?.alt || link.dataset.caption;
-        image.src = original.href = link.href;
+        image.src = link.dataset.picture;
         caption.textContent = (index + 1) + ' / ' + photos.length + '  ·  ' + link.dataset.caption;
     }
     photos.forEach((link, i) => {
+        link.dataset.picture = link.getAttribute('href');
+        link.href = '#photo-viewer';
         link.setAttribute('aria-haspopup', 'dialog');
         link.addEventListener('click', event => {
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button) return;

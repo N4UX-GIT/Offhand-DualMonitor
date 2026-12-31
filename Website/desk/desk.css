@@ -29,7 +29,11 @@ strong { color:#fff4da; font-weight:650 }
     justify-content:space-between; gap:1.2rem; z-index:9; position:relative;
 }
 .brand { display:flex; align-items:center; gap:.72rem; font: bold 1.28rem/1.1 Georgia,serif; text-transform:uppercase; letter-spacing:.125em }
-.brand img { border-radius:6px; box-shadow:0 0 16px #ecad4e30 }
+.brand img {
+    object-fit:contain;
+    filter:drop-shadow(0 2px 8px #000c) drop-shadow(0 0 10px #ffbd0a60);
+}
+.brand:is(:hover,:focus-visible) img { filter:drop-shadow(0 2px 9px #000e) drop-shadow(0 0 13px #ffbd0aa0) }
 .brand b { display:inline-block; vertical-align:middle; font:700 .55em/1 var(--body); letter-spacing:.045em; border-radius:4px; padding:.23em .42em; border:1px solid #997233; color:var(--gold); background:#312819 }
 .brand small { font:700 .49em/1.4 var(--body); display:block; letter-spacing:.065em; color:#ffc449; margin-top:.25rem }
 .top nav,.tools,.actions,.command,.hardware,.pager { display:flex; align-items:center }
@@ -132,6 +136,10 @@ h1 span { color:#ffce72; display:block; font-size:.91em; margin-top:.115em }
 .method-picker .downloads { margin-top:.45em }
 .method-picker select { width:auto; max-width:100% }
 .method-picker span { font-size:.9em; color:var(--ice) }
+.method-picker .platform { gap:.4em; padding-inline:.72em; white-space:nowrap }
+.platform svg { width:1.22em; height:1.22em; flex:none }
+.method-picker .downloads { column-gap:.7em }
+.text-flow .method-picker .platform { white-space:normal }
 .copy .actions .quiet { margin:0 }
 #install-addon .copy p { max-width:36em }
 .command { margin-top:1em; justify-content:space-between; width:min(100%,20em); background:#0007; border:1px solid #eed49c42; border-radius:5px; padding:.43em .8em; font-size:.98em }
@@ -410,13 +418,20 @@ dialog[open] { display:flex; flex-direction:column }
 .alignment span+span i::after { left:50% }
 .drawer-body [aria-pressed=true] strong { color:var(--ice) }
 .drawer-body [aria-pressed=true] strong::before { content:"✓ " }
-dialog:is([data-pane="photo"],[data-pane="movie"],[data-pane="reference"]) { width:min(94vw,74rem) }
+dialog:is([data-pane="photo"],[data-pane="movie"],[data-pane="reference"],[data-pane="studio"]) { width:min(94vw,74rem) }
 #photo img { width:100%; height:56svh; object-fit:contain; display:block }
 #photo figcaption { margin:.85rem 0 .2rem; text-align:center }
 .photo-buttons { padding:0 }
 #movie video { width:100%; display:block; max-height:62svh }
-dialog[data-pane="reference"] .drawer-body { padding:0 }
-iframe { width:100%; height:72svh; display:block; border:0; background:#101214 }
+dialog:is([data-pane="reference"],[data-pane="studio"]) { height:min(92dvh,62rem); max-height:96dvh }
+dialog:is([data-pane="reference"],[data-pane="studio"]) .drawer-body { padding:0; flex:1; min-height:0 }
+#studio,#reference,iframe { height:100%; width:100% }
+iframe { display:block; border:0; background:#101214 }
+@media (max-height:550px),(max-width:560px) {
+    dialog:is([data-pane="reference"],[data-pane="studio"]) { width:96vw; height:96dvh }
+    dialog:is([data-pane="reference"],[data-pane="studio"]) .drawer-top { padding:.15rem .75rem }
+    dialog:is([data-pane="reference"],[data-pane="studio"]) .drawer-top h2 { font-size:1.05rem }
+}
 @media (max-width:600px) {
     .drawer-top,.drawer-body { padding:.8rem }
     .drawer-top h2 { font-size:1.1rem }
@@ -492,20 +507,38 @@ iframe { width:100%; height:72svh; display:block; border:0; background:#101214 }
 .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .line { margin-top:.7em }
 .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary label { margin-top:.6em }
 .immersive:is([data-layout="pair"],[data-layout="wide"]) .secondary .proof.mode img { max-height:calc(var(--u)*2.08) }
-.immersive[data-layout="wide"] .pair { gap:0; width:max-content; margin:auto; isolation:isolate }
-.immersive[data-layout="wide"] .stand { display:none }
-.immersive[data-layout="wide"] .pair::after {
-    content:""; position:absolute; top:100%; left:40%; width:20%; height:calc(var(--u)*.95);
-    background:linear-gradient(90deg,transparent 30%,#141617 30%,#262729 50%,#151619 70%,transparent 70%);
-    border-bottom:calc(var(--u)*.16) solid #101113;
+/* One ultrawide chassis. The two panes are virtual regions inside its glass. */
+.immersive[data-layout="wide"] .pair {
+    gap:0; width:max-content; margin:auto; isolation:isolate;
+    border-radius:calc(var(--u)*.16);
+    background:linear-gradient(155deg,#393938,#16171a 12%,#111214 85%,#252628);
+    box-shadow:0 0 0 1px #99948e75,inset 0 1px 1px #b3aba388,inset 0 -2px 1px #030303,
+        0 4px 0 #07080a,0 10px 28px #0009;
 }
-.immersive[data-layout="wide"] .monitor { height:5.95em; box-shadow:none; border-radius:0; padding-inline:0 }
+.immersive[data-layout="wide"] .monitor {
+    height:5.95em; padding-inline:0; background:none; border-radius:0; box-shadow:none;
+}
+.immersive[data-layout="wide"] .monitor::after { background:none }
+.immersive[data-layout="wide"] .stand { display:none }
 .immersive[data-layout="wide"] .glass { border-radius:0; box-shadow:none }
 .immersive[data-layout="wide"]:not(.reversed) .mainhand,
-.immersive[data-layout="wide"].reversed .offhand { padding-left:var(--rim); border-radius:.14em 0 0 .14em }
+.immersive[data-layout="wide"].reversed .offhand { padding-left:var(--rim) }
 .immersive[data-layout="wide"]:not(.reversed) .offhand,
-.immersive[data-layout="wide"].reversed .mainhand { padding-right:var(--rim); border-radius:0 .14em .14em 0 }
-.immersive[data-layout="wide"] .offhand::after { content:"OFFHAND · 32:9 SPLIT" }
+.immersive[data-layout="wide"].reversed .mainhand { padding-right:var(--rim) }
+.immersive[data-layout="wide"] .pair::before {
+    content:""; position:absolute; z-index:1; pointer-events:none;
+    font-size:var(--u); inset:clamp(7px,.13em,15px) clamp(7px,.13em,15px) clamp(21px,.32em,38px);
+    border-radius:3px; box-shadow:0 0 0 2px #050606;
+    background:linear-gradient(90deg,transparent calc(50% - .5px),#ffffff40 50%,transparent calc(50% + .5px));
+}
+.immersive[data-layout="wide"] .pair::after {
+    content:""; position:absolute; font-size:var(--u); left:40%; width:20%; height:1.2em;
+    top:calc(100% - .16em); pointer-events:none;
+    background:radial-gradient(circle at 50% .03em,var(--gold) 0 1.5px,#f1ad4255 2px,transparent 5px),
+        linear-gradient(#353538,#0b0c0e) center bottom/100% .18em no-repeat,
+        linear-gradient(90deg,#101114,#333437,#151619) center bottom/32% 1.04em no-repeat;
+    filter:drop-shadow(0 5px 4px #0009);
+}
 .immersive[data-layout="triple"] { --u:min(5.44vw,8.85svh,103px) }
 .immersive[data-layout="triple"] .third { display:block; order:-1; width:3.52em; height:6.28em }
 .third::after { content:"DESKTOP" }
@@ -636,12 +669,12 @@ html:not(.immersive) .actions { gap:1em; flex-wrap:wrap }
 .immersive[data-layout=stack] #install-addon .install-source { grid-row:1 / span 2 }
 .immersive[data-layout=stack] #install-addon .method-picker { padding:0; margin:0; border:0 }
 .immersive[data-layout=stack] #install-addon .downloads { gap:.62em .8em }
-.immersive[data-layout=stack] #install-addon .downloads a:first-child { flex-basis:100% }
+.immersive[data-layout=stack] #install-addon .install-source .downloads a:first-child { flex-basis:100% }
 .immersive[data-layout=stack] #install-addon .method-picker select { flex-basis:100%; margin-top:.58em }
 .immersive[data-layout=stack] #install-addon .copy .actions { margin-top:.15em }
 .immersive[data-layout=stack] #install-addon .method-picker label { font-size:.88em }
 .immersive[data-layout=stack] #install-addon .method-picker .downloads { margin-top:0 }
-.immersive[data-layout=stack] #install-addon .method-picker .line { padding:.48em .66em }
+.immersive[data-layout=stack] #install-addon .method-picker .line { padding:.48em .5em; font-size:.85em }
 .immersive[data-layout=stack] #install-addon .copy p { font-size:.97em }
 .immersive[data-layout=stack] .chapter:not(:is(#demo,#play)) .copy .eyebrow { display:none }
 .immersive[data-layout=stack] .chapter:not(:is(#demo,#play)) .copy :is(.command,.actions,p),
@@ -691,3 +724,71 @@ html:not(.immersive) .actions { gap:1em; flex-wrap:wrap }
 [data-layout="triple"] .diagram i { width:31% }
 [data-layout="triple"] .span::after { left:35% }
 [data-layout="triple"].reversed .span::after { left:2%; right:35% }
+
+/* Finish with a real workspace example that responds to the selected activity. */
+.equipped,.activities { display:flex; gap:.6em; align-items:center; flex-wrap:wrap }
+.equipped img { width:9.25em; height:auto; margin-left:-.3em; filter:drop-shadow(0 0 .55em #e496333b) }
+.equipped .eyebrow { margin:0 }
+#play h2 { font-size:2.12em }
+.activities { margin-top:.8em; gap:.4em }
+.activities button { border:1px solid #ffffff54; padding:.45em .75em; border-radius:.4em; background:#101518de; font-weight:600; font-size:.9em }
+.activities button[aria-pressed="true"] { color:var(--gold); border-color:currentColor; background:#32250fee }
+.activities button:hover { border-color:var(--gold) }
+#play .copy p,#play .copy .actions { line-height:1.35; margin-top:.78em }
+#play .copy .quiet { margin-top:.75em }
+#play .panels[data-preview] { container-type:size; justify-content:center; background:#0b1114 }
+#play .panels[data-preview]::before,#play .panels[data-preview]::after,
+#play .panels[data-preview] :is(.work-chat,.work-bags) { display:none }
+#play .panels[data-preview] .work-map {
+    position:static; height:auto; aspect-ratio:369/280; visibility:inherit;
+    width:min(100cqw,131.78cqh); box-shadow:0 0 45px #cb914b30;
+}
+#play .panels[data-preview=gear] .work-map { width:min(100cqw,200.5cqh); aspect-ratio:369/184; background-position:left 59.45% }
+#play .panels[data-preview=chat] .work-map { width:min(100cqw,193.1cqh); aspect-ratio:369/191; background-position:left bottom }
+.immersive:is(.before,.transferring) #play.active .panels .work-map,
+.immersive.transferring #play.active .panels[data-preview=gear] .work-bags,
+.immersive.transferring #play.active .panels[data-preview=chat] .work-chat { visibility:hidden }
+.immersive.before #play.active .panels::after { display:grid }
+.immersive:has(#play.active [data-preview=gear]) :is(#play .game-map,.transfer) { aspect-ratio:369/184; background-position:left 59.45% }
+.immersive:has(#play.active [data-preview=chat]) :is(#play .game-map,.transfer) { aspect-ratio:369/191; background-position:left bottom }
+.immersive #play .game-map { max-width:92%; height:auto; width:min(90%,calc(var(--u)*6.1)); top:50%; transform:translate(-50%,-50%) }
+.immersive[data-layout=stack] #play .game-map { width:35% }
+/* A tall display has space for all three windows. Highlight the one in use. */
+.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview] {
+    flex-direction:column; gap:0;
+}
+.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview] :is(.work-map,.work-bags,.work-chat) {
+    display:block; width:100%; background-image:url(../assets/offhand-screenshot.jpg);
+    background-size:277.5% auto; opacity:.48;
+}
+.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels .work-map { background-position:left top; aspect-ratio:369/280 }
+#play .work-bags { background-position:left 59.45%; aspect-ratio:369/184 }
+#play .work-chat { background-position:left bottom; aspect-ratio:369/191 }
+.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview=map] .work-map,
+.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview=gear] .work-bags,
+.immersive:is([data-layout=portrait],[data-layout=triple]) #play .panels[data-preview=chat] .work-chat {
+    opacity:1; outline:2px solid var(--gold); outline-offset:-2px;
+}
+html:not(.immersive) #play .panels[data-preview] { height:clamp(10rem,53vw,21rem) }
+@media (min-width:1024px) {
+    .immersive[data-layout=stack] #play .equipped { position:absolute; top:-.25em; right:5% }
+    .immersive[data-layout=stack] #play .equipped img { width:6.5em }
+    .immersive[data-layout=stack] #play .equipped span { display:none }
+    .immersive[data-layout=stack] #play h2 { font-size:1.84em }
+    .immersive[data-layout=stack] #play .copy :is(p,.activities,.actions,.quiet) { margin-top:.44em }
+    .immersive[data-layout=stack] #play .actions :is(.gold,.ghost) { padding-block:.55em }
+}
+@media(max-height:790px),(max-width:1250px) {
+    .immersive #play .equipped img { width:7.2em }
+    .immersive #play .copy :is(p,.activities,.actions,.quiet) { margin-top:.48em }
+    .immersive #play .actions :is(.gold,.ghost) { padding-block:.55em }
+}
+@media(max-height:760px),(max-width:1200px) {
+    .immersive #install-addon .copy .method-picker .downloads { column-gap:.48em }
+    .immersive:is([data-layout=wide],[data-layout=pair]) #install-addon .copy { font-size:.92rem }
+    .immersive:is([data-layout=wide],[data-layout=pair]) #install-addon .copy .method-picker { margin-top:.42em; padding-top:.38em }
+    .immersive #install-addon .copy .method-picker .platform { font-size:.83em; padding-inline:.5em }
+    .immersive #install-addon .actions .quiet { font-size:.85em }
+    .immersive[data-layout=stack] #start-in-wow .copy { padding-inline:3%; font-size:.875rem }
+    .immersive[data-layout=stack] #start-in-wow .copy p { margin-top:.28em }
+}

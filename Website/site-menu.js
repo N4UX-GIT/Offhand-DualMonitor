@@ -4,6 +4,7 @@ const siteMenu = document.querySelector('.site-menu');
 
 // The desk's optional reference viewer already supplies navigation and Close.
 if (window.parent !== window && window.name === 'offhand-desk-reference') {
+    document.body.classList.add('desk-reference');
     for (const node of document.querySelectorAll('.navbar, footer, nav[aria-label="Breadcrumb"]')) {
         node.style.display = 'none';
     }

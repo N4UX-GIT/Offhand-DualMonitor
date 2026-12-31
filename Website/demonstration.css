@@ -109,6 +109,51 @@ body.presentation { overflow: hidden; }
 /* In the optional desk viewer the tour is the only requested content. */
 .desk-tour :is(.demo-intro,.gameplay-example,.demo-continue,.layout-tour-intro,.demo-next,.footnote) { display:none }
 .desk-tour .demonstration-deck { max-width:none; margin:0; padding:0; border:0 }
-.desk-tour:not(.presentation) .stage { display:grid; place-items:center }
-.desk-tour:not(.presentation) #scene { max-height:74svh; width:100% }
-.desk-tour .playback { flex-wrap:wrap }
+.desk-tour:not(.presentation) .demo {
+    display:grid; height:100dvh; overflow:visible; border:0; border-radius:0;
+    grid-template-rows:minmax(7rem,1fr) auto auto auto;
+}
+.desk-tour:not(.presentation) .stage { container-type:size; min-height:0; min-width:0 }
+/* Keep the camera crop inside the original 1600 by 1000 illustration. */
+.desk-tour:not(.presentation) #scene {
+    position:absolute; inset:0; margin:auto; width:min(100%,160cqh); height:min(100%,62.5cqw);
+}
+.desk-tour:not(.presentation) .playback { gap:.65rem; padding:.56rem 1rem; flex-wrap:wrap }
+.desk-tour .layout-explorer { margin:0; position:relative }
+.desk-tour .layout-explorer summary { padding:.38rem .85rem; margin-top:.5rem }
+.desk-tour .layout-controls {
+    position:absolute; inset:auto 1% 100%; z-index:3; background:#14181efc; border:1px solid #8d713f;
+    border-radius:8px; box-shadow:0 3px 20px #0008; padding:.6rem; gap:.4rem;
+    max-height:59dvh; overflow:auto; grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));
+}
+.desk-tour .layout-controls button { min-height:2.1rem; padding:.44rem; font-size:.8rem }
+.desk-tour .explanation { min-height:0; padding:.58rem 1rem 1rem }
+.desk-tour .explanation h2 { margin:.25rem 0 .4rem; font-size:clamp(1rem,2.4vw,1.48rem); line-height:1.15 }
+.desk-tour .explanation > p:last-child { font-size:.9rem; line-height:1.36; max-width:54rem }
+@media(max-width:600px) {
+    .desk-tour:not(.presentation) .playback { gap:.4rem; justify-content:center; padding:.5rem .25rem }
+    .desk-tour:not(.presentation) .playback button { padding:.55rem .38rem; font-size:.72rem }
+    .desk-tour .progress { flex-basis:68%; order:1 }
+    .desk-tour #counter { order:2 }
+    .desk-tour .explanation { padding-inline:.7rem }
+    .desk-tour .layout-controls { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-height:455px) and (min-width:530px) {
+    .desk-tour:not(.presentation) .demo {
+        grid-template-columns:minmax(0,1.65fr) minmax(12rem,1fr);
+        grid-template-rows:minmax(8rem,1fr) auto auto;
+    }
+    .desk-tour .explanation { grid-area:1/2/2/3; align-self:center; padding:.35rem .7rem }
+    .desk-tour .explanation h2 { font-size:1rem }
+    .desk-tour .explanation > p:last-child { font-size:.78rem; line-height:1.26 }
+    .desk-tour:not(.presentation) .playback { grid-column:1/-1; padding:.28rem .5rem }
+    .desk-tour .layout-explorer { grid-column:1/-1; padding-bottom:.2rem }
+    .desk-tour .layout-explorer summary { margin-top:.2rem }
+}
+@media(max-height:340px) and (min-width:530px) {
+    .desk-tour:not(.presentation) .demo { grid-template-columns:1fr 1.2fr }
+    .desk-tour .progress { flex-basis:0; order:0 }
+    .desk-tour .explanation { padding:.2rem .5rem }
+    .desk-tour .explanation .eyebrow { letter-spacing:.06em; font-size:.62rem }
+    .desk-tour .explanation h2 { margin:.18rem 0 }
+}
