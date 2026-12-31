@@ -2,11 +2,11 @@
 
 31 December 2026 · **Hold public release. Ready for attended QA.**
 
-**Review 7 follow-up.** Use `desk-review7-fix1` for the guide, stock map
-and Retail currency preview fixes. The [retest record](audits/website-desk-release-readiness.md#follow-up-on-the-guide-and-map)
-identifies the exact private package. It passed the [two Forever live checks](audits/review7-forever.md)
-with portable Beta 11. The signed Store and other pending checks below
-remain open.
+**Review 7 follow-up.** The latest private addon is `desk-review7-fix3`.
+It passed [both Forever checks and the chat reload test](audits/review7-chat-draw.md)
+with portable Beta 11. It includes the guide, stock map and Retail currency
+preview changes tested on [fix1](audits/website-desk-release-readiness.md#follow-up-on-the-guide-and-map).
+The signed Store and other pending checks below remain open.
 
 **First Map R6 with Companion Beta 11 is the last full private distribution check.**
 Use `dist/paired-first-map-qa10i-r6-b11` on `codex/first-map-qa10i`.
@@ -35,12 +35,20 @@ Restore the original settings after each test. An unrun item stays open.
 
 ### Completed in private QA
 
+- [x] **Detached chat during startup.** Empty panes and local text were
+  checked with and without Prat and Offhand. Early chat positions did not
+  appear in the sampled frames. Fix3 prevented the brief view through
+  OpenMap during reload with Background Studio active. On fresh login
+  chat remained visible at its saved position for about half a second
+  before the map opened. See the [capture results](audits/review7-chat-draw.md).
+
 - [x] **Review 7 backpack and workspace restart.** Verified handoff from
   Blizzard to Baganator, keep-open, explicit closure, reload and reopening.
   With right Mainhand all six saved rectangles matched after ordinary
   reload, interrupted restoration and a full auto-spanned restart.
   Closing Character and the eastern Prat test pane kept both closed
-  through reload. See the [measurements and limitations](audits/review7-forever.md).
+  through reload. See the [fix1 results](audits/review7-forever.md) and
+  [fix3 repeat](audits/review7-chat-draw.md).
 - [x] **Guide placement before reload.** With two identical displays out
   of three connected, preselecting the game side in the WoW guide put it
   on the correct display for each screen order. Verified the timed rollback
@@ -180,10 +188,6 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ### Attend these checks before sign-off
 
-- [ ] **Detached chat during startup.** Verify whether the temporary
-  positions measured before Prat settles are visible during a reload.
-  Capture the first rendered frames with an empty test pane on each
-  side. Compare with Prat disabled and with Offhand disabled.
 - [ ] **Retail reports.** Compare an attended transfer, Battle.net whisper
   and the reported item action against a native control with the first
   blocked event and a sanitized taint trace. Preview width and height
@@ -279,7 +283,7 @@ the separate manual setup, upgrade and legacy scale tests below.
 
 ## Evidence and fixes
 
-The [Review 7 private follow-up](audits/review7-forever.md) repeated both
+The [Review 7 private follow-up](audits/review7-chat-draw.md) repeated both
 live checks on the revised ZIP with Beta 11. The remaining results include
 prior checks for unchanged components. QA10i repeated
 the add-on suites, private packaging, installed checks and Companion

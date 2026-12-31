@@ -11,26 +11,26 @@
   ],
   "client": "Forever 1.60.1.71619",
   "recorded_at": "2026-12-31",
-  "candidate": "Offhand 2.1.5-beta.56 desk-review7-fix1",
-  "package_sha256": "682f276c169c8b64a20d8f89b4383fdfa469fc204ce6a95871f090609d66e332",
+  "candidate": "Offhand 2.1.5-beta.56 desk-review7-fix3",
+  "package_sha256": "0376790f6ee7f48e6e1556868cfac1d154e4ef297fef2d2327789379aad03001",
   "cases": [
-    "The six reference rectangles at session 3 exit matched at 18:36:48 and 18:36:59 after a normal reload.",
-    "A guarded second reload interrupted session 5 at 18:37:10 with restoration pending and map, bag and Character closed. All six matched at 18:37:20 and 18:37:31.",
-    "Exited Forever at 18:37:38. Relaunched through Battle.net and let Companion automatically span the new process. All six matched at 18:39:07 and 18:39:18 before panel input.",
-    "Explicitly closed the eastern test pane and Character. After reload both stayed closed, with the other four rectangles unchanged at 18:39:56 and 18:40:07."
+    "Session 47 ordinary reload and sessions 48–50 with local text and a Prat toggle retained all six session 46 rectangles.",
+    "Session 51 interrupted at UI update 1, 738 ms after login, pending with map, Character and bag still closed. Session 52 restored all six.",
+    "Exited Forever from session 52, relaunched through Battle.net and auto-spanned with portable Beta 11. Session 53 matched the six saved rectangles before panel input.",
+    "Closed Character and eastern chat in session 54. Session 55 retained the four other rectangles with the two closed at both t5 and t10."
   ],
-  "previous_receipt": "docs/audits/review7-forever/forever-workspace-restart-r6-b11.json",
-  "evidence": "docs/audits/review7-forever.md",
+  "previous_receipt": "docs/audits/review7-forever/forever-workspace-restart-fix1.json",
+  "evidence": "docs/audits/review7-chat-draw.md",
   "providers": {
-    "Offhand": "Offhand 2.1.5-beta.56 desk-review7-fix1",
+    "Offhand": "Offhand 2.1.5-beta.56 desk-review7-fix3",
     "Companion": "2.1.9-beta.11",
     "Bags": "Blizzard combined bags to Baganator 879 with Syndicator 296",
     "Map": "OpenMap v0.8.19.2",
-    "Chat": "Prat 3.9.117, two empty Blizzard test panes, Chattynator disabled during release scopes.",
+    "Chat": "Prat 3.9.117 with two detached test panes, disabled for session 49. Chattynator disabled.",
     "Character": "Blizzard CharacterFrame",
     "HUD": "Keyboard, gamepad mode off"
   },
-  "observations": "Right Mainhand and left workspace, two 2560 by 1440 displays of three connected. Keyboard, aim alignment off. No errors, blocked actions or resilience issues in 123 panel and 85 chat samples. Initial chat coordinates settled before the comparison. Empty Prat panes placed with native stop callbacks.",
+  "observations": "Windows, two of three displays, right Mainhand, keyboard, aim alignment off. No blocked actions or Lua errors in 813 chat and 74 bag samples from sessions 46–58. Coordinates use tenths of a physical pixel. Local test text only.",
   "openmap_provider": {
     "version": "v0.8.19.2",
     "upstream_commit": "cb40f458f81d3bf12d868185f23fa854596e1b80",
@@ -49,7 +49,7 @@
     "Bridges/DaylightUI/Bags.lua": "fcf9005204ac97783fd068a5cd3e8eb47df916246e97a204bb7c1e7be67ecce4",
     "Bridges/DaylightUI/Windows.lua": "c3d738661e85db0a5a19148c5fd10849ba131842a12737fcd88e68ae1402c0c2",
     "Bridges/OpenMap/Contract.lua": "7720ad5977c1ed56bf5febe9d2f9985b589313b56f764c68b3c4b89f082de0b5",
-    "Bridges/OpenMap/Data.lua": "215786725bdade258066b3cdc58613776ccd30412d7de42b2cabf7b0db750dae",
+    "Bridges/OpenMap/Data.lua": "85482169542b3e0d93acb15f9ab0a3362b757681aae0712e331b0467d87ceb7f",
     "Bridges/OpenMap/Init.lua": "c59516200f98b9635d9305c68aacc08049af68e56810e01cb527421bb9058bb3",
     "Bridges/OpenMap/Map.lua": "ac077db49d3408d0280a033eb5b19d748c02a504b18287f97c892eedb0307dd8",
     "Bridges/OpenMap/Recovery.lua": "9ac3fab32f250de1fd09349c926c3a0c1b3f1e8cd1aadaea2484f416ebf0ceec",
@@ -98,6 +98,7 @@
     "UI/WorkspaceOptions.lua": "4f688eee5b1c200878d8808c7a688aae3187527e7df2743a4ac21a4b10026233",
     "UI/WorkspaceZoneEditor.lua": "ae00de8adf96e1e87198aa105b7fd90f5fee371789f6be9b6f4a324bf971d54c",
     "UI/Options.lua": "adc92addc2740de90737a135620d3acc17fee7c649bd04369a9853f9965cd560",
-    "Core/Recovery.lua": "fd9e5bc4e9ba90ac50f6d77e00942533ff8d0e32cf0565d0075fc5aa333d90de"
+    "Core/Recovery.lua": "fd9e5bc4e9ba90ac50f6d77e00942533ff8d0e32cf0565d0075fc5aa333d90de",
+    "Core/UserMedia.lua": "8796b59ffbac5e59615a99f2f734f59f0190eb7aa05c0e673a8bed68d63480e0"
   }
 }

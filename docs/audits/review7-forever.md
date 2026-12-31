@@ -90,7 +90,8 @@ both chat slots, layouts, media, profiles and Companion settings. Two
 inventory checks matched all 720 protected files. The desktop reservation
 was released. No runtime changes were needed in this pass.
 
-The [backpack](../../tests/compatibility/forever-backpack-release.json) and
-[workspace](../../tests/compatibility/forever-workspace-restart.json) records
-retain links to the previous evidence. [Remaining checks](../BETA56-READINESS.md)
+The archived [backpack](review7-forever/forever-backpack-release-fix1.json) and
+[workspace](review7-forever/forever-workspace-restart-fix1.json) records
+cover this ZIP. The [chat follow-up](review7-chat-draw.md) repeated both checks on fix3.
+[Remaining checks](../BETA56-READINESS.md)
 include other display arrangements, physical devices and gameplay.

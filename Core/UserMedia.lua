@@ -213,8 +213,81 @@ function UserMedia:SetEnabled(enabled)
     return Offhand.db.userMediaEnabled
 end
 
+-- On Forever a restored map can report a visible scroll area before the first
+-- tiles paint. Back just the scroll area, above the tabs but below the tiles.
+-- Use independent coordinates so neither frame acquires a new anchor.
+local function MapInterior(map, canvas)
+    local scroll = map.ScrollContainer
+    if not scroll or scroll:IsForbidden() or map:IsMaximized()
+        or not map:IsVisible() or not scroll:IsVisible()
+        or map:GetEffectiveAlpha() ~= 1 or scroll:GetEffectiveAlpha() ~= 1
+        or map:GetFrameStrata() ~= "MEDIUM" or map:GetFrameLevel() < 1
+        or scroll:GetFrameStrata() ~= "MEDIUM" or scroll:GetFrameLevel() < 2
+        or canvas:GetEffectiveScale() ~= UIParent:GetEffectiveScale() then return end
+    local regions = Offhand.WorkspaceRegions
+    local x, y, w, h = regions:FrameRect(scroll)
+    local left, top, width, height = regions:FrameRect(canvas)
+    if x and left and w > 0 and h > 0 and x >= left and x+w <= left+width
+        and y <= top and y-h >= top-height then
+        return {x-left, y-top, w, h}
+    end
+end
+
+local function ClearMapBacking(canvas)
+    local backing = canvas.mapRestoreBacking
+    if backing then
+        backing:Hide()
+        backing:SetScript("OnUpdate", nil)
+    end
+end
+
+local function BackRestoringMap(canvas, hold)
+    if not Offhand.isForever then return end
+    local db, map = Offhand.db, WorldMapFrame
+    if not map or not db or not db.userMediaEnabled then return end
+    local media, compatibility = UserMedia:GetAsset(db), Offhand.CanvasCompatibility
+    local owner = compatibility and compatibility.GetWorldMapExternalOwner()
+    local facts = owner and compatibility.GetWorldMapOwnerFacts(owner)
+    if not media or not facts or facts.restoreTileBackdrop ~= true then return end
+    local function interior(frame) return MapInterior(frame, canvas) end
+    local function geometry()
+        if canvas.mapRestoreHold ~= hold or Offhand.db ~= db or Offhand._loggingOut
+            or not db.userMediaEnabled or InCombatLockdown() then return end
+        return Offhand.CanvasFrameState.ReadForTransition(map, interior)
+    end
+    local rect = geometry()
+    if not rect then return end
+    local backing = canvas.mapRestoreBacking
+    if not backing then
+        backing = CreateFrame("Frame", nil, canvas)
+        backing:Hide()
+        backing:EnableMouse(false)
+        backing:SetFrameStrata("MEDIUM")
+        -- Detached tabs use MEDIUM 1 even when chat text uses LOW.
+        backing:SetFrameLevel(1)
+        backing.fill = backing:CreateTexture(nil, "OVERLAY", nil, 7)
+        backing.fill:SetAllPoints(backing)
+        canvas.mapRestoreBacking = backing
+    end
+    if backing:GetFrameStrata() ~= "MEDIUM" or backing:GetFrameLevel() ~= 1 then return end
+    local r, g, b = HexColor(media.matte)
+    -- Canvas opacity dims the matte. The map above it is fully opaque.
+    local opacity = BoundedNumber(db.canvasAlpha, 0, 1) or 1
+    SetSolidColor(backing.fill, r * opacity, g * opacity, b * opacity, 1)
+    backing:ClearAllPoints()
+    backing:SetPoint("TOPLEFT", canvas, "TOPLEFT", rect[1], rect[2])
+    backing:SetSize(rect[3], rect[4])
+    backing:SetScript("OnUpdate", function()
+        local now = geometry()
+        if not now or now[1] ~= rect[1] or now[2] ~= rect[2]
+            or now[3] ~= rect[3] or now[4] ~= rect[4] then ClearMapBacking(canvas) end
+    end)
+    backing:Show()
+end
+
 function UserMedia:HideOnCanvas(canvas)
     if not canvas then return end
+    ClearMapBacking(canvas)
     canvas.mapRestoreHold = nil
     if canvas.userMediaTexture and canvas.userMediaTexture.Hide then canvas.userMediaTexture:Hide() end
     if canvas.userMediaDimTexture and canvas.userMediaDimTexture.Hide then canvas.userMediaDimTexture:Hide() end
@@ -232,12 +305,14 @@ function UserMedia:HoldForMapRestore(canvas)
     C_Timer.After(0, function()
         C_Timer.After(0, function()
             if canvas.mapRestoreHold ~= hold then return end
+            ClearMapBacking(canvas)
             canvas.mapRestoreHold = nil
             if Offhand._loggingOut then return end
             texture:Show()
             canvas.userMediaDimTexture:Show()
         end)
     end)
+    BackRestoringMap(canvas, hold)
 end
 
 function UserMedia:ApplyToCanvas(canvas,settings)

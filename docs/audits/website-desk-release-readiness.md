@@ -1,6 +1,6 @@
 # Interactive desk release readiness · Review 7
 
-31 December 2026 · Review 7 at `20d40719` and private follow-up `desk-review7-fix1`
+31 December 2026 · Review 7 at `20d40719` · Guide and map tests on `desk-review7-fix1` · Latest private addon `desk-review7-fix3`
 
 **Ready for hands-on review. Publication remains on hold.** The [desk](../../Website/desk/index.html) still has `noindex` and the [site root](../../Website/index.html) still opens Update 1. The walkthrough shows Offhand 2.1.5 Beta 56 and Windows Companion 2.1.9 Beta 11. Download links lead to the currently public builds. The live QA installation was temporary. Hosting, public listings and the Store are unchanged.
 
@@ -47,10 +47,14 @@ results below describe the earlier packages. Both sets remain private.
   suites passed. All 315 Lua suites, 18 checker tests and 16 bridge tests
   passed. The installed files matched the private package.
 - [x] **Fresh Forever release checks.** The [backpack and restart run](review7-forever.md)
-  on this ZIP passed the Baganator handoff, keep-open, explicit close
+  on fix1 passed the Baganator handoff, keep-open, explicit close
   and reopen checks. All six windows matched after normal reload,
-  interruption and full restart. The [Beta 56 checklist](../BETA56-READINESS.md)
-  tracks the remaining checks, including visible chat movement at startup.
+  interruption and full restart.
+- [x] **Detached chat on reload.** The [fix3 repeat](review7-chat-draw.md)
+  passed both release checks. The temporary map backing prevented a chat
+  flash through loading OpenMap tiles with Background Studio active.
+  On fresh login, chat is visible at its saved position until the map
+  opens. The [Beta 56 checklist](../BETA56-READINESS.md) tracks remaining work.
 - [x] **Extracted preview.** Verified the guide text without horizontal
   overflow at 320 × 568, 390 × 844 and 1440 × 900. Repeated all 950
   desktop combinations, 60 animation destinations and crops, and 600
